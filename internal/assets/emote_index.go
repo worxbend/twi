@@ -139,7 +139,7 @@ func emoteEntries(metadata []twitch.EmoteMetadata) []EmoteEntry {
 		seen[name] = true
 		entries = append(entries, EmoteEntry{
 			Name: name,
-			Ref:  twitch.AssetRef{Kind: KindTwitchEmote, ID: strings.TrimSpace(emote.ID), URL: emote.ImageURL()},
+			Ref:  twitch.AssetRef{Kind: twitch.AssetKindTwitchEmote, ID: strings.TrimSpace(emote.ID), URL: emote.ImageURL()},
 		})
 	}
 	sortEmoteEntries(entries)

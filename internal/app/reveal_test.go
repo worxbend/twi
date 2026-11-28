@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/animation"
-	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
@@ -380,7 +379,7 @@ func highThroughputBurstMessages(channel string, count int, startedAt time.Time)
 				{Type: twitch.FragmentText, Text: text + " fallback "},
 				{Type: twitch.FragmentMention, Text: "@twi_bot"},
 				{Type: twitch.FragmentText, Text: " "},
-				{Type: twitch.FragmentEmote, Text: "Kappa", Ref: twitch.AssetRef{Kind: assets.KindTwitchEmote, ID: "25"}},
+				{Type: twitch.FragmentEmote, Text: "Kappa", Ref: twitch.AssetRef{Kind: twitch.AssetKindTwitchEmote, ID: "25"}},
 				{Type: twitch.FragmentText, Text: " "},
 				{Type: twitch.FragmentEmoji, Text: "😀"},
 			}
