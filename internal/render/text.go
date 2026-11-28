@@ -1,8 +1,8 @@
 package render
 
-// Terminal cell arithmetic lives in termtext. The wrappers below keep the
-// names that author.go and badges.go still call; inline them there and
-// delete them once T-078 and T-084 have landed.
+// Terminal cell arithmetic lives in termtext. takeCells and textWidth only
+// forward to it for author.go and badges.go; call termtext there and delete
+// them once T-078 and T-084 have landed.
 
 import (
 	"strings"
@@ -10,11 +10,6 @@ import (
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-// fitCells pads or truncates value so it occupies exactly width cells.
-func fitCells(value string, width int) string {
-	return termtext.FitEllipsis(value, width)
-}
 
 // takeCells returns the longest prefix of value that fits in limit cells.
 func takeCells(value string, limit int) string {
