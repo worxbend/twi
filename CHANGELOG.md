@@ -55,6 +55,10 @@ report their build revision and `development` unless an explicit version is supp
 - **Search fields** in the command palette and the emote, channel and
   category pickers: backspace removes a whole character, and typed control
   characters are dropped.
+- **`twi produce --transport irc` reports a refused JOIN as a rejection:**
+  when Twitch refuses the channel (banned, suspended), the receipt says
+  `rejected` with the NOTICE msg-id as `drop_reason.code` and the command
+  exits 5, instead of `unknown` and exit 4.
 
 - **Twitch rate limits past the request deadline:** a Helix read or chat send
   that Twitch rate-limits beyond the caller's deadline now fails at once with

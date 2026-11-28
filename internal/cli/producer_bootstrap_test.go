@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
 // newProducerDelivery builds its runtimeauth manager and Helix clients
@@ -163,5 +166,36 @@ func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 				t.Fatalf("Send(action) = %+v, %v; want empty result and the /me refusal", result, err)
 			}
 		})
+	}
+}
+
+// T-186: Twitch answering the producer's JOIN with a refusing NOTICE is a
+// definitive rejection. The receipt reports rejected with the NOTICE msg-id
+// and produce exits 5, not the unknown/4 of an ambiguous transport failure.
+func TestIRCJoinRefusalIsARejection(t *testing.T) {
+	t.Setenv("TWI_TWITCH_CLIENT_ID", "fake-client")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "fake-token")
+	runner := newRunner()
+	runner.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
+		return producer.New(producer.Config{Auth: transportAuth{}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, int, error) {
+			return ircAcknowledgement(&irc.JoinRefusedError{Channel: "alpha", Notice: "msg_banned"})
+		}})
+	}
+	var stdout, stderr bytes.Buffer
+
+	code := runner.RunContext(context.Background(), []string{"produce", "-t", "alpha", "--transport", "irc", "-m", "hi"}, strings.NewReader(""), &stdout, &stderr)
+
+	var receipt struct {
+		Status     string `json:"status"`
+		DropReason struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"drop_reason"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &receipt); err != nil {
+		t.Fatalf("receipt %q: %v (stderr %s)", stdout.String(), err, stderr.String())
+	}
+	if code != 5 || receipt.Status != "rejected" || receipt.DropReason.Code != "msg_banned" || !strings.Contains(receipt.DropReason.Message, "refused to join #alpha") {
+		t.Fatalf("code=%d receipt=%+v; want exit 5, rejected, drop reason msg_banned", code, receipt)
 	}
 }

@@ -80,12 +80,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 			if ircSender != nil {
 				bounded, cancel := context.WithTimeout(ctx, o.timeout)
 				defer cancel()
-				err := ircSender.Send(bounded, twitch.OutboundMessage{Channel: request.Channel, Text: request.Text, ReplyToMessageID: request.Reply, Action: request.Action})
-				status := 0
-				if errors.Is(err, twitch.ErrAuthFailed) {
-					status = 401
-				}
-				return producer.Acknowledgement{Unconfirmed: err == nil}, status, err
+				return ircAcknowledgement(ircSender.Send(bounded, twitch.OutboundMessage{Channel: request.Channel, Text: request.Text, ReplyToMessageID: request.Reply, Action: request.Action}))
 			}
 			result, status, err := sender.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply})
 			ack := producer.Acknowledgement{MessageID: result.MessageID, Sent: result.IsSent}
@@ -95,6 +90,24 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 			return ack, status, err
 		},
 	})
+}
+
+// ircAcknowledgement maps an IRC send error onto the acknowledgement and
+// HTTP-like status that Deliver turns into a receipt and exit code. A written
+// message is only unconfirmed: IRC returns no message ID. An auth failure
+// reports 401 so Deliver refreshes once. A refused JOIN means Twitch did not
+// take the message, so it is a drop like Helix is_sent=false (rejected,
+// exit 5), not an unknown outcome.
+func ircAcknowledgement(err error) (producer.Acknowledgement, int, error) {
+	var refused *irc.JoinRefusedError
+	if errors.As(err, &refused) {
+		return producer.Acknowledgement{DropReason: &automation.DropReason{Code: refused.Notice, Message: refused.Error()}}, 0, nil
+	}
+	status := 0
+	if errors.Is(err, twitch.ErrAuthFailed) {
+		status = 401
+	}
+	return producer.Acknowledgement{Unconfirmed: err == nil}, status, err
 }
 
 type acknowledgedSender struct {
