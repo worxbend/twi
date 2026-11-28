@@ -1,0 +1,2344 @@
+=== inline w=8 plain
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    hell"
+  text "    " w=0
+  text "hell" w=0 fg=#f2ede4
+row 2 "    o ch"
+  text "    " w=0
+  text "o ch" w=0 fg=#f2ede4
+row 3 "    at, "
+  text "    " w=0
+  text "at, " w=0 fg=#f2ede4
+row 4 "    how "
+  text "    " w=0
+  text "how " w=0 fg=#f2ede4
+row 5 "    is e"
+  text "    " w=0
+  text "is e" w=0 fg=#f2ede4
+row 6 "    very"
+  text "    " w=0
+  text "very" w=0 fg=#f2ede4
+row 7 "    one "
+  text "    " w=0
+  text "one " w=0 fg=#f2ede4
+row 8 "    doin"
+  text "    " w=0
+  text "doin" w=0 fg=#f2ede4
+row 9 "    g to"
+  text "    " w=0
+  text "g to" w=0 fg=#f2ede4
+row 10 "    nigh"
+  text "    " w=0
+  text "nigh" w=0 fg=#f2ede4
+row 11 "    t?"
+  text "    " w=0
+  text "t?" w=0 fg=#f2ede4
+=== inline w=8 action
+row 0 "* TwiBot"
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "dances w"
+  text "dances w" w=0 fg=#f2ede4
+row 2 "    ildl"
+  text "    " w=0
+  text "ildl" w=0 fg=#f2ede4
+row 3 "    y ac"
+  text "    " w=0
+  text "y ac" w=0 fg=#f2ede4
+row 4 "    ross"
+  text "    " w=0
+  text "ross" w=0 fg=#f2ede4
+row 5 "    the "
+  text "    " w=0
+  text "the " w=0 fg=#f2ede4
+row 6 "    stag"
+  text "    " w=0
+  text "stag" w=0 fg=#f2ede4
+row 7 "    e"
+  text "    " w=0
+  text "e" w=0 fg=#f2ede4
+=== inline w=8 notice
+row 0 "notice: "
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    [not"
+  text "    " w=0
+  notice "[not" w=0 fg=#e0a72e bold
+row 2 "    ice]"
+  text "    " w=0
+  notice "ice]" w=0 fg=#e0a72e bold
+row 3 "    Now "
+  text "    " w=0
+  text "Now " w=0 fg=#f2ede4
+row 4 "    host"
+  text "    " w=0
+  text "host" w=0 fg=#f2ede4
+row 5 "    ing "
+  text "    " w=0
+  text "ing " w=0 fg=#f2ede4
+row 6 "    exam"
+  text "    " w=0
+  text "exam" w=0 fg=#f2ede4
+row 7 "    ple."
+  text "    " w=0
+  text "ple." w=0 fg=#f2ede4
+=== inline w=8 system
+row 0 "system: "
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    [not"
+  text "    " w=0
+  notice "[not" w=0 fg=#e0a72e bold
+row 2 "    ice]"
+  text "    " w=0
+  notice "ice]" w=0 fg=#e0a72e bold
+row 3 "    conn"
+  text "    " w=0
+  text "conn" w=0 fg=#f2ede4
+row 4 "    ecte"
+  text "    " w=0
+  text "ecte" w=0 fg=#f2ede4
+row 5 "    d "
+  text "    " w=0
+  text "d " w=0 fg=#f2ede4
+row 6 "    to #"
+  text "    " w=0
+  text "to #" w=0 fg=#f2ede4
+row 7 "    exam"
+  text "    " w=0
+  text "exam" w=0 fg=#f2ede4
+row 8 "    ple"
+  text "    " w=0
+  text "ple" w=0 fg=#f2ede4
+=== inline w=8 deleted
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    [mes"
+  text "    " w=0
+  deleted "[mes" w=0 fg=#948f9c italic strike
+row 2 "    sage"
+  text "    " w=0
+  deleted "sage" w=0 fg=#948f9c italic strike
+row 3 "    dele"
+  text "    " w=0
+  deleted "dele" w=0 fg=#948f9c italic strike
+row 4 "    ted]"
+  text "    " w=0
+  deleted "ted]" w=0 fg=#948f9c italic strike
+=== inline w=8 reply
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    repl"
+  text "    " w=0
+  reply "repl" w=0 fg=#948f9c italic
+row 2 "    y "
+  text "    " w=0
+  reply "y " w=0 fg=#948f9c italic
+row 3 "    to V"
+  text "    " w=0
+  reply "to V" w=0 fg=#948f9c italic
+row 4 "    iewe"
+  text "    " w=0
+  reply "iewe" w=0 fg=#948f9c italic
+row 5 "    r: "
+  text "    " w=0
+  reply "r: " w=0 fg=#948f9c italic
+row 6 "    is "
+  text "    " w=0
+  reply "is " w=0 fg=#948f9c italic
+row 7 "    the "
+  text "    " w=0
+  reply "the " w=0 fg=#948f9c italic
+row 8 "    stre"
+  text "    " w=0
+  reply "stre" w=0 fg=#948f9c italic
+row 9 "    am l"
+  text "    " w=0
+  reply "am l" w=0 fg=#948f9c italic
+row 10 "    ive?"
+  text "    " w=0
+  reply "ive?" w=0 fg=#948f9c italic
+row 11 "@viewer "
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 12 "    yes "
+  text "    " w=0
+  text "yes " w=0 fg=#f2ede4
+row 13 "    it "
+  text "    " w=0
+  text "it " w=0 fg=#f2ede4
+row 14 "    is"
+  text "    " w=0
+  text "is" w=0 fg=#f2ede4
+=== inline w=8 first-message
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    hi e"
+  text "    " w=0
+  text "hi e" w=0 fg=#f2ede4
+row 2 "    very"
+  text "    " w=0
+  text "very" w=0 fg=#f2ede4
+row 3 "    one,"
+  text "    " w=0
+  text "one," w=0 fg=#f2ede4
+row 4 "    firs"
+  text "    " w=0
+  text "firs" w=0 fg=#f2ede4
+row 5 "    t ti"
+  text "    " w=0
+  text "t ti" w=0 fg=#f2ede4
+row 6 "    me "
+  text "    " w=0
+  text "me " w=0 fg=#f2ede4
+row 7 "    here"
+  text "    " w=0
+  text "here" w=0 fg=#f2ede4
+=== inline w=8 irc-emote-range
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "Kappa  h"
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " h" w=0 fg=#f2ede4
+row 2 "    ello"
+  text "    " w=0
+  text "ello" w=0 fg=#f2ede4
+row 3 "Kappa  "
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 4 "Pog..."
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== inline w=8 eventsub-fragments
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    gg "
+  text "    " w=0
+  text "gg " w=0 fg=#f2ede4
+row 2 "    @str"
+  text "    " w=0
+  mention "@str" w=0 fg=#d97757 bold
+row 3 "    eame"
+  text "    " w=0
+  mention "eame" w=0 fg=#d97757 bold
+row 4 "    r "
+  text "    " w=0
+  mention "r" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 5 "Kappa  "
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 6 ":em... "
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+row 7 "    😀 c"
+  text "    " w=0
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "c" w=0 fg=#e0a72e bold
+row 8 "    heer"
+  text "    " w=0
+  text "heer" w=0 fg=#e0a72e bold
+row 9 "    100"
+  text "    " w=0
+  text "100" w=0 fg=#e0a72e bold
+=== inline w=8 emoji
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    hi "
+  text "    " w=0
+  text "hi " w=0 fg=#f2ede4
+row 2 "    ☕️ "
+  text "    " w=0
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+row 3 "    👍🏽 "
+  text "    " w=0
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+row 4 "    👩\u200d💻 "
+  text "    " w=0
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+row 5 "    🇺🇸 "
+  text "    " w=0
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+row 6 "    ♥️"
+  text "    " w=0
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== inline w=8 cjk
+row 0 "日本語ユ"
+  username "日本語ユ" w=0 fg=#71bbea bold
+row 1 "ーザー ("
+  username "ーザー (" w=0 fg=#71bbea bold
+row 2 "nihongo_"
+  username "nihongo_" w=0 fg=#71bbea bold
+row 3 "user): "
+  username "user)" w=0 fg=#71bbea bold
+  text ": " w=0 fg=#f2ede4
+row 4 "    こん"
+  text "    " w=0
+  text "こん" w=0 fg=#f2ede4
+row 5 "    にち"
+  text "    " w=0
+  text "にち" w=0 fg=#f2ede4
+row 6 "    は世"
+  text "    " w=0
+  text "は世" w=0 fg=#f2ede4
+row 7 "    界、"
+  text "    " w=0
+  text "界、" w=0 fg=#f2ede4
+row 8 "    今日"
+  text "    " w=0
+  text "今日" w=0 fg=#f2ede4
+row 9 "    はい"
+  text "    " w=0
+  text "はい" w=0 fg=#f2ede4
+row 10 "    い天"
+  text "    " w=0
+  text "い天" w=0 fg=#f2ede4
+row 11 "    気で"
+  text "    " w=0
+  text "気で" w=0 fg=#f2ede4
+row 12 "    すね"
+  text "    " w=0
+  text "すね" w=0 fg=#f2ede4
+=== inline w=8 mention-in-email
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    mail"
+  text "    " w=0
+  text "mail" w=0 fg=#f2ede4
+row 2 "    me "
+  text "    " w=0
+  text "me " w=0 fg=#f2ede4
+row 3 "    at s"
+  text "    " w=0
+  text "at s" w=0 fg=#f2ede4
+row 4 "    omeo"
+  text "    " w=0
+  text "omeo" w=0 fg=#f2ede4
+row 5 "    ne@e"
+  text "    " w=0
+  text "ne@e" w=0 fg=#f2ede4
+row 6 "    xamp"
+  text "    " w=0
+  text "xamp" w=0 fg=#f2ede4
+row 7 "    le.c"
+  text "    " w=0
+  text "le.c" w=0 fg=#f2ede4
+row 8 "    om "
+  text "    " w=0
+  text "om " w=0 fg=#f2ede4
+row 9 "    or p"
+  text "    " w=0
+  text "or p" w=0 fg=#f2ede4
+row 10 "    ing "
+  text "    " w=0
+  text "ing " w=0 fg=#f2ede4
+row 11 "    @mod"
+  text "    " w=0
+  mention "@mod" w=0 fg=#d97757 bold
+row 12 "    _tea"
+  text "    " w=0
+  mention "_tea" w=0 fg=#d97757 bold
+row 13 "    m"
+  text "    " w=0
+  mention "m" w=0 fg=#d97757 bold
+=== inline w=8 author-meta
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    back"
+  text "    " w=0
+  text "back" w=0 fg=#f2ede4
+row 2 "    agai"
+  text "    " w=0
+  text "agai" w=0 fg=#f2ede4
+row 3 "    n"
+  text "    " w=0
+  text "n" w=0 fg=#f2ede4
+=== inline w=8 continues-group
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    and "
+  text "    " w=0
+  text "and " w=0 fg=#f2ede4
+row 2 "    one "
+  text "    " w=0
+  text "one " w=0 fg=#f2ede4
+row 3 "    more"
+  text "    " w=0
+  text "more" w=0 fg=#f2ede4
+row 4 "    thin"
+  text "    " w=0
+  text "thin" w=0 fg=#f2ede4
+row 5 "    g"
+  text "    " w=0
+  text "g" w=0 fg=#f2ede4
+=== inline w=24 plain
+row 0 "[T]  19:42 TwiBot: hello"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hello" w=0 fg=#f2ede4
+row 1 "                   chat,"
+  text "                   " w=0
+  text "chat," w=0 fg=#f2ede4
+row 2 "                   how "
+  text "                   " w=0
+  text "how " w=0 fg=#f2ede4
+row 3 "                   is ev"
+  text "                   " w=0
+  text "is ev" w=0 fg=#f2ede4
+row 4 "                   eryon"
+  text "                   " w=0
+  text "eryon" w=0 fg=#f2ede4
+row 5 "                   e doi"
+  text "                   " w=0
+  text "e doi" w=0 fg=#f2ede4
+row 6 "                   ng to"
+  text "                   " w=0
+  text "ng to" w=0 fg=#f2ede4
+row 7 "                   night"
+  text "                   " w=0
+  text "night" w=0 fg=#f2ede4
+row 8 "                   ?"
+  text "                   " w=0
+  text "?" w=0 fg=#f2ede4
+=== inline w=24 action
+row 0 "[T]  19:42 * TwiBot danc"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " danc" w=0 fg=#f2ede4
+row 1 "                    es w"
+  text "                    " w=0
+  text "es w" w=0 fg=#f2ede4
+row 2 "                    ildl"
+  text "                    " w=0
+  text "ildl" w=0 fg=#f2ede4
+row 3 "                    y ac"
+  text "                    " w=0
+  text "y ac" w=0 fg=#f2ede4
+row 4 "                    ross"
+  text "                    " w=0
+  text "ross" w=0 fg=#f2ede4
+row 5 "                    the "
+  text "                    " w=0
+  text "the " w=0 fg=#f2ede4
+row 6 "                    stag"
+  text "                    " w=0
+  text "stag" w=0 fg=#f2ede4
+row 7 "                    e"
+  text "                    " w=0
+  text "e" w=0 fg=#f2ede4
+=== inline w=24 notice
+row 0 "[N]  19:42 notice: [noti"
+  avatar "[N]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:notice:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[noti" w=0 fg=#e0a72e bold
+row 1 "                   ce] "
+  text "                   " w=0
+  notice "ce] " w=0 fg=#e0a72e bold
+row 2 "                   Now h"
+  text "                   " w=0
+  text "Now h" w=0 fg=#f2ede4
+row 3 "                   ostin"
+  text "                   " w=0
+  text "ostin" w=0 fg=#f2ede4
+row 4 "                   g exa"
+  text "                   " w=0
+  text "g exa" w=0 fg=#f2ede4
+row 5 "                   mple."
+  text "                   " w=0
+  text "mple." w=0 fg=#f2ede4
+=== inline w=24 system
+row 0 "[S]  --:-- system: [noti"
+  avatar "[S]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:system:
+  timestamp "--:-- " w=0 fg=#948f9c
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[noti" w=0 fg=#e0a72e bold
+row 1 "                   ce] c"
+  text "                   " w=0
+  notice "ce] " w=0 fg=#e0a72e bold
+  text "c" w=0 fg=#f2ede4
+row 2 "                   onnec"
+  text "                   " w=0
+  text "onnec" w=0 fg=#f2ede4
+row 3 "                   ted "
+  text "                   " w=0
+  text "ted " w=0 fg=#f2ede4
+row 4 "                   to #e"
+  text "                   " w=0
+  text "to #e" w=0 fg=#f2ede4
+row 5 "                   xampl"
+  text "                   " w=0
+  text "xampl" w=0 fg=#f2ede4
+row 6 "                   e"
+  text "                   " w=0
+  text "e" w=0 fg=#f2ede4
+=== inline w=24 deleted
+row 0 "[T]  19:42 TwiBot: [mess"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  deleted "[mess" w=0 fg=#948f9c italic strike
+row 1 "                   age d"
+  text "                   " w=0
+  deleted "age d" w=0 fg=#948f9c italic strike
+row 2 "                   elete"
+  text "                   " w=0
+  deleted "elete" w=0 fg=#948f9c italic strike
+row 3 "                   d]"
+  text "                   " w=0
+  deleted "d]" w=0 fg=#948f9c italic strike
+=== inline w=24 reply
+row 0 "[T]  2m TwiBot: reply "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "2m " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  reply "reply " w=0 fg=#948f9c italic
+row 1 "                to "
+  text "                " w=0
+  reply "to " w=0 fg=#948f9c italic
+row 2 "                Viewer: "
+  text "                " w=0
+  reply "Viewer: " w=0 fg=#948f9c italic
+row 3 "                is the "
+  text "                " w=0
+  reply "is the " w=0 fg=#948f9c italic
+row 4 "                stream "
+  text "                " w=0
+  reply "stream " w=0 fg=#948f9c italic
+row 5 "                live? "
+  text "                " w=0
+  reply "live? " w=0 fg=#948f9c italic
+row 6 "                @viewer "
+  text "                " w=0
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 7 "                yes it "
+  text "                " w=0
+  text "yes it " w=0 fg=#f2ede4
+row 8 "                is"
+  text "                " w=0
+  text "is" w=0 fg=#f2ede4
+=== inline w=24 first-message
+row 0 "[T]  19:42 ✦ TwiBot: hi "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  first_message "✦ " w=0 fg=#7fbf8e bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi " w=0 fg=#f2ede4
+row 1 "                     eve"
+  text "                     " w=0
+  text "eve" w=0 fg=#f2ede4
+row 2 "                     ryo"
+  text "                     " w=0
+  text "ryo" w=0 fg=#f2ede4
+row 3 "                     ne,"
+  text "                     " w=0
+  text "ne," w=0 fg=#f2ede4
+row 4 "                     fir"
+  text "                     " w=0
+  text "fir" w=0 fg=#f2ede4
+row 5 "                     st "
+  text "                     " w=0
+  text "st " w=0 fg=#f2ede4
+row 6 "                     tim"
+  text "                     " w=0
+  text "tim" w=0 fg=#f2ede4
+row 7 "                     e h"
+  text "                     " w=0
+  text "e h" w=0 fg=#f2ede4
+row 8 "                     ere"
+  text "                     " w=0
+  text "ere" w=0 fg=#f2ede4
+=== inline w=24 irc-emote-range
+row 0 "[T]  19:42 TwiBot: "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "Kappa  hello Kappa  "
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 2 "Pog..."
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== inline w=24 eventsub-fragments
+row 0 "[T]  19:42 TwiBot: gg "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": gg " w=0 fg=#f2ede4
+row 1 "@streamer Kappa  :em... "
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+row 2 "                   😀 ch"
+  text "                   " w=0
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "ch" w=0 fg=#e0a72e bold
+row 3 "                   eer10"
+  text "                   " w=0
+  text "eer10" w=0 fg=#e0a72e bold
+row 4 "                   0"
+  text "                   " w=0
+  text "0" w=0 fg=#e0a72e bold
+=== inline w=24 emoji
+row 0 "[T]  19:42 TwiBot: hi ☕️"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+row 1 "                   👍🏽 👩\u200d💻"
+  text "                   " w=0
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+row 2 "                   🇺🇸 ♥️"
+  text "                   " w=0
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== inline w=24 cjk
+row 0 "19:42 日本語ユーザー "
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "日本語ユーザー " w=0 fg=#71bbea bold
+row 1 "(nihongo_user): こんにち"
+  username "(nihongo_user)" w=0 fg=#71bbea bold
+  text ": こんにち" w=0 fg=#f2ede4
+row 2 "            は世界、今日"
+  text "            " w=0
+  text "は世界、今日" w=0 fg=#f2ede4
+row 3 "            はいい天気で"
+  text "            " w=0
+  text "はいい天気で" w=0 fg=#f2ede4
+row 4 "            すね"
+  text "            " w=0
+  text "すね" w=0 fg=#f2ede4
+=== inline w=24 mention-in-email
+row 0 "[T]  19:42 TwiBot: mail "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": mail " w=0 fg=#f2ede4
+row 1 "                   me "
+  text "                   " w=0
+  text "me " w=0 fg=#f2ede4
+row 2 "                   at so"
+  text "                   " w=0
+  text "at so" w=0 fg=#f2ede4
+row 3 "                   meone"
+  text "                   " w=0
+  text "meone" w=0 fg=#f2ede4
+row 4 "                   @exam"
+  text "                   " w=0
+  text "@exam" w=0 fg=#f2ede4
+row 5 "                   ple.c"
+  text "                   " w=0
+  text "ple.c" w=0 fg=#f2ede4
+row 6 "                   om "
+  text "                   " w=0
+  text "om " w=0 fg=#f2ede4
+row 7 "                   or "
+  text "                   " w=0
+  text "or " w=0 fg=#f2ede4
+row 8 "                   ping "
+  text "                   " w=0
+  text "ping " w=0 fg=#f2ede4
+row 9 "@mod_team"
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== inline w=24 author-meta
+row 0 "[T]  19:42 TwiBot: back "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": back " w=0 fg=#f2ede4
+row 1 "                   again"
+  text "                   " w=0
+  text "again" w=0 fg=#f2ede4
+=== inline w=24 continues-group
+row 0 "[T]  19:42 TwiBot: and "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": and " w=0 fg=#f2ede4
+row 1 "                   one "
+  text "                   " w=0
+  text "one " w=0 fg=#f2ede4
+row 2 "                   more "
+  text "                   " w=0
+  text "more " w=0 fg=#f2ede4
+row 3 "                   thing"
+  text "                   " w=0
+  text "thing" w=0 fg=#f2ede4
+=== inline w=40 plain
+row 0 "[T]  19:42 ◉ ★ TwiBot: hello chat, how "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  badge "◉" w=2 fg=#e0685a bold ref=badge:broadcaster/1:
+  badge "★" w=2 fg=#e0a72e bold ref=badge:subscriber/12:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hello chat, how " w=0 fg=#f2ede4
+row 1 "                       is everyone "
+  text "                       " w=0
+  text "is everyone " w=0 fg=#f2ede4
+row 2 "                       doing tonight?"
+  text "                       " w=0
+  text "doing tonight?" w=0 fg=#f2ede4
+=== inline w=40 action
+row 0 "[T]  19:42 * TwiBot dances wildly "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " dances wildly " w=0 fg=#f2ede4
+row 1 "                    across the stage"
+  text "                    " w=0
+  text "across the stage" w=0 fg=#f2ede4
+=== inline w=40 notice
+row 0 "[N]  19:42 notice: [notice] Now hosting "
+  avatar "[N]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:notice:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now hosting " w=0 fg=#f2ede4
+row 1 "                   example."
+  text "                   " w=0
+  text "example." w=0 fg=#f2ede4
+=== inline w=40 system
+row 0 "[S]  --:-- system: [notice] connected "
+  avatar "[S]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:system:
+  timestamp "--:-- " w=0 fg=#948f9c
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "connected " w=0 fg=#f2ede4
+row 1 "                   to #example"
+  text "                   " w=0
+  text "to #example" w=0 fg=#f2ede4
+=== inline w=40 deleted
+row 0 "[T]  19:42 TwiBot: [message deleted]"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  deleted "[message deleted]" w=0 fg=#948f9c italic strike
+=== inline w=40 reply
+row 0 "[T]  2m TwiBot: reply to Viewer: is the "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "2m " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  reply "reply to Viewer: is the " w=0 fg=#948f9c italic
+row 1 "                stream live? @viewer "
+  text "                " w=0
+  reply "stream live? " w=0 fg=#948f9c italic
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 2 "                yes it is"
+  text "                " w=0
+  text "yes it is" w=0 fg=#f2ede4
+=== inline w=40 first-message
+row 0 "[T]  19:42 ✦ TwiBot: hi everyone, first "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  first_message "✦ " w=0 fg=#7fbf8e bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi everyone, first " w=0 fg=#f2ede4
+row 1 "                     time here"
+  text "                     " w=0
+  text "time here" w=0 fg=#f2ede4
+=== inline w=40 irc-emote-range
+row 0 "[T]  19:42 TwiBot: Kappa  hello Kappa  "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 1 "                   Pog..."
+  text "                   " w=0
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== inline w=40 eventsub-fragments
+row 0 "[T]  19:42 TwiBot: gg @streamer Kappa  "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 1 "                   :em... 😀 cheer100"
+  text "                   " w=0
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "cheer100" w=0 fg=#e0a72e bold
+=== inline w=40 emoji
+row 0 "[T]  19:42 TwiBot: hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== inline w=40 cjk
+row 0 "[日] 19:42 日本語ユーザー (nihongo_user)"
+  avatar "[日]" w=5 fg=#1a1523 bg=#71bbea bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "日本語ユーザー (nihongo_user)" w=0 fg=#71bbea bold
+row 1 ": こんにちは世界、今日はいい天気ですね"
+  text ": こんにちは世界、今日はいい天気ですね" w=0 fg=#f2ede4
+=== inline w=40 mention-in-email
+row 0 "[T]  19:42 TwiBot: mail me at "
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": mail me at " w=0 fg=#f2ede4
+row 1 "                   someone@example.com "
+  text "                   " w=0
+  text "someone@example.com " w=0 fg=#f2ede4
+row 2 "                   or ping @mod_team"
+  text "                   " w=0
+  text "or ping " w=0 fg=#f2ede4
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== inline w=40 author-meta
+row 0 "[T]  19:42 TwiBot: back again"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": back again" w=0 fg=#f2ede4
+=== inline w=40 continues-group
+row 0 "[T]  19:42 TwiBot: and one more thing"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": and one more thing" w=0 fg=#f2ede4
+=== inline w=80 plain
+row 0 "[T]  19:42 ◉ ★ TwiBot: hello chat, how is everyone doing tonight?"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  badge "◉" w=2 fg=#e0685a bold ref=badge:broadcaster/1:
+  badge "★" w=2 fg=#e0a72e bold ref=badge:subscriber/12:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hello chat, how is everyone doing tonight?" w=0 fg=#f2ede4
+=== inline w=80 action
+row 0 "[T]  19:42 * TwiBot dances wildly across the stage"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " dances wildly across the stage" w=0 fg=#f2ede4
+=== inline w=80 notice
+row 0 "[N]  19:42 notice: [notice] Now hosting example."
+  avatar "[N]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:notice:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now hosting example." w=0 fg=#f2ede4
+=== inline w=80 system
+row 0 "[S]  --:-- system: [notice] connected to #example"
+  avatar "[S]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:system:
+  timestamp "--:-- " w=0 fg=#948f9c
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "connected to #example" w=0 fg=#f2ede4
+=== inline w=80 deleted
+row 0 "[T]  19:42 TwiBot: [message deleted]"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  deleted "[message deleted]" w=0 fg=#948f9c italic strike
+=== inline w=80 reply
+row 0 "[T]  2m TwiBot: reply to Viewer: is the stream live? @viewer yes it is"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "2m " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  reply "reply to Viewer: is the stream live? " w=0 fg=#948f9c italic
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " yes it is" w=0 fg=#f2ede4
+=== inline w=80 first-message
+row 0 "[T]  19:42 ✦ TwiBot: hi everyone, first time here"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  first_message "✦ " w=0 fg=#7fbf8e bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi everyone, first time here" w=0 fg=#f2ede4
+=== inline w=80 irc-emote-range
+row 0 "[T]  19:42 TwiBot: Kappa  hello Kappa  Pog..."
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== inline w=80 eventsub-fragments
+row 0 "[T]  19:42 TwiBot: gg @streamer Kappa  :em... 😀 cheer100"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "cheer100" w=0 fg=#e0a72e bold
+=== inline w=80 emoji
+row 0 "[T]  19:42 TwiBot: hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== inline w=80 cjk
+row 0 "[日] 19:42 日本語ユーザー (nihongo_user): こんにちは世界、今日はいい天気ですね"
+  avatar "[日]" w=5 fg=#1a1523 bg=#71bbea bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "日本語ユーザー (nihongo_user)" w=0 fg=#71bbea bold
+  text ": こんにちは世界、今日はいい天気ですね" w=0 fg=#f2ede4
+=== inline w=80 mention-in-email
+row 0 "[T]  19:42 TwiBot: mail me at someone@example.com or ping @mod_team"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": mail me at someone@example.com or ping " w=0 fg=#f2ede4
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== inline w=80 author-meta
+row 0 "[T]  19:42 TwiBot: back again"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": back again" w=0 fg=#f2ede4
+=== inline w=80 continues-group
+row 0 "[T]  19:42 TwiBot: and one more thing"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  timestamp "19:42 " w=0 fg=#948f9c
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": and one more thing" w=0 fg=#f2ede4
+=== grouped w=8 plain
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "hello "
+  text "hello " w=0 fg=#f2ede4
+row 2 "chat, "
+  text "chat, " w=0 fg=#f2ede4
+row 3 "how is e"
+  text "how is e" w=0 fg=#f2ede4
+row 4 "veryone "
+  text "veryone " w=0 fg=#f2ede4
+row 5 "doing "
+  text "doing " w=0 fg=#f2ede4
+row 6 "tonight?"
+  text "tonight?" w=0 fg=#f2ede4
+=== grouped w=8 action
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "dances "
+  text "dances " w=0 fg=#f2ede4
+row 2 "wildly "
+  text "wildly " w=0 fg=#f2ede4
+row 3 "across "
+  text "across " w=0 fg=#f2ede4
+row 4 "the "
+  text "the " w=0 fg=#f2ede4
+row 5 "stage"
+  text "stage" w=0 fg=#f2ede4
+=== grouped w=8 notice
+row 0 "notice"
+  username "notice" w=0 fg=#f2ede4 bold
+row 1 "[notice]"
+  notice "[notice]" w=0 fg=#e0a72e bold
+row 2 "Now "
+  text "Now " w=0 fg=#f2ede4
+row 3 "hosting "
+  text "hosting " w=0 fg=#f2ede4
+row 4 "example."
+  text "example." w=0 fg=#f2ede4
+=== grouped w=8 system
+row 0 "system"
+  username "system" w=0 fg=#f2ede4 bold
+row 1 "[notice]"
+  notice "[notice]" w=0 fg=#e0a72e bold
+row 2 "connecte"
+  text "connecte" w=0 fg=#f2ede4
+row 3 "d to "
+  text "d to " w=0 fg=#f2ede4
+row 4 "#example"
+  text "#example" w=0 fg=#f2ede4
+=== grouped w=8 deleted
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "[message"
+  deleted "[message" w=0 fg=#948f9c italic strike
+row 2 "deleted]"
+  deleted "deleted]" w=0 fg=#948f9c italic strike
+=== grouped w=8 reply
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "reply "
+  reply "reply " w=0 fg=#948f9c italic
+row 2 "to "
+  reply "to " w=0 fg=#948f9c italic
+row 3 "Viewer: "
+  reply "Viewer: " w=0 fg=#948f9c italic
+row 4 "is the "
+  reply "is the " w=0 fg=#948f9c italic
+row 5 "stream "
+  reply "stream " w=0 fg=#948f9c italic
+row 6 "live? "
+  reply "live? " w=0 fg=#948f9c italic
+row 7 "@viewer "
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 8 "yes it "
+  text "yes it " w=0 fg=#f2ede4
+row 9 "is"
+  text "is" w=0 fg=#f2ede4
+=== grouped w=8 first-message
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "hi every"
+  text "hi every" w=0 fg=#f2ede4
+row 2 "one, "
+  text "one, " w=0 fg=#f2ede4
+row 3 "first "
+  text "first " w=0 fg=#f2ede4
+row 4 "time "
+  text "time " w=0 fg=#f2ede4
+row 5 "here"
+  text "here" w=0 fg=#f2ede4
+=== grouped w=8 irc-emote-range
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "Kappa  "
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 2 "hello "
+  text "hello " w=0 fg=#f2ede4
+row 3 "Kappa  "
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 4 "Pog..."
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== grouped w=8 eventsub-fragments
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "gg "
+  text "gg " w=0 fg=#f2ede4
+row 2 "@streame"
+  mention "@streame" w=0 fg=#d97757 bold
+row 3 "r Kappa "
+  mention "r" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+row 4 ":em... "
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+row 5 "😀 "
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+row 6 "cheer100"
+  text "cheer100" w=0 fg=#e0a72e bold
+=== grouped w=8 emoji
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "hi ☕️ 👍🏽"
+  text "hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+row 2 "👩\u200d💻 🇺🇸 ♥️"
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== grouped w=8 cjk
+row 0 "日本語ユ"
+  username "日本語ユ" w=0 fg=#71bbea bold
+row 1 "ーザー ("
+  username "ーザー (" w=0 fg=#71bbea bold
+row 2 "nihongo_"
+  username "nihongo_" w=0 fg=#71bbea bold
+row 3 "user)"
+  username "user)" w=0 fg=#71bbea bold
+row 4 "こんにち"
+  text "こんにち" w=0 fg=#f2ede4
+row 5 "は世界、"
+  text "は世界、" w=0 fg=#f2ede4
+row 6 "今日はい"
+  text "今日はい" w=0 fg=#f2ede4
+row 7 "い天気で"
+  text "い天気で" w=0 fg=#f2ede4
+row 8 "すね"
+  text "すね" w=0 fg=#f2ede4
+=== grouped w=8 mention-in-email
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "mail me "
+  text "mail me " w=0 fg=#f2ede4
+row 2 "at someo"
+  text "at someo" w=0 fg=#f2ede4
+row 3 "ne@examp"
+  text "ne@examp" w=0 fg=#f2ede4
+row 4 "le.com "
+  text "le.com " w=0 fg=#f2ede4
+row 5 "or ping "
+  text "or ping " w=0 fg=#f2ede4
+row 6 "@mod_tea"
+  mention "@mod_tea" w=0 fg=#d97757 bold
+row 7 "m"
+  mention "m" w=0 fg=#d97757 bold
+=== grouped w=8 author-meta
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "back "
+  text "back " w=0 fg=#f2ede4
+row 2 "again"
+  text "again" w=0 fg=#f2ede4
+=== grouped w=8 continues-group
+row 0 "and one "
+  text "and one " w=0 fg=#f2ede4
+row 1 "more "
+  text "more " w=0 fg=#f2ede4
+row 2 "thing"
+  text "thing" w=0 fg=#f2ede4
+=== grouped w=24 plain
+row 0 "TwiBot ◉ ★ "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " " w=0
+  badge "◉" w=2 fg=#e0685a bold ref=badge:broadcaster/1:
+  badge "★" w=2 fg=#e0a72e bold ref=badge:subscriber/12:
+row 1 "  hello chat, how is "
+  text "  " w=0
+  text "hello chat, how is " w=0 fg=#f2ede4
+row 2 "  everyone doing "
+  text "  " w=0
+  text "everyone doing " w=0 fg=#f2ede4
+row 3 "  tonight?"
+  text "  " w=0
+  text "tonight?" w=0 fg=#f2ede4
+=== grouped w=24 action
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  dances wildly across "
+  text "  " w=0
+  text "dances wildly across " w=0 fg=#f2ede4
+row 2 "  the stage"
+  text "  " w=0
+  text "the stage" w=0 fg=#f2ede4
+=== grouped w=24 notice
+row 0 "notice"
+  username "notice" w=0 fg=#f2ede4 bold
+row 1 "  [notice] Now hosting "
+  text "  " w=0
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now hosting " w=0 fg=#f2ede4
+row 2 "  example."
+  text "  " w=0
+  text "example." w=0 fg=#f2ede4
+=== grouped w=24 system
+row 0 "system"
+  username "system" w=0 fg=#f2ede4 bold
+row 1 "  [notice] connected to "
+  text "  " w=0
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "connected to " w=0 fg=#f2ede4
+row 2 "  #example"
+  text "  " w=0
+  text "#example" w=0 fg=#f2ede4
+=== grouped w=24 deleted
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  [message deleted]"
+  text "  " w=0
+  deleted "[message deleted]" w=0 fg=#948f9c italic strike
+=== grouped w=24 reply
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  reply to Viewer: is "
+  text "  " w=0
+  reply "reply to Viewer: is " w=0 fg=#948f9c italic
+row 2 "  the stream live? "
+  text "  " w=0
+  reply "the stream live? " w=0 fg=#948f9c italic
+row 3 "  @viewer yes it is"
+  text "  " w=0
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " yes it is" w=0 fg=#f2ede4
+=== grouped w=24 first-message
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  hi everyone, first "
+  text "  " w=0
+  text "hi everyone, first " w=0 fg=#f2ede4
+row 2 "  time here"
+  text "  " w=0
+  text "time here" w=0 fg=#f2ede4
+=== grouped w=24 irc-emote-range
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  Kappa  hello Kappa  "
+  text "  " w=0
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 2 "  Pog..."
+  text "  " w=0
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== grouped w=24 eventsub-fragments
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  gg @streamer Kappa  "
+  text "  " w=0
+  text "gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 2 "  :em... 😀 cheer100"
+  text "  " w=0
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "cheer100" w=0 fg=#e0a72e bold
+=== grouped w=24 emoji
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️"
+  text "  " w=0
+  text "hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== grouped w=24 cjk
+row 0 "日本語ユーザー "
+  username "日本語ユーザー " w=0 fg=#71bbea bold
+row 1 "  (nihongo_user)"
+  text "  " w=0
+  username "(nihongo_user)" w=0 fg=#71bbea bold
+row 2 "  こんにちは世界、今日は"
+  text "  " w=0
+  text "こんにちは世界、今日は" w=0 fg=#f2ede4
+row 3 "  いい天気ですね"
+  text "  " w=0
+  text "いい天気ですね" w=0 fg=#f2ede4
+=== grouped w=24 mention-in-email
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  mail me at "
+  text "  " w=0
+  text "mail me at " w=0 fg=#f2ede4
+row 2 "  someone@example.com "
+  text "  " w=0
+  text "someone@example.com " w=0 fg=#f2ede4
+row 3 "  or ping @mod_team"
+  text "  " w=0
+  text "or ping " w=0 fg=#f2ede4
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== grouped w=24 author-meta
+row 0 "TwiBot"
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "  back again"
+  text "  " w=0
+  text "back again" w=0 fg=#f2ede4
+=== grouped w=24 continues-group
+row 0 "  and one more thing"
+  text "  " w=0
+  text "and one more thing" w=0 fg=#f2ede4
+=== grouped w=40 plain
+row 0 "[T]  TwiBot ◉ ★  19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " " w=0
+  badge "◉" w=2 fg=#e0685a bold ref=badge:broadcaster/1:
+  badge "★" w=2 fg=#e0a72e bold ref=badge:subscriber/12:
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   hello chat, how is everyone doing "
+  text "   " w=0
+  text "hello chat, how is everyone doing " w=0 fg=#f2ede4
+row 2 "   tonight?"
+  text "   " w=0
+  text "tonight?" w=0 fg=#f2ede4
+=== grouped w=40 action
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   dances wildly across the stage"
+  text "   " w=0
+  text "dances wildly across the stage" w=0 fg=#f2ede4
+=== grouped w=40 notice
+row 0 "[N]  notice 19:42"
+  avatar "[N]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:notice:
+  username "notice" w=0 fg=#f2ede4 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   [notice] Now hosting example."
+  text "   " w=0
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now hosting example." w=0 fg=#f2ede4
+=== grouped w=40 system
+row 0 "[S]  system --:--"
+  avatar "[S]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:system:
+  username "system" w=0 fg=#f2ede4 bold
+  timestamp " --:--" w=0 fg=#948f9c
+row 1 "   [notice] connected to #example"
+  text "   " w=0
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "connected to #example" w=0 fg=#f2ede4
+=== grouped w=40 deleted
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   [message deleted]"
+  text "   " w=0
+  deleted "[message deleted]" w=0 fg=#948f9c italic strike
+=== grouped w=40 reply
+row 0 "[T]  TwiBot 2m"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 2m" w=0 fg=#948f9c
+row 1 "   reply to Viewer: is the stream live? "
+  text "   " w=0
+  reply "reply to Viewer: is the stream live? " w=0 fg=#948f9c italic
+row 2 "   @viewer yes it is"
+  text "   " w=0
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " yes it is" w=0 fg=#f2ede4
+=== grouped w=40 first-message
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   hi everyone, first time here"
+  text "   " w=0
+  text "hi everyone, first time here" w=0 fg=#f2ede4
+=== grouped w=40 irc-emote-range
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   Kappa  hello Kappa  Pog..."
+  text "   " w=0
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== grouped w=40 eventsub-fragments
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   gg @streamer Kappa  :em... 😀 "
+  text "   " w=0
+  text "gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+row 2 "   cheer100"
+  text "   " w=0
+  text "cheer100" w=0 fg=#e0a72e bold
+=== grouped w=40 emoji
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️"
+  text "   " w=0
+  text "hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== grouped w=40 cjk
+row 0 "[日] 日本語ユーザー (nihongo_user) 19:42"
+  avatar "[日]" w=5 fg=#1a1523 bg=#71bbea bold ref=avatar:1001:
+  username "日本語ユーザー (nihongo_user)" w=0 fg=#71bbea bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   こんにちは世界、今日はいい天気ですね"
+  text "   " w=0
+  text "こんにちは世界、今日はいい天気ですね" w=0 fg=#f2ede4
+=== grouped w=40 mention-in-email
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   mail me at someone@example.com or "
+  text "   " w=0
+  text "mail me at someone@example.com or " w=0 fg=#f2ede4
+row 2 "   ping @mod_team"
+  text "   " w=0
+  text "ping " w=0 fg=#f2ede4
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== grouped w=40 author-meta
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   back again"
+  text "   " w=0
+  text "back again" w=0 fg=#f2ede4
+=== grouped w=40 continues-group
+row 0 "   and one more thing"
+  text "   " w=0
+  text "and one more thing" w=0 fg=#f2ede4
+=== grouped w=80 plain
+row 0 "[T]  TwiBot ◉ ★  19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " " w=0
+  badge "◉" w=2 fg=#e0685a bold ref=badge:broadcaster/1:
+  badge "★" w=2 fg=#e0a72e bold ref=badge:subscriber/12:
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   hello chat, how is everyone doing tonight?"
+  text "   " w=0
+  text "hello chat, how is everyone doing tonight?" w=0 fg=#f2ede4
+=== grouped w=80 action
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   dances wildly across the stage"
+  text "   " w=0
+  text "dances wildly across the stage" w=0 fg=#f2ede4
+=== grouped w=80 notice
+row 0 "[N]  notice 19:42"
+  avatar "[N]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:notice:
+  username "notice" w=0 fg=#f2ede4 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   [notice] Now hosting example."
+  text "   " w=0
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now hosting example." w=0 fg=#f2ede4
+=== grouped w=80 system
+row 0 "[S]  system --:--"
+  avatar "[S]" w=5 fg=#1a1523 bg=#f2ede4 bold ref=avatar:system:
+  username "system" w=0 fg=#f2ede4 bold
+  timestamp " --:--" w=0 fg=#948f9c
+row 1 "   [notice] connected to #example"
+  text "   " w=0
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "connected to #example" w=0 fg=#f2ede4
+=== grouped w=80 deleted
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   [message deleted]"
+  text "   " w=0
+  deleted "[message deleted]" w=0 fg=#948f9c italic strike
+=== grouped w=80 reply
+row 0 "[T]  TwiBot 2m"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 2m" w=0 fg=#948f9c
+row 1 "   reply to Viewer: is the stream live? @viewer yes it is"
+  text "   " w=0
+  reply "reply to Viewer: is the stream live? " w=0 fg=#948f9c italic
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " yes it is" w=0 fg=#f2ede4
+=== grouped w=80 first-message
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   hi everyone, first time here"
+  text "   " w=0
+  text "hi everyone, first time here" w=0 fg=#f2ede4
+=== grouped w=80 irc-emote-range
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   Kappa  hello Kappa  Pog..."
+  text "   " w=0
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== grouped w=80 eventsub-fragments
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   gg @streamer Kappa  :em... 😀 cheer100"
+  text "   " w=0
+  text "gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "cheer100" w=0 fg=#e0a72e bold
+=== grouped w=80 emoji
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️"
+  text "   " w=0
+  text "hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== grouped w=80 cjk
+row 0 "[日] 日本語ユーザー (nihongo_user) 19:42"
+  avatar "[日]" w=5 fg=#1a1523 bg=#71bbea bold ref=avatar:1001:
+  username "日本語ユーザー (nihongo_user)" w=0 fg=#71bbea bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   こんにちは世界、今日はいい天気ですね"
+  text "   " w=0
+  text "こんにちは世界、今日はいい天気ですね" w=0 fg=#f2ede4
+=== grouped w=80 mention-in-email
+row 0 "[T]  TwiBot 19:42"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+row 1 "   mail me at someone@example.com or ping @mod_team"
+  text "   " w=0
+  text "mail me at someone@example.com or ping " w=0 fg=#f2ede4
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== grouped w=80 author-meta
+row 0 "[T]  TwiBot 19:42 · mod · sub 14mo · follows 1y · seen 3h"
+  avatar "[T]" w=5 fg=#1a1523 bg=#e4b877 bold ref=avatar:1001:
+  username "TwiBot" w=0 fg=#e4b877 bold
+  timestamp " 19:42" w=0 fg=#948f9c
+  text " · mod · sub 14mo · follows 1y · seen 3h" w=0 fg=#948f9c italic
+row 1 "   back again"
+  text "   " w=0
+  text "back again" w=0 fg=#f2ede4
+=== grouped w=80 continues-group
+row 0 "   and one more thing"
+  text "   " w=0
+  text "and one more thing" w=0 fg=#f2ede4
+=== compact w=8 plain
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    hell"
+  text "    " w=0
+  text "hell" w=0 fg=#f2ede4
+row 2 "    o ch"
+  text "    " w=0
+  text "o ch" w=0 fg=#f2ede4
+row 3 "    at, "
+  text "    " w=0
+  text "at, " w=0 fg=#f2ede4
+row 4 "    how "
+  text "    " w=0
+  text "how " w=0 fg=#f2ede4
+row 5 "    is e"
+  text "    " w=0
+  text "is e" w=0 fg=#f2ede4
+row 6 "    very"
+  text "    " w=0
+  text "very" w=0 fg=#f2ede4
+row 7 "    one "
+  text "    " w=0
+  text "one " w=0 fg=#f2ede4
+row 8 "    doin"
+  text "    " w=0
+  text "doin" w=0 fg=#f2ede4
+row 9 "    g to"
+  text "    " w=0
+  text "g to" w=0 fg=#f2ede4
+row 10 "    nigh"
+  text "    " w=0
+  text "nigh" w=0 fg=#f2ede4
+row 11 "    t?"
+  text "    " w=0
+  text "t?" w=0 fg=#f2ede4
+=== compact w=8 action
+row 0 "* TwiBot"
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+row 1 "dances w"
+  text "dances w" w=0 fg=#f2ede4
+row 2 "    ildl"
+  text "    " w=0
+  text "ildl" w=0 fg=#f2ede4
+row 3 "    y ac"
+  text "    " w=0
+  text "y ac" w=0 fg=#f2ede4
+row 4 "    ross"
+  text "    " w=0
+  text "ross" w=0 fg=#f2ede4
+row 5 "    the "
+  text "    " w=0
+  text "the " w=0 fg=#f2ede4
+row 6 "    stag"
+  text "    " w=0
+  text "stag" w=0 fg=#f2ede4
+row 7 "    e"
+  text "    " w=0
+  text "e" w=0 fg=#f2ede4
+=== compact w=8 notice
+row 0 "notice: "
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    [not"
+  text "    " w=0
+  notice "[not" w=0 fg=#e0a72e bold
+row 2 "    ice]"
+  text "    " w=0
+  notice "ice]" w=0 fg=#e0a72e bold
+row 3 "    Now "
+  text "    " w=0
+  text "Now " w=0 fg=#f2ede4
+row 4 "    host"
+  text "    " w=0
+  text "host" w=0 fg=#f2ede4
+row 5 "    ing "
+  text "    " w=0
+  text "ing " w=0 fg=#f2ede4
+row 6 "    exam"
+  text "    " w=0
+  text "exam" w=0 fg=#f2ede4
+row 7 "    ple."
+  text "    " w=0
+  text "ple." w=0 fg=#f2ede4
+=== compact w=8 system
+row 0 "system: "
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    [not"
+  text "    " w=0
+  notice "[not" w=0 fg=#e0a72e bold
+row 2 "    ice]"
+  text "    " w=0
+  notice "ice]" w=0 fg=#e0a72e bold
+row 3 "    conn"
+  text "    " w=0
+  text "conn" w=0 fg=#f2ede4
+row 4 "    ecte"
+  text "    " w=0
+  text "ecte" w=0 fg=#f2ede4
+row 5 "    d "
+  text "    " w=0
+  text "d " w=0 fg=#f2ede4
+row 6 "    to #"
+  text "    " w=0
+  text "to #" w=0 fg=#f2ede4
+row 7 "    exam"
+  text "    " w=0
+  text "exam" w=0 fg=#f2ede4
+row 8 "    ple"
+  text "    " w=0
+  text "ple" w=0 fg=#f2ede4
+=== compact w=8 deleted
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    [mes"
+  text "    " w=0
+  deleted "[mes" w=0 fg=#948f9c italic strike
+row 2 "    sage"
+  text "    " w=0
+  deleted "sage" w=0 fg=#948f9c italic strike
+row 3 "    dele"
+  text "    " w=0
+  deleted "dele" w=0 fg=#948f9c italic strike
+row 4 "    ted]"
+  text "    " w=0
+  deleted "ted]" w=0 fg=#948f9c italic strike
+=== compact w=8 reply
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    repl"
+  text "    " w=0
+  reply "repl" w=0 fg=#948f9c italic
+row 2 "    y "
+  text "    " w=0
+  reply "y " w=0 fg=#948f9c italic
+row 3 "    to V"
+  text "    " w=0
+  reply "to V" w=0 fg=#948f9c italic
+row 4 "    iewe"
+  text "    " w=0
+  reply "iewe" w=0 fg=#948f9c italic
+row 5 "    r: "
+  text "    " w=0
+  reply "r: " w=0 fg=#948f9c italic
+row 6 "    is "
+  text "    " w=0
+  reply "is " w=0 fg=#948f9c italic
+row 7 "    the "
+  text "    " w=0
+  reply "the " w=0 fg=#948f9c italic
+row 8 "    stre"
+  text "    " w=0
+  reply "stre" w=0 fg=#948f9c italic
+row 9 "    am l"
+  text "    " w=0
+  reply "am l" w=0 fg=#948f9c italic
+row 10 "    ive?"
+  text "    " w=0
+  reply "ive?" w=0 fg=#948f9c italic
+row 11 "@viewer "
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 12 "    yes "
+  text "    " w=0
+  text "yes " w=0 fg=#f2ede4
+row 13 "    it "
+  text "    " w=0
+  text "it " w=0 fg=#f2ede4
+row 14 "    is"
+  text "    " w=0
+  text "is" w=0 fg=#f2ede4
+=== compact w=8 first-message
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    hi e"
+  text "    " w=0
+  text "hi e" w=0 fg=#f2ede4
+row 2 "    very"
+  text "    " w=0
+  text "very" w=0 fg=#f2ede4
+row 3 "    one,"
+  text "    " w=0
+  text "one," w=0 fg=#f2ede4
+row 4 "    firs"
+  text "    " w=0
+  text "firs" w=0 fg=#f2ede4
+row 5 "    t ti"
+  text "    " w=0
+  text "t ti" w=0 fg=#f2ede4
+row 6 "    me "
+  text "    " w=0
+  text "me " w=0 fg=#f2ede4
+row 7 "    here"
+  text "    " w=0
+  text "here" w=0 fg=#f2ede4
+=== compact w=8 irc-emote-range
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "Kappa  h"
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " h" w=0 fg=#f2ede4
+row 2 "    ello"
+  text "    " w=0
+  text "ello" w=0 fg=#f2ede4
+row 3 "Kappa  "
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 4 "Pog..."
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== compact w=8 eventsub-fragments
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    gg "
+  text "    " w=0
+  text "gg " w=0 fg=#f2ede4
+row 2 "    @str"
+  text "    " w=0
+  mention "@str" w=0 fg=#d97757 bold
+row 3 "    eame"
+  text "    " w=0
+  mention "eame" w=0 fg=#d97757 bold
+row 4 "    r "
+  text "    " w=0
+  mention "r" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 5 "Kappa  "
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+row 6 ":em... "
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+row 7 "    😀 c"
+  text "    " w=0
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "c" w=0 fg=#e0a72e bold
+row 8 "    heer"
+  text "    " w=0
+  text "heer" w=0 fg=#e0a72e bold
+row 9 "    100"
+  text "    " w=0
+  text "100" w=0 fg=#e0a72e bold
+=== compact w=8 emoji
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    hi "
+  text "    " w=0
+  text "hi " w=0 fg=#f2ede4
+row 2 "    ☕️ "
+  text "    " w=0
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+row 3 "    👍🏽 "
+  text "    " w=0
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+row 4 "    👩\u200d💻 "
+  text "    " w=0
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+row 5 "    🇺🇸 "
+  text "    " w=0
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+row 6 "    ♥️"
+  text "    " w=0
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== compact w=8 cjk
+row 0 "日本語ユ"
+  username "日本語ユ" w=0 fg=#71bbea bold
+row 1 "ーザー ("
+  username "ーザー (" w=0 fg=#71bbea bold
+row 2 "nihongo_"
+  username "nihongo_" w=0 fg=#71bbea bold
+row 3 "user): "
+  username "user)" w=0 fg=#71bbea bold
+  text ": " w=0 fg=#f2ede4
+row 4 "    こん"
+  text "    " w=0
+  text "こん" w=0 fg=#f2ede4
+row 5 "    にち"
+  text "    " w=0
+  text "にち" w=0 fg=#f2ede4
+row 6 "    は世"
+  text "    " w=0
+  text "は世" w=0 fg=#f2ede4
+row 7 "    界、"
+  text "    " w=0
+  text "界、" w=0 fg=#f2ede4
+row 8 "    今日"
+  text "    " w=0
+  text "今日" w=0 fg=#f2ede4
+row 9 "    はい"
+  text "    " w=0
+  text "はい" w=0 fg=#f2ede4
+row 10 "    い天"
+  text "    " w=0
+  text "い天" w=0 fg=#f2ede4
+row 11 "    気で"
+  text "    " w=0
+  text "気で" w=0 fg=#f2ede4
+row 12 "    すね"
+  text "    " w=0
+  text "すね" w=0 fg=#f2ede4
+=== compact w=8 mention-in-email
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    mail"
+  text "    " w=0
+  text "mail" w=0 fg=#f2ede4
+row 2 "    me "
+  text "    " w=0
+  text "me " w=0 fg=#f2ede4
+row 3 "    at s"
+  text "    " w=0
+  text "at s" w=0 fg=#f2ede4
+row 4 "    omeo"
+  text "    " w=0
+  text "omeo" w=0 fg=#f2ede4
+row 5 "    ne@e"
+  text "    " w=0
+  text "ne@e" w=0 fg=#f2ede4
+row 6 "    xamp"
+  text "    " w=0
+  text "xamp" w=0 fg=#f2ede4
+row 7 "    le.c"
+  text "    " w=0
+  text "le.c" w=0 fg=#f2ede4
+row 8 "    om "
+  text "    " w=0
+  text "om " w=0 fg=#f2ede4
+row 9 "    or p"
+  text "    " w=0
+  text "or p" w=0 fg=#f2ede4
+row 10 "    ing "
+  text "    " w=0
+  text "ing " w=0 fg=#f2ede4
+row 11 "    @mod"
+  text "    " w=0
+  mention "@mod" w=0 fg=#d97757 bold
+row 12 "    _tea"
+  text "    " w=0
+  mention "_tea" w=0 fg=#d97757 bold
+row 13 "    m"
+  text "    " w=0
+  mention "m" w=0 fg=#d97757 bold
+=== compact w=8 author-meta
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    back"
+  text "    " w=0
+  text "back" w=0 fg=#f2ede4
+row 2 "    agai"
+  text "    " w=0
+  text "agai" w=0 fg=#f2ede4
+row 3 "    n"
+  text "    " w=0
+  text "n" w=0 fg=#f2ede4
+=== compact w=8 continues-group
+row 0 "TwiBot: "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+row 1 "    and "
+  text "    " w=0
+  text "and " w=0 fg=#f2ede4
+row 2 "    one "
+  text "    " w=0
+  text "one " w=0 fg=#f2ede4
+row 3 "    more"
+  text "    " w=0
+  text "more" w=0 fg=#f2ede4
+row 4 "    thin"
+  text "    " w=0
+  text "thin" w=0 fg=#f2ede4
+row 5 "    g"
+  text "    " w=0
+  text "g" w=0 fg=#f2ede4
+=== compact w=24 plain
+row 0 "TwiBot: hello chat, how "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hello chat, how " w=0 fg=#f2ede4
+row 1 "        is everyone "
+  text "        " w=0
+  text "is everyone " w=0 fg=#f2ede4
+row 2 "        doing tonight?"
+  text "        " w=0
+  text "doing tonight?" w=0 fg=#f2ede4
+=== compact w=24 action
+row 0 "* TwiBot dances wildly "
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " dances wildly " w=0 fg=#f2ede4
+row 1 "         across the "
+  text "         " w=0
+  text "across the " w=0 fg=#f2ede4
+row 2 "         stage"
+  text "         " w=0
+  text "stage" w=0 fg=#f2ede4
+=== compact w=24 notice
+row 0 "notice: [notice] Now "
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now " w=0 fg=#f2ede4
+row 1 "        hosting example."
+  text "        " w=0
+  text "hosting example." w=0 fg=#f2ede4
+=== compact w=24 system
+row 0 "system: [notice] "
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+row 1 "        connected to "
+  text "        " w=0
+  text "connected to " w=0 fg=#f2ede4
+row 2 "        #example"
+  text "        " w=0
+  text "#example" w=0 fg=#f2ede4
+=== compact w=24 deleted
+row 0 "TwiBot: [message "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  deleted "[message " w=0 fg=#948f9c italic strike
+row 1 "        deleted]"
+  text "        " w=0
+  deleted "deleted]" w=0 fg=#948f9c italic strike
+=== compact w=24 reply
+row 0 "TwiBot: reply to "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  reply "reply to " w=0 fg=#948f9c italic
+row 1 "        Viewer: is the "
+  text "        " w=0
+  reply "Viewer: is the " w=0 fg=#948f9c italic
+row 2 "        stream live? "
+  text "        " w=0
+  reply "stream live? " w=0 fg=#948f9c italic
+row 3 "        @viewer yes it "
+  text "        " w=0
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " yes it " w=0 fg=#f2ede4
+row 4 "        is"
+  text "        " w=0
+  text "is" w=0 fg=#f2ede4
+=== compact w=24 first-message
+row 0 "TwiBot: hi everyone, "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi everyone, " w=0 fg=#f2ede4
+row 1 "        first time here"
+  text "        " w=0
+  text "first time here" w=0 fg=#f2ede4
+=== compact w=24 irc-emote-range
+row 0 "TwiBot: Kappa  hello "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+row 1 "        Kappa  Pog..."
+  text "        " w=0
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== compact w=24 eventsub-fragments
+row 0 "TwiBot: gg @streamer "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+row 1 "        Kappa  :em... 😀"
+  text "        " w=0
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+row 2 "        cheer100"
+  text "        " w=0
+  text "cheer100" w=0 fg=#e0a72e bold
+=== compact w=24 emoji
+row 0 "TwiBot: hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+row 1 "        ♥️"
+  text "        " w=0
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== compact w=24 cjk
+row 0 "日本語ユーザー "
+  username "日本語ユーザー " w=0 fg=#71bbea bold
+row 1 "(nihongo_user): こんにち"
+  username "(nihongo_user)" w=0 fg=#71bbea bold
+  text ": こんにち" w=0 fg=#f2ede4
+row 2 "            は世界、今日"
+  text "            " w=0
+  text "は世界、今日" w=0 fg=#f2ede4
+row 3 "            はいい天気で"
+  text "            " w=0
+  text "はいい天気で" w=0 fg=#f2ede4
+row 4 "            すね"
+  text "            " w=0
+  text "すね" w=0 fg=#f2ede4
+=== compact w=24 mention-in-email
+row 0 "TwiBot: mail me at someo"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": mail me at someo" w=0 fg=#f2ede4
+row 1 "        ne@example.com "
+  text "        " w=0
+  text "ne@example.com " w=0 fg=#f2ede4
+row 2 "        or ping "
+  text "        " w=0
+  text "or ping " w=0 fg=#f2ede4
+row 3 "        @mod_team"
+  text "        " w=0
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== compact w=24 author-meta
+row 0 "TwiBot: back again"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": back again" w=0 fg=#f2ede4
+=== compact w=24 continues-group
+row 0 "TwiBot: and one more "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": and one more " w=0 fg=#f2ede4
+row 1 "        thing"
+  text "        " w=0
+  text "thing" w=0 fg=#f2ede4
+=== compact w=40 plain
+row 0 "TwiBot: hello chat, how is everyone "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hello chat, how is everyone " w=0 fg=#f2ede4
+row 1 "        doing tonight?"
+  text "        " w=0
+  text "doing tonight?" w=0 fg=#f2ede4
+=== compact w=40 action
+row 0 "* TwiBot dances wildly across the stage"
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " dances wildly across the stage" w=0 fg=#f2ede4
+=== compact w=40 notice
+row 0 "notice: [notice] Now hosting example."
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now hosting example." w=0 fg=#f2ede4
+=== compact w=40 system
+row 0 "system: [notice] connected to #example"
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "connected to #example" w=0 fg=#f2ede4
+=== compact w=40 deleted
+row 0 "TwiBot: [message deleted]"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  deleted "[message deleted]" w=0 fg=#948f9c italic strike
+=== compact w=40 reply
+row 0 "TwiBot: reply to Viewer: is the stream "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  reply "reply to Viewer: is the stream " w=0 fg=#948f9c italic
+row 1 "        live? @viewer yes it is"
+  text "        " w=0
+  reply "live? " w=0 fg=#948f9c italic
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " yes it is" w=0 fg=#f2ede4
+=== compact w=40 first-message
+row 0 "TwiBot: hi everyone, first time here"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi everyone, first time here" w=0 fg=#f2ede4
+=== compact w=40 irc-emote-range
+row 0 "TwiBot: Kappa  hello Kappa  Pog..."
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== compact w=40 eventsub-fragments
+row 0 "TwiBot: gg @streamer Kappa  :em... 😀 "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+row 1 "        cheer100"
+  text "        " w=0
+  text "cheer100" w=0 fg=#e0a72e bold
+=== compact w=40 emoji
+row 0 "TwiBot: hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== compact w=40 cjk
+row 0 "日本語ユーザー (nihongo_user): こんにち"
+  username "日本語ユーザー (nihongo_user)" w=0 fg=#71bbea bold
+  text ": こんにち" w=0 fg=#f2ede4
+row 1 "                               は世界、"
+  text "                               " w=0
+  text "は世界、" w=0 fg=#f2ede4
+row 2 "                               今日はい"
+  text "                               " w=0
+  text "今日はい" w=0 fg=#f2ede4
+row 3 "                               い天気で"
+  text "                               " w=0
+  text "い天気で" w=0 fg=#f2ede4
+row 4 "                               すね"
+  text "                               " w=0
+  text "すね" w=0 fg=#f2ede4
+=== compact w=40 mention-in-email
+row 0 "TwiBot: mail me at someone@example.com "
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": mail me at someone@example.com " w=0 fg=#f2ede4
+row 1 "        or ping @mod_team"
+  text "        " w=0
+  text "or ping " w=0 fg=#f2ede4
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== compact w=40 author-meta
+row 0 "TwiBot: back again"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": back again" w=0 fg=#f2ede4
+=== compact w=40 continues-group
+row 0 "TwiBot: and one more thing"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": and one more thing" w=0 fg=#f2ede4
+=== compact w=80 plain
+row 0 "TwiBot: hello chat, how is everyone doing tonight?"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hello chat, how is everyone doing tonight?" w=0 fg=#f2ede4
+=== compact w=80 action
+row 0 "* TwiBot dances wildly across the stage"
+  action "* " w=0 fg=#d97757 bold
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text " dances wildly across the stage" w=0 fg=#f2ede4
+=== compact w=80 notice
+row 0 "notice: [notice] Now hosting example."
+  username "notice" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "Now hosting example." w=0 fg=#f2ede4
+=== compact w=80 system
+row 0 "system: [notice] connected to #example"
+  username "system" w=0 fg=#f2ede4 bold
+  text ": " w=0 fg=#f2ede4
+  notice "[notice] " w=0 fg=#e0a72e bold
+  text "connected to #example" w=0 fg=#f2ede4
+=== compact w=80 deleted
+row 0 "TwiBot: [message deleted]"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  deleted "[message deleted]" w=0 fg=#948f9c italic strike
+=== compact w=80 reply
+row 0 "TwiBot: reply to Viewer: is the stream live? @viewer yes it is"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  reply "reply to Viewer: is the stream live? " w=0 fg=#948f9c italic
+  mention "@viewer" w=0 fg=#d97757 bold
+  text " yes it is" w=0 fg=#f2ede4
+=== compact w=80 first-message
+row 0 "TwiBot: hi everyone, first time here"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi everyone, first time here" w=0 fg=#f2ede4
+=== compact w=80 irc-emote-range
+row 0 "TwiBot: Kappa  hello Kappa  Pog..."
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " hello " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback "PogChamp" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:88:
+=== compact w=80 eventsub-fragments
+row 0 "TwiBot: gg @streamer Kappa  :em... 😀 cheer100"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": gg " w=0 fg=#f2ede4
+  mention "@streamer" w=0 fg=#d97757 bold
+  text " " w=0 fg=#f2ede4
+  emote_fallback "Kappa" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:25:
+  text " " w=0 fg=#f2ede4
+  emote_fallback ":emotesv2_abc:" w=6 fg=#7fbf8e bg=#4c3139 bold ref=twitch_emote:emotesv2_abc:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "😀" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f600:
+  text " " w=0 fg=#f2ede4
+  text "cheer100" w=0 fg=#e0a72e bold
+=== compact w=80 emoji
+row 0 "TwiBot: hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": hi " w=0 fg=#f2ede4
+  emoji_fallback "☕️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2615:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👍🏽" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f44d-1f3fd:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "👩\u200d💻" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f469-200d-1f4bb:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "🇺🇸" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:1f1fa-1f1f8:
+  text " " w=0 fg=#f2ede4
+  emoji_fallback "♥️" w=2 fg=#f2ede4 bg=#4d3b30 ref=emoji:2665:
+=== compact w=80 cjk
+row 0 "日本語ユーザー (nihongo_user): こんにちは世界、今日はいい天気ですね"
+  username "日本語ユーザー (nihongo_user)" w=0 fg=#71bbea bold
+  text ": こんにちは世界、今日はいい天気ですね" w=0 fg=#f2ede4
+=== compact w=80 mention-in-email
+row 0 "TwiBot: mail me at someone@example.com or ping @mod_team"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": mail me at someone@example.com or ping " w=0 fg=#f2ede4
+  mention "@mod_team" w=0 fg=#d97757 bold
+=== compact w=80 author-meta
+row 0 "TwiBot: back again"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": back again" w=0 fg=#f2ede4
+=== compact w=80 continues-group
+row 0 "TwiBot: and one more thing"
+  username "TwiBot" w=0 fg=#e4b877 bold
+  text ": and one more thing" w=0 fg=#f2ede4
