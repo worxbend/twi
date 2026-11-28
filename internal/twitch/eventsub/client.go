@@ -52,6 +52,9 @@ type Client struct {
 	lease     *sendquota.ChannelLease
 	events    *eventstream.Sink
 	malformed atomic.Uint64
+	// acquirePermit takes the account's IRC join permit before a chat message
+	// subscription; tests replace sendquota.AcquireConnection.
+	acquirePermit func(ctx context.Context, account, kind string, count int) error
 }
 
 func NewClient(config Config) (*Client, error) {
@@ -83,7 +86,7 @@ func NewClient(config Config) (*Client, error) {
 	config.ModeratorChannels = append([]string(nil), config.ModeratorChannels...)
 	config.Channels = append([]Channel(nil), config.Channels...)
 	config.ExcludedChannels = append([]string(nil), config.ExcludedChannels...)
-	candidate := &Client{config: config, sockets: make(map[*websocket.Conn]struct{}), events: eventstream.New(config.Buffer, nil)}
+	candidate := &Client{config: config, sockets: make(map[*websocket.Conn]struct{}), events: eventstream.New(config.Buffer, nil), acquirePermit: sendquota.AcquireConnection}
 	count := 0
 	for _, channel := range config.Channels {
 		count += len(candidate.subscriptions(channel))

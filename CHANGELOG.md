@@ -226,6 +226,9 @@ report their build revision and `development` unless an explicit version is supp
 - EventSub subscriptions now go through the shared Helix client: a token
   saved as `OAuth:…` (any case) is sent bare, and a refused subscription
   reports Twitch's status, reason and rate-limit reset like other Helix calls.
+- EventSub startup creates subscriptions four at a time, so reading the
+  maximum 42 channels (294 subscriptions) fits the connect timeout. A failed
+  subscription still stops startup.
 
 ### Changed
 

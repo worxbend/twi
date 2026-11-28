@@ -4,9 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
-
-	"github.com/worxbend/twi/internal/sendquota"
 )
 
 // Subscription is one EventSub subscription request for a WebSocket session.
@@ -30,34 +29,68 @@ type SubscriptionCreator interface {
 	Create(ctx context.Context, sub Subscription) (Cost, error)
 }
 
-// subscribeAll creates every subscription for the session, channel by channel.
-// All requests share one ConnectTimeout budget; the first one also has its
-// own 10s limit.
+// subscribeWorkers bounds concurrent creates. At 42 channels a session needs
+// 294 of them, and one at a time they can outlast ConnectTimeout (NET-026).
+const subscribeWorkers = 4
+
+type subscribeJob struct {
+	channel Channel
+	kind    string
+}
+
+// subscribeAll creates every subscription for the session. All requests share
+// one ConnectTimeout budget. The first runs alone with its own 10s limit, so a
+// rejected token fails once; the rest run on subscribeWorkers workers.
 func (c *Client) subscribeAll(ctx context.Context, session string) error {
 	startup, finish := context.WithTimeout(ctx, c.config.ConnectTimeout)
 	defer finish()
-	firstSubscription := true
+	var jobs []subscribeJob
 	for _, channel := range c.config.Channels {
 		for _, kind := range c.subscriptions(channel) {
-			subscriptionCtx := startup
-			finishFirst := func() {}
-			if firstSubscription {
-				subscriptionCtx, finishFirst = context.WithTimeout(startup, 10*time.Second)
-				firstSubscription = false
-			}
-			err := c.subscribe(subscriptionCtx, session, channel, kind)
-			finishFirst()
-			if err != nil {
-				return err
-			}
+			jobs = append(jobs, subscribeJob{channel, kind})
 		}
 	}
-	return nil
+	first, finishFirst := context.WithTimeout(startup, 10*time.Second)
+	err := c.subscribe(first, session, jobs[0].channel, jobs[0].kind)
+	finishFirst()
+	if err != nil {
+		return err
+	}
+	return c.subscribeConcurrently(startup, session, jobs[1:])
+}
+
+// subscribeConcurrently runs jobs on subscribeWorkers workers and returns the
+// first failure, which stops the remaining jobs.
+func (c *Client) subscribeConcurrently(ctx context.Context, session string, jobs []subscribeJob) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	queue := make(chan subscribeJob)
+	var workers sync.WaitGroup
+	for range subscribeWorkers {
+		workers.Go(func() {
+			for job := range queue {
+				if err := c.subscribe(ctx, session, job.channel, job.kind); err != nil {
+					cancel(err)
+				}
+			}
+		})
+	}
+feed:
+	for _, job := range jobs {
+		select {
+		case queue <- job:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(queue)
+	workers.Wait()
+	return context.Cause(ctx)
 }
 
 func (c *Client) subscribe(ctx context.Context, session string, channel Channel, kind string) error {
 	if kind == "channel.chat.message" {
-		if err := sendquota.AcquireConnection(ctx, strings.ToLower(c.config.AccountLogin), "joins", 1); err != nil {
+		if err := c.acquirePermit(ctx, strings.ToLower(c.config.AccountLogin), "joins", 1); err != nil {
 			return err
 		}
 	}
