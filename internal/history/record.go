@@ -13,7 +13,7 @@ import (
 // event times, and the history source. now is the receive time of a record
 // that lacks one.
 func normalizeObserved(r automation.Record, now time.Time) (automation.Record, error) {
-	if kindOf(r) == kindSendResult || r.Source == "local" {
+	if kindOf(r) == kindSendResult || r.Source == automation.SourceLocal {
 		return r, errors.New("only observed records may enter history")
 	}
 	r.SchemaVersion = 1
@@ -27,9 +27,9 @@ func normalizeObserved(r automation.Record, now time.Time) (automation.Record, e
 	}
 	if r.EventAt.IsZero() {
 		r.EventAt = r.ReceivedAt
-		r.TimeSource = "received"
+		r.TimeSource = automation.TimeSourceReceived
 	}
-	r.Source = "history"
+	r.Source = automation.SourceHistory
 	r.Cursor = nil
 	return r, nil
 }

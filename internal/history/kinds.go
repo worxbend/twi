@@ -13,7 +13,7 @@ type recordKind string
 const (
 	kindMessage    recordKind = "message"
 	kindUserNotice recordKind = "user_notice"
-	kindSendResult recordKind = "send_result"
+	kindSendResult recordKind = automation.RecordTypeSendResult
 )
 
 // The moderation kinds history applies. output.FromEvent copies a record's

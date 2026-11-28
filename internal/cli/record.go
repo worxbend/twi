@@ -174,7 +174,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 			switch e.Kind {
 			case chatservice.EventReady:
 				if !ready[e.Channel] {
-					if err = store.BeginCapture(ctx, e.Channel, session, *transport, e.At); err != nil {
+					if err = store.BeginCapture(ctx, e.Channel, session, automation.Transport(*transport), e.At); err != nil {
 						return storageFail(err)
 					}
 					ready[e.Channel] = true
@@ -213,7 +213,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 					clear(ready)
 				} else {
 					for ch := range ready {
-						if err = store.BeginCapture(ctx, ch, session, *transport, e.At); err != nil {
+						if err = store.BeginCapture(ctx, ch, session, automation.Transport(*transport), e.At); err != nil {
 							return storageFail(err)
 						}
 					}

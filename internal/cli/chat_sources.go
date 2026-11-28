@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/history"
@@ -43,7 +44,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	var recorder *history.Attachment
 	if opts.recordHistory != "" {
 		var err error
-		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
+		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), automation.Transport(opts.transport))
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return exitLocalIO

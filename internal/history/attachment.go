@@ -23,7 +23,7 @@ const gapCauseUpstreamOverflow = "upstream_overflow"
 // caller; queue exhaustion terminates capture with a coverage gap.
 type Attachment struct {
 	session      string
-	transport    string
+	transport    automation.Transport
 	ready        map[string]bool
 	store        *Store
 	queue        chan automation.Record
@@ -37,8 +37,8 @@ type Attachment struct {
 	channels     map[string]bool
 }
 
-func OpenAttachment(ctx context.Context, path string, channels []string, transport string) (*Attachment, error) {
-	if len(channels) == 0 || len(channels) > 100 || (transport != "irc" && transport != "eventsub") {
+func OpenAttachment(ctx context.Context, path string, channels []string, transport automation.Transport) (*Attachment, error) {
+	if len(channels) == 0 || len(channels) > 100 || (transport != automation.TransportIRC && transport != automation.TransportEventSub) {
 		return nil, errors.New("recorder attachment requires explicit channels")
 	}
 	validated, err := twitch.ParseChannels(channels)

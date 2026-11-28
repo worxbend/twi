@@ -82,7 +82,7 @@ func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int)
 			return nil, after, e
 		}
 		r.Sequence = seq
-		r.Source = "history"
+		r.Source = automation.SourceHistory
 		protectDecoded(&r, deleted, replyDeleted)
 		c := s.Cursor(seq)
 		r.Cursor = &c
@@ -127,7 +127,7 @@ func (s *Store) Refresh(ctx context.Context, r automation.Record, all bool) (aut
 	}
 	r.Sequence = seq
 	protectDecoded(&r, deleted, replyDeleted)
-	r.Source = "history"
+	r.Source = automation.SourceHistory
 	cursor := s.Cursor(seq)
 	r.Cursor = &cursor
 	if deleted {

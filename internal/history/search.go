@@ -60,7 +60,7 @@ func (s *Store) Search(ctx context.Context, phrase string, channels []string, li
 		}
 		protectDecoded(&r, deleted, replyDeleted)
 		r.Sequence = seq
-		r.Source = "history"
+		r.Source = automation.SourceHistory
 		c := s.Cursor(seq)
 		r.Cursor = &c
 		out = append(out, r)

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/worxbend/twi/internal/automation"
 )
 
 func nowUTC() time.Time { return time.Now().UTC() }
@@ -18,8 +20,8 @@ type Gap struct {
 	Lost    *int64
 }
 
-func (s *Store) BeginCapture(ctx context.Context, channel, session, transport string, at time.Time) error {
-	_, e := s.db.ExecContext(ctx, "INSERT INTO capture_intervals(channel,session,transport,started,heartbeat) VALUES(?,?,?,?,?)", channel, session, transport, at.UnixNano(), at.UnixNano())
+func (s *Store) BeginCapture(ctx context.Context, channel, session string, transport automation.Transport, at time.Time) error {
+	_, e := s.db.ExecContext(ctx, "INSERT INTO capture_intervals(channel,session,transport,started,heartbeat) VALUES(?,?,?,?,?)", channel, session, string(transport), at.UnixNano(), at.UnixNano())
 	return e
 }
 func (s *Store) Heartbeat(ctx context.Context, session string, at time.Time) error {
