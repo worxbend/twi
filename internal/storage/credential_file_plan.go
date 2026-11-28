@@ -23,24 +23,12 @@ const (
 )
 
 // CredentialFilePlan describes the restrictive local JSON file fallback. This
-// plan is intentionally separate from the current flat config file.
+// plan is intentionally separate from the current flat config file. The modes
+// and record version are fixed: CredentialDirectoryMode, CredentialFileMode
+// and CredentialFileRecordVersion.
 type CredentialFilePlan struct {
-	Path          string
-	DirectoryMode fs.FileMode
-	FileMode      fs.FileMode
-	FormatVersion int
-	Migration     CredentialMigration
+	Path string
 }
-
-// CredentialMigration documents how existing flat config/env credentials move
-// into storage. T009 defines explicit migration only; T010 owns any file I/O.
-type CredentialMigration string
-
-const (
-	// CredentialMigrationExplicitOnly means login/setup may save credentials
-	// after user action, but config/env secrets are not copied automatically.
-	CredentialMigrationExplicitOnly CredentialMigration = "explicit-only"
-)
 
 // DefaultCredentialFilePath returns the platform config-directory path for the
 // fallback credential file.
@@ -56,33 +44,14 @@ func NewCredentialFilePlan(path string) (CredentialFilePlan, error) {
 		}
 		path = defaultPath
 	}
-	plan := CredentialFilePlan{
-		Path:          path,
-		DirectoryMode: CredentialDirectoryMode,
-		FileMode:      CredentialFileMode,
-		FormatVersion: CredentialFileRecordVersion,
-		Migration:     CredentialMigrationExplicitOnly,
-	}
+	plan := CredentialFilePlan{Path: path}
 	return plan, plan.Validate()
 }
 
-// Validate reports whether the plan uses a path, version, and restrictive
-// modes suitable for storing credential material.
+// Validate reports whether the plan names a credential file path.
 func (p CredentialFilePlan) Validate() error {
 	if filepath.Clean(p.Path) == "." || p.Path == "" {
 		return errors.New("credential file path is required")
-	}
-	if err := ValidateCredentialDirectoryMode(p.DirectoryMode); err != nil {
-		return fmt.Errorf("credential directory mode: %w", err)
-	}
-	if err := ValidateCredentialFileMode(p.FileMode); err != nil {
-		return fmt.Errorf("credential file mode: %w", err)
-	}
-	if p.FormatVersion != CredentialFileRecordVersion {
-		return fmt.Errorf("%w: %d", ErrUnsupportedCredentialFileFormat, p.FormatVersion)
-	}
-	if p.Migration != CredentialMigrationExplicitOnly {
-		return fmt.Errorf("unsupported credential migration policy: %s", p.Migration)
 	}
 	return nil
 }

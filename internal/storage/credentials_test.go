@@ -133,27 +133,22 @@ func TestParseCredentialFileRejectsUnsupportedFormatAndUnknownFields(t *testing.
 }
 
 func TestCredentialFilePlanUsesRestrictiveDefaults(t *testing.T) {
-	plan, err := NewCredentialFilePlan(filepath.Join(t.TempDir(), "credentials.json"))
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	plan, err := NewCredentialFilePlan(path)
 	if err != nil {
 		t.Fatalf("NewCredentialFilePlan returned error: %v", err)
 	}
-	if plan.DirectoryMode != CredentialDirectoryMode {
-		t.Fatalf("directory mode = %s, want %s", plan.DirectoryMode, CredentialDirectoryMode)
+	if plan.Path != path {
+		t.Fatalf("plan path = %q, want %q", plan.Path, path)
 	}
-	if plan.DirectoryMode != fs.FileMode(0o700) {
-		t.Fatalf("directory mode = %s, want 0700", plan.DirectoryMode)
+	if CredentialDirectoryMode != fs.FileMode(0o700) {
+		t.Fatalf("directory mode = %s, want 0700", CredentialDirectoryMode)
 	}
-	if plan.FileMode != CredentialFileMode {
-		t.Fatalf("file mode = %s, want %s", plan.FileMode, CredentialFileMode)
+	if CredentialFileMode != fs.FileMode(0o600) {
+		t.Fatalf("file mode = %s, want 0600", CredentialFileMode)
 	}
-	if plan.FileMode != fs.FileMode(0o600) {
-		t.Fatalf("file mode = %s, want 0600", plan.FileMode)
-	}
-	if plan.FormatVersion != CredentialFileRecordVersion {
-		t.Fatalf("format version = %d, want %d", plan.FormatVersion, CredentialFileRecordVersion)
-	}
-	if plan.Migration != CredentialMigrationExplicitOnly {
-		t.Fatalf("migration = %q, want explicit-only", plan.Migration)
+	if CredentialFileRecordVersion != 1 {
+		t.Fatalf("format version = %d, want 1", CredentialFileRecordVersion)
 	}
 }
 
@@ -182,22 +177,17 @@ func TestCredentialPermissionValidationRejectsGroupWorldAndExecutableModes(t *te
 	}
 }
 
-func TestCredentialFilePlanValidationRejectsUnsafeModesAndMigration(t *testing.T) {
-	plan := CredentialFilePlan{
-		Path:          filepath.Join(t.TempDir(), "credentials.json"),
-		DirectoryMode: 0o700,
-		FileMode:      0o640,
-		FormatVersion: CredentialFileRecordVersion,
-		Migration:     CredentialMigrationExplicitOnly,
+func TestCredentialFilePlanValidationRequiresPath(t *testing.T) {
+	for _, path := range []string{"", "."} {
+		if err := (CredentialFilePlan{Path: path}).Validate(); err == nil {
+			t.Fatalf("Validate accepted path %q", path)
+		}
+		if _, err := NewCredentialFileStore(CredentialFilePlan{Path: path}); err == nil {
+			t.Fatalf("NewCredentialFileStore accepted path %q", path)
+		}
 	}
-	if err := plan.Validate(); !errors.Is(err, ErrInsecureCredentialPermissions) {
-		t.Fatalf("Validate insecure file mode = %v, want ErrInsecureCredentialPermissions", err)
-	}
-
-	plan.FileMode = 0o600
-	plan.Migration = CredentialMigration("automatic-copy")
-	if err := plan.Validate(); err == nil {
-		t.Fatal("Validate accepted unsupported migration policy")
+	if err := (CredentialFilePlan{Path: filepath.Join(t.TempDir(), "credentials.json")}).Validate(); err != nil {
+		t.Fatalf("Validate rejected a credential file path: %v", err)
 	}
 }
 

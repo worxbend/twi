@@ -146,7 +146,7 @@ func (s *CredentialFileStore) SaveCredentials(ctx context.Context, record Creden
 	if err := validateCredentialReplacementTarget(s.plan.Path); err != nil {
 		return credentialOperationError("prepare credential file", s.plan.Path, err, record.Redactor())
 	}
-	if err := writeCredentialFileAtomically(ctx, s.plan.Path, data, s.plan.FileMode); err != nil {
+	if err := writeCredentialFileAtomically(ctx, s.plan.Path, data, CredentialFileMode); err != nil {
 		return credentialOperationError("save credential file", s.plan.Path, err, record.Redactor())
 	}
 	return nil
