@@ -43,3 +43,11 @@ func replyParentHidden(ctx context.Context, tx *sql.Tx, channel, parentID string
 	}
 	return n > 0, nil
 }
+
+// redactReplyPreviews blanks the parent preview of every stored reply in
+// channel that is deleted itself or whose parent is tombstoned.
+func redactReplyPreviews(ctx context.Context, tx *sql.Tx, channel string) error {
+	// Retain a null reply as null; redact only populated previews.
+	_, e := tx.ExecContext(ctx, `UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE channel=? AND kind IN ('message','user_notice') AND json_type(payload,'$.reply')='object' AND (deleted=1 OR json_extract(payload,'$.reply.parent_id') IN (SELECT message_id FROM tombstones WHERE channel=?))`, channel, channel)
+	return e
+}

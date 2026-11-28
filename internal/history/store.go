@@ -483,9 +483,7 @@ func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) e
 	if _, e := tx.ExecContext(ctx, "UPDATE events SET deleted=1,payload=json_set(payload,'$.deleted',json('true'),'$.text','','$.fragments',json('null'),'$.system_text','','$.notice_parameters',json('null')) WHERE "+predicate, args...); e != nil {
 		return e
 	}
-	// Retain a null reply as null; redact only populated previews.
-	_, e := tx.ExecContext(ctx, `UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE channel=? AND kind IN ('message','user_notice') AND json_type(payload,'$.reply')='object' AND (deleted=1 OR json_extract(payload,'$.reply.parent_id') IN (SELECT message_id FROM tombstones WHERE channel=?))`, r.Channel.Login, r.Channel.Login)
-	return e
+	return redactReplyPreviews(ctx, tx, r.Channel.Login)
 }
 
 func storageError(err error) error {
