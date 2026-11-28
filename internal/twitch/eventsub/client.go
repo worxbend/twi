@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -275,23 +274,13 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 				if switching {
 					continue
 				}
-				endpoint, err := url.Parse(frame.Payload.Session.Reconnect)
-				base, _ := url.Parse(c.config.URL)
-				if err != nil || endpoint == nil || endpoint.Host != base.Host || endpoint.Scheme != base.Scheme {
-					emit(twitch.Event{Kind: twitch.EventError, Err: errors.New("invalid EventSub reconnect endpoint")})
+				endpoint, err := validateReconnectURL(frame.Payload.Session.Reconnect, c.config.URL)
+				if err != nil {
+					emit(twitch.Event{Kind: twitch.EventError, Err: err})
 					return
 				}
 				switching = true
-				go func() {
-					socket, first, err := c.welcome(ctx, endpoint.String())
-					select {
-					case handover <- readResult{socket, first, err}:
-					case <-ctx.Done():
-						if socket != nil {
-							_ = socket.CloseNow()
-						}
-					}
-				}()
+				go c.dialReplacement(ctx, endpoint.String(), handover)
 			case "revocation":
 				emit(twitch.Event{Kind: twitch.EventError, Err: fmt.Errorf("EventSub subscription revoked (%s): %w", frame.Payload.Subscription.Status, twitch.ErrAuthFailed)})
 				return
