@@ -140,17 +140,6 @@ func avatarFallbackFragment(msg twitch.ChatMessage, opts Options, author string)
 // avatarFallbackFragmentWithColor renders the avatar chip using an
 // already-computed identity color. See usernameFragmentWithColor.
 func avatarFallbackFragmentWithColor(msg twitch.ChatMessage, opts Options, author string, color string) Fragment {
-	ref := twitch.AssetRef{
-		Kind: "avatar",
-		ID:   msg.AuthorID,
-		URL:  msg.AvatarURL,
-	}
-	if ref.ID == "" {
-		ref.ID = msg.AuthorLogin
-	}
-	if ref.ID == "" {
-		ref.ID = author
-	}
 	return Fragment{
 		Kind:       FragmentAvatar,
 		Text:       avatarFallbackText(msg, author),
@@ -160,7 +149,7 @@ func avatarFallbackFragmentWithColor(msg twitch.ChatMessage, opts Options, autho
 			Background: color,
 			Bold:       true,
 		},
-		Ref: ref,
+		Ref: avatarAssetRef(msg, author),
 	}
 }
 

@@ -5,14 +5,14 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// emoteAssetKind is the AssetRef kind every channel emote carries, whether it
-// arrived as a rich message fragment or as a legacy emote range.
-const emoteAssetKind = twitch.AssetKindTwitchEmote
+// Every channel emote carries twitch.AssetKindTwitchEmote, whether it arrived
+// as a rich message fragment (emoteFragmentRef) or as a legacy emote range
+// (emoteAssetRef).
 
 func emoteFragmentRef(fragment twitch.MessageFragment) twitch.AssetRef {
 	ref := fragment.Ref
 	if ref.Kind == "" {
-		ref.Kind = emoteAssetKind
+		ref.Kind = twitch.AssetKindTwitchEmote
 	}
 	if ref.ID == "" {
 		_, id, ok := twitch.StaticEmoteCDNURL(ref.URL)
@@ -26,7 +26,7 @@ func emoteFragmentRef(fragment twitch.MessageFragment) twitch.AssetRef {
 func emoteAssetRef(emote twitch.Emote) twitch.AssetRef {
 	ref := emote.Ref
 	if ref.Kind == "" {
-		ref.Kind = emoteAssetKind
+		ref.Kind = twitch.AssetKindTwitchEmote
 	}
 	if ref.ID == "" {
 		ref.ID = emote.ID
@@ -36,7 +36,7 @@ func emoteAssetRef(emote twitch.Emote) twitch.AssetRef {
 
 func emojiAssetRef(text string, ref twitch.AssetRef) twitch.AssetRef {
 	if ref.Kind == "" {
-		ref.Kind = "emoji"
+		ref.Kind = twitch.AssetKindEmoji
 	}
 	if ref.ID == "" || ref.ID == text {
 		if id, ok := emoji.AssetID(text); ok {
@@ -48,9 +48,7 @@ func emojiAssetRef(text string, ref twitch.AssetRef) twitch.AssetRef {
 	return ref
 }
 
-// badgeAssetKind is the AssetRef kind every badge carries, mirroring
-// emoteAssetKind for channel emotes.
-const badgeAssetKind = twitch.AssetKindBadge
+// Every badge carries twitch.AssetKindBadge, mirroring channel emotes.
 
 func badgeAssetID(badge twitch.Badge) string {
 	if badge.ID == "" {
@@ -62,10 +60,27 @@ func badgeAssetID(badge twitch.Badge) string {
 func badgeAssetRef(badge twitch.Badge) twitch.AssetRef {
 	ref := badge.Ref
 	if ref.Kind == "" {
-		ref.Kind = badgeAssetKind
+		ref.Kind = twitch.AssetKindBadge
 	}
 	if ref.ID == "" {
 		ref.ID = badgeAssetID(badge)
+	}
+	return ref
+}
+
+// avatarAssetRef names the author's avatar by user ID, else login, else the
+// shown author label.
+func avatarAssetRef(msg twitch.ChatMessage, author string) twitch.AssetRef {
+	ref := twitch.AssetRef{
+		Kind: twitch.AssetKindAvatar,
+		ID:   msg.AuthorID,
+		URL:  msg.AvatarURL,
+	}
+	if ref.ID == "" {
+		ref.ID = msg.AuthorLogin
+	}
+	if ref.ID == "" {
+		ref.ID = author
 	}
 	return ref
 }
