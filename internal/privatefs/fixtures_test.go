@@ -85,6 +85,61 @@ func privateDirUnderSymlinkChain(t *testing.T, root string) string {
 	return filepath.Join(symlinkTo(t, swappable, filepath.Join(root, "hop")), "leaf")
 }
 
+// privateDirViaAbsoluteDotDot builds the untrustedEscape fixture plus
+// root/home/link -> "root/pub/evil/../x" and returns root/home/link/leaf. The
+// kernel resolves pub/evil before the "..", reaching root/attack/x/leaf.
+func privateDirViaAbsoluteDotDot(t *testing.T, root string) string {
+	t.Helper()
+	pub := untrustedEscape(t, root)
+	link := filepath.Join(dirNamed(t, root, "home"), "link")
+	return filepath.Join(symlinkTo(t, filepath.Join(pub, "evil")+"/../x", link), "leaf")
+}
+
+// privateDirViaRelativeDotDot builds the untrustedEscape fixture, a decoy
+// root/pub/x, and root/home/link -> "../pub/evil/../x", and returns
+// root/home/link/leaf. A lexical walk would judge the decoy.
+func privateDirViaRelativeDotDot(t *testing.T, root string) string {
+	t.Helper()
+	pub := untrustedEscape(t, root)
+	dirNamed(t, pub, "x")
+	link := filepath.Join(dirNamed(t, root, "home"), "link")
+	return filepath.Join(symlinkTo(t, "../pub/evil/../x", link), "leaf")
+}
+
+// privateDirViaLeadingDotDot builds root/home/link -> "../real", the shape a
+// dotfile manager such as GNU Stow creates, and returns root/home/link/leaf.
+func privateDirViaLeadingDotDot(t *testing.T, root string) string {
+	t.Helper()
+	realDirWithLeaf(t, root)
+	link := filepath.Join(dirNamed(t, root, "home"), "link")
+	return filepath.Join(symlinkTo(t, "../real", link), "leaf")
+}
+
+// untrustedEscape creates root/pub (mode 0777) holding the swappable symlink
+// evil -> root/attack/deep, and root/attack/x/leaf. It returns root/pub.
+func untrustedEscape(t *testing.T, root string) string {
+	t.Helper()
+	for _, dir := range []string{filepath.Join(root, "attack", "deep"), filepath.Join(root, "attack", "x", "leaf")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatalf("mkdir fixture: %v", err)
+		}
+	}
+	pub := dirNamed(t, root, "pub")
+	chmodOrSkip(t, pub, 0o777)
+	symlinkTo(t, filepath.Join(root, "attack", "deep"), filepath.Join(pub, "evil"))
+	return pub
+}
+
+// dirNamed creates the 0700 directory parent/name and returns it.
+func dirNamed(t *testing.T, parent, name string) string {
+	t.Helper()
+	dir := filepath.Join(parent, name)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("mkdir fixture: %v", err)
+	}
+	return dir
+}
+
 // realDirWithLeaf creates root/real/leaf, both 0700, and returns root/real.
 func realDirWithLeaf(t *testing.T, root string) string {
 	t.Helper()

@@ -53,8 +53,9 @@ report their build revision and `development` unless an explicit version is supp
   send quotas and token refresh no longer refuse their directory when an
   ancestor such as `/home -> var/home`, macOS `/var` or a dotfile-managed
   `~/.local` is a symlink. They still refuse a symlink that another user could
-  change (one in a group- or other-writable or foreign-owned directory) and a
-  symlinked leaf directory.
+  change (one in a group- or other-writable or foreign-owned directory), a
+  symlink whose target uses `..` after a directory name (a leading `../` as
+  GNU Stow writes is fine), and a symlinked leaf directory.
 - **Login-less chat rows are colored by user ID:** a row with a user ID but
   no login (or a blank one) takes its username, rail and group-header color
   from the ID, not the display name, and an ID-only row is tinted like any

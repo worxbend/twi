@@ -71,6 +71,12 @@ func TestCheckDirContract(t *testing.T) {
 		{"symlinked ancestor", privateDirUnderSymlinkedAncestor, accept, accept},
 		{"symlinked ancestor in a writable directory", privateDirUnderWritableSymlink, accept, reject},
 		{"trusted symlink to an untrusted one", privateDirUnderSymlinkChain, accept, reject},
+		// A ".." after a directory name in a target would be cleaned away
+		// lexically although the kernel resolves that name, maybe through an
+		// untrusted symlink; only a leading run of ".." is followed.
+		{"absolute target climbing out of an untrusted link", privateDirViaAbsoluteDotDot, accept, reject},
+		{"relative target climbing out of an untrusted link", privateDirViaRelativeDotDot, accept, reject},
+		{"relative target with only leading ..", privateDirViaLeadingDotDot, accept, accept},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -94,7 +94,11 @@ or root could have placed or changed it:
 - that directory has no group or other write bit.
 
 A trusted symlink's target is walked by the same rule, so a chain cannot hop
-through an untrusted link, and the walk stops after 40 symlinks. A
+through an untrusted link, and the walk stops after 40 symlinks. A target
+with `..` after a directory name is rejected: cleaning `name/..` lexically
+would skip a name the kernel resolves, perhaps through an untrusted link.
+Only a leading run of `..` in a relative target is followed (GNU Stow's
+`../dotfiles/...`), resolved from the link's real directory. A
 non-directory component is still rejected, and so is a symlink at the leaf
 (`CheckDirInfo`): the leaf is the directory twi creates and owns. Non-unix
 builds trust no symlink.

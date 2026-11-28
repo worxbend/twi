@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // maxSymlinkHops bounds the symlinks one CheckAncestry walk follows, like the
@@ -56,20 +57,47 @@ func (p Policy) followSymlink(link string, info fs.FileInfo, hops *int) error {
 	if !ownedByUserOrRoot(info) || !ownedByUserOrRoot(holder) || holder.Mode().Perm()&0o022 != 0 {
 		return p.violation("%s directory path must not contain a symlink another user could change: %s", p.Label, link)
 	}
-	target, err := symlinkTarget(link)
+	target, err := os.Readlink(link)
 	if err != nil {
+		return err
+	}
+	if climbsAfterName(target) {
+		return p.violation("%s directory path has a symlink whose target uses .. after a directory name: %s", p.Label, link)
+	}
+	if target, err = absoluteTarget(link, target); err != nil {
 		return err
 	}
 	return p.walkAncestry(target, hops)
 }
 
-// symlinkTarget returns link's target as an absolute path. A relative target
+// climbsAfterName reports whether target has a ".." element after a
+// directory name (or, for an absolute target, anywhere). filepath.Join and
+// filepath.Dir would clean "name/.." away without the walk ever judging
+// name, although the kernel resolves name, maybe through an untrusted
+// symlink. A leading run of ".." in a relative target is safe: it climbs
+// from the real directory that holds the link (absoluteTarget).
+func climbsAfterName(target string) bool {
+	named := filepath.IsAbs(target)
+	for _, elem := range strings.Split(target, string(filepath.Separator)) {
+		switch elem {
+		case "", ".":
+		case "..":
+			if named {
+				return true
+			}
+		default:
+			named = true
+		}
+	}
+	return false
+}
+
+// absoluteTarget returns link's target as an absolute path. A relative target
 // is resolved against the real directory that holds link, as the kernel
 // resolves it.
-func symlinkTarget(link string) (string, error) {
-	target, err := os.Readlink(link)
-	if err != nil || filepath.IsAbs(target) {
-		return target, err
+func absoluteTarget(link, target string) (string, error) {
+	if filepath.IsAbs(target) {
+		return target, nil
 	}
 	holder, err := filepath.EvalSymlinks(filepath.Dir(link))
 	if err != nil {
