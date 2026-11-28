@@ -89,7 +89,7 @@ history storage change and must respect ADR 0007 and ADR 0008.
 
 | Layer | Packages | Rule |
 | --- | --- | --- |
-| L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/rivo/uniseg` (`textsafe`, `emoji`, `termtext`). No internal imports except `secret` from others in L0. `automation` imports nothing internal. |
+| L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/rivo/uniseg` (`textsafe`, `emoji`, `termtext`). No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
 | L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `Scope`, `RefreshResult`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
 | L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `storage` record types). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
 | L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits) and `debuglog` (logger); `doctor` may import `config` and `storage` (read-only checks). |
@@ -125,7 +125,8 @@ denied. Third-party: only listed roots are allowed in the layer.
 
 | Package | May import (internal) | Third-party allowed | Must never import |
 | --- | --- | --- | --- |
-| `secret`, `display`, `paths` | none | none | everything internal |
+| `secret` | `textsafe` (`RedactDisplay`, T-079) | none | everything else internal |
+| `display`, `paths` | none | none | everything internal |
 | `textsafe`, `emoji`, `termtext` | none | uniseg | everything internal |
 | `privatefs` | none | x/sys | everything internal |
 | `automation` | none | none | everything internal |

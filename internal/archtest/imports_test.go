@@ -86,8 +86,17 @@ var (
 // Every package needs a row; an unlisted package fails.
 var productionRules = []rule{
 	{
-		pkgs: kernel, denyExternal: innerLayerDeny, transitive: true,
+		pkgs: slices.DeleteFunc(slices.Clone(kernel), func(p string) bool {
+			return p == "internal/secret"
+		}),
+		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L0 kernel: stdlib (plus x/sys, uniseg) only, no internal imports",
+	},
+	{
+		pkgs: []string{"internal/secret"}, allow: []string{"internal/textsafe"},
+		denyExternal: innerLayerDeny, transitive: true,
+		why: "ADR 0011 L0 kernel: secret imports only textsafe, which strips terminal controls " +
+			"before RedactDisplay redacts (T-183)",
 	},
 	{
 		pkgs: []string{"internal/twitch"}, allow: []string{"internal/secret"}, transitive: true,

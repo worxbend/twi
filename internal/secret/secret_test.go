@@ -1,60 +1,37 @@
-package auth
+package secret
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 )
 
-func TestSecretFormattingRedactsByDefault(t *testing.T) {
-	secret := NewSecret("oauth:secret-token")
-	tokenSet := TokenSet{
-		AccessToken:  secret,
-		RefreshToken: NewSecret("refresh-secret"),
-	}
-
-	for _, formatted := range []string{
-		fmt.Sprint(secret),
-		fmt.Sprintf("%#v", secret),
-		fmt.Sprintf("%v", tokenSet),
-		fmt.Sprintf("%+v", tokenSet),
-		fmt.Sprintf("%#v", tokenSet),
-		fmt.Sprintf("%q", tokenSet),
-	} {
-		for _, raw := range []string{"oauth:secret-token", "secret-token", "refresh-secret"} {
-			if strings.Contains(formatted, raw) {
-				t.Fatalf("formatted value leaked %q: %s", raw, formatted)
-			}
-		}
-		if !strings.Contains(formatted, RedactedSecret) {
-			t.Fatalf("formatted value = %q, want redaction marker", formatted)
-		}
-	}
-
-	if got := secret.Reveal(); got != "oauth:secret-token" {
-		t.Fatalf("Reveal = %q, want raw secret for HTTP adapters and tests", got)
-	}
-}
-
-func TestSecretStructuredEncodingRedactsByDefault(t *testing.T) {
-	tokenSet := TokenSet{
-		AccessToken:  NewSecret("oauth:access-secret"),
-		RefreshToken: NewSecret("refresh-secret"),
-	}
-
-	encoded, err := json.Marshal(tokenSet)
+// TestSecretFormatsRedacted covers every formatting and encoding path of a
+// bare Secret; auth's TokenSet tests cover a Secret inside a struct.
+func TestSecretFormatsRedacted(t *testing.T) {
+	const raw = "oauth:kernel-secret"
+	value := NewSecret(raw)
+	encodedJSON, err := value.MarshalJSON() // json.Marshal would escape the marker's angle brackets
 	if err != nil {
-		t.Fatalf("Marshal returned error: %v", err)
+		t.Fatalf("MarshalJSON returned error: %v", err)
 	}
-	got := string(encoded)
-	for _, raw := range []string{"oauth:access-secret", "access-secret", "refresh-secret"} {
-		if strings.Contains(got, raw) {
-			t.Fatalf("encoded token set leaked %q: %s", raw, got)
+	encodedText, err := value.MarshalText()
+	if err != nil {
+		t.Fatalf("MarshalText returned error: %v", err)
+	}
+	for _, formatted := range []string{
+		fmt.Sprint(value), fmt.Sprintf("%v", value), fmt.Sprintf("%#v", value),
+		fmt.Sprintf("%q", value), string(encodedJSON), string(encodedText),
+	} {
+		if strings.Contains(formatted, "kernel-secret") || !strings.Contains(formatted, RedactedSecret) {
+			t.Errorf("formatted = %q, want the redaction marker and no raw value", formatted)
 		}
 	}
-	if strings.Count(got, "redacted") != 2 {
-		t.Fatalf("encoded token set = %s, want two redacted secrets", got)
+	if !value.Present() || value.Reveal() != raw {
+		t.Errorf("Present/Reveal = %v/%q, want true/%q", value.Present(), value.Reveal(), raw)
+	}
+	if blank := NewSecret("  "); blank.Present() || blank.String() != "" {
+		t.Errorf("blank secret Present/String = %v/%q, want false/empty", blank.Present(), blank.String())
 	}
 }
 
