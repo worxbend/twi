@@ -166,10 +166,14 @@ denied. Third-party: only listed roots are allowed in the layer.
 Edges at `b7702a9` that this table denies are recorded as known violations,
 each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `app -> chatservice`, `app -> history` (T-095), `app -> output` (T-099),
-`animation -> render` (T-123), `cli -> animation` (T-078),
+`animation -> render`, `animation -> charm.land/bubbletea` (T-123),
+`cli -> animation` (T-078),
 `cli -> assets|sendquota|storage|twitch/irc|twitch/helix|twitch/eventsub`
 (T-132), `config -> theme`, `config -> twitch` (T-121), `debuglog -> auth`
-(T-079), `doctor -> render|animation|theme` (T-078), `output -> twitch`,
+(T-079), `doctor -> render|animation|theme` (T-078),
+`history -> database/sql`, `history -> modernc.org/sqlite`,
+`history -> paths` (T-102),
+`output -> twitch`,
 `output -> textsafe` (T-099), `producer -> runtimeauth`,
 `producer -> sendquota` (T-110), `runtimeapp -> twitch/helix` (T-109),
 `runtimeauth -> twitch/helix`, `runtimeauth -> twitch/jsonbody` (T-108),
