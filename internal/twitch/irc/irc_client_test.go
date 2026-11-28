@@ -332,10 +332,7 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 		return session
 	}
 
-	httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return responseWithStatus(http.StatusOK, `{"access_token":"new-access-token","refresh_token":"new-refresh-token","token_type":"bearer"}`), nil
-	})}
-
+	now := time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
 	var persisted []OAuthRefresh
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:     "viewer",
@@ -343,12 +340,14 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 		RefreshToken: "old-refresh-token",
 		ClientID:     "client-id",
 		ClientSecret: "client-secret",
-		TokenURL:     "https://example.invalid/token",
-		HTTPClient:   httpClient,
-		Channels:     []string{"example"},
-		Now: func() time.Time {
-			return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
+		RefreshOAuth: func(_ context.Context, at time.Time) (OAuthRefresh, error) {
+			if !at.Equal(now) {
+				t.Errorf("refresh timestamp = %s, want the client clock", at)
+			}
+			return OAuthRefresh{AccessToken: auth.NewSecret("oauth:new-access-token"), RefreshToken: auth.NewSecret("new-refresh-token")}, nil
 		},
+		Channels: []string{"example"},
+		Now:      func() time.Time { return now },
 		OnOAuthRefresh: func(_ context.Context, refreshed OAuthRefresh) error {
 			persisted = append(persisted, refreshed)
 			return errors.New("cannot write oauth:new-access-token refresh_token=new-refresh-token client_secret=client-secret")
@@ -481,13 +480,12 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 	}
 
 	var issued int
-	httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	refresh := func(context.Context, time.Time) (OAuthRefresh, error) {
 		mu.Lock()
+		defer mu.Unlock()
 		issued++
-		body := fmt.Sprintf(`{"access_token":"new-access-token-%d","refresh_token":"new-refresh-token-%d","token_type":"bearer"}`, issued, issued)
-		mu.Unlock()
-		return responseWithStatus(http.StatusOK, body), nil
-	})}
+		return OAuthRefresh{AccessToken: auth.NewSecret(fmt.Sprintf("oauth:new-access-token-%d", issued)), RefreshToken: auth.NewSecret(fmt.Sprintf("new-refresh-token-%d", issued))}, nil
+	}
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:     "viewer",
@@ -495,8 +493,7 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 		RefreshToken: "old-refresh-token",
 		ClientID:     "client-id",
 		ClientSecret: "client-secret",
-		TokenURL:     "https://example.invalid/token",
-		HTTPClient:   httpClient,
+		RefreshOAuth: refresh,
 		Channels:     []string{"example"},
 		Now:          func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
 	})
@@ -547,20 +544,17 @@ func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 		}
 	}
 
-	httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return responseWithStatus(http.StatusOK, `{"access_token":"still-rejected","refresh_token":"r","token_type":"bearer"}`), nil
-	})}
-
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:     "viewer",
 		OAuthToken:   "oauth:old",
 		RefreshToken: "old-refresh",
 		ClientID:     "client-id",
 		ClientSecret: "client-secret",
-		TokenURL:     "https://example.invalid/token",
-		HTTPClient:   httpClient,
-		Channels:     []string{"example"},
-		Now:          func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		RefreshOAuth: func(context.Context, time.Time) (OAuthRefresh, error) {
+			return OAuthRefresh{AccessToken: auth.NewSecret("oauth:still-rejected"), RefreshToken: auth.NewSecret("r")}, nil
+		},
+		Channels: []string{"example"},
+		Now:      func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
