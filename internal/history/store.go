@@ -331,10 +331,9 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, 
 		}
 		r.Deleted = r.Deleted || n > 0
 		if r.Type == "user_notice" && !r.Deleted {
-			if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM events e WHERE channel=? AND kind='user_notice' AND deleted=1 AND "+legacyNoticeIdentity+" AND event_at>=? AND (json_extract(payload,'$.author.id')=? AND json_extract(payload,'$.author.id')<>'' OR json_extract(payload,'$.author.login')=? AND json_extract(payload,'$.author.login')<>'' OR COALESCE(json_extract(payload,'$.author.id'),'')='' AND COALESCE(json_extract(payload,'$.author.login'),'')='')", r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil {
+			if r.Deleted, e = noticeErased(ctx, tx, r); e != nil {
 				return r, false, e
 			}
-			r.Deleted = n > 0
 		}
 		if r.Reply != nil {
 			hidden, e := replyParentHidden(ctx, tx, facts, r.Channel.Login, r.Reply.ParentID)

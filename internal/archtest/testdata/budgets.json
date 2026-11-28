@@ -91,7 +91,7 @@
     "func:internal/history.(*Store).Prune": 103,
     "func:internal/history.(*Store).Snapshot": 61,
     "func:internal/history.(*Store).Status": 84,
-    "func:internal/history.(*Store).appendRecord": 80,
+    "func:internal/history.(*Store).appendRecord": 79,
     "func:internal/history.(*Store).read": 78,
     "func:internal/history.TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery": 75,
     "func:internal/history.TestSlowConsumerWorkload": 92,
