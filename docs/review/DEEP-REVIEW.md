@@ -3346,6 +3346,73 @@ A completeness critic checked this plan against the lane files and the code at b
 - `go test`, `-race`, staticcheck and govulncheck were not re-run. The plan's claim that the gates are green at b7702a9 is unverified by the critic.
 - Whether every task's **Files** list is complete. The waves are only as good as those lists. 7.1 step 2 still asks each agent to compare its files with in-flight work.
 
+## 10. Phase 0 implementation notes (2026-11-28)
+
+Phase 0 (T-001..T-013) landed on branch `refactor/deep-review-phase0`. This section records what implementing it taught us. Where it conflicts with an earlier section, this section wins.
+
+### 10.1 New tasks
+
+#### T-179 - build: bump Go toolchain to a patched release (security)
+- **Phase** 1 | **Lane** LI + LC | **Effort** S | **Depends on** none
+- **Findings** new (found at checkpoint C0 by `go tool govulncheck ./...`)
+- **Evidence** `govulncheck` reports GO-2026-6859 (`net/http@go1.27.2`, fixed in go1.27.4) and GO-2026-6809 (`crypto/x509@go1.27.2`, fixed in go1.27.3), both with reachable traces. The issue predates the review; `main` at b7702a9 has the same `toolchain go1.27.2`.
+- **Files** `go.mod` (`toolchain`), `Dockerfile` (`GO_VERSION`), `snap/snapcraft.yaml` (channel comment and workaround), `docs/development.md`, `docs/docker.md`, `docs/release.md`, `docs/adr/0006-pin-latest-stable-go-toolchain-and-module-tools.md` (verification date), `CHANGELOG.md`
+- **Steps**
+  1. Verify the latest stable patch on go.dev/dl, and check that the matching `golang:<ver>-bookworm` image and the Snap Store Go channel both exist.
+  2. Update every pin above in one commit. Record the verification date in ADR 0006.
+  3. Re-run `go tool govulncheck ./...` and `scripts/release-dry-run.sh --skip-docker`.
+- **Accept** govulncheck reports no reachable standard-library vulnerabilities.
+- **Verify** `go version` inside the module shows the new toolchain; `go tool govulncheck ./...` exits 0.
+
+#### T-180 - fix(schemas): declare emitted fields in published JSON schemas (behavior: docs contract)
+- **Phase** 1 | **Lane** LK | **Effort** S | **Depends on** T-012
+- **Findings** new (found by the T-012 contract tests)
+- **Evidence**
+  - `automation.Record` emits 7 properties that `docs/schemas/event-v1.schema.json` does not declare: `delivery_id`, `fragments`, `reason`, `source_channel`, `source_message_id`, `target_message_id`, `target_user_id`.
+  - `history.Status` emits `captures_truncated` and `gaps_truncated`, which `history-status-v1.schema.json` does not declare.
+  - TEST-014's claim that Record has 28 json fields matching 28 schema properties is wrong: it has 35.
+- **Files** `docs/schemas/event-v1.schema.json`, `docs/schemas/history-status-v1.schema.json`, `docs/schemas/fixtures.jsonl`, `internal/automation/contract_test.go`, `internal/history/contract_test.go`, `CHANGELOG.md`
+- **Steps** Declare each property, with its type and when it is present. Add fixture lines that exercise them. Empty `recordFieldsMissingFromEventSchema` and `statusFieldsMissingFromSchema`.
+- **Accept** both allowlists are empty and the contract tests pass.
+
+#### T-181 - refactor(irc): inject channel-lease reservation into irc.Client
+- **Phase** 5 (fold into T-114 if convenient) | **Lane** LD | **Effort** S | **Depends on** T-011
+- **Findings** TEST-029 (premise corrected)
+- **Evidence** The `$HOME` leak came from `Client.Connect` in `internal/twitch/irc/client.go`, which calls `sendquota.ReserveChannels` and offers no seam. It did not come from `producer_test.go:78`. T-011 contained the leak with a package `TestMain` in `producer_test.go` that points `XDG_STATE_HOME` at a temp dir.
+- **Steps** Add a `ReserveChannels` func field (or a small interface) on the irc client options, defaulting to `sendquota.ReserveChannels`. Use a stub in `irc_client_test.go`. Move `TestMain` to `main_test.go`, or delete it once no test needs it.
+- **Accept** irc tests pass without the `TestMain` guard; the T-011 `$HOME` check still passes.
+
+### 10.2 Changes to existing tasks
+
+- **T-165:** add the pair Solarized Light body text on Canvas to its scope. T-009 measured it at 3.64:1 (below 4.5:1). No UI finding covered it; it sits in `knownLow` as "unfiled (found by T-009)". Canvas sits behind the splash, theme settings and pane labels. T-165's accept line ("matrix passes for all 57 presets") is unreachable without it.
+- **T-110:** must also add a factory seam to `newProducerDelivery`. Until it does, transport selection cannot be tested; T-008 covered only the paths that fail before network use.
+- **T-098:** move `TestAttachmentSurvivesBurst` from `internal/history/ingest_scaling_test.go` to `internal/capture/burst_test.go`.
+- **T-014:** three subtests of `TestMessageIDLookupsUseIdentityIndex` skip until T-014 lands. A guard requires the new SQL to appear in the package source.
+- **T-158:** set `viewAllocBudget` (placeholder 0). The baseline is 41,248 allocations per warm View, recorded in `docs/tui-performance.md`.
+- **T-010 Verify regex:** `-run 'Budget|Scaling|Plan|Moderation|Burst'` does not match 5 of the plan's own test names. Run the tests by name instead.
+- **Perf baselines** in `docs/tui-performance.md` and `docs/history-performance.md` came from a heavily loaded host (load average about 100). Re-measure them on an idle machine before any phase 1 or phase 7 task uses them as its "before" figure.
+
+### 10.3 Current-behaviour pins that phase 1 must flip
+
+T-008 pinned these as today's behaviour. Each test carries a comment naming its finding. The fixing task must change the assertion, not delete it.
+- SHELL-019: backspace deletes one rune, not one grapheme.
+- SHELL-005:
+  - a recorder without `Fail` loses errors silently;
+  - a recorder without `Loss` records no overflow gap;
+  - LiveChatClient reports a recorder failure as "connected".
+- SHELL-007: a full moderation stream blocks `handle`, which stalls capture.
+- SHELL-028 / SHELL-008: a hanging rejoin holds Reconnect for 30s, and the error is swallowed.
+- CLI-004: an invalid `--account` exits 4.
+- CLI-003: `newAcknowledgedSender` bypasses the `r.producerDelivery` seam.
+
+### 10.4 Guardrail facts for later agents
+
+- `internal/archtest` holds 32 known import violations, each naming its owning task. Third-party imports are limited by deny lists, not strict allowlists (open decision: tighten to allowlists?).
+- Budgets apply to `_test.go` files too: 800 lines per file, 60 lines per function, 5 parameters. Never raise an entry in `budgets.json`. Run `go test ./internal/archtest -run Budget -args -ratchet` only to lower entries after a split, and review the diff.
+- `scripts/check-test-coupling.sh` ratchets `updated.(shellModel)` casts (baseline 245) and `activeChannelState()` calls (baseline 317) in app tests. New app tests use `shellHarness` (`internal/app/harness_test.go`).
+- Whole-frame goldens live in `internal/app/testdata/views/` and are exempt from whitespace checks through `.gitattributes`. Regenerate them with `go test ./internal/app -run ViewGolden -update`, only in commits flagged `behavior:`.
+- `internal/paths` owns every XDG and home path. Add new paths there.
+
 
 ---
 
