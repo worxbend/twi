@@ -52,7 +52,7 @@ func OpenExistingWriter(path string) (*Store, error) {
 	return OpenExistingWriterContext(context.Background(), path)
 }
 
-// OpenExistingWriterContext bounds migrations by both command cancellation and startup timeout.
+// OpenExistingWriterContext bounds migrations by command cancellation only.
 func OpenExistingWriterContext(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, true, true)
 }
@@ -155,9 +155,11 @@ func open(parent context.Context, path string, writer, existing bool) (s *Store,
 		version = schemaInitialized
 	}
 	if writer {
-		if err = migrate(ctx, s.db, version); err != nil {
+		if err = migrate(parent, s.db, version); err != nil {
 			return nil, err
 		}
+		ctx, cancel = context.WithTimeout(parent, 10*time.Second)
+		defer cancel()
 		if err = startWriter(ctx, s.db); err != nil {
 			return nil, err
 		}
@@ -359,7 +361,7 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, 
 	if e != nil {
 		return r, false, e
 	}
-	res, e := tx.ExecContext(ctx, "INSERT OR IGNORE INTO events(channel,channel_id,kind,message_id,delivery_id,event_at,received_at,deleted,payload) VALUES(?,?,?,?,?,?,?,?,?)", r.Channel.Login, r.Channel.ID, r.Type, r.ID, r.DeliveryID, r.EventAt.UnixNano(), r.ReceivedAt.UnixNano(), r.Deleted, payload)
+	res, e := tx.ExecContext(ctx, "INSERT OR IGNORE INTO events(channel,channel_id,kind,message_id,delivery_id,event_at,received_at,deleted,payload,author_id,author_login,reply_parent_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", r.Channel.Login, r.Channel.ID, r.Type, r.ID, r.DeliveryID, r.EventAt.UnixNano(), r.ReceivedAt.UnixNano(), r.Deleted, payload, r.Author.ID, r.Author.Login, replyParentID(r))
 	if e != nil {
 		return r, false, e
 	}

@@ -117,10 +117,11 @@ parent directory and refuses to initialize an empty file.
 # Batch, reply and moderation cost
 
 The slow-consumer workload above contains only plain messages. Reply and
-moderation writes look up rows by `message_id` and author, and today those
-lookups scan the whole channel (PERF-001, PERF-002, PERF-031). Their cost grows
-with store size, and a slow flush can overflow the 100-record Attachment queue,
-which ends capture (PERF-015). PERF-002 supersedes DATA-034.
+moderation writes look up rows by `message_id` and author. Until T-014 to
+T-017 those lookups scanned the whole channel (PERF-001, PERF-002, PERF-031),
+so their cost grew with store size, and a slow flush can overflow the
+100-record Attachment queue, which ends capture (PERF-015). PERF-002 supersedes
+DATA-034.
 
 ```sh
 GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkAppendBatch100' -benchmem -benchtime=1s -count=5 ./internal/history
@@ -131,9 +132,8 @@ go test ./internal/history -run 'TestMessageIDLookupsUseIdentityIndex' -v
 with 20,000 messages from 500 authors through `AppendBatch`, then time one
 100-record batch per iteration. Every iteration commits, so the store grows by
 100 rows per iteration from that size. `BenchmarkModerationOnLargeChannel`
-(200,000 messages, half replies, 100 bans and 100 deletions, reports p99 batch
-latency) is written but skipped until T-017, because seeding 100,000 replies is
-quadratic before T-014 and T-015.
+seeds 200,000 messages (half replies) and times one round of 100 bans and 100
+deletions in batches of 10; it reports the p99 batch latency.
 
 T-010 baseline (2026-11-28, AMD Ryzen 7 5700X, Go 1.27.2, `GOMAXPROCS=2`,
 medians of five one-second samples). The host was shared with other heavy jobs
@@ -164,12 +164,64 @@ Samples spread 120-270% on the loaded host. The once-per-batch legacy-notice
 check, user moderation by author and the reply-preview UPDATE still walk the
 channel; T-017's schema 8 indexes remove those scans.
 
+T-017 (2026-11-28, same CPU and Go, all 16 threads, load average 10-55) adds
+schema 8 (see below). User moderation matches the indexed `author_id` or
+`author_login` column, and the reply-preview UPDATE runs only for replies to
+the messages this moderation removed, through `reply_parent_id`. A channel
+clear needs no reply UPDATE, because it deletes every reply it could reach.
+`TestModerationStatementsUseIndexes` pins each plan. Before and after binaries
+were interleaved, eight samples each for the batch benchmarks; one round of
+the moderation benchmark took over five minutes before, so it has one before
+sample:
+
+| Measurement | Before (T-016) | After (T-017) |
+| --- | ---: | ---: |
+| `BenchmarkModerationOnLargeChannel`, 200k rows, one round | 338 s, p99 batch 43.6 s (n=1) | 2.55 s, p99 batch 269 ms (n=3) |
+| One ban at 50k rows, `TestModerationCostIsIndexed` | 293 ms | 6-7 ms |
+| `BenchmarkAppendBatch100` (plain), 20k rows | 16.9 ms, 7,614 allocs | 20.7 ms (no significant change, p=0.505), 7,912 allocs (+3.9%) |
+| `BenchmarkAppendBatch100Replies`, 20k rows | 43.1 ms | 48.1 ms (no significant change, p=1.000) |
+| 100-reply batch, `TestReplyIngestDoesNotScaleWithStoreSize` | 36 ms at 5k, 100 ms at 50k | 30 ms at 5k, 57 ms at 50k (ratio 1.9) |
+
+The moderation p99 is a batch of 10 bans, each redacting the banned user's 400
+rows (200 replies) and their FTS entries: real writes, no channel scan. Each
+insert now maintains up to three more partial indexes, which the plain batch
+benchmark cannot separate from host noise.
+
+# Schema 8 moderation columns
+
+Schema 8 copies `author.id`, `author.login` and `reply.parent_id` from each
+event payload into the `author_id`, `author_login` and `reply_parent_id`
+columns, and adds the partial indexes `event_author_id`, `event_author_login`
+and `event_reply_parent` (each skips empty values) plus `event_deleted_notice`
+over deleted user notices. The writer fills the columns on insert. The upgrade
+also blanks the reply preview of rows that schema 7 marked deleted without
+blanking it, which every moderation used to sweep.
+
+The upgrade runs once, automatically, in the first writer open, and is
+one-way: older releases refuse the store with `unsupported newer history
+schema 8`. It rewrites every events row in one transaction (in 10,000-row seq
+ranges, measured at the same speed as one table-wide UPDATE), so it needs
+temporary disk space up to about the store's size. Measured on the loaded host
+above, from a stored v7 fixture plus generated rows:
+
+| Store | Upgrade |
+| --- | ---: |
+| 200,000 rows, 137 MB | 4.1 s |
+| 1,000,000 rows, 685 MB | 12.9 s |
+
+A 1,000,000-row upgrade first failed with `context deadline exceeded`: open
+bounded migrations by its 10-second startup timeout, so a large store would
+roll back and fail again on every open. Migrations now run under the caller's
+context only (`twi history upgrade` stays cancellable), and the startup timeout
+restarts for the steps after them.
+
 ## Budget tests
 
 Each test has its final assertion and skips until the named task deletes its
 `t.Skip` line. Wall-clock tests also skip under `go test -short`;
-`TestReplyIngestDoesNotScaleWithStoreSize` also skips under `-race`, because
-the instrumented pure-Go SQLite driver runs several times slower. The last
+`TestReplyIngestDoesNotScaleWithStoreSize` and `TestModerationCostIsIndexed`
+also skip under `-race`, because the instrumented pure-Go SQLite driver runs
+several times slower. The last
 column is what each test reported when run unskipped at T-010 on the loaded
 host above.
 

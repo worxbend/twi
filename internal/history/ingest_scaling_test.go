@@ -63,8 +63,8 @@ func timeAppendBatch(t *testing.T, s *Store, batch []automation.Record) time.Dur
 }
 
 // TestPerReplyLookupsDoNotScanChannel pins PERF-001 step 5 for the events
-// statements every reply runs. The legacy-notice count still walks the
-// channel; batchFacts runs it once per batch until T-017 indexes it.
+// statements every reply runs. TestModerationStatementsUseIndexes pins the
+// once-per-batch legacy-notice count.
 func TestPerReplyLookupsDoNotScanChannel(t *testing.T) {
 	s := openPerfStore(t)
 	for name, query := range map[string]string{

@@ -84,7 +84,7 @@ func TestSchema7ReconcilesLegacyNoticePrivacy(t *testing.T) {
 				t.Fatal("migration changed cursor positions", got, err)
 			}
 			status, err := s.Status(ctx)
-			if err != nil || status.DatabaseSchema != 7 {
+			if err != nil || status.DatabaseSchema != pinnedSchemaVersion {
 				t.Fatal(status, err)
 			}
 			row, visible, err := s.Refresh(ctx, notice, true)

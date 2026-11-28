@@ -57,7 +57,7 @@ func TestHistoryUpgradeRepairsLegacyNoticeWithoutRetentionChanges(t *testing.T) 
 	if err := json.Unmarshal(stdout.Bytes(), &after); err != nil {
 		t.Fatal(err)
 	}
-	if after.DatabaseSchema != 7 || after.UUID != before.UUID || after.HighWater != before.HighWater || after.RetentionAge != before.RetentionAge || after.MaxBytes != before.MaxBytes {
+	if after.DatabaseSchema != 8 || after.UUID != before.UUID || after.HighWater != before.HighWater || after.RetentionAge != before.RetentionAge || after.MaxBytes != before.MaxBytes {
 		t.Fatal("upgrade changed history identity/sequence/retention", after)
 	}
 	database, err = sql.Open("sqlite", path)

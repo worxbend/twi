@@ -146,6 +146,14 @@ report their build revision and `development` unless an explicit version is supp
   created yet".
 - History reply batches check for legacy deleted notices once per batch, not
   once per reply, and a repeated ban no longer rewrites rows it already redacted.
+- **History store schema 8 (automatic, one-way):** the first writer open
+  (`twi record`, `--record-history`, `twi history upgrade`) adds indexed author
+  and reply-parent columns, so a ban, timeout or message deletion touches only
+  the affected rows instead of scanning the channel (about 6 ms instead of
+  290 ms at 50,000 rows). The one-time upgrade rewrites every stored event
+  (about 13 s and temporary disk space near the store size for 1,000,000
+  rows) and is no longer cut off by the 10-second startup timeout. Older `twi`
+  releases refuse a schema 8 store with `unsupported newer history schema 8`.
 
 ## [0.19.0] — 2026-10-12
 

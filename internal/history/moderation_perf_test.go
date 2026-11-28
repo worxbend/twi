@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,9 +73,11 @@ func takeEventUpdates(t *testing.T, s *Store) int {
 // TestModerationCostIsIndexed pins PERF-002 and DATA-034: one ban against a
 // 50k-row channel must commit in under 50 ms.
 func TestModerationCostIsIndexed(t *testing.T) {
-	t.Skip("enabled by T-017")
 	if testing.Short() {
 		t.Skip("wall-clock moderation test; seeds 50k rows")
+	}
+	if raceEnabled {
+		t.Skip("wall-clock moderation test; race instrumentation distorts SQLite timings")
 	}
 	const seeded = 50_000
 	s := openPerfStore(t)
@@ -86,5 +89,43 @@ func TestModerationCostIsIndexed(t *testing.T) {
 	t.Logf("ban at %d rows: %s", seeded, elapsed)
 	if elapsed >= 50*time.Millisecond {
 		t.Fatalf("ban at %d rows took %s (want < 50ms)", seeded, elapsed)
+	}
+}
+
+// TestModerationStatementsUseIndexes pins the schema 8 plans (PERF-001,
+// PERF-002): the statements T-015 left walking the channel through
+// event_channel_received now search the indexes named for each.
+func TestModerationStatementsUseIndexes(t *testing.T) {
+	s := openPerfStore(t)
+	byID := moderatedKindsSQL + authorIDPredicate
+	byLogin := moderatedKindsSQL + authorLoginPredicate
+	tombstones := "INSERT OR IGNORE INTO tombstones(channel,message_id,deleted_at) SELECT channel,message_id,0 FROM events WHERE "
+	cases := []struct {
+		name    string
+		query   string
+		indexes []string
+	}{
+		{"legacy notice count", legacyNoticeErasedSQL, []string{"event_deleted_notice"}},
+		{"tombstones by author id", tombstones + byID + " AND message_id<>''", []string{"event_author_id"}},
+		{"tombstones by author login", tombstones + byLogin + " AND message_id<>''", []string{"event_author_login"}},
+		{"redaction by author id", redactRowsSQL(byID), []string{"event_author_id"}},
+		{"redaction by author login", redactRowsSQL(byLogin), []string{"event_author_login"}},
+		{"reply previews of a deleted message", replyPreviewsSQL("?"), []string{"event_reply_parent"}},
+		{"reply previews of a moderated user", replyPreviewsSQL("SELECT message_id FROM events WHERE " + byID + " AND message_id<>''"), []string{"event_reply_parent", "event_author_id"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			args := make([]any, strings.Count(tc.query, "?"))
+			for index := range args {
+				args[index] = "x"
+			}
+			plan := explainPlan(t, s.db, tc.query, args...)
+			for _, index := range tc.indexes {
+				if !strings.Contains(plan, index) {
+					t.Fatalf("plan does not use %s:\n%s", index, plan)
+				}
+			}
+			assertNoChannelScan(t, s.db, tc.query, args...)
+		})
 	}
 }

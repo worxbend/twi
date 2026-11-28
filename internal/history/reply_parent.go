@@ -43,10 +43,14 @@ func replyParentHidden(ctx context.Context, tx *sql.Tx, facts batchFacts, channe
 	return facts.legacyNoticeErased(ctx, tx, channel)
 }
 
+// legacyNoticeErasedSQL counts a channel's deleted user notices with a legacy
+// identity. Schema 8's event_deleted_notice index bounds it to the channel's
+// deleted notices instead of every row (PERF-001).
+const legacyNoticeErasedSQL = "SELECT count(*) FROM events e WHERE channel=? AND kind='user_notice' AND deleted=1 AND " + legacyNoticeIdentity
+
 // batchFacts caches, per channel, whether the channel holds a deleted user
-// notice with a legacy identity. Finding out walks the whole channel
-// (PERF-001), so one AppendBatch transaction asks at most once per channel
-// until a record may change the answer.
+// notice with a legacy identity, so one AppendBatch transaction asks at most
+// once per channel until a record may change the answer.
 type batchFacts map[string]bool
 
 func (f batchFacts) legacyNoticeErased(ctx context.Context, tx *sql.Tx, channel string) (bool, error) {
@@ -54,7 +58,7 @@ func (f batchFacts) legacyNoticeErased(ctx context.Context, tx *sql.Tx, channel 
 		return erased, nil
 	}
 	var n int
-	if e := tx.QueryRowContext(ctx, "SELECT count(*) FROM events e WHERE channel=? AND kind='user_notice' AND deleted=1 AND "+legacyNoticeIdentity, channel).Scan(&n); e != nil {
+	if e := tx.QueryRowContext(ctx, legacyNoticeErasedSQL, channel).Scan(&n); e != nil {
 		return false, e
 	}
 	f[channel] = n > 0
@@ -71,10 +75,11 @@ func (f batchFacts) observe(r automation.Record) {
 	}
 }
 
-// redactReplyPreviews blanks the parent preview of every stored reply in
-// channel that is deleted itself or whose parent is tombstoned.
-func redactReplyPreviews(ctx context.Context, tx *sql.Tx, channel string) error {
-	// Retain a null reply as null; redact only populated previews.
-	_, e := tx.ExecContext(ctx, `UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE channel=? AND kind IN ('message','user_notice') AND json_type(payload,'$.reply')='object' AND json_extract(payload,'$.reply.text')<>'' AND (deleted=1 OR json_extract(payload,'$.reply.parent_id') IN (SELECT message_id FROM tombstones WHERE channel=?))`, channel, channel)
-	return e
+// replyParentID is the value of the schema 8 reply_parent_id column: the
+// parent message id of a reply, or empty for any other record.
+func replyParentID(r automation.Record) string {
+	if r.Reply == nil {
+		return ""
+	}
+	return r.Reply.ParentID
 }

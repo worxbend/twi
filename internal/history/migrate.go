@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -43,6 +44,7 @@ var migrations = []migration{
 	{to: 5, apply: createStorePolicy},
 	{to: 6, apply: createSearch},
 	{to: 7, apply: reconcileRedaction},
+	{to: 8, apply: indexModerationColumns},
 }
 
 // schemaCurrent is the schema every writer upgrades its store to.
@@ -96,6 +98,9 @@ func initialize(ctx context.Context, db *sql.DB) error {
 
 // migrate upgrades a store from schema `from` to schemaCurrent. Each version
 // commits on its own, so an interrupted upgrade resumes at the next one.
+// open passes the caller's context, not its startup timeout: a large store
+// needs longer (schema 8 rewrites every events row), and a timed-out upgrade
+// would roll back and fail again on every later open.
 func migrate(ctx context.Context, db *sql.DB, from int) error {
 	for _, m := range migrations {
 		if m.to <= from {
@@ -147,5 +152,106 @@ func createStorePolicy(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "INSERT INTO store_policy VALUES(1,?,?)", int64(defaultRetentionAge), defaultMaxBytes)
+	return err
+}
+
+// moderationColumns are the schema 8 copies of the payload fields that
+// moderation and reply redaction match on, with the JSON path each one is
+// backfilled from. The writer fills them on INSERT (PERF-001, PERF-002).
+var moderationColumns = []struct{ name, path string }{
+	{"author_id", "$.author.id"},
+	{"author_login", "$.author.login"},
+	{"reply_parent_id", "$.reply.parent_id"},
+}
+
+// moderationIndexesDDL indexes the schema 8 columns. Each partial index
+// skips empty values; queries repeat that non-empty condition so SQLite can
+// use it.
+// event_deleted_notice serves the deleted user notice lookups on append.
+const moderationIndexesDDL = `CREATE INDEX IF NOT EXISTS event_author_id ON events(channel,author_id) WHERE author_id<>'';
+ CREATE INDEX IF NOT EXISTS event_author_login ON events(channel,author_login) WHERE author_login<>'';
+ CREATE INDEX IF NOT EXISTS event_reply_parent ON events(channel,reply_parent_id) WHERE reply_parent_id<>'';
+ CREATE INDEX IF NOT EXISTS event_deleted_notice ON events(channel,event_at) WHERE kind='user_notice' AND deleted=1`
+
+// backfillBatchRows bounds the events seq range one backfill UPDATE covers,
+// so no single statement walks the whole table. Measured at T-017 at the
+// same speed as one table-wide UPDATE.
+const backfillBatchRows = 10_000
+
+// indexModerationColumns adds and backfills the schema 8 columns, then
+// indexes them. Indexes come last, so the backfill does not maintain them
+// row by row. It is idempotent, so a store whose
+// user_version was lowered by hand upgrades again.
+func indexModerationColumns(ctx context.Context, tx *sql.Tx) error {
+	if err := addModerationColumns(ctx, tx); err != nil {
+		return err
+	}
+	if err := backfillModerationColumns(ctx, tx); err != nil {
+		return err
+	}
+	if err := blankDeletedReplyPreviews(ctx, tx); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, moderationIndexesDDL)
+	return err
+}
+
+func addModerationColumns(ctx context.Context, tx *sql.Tx) error {
+	existing, err := eventColumns(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, column := range moderationColumns {
+		if existing[column.name] {
+			continue
+		}
+		// DDL takes no bound parameters; the name is a compile-time constant.
+		if _, err = tx.ExecContext(ctx, "ALTER TABLE events ADD COLUMN "+column.name+" TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func eventColumns(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT name FROM pragma_table_info('events')")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	columns := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err = rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		columns[name] = true
+	}
+	return columns, rows.Err()
+}
+
+func backfillModerationColumns(ctx context.Context, tx *sql.Tx) error {
+	assignments := make([]string, len(moderationColumns))
+	for i, column := range moderationColumns {
+		assignments[i] = column.name + "=COALESCE(json_extract(payload,'" + column.path + "'),'')"
+	}
+	update := "UPDATE events SET " + strings.Join(assignments, ",") + " WHERE seq>? AND seq<=?"
+	var high int64
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events").Scan(&high); err != nil {
+		return err
+	}
+	for low := int64(0); low < high; low += backfillBatchRows {
+		if _, err := tx.ExecContext(ctx, update, low, low+backfillBatchRows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// blankDeletedReplyPreviews redacts the reply preview of rows that schema 7
+// marked deleted without blanking it. Until schema 8 every moderation swept
+// such rows; targeted moderation no longer does, so the upgrade does it once.
+func blankDeletedReplyPreviews(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, "UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE deleted=1 AND json_type(payload,'$.reply')='object' AND json_extract(payload,'$.reply.text')<>''")
 	return err
 }

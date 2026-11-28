@@ -174,10 +174,8 @@ func BenchmarkAppendBatch100Replies(b *testing.B) {
 
 // BenchmarkModerationOnLargeChannel measures DATA-034: 100 bans and 100
 // message deletions in batches of 10 against 200k messages, half of them
-// replies. It reports the p99 AppendBatch latency next to ns/op. Seeding
-// 100k replies is quadratic until T-014/T-015, so it stays off until T-017.
+// replies. It reports the p99 AppendBatch latency next to ns/op.
 func BenchmarkModerationOnLargeChannel(b *testing.B) {
-	b.Skip("enabled by T-017")
 	const seeded, moderationBatch = 200_000, 10
 	s := openPerfStore(b)
 	at := time.Now().UTC().Add(-time.Hour)

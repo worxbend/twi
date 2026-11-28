@@ -12,7 +12,7 @@ import (
 
 // pinnedSchemaVersion is the schema a writer upgrades every older store to.
 // Each version below it has a frozen fixture in testdata/schema_v<N>.sql.
-const pinnedSchemaVersion = 7
+const pinnedSchemaVersion = 8
 
 const schemaFixtureUUID = "0123456789abcdef0123456789abcdef"
 
@@ -68,6 +68,56 @@ func TestMigrationListIsOneTimeline(t *testing.T) {
 	if schemaInitialized >= schemaCurrent() || schemaMinReadable > schemaCurrent() || schemaRedactionPersisted > schemaCurrent() {
 		t.Fatalf("named schema versions outside the timeline: %d %d %d", schemaInitialized, schemaMinReadable, schemaRedactionPersisted)
 	}
+}
+
+// TestSchema8BlanksDeletedReplyPreviews pins the one-time sweep that replaces
+// the per-moderation one: a reply that schema 7 deleted loses its parent
+// preview on upgrade, and a live reply keeps it.
+func TestSchema8BlanksDeletedReplyPreviews(t *testing.T) {
+	path := schemaFixture(t, 7)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO events(seq,channel,channel_id,kind,message_id,delivery_id,event_at,received_at,deleted,payload) VALUES
+ (16,'alpha','1001','message','m5','',600,600,1,'{"type":"message","id":"m5","text":"","deleted":true,"reply":{"parent_id":"m1","text":"hello world"}}'),
+ (17,'alpha','1001','message','m6','',700,700,0,'{"type":"message","id":"m6","text":"live","deleted":false,"reply":{"parent_id":"m1","text":"hello world"}}')`)
+	if closeErr := db.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := OpenExistingWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got := queryLines(t, s.db, "SELECT seq||' '||COALESCE(json_extract(payload,'$.reply.text'),'<none>') FROM events WHERE seq>15 ORDER BY seq")
+	assertLines(t, "reply previews", got, []string{"16 ", "17 hello world"})
+}
+
+// TestSchema8UpgradeIsIdempotent keeps schema 8 safe to run again on a store
+// that already has its columns, as when tests or a user lower user_version.
+func TestSchema8UpgradeIsIdempotent(t *testing.T) {
+	s := fixture(t)
+	fresh := schemaObjects(t, s.db)
+	if _, err := s.db.Exec("PRAGMA user_version=7"); err != nil {
+		t.Fatal(err)
+	}
+	path := s.path
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenExistingWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if got := userVersion(t, again.db); got != pinnedSchemaVersion {
+		t.Fatalf("user_version %d, want %d", got, pinnedSchemaVersion)
+	}
+	assertSchemaMatchesFresh(t, again.db, fresh, pinnedSchemaVersion)
 }
 
 func TestOpenVersionGates(t *testing.T) {
@@ -200,6 +250,13 @@ func assertMigratedData(t *testing.T, db *sql.DB) {
 	}
 	gotEvents := queryLines(t, db, "SELECT seq||' deleted='||deleted||' text='||COALESCE(json_extract(payload,'$.text'),'')||' reply='||COALESCE(json_extract(payload,'$.reply.text'),'') FROM events ORDER BY seq")
 	assertLines(t, "events", gotEvents, wantEvents)
+	assertLines(t, "moderation columns", queryLines(t, db, "SELECT seq||' '||author_id||' '||author_login||' '||reply_parent_id FROM events ORDER BY seq"), []string{
+		"10 u1 alice ",
+		"11 u2 bob ",
+		"12 u3 carol m2",
+		"13 u4 dave ",
+		"15   ",
+	})
 	assertLines(t, "search", queryLines(t, db, "SELECT rowid||' '||text FROM event_search ORDER BY rowid"), []string{"10 hello world", "12 reply text"})
 	assertLines(t, "boundaries", queryLines(t, db, "SELECT channel||' '||user_id||' '||user_login||' '||before_at FROM moderation_boundaries"), []string{"alpha u4  500"})
 	assertLines(t, "tombstones", queryLines(t, db, "SELECT channel||' '||message_id||' '||deleted_at FROM tombstones"), []string{"alpha m2 0"})

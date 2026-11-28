@@ -338,7 +338,7 @@ func TestStatusReportsRetentionHealthAndPrivacy(t *testing.T) {
 	s.BeginCapture(ctx, "alpha", "session", "irc", at)
 	s.Prune(ctx, Retention{Age: 2 * time.Hour, MaxBytes: 16 << 20, Now: at}, false)
 	status, e := s.Status(ctx)
-	if e != nil || status.DatabaseSchema != 7 || !status.PrivateFiles || status.RetentionAge != "2h0m0s" || status.MaxBytes != 16<<20 || len(status.Captures) != 1 || !status.Captures[0].Healthy {
+	if e != nil || status.DatabaseSchema != pinnedSchemaVersion || !status.PrivateFiles || status.RetentionAge != "2h0m0s" || status.MaxBytes != 16<<20 || len(status.Captures) != 1 || !status.Captures[0].Healthy {
 		t.Fatal(status, e)
 	}
 	if e = os.Chmod(s.path, 0644); e != nil {
