@@ -24,6 +24,9 @@ report their build revision and `development` unless an explicit version is supp
 - **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable
   standard-library vulnerabilities GO-2026-6859 (`net/http`) and GO-2026-6809
   (`crypto/x509`).
+- `twi setup` validates default channels as Twitch logins and asks again on an
+  invalid name instead of saving it; `" #beta"` now saves as `beta`. The wizard
+  also redacts a credential-shaped config path.
 
 ## [0.19.0] — 2026-10-12
 

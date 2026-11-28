@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 const setupUsage = `Usage:
@@ -230,7 +232,7 @@ type setupWizard struct {
 
 func (w setupWizard) Run(cfg *config.Config, defaultAction setupCredentialAction) (setupCredentialAction, error) {
 	fmt.Fprintln(w.stdout, "twi setup")
-	fmt.Fprintf(w.stdout, "Config file: %s\n", cfg.Path)
+	fmt.Fprintf(w.stdout, "Config file: %s\n", config.RedactDisplayValue(cfg.Path))
 	fmt.Fprintln(w.stdout, "Setup writes non-secret settings only. It never asks for OAuth tokens or client secrets.")
 
 	username, err := w.promptText("Twitch username", cfg.Twitch.Username)
@@ -289,15 +291,23 @@ func (w setupWizard) promptText(label, current string) (string, error) {
 }
 
 func (w setupWizard) promptChannels(label string, current []string) ([]string, error) {
-	fmt.Fprintf(w.stdout, "%s [%s]: ", label, strings.Join(current, ","))
-	value, err := w.readLine()
-	if err != nil {
-		return nil, err
+	defaultValue := strings.Join(current, ",")
+	for {
+		fmt.Fprintf(w.stdout, "%s [%s]: ", label, defaultValue)
+		value, err := w.readLine()
+		if err != nil {
+			return nil, err
+		}
+		channels := twitch.NormalizeChannels(strings.Split(cmp.Or(value, defaultValue), ","))
+		invalid := slices.IndexFunc(channels, func(channel string) bool {
+			_, err := twitch.ParseChannel(channel)
+			return err != nil
+		})
+		if invalid < 0 {
+			return channels, nil
+		}
+		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", channels[invalid])
 	}
-	if value == "" {
-		return normalizeSetupChannels(current), nil
-	}
-	return normalizeSetupChannels(strings.Split(value, ",")), nil
 }
 
 func (w setupWizard) promptBool(label string, current bool) (bool, error) {
@@ -388,17 +398,6 @@ func (w setupWizard) readLine() (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(line), nil
-}
-
-func normalizeSetupChannels(values []string) []string {
-	channels := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(strings.TrimPrefix(value, "#"))
-		if value != "" {
-			channels = append(channels, value)
-		}
-	}
-	return channels
 }
 
 type optionalTextFlag struct {
