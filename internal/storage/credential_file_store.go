@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/privatefs"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // CredentialFileStore persists Twitch OAuth credentials to the restrictive
@@ -35,10 +35,10 @@ func NewCredentialFileStore(plan CredentialFilePlan) (*CredentialFileStore, erro
 
 func newCredentialFileStoreForPlatform(plan CredentialFilePlan, platform credentialFilePlatform) (*CredentialFileStore, error) {
 	if err := plan.Validate(); err != nil {
-		return nil, plan.validateError(err, auth.Redactor{})
+		return nil, plan.validateError(err, secret.Redactor{})
 	}
 	if err := platform.validate(); err != nil {
-		return nil, credentialOperationError("prepare credential storage", plan.Path, err, auth.Redactor{})
+		return nil, credentialOperationError("prepare credential storage", plan.Path, err, secret.Redactor{})
 	}
 	return &CredentialFileStore{plan: plan}, nil
 }
@@ -79,10 +79,10 @@ func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (CredentialRe
 		return CredentialRecord{}, false, nil
 	}
 	if err := s.plan.Validate(); err != nil {
-		return CredentialRecord{}, false, s.plan.validateError(err, auth.Redactor{})
+		return CredentialRecord{}, false, s.plan.validateError(err, secret.Redactor{})
 	}
 	loadErr := func(err error) error {
-		return credentialOperationError("load credential file", s.plan.Path, err, auth.Redactor{})
+		return credentialOperationError("load credential file", s.plan.Path, err, secret.Redactor{})
 	}
 
 	exists, err := s.checkCredentialFile(loadErr)
@@ -155,10 +155,10 @@ func (s *CredentialFileStore) DeleteCredentials(ctx context.Context) error {
 		return nil
 	}
 	if err := s.plan.Validate(); err != nil {
-		return s.plan.validateError(err, auth.Redactor{})
+		return s.plan.validateError(err, secret.Redactor{})
 	}
 	deleteErr := func(err error) error {
-		return credentialOperationError("delete credential file", s.plan.Path, err, auth.Redactor{})
+		return credentialOperationError("delete credential file", s.plan.Path, err, secret.Redactor{})
 	}
 	exists, err := s.checkCredentialFile(deleteErr)
 	if err != nil {
@@ -171,7 +171,7 @@ func (s *CredentialFileStore) DeleteCredentials(ctx context.Context) error {
 		return deleteErr(err)
 	}
 	if err := privatefs.SyncDir(filepath.Dir(s.plan.Path)); err != nil {
-		return credentialOperationError("sync credential directory", filepath.Dir(s.plan.Path), err, auth.Redactor{})
+		return credentialOperationError("sync credential directory", filepath.Dir(s.plan.Path), err, secret.Redactor{})
 	}
 	return nil
 }

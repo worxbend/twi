@@ -5,9 +5,9 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/privatefs"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 const (
@@ -58,7 +58,7 @@ func (p CredentialFilePlan) Validate() error {
 
 // validateError wraps a plan validation failure in the standard
 // credential-file operation error shape.
-func (p CredentialFilePlan) validateError(err error, redactor auth.Redactor) error {
+func (p CredentialFilePlan) validateError(err error, redactor secret.Redactor) error {
 	return credentialOperationError("validate credential file plan", p.Path, err, redactor)
 }
 

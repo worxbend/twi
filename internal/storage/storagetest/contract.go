@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
 
@@ -83,7 +84,7 @@ func assertCanceledContextFails(t *testing.T, store storage.CredentialStore) {
 	}
 }
 
-// assertSameRecord compares tokens through Reveal: auth.Secret formats as
+// assertSameRecord compares tokens through Reveal: secret.Secret formats as
 // redacted, so a printed record cannot show a token mismatch.
 func assertSameRecord(t *testing.T, got, want storage.CredentialRecord) {
 	t.Helper()
@@ -109,8 +110,8 @@ func contractRecord() storage.CredentialRecord {
 		Login:        "viewer",
 		DisplayName:  "Viewer",
 		ClientID:     "client-id",
-		AccessToken:  auth.NewSecret("oauth:access-secret"),
-		RefreshToken: auth.NewSecret("refresh-secret"),
+		AccessToken:  secret.NewSecret("oauth:access-secret"),
+		RefreshToken: secret.NewSecret("refresh-secret"),
 		TokenType:    "bearer",
 		Scopes:       []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 		ExpiresAt:    now.Add(time.Hour),

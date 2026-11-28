@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func skipIfNotUnix(t *testing.T, reason string) {
@@ -38,8 +39,8 @@ func TestCredentialRecordFromLoginResultAndRedaction(t *testing.T) {
 			DisplayName: "Viewer",
 		},
 		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret("oauth:access-secret"),
-			RefreshToken: auth.NewSecret("refresh-secret"),
+			AccessToken:  secret.NewSecret("oauth:access-secret"),
+			RefreshToken: secret.NewSecret("refresh-secret"),
 			TokenType:    "bearer",
 			Scopes:       auth.RequiredChatScopes(),
 			ExpiresAt:    expiresAt,
@@ -256,8 +257,8 @@ func TestCredentialFileStoreOverwriteReplacesAtomicallyWithoutTempFiles(t *testi
 	store := newCredentialFileStoreForTest(t, path)
 
 	oldRecord := credentialFixture()
-	oldRecord.AccessToken = auth.NewSecret("oauth:old-access-secret")
-	oldRecord.RefreshToken = auth.NewSecret("old-refresh-secret")
+	oldRecord.AccessToken = secret.NewSecret("oauth:old-access-secret")
+	oldRecord.RefreshToken = secret.NewSecret("old-refresh-secret")
 	if err := store.SaveCredentials(context.Background(), oldRecord); err != nil {
 		t.Fatalf("initial SaveCredentials returned error: %v", err)
 	}
@@ -270,8 +271,8 @@ func TestCredentialFileStoreOverwriteReplacesAtomicallyWithoutTempFiles(t *testi
 	}
 
 	newRecord := credentialFixture()
-	newRecord.AccessToken = auth.NewSecret("oauth:new-access-secret")
-	newRecord.RefreshToken = auth.NewSecret("new-refresh-secret")
+	newRecord.AccessToken = secret.NewSecret("oauth:new-access-secret")
+	newRecord.RefreshToken = secret.NewSecret("new-refresh-secret")
 	newRecord.UpdatedAt = newRecord.UpdatedAt.Add(time.Minute)
 	if err := store.SaveCredentials(context.Background(), newRecord); err != nil {
 		t.Fatalf("overwrite SaveCredentials returned error: %v", err)
@@ -318,7 +319,7 @@ func TestCredentialFileStoreFailedSaveKeepsExistingFile(t *testing.T) {
 	})
 
 	newRecord := credentialFixture()
-	newRecord.AccessToken = auth.NewSecret("oauth:new-access-secret")
+	newRecord.AccessToken = secret.NewSecret("oauth:new-access-secret")
 	err = store.SaveCredentials(context.Background(), newRecord)
 	if !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("SaveCredentials with read-only dir error = %v, want fs.ErrPermission", err)
@@ -454,7 +455,7 @@ func TestCredentialFileStoreRejectsSymlinkWithoutFollowing(t *testing.T) {
 	}
 	target := filepath.Join(t.TempDir(), "target.json")
 	targetRecord := credentialFixture()
-	targetRecord.AccessToken = auth.NewSecret("oauth:target-secret")
+	targetRecord.AccessToken = secret.NewSecret("oauth:target-secret")
 	targetData, err := MarshalCredentialFile(targetRecord)
 	if err != nil {
 		t.Fatalf("marshal target credential file: %v", err)
@@ -479,7 +480,7 @@ func TestCredentialFileStoreRejectsSymlinkWithoutFollowing(t *testing.T) {
 	assertCredentialErrorDoesNotLeak(t, err, "oauth:target-secret", "target-secret")
 
 	saveRecord := credentialFixture()
-	saveRecord.AccessToken = auth.NewSecret("oauth:new-access-secret")
+	saveRecord.AccessToken = secret.NewSecret("oauth:new-access-secret")
 	err = store.SaveCredentials(context.Background(), saveRecord)
 	if !errors.Is(err, ErrInsecureCredentialPermissions) {
 		t.Fatalf("SaveCredentials symlink error = %v, want ErrInsecureCredentialPermissions", err)
@@ -514,7 +515,7 @@ func TestCredentialFileStoreRejectsSymlinkDirectoryWithoutFollowing(t *testing.T
 	}
 	realPath := filepath.Join(realDir, "credentials.json")
 	targetRecord := credentialFixture()
-	targetRecord.AccessToken = auth.NewSecret("oauth:target-secret")
+	targetRecord.AccessToken = secret.NewSecret("oauth:target-secret")
 	targetData, err := MarshalCredentialFile(targetRecord)
 	if err != nil {
 		t.Fatalf("marshal target credential file: %v", err)
@@ -539,7 +540,7 @@ func TestCredentialFileStoreRejectsSymlinkDirectoryWithoutFollowing(t *testing.T
 	assertCredentialErrorDoesNotLeak(t, err, "oauth:target-secret", "target-secret")
 
 	saveRecord := credentialFixture()
-	saveRecord.AccessToken = auth.NewSecret("oauth:new-access-secret")
+	saveRecord.AccessToken = secret.NewSecret("oauth:new-access-secret")
 	err = store.SaveCredentials(context.Background(), saveRecord)
 	if !errors.Is(err, ErrInsecureCredentialPermissions) {
 		t.Fatalf("SaveCredentials symlink dir error = %v, want ErrInsecureCredentialPermissions", err)
@@ -568,8 +569,8 @@ func credentialFixture() CredentialRecord {
 		Login:        "viewer",
 		DisplayName:  "Viewer",
 		ClientID:     "client-id",
-		AccessToken:  auth.NewSecret("oauth:access-secret"),
-		RefreshToken: auth.NewSecret("refresh-secret"),
+		AccessToken:  secret.NewSecret("oauth:access-secret"),
+		RefreshToken: secret.NewSecret("refresh-secret"),
 		TokenType:    "bearer",
 		Scopes:       []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 		ExpiresAt:    now.Add(time.Hour),

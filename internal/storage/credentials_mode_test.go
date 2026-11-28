@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // SEC-006: the more exposed a credential file is, the more it needs to be
@@ -31,7 +31,7 @@ func TestCredentialFileStoreSaveReplacesTooOpenFile(t *testing.T) {
 	skipIfNotUnix(t, "credential file modes are Unix-specific")
 	store, path := saveCredentialFileWithMode(t, 0o644)
 	record := credentialFixture()
-	record.AccessToken = auth.NewSecret("oauth:new-access-secret")
+	record.AccessToken = secret.NewSecret("oauth:new-access-secret")
 
 	if err := store.SaveCredentials(context.Background(), record); err != nil {
 		t.Fatalf("SaveCredentials over a 0644 file returned error: %v", err)

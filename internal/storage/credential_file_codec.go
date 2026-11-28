@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 const maxCredentialFileBytes = 1 << 20
 
 // MarshalCredentialFile encodes the raw fallback credential file. This is the
-// storage-owned reveal path for auth.Secret values; callers must not use it for
+// storage-owned reveal path for secret.Secret values; callers must not use it for
 // diagnostics, logs, or user-facing output.
 func MarshalCredentialFile(record CredentialRecord) ([]byte, error) {
 	data, err := json.MarshalIndent(credentialFileFromRecord(record), "", "  ")
@@ -93,8 +94,8 @@ func (f credentialFileRecord) toRecord() (CredentialRecord, error) {
 		Login:        f.Twitch.Login,
 		DisplayName:  f.Twitch.DisplayName,
 		ClientID:     f.Twitch.ClientID,
-		AccessToken:  auth.NewSecret(f.Twitch.AccessToken),
-		RefreshToken: auth.NewSecret(f.Twitch.RefreshToken),
+		AccessToken:  secret.NewSecret(f.Twitch.AccessToken),
+		RefreshToken: secret.NewSecret(f.Twitch.RefreshToken),
 		TokenType:    f.Twitch.TokenType,
 		Scopes:       auth.Scopes(f.Twitch.Scopes...),
 		ExpiresAt:    expiresAt,

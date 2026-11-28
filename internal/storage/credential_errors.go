@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"strings"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 var (
@@ -41,7 +41,7 @@ func (e credentialStoreError) Is(target error) bool {
 	return false
 }
 
-func credentialOperationError(action, location string, err error, redactor auth.Redactor) error {
+func credentialOperationError(action, location string, err error, redactor secret.Redactor) error {
 	if err == nil {
 		return nil
 	}
@@ -57,12 +57,12 @@ func credentialMalformedPayloadError(action, location string, err error) error {
 		matches = append(matches, ErrUnsupportedCredentialFileFormat)
 	}
 	return credentialStoreError{
-		message: sanitizedCredentialMessage(action, location, ErrMalformedCredentialFile.Error(), auth.Redactor{}),
+		message: sanitizedCredentialMessage(action, location, ErrMalformedCredentialFile.Error(), secret.Redactor{}),
 		matches: matches,
 	}
 }
 
-func sanitizedCredentialMessage(action, path, detail string, redactor auth.Redactor) string {
+func sanitizedCredentialMessage(action, path, detail string, redactor secret.Redactor) string {
 	var builder strings.Builder
 	builder.WriteString(action)
 	if strings.TrimSpace(path) != "" {
@@ -75,7 +75,7 @@ func sanitizedCredentialMessage(action, path, detail string, redactor auth.Redac
 	}
 	message := builder.String()
 	message = redactor.Redact(message)
-	return auth.NewRedactor().Redact(message)
+	return secret.NewRedactor().Redact(message)
 }
 
 func credentialErrorMatches(err error) []error {

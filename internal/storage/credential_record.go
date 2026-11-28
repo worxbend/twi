@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // CredentialStore is the internal boundary for persisted Twitch OAuth
@@ -16,7 +17,7 @@ type CredentialStore interface {
 	DeleteCredentials(context.Context) error
 }
 
-// CredentialRecord is the storage-owned auth DTO. Tokens remain auth.Secret
+// CredentialRecord is the storage-owned auth DTO. Tokens remain secret.Secret
 // values so default fmt and JSON encoding redact them; fallback file storage
 // must use MarshalCredentialFile to deliberately reveal token values.
 type CredentialRecord struct {
@@ -24,8 +25,8 @@ type CredentialRecord struct {
 	Login        string
 	DisplayName  string
 	ClientID     string
-	AccessToken  auth.Secret
-	RefreshToken auth.Secret
+	AccessToken  secret.Secret
+	RefreshToken secret.Secret
 	TokenType    string
 	Scopes       []auth.Scope
 	ExpiresAt    time.Time
@@ -55,8 +56,8 @@ func CredentialRecordFromLoginResult(result auth.LoginResult, clientID string, u
 
 // Redactor returns an auth redactor configured with all secret values in the
 // record.
-func (r CredentialRecord) Redactor() auth.Redactor {
-	return auth.NewRedactor(r.AccessToken, r.RefreshToken)
+func (r CredentialRecord) Redactor() secret.Redactor {
+	return secret.NewRedactor(r.AccessToken, r.RefreshToken)
 }
 
 // Clone returns a deep copy of the record's mutable fields.
