@@ -135,7 +135,7 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 		if m.config.Reload != nil {
 			latest, err := m.config.Reload(ctx)
 			if err != nil {
-				return fmt.Errorf("cannot reload private credentials: %w", ErrCredentialStore)
+				return credentialStoreError("cannot reload private credentials", err)
 			}
 			if latest.OAuthToken != "" && latest.OAuthToken != previous.OAuthToken {
 				m.config.Credentials = latest
@@ -145,12 +145,12 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 		values := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {previous.RefreshToken}, "client_id": {previous.ClientID}, "client_secret": {previous.ClientSecret}}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.config.TokenURL, strings.NewReader(values.Encode()))
 		if err != nil {
-			return errors.New("cannot create OAuth refresh request")
+			return twitch.NewSafeError("cannot create OAuth refresh request", err)
 		}
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		resp, err := m.config.HTTPClient.Do(req)
 		if err != nil {
-			return errors.New("OAuth refresh request failed")
+			return twitch.NewSafeError("OAuth refresh request failed", err)
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
@@ -163,8 +163,12 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 			AccessToken  string `json:"access_token"`
 			RefreshToken string `json:"refresh_token"`
 		}
-		if err = jsonbody.Decode(resp.Body, 64*1024, &result); err != nil || result.AccessToken == "" {
-			return errors.New("invalid OAuth refresh response")
+		err = jsonbody.Decode(resp.Body, 64*1024, &result)
+		if err == nil && result.AccessToken == "" {
+			err = errors.New("access_token missing")
+		}
+		if err != nil {
+			return twitch.NewSafeError("invalid OAuth refresh response", err)
 		}
 		refreshed := previous
 		refreshed.OAuthToken = twitch.NormalizeIRCOAuthToken(result.AccessToken)
@@ -174,11 +178,17 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 		m.config.Credentials = refreshed
 		if m.config.Persist != nil {
 			if err = m.config.Persist(ctx, refreshed); err != nil {
-				return fmt.Errorf("refreshed token active but private credential persistence failed: %w", ErrCredentialStore)
+				return credentialStoreError("refreshed token active but private credential persistence failed", err)
 			}
 		}
 		return nil
 	})
+}
+
+// credentialStoreError hides cause's text, which can carry tokens, while
+// errors.Is and errors.As still reach both ErrCredentialStore and cause.
+func credentialStoreError(detail string, cause error) error {
+	return twitch.NewSafeError(detail+": "+ErrCredentialStore.Error(), errors.Join(ErrCredentialStore, cause))
 }
 
 // Credentials returns a private snapshot for a transport adapter. Never print it.

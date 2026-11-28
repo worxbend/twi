@@ -128,6 +128,10 @@ report their build revision and `development` unless an explicit version is supp
   refresh, and the token in an `Authorization: OAuth` header (SEC-005).
 - Helix, app-token, EventSub and IRC producer transport errors keep their
   underlying cause (TLS, DNS, timeout) for diagnosis; messages stay redacted.
+- Headless token refresh errors (request, response and private credential
+  store failures) keep their underlying cause too; messages stay redacted.
+  A refresh cut short by Ctrl-C or `--duration` now ends `twi consume`
+  quietly, like any other cancellation, instead of exiting 4.
 - `twi profile set custom` accepts the same colors the theme does (`#rgb`,
   `rgb`, `#rrggbb`, `rrggbb`) and saves them as lowercase `#rrggbb`, so
   `--accent fff` now works instead of being rejected.
