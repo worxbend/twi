@@ -222,7 +222,7 @@ func inspectEmotesLine(emotes []twitch.Emote) string {
 }
 
 func inspectAssetRef(ref twitch.AssetRef) string {
-	kind := emptyFallback(ref.Kind, inspectUnknownFallback)
+	kind := emptyFallback(string(ref.Kind), inspectUnknownFallback)
 	id := emptyFallback(ref.ID, inspectUnknownFallback)
 	return safeDiagnosticValue(kind + ":" + id)
 }

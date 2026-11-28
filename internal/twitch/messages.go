@@ -173,10 +173,25 @@ type Reply struct {
 }
 
 type AssetRef struct {
-	Kind string
+	Kind AssetKind
 	ID   string
 	URL  string
 }
+
+// AssetKind names what an AssetRef points at. Every adapter and the renderer
+// use these values, so the same asset gets the same ref whichever transport
+// delivered it.
+type AssetKind string
+
+const (
+	AssetKindTwitchEmote AssetKind = "twitch_emote"
+	AssetKindBadge       AssetKind = "badge"
+	AssetKindAvatar      AssetKind = "avatar"
+	AssetKindEmoji       AssetKind = "emoji"
+	AssetKindUser        AssetKind = "user"
+	AssetKindCheermote   AssetKind = "cheermote"
+	AssetKindGIF         AssetKind = "gif"
+)
 
 func StaticEmoteCDNURL(raw string) (cleanURL, id string, ok bool) {
 	raw = strings.TrimSpace(raw)

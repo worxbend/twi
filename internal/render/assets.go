@@ -7,7 +7,7 @@ import (
 
 // emoteAssetKind is the AssetRef kind every channel emote carries, whether it
 // arrived as a rich message fragment or as a legacy emote range.
-const emoteAssetKind = "twitch_emote"
+const emoteAssetKind = twitch.AssetKindTwitchEmote
 
 func emoteFragmentRef(fragment twitch.MessageFragment) twitch.AssetRef {
 	ref := fragment.Ref
@@ -50,7 +50,7 @@ func emojiAssetRef(text string, ref twitch.AssetRef) twitch.AssetRef {
 
 // badgeAssetKind is the AssetRef kind every badge carries, mirroring
 // emoteAssetKind for channel emotes.
-const badgeAssetKind = "badge"
+const badgeAssetKind = twitch.AssetKindBadge
 
 func badgeAssetID(badge twitch.Badge) string {
 	if badge.ID == "" {
