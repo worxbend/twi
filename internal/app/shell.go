@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	mockIncomingDelay  = 650 * time.Millisecond
 	revealTickInterval = 20 * time.Millisecond
 	// sidebarCloseAffordance marks the highlighted sidebar row as closable
 	// with x (keyboard) or a click on the glyph itself (mouse).
@@ -58,12 +57,6 @@ type chatRowBlock struct {
 	// revealed marks a block whose rows are an in-progress animation frame
 	// and must not be re-rendered from the message.
 	revealed bool
-}
-
-type mockIncomingMessageMsg struct {
-	message   twitch.ChatMessage
-	scheduled bool
-	index     int
 }
 
 type revealTickMsg struct{}

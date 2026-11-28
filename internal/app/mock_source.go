@@ -162,3 +162,11 @@ func incomingMockMessages(channel string, startedAt time.Time) []twitch.ChatMess
 		},
 	}
 }
+
+const mockIncomingDelay = 650 * time.Millisecond
+
+type mockIncomingMessageMsg struct {
+	message   twitch.ChatMessage
+	scheduled bool
+	index     int
+}
