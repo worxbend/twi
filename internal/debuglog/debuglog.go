@@ -25,11 +25,13 @@ type Options struct {
 }
 
 // Logger writes redacted JSON debug records. The zero value is disabled.
+//
+// Copies of a Logger share one secret set: a secret added through any copy is
+// redacted by all of them.
 type Logger struct {
-	enabled  bool
-	logger   *slog.Logger
-	redactor auth.Redactor
-	secrets  []auth.Secret
+	enabled bool
+	logger  *slog.Logger
+	secrets *secretSet
 }
 
 // New returns a JSON debug logger. Passing Enabled=false or a nil writer
@@ -40,10 +42,9 @@ func New(w io.Writer, opts Options) Logger {
 	}
 	handler := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug})
 	return Logger{
-		enabled:  true,
-		logger:   slog.New(handler),
-		redactor: auth.NewRedactor(opts.Secrets...),
-		secrets:  append([]auth.Secret(nil), opts.Secrets...),
+		enabled: true,
+		logger:  slog.New(handler),
+		secrets: newSecretSet(opts.Secrets...),
 	}
 }
 
@@ -52,13 +53,16 @@ func (l Logger) Enabled() bool {
 	return l.enabled && l.logger != nil
 }
 
-// WithSecrets returns a copy of l that also redacts the provided secrets.
+// AddSecrets registers secrets for redaction by l and every copy of l. It is
+// safe for concurrent use, and a no-op on a disabled logger.
+func (l Logger) AddSecrets(secrets ...auth.Secret) {
+	l.secrets.add(secrets...)
+}
+
+// WithSecrets adds secrets as AddSecrets does and returns l. The secrets are
+// shared with every copy of l, not scoped to the returned value.
 func (l Logger) WithSecrets(secrets ...auth.Secret) Logger {
-	if len(secrets) == 0 {
-		return l
-	}
-	l.secrets = append(append([]auth.Secret(nil), l.secrets...), secrets...)
-	l.redactor = auth.NewRedactor(l.secrets...)
+	l.AddSecrets(secrets...)
 	return l
 }
 
@@ -67,7 +71,7 @@ func (l Logger) Redact(value string) string {
 	if value == "" {
 		return ""
 	}
-	value = l.redactor.Redact(value)
+	value = l.secrets.redact(value)
 	return redactURLsInText(value)
 }
 

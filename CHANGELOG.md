@@ -41,6 +41,8 @@ report their build revision and `development` unless an explicit version is supp
 - **Emoji chips:** text-presentation symbols such as ★, ✓, ©, ™ and anything
   sent with the text selector (U+FE0E) now render as plain text, not 2-cell
   emoji chips. A bare ❤ is no longer a chip; ❤️ (with U+FE0F) still is.
+- The debug log now redacts access and refresh tokens minted by a mid-session
+  refresh, and the token in an `Authorization: OAuth` header (SEC-005).
 
 ## [0.19.0] — 2026-10-12
 

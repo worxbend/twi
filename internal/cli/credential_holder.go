@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
@@ -22,10 +23,8 @@ import (
 type credentialHolder struct {
 	mu    sync.RWMutex
 	creds config.TwitchConfig
-}
-
-func newCredentialHolder(creds config.TwitchConfig) *credentialHolder {
-	return &credentialHolder{creds: creds}
+	// debugLog learns each refreshed token before it is stored (SEC-005).
+	debugLog debuglog.Logger
 }
 
 // current returns a snapshot of the live credentials.
@@ -47,6 +46,7 @@ func (h *credentialHolder) applyRefresh(refreshed irc.OAuthRefresh) {
 	if h == nil {
 		return
 	}
+	h.debugLog.AddSecrets(refreshed.AccessToken, refreshed.RefreshToken)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if token := refreshed.AccessToken.Reveal(); token != "" {
