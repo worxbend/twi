@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -141,7 +142,7 @@ func (m shellModel) composerInputSegments(width int) []composerSegment {
 	if focused {
 		input = tailDisplayCells(input, available)
 	} else {
-		input = revealDisplayCells(input, available)
+		input = termtext.Take(input, available)
 	}
 	foreground := m.theme.Foreground
 	if placeholder {
@@ -279,7 +280,7 @@ func renderComposerSegments(segments []composerSegment, width int, background st
 		if remaining <= 0 {
 			break
 		}
-		text := revealDisplayCells(segment.text, remaining)
+		text := termtext.Take(segment.text, remaining)
 		if text == "" {
 			continue
 		}

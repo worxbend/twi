@@ -5,6 +5,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -86,12 +87,12 @@ func (m shellModel) paneTitleLine(width int, icon, title, accent, railColor, fra
 
 	innerWidth := width - 2
 	label := strings.TrimSpace(strings.TrimSpace(icon) + " " + strings.TrimSpace(title))
-	label = revealDisplayCells(label, clampMin(innerWidth-3, 0))
+	label = termtext.Take(label, clampMin(innerWidth-3, 0))
 	prefix := "─ "
 	if label == "" || innerWidth < 3 {
 		prefix = ""
 	}
-	labelText := revealDisplayCells(prefix+label+" ", innerWidth)
+	labelText := termtext.Take(prefix+label+" ", innerWidth)
 	labelWidth := uniseg.StringWidth(labelText)
 	remainder := strings.Repeat("─", clampMin(innerWidth-labelWidth, 0))
 

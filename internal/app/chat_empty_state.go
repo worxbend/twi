@@ -6,6 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 const (
@@ -53,7 +54,7 @@ func (m shellModel) emptyStateHeadline(text string, width int, elapsed time.Dura
 	cfg.Base = m.theme.Muted
 	cfg.Accent = m.theme.Accent
 	cfg.Bold = true
-	frame := animatedText(revealDisplayCells(emptyStateIndent+text, width), cfg, elapsed, m.theme.Surface)
+	frame := animatedText(termtext.Take(emptyStateIndent+text, width), cfg, elapsed, m.theme.Surface)
 	return paddedEffectLine(frame, width, m.theme.Surface)
 }
 

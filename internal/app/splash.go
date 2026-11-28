@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 const (
@@ -91,7 +91,7 @@ func (m shellModel) splashViewAt(now time.Time) string {
 		canvas,
 	)
 	phaseLabel := splashPhaseLabel(fraction, m.activeChannelName())
-	if hint := splashSkipHint(fraction); hint != "" && contentWidth >= uniseg.StringWidth(phaseLabel)+uniseg.StringWidth(hint)+5 {
+	if hint := splashSkipHint(fraction); hint != "" && contentWidth >= termtext.Width(phaseLabel)+termtext.Width(hint)+5 {
 		phaseLabel += "   ·   " + hint
 	}
 	phaseLine := splashStyledLine(centeredFittedLine(phaseLabel, contentWidth), m.theme.Muted, canvas, false)
@@ -160,7 +160,7 @@ func (m shellModel) splashTaglineLine(contentWidth int, elapsed time.Duration, c
 	cfg := m.textEffectConfig(animation.EffectTypewriter)
 	cfg.Bold = true
 	cfg.Step = splashTaglineStep(m.animationMode)
-	frame := animatedText(revealDisplayCells(splashTaglineText, contentWidth), cfg, elapsed-splashTaglineDelay, canvas)
+	frame := animatedText(termtext.Take(splashTaglineText, contentWidth), cfg, elapsed-splashTaglineDelay, canvas)
 	return centeredEffectLine(frame, contentWidth, canvas)
 }
 
@@ -170,7 +170,7 @@ func (m shellModel) splashTaglineLine(contentWidth int, elapsed time.Duration, c
 func (m shellModel) splashDecorativeLine(contentWidth int, elapsed time.Duration, canvas string) string {
 	cfg := m.textEffectConfig(animation.EffectShimmer)
 	cfg.Base = m.theme.Muted
-	frame := animatedText(revealDisplayCells(splashDecorativeText, contentWidth), cfg, elapsed, canvas)
+	frame := animatedText(termtext.Take(splashDecorativeText, contentWidth), cfg, elapsed, canvas)
 	return centeredEffectLine(frame, contentWidth, canvas)
 }
 
@@ -223,29 +223,10 @@ func splashPhaseLabel(fraction float64, channel string) string {
 	}
 }
 
-func revealDisplayCells(value string, cells int) string {
-	if cells <= 0 {
-		return ""
-	}
-	var builder strings.Builder
-	used := 0
-	graphemes := uniseg.NewGraphemes(value)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		width := uniseg.StringWidth(cluster)
-		if used+width > cells {
-			break
-		}
-		builder.WriteString(cluster)
-		used += width
-	}
-	return builder.String()
-}
-
 func widestLine(lines []string) int {
 	widest := 0
 	for _, line := range lines {
-		widest = max(widest, uniseg.StringWidth(line))
+		widest = max(widest, termtext.Width(line))
 	}
 	return widest
 }

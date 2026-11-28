@@ -17,6 +17,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -50,7 +51,7 @@ func renderRuns(width int, background string, runs ...run) string {
 		if used >= width {
 			break
 		}
-		text := revealDisplayCells(piece.text, width-used)
+		text := termtext.Take(piece.text, width-used)
 		if text == "" {
 			continue
 		}

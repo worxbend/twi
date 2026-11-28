@@ -34,7 +34,7 @@ func (m shellModel) frameElapsed() time.Duration {
 // span ends in an ANSI reset: without it, the terminal's own background would
 // show through the gaps between colored runs.
 //
-// Pass the label itself, truncated with revealDisplayCells rather than padded
+// Pass the label itself, truncated with termtext.Take rather than padded
 // with fitLine, and pad the result with centeredEffectLine or
 // paddedEffectLine. Animating a padded row would spread the effect across the
 // blank cells instead of the words.
