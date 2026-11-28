@@ -85,7 +85,7 @@ func TestHourlyAuthFailureEndsCapture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := receive(t, events); e.Kind != EventGap || e.Reason != "authorization_failed" {
+	if e := receive(t, events); e.Kind != EventGap || e.Gap != GapAuthorizationFailed {
 		t.Fatalf("gap: %+v", e)
 	}
 	if e := receive(t, events); e.Kind != EventFailed {
@@ -402,6 +402,9 @@ func describeEvent(e Event) string {
 	}
 	if e.Reason != "" {
 		parts = append(parts, e.Reason)
+	}
+	if e.Gap != "" {
+		parts = append(parts, string(e.Gap))
 	}
 	if e.Lost != 0 {
 		parts = append(parts, fmt.Sprintf("lost=%d", e.Lost))

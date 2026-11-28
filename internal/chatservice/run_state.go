@@ -43,10 +43,6 @@ func (st *runState) emit(ctx context.Context, e Event) bool {
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
-	// REFACTOR(T-080): forwarder until cli and app read Event.Gap.
-	if e.Kind == EventGap {
-		e.Reason = string(e.Gap)
-	}
 	select {
 	case st.output <- e:
 		return true

@@ -26,7 +26,8 @@ type Event struct {
 	Channel string
 	At      time.Time
 	Since   time.Time
-	Reason  string
+	// Reason explains why an EventUnavailable channel was excluded.
+	Reason string
 	// Gap is the cause of an EventGap.
 	Gap  GapReason
 	Lost uint64
