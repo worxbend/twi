@@ -45,7 +45,7 @@ type prefixDecorations struct {
 func chooseDecorations(msg twitch.ChatMessage, opts Options, author string) prefixDecorations {
 	compact := opts.layout() == display.LayoutCompact
 	d := prefixDecorations{
-		// LayoutCompact trades every decoration for message text.
+		// display.LayoutCompact trades every decoration for message text.
 		timestamp:    !compact && opts.Width >= inlineMinWidthForTimestamp,
 		badges:       !compact && opts.Width >= inlineMinWidthForBadges && len(msg.Badges) > 0 && opts.badgeMode() != display.BadgeModeOff,
 		avatar:       !compact && opts.Assets.ShowAvatars && opts.Width >= inlineMinWidthForAvatar,

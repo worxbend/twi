@@ -19,7 +19,7 @@ const BadgeGlyphWidth = 2
 // adding a badge set means filling in one row rather than remembering to touch
 // three lookups scattered across the package.
 type badgeStyle struct {
-	// glyph is the single-cell icon drawn in BadgeModeGlyph.
+	// glyph is the single-cell icon drawn in [display.BadgeModeGlyph].
 	glyph string
 	// shortLabel is the abbreviation drawn in fixed-width text badges, such
 	// as "mod" for "moderator". An empty shortLabel means the set has no

@@ -6,10 +6,10 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// groupedRows renders LayoutGrouped: an author header row followed by the
-// message text indented beneath it. Consecutive messages from the same author
-// (Options.ContinuesGroup) skip the header, so a run of messages reads as one
-// block under a single name.
+// groupedRows renders display.LayoutGrouped: an author header row followed
+// by the message text indented beneath it. Consecutive messages from the same
+// author (Options.ContinuesGroup) skip the header, so a run of messages reads
+// as one block under a single name.
 func groupedRows(msg twitch.ChatMessage, opts Options) []Row {
 	indent := groupedIndentWidth(opts.Width)
 	var rows []Row
@@ -75,8 +75,9 @@ const (
 	groupedMinWidthForAuthorMeta = 46
 )
 
-// groupedHeaderFragments builds the author row for LayoutGrouped: avatar
-// chip, username, badges, then muted metadata (timestamp and author context).
+// groupedHeaderFragments builds the author row for display.LayoutGrouped:
+// avatar chip, username, badges, then muted metadata (timestamp and author
+// context).
 // The username carries the heading weight here - a terminal cannot vary font
 // size, so the visual hierarchy between "who" and "what" comes from putting
 // the name on its own bold, colored row above unemphasized body text.

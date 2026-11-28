@@ -38,7 +38,7 @@ func TestRowsSnapshotNormalWidth(t *testing.T) {
 					{Type: twitch.FragmentEmote, Text: "Kappa", Ref: twitch.AssetRef{Kind: "twitch_emote", ID: "25"}},
 				},
 			},
-			// Badges default to single-cell glyphs; BadgeModeText still
+			// Badges default to single-cell glyphs; display.BadgeModeText still
 			// renders "[moderator]" (see TestBadgeModesRenderBadgesDifferently).
 			want: []string{"20:00 ⚔ alice: hello @bob 😀 Kappa"},
 		},

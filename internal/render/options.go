@@ -13,7 +13,8 @@ type Options struct {
 	Layout  display.LayoutMode
 	Badges  display.BadgeMode
 	// ContinuesGroup marks a message as following another from the same
-	// author. LayoutGrouped uses it to suppress the repeated author header.
+	// author. [display.LayoutGrouped] uses it to suppress the repeated
+	// author header.
 	ContinuesGroup bool
 	// FullUsername renders "DisplayName (login)" when Twitch's display name
 	// differs from the login by more than capitalization, so localized or
