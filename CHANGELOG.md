@@ -38,6 +38,11 @@ report their build revision and `development` unless an explicit version is supp
   failing on save.
 - **Stream marker descriptions** edit the same way, and stop at Twitch's
   140-character limit.
+- **The chat draft never exceeds Twitch's 500-character limit:** space, an
+  emote from the picker, a completed mention and the text restored after a
+  failed send used to bypass the cap, so the transport cut the message
+  later. They now stop at the limit and the composer says so; after a failed
+  send the cap note follows the failure reason.
 - **Search fields** in the command palette and the emote, channel and
   category pickers: backspace removes a whole character, and typed control
   characters are dropped.

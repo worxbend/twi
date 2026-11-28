@@ -302,7 +302,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		}
 	case "ctrl+u":
 		if m.focus == focusComposer {
-			m.activeChannelState().composerText = ""
+			m.activeChannelState().clearDraft()
 		}
 	case "enter":
 		if m.focus == focusComposer {
@@ -310,7 +310,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		}
 	case "space":
 		if m.focus == focusComposer {
-			m.activeChannelState().composerText += " "
+			m.insertComposerText(" ")
 		}
 	default:
 		if msg.Text == "" {

@@ -136,7 +136,9 @@ func (m *shellModel) acceptMentionSuggestion() bool {
 	if index < 0 {
 		return false
 	}
-	state.composerText = state.composerText[:index] + "@" + entry.mentionName() + " "
+	if state.setDraft(state.composerText[:index] + "@" + entry.mentionName() + " ") {
+		state.sendFeedback = draftCappedFeedback
+	}
 	m.mentionAutocomplete = mentionAutocompleteState{}
 	return true
 }

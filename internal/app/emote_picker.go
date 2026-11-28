@@ -67,7 +67,7 @@ func (m shellModel) executeEmotePickerSelection() (shellModel, tea.Cmd) {
 		return m, nil
 	}
 	m.emotePicker.clamp(len(entries))
-	m.activeChannelState().composerText += entries[m.emotePicker.selected].Name + " "
+	m.insertComposerText(entries[m.emotePicker.selected].Name + " ")
 	m.emotePicker = emotePickerState{}
 	return m, nil
 }

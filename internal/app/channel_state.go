@@ -489,11 +489,10 @@ func (s *channelState) restoreComposerText(texts ...string) {
 	if text == "" {
 		return
 	}
-	if strings.TrimSpace(s.composerText) == "" {
-		s.composerText = text
-		return
+	if strings.TrimSpace(s.composerText) != "" {
+		text += " " + s.composerText
 	}
-	s.composerText = text + " " + s.composerText
+	s.restoreDraft(text)
 }
 
 // normalizeChannelName and channelKey defer to internal/twitch so the UI, the

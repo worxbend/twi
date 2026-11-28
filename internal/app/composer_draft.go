@@ -25,6 +25,26 @@ func (s *channelState) appendDraft(text string) (capped bool) {
 	return capped
 }
 
+// setDraft replaces the draft. capped reports whether the cap cut the new
+// text, so the caller can say so.
+func (s *channelState) setDraft(text string) (capped bool) {
+	s.clearDraft()
+	return s.appendDraft(text)
+}
+
+// restoreDraft replaces the draft with text recovered from failed sends.
+// The feedback already names the failure, so a cap note joins it instead of
+// replacing it.
+func (s *channelState) restoreDraft(text string) {
+	if s.setDraft(text) {
+		s.sendFeedback += "; " + draftCappedFeedback
+	}
+}
+
+func (s *channelState) clearDraft() {
+	s.composerText = ""
+}
+
 // backspaceDraft removes the draft's last grapheme cluster.
 func (s *channelState) backspaceDraft() {
 	draft := s.draftEditor()

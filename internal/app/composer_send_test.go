@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestQueueComposerSendBareMeKeepsDraftAndExplains(t *testing.T) {
@@ -58,15 +60,19 @@ func TestFullSendQueueRetainsDraft(t *testing.T) {
 	}
 }
 
-// TestRestoreComposerTextJoinsFailedSends pins FEAT-030: failed sends come
-// back as one joined draft with no cap, so it can exceed what Twitch takes.
+// TestRestoreComposerTextJoinsFailedSends checks FEAT-030: failed sends come
+// back as one joined draft capped at what Twitch takes, and the cap note joins
+// the failure feedback instead of replacing it.
 func TestRestoreComposerTextJoinsFailedSends(t *testing.T) {
-	state := &channelState{}
+	state := &channelState{sendFeedback: "rate limited"}
 	part := strings.Repeat("x", 300)
 
 	state.restoreComposerText(part, part)
 
-	if got := utf8.RuneCountInString(state.composerText); got != 601 {
-		t.Fatalf("restored draft holds %d runes, want 601 (FEAT-030)", got)
+	if got := utf8.RuneCountInString(state.composerText); got != twitch.MaxChatMessageRunes {
+		t.Fatalf("restored draft holds %d runes, want %d (FEAT-030)", got, twitch.MaxChatMessageRunes)
+	}
+	if want := "rate limited; " + draftCappedFeedback; state.sendFeedback != want {
+		t.Fatalf("feedback = %q, want %q", state.sendFeedback, want)
 	}
 }

@@ -28,7 +28,7 @@ func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 	// /channels never reaches Twitch: bare, it opens the picker; with a name,
 	// it opens that channel directly.
 	if channel, isChannelCommand := composerChannelCommand(draft); isChannelCommand {
-		state.composerText = ""
+		state.clearDraft()
 		if channel == "" {
 			return *m, m.openChannelPicker()
 		}
@@ -45,7 +45,7 @@ func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 			state.sendFeedback = "clip: " + parseErr.Error()
 			return *m, nil
 		}
-		state.composerText = ""
+		state.clearDraft()
 		state.replyTo = nil
 		return *m, m.scheduleClipCreate(state, offsets)
 	}
@@ -80,7 +80,7 @@ func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 		Action:           action,
 		Reply:            cloneComposerReply(state.replyTo),
 	})
-	state.composerText = ""
+	state.clearDraft()
 	state.replyTo = nil
 	state.sendState = composerSendQueued
 	state.sendFeedback = fmt.Sprintf("queued for #%s", channel)

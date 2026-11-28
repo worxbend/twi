@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -222,6 +223,22 @@ func TestMentionAutocompleteInsertsTheLogin(t *testing.T) {
 				t.Fatalf("draft after tab = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// FEAT-030: completing a mention near the 500-rune cap keeps the draft within
+// it and says so.
+func TestMentionAutocompleteRespectsTheDraftCap(t *testing.T) {
+	h := mentionHarness(t, "tanaka", "")
+	pressText(h, strings.Repeat("x", twitch.MaxChatMessageRunes-6)+" @tan")
+
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+
+	if got := utf8.RuneCountInString(h.composer()); got > twitch.MaxChatMessageRunes {
+		t.Fatalf("draft after tab holds %d runes, want at most %d", got, twitch.MaxChatMessageRunes)
+	}
+	if got := h.channel("alpha").sendFeedback; got != draftCappedFeedback {
+		t.Fatalf("feedback = %q, want %q", got, draftCappedFeedback)
 	}
 }
 
