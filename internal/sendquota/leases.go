@@ -47,15 +47,11 @@ type ChannelLease struct {
 }
 
 func ReserveChannels(ctx context.Context, account string, channels []string) (*ChannelLease, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, err
-		}
-		base = filepath.Join(home, ".local", "state")
+	dir, err := defaultStateDir("channel-leases")
+	if err != nil {
+		return nil, err
 	}
-	return ReserveChannelsAt(ctx, filepath.Join(base, "twi", "channel-leases"), account, channels)
+	return ReserveChannelsAt(ctx, dir, account, channels)
 }
 func ReserveChannelsAt(ctx context.Context, dir, account string, channels []string) (*ChannelLease, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {

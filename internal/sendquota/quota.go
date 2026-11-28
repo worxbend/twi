@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/worxbend/twi/internal/paths"
 )
 
 var ErrLimited = errors.New("local Twitch send quota exhausted")
@@ -50,15 +52,21 @@ func Acquire(ctx context.Context, account, channel string, fail bool, interval t
 // up to 100/30s and are exempt from the platform's per-channel one-second pace.
 // Explicit caller intervals are retained across processes and never relaxed.
 func AcquireForRole(ctx context.Context, account, channel string, role Role, fail bool, interval time.Duration) error {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		base = filepath.Join(home, ".local", "state")
+	dir, err := defaultStateDir("send-quota")
+	if err != nil {
+		return err
 	}
-	return AcquireRoleAt(ctx, filepath.Join(base, "twi", "send-quota"), account, channel, role, fail, interval)
+	return AcquireRoleAt(ctx, dir, account, channel, role, fail, interval)
+}
+
+// defaultStateDir is the namespace directory under twi's state dir that the
+// package-level helpers use when the caller passes no explicit directory.
+func defaultStateDir(namespace string) (string, error) {
+	base, err := paths.System().StateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, namespace), nil
 }
 func AcquireAt(ctx context.Context, dir, account, channel string, fail bool, interval time.Duration) error {
 	return AcquireRoleAt(ctx, dir, account, channel, RoleNormal, fail, interval)
@@ -230,16 +238,11 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 // WithAccountLock serializes a short account operation across local processes.
 // Callers use a separate namespace from permits for credential refresh coordination.
 func WithAccountLock(ctx context.Context, namespace, account string, action func() error) error {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		base = filepath.Join(home, ".local", "state")
+	dir, err := defaultStateDir(namespace)
+	if err != nil {
+		return err
 	}
-	dir := filepath.Join(base, "twi", namespace)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	info, err := os.Lstat(dir)

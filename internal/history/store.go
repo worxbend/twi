@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/twitch"
 	"modernc.org/sqlite"
 )
@@ -44,17 +45,7 @@ type Query struct {
 	ChannelStarts           map[string]int64
 }
 
-func DefaultPath() (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, e := os.UserHomeDir()
-		if e != nil {
-			return "", e
-		}
-		base = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(base, "twi", "history.sqlite3"), nil
-}
+func DefaultPath() (string, error)           { return paths.System().HistoryDB() }
 func Open(path string) (*Store, error)       { return open(context.Background(), path, false, false) }
 func OpenWriter(path string) (*Store, error) { return open(context.Background(), path, true, false) }
 

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/paths"
 )
 
 const (
@@ -126,13 +127,7 @@ const maxCredentialFileBytes = 1 << 20
 
 // DefaultCredentialFilePath returns the platform config-directory path for the
 // fallback credential file.
-func DefaultCredentialFilePath() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "twi", "credentials.json"), nil
-}
+func DefaultCredentialFilePath() (string, error) { return paths.System().CredentialFile() }
 
 // NewCredentialFilePlan returns the default fallback file plan for path. When
 // path is empty, the platform config-directory credential path is used.

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/worxbend/twi/internal/paths"
 )
 
 // ValidateAccountName accepts an explicit local credential-store name, never a
@@ -23,13 +25,7 @@ func ValidateAccountName(name string) error {
 	return nil
 }
 
-func namedAccountDirectory() (string, error) {
-	path, err := DefaultCredentialFilePath()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(path), "accounts"), nil
-}
+func namedAccountDirectory() (string, error) { return paths.System().AccountsDir() }
 
 // NewNamedCredentialStore uses the existing private-file persistence contract.
 // Explicit selection never falls back to the default store or environment token.

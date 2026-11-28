@@ -15,15 +15,11 @@ import (
 // AcquireConnection coordinates normal-account IRC joins and managed authentication attempts.
 // Join permits are reserved at the upstream writer boundary, including automatic rejoin.
 func AcquireConnection(ctx context.Context, account, kind string, count int) error {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		base = filepath.Join(home, ".local", "state")
+	dir, err := defaultStateDir("connection-quota")
+	if err != nil {
+		return err
 	}
-	return AcquireConnectionAt(ctx, filepath.Join(base, "twi", "connection-quota"), account, kind, count)
+	return AcquireConnectionAt(ctx, dir, account, kind, count)
 }
 func AcquireConnectionAt(ctx context.Context, dir, account, kind string, count int) error {
 	if count < 1 || count > 20 || (kind != "joins" && kind != "auth") {
