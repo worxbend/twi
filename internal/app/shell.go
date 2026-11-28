@@ -3,7 +3,6 @@ package app
 import (
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/rivo/uniseg"
 )
 
@@ -28,31 +27,6 @@ func fitLine(value string, width int) string {
 		builder.WriteString(strings.Repeat(" ", width-used))
 	}
 	return builder.String()
-}
-
-func messageFilterForShortcutRune(r rune) (messageFilter, bool) {
-	for _, def := range messageFilterDefinitions {
-		if def.shortcut == string(r) {
-			return def.filter, true
-		}
-	}
-	return 0, false
-}
-
-func (m *shellModel) toggleActiveMessageFilter(filter messageFilter) tea.Cmd {
-	m.activeChannelState().messageFilters.toggle(filter)
-	m.clampScroll()
-	return m.asyncAssetCommand()
-}
-
-func (m *shellModel) resetActiveMessageFilters() tea.Cmd {
-	state := m.activeChannelState()
-	if !state.messageFilters.active() {
-		return nil
-	}
-	state.messageFilters.reset()
-	m.clampScroll()
-	return m.asyncAssetCommand()
 }
 
 // insertComposerText appends typed or pasted text to the composer.
