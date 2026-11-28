@@ -16,6 +16,7 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/eventstream"
 )
 
 const (
@@ -101,7 +102,7 @@ type Client struct {
 
 	duplicates *duplicateGuard
 
-	droppedEvents atomic.Uint64
+	events *eventstream.Sink
 	// connected tracks whether the IRC session has completed registration.
 	// go-twitch-irc's Say/Reply queue a line and return nothing, so this is
 	// the only way to tell a send that reached Twitch from one written into a
@@ -123,7 +124,7 @@ var errMissingChannel = errors.New("missing Twitch channel")
 // DroppedEvents implements EventDropCounter: the number of events discarded
 // because the consumer could not keep up.
 func (c *Client) DroppedEvents() uint64 {
-	return c.droppedEvents.Load()
+	return c.events.Dropped()
 }
 
 // NewClient creates a Twitch IRC client without opening the network
@@ -159,6 +160,7 @@ func NewClient(cfg Config) (*Client, error) {
 	client := newSession(username, token, channels)
 	secrets := append([]auth.Secret{auth.NewSecret(token)}, cfg.Secrets...)
 	logger := cfg.DebugLogger.WithSecrets(secrets...)
+	done := make(chan struct{})
 
 	return &Client{
 		validateOAuth:      cfg.ValidateOAuth,
@@ -178,7 +180,8 @@ func NewClient(cfg Config) (*Client, error) {
 		},
 		logger:     logger,
 		duplicates: newDuplicateGuard(now),
-		done:       make(chan struct{}),
+		done:       done,
+		events:     eventstream.New(buffer, done),
 	}, nil
 }
 
@@ -210,17 +213,16 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	if reclaimed := lease.ReclaimedCount(); reclaimed > 0 {
 		c.logger.Log(ctx, "twitch.quota.stale_channel_leases_reclaimed", slog.Int("leases", reclaimed))
 	}
-	events := make(chan twitch.Event, c.buffer)
 	channelCount := len(initialChannels)
 	c.logger.Log(ctx, "twitch.irc.connect.start",
 		slog.Int("channel_count", channelCount),
 		slog.Int("buffer", c.buffer),
 	)
 	// emit drops the oldest queued event rather than blocking when the
-	// consumer falls behind. This function runs on go-twitch-irc's parser
-	// goroutine, which is also the goroutine that answers PING: blocking here
-	// stops keepalives and Twitch closes the connection. Losing the oldest
-	// unread event is a far smaller failure than losing the session.
+	// consumer falls behind (see eventstream.Sink). This function runs on
+	// go-twitch-irc's parser goroutine, which is also the goroutine that
+	// answers PING: blocking here stops keepalives and Twitch closes the
+	// connection.
 	emit := func(event twitch.Event) {
 		if event.Kind != twitch.EventConnection {
 			c.lastEventAt.Store(c.now().UnixNano())
@@ -240,28 +242,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 				c.resetRoles()
 			}
 		}
-		select {
-		case events <- event:
-			return
-		case <-ctx.Done():
-			return
-		case <-c.done:
-			return
-		default:
-		}
-
-		select {
-		case <-events:
-			c.droppedEvents.Add(1)
-		default:
-		}
-		select {
-		case events <- event:
-		case <-ctx.Done():
-		case <-c.done:
-		default:
-			c.droppedEvents.Add(1)
-		}
+		c.events.Emit(ctx, event)
 	}
 
 	client := c.currentClient()
@@ -269,7 +250,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	c.registerHandlers(client, emit)
 
 	go func() {
-		defer close(events)
+		defer c.events.Close()
 		defer lease.Close()
 		maintenance, cancelMaintenance := context.WithCancel(ctx)
 		var checking sync.WaitGroup
@@ -328,7 +309,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 		emit(NormalizeDisconnect(safeErr, c.now()))
 	}()
 
-	return events, nil
+	return c.events.C(), nil
 }
 
 func (c *Client) registerHandlers(client chatSession, emit func(twitch.Event)) {
