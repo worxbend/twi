@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata/report.golden from the current output")
@@ -230,7 +231,7 @@ func withUsername(setup func(*testing.T, string, *config.Config, *Options), user
 }
 
 func fakeValidator(result twitch.TokenValidationResult, err error) twitch.TokenValidator {
-	return twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{Result: result, Err: err})
+	return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Result: result, Err: err})
 }
 
 func writeFixture(t *testing.T, path, content string) {
