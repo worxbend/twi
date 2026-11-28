@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -56,9 +57,9 @@ type TextCell struct {
 // never reflows the surface around it.
 type TextConfig struct {
 	Effect TextEffect
-	// Mode follows the app-wide animation setting. ModeOff renders the
-	// static frame, ModeReduced slows the default step down.
-	Mode Mode
+	// Mode follows the app-wide animation setting. display.MotionOff renders
+	// the static frame, display.MotionReduced slows the default step down.
+	Mode display.MotionMode
 	// Base is the resting foreground and the near end of gradients.
 	Base string
 	// Accent is the far gradient end, the shimmer highlight, and the caret
@@ -114,7 +115,7 @@ func TextFrame(text string, cfg TextConfig, elapsed time.Duration) []TextCell {
 // actually moving: animation turned off, or a step of zero (no advance per
 // frame), leaves the label static.
 func effectCells(units []textCluster, cfg TextConfig, elapsed time.Duration) []TextCell {
-	if cfg.Mode == ModeOff || cfg.Step <= 0 {
+	if cfg.Mode == display.MotionOff || cfg.Step <= 0 {
 		return staticTextCells(units, cfg)
 	}
 	switch cfg.Effect {
@@ -137,7 +138,7 @@ func effectCells(units []textCluster, cfg TextConfig, elapsed time.Duration) []T
 // do so for one-shot effects.
 func TextDone(text string, cfg TextConfig, elapsed time.Duration) bool {
 	cfg = cfg.withTextDefaults()
-	if cfg.Mode == ModeOff || cfg.Step <= 0 || cfg.Effect == EffectNone {
+	if cfg.Mode == display.MotionOff || cfg.Step <= 0 || cfg.Effect == EffectNone {
 		return true
 	}
 	if cfg.Effect != EffectTypewriter {
@@ -416,9 +417,9 @@ func (c TextConfig) withTextDefaults() TextConfig {
 		c.Effect = EffectNone
 	}
 	switch c.Mode {
-	case ModeOff, ModeReduced, ModeFast:
+	case display.MotionOff, display.MotionReduced, display.MotionFast:
 	default:
-		c.Mode = ModeFast
+		c.Mode = display.MotionFast
 	}
 	if c.Cursor == "" {
 		c.Cursor = DefaultCursor

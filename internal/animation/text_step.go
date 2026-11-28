@@ -1,12 +1,16 @@
 package animation
 
-import "time"
+import (
+	"time"
+
+	"github.com/worxbend/twi/internal/display"
+)
 
 // defaultTextStep keeps every effect readable at the shared frame clock's
 // rate. Reduced mode roughly halves the motion instead of disabling it, which
 // matches how the reveal queue treats the same setting.
-func defaultTextStep(effect TextEffect, mode Mode) time.Duration {
-	reduced := mode == ModeReduced
+func defaultTextStep(effect TextEffect, mode display.MotionMode) time.Duration {
+	reduced := mode == display.MotionReduced
 	switch effect {
 	case EffectTypewriter:
 		if reduced {

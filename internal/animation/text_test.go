@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/rivo/uniseg"
+
+	"github.com/worxbend/twi/internal/display"
 )
 
 const (
@@ -16,7 +18,7 @@ const (
 func textConfig(effect TextEffect) TextConfig {
 	return TextConfig{
 		Effect: effect,
-		Mode:   ModeFast,
+		Mode:   display.MotionFast,
 		Base:   testBase,
 		Accent: testAccent,
 		Trail:  "#3a3a3a",
@@ -218,7 +220,7 @@ func TestModeOffRendersTheStaticFrameForEveryEffect(t *testing.T) {
 	const text = "twi // terminal Twitch chat"
 	for _, effect := range []TextEffect{EffectTypewriter, EffectGradientWave, EffectShimmer, EffectBounce} {
 		cfg := textConfig(effect)
-		cfg.Mode = ModeOff
+		cfg.Mode = display.MotionOff
 		cfg.Width = 40
 
 		first := TextFrame(text, cfg, 0)
@@ -237,8 +239,8 @@ func TestModeOffRendersTheStaticFrameForEveryEffect(t *testing.T) {
 
 func TestReducedModeSlowsEveryEffectDown(t *testing.T) {
 	for _, effect := range []TextEffect{EffectTypewriter, EffectGradientWave, EffectShimmer, EffectBounce} {
-		fast := defaultTextStep(effect, ModeFast)
-		reduced := defaultTextStep(effect, ModeReduced)
+		fast := defaultTextStep(effect, display.MotionFast)
+		reduced := defaultTextStep(effect, display.MotionReduced)
 		if reduced <= fast {
 			t.Fatalf("%s reduced step = %s, want slower than the fast step %s", effect, reduced, fast)
 		}

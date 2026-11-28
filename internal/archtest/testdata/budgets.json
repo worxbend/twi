@@ -1,7 +1,7 @@
 {
   "entries": {
     "file:internal/animation/reveal.go": 458,
-    "file:internal/animation/text.go": 464,
+    "file:internal/animation/text.go": 434,
     "file:internal/app/channel_state.go": 508,
     "file:internal/auth/oauth.go": 564,
     "file:internal/auth/oauth_test.go": 822,

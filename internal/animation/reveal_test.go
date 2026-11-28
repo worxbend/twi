@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -201,7 +202,7 @@ func TestModesProduceDeterministicFrames(t *testing.T) {
 	cfg.ReducedInterval = 2 * time.Millisecond
 	cfg.ReducedUnitsPerTick = 3
 
-	off := NewSequence(rows, Config{Mode: ModeOff}, now)
+	off := NewSequence(rows, Config{Mode: display.MotionOff}, now)
 	if !off.Done() {
 		t.Fatal("off mode should complete immediately")
 	}
@@ -219,7 +220,7 @@ func TestModesProduceDeterministicFrames(t *testing.T) {
 		t.Fatalf("fast frame 2 = %#v, want %#v", got, want)
 	}
 
-	cfg.Mode = ModeReduced
+	cfg.Mode = display.MotionReduced
 	reduced := NewSequence(rows, cfg, now)
 	if changed := reduced.Advance(now.Add(time.Millisecond)); changed {
 		t.Fatal("reduced mode advanced before its interval")

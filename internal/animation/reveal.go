@@ -50,7 +50,7 @@ func (systemClock) Now() time.Time {
 
 // Config controls reveal timing and queue bounds.
 type Config struct {
-	Mode                Mode
+	Mode                display.MotionMode
 	MaxQueued           int
 	FastInterval        time.Duration
 	ReducedInterval     time.Duration
@@ -61,7 +61,7 @@ type Config struct {
 // DefaultConfig returns the default fast reveal behavior.
 func DefaultConfig() Config {
 	return Config{
-		Mode:                ModeFast,
+		Mode:                display.MotionFast,
 		MaxQueued:           defaultMaxQueued,
 		FastInterval:        defaultFastInterval,
 		ReducedInterval:     defaultReducedInterval,
@@ -113,7 +113,7 @@ func newSequence(rows []render.Row, cfg resolvedConfig, now time.Time) Sequence 
 		interval:     cfg.interval,
 		unitsPerTick: cfg.unitsPerTick,
 	}
-	if cfg.mode == ModeOff || len(sequence.units) == 0 {
+	if cfg.mode == display.MotionOff || len(sequence.units) == 0 {
 		sequence.visibleUnits = len(sequence.units)
 	}
 	return sequence
@@ -402,7 +402,7 @@ func cloneFragments(fragments []render.Fragment) []render.Fragment {
 func (c Config) withDefaults() Config {
 	defaults := DefaultConfig()
 	switch c.Mode {
-	case ModeOff, ModeReduced, ModeFast:
+	case display.MotionOff, display.MotionReduced, display.MotionFast:
 	default:
 		c.Mode = defaults.Mode
 	}
@@ -429,7 +429,7 @@ func (c Config) withDefaults() Config {
 // a Queue is built, so that reading the interval on every animation tick is a
 // field access rather than a fresh round of normalization.
 type resolvedConfig struct {
-	mode      Mode
+	mode      display.MotionMode
 	maxQueued int
 	// interval is how long one reveal step lasts, and unitsPerTick how many
 	// units that step makes visible. Together they set the reveal speed.
@@ -442,10 +442,10 @@ func (c Config) resolve() resolvedConfig {
 	c = c.withDefaults()
 	resolved := resolvedConfig{mode: c.Mode, maxQueued: c.MaxQueued}
 	switch c.Mode {
-	case ModeReduced:
+	case display.MotionReduced:
 		resolved.interval = c.ReducedInterval
 		resolved.unitsPerTick = c.ReducedUnitsPerTick
-	case ModeOff:
+	case display.MotionOff:
 		// Off has no timing to speak of: a sequence built from it starts
 		// fully revealed and never advances.
 		resolved.interval = 0
