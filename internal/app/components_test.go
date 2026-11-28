@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -287,7 +288,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			tokens := h.m.tokens()
 			lines := tt.lines(h.m)
-			wrapped := wrapIndentedText(tt.message, width)
+			wrapped := termtext.WrapIndented(tt.message, " ", width)
 			if len(wrapped) < 2 {
 				t.Fatalf("message wraps to %d line(s) at width %d, want a continuation line", len(wrapped), width)
 			}

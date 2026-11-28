@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -251,7 +252,7 @@ func (m shellModel) streamMarkersLines(width, height int) []formLine {
 	case m.markers.loading && !m.markers.loaded:
 		lines = []formLine{{text: streamMarkersPaneHeader, kind: formHeader}, {text: " Loading markers...", kind: formQuiet}}
 	case m.markers.loadErr != "":
-		lines = append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, wrapIndentedText("Load failed: "+m.markers.loadErr, width)...)...)
+		lines = append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, termtext.WrapIndented("Load failed: "+m.markers.loadErr, " ", width)...)...)
 		lines = append(lines, formLine{text: " Reopen the tab (alt+3) to retry.", kind: formQuiet})
 	default:
 		lines = m.streamMarkerListLines(width, height)
@@ -269,7 +270,7 @@ func (m shellModel) streamMarkerListLines(width, height int) []formLine {
 	case m.markers.creating:
 		header = formLine{text: streamMarkersPaneHeader + " (creating marker...)", kind: formHeader}
 	case m.markers.createErr != "":
-		return append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, wrapIndentedText("Create failed: "+m.markers.createErr, width)...)...)
+		return append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, termtext.WrapIndented("Create failed: "+m.markers.createErr, " ", width)...)...)
 	case m.markers.createOK:
 		header = formLine{text: streamMarkersPaneHeader + " (marker created!)", kind: formSuccess}
 	default:

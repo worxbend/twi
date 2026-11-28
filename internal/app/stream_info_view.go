@@ -4,43 +4,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 // streamInfoTitleRow heads the tab's placeholder states (loading, error,
 // unavailable) the same way the field list is headed when loaded.
 const streamInfoTitleRow = " Stream Info"
-
-// wrapIndentedText greedily word-wraps text into lines no wider than width,
-// each prefixed with a leading space to match the tab's other lines. Twitch
-// API error bodies and long guidance messages can easily exceed one line at
-// typical terminal widths, so fitLine's single-line truncation would hide
-// the actionable part of the message.
-func wrapIndentedText(text string, width int) []string {
-	width = clampMin(width-1, 1)
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return []string{""}
-	}
-	var lines []string
-	current := ""
-	for _, word := range words {
-		candidate := word
-		if current != "" {
-			candidate = current + " " + word
-		}
-		if current != "" && uniseg.StringWidth(candidate) > width {
-			lines = append(lines, " "+current)
-			current = word
-			continue
-		}
-		current = candidate
-	}
-	if current != "" {
-		lines = append(lines, " "+current)
-	}
-	return lines
-}
 
 func (m shellModel) streamInfoView(layout shellLayout) string {
 	contentWidth := layout.width
@@ -80,7 +49,9 @@ func (m shellModel) streamInfoLines(width, height int) []formLine {
 	case m.streamInfo.loading && !m.streamInfo.loaded:
 		lines = []formLine{{text: streamInfoTitleRow, kind: formHeader}, {text: " Loading current stream info...", kind: formQuiet}}
 	case m.streamInfo.loadErr != "":
-		lines = append(formLines(formHeader, streamInfoTitleRow), formLines(formError, wrapIndentedText("Load failed: "+m.streamInfo.loadErr, width)...)...)
+		// Twitch API error bodies run past one line; wrap them rather than
+		// cut off the actionable part.
+		lines = append(formLines(formHeader, streamInfoTitleRow), formLines(formError, termtext.WrapIndented("Load failed: "+m.streamInfo.loadErr, " ", width)...)...)
 		lines = append(lines, formLine{text: " Reopen the tab (alt+2) to retry.", kind: formQuiet})
 	default:
 		lines = m.streamInfoFieldLines(width)
@@ -96,7 +67,7 @@ func (m shellModel) streamInfoFieldLines(width int) []formLine {
 	case m.streamInfo.saving:
 		lines = formLines(formHeader, " Stream Info (saving...)")
 	case m.streamInfo.saveErr != "":
-		lines = formLines(formError, wrapIndentedText("Stream Info: save failed: "+m.streamInfo.saveErr, width)...)
+		lines = formLines(formError, termtext.WrapIndented("Stream Info: save failed: "+m.streamInfo.saveErr, " ", width)...)
 	case m.streamInfo.saveNoChanges:
 		lines = formLines(formHeader, " Stream Info: no changes to save")
 	case m.streamInfo.saveOK:
