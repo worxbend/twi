@@ -1,0 +1,139 @@
+package history
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/automation"
+)
+
+// redactionOutcome is one appended record whose earlier moderation decides
+// what of it survives: its body, and the preview of the parent it replies to.
+type redactionOutcome struct {
+	name        string
+	setup       []automation.Record
+	record      automation.Record
+	wantDeleted bool
+	wantText    string
+	wantReply   string
+}
+
+// redactionOutcomes covers each rule that makes an observed record born
+// redacted, plus a clean record that keeps everything.
+func redactionOutcomes(at time.Time) []redactionOutcome {
+	channel := automation.Channel{ID: "alpha", Login: "alpha"}
+	deleteID := func(id string) automation.Record {
+		return automation.Record{Type: "message_deleted", Channel: channel, TargetMessageID: id, EventAt: at, ReceivedAt: at}
+	}
+	ban := func(userID string) automation.Record {
+		return automation.Record{Type: "user_banned", Channel: channel, TargetUserID: userID, EventAt: at, ReceivedAt: at}
+	}
+	notice := func(id string, eventAt time.Time) automation.Record {
+		r := message("alpha", id, eventAt)
+		r.Type = "user_notice"
+		r.SystemText = "system body"
+		return r
+	}
+	reply := func(parentID string) automation.Record {
+		r := message("alpha", "reply", at.Add(time.Second))
+		r.Author.ID = "replier"
+		r.Reply = &automation.Reply{ParentID: parentID, Text: "parent body"}
+		return r
+	}
+	erasedLegacyNotice := []automation.Record{notice("sub", at), deleteID("sub")}
+	return []redactionOutcome{
+		{name: "tombstoned id", setup: []automation.Record{deleteID("late")}, record: message("alpha", "late", at.Add(time.Second)), wantDeleted: true},
+		{name: "behind moderation boundary", setup: []automation.Record{ban("user")}, record: message("alpha", "early", at.Add(-time.Second)), wantDeleted: true},
+		{name: "erased by deleted legacy notice", setup: erasedLegacyNotice, record: notice("later-notice", at.Add(-time.Second)), wantDeleted: true},
+		{name: "deleted reply parent", setup: []automation.Record{message("alpha", "parent", at), deleteID("parent")}, record: reply("parent"), wantText: "body"},
+		{name: "unknown parent behind boundary", setup: []automation.Record{ban("someone")}, record: reply("unseen"), wantText: "body"},
+		{name: "unknown parent with deleted legacy notice", setup: erasedLegacyNotice, record: reply("unseen"), wantText: "body"},
+		{name: "clean record", record: reply("unseen"), wantText: "body", wantReply: "parent body"},
+	}
+}
+
+// TestAppendRecordRedactionOutcomes pins DATA-006: a record observed after
+// moderation is born redacted, both in the returned record and at rest.
+func TestAppendRecordRedactionOutcomes(t *testing.T) {
+	for _, tc := range redactionOutcomes(time.Now().UTC()) {
+		t.Run(tc.name, func(t *testing.T) {
+			s := fixture(t)
+			ctx := context.Background()
+			for _, r := range tc.setup {
+				if _, _, err := s.Append(ctx, r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, inserted, err := s.Append(ctx, tc.record)
+			if err != nil || !inserted {
+				t.Fatalf("append = inserted %v, err %v", inserted, err)
+			}
+			reply := ""
+			if got.Reply != nil {
+				reply = got.Reply.Text
+			}
+			if got.Deleted != tc.wantDeleted || got.Text != tc.wantText || reply != tc.wantReply {
+				t.Fatalf("returned deleted=%v text=%q reply=%q, want %v %q %q", got.Deleted, got.Text, reply, tc.wantDeleted, tc.wantText, tc.wantReply)
+			}
+			var deleted bool
+			var text, stored string
+			row := s.db.QueryRow("SELECT deleted,json_extract(payload,'$.text'),COALESCE(json_extract(payload,'$.reply.text'),'') FROM events WHERE seq=?", got.Sequence)
+			if err := row.Scan(&deleted, &text, &stored); err != nil {
+				t.Fatal(err)
+			}
+			if deleted != tc.wantDeleted || text != tc.wantText || stored != tc.wantReply {
+				t.Fatalf("stored deleted=%v text=%q reply=%q, want %v %q %q", deleted, text, stored, tc.wantDeleted, tc.wantText, tc.wantReply)
+			}
+		})
+	}
+}
+
+// TestAppendModerationKindRedactsEarlierMessages pins DATA-007: each
+// moderation kind the store handles redacts an earlier message it targets,
+// and a moderation action that is not one of them leaves it alone.
+func TestAppendModerationKindRedactsEarlierMessages(t *testing.T) {
+	channel := automation.Channel{ID: "alpha", Login: "alpha"}
+	cases := []struct {
+		kind        string
+		moderation  automation.Record
+		wantDeleted bool
+	}{
+		{kind: "message_deleted", moderation: automation.Record{TargetMessageID: "earlier"}, wantDeleted: true},
+		{kind: "chat_cleared", wantDeleted: true},
+		{kind: "user_banned", moderation: automation.Record{TargetUserID: "user"}, wantDeleted: true},
+		{kind: "user_timed_out", moderation: automation.Record{TargetUserID: "user"}, wantDeleted: true},
+		{kind: "user_messages_cleared", moderation: automation.Record{Author: automation.Author{Login: "viewer"}}, wantDeleted: true},
+		{kind: "moderation_action", moderation: automation.Record{TargetUserID: "user"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.kind, func(t *testing.T) {
+			s := fixture(t)
+			ctx := context.Background()
+			at := time.Now().UTC()
+			earlier := message("alpha", "earlier", at)
+			earlier.Author.Login = "viewer"
+			if _, _, err := s.Append(ctx, earlier); err != nil {
+				t.Fatal(err)
+			}
+			moderation := tc.moderation
+			moderation.Type, moderation.Channel = tc.kind, channel
+			moderation.EventAt, moderation.ReceivedAt = at.Add(time.Second), at.Add(time.Second)
+			if _, _, err := s.Append(ctx, moderation); err != nil {
+				t.Fatal(err)
+			}
+			var deleted bool
+			var text string
+			if err := s.db.QueryRow("SELECT deleted,json_extract(payload,'$.text') FROM events WHERE message_id='earlier'").Scan(&deleted, &text); err != nil {
+				t.Fatal(err)
+			}
+			wantText := "body"
+			if tc.wantDeleted {
+				wantText = ""
+			}
+			if deleted != tc.wantDeleted || text != wantText {
+				t.Fatalf("earlier message deleted=%v text=%q, want %v %q", deleted, text, tc.wantDeleted, wantText)
+			}
+		})
+	}
+}
