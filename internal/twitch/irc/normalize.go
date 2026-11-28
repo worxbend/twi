@@ -105,7 +105,6 @@ func isAuthNoticeText(text string) bool {
 
 func NormalizeUserNoticeMessage(message gempir.UserNoticeMessage) twitch.Event {
 	emotes := normalizeEmotes(message.Emotes)
-	text := textsafe.Display(message.Message)
 	return twitch.Event{
 		Kind: twitch.EventUserNotice,
 		UserNotice: twitch.UserNotice{
@@ -118,12 +117,12 @@ func NormalizeUserNoticeMessage(message gempir.UserNoticeMessage) twitch.Event {
 			DisplayName: textsafe.Display(message.User.DisplayName),
 			AuthorColor: message.User.Color,
 			Badges:      normalizeBadges(message.User.Badges, message.Tags),
-			Text:        text,
+			Text:        textsafe.Display(message.Message),
 			SystemText:  textsafe.Display(message.SystemMsg),
 			MessageID:   message.MsgID,
 			Params:      cloneStringMap(message.MsgParams),
 			Emotes:      emotes,
-			Fragments:   normalizeMessageFragments(text, emotes),
+			Fragments:   normalizeMessageFragments(message.Message, emotes),
 			RawTags:     cloneStringMap(message.Tags),
 		},
 	}
@@ -272,8 +271,8 @@ func NormalizeRawMessage(message gempir.RawMessage) twitch.Event {
 // Everything that will be drawn goes through textsafe.Display on the way in.
 // A chat message is attacker-controlled text that lands in every viewer's
 // terminal with no interaction at all, so an ESC sequence pasted into chat
-// would otherwise be executed rather than shown. Sanitizing here, before the
-// fragments are cut, keeps the split points aligned with what is rendered.
+// would otherwise be executed rather than shown. Fragments are cut from the
+// raw text and sanitized afterwards; see normalizeMessageFragments.
 // It takes the whole message rather than ten positional arguments. Three of
 // those were adjacent bare strings -- id, channel, channelID -- so transposing
 // two of them type-checked and silently filed every message under a room ID,
@@ -282,7 +281,6 @@ func NormalizeRawMessage(message gempir.RawMessage) twitch.Event {
 // so taking the message it came from adds no coupling that was not there.
 func normalizeChatMessage(message gempir.PrivateMessage) twitch.ChatMessage {
 	emotes := normalizeEmotes(message.Emotes)
-	text := textsafe.Display(message.Message)
 	user := message.User
 	tags := message.Tags
 	messageType := twitch.MessageTypeChat
@@ -300,8 +298,8 @@ func normalizeChatMessage(message gempir.PrivateMessage) twitch.ChatMessage {
 		DisplayName:  textsafe.Display(user.DisplayName),
 		AuthorColor:  user.Color,
 		Badges:       normalizeBadges(user.Badges, tags),
-		Text:         text,
-		Fragments:    normalizeMessageFragments(text, emotes),
+		Text:         textsafe.Display(message.Message),
+		Fragments:    normalizeMessageFragments(message.Message, emotes),
 		Emotes:       emotes,
 		Reply:        normalizeReply(message.Reply),
 		Type:         messageType,
@@ -420,15 +418,17 @@ func normalizeReply(reply *gempir.Reply) *twitch.Reply {
 	}
 }
 
-func normalizeMessageFragments(text string, emotes []twitch.Emote) []twitch.MessageFragment {
-	if text == "" {
+// normalizeMessageFragments cuts fragments from raw text and sanitizes each
+// one after cutting: Twitch emote indices are code-point offsets into raw text.
+func normalizeMessageFragments(raw string, emotes []twitch.Emote) []twitch.MessageFragment {
+	if raw == "" {
 		return nil
 	}
 	if len(emotes) == 0 {
-		return splitMentionFragments(text)
+		return splitMentionFragments(raw)
 	}
 
-	runes := []rune(text)
+	runes := []rune(raw)
 	var fragments []twitch.MessageFragment
 	next := 0
 	for _, emote := range emotes {
@@ -441,7 +441,7 @@ func normalizeMessageFragments(text string, emotes []twitch.Emote) []twitch.Mess
 
 		emoteText := emote.Name
 		if emoteText == "" {
-			emoteText = string(runes[emote.Start : emote.End+1])
+			emoteText = textsafe.Display(string(runes[emote.Start : emote.End+1]))
 		}
 		fragments = append(fragments, twitch.MessageFragment{
 			Type: twitch.FragmentEmote,
@@ -465,12 +465,12 @@ func twitchEmoteAssetRef(id string) twitch.AssetRef {
 	return ref
 }
 
-func splitMentionFragments(text string) []twitch.MessageFragment {
-	if text == "" {
+// splitMentionFragments sanitizes raw, then finds mentions in what is shown.
+func splitMentionFragments(raw string) []twitch.MessageFragment {
+	runes := []rune(textsafe.Display(raw))
+	if len(runes) == 0 {
 		return nil
 	}
-
-	runes := []rune(text)
 	var fragments []twitch.MessageFragment
 	start := 0
 	for i := 0; i < len(runes); {

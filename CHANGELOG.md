@@ -17,6 +17,10 @@ report their build revision and `development` unless an explicit version is supp
   provenance attestation for every asset; verify with `gh attestation verify`.
 - OAuth login errors strip terminal escape and bidi control characters from
   Twitch responses and callback text, and cap that text at 256 characters.
+### Fixed
+
+- **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
+  when a stripped control or bidi character precedes them in a message.
 
 ## [0.19.0] — 2026-10-12
 

@@ -352,3 +352,74 @@ func TestNoticeAuthFailureIsClassifiedByTheTransport(t *testing.T) {
 		}
 	}
 }
+
+// TestEmoteRangesSurviveStrippedControls pins NET-002: Twitch emote indices
+// are code-point offsets into the raw message, so a control or bidi rune that
+// textsafe.Display drops must not shift the emote onto the wrong text.
+func TestEmoteRangesSurviveStrippedControls(t *testing.T) {
+	kappaRef := twitchEmoteAssetRef("25")
+	tests := []struct {
+		name      string
+		message   string
+		emote     gempir.Emote
+		wantText  string
+		wantFrags []twitch.MessageFragment
+	}{
+		{
+			name:     "bidi mark before emote",
+			message:  "\u200eKappa hi",
+			emote:    gempir.Emote{ID: "25", Name: "Kappa", Positions: []gempir.EmotePosition{{Start: 1, End: 5}}},
+			wantText: "Kappa hi",
+			wantFrags: []twitch.MessageFragment{
+				{Type: twitch.FragmentEmote, Text: "Kappa", Ref: kappaRef},
+				{Type: twitch.FragmentText, Text: " hi"},
+			},
+		},
+		{
+			name:     "trailing emote after stripped escape",
+			message:  "\x1bhi Kappa",
+			emote:    gempir.Emote{ID: "25", Name: "Kappa", Positions: []gempir.EmotePosition{{Start: 4, End: 8}}},
+			wantText: "hi Kappa",
+			wantFrags: []twitch.MessageFragment{
+				{Type: twitch.FragmentText, Text: "hi "},
+				{Type: twitch.FragmentEmote, Text: "Kappa", Ref: kappaRef},
+			},
+		},
+		{
+			name:     "nameless emote falls back to sanitized raw range",
+			message:  "\u200eKa\x1bppa @friend\x07!",
+			emote:    gempir.Emote{ID: "25", Positions: []gempir.EmotePosition{{Start: 1, End: 6}}},
+			wantText: "Kappa @friend!",
+			wantFrags: []twitch.MessageFragment{
+				{Type: twitch.FragmentEmote, Text: "Kappa", Ref: kappaRef},
+				{Type: twitch.FragmentText, Text: " "},
+				{Type: twitch.FragmentMention, Text: "@friend"},
+				{Type: twitch.FragmentText, Text: "!"},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+"/privmsg", func(t *testing.T) {
+			msg := NormalizePrivateMessage(gempir.PrivateMessage{
+				Message: tt.message, Emotes: []*gempir.Emote{&tt.emote},
+			}).Message
+			assertTextAndFragments(t, msg.Text, msg.Fragments, tt.wantText, tt.wantFrags)
+		})
+		t.Run(tt.name+"/usernotice", func(t *testing.T) {
+			notice := NormalizeUserNoticeMessage(gempir.UserNoticeMessage{
+				Message: tt.message, Emotes: []*gempir.Emote{&tt.emote},
+			}).UserNotice
+			assertTextAndFragments(t, notice.Text, notice.Fragments, tt.wantText, tt.wantFrags)
+		})
+	}
+}
+
+func assertTextAndFragments(t *testing.T, text string, frags []twitch.MessageFragment, wantText string, wantFrags []twitch.MessageFragment) {
+	t.Helper()
+	if text != wantText {
+		t.Errorf("Text = %q, want %q", text, wantText)
+	}
+	if !reflect.DeepEqual(frags, wantFrags) {
+		t.Errorf("Fragments = %#v, want %#v", frags, wantFrags)
+	}
+}
