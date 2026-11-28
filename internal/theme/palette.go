@@ -25,6 +25,11 @@ type Palette struct {
 // cannot drift apart on a rename.
 const DefaultThemeName = "claude"
 
+// ThemeCustom names the theme that takes its colors from the theme_custom_*
+// settings rather than from a preset. Config validation, `twi profile` and
+// the theme settings view all offer it after the presets.
+const ThemeCustom = "custom"
+
 // DefaultPalette returns the "claude" preset, twi's default theme.
 //
 // It reads the palette straight from the variable the preset map is built
@@ -45,7 +50,7 @@ func DefaultPalette() Palette {
 // normalized by NormalizePalette.
 func ResolvePalette(name string, custom Palette) (Palette, bool) {
 	name = strings.ToLower(strings.TrimSpace(name))
-	if name == "custom" {
+	if name == ThemeCustom {
 		normalized, _ := NormalizePalette(custom)
 		return normalized, true
 	}

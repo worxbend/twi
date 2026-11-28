@@ -11,10 +11,6 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-// customProfileName is the profile that takes its colors from the
-// theme_custom_* settings rather than from a preset.
-const customProfileName = "custom"
-
 // runProfile implements `twi profile list|show|set <name>`, the theme
 // management surface documented alongside the Ctrl+T settings view.
 func runProfile(args []string, stdout, stderr io.Writer) int {
@@ -50,7 +46,7 @@ func runProfileList(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	active := strings.ToLower(strings.TrimSpace(cfg.Features.ThemeName))
-	for _, name := range append(theme.PresetNames(), customProfileName) {
+	for _, name := range append(theme.PresetNames(), theme.ThemeCustom) {
 		marker := "  "
 		if name == active {
 			marker = "> "
@@ -122,7 +118,7 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	if name != customProfileName {
+	if name != theme.ThemeCustom {
 		if _, ok := theme.Presets()[name]; !ok {
 			fmt.Fprintf(stderr, "unknown theme %q; run `twi profile list` for available names\n", name)
 			return 2
@@ -138,7 +134,7 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	cfg.Features.ThemeName = name
-	if name == customProfileName {
+	if name == theme.ThemeCustom {
 		colors := []colorFlag{
 			{"background", &cfg.Features.ThemeCustom.Background, background},
 			{"foreground", &cfg.Features.ThemeCustom.Foreground, foreground},
