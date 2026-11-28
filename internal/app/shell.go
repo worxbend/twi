@@ -98,34 +98,6 @@ type reconnectCompletedMsg struct {
 	err     error
 }
 
-// Update is Bubble Tea's single entry point for everything that happens to
-// the shell: a keypress, a mouse click, a resize, chat arriving, a timer
-// firing, or a background request finishing.
-//
-// Each family of messages has its own handler below, and each handler reports
-// whether it recognised the message. No two of them claim the same concrete
-// message type, so the order they are tried in is only about readability -
-// it cannot change which handler runs.
-func (m shellModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if failure, ok := msg.(recorderErrorMsg); ok {
-		m.recorderError = failure.err
-		return m, nil
-	}
-	if model, cmd, handled := m.updateTerminalEvent(msg); handled {
-		return model, cmd
-	}
-	if model, cmd, handled := m.updateChatStream(msg); handled {
-		return model, cmd
-	}
-	if model, cmd, handled := m.updateTimers(msg); handled {
-		return model, cmd
-	}
-	if model, cmd, handled := m.updateAsyncResults(msg); handled {
-		return model, cmd
-	}
-	return m, nil
-}
-
 // updateChatStream handles chat arriving from the connected client - or from
 // the mock source the demo and the tests use - together with the connection,
 // membership, user-state, and moderation events that travel beside it.
@@ -233,114 +205,6 @@ func (m shellModel) debugStreamStatusResolveFailed(err error) {
 	m.debugLogger.Log(context.Background(), "app.stream_status.resolve_failed",
 		slog.String("error", err.Error()),
 	)
-}
-
-// updateTimers handles the repeating ticks that move the shell forward on
-// their own: the animation clock, the per-character message reveal, and the
-// polls that refresh stream status and channel metrics. Each tick clears the
-// "already scheduled" flag it was armed with and asks for the next one, so
-// only ever one timer of each kind is in flight.
-func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case animation.FrameMsg:
-		m.frames.frameTickScheduled = false
-		m.advanceFrame(msg.At)
-		cmd := m.scheduleFrameTick()
-		return *m, cmd, true
-	case streamStatusTickMsg:
-		m.streamStatusTickScheduled = false
-		cmd := tea.Batch(m.resolveStreamStatusCommand(), m.scheduleStreamStatusTick())
-		return *m, cmd, true
-	case channelMetricsTickMsg:
-		m.metrics.channelMetricsTickScheduled = false
-		cmd := tea.Batch(m.resolveChannelMetricsCommand(), m.scheduleChannelMetricsTick())
-		return *m, cmd, true
-	case revealTickMsg:
-		m.frames.revealTickScheduled = false
-		// Every channel's queue advances, not just the active one: a reveal
-		// still in flight when the user switches channel would otherwise
-		// never complete or reschedule its tick.
-		changed := false
-		for _, state := range m.revealQueueStates() {
-			if state.revealQueue == nil || state.revealQueue.Len() == 0 {
-				continue
-			}
-			result := state.revealQueue.Advance()
-			m.completeReveals(state, result.Completed)
-			if result.Changed {
-				changed = true
-			}
-		}
-		m.clampScroll()
-		if m.hasPendingReveals() {
-			cmd := m.scheduleRevealTick()
-			return *m, cmd, true
-		}
-		if changed {
-			model, cmd := m.withAsyncAssetCommands(nil)
-			return model, cmd, true
-		}
-		return *m, nil, true
-	}
-	return *m, nil, false
-}
-
-// updateAsyncResults handles the answers to work the shell started earlier
-// and did not wait for: a chat message finishing its trip to Twitch, a
-// reconnect completing, and the API lookups behind stream status, channel
-// metrics, emotes, clips, followed channels, and the stream-info and
-// category editors.
-func (m *shellModel) updateAsyncResults(msg tea.Msg) (shellModel, tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case composerSendCompletedMsg:
-		model, cmd := m.completeComposerSend(msg)
-		return model, cmd, true
-	case reconnectCompletedMsg:
-		m.completeReconnect(msg)
-		return *m, nil, true
-	case streamStatusResolvedMsg:
-		if msg.err != nil {
-			// Only the first failure of a consecutive streak is logged: the
-			// poll repeats every tick, so logging each one would flood the
-			// debug log with the same error until Twitch answers again.
-			if m.streamStatusErrorStreak == 0 {
-				m.debugStreamStatusResolveFailed(msg.err)
-			}
-			m.streamStatusErrorStreak++
-			return *m, nil, true
-		}
-		m.streamStatusErrorStreak = 0
-		m.applyStreamStatusResults(msg.results)
-		return *m, nil, true
-	case channelMetricsResolvedMsg:
-		return m.applyChannelMetrics(msg), nil, true
-	case broadcasterIDResolvedMsg:
-		m.applyBroadcasterIDResult(msg)
-		model, cmd := m.withAsyncAssetCommands(nil)
-		return model, cmd, true
-	case emoteIndexResolvedMsg:
-		m.applyEmoteIndexResult(msg)
-		return *m, nil, true
-	case followedChannelsResolvedMsg:
-		m.applyFollowedChannels(msg)
-		return *m, nil, true
-	case streamInfoLoadedMsg:
-		return m.applyStreamInfoLoaded(msg), nil, true
-	case streamInfoSavedMsg:
-		return m.applyStreamInfoSaved(msg), nil, true
-	case categoryPickerDebounceMsg:
-		model, cmd := m.applyCategoryPickerDebounce(msg)
-		return model, cmd, true
-	case categoryPickerResultsMsg:
-		return m.applyCategoryPickerResults(msg), nil, true
-	case miscMarkersLoadedMsg:
-		return m.applyMiscLoaded(msg), nil, true
-	case miscMarkerCreatedMsg:
-		return m.applyMiscMarkerCreated(msg), nil, true
-	case clipCreatedMsg:
-		return m.applyClipCreated(msg), nil, true
-	}
-	return *m, nil, false
 }
 
 // droppedMessageCount reports messages lost to a full buffer, or zero for a
@@ -1903,32 +1767,6 @@ func (m *shellModel) scheduleRevealTick() tea.Cmd {
 	return tea.Tick(revealTickInterval, func(time.Time) tea.Msg {
 		return revealTickMsg{}
 	})
-}
-
-// withAsyncAssetCommands schedules the async lookups that keep channel
-// emote autocomplete current (broadcaster ID, then that channel's emote
-// index) alongside whatever other commands the caller already produced.
-func (m *shellModel) withAsyncAssetCommands(cmds ...tea.Cmd) (shellModel, tea.Cmd) {
-	if cmd := m.scheduleBroadcasterIDLookup(); cmd != nil {
-		cmds = append(cmds, cmd)
-	}
-	if cmd := m.scheduleEmoteIndexLookup(); cmd != nil {
-		cmds = append(cmds, cmd)
-	}
-	return *m, batchNonNil(cmds...)
-}
-
-func batchNonNil(cmds ...tea.Cmd) tea.Cmd {
-	nonNil := make([]tea.Cmd, 0, len(cmds))
-	for _, cmd := range cmds {
-		if cmd != nil {
-			nonNil = append(nonNil, cmd)
-		}
-	}
-	if len(nonNil) == 0 {
-		return nil
-	}
-	return tea.Batch(nonNil...)
 }
 
 func (m *shellModel) refreshActiveRevealRows() {
