@@ -39,10 +39,10 @@ var consumeLiveCases = []consumeLiveCase{
 	{name: "other channels are ignored", count: 1, events: []chatservice.Event{readyEvent("alpha"), messageEvent("beta", "b1"), messageEvent("alpha", "m1")}, wantIDs: []string{"m1"}},
 	{name: "closed stream is a connection failure", wantCode: 4, wantStderr: "connection_failed: reader stopped"},
 	{name: "failed event is classified", events: []chatservice.Event{{Kind: chatservice.EventFailed, Err: twitch.ErrAuthFailed}}, wantCode: 3, wantStderr: "channel_unavailable: "},
-	{name: "auth gap exits 3", events: []chatservice.Event{{Kind: chatservice.EventGap, Reason: "authorization_failed", Err: twitch.ErrAuthFailed}}, wantCode: 3, wantStderr: "auth_failed: "},
-	{name: "authorization gap waits for the terminal event", events: []chatservice.Event{{Kind: chatservice.EventGap, Reason: "authorization_failed", Err: errDialRefused}, {Kind: chatservice.EventFailed, Err: errDialRefused}}, wantCode: 4, wantStderr: "capture_gap: authorization_failed\nchannel_unavailable: dial refused"},
-	{name: "gap without partial exits 6", events: []chatservice.Event{readyEvent("alpha"), {Kind: chatservice.EventGap, Reason: "disconnected"}}, wantCode: 6, wantStderr: "capture_gap: disconnected"},
-	{name: "overflow gap under partial keeps readiness", count: 1, allowPartial: true, events: []chatservice.Event{readyEvent("alpha"), {Kind: chatservice.EventGap, Reason: "upstream_overflow"}, messageEvent("alpha", "m1")}, wantIDs: []string{"m1"}, wantStderr: "capture_gap: upstream_overflow"},
+	{name: "auth gap exits 3", events: []chatservice.Event{{Kind: chatservice.EventGap, Gap: chatservice.GapAuthorizationFailed, Err: twitch.ErrAuthFailed}}, wantCode: 3, wantStderr: "auth_failed: "},
+	{name: "authorization gap waits for the terminal event", events: []chatservice.Event{{Kind: chatservice.EventGap, Gap: chatservice.GapAuthorizationFailed, Err: errDialRefused}, {Kind: chatservice.EventFailed, Err: errDialRefused}}, wantCode: 4, wantStderr: "capture_gap: authorization_failed\nchannel_unavailable: dial refused"},
+	{name: "gap without partial exits 6", events: []chatservice.Event{readyEvent("alpha"), {Kind: chatservice.EventGap, Gap: chatservice.GapDisconnected}}, wantCode: 6, wantStderr: "capture_gap: disconnected"},
+	{name: "overflow gap under partial keeps readiness", count: 1, allowPartial: true, events: []chatservice.Event{readyEvent("alpha"), {Kind: chatservice.EventGap, Gap: chatservice.GapUpstreamOverflow}, messageEvent("alpha", "m1")}, wantIDs: []string{"m1"}, wantStderr: "capture_gap: upstream_overflow"},
 	{name: "unavailable channel no longer blocks readiness", channels: []string{"alpha", "beta"}, count: 1, allowPartial: true, events: []chatservice.Event{{Kind: chatservice.EventUnavailable, Channel: "beta", Reason: "channel readiness timed out"}, messageEvent("alpha", "m1"), readyEvent("alpha")}, wantIDs: []string{"m1"}, wantStderr: "channel_unavailable: #beta excluded: channel readiness timed out"},
 }
 

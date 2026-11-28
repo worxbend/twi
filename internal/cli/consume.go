@@ -55,6 +55,10 @@ func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr i
 func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservice.Event, stdout, stderr io.Writer) int {
 	ready := map[string]bool{}
 	excluded := map[string]bool{}
+	selected := make(map[string]bool, len(o.channels))
+	for _, ch := range o.channels {
+		selected[ch] = true
+	}
 	wanted := len(o.channels)
 	pending := []automation.Record{}
 	emitted := 0
@@ -130,15 +134,15 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 					dataDiagnostic(stderr, o.dataOptions, "auth_failed", e.Err)
 					return 3
 				}
-				dataDiagnostic(stderr, o.dataOptions, "capture_gap", errors.New(e.Reason))
+				dataDiagnostic(stderr, o.dataOptions, "capture_gap", errors.New(string(e.Gap)))
 				// Validation failures carry their terminal auth/network class in the next event.
-				if e.Reason == "authorization_failed" {
+				if e.Gap == chatservice.GapAuthorizationFailed {
 					continue
 				}
 				if !o.allowPartial {
 					return 6
 				}
-				if e.Reason != "upstream_overflow" {
+				if e.Gap.InvalidatesReadiness() {
 					clear(ready)
 				}
 			case chatservice.EventUnavailable:
@@ -171,14 +175,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 				if !ok {
 					continue
 				}
-				found := false
-				for _, ch := range o.channels {
-					if r.Channel.Login == ch {
-						found = true
-						break
-					}
-				}
-				if !found || excluded[r.Channel.Login] {
+				if !selected[r.Channel.Login] || excluded[r.Channel.Login] {
 					continue
 				}
 				if len(ready) < wanted {

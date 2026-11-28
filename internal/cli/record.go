@@ -201,7 +201,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 					if start.IsZero() {
 						start = e.At
 					}
-					g := history.Gap{Channel: ch, Start: start, End: e.At.Add(time.Nanosecond), Cause: e.Reason}
+					g := history.Gap{Channel: ch, Start: start, End: e.At.Add(time.Nanosecond), Cause: string(e.Gap)}
 					if e.Lost > 0 && len(o.channels) == 1 {
 						g.Lost = &lost
 					}
@@ -209,16 +209,16 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 						return storageFail(err)
 					}
 				}
-				if e.Reason == "upstream_overflow" {
+				if e.Gap.InvalidatesReadiness() {
+					clear(ready)
+				} else {
 					for ch := range ready {
 						if err = store.BeginCapture(ctx, ch, session, *transport, e.At); err != nil {
 							return storageFail(err)
 						}
 					}
-				} else {
-					clear(ready)
 				}
-				dataDiagnostic(stderr, o, "capture_gap", errors.New(e.Reason))
+				dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
 			case chatservice.EventReceived:
 				rec, ok := output.FromEvent(e.Twitch, e.At, *transport)
 				if !ok || !selected[rec.Channel.Login] {
