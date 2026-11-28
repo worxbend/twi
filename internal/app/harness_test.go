@@ -95,6 +95,12 @@ func (h *shellHarness) view() string {
 	return ansi.Strip(h.m.View().Content)
 }
 
+// chatRows is the styled chat pane, one string per row, for assertions on
+// the backgrounds that view() strips.
+func (h *shellHarness) chatRows() []string {
+	return h.m.chatRows(h.m.layout())
+}
+
 // assertFits checks the current frame against the last window size.
 func (h *shellHarness) assertFits() {
 	h.t.Helper()

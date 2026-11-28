@@ -29,6 +29,7 @@ type channelState struct {
 	name           string
 	status         ConnectionState
 	messages       []twitch.ChatMessage
+	headGroupSeq   int // chatGroupCounter number of messages[0]
 	scrollOffset   int
 	messageFilters messageFilterSet
 	revealQueue    *animation.Queue
@@ -281,9 +282,7 @@ func (s *channelState) trimScrollback(limit int) {
 		return
 	}
 	drop := len(s.messages) - limit
-	for _, message := range s.messages[:drop] {
-		delete(s.localEchoes, message.ID)
-	}
+	s.forgetHead(drop)
 	// Reslice into a fresh backing array rather than sliding in place: the
 	// old array keeps every dropped message alive otherwise, which defeats
 	// the point of trimming on a long stream.
@@ -448,8 +447,7 @@ func (s *channelState) removeLocalEcho(id string) bool {
 	delete(s.localEchoes, id)
 	for i, message := range s.messages {
 		if message.ID == id {
-			copy(s.messages[i:], s.messages[i+1:])
-			s.messages = s.messages[:len(s.messages)-1]
+			s.removeMessageAt(i)
 			return true
 		}
 	}

@@ -87,7 +87,7 @@ func TestAuthorGroupingPrefersStableUserIDOverSharedDisplayName(t *testing.T) {
 		{message: twitch.ChatMessage{AuthorID: "user-2", DisplayName: "Viewer", Type: twitch.MessageTypeChat}},
 	}
 	assignChatAuthorGroups(blocks)
-	if !blocks[1].separatorBefore || blocks[0].groupIndex == blocks[1].groupIndex {
+	if !blocks[1].separatorBefore || blocks[1].continuesGroup {
 		t.Fatalf("different author IDs with the same display name were grouped together: %#v", blocks)
 	}
 }
@@ -100,9 +100,13 @@ func TestAuthorlessEventsRemainSeparateGroups(t *testing.T) {
 		{message: twitch.ChatMessage{Type: twitch.MessageTypeSystem, SystemEventID: "status"}},
 	}
 	assignChatAuthorGroups(blocks)
+	var groups chatGroupCounter
 	for index, block := range blocks {
-		if block.groupIndex != index {
-			t.Errorf("authorless block %d group = %d, want its own group %d", index, block.groupIndex, index)
+		if got := groups.next(block.message); got != index {
+			t.Errorf("authorless block %d group = %d, want its own group %d", index, got, index)
+		}
+		if block.continuesGroup {
+			t.Errorf("authorless block %d continues the previous group", index)
 		}
 		if index > 0 && !block.separatorBefore {
 			t.Errorf("authorless block %d has no separator", index)

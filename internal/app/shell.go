@@ -368,7 +368,7 @@ type composerReplyContext struct {
 type chatRowBlock struct {
 	message         twitch.ChatMessage
 	rows            []render.Row
-	groupIndex      int
+	groupIndex      int // chatGroupCounter number; its parity picks the stripe
 	separatorBefore bool
 	// continuesGroup marks a message that follows another from the same
 	// author, so LayoutGrouped can omit the repeated author header.
@@ -1516,26 +1516,7 @@ func (m shellModel) visibleChatRowBlocks(layout shellLayout) []chatRowBlock {
 	active := m.activeChannelState()
 	rowWidth := m.chatMessageContentWidth(layout)
 
-	blocks := make([]chatRowBlock, 0, len(active.messages)+len(active.activeOrder))
-	for _, message := range active.messages {
-		if !m.messageVisibleForState(active, message) {
-			continue
-		}
-		blocks = append(blocks, chatRowBlock{message: message})
-	}
-	frames := active.revealQueue.Frames()
-	for _, id := range active.activeOrder {
-		message, ok := active.activeMessages[id]
-		if !ok || !m.messageVisibleForState(active, message) {
-			continue
-		}
-		blocks = append(blocks, chatRowBlock{
-			message:   message,
-			rows:      frames[id],
-			animating: true,
-			revealed:  true,
-		})
-	}
+	blocks := active.visibleMessageBlocks(m.mentionLogin)
 	assignChatAuthorGroups(blocks)
 	// Rendering happens after grouping because LayoutGrouped needs to know
 	// whether a message continues the previous author's block. Reveal frames
@@ -1575,7 +1556,8 @@ func (m shellModel) chatRenderParams(width int) chatRenderParams {
 
 // assignChatAuthorGroups joins adjacent visible messages from the same author
 // into one visual group. Filters are applied before this pass, so grouping
-// reflects exactly what the user can see rather than hidden history.
+// reflects exactly what the user can see rather than hidden history. It
+// leaves groupIndex, the arrival-order number that picks the stripe, alone.
 //
 // This walks the whole visible backlog on every call, so it compares
 // identities directly with chatGroupIdentityEqual rather than going through
@@ -1583,11 +1565,9 @@ func (m shellModel) chatRenderParams(width int) chatRenderParams {
 // string per message, which added up across a large scrollback.
 func assignChatAuthorGroups(blocks []chatRowBlock) {
 	var previous chatGroupIdentity
-	groupIndex := -1
 	for index := range blocks {
 		identity := chatGroupIdentityOf(blocks[index].message)
 		if index == 0 || !chatGroupIdentityEqual(identity, previous) {
-			groupIndex++
 			blocks[index].separatorBefore = index > 0
 			if index > 0 {
 				blocks[index-1].groupEnd = true
@@ -1595,7 +1575,6 @@ func assignChatAuthorGroups(blocks []chatRowBlock) {
 		} else {
 			blocks[index].continuesGroup = true
 		}
-		blocks[index].groupIndex = groupIndex
 		previous = identity
 	}
 	if len(blocks) > 0 {

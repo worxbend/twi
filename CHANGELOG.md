@@ -30,6 +30,9 @@ report their build revision and `development` unless an explicit version is supp
 - **Status bar telemetry:** the status bar no longer shows OFFLINE while a
   channel's live status is unknown, and shows your follower and subscriber
   counts only while your own channel is active.
+- **Stable chat stripes:** a message group keeps its background when older
+  messages are trimmed from scrollback or hidden by a filter, instead of every
+  visible group flipping between the two stripe colors.
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
 - **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable
