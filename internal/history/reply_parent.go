@@ -22,7 +22,7 @@ const (
 // replyParentHidden reports whether a reply's parent preview must be redacted:
 // the parent is deleted, a moderation boundary may have removed a parent the
 // store never saw, or legacy deleted notices make the parent unknowable.
-func (l moderationLookup) replyParentHidden(ctx context.Context, channel, parentID string) (bool, error) {
+func (l moderationLookup) replyParentHidden(ctx context.Context, facts batchFacts, channel, parentID string) (bool, error) {
 	deletedSQL, boundarySQL := replyParentDeletedSQL, replyParentBoundarySQL
 	if parentID == "" {
 		deletedSQL, boundarySQL = legacyReplyParentDeletedSQL, legacyReplyParentBoundarySQL
@@ -40,7 +40,7 @@ func (l moderationLookup) replyParentHidden(ctx context.Context, channel, parent
 	if n > 0 {
 		return true, nil
 	}
-	return l.facts.legacyNoticeErased(ctx, l.tx, channel)
+	return facts.legacyNoticeErased(ctx, l.tx, channel)
 }
 
 // legacyNoticeErasedSQL counts a channel's deleted user notices with a legacy

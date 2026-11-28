@@ -91,7 +91,7 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, 
 		return r, false, e
 	}
 	if isRedactableKind(kindOf(r)) {
-		if r, e = (moderationLookup{tx: tx, facts: facts}).redactModerated(ctx, r); e != nil {
+		if r, e = (moderationLookup{tx: tx}).redactModerated(ctx, facts, r); e != nil {
 			return r, false, e
 		}
 	}
@@ -120,21 +120,21 @@ const (
 // moderation stored earlier removed a record or the parent it replies to.
 // A record observed after its moderation is born redacted.
 type moderationLookup struct {
-	tx    *sql.Tx
-	facts batchFacts
+	tx *sql.Tx
 }
 
 // redactModerated returns r redacted when earlier moderation removed it, and
 // with its reply preview blanked when that removed or may have removed the
-// parent.
-func (l moderationLookup) redactModerated(ctx context.Context, r automation.Record) (automation.Record, error) {
+// parent. facts is the batch's cache for the parent lookup; it stays out of
+// moderationLookup so the per-batch map does not escape to the heap.
+func (l moderationLookup) redactModerated(ctx context.Context, facts batchFacts, r automation.Record) (automation.Record, error) {
 	erased, e := l.isErased(ctx, r)
 	if e != nil {
 		return r, e
 	}
 	r.Deleted = erased
 	if r.Reply != nil {
-		hidden, e := l.replyParentHidden(ctx, r.Channel.Login, r.Reply.ParentID)
+		hidden, e := l.replyParentHidden(ctx, facts, r.Channel.Login, r.Reply.ParentID)
 		if e != nil {
 			return r, e
 		}
@@ -148,39 +148,23 @@ func (l moderationLookup) redactModerated(ctx context.Context, r automation.Reco
 	return r, nil
 }
 
-// isErased reports whether earlier moderation removed r: a deletion of its
-// id, a channel or user boundary at or after its event time, or, for a user
-// notice, a deleted legacy notice that erases it.
+// isErased reports whether earlier moderation removed r: a message deletion
+// that named its id (tombstone), a channel clear or a ban, timeout or clear
+// of its author at or after its event time (boundary), or, for a user notice,
+// a deleted legacy notice that erases it. Both counts scan into one n, which
+// the driver forces to the heap, so a clean record costs one allocation.
 func (l moderationLookup) isErased(ctx context.Context, r automation.Record) (bool, error) {
-	if tombstoned, e := l.isTombstoned(ctx, r); e != nil || tombstoned {
-		return tombstoned, e
+	var n int
+	if e := l.tx.QueryRowContext(ctx, tombstonedSQL, r.Channel.Login, r.ID).Scan(&n); e != nil || n > 0 {
+		return n > 0, e
 	}
-	if behind, e := l.predatesBoundary(ctx, r); e != nil || behind {
-		return behind, e
+	if e := l.tx.QueryRowContext(ctx, behindBoundarySQL, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil || n > 0 {
+		return n > 0, e
 	}
 	if kindOf(r) != kindUserNotice {
 		return false, nil
 	}
 	return l.noticeErased(ctx, r)
-}
-
-// isTombstoned reports whether a message deletion already named r's id.
-func (l moderationLookup) isTombstoned(ctx context.Context, r automation.Record) (bool, error) {
-	var n int
-	if e := l.tx.QueryRowContext(ctx, tombstonedSQL, r.Channel.Login, r.ID).Scan(&n); e != nil {
-		return false, e
-	}
-	return n > 0, nil
-}
-
-// predatesBoundary reports whether a channel clear, or a ban, timeout or
-// clear of r's author, happened at or after r's event time.
-func (l moderationLookup) predatesBoundary(ctx context.Context, r automation.Record) (bool, error) {
-	var n int
-	if e := l.tx.QueryRowContext(ctx, behindBoundarySQL, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil {
-		return false, e
-	}
-	return n > 0, nil
 }
 
 // maxPayloadBytes caps the stored JSON payload of one normalized record.
