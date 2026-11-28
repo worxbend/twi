@@ -16,10 +16,9 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// runLiveChatSession connects the shell to real Twitch chat: it loads stored
-// credentials, validates the token and resolves the login it belongs to, then
-// wires the transports and runs the UI.
-
+// runLiveChatSessionContext connects the shell to real Twitch chat: it loads
+// stored credentials, validates the token and resolves the login it belongs
+// to, then wires the transports and runs the UI.
 func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer, settings ...chatOptions) (result int) {
 	status, err := r.applyStoredCredentials(ctx, &cfg)
 	if err != nil {
@@ -99,11 +98,10 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	return 0
 }
 
-// resolveLiveChatIdentity validates the configured credentials and token and
-// resolves the login IRC should authenticate as into cfg, printing any
-// warnings along the way. ok is false when live chat cannot start and the
+// resolveLiveChatIdentityContext validates the configured credentials and
+// token and resolves the login IRC should authenticate as into cfg, printing
+// any warnings along the way. ok is false when live chat cannot start and the
 // caller should exit with status 2.
-
 func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentialLoadStatus, logger debuglog.Logger, stderr io.Writer) (ok bool) {
 	if err := validateLiveChatConfig(*cfg); err != nil {
 		fmt.Fprintln(stderr, err)

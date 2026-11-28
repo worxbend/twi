@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
-	"github.com/worxbend/twi/internal/cli"
 	"os"
 	"os/signal"
 	"sync/atomic"
 	"syscall"
+
+	"github.com/worxbend/twi/internal/cli"
 )
 
 func main() {

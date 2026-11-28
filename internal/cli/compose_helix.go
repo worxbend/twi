@@ -62,7 +62,7 @@ func twitchAPIConfigured(cfg config.Config) bool {
 // newHelixAdapter builds one Helix-backed adapter, or returns a nil T when
 // Twitch API credentials are not configured.
 //
-// The eight factories below were the same three steps each -- check the
+// The factories below were the same three steps each -- check the
 // credentials, fill in the same four settings, call the constructor -- so the
 // steps live here and each factory now supplies only what differs: which
 // constructor to call and how long to let its requests run.

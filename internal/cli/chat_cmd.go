@@ -106,10 +106,9 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 	return r.runLiveChatSessionContext(ctx, cfg, stdout, stderr, opts)
 }
 
-// runMockChat drives the shell against the built-in mock chat source, which
-// needs no credentials and no network. It is how the UI is exercised without
-// a Twitch account.
-
+// runMockChatContext drives the shell against the built-in mock chat source,
+// which needs no credentials and no network. It is how the UI is exercised
+// without a Twitch account.
 func runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) int {
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
 	if !ok {

@@ -5,15 +5,16 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
-	"io"
-	"strconv"
-	"strings"
-	"time"
 )
 
 func parseByteBudget(s string) (int64, error) {
@@ -105,9 +106,9 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		bounded, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		since := lastDurable
-		for _, r := range pending {
-			if !r.ReceivedAt.IsZero() && r.ReceivedAt.Before(since) {
-				since = r.ReceivedAt
+		for _, rec := range pending {
+			if !rec.ReceivedAt.IsZero() && rec.ReceivedAt.Before(since) {
+				since = rec.ReceivedAt
 			}
 		}
 		ended := time.Now().UTC().Add(time.Nanosecond)
@@ -219,11 +220,11 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 				}
 				dataDiagnostic(stderr, o, "capture_gap", errors.New(e.Reason))
 			case chatservice.EventReceived:
-				r, ok := output.FromEvent(e.Twitch, e.At, *transport)
-				if !ok || !selected[r.Channel.Login] {
+				rec, ok := output.FromEvent(e.Twitch, e.At, *transport)
+				if !ok || !selected[rec.Channel.Login] {
 					continue
 				}
-				pending = append(pending, r)
+				pending = append(pending, rec)
 				if len(pending) == cap(pending) {
 					if err = flush(ctx); err != nil {
 						return storageFail(err)
