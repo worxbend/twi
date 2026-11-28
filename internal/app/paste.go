@@ -27,7 +27,7 @@ func (m shellModel) handlePaste(content string) (shellModel, tea.Cmd) {
 		return m, m.debounceCategorySearch()
 	case m.themeSettings.open:
 	case m.activeTab == tabStreamInfo && m.streamInfo.editing:
-		m.streamInfo.editBuffer += content
+		m.streamInfo.editor.insert(content)
 	case m.activeTab == tabMisc && m.misc.editing:
 		m.misc.editBuffer += content
 	case m.activeTab == tabChat && m.focus == focusComposer:

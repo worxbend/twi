@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/rivo/uniseg"
@@ -53,9 +52,9 @@ type streamInfoState struct {
 	language       string
 	tags           string // comma-separated for display/edit
 
-	selected   streamInfoField
-	editing    bool
-	editBuffer string
+	selected streamInfoField
+	editing  bool
+	editor   lineEditor
 
 	saving        bool
 	saveErr       string
@@ -281,21 +280,11 @@ func (m shellModel) handleStreamInfoKey(msg tea.KeyPressMsg) (shellModel, tea.Cm
 		switch msg.String() {
 		case "esc":
 			m.streamInfo.editing = false
-			m.streamInfo.editBuffer = ""
+			m.streamInfo.editor = lineEditor{}
 		case "enter":
 			m.commitStreamInfoEdit()
-		case "backspace":
-			if n := len(m.streamInfo.editBuffer); n > 0 {
-				_, size := utf8.DecodeLastRuneInString(m.streamInfo.editBuffer)
-				m.streamInfo.editBuffer = m.streamInfo.editBuffer[:n-size]
-			}
-		case "space":
-			m.streamInfo.editBuffer += " "
 		default:
-			if msg.Text == "" {
-				break
-			}
-			m.streamInfo.editBuffer += msg.Text
+			m.streamInfo.editor.handleKey(msg)
 		}
 		return m, nil
 	}
@@ -335,13 +324,24 @@ func (m *shellModel) startStreamInfoEdit() {
 		return
 	}
 	m.streamInfo.editing = true
-	m.streamInfo.editBuffer = m.streamInfoFieldValue(m.streamInfo.selected)
+	m.streamInfo.editor = lineEditor{maxRunes: streamInfoFieldMaxRunes(m.streamInfo.selected)}
+	m.streamInfo.editor.insert(m.streamInfoFieldValue(m.streamInfo.selected))
+}
+
+// streamInfoFieldMaxRunes caps the title at Twitch's limit: Modify Channel
+// Information rejects a longer one ("Title exceeds the 140 character
+// limit"). Language and tags stay uncapped; Twitch validates those.
+func streamInfoFieldMaxRunes(field streamInfoField) int {
+	if field == streamInfoFieldTitle {
+		return 140
+	}
+	return 0
 }
 
 func (m *shellModel) commitStreamInfoEdit() {
-	m.setStreamInfoFieldValue(m.streamInfo.selected, m.streamInfo.editBuffer)
+	m.setStreamInfoFieldValue(m.streamInfo.selected, m.streamInfo.editor.String())
 	m.streamInfo.editing = false
-	m.streamInfo.editBuffer = ""
+	m.streamInfo.editor = lineEditor{}
 }
 
 func (m shellModel) streamInfoFieldValue(field streamInfoField) string {
@@ -441,7 +441,7 @@ func (m shellModel) streamInfoFieldLines(width int) []formLine {
 		if m.streamInfo.selected == field {
 			prefix, kind = pickerSelectedPrefix, formSelected
 			if m.streamInfo.editing {
-				value = m.streamInfo.editBuffer + "█"
+				value = m.streamInfo.editor.String() + "█"
 			}
 		}
 		lines = append(lines, formLine{text: fmt.Sprintf("%s%s: %s", prefix, streamInfoFieldLabels[field], value), kind: kind})

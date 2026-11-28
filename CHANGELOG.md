@@ -32,6 +32,10 @@ report their build revision and `development` unless an explicit version is supp
   flag, a ZWJ family or an accented letter no longer leaves a broken piece
   in the draft. Typed text is sanitized like a paste: a tab becomes a space
   and C1 control characters are dropped.
+- **Stream Info field editing:** backspace removes a whole character,
+  ctrl+h is backspace, ctrl+u clears the field, typed and pasted text is
+  sanitized, and the title stops at Twitch's 140-character limit instead of
+  failing on save.
 
 - **Twitch rate limits past the request deadline:** a Helix read or chat send
   that Twitch rate-limits beyond the caller's deadline now fails at once with

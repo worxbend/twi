@@ -136,7 +136,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	if !model.streamInfo.editing {
 		t.Fatal("editing = false after enter on unedited field, want true")
 	}
-	model.streamInfo.editBuffer = ""
+	model, _ = model.handleStreamInfoKey(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	for _, r := range "New title" {
 		updated, _ = model.handleStreamInfoKey(tea.KeyPressMsg{Text: string([]rune{r})})
 		model = updated
@@ -369,21 +369,21 @@ func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {
 	}
 }
 
-// TestStreamInfoTitleEditorKeys pins the stream info field editor. It removes
-// one rune per backspace, ignores ctrl+h and ctrl+u, and has no cap, although
-// Twitch rejects titles longer than 140 characters. SHELL-019 and FEAT-012
-// track the shared grapheme-aware editor.
+// TestStreamInfoTitleEditorKeys checks the stream info field editor uses the
+// shared line editor: backspace removes one grapheme cluster, ctrl+h is
+// backspace, ctrl+u clears, and the title stops at Twitch's 140-character
+// limit (SHELL-019, FEAT-012).
 func TestStreamInfoTitleEditorKeys(t *testing.T) {
 	tests := []struct {
 		name, typed string
 		key         tea.KeyPressMsg
 		want        string
 	}{
-		{name: "backspace on a combining mark leaves its base (SHELL-019)", typed: "café", key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "cafe"},
-		{name: "backspace on a ZWJ family leaves a broken sequence (SHELL-019)", typed: "hi\U0001F468‍\U0001F469‍\U0001F467", key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "hi\U0001F468‍\U0001F469‍"},
-		{name: "ctrl+h is ignored (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "gg"},
-		{name: "ctrl+u is ignored (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: "gg"},
-		{name: "space past 140 runes is kept (FEAT-012)", typed: strings.Repeat("x", 140), key: tea.KeyPressMsg{Code: tea.KeySpace}, want: strings.Repeat("x", 140) + " "},
+		{name: "backspace removes a combining mark with its base (SHELL-019)", typed: "caf" + eCombining, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "caf"},
+		{name: "backspace removes a whole ZWJ family (SHELL-019)", typed: "hi" + familyZWJ, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "hi"},
+		{name: "ctrl+h is backspace (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "g"},
+		{name: "ctrl+u clears (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: ""},
+		{name: "space past 140 runes is refused (FEAT-012)", typed: strings.Repeat("x", 140), key: tea.KeyPressMsg{Code: tea.KeySpace}, want: strings.Repeat("x", 140)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -394,7 +394,7 @@ func TestStreamInfoTitleEditorKeys(t *testing.T) {
 
 			h.press(tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Text: tt.typed}, tt.key)
 
-			if got := h.m.streamInfo.editBuffer; got != tt.want {
+			if got := h.m.streamInfo.editor.String(); got != tt.want {
 				t.Fatalf("title = %q, want %q", got, tt.want)
 			}
 		})

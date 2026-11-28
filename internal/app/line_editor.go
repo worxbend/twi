@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/rivo/uniseg"
 )
 
@@ -38,6 +39,22 @@ func (e *lineEditor) insert(text string) (capped bool) {
 // backspace removes the last grapheme cluster.
 func (e *lineEditor) backspace() {
 	e.text = deleteLastGrapheme(e.text)
+}
+
+// handleKey applies the editing keys every input shares: backspace and
+// ctrl+h remove a grapheme cluster, ctrl+u clears the line, and space or any
+// other text is inserted. Other keys leave the line alone.
+func (e *lineEditor) handleKey(msg tea.KeyPressMsg) {
+	switch msg.String() {
+	case "backspace", "ctrl+h":
+		e.backspace()
+	case "ctrl+u":
+		e.text = ""
+	case "space":
+		e.insert(" ")
+	default:
+		e.insert(msg.Text)
+	}
 }
 
 func (e lineEditor) String() string {

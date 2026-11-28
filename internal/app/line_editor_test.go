@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 const (
@@ -97,5 +99,31 @@ func TestLineEditorBackspaceRemovesOneGrapheme(t *testing.T) {
 
 	if got := editor.String(); got != "hi" {
 		t.Fatalf("text after backspace = %q, want %q", got, "hi")
+	}
+}
+
+func TestLineEditorHandleKey(t *testing.T) {
+	tests := []struct {
+		name   string
+		editor lineEditor
+		key    tea.KeyPressMsg
+		want   string
+	}{
+		{name: "text is inserted", editor: lineEditor{text: "g"}, key: tea.KeyPressMsg{Text: "g"}, want: "gg"},
+		{name: "space is inserted", editor: lineEditor{text: "g"}, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: "g "},
+		{name: "space respects the cap", editor: lineEditor{text: "gg", maxRunes: 2}, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: "gg"},
+		{name: "backspace removes a flag", editor: lineEditor{text: "g" + flagUkraine}, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "g"},
+		{name: "ctrl+h is backspace", editor: lineEditor{text: "g" + thumbsUpMedium}, key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "g"},
+		{name: "ctrl+u clears", editor: lineEditor{text: "gg"}, key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: ""},
+		{name: "keys without text are ignored", editor: lineEditor{text: "gg"}, key: tea.KeyPressMsg{Code: tea.KeyLeft}, want: "gg"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			editor := tt.editor
+			editor.handleKey(tt.key)
+			if got := editor.String(); got != tt.want {
+				t.Fatalf("text = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
