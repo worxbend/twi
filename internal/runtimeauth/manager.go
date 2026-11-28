@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
@@ -131,7 +130,7 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 	if !previous.RefreshAvailable() {
 		return fmt.Errorf("OAuth refresh unavailable; run twi login for required capability: %w", twitch.ErrAuthFailed)
 	}
-	return sendquota.WithAccountLock(ctx, "auth-lock", previous.ClientID+":"+strings.ToLower(previous.Username), func() error {
+	return withRefreshLock(ctx, previous.ClientID+":"+strings.ToLower(previous.Username), func() error {
 		if m.config.Reload != nil {
 			latest, err := m.config.Reload(ctx)
 			if err != nil {

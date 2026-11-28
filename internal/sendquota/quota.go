@@ -192,22 +192,3 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 	}
 	return 0, writeJournal(path, bytes)
 }
-
-// WithAccountLock serializes a short account operation across local processes.
-// Callers use a separate namespace from permits for credential refresh coordination.
-func WithAccountLock(ctx context.Context, namespace, account string, action func() error) error {
-	dir, err := defaultStateDir(namespace)
-	if err != nil {
-		return err
-	}
-	if err = ensureStateDir(dir, "account lock directory must be private and not a symlink"); err != nil {
-		return err
-	}
-	hash := sha256.Sum256([]byte(account))
-	release, err := lock(ctx, filepath.Join(dir, hex.EncodeToString(hash[:])+".lock"))
-	if err != nil {
-		return err
-	}
-	defer release()
-	return action()
-}

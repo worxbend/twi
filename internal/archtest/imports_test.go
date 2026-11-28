@@ -137,9 +137,9 @@ var productionRules = []rule{
 	},
 	{
 		pkgs:         []string{"internal/runtimeauth", "internal/runtimeapp"},
-		allow:        []string{"internal/auth", "internal/secret", "internal/twitch", "internal/privatefs"},
+		allow:        []string{"internal/auth", "internal/secret", "internal/twitch", "internal/privatefs", "internal/paths"},
 		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L2: token managers use auth types and privatefs locks, never helix, jsonbody or sendquota",
+		why: "ADR 0011 L2: token managers use auth types and privatefs locks under paths' state dir, never helix, jsonbody or sendquota",
 	},
 	{
 		pkgs: []string{"internal/broadcast"}, allow: []string{"internal/twitch"},
@@ -315,7 +315,6 @@ var knownViolations = map[string]string{
 	"internal/producer -> internal/runtimeauth":        "T-110",
 	"internal/producer -> internal/sendquota":          "T-110",
 	"internal/runtimeapp -> internal/twitch/helix":     "T-109",
-	"internal/runtimeauth -> internal/sendquota":       "T-075",
 	"internal/runtimeauth -> internal/twitch/helix":    "T-108",
 	"internal/runtimeauth -> internal/twitch/jsonbody": "T-108",
 	"internal/twitch -> internal/auth":                 "T-120",

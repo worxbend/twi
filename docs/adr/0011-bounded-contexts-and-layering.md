@@ -136,7 +136,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
 | `producer` | `twitch`, `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
 | `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
-| `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs` | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
+| `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
 | `broadcast` | `twitch` | none | adapters, UI |
 | `history` (root) | `automation`, `twitch` | none | `database/sql`, `modernc.org/sqlite`, `chatservice`, `output`, adapters, UI |
 | `history/replay` | `history`, `automation` | none | `history/sqlite`, UI, `cli` |
@@ -177,7 +177,7 @@ each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `output -> textsafe` (T-099), `producer -> runtimeauth`,
 `producer -> sendquota` (T-110), `runtimeapp -> twitch/helix` (T-109),
 `runtimeauth -> twitch/helix`, `runtimeauth -> twitch/jsonbody` (T-108),
-`runtimeauth -> sendquota` (T-075), `twitch -> auth` (T-120).
+`twitch -> auth` (T-120).
 
 ### Enforcement
 
