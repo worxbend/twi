@@ -237,8 +237,7 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 	go readFrames(ctx, conn, welcome.Payload.Session.Keepalive, results)
 	handover := make(chan readResult)
 	var switching bool
-	seen := make(map[string]bool)
-	order := make([]string, 0, 4096)
+	deliveries := newDeliveryDeduper()
 	for {
 		select {
 		case <-ctx.Done():
@@ -285,16 +284,9 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 				emit(twitch.Event{Kind: twitch.EventError, Err: fmt.Errorf("EventSub subscription revoked (%s): %w", frame.Payload.Subscription.Status, twitch.ErrAuthFailed)})
 				return
 			case "notification":
-				if seen[frame.Metadata.ID] {
-					continue
+				if deliveries.firstSeen(frame.Metadata.ID) {
+					c.deliverNotification(frame, emit)
 				}
-				seen[frame.Metadata.ID] = true
-				order = append(order, frame.Metadata.ID)
-				if len(order) > 4096 {
-					delete(seen, order[0])
-					order = order[1:]
-				}
-				c.deliverNotification(frame, emit)
 			}
 		}
 	}
