@@ -1440,7 +1440,7 @@ func TestConfigShowIgnoresUnsupportedCredentialFileFallback(t *testing.T) {
 		{
 			name: "load error",
 			hook: func() (storage.CredentialStore, error) {
-				return storage.FailingCredentialStore{Err: fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)}, nil
+				return failingCredentialStore(fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)), nil
 			},
 		},
 	} {

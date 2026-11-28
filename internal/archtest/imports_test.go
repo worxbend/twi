@@ -207,6 +207,10 @@ var productionRules = []rule{
 		why: "ADR 0011 L3: the credential file store imports no UI or application packages",
 	},
 	{
+		pkgs: []string{"internal/storage/storagetest"}, allow: []string{"internal/storage", "internal/auth"},
+		why: "ADR 0011: credential-store fakes and the store contract test; only tests import it (ARCH-021)",
+	},
+	{
 		pkgs: []string{"internal/sendquota"}, allow: []string{"internal/twitch", "internal/privatefs", "internal/paths"},
 		why: "ADR 0011 L3: cross-process send permits; no auth, UI or application packages",
 	},

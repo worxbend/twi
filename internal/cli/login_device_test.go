@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
 type deviceLoginStub struct{ canceled bool }
@@ -28,7 +29,7 @@ func (f *deviceLoginStub) WaitDevice(ctx context.Context, request auth.LoginRequ
 
 func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T) {
 	r := newRunner()
-	store := &storage.MemoryCredentialStore{}
+	store := &storagetest.MemoryCredentialStore{}
 	r.account = "validation"
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
 		if name != "validation" {
@@ -57,7 +58,7 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 
 func TestDeviceLoginCanceledParentNeverSaves(t *testing.T) {
 	r := newRunner()
-	store := &storage.MemoryCredentialStore{}
+	store := &storagetest.MemoryCredentialStore{}
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return store, nil }
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{canceled: true} }
 	ctx, cancel := context.WithCancel(context.Background())

@@ -8,6 +8,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
 // cliResult is the exit code and captured output of one runner.Run call.
@@ -120,10 +121,15 @@ func fakeLoginSuccess(accessToken, refreshToken string) auth.LoginResult {
 	}
 }
 
-func installMemoryCredentialStore(r *runner) *storage.MemoryCredentialStore {
-	store := storage.NewMemoryCredentialStore()
+func installMemoryCredentialStore(r *runner) *storagetest.MemoryCredentialStore {
+	store := storagetest.NewMemoryCredentialStore()
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return store, nil
 	}
 	return store
+}
+
+// failingCredentialStore returns a store whose every operation fails with err.
+func failingCredentialStore(err error) storage.CredentialStore {
+	return storagetest.FailingCredentialStore{Err: err}
 }

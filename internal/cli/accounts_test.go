@@ -8,12 +8,13 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
 func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 	t.Parallel()
 	r := newRunner()
-	store := storage.NewMemoryCredentialStore()
+	store := storagetest.NewMemoryCredentialStore()
 	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "named", ClientID: "named-client", AccessToken: auth.NewSecret("named-access"), RefreshToken: auth.NewSecret("named-refresh")}); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 func TestMissingExplicitAccountCannotUseEnvironmentToken(t *testing.T) {
 	t.Parallel()
 	r := newRunner()
-	r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return storage.NewMemoryCredentialStore(), nil }
+	r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return storagetest.NewMemoryCredentialStore(), nil }
 	if err := r.selectAccount("missing"); err != nil {
 		t.Fatal(err)
 	}
