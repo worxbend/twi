@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
@@ -83,7 +82,7 @@ func (m shellModel) plainComposerView(layout shellLayout) string {
 		if layout.width >= 2 {
 			cursorWidth = 1
 		}
-		input = tailDisplayCells(input, clampMin(layout.width-cursorWidth, 0))
+		input = termtext.TakeTail(input, clampMin(layout.width-cursorWidth, 0))
 		if cursorWidth > 0 {
 			cursor := "█"
 			if !m.composerCursorVisible() {
@@ -139,8 +138,10 @@ func (m shellModel) composerInputSegments(width int) []composerSegment {
 		input = m.composerPlaceholder("…")
 		placeholder = true
 	}
+	// The composer is append-only: a focused draft wider than the surface
+	// shows its tail, where the caret is.
 	if focused {
-		input = tailDisplayCells(input, available)
+		input = termtext.TakeTail(input, available)
 	} else {
 		input = termtext.Take(input, available)
 	}
@@ -157,32 +158,6 @@ func (m shellModel) composerInputSegments(width int) []composerSegment {
 		segments = append(segments, composerSegment{text: cursor, foreground: m.theme.Foreground, bold: true})
 	}
 	return segments
-}
-
-// tailDisplayCells keeps the append-only composer's caret end visible without
-// splitting grapheme clusters when a draft grows wider than the input surface.
-func tailDisplayCells(value string, cells int) string {
-	if cells <= 0 || value == "" {
-		return ""
-	}
-	graphemes := uniseg.NewGraphemes(value)
-	clusters := make([]string, 0, len(value))
-	widths := make([]int, 0, len(value))
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		clusters = append(clusters, cluster)
-		widths = append(widths, uniseg.StringWidth(cluster))
-	}
-	used := 0
-	start := len(clusters)
-	for index := len(clusters) - 1; index >= 0; index-- {
-		if used+widths[index] > cells {
-			break
-		}
-		used += widths[index]
-		start = index
-	}
-	return strings.Join(clusters[start:], "")
 }
 
 func (m shellModel) composerReplySegments() []composerSegment {

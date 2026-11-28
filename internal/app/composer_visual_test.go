@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
@@ -82,12 +83,12 @@ func TestComposerKeepsLongUnicodeDraftTailBesideCursor(t *testing.T) {
 	}
 }
 
-func TestTailDisplayCellsPreservesWideGrapheme(t *testing.T) {
+func TestTakeTailPreservesWideGrapheme(t *testing.T) {
 	const family = "👨‍👩‍👧‍👦"
-	if got := tailDisplayCells("0123456789tail", 4); got != "tail" {
+	if got := termtext.TakeTail("0123456789tail", 4); got != "tail" {
 		t.Fatalf("ASCII tail = %q, want tail", got)
 	}
-	if got := tailDisplayCells("prefix "+family, 2); got != family {
+	if got := termtext.TakeTail("prefix "+family, 2); got != family {
 		t.Fatalf("ZWJ tail = %q, want %q", got, family)
 	}
 }

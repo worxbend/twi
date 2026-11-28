@@ -46,7 +46,7 @@ type mentionAutocompleteState struct {
 // its leading "@".
 //
 // The composer is append-only (the caret is always at the end - see
-// tailDisplayCells), so this only has to inspect the trailing word. The "@"
+// composerInputSegments), so this only has to inspect the trailing word. The "@"
 // must start a word, so an email-like "a@b" never triggers completion.
 func composerMentionPrefix(text string) (string, bool) {
 	index := strings.LastIndex(text, "@")
