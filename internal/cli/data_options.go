@@ -5,32 +5,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"time"
+
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
-	"io"
-	"strings"
-	"time"
 )
-
-type stringList []string
-
-func (s *stringList) String() string     { return strings.Join(*s, ",") }
-func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
-
-type csvChannels struct{ channels *stringList }
-
-func (c csvChannels) String() string {
-	if c.channels == nil {
-		return ""
-	}
-	return c.channels.String()
-}
-func (c csvChannels) Set(value string) error {
-	*c.channels = append(*c.channels, strings.Split(value, ",")...)
-	return nil
-}
 
 type dataOptions struct {
 	account                                           string

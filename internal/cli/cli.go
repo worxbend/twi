@@ -575,49 +575,6 @@ func liveTokenValidationDetail(validation twitch.TokenValidationResult, fallback
 	return fallback
 }
 
-// configFlagUsage is the shared --config flag description, registered
-// identically by every subcommand through addConfigFlag.
-const configFlagUsage = "config file path"
-
-func addConfigFlag(fs *flag.FlagSet, dst *string) {
-	fs.StringVar(dst, "config", "", configFlagUsage)
-}
-
-// parseConfigPathFlag parses args with a flag set carrying only --config,
-// which is all the read-only config and profile subcommands accept.
-func parseConfigPathFlag(name string, args []string, stderr io.Writer) (string, int, bool) {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	var cfgPath string
-	addConfigFlag(fs, &cfgPath)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return "", 0, false
-		}
-		return "", 2, false
-	}
-	if fs.NArg() != 0 {
-		fmt.Fprintln(stderr, "unexpected positional arguments")
-		return "", 2, false
-	}
-	return cfgPath, 0, true
-}
-
-// loadConfigOrReport loads the env-merged config for a read-only subcommand,
-// reporting a load failure to stderr.
-func loadConfigOrReport(cfgPath string, stderr io.Writer) (config.Config, bool) {
-	cfg, err := config.Load(os.Environ(), config.Overrides{ConfigPath: cfgPath})
-	if err != nil {
-		reportLoadConfigError(stderr, err)
-		return config.Config{}, false
-	}
-	return cfg, true
-}
-
-func reportLoadConfigError(stderr io.Writer, err error) {
-	fmt.Fprintf(stderr, "load config: %s\n", config.RedactDisplayValue(err.Error()))
-}
-
 func (r *runner) runConfig(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, "usage: twi config show|path")
@@ -1074,52 +1031,6 @@ func credentialFileDoctorCheck(status credentialLoadStatus) doctor.Check {
 		Status: doctor.StatusWarn,
 		Detail: displayLocation + " not found; run `twi login` after configuring a Twitch app client",
 	}
-}
-
-type channelFlags []string
-
-func (f *channelFlags) String() string {
-	return strings.Join(*f, ",")
-}
-
-// Set accepts either a single channel or a comma-separated list, so
-// --channel and --channels can share one accumulating flag value. Both may
-// be repeated, and both append rather than replace.
-func (f *channelFlags) Set(value string) error {
-	pending := channelFlags{}
-	supplied := false
-	seen := map[string]bool{}
-	for _, existing := range *f {
-		seen[twitch.ChannelKey(existing)] = true
-	}
-	for _, part := range strings.Split(value, ",") {
-		part = twitch.NormalizeChannel(part)
-		if part == "" {
-			continue
-		}
-		parsed, err := twitch.ParseChannel(part)
-		supplied = true
-		if err != nil {
-			return err
-		}
-		if !seen[parsed.String()] {
-			seen[parsed.String()] = true
-			pending = append(pending, part)
-		}
-	}
-	if !supplied {
-		return errors.New("channel cannot be empty")
-	}
-	*f = append(*f, pending...)
-	return nil
-}
-
-func channelKeys(channels []string) []string {
-	keys := make([]string, len(channels))
-	for i, c := range channels {
-		keys[i] = twitch.ChannelKey(c)
-	}
-	return keys
 }
 
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) int {

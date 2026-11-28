@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/worxbend/twi/internal/animation"
@@ -398,74 +397,4 @@ func (w setupWizard) readLine() (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(line), nil
-}
-
-type optionalTextFlag struct {
-	value string
-	set   bool
-}
-
-func (f *optionalTextFlag) Set(value string) error {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return errors.New("value cannot be empty")
-	}
-	f.value = value
-	f.set = true
-	return nil
-}
-
-func (f *optionalTextFlag) String() string {
-	return f.value
-}
-
-type optionalBoolFlag struct {
-	value bool
-	set   bool
-}
-
-func (f *optionalBoolFlag) Set(value string) error {
-	parsed, err := strconv.ParseBool(strings.TrimSpace(value))
-	if err != nil {
-		return err
-	}
-	f.value = parsed
-	f.set = true
-	return nil
-}
-
-func (f *optionalBoolFlag) String() string {
-	if !f.set {
-		return ""
-	}
-	return strconv.FormatBool(f.value)
-}
-
-func (f *optionalBoolFlag) IsBoolFlag() bool {
-	return true
-}
-
-type enumFlag struct {
-	name    string
-	allowed []string
-	value   string
-	set     bool
-}
-
-func newEnumFlag(name string, allowed []string) enumFlag {
-	return enumFlag{name: name, allowed: allowed}
-}
-
-func (f *enumFlag) Set(value string) error {
-	value = strings.ToLower(strings.TrimSpace(value))
-	if !slices.Contains(f.allowed, value) {
-		return fmt.Errorf("%s must be one of: %s", f.name, strings.Join(f.allowed, ", "))
-	}
-	f.value = value
-	f.set = true
-	return nil
-}
-
-func (f *enumFlag) String() string {
-	return f.value
 }

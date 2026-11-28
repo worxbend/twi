@@ -334,17 +334,6 @@ func writeDefaultConfigIfMissing(cfg config.Config) (wrote bool, err error) {
 	return true, nil
 }
 
-// rejectPositionalArgs reports and rejects leftover positional arguments,
-// which neither `twi login` nor `twi setup` accepts.
-func rejectPositionalArgs(fs *flag.FlagSet, command string, stderr io.Writer) bool {
-	if fs.NArg() == 0 {
-		return false
-	}
-	fmt.Fprintf(stderr, "unexpected %s argument %q\n\n", command, fs.Arg(0))
-	fs.Usage()
-	return true
-}
-
 func validateLoginConfig(request auth.LoginRequest) error {
 	var missing []string
 	if strings.TrimSpace(request.ClientID) == "" {
