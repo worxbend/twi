@@ -14,7 +14,6 @@ import (
 )
 
 const (
-	defaultHelixStreamMarkersURL = "https://api.twitch.tv/helix/streams/markers"
 	defaultStreamMarkerListLimit = 20
 	maxStreamMarkerListLimit     = 100
 )

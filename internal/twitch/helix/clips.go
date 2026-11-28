@@ -9,8 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const defaultHelixClipsURL = "https://api.twitch.tv/helix/clips"
-
 // ClipsClient creates clips through Twitch Helix "Create Clip".
 type ClipsClient struct {
 	endpoint string

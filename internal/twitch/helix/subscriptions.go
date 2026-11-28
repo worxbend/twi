@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	defaultHelixSubscriptionsURL  = "https://api.twitch.tv/helix/subscriptions"
 	defaultSubscriptionsPageLimit = 1
 	maxSubscriptionsPageLimit     = 100
 )

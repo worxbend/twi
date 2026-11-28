@@ -9,8 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const defaultHelixStreamsURL = "https://api.twitch.tv/helix/streams"
-
 // StreamsClient resolves broadcast status through Twitch Helix Get
 // Streams.
 type StreamsClient struct {

@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	defaultHelixChannelFollowersURL = "https://api.twitch.tv/helix/channels/followers"
-	defaultFollowersPageLimit       = 20
-	maxFollowersPageLimit           = 100
+	defaultFollowersPageLimit = 20
+	maxFollowersPageLimit     = 100
 )
 
 // FollowersClient resolves follower data through Twitch Helix "Get

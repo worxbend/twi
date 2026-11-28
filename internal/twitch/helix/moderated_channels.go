@@ -23,7 +23,7 @@ type ModeratedChannelsClient struct {
 var _ twitch.ModeratedChannelLookup = (*ModeratedChannelsClient)(nil)
 
 func NewModeratedChannelsClient(config ClientConfig) *ModeratedChannelsClient {
-	return &ModeratedChannelsClient{transport: newTransport(config), endpoint: endpointOrDefault(config.Endpoint, "https://api.twitch.tv/helix/moderation/channels")}
+	return &ModeratedChannelsClient{transport: newTransport(config), endpoint: endpointOrDefault(config.Endpoint, defaultHelixModeratedChannelsURL)}
 }
 
 // GetModeratedChannels proves positive selected IDs from current Twitch results.

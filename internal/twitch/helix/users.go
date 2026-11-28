@@ -10,8 +10,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const defaultHelixUsersURL = "https://api.twitch.tv/helix/users"
-
 // UsersClient resolves Twitch users through Helix Get Users.
 type UsersClient struct {
 	endpoint string

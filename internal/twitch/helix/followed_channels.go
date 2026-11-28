@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	defaultHelixFollowedChannelsURL = "https://api.twitch.tv/helix/channels/followed"
-	followedChannelsPageLimit       = 100
+	followedChannelsPageLimit = 100
 	// maxFollowedChannelPages bounds how far the cursor is followed. Twitch
 	// returns 100 channels per page, so this covers 1000 follows; the
 	// /channels picker is a search box, not a complete directory, and an

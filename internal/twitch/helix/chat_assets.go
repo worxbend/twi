@@ -8,13 +8,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const (
-	defaultHelixChannelEmotesURL = "https://api.twitch.tv/helix/chat/emotes"
-	defaultHelixGlobalEmotesURL  = "https://api.twitch.tv/helix/chat/emotes/global"
-	defaultHelixChannelBadgesURL = "https://api.twitch.tv/helix/chat/badges"
-	defaultHelixGlobalBadgesURL  = "https://api.twitch.tv/helix/chat/badges/global"
-)
-
 // ChatAssetsClientConfig configures the Twitch Helix chat asset adapter.
 // It carries the settings every Helix adapter takes, plus one endpoint per
 // chat asset lookup in place of ClientConfig.Endpoint, which this adapter

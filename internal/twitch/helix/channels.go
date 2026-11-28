@@ -11,8 +11,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const defaultHelixChannelsURL = "https://api.twitch.tv/helix/channels"
-
 // ChannelsClient reads and updates channel info through Twitch Helix
 // "Get/Modify Channel Information".
 type ChannelsClient struct {

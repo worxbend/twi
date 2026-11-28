@@ -11,9 +11,8 @@ import (
 )
 
 const (
-	defaultHelixSearchCategoriesURL = "https://api.twitch.tv/helix/search/categories"
-	defaultCategorySearchLimit      = 20
-	maxCategorySearchLimit          = 100
+	defaultCategorySearchLimit = 20
+	maxCategorySearchLimit     = 100
 )
 
 // GamesClient searches Twitch categories/games through Helix Search

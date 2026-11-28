@@ -38,7 +38,7 @@ type SendChatClient struct {
 }
 
 func NewSendChatClient(cfg ClientConfig) *SendChatClient {
-	return &SendChatClient{transport: newTransport(cfg), endpoint: endpointOrDefault(cfg.Endpoint, "https://api.twitch.tv/helix/chat/messages")}
+	return &SendChatClient{transport: newTransport(cfg), endpoint: endpointOrDefault(cfg.Endpoint, defaultHelixChatMessagesURL)}
 }
 func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (SendChatResult, int, error) {
 	for attempt := 0; ; attempt++ {
