@@ -143,8 +143,9 @@ The release dry-run includes:
 ## Snap build and smoke
 
 The core24 classic snap uses the Go plugin, pinned-toolchain validation, version
-injection, and static compilation. The 1.27/candidate channel currently supplies
-Go 1.27.2; switch to stable when that exact toolchain is available there.
+injection, and static compilation. The 1.27/stable channel currently supplies
+Go 1.27.4 (verified 2026-11-28). If stable lags a future pinned toolchain, use
+1.27/candidate until stable carries that exact version.
 
 ```sh
 # Standard Snapcraft/LXD build, using a sanitized source copy:

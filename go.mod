@@ -2,7 +2,7 @@ module github.com/worxbend/twi
 
 go 1.27.0
 
-toolchain go1.27.2
+toolchain go1.27.4
 
 tool (
 	golang.org/x/vuln/cmd/govulncheck

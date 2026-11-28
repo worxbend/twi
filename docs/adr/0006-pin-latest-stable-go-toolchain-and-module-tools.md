@@ -53,6 +53,18 @@ Go channel are aligned with this release. Module tools were refreshed to
 `golang.org/x/vuln v1.9.0` and `honnef.co/go/tools v0.8.1`; both run successfully
 with the new toolchain. The original dated decision above is retained as history.
 
+### 2026-11-28 update
+
+`go tool govulncheck ./...` reported two reachable standard-library
+vulnerabilities in `go1.27.2`: GO-2026-6859 (`net/http`, fixed in go1.27.4)
+and GO-2026-6809 (`crypto/x509`, fixed in go1.27.3). The
+[Go release feed](https://go.dev/dl/?mode=json) lists `go1.27.4` as the latest
+stable release. The baseline is now `go 1.27.0` with `toolchain go1.27.4`.
+The `golang:1.27.4-bookworm` image exists on Docker Hub, and the Snap Store's
+`go` 1.27/stable channel carries 1.27.4 on amd64 and arm64, so the snap moved
+back from 1.27/candidate to 1.27/stable. Module tools are unchanged. The
+2026-10-11 update above is retained as history.
+
 - Run `go version` before implementation work that depends on the toolchain.
 - Run `go mod tidy` after dependency or tool changes.
 - Run `go fmt ./...`.

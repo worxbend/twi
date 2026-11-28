@@ -10,7 +10,7 @@ docker build -t twi:local .
 
 The image uses a multi-stage build:
 
-- `golang:1.27.2-bookworm` compiles `cmd/twi`.
+- `golang:1.27.4-bookworm` compiles `cmd/twi`.
 - `debian:bookworm-slim` runs the static binary as a non-root `twi` user.
 - CA certificates are copied into the runtime image for Twitch IRC over TLS.
 

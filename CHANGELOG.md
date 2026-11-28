@@ -21,6 +21,9 @@ report their build revision and `development` unless an explicit version is supp
 
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
+- **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable
+  standard-library vulnerabilities GO-2026-6859 (`net/http`) and GO-2026-6809
+  (`crypto/x509`).
 
 ## [0.19.0] — 2026-10-12
 
