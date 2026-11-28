@@ -38,72 +38,98 @@ func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneResult, 
 		return out, e
 	}
 	out.Bytes = bytes
-	cutoff := r.Now.Add(-r.Age).UnixNano()
-	if e = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?", cutoff).Scan(&out.Through); e != nil {
+	if out.Through, out.Records, e = planPrune(ctx, s.db, r, bytes); e != nil || dry {
 		return out, e
-	}
-	if bytes > r.MaxBytes {
-		var n, seq int64
-		if e = s.db.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&n); e != nil {
-			return out, e
-		}
-		remove := n*(bytes-r.MaxBytes)/bytes + 1
-		if e = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", remove).Scan(&seq); e != nil {
-			return out, e
-		}
-		if seq > out.Through {
-			out.Through = seq
-		}
-	}
-	if e = s.db.QueryRowContext(ctx, "SELECT count(*) FROM events WHERE seq<=?", out.Through).Scan(&out.Records); e != nil {
-		return out, e
-	}
-	if dry {
-		return out, nil
 	}
 	if s.lock == nil {
 		return out, errors.New("prune requires writer lock")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, e := s.db.BeginTx(ctx, nil)
-	if e != nil {
+	if e = applyRetention(ctx, s.db, r, out.Through); e != nil {
 		return out, e
+	}
+	return s.reclaimSpace(ctx, r.MaxBytes, out)
+}
+
+// cutoff is the receive time, in Unix nanoseconds, before which events expire.
+func (r Retention) cutoff() int64 { return r.Now.Add(-r.Age).UnixNano() }
+
+// planPrune finds the newest sequence to remove and the event count through
+// it: events received before the cutoff, extended past the oldest events when
+// the store exceeds its byte budget. It only reads.
+func planPrune(ctx context.Context, db *sql.DB, r Retention, bytes int64) (int64, int64, error) {
+	var through, records int64
+	if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?", r.cutoff()).Scan(&through); e != nil {
+		return through, records, e
+	}
+	if bytes > r.MaxBytes {
+		var n, seq int64
+		if e := db.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&n); e != nil {
+			return through, records, e
+		}
+		remove := n*(bytes-r.MaxBytes)/bytes + 1
+		if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", remove).Scan(&seq); e != nil {
+			return through, records, e
+		}
+		if seq > through {
+			through = seq
+		}
+	}
+	e := db.QueryRowContext(ctx, "SELECT count(*) FROM events WHERE seq<=?", through).Scan(&records)
+	return through, records, e
+}
+
+// applyRetention persists the policy, retires expired capture and deletion
+// metadata, and deletes events through the plan in one transaction.
+func applyRetention(ctx context.Context, db *sql.DB, r Retention, through int64) error {
+	tx, e := db.BeginTx(ctx, nil)
+	if e != nil {
+		return e
 	}
 	defer tx.Rollback()
-	if _, e = tx.ExecContext(ctx, "UPDATE store_policy SET retention_age=?,max_bytes=? WHERE singleton=1", int64(r.Age), r.MaxBytes); e != nil {
-		return out, e
+	if e = setPolicy(ctx, tx, r); e != nil {
+		return e
 	}
+	cutoff := r.cutoff()
 	// Persist compact channel watermarks before retiring detailed deletion identities.
 	if _, e = tx.ExecContext(ctx, `INSERT INTO moderation_boundaries(channel,user_id,user_login,before_at) SELECT channel,'','',? FROM tombstones WHERE deleted_at<? GROUP BY channel ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)`, cutoff, cutoff); e != nil {
-		return out, e
+		return e
 	}
 	if _, e = tx.ExecContext(ctx, "DELETE FROM tombstones WHERE deleted_at<?", cutoff); e != nil {
-		return out, e
+		return e
 	}
 	if _, e = tx.ExecContext(ctx, "DELETE FROM capture_intervals WHERE ended<?", cutoff); e != nil {
-		return out, e
+		return e
 	}
 	if _, e = tx.ExecContext(ctx, "DELETE FROM capture_gaps WHERE ended<?", cutoff); e != nil {
-		return out, e
+		return e
 	}
-	if e = s.pruneRows(ctx, tx, out.Through); e != nil {
-		return out, e
+	if e = pruneRows(ctx, tx, through); e != nil {
+		return e
 	}
-	if e = tx.Commit(); e != nil {
-		return out, e
-	}
+	return tx.Commit()
+}
+
+func setPolicy(ctx context.Context, tx *sql.Tx, r Retention) error {
+	_, e := tx.ExecContext(ctx, "UPDATE store_policy SET retention_age=?,max_bytes=? WHERE singleton=1", int64(r.Age), r.MaxBytes)
+	return e
+}
+
+// reclaimSpace checkpoints and vacuums until the files fit the byte budget,
+// deleting the oldest 1024 events per pass while they do not.
+func (s *Store) reclaimSpace(ctx context.Context, maxBytes int64, out PruneResult) (PruneResult, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
 	for pass := 0; pass < 64; pass++ {
-		if _, e = s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {
+		if _, e := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {
 			return out, e
 		}
-		bytes, e = s.storeBytes()
+		bytes, e := s.storeBytes()
 		if e != nil {
 			return out, e
 		}
 		out.Bytes = bytes
-		if bytes-r.MaxBytes <= 4*1024*1024 {
+		if bytes-maxBytes <= 4*1024*1024 {
 			return out, nil
 		}
 		var high, count int64
@@ -113,11 +139,11 @@ func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneResult, 
 		if count == 0 {
 			return out, fmt.Errorf("%w: history budget below required metadata size or checkpoint blocked", ErrStorageFull)
 		}
-		tx, e = s.db.BeginTx(ctx, nil)
+		tx, e := s.db.BeginTx(ctx, nil)
 		if e != nil {
 			return out, e
 		}
-		if e = s.pruneRows(ctx, tx, high); e != nil {
+		if e = pruneRows(ctx, tx, high); e != nil {
 			tx.Rollback()
 			return out, e
 		}
@@ -129,7 +155,7 @@ func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneResult, 
 	}
 	return out, fmt.Errorf("%w: retention maintenance exhausted bounded work; retry prune or increase budget", ErrStorageFull)
 }
-func (s *Store) pruneRows(ctx context.Context, tx *sql.Tx, through int64) error {
+func pruneRows(ctx context.Context, tx *sql.Tx, through int64) error {
 	if through == 0 {
 		return nil
 	}

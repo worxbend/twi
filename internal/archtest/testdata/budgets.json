@@ -73,7 +73,6 @@
     "func:internal/cli.validateProducerInput": 63,
     "func:internal/doctor.TestDoctorReportsTokenValidationStates": 76,
     "func:internal/history.(*Attachment).run": 107,
-    "func:internal/history.(*Store).Prune": 103,
     "func:internal/history.(*Store).Status": 84,
     "func:internal/history.(*Store).appendRecord": 79,
     "func:internal/history.(*Store).read": 78,
