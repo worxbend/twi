@@ -11,11 +11,6 @@ import (
 	"time"
 )
 
-// browserExitGracePeriod is how long openBrowser waits for a freshly launched
-// browser command to fail: xdg-open and open exit immediately on success, so
-// a quick non-zero exit means the handoff failed and must be reported rather
-// than logged as a successful open.
-
 func (r *runner) openBrowser(ctx context.Context, targetURL string) error {
 	targetURL = strings.TrimSpace(targetURL)
 	if targetURL == "" {
@@ -41,10 +36,15 @@ func (r *runner) openBrowser(ctx context.Context, targetURL string) error {
 			attempted = append(attempted, candidate[0])
 			continue
 		}
-		cmd := exec.CommandContext(ctx, path, candidate[1:]...)
+		// Not exec.CommandContext: the browser belongs to the user and must
+		// outlive the login context, so ctx only bounds the wait below.
+		cmd := exec.Command(path, candidate[1:]...)
+		detachBrowserProcess(cmd)
 		if err := cmd.Start(); err != nil {
 			return err
 		}
+		// The goroutine reports a quick failure inside the grace period and
+		// later reaps the browser, so it never lingers as a zombie.
 		waitErr := make(chan error, 1)
 		go func() { waitErr <- cmd.Wait() }()
 		select {

@@ -55,6 +55,9 @@ report their build revision and `development` unless an explicit version is supp
 - `twi profile set custom` accepts the same colors the theme does (`#rgb`,
   `rgb`, `#rrggbb`, `rrggbb`) and saves them as lowercase `#rrggbb`, so
   `--accent fff` now works instead of being rejected.
+- `twi login` no longer kills a browser it started through `$BROWSER` when
+  login finishes, fails or times out. The browser runs in its own session, so
+  Ctrl-C in the terminal does not reach it either.
 ### Changed
 
 - The chat view no longer recounts the whole scrollback after each message

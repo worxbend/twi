@@ -39,7 +39,12 @@ type runner struct {
 	newLoginCallbackWaiter         func(redirectURI string) (loginCallbackWaiter, error)
 	openLoginBrowser               func(context.Context, string) error
 	setupInput                     io.Reader
-	browserExitGracePeriod         time.Duration
+	// browserExitGracePeriod is how long openBrowser waits for a freshly launched
+	// browser command to fail: xdg-open and open exit immediately on success, so
+	// a quick non-zero exit means the handoff failed and must be reported rather
+	// than logged as a successful open. A command still running after it is the
+	// browser itself, and twi leaves it running.
+	browserExitGracePeriod time.Duration
 }
 
 func newRunner() *runner {
