@@ -32,6 +32,10 @@ report their build revision and `development` unless an explicit version is supp
   policy check) now releases the writer lock and closes the database, so a
   retry in the same process no longer fails with "history writer already
   active".
+- **Hand-edited custom theme colors:** `theme_accent = "fff"` now renders
+  white instead of no color, and `"123456"` is the hex color, not ANSI 123.
+  A `theme_*` value that is not `#rgb` or `#rrggbb` is left unstyled, like an
+  unset one, and `twi chat`, `twi login` and `twi doctor` warn about it.
 - **Composer backspace removes a whole character:** backspace (and now
   ctrl+h) deletes the last grapheme cluster, so an emoji with a skin tone, a
   flag, a ZWJ family or an accented letter no longer leaves a broken piece

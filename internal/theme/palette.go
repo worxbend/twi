@@ -41,11 +41,13 @@ func DefaultPalette() Palette {
 // ResolvePalette returns the named preset, or custom when name is "custom".
 // Unknown names fall back to DefaultPalette with ok=false so callers can warn
 // without failing startup, matching the config package's lenient-fallback
-// style for unrecognized flat-config values.
+// style for unrecognized flat-config values. The custom palette comes back
+// normalized by NormalizePalette.
 func ResolvePalette(name string, custom Palette) (Palette, bool) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "custom" {
-		return custom, true
+		normalized, _ := NormalizePalette(custom)
+		return normalized, true
 	}
 	if palette, ok := presets[name]; ok {
 		return palette, true
@@ -127,6 +129,47 @@ func NormalizeHex(value string) (string, bool) {
 		return "", false
 	}
 	return canonicalHex(color), true
+}
+
+// NormalizePalette returns p with every color in #rrggbb form, the form
+// lipgloss reads as the color a hand-edited value spells. A blank color stays
+// blank, which renders unstyled. A color NormalizeHex rejects becomes blank
+// too, so it renders like an unset one instead of as no color or an ANSI
+// index; its role name (e.g. "accent") is returned in invalid, in field
+// order, so a caller can warn.
+func NormalizePalette(p Palette) (normalized Palette, invalid []string) {
+	for _, role := range p.roles() {
+		if strings.TrimSpace(*role.color) == "" {
+			*role.color = ""
+			continue
+		}
+		hex, ok := NormalizeHex(*role.color)
+		if !ok {
+			invalid = append(invalid, role.name)
+		}
+		*role.color = hex
+	}
+	return p, invalid
+}
+
+// paletteRole names one Palette field so NormalizePalette can walk them all.
+type paletteRole struct {
+	name  string
+	color *string
+}
+
+func (p *Palette) roles() []paletteRole {
+	return []paletteRole{
+		{"background", &p.Background},
+		{"foreground", &p.Foreground},
+		{"accent", &p.Accent},
+		{"muted", &p.Muted},
+		{"border", &p.Border},
+		{"surface", &p.Surface},
+		{"warning", &p.Warning},
+		{"error", &p.Error},
+		{"success", &p.Success},
+	}
 }
 
 // Gradient returns steps colors interpolated between start and end. Invalid

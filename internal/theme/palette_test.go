@@ -2,6 +2,7 @@ package theme
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -143,6 +144,37 @@ func TestResolvePaletteCustom(t *testing.T) {
 	got, ok := ResolvePalette("custom", custom)
 	if !ok || got != custom {
 		t.Fatalf("ResolvePalette(\"custom\", %+v) = (%+v, %v), want (%+v, true)", custom, got, ok, custom)
+	}
+}
+
+// T-188: a hand-edited custom color reaches lipgloss as #rrggbb. lipgloss
+// reads a bare "fff" as no color and a bare "123456" as ANSI 123, and an
+// invalid value is left unstyled, the same as an unset one.
+func TestResolvePaletteCustomNormalizesColors(t *testing.T) {
+	custom := Palette{
+		Background: "123456",
+		Foreground: " #ABCDEF ",
+		Accent:     "fff",
+		Muted:      "blue",
+		Border:     "  ",
+		Surface:    "12",
+	}
+	want := Palette{Background: "#123456", Foreground: "#abcdef", Accent: "#ffffff"}
+
+	got, ok := ResolvePalette("custom", custom)
+
+	if !ok || got != want {
+		t.Fatalf("ResolvePalette(\"custom\", %+v) = (%+v, %v), want (%+v, true)", custom, got, ok, want)
+	}
+}
+
+func TestNormalizePaletteNamesInvalidRolesInFieldOrder(t *testing.T) {
+	custom := Palette{Background: "#000", Accent: "blue", Surface: "12", Success: "#+fffff", Error: ""}
+
+	_, invalid := NormalizePalette(custom)
+
+	if want := []string{"accent", "surface", "success"}; !slices.Equal(invalid, want) {
+		t.Fatalf("NormalizePalette(%+v) invalid = %q, want %q", custom, invalid, want)
 	}
 }
 

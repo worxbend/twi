@@ -140,7 +140,7 @@ func load(environ []string, overrides Overrides, fileStep func(*Config, string) 
 		cfg.DefaultChannels = normalizeChannels(overrides.Channels)
 	}
 	applyOverrides(&cfg, overrides)
-
+	cfg.Warnings = append(cfg.Warnings, customThemeColorWarnings(cfg.Features.ThemeCustom)...)
 	return cfg, nil
 }
 
