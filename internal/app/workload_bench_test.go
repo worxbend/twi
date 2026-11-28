@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -73,17 +74,14 @@ func BenchmarkTUIWorkload(b *testing.B) {
 			for b.Loop() {
 				for arrival := range workload.arrivals {
 					channel := channels[arrival%len(channels)]
-					updated, _ := model.Update(chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
-					model = updated.(shellModel)
+					model = applyWorkloadMsg(model, chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
 					next++
 				}
 				clock.now = clock.now.Add(animation.DefaultFrameInterval)
-				updated, _ := model.Update(animation.FrameMsg{At: clock.now})
-				model = updated.(shellModel)
+				model = applyWorkloadMsg(model, animation.FrameMsg{At: clock.now})
 				if workload.animation != "off" {
 					for range 5 {
-						updated, _ = model.Update(mockAnimationTickMsg{})
-						model = updated.(shellModel)
+						model = applyWorkloadMsg(model, mockAnimationTickMsg{})
 					}
 				}
 				_ = model.View()
@@ -95,6 +93,52 @@ func BenchmarkTUIWorkload(b *testing.B) {
 			runtime.KeepAlive(&model)
 		})
 	}
+}
+
+// BenchmarkIngestScrolled measures chat ingestion while the reader is scrolled
+// back from the live tail, the path that must keep the visible page still.
+// Each op ingests 100 new messages into a 1000-message backlog, then redraws.
+// One untimed op warms the caches, and the backlog and offset are restored off
+// the clock after every op, so each op does equal work whatever b.N is.
+func BenchmarkIngestScrolled(b *testing.B) {
+	const scrolledOffset = 10
+	workload := tuiWorkload{name: "scrolled", channels: 1, backlog: 1000, arrivals: 100, animation: "off"}
+	model, clock := newWorkloadModel(workload)
+	channel := model.channels.channelNames()[0]
+	state := model.channels.ensure(channel)
+	state.scrollOffset = scrolledOffset
+	backlog := slices.Clone(state.messages)
+	next := workload.backlog
+	ingestScrolled := func() {
+		for range workload.arrivals {
+			model = applyWorkloadMsg(model, chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
+			next++
+		}
+		_ = model.View()
+		if state.scrollOffset <= scrolledOffset {
+			b.Fatalf("scrollOffset = %d after ingest, want > %d: the scrolled view was not preserved", state.scrollOffset, scrolledOffset)
+		}
+		b.StopTimer()
+		state.messages = slices.Clone(backlog)
+		state.scrollOffset = scrolledOffset
+		b.StartTimer()
+	}
+	ingestScrolled()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		ingestScrolled()
+	}
+	b.StopTimer()
+	b.ReportMetric(float64(workload.arrivals)*float64(b.N)/b.Elapsed().Seconds(), "messages/s")
+	runtime.KeepAlive(&model)
+}
+
+// applyWorkloadMsg runs one Update and keeps the resulting model, as the
+// Bubble Tea runtime does. Benchmarks discard the returned command.
+func applyWorkloadMsg(model shellModel, msg tea.Msg) shellModel {
+	updated, _ := model.Update(msg)
+	return updated.(shellModel)
 }
 
 // BenchmarkTUIRetainedMemory measures GC-live heap, not cumulative allocations.
