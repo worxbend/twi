@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,10 +39,6 @@ const (
 // package keeps the bracket form because it is what `twi doctor` and
 // `twi config show` have always printed.
 const redactedMarker = "[redacted]"
-
-// twitchIRCAddress is the Twitch IRC endpoint live chat connects to; the
-// reachability check probes exactly that address and names it in its output.
-const twitchIRCAddress = "irc.chat.twitch.tv:6697"
 
 type Status string
 
@@ -107,18 +102,6 @@ func RunWithOptions(ctx context.Context, cfg config.Config, opts Options) Report
 		checks[i].Detail = redactor.RedactDisplay(checks[i].Detail)
 	}
 	return Report{Checks: checks}
-}
-
-func ProbeTwitchIRCReachability(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
-	defer cancel()
-
-	dialer := net.Dialer{Timeout: 800 * time.Millisecond}
-	conn, err := dialer.DialContext(ctx, "tcp", twitchIRCAddress)
-	if err != nil {
-		return err
-	}
-	return conn.Close()
 }
 
 // usernameCheck reports the configured login as optional context rather than
@@ -244,17 +227,6 @@ func tokenValidationCheck(ctx context.Context, cfg config.Config, validator twit
 			"required scopes present: " + tokenScopesCSV(twitch.RequiredIRCScopes()),
 		},
 		capabilities()...)...))
-}
-
-func reachabilityCheck(ctx context.Context, probe ReachabilityProbe) Check {
-	const name = "twitch reachability"
-	if probe == nil {
-		return warnCheck(name, "not checked")
-	}
-	if err := probe(ctx); err != nil {
-		return warnCheck(name, fmt.Sprintf("%s unreachable: %v", twitchIRCAddress, err))
-	}
-	return okCheck(name, twitchIRCAddress+" reachable")
 }
 
 // legacyAssetCacheCheck reports a leftover image cache from a removed feature.
