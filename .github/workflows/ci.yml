@@ -61,6 +61,9 @@ jobs:
       - name: Check site references
         run: python3 scripts/check-site.py site/index.html
 
+      - name: Check app test coupling ratchet
+        run: scripts/check-test-coupling.sh
+
       - name: Vet
         run: go vet ./...
 
