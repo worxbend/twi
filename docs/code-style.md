@@ -12,19 +12,23 @@ This guide describes the local engineering style for `twi`. It is intentionally 
 
 ## Package Boundaries
 
-| Package | Owns | Must not own |
-| --- | --- | --- |
-| `cmd/twi` | Process entrypoint and CLI handoff. | Business logic. |
-| `internal/cli` | Command parsing, config wiring, debug-log setup, startup orchestration. | Bubble Tea view behavior or Twitch protocol parsing. |
-| `internal/config` | Flat config, env mapping, defaults, display redaction. | Credential persistence or network clients. |
-| `internal/app` | Bubble Tea model, update loop, view composition, fake/live chat boundary, per-channel UI state. | Concrete Twitch IRC types or blocking I/O in `View`. |
-| `internal/twitch` | IRC transport, OAuth validation, Helix identity/assets adapters, normalized Twitch events. | Bubble Tea components. |
-| `internal/render` | Message fragments, wrapping, text/initials/Unicode rendering. | Network downloads or Twitch client ownership. |
-| `internal/assets` | Asset metadata resolution, public image downloading, cache write-through, safe asset events. | UI state mutation. |
-| `internal/storage` | Filesystem probes, Unix credential-file persistence, storage test fakes. | UI decisions or non-Unix credential backends. |
-| `internal/animation` | Grapheme-safe reveal units, bounded queues, the shared frame clock, and time-pure chrome text effects that return styled cells. | Raw IRC parsing or terminal I/O. |
-| `internal/debuglog` | Redacted JSON-line debug records. | Raw struct dumping. |
-| `internal/theme` | Palette and contrast correction. | App state. |
+Package ownership, layers, and allowed import edges are decided in
+[ADR 0011](adr/0011-bounded-contexts-and-layering.md) and listed per package in
+[architecture.md](architecture.md#packages). The import and size rules are
+enforced by tests in `internal/archtest` (T-002, T-003), run by `go test ./...`. A change that
+needs an edge ADR 0011 denies amends the ADR in the same change.
+
+Two rules that the current code still breaks, so new code must not copy them:
+
+- `internal/app` is presentation only: Bubble Tea model, update loop, view
+  composition, per-channel UI state. Chat transport adapters and recording
+  orchestration still in `app` (`service_chat.go`, `service_irc.go`,
+  `history_chat.go`, `recording.go`) are moving to `internal/livechat` and
+  `internal/capture`; do not add more.
+- Test fakes do not ship in production files. Put them in `_test.go` files or a
+  `*test` support package (for example `internal/twitch/twitchtest`). The
+  existing fakes in `internal/storage`, `internal/app`, `internal/auth` and
+  `internal/twitch` production files are being moved out.
 
 ## Error Handling
 

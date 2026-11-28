@@ -42,3 +42,10 @@ question about which packages actually depend on which.
 - **0007 — Automation commands/output.** Accepted; explicit CLI modes and schema v1 DTOs.
 - **0008 — Local history/coverage/cursors.** Accepted; SQLite WAL capture and replay.
 - **0009 — Acceptance/auth/transport.** Accepted; Helix receipts, capability auth, and explicit EventSub reads.
+- **0010 — Explicit accounts and shared live runtime.** Accepted. Its
+  composition part (the cli runner constructing concrete adapters) is
+  superseded by 0011: `internal/bootstrap` becomes the composition root, and
+  the runner stays as the per-invocation command adapter.
+- **0011 — Bounded contexts and layering.** Accepted; context map, layers,
+  allowed import edges, and migration order. Terms are defined in the
+  [glossary](../glossary.md). Enforced by `internal/archtest` (T-002, T-003).

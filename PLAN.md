@@ -630,6 +630,24 @@ without a recoverable path.
 
 ## 9. Architecture and code structure
 
+### Implementation status
+
+Status at commit `b7702a9` (2026-11-28). The text below this table is the
+original proposal and is kept unchanged as history. The current target
+architecture is [ADR 0011](docs/adr/0011-bounded-contexts-and-layering.md).
+
+| §9 item | Status | Notes |
+| --- | --- | --- |
+| `internal/bootstrap` composition root | ABANDONED | Dropped in favour of the [ADR 0010](docs/adr/0010-explicit-accounts-and-shared-live-runtime.md) per-invocation runner. ADR 0011 reinstates it as the composition root behind cli-owned ports (T-132). |
+| `internal/chat` application package | REPLACED | Replaced by `internal/chatservice`, `internal/producer` and `internal/sendquota`. The recorder was never extracted; it becomes `internal/capture` (T-097). |
+| `internal/cli` split | PARTIAL | Some commands split out; `cli.go` grew (T-060, T-126..T-132). |
+| `internal/runtimeauth` | DONE | Implemented; a dead IRC refresh path remains (T-050, T-108). |
+| Helix send and EventSub reader | DONE | Implemented; parity fixes open (T-029, T-037, T-090). |
+| `internal/history/sqlite` subpackage | NOT DONE | SQLite code still lives in `internal/history` (T-102). |
+| `internal/output/schema_v1.go` | PARTIAL | Schema v1 DTOs live in `internal/automation`; mapping cleanup open (T-099, T-177). |
+| Shared vs UI-specific config split | NOT DONE | `internal/config` still imports `internal/theme` (T-121, T-122). |
+| Dependency-rule tests | PARTIAL | Only `internal/twitch` and `internal/chatservice` have boundary tests; repo-wide rules come with `internal/archtest` (T-002). |
+
 ### Dependency direction
 
 ```mermaid

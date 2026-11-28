@@ -4,29 +4,78 @@
 
 ## System Shape
 
-The runtime shape is a set of narrow boundaries around the Bubble Tea shell:
+`twi` is a modular monolith: one binary whose packages follow bounded contexts,
+with dependencies pointing inward (domain <- application <- adapters and UI <-
+composition root). [ADR 0011](adr/0011-bounded-contexts-and-layering.md) is the
+source of truth for the context map, the layers, and the allowed import edges;
+[the glossary](glossary.md) defines each context's terms. The rules are
+enforced by the import and budget tests in `internal/archtest` (T-002, T-003).
+
+Context map at `b7702a9` (arrows are "depends on"; packages marked NEW come
+from ADR 0011's migration and do not exist yet):
 
 ```text
-        config/env/flags              Twitch IRC + Helix
-              |                              |
-              v                              v
-        internal/cli --------------> internal/twitch
-              |                              |
-              v                              v
-        internal/app  <---------- normalized chat events
-              |
-      +-------+-------------------+
-      |                           |
-      v                           v
- internal/render            internal/assets
-      |                           |
-      v                           v
- terminal rows              Twitch asset APIs
+                        cmd/twi -> internal/cli  (composition today;
+                                   |             internal/bootstrap NEW, T-132)
+       +---------------+-----------+-------------+------------------+
+       v               v                         v                  v
+ Presentation     Chat                     Automation /       Recording /
+ app, render,     chatservice,             Producer           History
+ animation,       livechat NEW             producer,          history,
+ theme, assets    (adapters still          sendquota,         capture NEW
+       |          in app today)            automation, output     |
+       |               |                         |                |
+       +-------+-------+-------------------------+----------------+
+               v
+         Chat domain: twitch  <----  Adapters (anti-corruption layer):
+               |                     twitch/irc, twitch/eventsub,
+               v                     twitch/helix, twitch/jsonbody
+ Identity & Access: auth, storage, runtimeauth, runtimeapp
+ Broadcast metadata: Helix ports in twitch today; broadcast NEW (T-120)
+ Configuration: config     Diagnostics: doctor, debuglog
+ Platform kernel: textsafe, emoji; secret, privatefs, paths, termtext NEW
 ```
 
-`internal/storage` is reached from `internal/cli` (credentials) and
-`internal/app` (diagnostics), not from `internal/assets`. Verify any edge in
-this diagram with `go list -deps ./internal/<pkg>` before relying on it.
+## Packages
+
+Every package in `go list ./...`. Layers are ADR 0011's: L0 kernel, L1 domain,
+L2 application, L3 adapters, L4 presentation, L5 composition.
+
+| Package | Context | Layer | Owns today |
+| --- | --- | --- | --- |
+| `cmd/twi` | Composition | L5 | Process entrypoint, signals, exit code. |
+| `internal/cli` | Composition | L5 | Command parsing, dispatch, exit codes, and (until T-132) adapter wiring. |
+| `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state; also chat adapters, recording orchestration and a history reader that move to `livechat` and `capture` (T-095, T-097). |
+| `internal/render` | Presentation | L4 | Normalized messages to width-bounded terminal rows. |
+| `internal/animation` | Presentation | L4 | Shared frame clock, chrome text effects, and (until T-123) chat-row reveal queues. |
+| `internal/theme` | Presentation | L4 | Palettes, presets, derived tokens, contrast correction. |
+| `internal/assets` | Presentation | L3 | Emote metadata index for autocomplete. |
+| `internal/chatservice` | Chat | L2 | Live transport sessions: readiness, bounded ingestion, reconnect, gap accounting. |
+| `internal/twitch` | Chat | L1 | Chat domain model and the ports through which twi reaches Twitch; Helix-shaped broadcast ports until T-120. |
+| `internal/twitch/irc` | Chat | L3 | IRC adapter over go-twitch-irc. |
+| `internal/twitch/eventsub` | Chat | L3 | EventSub WebSocket chat reader. |
+| `internal/twitch/helix` | Chat, Broadcast metadata | L3 | Helix HTTP adapter: acknowledged send, identity, stream, metadata endpoints. |
+| `internal/twitch/jsonbody` | Chat | L3 | Size-bounded JSON response decoding shared by adapters. |
+| `internal/producer` | Automation / Producer | L2 | Acknowledged send use case: authorization, routing, quota, outcome. |
+| `internal/sendquota` | Automation / Producer | L3 | Cross-process send permits, connection permits, channel leases. |
+| `internal/automation` | Automation / Producer | L0 | Published language: versioned JSONL records and constants. |
+| `internal/output` | Automation / Producer | L3 | JSONL and text encoders for automation records. |
+| `internal/history` | Recording / History | L2 + L3 | Capture coverage, cursors, retention, replay and the SQLite store in one package; splits into `history`, `history/replay`, `history/sqlite` (T-100..T-102). |
+| `internal/auth` | Identity & Access | L1 + L3 | Credential value types and secrets (L1) plus OAuth protocol flows (L3); a declared compromise. |
+| `internal/storage` | Identity & Access | L3 | Unix credential-file persistence and account records. |
+| `internal/runtimeauth` | Identity & Access | L2 | User-token capability validation and refresh coordination. |
+| `internal/runtimeapp` | Identity & Access | L2 | App-token sending authorization. |
+| `internal/config` | Configuration | L3 | Flat config from defaults, files, environment and CLI overrides. |
+| `internal/doctor` | Diagnostics | L3 | Read-only `twi doctor` checks. |
+| `internal/debuglog` | Diagnostics | L3 | Opt-in redacted JSON-line debug logs and hardened file opens. |
+| `internal/textsafe` | Platform kernel | L0 | Strips terminal control sequences from remote text. |
+| `internal/emoji` | Platform kernel | L0 | Emoji cluster classification. |
+
+`internal/storage` is imported by `internal/cli` (credentials) and
+`internal/doctor` (read-only checks); `internal/app` does not import it.
+Edges that ADR 0011 denies today are listed there with the task that removes
+each. Verify any edge with `go list -deps ./internal/<pkg>` before relying on
+it.
 
 The app consumes normalized messages and app-facing interfaces. It does not import concrete Twitch IRC callback types, and it does not perform network or disk I/O from `View`.
 
@@ -77,7 +126,7 @@ Extension work should keep the same rule: the UI depends on internal interfaces 
 `internal/theme` resolves a `Palette` (background, foreground, accent, muted,
 border, surface, warning, error, success) from either a built-in preset name
 or a custom hex palette (`config.Config.ResolveTheme`); `internal/app` reads
-one active palette (`mockShellModel.theme`) and every widget derives its colors
+one active palette (`shellModel.theme`) and every widget derives its colors
 from it. The full viewport and terminal OSC background use a slightly darker
 derived canvas, while framed panes share a raised surface, icon-bearing title,
 quiet frame, and role-colored left rail. Adding a widget therefore means reading
@@ -148,7 +197,9 @@ reserves global/account and canonical channel permits before producer/TUI sends.
 moderation redaction, coverage, and opaque cursors. `internal/automation` owns
 versioned public DTOs; `internal/output` encodes safe JSONL/text records. CLI
 composition supplies cancellation and streams without starting terminal state
-for headless commands. Existing TUI lifecycle facades preserve compatibility.
+for headless commands. The old TUI lifecycle facade, `app.LiveChatClient`
+(`internal/app/live_chat.go`), has no production caller and is being removed
+by T-048.
 
 IRC socket lifetime is managed by twi; the maintained go-twitch-irc parser still
 normalizes wire messages. Hidden library reconnects are not allowed to bypass

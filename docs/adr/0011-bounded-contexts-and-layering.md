@@ -1,0 +1,260 @@
+# ADR 0011: bounded contexts, layering, and allowed imports
+
+Status: accepted 2026-11-28. Supersedes the composition part of
+[ADR 0010](0010-explicit-accounts-and-shared-live-runtime.md) (the cli runner
+constructing concrete adapters); the rest of ADR 0010 stands. Replaces the
+target structure in [PLAN.md §9](../../PLAN.md#9-architecture-and-code-structure).
+
+Task ids (`T-nnn`) and finding ids (`ARCH-nnn`, `SEC-nnn`, ...) refer to the
+restructuring plan from the 2026-11-28 architecture review
+(`docs/review/00-master-plan.md`). That plan holds per-task steps and
+acceptance criteria; this ADR holds the decisions they implement.
+
+## Context
+
+Nothing written down mapped the bounded contexts or the allowed dependency
+direction. Every extraction so far (`chatservice`, `producer`, `runtimeauth`,
+`history`) was placed case by case. At commit `b7702a9`:
+
+- `internal/app` (15,072 non-test lines) mixes the Bubble Tea shell with chat
+  adapters (`service_chat.go`, `service_irc.go`), recording orchestration and a
+  SQLite history reader. `shellModel` has 51 fields and 300 methods.
+- `internal/cli` (5,394 lines) is both command adapter and composition root and
+  imports every Twitch adapter directly.
+- `internal/history` mixes domain values, ports, replay and the SQLite adapter.
+  The public `automation.Record` DTO doubles as the storage schema.
+- PLAN.md §9 proposed `internal/bootstrap`, `internal/chat`,
+  `internal/history/sqlite` and `internal/output/schema_v1.go`. None exist.
+  `internal/chat` was replaced by `chatservice` + `producer` + `sendquota`; the
+  bootstrap package was dropped in favour of the ADR 0010 per-invocation runner,
+  which has since grown into a 20-field locator.
+- Only two package-local boundary tests exist (`internal/twitch`,
+  `internal/chatservice`) and there is no size ratchet, so any split can regress.
+
+The import graph has no cycles, `twitch` is a near-leaf (imports only `auth`),
+and the adapters `twitch/irc`, `twitch/helix` and `twitch/eventsub` already
+point inward. The structure is worth keeping; it needs a written target and a
+test that holds it.
+
+## Decision
+
+`twi` stays a modular monolith: one binary, no services, no plugin system, no
+DI framework. Packages follow bounded contexts, and dependencies point inward:
+domain <- application <- adapters and UI <- composition root. A package is
+created only when a task moves code into it; nothing is created empty.
+
+The vocabulary for each context is defined in [the glossary](../glossary.md).
+
+### Context map
+
+| Context | Subdomain class | Packages at `b7702a9` | Target packages | Relationship |
+| --- | --- | --- | --- | --- |
+| **Chat** (read side: connect, join, receive, moderate; write side: send from the TUI) | core | `twitch` (chat model), `chatservice`, `twitch/irc`, `twitch/eventsub`, `app/service_chat.go`, `app/service_irc.go`, `app/chat.go`, dead `app/live_chat.go` | `twitch` (pure model), `chatservice` (session runtime), `livechat` (Source/Sender ports and adapters consumed by the TUI), `twitch/irc`, `twitch/eventsub`, `twitch/eventstream` | Adapters are an anti-corruption layer from Twitch wire formats to `twitch.Event`. `livechat` is customer of `chatservice`. |
+| **Automation / Producer** (headless send and consume contract) | core | `producer`, `sendquota`, `automation`, `output`, `cli/produce*.go`, `cli/consume*.go` | `producer` (Outcome, ports), `sendquota` (Store/Limiter), `automation` (published language, leaf), `automation/fromtwitch` (translation), `output` (encoders only) | `automation` is the published language for external consumers (JSON Schemas in [`docs/schemas`](../schemas)). |
+| **Recording / History** (durable capture, coverage, cursors, replay) | supporting | `history` (all of it), `cli/record.go`, `cli/consume_history.go`, `app/history_chat.go`, `app/recording.go` | `capture` (Recorder use case), `history` (domain values, ports, replay), `history/sqlite` (adapter) | Today conformist on `automation.Record` as storage schema. Target: `history.StoredRecord` wraps the published record; `capture` translates `chatservice.Event`. |
+| **Broadcast metadata** (channel info, markers, clips, followers, stream status) | supporting | Helix-shaped ports in `twitch` (`channel.go`, `marker.go`, `clip.go`, ...), `app/broadcaster.go`, `twitch/helix` | `broadcast` (types, ports, `Session`), `twitch/helix` (adapter) | Conformist to Helix naming. `broadcast.Session` hides the nine ports from the TUI. |
+| **Identity & Access** (OAuth login, credentials, refresh, validation, app tokens) | generic | `auth`, `storage`, `runtimeauth`, `runtimeapp`, `cli/credential_holder.go`, `cli/runtime_auth.go`, credential parts of `cli/cli.go`, IRC refresh code | `secret` (kernel), `auth` (credential value types, OAuth protocol client, TokenEndpoint), `credentials` (resolution, rotation, persistence use cases), `storage` (credential file store), `runtimeauth`, `runtimeapp` | One credential model (`auth.Credential`) crosses the context. Adapters reveal secrets only at the wire. |
+| **Presentation** (TUI) | supporting | `app`, `render`, `animation`, `theme`, `emoji`, `textsafe`, `assets` | `app` (shell and routing), `app/{chatview,timeline,markers,streaminfo,themesettings,palette,pickers}`, `render`, `reveal`, `animation` (text effects), `theme`, `display` (vocabulary leaf), `assets` (emote metadata adapter, unchanged) | Customer of `livechat`, `broadcast` and `capture` through consumer-owned interfaces. |
+| **Configuration** | generic | `config` | `config` (file adapter, typed settings, diagnostics), `display` for mode vocabularies | `config` does not import UI packages. |
+| **Diagnostics** | generic | `doctor`, `debuglog` | `doctor` (checks registry), `debuglog` (logger, secure file open) | Read-only consumers of config, storage and privatefs. |
+| **Platform kernel** (shared, small, explicit) | generic | copies spread over storage, history, sendquota, config, cli; `textsafe`, `emoji` | `privatefs`, `paths`, `termtext`, `secret`, `textsafe`, `emoji` | Shared kernel: stdlib (plus `x/sys`, `uniseg`) only, no domain types. |
+
+Relationships to keep explicit:
+
+1. Twitch IRC, EventSub and Helix wire formats -> adapters (ACL) -> `twitch`
+   model. Adapters own display sanitisation.
+2. `chatservice` -> `livechat` (customer/supplier). `livechat` never imports UI.
+3. `chatservice.Event` -> `capture` (translation) -> `history.Writer` port ->
+   `history/sqlite`.
+4. `twitch.Event` -> `automation/fromtwitch` -> `automation.Record` (published
+   language).
+5. Presentation consumes `livechat.Source`, `broadcast.Session` and preference
+   ports. It never imports `history/sqlite`, `storage`, `twitch/irc`,
+   `twitch/helix` or `twitch/eventsub`.
+6. Identity has one `auth.Credential` model. Adapters reveal secrets at the
+   wire only.
+7. Shared kernels (`secret`, `privatefs`, `paths`, `termtext`, `textsafe`,
+   `emoji`, `display`) are small, stdlib-based and jointly owned. Anything
+   larger is duplicated per context instead.
+
+### History stores the published record
+
+`history` keeps storing `automation.Record`, wrapped in `history.StoredRecord`
+(sequence plus published record, T-100), instead of introducing a
+history-owned row type now. A separate row type is deferred until an on-disk
+schema change forces it. Until then a change to `automation.Record` is also a
+history storage change and must respect ADR 0007 and ADR 0008.
+
+### Layers
+
+| Layer | Packages | Rule |
+| --- | --- | --- |
+| L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/rivo/uniseg` (`textsafe`, `emoji`, `termtext`). No internal imports except `secret` from others in L0. `automation` imports nothing internal. |
+| L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `Scope`, `RefreshResult`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
+| L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `storage` record types). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
+| L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits) and `debuglog` (logger); `doctor` may import `config` and `storage` (read-only checks). |
+| L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`, `capture` interfaces). Never imports L3 or L5, with three declared exceptions for `app` only: `config` (UI preference types), `debuglog` (Logger), `assets` (`EmoteIndex`). `app/<sub>` never imports `app`. |
+| L5 Composition | `bootstrap`, `cli`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClient`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced once T-132 lands). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
+
+Known compromises:
+
+- `auth` holds both identity value types (L1) and OAuth HTTP flows (L3) in one
+  package. Do not split it unless a cycle forces it. The import test treats
+  `auth` as L1 for importers and allows its `net/http` and `twitch/jsonbody`
+  use.
+- `credentials` (L2, T-107) uses `storage.CredentialRecord.WithRefreshedTokens`
+  and `storage.Describer`, and returns `config.TwitchConfig` from `Resolve`.
+  The edges `credentials -> storage` and `credentials -> config` are declared.
+  A `credentials.Store` port over `auth.Credential` is deferred until
+  `auth.Credential` is the only credential model (T-104).
+
+### Composition root
+
+`internal/bootstrap` becomes the composition root (T-132). It builds adapters
+and application services and hands them to `cli` through cli-owned port types.
+This supersedes the part of ADR 0010 that made the cli runner construct
+concrete adapters. The runner stays: it is the per-invocation command adapter
+that tests override, and ADR 0010's rule against shared mutable globals still
+holds. Until T-132, composition code is gathered in `internal/cli/compose_*.go`
+(T-060) so it can move as a unit.
+
+### Allowed import edges
+
+Read as "package may import these internal packages". Anything not listed is
+denied. Third-party: only listed roots are allowed in the layer.
+
+| Package | May import (internal) | Third-party allowed | Must never import |
+| --- | --- | --- | --- |
+| `secret`, `display`, `paths` | none | none | everything internal |
+| `textsafe`, `emoji`, `termtext` | none | uniseg | everything internal |
+| `privatefs` | none | x/sys | everything internal |
+| `automation` | none | none | everything internal |
+| `twitch` | `secret` | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json`, gempir |
+| `auth` | `secret`, `textsafe`, `twitch/jsonbody` | none | UI, L2, L5 |
+| `chatservice` | `twitch` | none | UI, `livechat`, `capture`, `history`, adapters |
+| `livechat` | `twitch`, `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret` | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
+| `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
+| `producer` | `twitch`, `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
+| `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
+| `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs` | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
+| `broadcast` | `twitch` | none | adapters, UI |
+| `history` (root) | `automation`, `twitch` | none | `database/sql`, `modernc.org/sqlite`, `chatservice`, `output`, adapters, UI |
+| `history/replay` | `history`, `automation` | none | `history/sqlite`, UI, `cli` |
+| `history/sqlite` | `history`, `automation`, `privatefs`, `paths` | modernc sqlite | UI, `cli`, `chatservice` |
+| `doctor` | `config`, `auth`, `storage`, `privatefs`, `paths`, `display`, `twitch`, `secret` | x/term (if used) | `render`, `animation`, `theme`, `charm.land/*` |
+| `twitch/irc`, `twitch/eventsub`, `twitch/helix` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/jsonbody`, `twitch/eventstream`, `debuglog`, `sendquota` | gempir (irc), coder/websocket (eventsub) | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
+| `twitch/eventstream`, `twitch/jsonbody` | `twitch` (eventstream only) | none | everything else |
+| `storage` | `auth`, `secret`, `privatefs`, `paths` | none | UI, L2 |
+| `sendquota` | `twitch`, `privatefs`, `paths` | x/sys | `auth`, UI, L2 |
+| `output` | `automation` | none | `twitch` (after T-099), UI |
+| `automation/fromtwitch` | `automation`, `twitch`, `textsafe` | none | UI, L2 |
+| `config` | `display`, `secret`, `privatefs`, `paths` | none | `theme`, `twitch` (documented edge until T-121), UI, `cli` |
+| `debuglog` | `secret`, `privatefs` | none | `auth` (after T-079) |
+| `notify` | `termtext` | none | UI, L2 |
+| `assets` | `twitch` | none | UI, L2, `cli` |
+| `theme` | `display` | none | `app`, `render`, `cli` |
+| `render` | `twitch`, `theme`, `textsafe`, `emoji`, `termtext`, `display` | lipgloss, x/ansi | `animation`, `reveal`, `app`, L2, adapters |
+| `reveal` | `render`, `display` | none | `app`, bubbletea |
+| `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
+| `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` via port | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
+| `app/<sub>` | same as `app` minus `app` itself | same | `app` |
+| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor` | none | `bootstrap` (cycle), `animation` (after T-078), `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage`, `sendquota`, `assets` (all after T-132) |
+| `bootstrap` | everything except `app` internals and `cmd/twi` | all | `cmd/twi` |
+| `cmd/twi` | `cli`, `bootstrap` | none | everything else |
+| any production file | | | any `*test` support package (`twitchtest`, `authtest`, `storagetest`, `livechattest`, `historytest`, `broadcasttest`, `adaptertest`, `archtest`) |
+
+Edges at `b7702a9` that this table denies are recorded as known violations,
+each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
+`app -> chatservice`, `app -> history` (T-095), `app -> output` (T-099),
+`animation -> render` (T-123), `cli -> animation` (T-078),
+`cli -> assets|sendquota|storage|twitch/irc|twitch/helix|twitch/eventsub`
+(T-132), `config -> theme`, `config -> twitch` (T-121), `debuglog -> auth`
+(T-079), `doctor -> render|animation|theme` (T-078), `output -> twitch`,
+`output -> textsafe` (T-099), `producer -> runtimeauth`,
+`producer -> sendquota` (T-110), `runtimeapp -> twitch/helix` (T-109),
+`runtimeauth -> twitch/helix`, `runtimeauth -> twitch/jsonbody` (T-108),
+`runtimeauth -> sendquota` (T-075), `twitch -> auth` (T-120).
+
+### Enforcement
+
+`internal/archtest` (test-only, run by plain `go test ./...`) enforces this
+ADR:
+
+- `imports_test.go` (T-002) encodes the allowed-edge table, a
+  `knownViolations` ratchet seeded with the edges above, a rule that no
+  production file imports a `*test` support package, and a rule that only
+  `privatefs` calls `Flock`. A known violation that no longer exists fails as a
+  stale entry.
+- `budget_test.go` (T-003) enforces size budgets with a ratchet allowlist in
+  `internal/archtest/testdata/budgets.json`: non-test file <= 400 lines, test
+  file <= 800, function body <= 60, methods per type <= 25, fields per struct
+  <= 15, parameters per function <= 5, non-test lines per package <= 4,000.
+
+Entries only ratchet down. A task that earns a lower value lowers the entry in
+the same commit.
+
+### Naming decisions
+
+| Topic | Decision | Why |
+| --- | --- | --- |
+| TUI chat adapter package | `internal/livechat` | Distinct from `chatservice`; matches glossary "Source". |
+| Recorder use case | `internal/capture` | One owner for capture semantics; keeps `history` a ports-and-adapter package. |
+| Private-file kernel | `internal/privatefs` with `WithLock` | One policy, one lock implementation. |
+| Path resolution | `internal/paths` (includes `StateDir`) | Superset of the proposals. |
+| Cell math | `internal/termtext` | `animation`, `app`, `notify` and `render` all need it; `notify` and `animation` must not import `render`. |
+| Display vocabulary | `internal/display` leaf; `config.Validate` uses it | Removes doctor's UI imports; config stays UI-free. |
+| Secret kernel | `internal/secret`; `auth.Credential` uses `secret.Secret` | `debuglog` and `storage` need redaction without the OAuth package. |
+| Credential use cases | `internal/credentials` | |
+| Exit codes file | `internal/cli/exitcode.go` | |
+| Twitch -> record translation | `internal/automation/fromtwitch` | Usable by output, capture and history replay; `automation` root stays a leaf. |
+| Composition root | `internal/bootstrap`, introduced last (T-132); cli keeps the runner as command adapter | Removes adapter imports from cli. |
+| History source location | `livechat/history_source.go` over the `history.Reader` port with an injected opener | Avoids `history` importing `livechat`. |
+| UI-free timeline | `internal/app/timeline` | Matches glossary. |
+| Text input | `internal/app/line_editor.go` with `lineEditor` | One file name. |
+| Overlay registry | `overlay_registry.go`, interface `overlayPanel` | |
+| Size ratchet | Go test in `internal/archtest` | One mechanism, works on every platform. |
+| Fakes location | `livechat/livechattest` after T-095; before that `app/fake_chat_test.go` plus a cli-local stub | Avoids an import cycle between `app` tests and `livechat`. |
+
+### Migration order
+
+A strangler sequence of behaviour-preserving moves behind characterization
+tests. Moves and behaviour changes never share a commit. Phases group work;
+only the checkpoints marked hard are barriers.
+
+| Phase | Goal | Exit |
+| --- | --- | --- |
+| 0 Guardrails | This ADR and the glossary; `internal/archtest` import rules and budgets; CI least privilege; test helpers, shell harness, whole-frame goldens, characterization tests; test isolation from `$HOME`. | Hard checkpoint C0. |
+| 1 Correctness, security, data loss | Fix confirmed bugs against today's layout, each with a failing test first; history ingest cost first. | Hard checkpoint C1. |
+| 2 Dead code | Delete `LiveChatClient` and production test doubles. | No `*test` package in the binary's dependencies. |
+| 3 God-file splits | Same-package moves until no non-test file exceeds 600 lines (except listed exceptions). | Hard checkpoint C3. |
+| 4 Shared kernels | `privatefs`, `termtext`, `display`, `secret`, typed `GapReason` and `automation.Transport`, value types. | No forwarding alias left. |
+| 5 Context extraction | `livechat`, `capture`, `history` ports + `replay` + `sqlite`, `credentials`, `broadcast`, `producer` ports, `bootstrap`. | Hard checkpoint C5: `app` imports no SQLite, storage or Twitch adapter. |
+| 6 UI model decomposition | `shellModel` <= 15 fields and <= 120 methods; one overlay registry; sub-models own Update/View. | Hard checkpoint C6. |
+| 7 Performance | Ingestion and frames independent of backlog size. | Measured with benchstat. |
+| 8 Accessibility, UX, site, docs | Readable tokens across presets; docs current. | Contrast and site checks pass. |
+| 9 Test hygiene | No real-time sleeps; fixtures within their layer. | Final checkpoint CF. |
+
+## Alternatives considered
+
+- **Keep placing packages case by case.** Rejected: that is how `app` absorbed
+  adapters and `history` became conformist on the public DTO.
+- **Big-bang rewrite into the target tree.** Rejected: behaviour is solid and
+  covered by tests; a rewrite discards that and blocks feature work.
+- **Microservices or a plugin framework.** Rejected: one desktop binary with
+  no deployment or team boundary that would justify either.
+- **A history-owned row type now.** Deferred: no schema change forces it yet,
+  and a second mapping layer would add code without a behaviour gain.
+- **A bash size-check script (TEST-016).** Replaced by a Go test in
+  `internal/archtest`: same behaviour, one mechanism, no extra CI step.
+
+## Consequences
+
+- Every new package or import edge has a stated home. A change that needs an
+  edge the table denies amends this ADR in the same change.
+- `docs/architecture.md` and `docs/code-style.md` point here instead of
+  restating layering rules.
+- Import and budget rules fail `go test ./...`, so regressions surface in CI
+  without a new tool.
+- The known-violation and budget allowlists are debt registers. They only
+  shrink.
+- `profile` keeps meaning a theme preset (PLAN A25); the CLI command name stays.
