@@ -263,6 +263,9 @@ report their build revision and `development` unless an explicit version is supp
   releases refuse a schema 8 store with `unsupported newer history schema 8`.
 - `twi login` exits 7 (local storage) when it cannot open or write the private
   credential store, as `twi login --device` already did, instead of 1.
+- `twi login --device` prints why the credential store is unavailable (for
+  example its insecure mode), redacted, instead of a fixed line, and writes
+  redacted begin, wait and save events to the debug log like browser login.
 
 ## [0.19.0] — 2026-10-12
 

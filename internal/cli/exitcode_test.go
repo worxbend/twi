@@ -113,7 +113,7 @@ var exitPins = []exitPin{
 	{name: "device login without a client ID is usage", want: 2, args: func(t *testing.T, _ *runner) []string {
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
-	{name: "device login credential store failure is local storage", want: 7, stderr: "credential storage", args: func(t *testing.T, r *runner) []string {
+	{name: "device login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(t)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"login", "--device", "--config", missingConfig(t)}

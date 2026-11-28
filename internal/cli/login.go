@@ -79,7 +79,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 	}
 
 	if opts.device {
-		return r.deviceLoginAndSave(ctx, cfg, opts, stdout, stderr)
+		return r.deviceLoginAndSave(ctx, deviceLogin{cfg: cfg, opts: opts, logger: logger}, stdout, stderr)
 	}
 	return r.loginAndSaveCredentialsContext(ctx, cfg, opts, redirectURI, logger, stdout, stderr)
 }

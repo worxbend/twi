@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +46,7 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 	cfg := config.Config{}
 	cfg.Twitch.ClientID = "client"
 	cfg.Twitch.ClientSecret = "private-client"
-	if code := r.deviceLoginAndSave(context.Background(), cfg, loginOptions{timeout: time.Second, capability: "chat-read"}, &stdout, &stderr); code != 0 {
+	if code := r.deviceLoginAndSave(context.Background(), deviceLogin{cfg: cfg, opts: loginOptions{timeout: time.Second, capability: "chat-read"}}, &stdout, &stderr); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	if len(store.SavedRecords()) != 1 || !strings.Contains(stdout.String(), "USERCODE") {
@@ -66,9 +69,59 @@ func TestDeviceLoginCanceledParentNeverSaves(t *testing.T) {
 	cfg := config.Config{}
 	cfg.Twitch.ClientID = "client"
 	var output bytes.Buffer
-	if code := r.deviceLoginAndSave(ctx, cfg, loginOptions{timeout: time.Second, capability: "chat-read"}, &output, &output); code == 0 || len(store.SavedRecords()) != 0 {
+	if code := r.deviceLoginAndSave(ctx, deviceLogin{cfg: cfg, opts: loginOptions{timeout: time.Second, capability: "chat-read"}}, &output, &output); code == 0 || len(store.SavedRecords()) != 0 {
 		t.Fatal("canceled login saved tokens")
 	}
+}
+
+// SEC-019: the storage error names the fix (for example the insecure mode
+// and path); device login used to print a fixed line and drop it.
+func TestDeviceLoginReportsRedactedStorageCause(t *testing.T) {
+	r := newRunner()
+	t.Setenv("TWI_TWITCH_CLIENT_ID", "client")
+	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "private-client")
+	r.newCredentialStore = func() (storage.CredentialStore, error) {
+		return nil, fmt.Errorf("%w: credentials.json mode 0644; secret private-client", storage.ErrInsecureCredentialPermissions)
+	}
+
+	run := runCLI(t, r, "login", "--device", "--config", t.TempDir()+"/missing.toml")
+
+	if run.code != 7 {
+		t.Fatalf("Run returned %d, want 7; stderr=%q", run.code, run.stderr)
+	}
+	for _, want := range []string{"prepare credential storage", "insecure credential permissions", "credentials.json mode 0644"} {
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
+		}
+	}
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "private-client")
+}
+
+// SEC-019: device login writes begin, wait and save events to the debug log,
+// with the device code, user code and tokens redacted.
+func TestDeviceLoginLogsStepsWithoutSecrets(t *testing.T) {
+	r := newRunner()
+	t.Setenv("TWI_TWITCH_CLIENT_ID", "client")
+	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "private-client")
+	installMemoryCredentialStore(r)
+	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{} }
+	logPath := filepath.Join(t.TempDir(), "debug.log")
+
+	run := runCLI(t, r, "login", "--device", "--config", t.TempDir()+"/missing.toml", "--debug-log", "--debug-log-path", logPath)
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"cli.login.device.begin_succeeded", "cli.login.device.wait_succeeded", "cli.login.device.save_succeeded"} {
+		if !strings.Contains(string(data), want) {
+			t.Fatalf("debug log missing %q:\n%s", want, data)
+		}
+	}
+	assertOutputDoesNotContain(t, string(data), "private-device", "USERCODE", "private-access", "private-refresh", "private-client")
 }
 
 func TestDeviceFlagConflictAndDryRun(t *testing.T) {
