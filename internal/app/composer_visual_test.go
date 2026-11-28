@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/config"
 )
@@ -181,5 +182,70 @@ func TestCompactComposerKeepsReplyContextVisible(t *testing.T) {
 		if !strings.Contains(view, want) {
 			t.Fatalf("compact reply composer missing %q:\n%s", want, view)
 		}
+	}
+}
+
+// TestComposerBackspaceRemovesTheLastRune pins deleteComposerRune. It removes
+// one rune, not one grapheme: a combining mark or skin-tone modifier is
+// stripped and its base stays behind. SHELL-019 tracks the grapheme fix.
+func TestComposerBackspaceRemovesTheLastRune(t *testing.T) {
+	tests := []struct {
+		name, draft, want string
+	}{
+		{name: "empty draft stays empty", draft: "", want: ""},
+		{name: "ascii", draft: "abc", want: "ab"},
+		{name: "wide rune", draft: "日本", want: "日"},
+		{name: "combining mark leaves its base (SHELL-019)", draft: "e\u0301", want: "e"},
+		{name: "skin-tone modifier leaves its base (SHELL-019)", draft: "\U0001F44D\U0001F3FD", want: "\U0001F44D"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "alpha", config.Default(), nil)
+			h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+			h.channel("alpha").composerText = tt.draft
+
+			h.press(tea.KeyPressMsg{Code: tea.KeyBackspace})
+
+			if got := h.composer(); got != tt.want {
+				t.Fatalf("composer after backspace = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestComposerBackspaceOutsideComposerKeepsTheDraft(t *testing.T) {
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.channel("alpha").composerText = "draft"
+
+	h.press(tea.KeyPressMsg{Code: tea.KeyBackspace})
+
+	if got := h.composer(); got != "draft" {
+		t.Fatalf("composer after chat-focus backspace = %q, want draft kept", got)
+	}
+}
+
+func TestReplyContextLineNamesAuthorAndRedactsText(t *testing.T) {
+	tests := []struct {
+		name  string
+		reply *composerReplyContext
+		width int
+		want  string
+	}{
+		{name: "no reply", reply: nil, width: 40, want: ""},
+		{name: "author and text", reply: &composerReplyContext{Author: "alice", Text: "hi there"}, width: 40, want: " Replying to alice: hi there" + strings.Repeat(" ", 12)},
+		{name: "author only", reply: &composerReplyContext{Author: "alice"}, width: 40, want: " Replying to alice" + strings.Repeat(" ", 22)},
+		{name: "token redacted", reply: &composerReplyContext{Author: "alice", Text: "oauth:abcdefghijklmnopqrstuvwxyz0123"}, width: 60, want: " Replying to alice: [redacted]" + strings.Repeat(" ", 30)},
+		{name: "truncated to width", reply: &composerReplyContext{Author: "alice", Text: "a long reply that will not fit"}, width: 20, want: " Replying to alice: "},
+		{name: "zero width clamps to one cell", reply: &composerReplyContext{Author: "alice"}, width: 0, want: " "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "alpha", config.Default(), nil)
+			h.channel("alpha").replyTo = tt.reply
+
+			if got := h.m.replyContextLine(tt.width); got != tt.want {
+				t.Fatalf("replyContextLine(%d) = %q, want %q", tt.width, got, tt.want)
+			}
+		})
 	}
 }
