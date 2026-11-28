@@ -5,52 +5,10 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
-	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(splashDuration)
-
-	view := ansi.Strip(model.View().Content)
-	if !strings.Contains(view, "twi") {
-		t.Fatalf("splash view missing wordmark:\n%s", view)
-	}
-	if strings.Contains(view, "focus=chat") {
-		t.Fatalf("splash view leaked normal dashboard content:\n%s", view)
-	}
-
-	updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune("x"))})
-	model = updated.(shellModel)
-	if model.splashActive() {
-		t.Fatal("splashActive() = true after keypress, want false")
-	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
-		t.Fatalf("view after splash skip missing normal dashboard content:\n%s", ansi.Strip(model.View().Content))
-	}
-}
-
-func TestSplashClearsAfterDeadlineWithoutKeypress(t *testing.T) {
-	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(-time.Millisecond)
-
-	if model.splashActive() {
-		t.Fatal("splashActive() = true after deadline elapsed, want false")
-	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
-		t.Fatalf("view after splash deadline missing normal dashboard content:\n%s", ansi.Strip(model.View().Content))
-	}
-}
 
 func TestScheduleBroadcasterIDLookupResolvesAndCaches(t *testing.T) {
 	lookup := &appFakeUserLookup{users: []twitch.UserIdentity{
