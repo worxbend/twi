@@ -55,7 +55,6 @@
     "func:internal/auth.(*TwitchOAuthLoginFlow).CompleteLogin": 67,
     "func:internal/auth.TestTwitchOAuthLoginFlowCallbackSuccessExchangesValidatesAndCapturesRefreshToken": 98,
     "func:internal/auth.TestTwitchOAuthLoginFlowRedactsBodyReadCancellation": 84,
-    "func:internal/chatservice.(*Service).run": 260,
     "func:internal/chatservice_test.TestLiveControlledEventSubReconnect": 88,
     "func:internal/cli.(*runner).loginAndSaveCredentialsContext": 102,
     "func:internal/cli.(*runner).runLiveChatSessionContext": 77,

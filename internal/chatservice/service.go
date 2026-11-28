@@ -127,270 +127,272 @@ func (s *Service) Run(ctx context.Context) (<-chan Event, error) {
 		return nil, errors.New("chat startup timed out")
 	}
 	output := make(chan Event, s.config.Buffer)
-	if s.config.ReaderChanged != nil {
-		s.config.ReaderChanged(client)
-	}
+	s.readerChanged(client)
 	go s.run(ctx, session, upstream, output, remaining)
 	return output, nil
 }
+
+// readerChanged reports the current reader, or nil at teardown, to
+// Config.ReaderChanged when one is set.
+func (s *Service) readerChanged(reader Reader) {
+	if s.config.ReaderChanged != nil {
+		s.config.ReaderChanged(reader)
+	}
+}
+
 func (s *Service) run(ctx context.Context, session *Session, upstream <-chan twitch.Event, output chan Event, initialTimeout time.Duration) {
 	defer close(output)
-	defer func() {
-		if s.config.ReaderChanged != nil {
-			s.config.ReaderChanged(nil)
-		}
-	}()
-	defer func() { _ = session.Close() }()
-	client := session.Reader
-	emit := func(e Event) bool {
-		if e.At.IsZero() {
-			e.At = time.Now().UTC()
-		}
-		select {
-		case output <- e:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
-	ready := make(map[string]bool)
-	excluded := make(map[string]bool)
-	reportUnavailable := func() bool {
-		if selection, ok := client.(UnavailableReporter); ok {
-			for _, channel := range selection.UnavailableChannels() {
-				channel = twitch.ChannelKey(channel)
-				if !excluded[channel] {
-					excluded[channel] = true
-					if !emit(Event{Kind: EventUnavailable, Channel: channel, Reason: "channel identity unavailable"}) {
-						return false
-					}
-				}
-			}
-		}
-		return true
-	}
-	if s.config.AllowPartial && !reportUnavailable() {
+	defer s.readerChanged(nil)
+	st := newRunState(session, upstream, output, s.config.Channels)
+	defer func() { _ = st.session.Close() }()
+	if s.config.AllowPartial && !st.reportUnavailable(ctx) {
 		return
 	}
-	initialDeadline := time.Now().Add(initialTimeout)
-	initialComplete, observed := len(s.config.Channels) == 0, false
-	deadline := time.NewTimer(initialTimeout)
-	if initialComplete {
-		deadline.Stop()
-	}
-	defer deadline.Stop()
+	st.startDeadline(initialTimeout)
+	defer st.deadline.Stop()
 	validation := time.NewTicker(s.config.ValidationInterval)
 	defer validation.Stop()
 	dropped := time.NewTicker(100 * time.Millisecond)
 	defer dropped.Stop()
-	var previous uint64
-	lastLossCheck := time.Now().UTC()
-	reportLoss := func() bool {
-		if counter, ok := client.(twitch.EventDropCounter); ok {
-			n := counter.DroppedEvents()
-			checkedAt := time.Now().UTC()
-			since := lastLossCheck
-			lastLossCheck = checkedAt
-			if n > previous {
-				loss := n - previous
-				previous = n
-				return emit(Event{Kind: EventGap, Reason: "upstream_overflow", Lost: loss, At: checkedAt, Since: since})
-			}
-		}
-		return true
-	}
-	retries := 0
-	reconnect := func() bool {
-		_ = session.Close()
-		if s.config.ReaderChanged != nil {
-			s.config.ReaderChanged(nil)
-		}
-		for retries < s.config.MaxReconnects {
-			retries++
-			delay := ReconnectDelay(retries, 250*time.Millisecond, 16*time.Second)
-			if !initialComplete {
-				remaining := time.Until(initialDeadline)
-				if remaining <= 0 {
-					emit(Event{Kind: EventFailed, Err: errors.New("chat startup readiness timed out")})
-					return false
-				}
-				delay = min(delay, remaining)
-			}
-			wait := time.NewTimer(delay)
-			select {
-			case <-ctx.Done():
-				wait.Stop()
-				return false
-			case <-wait.C:
-			}
-			timeout := s.config.ConnectTimeout
-			if !initialComplete {
-				timeout = min(timeout, time.Until(initialDeadline))
-				if timeout <= 0 {
-					emit(Event{Kind: EventFailed, Err: errors.New("chat startup readiness timed out")})
-					return false
-				}
-			}
-			bounded, cancel := context.WithTimeout(ctx, timeout)
-			replacement, err := s.config.Factory(bounded)
-			var next *Session
-			if err == nil {
-				next, err = OpenSession(ctx, bounded, replacement)
-			}
-			cancel()
-			if err != nil {
-
-				if errors.Is(err, twitch.ErrAuthFailed) {
-					emit(Event{Kind: EventFailed, Err: err})
-					return false
-				}
-				continue
-			}
-			client = replacement
-			session = next
-			if s.config.ReaderChanged != nil {
-				s.config.ReaderChanged(replacement)
-			}
-			upstream = next.Events
-			previous = 0
-			lastLossCheck = time.Now().UTC()
-			clear(ready)
-			if s.config.AllowPartial && !reportUnavailable() {
-				return false
-			}
-			if len(s.config.Channels) == 0 {
-				deadline.Stop()
-			} else if initialComplete {
-				deadline.Reset(s.config.ConnectTimeout)
-			} else {
-				deadline.Reset(max(time.Until(initialDeadline), time.Nanosecond))
-			}
-			return true
-		}
-		emit(Event{Kind: EventFailed, Err: errors.New("chat reconnect attempts exhausted")})
-		return false
-	}
+	st.loss = newLossCounter()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-deadline.C:
-			if s.config.AllowPartial && len(ready) > 0 {
-				for _, channel := range s.config.Channels {
-					if !ready[twitch.ChannelKey(channel)] && !excluded[twitch.ChannelKey(channel)] {
-						excluded[twitch.ChannelKey(channel)] = true
-						if !emit(Event{Kind: EventUnavailable, Channel: twitch.ChannelKey(channel), Reason: "channel readiness timed out"}) {
-							return
-						}
-					}
-				}
-				initialComplete = true
-				continue
+		case <-st.deadline.C:
+			if !s.onDeadline(ctx, st) {
+				return
 			}
-			emit(Event{Kind: EventFailed, Err: fmt.Errorf("chat channel readiness timed out after %s", s.config.ConnectTimeout)})
-			return
 		case <-validation.C:
-			if s.config.Validate != nil {
-				bounded, cancel := context.WithTimeout(ctx, s.config.ConnectTimeout)
-				err := s.config.Validate(bounded)
-				cancel()
-				if err != nil {
-					emit(Event{Kind: EventGap, Reason: "authorization_failed", Err: err})
-					emit(Event{Kind: EventFailed, Err: err})
-					return
-				}
+			if !s.onValidate(ctx, st) {
+				return
 			}
 		case <-dropped.C:
-			if !reportLoss() {
+			if !st.reportLoss(ctx) {
 				return
 			}
-		case e, ok := <-upstream:
-			if !reportLoss() {
-				return
-			}
-			if !ok {
-				if terminal, ok := client.(TerminalErrorReporter); ok {
-					if err := terminal.TerminalError(); err != nil {
-						emit(Event{Kind: EventFailed, Err: err})
-						return
-					}
-				}
-				if observed && !emit(Event{Kind: EventGap, Reason: "disconnected"}) {
-					return
-				}
-				if !reconnect() {
-					return
-				}
-				continue
-			}
-			if e.Kind == twitch.EventError || (e.Kind == twitch.EventNotice && e.Notice.AuthFailed) {
-				err := e.Err
-				if err == nil {
-					err = twitch.ErrAuthFailed
-				}
-				emit(Event{Kind: EventFailed, Err: err})
-				return
-			}
-			if e.Kind == twitch.EventConnection {
-				switch e.Connection.Type {
-				case twitch.ConnectionEventConnect:
-					if len(s.config.Channels) == 0 {
-						retries = 0
-						deadline.Stop()
-					}
-				case twitch.ConnectionEventDisconnect:
-					if errors.Is(e.Connection.Err, twitch.ErrAuthFailed) {
-						emit(Event{Kind: EventFailed, Err: e.Connection.Err})
-						return
-					}
-					if observed && !emit(Event{Kind: EventGap, Reason: "disconnected"}) {
-						return
-					}
-					if !reconnect() {
-						return
-					}
-					continue
-				case twitch.ConnectionEventReconnect:
-					clear(ready)
-					if initialComplete && len(s.config.Channels) > 0 {
-						deadline.Reset(s.config.ConnectTimeout)
-					}
-					if observed && !emit(Event{Kind: EventGap, Reason: "reconnecting", At: e.Connection.At}) {
-						return
-					}
-				}
-			}
-			if e.Kind == twitch.EventRoomState || e.Kind == twitch.EventChannelReady {
-				channel := twitch.ChannelKey(e.RoomState.Channel)
-				for _, wanted := range s.config.Channels {
-					if twitch.ChannelKey(wanted) == channel && !ready[channel] && !excluded[channel] {
-						ready[channel] = true
-						observed = true
-						if !emit(Event{Kind: EventReady, Channel: channel}) {
-							return
-						}
-					}
-				}
-				if len(ready)+len(excluded) == len(s.config.Channels) {
-					initialComplete = true
-					retries = 0
-					deadline.Stop()
-				}
-			}
-			if e.Kind == twitch.EventNotice {
-				for _, channel := range s.config.Channels {
-					if twitch.ChannelKey(e.Notice.Channel) == twitch.ChannelKey(channel) {
-						observed = true
-						break
-					}
-				}
-			}
-			if e.Kind == twitch.EventMessage || e.Kind == twitch.EventUserNotice || e.Kind == twitch.EventModeration {
-				observed = true
-			}
-			if !emit(Event{Kind: EventReceived, Twitch: e}) {
+		case e, ok := <-st.upstream:
+			if !s.handleUpstream(ctx, st, e, ok) {
 				return
 			}
 		}
 	}
+}
+
+// loopAction tells handleUpstream what to do after a connection event.
+type loopAction int
+
+const (
+	forwardEvent loopAction = iota // keep handling the event, then forward it
+	skipEvent                      // the event was consumed; wait for the next one
+	stopRun                        // the run must end
+)
+
+// onDeadline handles the readiness deadline. A partial capture with at least
+// one ready channel excludes the rest and carries on; otherwise the run fails.
+func (s *Service) onDeadline(ctx context.Context, st *runState) bool {
+	if s.config.AllowPartial && len(st.ready) > 0 {
+		if !st.excludeUnready(ctx) {
+			return false
+		}
+		st.initialComplete = true
+		return true
+	}
+	st.emit(ctx, Event{Kind: EventFailed, Err: fmt.Errorf("chat channel readiness timed out after %s", s.config.ConnectTimeout)})
+	return false
+}
+
+// onValidate re-checks authorization on the validation tick.
+func (s *Service) onValidate(ctx context.Context, st *runState) bool {
+	if s.config.Validate != nil {
+		bounded, cancel := context.WithTimeout(ctx, s.config.ConnectTimeout)
+		err := s.config.Validate(bounded)
+		cancel()
+		if err != nil {
+			st.emit(ctx, Event{Kind: EventGap, Reason: "authorization_failed", Err: err})
+			st.emit(ctx, Event{Kind: EventFailed, Err: err})
+			return false
+		}
+	}
+	return true
+}
+
+// handleUpstream handles one receive from the reader's event stream; ok is
+// false when the stream closed. False means the run must stop.
+func (s *Service) handleUpstream(ctx context.Context, st *runState, e twitch.Event, ok bool) bool {
+	if !st.reportLoss(ctx) {
+		return false
+	}
+	if !ok {
+		return s.onUpstreamClosed(ctx, st)
+	}
+	if e.Kind == twitch.EventError || (e.Kind == twitch.EventNotice && e.Notice.AuthFailed) {
+		err := e.Err
+		if err == nil {
+			err = twitch.ErrAuthFailed
+		}
+		st.emit(ctx, Event{Kind: EventFailed, Err: err})
+		return false
+	}
+	if e.Kind == twitch.EventConnection {
+		switch s.onConnection(ctx, st, e.Connection) {
+		case stopRun:
+			return false
+		case skipEvent:
+			return true
+		}
+	}
+	if e.Kind == twitch.EventRoomState || e.Kind == twitch.EventChannelReady {
+		if !st.markReady(ctx, e.RoomState.Channel) {
+			return false
+		}
+	}
+	if e.Kind == twitch.EventNotice {
+		for _, channel := range s.config.Channels {
+			if twitch.ChannelKey(e.Notice.Channel) == twitch.ChannelKey(channel) {
+				st.observed = true
+				break
+			}
+		}
+	}
+	if e.Kind == twitch.EventMessage || e.Kind == twitch.EventUserNotice || e.Kind == twitch.EventModeration {
+		st.observed = true
+	}
+	return st.emit(ctx, Event{Kind: EventReceived, Twitch: e})
+}
+
+// onUpstreamClosed ends the run on a terminal reader error, otherwise
+// reports a gap for observed capture and reconnects.
+func (s *Service) onUpstreamClosed(ctx context.Context, st *runState) bool {
+	if terminal, ok := st.client.(TerminalErrorReporter); ok {
+		if err := terminal.TerminalError(); err != nil {
+			st.emit(ctx, Event{Kind: EventFailed, Err: err})
+			return false
+		}
+	}
+	if st.observed && !st.emit(ctx, Event{Kind: EventGap, Reason: "disconnected"}) {
+		return false
+	}
+	return s.reconnect(ctx, st)
+}
+
+// onConnection applies a transport connection event to the run state.
+func (s *Service) onConnection(ctx context.Context, st *runState, connection twitch.ConnectionEvent) loopAction {
+	switch connection.Type {
+	case twitch.ConnectionEventConnect:
+		if len(s.config.Channels) == 0 {
+			st.retries = 0
+			st.deadline.Stop()
+		}
+	case twitch.ConnectionEventDisconnect:
+		if errors.Is(connection.Err, twitch.ErrAuthFailed) {
+			st.emit(ctx, Event{Kind: EventFailed, Err: connection.Err})
+			return stopRun
+		}
+		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Reason: "disconnected"}) {
+			return stopRun
+		}
+		if !s.reconnect(ctx, st) {
+			return stopRun
+		}
+		return skipEvent
+	case twitch.ConnectionEventReconnect:
+		clear(st.ready)
+		if st.initialComplete && len(s.config.Channels) > 0 {
+			st.deadline.Reset(s.config.ConnectTimeout)
+		}
+		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Reason: "reconnecting", At: connection.At}) {
+			return stopRun
+		}
+	}
+	return forwardEvent
+}
+
+// reconnect closes the current transport and dials a replacement with capped
+// backoff. False means the run must stop; reconnect has reported why.
+func (s *Service) reconnect(ctx context.Context, st *runState) bool {
+	_ = st.session.Close()
+	s.readerChanged(nil)
+	for st.retries < s.config.MaxReconnects {
+		st.retries++
+		if !st.waitBeforeRetry(ctx) {
+			return false
+		}
+		timeout := s.config.ConnectTimeout
+		if !st.initialComplete {
+			timeout = min(timeout, time.Until(st.initialDeadline))
+			if timeout <= 0 {
+				st.emit(ctx, Event{Kind: EventFailed, Err: errors.New("chat startup readiness timed out")})
+				return false
+			}
+		}
+		replacement, next, err := s.dial(ctx, timeout)
+		if err != nil {
+
+			if errors.Is(err, twitch.ErrAuthFailed) {
+				st.emit(ctx, Event{Kind: EventFailed, Err: err})
+				return false
+			}
+			continue
+		}
+		return s.adopt(ctx, st, replacement, next)
+	}
+	st.emit(ctx, Event{Kind: EventFailed, Err: errors.New("chat reconnect attempts exhausted")})
+	return false
+}
+
+// waitBeforeRetry sleeps the backoff for the current attempt. Before startup
+// completes, the wait never runs past the initial readiness deadline.
+func (st *runState) waitBeforeRetry(ctx context.Context) bool {
+	delay := ReconnectDelay(st.retries, 250*time.Millisecond, 16*time.Second)
+	if !st.initialComplete {
+		remaining := time.Until(st.initialDeadline)
+		if remaining <= 0 {
+			st.emit(ctx, Event{Kind: EventFailed, Err: errors.New("chat startup readiness timed out")})
+			return false
+		}
+		delay = min(delay, remaining)
+	}
+	wait := time.NewTimer(delay)
+	select {
+	case <-ctx.Done():
+		wait.Stop()
+		return false
+	case <-wait.C:
+	}
+	return true
+}
+
+// dial opens a replacement reader and its session within timeout.
+func (s *Service) dial(ctx context.Context, timeout time.Duration) (Reader, *Session, error) {
+	bounded, cancel := context.WithTimeout(ctx, timeout)
+	replacement, err := s.config.Factory(bounded)
+	var next *Session
+	if err == nil {
+		next, err = OpenSession(ctx, bounded, replacement)
+	}
+	cancel()
+	return replacement, next, err
+}
+
+// adopt makes a dialled replacement the current transport and restarts
+// readiness tracking for it.
+func (s *Service) adopt(ctx context.Context, st *runState, replacement Reader, next *Session) bool {
+	st.client = replacement
+	st.session = next
+	s.readerChanged(replacement)
+	st.upstream = next.Events
+	st.loss = newLossCounter()
+	clear(st.ready)
+	if s.config.AllowPartial && !st.reportUnavailable(ctx) {
+		return false
+	}
+	if len(s.config.Channels) == 0 {
+		st.deadline.Stop()
+	} else if st.initialComplete {
+		st.deadline.Reset(s.config.ConnectTimeout)
+	} else {
+		st.deadline.Reset(max(time.Until(st.initialDeadline), time.Nanosecond))
+	}
+	return true
 }
