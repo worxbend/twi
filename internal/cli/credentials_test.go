@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestRefreshCapabilityWarning(t *testing.T) {
@@ -49,6 +52,30 @@ func TestRefreshCapabilityWarning(t *testing.T) {
 				t.Errorf("warning = %q, want it to name the expiry window", got)
 			}
 		})
+	}
+}
+
+// The saved record never holds a client secret, so the configured one rides
+// along; the saved access token is normalized to the IRC form.
+func TestTokenCredentialsFromRecord(t *testing.T) {
+	record := storage.CredentialRecord{
+		Login:        "saved",
+		ClientID:     "saved-client",
+		AccessToken:  auth.NewSecret("saved-access"),
+		RefreshToken: auth.NewSecret("saved-refresh"),
+	}
+
+	got := tokenCredentialsFromRecord(record, "configured-secret")
+
+	want := twitch.TokenCredentials{
+		Username:     "saved",
+		OAuthToken:   "oauth:saved-access",
+		RefreshToken: "saved-refresh",
+		ClientID:     "saved-client",
+		ClientSecret: "configured-secret",
+	}
+	if got != want {
+		t.Fatalf("tokenCredentialsFromRecord = %+v, want %+v", got, want)
 	}
 }
 

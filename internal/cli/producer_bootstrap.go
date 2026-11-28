@@ -26,9 +26,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 	if o.transport == "irc" {
 		required = []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}
 	}
-	authConfig := runtimeauth.Config{Credentials: twitch.TokenCredentials{Username: cfg.Twitch.Username, OAuthToken: cfg.Twitch.OAuthToken, ClientID: cfg.Twitch.ClientID, RefreshToken: cfg.Twitch.RefreshToken, ClientSecret: cfg.Twitch.ClientSecret}, Required: required}
-	configureStoredRuntimeAuth(&authConfig, cfg, status)
-	manager := runtimeauth.New(authConfig)
+	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...))
 	setup, cancel := context.WithTimeout(ctx, o.connectTimeout)
 	err := manager.Validate(setup)
 	cancel()

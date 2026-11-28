@@ -31,7 +31,7 @@ func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger
 // liveIRCConfig assembles the transport config from the credentials that are
 // current right now, which is the whole point of the holder.
 func liveIRCConfig(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) irc.Config {
-	creds := tokenCredentials(holder.current())
+	creds := holder.current().TokenCredentials()
 	refresh, sharedCallback, validate := sharedIRCRefresh(cfg, holder, credentialStatus)
 	ircCfg := irc.Config{
 		ValidateOAuth:  validate,
@@ -48,6 +48,15 @@ func liveIRCConfig(cfg config.Config, holder *credentialHolder, logger debuglog.
 	return ircCfg
 }
 
+// newRuntimeAuthConfig is the runtimeauth setup every authenticated command
+// shares: the given credentials and scopes, plus saved-token reload and
+// persistence when the active token is the saved one.
+func newRuntimeAuthConfig(creds twitch.TokenCredentials, cfg config.Config, status credentialLoadStatus, required ...auth.Scope) runtimeauth.Config {
+	authConfig := runtimeauth.Config{Credentials: creds, Required: required}
+	configureStoredRuntimeAuth(&authConfig, cfg, status)
+	return authConfig
+}
+
 // configureStoredRuntimeAuth enables coordinated refresh only for the active saved token.
 func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentialLoadStatus) {
 	if status.Store == nil || !status.Present || status.AccessTokenShadowed {
@@ -61,7 +70,7 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 		if !ok {
 			return twitch.TokenCredentials{}, errors.New("saved credentials disappeared")
 		}
-		return twitch.TokenCredentials{Username: record.Login, OAuthToken: twitch.NormalizeIRCOAuthToken(record.AccessToken.Reveal()), RefreshToken: record.RefreshToken.Reveal(), ClientID: record.ClientID, ClientSecret: cfg.Twitch.ClientSecret}, nil
+		return tokenCredentialsFromRecord(record, cfg.Twitch.ClientSecret), nil
 	}
 	authConfig.Persist = func(ctx context.Context, credentials twitch.TokenCredentials) error {
 		record, ok, err := status.Store.LoadCredentials(ctx)
@@ -77,11 +86,6 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 	}
 }
 
-// tokenCredentials is the runtime auth view of configured Twitch credentials.
-func tokenCredentials(c config.TwitchConfig) twitch.TokenCredentials {
-	return twitch.TokenCredentials{Username: c.Username, OAuthToken: c.OAuthToken, RefreshToken: c.RefreshToken, ClientID: c.ClientID, ClientSecret: c.ClientSecret}
-}
-
 // ircSecrets lists the credentials the IRC transport never sends but must
 // redact from its logs and warnings.
 func ircSecrets(c twitch.TokenCredentials) []auth.Secret {
@@ -90,8 +94,7 @@ func ircSecrets(c twitch.TokenCredentials) []auth.Secret {
 
 // sharedIRCRefresh keeps token rotation and persistence inside the account lock.
 func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status credentialLoadStatus) (func(context.Context, time.Time) (auth.RefreshResult, error), func(context.Context, auth.RefreshResult) error, func(context.Context) error) {
-	authConfig := runtimeauth.Config{Credentials: tokenCredentials(holder.current()), Required: auth.RequiredChatScopes()}
-	configureStoredRuntimeAuth(&authConfig, cfg, status)
+	authConfig := newRuntimeAuthConfig(holder.current().TokenCredentials(), cfg, status, auth.RequiredChatScopes()...)
 	var persistenceErr error
 	var persistenceMu sync.Mutex
 	persist := authConfig.Persist

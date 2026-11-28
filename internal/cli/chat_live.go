@@ -168,14 +168,7 @@ func validateLiveChatToken(ctx context.Context, cfg config.Config, validator twi
 		return "", "warning: Twitch OAuth token validation is unavailable; continuing to IRC authentication. Run `twi doctor` to verify token identity, expiry, and scopes.", nil
 	}
 
-	credentials := twitch.TokenCredentials{
-		Username:     cfg.Twitch.Username,
-		OAuthToken:   cfg.Twitch.OAuthToken,
-		RefreshToken: cfg.Twitch.RefreshToken,
-		ClientID:     cfg.Twitch.ClientID,
-		ClientSecret: cfg.Twitch.ClientSecret,
-	}
-	validation, err := validator.ValidateToken(ctx, credentials)
+	validation, err := validator.ValidateToken(ctx, cfg.Twitch.TokenCredentials())
 	redactor := newTwitchSecretRedactor(cfg)
 	if err != nil {
 		detail := config.RedactDisplayValue(redactor.Redact(err.Error()))

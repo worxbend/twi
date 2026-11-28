@@ -38,9 +38,7 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport st
 	if transport == "eventsub" {
 		required = []auth.Scope{auth.ScopeUserReadChat}
 	}
-	authConfig := runtimeauth.Config{Credentials: twitch.TokenCredentials{Username: cfg.Twitch.Username, OAuthToken: cfg.Twitch.OAuthToken, RefreshToken: cfg.Twitch.RefreshToken, ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret}, Required: required}
-	configureStoredRuntimeAuth(&authConfig, cfg, credentialStatus)
-	manager := runtimeauth.New(authConfig)
+	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...))
 	factory := func(context.Context) (chatservice.Reader, error) {
 		return irc.NewClient(headlessIRCConfig(manager, []string(o.channels)))
 	}

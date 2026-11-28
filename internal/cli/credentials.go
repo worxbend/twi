@@ -111,6 +111,13 @@ func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) 
 	}
 }
 
+// tokenCredentialsFromRecord is the runtime auth view of a saved record. The
+// record holds no client secret (`twi login` never saves one), so the caller
+// supplies the configured secret.
+func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret string) twitch.TokenCredentials {
+	return twitch.TokenCredentials{Username: r.Login, OAuthToken: twitch.NormalizeIRCOAuthToken(r.AccessToken.Reveal()), RefreshToken: r.RefreshToken.Reveal(), ClientID: r.ClientID, ClientSecret: clientSecret}
+}
+
 // refreshCapabilityWarning names the gap that ends a long session.
 //
 // Twitch access tokens last about four hours. twi refreshes on auth failure,
