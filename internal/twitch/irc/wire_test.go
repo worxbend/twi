@@ -1,0 +1,159 @@
+package irc
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/twitch"
+)
+
+// replyIDCase is one reply-parent-msg-id and whether a check accepts it.
+type replyIDCase struct {
+	name   string
+	id     string
+	accept bool
+}
+
+// TestProducerReplyIdentifierRules pins the producer's reply-id rule before
+// NET-014 moves it into wire.go: valid UTF-8, at most 512 bytes, none of
+// space ; \ tab CR LF, and no unicode.IsControl rune. An empty id means "not a
+// reply" and passes.
+func TestProducerReplyIdentifierRules(t *testing.T) {
+	t.Parallel()
+	cases := []replyIDCase{
+		{name: "empty", id: "", accept: true},
+		{name: "plain", id: "parent-1", accept: true},
+		{name: "512 bytes", id: strings.Repeat("a", 512), accept: true},
+		{name: "non-ASCII letters", id: "родитель-1", accept: true},
+		{name: "513 bytes", id: strings.Repeat("a", 513)},
+		{name: "invalid UTF-8", id: string([]byte{'a', 0xff})},
+		{name: "space", id: "a b"},
+		{name: "semicolon", id: "a;b"},
+		{name: "backslash", id: `a\b`},
+		{name: "tab", id: "a\tb"},
+		{name: "CR", id: "a\rb"},
+		{name: "LF", id: "a\nb"},
+		{name: "NUL", id: "a\x00b"},
+		{name: "DEL", id: "a\x7fb"},
+		{name: "C1 control", id: "a\u0085b"},
+	}
+	for _, tc := range cases {
+		err := validateProducerWire(twitch.OutboundMessage{Channel: "alpha", Text: "hello", ReplyToMessageID: tc.id})
+		if tc.accept && err != nil {
+			t.Errorf("%s: rejected %q: %v", tc.name, tc.id, err)
+		}
+		if !tc.accept && (err == nil || err.Error() != "invalid IRC reply identifier") {
+			t.Errorf("%s: %q: err=%v, want invalid IRC reply identifier", tc.name, tc.id, err)
+		}
+	}
+}
+
+// scriptedProducer returns a producer dialed to an in-memory server. The
+// server records every line it reads and, after NICK, writes reply.
+func scriptedProducer(t *testing.T, reply string) (*Producer, <-chan string) {
+	t.Helper()
+	client, server := net.Pipe()
+	t.Cleanup(func() { client.Close(); server.Close() })
+	lines := make(chan string, 8)
+	go func() {
+		reader := bufio.NewReader(server)
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			lines <- line
+			if strings.HasPrefix(line, "NICK ") {
+				_, _ = server.Write([]byte(reply))
+			}
+		}
+	}()
+	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake" }, Dial: func(context.Context) (net.Conn, error) { return client, nil }, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, Lease: func(context.Context, string) (*sendquota.ChannelLease, error) { return nil, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = producer.Close() })
+	return producer, lines
+}
+
+// TestProducerRegistrationLines pins the producer's registration: tags and
+// commands, never membership.
+func TestProducerRegistrationLines(t *testing.T) {
+	t.Parallel()
+	producer, lines := scriptedProducer(t, ":tmi.twitch.tv 001 bot :Welcome\r\n")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := producer.connect(ctx, "oauth:fake"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"CAP REQ :twitch.tv/tags twitch.tv/commands\r\n", "PASS oauth:fake\r\n", "NICK bot\r\n"} {
+		if got := <-lines; got != want {
+			t.Fatalf("registration line=%q want %q", got, want)
+		}
+	}
+}
+
+// TestProducerAuthNoticeDetection pins how the producer reads an auth NOTICE
+// today: it matches "authentication failed" or "improperly formatted auth"
+// anywhere in the line. It does not match "Login unsuccessful", so a server
+// that keeps the socket open leaves connect waiting for ctx (NET-014 step 1;
+// the fix flips that case to twitch.ErrAuthFailed).
+func TestProducerAuthNoticeDetection(t *testing.T) {
+	t.Parallel()
+	cases := map[string]error{
+		"Login authentication failed": twitch.ErrAuthFailed,
+		"Improperly formatted auth":   twitch.ErrAuthFailed,
+		"Login unsuccessful":          context.DeadlineExceeded,
+	}
+	for text, want := range cases {
+		producer, _ := scriptedProducer(t, ":tmi.twitch.tv NOTICE * :"+text+"\r\n")
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		err := producer.connect(ctx, "oauth:fake")
+		cancel()
+		if !errors.Is(err, want) {
+			t.Errorf("NOTICE %q: connect err=%v, want %v", text, err, want)
+		}
+	}
+}
+
+// TestManagedSessionReplyIdentifierRules pins today's managedSession.Reply
+// rule, which is looser than the producer's: it rejects an empty id, space ;
+// \ tab CR LF and C0/DEL, but queues invalid UTF-8, ids over 512 bytes and C1
+// controls. NET-003 (T-032) validates with the strict rule in Client.Send.
+func TestManagedSessionReplyIdentifierRules(t *testing.T) {
+	t.Parallel()
+	cases := []replyIDCase{
+		{name: "plain", id: "parent-1", accept: true},
+		{name: "513 bytes", id: strings.Repeat("a", 513), accept: true},
+		{name: "invalid UTF-8", id: string([]byte{'a', 0xff}), accept: true},
+		{name: "C1 control", id: "a\u0085b", accept: true},
+		{name: "empty", id: ""},
+		{name: "space", id: "a b"},
+		{name: "semicolon", id: "a;b"},
+		{name: "backslash", id: `a\b`},
+		{name: "tab", id: "a\tb"},
+		{name: "CR", id: "a\rb"},
+		{name: "LF", id: "a\nb"},
+		{name: "NUL", id: "a\x00b"},
+		{name: "unit separator", id: "a\x1fb"},
+		{name: "DEL", id: "a\x7fb"},
+	}
+	for _, tc := range cases {
+		session := newManagedSession("viewer", "oauth:test-token", nil)
+		session.Reply("alpha", tc.id, "hi")
+		failed := session.terminal != nil
+		queued := len(session.outgoing) == 1
+		if tc.accept && (failed || !queued) {
+			t.Errorf("%s: %q: failed=%v queued=%v, want queued", tc.name, tc.id, failed, queued)
+		}
+		if !tc.accept && (!failed || queued) {
+			t.Errorf("%s: %q: failed=%v queued=%v, want session failure", tc.name, tc.id, failed, queued)
+		}
+	}
+}
