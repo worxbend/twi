@@ -1,0 +1,153 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+	"time"
+
+	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/twitch"
+)
+
+func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) int {
+	source, err := app.NewHistoryChatSource(ctx, path, cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
+	if err != nil {
+		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
+		return 7
+	}
+	defer source.Close()
+	var display app.ChatSource = source
+	if len(allowSend) > 0 && allowSend[0] {
+		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
+		if err != nil {
+			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+			return producerAuthErrorCode(err)
+		}
+		display = &historySendingSource{HistoryChatSource: source, acknowledgedSender: sender}
+		cfg.Twitch.Username = sender.delivery.Identity().Login
+	}
+	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, SourceDetail: "local history"}); err != nil {
+		fmt.Fprintf(stderr, "history chat: %s\n", config.RedactDisplayValue(err.Error()))
+		return 7
+	}
+	return 0
+}
+
+func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result int) {
+	var recorder *history.Attachment
+	if opts.recordHistory != "" {
+		var err error
+		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
+		if err != nil {
+			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+			return 7
+		}
+		defer func() {
+			if err := recorder.Close(); err != nil {
+				fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+				result = 7
+			}
+		}()
+	}
+	var capture app.ChatRecorder
+	if recorder != nil {
+		capture = recorder
+	}
+	source, err := app.NewServiceChatSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
+		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: 30 * time.Second}, opts.transport)
+	}, opts.transport, capture)
+	if err != nil {
+		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		return dataErrorCode(err)
+	}
+	defer source.Close()
+	if login := source.Identity().Login; login != "" {
+		cfg.Twitch.Username = login
+	}
+	var display app.ChatSource = source
+	if opts.allowSend {
+		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
+		if err != nil {
+			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+			return producerAuthErrorCode(err)
+		}
+		display = &serviceSendingSource{ServiceChatSource: source, acknowledgedSender: sender}
+	}
+	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + opts.transport}); err != nil {
+		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		return 7
+	}
+	return 0
+}
+
+type acknowledgedSender struct {
+	delivery *producer.Service
+	mu       sync.Mutex
+}
+
+func (s *acknowledgedSender) Send(ctx context.Context, request app.SendRequest) (app.SendResult, error) {
+	if request.Action {
+		return app.SendResult{}, errors.New("acknowledged Helix sender does not support /me actions")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	receipt, code := s.delivery.Deliver(ctx, request.Channel, request.Text, request.ReplyToMessageID)
+	result := app.SendResult{MessageID: receipt.MessageID, Detail: receipt.Status}
+	if code == 0 {
+		result.AcceptedAt = receipt.ObservedAt
+		return result, nil
+	}
+	if receipt.DropReason != nil {
+		result.Detail = receipt.DropReason.Message
+	}
+	if receipt.DropReason != nil && receipt.DropReason.Code == "rate_limited" {
+		result.RateLimited = true
+		return result, twitch.ErrRateLimited
+	}
+	return result, errors.New("Twitch send " + receipt.Status + ": " + config.RedactDisplayValue(result.Detail))
+}
+
+// newStoredAcknowledgedSender resolves saved credentials into a copy of cfg
+// for callers that have not resolved them yet.
+func (r *runner) newStoredAcknowledgedSender(ctx context.Context, cfg config.Config) (*acknowledgedSender, error) {
+	status, err := r.applyStoredCredentials(ctx, &cfg)
+	if err != nil {
+		return nil, err
+	}
+	return r.newAcknowledgedSender(ctx, cfg, status)
+}
+
+// newAcknowledgedSender takes cfg and status from one credential resolution;
+// resolving again would mark the applied saved token as shadowed and drop the
+// sender's Reload and Persist (CLI-005).
+func (r *runner) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
+	delivery, err := r.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: 30 * time.Second}, timeout: 15 * time.Second, rate: "wait"})
+	if err != nil {
+		return nil, err
+	}
+	return &acknowledgedSender{delivery: delivery}, nil
+}
+
+type historySendingSource struct {
+	*app.HistoryChatSource
+	*acknowledgedSender
+}
+type serviceSendingSource struct {
+	*app.ServiceChatSource
+	*acknowledgedSender
+}
+type ircSendingSource struct {
+	*app.ServiceIRCClient
+	sender *acknowledgedSender
+}
+
+func (s *ircSendingSource) Send(ctx context.Context, request app.SendRequest) (app.SendResult, error) {
+	return s.sender.Send(ctx, request)
+}

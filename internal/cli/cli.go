@@ -2,18 +2,14 @@ package cli
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/assets"
-	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/irc"
@@ -205,75 +201,4 @@ func newStreamStatusResolver(cfg config.Config, tokenSource func() string) twitc
 	}
 	return newHelixAdapter(cfg, tokenSource, helixInteractiveTimeout,
 		func(c helix.ClientConfig) twitch.StreamLookup { return helix.NewStreamsClient(c) })
-}
-
-func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) int {
-	source, err := app.NewHistoryChatSource(ctx, path, cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
-	if err != nil {
-		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
-		return 7
-	}
-	defer source.Close()
-	var display app.ChatSource = source
-	if len(allowSend) > 0 && allowSend[0] {
-		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
-		if err != nil {
-			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return producerAuthErrorCode(err)
-		}
-		display = &historySendingSource{HistoryChatSource: source, acknowledgedSender: sender}
-		cfg.Twitch.Username = sender.delivery.Identity().Login
-	}
-	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, SourceDetail: "local history"}); err != nil {
-		fmt.Fprintf(stderr, "history chat: %s\n", config.RedactDisplayValue(err.Error()))
-		return 7
-	}
-	return 0
-}
-
-func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result int) {
-	var recorder *history.Attachment
-	if opts.recordHistory != "" {
-		var err error
-		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
-		if err != nil {
-			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return 7
-		}
-		defer func() {
-			if err := recorder.Close(); err != nil {
-				fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-				result = 7
-			}
-		}()
-	}
-	var capture app.ChatRecorder
-	if recorder != nil {
-		capture = recorder
-	}
-	source, err := app.NewServiceChatSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: 30 * time.Second}, opts.transport)
-	}, opts.transport, capture)
-	if err != nil {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-		return dataErrorCode(err)
-	}
-	defer source.Close()
-	if login := source.Identity().Login; login != "" {
-		cfg.Twitch.Username = login
-	}
-	var display app.ChatSource = source
-	if opts.allowSend {
-		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
-		if err != nil {
-			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return producerAuthErrorCode(err)
-		}
-		display = &serviceSendingSource{ServiceChatSource: source, acknowledgedSender: sender}
-	}
-	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + opts.transport}); err != nil {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-		return 7
-	}
-	return 0
 }

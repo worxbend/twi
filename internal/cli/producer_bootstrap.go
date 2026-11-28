@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
-	"time"
 
-	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
@@ -108,71 +105,6 @@ func ircAcknowledgement(err error) (producer.Acknowledgement, int, error) {
 		status = 401
 	}
 	return producer.Acknowledgement{Unconfirmed: err == nil}, status, err
-}
-
-type acknowledgedSender struct {
-	delivery *producer.Service
-	mu       sync.Mutex
-}
-
-func (s *acknowledgedSender) Send(ctx context.Context, request app.SendRequest) (app.SendResult, error) {
-	if request.Action {
-		return app.SendResult{}, errors.New("acknowledged Helix sender does not support /me actions")
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	receipt, code := s.delivery.Deliver(ctx, request.Channel, request.Text, request.ReplyToMessageID)
-	result := app.SendResult{MessageID: receipt.MessageID, Detail: receipt.Status}
-	if code == 0 {
-		result.AcceptedAt = receipt.ObservedAt
-		return result, nil
-	}
-	if receipt.DropReason != nil {
-		result.Detail = receipt.DropReason.Message
-	}
-	if receipt.DropReason != nil && receipt.DropReason.Code == "rate_limited" {
-		result.RateLimited = true
-		return result, twitch.ErrRateLimited
-	}
-	return result, errors.New("Twitch send " + receipt.Status + ": " + config.RedactDisplayValue(result.Detail))
-}
-
-// newStoredAcknowledgedSender resolves saved credentials into a copy of cfg
-// for callers that have not resolved them yet.
-func (r *runner) newStoredAcknowledgedSender(ctx context.Context, cfg config.Config) (*acknowledgedSender, error) {
-	status, err := r.applyStoredCredentials(ctx, &cfg)
-	if err != nil {
-		return nil, err
-	}
-	return r.newAcknowledgedSender(ctx, cfg, status)
-}
-
-// newAcknowledgedSender takes cfg and status from one credential resolution;
-// resolving again would mark the applied saved token as shadowed and drop the
-// sender's Reload and Persist (CLI-005).
-func (r *runner) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
-	delivery, err := r.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: 30 * time.Second}, timeout: 15 * time.Second, rate: "wait"})
-	if err != nil {
-		return nil, err
-	}
-	return &acknowledgedSender{delivery: delivery}, nil
-}
-
-type historySendingSource struct {
-	*app.HistoryChatSource
-	*acknowledgedSender
-}
-type serviceSendingSource struct {
-	*app.ServiceChatSource
-	*acknowledgedSender
-}
-type ircSendingSource struct {
-	*app.ServiceIRCClient
-	sender *acknowledgedSender
-}
-
-func (s *ircSendingSource) Send(ctx context.Context, request app.SendRequest) (app.SendResult, error) {
-	return s.sender.Send(ctx, request)
 }
 
 func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOptions) (*producer.Service, error) {
