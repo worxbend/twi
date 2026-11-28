@@ -9,11 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
-
-const defaultOAuthValidateURL = "https://id.twitch.tv/oauth2/validate"
 
 // OAuthTokenValidatorConfig configures the Twitch OAuth token validation HTTP
 // adapter. Zero values use Twitch's production validation endpoint and a
@@ -40,7 +39,7 @@ var _ twitch.TokenValidator = (*OAuthTokenValidator)(nil)
 func NewOAuthTokenValidator(cfg OAuthTokenValidatorConfig) *OAuthTokenValidator {
 	endpoint := strings.TrimSpace(cfg.Endpoint)
 	if endpoint == "" {
-		endpoint = defaultOAuthValidateURL
+		endpoint = auth.DefaultTwitchOAuthValidateURL
 	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {

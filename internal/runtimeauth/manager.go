@@ -47,7 +47,7 @@ func New(cfg Config) *Manager {
 		cfg.HTTPClient = &http.Client{Timeout: 15 * time.Second}
 	}
 	if cfg.TokenURL == "" {
-		cfg.TokenURL = "https://id.twitch.tv/oauth2/token"
+		cfg.TokenURL = auth.DefaultTwitchOAuthTokenURL
 	}
 	return &Manager{config: cfg}
 }

@@ -34,7 +34,7 @@ func NewAppTokenClient(config AppTokenConfig) *AppTokenClient {
 	}
 	client := *config.HTTPClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &AppTokenClient{client: &client, clientID: config.ClientID, secret: config.ClientSecret, tokenURL: endpointOrDefault(config.TokenURL, "https://id.twitch.tv/oauth2/token"), validateURL: endpointOrDefault(config.ValidateURL, "https://id.twitch.tv/oauth2/validate")}
+	return &AppTokenClient{client: &client, clientID: config.ClientID, secret: config.ClientSecret, tokenURL: endpointOrDefault(config.TokenURL, auth.DefaultTwitchOAuthTokenURL), validateURL: endpointOrDefault(config.ValidateURL, auth.DefaultTwitchOAuthValidateURL)}
 }
 func (c *AppTokenClient) Acquire(ctx context.Context) (auth.Secret, time.Time, error) {
 	if c.clientID == "" || !c.secret.Present() {
