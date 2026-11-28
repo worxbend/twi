@@ -326,7 +326,7 @@ func TestServiceIRCClientCountsDropsAndRecordsBeforeDisplay(t *testing.T) {
 			transport.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: string(rune('a' + i%26)), Channel: "alpha", Text: "observed"}})
 		}
 		synctest.Wait()
-		if got, want := client.DroppedMessages(), uint64(sent-cap(client.messages)); got != want {
+		if got, want := client.DroppedMessages(), uint64(sent-cap(client.source.messages)); got != want {
 			t.Fatalf("dropped after display overflow = %d, want %d", got, want)
 		}
 
@@ -334,7 +334,7 @@ func TestServiceIRCClientCountsDropsAndRecordsBeforeDisplay(t *testing.T) {
 		transport.emit(twitch.Event{Kind: twitch.EventRaw})
 		synctest.Wait()
 
-		if got, want := client.DroppedMessages(), uint64(sent-cap(client.messages)+5); got != want {
+		if got, want := client.DroppedMessages(), uint64(sent-cap(client.source.messages)+5); got != want {
 			t.Errorf("dropped after upstream loss of 5 = %d, want %d", got, want)
 		}
 		if got := countPrefix(recorder.recorded(), "submit:message:alpha"); got != sent {
@@ -360,8 +360,8 @@ func countPrefix(calls []string, prefix string) int {
 func TestServiceIRCClientFailedReconnectDoesNotBlockClose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client := startServiceIRCClient(t, nil, newFakeTwitchTransport(4))
-		for len(client.states) < cap(client.states) {
-			client.states <- ConnectionState{Status: ConnectionConnected}
+		for len(client.source.states) < cap(client.source.states) {
+			client.source.states <- ConnectionState{Status: ConnectionConnected}
 		}
 
 		err := client.Reconnect(context.Background())

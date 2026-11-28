@@ -15,54 +15,61 @@ import (
 // same live lifecycle used by EventSub and headless capture. It owns no network
 // session and never claims an IRC enqueue is an acknowledged Twitch send.
 type ServiceIRCClient struct {
-	*ServiceChatSource
-	mu             sync.RWMutex
-	transport      twitch.ChatClient
-	joined, parted map[string]bool
-	parent         context.Context
+	source       *ServiceChatSource
+	lifetime     context.Context
+	channels     runtimeChannels
+	ircMu        sync.RWMutex
+	ircTransport twitch.ChatClient
 }
 
 func NewServiceIRCClient(ctx context.Context, factory LiveChatTransportFactory, channels []string, recorder ChatRecorder) (*ServiceIRCClient, error) {
-	client := &ServiceIRCClient{joined: map[string]bool{}, parted: map[string]bool{}, parent: ctx}
+	client := &ServiceIRCClient{lifetime: ctx}
 	source, err := NewServiceChatSource(ctx, func(context.Context) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{Channels: channels, AllowEmptySelection: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
 	}, "irc", recorder)
 	if err != nil {
 		return nil, err
 	}
-	client.ServiceChatSource = source
+	client.source = source
 	return client, nil
 }
+
+// The streams and lifecycle are the shared source's; IRC adds only joins and sends.
+func (c *ServiceIRCClient) Messages() <-chan twitch.ChatMessage { return c.source.Messages() }
+func (c *ServiceIRCClient) ConnectionStates() <-chan ConnectionState {
+	return c.source.ConnectionStates()
+}
+func (c *ServiceIRCClient) Moderations() <-chan twitch.ModerationEvent { return c.source.Moderations() }
+func (c *ServiceIRCClient) UserStates() <-chan twitch.UserState        { return c.source.UserStates() }
+func (c *ServiceIRCClient) Memberships() <-chan twitch.MembershipEvent { return c.source.Memberships() }
+func (c *ServiceIRCClient) DroppedMessages() uint64                    { return c.source.DroppedMessages() }
+func (c *ServiceIRCClient) Identity() twitch.TokenIdentity             { return c.source.Identity() }
+func (c *ServiceIRCClient) Reconnect(ctx context.Context) error        { return c.source.Reconnect(ctx) }
+func (c *ServiceIRCClient) Close() error                               { return c.source.Close() }
 func (c *ServiceIRCClient) readerChanged(reader chatservice.Reader) {
-	c.mu.Lock()
+	c.ircMu.Lock()
 	transport, _ := reader.(twitch.ChatClient)
-	c.transport = transport
-	joined, parted := []string{}, []string{}
-	for channel := range c.joined {
-		joined = append(joined, channel)
-	}
-	for channel := range c.parted {
-		parted = append(parted, channel)
-	}
-	c.mu.Unlock()
+	c.ircTransport = transport
+	c.ircMu.Unlock()
+	replay := c.channels.snapshot()
 	if joiner, ok := transport.(twitch.ChannelJoiner); ok {
-		ctx, cancel := context.WithTimeout(c.parent, 30*time.Second)
+		ctx, cancel := context.WithTimeout(c.lifetime, 30*time.Second)
 		defer cancel()
-		for _, channel := range joined {
+		for _, channel := range replay.joined {
 			_ = joiner.Join(ctx, channel)
 		}
-		for _, channel := range parted {
+		for _, channel := range replay.parted {
 			_ = joiner.Depart(ctx, channel)
 		}
 	}
 }
 func (c *ServiceIRCClient) current() (twitch.ChatClient, error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	if c.transport == nil {
+	c.ircMu.RLock()
+	defer c.ircMu.RUnlock()
+	if c.ircTransport == nil {
 		return nil, ErrLiveChatDisconnected
 	}
-	return c.transport, nil
+	return c.ircTransport, nil
 }
 func (c *ServiceIRCClient) Send(ctx context.Context, request SendRequest) (SendResult, error) {
 	transport, err := c.current()
@@ -95,11 +102,8 @@ func (c *ServiceIRCClient) JoinChannel(ctx context.Context, value string) error 
 	if err := joiner.Join(ctx, channel.String()); err != nil {
 		return err
 	}
-	c.mu.Lock()
-	delete(c.parted, channel.String())
-	c.joined[channel.String()] = true
-	c.mu.Unlock()
-	c.setCaptureSelected(ctx, channel.String(), true)
+	c.channels.recordJoin(channel.String())
+	c.source.setCaptureSelected(ctx, channel.String(), true)
 	return nil
 }
 func (c *ServiceIRCClient) PartChannel(ctx context.Context, value string) error {
@@ -118,10 +122,7 @@ func (c *ServiceIRCClient) PartChannel(ctx context.Context, value string) error 
 	if err := joiner.Depart(ctx, channel.String()); err != nil {
 		return err
 	}
-	c.mu.Lock()
-	delete(c.joined, channel.String())
-	c.parted[channel.String()] = true
-	c.mu.Unlock()
-	c.setCaptureSelected(ctx, channel.String(), false)
+	c.channels.recordPart(channel.String())
+	c.source.setCaptureSelected(ctx, channel.String(), false)
 	return nil
 }
