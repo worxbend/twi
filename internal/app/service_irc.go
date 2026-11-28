@@ -3,33 +3,49 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+// rejoinTimeout bounds one replay of runtime joins and parts on a new transport.
+const rejoinTimeout = 30 * time.Second
 
 // ServiceIRCClient supplies IRC's optional enqueue/join capabilities around the
 // same live lifecycle used by EventSub and headless capture. It owns no network
 // session and never claims an IRC enqueue is an acknowledged Twitch send.
 type ServiceIRCClient struct {
-	source       *ServiceChatSource
-	lifetime     context.Context
-	channels     runtimeChannels
+	source *ServiceChatSource
+	logger debuglog.Logger
+	// lifetime is the source's parent context; Close ends it.
+	lifetime    context.Context
+	endLifetime context.CancelFunc
+	channels    runtimeChannels
+	rejoins     sync.WaitGroup
+	// ircMu guards ircTransport and stopRejoin. Close ends lifetime under it,
+	// so no replay starts once Close waits for rejoins.
 	ircMu        sync.RWMutex
 	ircTransport twitch.ChatClient
+	stopRejoin   context.CancelFunc
 }
 
-func NewServiceIRCClient(ctx context.Context, factory LiveChatTransportFactory, channels []string, recorder ChatRecorder) (*ServiceIRCClient, error) {
-	client := &ServiceIRCClient{lifetime: ctx}
-	source, err := NewServiceChatSource(ctx, func(context.Context) (*chatservice.Service, error) {
+func NewServiceIRCClient(ctx context.Context, factory LiveChatTransportFactory, channels []string, recorder ChatRecorder, logger debuglog.Logger) (*ServiceIRCClient, error) {
+	lifetime, endLifetime := context.WithCancel(ctx)
+	client := &ServiceIRCClient{logger: logger, lifetime: lifetime, endLifetime: endLifetime, stopRejoin: func() {}}
+	source, err := NewServiceChatSource(lifetime, func(context.Context) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{Channels: channels, AllowEmptySelection: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
 	}, "irc", recorder)
 	if err != nil {
+		endLifetime()
 		return nil, err
 	}
+	// A replay starts only after a runtime join or part, which needs the
+	// returned client, so a replay never reads source before this write.
 	client.source = source
 	return client, nil
 }
@@ -45,24 +61,59 @@ func (c *ServiceIRCClient) Memberships() <-chan twitch.MembershipEvent { return 
 func (c *ServiceIRCClient) DroppedMessages() uint64                    { return c.source.DroppedMessages() }
 func (c *ServiceIRCClient) Identity() twitch.TokenIdentity             { return c.source.Identity() }
 func (c *ServiceIRCClient) Reconnect(ctx context.Context) error        { return c.source.Reconnect(ctx) }
-func (c *ServiceIRCClient) Close() error                               { return c.source.Close() }
-func (c *ServiceIRCClient) readerChanged(reader chatservice.Reader) {
+
+// Close ends the lifetime first, so a hanging replay returns, then waits for
+// every replay before the source closes the streams they report on.
+func (c *ServiceIRCClient) Close() error {
 	c.ircMu.Lock()
-	transport, _ := reader.(twitch.ChatClient)
-	c.ircTransport = transport
+	c.endLifetime()
 	c.ircMu.Unlock()
+	c.rejoins.Wait()
+	return c.source.Close()
+}
+
+// readerChanged runs on chatservice's goroutine and must not block. It records
+// the new transport and replays runtime channels on a goroutine Close waits
+// for. A new reader, or nil at teardown, abandons the previous replay.
+func (c *ServiceIRCClient) readerChanged(reader chatservice.Reader) {
+	transport, _ := reader.(twitch.ChatClient)
+	c.ircMu.Lock()
+	defer c.ircMu.Unlock()
+	c.ircTransport = transport
+	c.stopRejoin()
+	c.stopRejoin = func() {}
+	joiner, ok := transport.(twitch.ChannelJoiner)
 	replay := c.channels.snapshot()
-	if joiner, ok := transport.(twitch.ChannelJoiner); ok {
-		ctx, cancel := context.WithTimeout(c.lifetime, 30*time.Second)
+	if !ok || replay.empty() || c.lifetime.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.lifetime, rejoinTimeout)
+	c.stopRejoin = cancel
+	c.rejoins.Go(func() {
 		defer cancel()
-		for _, channel := range replay.joined {
-			_ = joiner.Join(ctx, channel)
+		c.rejoin(ctx, joiner, replay)
+	})
+}
+
+// rejoin reports every failure except an abandoned replay's: its transport is
+// gone or the client is closing. A timeout is a failure.
+func (c *ServiceIRCClient) rejoin(ctx context.Context, joiner twitch.ChannelJoiner, replay runtimeReplay) {
+	for _, channel := range replay.joined {
+		if err := joiner.Join(ctx, channel); err != nil && !abandoned(ctx) {
+			c.logger.Log(ctx, "live_chat.rejoin_failed", slog.String("channel", channel), debuglog.Err("error", err))
+			c.source.emitState(ctx, ConnectionState{Status: ConnectionFailed, Channel: channel, Detail: "rejoin failed: " + credentialSafeDetail(err), Err: err, At: time.Now()})
 		}
-		for _, channel := range replay.parted {
-			_ = joiner.Depart(ctx, channel)
+	}
+	// A failed re-part is only logged: a state naming the channel would put
+	// the channel the user closed back in the sidebar.
+	for _, channel := range replay.parted {
+		if err := joiner.Depart(ctx, channel); err != nil && !abandoned(ctx) {
+			c.logger.Log(ctx, "live_chat.repart_failed", slog.String("channel", channel), debuglog.Err("error", err))
 		}
 	}
 }
+
+func abandoned(ctx context.Context) bool { return errors.Is(ctx.Err(), context.Canceled) }
 func (c *ServiceIRCClient) current() (twitch.ChatClient, error) {
 	c.ircMu.RLock()
 	defer c.ircMu.RUnlock()

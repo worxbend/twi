@@ -55,7 +55,7 @@ func newRunner() *runner {
 	}
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) { return storage.NewNamedCredentialStore(name) }
 	r.newLiveChatClient = func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error) {
-		return app.NewServiceIRCClient(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder)
+		return app.NewServiceIRCClient(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
 	}
 	r.newLiveClientOptionsWithHolder = func(cfg config.Config, holder *credentialHolder) app.ClientOptions {
 		tokenSource := holder.tokenSource()

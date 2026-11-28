@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -27,7 +29,7 @@ import (
 //     reconnect lives inside chatservice; a manual Reconnect replaces the whole
 //     generation, so the stale-goroutine race has no ServiceIRCClient seam.
 //   - needs-check: TestLiveChatDebugLogsUseSanitizedTransportEventFields.
-//     ServiceIRCClient takes no debug logger (SHELL-008 step 4).
+//     ServiceIRCClient logs only failed rejoins and re-parts (SHELL-008).
 //   - Intentional divergences, pinned elsewhere: LiveChatClient drops a new
 //     state when its buffer is full, ServiceChatSource evicts the oldest for
 //     critical states (TestServiceCriticalStateSurvivesSaturatedQueue);
@@ -57,7 +59,7 @@ func (q *transportQueue) next(context.Context) (twitch.ChatClient, error) {
 func startServiceIRCClient(t *testing.T, recorder ChatRecorder, transports ...twitch.ChatClient) *ServiceIRCClient {
 	t.Helper()
 	queue := &transportQueue{transports: transports}
-	client, err := NewServiceIRCClient(context.Background(), queue.next, []string{"alpha"}, recorder)
+	client, err := NewServiceIRCClient(context.Background(), queue.next, []string{"alpha"}, recorder, debuglog.Logger{})
 	if err != nil {
 		t.Fatalf("NewServiceIRCClient error = %v", err)
 	}
@@ -238,29 +240,32 @@ func TestServiceIRCClientReplaysOnlyTheLatestRuntimeChannelAction(t *testing.T) 
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			first, second := newFakeTwitchTransport(4), newFakeTwitchTransport(4)
-			client := startServiceIRCClient(t, nil, first, second)
-			defer client.Close()
-			for _, step := range tt.steps {
-				change := client.JoinChannel
-				if step[0] == '-' {
-					change = client.PartChannel
+			synctest.Test(t, func(t *testing.T) {
+				first, second := newFakeTwitchTransport(4), newFakeTwitchTransport(4)
+				client := startServiceIRCClient(t, nil, first, second)
+				defer client.Close()
+				for _, step := range tt.steps {
+					change := client.JoinChannel
+					if step[0] == '-' {
+						change = client.PartChannel
+					}
+					if err := change(context.Background(), step[1:]); err != nil {
+						t.Fatalf("%s: %v", step, err)
+					}
 				}
-				if err := change(context.Background(), step[1:]); err != nil {
-					t.Fatalf("%s: %v", step, err)
+
+				if err := client.Reconnect(context.Background()); err != nil {
+					t.Fatal(err)
 				}
-			}
+				synctest.Wait()
 
-			if err := client.Reconnect(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-
-			if got := second.joinedChannels(); !slices.Equal(got, tt.wantJoined) {
-				t.Errorf("replayed joins = %v, want %v", got, tt.wantJoined)
-			}
-			if got := second.departedChannels(); !slices.Equal(got, tt.wantDeparted) {
-				t.Errorf("replayed parts = %v, want %v", got, tt.wantDeparted)
-			}
+				if got := second.joinedChannels(); !slices.Equal(got, tt.wantJoined) {
+					t.Errorf("replayed joins = %v, want %v", got, tt.wantJoined)
+				}
+				if got := second.departedChannels(); !slices.Equal(got, tt.wantDeparted) {
+					t.Errorf("replayed parts = %v, want %v", got, tt.wantDeparted)
+				}
+			})
 		})
 	}
 }
@@ -405,7 +410,7 @@ func TestServiceIRCClientRejectsReconnectWhileOneIsInFlight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		factory := &blockingFactory{blockAt: 2, entered: make(chan struct{}), release: make(chan struct{})}
 		factory.transports = []twitch.ChatClient{newFakeTwitchTransport(4), newFakeTwitchTransport(4)}
-		client, err := NewServiceIRCClient(context.Background(), factory.next, []string{"alpha"}, nil)
+		client, err := NewServiceIRCClient(context.Background(), factory.next, []string{"alpha"}, nil, debuglog.Logger{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -432,33 +437,152 @@ func (t hangingJoinTransport) Join(ctx context.Context, _ ...string) error {
 	return ctx.Err()
 }
 
-// TestServiceIRCClientRejoinBlocksReconnectAndSwallowsTheError pins
-// SHELL-028 and SHELL-008 as they stand: readerChanged replays joins on
-// chatservice's goroutine under a 30s timeout from the constructor context,
-// so a hanging join holds Reconnect for the full 30s, and the failure is
-// dropped without a ConnectionFailed state. T-039 changes both.
-func TestServiceIRCClientRejoinBlocksReconnectAndSwallowsTheError(t *testing.T) {
+// TestServiceIRCClientRejoinRunsOffReconnectAndReportsTimeout flips the
+// SHELL-028 and SHELL-008 pin. T-008 pinned that readerChanged replayed joins
+// on chatservice's goroutine, so a hanging join held Reconnect for the full
+// 30s and the failure was dropped. The replay now runs on its own goroutine:
+// Reconnect and event delivery do not wait, and when rejoinTimeout expires
+// the channel reports ConnectionFailed.
+func TestServiceIRCClientRejoinRunsOffReconnectAndReportsTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		first := newFakeTwitchTransport(4)
-		client := startServiceIRCClient(t, nil, first, hangingJoinTransport{newFakeTwitchTransport(4)})
+		second := hangingJoinTransport{newFakeTwitchTransport(4)}
+		client := startServiceIRCClient(t, nil, newFakeTwitchTransport(4), second)
 		defer client.Close()
 		if err := client.JoinChannel(context.Background(), "beta"); err != nil {
 			t.Fatal(err)
 		}
-		drainStates(client)
 		start := time.Now()
 
 		if err := client.Reconnect(context.Background()); err != nil {
-			t.Fatalf("Reconnect = %v, want nil: the rejoin error is swallowed", err)
+			t.Fatalf("Reconnect = %v, want nil", err)
+		}
+		second.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		second.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "during-rejoin", Channel: "alpha"}})
+		synctest.Wait()
+
+		if waited := time.Since(start); waited != 0 {
+			t.Errorf("Reconnect and delivery waited %v on the hanging rejoin, want 0 (SHELL-028)", waited)
+		}
+		select {
+		case message := <-client.Messages():
+			if message.ID != "during-rejoin" {
+				t.Errorf("delivered %q, want during-rejoin", message.ID)
+			}
+		default:
+			t.Error("no message delivered while the rejoin hung (SHELL-028)")
+		}
+		drainStates(client)
+		time.Sleep(rejoinTimeout)
+		synctest.Wait()
+		want := "failed|beta|rejoin failed: context deadline exceeded"
+		if got := drainStates(client); !slices.Contains(got, want) {
+			t.Errorf("states after rejoinTimeout = %q, want %q (SHELL-008)", got, want)
+		}
+	})
+}
+
+// TestServiceIRCClientCloseDoesNotWaitForAHangingRejoin: Close cancels the
+// replay through the source lifetime instead of waiting out rejoinTimeout,
+// and the cancelled replay reports nothing.
+func TestServiceIRCClientCloseDoesNotWaitForAHangingRejoin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := startServiceIRCClient(t, nil, newFakeTwitchTransport(4), hangingJoinTransport{newFakeTwitchTransport(4)})
+		if err := client.JoinChannel(context.Background(), "beta"); err != nil {
+			t.Fatal(err)
+		}
+		reconnected := make(chan error, 1)
+		go func() { reconnected <- client.Reconnect(context.Background()) }()
+		synctest.Wait()
+		start := time.Now()
+
+		if err := client.Close(); err != nil {
+			t.Fatal(err)
 		}
 
-		if waited := time.Since(start); waited != 30*time.Second {
-			t.Errorf("Reconnect waited %v, want the 30s rejoin timeout", waited)
+		if waited := time.Since(start); waited >= time.Second {
+			t.Errorf("Close waited %v for the hanging rejoin, want under 1s (SHELL-028)", waited)
 		}
+		if err := <-reconnected; err != nil {
+			t.Errorf("Reconnect = %v, want nil", err)
+		}
+		for state := range client.ConnectionStates() {
+			if state.Status == ConnectionFailed {
+				t.Errorf("Close reported failure %q, want the cancelled replay silent", state.Detail)
+			}
+		}
+	})
+}
+
+// refusingJoinTransport fails every Join with a token in the error text.
+type refusingJoinTransport struct{ *fakeTwitchTransport }
+
+func (t refusingJoinTransport) Join(context.Context, ...string) error {
+	return errors.New("join refused for oauth:abcdefghijklmnopqrstuvwxyz0123")
+}
+
+// TestServiceIRCClientReportsAndLogsAFailedRejoin covers SHELL-008 steps 3-4:
+// a failed rejoin marks that channel failed with a redacted detail, and the
+// debug log records live_chat.rejoin_failed without the token.
+func TestServiceIRCClientReportsAndLogsAFailedRejoin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		logger := debuglog.New(&logs, debuglog.Options{Enabled: true})
+		queue := &transportQueue{transports: []twitch.ChatClient{newFakeTwitchTransport(4), refusingJoinTransport{newFakeTwitchTransport(4)}}}
+		client, err := NewServiceIRCClient(context.Background(), queue.next, []string{"alpha"}, nil, logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := client.JoinChannel(context.Background(), "beta"); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := client.Reconnect(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		want := "failed|beta|rejoin failed: join refused for <redacted>"
+		if got := drainStates(client); !slices.Contains(got, want) {
+			t.Errorf("states = %q, want %q", got, want)
+		}
+		_ = client.Close() // waits for the replay, so logs is safe to read
+		log := logs.String()
+		if !strings.Contains(log, "live_chat.rejoin_failed") || !strings.Contains(log, `"channel":"beta"`) {
+			t.Errorf("debug log %q lacks live_chat.rejoin_failed for beta", log)
+		}
+		if strings.Contains(log, "abcdefghijklmnopqrstuvwxyz0123") {
+			t.Errorf("debug log %q leaks the token", log)
+		}
+	})
+}
+
+// TestServiceIRCClientSupersededRejoinStaysSilent: a replay abandoned because
+// its transport was replaced reports nothing, and the replacement replays.
+func TestServiceIRCClientSupersededRejoinStaysSilent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		third := newFakeTwitchTransport(4)
+		client := startServiceIRCClient(t, nil, newFakeTwitchTransport(4), hangingJoinTransport{newFakeTwitchTransport(4)}, third)
+		defer client.Close()
+		if err := client.JoinChannel(context.Background(), "beta"); err != nil {
+			t.Fatal(err)
+		}
+
+		for range 2 {
+			if err := client.Reconnect(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		third.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		time.Sleep(rejoinTimeout)
+		synctest.Wait()
+
 		for _, state := range drainStates(client) {
 			if strings.HasPrefix(state, string(ConnectionFailed)) {
-				t.Errorf("state %q: the rejoin failure surfaced, want it swallowed (SHELL-008)", state)
+				t.Errorf("state %q: the superseded replay reported, want it silent", state)
 			}
+		}
+		if got := third.joinedChannels(); !slices.Equal(got, []string{"beta"}) {
+			t.Errorf("replacement joined %v, want [beta]", got)
 		}
 	})
 }

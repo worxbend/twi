@@ -5,63 +5,68 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestSharedIRCServiceReconnectReplaysRuntimeChannels(t *testing.T) {
 	t.Parallel()
-	first, second := newFakeTwitchTransport(16), newFakeTwitchTransport(16)
-	count := 0
-	var mu sync.Mutex
-	factory := func(context.Context) (twitch.ChatClient, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		count++
-		if count == 1 {
-			return first, nil
+	synctest.Test(t, func(t *testing.T) {
+		first, second := newFakeTwitchTransport(16), newFakeTwitchTransport(16)
+		count := 0
+		var mu sync.Mutex
+		factory := func(context.Context) (twitch.ChatClient, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			count++
+			if count == 1 {
+				return first, nil
+			}
+			return second, nil
 		}
-		return second, nil
-	}
-	client, err := NewServiceIRCClient(context.Background(), factory, []string{"alpha"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	first.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
-	first.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "before", Channel: "alpha", Text: "observed"}})
-	select {
-	case message := <-client.Messages():
-		if message.ID != "before" {
-			t.Fatal(message)
+		client, err := NewServiceIRCClient(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		if err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("shared service did not receive")
-	}
-	if err := client.JoinChannel(context.Background(), "#Beta"); err != nil {
-		t.Fatal(err)
-	}
-	if err := client.PartChannel(context.Background(), "alpha"); err != nil {
-		t.Fatal(err)
-	}
-	if err := client.Reconnect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if !first.closedCalled() {
-		t.Fatal("replacement started before prior transport closed")
-	}
-	if got := second.joinedChannels(); len(got) != 1 || got[0] != "beta" {
-		t.Fatalf("joins=%v", got)
-	}
-	if got := second.departedChannels(); len(got) != 1 || got[0] != "alpha" {
-		t.Fatalf("parts=%v", got)
-	}
-	if result, err := client.Send(context.Background(), SendRequest{Channel: "beta", Text: "hello", Action: true}); err != nil || !result.AcceptedAt.IsZero() || result.QueuedAt.IsZero() {
-		t.Fatalf("IRC result=%+v err=%v", result, err)
-	}
+		defer client.Close()
+		first.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		first.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "before", Channel: "alpha", Text: "observed"}})
+		select {
+		case message := <-client.Messages():
+			if message.ID != "before" {
+				t.Fatal(message)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("shared service did not receive")
+		}
+		if err := client.JoinChannel(context.Background(), "#Beta"); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.PartChannel(context.Background(), "alpha"); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Reconnect(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if !first.closedCalled() {
+			t.Fatal("replacement started before prior transport closed")
+		}
+		if got := second.joinedChannels(); len(got) != 1 || got[0] != "beta" {
+			t.Fatalf("joins=%v", got)
+		}
+		if got := second.departedChannels(); len(got) != 1 || got[0] != "alpha" {
+			t.Fatalf("parts=%v", got)
+		}
+		if result, err := client.Send(context.Background(), SendRequest{Channel: "beta", Text: "hello", Action: true}); err != nil || !result.AcceptedAt.IsZero() || result.QueuedAt.IsZero() {
+			t.Fatalf("IRC result=%+v err=%v", result, err)
+		}
+	})
 }
 func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 	t.Parallel()
@@ -91,7 +96,7 @@ func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 func TestSharedIRCServiceStartsWithChannelPicker(t *testing.T) {
 	t.Parallel()
 	reader := newFakeTwitchTransport(8)
-	client, err := NewServiceIRCClient(context.Background(), func(context.Context) (twitch.ChatClient, error) { return reader, nil }, nil, nil)
+	client, err := NewServiceIRCClient(context.Background(), func(context.Context) (twitch.ChatClient, error) { return reader, nil }, nil, nil, debuglog.Logger{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +131,7 @@ func TestSharedSourceCloseCancelsBlockedManualReconnect(t *testing.T) {
 		}
 		return blocked, nil
 	}
-	source, err := NewServiceIRCClient(context.Background(), factory, []string{"alpha"}, nil)
+	source, err := NewServiceIRCClient(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
 	if err != nil {
 		t.Fatal(err)
 	}

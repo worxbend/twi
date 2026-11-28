@@ -17,6 +17,8 @@ type runtimeChannels struct {
 // runtimeReplay is what one replacement transport must replay.
 type runtimeReplay struct{ joined, parted []string }
 
+func (r runtimeReplay) empty() bool { return len(r.joined) == 0 && len(r.parted) == 0 }
+
 func (r *runtimeChannels) recordJoin(channel string) { r.record(channel, true) }
 func (r *runtimeChannels) recordPart(channel string) { r.record(channel, false) }
 

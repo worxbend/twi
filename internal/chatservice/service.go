@@ -41,6 +41,8 @@ type Config struct {
 	Identity func() twitch.TokenIdentity
 	// ReaderChanged exposes optional outbound capabilities to the TUI adapter.
 	// The service remains the sole transport owner; nil marks teardown.
+	// It runs on the service goroutine and must not block: slow work such
+	// as network joins belongs on a goroutine the callee owns.
 	ReaderChanged      func(Reader)
 	Factory            func(context.Context) (Reader, error)
 	Channels           []string

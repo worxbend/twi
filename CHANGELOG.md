@@ -36,6 +36,11 @@ report their build revision and `development` unless an explicit version is supp
   recording of every later message. It now waits at most 250 ms; then it
   drops those UI updates and counts them in the dropped counter. History
   still records them.
+- **Reconnect no longer hangs on channel rejoins:** after a reconnect, rejoining
+  channels opened from the picker no longer holds up chat for up to 30 s or
+  delays quitting. A rejoin that fails now marks that channel failed in the
+  sidebar ("rejoin failed: ...") and logs `live_chat.rejoin_failed` under
+  `--debug-log`, instead of leaving it looking connected but silent.
 - **Stream Info and Stream Markers colours:** a title, tag or marker
   description containing "failed" or "saved" no longer turns red or green, a
   wrapped error is red on every line, and "saved" / "marker created!" now show
