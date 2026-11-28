@@ -3,11 +3,142 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+// The contract tests below pin producer input and diagnostic records,
+// published in docs/schemas. The automation and history packages pin the
+// other record types the same way.
+
+const contractSchemaDir = "../../docs/schemas"
+
+type contractSchema struct {
+	Required   []string                   `json:"required"`
+	Properties map[string]json.RawMessage `json:"properties"`
+}
+
+func TestContractProducerInputTagsMatchSchema(t *testing.T) {
+	assertNamesMatchSchema(t, "producer-input-v1.schema.json", "producerInput json tags", contractJSONNames(reflect.TypeFor[producerInput]()))
+}
+
+func TestContractDiagnosticMatchesSchemaAndFixture(t *testing.T) {
+	line := contractFixture(t, "diagnostic")
+	var fixture struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(line, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	dataDiagnostic(&out, dataOptions{diagnosticFormat: "jsonl"}, fixture.Code, errors.New(fixture.Message))
+	if !contractJSONEqual(t, line, out.Bytes()) {
+		t.Errorf("diagnostic output differs from fixture\nfixture: %s\nemitted: %s", bytes.TrimSpace(line), bytes.TrimSpace(out.Bytes()))
+	}
+	var emitted map[string]any
+	if err := json.Unmarshal(out.Bytes(), &emitted); err != nil {
+		t.Fatal(err)
+	}
+	assertNamesMatchSchema(t, "diagnostic-v1.schema.json", "emitted diagnostic keys", slices.Sorted(maps.Keys(emitted)))
+}
+
+// assertNamesMatchSchema compares field names with the schema's properties
+// both ways and checks that every required property is among them.
+func assertNamesMatchSchema(t *testing.T, schemaName, source string, names []string) {
+	t.Helper()
+	schema := loadContractSchema(t, schemaName)
+	for _, name := range names {
+		if _, declared := schema.Properties[name]; !declared {
+			t.Errorf("%s: in %s, %s does not declare it", name, source, schemaName)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(schema.Properties)) {
+		if !slices.Contains(names, name) {
+			t.Errorf("%s: %s declares it, missing from %s", name, schemaName, source)
+		}
+	}
+	for _, name := range schema.Required {
+		if !slices.Contains(names, name) {
+			t.Errorf("%s: %s requires it, missing from %s", name, schemaName, source)
+		}
+	}
+}
+
+func loadContractSchema(t *testing.T, name string) contractSchema {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(contractSchemaDir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema contractSchema
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return schema
+}
+
+// contractJSONNames lists the encoding/json field names of a flat struct.
+// Embedded structs are not flattened; the producer input DTO embeds none.
+func contractJSONNames(goType reflect.Type) []string {
+	var names []string
+	for field := range goType.Fields() {
+		if !field.IsExported() {
+			continue
+		}
+		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if name == "-" && options == "" {
+			continue
+		}
+		if name == "" {
+			name = field.Name
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+func contractFixture(t *testing.T, recordType string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(contractSchemaDir, "fixtures.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range bytes.Lines(raw) {
+		var head struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(line, &head); err != nil {
+			t.Fatalf("fixture line %q: %v", line, err)
+		}
+		if head.Type == recordType {
+			return line
+		}
+	}
+	t.Fatalf("fixtures.jsonl has no %q record", recordType)
+	return nil
+}
+
+func contractJSONEqual(t *testing.T, left, right []byte) bool {
+	t.Helper()
+	var leftValue, rightValue any
+	if err := json.Unmarshal(left, &leftValue); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(right, &rightValue); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(leftValue, rightValue)
+}
 
 func TestDataUsageBeforeCredentials(t *testing.T) {
 	r := newRunner()
