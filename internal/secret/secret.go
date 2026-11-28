@@ -34,7 +34,7 @@ var (
 	oauthQuotedTokenPattern = regexp.MustCompile(`(?i)oauth:("[^"]*"|'[^']*')`)
 	oauthTokenPattern       = regexp.MustCompile(`(?i)oauth:[^\s"'&?]+`)
 	bearerTokenPattern      = regexp.MustCompile(`(?i)(bearer\s+)[^\s"'&?]+`)
-	credentialKeyPattern    = regexp.MustCompile(`(?i)(?P<key>access[_-]token|oauth[_-]token|refresh[_-]token|client[_-]secret|authorization_code|code_verifier|code_challenge|state|code)(?P<sep>["']?\s*[:=]\s*["']?)(?P<value>[^"'\s&?]+)`)
+	credentialKeyPattern    = regexp.MustCompile(`(?i)(?P<key>` + keyAlternation(credentialKeys) + `)(?P<sep>["']?\s*[:=]\s*["']?)(?P<value>[^"'\s&?]+)`)
 	credentialKeyIndex      = 2 * credentialKeyPattern.SubexpIndex("key")
 	credentialSepIndex      = 2 * credentialKeyPattern.SubexpIndex("sep")
 	credentialValueIndex    = 2 * credentialKeyPattern.SubexpIndex("value")
@@ -221,8 +221,7 @@ func redactCredentialKeys(text, marker string) string {
 // secrets the login flow registers.
 func isProseMention(text string, match []int) bool {
 	keyStart, keyEnd := match[credentialKeyIndex], match[credentialKeyIndex+1]
-	key := strings.ToLower(text[keyStart:keyEnd])
-	if key != "code" && key != "state" {
+	if !isWordKey(strings.ToLower(text[keyStart:keyEnd])) {
 		return false
 	}
 	if keyStart > 0 && (isKeyByte(text[keyStart-1]) || isQuote(text[keyStart-1])) {
@@ -256,6 +255,15 @@ func isLetters(value string) bool {
 
 func isLetter(b byte) bool {
 	return ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z')
+}
+
+// keyAlternation joins keys into a regexp alternation, in list order.
+func keyAlternation(keys []string) string {
+	quoted := make([]string, len(keys))
+	for i, key := range keys {
+		quoted[i] = regexp.QuoteMeta(key)
+	}
+	return strings.Join(quoted, "|")
 }
 
 func secretStrings(secrets []Secret) []string {
