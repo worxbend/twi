@@ -178,3 +178,21 @@ func TestWriteNonSecretFileRoundTripsEscapedValues(t *testing.T) {
 		t.Fatalf("ClientID after round-trip = %q, want %q", loaded.Twitch.ClientID, cfg.Twitch.ClientID)
 	}
 }
+
+func TestWriteNonSecretFileLeavesOnlyAPrivateFile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "twi")
+	path := filepath.Join(dir, "config.toml")
+	for range 2 {
+		if err := WriteNonSecretFile(path, Default()); err != nil {
+			t.Fatalf("WriteNonSecretFile returned error: %v", err)
+		}
+	}
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("config file mode = %v, %v; want 0600", info.Mode(), err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("config directory holds %d entries (%v), want only the config file", len(entries), err)
+	}
+}
