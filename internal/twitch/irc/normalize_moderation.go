@@ -29,7 +29,7 @@ func NormalizeClearChatMessage(message gempir.ClearChatMessage) twitch.Event {
 			TargetLogin:  textsafe.Display(message.TargetUsername),
 			BanDuration:  time.Duration(message.BanDuration) * time.Second,
 			Text:         textsafe.Display(message.Message),
-			RawTags:      cloneStringMap(message.Tags),
+			RawTags:      cloneNonEmpty(message.Tags),
 		},
 	}
 }
@@ -43,7 +43,7 @@ func NormalizeClearMessage(message gempir.ClearMessage) twitch.Event {
 			TargetLogin:     textsafe.Display(message.Login),
 			TargetMessageID: message.TargetMsgID,
 			Text:            textsafe.Display(message.Message),
-			RawTags:         cloneStringMap(message.Tags),
+			RawTags:         cloneNonEmpty(message.Tags),
 		},
 	}
 }

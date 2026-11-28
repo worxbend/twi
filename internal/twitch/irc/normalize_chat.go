@@ -31,10 +31,10 @@ func NormalizeUserNoticeMessage(message gempir.UserNoticeMessage) twitch.Event {
 			Text:        textsafe.Display(message.Message),
 			SystemText:  textsafe.Display(message.SystemMsg),
 			MessageID:   message.MsgID,
-			Params:      cloneStringMap(message.MsgParams),
+			Params:      cloneNonEmpty(message.MsgParams),
 			Emotes:      emotes,
 			Fragments:   normalizeMessageFragments(message.Message, emotes),
-			RawTags:     cloneStringMap(message.Tags),
+			RawTags:     cloneNonEmpty(message.Tags),
 		},
 	}
 }
@@ -78,7 +78,7 @@ func normalizeChatMessage(message gempir.PrivateMessage) twitch.ChatMessage {
 		Type:         messageType,
 		Bits:         parseBitsTag(tags),
 		FirstMessage: parseFirstMessageTag(tags),
-		RawTags:      cloneStringMap(tags),
+		RawTags:      cloneNonEmpty(tags),
 	}
 }
 

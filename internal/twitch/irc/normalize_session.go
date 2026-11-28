@@ -18,7 +18,7 @@ func NormalizeNoticeMessage(message gempir.NoticeMessage) twitch.Event {
 			ID:         message.MsgID,
 			Text:       textsafe.Display(message.Message),
 			AuthFailed: isAuthNoticeText(message.Message),
-			RawTags:    cloneStringMap(message.Tags),
+			RawTags:    cloneNonEmpty(message.Tags),
 		},
 	}
 }
@@ -29,8 +29,8 @@ func NormalizeRoomStateMessage(message gempir.RoomStateMessage) twitch.Event {
 		RoomState: twitch.RoomState{
 			Channel: message.Channel,
 			RoomID:  message.RoomID,
-			State:   cloneIntMap(message.State),
-			RawTags: cloneStringMap(message.Tags),
+			State:   cloneNonEmpty(message.State),
+			RawTags: cloneNonEmpty(message.Tags),
 		},
 	}
 }
@@ -45,8 +45,8 @@ func NormalizeUserStateMessage(message gempir.UserStateMessage) twitch.Event {
 			DisplayName: textsafe.Display(message.User.DisplayName),
 			AuthorColor: message.User.Color,
 			Badges:      normalizeBadges(message.User.Badges, message.Tags),
-			EmoteSets:   cloneStringSlice(message.EmoteSets),
-			RawTags:     cloneStringMap(message.Tags),
+			EmoteSets:   cloneNonEmptySlice(message.EmoteSets),
+			RawTags:     cloneNonEmpty(message.Tags),
 		},
 	}
 }
@@ -116,7 +116,7 @@ func NormalizeRawMessage(message gempir.RawMessage) twitch.Event {
 			RawType: message.RawType,
 			Text:    textsafe.Display(message.Message),
 			Raw:     message.Raw,
-			RawTags: cloneStringMap(message.Tags),
+			RawTags: cloneNonEmpty(message.Tags),
 		},
 	}
 }

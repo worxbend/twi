@@ -1,6 +1,8 @@
 package irc
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
@@ -44,33 +46,19 @@ func normalizeMessage(message gempir.Message, now time.Time) twitch.Event {
 	}
 }
 
-func cloneStringMap(in map[string]string) map[string]string {
-	if len(in) == 0 {
+// cloneNonEmpty copies m and returns nil for an empty map, which maps.Clone
+// alone does not: a normalized event carries nil, not an empty allocation.
+func cloneNonEmpty[M ~map[K]V, K comparable, V any](m M) M {
+	if len(m) == 0 {
 		return nil
 	}
-	out := make(map[string]string, len(in))
-	for key, value := range in {
-		out[key] = value
-	}
-	return out
+	return maps.Clone(m)
 }
 
-func cloneIntMap(in map[string]int) map[string]int {
-	if len(in) == 0 {
+// cloneNonEmptySlice is the slice twin of cloneNonEmpty.
+func cloneNonEmptySlice[S ~[]E, E any](s S) S {
+	if len(s) == 0 {
 		return nil
 	}
-	out := make(map[string]int, len(in))
-	for key, value := range in {
-		out[key] = value
-	}
-	return out
-}
-
-func cloneStringSlice(in []string) []string {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]string, len(in))
-	copy(out, in)
-	return out
+	return slices.Clone(s)
 }
