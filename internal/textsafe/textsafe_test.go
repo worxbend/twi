@@ -1,6 +1,9 @@
 package textsafe
 
-import "testing"
+import (
+	"testing"
+	"unicode/utf8"
+)
 
 func TestDisplayStripsEscapeSequencesAndControls(t *testing.T) {
 	cases := []struct {
@@ -34,5 +37,54 @@ func TestDisplayReturnsInputUnchangedWhenNothingToStrip(t *testing.T) {
 	in := "an ordinary message with emoji \U0001F600"
 	if got := Display(in); got != in {
 		t.Fatalf("Display changed clean text: %q", got)
+	}
+}
+
+// SEC-013: a lone 0x9b is an 8-bit CSI to terminals that honour C1, but
+// ranging over the string decodes it as U+FFFD, which is not a control.
+func TestDisplayDropsInvalidUTF8Bytes(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"lone c1 csi byte", "a\x9b2Jb", "a2Jb"},
+		{"invalid byte next to another unsafe rune", "a\x9b\x1bb", "ab"},
+		{"truncated multi-byte sequence", "a\xe2\x80b", "ab"},
+		{"well-formed replacement character survives", "a\ufffdb", "a\ufffdb"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Display(tc.in)
+			if got != tc.want {
+				t.Fatalf("Display(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if !utf8.ValidString(got) {
+				t.Fatalf("Display(%q) = %q is not valid UTF-8", tc.in, got)
+			}
+			if NeedsSanitizing(tc.in) != (tc.in != tc.want) {
+				t.Fatalf("NeedsSanitizing(%q) disagrees with Display", tc.in)
+			}
+		})
+	}
+}
+
+func TestDisplayDropsArabicLetterMarkAndLineSeparators(t *testing.T) {
+	for _, in := range []string{"\u061c", "\u2028", "\u2029"} {
+		if got := Display(in); got != "" {
+			t.Errorf("Display(%q) = %q, want empty", in, got)
+		}
+		if !NeedsSanitizing(in) {
+			t.Errorf("NeedsSanitizing(%q) = false, want true", in)
+		}
+	}
+}
+
+func TestDisplayCleanASCIIDoesNotAllocate(t *testing.T) {
+	allocs := testing.AllocsPerRun(100, func() {
+		_ = Display("hello")
+	})
+	if allocs != 0 {
+		t.Fatalf("Display on clean ASCII allocated %v times, want 0", allocs)
 	}
 }

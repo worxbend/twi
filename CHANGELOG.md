@@ -32,6 +32,9 @@ report their build revision and `development` unless an explicit version is supp
   exactly `0600`, which left the exposed token on disk. They now remove it or
   replace it with a `0600` file; symlinks are still refused. Stricter modes
   (such as a `0400` file) are accepted, and mode errors name the `chmod` fix.
+- Terminal-safe text now also drops bytes that are not valid UTF-8 (a lone
+  `0x9b` is an 8-bit CSI), ARABIC LETTER MARK (U+061C), and the line and
+  paragraph separators U+2028/U+2029.
 
 ## [0.19.0] — 2026-10-12
 
