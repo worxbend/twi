@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -69,7 +68,7 @@ func renderRuns(width int, background string, runs ...run) string {
 			Bold(piece.bold).
 			Italic(piece.italic).
 			Render(text))
-		used += uniseg.StringWidth(text)
+		used += termtext.Width(text)
 	}
 	if used < width {
 		builder.WriteString(lipgloss.NewStyle().
@@ -343,11 +342,9 @@ func pickerSelectedLine(selected, total, height int) int {
 // with what hit-testing measures.
 func splitCells(line string) []string {
 	cells := make([]string, 0, len(line))
-	graphemes := uniseg.NewGraphemes(line)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
+	for cluster, width := range termtext.Clusters(line) {
 		cells = append(cells, cluster)
-		for extra := uniseg.StringWidth(cluster) - 1; extra > 0; extra-- {
+		for extra := width - 1; extra > 0; extra-- {
 			cells = append(cells, "")
 		}
 	}
