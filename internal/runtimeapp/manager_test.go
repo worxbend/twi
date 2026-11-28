@@ -7,17 +7,18 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 type appTokens struct{ calls int }
 
-func (t *appTokens) Acquire(context.Context) (auth.Secret, time.Time, error) {
+func (t *appTokens) Acquire(context.Context) (secret.Secret, time.Time, error) {
 	t.calls++
-	return auth.NewSecret("fake-app-token"), time.Now().Add(time.Hour), nil
+	return secret.NewSecret("fake-app-token"), time.Now().Add(time.Hour), nil
 }
-func (t *appTokens) Validate(context.Context, auth.Secret) error { return nil }
+func (t *appTokens) Validate(context.Context, secret.Secret) error { return nil }
 
 type grants struct {
 	senderScopes []auth.Scope

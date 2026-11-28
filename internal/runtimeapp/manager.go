@@ -10,13 +10,14 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 type TokenProvider interface {
-	Acquire(context.Context) (auth.Secret, time.Time, error)
-	Validate(context.Context, auth.Secret) error
+	Acquire(context.Context) (secret.Secret, time.Time, error)
+	Validate(context.Context, secret.Secret) error
 }
 type GrantLookup interface {
 	GetGrants(context.Context, []string) ([]helix.AuthorizationGrant, error)
@@ -30,7 +31,7 @@ type Config struct {
 type Manager struct {
 	mu                 sync.RWMutex
 	config             Config
-	token              auth.Secret
+	token              secret.Secret
 	expires, validated time.Time
 	moderators         map[string]bool
 }
