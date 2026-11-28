@@ -11,23 +11,6 @@ import (
 	"github.com/worxbend/twi/internal/storage"
 )
 
-func (r *runner) credentialStore() (storage.CredentialStore, error) {
-	if r.account != "" {
-		return r.newNamedCredentialStore(r.account)
-	}
-	return r.newCredentialStore()
-}
-
-func (r *runner) selectAccount(name string) error {
-	if name != "" {
-		if err := storage.ValidateAccountName(name); err != nil {
-			return err
-		}
-	}
-	r.account = name
-	return nil
-}
-
 func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fail := func(err error) int { fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error())); return 7 }
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {

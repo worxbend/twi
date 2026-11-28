@@ -18,7 +18,6 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/history"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/irc"
@@ -210,17 +209,6 @@ func newStreamStatusResolver(cfg config.Config, tokenSource func() string) twitc
 	}
 	return newHelixAdapter(cfg, tokenSource, helixInteractiveTimeout,
 		func(c helix.ClientConfig) twitch.StreamLookup { return helix.NewStreamsClient(c) })
-}
-
-type credentialLoadStatus struct {
-	Path                string
-	Label               string
-	Location            string
-	Present             bool
-	AccessTokenShadowed bool
-	Err                 error
-	Store               storage.CredentialStore
-	Record              storage.CredentialRecord
 }
 
 // chatOptions is the parsed command line of `twi chat`.
@@ -571,132 +559,6 @@ func liveTokenValidationDetail(validation twitch.TokenValidationResult, fallback
 	}
 	return fallback
 }
-
-func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config) (credentialLoadStatus, error) {
-	store, err := r.credentialStore()
-	status := credentialLoadStatus{}
-	if store != nil {
-		status.Path = credentialStorePath(store)
-		status.Label = credentialStoreLabel(store)
-		status.Location = credentialStoreLocation(store)
-		status.Store = store
-	}
-	if err != nil {
-		status.Err = err
-		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && r.account == "" {
-			return status, nil
-		}
-		return status, err
-	}
-	if store == nil {
-		if r.account != "" {
-			return status, errors.New("named account credential store unavailable")
-		}
-		return status, nil
-	}
-
-	record, ok, err := store.LoadCredentials(ctx)
-	if err != nil {
-		status.Err = err
-		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && r.account == "" {
-			return status, nil
-		}
-		return status, err
-	}
-	status.Present = ok
-	if r.account != "" && !ok {
-		return status, errors.New("named account has no saved credentials; run twi login --account NAME")
-	}
-	if ok {
-		if r.account != "" {
-			cfg.Twitch.Username = ""
-			cfg.Twitch.OAuthToken = ""
-			cfg.Twitch.RefreshToken = ""
-			cfg.Twitch.ClientID = ""
-		}
-		status.Record = record.Clone()
-		status.AccessTokenShadowed = savedTokenShadowed(cfg.Twitch.OAuthToken, record.AccessToken)
-		applyCredentialRecord(cfg, record)
-	}
-	return status, nil
-}
-
-// refreshCapabilityWarning names the gap that ends a long session.
-//
-// Twitch access tokens last about four hours. twi refreshes on auth failure,
-// but the refresh flow needs the client secret alongside the refresh token and
-// client ID, and `twi login` deliberately does not save a secret. The usual
-// setup therefore holds a refresh token it can never redeem: chat simply stops
-// partway through a stream, having warned about nothing. Saying so at startup
-// costs one line and turns a mystery disconnect into a known limitation.
-func refreshCapabilityWarning(cfg config.TwitchConfig) string {
-	if strings.TrimSpace(cfg.RefreshToken) == "" || strings.TrimSpace(cfg.ClientSecret) != "" {
-		return ""
-	}
-	if strings.TrimSpace(cfg.ClientID) == "" {
-		return ""
-	}
-	return "warning: no client secret is configured, so the saved refresh token cannot be redeemed. " +
-		"Live chat will disconnect when this token expires (about 4 hours) and will not reconnect on its own. " +
-		"Set TWI_TWITCH_CLIENT_SECRET to your Twitch application's secret, or re-run `twi login` if chat drops."
-}
-
-func credentialPrecedenceHint(status credentialLoadStatus) string {
-	if !status.AccessTokenShadowed {
-		return ""
-	}
-	return "Saved login credentials are present but were not used because environment or flat-config token credentials take precedence; unset TWI_TWITCH_OAUTH_TOKEN/TWITCH_ACCESS_TOKEN or remove twitch_oauth_token from config.toml, then retry."
-}
-
-func credentialStorePath(store storage.CredentialStore) string {
-	if withPath, ok := store.(interface{ Path() string }); ok {
-		return withPath.Path()
-	}
-	return ""
-}
-
-func credentialStoreLabel(store storage.CredentialStore) string {
-	if withLabel, ok := store.(interface{ StoreLabel() string }); ok {
-		return strings.TrimSpace(withLabel.StoreLabel())
-	}
-	if credentialStorePath(store) != "" {
-		return "credential file"
-	}
-	return "credential store"
-}
-
-func credentialStoreLocation(store storage.CredentialStore) string {
-	if withLocation, ok := store.(interface{ StoreLocation() string }); ok {
-		return strings.TrimSpace(withLocation.StoreLocation())
-	}
-	if path := credentialStorePath(store); path != "" {
-		return path
-	}
-	return credentialStoreLabel(store)
-}
-
-func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) {
-	if cfg == nil {
-		return
-	}
-	if strings.TrimSpace(cfg.Twitch.Username) == "" {
-		cfg.Twitch.Username = strings.TrimSpace(record.Login)
-	}
-	if strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
-		cfg.Twitch.OAuthToken = twitch.NormalizeIRCOAuthToken(record.AccessToken.Reveal())
-	}
-	if strings.TrimSpace(cfg.Twitch.RefreshToken) == "" {
-		cfg.Twitch.RefreshToken = record.RefreshToken.Reveal()
-	}
-	if strings.TrimSpace(cfg.Twitch.ClientID) == "" {
-		cfg.Twitch.ClientID = strings.TrimSpace(record.ClientID)
-	}
-}
-
-// credentialStoreUnavailableMsg is the shared detail for the cases where no
-// credential store can serve the process, kept identical so login, chat, and
-// doctor all name the same failure the same way.
-const credentialStoreUnavailableMsg = "credential store unavailable"
 
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) int {
 	source, err := app.NewHistoryChatSource(ctx, path, cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
