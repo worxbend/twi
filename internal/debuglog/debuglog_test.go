@@ -84,3 +84,46 @@ func TestURLFieldsDoNotIncludeRawSourceURL(t *testing.T) {
 		}
 	}
 }
+
+// TestContainsCredentialMarker pins the marker vocabulary debug-log URL parts
+// are scanned with. Unlike config values, a bare compound key name or the bare
+// word "authorization" counts; hyphen spellings and "bearer%20" do not
+// (SEC-016, T-079).
+func TestContainsCredentialMarker(t *testing.T) {
+	for _, value := range []string{
+		"xoauth:y", "xaccess_tokeny", "xoauth_tokeny", "xrefresh_tokeny", "xclient_secrety",
+		"xauthorization_codey", "xcode_verifiery", "xcode_challengey", "xauthorizationy",
+		"xbearer y", "xstate=y", "xstate:y", "xcode=y", "xcode:y",
+		"OAUTH:Y", "ACCESS_TOKEN", "Authorization", "  bearer y  ", "authorization-code=y",
+	} {
+		if !containsCredentialMarker(value) {
+			t.Errorf("containsCredentialMarker(%q) = false, want true", value)
+		}
+	}
+	for _, value := range []string{
+		"", "access-token=y", "refresh-token:y", "client-secret=y", "code-verifier=y",
+		"code-challenge=y", "bearer%20y", "x bearer ", "state of the art", "code review",
+	} {
+		if containsCredentialMarker(value) {
+			t.Errorf("containsCredentialMarker(%q) = true, want false", value)
+		}
+	}
+}
+
+// TestLoggerRedactCredentialShapes is the debuglog row of the SEC-016 table.
+// The last three rows pin today's over-redaction, which T-183 keeps: a key
+// glued to a word, or a value holding a digit, stays a credential.
+func TestLoggerRedactCredentialShapes(t *testing.T) {
+	logger := New(&bytes.Buffer{}, Options{Enabled: true})
+	for _, tc := range []struct{ input, want string }{
+		{"access_token=s3cr3t", "access_token=" + Redacted},
+		{`oauth:"s3cr3t"`, Redacted},
+		{"unicode: y", "unicode: " + Redacted},
+		{"status code: 500", "status code: " + Redacted},
+		{"statuscode=500", "statuscode=" + Redacted},
+	} {
+		if got := logger.Redact(tc.input); got != tc.want {
+			t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}

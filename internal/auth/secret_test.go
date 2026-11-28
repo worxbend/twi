@@ -220,6 +220,24 @@ func TestRedactorRedactsColonSpaceValuesThatAreNotPlainWords(t *testing.T) {
 	}
 }
 
+// TestRedactorCredentialShapes is the Redactor row of the SEC-016 table. The
+// last three rows pin today's over-redaction, which the T-183 prose rule keeps
+// on purpose: a key glued to a word ("authcode", "unicode") and a value
+// holding a digit both stay credentials.
+func TestRedactorCredentialShapes(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"access_token=s3cr3t", "access_token=" + RedactedSecret},
+		{`oauth:"s3cr3t"`, RedactedSecret},
+		{"unicode: y", "unicode: " + RedactedSecret},
+		{"status code: 500", "status code: " + RedactedSecret},
+		{"statuscode=500", "statuscode=" + RedactedSecret},
+	} {
+		if got := NewRedactor().Redact(tc.input); got != tc.want {
+			t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
+
 func TestRedactorRedactsAuthorizationBearerHeader(t *testing.T) {
 	const token = "headertokenfixture"
 	got := NewRedactor().Redact("Authorization: Bearer " + token)
