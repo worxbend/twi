@@ -88,7 +88,8 @@ func New(config Config) (*Service, error) {
 	return &Service{config: config}, nil
 }
 
-// SelectedChannels returns a copy of the capture selection.
+// Identity returns the token identity from Config.Identity, or the zero
+// identity when none is configured.
 func (s *Service) Identity() twitch.TokenIdentity {
 	if s.config.Identity != nil {
 		return s.config.Identity()
@@ -96,6 +97,7 @@ func (s *Service) Identity() twitch.TokenIdentity {
 	return twitch.TokenIdentity{}
 }
 
+// SelectedChannels returns a copy of the capture selection.
 func (s *Service) SelectedChannels() []string { return append([]string(nil), s.config.Channels...) }
 
 // Run starts a bounded reader. Callers must cancel the context when done.
