@@ -132,6 +132,17 @@ func TestProduceHelpOnlyStdout(t *testing.T) {
 	}
 }
 
+// Since T-089 --request-timeout bounds every Twitch API call, not only the send.
+func TestProduceHelpDescribesRequestTimeout(t *testing.T) {
+	var out bytes.Buffer
+	if code := newRunner().runProduce(context.Background(), []string{"--help"}, strings.NewReader(""), &out, io.Discard); code != 0 {
+		t.Fatal(code)
+	}
+	if !strings.Contains(out.String(), "-request-timeout duration\n    \ttimeout for each Twitch API call and chat send (default 15s)\n") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestProduceHelpFlagTextRemainsPayload(t *testing.T) {
 	r := newRunner()
 
