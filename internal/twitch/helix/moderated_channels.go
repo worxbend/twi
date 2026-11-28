@@ -13,7 +13,30 @@ import (
 
 const maxModeratedChannelPages = 50
 
-var ErrModeratorProofIncomplete = errors.New("moderated channel lookup exceeded pagination bound")
+// ErrModeratorProofIncomplete reports a moderated-channel walk that stopped
+// before it could prove or rule out every selected ID. It wraps
+// ErrPaginationIncomplete.
+var ErrModeratorProofIncomplete error = moderatorProofIncomplete{}
+
+type moderatorProofIncomplete struct{}
+
+func (moderatorProofIncomplete) Error() string {
+	return "moderated channel lookup exceeded pagination bound"
+}
+
+func (moderatorProofIncomplete) Unwrap() error { return ErrPaginationIncomplete }
+
+// moderatedChannelsLabels reports every Get Moderated Channels failure. A
+// 401 means the token lacks user:read:moderated_channels.
+var moderatedChannelsLabels = errorLabels{
+	action:   "get Twitch moderated channels",
+	subject:  "moderated channels",
+	endpoint: "Get Moderated Channels",
+
+	channelAPIReasons: map[int]twitch.ChannelAPIReason{
+		http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
+	},
+}
 
 type ModeratedChannelsClient struct {
 	transport
@@ -47,47 +70,33 @@ func (c *ModeratedChannelsClient) GetModeratedChannels(ctx context.Context, user
 	}
 	result := []twitch.ModeratedChannel{}
 	seenIDs := map[string]bool{}
-	seenCursors := map[string]bool{}
-	cursor := ""
-	for range maxModeratedChannelPages {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		parsed, err := url.Parse(c.endpoint)
-		if err != nil {
-			return nil, credentialSafeUserError("create moderated channels request", err, c.token())
-		}
-		query := parsed.Query()
-		query.Set("user_id", userID)
-		query.Set("first", "100")
-		if cursor != "" {
-			query.Set("after", cursor)
-		}
-		parsed.RawQuery = query.Encode()
-		response, err := getJSON[moderatedChannelsResponse](ctx, c.transport, parsed.String(), errorLabels{action: "get Twitch moderated channels", subject: "moderated channels", endpoint: "Get Moderated Channels", channelAPIReasons: map[int]twitch.ChannelAPIReason{http.StatusUnauthorized: twitch.ChannelAPIMissingScope}})
-		if err != nil {
-			return nil, err
-		}
-		for _, item := range response.Data {
+	walk := pageWalk{
+		endpoint: c.endpoint,
+		query:    url.Values{"user_id": {userID}, "first": {"100"}},
+		labels:   moderatedChannelsLabels,
+		maxPages: maxModeratedChannelPages,
+	}
+	err := paginate(ctx, c.transport, walk, func(page moderatedChannelsResponse) bool {
+		for _, item := range page.Data {
 			if wanted[item.BroadcasterID] && !seenIDs[item.BroadcasterID] {
 				seenIDs[item.BroadcasterID] = true
 				result = append(result, twitch.ModeratedChannel{BroadcasterID: item.BroadcasterID, BroadcasterLogin: twitch.ChannelKey(item.BroadcasterLogin), BroadcasterName: textsafe.Display(item.BroadcasterName)})
 			}
 		}
-		if len(seenIDs) == len(wanted) {
-			return result, nil
-		}
-		cursor = response.Pagination.Cursor
-		if cursor == "" {
-			return result, nil
-		}
-		if len(response.Data) == 0 || len(cursor) > 4096 || seenCursors[cursor] {
-			return nil, ErrModeratorProofIncomplete
-		}
-		seenCursors[cursor] = true
+		return len(seenIDs) == len(wanted)
+	})
+	if errors.Is(err, ErrPaginationIncomplete) {
+		return nil, ErrModeratorProofIncomplete
 	}
-	return nil, ErrModeratorProofIncomplete
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
+
+func (r moderatedChannelsResponse) nextCursor() string { return r.Pagination.Cursor }
+
+func (r moderatedChannelsResponse) empty() bool { return len(r.Data) == 0 }
 
 type moderatedChannelsResponse struct {
 	Data []struct {

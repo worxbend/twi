@@ -87,3 +87,14 @@ func TestModeratorProofBoundsPaginationAndRedactsScopeFailure(t *testing.T) {
 		}
 	})
 }
+
+// Callers that only know the shared pagination signal still recognise an
+// incomplete moderator proof, and its message is unchanged.
+func TestModeratorProofIncompleteWrapsPaginationIncomplete(t *testing.T) {
+	if !errors.Is(ErrModeratorProofIncomplete, ErrPaginationIncomplete) {
+		t.Fatal("ErrModeratorProofIncomplete does not wrap ErrPaginationIncomplete")
+	}
+	if got, want := ErrModeratorProofIncomplete.Error(), "moderated channel lookup exceeded pagination bound"; got != want {
+		t.Fatalf("message = %q, want %q", got, want)
+	}
+}
