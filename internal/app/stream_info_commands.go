@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -91,12 +89,7 @@ func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
 		return nil
 	}
 
-	original := m.streamInfo.original
-	title := strings.TrimSpace(m.streamInfo.title)
-	category := strings.TrimSpace(m.streamInfo.category)
-	categoryGameID := m.streamInfo.categoryGameID
-	language := strings.TrimSpace(m.streamInfo.language)
-	tags := parseStreamInfoTags(m.streamInfo.tags)
+	update, next := m.streamInfo.diffChannelInfo()
 	broadcasterID := m.selfBroadcasterID
 	channelManager := m.services.channelManager
 
@@ -109,27 +102,6 @@ func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(lifetime, streamInfoRequestTimeout)
 		defer cancel()
-
-		update := twitch.ChannelInfoUpdate{}
-		next := original
-		if title != original.Title {
-			update.Title = &title
-			next.Title = title
-		}
-		if language != original.Language {
-			update.Language = &language
-			next.Language = language
-		}
-		if !slices.Equal(tags, original.Tags) {
-			update.Tags = &tags
-			next.Tags = tags
-		}
-		if category != original.GameName {
-			id := categoryGameID
-			update.GameID = &id
-			next.GameID = id
-			next.GameName = category
-		}
 
 		if update.IsEmpty() {
 			return streamInfoSavedMsg{info: next, noChanges: true}

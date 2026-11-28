@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -61,6 +62,33 @@ func (m *shellModel) seedStreamInfoFields(info twitch.ChannelInfo) {
 	m.streamInfo.categoryGameID = info.GameID
 	m.streamInfo.language = info.Language
 	m.streamInfo.tags = strings.Join(info.Tags, ", ")
+}
+
+// diffChannelInfo returns the changed fields and the snapshot after the save.
+func (s streamInfoState) diffChannelInfo() (update twitch.ChannelInfoUpdate, next twitch.ChannelInfo) {
+	title := strings.TrimSpace(s.title)
+	category := strings.TrimSpace(s.category)
+	language := strings.TrimSpace(s.language)
+	tags := parseStreamInfoTags(s.tags)
+	next = s.original
+	if title != s.original.Title {
+		update.Title = &title
+		next.Title = title
+	}
+	if language != s.original.Language {
+		update.Language = &language
+		next.Language = language
+	}
+	if !slices.Equal(tags, s.original.Tags) {
+		update.Tags = &tags
+		next.Tags = tags
+	}
+	if category != s.original.GameName {
+		update.GameID = &s.categoryGameID
+		next.GameID = s.categoryGameID
+		next.GameName = category
+	}
+	return update, next
 }
 
 func parseStreamInfoTags(raw string) []string {
