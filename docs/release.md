@@ -57,6 +57,37 @@ The existing Linux installer verifies the downloaded binary's sibling checksum.
 These checks establish integrity relative to the downloaded manifest; repository
 release access remains the trust boundary.
 
+## Build provenance attestations
+
+The tag release workflow signs a SLSA build provenance attestation before it
+uploads anything. Its subjects are every uploaded asset: the four binaries with
+their SBOM, provenance and `.sha256` files, `SHA256SUMS`, `install.sh` and
+`install.sh.sha256`. GitHub's `actions/attest` signs it with a short-lived
+Sigstore certificate bound to `.github/workflows/release.yml` at the release
+tag. If attestation fails, the release gets no assets. Only the `publish` job
+holds `id-token: write` and `attestations: write`; the build job stays read-only.
+
+Unlike `SHA256SUMS`, an attestation proves the file came from this repository's
+release workflow, not just that it matches a manifest from the same release.
+Verify a downloaded asset with a current GitHub CLI:
+
+```sh
+gh attestation verify twi_linux_amd64 \
+  --repo worxbend/twi \
+  --signer-workflow worxbend/twi/.github/workflows/release.yml \
+  --source-ref refs/tags/vX.Y.Z \
+  --deny-self-hosted-runners
+```
+
+Replace `vX.Y.Z` with the release tag. A zero exit status means GitHub holds a
+valid provenance attestation for that exact file digest, signed by the release
+workflow at that tag on a GitHub-hosted runner. The same command works for any
+other release asset, for example `SHA256SUMS`. Releases published before
+attestations were added have none, and verification fails for them.
+
+The local `.provenance.json` files described above are still unsigned. The
+signed attestation is the one to trust.
+
 Specification references: [CycloneDX 1.6 JSON schema](https://github.com/CycloneDX/specification/blob/master/schema/bom-1.6.schema.json),
 [SLSA provenance v1](https://slsa.dev/spec/v1.0/provenance), and
 [Go build information](https://pkg.go.dev/runtime/debug#BuildInfo).
@@ -74,7 +105,7 @@ python3 scripts/verify-action-pins.py
 python3 scripts/verify-action-pins.py --online
 ```
 
-The pins were checked against each upstream repository on 2026-10-12. Pinning
+The pins were checked against each upstream repository on 2026-11-28. Pinning
 follows [GitHub's secure action-use guidance](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
 Dependency updates should change the reviewed manifest and workflow references
 together after verifying the upstream release.

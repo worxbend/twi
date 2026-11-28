@@ -11,6 +11,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ## [Unreleased]
 
+### Security
+
+- **Signed release provenance:** tagged releases now carry a GitHub build
+  provenance attestation for every asset; verify with `gh attestation verify`.
+
 ## [0.19.0] — 2026-10-12
 
 ### Added

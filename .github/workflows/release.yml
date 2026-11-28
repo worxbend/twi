@@ -71,8 +71,12 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # id-token and attestations sign and store build provenance (Sigstore
+    # OIDC); only this job attests, so only this job holds them.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Check out release notes inputs
@@ -89,6 +93,18 @@ jobs:
         with:
           name: twi-release-dry-run
           path: ${{ runner.temp }}/twi-release
+
+      # Runs before upload: a failed attestation publishes nothing.
+      # The subjects match the release assets uploaded below.
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/twi-release/install.sh
+            ${{ runner.temp }}/twi-release/install.sh.sha256
+            ${{ runner.temp }}/twi-release/twi_linux_*
+            ${{ runner.temp }}/twi-release/twi_darwin_*
+            ${{ runner.temp }}/twi-release/SHA256SUMS
 
       - name: Publish GitHub release
         env:

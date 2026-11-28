@@ -1,6 +1,7 @@
 {
-  "verified_at": "2026-10-12",
+  "verified_at": "2026-11-28",
   "actions": {
+    "actions/attest": {"tag": "v4.2.2", "commit": "1e69f48acb82d1966a394da916b4c1698aa569d6"},
     "actions/checkout": {"tag": "v7.0.1", "commit": "3d3c42e5aac5ba805825da76410c181273ba90b1"},
     "actions/setup-go": {"tag": "v7.0.0", "commit": "b7ad1dad31e06c5925ef5d2fc7ad053ef454303e"},
     "actions/upload-artifact": {"tag": "v7.0.2", "commit": "cf430e030ddbb5b0abf93d22962f4752f3646cd9"},
