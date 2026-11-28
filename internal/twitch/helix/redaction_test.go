@@ -12,7 +12,7 @@ import (
 //
 // Helix error responses are echoed into user-facing errors and the debug log
 // through credentialSafeUserError, so anything this scanner misses is printed.
-// The keys below are the ones internal/auth -- the package that owns this
+// The keys below are the ones internal/secret -- the package that owns this
 // policy -- redacts.
 func TestRedactCredentialsCoversEveryCredentialKey(t *testing.T) {
 	keys := []string{

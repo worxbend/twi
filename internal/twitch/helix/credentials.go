@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -43,18 +43,18 @@ func credentialSafeUserError(action string, err error, oauthToken string) error 
 
 // redactCredentials makes a Helix response or error safe to show and to log.
 //
-// The rules live in internal/auth, which owns this policy for the whole
+// The rules live in internal/secret, which owns this policy for the whole
 // program. This package used to carry its own copy of the patterns, and it had
 // drifted: it never matched access_token, oauth_token, code_verifier,
 // code_challenge or state, so a Helix error body echoing any of those printed
 // the value.
 func redactCredentials(value string, credentials twitch.TokenCredentials) string {
 	secrets := credentialSecrets(credentials)
-	values := make([]auth.Secret, 0, len(secrets))
-	for _, secret := range secrets {
-		values = append(values, auth.NewSecret(secret))
+	values := make([]secret.Secret, 0, len(secrets))
+	for _, raw := range secrets {
+		values = append(values, secret.NewSecret(raw))
 	}
-	return auth.NewRedactor(values...).Redact(value)
+	return secret.NewRedactor(values...).Redact(value)
 }
 
 // credentialSecrets lists the distinct, non-empty secret values in

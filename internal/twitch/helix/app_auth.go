@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
@@ -18,13 +19,13 @@ import (
 type AppTokenClient struct {
 	client                *http.Client
 	clientID              string
-	secret                auth.Secret
+	secret                secret.Secret
 	tokenURL, validateURL string
 }
 type AppTokenConfig struct {
 	HTTPClient            *http.Client
 	ClientID              string
-	ClientSecret          auth.Secret
+	ClientSecret          secret.Secret
 	TokenURL, ValidateURL string
 }
 
@@ -36,26 +37,26 @@ func NewAppTokenClient(config AppTokenConfig) *AppTokenClient {
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &AppTokenClient{client: &client, clientID: config.ClientID, secret: config.ClientSecret, tokenURL: endpointOrDefault(config.TokenURL, auth.DefaultTwitchOAuthTokenURL), validateURL: endpointOrDefault(config.ValidateURL, auth.DefaultTwitchOAuthValidateURL)}
 }
-func (c *AppTokenClient) Acquire(ctx context.Context) (auth.Secret, time.Time, error) {
+func (c *AppTokenClient) Acquire(ctx context.Context) (secret.Secret, time.Time, error) {
 	if c.clientID == "" || !c.secret.Present() {
-		return auth.NewSecret(""), time.Time{}, fmt.Errorf("app sending requires client ID and client secret: %w", twitch.ErrAuthFailed)
+		return secret.NewSecret(""), time.Time{}, fmt.Errorf("app sending requires client ID and client secret: %w", twitch.ErrAuthFailed)
 	}
 	values := url.Values{"client_id": {c.clientID}, "client_secret": {c.secret.Reveal()}, "grant_type": {"client_credentials"}}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL, strings.NewReader(values.Encode()))
 	if err != nil {
-		return auth.NewSecret(""), time.Time{}, twitch.NewSafeError("cannot create app token request", err)
+		return secret.NewSecret(""), time.Time{}, twitch.NewSafeError("cannot create app token request", err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response, err := c.client.Do(request)
 	if err != nil {
-		return auth.NewSecret(""), time.Time{}, twitch.NewSafeError("app token endpoint unavailable", err)
+		return secret.NewSecret(""), time.Time{}, twitch.NewSafeError("app token endpoint unavailable", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 200 {
 		if response.StatusCode == 400 || response.StatusCode == 401 || response.StatusCode == 403 {
-			return auth.NewSecret(""), time.Time{}, fmt.Errorf("app token rejected (HTTP %d): %w", response.StatusCode, twitch.ErrAuthFailed)
+			return secret.NewSecret(""), time.Time{}, fmt.Errorf("app token rejected (HTTP %d): %w", response.StatusCode, twitch.ErrAuthFailed)
 		}
-		return auth.NewSecret(""), time.Time{}, fmt.Errorf("app token endpoint unavailable (HTTP %d)", response.StatusCode)
+		return secret.NewSecret(""), time.Time{}, fmt.Errorf("app token endpoint unavailable (HTTP %d)", response.StatusCode)
 	}
 	var result struct {
 		Token   string `json:"access_token"`
@@ -63,15 +64,15 @@ func (c *AppTokenClient) Acquire(ctx context.Context) (auth.Secret, time.Time, e
 		Type    string `json:"token_type"`
 	}
 	if jsonbody.Decode(response.Body, 64*1024, &result) != nil || result.Token == "" || result.Expires <= 0 || result.Expires > 365*24*60*60 || !strings.EqualFold(result.Type, "bearer") {
-		return auth.NewSecret(""), time.Time{}, errors.New("invalid app token response")
+		return secret.NewSecret(""), time.Time{}, errors.New("invalid app token response")
 	}
-	token := auth.NewSecret(result.Token)
+	token := secret.NewSecret(result.Token)
 	if err := c.Validate(ctx, token); err != nil {
-		return auth.NewSecret(""), time.Time{}, err
+		return secret.NewSecret(""), time.Time{}, err
 	}
 	return token, time.Now().Add(time.Duration(result.Expires) * time.Second), nil
 }
-func (c *AppTokenClient) Validate(ctx context.Context, token auth.Secret) error {
+func (c *AppTokenClient) Validate(ctx context.Context, token secret.Secret) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.validateURL, nil)
 	if err != nil {
 		return twitch.NewSafeError("cannot create app validation request", err)

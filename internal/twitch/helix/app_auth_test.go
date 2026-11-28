@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func TestAppTokensAreClientCredentialsAndRejectUserTokenValidation(t *testing.T) {
@@ -35,7 +35,7 @@ func TestAppTokensAreClientCredentialsAndRejectUserTokenValidation(t *testing.T)
 		}
 	}))
 	defer server.Close()
-	client := NewAppTokenClient(AppTokenConfig{ClientID: "client", ClientSecret: auth.NewSecret("fake-secret"), TokenURL: server.URL + "/token", ValidateURL: server.URL + "/validate"})
+	client := NewAppTokenClient(AppTokenConfig{ClientID: "client", ClientSecret: secret.NewSecret("fake-secret"), TokenURL: server.URL + "/token", ValidateURL: server.URL + "/validate"})
 	token, _, err := client.Acquire(context.Background())
 	if err != nil || !token.Present() {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestAppTokenExchangeNeverForwardsSecretsThroughRedirect(t *testing.T) {
 	}))
 	defer redirect.Close()
 	provided := &http.Client{}
-	client := NewAppTokenClient(AppTokenConfig{HTTPClient: provided, ClientID: "client", ClientSecret: auth.NewSecret("fake-redirect-secret"), TokenURL: redirect.URL})
+	client := NewAppTokenClient(AppTokenConfig{HTTPClient: provided, ClientID: "client", ClientSecret: secret.NewSecret("fake-redirect-secret"), TokenURL: redirect.URL})
 	if _, _, err := client.Acquire(context.Background()); err == nil || strings.Contains(err.Error(), "fake-redirect-secret") {
 		t.Fatalf("redirect succeeded or leaked secret: %v", err)
 	}
@@ -94,14 +94,14 @@ func TestAppTokenExchangeNeverForwardsSecretsThroughRedirect(t *testing.T) {
 // app-token client: the fixed message stays, and the cause stays reachable.
 func TestAppTokenTransportErrorsKeepCauseWithoutSecrets(t *testing.T) {
 	t.Parallel()
-	const secret = "fake-transport-secret"
+	const credential = "fake-transport-secret"
 	failing := &http.Client{Transport: oauthValidatorRoundTripFunc(func(*http.Request) (*http.Response, error) {
-		return nil, fmt.Errorf("dial %s: %w", secret, errTransportSentinel)
+		return nil, fmt.Errorf("dial %s: %w", credential, errTransportSentinel)
 	})}
-	client := NewAppTokenClient(AppTokenConfig{HTTPClient: failing, ClientID: "client", ClientSecret: auth.NewSecret(secret), TokenURL: "https://id.invalid/token", ValidateURL: "https://id.invalid/validate"})
-	broken := NewAppTokenClient(AppTokenConfig{ClientID: "client", ClientSecret: auth.NewSecret(secret), TokenURL: "://bad", ValidateURL: "://bad"})
+	client := NewAppTokenClient(AppTokenConfig{HTTPClient: failing, ClientID: "client", ClientSecret: secret.NewSecret(credential), TokenURL: "https://id.invalid/token", ValidateURL: "https://id.invalid/validate"})
+	broken := NewAppTokenClient(AppTokenConfig{ClientID: "client", ClientSecret: secret.NewSecret(credential), TokenURL: "://bad", ValidateURL: "://bad"})
 	acquire := func(c *AppTokenClient) error { _, _, err := c.Acquire(context.Background()); return err }
-	validate := func(c *AppTokenClient) error { return c.Validate(context.Background(), auth.NewSecret(secret)) }
+	validate := func(c *AppTokenClient) error { return c.Validate(context.Background(), secret.NewSecret(credential)) }
 	cases := []struct {
 		name string
 		err  error
@@ -123,7 +123,7 @@ func TestAppTokenTransportErrorsKeepCauseWithoutSecrets(t *testing.T) {
 		if !errors.As(tc.err, &urlErr) {
 			t.Errorf("%s: error = %v, want errors.As to reach *url.Error", tc.name, tc.err)
 		}
-		if strings.Contains(fmt.Sprintf("%+v", tc.err), secret) {
+		if strings.Contains(fmt.Sprintf("%+v", tc.err), credential) {
 			t.Errorf("%s: error text leaked the secret: %v", tc.name, tc.err)
 		}
 	}
