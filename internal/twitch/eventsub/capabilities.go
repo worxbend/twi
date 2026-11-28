@@ -25,7 +25,7 @@ func CanReadModeration(scopes []auth.Scope) bool {
 			return false
 		}
 	}
-	return have["moderator:read:moderators"] && have["moderator:read:vips"]
+	return have[auth.ScopeModeratorReadModerators] && have[auth.ScopeModeratorReadVIPs]
 }
 func (c *Client) subscriptions(channel Channel) []string {
 	kinds := readSubscriptions()
