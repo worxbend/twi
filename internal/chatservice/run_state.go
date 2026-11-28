@@ -43,6 +43,10 @@ func (st *runState) emit(ctx context.Context, e Event) bool {
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
+	// REFACTOR(T-080): forwarder until cli and app read Event.Gap.
+	if e.Kind == EventGap {
+		e.Reason = string(e.Gap)
+	}
 	select {
 	case st.output <- e:
 		return true
@@ -141,7 +145,7 @@ func (l *lossCounter) check(client Reader) (Event, bool) {
 		if n > l.previous {
 			loss := n - l.previous
 			l.previous = n
-			return Event{Kind: EventGap, Reason: "upstream_overflow", Lost: loss, At: checkedAt, Since: since}, true
+			return Event{Kind: EventGap, Gap: GapUpstreamOverflow, Lost: loss, At: checkedAt, Since: since}, true
 		}
 	}
 	return Event{}, false

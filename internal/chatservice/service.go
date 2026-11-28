@@ -27,8 +27,10 @@ type Event struct {
 	At      time.Time
 	Since   time.Time
 	Reason  string
-	Lost    uint64
-	Err     error
+	// Gap is the cause of an EventGap.
+	Gap  GapReason
+	Lost uint64
+	Err  error
 }
 
 // Reader receives normalized events without any send capability.
@@ -209,7 +211,7 @@ func (s *Service) onValidate(ctx context.Context, st *runState) bool {
 		err := s.config.Validate(bounded)
 		cancel()
 		if err != nil {
-			st.emit(ctx, Event{Kind: EventGap, Reason: "authorization_failed", Err: err})
+			st.emit(ctx, Event{Kind: EventGap, Gap: GapAuthorizationFailed, Err: err})
 			st.emit(ctx, Event{Kind: EventFailed, Err: err})
 			return false
 		}
@@ -270,7 +272,7 @@ func (s *Service) onUpstreamClosed(ctx context.Context, st *runState) bool {
 			return false
 		}
 	}
-	if st.observed && !st.emit(ctx, Event{Kind: EventGap, Reason: "disconnected"}) {
+	if st.observed && !st.emit(ctx, Event{Kind: EventGap, Gap: GapDisconnected}) {
 		return false
 	}
 	return s.reconnect(ctx, st)
@@ -289,7 +291,7 @@ func (s *Service) onConnection(ctx context.Context, st *runState, connection twi
 			st.emit(ctx, Event{Kind: EventFailed, Err: connection.Err})
 			return stopRun
 		}
-		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Reason: "disconnected"}) {
+		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Gap: GapDisconnected}) {
 			return stopRun
 		}
 		if !s.reconnect(ctx, st) {
@@ -301,7 +303,7 @@ func (s *Service) onConnection(ctx context.Context, st *runState, connection twi
 		if st.initialComplete && len(s.config.Channels) > 0 {
 			st.deadline.Reset(s.config.ConnectTimeout)
 		}
-		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Reason: "reconnecting", At: connection.At}) {
+		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Gap: GapReconnecting, At: connection.At}) {
 			return stopRun
 		}
 	}
