@@ -16,6 +16,7 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/output"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
@@ -322,13 +323,13 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			receipt.ObservedAt = time.Now().UTC()
 			var outputErr error
 			if o.format == "jsonl" {
-				outputErr = json.NewEncoder(producerCheckedWriter{stdout}).Encode(receipt)
+				outputErr = json.NewEncoder(output.CheckedWriter{Writer: stdout}).Encode(receipt)
 			} else {
 				detail := receipt.MessageID
 				if receipt.DropReason != nil {
 					detail = receipt.DropReason.Code
 				}
-				_, outputErr = fmt.Fprintf(producerCheckedWriter{stdout}, "%d #%s %s %s\n", index, textsafe.Display(channel), receipt.Status, textsafe.Display(detail))
+				_, outputErr = fmt.Fprintf(output.CheckedWriter{Writer: stdout}, "%d #%s %s %s\n", index, textsafe.Display(channel), receipt.Status, textsafe.Display(detail))
 			}
 			if outputErr != nil {
 				dataDiagnostic(stderr, o.dataOptions, "output_failed", errors.New("cannot write producer receipt"))
@@ -472,16 +473,6 @@ func readProducerRecords(ctx context.Context, reader io.Reader, delimiter string
 		case <-ctx.Done():
 		}
 	}
-}
-
-type producerCheckedWriter struct{ io.Writer }
-
-func (w producerCheckedWriter) Write(p []byte) (int, error) {
-	n, err := w.Writer.Write(p)
-	if err == nil && n != len(p) {
-		err = io.ErrShortWrite
-	}
-	return n, err
 }
 
 func producerAuthErrorCode(err error) int { return producer.AuthErrorCode(err) }

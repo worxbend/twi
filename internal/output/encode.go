@@ -12,16 +12,6 @@ import (
 	"time"
 )
 
-type checkedWriter struct{ io.Writer }
-
-func (w checkedWriter) Write(p []byte) (int, error) {
-	n, err := w.Writer.Write(p)
-	if n < len(p) && err == nil {
-		err = io.ErrShortWrite
-	}
-	return n, err
-}
-
 func Write(w io.Writer, r automation.Record, format string, textOnly bool) (err error) {
 	original := w
 	defer func() {
@@ -31,7 +21,7 @@ func Write(w io.Writer, r automation.Record, format string, textOnly bool) (err 
 			}
 		}
 	}()
-	w = checkedWriter{w}
+	w = CheckedWriter{w}
 	if format == "jsonl" {
 		return json.NewEncoder(w).Encode(r)
 	}

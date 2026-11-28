@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"io"
+
+	"github.com/worxbend/twi/internal/output"
 )
 
 // contextWriter allows command cancellation to end a blocked pipe write.
@@ -25,10 +27,7 @@ func (w contextWriter) Write(p []byte) (int, error) {
 	// The caller may reuse its buffer after cancellation; retain owned bytes.
 	owned := append([]byte(nil), p...)
 	go func() {
-		n, err := w.writer.Write(owned)
-		if n < len(owned) && err == nil {
-			err = io.ErrShortWrite
-		}
+		n, err := output.CheckedWriter{Writer: w.writer}.Write(owned)
 		if err == nil {
 			if flush, ok := w.writer.(interface{ Flush() error }); ok {
 				err = flush.Flush()
@@ -76,10 +75,7 @@ type trackedWriter struct {
 }
 
 func (w *trackedWriter) Write(p []byte) (int, error) {
-	n, err := w.writer.Write(p)
-	if n < len(p) && err == nil {
-		err = io.ErrShortWrite
-	}
+	n, err := output.CheckedWriter{Writer: w.writer}.Write(p)
 	if err != nil && w.err == nil {
 		w.err = err
 	}
