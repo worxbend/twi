@@ -55,3 +55,23 @@ func TestDoctorConfigFileCheckWarnsWhenCredentialsAreExposed(t *testing.T) {
 		})
 	}
 }
+
+// TestDoctorNamesEveryUnknownModeWithItsLabel pins the wording users read:
+// the short labels, in config-file order, with each value exactly as loaded.
+func TestDoctorNamesEveryUnknownModeWithItsLabel(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AvatarMode = "a"
+	cfg.Features.AnimationMode = "b"
+	cfg.Features.ThemeName = "c"
+	cfg.Features.StreamStatusMode = "d"
+	cfg.Features.EmoteAutocompleteMode = "e"
+	cfg.Features.MessageLayout = "f"
+	cfg.Features.BadgeMode = "g"
+
+	check := featureModesCheck(cfg)
+	const want = "; unknown: avatar=a, animation=b, theme=c, stream_status=d, " +
+		"emote_autocomplete=e, message_layout=f, badge_mode=g"
+	if check.Status != StatusWarn || !strings.HasSuffix(check.Detail, want) {
+		t.Fatalf("feature modes = %v %q, want a warning ending %q", check.Status, check.Detail, want)
+	}
+}

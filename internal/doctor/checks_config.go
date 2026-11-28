@@ -4,13 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/render"
-	"github.com/worxbend/twi/internal/theme"
 )
 
 // configPathCheck reports whether the config file loaded. A file that loaded
@@ -100,7 +96,8 @@ func clientSecretCheck(cfg config.TwitchConfig) Check {
 		"Set TWI_TWITCH_CLIENT_SECRET to the secret from your Twitch application, or re-run `twi login` when chat drops")
 }
 
-func featureModesCheck(features config.FeatureConfig) Check {
+func featureModesCheck(cfg config.Config) Check {
+	features := cfg.Features
 	detail := fmt.Sprintf(
 		"avatar=%s animation=%s theme=%s stream_status=%s emote_autocomplete=%s mouse=%t layout=%s badges=%s highlight_emotes=%t full_username=%t",
 		features.AvatarMode,
@@ -114,7 +111,7 @@ func featureModesCheck(features config.FeatureConfig) Check {
 		features.HighlightEmotes,
 		features.FullUsername,
 	)
-	if unknown := unknownFeatureModes(features); len(unknown) > 0 {
+	if unknown := unknownFeatureModes(cfg); len(unknown) > 0 {
 		return warnCheck("feature modes", detail+"; unknown: "+strings.Join(unknown, ", "))
 	}
 	return okCheck("feature modes", detail)
@@ -123,34 +120,32 @@ func featureModesCheck(features config.FeatureConfig) Check {
 // unknownFeatureModes names any feature setting whose value is not one the
 // program understands.
 //
-// Every legal set comes from the package that owns the setting, so a mode
-// added there cannot be missed here -- which used to make doctor report a
-// valid config as "unknown". The labels stay short and hand-written, because
-// they are what the user reads.
-func unknownFeatureModes(features config.FeatureConfig) []string {
+// config.Validate owns every legal set, so a mode added there cannot be missed
+// here -- which used to make doctor report a valid config as "unknown". The
+// labels stay short and hand-written, because they are what the user reads.
+func unknownFeatureModes(cfg config.Config) []string {
 	var unknown []string
-	if !oneOf(features.AvatarMode, config.AvatarModes()...) {
-		unknown = append(unknown, "avatar="+features.AvatarMode)
-	}
-	if !oneOf(features.AnimationMode, animation.Modes()...) {
-		unknown = append(unknown, "animation="+features.AnimationMode)
-	}
-	if strings.TrimSpace(features.ThemeName) != "" && !oneOf(features.ThemeName, append(theme.PresetNames(), "custom")...) {
-		unknown = append(unknown, "theme="+features.ThemeName)
-	}
-	if !oneOf(features.StreamStatusMode, config.StreamStatusModes()...) {
-		unknown = append(unknown, "stream_status="+features.StreamStatusMode)
-	}
-	if !oneOf(features.EmoteAutocompleteMode, config.EmoteAutocompleteModes()...) {
-		unknown = append(unknown, "emote_autocomplete="+features.EmoteAutocompleteMode)
-	}
-	if !oneOf(features.MessageLayout, render.LayoutModes()...) {
-		unknown = append(unknown, "message_layout="+features.MessageLayout)
-	}
-	if !oneOf(features.BadgeMode, render.BadgeModes()...) {
-		unknown = append(unknown, "badge_mode="+features.BadgeMode)
+	for _, problem := range cfg.Validate() {
+		unknown = append(unknown, featureModeLabel(problem.Key)+"="+problem.Value)
 	}
 	return unknown
+}
+
+// featureModeLabels shortens the setting keys whose doctor label predates
+// the key; any other key is printed as is.
+var featureModeLabels = map[string]string{
+	"avatar_mode":             "avatar",
+	"animation_mode":          "animation",
+	"theme_name":              "theme",
+	"stream_status_mode":      "stream_status",
+	"emote_autocomplete_mode": "emote_autocomplete",
+}
+
+func featureModeLabel(key string) string {
+	if label, ok := featureModeLabels[key]; ok {
+		return label
+	}
+	return key
 }
 
 // streamStatusCheck reports whether the real-broadcast LIVE indicator can
@@ -172,8 +167,4 @@ func streamStatusCheck(cfg config.Config) Check {
 		return warnCheck(name, "unavailable until "+strings.Join(missing, " and ")+" is set; the LIVE indicator will show OFFLINE")
 	}
 	return okCheck(name, "Twitch Helix Get Streams is configured; LIVE reflects real broadcast status")
-}
-
-func oneOf(value string, allowed ...string) bool {
-	return slices.Contains(allowed, value)
 }

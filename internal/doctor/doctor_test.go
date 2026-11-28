@@ -475,11 +475,11 @@ func assertDoctorDoesNotLeak(t *testing.T, report Report, secrets ...string) {
 }
 
 func TestDoctorWarnsOnUnknownLayoutAndBadgeModes(t *testing.T) {
-	features := config.Default().Features
-	features.MessageLayout = "sideways"
-	features.BadgeMode = "sparkles"
+	cfg := config.Default()
+	cfg.Features.MessageLayout = "sideways"
+	cfg.Features.BadgeMode = "sparkles"
 
-	check := featureModesCheck(features)
+	check := featureModesCheck(cfg)
 	if check.Status != StatusWarn {
 		t.Fatalf("feature modes status = %v, want a warning for unknown modes", check.Status)
 	}
@@ -493,10 +493,10 @@ func TestDoctorWarnsOnUnknownLayoutAndBadgeModes(t *testing.T) {
 func TestDoctorAcceptsEveryValidLayoutAndBadgeMode(t *testing.T) {
 	for _, layout := range []string{"inline", "grouped", "compact"} {
 		for _, badges := range []string{"glyph", "text", "off"} {
-			features := config.Default().Features
-			features.MessageLayout = layout
-			features.BadgeMode = badges
-			if check := featureModesCheck(features); check.Status != StatusOK {
+			cfg := config.Default()
+			cfg.Features.MessageLayout = layout
+			cfg.Features.BadgeMode = badges
+			if check := featureModesCheck(cfg); check.Status != StatusOK {
 				t.Errorf("layout=%s badges=%s reported %v: %s", layout, badges, check.Status, check.Detail)
 			}
 		}

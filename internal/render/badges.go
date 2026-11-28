@@ -118,11 +118,6 @@ func badgeGlyphColor(setID string, palette theme.Palette) string {
 	return style.color(palette)
 }
 
-// BadgeModes forwards to display.BadgeModes.
-func BadgeModes() []string {
-	return display.BadgeModes()
-}
-
 // badgeFragments renders a message's badges according to the active badge
 // mode: bracketed text labels, single-cell glyphs, or nothing.
 func badgeFragments(msg twitch.ChatMessage, opts Options) []Fragment {

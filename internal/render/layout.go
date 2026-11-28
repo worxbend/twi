@@ -19,11 +19,6 @@ const (
 	DefaultLayoutMode = display.DefaultLayoutMode
 )
 
-// LayoutModes forwards to display.LayoutModes.
-func LayoutModes() []string {
-	return display.LayoutModes()
-}
-
 // NormalizeLayoutMode forwards to display.NormalizeLayoutMode.
 func NormalizeLayoutMode(value string) LayoutMode {
 	return display.NormalizeLayoutMode(value)
