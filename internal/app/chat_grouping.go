@@ -33,20 +33,18 @@ func assignChatAuthorGroups(blocks []chatRowBlock) {
 	}
 }
 
-// chatGroupIdentity is who a message is grouped by: the first non-blank of
-// author login, author ID and display name, else the message ID, else
-// nobody. It is compared with chatGroupIdentityEqual, without building a key
-// string, so walking a large scrollback does not allocate per message.
+// chatGroupIdentity is who a message is grouped by: its AuthorKey, else the
+// message ID, else nobody. It is compared with chatGroupIdentityEqual,
+// without building a key string, so walking a large scrollback does not
+// allocate per message.
 type chatGroupIdentity struct {
 	kind  byte // 'a' = author identity, 'm' = message ID, 0 = anonymous
 	value string
 }
 
 func chatGroupIdentityOf(message twitch.ChatMessage) chatGroupIdentity {
-	for _, identity := range []string{message.AuthorLogin, message.AuthorID, message.DisplayName} {
-		if identity = strings.TrimSpace(identity); identity != "" {
-			return chatGroupIdentity{kind: 'a', value: identity}
-		}
+	if key := message.AuthorKey(); key != "" {
+		return chatGroupIdentity{kind: 'a', value: key}
 	}
 	if messageID := strings.TrimSpace(message.ID); messageID != "" {
 		return chatGroupIdentity{kind: 'm', value: messageID}
