@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"github.com/worxbend/twi/internal/twitch"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -103,5 +106,87 @@ func TestReadRetriesExplicit503ButWriteNeverDoes(t *testing.T) {
 	users, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{UserLogins: []string{"alpha"}})
 	if err != nil || calls != 2 || len(users) != 1 {
 		t.Fatal(users, err, calls)
+	}
+}
+
+// rateLimitCall drives one rate-limited Helix path: a read through getJSON or
+// a chat send through SendChatClient.Send.
+type rateLimitCall struct {
+	name string
+	call func(context.Context, ClientConfig) error
+}
+
+var rateLimitCalls = []rateLimitCall{
+	{"read", func(ctx context.Context, cfg ClientConfig) error {
+		_, err := NewUsersClient(cfg).GetUsers(ctx, twitch.UserLookupRequest{UserIDs: []string{"42"}})
+		return err
+	}},
+	{"send", func(ctx context.Context, cfg ClientConfig) error {
+		_, _, err := NewSendChatClient(cfg).Send(ctx, SendChatRequest{Message: "hello"})
+		return err
+	}},
+}
+
+// rateLimitedHTTPClient answers every request with HTTP 429 and a
+// Ratelimit-Reset 30 seconds after the current time, counting the requests.
+func rateLimitedHTTPClient(calls *int) *http.Client {
+	return &http.Client{Transport: oauthValidatorRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		*calls++
+		header := http.Header{}
+		header.Set("Ratelimit-Reset", strconv.FormatInt(time.Now().Add(30*time.Second).Unix(), 10))
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Header: header, Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
+	})}
+}
+
+// TestRateLimitPastDeadlineFailsFastWithHTTPError pins NET-020: a 429 whose
+// reset lies beyond the caller's deadline fails at once with the HTTP cause,
+// instead of sleeping until the deadline and returning a bare context error.
+func TestRateLimitPastDeadlineFailsFastWithHTTPError(t *testing.T) {
+	for _, test := range rateLimitCalls {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				calls := 0
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				start := time.Now()
+
+				err := test.call(ctx, ClientConfig{HTTPClient: rateLimitedHTTPClient(&calls)})
+
+				var failure *HTTPError
+				if !errors.As(err, &failure) || failure.StatusCode != http.StatusTooManyRequests {
+					t.Fatalf("error = %v, want *HTTPError with status 429", err)
+				}
+				if elapsed := time.Since(start); elapsed >= 200*time.Millisecond {
+					t.Fatalf("returned after %v, want under 200ms", elapsed)
+				}
+				if calls != 1 {
+					t.Fatalf("requests = %d, want 1", calls)
+				}
+			})
+		})
+	}
+}
+
+// TestRateLimitWaitFailureKeepsHTTPCause pins NET-020: when the wait before a
+// retry fails, both the HTTP failure and the wait error stay reachable.
+func TestRateLimitWaitFailureKeepsHTTPCause(t *testing.T) {
+	for _, test := range rateLimitCalls {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			policy := &RetryPolicy{Wait: true, MaxRetries: 2, WaitFunc: func(context.Context, time.Duration) error { return context.Canceled }}
+
+			err := test.call(context.Background(), ClientConfig{HTTPClient: rateLimitedHTTPClient(&calls), RetryPolicy: policy})
+
+			var failure *HTTPError
+			if !errors.As(err, &failure) || failure.StatusCode != http.StatusTooManyRequests {
+				t.Fatalf("error = %v, want *HTTPError with status 429", err)
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("error = %v, want errors.Is context.Canceled", err)
+			}
+			if calls != 1 {
+				t.Fatalf("requests = %d, want 1", calls)
+			}
+		})
 	}
 }

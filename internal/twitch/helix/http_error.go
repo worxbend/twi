@@ -75,6 +75,32 @@ func normalizeRetryPolicy(p *RetryPolicy) RetryPolicy {
 	}
 	return value
 }
+
+// next reports how long to wait before retrying after failure, or false when
+// the caller should return failure now: it is not retryable, waiting is off,
+// attempts are spent, the delay exceeds MaxDelay, or the wait would outlast
+// ctx's deadline. Sleeping into a deadline only to report a bare context error
+// hides the rate limit that caused it.
+func (p RetryPolicy) next(ctx context.Context, failure *HTTPError, attempt int, retryable func(*HTTPError) bool) (time.Duration, bool) {
+	if !retryable(failure) || !p.Wait || attempt >= p.MaxRetries {
+		return 0, false
+	}
+	delay := rateDelay(failure, p.Now())
+	if delay > p.MaxDelay {
+		return 0, false
+	}
+	// Deadlines are on the real clock, which p.Now may be faking.
+	if deadline, ok := ctx.Deadline(); ok && delay > time.Until(deadline) {
+		return 0, false
+	}
+	return delay, true
+}
+
+// waitFailure keeps the HTTP failure that prompted a retry reachable when the
+// wait before that retry fails, so callers still see the rate limit.
+func waitFailure(failure, waitErr error) error {
+	return fmt.Errorf("%w: wait for Twitch rate limit: %w", failure, waitErr)
+}
 func waitForRetry(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()

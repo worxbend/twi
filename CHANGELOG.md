@@ -19,6 +19,10 @@ report their build revision and `development` unless an explicit version is supp
   Twitch responses and callback text, and cap that text at 256 characters.
 ### Fixed
 
+- **Twitch rate limits past the request deadline:** a Helix read or chat send
+  that Twitch rate-limits beyond the caller's deadline now fails at once with
+  the HTTP 429 error instead of waiting out the deadline and reporting a bare
+  timeout; a failed rate-limit wait keeps the HTTP error too.
 - **Stream Info and Stream Markers colours:** a title, tag or marker
   description containing "failed" or "saved" no longer turns red or green, a
   wrapped error is red on every line, and "saved" / "marker created!" now show

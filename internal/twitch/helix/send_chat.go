@@ -3,7 +3,6 @@ package helix
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -59,15 +58,15 @@ func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (SendC
 		result, status, err := c.sendOnce(bounded, input)
 		cancel()
 		var failure *HTTPError
-		if err == nil || !errors.As(err, &failure) || !failure.RetryableSend() || !c.retry.Wait || attempt >= c.retry.MaxRetries {
+		if err == nil || !errors.As(err, &failure) {
 			return result, status, err
 		}
-		delay := rateDelay(failure, c.retry.Now())
-		if delay > c.retry.MaxDelay {
+		delay, retry := c.retry.next(ctx, failure, attempt, (*HTTPError).RetryableSend)
+		if !retry {
 			return result, status, err
 		}
 		if waitErr := c.retry.WaitFunc(ctx, delay); waitErr != nil {
-			return result, status, fmt.Errorf("wait for Twitch rate limit: %w", waitErr)
+			return result, status, waitFailure(err, waitErr)
 		}
 	}
 }

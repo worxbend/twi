@@ -231,15 +231,15 @@ func getJSON[T any](ctx context.Context, t transport, endpoint string, labels er
 			return decoded, credentialSafeUserError("close Twitch error response", closeErr, t.token())
 		}
 		var httpFailure *HTTPError
-		if !errors.As(failure, &httpFailure) || !httpFailure.RetryableRead() || !t.retry.Wait || attempt >= t.retry.MaxRetries {
+		if !errors.As(failure, &httpFailure) {
 			return decoded, failure
 		}
-		delay := rateDelay(httpFailure, t.retry.Now())
-		if delay > t.retry.MaxDelay {
+		delay, retry := t.retry.next(ctx, httpFailure, attempt, (*HTTPError).RetryableRead)
+		if !retry {
 			return decoded, failure
 		}
 		if err = t.retry.WaitFunc(ctx, delay); err != nil {
-			return decoded, err
+			return decoded, waitFailure(failure, err)
 		}
 	}
 	defer resp.Body.Close()
