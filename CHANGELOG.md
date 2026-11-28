@@ -53,6 +53,9 @@ report their build revision and `development` unless an explicit version is supp
   no login (or a blank one) takes its username, rail and group-header color
   from the ID, not the display name, and an ID-only row is tinted like any
   other author. Twitch chat always carries a login, so real chat is unchanged.
+- Chat rows print author names trimmed, and a blank (whitespace-only) display
+  name or login counts as missing, so the row shows the login or "unknown"
+  instead of spaces.
 - **A cancelled manual reconnect keeps chat running:** a reconnect request
   whose context was already cancelled (for example while twi shuts down) used
   to stop the live session first and then report "failed: context canceled".

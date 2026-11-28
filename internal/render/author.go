@@ -121,11 +121,8 @@ func usernameColor(msg twitch.ChatMessage, palette theme.Palette) string {
 }
 
 func displayAuthor(msg twitch.ChatMessage) string {
-	if msg.DisplayName != "" {
-		return msg.DisplayName
-	}
-	if msg.AuthorLogin != "" {
-		return msg.AuthorLogin
+	if label := msg.AuthorLabel(); label != "" {
+		return label
 	}
 	if msg.Type == twitch.MessageTypeNotice {
 		return "notice"
