@@ -37,26 +37,6 @@ const (
 	focusSidebar
 )
 
-type composerSendState string
-
-const (
-	composerSendQueued      composerSendState = "queued"
-	composerSendSending     composerSendState = "sending"
-	composerSendSucceeded   composerSendState = "sent"
-	composerSendFailed      composerSendState = "failed"
-	composerSendRateLimited composerSendState = "rate_limited"
-)
-
-type queuedComposerSend struct {
-	ID               int
-	Channel          string
-	Text             string
-	Draft            string
-	ReplyToMessageID string
-	Action           bool
-	Reply            *composerReplyContext
-}
-
 type composerReplyContext struct {
 	MessageID string
 	Author    string
@@ -111,12 +91,6 @@ type chatClientUserStateMsg struct {
 type chatClientModerationMsg struct {
 	event twitch.ModerationEvent
 	ok    bool
-}
-
-type composerSendCompletedMsg struct {
-	id     int
-	result SendResult
-	err    error
 }
 
 type reconnectCompletedMsg struct {
