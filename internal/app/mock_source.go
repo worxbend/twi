@@ -16,7 +16,7 @@ import (
 // Mock mode: the seeded chat source behind `twi chat --mock`, and the
 // entry points that run the shell against it. Everything here exists to
 // demonstrate and test the UI without credentials or network; the shell
-// itself lives in shell.go and knows nothing about any of it.
+// itself (model.go, update.go, shell_view.go) knows nothing about any of it.
 
 // RunMock starts the deterministic non-network mock chat shell. When stdout is
 // not an interactive terminal, it writes the initial Bubble Tea view and exits
