@@ -131,9 +131,6 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 			return err
 		}
 	}
-	if err := validateReplyParentID(message.ReplyToMessageID); err != nil {
-		return err
-	}
 	session := p.session
 	select {
 	case <-session.done:
@@ -252,7 +249,7 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 				default:
 				}
 			}
-			if command == "NOTICE" && (strings.Contains(strings.ToLower(line), "authentication failed") || strings.Contains(strings.ToLower(line), "improperly formatted auth")) {
+			if command == "NOTICE" && isAuthNoticeLine(line) {
 				select {
 				case session.welcome <- twitch.ErrAuthFailed:
 				default:
@@ -296,6 +293,13 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 	}
 	p.session = session
 	return nil
+}
+
+// isAuthNoticeLine reports whether a NOTICE line's trailing text means the
+// login was rejected.
+func isAuthNoticeLine(line string) bool {
+	notice, ok := gempir.ParseMessage(line).(*gempir.NoticeMessage)
+	return ok && isAuthNoticeText(notice.Message)
 }
 
 func producerCommand(line string) (string, []string) {

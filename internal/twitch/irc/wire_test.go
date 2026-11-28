@@ -99,17 +99,16 @@ func TestProducerRegistrationLines(t *testing.T) {
 	}
 }
 
-// TestProducerAuthNoticeDetection pins how the producer reads an auth NOTICE
-// today: it matches "authentication failed" or "improperly formatted auth"
-// anywhere in the line. It does not match "Login unsuccessful", so a server
-// that keeps the socket open leaves connect waiting for ctx (NET-014 step 1;
-// the fix flips that case to twitch.ErrAuthFailed).
+// TestProducerAuthNoticeDetection pins how the producer reads an auth NOTICE:
+// it reads the trailing parameter with the same isAuthNoticeText rule as the
+// chat client. "Login unsuccessful" used to be missed, so a server that kept
+// the socket open left connect waiting for ctx (NET-014 step 1).
 func TestProducerAuthNoticeDetection(t *testing.T) {
 	t.Parallel()
 	cases := map[string]error{
 		"Login authentication failed": twitch.ErrAuthFailed,
 		"Improperly formatted auth":   twitch.ErrAuthFailed,
-		"Login unsuccessful":          context.DeadlineExceeded,
+		"Login unsuccessful":          twitch.ErrAuthFailed,
 	}
 	for text, want := range cases {
 		producer, _ := scriptedProducer(t, ":tmi.twitch.tv NOTICE * :"+text+"\r\n")
