@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -167,10 +166,6 @@ func Default() Config {
 		},
 	}
 }
-
-func DefaultPath() (string, error) { return paths.System().ConfigFile() }
-
-func DefaultCacheDir() (string, error) { return paths.System().CacheDir() }
 
 // WriteNonSecretFile creates or updates the flat config file with non-secret
 // values from cfg. Existing secret keys and unknown lines are preserved
