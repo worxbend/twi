@@ -88,6 +88,39 @@ type ChatMessage struct {
 	RawTags map[string]string
 }
 
+// AuthorKey is the stable identity of the author: the first non-blank of
+// login, user ID and display name, trimmed, or "" when the message names
+// nobody. Compare keys with strings.EqualFold, the one rule chat grouping
+// uses; the case is kept so comparing never allocates.
+func (m ChatMessage) AuthorKey() string {
+	for _, identity := range []string{m.AuthorLogin, m.AuthorID, m.DisplayName} {
+		if identity = strings.TrimSpace(identity); identity != "" {
+			return identity
+		}
+	}
+	return ""
+}
+
+// AuthorLabel is the name to show for the author: the display name, else the
+// login, trimmed, or "" when the message has neither. Callers pick their own
+// fallback for "".
+func (m ChatMessage) AuthorLabel() string {
+	if name := strings.TrimSpace(m.DisplayName); name != "" {
+		return name
+	}
+	return strings.TrimSpace(m.AuthorLogin)
+}
+
+// HasAuthor reports whether a user wrote the message: it is not a notice or
+// system row, and AuthorKey names someone.
+func (m ChatMessage) HasAuthor() bool {
+	switch m.Type {
+	case MessageTypeNotice, MessageTypeSystem:
+		return false
+	}
+	return m.AuthorKey() != ""
+}
+
 type MessageType string
 
 const (
