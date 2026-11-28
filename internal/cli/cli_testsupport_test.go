@@ -31,6 +31,31 @@ type loginFixture struct {
 	openedURL string
 }
 
+type fakeLoginCallbackWaiter struct {
+	callback auth.LoginCallback
+	err      error
+	closed   bool
+}
+
+func (w *fakeLoginCallbackWaiter) Wait(ctx context.Context, expectedState auth.Secret) (auth.LoginCallback, error) {
+	if err := ctx.Err(); err != nil {
+		return auth.LoginCallback{}, err
+	}
+	if w.err != nil {
+		return auth.LoginCallback{}, w.err
+	}
+	callback := w.callback
+	if !callback.ExpectedState.Present() {
+		callback.ExpectedState = expectedState
+	}
+	return callback, nil
+}
+
+func (w *fakeLoginCallbackWaiter) Close() error {
+	w.closed = true
+	return nil
+}
+
 type loginChallengeOption func(*auth.LoginChallenge)
 
 func withAuthorizationURL(rawURL string) loginChallengeOption {
