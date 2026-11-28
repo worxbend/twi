@@ -33,6 +33,9 @@ report their build revision and `development` unless an explicit version is supp
 - A failed manual chat reconnect returns an error whose text has the OAuth
   token redacted, so logging it can no longer leak the token. The status bar
   message is unchanged.
+- `twi chat` redacts the OAuth token from the error it prints and logs when
+  the live chat source fails to start. The rest of the message, including an
+  auth failure's login hint, is unchanged.
 
 ### Fixed
 

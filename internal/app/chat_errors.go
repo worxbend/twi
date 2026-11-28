@@ -35,6 +35,13 @@ func credentialSafeError(err error) error {
 	return twitch.NewSafeError(credentialSafeDetail(err), err)
 }
 
+// credentialRedactedError is for errors the CLI prints as is: it redacts the
+// text but keeps an auth failure's own wording, whose login hint the generic
+// credentialSafeDetail label would replace.
+func credentialRedactedError(err error) error {
+	return twitch.NewSafeError(redactCredentialText(err.Error()), err)
+}
+
 func credentialSafeSendError(err error) error {
 	if err == nil {
 		return nil

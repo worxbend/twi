@@ -286,6 +286,44 @@ func TestServiceChatSourceReconnectReturnsCredentialSafeDialError(t *testing.T) 
 	})
 }
 
+// TestNewServiceChatSourceReturnsCredentialSafeStartError: the CLI prints
+// and logs the start error, and a dial error can carry the OAuth token. The
+// text must be redacted while errors.Is still reaches the cause.
+func TestNewServiceChatSourceReturnsCredentialSafeStartError(t *testing.T) {
+	t.Parallel()
+	const token = "oauth:abcdefghijklmnopqrstuvwxyz0123"
+	dialErr := errors.New("dial failed " + token)
+
+	_, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+		return nil, dialErr
+	}, "irc", nil)
+
+	if !errors.Is(err, dialErr) {
+		t.Fatalf("NewServiceChatSource = %v, want it to wrap the dial error", err)
+	}
+	for _, text := range []string{err.Error(), fmt.Sprintf("%v", err), fmt.Sprintf("%+v", err)} {
+		if strings.Contains(text, token) {
+			t.Errorf("start error text %q leaks the token", text)
+		}
+	}
+}
+
+// TestNewServiceChatSourceKeepsAuthStartErrorHint: `twi chat --transport`
+// prints the start error as is, so redaction must not replace an auth
+// failure's login hint with the generic IRC label.
+func TestNewServiceChatSourceKeepsAuthStartErrorHint(t *testing.T) {
+	t.Parallel()
+	authErr := fmt.Errorf("auth_scope_missing: requires [user:read:chat]; run twi login --capability eventsub-read: %w", twitch.ErrAuthFailed)
+
+	_, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+		return nil, authErr
+	}, "eventsub", nil)
+
+	if err == nil || err.Error() != authErr.Error() || !twitch.IsAuthError(err) {
+		t.Fatalf("NewServiceChatSource = %v, want %q kept as an auth error", err, authErr)
+	}
+}
+
 func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {
 	t.Parallel()
 	source := &ServiceChatSource{parent: context.Background(), states: make(chan ConnectionState, 128)}

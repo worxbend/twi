@@ -48,7 +48,7 @@ func NewServiceChatSource(ctx context.Context, factory func(context.Context) (*c
 	}
 	if err := c.start(ctx); err != nil {
 		lifetimeCancel()
-		return nil, err
+		return nil, credentialRedactedError(err)
 	}
 	return c, nil
 }
