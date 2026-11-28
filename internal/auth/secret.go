@@ -5,6 +5,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 const (
@@ -24,7 +27,10 @@ var (
 	oauthQuotedTokenPattern = regexp.MustCompile(`(?i)oauth:("[^"]*"|'[^']*')`)
 	oauthTokenPattern       = regexp.MustCompile(`(?i)oauth:[^\s"'&?]+`)
 	bearerTokenPattern      = regexp.MustCompile(`(?i)(bearer\s+)[^\s"'&?]+`)
-	credentialKeyPattern    = regexp.MustCompile(`(?i)((?:access[_-]token|oauth[_-]token|refresh[_-]token|client[_-]secret|authorization_code|code_verifier|code_challenge|state|code)(?:["']?\s*[:=]\s*["']?))[^"'\s&?]+`)
+	credentialKeyPattern    = regexp.MustCompile(`(?i)(?P<key>access[_-]token|oauth[_-]token|refresh[_-]token|client[_-]secret|authorization_code|code_verifier|code_challenge|state|code)(?P<sep>["']?\s*[:=]\s*["']?)(?P<value>[^"'\s&?]+)`)
+	credentialKeyIndex      = 2 * credentialKeyPattern.SubexpIndex("key")
+	credentialSepIndex      = 2 * credentialKeyPattern.SubexpIndex("sep")
+	credentialValueIndex    = 2 * credentialKeyPattern.SubexpIndex("value")
 )
 
 // Secret wraps a sensitive auth value. Its default string formatting is
@@ -145,8 +151,96 @@ func (r Redactor) Redact(value string) string {
 	value = oauthQuotedTokenPattern.ReplaceAllString(value, marker)
 	value = oauthTokenPattern.ReplaceAllString(value, marker)
 	value = bearerTokenPattern.ReplaceAllString(value, "${1}"+marker)
-	value = credentialKeyPattern.ReplaceAllString(value, "${1}"+marker)
-	return value
+	return redactCredentialKeys(value, marker)
+}
+
+// RedactDisplay makes text that may hold remote input safe to print on a
+// terminal: it removes terminal controls, then redacts. Controls go first so
+// that an escape byte inside a secret cannot hide it from the redactor and
+// then vanish, leaving the secret whole on screen.
+func (r Redactor) RedactDisplay(value string) string {
+	return r.Redact(textsafe.Display(value))
+}
+
+// redactCredentialKeys replaces the value after each credential key, except
+// where the key is a word in a sentence (see isProseMention).
+func redactCredentialKeys(text, marker string) string {
+	var out strings.Builder
+	start := 0
+	for start < len(text) {
+		match := credentialKeyPattern.FindStringSubmatchIndex(text[start:])
+		if match == nil {
+			if start == 0 {
+				return text // the common case: nothing to copy
+			}
+			break
+		}
+		for i := range match {
+			match[i] += start
+		}
+		valueStart, valueEnd := match[credentialValueIndex], match[credentialValueIndex+1]
+		out.WriteString(text[start:valueStart])
+		start = valueStart
+		if isProseMention(text, match) {
+			// Resume at the value, not past it: "code: code=x" still holds a
+			// credential after the prose.
+			continue
+		}
+		out.WriteString(marker)
+		start = valueEnd
+	}
+	out.WriteString(text[start:])
+	return out.String()
+}
+
+// isProseMention reports whether a credential-key match is English rather
+// than a key/value pair, as in "exchange Twitch OAuth code: Twitch returned
+// HTTP 400".
+//
+// Only "code" and "state" are words as well as keys, and only one spelling
+// is ambiguous: the bare word, then a colon and a space, then a plain word.
+// Every other form stays a credential: "=" or a quote around the key or the
+// separator, no space after the colon, a compound key ("device_code"), or a
+// value holding a digit or punctuation, as real codes and states do. A
+// letters-only secret written as "code: value" is left to the explicit
+// secrets the login flow registers.
+func isProseMention(text string, match []int) bool {
+	keyStart, keyEnd := match[credentialKeyIndex], match[credentialKeyIndex+1]
+	key := strings.ToLower(text[keyStart:keyEnd])
+	if key != "code" && key != "state" {
+		return false
+	}
+	if keyStart > 0 && (isKeyByte(text[keyStart-1]) || isQuote(text[keyStart-1])) {
+		return false
+	}
+	sep := text[match[credentialSepIndex]:match[credentialSepIndex+1]]
+	if strings.ContainsAny(sep, `"'=`) || strings.TrimRightFunc(sep, unicode.IsSpace) == sep {
+		return false
+	}
+	return isLetters(text[match[credentialValueIndex]:match[credentialValueIndex+1]])
+}
+
+// isKeyByte reports whether b can continue a key name, so that "code" after
+// it is the tail of a longer key such as device_code.
+func isKeyByte(b byte) bool {
+	return isLetter(b) || ('0' <= b && b <= '9') || b == '_' || b == '-'
+}
+
+func isQuote(b byte) bool {
+	return b == '"' || b == '\''
+}
+
+func isLetters(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if !isLetter(value[i]) {
+			return false
+		}
+	}
+	return value != ""
+}
+
+func isLetter(b byte) bool {
+	return ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z')
 }
 
 func secretStrings(secrets []Secret) []string {

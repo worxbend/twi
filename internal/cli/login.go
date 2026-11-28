@@ -413,7 +413,7 @@ func printLoginError(stderr io.Writer, action string, err error, redactor auth.R
 	case errors.Is(err, context.DeadlineExceeded):
 		fmt.Fprintf(stderr, "%s: login timed out\n", action)
 	default:
-		fmt.Fprintf(stderr, "%s: %s\n", action, redactor.Redact(err.Error()))
+		fmt.Fprintf(stderr, "%s: %s\n", action, redactor.RedactDisplay(err.Error()))
 	}
 }
 

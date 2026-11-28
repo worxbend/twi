@@ -107,7 +107,7 @@ func RunWithOptions(ctx context.Context, cfg config.Config, opts Options) Report
 
 	redactor := sensitiveRedactor(cfg)
 	for i := range checks {
-		checks[i].Detail = redactor.Redact(checks[i].Detail)
+		checks[i].Detail = redactor.RedactDisplay(checks[i].Detail)
 	}
 	return Report{Checks: checks}
 }

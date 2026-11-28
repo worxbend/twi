@@ -17,6 +17,11 @@ report their build revision and `development` unless an explicit version is supp
   provenance attestation for every asset; verify with `gh attestation verify`.
 - OAuth login errors strip terminal escape and bidi control characters from
   Twitch responses and callback text, and cap that text at 256 characters.
+- `twi login` errors and `twi doctor` lines strip terminal control characters
+  before redacting secrets. Redaction no longer eats the word after "code:" or
+  "state:" in prose, so a failed token exchange reads "exchange Twitch OAuth
+  code: Twitch returned HTTP 400". Credential values in every key form stay
+  redacted.
 - `twi chat`, `twi login` and `twi doctor` warn when `config.toml` holds a
   token or client secret but is readable by group/other, and print the
   `chmod 600` fix. The file still loads.

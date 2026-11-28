@@ -138,3 +138,106 @@ func TestRedactorPlaceholderIsConfigurable(t *testing.T) {
 		t.Errorf("Redact = %q, want the configured marker instead of the default", got)
 	}
 }
+
+// TestRedactorKeepsProseAfterCodeAndStateWords pins T-183: "code" and "state"
+// are also English words, and the redactor used to eat the word after them,
+// turning "exchange Twitch OAuth code: Twitch returned HTTP 400" into
+// "code: <redacted> returned HTTP 400".
+func TestRedactorKeepsProseAfterCodeAndStateWords(t *testing.T) {
+	for _, prose := range []string{
+		"exchange Twitch OAuth code: Twitch returned HTTP 400",
+		"exchange Twitch OAuth code: token response did not include an access token",
+		"chat connection state: connected",
+		"OAuth State: mismatch",
+	} {
+		if got := NewRedactor().Redact(prose); got != prose {
+			t.Errorf("Redact(%q) = %q, want the prose unchanged", prose, got)
+		}
+	}
+}
+
+// TestRedactorRedactsEveryCredentialKeyForm guards the T-183 fix from the
+// other side: only a bare "code"/"state" word followed by ": " and a plain
+// word reads as prose. Every other spelling of a credential key still has its
+// value removed, including values made only of letters.
+func TestRedactorRedactsEveryCredentialKeyForm(t *testing.T) {
+	keys := []string{
+		"access_token", "access-token", "oauth_token", "oauth-token",
+		"refresh_token", "refresh-token", "client_secret", "client-secret",
+		"authorization_code", "code_verifier", "code_challenge",
+		"device_code", "state", "code", "CODE", "State",
+	}
+	forms := []struct {
+		name   string
+		format func(key, value string) string
+	}{
+		{"query", func(k, v string) string { return "https://id.example/cb?" + k + "=" + v + "&scope=chat" }},
+		{"equals", func(k, v string) string { return k + "=" + v }},
+		{"spaced equals", func(k, v string) string { return k + " = " + v }},
+		{"tight colon", func(k, v string) string { return k + ":" + v }},
+		{"json", func(k, v string) string { return `{"` + k + `":"` + v + `"}` }},
+		{"spaced json", func(k, v string) string { return `{"` + k + `": "` + v + `"}` }},
+		{"single quoted", func(k, v string) string { return `'` + k + `': '` + v + `'` }},
+		{"quoted value", func(k, v string) string { return k + `: "` + v + `"` }},
+		{"quoted key", func(k, v string) string { return `"` + k + `": ` + v }},
+	}
+	for _, value := range []string{"s3cretvalue42", "lettersonlysecret"} {
+		for _, key := range keys {
+			for _, form := range forms {
+				input := form.format(key, value)
+				if got := NewRedactor().Redact(input); strings.Contains(got, value) {
+					t.Errorf("%s %s: Redact(%q) = %q, still contains the value", form.name, key, input, got)
+				}
+			}
+		}
+	}
+}
+
+// TestRedactorRedactsColonSpaceValuesThatAreNotPlainWords covers the one
+// separator the prose rule touches. After "code: " or "state: ", a value that
+// is not a plain word is still a credential, and so is any value after a
+// compound or distinctive key.
+func TestRedactorRedactsColonSpaceValuesThatAreNotPlainWords(t *testing.T) {
+	for _, tc := range []struct{ input, secret string }{
+		{"code: s3cretvalue42", "s3cretvalue42"},
+		{"state: 9f86d081884c7d65", "9f86d081884c7d65"},
+		{"code: callback-code", "callback-code"},
+		{"code: abc/def", "abc/def"},
+		{"device_code: lettersonly", "lettersonly"},
+		{"authcode: lettersonly", "lettersonly"},
+		{"access_token: lettersonly", "lettersonly"},
+		{"refresh_token: lettersonly", "lettersonly"},
+		{"client_secret: lettersonly", "lettersonly"},
+		{"authorization_code: lettersonly", "lettersonly"},
+		{"code_verifier: lettersonly", "lettersonly"},
+		{"OAuth code: code=lettersonly", "lettersonly"},
+		{`{"note": "code: lettersonly"}`, "lettersonly"},
+		{`'state: lettersonly'`, "lettersonly"},
+	} {
+		if got := NewRedactor().Redact(tc.input); strings.Contains(got, tc.secret) {
+			t.Errorf("Redact(%q) = %q, still contains %q", tc.input, got, tc.secret)
+		}
+	}
+}
+
+func TestRedactorRedactsAuthorizationBearerHeader(t *testing.T) {
+	const token = "headertokenfixture"
+	got := NewRedactor().Redact("Authorization: Bearer " + token)
+	if got != "Authorization: Bearer "+RedactedSecret {
+		t.Fatalf("Redact = %q, want the bearer token replaced and the header kept", got)
+	}
+}
+
+func TestRedactorRedactDisplayStripsControlsBeforeRedacting(t *testing.T) {
+	redactor := NewRedactor(NewSecret("splitsecret"))
+	got := redactor.RedactDisplay("bad \x1b]0;title\x07 split\x1bsecret")
+	if strings.ContainsAny(got, "\x1b\x07") {
+		t.Fatalf("RedactDisplay = %q, want terminal controls removed", got)
+	}
+	if strings.Contains(got, "splitsecret") {
+		t.Fatalf("RedactDisplay = %q, an escape byte split the secret past the redactor", got)
+	}
+	if !strings.Contains(got, RedactedSecret) {
+		t.Fatalf("RedactDisplay = %q, want the secret redacted", got)
+	}
+}

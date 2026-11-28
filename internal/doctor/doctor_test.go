@@ -272,6 +272,32 @@ func TestDoctorRedactsValidatorErrors(t *testing.T) {
 	assertDoctorDoesNotLeak(t, report, "secret-token", "bearer-secret", "auth-code-secret")
 }
 
+// TestDoctorStripsControlsBeforeRedacting pins T-183: a validator error is
+// remote text. Controls go before redaction, so an escape byte inside a
+// configured secret cannot hide it from the redactor and then vanish.
+func TestDoctorStripsControlsBeforeRedacting(t *testing.T) {
+	cfg := config.Default()
+	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
+	cfg.Twitch.OAuthToken = "oauth:secret-token"
+	cfg.Twitch.ClientSecret = "client-secret"
+
+	validator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+		Err: errors.New("\x1b]0;pwned\x07 rejected client-\x1bsecret"),
+	})
+	report := RunWithOptions(context.Background(), cfg, Options{
+		Environ:           []string{"TERM=xterm-256color"},
+		CacheDir:          filepath.Join(t.TempDir(), "cache"),
+		ReachabilityProbe: func(context.Context) error { return nil },
+		TokenValidator:    validator,
+	})
+
+	validation := doctorCheck(t, report, "token validation")
+	if strings.ContainsAny(validation.Detail, "\x1b\x07") {
+		t.Fatalf("token validation detail = %q, want terminal controls removed", validation.Detail)
+	}
+	assertDoctorDoesNotLeak(t, report, "client-secret", "secret-token")
+}
+
 func TestDoctorContinuesWhenValidationCanceled(t *testing.T) {
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
