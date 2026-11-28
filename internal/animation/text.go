@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -157,10 +157,8 @@ func textClusters(text string) []textCluster {
 		return nil
 	}
 	units := make([]textCluster, 0, len(text))
-	graphemes := uniseg.NewGraphemes(text)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		units = append(units, textCluster{text: cluster, width: uniseg.StringWidth(cluster)})
+	for cluster, width := range termtext.Clusters(text) {
+		units = append(units, textCluster{text: cluster, width: width})
 	}
 	return units
 }
@@ -216,7 +214,7 @@ func cursorVisible(cfg TextConfig, elapsed time.Duration) bool {
 
 func cursorCell(width int, cfg TextConfig) TextCell {
 	text := cfg.Cursor
-	if pad := width - uniseg.StringWidth(cfg.Cursor); pad > 0 {
+	if pad := width - termtext.Width(cfg.Cursor); pad > 0 {
 		text += strings.Repeat(" ", pad)
 	}
 	return TextCell{Text: text, Foreground: cfg.Accent, Bold: true}
@@ -354,7 +352,7 @@ func (t *columnTrack) clearContinuation(column int) {
 		if t.filled[owner] {
 			continue
 		}
-		width := uniseg.StringWidth(t.columns[owner].Text)
+		width := termtext.Width(t.columns[owner].Text)
 		for offset := 0; offset < width && owner+offset < len(t.columns); offset++ {
 			t.columns[owner+offset] = TextCell{Text: " ", Foreground: t.base}
 			t.filled[owner+offset] = false
