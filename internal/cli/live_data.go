@@ -36,7 +36,7 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport st
 	}
 	required := []auth.Scope{auth.ScopeChatRead}
 	if transport == "eventsub" {
-		required = []auth.Scope{auth.Scope("user:read:chat")}
+		required = []auth.Scope{auth.ScopeUserReadChat}
 	}
 	authConfig := runtimeauth.Config{Credentials: twitch.TokenCredentials{Username: cfg.Twitch.Username, OAuthToken: cfg.Twitch.OAuthToken, RefreshToken: cfg.Twitch.RefreshToken, ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret}, Required: required}
 	configureStoredRuntimeAuth(&authConfig, cfg, credentialStatus)

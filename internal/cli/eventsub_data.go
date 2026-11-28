@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -58,19 +59,10 @@ func resolveEventSubChannels(channels []string, users []twitch.UserIdentity, par
 	return resolved, excluded, nil
 }
 
-func hasGrantedScope(scopes []auth.Scope, wanted auth.Scope) bool {
-	for _, scope := range scopes {
-		if scope == wanted {
-			return true
-		}
-	}
-	return false
-}
-
 // resolveModeratorChannels treats Twitch's current role list as the authority.
 // Scope grants permit lookup/subscription; they never establish a room role.
 func resolveModeratorChannels(ctx context.Context, lookup twitch.ModeratedChannelLookup, identity twitch.TokenIdentity, scopes []auth.Scope, channels []eventsub.Channel) ([]string, error) {
-	if !eventsub.CanReadModeration(scopes) || !hasGrantedScope(scopes, auth.Scope("user:read:moderated_channels")) {
+	if !eventsub.CanReadModeration(scopes) || !slices.Contains(scopes, auth.ScopeUserReadModeratedChannels) {
 		return nil, nil
 	}
 	selected := []string{}

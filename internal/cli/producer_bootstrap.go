@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
@@ -54,7 +55,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 		}
 		return nil
 	}, ModeratorProof: func(ctx context.Context, broadcasterID string) (bool, error) {
-		if !hasGrantedScope(manager.Scopes(), auth.Scope("user:read:moderated_channels")) {
+		if !slices.Contains(manager.Scopes(), auth.ScopeUserReadModeratedChannels) {
 			return false, nil
 		}
 		proof, err := roles.GetModeratedChannels(ctx, manager.Identity().UserID, []string{broadcasterID})
