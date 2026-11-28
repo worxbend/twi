@@ -83,46 +83,51 @@ so it needs its own `fix` task with a CHANGELOG line.
 Rejecting every symlinked ancestor broke history, send quotas and token
 refresh when `$HOME` or `~/.local` is reached through a symlink (Fedora
 Atomic `/home -> var/home`, macOS `/var -> private/var`, dotfile managers,
-NAS homes). Checking only the leaf lets a writable ancestor be swapped.
+NAS homes). Checking only the leaf lets an ancestor be swapped: callers
+reopen the path after the check, so any directory entry above the leaf that
+another user can change could redirect it between the check and the use.
 
-Decision: `CheckAncestry` (used when `CheckAncestors` is set) follows a
-symlinked ancestor only when it is trusted, meaning only the effective user
-or root could have placed or changed it:
+Decision: `CheckAncestry` (used when `CheckAncestors` is set) walks the whole
+path, so no other user can change an entry above the leaf:
 
-- the user or root owns the symlink;
-- the user or root owns the directory that holds it;
-- that directory has no group or other write bit.
+- every component is a directory or a symlink;
+- every directory that holds a component is owned by the effective user or
+  root, and is not other-writable unless it is sticky (as `/tmp` is); a
+  sticky directory protects only entries the user or root owns, and the walk
+  judges the entry itself next;
+- a symlink is owned by the user or root, and its target is walked by the
+  same rules, so a chain cannot pass through an untrusted link. The walk
+  stops after 40 symlinks;
+- a symlink target with `..` after a directory name is rejected: cleaning
+  `name/..` lexically would skip a name the kernel resolves, perhaps through
+  an untrusted link. Only a leading run of `..` in a relative target is
+  followed (GNU Stow's `../dotfiles/...`), resolved from the link's real
+  directory;
 
-A trusted symlink's target is walked by the same rule, so a chain cannot hop
-through an untrusted link, and the walk stops after 40 symlinks. A target
-with `..` after a directory name is rejected: cleaning `name/..` lexically
-would skip a name the kernel resolves, perhaps through an untrusted link.
-Only a leading run of `..` in a relative target is followed (GNU Stow's
-`../dotfiles/...`), resolved from the link's real directory. A
-non-directory component is still rejected, and so is a symlink at the leaf
-(`CheckDirInfo`): the leaf is the directory twi creates and owns. Non-unix
-builds trust no symlink. Before creating a missing directory, `EnsureDir`,
-history and sendquota run `CheckCreatable` (the walk on its deepest existing
-ancestor), so a refused path leaves no new directory behind.
+The leaf is judged by `CheckDirInfo`, not as a holder: it must not be a
+symlink, and it carries the policy's owner and mode rules. Non-unix builds
+trust no symlink and no owner. Before creating a missing directory,
+`EnsureDir`, history and sendquota run `CheckCreatable` (the walk on its
+deepest existing ancestor, judged as a holder), so a refused path leaves no
+new directory behind. `/home`, `/var/home`, `/private/var` and `/tmp/...`
+pass (`TestCheckAncestryAcceptsSystemLayouts`).
 
 The rule covers `HistoryPolicy` users: history, sendquota and the
 `runtimeauth` refresh lock. `CredentialPolicy` still checks only the leaf.
 `TestOpenWriterThroughSymlinkedAncestor` and
 `TestOpenWriterRejectsSymlinkInWritableDirectory` (history),
 `TestStateThroughSymlinkedAncestor` (sendquota) and the contract table pin
-both halves.
+the rule.
 
-Open risk: write bits on real (non-symlink) ancestors are not checked. A
-group- or other-writable real ancestor was accepted before T-075 and still
-is. The walk rejects a symlink another user planted there, and the leaf
-checks reject a directory they own, but only at check time: callers reopen
-by path afterwards, so another user who can write a real ancestor can swap
-an entry under it between the check and the use. A whole-path rule (every
-directory owned by the user or root, with no group or other write bit
-unless it is sticky and holds a child the user or root owns) would close
-that. It was not adopted, because it rejects common layouts: with the user
-private group umask 0002 that Ubuntu applies, `~/.local` and
-`~/.local/state` are 0775, and so are the directories `t.TempDir` makes.
+Remaining risk: group write is allowed. With the user private group umask
+0002 that Ubuntu applies, `~/.local` and `~/.local/state` are 0775, and so
+are the directories `t.TempDir` makes; rejecting group write would break
+those layouts. A member of a group that can write an ancestor can still swap
+an entry under it between the check and the use. Accepting group write only
+when the group has no member but the user would close that, but Go's
+standard library cannot list a group's members (`os/user.Group` has none,
+and supplementary memberships live in `/etc/group`, NSS or LDAP), so it
+cannot be verified and was not adopted.
 
 ### Non-unix builds fail closed
 

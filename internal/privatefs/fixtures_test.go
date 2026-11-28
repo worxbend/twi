@@ -140,6 +140,15 @@ func dirNamed(t *testing.T, parent, name string) string {
 	return dir
 }
 
+// privateDirBelowParentMode returns a fixture maker for root/dir/leaf, where
+// root/dir has mode and leaf is a private 0700 directory.
+func privateDirBelowParentMode(mode fs.FileMode) func(t *testing.T, root string) string {
+	return func(t *testing.T, root string) string {
+		t.Helper()
+		return dirNamed(t, dirWithMode(mode)(t, root), "leaf")
+	}
+}
+
 // realDirWithLeaf creates root/real/leaf, both 0700, and returns root/real.
 func realDirWithLeaf(t *testing.T, root string) string {
 	t.Helper()

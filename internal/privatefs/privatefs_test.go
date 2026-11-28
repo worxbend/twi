@@ -77,6 +77,13 @@ func TestCheckDirContract(t *testing.T) {
 		{"absolute target climbing out of an untrusted link", privateDirViaAbsoluteDotDot, accept, reject},
 		{"relative target climbing out of an untrusted link", privateDirViaRelativeDotDot, accept, reject},
 		{"relative target with only leading ..", privateDirViaLeadingDotDot, accept, accept},
+		// Every directory above the leaf must be owned by the user or root and
+		// not other-writable unless sticky, so no other user can swap an entry
+		// in it after the check. Group write stays allowed (umask 0002 user
+		// private groups); ADR 0013 records that risk.
+		{"leaf below a 0777 directory", privateDirBelowParentMode(0o777), accept, reject},
+		{"leaf below a 1777 sticky directory", privateDirBelowParentMode(0o777 | fs.ModeSticky), accept, accept},
+		{"leaf below a 0775 directory", privateDirBelowParentMode(0o775), accept, accept},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,6 +104,34 @@ func TestCheckAncestryStopsASymlinkLoop(t *testing.T) {
 	symlinkTo(t, filepath.Join(root, "b"), filepath.Join(root, "a"))
 	symlinkTo(t, filepath.Join(root, "a"), filepath.Join(root, "b"))
 	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckAncestry(filepath.Join(root, "a")), reject)
+}
+
+func TestCheckDirRejectsForeignOwnedAncestor(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() != 0 {
+		t.Skip("only root can create a directory owned by another user")
+	}
+	leaf := privateDirBelowParentMode(0o755)(t, resolvedTempDir(t))
+	if err := os.Chown(filepath.Dir(leaf), 65534, 65534); err != nil {
+		t.Fatalf("chown fixture: %v", err)
+	}
+	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckDir(leaf), reject)
+	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckDir(leaf), accept)
+}
+
+// TestCheckAncestryAcceptsSystemLayouts walks the real layouts the rule must
+// keep working: /home, Fedora Atomic's /var/home, macOS's /private/var, and
+// a test temp dir under the sticky /tmp.
+func TestCheckAncestryAcceptsSystemLayouts(t *testing.T) {
+	t.Parallel()
+	for _, dir := range []string{"/home", "/var/home", "/private/var", t.TempDir()} {
+		if _, err := os.Lstat(dir); err != nil {
+			continue
+		}
+		if err := privatefs.HistoryPolicy().CheckAncestry(dir); err != nil {
+			t.Errorf("CheckAncestry(%s) = %v, want nil", dir, err)
+		}
+	}
 }
 
 func TestCheckFileMissing(t *testing.T) {
