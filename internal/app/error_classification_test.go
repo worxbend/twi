@@ -41,63 +41,28 @@ func TestCredentialSafeDetailReportsRealAuthFailures(t *testing.T) {
 	}
 }
 
-// TestCredentialSafeErrorPreservesTheChain covers the second half of the bug:
+// TestCredentialSafeSendErrorPreservesTheChain covers the second half of the bug:
 // replacing an error with errors.New(redacted) kept credentials out of the
 // display but discarded the cause, so every errors.Is check downstream
 // silently stopped matching. The DeadlineExceeded branch in Reconnect could
 // not fire for exactly this reason.
-func TestCredentialSafeErrorPreservesTheChain(t *testing.T) {
+//
+// credentialSafeSendError is the production user of that wrapping since the
+// connect-side credentialSafeError went with the old live chat client.
+func TestCredentialSafeSendErrorPreservesTheChain(t *testing.T) {
 	for _, sentinel := range []error{context.DeadlineExceeded, context.Canceled, twitch.ErrAuthFailed} {
-		wrapped := credentialSafeError(fmt.Errorf("connect: %w", sentinel))
+		wrapped := credentialSafeSendError(fmt.Errorf("connect: %w", sentinel))
 		if !errors.Is(wrapped, sentinel) {
-			t.Errorf("credentialSafeError lost %v from the chain", sentinel)
+			t.Errorf("credentialSafeSendError lost %v from the chain", sentinel)
 		}
 	}
 }
 
-// TestCredentialSafeErrorStillRedacts keeps the property the flattening was
+// TestCredentialSafeSendErrorStillRedacts keeps the property the flattening was
 // there to provide in the first place.
-func TestCredentialSafeErrorStillRedacts(t *testing.T) {
-	wrapped := credentialSafeError(errors.New("login failed for oauth:secret-token"))
+func TestCredentialSafeSendErrorStillRedacts(t *testing.T) {
+	wrapped := credentialSafeSendError(errors.New("login failed for oauth:secret-token"))
 	if strings.Contains(wrapped.Error(), "oauth:secret-token") {
 		t.Fatalf("error leaked the token: %q", wrapped.Error())
-	}
-}
-
-// TestStateFromNoticeKeepsHealthyConnectionsConnected pins the user-visible
-// consequence: an ordinary notice must not turn the status bar red.
-//
-// Which notices mean "the credentials were rejected" is decided by the
-// transport and arrives on Notice.AuthFailed; the tests for that live in
-// internal/twitch/irc, where the wire text is known. This asserts what the app
-// does with the answer.
-func TestStateFromNoticeKeepsHealthyConnectionsConnected(t *testing.T) {
-	state := stateFromNotice(twitch.Notice{
-		Channel: "example",
-		ID:      "no_permission",
-		Text:    "You don't have permission to perform that action.",
-	})
-	if state.Status != ConnectionConnected {
-		t.Fatalf("status = %q, want connected for an ordinary notice", state.Status)
-	}
-	if !strings.Contains(state.Detail, "permission") {
-		t.Fatalf("detail = %q, want the notice text preserved", state.Detail)
-	}
-}
-
-// TestStateFromNoticeReportsAuthFailure is the other half: when the transport
-// says the credentials were rejected, the app must surface it as a failure
-// with guidance rather than as an ordinary notice.
-func TestStateFromNoticeReportsAuthFailure(t *testing.T) {
-	state := stateFromNotice(twitch.Notice{
-		Channel:    "*",
-		Text:       "Login authentication failed",
-		AuthFailed: true,
-	})
-	if state.Status != ConnectionFailed {
-		t.Fatalf("status = %q, want failed for a rejected login", state.Status)
-	}
-	if !strings.Contains(state.Detail, "chat:read") {
-		t.Errorf("detail = %q, want actionable scope guidance", state.Detail)
 	}
 }

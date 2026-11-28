@@ -34,7 +34,7 @@ type ServiceIRCClient struct {
 	stopRejoin   context.CancelFunc
 }
 
-func NewServiceIRCClient(ctx context.Context, factory LiveChatTransportFactory, channels []string, recorder ChatRecorder, logger debuglog.Logger) (*ServiceIRCClient, error) {
+func NewServiceIRCClient(ctx context.Context, factory ChatTransportFactory, channels []string, recorder ChatRecorder, logger debuglog.Logger) (*ServiceIRCClient, error) {
 	lifetime, endLifetime := context.WithCancel(ctx)
 	client := &ServiceIRCClient{logger: logger, lifetime: lifetime, endLifetime: endLifetime, stopRejoin: func() {}}
 	source, err := NewServiceChatSource(lifetime, func(context.Context) (*chatservice.Service, error) {

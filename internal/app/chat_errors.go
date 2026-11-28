@@ -1,0 +1,77 @@
+package app
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/twitch"
+)
+
+var credentialRedactor = auth.NewRedactor()
+
+var (
+	ErrReconnectUnavailable = errors.New("manual reconnect unavailable for this chat source")
+	ErrReconnectInProgress  = errors.New("manual reconnect already in progress")
+	ErrLiveChatClientClosed = errors.New("live chat client closed")
+	ErrLiveChatDisconnected = errors.New("live chat client disconnected; reconnect with ctrl+r")
+)
+
+// authFailedDetail is shared by the notice-driven and error-driven auth
+// failure paths so the two cannot drift apart.
+const authFailedDetail = "Twitch IRC authentication failed; verify username, OAuth token, and chat:read scope"
+
+// isRateLimited reports whether twi itself refused the send for going too fast
+// (its limiter, a repeat, or a full outbound queue), so a retry can succeed.
+// SendResult.RateLimited existed with nothing setting it, so hitting the
+// ceiling was indistinguishable from a successful send.
+func isRateLimited(err error) bool {
+	return errors.Is(err, twitch.ErrRateLimited) || errors.Is(err, twitch.ErrDuplicateMessage) || errors.Is(err, twitch.ErrSendQueueFull)
+}
+
+func credentialSafeSendError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return twitch.NewSafeError(credentialSafeSendDetail(err), err)
+}
+
+// credentialSafeDetail renders err for display without leaking credentials.
+//
+// Auth failures are identified by twitch.ErrAuthFailed, which the transport
+// attaches when Twitch actually rejected the credentials -- not by searching
+// the message for "auth". That search reported "x509: certificate signed by
+// unknown authority" as a bad OAuth token, because "authority" contains
+// "auth", sending anyone behind a corporate TLS proxy to re-run a login that
+// would never have helped. Everything else is shown redacted, as itself.
+func credentialSafeDetail(err error) string {
+	if err == nil {
+		return ""
+	}
+	if twitch.IsAuthError(err) {
+		return authFailedDetail
+	}
+	return redactCredentialText(err.Error())
+}
+
+func credentialSafeSendDetail(err error) string {
+	if err == nil {
+		return ""
+	}
+	if twitch.IsAuthError(err) {
+		return "Twitch IRC send failed; verify username, OAuth token, and chat:edit scope"
+	}
+	return redactCredentialText(err.Error())
+}
+
+func detailOrFallback(value, fallback string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	return redactCredentialText(value)
+}
+
+func redactCredentialText(value string) string {
+	return credentialRedactor.Redact(value)
+}

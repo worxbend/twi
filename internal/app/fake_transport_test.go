@@ -22,7 +22,7 @@ type fakeTwitchTransport struct {
 }
 
 // Join and Depart make the fake a twitch.ChannelJoiner, which is what
-// LiveChatClient replays runtime channel changes through after a reconnect.
+// ServiceIRCClient replays runtime channel changes through after a reconnect.
 func (t *fakeTwitchTransport) Join(_ context.Context, channels ...string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -169,19 +169,12 @@ type fakeRestartTransportFactory struct {
 	mu                          sync.Mutex
 	results                     []fakeFactoryResult
 	created                     []*fakeTwitchTransport
-	callsValue                  int
 	createdBeforePreviousClosed bool
-	blockedCalls                map[int]fakeFactoryBlock
 }
 
 type fakeFactoryResult struct {
 	transport *fakeTwitchTransport
 	err       error
-}
-
-type fakeFactoryBlock struct {
-	entered chan<- struct{}
-	release <-chan struct{}
 }
 
 func (f *fakeRestartTransportFactory) queueTransport(transport *fakeTwitchTransport) *fakeTwitchTransport {
@@ -197,33 +190,7 @@ func (f *fakeRestartTransportFactory) queueError(err error) {
 	f.results = append(f.results, fakeFactoryResult{err: err})
 }
 
-func (f *fakeRestartTransportFactory) blockCall(call int, entered chan<- struct{}, release <-chan struct{}) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.blockedCalls == nil {
-		f.blockedCalls = make(map[int]fakeFactoryBlock)
-	}
-	f.blockedCalls[call] = fakeFactoryBlock{entered: entered, release: release}
-}
-
-func (f *fakeRestartTransportFactory) newTransport(ctx context.Context) (twitch.ChatClient, error) {
-	f.mu.Lock()
-	f.callsValue++
-	call := f.callsValue
-	block := f.blockedCalls[call]
-	f.mu.Unlock()
-
-	if block.entered != nil {
-		close(block.entered)
-	}
-	if block.release != nil {
-		select {
-		case <-block.release:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-
+func (f *fakeRestartTransportFactory) newTransport(context.Context) (twitch.ChatClient, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.created) > 0 {
@@ -252,10 +219,4 @@ func (f *fakeRestartTransportFactory) createdBeforePreviousClose() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.createdBeforePreviousClosed
-}
-
-func (f *fakeRestartTransportFactory) calls() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.callsValue
 }

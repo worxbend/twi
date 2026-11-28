@@ -169,13 +169,3 @@ func TestModerationTargetsNamedChannelNotActive(t *testing.T) {
 		t.Fatal("a ban in #other did not redact that channel's message")
 	}
 }
-
-// TestLiveChatClientExposesModerationsOffTheMessageStream pins the transport
-// contract: moderation events must arrive on their own channel so consumers
-// can redact, and must not appear as chat messages.
-func TestLiveChatClientExposesModerationsOffTheMessageStream(t *testing.T) {
-	var client any = &LiveChatClient{}
-	if _, ok := client.(ModerationSource); !ok {
-		t.Fatal("*LiveChatClient does not implement ModerationSource")
-	}
-}

@@ -79,6 +79,14 @@ type ModerationSource interface {
 	Moderations() <-chan twitch.ModerationEvent
 }
 
+// ChatTransportFactory creates a fresh Twitch chat transport for a live
+// chat session. It is called once for initial connection and again for each
+// manual reconnect restart.
+type ChatTransportFactory func(context.Context) (twitch.ChatClient, error)
+
+// LiveChatTransportFactory is the old name, kept while cli.go still uses it.
+type LiveChatTransportFactory = ChatTransportFactory
+
 type ConnectionState struct {
 	Status  ConnectionStatus
 	Channel string

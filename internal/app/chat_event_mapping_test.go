@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -110,5 +111,30 @@ func TestUserNoticeRawTags(t *testing.T) {
 				t.Fatalf("input tags mutated to %#v, want %#v", tt.notice.RawTags, before)
 			}
 		})
+	}
+}
+
+func TestNoticeDisplayFragmentsPreserveSystemAndObservedBody(t *testing.T) {
+	t.Parallel()
+	notice := twitch.UserNotice{SystemText: "viewer resubscribed", Text: "hello Kappa", Fragments: []twitch.MessageFragment{{Type: twitch.FragmentText, Text: "hello "}, {Type: twitch.FragmentEmote, Text: "Kappa", Ref: twitch.AssetRef{ID: "25"}}}}
+	displayed := messageFromUserNotice(notice)
+	joined := ""
+	for _, fragment := range displayed.Fragments {
+		joined += fragment.Text
+	}
+	if displayed.Text != "viewer resubscribed hello Kappa" || joined != displayed.Text {
+		t.Fatalf("notice text/fragments disagree: text=%q fragments=%q", displayed.Text, joined)
+	}
+	if len(notice.Fragments) != 2 || notice.Fragments[0].Text != "hello " {
+		t.Fatal("display mapping mutated observed fragments")
+	}
+	record := automation.Record{Type: "user_notice", SystemText: notice.SystemText, Text: notice.Text, Fragments: []automation.Fragment{{Type: "text", Text: "hello "}, {Type: "emote", Text: "Kappa", ID: "25"}}}
+	replay := historyChatMessage(record)
+	joined = ""
+	for _, fragment := range replay.Fragments {
+		joined += fragment.Text
+	}
+	if joined != replay.Text {
+		t.Fatalf("history notice text/fragments disagree: %q / %q", replay.Text, joined)
 	}
 }

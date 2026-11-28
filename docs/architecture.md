@@ -207,9 +207,7 @@ reserves global/account and canonical channel permits before producer/TUI sends.
 moderation redaction, coverage, and opaque cursors. `internal/automation` owns
 versioned public DTOs; `internal/output` encodes safe JSONL/text records. CLI
 composition supplies cancellation and streams without starting terminal state
-for headless commands. The old TUI lifecycle facade, `app.LiveChatClient`
-(`internal/app/live_chat.go`), has no production caller and is being removed
-by T-048.
+for headless commands.
 
 `app.ServiceChatSource` records each live event before it hands the event to
 the UI, on one goroutine, so UI delivery must never block capture. Messages,

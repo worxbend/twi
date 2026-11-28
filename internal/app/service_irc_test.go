@@ -16,26 +16,30 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// These tests port the LiveChatClient behaviour that ServiceIRCClient must
-// also guarantee, so T-048 can delete LiveChatClient and live_chat_test.go.
-// Most run in a synctest bubble: chatservice's goroutines and timers run on
-// fake time and synctest.Wait replaces sleeps and polling.
+// These tests port the behaviour of the old live chat client (deleted by
+// T-048) that ServiceIRCClient must also guarantee. Most run in a synctest
+// bubble: chatservice's goroutines and timers run on fake time and
+// synctest.Wait replaces sleeps and polling.
 //
-// Not ported, needs-check before T-048 deletes the originals:
-//   - needs-check: TestReconnectFailureNamesTheKindOfReconnect. A failed
-//     ServiceChatSource.Reconnect reports only credentialSafeDetail(err); it
-//     does not say whether the reconnect was manual or automatic.
-//   - needs-check: TestStaleAutoReconnectLeavesRestoredSessionAlone. Automatic
-//     reconnect lives inside chatservice; a manual Reconnect replaces the whole
-//     generation, so the stale-goroutine race has no ServiceIRCClient seam.
-//   - needs-check: TestLiveChatDebugLogsUseSanitizedTransportEventFields.
-//     ServiceIRCClient logs only failed rejoins and re-parts (SHELL-008).
-//   - Intentional divergences, pinned elsewhere: LiveChatClient drops a new
-//     state when its buffer is full, ServiceChatSource evicts the oldest for
-//     critical states (TestServiceCriticalStateSurvivesSaturatedQueue);
-//     LiveChatClient drops moderations at once, ServiceChatSource waits
+// Not ported, because ServiceIRCClient differs or offers no seam:
+//   - A failed ServiceChatSource.Reconnect reports only
+//     credentialSafeDetail(err); it does not say whether the reconnect was
+//     manual or automatic.
+//   - Automatic reconnect lives inside chatservice; a manual Reconnect
+//     replaces the whole generation, so the stale-goroutine race has no
+//     ServiceIRCClient seam.
+//   - ServiceIRCClient does not log transport events; it logs only failed
+//     rejoins and re-parts (SHELL-008).
+//   - Reconnect with an already-cancelled context stops the running session
+//     before it fails; the old client left that session running.
+//   - Intentional divergences, pinned elsewhere: the old client dropped a new
+//     state when its buffer was full, ServiceChatSource evicts the oldest for
+//     critical states (TestServiceCriticalStateSurvivesSaturatedQueue); it
+//     dropped moderations at once, ServiceChatSource waits
 //     moderationDeliveryTimeout first
-//     (TestServiceChatSourceModerationWaitIsBounded, SHELL-007).
+//     (TestServiceChatSourceModerationWaitIsBounded, SHELL-007); it dropped
+//     the oldest queued message on overflow, ServiceChatSource drops the
+//     newest (TestServiceChatSourceHandle).
 
 // transportQueue hands out transports in order, then fails.
 type transportQueue struct {

@@ -68,6 +68,20 @@ func TestSharedIRCServiceReconnectReplaysRuntimeChannels(t *testing.T) {
 		}
 	})
 }
+
+type nativeRecorder struct {
+	records chan automation.Record
+	ready   chan string
+	lost    chan struct{}
+}
+
+func (r *nativeRecorder) Submit(record automation.Record) error { r.records <- record; return nil }
+func (r *nativeRecorder) Errors() <-chan error                  { return nil }
+func (r *nativeRecorder) Ready(_ context.Context, channel string, _ time.Time) error {
+	r.ready <- channel
+	return nil
+}
+func (r *nativeRecorder) Lost(context.Context, time.Time) error { r.lost <- struct{}{}; return nil }
 func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 	t.Parallel()
 	reader := newFakeTwitchTransport(8)
