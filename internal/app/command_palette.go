@@ -408,27 +408,6 @@ func paletteWindowStart(selected, total, height int) int {
 	return start
 }
 
-func (m *shellModel) switchChannelBy(delta int) tea.Cmd {
-	if m.channels.switchBy(delta) {
-		m.clampScroll()
-		return m.asyncAssetCommand()
-	}
-	return nil
-}
-
-func (m *shellModel) switchChannel(channel string) tea.Cmd {
-	if m.channels.setActive(channel) {
-		m.clampScroll()
-		return m.asyncAssetCommand()
-	}
-	return nil
-}
-
-func (m *shellModel) asyncAssetCommand() tea.Cmd {
-	_, cmd := m.withAsyncAssetCommands(nil)
-	return cmd
-}
-
 func (m *shellModel) clearLocalChat() {
 	state := m.activeChannelState()
 	state.messages = nil

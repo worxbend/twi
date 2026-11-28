@@ -100,3 +100,24 @@ func composerChannelCommand(text string) (channel string, ok bool) {
 	}
 	return normalizeChannelName(fields[1]), true
 }
+
+func (m *shellModel) switchChannelBy(delta int) tea.Cmd {
+	if m.channels.switchBy(delta) {
+		m.clampScroll()
+		return m.asyncAssetCommand()
+	}
+	return nil
+}
+
+func (m *shellModel) switchChannel(channel string) tea.Cmd {
+	if m.channels.setActive(channel) {
+		m.clampScroll()
+		return m.asyncAssetCommand()
+	}
+	return nil
+}
+
+func (m *shellModel) asyncAssetCommand() tea.Cmd {
+	_, cmd := m.withAsyncAssetCommands(nil)
+	return cmd
+}
