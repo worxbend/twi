@@ -356,7 +356,7 @@ func TestNoticeAuthFailureIsClassifiedByTheTransport(t *testing.T) {
 // are code-point offsets into the raw message, so a control or bidi rune that
 // textsafe.Display drops must not shift the emote onto the wrong text.
 func TestEmoteRangesSurviveStrippedControls(t *testing.T) {
-	kappaRef := twitchEmoteAssetRef("25")
+	kappaRef := twitch.EmoteAssetRef("25")
 	tests := []struct {
 		name      string
 		message   string

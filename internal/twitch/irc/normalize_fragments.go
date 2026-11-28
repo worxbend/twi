@@ -2,17 +2,13 @@ package irc
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
-	"strings"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-const twitchEmoteStaticURLTemplate = "https://static-cdn.jtvnw.net/emoticons/v2/%s/static/light/2.0"
 
 func normalizeEmotes(in []*gempir.Emote) []twitch.Emote {
 	var out []twitch.Emote
@@ -26,7 +22,7 @@ func normalizeEmotes(in []*gempir.Emote) []twitch.Emote {
 				Name:  textsafe.Display(emote.Name),
 				Start: position.Start,
 				End:   position.End,
-				Ref:   twitchEmoteAssetRef(emote.ID),
+				Ref:   twitch.EmoteAssetRef(emote.ID),
 			})
 		}
 	}
@@ -67,7 +63,7 @@ func normalizeMessageFragments(raw string, emotes []twitch.Emote) []twitch.Messa
 		fragments = append(fragments, twitch.MessageFragment{
 			Type: twitch.FragmentEmote,
 			Text: emoteText,
-			Ref:  twitchEmoteAssetRef(emote.ID),
+			Ref:  twitch.EmoteAssetRef(emote.ID),
 		})
 		next = emote.End + 1
 	}
@@ -75,15 +71,6 @@ func normalizeMessageFragments(raw string, emotes []twitch.Emote) []twitch.Messa
 		fragments = append(fragments, splitMentionFragments(string(runes[next:]))...)
 	}
 	return coalesceMessageFragments(fragments)
-}
-
-func twitchEmoteAssetRef(id string) twitch.AssetRef {
-	id = strings.TrimSpace(id)
-	ref := twitch.AssetRef{Kind: "twitch_emote", ID: id}
-	if id != "" {
-		ref.URL = fmt.Sprintf(twitchEmoteStaticURLTemplate, id)
-	}
-	return ref
 }
 
 // splitMentionFragments sanitizes raw, then finds mentions in what is shown.

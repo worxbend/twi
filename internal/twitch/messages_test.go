@@ -90,6 +90,31 @@ func TestChatMessageAuthorIdentity(t *testing.T) {
 	}
 }
 
+func TestEmoteAssetRef(t *testing.T) {
+	tests := []struct {
+		name, id string
+		want     twitch.AssetRef
+	}{
+		{name: "id gets the static CDN url", id: "25", want: twitch.AssetRef{Kind: twitch.AssetKindTwitchEmote, ID: "25", URL: "https://static-cdn.jtvnw.net/emoticons/v2/25/static/light/2.0"}},
+		{name: "whitespace is trimmed", id: " emotesv2_ab \n", want: twitch.AssetRef{Kind: twitch.AssetKindTwitchEmote, ID: "emotesv2_ab", URL: "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_ab/static/light/2.0"}},
+		{name: "blank id has no url", id: "  ", want: twitch.AssetRef{Kind: twitch.AssetKindTwitchEmote}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := twitch.EmoteAssetRef(tt.id)
+			if got != tt.want {
+				t.Fatalf("EmoteAssetRef(%q) = %#v, want %#v", tt.id, got, tt.want)
+			}
+			if got.URL == "" {
+				return
+			}
+			if _, id, ok := twitch.StaticEmoteCDNURL(got.URL); !ok || id != got.ID {
+				t.Fatalf("StaticEmoteCDNURL(%q) = (%q, %v), want the ref ID %q back", got.URL, id, ok, got.ID)
+			}
+		})
+	}
+}
+
 func TestStaticEmoteCDNURL(t *testing.T) {
 	const base = "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0"
 	tests := []struct {

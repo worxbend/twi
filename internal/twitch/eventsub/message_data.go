@@ -49,19 +49,19 @@ func normalizeFragments(raw []chatFragment) []twitch.MessageFragment {
 		case "mention":
 			value.Type = twitch.FragmentMention
 			if fragment.Mention != nil {
-				value.Ref = twitch.AssetRef{Kind: "user", ID: fragment.Mention.ID}
+				value.Ref = twitch.AssetRef{Kind: twitch.AssetKindUser, ID: fragment.Mention.ID}
 			}
 		case "cheermote":
 			value.Type = twitch.FragmentBits
 			if fragment.Cheermote != nil {
-				value.Ref = twitch.AssetRef{Kind: "cheermote", ID: fragment.Cheermote.Prefix}
+				value.Ref = twitch.AssetRef{Kind: twitch.AssetKindCheermote, ID: fragment.Cheermote.Prefix}
 				value.Bits = max(0, fragment.Cheermote.Bits)
 				value.Tier = max(0, fragment.Cheermote.Tier)
 			}
 		case "gif":
 			value.Type = twitch.FragmentGIF
 			if fragment.GIF != nil {
-				value.Ref = twitch.AssetRef{Kind: "gif", ID: fragment.GIF.ID}
+				value.Ref = twitch.AssetRef{Kind: twitch.AssetKindGIF, ID: fragment.GIF.ID}
 			}
 		}
 		fragments = append(fragments, value)
