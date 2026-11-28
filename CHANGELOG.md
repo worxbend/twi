@@ -58,7 +58,8 @@ report their build revision and `development` unless an explicit version is supp
   `0775` directory is fine too). They also refuse a symlink owned by another
   user, a symlink whose target uses `..` after a directory name (a leading
   `../` as GNU Stow writes is fine), and a symlinked leaf directory. A
-  refused path no longer gets its missing directories created first.
+  relative `$XDG_STATE_HOME` is checked up from the real working directory.
+  A refused path no longer gets its missing directories created first.
 - **Login-less chat rows are colored by user ID:** a row with a user ID but
   no login (or a blank one) takes its username, rail and group-header color
   from the ID, not the display name, and an ID-only row is tinted like any

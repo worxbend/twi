@@ -27,8 +27,36 @@ const maxSymlinkHops = 40
 // CheckDir applies CheckAncestry when CheckAncestors is set, then
 // CheckDirInfo.
 func (p Policy) CheckAncestry(path string) error {
+	path, err := p.absolutePath(path)
+	if err != nil {
+		return err
+	}
 	hops := 0
 	return p.walkAncestry(path, false, &hops)
+}
+
+// absolutePath returns path in the form the walk judges. A relative path is
+// joined onto the real (symlink-resolved) working directory, which is where
+// the kernel resolves it, so the walk reaches the working directory's
+// ancestors; raw $PWD may name symlinks the kernel never passes. A ".."
+// after a directory name is rejected, as in a symlink target: cleaning would
+// skip that name.
+func (p Policy) absolutePath(path string) (string, error) {
+	if climbsAfterName(path) {
+		return "", p.violation("%s directory path uses .. after a directory name: %s", p.Label, path)
+	}
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path), nil
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(real, path), nil
 }
 
 // CheckCreatable walks the deepest existing ancestor of a missing path with
@@ -36,6 +64,10 @@ func (p Policy) CheckAncestry(path string) error {
 // creates directories below an unsafe one. An existing path passes: the
 // caller judges it as it is.
 func (p Policy) CheckCreatable(path string) error {
+	path, err := p.absolutePath(path)
+	if err != nil {
+		return err
+	}
 	existing := path
 	for {
 		_, err := os.Lstat(existing)

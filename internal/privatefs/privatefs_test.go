@@ -119,6 +119,31 @@ func TestCheckDirRejectsForeignOwnedAncestor(t *testing.T) {
 	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckDir(leaf), accept)
 }
 
+// TestCheckAncestryJudgesTheWorkingDirectory checks relative paths (a relative
+// $XDG_STATE_HOME is accepted) from a working directory below a 0777
+// directory: the walk must reach the working directory's ancestors. It
+// changes the process working directory, so it cannot run in parallel.
+func TestCheckAncestryJudgesTheWorkingDirectory(t *testing.T) {
+	pub := dirWithMode(0o777)(t, resolvedTempDir(t))
+	work := dirNamed(t, pub, "work")
+	dirNamed(t, work, "state")
+	t.Chdir(work)
+
+	for _, path := range []string{"state", "./state", "../work/state"} {
+		assertVerdict(t, path, privatefs.HistoryPolicy().CheckDir(path), reject)
+	}
+	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckDir("state"), accept)
+}
+
+// TestCheckAncestryRejectsDotDotAfterAName refuses a caller path that cleaning
+// would change: "name/.." skips a name the kernel resolves.
+func TestCheckAncestryRejectsDotDotAfterAName(t *testing.T) {
+	t.Parallel()
+	root := realDirWithLeaf(t, resolvedTempDir(t))
+	path := filepath.Join(root, "leaf") + "/../leaf"
+	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckAncestry(path), reject)
+}
+
 // TestCheckAncestryAcceptsSystemLayouts walks the real layouts the rule must
 // keep working: /home, Fedora Atomic's /var/home, macOS's /private/var, and
 // a test temp dir under the sticky /tmp.

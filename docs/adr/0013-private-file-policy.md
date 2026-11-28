@@ -103,6 +103,9 @@ path, so no other user can change an entry above the leaf:
   an untrusted link. Only a leading run of `..` in a relative target is
   followed (GNU Stow's `../dotfiles/...`), resolved from the link's real
   directory;
+- a relative path is joined onto the real (symlink-resolved) working
+  directory, so the working directory's ancestors are walked too, and a
+  `..` after a name in the caller's path is rejected for the same reason.
 
 The leaf is judged by `CheckDirInfo`, not as a holder: it must not be a
 symlink, and it carries the policy's owner and mode rules. Non-unix builds
