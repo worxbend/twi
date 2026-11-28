@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/termtext"
 )
 
@@ -175,7 +176,7 @@ func (m shellModel) splashDecorativeLine(contentWidth int, elapsed time.Duration
 }
 
 func splashTaglineStep(animationMode string) time.Duration {
-	if animationMode == string(animation.ModeReduced) {
+	if animationMode == string(display.MotionReduced) {
 		return 55 * time.Millisecond
 	}
 	return 30 * time.Millisecond
@@ -271,7 +272,7 @@ func centeredFittedLine(text string, width int) string {
 // time when animation is disabled (splashActive treats a zero deadline as
 // "no splash").
 func splashDeadline(animationMode string) time.Time {
-	if animationMode == string(animation.ModeOff) {
+	if animationMode == string(display.MotionOff) {
 		return time.Time{}
 	}
 	return time.Now().Add(splashDuration)

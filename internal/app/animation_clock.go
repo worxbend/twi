@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/display"
 )
 
 // frameState is the animation clock: what is currently being animated, and
@@ -31,7 +32,7 @@ type frameState struct {
 // driving the pulsing status indicators, startup splash,
 // and command-palette typewriter reveal from one ticker.
 func (m *shellModel) scheduleFrameTick() tea.Cmd {
-	if m.frames.frameTickScheduled || m.animationMode == string(animation.ModeOff) {
+	if m.frames.frameTickScheduled || m.animationMode == string(display.MotionOff) {
 		return nil
 	}
 	m.frames.frameTickScheduled = true
@@ -62,13 +63,13 @@ func (m *shellModel) advanceFrame(now time.Time) {
 
 func animationConfigFor(mode string) animation.Config {
 	cfg := animation.DefaultConfig()
-	switch animation.Mode(mode) {
-	case animation.ModeOff:
-		cfg.Mode = animation.ModeOff
-	case animation.ModeReduced:
-		cfg.Mode = animation.ModeReduced
+	switch display.MotionMode(mode) {
+	case display.MotionOff:
+		cfg.Mode = display.MotionOff
+	case display.MotionReduced:
+		cfg.Mode = display.MotionReduced
 	default:
-		cfg.Mode = animation.ModeFast
+		cfg.Mode = display.MotionFast
 	}
 	return cfg
 }

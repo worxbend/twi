@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 )
 
 func TestSplashTaglineTypesInWithoutMovingSideways(t *testing.T) {
@@ -40,7 +41,7 @@ func TestSplashTaglineTypesInWithoutMovingSideways(t *testing.T) {
 // The splash lifts on a wall-clock deadline, so a tagline that is still
 // typing when it lifts would never be read. Reduced motion must still finish.
 func TestSplashTaglineFinishesBeforeTheSplashLifts(t *testing.T) {
-	for _, mode := range []animation.Mode{animation.ModeFast, animation.ModeReduced} {
+	for _, mode := range []display.MotionMode{display.MotionFast, display.MotionReduced} {
 		cfg := config.Default()
 		cfg.Features.AnimationMode = string(mode)
 		model := newMockModel("alpha", cfg)
@@ -94,7 +95,7 @@ func TestEmptyStateAnimatesOnTheSharedFrameClock(t *testing.T) {
 
 func TestEmptyStateHoldsStillWhenAnimationIsOff(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = string(animation.ModeOff)
+	cfg.Features.AnimationMode = string(display.MotionOff)
 	model := newMockModel("alpha", cfg)
 
 	model.frames.lastFrameAt = time.UnixMilli(1000)
