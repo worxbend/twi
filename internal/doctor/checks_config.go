@@ -10,7 +10,10 @@ import (
 	"github.com/worxbend/twi/internal/storage"
 )
 
-func configPathCheck(path string, loadErr error) Check {
+// configPathCheck reports whether the config file loaded. A file that loaded
+// with warnings, such as credentials in a file other users can read, is a
+// warning carrying those messages; config.Load already redacts their paths.
+func configPathCheck(path string, loadWarnings []string, loadErr error) Check {
 	const name = "config file"
 	if strings.TrimSpace(path) == "" {
 		return warnCheck(name, "path unavailable")
@@ -21,6 +24,8 @@ func configPathCheck(path string, loadErr error) Check {
 	}
 	err := storage.CheckReadableFile(path)
 	switch {
+	case err == nil && len(loadWarnings) > 0:
+		return warnCheck(name, strings.Join(loadWarnings, "; "))
 	case err == nil:
 		return okCheck(name, fmt.Sprintf("%s (readable)", displayPath))
 	case errors.Is(err, storage.ErrPathIsDirectory):

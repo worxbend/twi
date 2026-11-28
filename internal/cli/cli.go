@@ -410,12 +410,7 @@ func chatConfig(opts chatOptions, stderr io.Writer) (config.Config, bool) {
 		Channels:   []string(opts.channels),
 	}
 	applyDebugFlagOverrides(&overrides, opts.debugFlags)
-	cfg, err := config.Load(os.Environ(), overrides)
-	if err != nil {
-		reportLoadConfigError(stderr, err)
-		return cfg, false
-	}
-	return cfg, true
+	return loadSessionConfigOrReport(overrides, stderr)
 }
 
 func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {

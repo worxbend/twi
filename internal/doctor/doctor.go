@@ -87,7 +87,7 @@ func RunWithOptions(ctx context.Context, cfg config.Config, opts Options) Report
 
 	env := envMap(opts.Environ)
 	checks := []Check{
-		configPathCheck(cfg.Path, opts.ConfigLoadError),
+		configPathCheck(cfg.Path, cfg.Warnings, opts.ConfigLoadError),
 		usernameCheck(cfg.Twitch.Username),
 		credentialCheck("oauth token", cfg.Twitch.OAuthToken, "live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set"),
 		credentialCheck("refresh token", cfg.Twitch.RefreshToken, "auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set"),

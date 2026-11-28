@@ -159,9 +159,8 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 	}
 	overrides := config.Overrides{ConfigPath: opts.configPath}
 	applyDebugFlagOverrides(&overrides, opts.debugFlags)
-	cfg, err := config.Load(os.Environ(), overrides)
-	if err != nil {
-		reportLoadConfigError(stderr, err)
+	cfg, ok := loadSessionConfigOrReport(overrides, stderr)
+	if !ok {
 		return 1
 	}
 	// An explicit --redirect-uri wins; otherwise the config file's value is

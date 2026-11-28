@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 )
@@ -17,7 +18,12 @@ func applyFile(cfg *Config, path string) error {
 		return err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
 
+	holdsCredential := false
 	scanner := bufio.NewScanner(file)
 	lineNo := 0
 	for scanner.Scan() {
@@ -40,11 +46,34 @@ func applyFile(cfg *Config, path string) error {
 		key = strings.TrimSpace(key)
 		value = trimValue(value)
 		applyKey(cfg, key, value)
+		holdsCredential = holdsCredential || (value != "" && isCredentialKey(key))
 	}
 	if err := scanner.Err(); err != nil {
 		return err
 	}
+	// A too-open mode is a warning, not an error, so a setup that works today
+	// keeps loading while it is told how to fix the mode.
+	if holdsCredential && accessibleByGroupOrOther(info.Mode()) {
+		cfg.Warnings = append(cfg.Warnings, exposedCredentialFileWarning(path))
+	}
 	return nil
+}
+
+// isCredentialKey reports whether key names a credential setting. Those are
+// the settings without a file format, because twi never writes a secret to a
+// config file itself.
+func isCredentialKey(key string) bool {
+	s, ok := settingsByKey[key]
+	return ok && s.format == nil
+}
+
+func accessibleByGroupOrOther(mode fs.FileMode) bool {
+	return mode.Perm()&0o077 != 0
+}
+
+func exposedCredentialFileWarning(path string) string {
+	displayPath := RedactDisplayValue(path)
+	return "config file " + displayPath + " holds credentials but is readable by group/other; run: chmod 600 " + displayPath
 }
 
 // stripInlineComment removes a trailing "# ..." comment, but only when the

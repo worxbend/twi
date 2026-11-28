@@ -623,3 +623,85 @@ func TestSplitListKeepsEscapedQuoteAndCommaInsideQuotes(t *testing.T) {
 		t.Fatalf("splitList = %q, want %q", got, want)
 	}
 }
+
+// writeConfigFileWithMode writes content to dir/config.toml and sets its
+// mode explicitly, so the result does not depend on the test's umask.
+func writeConfigFileWithMode(t *testing.T, dir, content string, mode os.FileMode) string {
+	t.Helper()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte(content+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// SEC-004: a hand-written config.toml is usually created 0644, which exposes
+// any credential in it to every local user. Load warns, and never fails, so
+// an existing setup keeps working while it is told how to fix the mode.
+func TestLoadWarnsWhenConfigWithCredentialsIsGroupOrOtherReadable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits")
+	}
+	tests := []struct {
+		name    string
+		content string
+		mode    os.FileMode
+		environ []string
+		warns   bool
+	}{
+		{name: "world-readable client secret", content: `twitch_client_secret = "file-secret"`, mode: 0o644, warns: true},
+		{name: "group-readable oauth token", content: `twitch_oauth_token = "file-token"`, mode: 0o640, warns: true},
+		{name: "other-readable refresh token", content: `twitch_refresh_token = "file-refresh"`, mode: 0o604, warns: true},
+		{name: "private client secret", content: `twitch_client_secret = "file-secret"`, mode: 0o600},
+		{name: "world-readable without credentials", content: `default_channels = "alpha"`, mode: 0o644},
+		{name: "world-readable empty secret", content: `twitch_client_secret = ""`, mode: 0o644},
+		{
+			name: "credential from the environment only", content: `default_channels = "alpha"`, mode: 0o644,
+			environ: []string{"TWI_TWITCH_CLIENT_SECRET=env-secret"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfigFileWithMode(t, t.TempDir(), tt.content, tt.mode)
+
+			cfg, err := Load(tt.environ, Overrides{ConfigPath: path})
+			if err != nil {
+				t.Fatalf("Load returned error: %v", err)
+			}
+
+			var want []string
+			if tt.warns {
+				want = []string{"config file " + path + " holds credentials but is readable by group/other; run: chmod 600 " + path}
+			}
+			if !slices.Equal(cfg.Warnings, want) {
+				t.Fatalf("Warnings = %q, want %q", cfg.Warnings, want)
+			}
+		})
+	}
+}
+
+func TestLoadConfigModeWarningRedactsCredentialShapedPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits")
+	}
+	dir := filepath.Join(t.TempDir(), "access_token=leaked")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := writeConfigFileWithMode(t, dir, `twitch_client_secret = "file-secret"`, 0o644)
+
+	cfg, err := Load(nil, Overrides{ConfigPath: path})
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+
+	if len(cfg.Warnings) != 1 {
+		t.Fatalf("Warnings = %q, want one", cfg.Warnings)
+	}
+	if strings.Contains(cfg.Warnings[0], "leaked") || !strings.Contains(cfg.Warnings[0], redacted) {
+		t.Fatalf("warning = %q, want the path redacted", cfg.Warnings[0])
+	}
+}

@@ -36,6 +36,10 @@ type Config struct {
 	DefaultChannels []string
 	Features        FeatureConfig
 	Debug           DebugConfig
+	// Warnings are problems found while loading that do not stop twi, such
+	// as a config file that holds credentials but is readable by other
+	// users. Commands print them to stderr and doctor reports them.
+	Warnings []string
 }
 
 type TwitchConfig struct {
