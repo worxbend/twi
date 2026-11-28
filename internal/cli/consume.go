@@ -171,7 +171,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 					return code
 				}
 			case chatservice.EventReceived:
-				r, ok := output.FromEvent(e.Twitch, e.At, o.transport)
+				r, ok := output.FromEvent(e.Twitch, e.At, automation.Transport(o.transport))
 				if !ok {
 					continue
 				}

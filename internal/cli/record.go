@@ -220,7 +220,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 				}
 				dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
 			case chatservice.EventReceived:
-				rec, ok := output.FromEvent(e.Twitch, e.At, *transport)
+				rec, ok := output.FromEvent(e.Twitch, e.At, automation.Transport(*transport))
 				if !ok || !selected[rec.Channel.Login] {
 					continue
 				}

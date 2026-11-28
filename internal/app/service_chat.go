@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/output"
 	"github.com/worxbend/twi/internal/twitch"
@@ -281,7 +282,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 	case chatservice.EventReceived:
 		e := event.Twitch
 		if c.recorder != nil {
-			if record, ok := output.FromEvent(e, event.At, c.transport); ok && c.captureSelected(record.Channel.Login) {
+			if record, ok := output.FromEvent(e, event.At, automation.Transport(c.transport)); ok && c.captureSelected(record.Channel.Login) {
 				if err := c.recorder.Submit(record); err != nil {
 					c.captureFailure(err)
 				}

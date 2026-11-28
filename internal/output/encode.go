@@ -39,8 +39,8 @@ func SafeText(s string) string {
 }
 
 // FromEvent omits raw tags and wire frames. received is the local observation time.
-func FromEvent(e twitch.Event, received time.Time, transport string) (automation.Record, bool) {
-	r := automation.Record{SchemaVersion: 1, ReceivedAt: received, EventAt: received, TimeSource: "received", Transport: automation.Transport(transport), Source: "live"}
+func FromEvent(e twitch.Event, received time.Time, transport automation.Transport) (automation.Record, bool) {
+	r := automation.Record{SchemaVersion: 1, ReceivedAt: received, EventAt: received, TimeSource: automation.TimeSourceReceived, Transport: transport, Source: automation.SourceLive}
 	switch e.Kind {
 	case twitch.EventMessage:
 		m := e.Message
@@ -65,7 +65,7 @@ func FromEvent(e twitch.Event, received time.Time, transport string) (automation
 		if !m.Timestamp.IsZero() {
 			r.EventAt = m.Timestamp
 			r.TimeSource = "irc_server"
-			if transport == "eventsub" {
+			if transport == automation.TransportEventSub {
 				r.TimeSource = "eventsub_envelope"
 			}
 		}
@@ -107,7 +107,7 @@ func FromEvent(e twitch.Event, received time.Time, transport string) (automation
 		if !n.Timestamp.IsZero() {
 			r.EventAt = n.Timestamp
 			r.TimeSource = "irc_server"
-			if transport == "eventsub" {
+			if transport == automation.TransportEventSub {
 				r.TimeSource = "eventsub_envelope"
 			}
 		}
@@ -137,7 +137,7 @@ func FromEvent(e twitch.Event, received time.Time, transport string) (automation
 		if !m.Timestamp.IsZero() {
 			r.EventAt = m.Timestamp
 			r.TimeSource = "irc_server"
-			if transport == "eventsub" {
+			if transport == automation.TransportEventSub {
 				r.TimeSource = "eventsub_envelope"
 			}
 		}
