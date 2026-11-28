@@ -3,7 +3,9 @@ package irc
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,28 @@ import (
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+// TestMain points XDG_STATE_HOME at a throwaway directory for the whole
+// package. Client.Connect reserves channel leases through sendquota with no
+// injection seam, so without this the client tests write lease files under
+// the developer's or CI runner's real ~/.local/state/twi (TEST-029).
+func TestMain(m *testing.M) {
+	os.Exit(runWithTempStateHome(m))
+}
+
+func runWithTempStateHome(m *testing.M) int {
+	stateDir, err := os.MkdirTemp("", "irc-test-state-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "create test state dir:", err)
+		return 1
+	}
+	defer os.RemoveAll(stateDir)
+	if err := os.Setenv("XDG_STATE_HOME", stateDir); err != nil {
+		fmt.Fprintln(os.Stderr, "set XDG_STATE_HOME:", err)
+		return 1
+	}
+	return m.Run()
+}
 
 func TestProducerWritesActionBeforeReturningAndClosing(t *testing.T) {
 	t.Parallel()
@@ -75,7 +99,7 @@ func TestProducerDoesNotTrustRoomstateInsideChatText(t *testing.T) {
 func TestProducerWireBoundaryRejectsInjectionBeforeDial(t *testing.T) {
 	t.Parallel()
 	dialed := false
-	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake" }, Dial: func(context.Context) (net.Conn, error) { dialed = true; return nil, nil }})
+	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake" }, Dial: func(context.Context) (net.Conn, error) { dialed = true; return nil, nil }, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, Lease: func(context.Context, string) (*sendquota.ChannelLease, error) { return nil, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
