@@ -392,25 +392,12 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, r automation.Recor
 			r.Deleted = n > 0
 		}
 		if r.Reply != nil {
-			if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND deleted=1)", r.Channel.Login, r.Reply.ParentID, r.Channel.Login, r.Reply.ParentID).Scan(&n); e != nil {
+			hidden, e := replyParentHidden(ctx, tx, r.Channel.Login, r.Reply.ParentID)
+			if e != nil {
 				return r, false, e
 			}
-			if n > 0 {
+			if hidden {
 				r.Reply.Text = ""
-			} else {
-				if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=?)", r.Channel.Login, r.Channel.Login, r.Reply.ParentID).Scan(&n); e != nil {
-					return r, false, e
-				}
-				if n > 0 {
-					r.Reply.Text = ""
-				} else {
-					if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM events e WHERE channel=? AND kind='user_notice' AND deleted=1 AND "+legacyNoticeIdentity, r.Channel.Login).Scan(&n); e != nil {
-						return r, false, e
-					}
-					if n > 0 {
-						r.Reply.Text = ""
-					}
-				}
 			}
 		}
 		if r.Deleted {
