@@ -106,10 +106,9 @@ func (c *ChannelsClient) ModifyChannelInformation(ctx context.Context, broadcast
 // for callers that tell the user which login to re-run.
 func channelErrorLabels(action, endpoint string) errorLabels {
 	return errorLabels{
-		action:     action,
-		readAction: "read Twitch channel information response",
-		subject:    "channel information",
-		endpoint:   endpoint,
+		action:   action,
+		subject:  "channel information",
+		endpoint: endpoint,
 		channelAPIReasons: map[int]twitch.ChannelAPIReason{
 			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
 		},

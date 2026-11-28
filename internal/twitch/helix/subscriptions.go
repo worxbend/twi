@@ -59,10 +59,9 @@ func (c *SubscriptionsClient) GetBroadcasterSubscriptions(ctx context.Context, b
 	}
 
 	decoded, err := getJSON[helixSubscriptionsResponse](ctx, c.transport, endpoint, errorLabels{
-		action:     "get Twitch broadcaster subscriptions",
-		readAction: "read Twitch broadcaster subscriptions response",
-		subject:    "broadcaster subscriptions",
-		endpoint:   "Get Broadcaster Subscriptions",
+		action:   "get Twitch broadcaster subscriptions",
+		subject:  "broadcaster subscriptions",
+		endpoint: "Get Broadcaster Subscriptions",
 
 		channelAPIReasons: map[int]twitch.ChannelAPIReason{
 			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,

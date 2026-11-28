@@ -47,10 +47,9 @@ func (c *StreamsClient) GetStreams(ctx context.Context, logins []string) ([]twit
 		return nil, credentialSafeUserError("create Twitch stream status request", err, c.token())
 	}
 	decoded, err := getJSON[helixStreamsResponse](ctx, c.transport, endpoint, errorLabels{
-		action:     "lookup Twitch stream status",
-		readAction: "read Twitch stream status response",
-		subject:    "stream status",
-		endpoint:   "Get Streams",
+		action:   "lookup Twitch stream status",
+		subject:  "stream status",
+		endpoint: "Get Streams",
 	})
 	if err != nil {
 		return nil, err

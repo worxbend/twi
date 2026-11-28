@@ -81,7 +81,7 @@ func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (S
 	}
 	defer resp.Body.Close()
 	if !isSuccess(resp) {
-		return SendChatResult{}, resp.StatusCode, c.responseError(resp, errorLabels{action: "send chat", readAction: "read send response", endpoint: "Send Chat Message"})
+		return SendChatResult{}, resp.StatusCode, c.responseError(resp, errorLabels{action: "send chat", endpoint: "Send Chat Message"})
 	}
 	var payload struct {
 		Data []SendChatResult `json:"data"`

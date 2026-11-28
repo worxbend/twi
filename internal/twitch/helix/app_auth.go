@@ -137,7 +137,7 @@ func (c *AuthorizationClient) GetGrants(ctx context.Context, ids []string) ([]Au
 	parsed.RawQuery = query.Encode()
 	result, err := getJSON[struct {
 		Data []AuthorizationGrant `json:"data"`
-	}](ctx, c.transport, parsed.String(), errorLabels{action: "get Twitch application grants", readAction: "read application grants", subject: "application grants", endpoint: "Get Authorization By User"})
+	}](ctx, c.transport, parsed.String(), errorLabels{action: "get Twitch application grants", subject: "application grants", endpoint: "Get Authorization By User"})
 	if err != nil {
 		return nil, err
 	}

@@ -46,10 +46,9 @@ func (c *UsersClient) GetUsers(ctx context.Context, req twitch.UserLookupRequest
 		return nil, credentialSafeUserError("create Twitch user lookup request", err, c.token())
 	}
 	decoded, err := getJSON[helixUsersResponse](ctx, c.transport, endpoint, errorLabels{
-		action:     "lookup Twitch users",
-		readAction: "read Twitch user lookup response",
-		subject:    "user lookup",
-		endpoint:   "Get Users",
+		action:   "lookup Twitch users",
+		subject:  "user lookup",
+		endpoint: "Get Users",
 	})
 	if err != nil {
 		return nil, err

@@ -65,9 +65,8 @@ func (c *ClipsClient) CreateClip(ctx context.Context, broadcasterID string) (twi
 // the failure, so both arrive wrapped in a ChannelAPIError.
 func clipErrorLabels(action, endpoint string) errorLabels {
 	return errorLabels{
-		action:     action,
-		readAction: "read Twitch clip response",
-		endpoint:   endpoint,
+		action:   action,
+		endpoint: endpoint,
 		channelAPIReasons: map[int]twitch.ChannelAPIReason{
 			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
 			http.StatusNotFound:     twitch.ChannelAPINoVideoFound,

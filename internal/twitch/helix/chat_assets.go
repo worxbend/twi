@@ -99,10 +99,9 @@ func (c *ChatAssetsClient) GetChannelBadges(ctx context.Context, broadcasterID s
 // The four endpoints -- global and channel emotes, global and channel badges
 // -- are one feature to a reader of the error, so they are not distinguished.
 var chatAssetLabels = errorLabels{
-	action:     "lookup Twitch chat assets",
-	readAction: "read Twitch chat asset response",
-	subject:    "chat asset",
-	endpoint:   "chat asset lookup",
+	action:   "lookup Twitch chat assets",
+	subject:  "chat asset",
+	endpoint: "chat asset lookup",
 }
 
 // fetchChatAsset resolves one of the four chat-asset endpoints and decodes it.

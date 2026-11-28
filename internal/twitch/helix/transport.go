@@ -127,9 +127,6 @@ func (t transport) newJSONRequest(ctx context.Context, method, endpoint string, 
 type errorLabels struct {
 	// action describes what twi was attempting, e.g. "lookup Twitch users".
 	action string
-	// readAction describes reading the error body back, e.g. "read Twitch
-	// user lookup response". It appears only when that read itself fails.
-	readAction string
 	// subject is the noun phrase shared by the endpoint's request and decode
 	// error messages, e.g. "user lookup": the read path builds "create Twitch
 	// <subject> request" and "decode Twitch <subject> response" from it.

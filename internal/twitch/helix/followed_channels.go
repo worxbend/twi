@@ -104,10 +104,9 @@ func (c *FollowedChannelsClient) fetchPage(ctx context.Context, userID, cursor s
 	parsed.RawQuery = q.Encode()
 
 	decoded, err := getJSON[helixFollowedChannelsResponse](ctx, c.transport, parsed.String(), errorLabels{
-		action:     "get Twitch followed channels",
-		readAction: "read Twitch followed channels response",
-		subject:    "followed channels",
-		endpoint:   "Get Followed Channels",
+		action:   "get Twitch followed channels",
+		subject:  "followed channels",
+		endpoint: "Get Followed Channels",
 
 		channelAPIReasons: map[int]twitch.ChannelAPIReason{
 			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,

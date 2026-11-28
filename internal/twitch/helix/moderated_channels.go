@@ -64,7 +64,7 @@ func (c *ModeratedChannelsClient) GetModeratedChannels(ctx context.Context, user
 			query.Set("after", cursor)
 		}
 		parsed.RawQuery = query.Encode()
-		response, err := getJSON[moderatedChannelsResponse](ctx, c.transport, parsed.String(), errorLabels{action: "get Twitch moderated channels", readAction: "read Twitch moderated channels response", subject: "moderated channels", endpoint: "Get Moderated Channels", channelAPIReasons: map[int]twitch.ChannelAPIReason{http.StatusUnauthorized: twitch.ChannelAPIMissingScope}})
+		response, err := getJSON[moderatedChannelsResponse](ctx, c.transport, parsed.String(), errorLabels{action: "get Twitch moderated channels", subject: "moderated channels", endpoint: "Get Moderated Channels", channelAPIReasons: map[int]twitch.ChannelAPIReason{http.StatusUnauthorized: twitch.ChannelAPIMissingScope}})
 		if err != nil {
 			return nil, err
 		}

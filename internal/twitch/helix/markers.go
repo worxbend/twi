@@ -109,10 +109,9 @@ func (c *MarkersClient) GetStreamMarkers(ctx context.Context, userID string, lim
 // the failure, so both arrive wrapped in a ChannelAPIError.
 func markerErrorLabels(action, endpoint string) errorLabels {
 	return errorLabels{
-		action:     action,
-		readAction: "read Twitch stream markers response",
-		subject:    "stream markers",
-		endpoint:   endpoint,
+		action:   action,
+		subject:  "stream markers",
+		endpoint: endpoint,
 		channelAPIReasons: map[int]twitch.ChannelAPIReason{
 			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
 			http.StatusNotFound:     twitch.ChannelAPINoVideoFound,
