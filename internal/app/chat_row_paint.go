@@ -226,10 +226,7 @@ func railGlyph(block chatRowBlock, rowIndex, rowCount int) string {
 // messageGroupSeparatorString falls back to a plain rule for those rather
 // than titling a box with nobody's name.
 func messageGroupAuthorLabel(message twitch.ChatMessage) string {
-	if name := strings.TrimSpace(message.DisplayName); name != "" {
-		return name
-	}
-	return strings.TrimSpace(message.AuthorLogin)
+	return message.AuthorLabel()
 }
 
 // messageGroupSeparatorString draws the rule that opens a message group:
