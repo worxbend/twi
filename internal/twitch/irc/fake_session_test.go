@@ -86,16 +86,18 @@ func (s *fakeIRCSession) Disconnect() error {
 	return nil
 }
 
-func (s *fakeIRCSession) Say(channel, text string) {
+func (s *fakeIRCSession) Say(channel, text string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.says = append(s.says, channel+"\x00"+text)
+	return nil
 }
 
-func (s *fakeIRCSession) Reply(channel, parentMsgID, text string) {
+func (s *fakeIRCSession) Reply(channel, parentMsgID, text string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.replies = append(s.replies, channel+"\x00"+parentMsgID+"\x00"+text)
+	return nil
 }
 
 func (s *fakeIRCSession) OnConnect(callback func()) {

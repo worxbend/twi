@@ -17,6 +17,10 @@ import (
 // a complete wire message: truncation has to know the closing delimiter is
 // there so it does not cut it off, and it can only know that if the same layer
 // put it there.
+//
+// A nil error means the line was queued on a registered session. IRC never
+// confirms that Twitch accepted it. An invalid reply id or a full outbound
+// queue (twitch.ErrSendQueueFull) returns an error and leaves the session up.
 func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -36,6 +40,9 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 	if text == "" {
 		return errors.New("message text cannot be empty")
 	}
+	if err := validateReplyParentID(replyTo); err != nil {
+		return err
+	}
 	if err := c.requireConnected(); err != nil {
 		return err
 	}
@@ -54,8 +61,7 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 		if err := c.reserveSend(ctx, channel); err != nil {
 			return err
 		}
-		c.currentClient().Say(channel, wire)
-		return nil
+		return c.currentClient().Say(channel, wire)
 	}
 	// Replies count against the same allowance, but a reply to a different
 	// message is not a duplicate even with identical text, so the parent ID
@@ -66,8 +72,7 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 	if err := c.reserveSend(ctx, channel); err != nil {
 		return err
 	}
-	c.currentClient().Reply(channel, replyTo, wire)
-	return nil
+	return c.currentClient().Reply(channel, replyTo, wire)
 }
 
 // actionWireText wraps text as a CTCP ACTION, which is how "/me" reaches
@@ -79,8 +84,8 @@ func actionWireText(text string) string {
 
 // requireConnected refuses a send on a session that is not registered.
 //
-// go-twitch-irc's Say and Reply return nothing: they queue a line onto an
-// internal channel whether or not a connection exists. Without this check,
+// The session's Say and Reply queue a line onto an internal channel whether
+// or not a connection exists. Without this check,
 // Send always returned nil, so the composer reported a message as accepted
 // while it was written into a buffer on a dead socket and never reached
 // Twitch. Reporting success for something that did not happen is worse than

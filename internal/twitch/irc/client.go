@@ -84,8 +84,8 @@ type chatSession interface {
 	Disconnect() error
 	Join(channels ...string)
 	Depart(channel string)
-	Say(channel, text string)
-	Reply(channel, parentMsgID, text string)
+	Say(channel, text string) error
+	Reply(channel, parentMsgID, text string) error
 	OnConnect(func())
 	OnPrivateMessage(func(gempir.PrivateMessage))
 	OnNoticeMessage(func(gempir.NoticeMessage))

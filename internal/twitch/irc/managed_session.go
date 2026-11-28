@@ -364,21 +364,17 @@ func (s *managedSession) Depart(channel string) {
 		s.enqueue(context.Background(), s.outgoing, "PART #"+channel)
 	}
 }
-func (s *managedSession) Say(channel, text string) {
-	s.enqueue(context.Background(), s.outgoing, "PRIVMSG #"+channel+" :"+truncateChatMessage(text))
+func (s *managedSession) Say(channel, text string) error {
+	return offer(s.outgoing, "PRIVMSG #"+channel+" :"+truncateChatMessage(text))
 }
-func (s *managedSession) Reply(channel, parent, text string) {
-	if parent == "" || strings.ContainsAny(parent, replyParentIDForbidden) {
-		s.fail(errors.New("invalid IRC reply message identity"))
-		return
+func (s *managedSession) Reply(channel, parent, text string) error {
+	if parent == "" {
+		return errors.New("IRC reply needs a parent message identifier")
 	}
-	for _, r := range parent {
-		if r < 0x20 || r == 0x7f {
-			s.fail(errors.New("invalid IRC reply message identity"))
-			return
-		}
+	if err := validateReplyParentID(parent); err != nil {
+		return err
 	}
-	s.enqueue(context.Background(), s.outgoing, "@reply-parent-msg-id="+parent+" PRIVMSG #"+channel+" :"+truncateChatMessage(text))
+	return offer(s.outgoing, "@reply-parent-msg-id="+parent+" PRIVMSG #"+channel+" :"+truncateChatMessage(text))
 }
 
 func (s *managedSession) OnConnect(callback func()) { s.onConnect = callback }

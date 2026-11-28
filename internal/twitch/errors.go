@@ -74,6 +74,12 @@ var ErrNotConnected = errors.New("not connected to Twitch IRC; the message was n
 // the message rejected, so twi declines rather than finding out from Twitch.
 var ErrRateLimited = errors.New("sending too fast; Twitch limits chat to 20 messages per 30 seconds")
 
+// ErrSendQueueFull reports a send refused because the IRC session's outbound
+// queue is full. The message was not queued and the session stays up, so the
+// caller may retry once the backlog drains. It is not ErrRateLimited: the
+// allowance was not spent, the local socket is just behind.
+var ErrSendQueueFull = errors.New("too many messages waiting to send; the message was not sent")
+
 // ErrDuplicateMessage reports a message identical to one just sent in the
 // same channel, which Twitch rejects with msg_duplicate.
 var ErrDuplicateMessage = errors.New("identical to your last message; Twitch rejects repeats, so change it slightly")

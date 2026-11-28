@@ -41,6 +41,10 @@ report their build revision and `development` unless an explicit version is supp
 - **Stable chat stripes:** a message group keeps its background when older
   messages are trimmed from scrollback or hidden by a filter, instead of every
   visible group flipping between the two stripe colors.
+- **IRC send errors no longer drop the connection.** A reply to an invalid
+  message id, or a send while the outbound queue is full, now fails that one
+  message with an error ("too many messages waiting to send" for a full queue)
+  instead of reporting it as sent and then disconnecting from every channel.
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
 - **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable

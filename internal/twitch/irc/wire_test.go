@@ -122,17 +122,19 @@ func TestProducerAuthNoticeDetection(t *testing.T) {
 	}
 }
 
-// TestManagedSessionReplyIdentifierRules pins today's managedSession.Reply
-// rule, which is looser than the producer's: it rejects an empty id, space ;
-// \ tab CR LF and C0/DEL, but queues invalid UTF-8, ids over 512 bytes and C1
-// controls. NET-003 (T-032) validates with the strict rule in Client.Send.
+// TestManagedSessionReplyIdentifierRules pins managedSession.Reply to the
+// producer's strict rule (NET-003, T-032). It used to queue invalid UTF-8, ids
+// over 512 bytes and C1 controls, and to close the whole session on the ids it
+// did reject. A reply also needs a parent, so an empty id is refused. A
+// refused id returns an error, queues nothing and leaves the session up.
 func TestManagedSessionReplyIdentifierRules(t *testing.T) {
 	t.Parallel()
 	cases := []replyIDCase{
 		{name: "plain", id: "parent-1", accept: true},
-		{name: "513 bytes", id: strings.Repeat("a", 513), accept: true},
-		{name: "invalid UTF-8", id: string([]byte{'a', 0xff}), accept: true},
-		{name: "C1 control", id: "a\u0085b", accept: true},
+		{name: "512 bytes", id: strings.Repeat("a", 512), accept: true},
+		{name: "513 bytes", id: strings.Repeat("a", 513)},
+		{name: "invalid UTF-8", id: string([]byte{'a', 0xff})},
+		{name: "C1 control", id: "a\u0085b"},
 		{name: "empty", id: ""},
 		{name: "space", id: "a b"},
 		{name: "semicolon", id: "a;b"},
@@ -146,14 +148,14 @@ func TestManagedSessionReplyIdentifierRules(t *testing.T) {
 	}
 	for _, tc := range cases {
 		session := newManagedSession("viewer", "oauth:test-token", nil)
-		session.Reply("alpha", tc.id, "hi")
+		err := session.Reply("alpha", tc.id, "hi")
 		failed := session.terminal != nil
 		queued := len(session.outgoing) == 1
-		if tc.accept && (failed || !queued) {
-			t.Errorf("%s: %q: failed=%v queued=%v, want queued", tc.name, tc.id, failed, queued)
+		if tc.accept && (err != nil || failed || !queued) {
+			t.Errorf("%s: %q: err=%v failed=%v queued=%v, want queued", tc.name, tc.id, err, failed, queued)
 		}
-		if !tc.accept && (!failed || queued) {
-			t.Errorf("%s: %q: failed=%v queued=%v, want session failure", tc.name, tc.id, failed, queued)
+		if !tc.accept && (err == nil || failed || queued) {
+			t.Errorf("%s: %q: err=%v failed=%v queued=%v, want an error and the session up", tc.name, tc.id, err, failed, queued)
 		}
 	}
 }
