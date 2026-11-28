@@ -16,11 +16,11 @@ import (
 
 const contractSchemaDir = "../../docs/schemas"
 
-// statusFieldsMissingFromSchema is schema drift found by T-012 (TEST-014):
-// HistoryStatusV1 emits these fields, but history-status-v1.schema.json does
-// not declare them. Remove an entry in the behavior task that publishes the
-// field.
-var statusFieldsMissingFromSchema = []string{"captures_truncated", "gaps_truncated"}
+// statusFieldsMissingFromSchema names HistoryStatusV1 fields that
+// history-status-v1.schema.json does not declare. T-180 declared the last of
+// them, so it stays empty: publish a new field in the schema instead of
+// listing it here.
+var statusFieldsMissingFromSchema []string
 
 type contractSchema struct {
 	Required   []string                   `json:"required"`

@@ -17,18 +17,10 @@ import (
 
 const schemaDir = "../../docs/schemas"
 
-// recordFieldsMissingFromEventSchema is schema drift found by T-012 (TEST-014):
-// Record emits these fields, but event-v1.schema.json does not declare them.
-// Remove an entry in the behavior task that publishes the field in the schema.
-var recordFieldsMissingFromEventSchema = []string{
-	"delivery_id",
-	"fragments",
-	"reason",
-	"source_channel",
-	"source_message_id",
-	"target_message_id",
-	"target_user_id",
-}
+// recordFieldsMissingFromEventSchema names Record fields that
+// event-v1.schema.json does not declare. T-180 declared the last of them, so
+// it stays empty: publish a new field in the schema instead of listing it here.
+var recordFieldsMissingFromEventSchema []string
 
 type jsonSchema struct {
 	Required   []string              `json:"required"`
@@ -56,7 +48,7 @@ func TestContractFixturesDecodeStrictly(t *testing.T) {
 		}
 		seen[head.Type] = true
 		switch head.Type {
-		case "message":
+		case "message", "moderation_action", "message_deleted":
 			assertStrictRoundTrip(t, line, &Record{})
 		case "send_result":
 			assertStrictRoundTrip(t, line, &SendResult{})

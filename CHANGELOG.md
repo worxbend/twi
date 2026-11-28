@@ -184,6 +184,12 @@ report their build revision and `development` unless an explicit version is supp
 - **Read-only `twi doctor`:** the cache check no longer creates the cache
   directory or writes a probe file; a missing directory is reported as "not
   created yet".
+- **Published JSON schemas match the output:** `event-v1.schema.json` now
+  declares `delivery_id`, `fragments`, `reason`, `source_channel`,
+  `source_message_id`, `target_message_id` and `target_user_id`, and
+  `history-status-v1.schema.json` declares `captures_truncated` and
+  `gaps_truncated`. twi already emitted these fields; the output is unchanged
+  and stays schema version 1.
 
 ### Changed
 

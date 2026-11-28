@@ -195,6 +195,82 @@
           }
         }
       }
+    },
+    "delivery_id": {
+      "description": "EventSub delivery (envelope message) ID; distinct from the Twitch message ID. Present on EventSub message, user_notice and moderation records; absent on IRC records.",
+      "type": "string"
+    },
+    "source_channel": {
+      "description": "Shared-chat channel the event came from. Present only on EventSub records that name a source broadcaster.",
+      "type": "object",
+      "required": [
+        "id",
+        "login"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        }
+      }
+    },
+    "source_message_id": {
+      "description": "Twitch message ID in the shared-chat source channel. Present only on EventSub shared-chat message and user_notice records.",
+      "type": "string"
+    },
+    "fragments": {
+      "description": "Message text split into typed parts, in order. Present on message and user_notice records that have text; absent on deleted history records.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "text",
+              "mention",
+              "emote",
+              "emoji",
+              "bits",
+              "gif"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Emote ID, mentioned user ID, cheermote prefix or GIF ID. Absent on text fragments and when unknown.",
+            "type": "string"
+          },
+          "bits": {
+            "description": "Cheered bits on a bits fragment.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "tier": {
+            "description": "Cheermote tier on a bits fragment.",
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "target_message_id": {
+      "description": "Twitch message ID a moderation record acts on, such as the deleted or held message.",
+      "type": "string"
+    },
+    "target_user_id": {
+      "description": "User ID a moderation record acts on, such as the banned, timed-out or held-message user.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Meaning depends on type: the notice ID (IRC NOTICE msg-id) for notice, the notice type (for example sub or raid) for user_notice, and the moderator's reason for EventSub moderation records. Absent when empty.",
+      "type": "string"
     }
   }
 }

@@ -14,6 +14,8 @@
     "store_uuid",
     "high_water",
     "low_water",
+    "captures_truncated",
+    "gaps_truncated",
     "captures",
     "gaps"
   ],
@@ -50,6 +52,14 @@
     },
     "low_water": {
       "type": "integer"
+    },
+    "captures_truncated": {
+      "description": "True when the store holds more capture intervals than captures lists; captures then holds only the newest 1024.",
+      "type": "boolean"
+    },
+    "gaps_truncated": {
+      "description": "True when the store holds more capture gaps than gaps lists; gaps then holds only the newest 1024.",
+      "type": "boolean"
     },
     "captures": {
       "type": [
