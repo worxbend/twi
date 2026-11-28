@@ -1,6 +1,9 @@
 package config
 
-import "github.com/worxbend/twi/internal/theme"
+import (
+	"github.com/worxbend/twi/internal/theme"
+	"github.com/worxbend/twi/internal/twitch"
+)
 
 // The legal values for the settings whose meaning lives here rather than in a
 // package of their own. The ones that do belong elsewhere are published by
@@ -31,6 +34,20 @@ type TwitchConfig struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURL  string
+}
+
+// TokenCredentials is the runtime auth view of the configured credentials.
+// It is the one place that copies them, so a new credential field cannot be
+// dropped by a caller that forgot it. RedirectURL is a login setting, not a
+// credential, and stays behind.
+func (c TwitchConfig) TokenCredentials() twitch.TokenCredentials {
+	return twitch.TokenCredentials{
+		Username:     c.Username,
+		OAuthToken:   c.OAuthToken,
+		RefreshToken: c.RefreshToken,
+		ClientID:     c.ClientID,
+		ClientSecret: c.ClientSecret,
+	}
 }
 
 type FeatureConfig struct {
