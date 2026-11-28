@@ -18,7 +18,7 @@
     "file:internal/cli/setup.go": 471,
     "file:internal/config/config.go": 548,
     "file:internal/doctor/doctor.go": 626,
-    "file:internal/history/store.go": 497,
+    "file:internal/history/store.go": 443,
     "file:internal/render/message.go": 869,
     "file:internal/storage/credentials.go": 903,
     "file:internal/theme/presets.go": 720,
@@ -96,7 +96,7 @@
     "func:internal/history.(*Store).read": 78,
     "func:internal/history.TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery": 75,
     "func:internal/history.TestSlowConsumerWorkload": 92,
-    "func:internal/history.open": 148,
+    "func:internal/history.open": 124,
     "func:internal/output.FromEvent": 107,
     "func:internal/paths.TestEnvResolvesTodaysPaths": 202,
     "func:internal/producer.(*Service).DeliverAction": 122,
@@ -162,7 +162,7 @@
     "type-fields:internal/twitch/irc.managedSession": 31,
     "type-methods:internal/app.LiveChatClient": 46,
     "type-methods:internal/app.shellModel": 300,
-    "type-methods:internal/history.Store": 34,
+    "type-methods:internal/history.Store": 31,
     "type-methods:internal/twitch/irc.managedSession": 27
   },
   "reasons": {

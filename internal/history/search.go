@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -9,32 +10,16 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 )
 
-// ensureSearch adds an external-content FTS index in one restart-safe migration.
+// createSearch adds an external-content FTS index (schema 6).
 // Triggers remove moderated and retained-away content in the same transaction.
-func (s *Store) ensureSearch(ctx context.Context) error {
-	var version int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
-	if version >= 6 {
-		return nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `
+func createSearch(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
  CREATE VIRTUAL TABLE event_search USING fts5(text,channel UNINDEXED,tokenize='unicode61');
  INSERT INTO event_search(rowid,text,channel) SELECT seq,json_extract(payload,'$.text'),channel FROM events WHERE kind='message' AND deleted=0;
  CREATE TRIGGER event_search_insert AFTER INSERT ON events WHEN NEW.kind='message' AND NEW.deleted=0 BEGIN INSERT INTO event_search(rowid,text,channel) VALUES(NEW.seq,json_extract(NEW.payload,'$.text'),NEW.channel); END;
  CREATE TRIGGER event_search_delete AFTER DELETE ON events BEGIN DELETE FROM event_search WHERE rowid=OLD.seq; END;
- CREATE TRIGGER event_search_update AFTER UPDATE OF payload,deleted ON events BEGIN DELETE FROM event_search WHERE rowid=OLD.seq; INSERT INTO event_search(rowid,text,channel) SELECT NEW.seq,json_extract(NEW.payload,'$.text'),NEW.channel WHERE NEW.kind='message' AND NEW.deleted=0; END;
- PRAGMA user_version=6;`)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
+ CREATE TRIGGER event_search_update AFTER UPDATE OF payload,deleted ON events BEGIN DELETE FROM event_search WHERE rowid=OLD.seq; INSERT INTO event_search(rowid,text,channel) SELECT NEW.seq,json_extract(NEW.payload,'$.text'),NEW.channel WHERE NEW.kind='message' AND NEW.deleted=0; END;`)
+	return err
 }
 
 // Search matches a literal phrase. FTS operators and SQL are never evaluated

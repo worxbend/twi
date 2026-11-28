@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -29,22 +30,10 @@ func replyRedactionSQL() string {
  ))`
 }
 
-// ensureRedaction reconciles old persisted bodies atomically. It preserves store
-// identity, sequence numbers and cursor positions; FTS triggers run transactionally.
-func (s *Store) ensureRedaction(ctx context.Context) error {
-	var version int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return err
-	}
-	if version >= 7 {
-		return nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO moderation_boundaries(channel,user_id,user_login,before_at)
+// reconcileRedaction persists redaction into old bodies (schema 7). It preserves
+// store identity, sequence numbers and cursor positions; FTS triggers run in tx.
+func reconcileRedaction(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO moderation_boundaries(channel,user_id,user_login,before_at)
  SELECT channel,COALESCE(json_extract(payload,'$.target_user_id'),''),CASE WHEN COALESCE(json_extract(payload,'$.target_user_id'),'')='' THEN COALESCE(json_extract(payload,'$.author.login'),'') ELSE '' END,MAX(event_at)
  FROM events WHERE kind='user_messages_cleared' AND (COALESCE(json_extract(payload,'$.target_user_id'),'')<>'' OR COALESCE(json_extract(payload,'$.author.login'),'')<>'') GROUP BY 1,2,3
  ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)`)
@@ -55,13 +44,8 @@ func (s *Store) ensureRedaction(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE events AS e SET payload=json_set(payload,'$.reply.text','') WHERE `+replyRedactionSQL()); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=7"); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.ExecContext(ctx, `UPDATE events AS e SET payload=json_set(payload,'$.reply.text','') WHERE `+replyRedactionSQL())
+	return err
 }
 
 // protectDecoded enforces logical redaction in read-only legacy stores too.
@@ -76,14 +60,14 @@ func protectDecoded(r *automation.Record, deleted, replyDeleted bool) {
 }
 
 func (s *Store) protectedPayloadColumns() string {
-	if s.schema >= 7 {
+	if s.schema >= schemaRedactionPersisted {
 		return "e.seq,e.payload,e.deleted,0 AS reply_deleted"
 	}
 	return "e.seq,e.payload," + effectiveDeletedSQL() + " AS deleted," + replyRedactionSQL() + " AS reply_deleted"
 }
 
 func (s *Store) visibleMessageSQL() string {
-	if s.schema >= 7 {
+	if s.schema >= schemaRedactionPersisted {
 		return "kind='message' AND deleted=0"
 	}
 	return "kind='message' AND NOT " + effectiveDeletedSQL()

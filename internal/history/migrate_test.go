@@ -54,6 +54,22 @@ func TestMigrationsFromEveryVersion(t *testing.T) {
 	}
 }
 
+// TestMigrationListIsOneTimeline keeps the list contiguous, so a new schema
+// version is one appended entry plus its testdata fixture for the old one.
+func TestMigrationListIsOneTimeline(t *testing.T) {
+	for i, m := range migrations {
+		if want := i + 2; m.to != want {
+			t.Fatalf("migrations[%d] targets schema %d, want %d", i, m.to, want)
+		}
+	}
+	if schemaCurrent() != pinnedSchemaVersion {
+		t.Fatalf("schemaCurrent %d, pinned %d", schemaCurrent(), pinnedSchemaVersion)
+	}
+	if schemaInitialized >= schemaCurrent() || schemaMinReadable > schemaCurrent() || schemaRedactionPersisted > schemaCurrent() {
+		t.Fatalf("named schema versions outside the timeline: %d %d %d", schemaInitialized, schemaMinReadable, schemaRedactionPersisted)
+	}
+}
+
 func TestOpenVersionGates(t *testing.T) {
 	for from := 1; from < pinnedSchemaVersion; from++ {
 		t.Run(fmt.Sprintf("reader v%d", from), func(t *testing.T) {

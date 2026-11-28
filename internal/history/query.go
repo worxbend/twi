@@ -173,7 +173,7 @@ func (s *Store) Refresh(ctx context.Context, r automation.Record, all bool) (aut
 	var data []byte
 	var deleted, replyDeleted bool
 	columns := "e.payload,e.deleted,0"
-	if s.schema < 7 {
+	if s.schema < schemaRedactionPersisted {
 		columns = "e.payload," + effectiveDeletedSQL() + "," + replyRedactionSQL()
 	}
 	e := s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Sequence).Scan(&data, &deleted, &replyDeleted)

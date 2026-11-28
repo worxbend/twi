@@ -3,10 +3,8 @@ package history
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -141,49 +139,25 @@ func open(parent context.Context, path string, writer, existing bool) (s *Store,
 	if err != nil {
 		return nil, err
 	}
-	if version > 7 {
+	if version > schemaCurrent() {
 		return nil, fmt.Errorf("unsupported newer history schema %d", version)
 	}
-	if !writer && version > 0 && version < 6 {
+	if !writer && version > 0 && version < schemaMinReadable {
 		return nil, fmt.Errorf("history schema %d requires writer upgrade; run twi history upgrade --history PATH before reading", version)
 	}
 	if version == 0 {
 		if !writer || existing {
 			return nil, errors.New("history schema missing")
 		}
-		if err = s.initialize(ctx); err != nil {
+		if err = initialize(ctx, s.db); err != nil {
 			return nil, err
 		}
-	}
-	if writer && version == 1 {
-		if _, err = s.db.ExecContext(ctx, `BEGIN IMMEDIATE; CREATE TABLE moderation_boundaries(channel TEXT NOT NULL,user_id TEXT NOT NULL,user_login TEXT NOT NULL,before_at INTEGER NOT NULL,PRIMARY KEY(channel,user_id,user_login)); PRAGMA user_version=2; COMMIT;`); err != nil {
-			return nil, err
-		}
-	}
-	if writer && (version == 1 || version == 2) {
-		if _, err = s.db.ExecContext(ctx, `BEGIN IMMEDIATE; ALTER TABLE tombstones ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0; PRAGMA user_version=3; COMMIT;`); err != nil {
-			return nil, err
-		}
-	}
-	if writer && version > 0 && version < 4 {
-		if _, err = s.db.ExecContext(ctx, `BEGIN IMMEDIATE; CREATE TABLE retention_state(channel TEXT PRIMARY KEY,event_at INTEGER NOT NULL,received_at INTEGER NOT NULL); PRAGMA user_version=4; COMMIT;`); err != nil {
-			return nil, err
-		}
-	}
-	if writer && version > 0 && version < 5 {
-		if _, err = s.db.ExecContext(ctx, `BEGIN IMMEDIATE; CREATE TABLE store_policy(singleton INTEGER PRIMARY KEY CHECK(singleton=1),retention_age INTEGER NOT NULL,max_bytes INTEGER NOT NULL); INSERT INTO store_policy VALUES(1,604800000000000,1073741824); PRAGMA user_version=5; COMMIT;`); err != nil {
-			return nil, err
-		}
+		version = schemaInitialized
 	}
 	if writer {
-		if err = s.ensureSearch(ctx); err != nil {
+		if err = migrate(ctx, s.db, version); err != nil {
 			return nil, err
 		}
-		if err = s.ensureRedaction(ctx); err != nil {
-			return nil, err
-		}
-	}
-	if writer {
 		if _, err = s.db.ExecContext(ctx, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;"); err != nil {
 			return nil, err
 		}
@@ -206,34 +180,6 @@ func open(parent context.Context, path string, writer, existing bool) (s *Store,
 		}
 	}
 	return s, nil
-}
-func (s *Store) initialize(ctx context.Context) error {
-	b := make([]byte, 16)
-	if _, e := rand.Read(b); e != nil {
-		return e
-	}
-	id := hex.EncodeToString(b)
-	_, err := s.db.ExecContext(ctx, `PRAGMA auto_vacuum=INCREMENTAL;
- BEGIN IMMEDIATE;
- CREATE TABLE store_metadata(singleton INTEGER PRIMARY KEY CHECK(singleton=1),uuid TEXT NOT NULL,low_water INTEGER NOT NULL DEFAULT 0);
- CREATE TABLE events(seq INTEGER PRIMARY KEY AUTOINCREMENT,channel TEXT NOT NULL,channel_id TEXT NOT NULL,kind TEXT NOT NULL,message_id TEXT NOT NULL,delivery_id TEXT NOT NULL,event_at INTEGER NOT NULL,received_at INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,payload BLOB NOT NULL);
- CREATE UNIQUE INDEX event_message_identity ON events(channel,message_id,kind) WHERE message_id<>'';
- CREATE UNIQUE INDEX event_delivery_identity ON events(channel,delivery_id,kind) WHERE delivery_id<>'';
- CREATE INDEX event_channel_seq ON events(channel,seq);
- CREATE INDEX event_channel_time ON events(channel,event_at,seq);
- CREATE INDEX event_channel_received ON events(channel,received_at,seq);
- CREATE TABLE capture_intervals(id INTEGER PRIMARY KEY,channel TEXT NOT NULL,session TEXT NOT NULL,transport TEXT NOT NULL,started INTEGER NOT NULL,ended INTEGER,heartbeat INTEGER NOT NULL,clean INTEGER NOT NULL DEFAULT 0);
- CREATE INDEX capture_channel_time ON capture_intervals(channel,started);
- CREATE TABLE capture_gaps(id INTEGER PRIMARY KEY,channel TEXT NOT NULL,started INTEGER NOT NULL,ended INTEGER NOT NULL,cause TEXT NOT NULL,lost INTEGER);
- CREATE TABLE tombstones(channel TEXT NOT NULL,message_id TEXT NOT NULL,deleted_at INTEGER NOT NULL,PRIMARY KEY(channel,message_id));
- CREATE TABLE moderation_boundaries(channel TEXT NOT NULL,user_id TEXT NOT NULL,user_login TEXT NOT NULL,before_at INTEGER NOT NULL,PRIMARY KEY(channel,user_id,user_login));
- CREATE TABLE retention_state(channel TEXT PRIMARY KEY,event_at INTEGER NOT NULL,received_at INTEGER NOT NULL);
- CREATE TABLE store_policy(singleton INTEGER PRIMARY KEY CHECK(singleton=1),retention_age INTEGER NOT NULL,max_bytes INTEGER NOT NULL); INSERT INTO store_policy VALUES(1,604800000000000,1073741824);
- PRAGMA user_version=5;`+"INSERT INTO store_metadata(singleton,uuid) VALUES(1,'"+id+"'); COMMIT;")
-	if err != nil {
-		return err
-	}
-	return nil
 }
 func (s *Store) Close() error {
 	if s == nil {
