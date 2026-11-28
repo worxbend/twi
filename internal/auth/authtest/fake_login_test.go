@@ -7,20 +7,21 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func TestFakeLoginFlowQueuesOutcomesAndRecordsRequests(t *testing.T) {
 	fake := NewFakeLoginFlow()
 	challenge := auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://id.example/authorize?state=state-secret"),
-		State:            auth.NewSecret("state-secret"),
+		AuthorizationURL: secret.NewSecret("https://id.example/authorize?state=state-secret"),
+		State:            secret.NewSecret("state-secret"),
 		Scopes:           auth.RequiredChatScopes(),
 	}
 	result := auth.LoginResult{
 		Identity: auth.Identity{UserID: "42", Login: "viewer"},
 		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret("oauth:access-secret"),
-			RefreshToken: auth.NewSecret("refresh-secret"),
+			AccessToken:  secret.NewSecret("oauth:access-secret"),
+			RefreshToken: secret.NewSecret("refresh-secret"),
 			Scopes:       auth.RequiredChatScopes(),
 		},
 	}
@@ -29,9 +30,9 @@ func TestFakeLoginFlowQueuesOutcomesAndRecordsRequests(t *testing.T) {
 
 	request := auth.LoginRequest{
 		ClientID:     "client-id",
-		ClientSecret: auth.NewSecret("client-secret"),
+		ClientSecret: secret.NewSecret("client-secret"),
 		RedirectURI:  "http://127.0.0.1/callback",
-		State:        auth.NewSecret("state-secret"),
+		State:        secret.NewSecret("state-secret"),
 	}
 	gotChallenge, err := fake.BeginLogin(context.Background(), request)
 	if err != nil {
@@ -42,9 +43,9 @@ func TestFakeLoginFlowQueuesOutcomesAndRecordsRequests(t *testing.T) {
 	}
 
 	callback := auth.LoginCallback{
-		Code:          auth.NewSecret("callback-code"),
-		State:         auth.NewSecret("state-secret"),
-		ExpectedState: auth.NewSecret("state-secret"),
+		Code:          secret.NewSecret("callback-code"),
+		State:         secret.NewSecret("state-secret"),
+		ExpectedState: secret.NewSecret("state-secret"),
 	}
 	gotResult, err := fake.CompleteLogin(context.Background(), callback)
 	if err != nil {
