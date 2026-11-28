@@ -69,61 +69,37 @@ func (m *shellModel) completeReconnect(msg reconnectCompletedMsg) {
 	if channel == "" {
 		channel = m.activeChannelName()
 	}
-	if msg.err != nil {
-		if errors.Is(msg.err, ErrReconnectUnavailable) {
-			state := m.channels.statusOf(channel)
-			state.Channel = channel
-			if state.Status == "" {
-				state.Status = ConnectionDisconnected
-			}
-			state.Detail = "manual reconnect unavailable for this chat source"
-			state.Err = msg.err
-			state.At = time.Now()
-			m.channels.applyConnectionState(state)
-			m.debugConnectionState(debugEventReconnectCompleted, state)
-			return
+	status, detail, keepPrevious := reconnectOutcome(msg.err)
+	state := ConnectionState{Status: status}
+	if keepPrevious {
+		state = m.channels.statusOf(channel)
+		if state.Status == "" {
+			state.Status = status
 		}
-		if errors.Is(msg.err, ErrReconnectInProgress) {
-			state := ConnectionState{
-				Status:  ConnectionReconnecting,
-				Channel: channel,
-				Detail:  "manual reconnect already in progress",
-				Err:     msg.err,
-				At:      time.Now(),
-			}
-			m.channels.applyConnectionState(state)
-			m.debugConnectionState(debugEventReconnectCompleted, state)
-			return
-		}
-		if errors.Is(msg.err, context.Canceled) {
-			state := ConnectionState{
-				Status:  ConnectionDisconnected,
-				Channel: channel,
-				Detail:  "manual reconnect canceled; retry with ctrl+r",
-				Err:     msg.err,
-				At:      time.Now(),
-			}
-			m.channels.applyConnectionState(state)
-			m.debugConnectionState(debugEventReconnectCompleted, state)
-			return
-		}
-		state := ConnectionState{
-			Status:  ConnectionFailed,
-			Channel: channel,
-			Detail:  "manual reconnect failed: " + credentialSafeDetail(msg.err) + "; retry with ctrl+r",
-			Err:     msg.err,
-			At:      time.Now(),
-		}
-		m.channels.applyConnectionState(state)
-		m.debugConnectionState(debugEventReconnectCompleted, state)
-		return
 	}
-	state := ConnectionState{
-		Status:  ConnectionConnecting,
-		Channel: channel,
-		Detail:  "manual reconnect started; waiting for Twitch IRC",
-		At:      time.Now(),
-	}
+	state.Channel = channel
+	state.Detail = detail
+	state.Err = msg.err
+	state.At = time.Now()
 	m.channels.applyConnectionState(state)
 	m.debugConnectionState(debugEventReconnectCompleted, state)
+}
+
+// reconnectOutcome maps a manual reconnect result to the status and detail
+// the channel shows. keepPrevious means the source cannot reconnect at all,
+// so the channel keeps its current status and status is only the fallback
+// for a channel that has none.
+func reconnectOutcome(err error) (status ConnectionStatus, detail string, keepPrevious bool) {
+	switch {
+	case err == nil:
+		return ConnectionConnecting, "manual reconnect started; waiting for Twitch IRC", false
+	case errors.Is(err, ErrReconnectUnavailable):
+		return ConnectionDisconnected, "manual reconnect unavailable for this chat source", true
+	case errors.Is(err, ErrReconnectInProgress):
+		return ConnectionReconnecting, "manual reconnect already in progress", false
+	case errors.Is(err, context.Canceled):
+		return ConnectionDisconnected, "manual reconnect canceled; retry with ctrl+r", false
+	default:
+		return ConnectionFailed, "manual reconnect failed: " + credentialSafeDetail(err) + "; retry with ctrl+r", false
+	}
 }
