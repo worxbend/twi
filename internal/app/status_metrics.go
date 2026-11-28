@@ -289,3 +289,19 @@ func formatElapsed(d time.Duration) string {
 	}
 	return fmt.Sprintf("%d:%02d", minutes, seconds)
 }
+
+// runtimeMetricsState is what the status line reports about twi itself --
+// processor share, resident memory, and how much chat is arriving.
+//
+// cpuAvailable is separate from cpuPercent because the sampling is
+// platform-specific and simply absent on some systems, where the status line
+// must omit the figure rather than claim zero.
+type runtimeMetricsState struct {
+	cpuSampleAt     time.Time
+	cpuSampleTime   time.Duration
+	cpuPercent      float64
+	cpuAvailable    bool
+	memSampleAt     time.Time
+	memoryMB        float64
+	chatByteSamples []chatByteSample
+}
