@@ -294,6 +294,31 @@ func TestMalformedNotificationDoesNotEndSession(t *testing.T) {
 	t.Fatal("session ended before the valid notification arrived")
 }
 
+// TestLostConnectionStampsConfigNow pins that run stamps connection events
+// with Config.Now: a frame that does not decode ends the session with one
+// disconnect event at the injected time.
+func TestLostConnectionStampsConfigNow(t *testing.T) {
+	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.FixedZone("UTC+9", 9*60*60))
+	client := serveFrames(t, "not json")
+	client.config.Now = func() time.Time { return at }
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	events, err := client.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var disconnects []twitch.ConnectionEvent
+	for event := range events {
+		if event.Kind == twitch.EventConnection {
+			disconnects = append(disconnects, event.Connection)
+		}
+	}
+	want := twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: at.UTC(), Reason: "EventSub connection lost"}
+	if len(disconnects) != 1 || disconnects[0] != want {
+		t.Fatalf("connection events = %+v, want [%+v]", disconnects, want)
+	}
+}
+
 // TestOverflowDropsOldestEvent pins NET-015: EventSub shares IRC's overflow
 // policy. With nobody reading, a full buffer keeps the newest events,
 // including the final revocation error, and DroppedEvents counts the

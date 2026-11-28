@@ -194,14 +194,10 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: c.config.Now().UTC(), Reason: "EventSub handover failed"}})
 				return
 			}
-			conn = replacement.conn // the old socket stays open until forget; see there
+			conn = replacement.conn // the old socket stays open; see fromReplacedSocket
 			go readFrames(ctx, conn, replacement.frame.Payload.Session.Keepalive, results)
 		case result := <-results:
-			if result.conn != conn && result.err != nil {
-				c.forget(result.conn) // Twitch closed the replaced socket, or its keepalive lapsed
-				continue
-			}
-			if result.conn != conn && result.frame.Metadata.Type != "notification" {
+			if result.conn != conn && !c.fromReplacedSocket(result) {
 				continue
 			}
 			if result.err != nil {
@@ -234,11 +230,21 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 	}
 }
 
-// forget closes a socket replaced by a handover once its reader ends and stops
-// tracking it. run keeps reading the old socket until then, because
-// notifications Twitch sent on it before the handover may still be in flight;
-// Twitch closes it, or its keepalive read deadline ends it.
-func (c *Client) forget(socket *websocket.Conn) {
+// fromReplacedSocket reports whether run should handle result, read from a
+// socket a handover replaced. run keeps reading the old socket, because
+// notifications Twitch sent on it before the handover may still be in flight,
+// so those are kept and everything else is skipped. When its reader ends
+// (Twitch closed it, or its keepalive lapsed) the socket is closed.
+func (c *Client) fromReplacedSocket(result readResult) bool {
+	if result.err != nil {
+		c.closeSocket(result.conn)
+		return false
+	}
+	return result.frame.Metadata.Type == "notification"
+}
+
+// closeSocket closes socket and stops tracking it.
+func (c *Client) closeSocket(socket *websocket.Conn) {
 	_ = socket.CloseNow()
 	c.mu.Lock()
 	delete(c.sockets, socket)

@@ -74,7 +74,6 @@
     "func:internal/render.goldenFixtures": 80,
     "func:internal/sendquota.reserveConnectionAt": 62,
     "func:internal/sendquota.reserveRoleAt": 108,
-    "func:internal/twitch/eventsub.(*Client).run": 63,
     "func:internal/twitch/eventsub.normalize": 79,
     "func:internal/twitch/eventsub.normalizeControl": 95,
     "func:internal/twitch/eventsub.normalizeModeration": 86,
