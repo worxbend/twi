@@ -1,0 +1,134 @@
+## no credentials
+config file | warn | $TMP/missing.toml (not found; using env/defaults)
+twitch username | ok | not set; the login is derived from the OAuth token
+oauth token | warn | missing; live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set
+refresh token | warn | missing; auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set
+client id | warn | missing; optional Helix/API features unavailable
+client secret | warn | not set; optional OAuth client-secret flow unavailable
+channels | ok | none configured; open one with /channels, or set --channel/--channels/TWI_DEFAULT_CHANNELS
+token validation | warn | skipped; OAuth token missing
+twitch reachability | warn | irc.chat.twitch.tv:6697 unreachable: network unavailable
+terminal | warn | TERM=dumb; rich TUI features may be unavailable
+terminal color | warn | no true-color or 256-color signal; colors will use conservative fallbacks
+terminal mouse | warn | mouse support unknown; keyboard controls remain primary
+cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
+legacy asset cache | ok | none present
+feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
+stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+## full setup
+config file | ok | $TMP/config.toml (readable)
+twitch username | ok | set; used only as a fallback if token validation is unreachable
+oauth token | ok | present
+refresh token | ok | present
+client id | ok | present
+client secret | ok | set; unattended token refresh can run
+channels | ok | 2 configured
+token validation | ok | identity viewer (id 42); required scopes present: chat:read, chat:edit; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are available
+twitch reachability | ok | irc.chat.twitch.tv:6697 reachable
+terminal | ok | TERM=xterm-256color
+terminal color | ok | true-color signal via COLORTERM
+terminal mouse | ok | terminal advertises interactive capabilities; mouse behavior remains optional
+cache directory | ok | $TMP/cache writable
+legacy asset cache | warn | $TMP/cache/assets holds 1 file(s), 5 bytes left over from the removed image renderer; nothing reads them and the directory can be deleted
+feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
+stream status polling | ok | Twitch Helix Get Streams is configured; LIVE reflects real broadcast status
+## odd environment
+config file | warn | $TMP/config.toml is a directory
+twitch username | ok | not set; the login is derived from the OAuth token
+oauth token | warn | missing; live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set
+refresh token | ok | present
+client id | ok | present
+client secret | warn | not set, so the saved refresh token cannot be redeemed: live chat will disconnect when the access token expires (about 4 hours) and will not recover on its own. Set TWI_TWITCH_CLIENT_SECRET to the secret from your Twitch application, or re-run `twi login` when chat drops
+channels | ok | one configured
+token validation | warn | skipped; OAuth token missing
+twitch reachability | ok | irc.chat.twitch.tv:6697 reachable
+terminal | ok | TERM=xterm
+terminal color | warn | no true-color or 256-color signal; colors will use conservative fallbacks
+terminal mouse | ok | terminal advertises interactive capabilities; mouse behavior remains optional
+cache directory | warn | $TMP/cache is not a directory
+legacy asset cache | warn | $TMP/cache/assets could not be read: stat $TMP/cache/assets: not a directory
+feature modes | warn | avatar=initials animation=fast theme=bogus stream_status=off emote_autocomplete=auto mouse=true layout=sideways badges=glyph highlight_emotes=true full_username=false; unknown: theme=bogus, message_layout=sideways
+stream status polling | warn | disabled by stream_status_mode=off; the LIVE indicator will show OFFLINE
+## direct-color terminal
+config file | warn | $TMP/missing.toml (load failed: parse error at line 3; using env/defaults)
+twitch username | ok | not set; the login is derived from the OAuth token
+oauth token | warn | missing; live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set
+refresh token | warn | missing; auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set
+client id | ok | present
+client secret | warn | not set; optional OAuth client-secret flow unavailable
+channels | ok | none configured; open one with /channels, or set --channel/--channels/TWI_DEFAULT_CHANNELS
+token validation | warn | skipped; OAuth token missing
+twitch reachability | ok | irc.chat.twitch.tv:6697 reachable
+terminal | ok | TERM=xterm-direct
+terminal color | ok | true-color signal via TERM
+terminal mouse | ok | terminal advertises interactive capabilities; mouse behavior remains optional
+cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
+legacy asset cache | ok | none present
+feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
+stream status polling | warn | unavailable until twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+## config path unavailable
+config file | warn | path unavailable
+twitch username | ok | not set; the login is derived from the OAuth token
+oauth token | warn | missing; live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set
+refresh token | warn | missing; auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set
+client id | warn | missing; optional Helix/API features unavailable
+client secret | warn | not set; optional OAuth client-secret flow unavailable
+channels | ok | none configured; open one with /channels, or set --channel/--channels/TWI_DEFAULT_CHANNELS
+token validation | warn | skipped; OAuth token missing
+twitch reachability | ok | irc.chat.twitch.tv:6697 reachable
+terminal | ok | TERM=screen-truecolor
+terminal color | ok | true-color signal via TERM
+terminal mouse | ok | terminal advertises interactive capabilities; mouse behavior remains optional
+cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
+legacy asset cache | ok | none present
+feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
+stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+## config loaded with warnings
+config file | warn | config file is readable by other users; second warning
+twitch username | ok | not set; the login is derived from the OAuth token
+oauth token | warn | missing; live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set
+refresh token | warn | missing; auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set
+client id | warn | missing; optional Helix/API features unavailable
+client secret | warn | not set; optional OAuth client-secret flow unavailable
+channels | ok | none configured; open one with /channels, or set --channel/--channels/TWI_DEFAULT_CHANNELS
+token validation | warn | skipped; OAuth token missing
+twitch reachability | ok | irc.chat.twitch.tv:6697 reachable
+terminal | ok | TERM=xterm-256color
+terminal color | ok | 256-color signal via TERM
+terminal mouse | ok | terminal advertises interactive capabilities; mouse behavior remains optional
+cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
+legacy asset cache | ok | none present
+feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
+stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+## token: validator unavailable
+token validation | warn | not available; required scopes chat:read, chat:edit were not verified
+## token: validator error
+token validation | warn | failed: HTTP 500 [redacted]; token identity, expiry, and scopes were not verified
+## token: validator canceled
+token validation | warn | canceled: context canceled; token identity, expiry, and scopes were not verified
+## token: malformed
+token validation | warn | malformed OAuth token; refresh credentials are unavailable (missing refresh token, client secret)
+## token: malformed with detail
+token validation | warn | token is not hex; refresh credentials are unavailable (missing refresh token, client secret)
+## token: expired
+token validation | warn | OAuth token expired; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+## token: expired with refresh
+token validation | warn | OAuth token expired; expiry unavailable; refresh credentials are available
+## token: wrong user
+token validation | warn | OAuth token belongs to viewer; identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+## token: missing scope listed
+token validation | warn | missing required scopes: chat:edit; identity unavailable; granted scopes: chat:read; expiry unavailable; refresh credentials are unavailable (missing refresh token, client secret)
+## token: missing scope unlisted
+token validation | warn | missing required IRC scope; identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+## token: unknown state
+token validation | warn | token validation returned unknown state
+## token: valid
+token validation | ok | identity viewer; required scopes present: chat:read, chat:edit; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+## token: valid without scopes
+token validation | warn | missing required scopes: chat:read, chat:edit; identity id 42; granted scopes unavailable; expiry unavailable; refresh credentials are unavailable (missing refresh token, client secret)
+## token: valid display name only
+token validation | ok | identity Viewer; required scopes present: chat:read, chat:edit; granted scopes: chat:read, chat:edit; expiry unavailable; refresh credentials are unavailable (missing refresh token, client secret)
+## token: valid but username stale
+token validation | warn | configured twitch_username "old_name" is stale; the token belongs to "viewer" and live chat will connect as "viewer" (channels are unaffected)
+## token: wrong user with stale username
+token validation | warn | configured twitch_username "old_name" is stale; the token belongs to "viewer" and live chat will connect as "viewer" (channels are unaffected); identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
