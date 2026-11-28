@@ -43,6 +43,7 @@ jobs:
           # snapcraft.yaml derives the snap version from `git describe --tags`,
           # which needs real tag history, not a shallow clone.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Go for package metadata validation
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -67,10 +68,11 @@ jobs:
           TWITCH_REFRESH_TOKEN: ""
           TWITCH_CLIENT_ID: ""
           TWITCH_CLIENT_SECRET: ""
+          SNAP_FILE: ${{ steps.build.outputs.snap }}
         run: |
           set -eu
-          scripts/snap-smoke.sh "${{ steps.build.outputs.snap }}"
-          sudo snap install --dangerous --classic "${{ steps.build.outputs.snap }}"
+          scripts/snap-smoke.sh "$SNAP_FILE"
+          sudo snap install --dangerous --classic "$SNAP_FILE"
           twi --help >/dev/null
           twi doctor >/dev/null
           twi produce -t example -m fixture --dry-run >/dev/null

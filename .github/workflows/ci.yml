@@ -36,6 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -50,10 +51,14 @@ jobs:
         run: |
           scripts/check-toolchain.sh
           python3 scripts/verify-action-pins.py
+          python3 scripts/check-workflow-permissions.py
           go version
           go mod tidy
           go fmt ./...
           git diff --exit-code
+
+      - name: Check site references
+        run: python3 scripts/check-site.py site/index.html
 
       - name: Vet
         run: go vet ./...
