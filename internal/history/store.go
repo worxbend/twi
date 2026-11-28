@@ -6,11 +6,12 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 var ErrStorageFull = errors.New("storage_full")
@@ -21,7 +22,7 @@ var ErrWriterBusy = errors.New("history writer already active")
 type Store struct {
 	db         *sql.DB
 	path, uuid string
-	lock       *os.File
+	lock       *privatefs.FileLock
 	mu         sync.Mutex
 	schema     int
 }
@@ -44,7 +45,7 @@ func (s *Store) Close() error {
 		s.db = nil
 	}
 	if s.lock != nil {
-		e := unlockWriter(s.lock)
+		e := s.lock.Unlock()
 		s.lock = nil
 		if err == nil {
 			err = e

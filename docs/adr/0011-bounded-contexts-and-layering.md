@@ -138,7 +138,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
 | `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
 | `broadcast` | `twitch` | none | adapters, UI |
-| `history` (root) | `automation`, `twitch` | none | `database/sql`, `modernc.org/sqlite`, `chatservice`, `output`, adapters, UI |
+| `history` (root) | `automation`, `twitch`, `privatefs` (cursor files, T-075) | none | `database/sql`, `modernc.org/sqlite`, `chatservice`, `output`, adapters, UI |
 | `history/replay` | `history`, `automation` | none | `history/sqlite`, UI, `cli` |
 | `history/sqlite` | `history`, `automation`, `privatefs`, `paths` | modernc sqlite | UI, `cli`, `chatservice` |
 | `doctor` | `config`, `auth`, `storage`, `privatefs`, `paths`, `display`, `twitch`, `secret` | x/term (if used) | `render`, `animation`, `theme`, `charm.land/*` |

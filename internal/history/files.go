@@ -3,8 +3,13 @@ package history
 import (
 	"errors"
 	"os"
-	"path/filepath"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
+
+// historyFiles is the store's private-file rule (ADR 0013). history keeps its
+// own user-facing messages, so it composes the policy's single-rule checks.
+var historyFiles = privatefs.HistoryPolicy()
 
 func checkFile(path string, required bool) error {
 	info, e := os.Lstat(path)
@@ -14,13 +19,12 @@ func checkFile(path string, required bool) error {
 	if e != nil {
 		return e
 	}
-	if !info.Mode().IsRegular() {
+	switch {
+	case historyFiles.CheckFileType(info) != nil:
 		return errors.New("history path must be a regular file, not a symlink")
-	}
-	if !owned(info) {
+	case !privatefs.Owned(info):
 		return errors.New("history file must belong to current user")
-	}
-	if info.Mode().Perm()&0077 != 0 {
+	case historyFiles.CheckFileMode(info.Mode()) != nil:
 		return errors.New("history file permissions must be private (0600)")
 	}
 	return nil
@@ -42,27 +46,34 @@ func privateDirectory(path string) error {
 	return validateDirectory(path)
 }
 func validateDirectory(path string) error {
-	for p := path; ; p = filepath.Dir(p) {
-		i, e := os.Lstat(p)
-		if e != nil {
-			return e
-		}
-		if i.Mode()&os.ModeSymlink != 0 || !i.IsDir() {
-			return errors.New("history directory must not contain symlinks")
-		}
-		if p == filepath.Dir(p) {
-			break
-		}
+	e := historyFiles.CheckAncestry(path)
+	if errors.Is(e, privatefs.ErrInsecure) {
+		return errors.New("history directory must not contain symlinks")
 	}
-	i, e := os.Stat(path)
 	if e != nil {
 		return e
 	}
-	if !owned(i) {
-		return errors.New("history directory must belong to current user")
+	i, e := os.Lstat(path)
+	if e != nil {
+		return e
 	}
-	if i.Mode().Perm()&0077 != 0 {
+	switch {
+	case i.Mode()&os.ModeSymlink != 0 || !i.IsDir():
+		return errors.New("history directory must not contain symlinks")
+	case !privatefs.Owned(i):
+		return errors.New("history directory must belong to current user")
+	case historyFiles.CheckDirMode(i.Mode()) != nil:
 		return errors.New("history directory permissions must be private (0700)")
 	}
 	return nil
+}
+
+// lockWriter takes the store's single-writer lock for the store's lifetime.
+// A lock another writer holds is ErrWriterBusy.
+func lockWriter(path string) (*privatefs.FileLock, error) {
+	lock, e := privatefs.TryLock(path)
+	if errors.Is(e, privatefs.ErrLocked) {
+		return nil, ErrWriterBusy
+	}
+	return lock, e
 }

@@ -171,7 +171,7 @@ func TestRefusedOpenReleasesWriterLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lock still held after refused opens: %v", err)
 	}
-	if err = unlockWriter(lock); err != nil {
+	if err = lock.Unlock(); err != nil {
 		t.Fatal(err)
 	}
 }

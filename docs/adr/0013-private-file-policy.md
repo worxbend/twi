@@ -48,8 +48,8 @@ no internal imports) owns every private-file check:
   `SyncDir`, and the locks: `WithLock(ctx, dir, name, fn)` for a short
   critical section, `Lock` (waits) and `TryLock` (fails with `ErrLocked`)
   for a lock held across calls, and `LockHeld` to probe another holder.
-- Only `privatefs` calls `Flock`. `internal/archtest` enforces it; the
-  history and sendquota lock files stay listed until T-075 moves them.
+- Only `privatefs` calls `Flock`. `internal/archtest` enforces it, and its
+  allowlist has been empty since T-075.
 
 A mode passes when it has no bit outside the maximum, so stricter modes pass
 (T-020). The plan's sketch called the fields `ExactFileMode` and
@@ -106,7 +106,11 @@ disabled on non-unix builds (`storage` checks that before any file access).
 - Error messages name the protected data through `Label` and wrap the
   caller's sentinel, so `storage` keeps
   `ErrInsecureCredentialPermissions` and its exact messages.
-- `storage` migrated in T-074. `sendquota`, the `runtimeauth` lock,
-  `history` (directory check, lock, checkpoint I/O) and the `config` perm
-  check migrate in T-075. History's checkpoint read then goes through
-  `ReadFileNoFollow`, which closes its check-then-open window.
+- `storage` migrated in T-074. T-075 migrated `sendquota` (journals,
+  directories, locks), the `runtimeauth` refresh lock, `history` (directory
+  and file checks, writer lock, checkpoint I/O). History's checkpoint read and sendquota's journal reads go
+  through `ReadFileNoFollow`, which closes their check-then-open window.
+- `history` and `sendquota` keep their exact user-facing messages, pinned by
+  tests, by composing the single-rule checks instead of calling `CheckFile`
+  or `CheckDir`. The `runtimeauth` refresh lock uses `EnsureDir` and
+  `WithLock` and reports privatefs's messages.

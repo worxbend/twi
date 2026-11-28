@@ -147,9 +147,9 @@ var productionRules = []rule{
 		why: "ADR 0011 L2: broadcast metadata types and ports over the twitch model only",
 	},
 	{
-		pkgs: []string{"internal/history"}, allow: []string{"internal/automation", "internal/twitch"},
+		pkgs: []string{"internal/history"}, allow: []string{"internal/automation", "internal/twitch", "internal/privatefs"},
 		denyExternal: slices.Concat(innerLayerDeny, []string{"database/sql"}), transitive: true,
-		why: "ADR 0011 L2: the history root holds domain values, ports and policy; SQL belongs in history/sqlite",
+		why: "ADR 0011 L2: the history root holds domain values, ports, policy and cursor files; SQL belongs in history/sqlite",
 	},
 	{
 		pkgs: []string{"internal/history/replay"}, allow: []string{"internal/history", "internal/automation"},
@@ -343,9 +343,7 @@ var knownTestViolations = map[string]string{
 
 // knownFlockSites lists files outside internal/privatefs that still take
 // file locks themselves (ARCH-022).
-var knownFlockSites = map[string]string{
-	"internal/history/lock_unix.go": "T-075",
-}
+var knownFlockSites = map[string]string{}
 
 var flockCall = regexp.MustCompile(`\b(unix|syscall)\.Flock\b`)
 
