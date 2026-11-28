@@ -2,12 +2,35 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
 )
+
+// TestLoginRejectsUnknownCapabilityWithUsageExit pins that parseLoginFlags,
+// not loginCapabilityScopes, rejects an unknown --capability: exit 2 with a
+// clear message, before any config, browser or network work.
+func TestLoginRejectsUnknownCapabilityWithUsageExit(t *testing.T) {
+	for _, args := range [][]string{
+		{"--capability", "bogus", "--dry-run"},
+		{"--device", "--capability", "bogus", "--dry-run"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := newRunner().runLoginContext(context.Background(), args, &stdout, &stderr)
+		if code != 2 {
+			t.Fatalf("args %q: code = %d, want 2", args, code)
+		}
+		if got := stderr.String(); got != "unknown login capability\n" {
+			t.Fatalf("args %q: stderr = %q", args, got)
+		}
+		if stdout.Len() != 0 {
+			t.Fatalf("args %q: stdout = %q, want empty", args, stdout.String())
+		}
+	}
+}
 
 // TestPrintLoginErrorSanitisesRemoteText pins T-183: a login error can carry
 // remote text (a token endpoint body, a callback description) to stderr. The
