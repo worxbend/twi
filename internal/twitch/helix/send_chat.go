@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
@@ -36,25 +35,17 @@ type SendChatResult struct {
 type SendChatClient struct {
 	transport
 	endpoint string
-	timeout  time.Duration
 }
 
 func NewSendChatClient(cfg ClientConfig) *SendChatClient {
-	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = &http.Client{}
-	}
-	timeout := cfg.RequestTimeout
-	if timeout <= 0 {
-		timeout = 15 * time.Second
-	}
-	return &SendChatClient{transport: newTransport(cfg), endpoint: endpointOrDefault(cfg.Endpoint, "https://api.twitch.tv/helix/chat/messages"), timeout: timeout}
+	return &SendChatClient{transport: newTransport(cfg), endpoint: endpointOrDefault(cfg.Endpoint, "https://api.twitch.tv/helix/chat/messages")}
 }
 func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (SendChatResult, int, error) {
 	for attempt := 0; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return SendChatResult{}, 0, err
 		}
-		bounded, cancel := context.WithTimeout(ctx, c.timeout)
+		bounded, cancel := c.attemptContext(ctx)
 		result, status, err := c.sendOnce(bounded, input)
 		cancel()
 		var failure *HTTPError

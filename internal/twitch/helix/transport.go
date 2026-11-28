@@ -35,22 +35,44 @@ type transport struct {
 	clientID         string
 	oauthTokenSource func() string
 	retry            RetryPolicy
+	attemptTimeout   time.Duration
 }
 
 // newTransport builds the shared plumbing from the fields every Helix
-// client config carries. A nil HTTPClient falls back to a client with a
-// timeout so a zero-valued config still produces a usable client.
+// client config carries.
 func newTransport(cfg ClientConfig) transport {
-	httpClient := cfg.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: defaultHTTPTimeout}
-	}
 	return transport{
-		httpClient:       httpClient,
+		httpClient:       httpClientOrDefault(cfg),
 		clientID:         strings.TrimSpace(cfg.ClientID),
 		oauthTokenSource: resolveTokenSource(cfg.OAuthTokenSource, cfg.OAuthToken),
 		retry:            normalizeRetryPolicy(cfg.RetryPolicy),
+		attemptTimeout:   cfg.RequestTimeout,
 	}
+}
+
+// httpClientOrDefault returns the configured client, or a default so a
+// zero-valued config still produces a bounded one. A positive RequestTimeout
+// already bounds every attempt, so the default then carries no timeout of its
+// own: a second, shorter cap would silently override the operator's choice.
+func httpClientOrDefault(cfg ClientConfig) *http.Client {
+	if cfg.HTTPClient != nil {
+		return cfg.HTTPClient
+	}
+	if cfg.RequestTimeout > 0 {
+		return &http.Client{}
+	}
+	return &http.Client{Timeout: defaultHTTPTimeout}
+}
+
+// attemptContext bounds one request attempt by RequestTimeout, when one is
+// set. The attempt covers sending the request and reading its response, so
+// the caller cancels the context only after it has read the body. A retry
+// wait sits between attempts and is bounded by the caller's own context.
+func (t transport) attemptContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if t.attemptTimeout <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, t.attemptTimeout)
 }
 
 // endpointOrDefault returns the configured endpoint, or fallback when the
@@ -167,11 +189,13 @@ type ClientConfig struct {
 	OAuthTokenSource func() string
 	// Endpoint overrides the Twitch URL the adapter calls, which is how a
 	// test points one at its own server. It defaults to the real endpoint.
-	Endpoint       string
-	HTTPClient     *http.Client
-	ClientID       string
-	OAuthToken     string
-	RetryPolicy    *RetryPolicy
+	Endpoint    string
+	HTTPClient  *http.Client
+	ClientID    string
+	OAuthToken  string
+	RetryPolicy *RetryPolicy
+	// RequestTimeout, when positive, bounds each request attempt, from
+	// sending it to reading the response. Retry waits are not counted.
 	RequestTimeout time.Duration
 }
 
@@ -203,38 +227,44 @@ type (
 // than passing a pointer into an out-parameter, which keeps the shape of every
 // adapter method the same.
 func getJSON[T any](ctx context.Context, t transport, endpoint string, labels errorLabels) (T, error) {
-	var decoded T
-
-	var err error
-	var resp *http.Response
 	for attempt := 0; ; attempt++ {
-		req, requestErr := t.newGetRequest(ctx, endpoint, "create Twitch "+labels.subject+" request")
-		if requestErr != nil {
-			return decoded, requestErr
-		}
-		resp, err = t.httpClient.Do(req)
-		if err != nil {
-			return decoded, credentialSafeUserError(labels.action, err, t.token())
-		}
-		if isSuccess(resp) {
-			break
-		}
-		failure := t.responseError(resp, labels)
-		closeErr := resp.Body.Close()
-		if closeErr != nil {
-			return decoded, credentialSafeUserError("close Twitch error response", closeErr, t.token())
-		}
+		decoded, err := getJSONOnce[T](ctx, t, endpoint, labels)
 		var httpFailure *HTTPError
-		if !errors.As(failure, &httpFailure) {
-			return decoded, failure
+		if err == nil || !errors.As(err, &httpFailure) {
+			return decoded, err
 		}
 		delay, retry := t.retry.next(ctx, httpFailure, attempt, (*HTTPError).RetryableRead)
 		if !retry {
-			return decoded, failure
+			return decoded, err
 		}
-		if err = t.retry.WaitFunc(ctx, delay); err != nil {
-			return decoded, waitFailure(failure, err)
+		if waitErr := t.retry.WaitFunc(ctx, delay); waitErr != nil {
+			return decoded, waitFailure(err, waitErr)
 		}
+	}
+}
+
+// getJSONOnce is one getJSON attempt, bounded by the transport's
+// RequestTimeout. Only a non-2xx reply comes back as an *HTTPError, so only
+// that is a candidate for retry.
+func getJSONOnce[T any](ctx context.Context, t transport, endpoint string, labels errorLabels) (T, error) {
+	var decoded T
+	ctx, cancel := t.attemptContext(ctx)
+	defer cancel()
+
+	req, err := t.newGetRequest(ctx, endpoint, "create Twitch "+labels.subject+" request")
+	if err != nil {
+		return decoded, err
+	}
+	resp, err := t.httpClient.Do(req)
+	if err != nil {
+		return decoded, credentialSafeUserError(labels.action, err, t.token())
+	}
+	if !isSuccess(resp) {
+		failure := t.responseError(resp, labels)
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			return decoded, credentialSafeUserError("close Twitch error response", closeErr, t.token())
+		}
+		return decoded, failure
 	}
 	defer resp.Body.Close()
 	if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
@@ -274,6 +304,8 @@ type writeLabels struct {
 // decode -- lives here once.
 func sendJSON[T any](ctx context.Context, t transport, method, endpoint string, body any, labels writeLabels) (T, error) {
 	var decoded T
+	ctx, cancel := t.attemptContext(ctx)
+	defer cancel()
 
 	resp, err := t.doJSON(ctx, method, endpoint, body, labels)
 	if err != nil {
@@ -293,6 +325,9 @@ func sendJSON[T any](ctx context.Context, t transport, method, endpoint string, 
 // send performs one authenticated Helix write whose success carries no body to
 // read: Twitch answers Modify Channel Information with 204 No Content.
 func send(ctx context.Context, t transport, method, endpoint string, body any, labels writeLabels) error {
+	ctx, cancel := t.attemptContext(ctx)
+	defer cancel()
+
 	resp, err := t.doJSON(ctx, method, endpoint, body, labels)
 	if err != nil {
 		return err
@@ -306,7 +341,8 @@ func send(ctx context.Context, t transport, method, endpoint string, body any, l
 }
 
 // doJSON builds one JSON Helix request and sends it. The caller owns the
-// returned response and is responsible for closing its body.
+// returned response and is responsible for closing its body, and bounds the
+// attempt with attemptContext around both.
 func (t transport) doJSON(ctx context.Context, method, endpoint string, body any, labels writeLabels) (*http.Response, error) {
 	req, err := t.newJSONRequest(ctx, method, endpoint, body, labels)
 	if err != nil {

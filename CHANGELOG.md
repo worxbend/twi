@@ -215,6 +215,10 @@ report their build revision and `development` unless an explicit version is supp
   by the same rule while it animates in as once it settles. Before, a few
   non-ASCII login pairs (such as `ſam` and `sam`) showed or hid the author
   header during the reveal and then flipped it.
+- **`twi produce --request-timeout` bounds every Twitch API call:** it used
+  to bound only the chat send. The channel lookup, moderator check and app
+  authorization lookup ignored it and stopped at a fixed 15 seconds; each
+  attempt now stops at the configured timeout, shorter or longer.
 
 ### Changed
 
