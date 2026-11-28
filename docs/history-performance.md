@@ -218,23 +218,40 @@ restarts for the steps after them.
 ## Budget tests
 
 Each test has its final assertion and skips until the named task deletes its
-`t.Skip` line. Wall-clock tests also skip under `go test -short`;
+`t.Skip` line. Tests that seed 50k rows skip under `go test -short`;
 `TestReplyIngestDoesNotScaleWithStoreSize` and `TestModerationCostIsIndexed`
-also skip under `-race`, because the instrumented pure-Go SQLite driver runs
-several times slower. The last
+also skip under `-race`, because the instrumented pure-Go SQLite driver makes
+the seeding several times slower. The last
 column is what each test reported when run unskipped at T-010 on the loaded
 host above.
+
+Since T-174, `TestReplyIngestDoesNotScaleWithStoreSize` and
+`TestModerationCostIsIndexed` gate on pages read, not wall time. They count
+SQLite page fetches (`sqlite3_db_status` cache hits plus misses) on the writer
+connection, so host load cannot fail them. Their wall-clock budgets run only
+with `TWI_PERF_BUDGETS=1`, which the non-blocking `perf-evidence` CI job sets.
+Measured on the loaded host above:
+
+| Test | Healthy | Regression it catches |
+| --- | ---: | ---: |
+| `TestReplyIngestDoesNotScaleWithStoreSize` | 4,908 pages at 5k, 5,952 at 50k (ratio 1.21) | per-reply lookups without `event_message_identity`: ratio 9.31 |
+| `TestModerationCostIsIndexed` | 481 pages at 5k, 503 at 50k (ratio 1.05) | `event_author_id` dropped: ratio 8.00 |
+
+Dropping `event_deleted_notice` makes each reply batch walk the channel once,
+which reads ratio 2.16 and just fails the 2x limit;
+`TestModerationStatementsUseIndexes` pins that plan directly.
 
 | Test | Contract | Enabled by | Measured at T-010 (unskipped) |
 | --- | --- | --- | --- |
 | `TestMessageIDLookupsUseIdentityIndex` | Every `message_id` lookup on `events` plans through `event_message_identity`, and the checked SQL still appears in the package | runs now (deletion tombstones); T-014 (reply parent, boundary, deletion redaction) | tombstone lookup passes; the other three plan as `event_channel_received` channel scans |
-| `TestReplyIngestDoesNotScaleWithStoreSize` | 100-reply batch at 50k rows < 3x the 5k cost and < 250 ms (fastest of three batches per size) | T-015 | 1.86 s at 5k, 35.3 s at 50k (ratio 18.9) |
+| `TestReplyIngestDoesNotScaleWithStoreSize` | 100-reply batch at 50k rows reads < 2x the pages it reads at 5k; with `TWI_PERF_BUDGETS=1`, < 250 ms (fastest of three batches) | T-015; pages since T-174 | 1.86 s at 5k, 35.3 s at 50k (ratio 18.9) |
 | `TestModerationIsIdempotentOnWrites` | Repeating a ban rewrites 0 events rows, so no FTS churn | T-015 | 23 rows rewritten |
-| `TestModerationCostIsIndexed` | One ban at 50k rows < 50 ms | T-017 | 1.93 s |
+| `TestModerationCostIsIndexed` | Banning a user with 10 messages and 10 replies to them reads < 2x the pages at 50k rows as at 5k; with `TWI_PERF_BUDGETS=1`, one ban of a 100-row viewer at 50k rows < 50 ms | T-017; pages since T-174 | 1.93 s |
 | `TestAttachmentSurvivesBurst` | 2,000 records at about 2,000/s into a 50k-row store (10% replies, 1% deletions) without overflow | T-098 | queue full at record 200 |
 
-The CI `perf-evidence` job uploads the batch benchmarks with the TUI workload;
-see `docs/tui-performance.md`.
+The CI `perf-evidence` job uploads the batch benchmarks with the TUI workload
+(see `docs/tui-performance.md`), and runs the two scaling tests with
+`TWI_PERF_BUDGETS=1`.
 
 ## Service-level objectives
 

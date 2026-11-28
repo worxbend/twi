@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -70,26 +71,59 @@ func takeEventUpdates(t *testing.T, s *Store) int {
 	return updates
 }
 
-// TestModerationCostIsIndexed pins PERF-002 and DATA-034: one ban against a
-// 50k-row channel must commit in under 50 ms.
+// TestModerationCostIsIndexed pins PERF-002 and DATA-034: a ban must read
+// pages in proportion to the banned user's rows, not the channel's. Banning a
+// user with the same rows reads about as many pages at 50k rows as at 5k.
+// With TWI_PERF_BUDGETS=1, banning a seeded viewer (100 rows) at 50k rows
+// must also commit in under 50 ms.
 func TestModerationCostIsIndexed(t *testing.T) {
 	if testing.Short() {
-		t.Skip("wall-clock moderation test; seeds 50k rows")
+		t.Skip("seeds 50k rows")
 	}
 	if raceEnabled {
-		t.Skip("wall-clock moderation test; race instrumentation distorts SQLite timings")
+		t.Skip("seeds 50k rows, which race instrumentation makes slow")
 	}
-	const seeded = 50_000
 	s := openPerfStore(t)
 	at := time.Now().UTC().Add(-time.Hour)
-	seedPerfMessages(t, s, 0, seeded, at)
-	banAt := at.Add(time.Hour)
-	ban := automation.Record{Type: "user_banned", Channel: automation.Channel{ID: perfChannel, Login: perfChannel}, TargetUserID: perfMessage(7, at).Author.ID, EventAt: banAt, ReceivedAt: banAt}
-	elapsed := timeAppendBatch(t, s, []automation.Record{ban})
-	t.Logf("ban at %d rows: %s", seeded, elapsed)
-	if elapsed >= 50*time.Millisecond {
-		t.Fatalf("ban at %d rows took %s (want < 50ms)", seeded, elapsed)
+	seedPerfMessages(t, s, 0, perfSmallStore, at)
+	atSmall := banTargetPages(t, s, perfLargeStore, at)
+	seedPerfMessages(t, s, perfSmallStore, perfLargeStore, at)
+	atLarge := banTargetPages(t, s, perfLargeStore+2*banTargetRows, at)
+	assertPagesDoNotScale(t, "ban", atSmall, atLarge)
+	if !perfBudgets() {
+		return
 	}
+	elapsed := timeAppendBatch(t, s, []automation.Record{perfBan(perfMessage(7, at).Author.ID, at)})
+	t.Logf("ban at %d rows: %s", perfLargeStore, elapsed)
+	if elapsed >= 50*time.Millisecond {
+		t.Fatalf("ban at %d rows took %s (want < 50ms)", perfLargeStore, elapsed)
+	}
+}
+
+// banTargetRows is how many messages the user banTargetPages bans wrote; as
+// many viewer replies quote them.
+const banTargetRows = 10
+
+// banTargetPages stores banTargetRows messages by a new user and a reply to
+// each, using indexes from next onward, then returns the pages one ban of
+// that user reads.
+func banTargetPages(t *testing.T, s *Store, next int, at time.Time) int {
+	t.Helper()
+	target := automation.Author{ID: fmt.Sprintf("target%d", next), Login: fmt.Sprintf("target%d", next)}
+	rows := make([]automation.Record, 0, 2*banTargetRows)
+	for offset := range banTargetRows {
+		authored := perfMessage(next+offset, at)
+		authored.Author = target
+		rows = append(rows, authored, perfReply(next+banTargetRows+offset, next+offset, at))
+	}
+	appendRecords(t, s, rows)
+	return pageReads(t, s, func() { appendRecords(t, s, []automation.Record{perfBan(target.ID, at)}) })
+}
+
+// perfBan bans userID in perfChannel an hour after at, after every seeded row.
+func perfBan(userID string, at time.Time) automation.Record {
+	banAt := at.Add(time.Hour)
+	return automation.Record{Type: "user_banned", Channel: automation.Channel{ID: perfChannel, Login: perfChannel}, TargetUserID: userID, EventAt: banAt, ReceivedAt: banAt}
 }
 
 // TestModerationStatementsUseIndexes pins the schema 8 plans (PERF-001,

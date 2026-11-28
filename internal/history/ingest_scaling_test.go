@@ -12,27 +12,31 @@ import (
 )
 
 // TestReplyIngestDoesNotScaleWithStoreSize pins PERF-001: one 100-reply batch
-// must cost about the same at 50k rows as at 5k rows.
+// must read about as many pages at 50k rows as at 5k rows. A per-reply or
+// per-batch channel walk reads pages in proportion to the store. With
+// TWI_PERF_BUDGETS=1 the batch at 50k rows must also commit in under 250 ms.
 func TestReplyIngestDoesNotScaleWithStoreSize(t *testing.T) {
 	if testing.Short() {
-		t.Skip("wall-clock scaling test; seeds 50k rows")
+		t.Skip("seeds 50k rows")
 	}
 	if raceEnabled {
-		t.Skip("wall-clock scaling test; race instrumentation distorts SQLite timings")
+		t.Skip("seeds 50k rows, which race instrumentation makes slow")
 	}
-	const small, large = 5_000, 50_000
 	s := openPerfStore(t)
 	at := time.Now().UTC().Add(-time.Hour)
-	seedPerfMessages(t, s, 0, small, at)
-	atSmall := fastestReplyBatch(t, s, large, small, at)
-	seedPerfMessages(t, s, small, large, at)
-	atLarge := fastestReplyBatch(t, s, large+replyBatchSamples*perfBatch, large, at)
-	t.Logf("100-reply batch: %s at %d rows, %s at %d rows", atSmall, small, atLarge, large)
-	if ratio := float64(atLarge) / float64(atSmall); ratio >= 3 {
-		t.Fatalf("reply batch grows with store size: ratio %.2f (want < 3)", ratio)
+	seedPerfMessages(t, s, 0, perfSmallStore, at)
+	atSmall := pageReads(t, s, func() { appendRecords(t, s, perfReplyBatch(perfLargeStore, perfSmallStore, at)) })
+	seedPerfMessages(t, s, perfSmallStore, perfLargeStore, at)
+	next := perfLargeStore + perfBatch
+	atLarge := pageReads(t, s, func() { appendRecords(t, s, perfReplyBatch(next, perfLargeStore, at)) })
+	assertPagesDoNotScale(t, "100-reply batch", atSmall, atLarge)
+	if !perfBudgets() {
+		return
 	}
-	if atLarge >= 250*time.Millisecond {
-		t.Fatalf("100-reply batch at %d rows took %s (want < 250ms)", large, atLarge)
+	elapsed := fastestReplyBatch(t, s, next+perfBatch, perfLargeStore, at)
+	t.Logf("100-reply batch at %d rows: %s", perfLargeStore, elapsed)
+	if elapsed >= 250*time.Millisecond {
+		t.Fatalf("100-reply batch at %d rows took %s (want < 250ms)", perfLargeStore, elapsed)
 	}
 }
 
@@ -56,10 +60,15 @@ func fastestReplyBatch(t *testing.T, s *Store, next, parents int, at time.Time) 
 func timeAppendBatch(t *testing.T, s *Store, batch []automation.Record) time.Duration {
 	t.Helper()
 	began := time.Now()
+	appendRecords(t, s, batch)
+	return time.Since(began)
+}
+
+func appendRecords(t *testing.T, s *Store, batch []automation.Record) {
+	t.Helper()
 	if _, err := s.AppendBatch(context.Background(), batch); err != nil {
 		t.Fatal(err)
 	}
-	return time.Since(began)
 }
 
 // TestPerReplyLookupsDoNotScanChannel pins PERF-001 step 5 for the events

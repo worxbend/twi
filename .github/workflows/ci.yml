@@ -165,10 +165,22 @@ jobs:
             -benchmem -benchtime=1s -count=5 ./internal/app ./internal/history \
             | tee "$RUNNER_TEMP/perf/bench.txt"
 
+      # The blocking go test run gates these on pages read; only this job
+      # checks their wall-clock budgets.
+      - name: Run history wall-clock budgets
+        shell: bash
+        env:
+          TWI_PERF_BUDGETS: "1"
+        run: |
+          go test -count=1 -v -run 'TestReplyIngestDoesNotScaleWithStoreSize|TestModerationCostIsIndexed' \
+            ./internal/history | tee "$RUNNER_TEMP/perf/budgets.txt"
+
       - name: Upload benchmark output
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: perf-evidence
-          path: ${{ runner.temp }}/perf/bench.txt
+          path: |
+            ${{ runner.temp }}/perf/bench.txt
+            ${{ runner.temp }}/perf/budgets.txt
           if-no-files-found: error
