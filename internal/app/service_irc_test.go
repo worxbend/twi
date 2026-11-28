@@ -92,6 +92,12 @@ func TestServiceIRCClientSendRedactsAndClassifiesTransportErrors(t *testing.T) {
 		},
 		{name: "rate limited", sendErr: twitch.ErrRateLimited, wantRateLimited: true},
 		{name: "duplicate message counts as rate limited", sendErr: twitch.ErrDuplicateMessage, wantRateLimited: true},
+		{
+			name:            "full send queue counts as rate limited",
+			sendErr:         twitch.ErrSendQueueFull,
+			wantRateLimited: true,
+			wantInError:     []string{"too many messages waiting to send"},
+		},
 		{name: "not connected is not rate limited", sendErr: twitch.ErrNotConnected},
 	}
 	for _, tt := range tests {

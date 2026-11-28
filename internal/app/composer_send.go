@@ -143,12 +143,13 @@ func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellMod
 	sent := *state.activeSend
 	state.activeSend = nil
 	m.debugSendComplete(sent, msg.result, msg.err)
-	if msg.err != nil {
-		state.failWith(composerSendFailed, "failed: "+credentialSafeSendDetail(msg.err), sent)
-		return m, nil
-	}
+	// Rate limiting first: the IRC client reports it with an error as well.
 	if msg.result.RateLimited {
 		state.failWith(composerSendRateLimited, "rate limited: "+sendResultDetail(msg.result), sent)
+		return m, nil
+	}
+	if msg.err != nil {
+		state.failWith(composerSendFailed, "failed: "+credentialSafeSendDetail(msg.err), sent)
 		return m, nil
 	}
 

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -74,5 +76,31 @@ func TestRestoreComposerTextJoinsFailedSends(t *testing.T) {
 	}
 	if want := "rate limited; " + draftCappedFeedback; state.sendFeedback != want {
 		t.Fatalf("feedback = %q, want %q", state.sendFeedback, want)
+	}
+}
+
+// TestRateLimitedSendFailureShowsRateLimited is the T-187 regression: the IRC
+// client returns RateLimited together with an error, and the composer checked
+// the error first, so a refused send read "failed" instead of "rate limited".
+func TestRateLimitedSendFailureShowsRateLimited(t *testing.T) {
+	client := NewFakeChatClient(1)
+	detail := twitch.ErrSendQueueFull.Error()
+	if err := client.QueueSendResult(SendResult{RateLimited: true, Detail: detail}, twitch.ErrSendQueueFull); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	h := newLiveHarness(t, "example", config.Default(), client)
+	h.m.focus = focusComposer
+	h.channel("example").composerText = "slow down?"
+
+	h.run(h.press(tea.KeyPressMsg{Code: tea.KeyEnter}))
+
+	if got, want := h.channel("example").sendState, composerSendRateLimited; got != want {
+		t.Fatalf("sendState = %q, want %q", got, want)
+	}
+	if got := h.composer(); got != "slow down?" {
+		t.Fatalf("composer = %q, want the draft restored for a retry", got)
+	}
+	if want := "rate limited: " + detail; h.channel("example").sendFeedback != want {
+		t.Fatalf("sendFeedback = %q, want %q", h.channel("example").sendFeedback, want)
 	}
 }

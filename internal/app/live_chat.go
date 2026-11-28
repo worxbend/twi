@@ -1099,12 +1099,12 @@ func credentialSafeError(err error) error {
 	return twitch.NewSafeError(credentialSafeDetail(err), err)
 }
 
-// isRateLimited reports whether the send was refused by twi's own limiter
-// rather than by Twitch. SendResult.RateLimited and the composer's
-// rate-limited state both existed with nothing setting them, so hitting the
+// isRateLimited reports whether twi itself refused the send for going too fast
+// (its limiter, a repeat, or a full outbound queue), so a retry can succeed.
+// SendResult.RateLimited existed with nothing setting it, so hitting the
 // ceiling was indistinguishable from a successful send.
 func isRateLimited(err error) bool {
-	return errors.Is(err, twitch.ErrRateLimited) || errors.Is(err, twitch.ErrDuplicateMessage)
+	return errors.Is(err, twitch.ErrRateLimited) || errors.Is(err, twitch.ErrDuplicateMessage) || errors.Is(err, twitch.ErrSendQueueFull)
 }
 
 func credentialSafeSendError(err error) error {
