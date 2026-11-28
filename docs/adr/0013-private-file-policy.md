@@ -40,10 +40,14 @@ no internal imports) owns every private-file check:
 - `Policy` with `MaxFileMode`, `MaxDirMode`, `RejectSpecialBits`,
   `RequireOwner`, `CheckAncestors`, a `Label` for messages and an `Err`
   sentinel. Its methods are `CheckFile`, `CheckFileInfo`, `CheckFileType`,
-  `CheckFileMode`, `CheckDir`, `CheckDirMode`, `EnsureDir`,
-  `CheckReplaceTarget`, `WriteAtomic`, `ReadFileNoFollow` and `ReadOpenFile`.
+  `CheckFileMode`, `CheckDir`, `CheckDirInfo`, `CheckDirMode`,
+  `CheckAncestry`, `EnsureDir`, `CheckReplaceTarget`, `WriteAtomic`,
+  `ReadFileNoFollow` and `ReadOpenFile`. A caller that keeps its own
+  messages composes the single-rule methods (T-075: history, sendquota).
 - Free functions: `OpenNoFollow`, `Owned`, `GroupOrOtherReadable`,
-  `SyncDir`, and `WithLock(ctx, dir, name, fn)`.
+  `SyncDir`, and the locks: `WithLock(ctx, dir, name, fn)` for a short
+  critical section, `Lock` (waits) and `TryLock` (fails with `ErrLocked`)
+  for a lock held across calls, and `LockHeld` to probe another holder.
 - Only `privatefs` calls `Flock`. `internal/archtest` enforces it; the
   history and sendquota lock files stay listed until T-075 moves them.
 

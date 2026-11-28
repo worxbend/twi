@@ -128,7 +128,7 @@ func (p Policy) CheckReplaceTarget(path string) error {
 // CheckDir applies every directory rule to path without following a symlink.
 func (p Policy) CheckDir(path string) error {
 	if p.CheckAncestors {
-		if err := p.checkAncestors(path); err != nil {
+		if err := p.CheckAncestry(path); err != nil {
 			return err
 		}
 	}
@@ -136,7 +136,7 @@ func (p Policy) CheckDir(path string) error {
 	if err != nil {
 		return err
 	}
-	return p.checkDirInfo(path, info)
+	return p.CheckDirInfo(path, info)
 }
 
 // EnsureDir creates a missing directory (and its parents) with MaxDirMode,
@@ -157,7 +157,10 @@ func (p Policy) EnsureDir(path string) error {
 	return p.CheckDir(path)
 }
 
-func (p Policy) checkDirInfo(path string, info fs.FileInfo) error {
+// CheckDirInfo applies the directory rules for the leaf to info, which
+// describes path: never a symlink, a directory, the owner and the mode. It
+// does not walk the ancestors (CheckAncestry).
+func (p Policy) CheckDirInfo(path string, info fs.FileInfo) error {
 	if info.Mode()&os.ModeSymlink != 0 {
 		return p.violation("%s directory is a symlink", p.Label)
 	}
@@ -170,9 +173,10 @@ func (p Policy) checkDirInfo(path string, info fs.FileInfo) error {
 	return withChmodHint(p.CheckDirMode(info.Mode()), path, p.MaxDirMode)
 }
 
-// checkAncestors walks from path up to the root and rejects any component
-// that is a symlink or not a directory.
-func (p Policy) checkAncestors(path string) error {
+// CheckAncestry walks from path up to the root and rejects any component
+// that is a symlink or not a directory. CheckDir applies it when
+// CheckAncestors is set.
+func (p Policy) CheckAncestry(path string) error {
 	for dir := path; ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(dir)
 		if err != nil {

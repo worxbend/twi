@@ -6,29 +6,27 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-// lockRetry is how often acquireLock retries a lock another holder has.
+// lockRetry is how often Lock retries a lock another holder has.
 const lockRetry = 20 * time.Millisecond
 
-func acquireLock(ctx context.Context, path string) (func(), error) {
-	file, err := openLockFile(path)
+// Lock takes the lock on path, retrying a lock another holder has until ctx
+// is done.
+func Lock(ctx context.Context, path string) (*FileLock, error) {
+	file, err := openLockFile(path, os.O_CREATE)
 	if err != nil {
 		return nil, err
 	}
-	fd := int(file.Fd())
 	for {
-		err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB)
-		if err == nil {
-			return func() { _ = unix.Flock(fd, unix.LOCK_UN); _ = file.Close() }, nil
-		}
+		err := flockNonBlocking(file)
 		if !errors.Is(err, unix.EWOULDBLOCK) {
-			_ = file.Close()
-			return nil, err
+			return lockResult(file, err)
 		}
 		if err := waitForRetry(ctx); err != nil {
 			_ = file.Close()
@@ -37,10 +35,57 @@ func acquireLock(ctx context.Context, path string) (func(), error) {
 	}
 }
 
-// openLockFile opens or creates a lock file without following a symlink and
-// checks the opened file: regular, owned, no group or other bit.
-func openLockFile(path string) (*os.File, error) {
-	file, err := OpenNoFollow(path, os.O_CREATE|os.O_RDWR, 0o600)
+// TryLock takes the lock on path without waiting. A lock another holder has
+// fails with ErrLocked.
+func TryLock(path string) (*FileLock, error) {
+	file, err := openLockFile(path, os.O_CREATE)
+	if err != nil {
+		return nil, err
+	}
+	err = flockNonBlocking(file)
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		err = fmt.Errorf("%w: %s", ErrLocked, path)
+	}
+	return lockResult(file, err)
+}
+
+// LockHeld reports whether another holder has the lock on the existing lock
+// file at path. A missing file is not held; the file is never created.
+func LockHeld(path string) (bool, error) {
+	file, err := openLockFile(path, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	err = flockNonBlocking(file)
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_ = unix.Flock(int(file.Fd()), unix.LOCK_UN) // the deferred Close releases it too
+	return false, nil
+}
+
+// Unlock releases the lock and closes its file.
+func (l *FileLock) Unlock() error {
+	unlockErr := unix.Flock(int(l.file.Fd()), unix.LOCK_UN)
+	closeErr := l.file.Close()
+	if unlockErr != nil {
+		return unlockErr
+	}
+	return closeErr
+}
+
+// openLockFile opens a lock file read-write with the extra flag (os.O_CREATE
+// or 0) without following a symlink, and checks the opened file: regular,
+// owned, no group or other bit.
+func openLockFile(path string, flag int) (*os.File, error) {
+	file, err := OpenNoFollow(path, flag|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +99,20 @@ func openLockFile(path string) (*os.File, error) {
 		return nil, fmt.Errorf("%w: lock file must be a private regular file: %s", ErrInsecure, path)
 	}
 	return file, nil
+}
+
+func flockNonBlocking(file *os.File) error {
+	return unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+}
+
+// lockResult wraps file as a held lock, or closes it when taking the lock
+// failed with err.
+func lockResult(file *os.File, err error) (*FileLock, error) {
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return &FileLock{file: file}, nil
 }
 
 func waitForRetry(ctx context.Context) error {

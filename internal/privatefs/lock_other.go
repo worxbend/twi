@@ -8,7 +8,26 @@ import (
 	"fmt"
 )
 
-// acquireLock fails on non-unix builds, which have no flock (ADR 0013).
-func acquireLock(_ context.Context, path string) (func(), error) {
-	return nil, fmt.Errorf("lock %s: %w", path, errors.ErrUnsupported)
+// Lock fails on non-unix builds, which have no flock (ADR 0013).
+func Lock(_ context.Context, path string) (*FileLock, error) {
+	return nil, unsupportedLock(path)
+}
+
+// TryLock fails on non-unix builds, which have no flock (ADR 0013).
+func TryLock(path string) (*FileLock, error) {
+	return nil, unsupportedLock(path)
+}
+
+// LockHeld fails on non-unix builds, which have no flock (ADR 0013).
+func LockHeld(path string) (bool, error) {
+	return false, unsupportedLock(path)
+}
+
+// Unlock closes the lock file. Non-unix builds never hand out a FileLock.
+func (l *FileLock) Unlock() error {
+	return l.file.Close()
+}
+
+func unsupportedLock(path string) error {
+	return fmt.Errorf("lock %s: %w", path, errors.ErrUnsupported)
 }

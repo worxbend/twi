@@ -73,3 +73,64 @@ func TestWithLockRejectsUnsafeLockFiles(t *testing.T) {
 		t.Fatalf("symlinked lock file disappeared: %v", err)
 	}
 }
+
+func TestTryLockFailsWithErrLockedWhileHeld(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(resolvedTempDir(t), "writer.lock")
+	held, err := privatefs.TryLock(path)
+	if err != nil {
+		t.Fatalf("TryLock = %v, want nil", err)
+	}
+	assertPerm(t, path, 0o600)
+
+	if second, err := privatefs.TryLock(path); !errors.Is(err, privatefs.ErrLocked) {
+		if second != nil {
+			_ = second.Unlock()
+		}
+		t.Fatalf("second TryLock while held = %v, want ErrLocked", err)
+	}
+	if err := held.Unlock(); err != nil {
+		t.Fatalf("Unlock = %v, want nil", err)
+	}
+	again, err := privatefs.TryLock(path)
+	if err != nil {
+		t.Fatalf("TryLock after Unlock = %v, want nil", err)
+	}
+	_ = again.Unlock()
+}
+
+func TestLockHeldReportsAnotherHolder(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(resolvedTempDir(t), "lease.lock")
+	if held, err := privatefs.LockHeld(path); held || err != nil {
+		t.Fatalf("LockHeld(missing) = %v, %v; want false, nil", held, err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("LockHeld created the lock file: %v", err)
+	}
+
+	lock, err := privatefs.Lock(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Lock = %v, want nil", err)
+	}
+	if held, err := privatefs.LockHeld(path); !held || err != nil {
+		t.Fatalf("LockHeld while held = %v, %v; want true, nil", held, err)
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatalf("Unlock = %v, want nil", err)
+	}
+	if held, err := privatefs.LockHeld(path); held || err != nil {
+		t.Fatalf("LockHeld after Unlock = %v, %v; want false, nil", held, err)
+	}
+}
+
+func TestLockHeldRejectsUnsafeLockFiles(t *testing.T) {
+	t.Parallel()
+	open := fileWithMode(0o644)(t, resolvedTempDir(t))
+	if _, err := privatefs.LockHeld(open); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("LockHeld(0644 lock) = %v, want ErrInsecure", err)
+	}
+	if _, err := privatefs.TryLock(open); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("TryLock(0644 lock) = %v, want ErrInsecure", err)
+	}
+}
