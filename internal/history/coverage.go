@@ -4,45 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"path/filepath"
 	"time"
 )
 
 func nowUTC() time.Time { return time.Now().UTC() }
 
-type Capture struct {
-	Channel   string     `json:"channel"`
-	Session   string     `json:"session"`
-	Transport string     `json:"transport"`
-	Started   time.Time  `json:"started"`
-	Ended     *time.Time `json:"ended"`
-	Heartbeat time.Time  `json:"heartbeat"`
-	Clean     bool       `json:"clean"`
-	Healthy   bool       `json:"healthy"`
-}
 type Gap struct {
 	Channel string    `json:"channel"`
 	Start   time.Time `json:"start"`
 	End     time.Time `json:"end"`
 	Cause   string    `json:"cause"`
 	Lost    *int64    `json:"lost"`
-}
-type Status struct {
-	Type              string    `json:"type"`
-	SchemaVersion     int       `json:"schema_version"`
-	DatabaseSchema    int       `json:"database_schema"`
-	Path              string    `json:"path"`
-	PrivateFiles      bool      `json:"private_files"`
-	Bytes             int64     `json:"bytes"`
-	RetentionAge      string    `json:"retention_age"`
-	MaxBytes          int64     `json:"max_bytes"`
-	UUID              string    `json:"store_uuid"`
-	HighWater         int64     `json:"high_water"`
-	LowWater          int64     `json:"low_water"`
-	CapturesTruncated bool      `json:"captures_truncated"`
-	GapsTruncated     bool      `json:"gaps_truncated"`
-	Captures          []Capture `json:"captures"`
-	Gaps              []Gap     `json:"gaps"`
 }
 
 func (s *Store) BeginCapture(ctx context.Context, channel, session, transport string, at time.Time) error {
@@ -60,91 +32,6 @@ func (s *Store) EndCapture(ctx context.Context, session string, at time.Time, cl
 func (s *Store) AddGap(ctx context.Context, g Gap) error {
 	_, e := s.db.ExecContext(ctx, "INSERT INTO capture_gaps(channel,started,ended,cause,lost) VALUES(?,?,?,?,?)", g.Channel, g.Start.UnixNano(), g.End.UnixNano(), g.Cause, g.Lost)
 	return e
-}
-func (s *Store) Status(ctx context.Context) (Status, error) {
-	out := Status{SchemaVersion: 1, Type: "history_status", UUID: s.uuid, Path: s.path, PrivateFiles: true}
-	if validateDirectory(filepath.Dir(s.path)) != nil {
-		out.PrivateFiles = false
-	}
-	for _, suffix := range []string{"", "-wal", "-shm", ".lock"} {
-		if checkFile(s.path+suffix, suffix == "") != nil {
-			out.PrivateFiles = false
-		}
-	}
-	var age int64
-	if e := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&out.DatabaseSchema); e != nil {
-		return out, e
-	}
-	if e := s.db.QueryRowContext(ctx, "SELECT retention_age,max_bytes FROM store_policy WHERE singleton=1").Scan(&age, &out.MaxBytes); e != nil {
-		return out, e
-	}
-	out.RetentionAge = time.Duration(age).String()
-	var sizeErr error
-	out.Bytes, sizeErr = s.storeBytes()
-	if sizeErr != nil {
-		return out, sizeErr
-	}
-	e := s.db.QueryRowContext(ctx, "SELECT low_water,COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0) FROM store_metadata").Scan(&out.LowWater, &out.HighWater)
-	if e != nil {
-		return out, e
-	}
-	rows, e := s.db.QueryContext(ctx, "SELECT channel,session,transport,started,ended,heartbeat,clean FROM capture_intervals ORDER BY started DESC LIMIT 1024")
-	if e != nil {
-		return out, e
-	}
-	for rows.Next() {
-		var c Capture
-		var start, heartbeat int64
-		var end sql.NullInt64
-		if e = rows.Scan(&c.Channel, &c.Session, &c.Transport, &start, &end, &heartbeat, &c.Clean); e != nil {
-			rows.Close()
-			return out, e
-		}
-		c.Started = time.Unix(0, start).UTC()
-		c.Heartbeat = time.Unix(0, heartbeat).UTC()
-		if end.Valid {
-			t := time.Unix(0, end.Int64).UTC()
-			c.Ended = &t
-		}
-		c.Healthy = c.Ended == nil && nowUTC().Sub(c.Heartbeat) <= 15*time.Second
-		out.Captures = append(out.Captures, c)
-	}
-	e = rows.Err()
-	rows.Close()
-	if e != nil {
-		return out, e
-	}
-	rows, e = s.db.QueryContext(ctx, "SELECT channel,started,ended,cause,lost FROM capture_gaps ORDER BY started DESC LIMIT 1024")
-	if e != nil {
-		return out, e
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var g Gap
-		var start, end int64
-		var lost sql.NullInt64
-		if e = rows.Scan(&g.Channel, &start, &end, &g.Cause, &lost); e != nil {
-			return out, e
-		}
-		g.Start = time.Unix(0, start).UTC()
-		g.End = time.Unix(0, end).UTC()
-		if lost.Valid {
-			n := lost.Int64
-			g.Lost = &n
-		}
-		out.Gaps = append(out.Gaps, g)
-	}
-	if e = rows.Err(); e != nil {
-		return out, e
-	}
-	rows.Close()
-	var captureCount, gapCount int
-	if e = s.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM capture_intervals),(SELECT count(*) FROM capture_gaps)").Scan(&captureCount, &gapCount); e != nil {
-		return out, e
-	}
-	out.CapturesTruncated = captureCount > len(out.Captures)
-	out.GapsTruncated = gapCount > len(out.Gaps)
-	return out, nil
 }
 func (s *Store) Healthy(ctx context.Context, channels []string, at time.Time) error {
 	for _, channel := range channels {
