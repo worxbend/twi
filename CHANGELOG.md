@@ -38,6 +38,9 @@ report their build revision and `development` unless an explicit version is supp
 - EventSub chat now strips terminal escapes and bidi controls at ingest, like
   IRC: names, message and reply text, system messages, fragments, badge info,
   moderation reasons and parameters reach history and JSON output display-safe.
+- **Emoji chips:** text-presentation symbols such as ★, ✓, ©, ™ and anything
+  sent with the text selector (U+FE0E) now render as plain text, not 2-cell
+  emoji chips. A bare ❤ is no longer a chip; ❤️ (with U+FE0F) still is.
 
 ## [0.19.0] — 2026-10-12
 

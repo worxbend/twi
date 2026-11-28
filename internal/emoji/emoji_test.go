@@ -37,3 +37,37 @@ func TestAssetIDRecognizesStandardClusters(t *testing.T) {
 		})
 	}
 }
+
+// UI-015: a cluster is an emoji chip only when it asks for, or defaults to,
+// emoji presentation. Text-presentation symbols stay ordinary text.
+func TestIsClusterHonorsPresentation(t *testing.T) {
+	tests := []struct {
+		name    string
+		cluster string
+		want    bool
+	}{
+		{"black star", "\u2605", false},
+		{"check mark", "\u2713", false},
+		{"copyright sign", "\u00a9", false},
+		{"trade mark sign", "\u2122", false},
+		{"smiley with text selector", "\u263a\ufe0e", false},
+		{"squared latin letter", "\U0001f130", false},
+		{"bare heart is text by default", "\u2764", false},
+		{"smiley with emoji selector", "\u263a\ufe0f", true},
+		{"heart with emoji selector", "\u2764\ufe0f", true},
+		{"grinning face", "\U0001f600", true},
+		{"high voltage", "\u26a1", true},
+		{"thumbs up with skin tone", "\U0001f44d\U0001f3fd", true},
+		{"flag", "\U0001f1fa\U0001f1e6", true},
+		{"keycap digit with selector", "1\ufe0f\u20e3", true},
+		{"keycap hash without selector", "#\u20e3", true},
+		{"zwj family", "\U0001f468\u200d\U0001f469\u200d\U0001f467", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsCluster(tt.cluster); got != tt.want {
+				t.Fatalf("IsCluster(%q) = %v, want %v", tt.cluster, got, tt.want)
+			}
+		})
+	}
+}

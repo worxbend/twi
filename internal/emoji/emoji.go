@@ -1,8 +1,11 @@
 package emoji
 
 import (
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/rivo/uniseg"
 )
 
 const (
@@ -57,6 +60,13 @@ func isStandardCluster(runes []rune) bool {
 	if isRegionalIndicatorFlag(runes) {
 		return true
 	}
+	// FE0E is the sender asking for text presentation.
+	if slices.Contains(runes, emojiVariationText) {
+		return false
+	}
+	if isLoneBase(runes) {
+		return hasEmojiPresentation(runes)
+	}
 
 	seenBase := false
 	expectBase := true
@@ -88,6 +98,28 @@ func isStandardCluster(runes []rune) bool {
 		}
 	}
 	return seenBase && !expectBase
+}
+
+// isLoneBase reports whether runes is one base, optionally followed by FE0F.
+func isLoneBase(runes []rune) bool {
+	switch len(runes) {
+	case 1:
+		return isBase(runes[0])
+	case 2:
+		return isBase(runes[0]) && runes[1] == emojiVariationImage
+	default:
+		return false
+	}
+}
+
+// hasEmojiPresentation reports whether a lone base renders as emoji: either
+// the sender added FE0F, or the base defaults to emoji presentation, which
+// uniseg measures as two cells. Text-default symbols (★, ©, bare ❤) are one.
+func hasEmojiPresentation(runes []rune) bool {
+	if runes[len(runes)-1] == emojiVariationImage {
+		return true
+	}
+	return uniseg.StringWidth(string(runes[0])) == 2
 }
 
 func isKeycapCluster(runes []rune) bool {
