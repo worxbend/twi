@@ -105,7 +105,7 @@ Credential precedence is:
 CLI channel/config flags > environment > flat config > Unix saved credentials > defaults
 ```
 
-Saved credentials are Unix-only. The restrictive credential file uses a private platform config directory, exact `0700` directory permissions, exact `0600` file permissions, symlink rejection, no-follow opens, and atomic replacement. Non-Unix saved credentials are out of scope and must keep returning a redacted unsupported-platform error.
+Saved credentials are Unix-only. The restrictive credential file uses a private platform config directory, `0700`-or-stricter directory permissions, `0600`-or-stricter file permissions, rejection of special mode bits, symlink rejection, no-follow opens, and atomic replacement. Non-Unix saved credentials are out of scope and must keep returning a redacted unsupported-platform error.
 
 ## Debug Flow
 

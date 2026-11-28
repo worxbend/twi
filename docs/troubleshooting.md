@@ -86,7 +86,9 @@ Logs redact known credential values, but they can still include usernames, chann
 
 ## Credential File Permission Errors
 
-On Unix, the credential directory must be exactly `0700` and the credential file must be exactly `0600`. Existing symlinks, directories, group/world-readable files, and files with special mode bits are rejected. Fix permissions or move the unsafe file aside before running `twi login` again.
+On Unix, the credential directory must be `0700` or stricter and the credential file must be `0600` or stricter. Any permission bit beyond those (a group or other bit, or owner execute on the file), any set-user-ID, set-group-ID or sticky bit, and a symlink or non-regular file at either path are rejected. The error names the path and the `chmod` that fixes it.
+
+A too-open directory blocks every credential operation; run the hinted `chmod 700`. GNU `chmod 700` keeps a directory's set-group-ID bit (for example, one inherited from a setgid parent), so if the error persists, run `chmod g-s DIR` or `chmod 00700 DIR`. A too-open file blocks loading only: run the hinted `chmod 600`, or run `twi login` again, which replaces the file with a new `0600` one. A symlink at either path is never followed or replaced; move it aside before running `twi login` again.
 
 ## Mock Mode Works But Live Mode Fails
 

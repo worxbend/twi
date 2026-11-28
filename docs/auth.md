@@ -269,8 +269,21 @@ fallback implementation:
 - writes through a temporary file and same-directory rename where practical;
 - rejects symlinks at the credential directory or file path;
 - opens existing credential files with a no-follow file open;
-- rejects existing credential files or directories whose permissions do
-  not match those exact modes;
+- accepts an existing credential directory whose permission bits are `0700` or
+  stricter (for example `0500`), and an existing credential file whose
+  permission bits are `0600` or stricter (for example `0400`); it rejects any
+  permission bit beyond those (so a `0700` file fails), any set-user-ID, set-group-ID or sticky bit, and a non-directory or
+  non-regular file at those paths; a stricter mode passes the check, but each
+  operation still needs the access it uses, so saving or deleting needs owner
+  write on the directory and loading needs owner read on the file;
+- checks the directory mode whenever it reads, writes, deletes or lists
+  credential files, and the file mode only when it reads one: a too-open file does not block `twi login`,
+  which installs a new `0600` file over it, or `twi account remove NAME`, which
+  deletes it;
+- puts a `chmod 700` or `chmod 600` hint for the rejected path in the error;
+  GNU `chmod 700 DIR` keeps a directory's set-group-ID bit (one inherited from a
+  setgid parent, for example), so if the hint does not clear the error, run
+  `chmod g-s DIR` or `chmod 00700 DIR`;
 - uses redacted errors when file data, token values, provider errors, or migration
   failures are reported.
 

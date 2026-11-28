@@ -112,10 +112,17 @@ $XDG_CONFIG_HOME/twi/credentials.json
 
 This fallback is not the flat `config.toml` file. On Unix builds, `twi`
 creates the containing directory with `0700` permissions and the credential file
-with `0600` permissions, rejects credential files or directories whose
-permissions do not match those exact modes, rejects symlinks at the credential
-directory or file path, and opens existing credential files with no-follow
-protection. These guarantees are Unix file-mode and no-follow guarantees.
+with `0600` permissions. It accepts an existing directory at `0700` or stricter
+(for example `0500`) and an existing file at `0600` or stricter (for example
+`0400`). It
+rejects any permission bit beyond those, any set-user-ID, set-group-ID or sticky
+bit, and symlinks at the credential directory or file path, and it opens
+existing credential files with no-follow protection. A too-open file blocks
+loading, but `twi login` can still replace it with a `0600` file and
+`twi account remove NAME` can still delete a named account's file. A too-open
+directory blocks every credential operation. See
+[the credential storage rule](auth.md#credential-storage-boundary). These
+guarantees are Unix file-mode and no-follow guarantees.
 
 Non-Unix platforms keep saved credentials disabled. On those platforms,
 use environment variables or a private flat config file for Twitch credentials.
