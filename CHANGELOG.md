@@ -261,6 +261,8 @@ report their build revision and `development` unless an explicit version is supp
   (about 13 s and temporary disk space near the store size for 1,000,000
   rows) and is no longer cut off by the 10-second startup timeout. Older `twi`
   releases refuse a schema 8 store with `unsupported newer history schema 8`.
+- `twi login` exits 7 (local storage) when it cannot open or write the private
+  credential store, as `twi login --device` already did, instead of 1.
 
 ## [0.19.0] — 2026-10-12
 

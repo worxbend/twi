@@ -122,7 +122,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	}
 	if err != nil {
 		reportFailure("cli.login.storage_failed", "prepare credential storage", err)
-		return exitInternal
+		return exitLocalIO
 	}
 
 	ctx, cancel := r.newLoginContext(opts.timeout)
@@ -188,7 +188,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	record := storage.CredentialRecordFromLoginResult(result, request.ClientID, time.Now().UTC())
 	if err := store.SaveCredentials(ctx, record); err != nil {
 		reportFailure("cli.login.save_failed", "save credentials", err)
-		return exitInternal
+		return exitLocalIO
 	}
 	logger.Log(context.Background(), "cli.login.save_succeeded")
 	printLoginSuccess(stdout, result, redactor, r.account)

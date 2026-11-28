@@ -93,12 +93,12 @@ var exitPins = []exitPin{
 	{name: "login without a client ID is usage", want: 2, args: func(t *testing.T, _ *runner) []string {
 		return []string{"login", "--config", missingConfig(t)}
 	}},
-	{name: "login credential store failure fails internally", want: 1, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
+	{name: "login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(t)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"login", "--config", missingConfig(t)}
 	}},
-	{name: "login credential save failure fails internally", want: 1, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
+	{name: "login credential save failure is local storage", want: 7, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(t)
 		installMemoryCredentialStore(r).SetErrors(nil, errors.New("disk full"), nil)
 		installFakeLogin(t, r).flow.QueueComplete(fakeLoginSuccess("access", "refresh"), nil)

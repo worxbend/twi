@@ -365,8 +365,8 @@ func TestLoginCredentialSaveFailureIsRedacted(t *testing.T) {
 
 	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	if run.code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
+	if run.code != 7 {
+		t.Fatalf("Run returned %d, want 7; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
 	if !strings.Contains(run.stderr, "save credentials:") || !strings.Contains(run.stderr, auth.RedactedSecret) {
 		t.Fatalf("stderr missing redacted save failure: %q", run.stderr)
@@ -396,8 +396,8 @@ func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) 
 
 	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	if run.code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
+	if run.code != 7 {
+		t.Fatalf("Run returned %d, want 7; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
 	if flowStarted || browserOpened {
 		t.Fatalf("login started OAuth flow=%v browser=%v, want credential storage preflight to stop first", flowStarted, browserOpened)
