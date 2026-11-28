@@ -320,21 +320,6 @@ func mouseCheck(env map[string]string) Check {
 	return okCheck("terminal mouse", "terminal advertises interactive capabilities; mouse behavior remains optional")
 }
 
-func cacheCheck(cacheDir string) Check {
-	const name = "cache directory"
-	if strings.TrimSpace(cacheDir) == "" {
-		defaultDir, err := config.DefaultCacheDir()
-		if err != nil {
-			return warnCheck(name, fmt.Sprintf("path unavailable: %v", err))
-		}
-		cacheDir = defaultDir
-	}
-	if err := storage.ProbeWritableDir(cacheDir); err != nil {
-		return warnCheck(name, fmt.Sprintf("%s not writable: %v", cacheDir, err))
-	}
-	return okCheck(name, cacheDir+" writable")
-}
-
 // legacyAssetCacheCheck reports a leftover image cache from a removed feature.
 //
 // twi used to download avatars, emotes and emoji and render them as inline
