@@ -92,7 +92,6 @@
     "func:internal/render.goldenFixtures": 80,
     "func:internal/sendquota.reserveConnectionAt": 62,
     "func:internal/sendquota.reserveRoleAt": 108,
-    "func:internal/twitch/eventsub.(*Client).Connect": 66,
     "func:internal/twitch/eventsub.(*Client).run": 64,
     "func:internal/twitch/eventsub.TestDirectedHandoverRetainsOldNotifications": 73,
     "func:internal/twitch/eventsub.TestWebSocketSubscribeDeduplicateRevocation": 63,
