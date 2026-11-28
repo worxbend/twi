@@ -16,17 +16,19 @@ type Retention struct {
 	MaxBytes int64
 	Now      time.Time
 }
-type PruneResult struct {
-	SchemaVersion int    `json:"schema_version"`
-	Type          string `json:"type"`
-	Records       int64  `json:"records"`
-	Through       int64  `json:"through"`
-	Bytes         int64  `json:"bytes"`
-	DryRun        bool   `json:"dry_run"`
+
+// PruneReport is what Prune removed, or would remove when DryRun is set:
+// Records events through sequence Through, leaving Bytes on disk.
+// output.HistoryPruneV1 publishes it.
+type PruneReport struct {
+	Records int64
+	Through int64
+	Bytes   int64
+	DryRun  bool
 }
 
-func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneResult, error) {
-	out := PruneResult{SchemaVersion: 1, Type: "history_prune", DryRun: dry}
+func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneReport, error) {
+	out := PruneReport{DryRun: dry}
 	if r.Age <= 0 || r.MaxBytes <= 0 {
 		return out, errors.New("retention age and byte budget must be positive")
 	}
@@ -118,7 +120,7 @@ func setPolicy(ctx context.Context, tx *sql.Tx, r Retention) error {
 
 // reclaimSpace checkpoints and vacuums until the files fit the byte budget,
 // deleting the oldest 1024 events per pass while they do not.
-func (s *Store) reclaimSpace(ctx context.Context, maxBytes int64, out PruneResult) (PruneResult, error) {
+func (s *Store) reclaimSpace(ctx context.Context, maxBytes int64, out PruneReport) (PruneReport, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
 	for pass := 0; pass < 64; pass++ {
 		if _, e := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {

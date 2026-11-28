@@ -2,11 +2,11 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/output"
 	"io"
 	"time"
 )
@@ -79,21 +79,13 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		result, e := store.Status(ctx)
 		err = e
 		if err == nil {
-			if o.format == "jsonl" {
-				err = encodeHistoryJSON(stdout, result)
-			} else {
-				_, err = fmt.Fprintf(stdout, "store %s sequence %d retained after %d captures %d gaps %d\n", result.UUID, result.HighWater, result.LowWater, len(result.Captures), len(result.Gaps))
-			}
+			err = output.WriteHistoryStatus(stdout, historyStatusV1(result), o.format)
 		}
 	} else {
 		result, e := store.Prune(ctx, history.Retention{Age: age, MaxBytes: maxBytes, Now: time.Now().UTC()}, dry)
 		err = e
 		if err == nil {
-			if o.format == "jsonl" {
-				err = encodeHistoryJSON(stdout, result)
-			} else {
-				_, err = fmt.Fprintf(stdout, "records %d through %d bytes %d dry-run %t\n", result.Records, result.Through, result.Bytes, result.DryRun)
-			}
+			err = output.WriteHistoryPrune(stdout, historyPruneV1(result), o.format)
 		}
 	}
 	if err != nil {
@@ -103,15 +95,21 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	return 0
 }
 
-type historyCheckedWriter struct{ io.Writer }
-
-func (w historyCheckedWriter) Write(p []byte) (int, error) {
-	n, e := w.Writer.Write(p)
-	if n < len(p) && e == nil {
-		e = io.ErrShortWrite
+// historyStatusV1 publishes s as a history_status record. Empty lists stay
+// nil, so they still encode as null.
+func historyStatusV1(s history.StoreStatus) output.HistoryStatusV1 {
+	v := output.HistoryStatusV1{Type: "history_status", SchemaVersion: 1, DatabaseSchema: s.DatabaseSchema,
+		Path: s.Path, PrivateFiles: s.PrivateFiles, Bytes: s.Bytes, RetentionAge: s.RetentionAge, MaxBytes: s.MaxBytes,
+		UUID: s.UUID, HighWater: s.HighWater, LowWater: s.LowWater,
+		CapturesTruncated: s.CapturesTruncated, GapsTruncated: s.GapsTruncated}
+	for _, c := range s.Captures {
+		v.Captures = append(v.Captures, output.HistoryCaptureV1(c))
 	}
-	return n, e
+	for _, g := range s.Gaps {
+		v.Gaps = append(v.Gaps, output.HistoryGapV1(g))
+	}
+	return v
 }
-func encodeHistoryJSON(w io.Writer, v any) error {
-	return json.NewEncoder(historyCheckedWriter{w}).Encode(v)
+func historyPruneV1(r history.PruneReport) output.HistoryPruneV1 {
+	return output.HistoryPruneV1{SchemaVersion: 1, Type: "history_prune", Records: r.Records, Through: r.Through, Bytes: r.Bytes, DryRun: r.DryRun}
 }

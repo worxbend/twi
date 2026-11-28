@@ -1,4 +1,4 @@
-package history
+package output
 
 import (
 	"bytes"
@@ -17,8 +17,9 @@ import (
 const contractSchemaDir = "../../docs/schemas"
 
 // statusFieldsMissingFromSchema is schema drift found by T-012 (TEST-014):
-// Status emits these fields, but history-status-v1.schema.json does not declare
-// them. Remove an entry in the behavior task that publishes the field.
+// HistoryStatusV1 emits these fields, but history-status-v1.schema.json does
+// not declare them. Remove an entry in the behavior task that publishes the
+// field.
 var statusFieldsMissingFromSchema = []string{"captures_truncated", "gaps_truncated"}
 
 type contractSchema struct {
@@ -27,11 +28,11 @@ type contractSchema struct {
 }
 
 func TestContractStatusTagsMatchSchema(t *testing.T) {
-	assertContractTags(t, reflect.TypeFor[Status](), "history-status-v1.schema.json", statusFieldsMissingFromSchema)
+	assertContractTags(t, reflect.TypeFor[HistoryStatusV1](), "history-status-v1.schema.json", statusFieldsMissingFromSchema)
 }
 
 func TestContractPruneResultTagsMatchSchema(t *testing.T) {
-	assertContractTags(t, reflect.TypeFor[PruneResult](), "history-prune-v1.schema.json", nil)
+	assertContractTags(t, reflect.TypeFor[HistoryPruneV1](), "history-prune-v1.schema.json", nil)
 }
 
 func TestContractFixturesDecodeStrictly(t *testing.T) {
@@ -39,8 +40,8 @@ func TestContractFixturesDecodeStrictly(t *testing.T) {
 		recordType string
 		dto        any
 	}{
-		{"history_status", &Status{}},
-		{"history_prune", &PruneResult{}},
+		{"history_status", &HistoryStatusV1{}},
+		{"history_prune", &HistoryPruneV1{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.recordType, func(t *testing.T) {

@@ -11,36 +11,39 @@ import (
 // flags report whether the store holds more.
 const statusListLimit = 1024
 
+// Capture is one recorder session interval for one channel. Healthy means
+// the interval is open and its heartbeat is at most 15 seconds old.
 type Capture struct {
-	Channel   string     `json:"channel"`
-	Session   string     `json:"session"`
-	Transport string     `json:"transport"`
-	Started   time.Time  `json:"started"`
-	Ended     *time.Time `json:"ended"`
-	Heartbeat time.Time  `json:"heartbeat"`
-	Clean     bool       `json:"clean"`
-	Healthy   bool       `json:"healthy"`
-}
-type Status struct {
-	Type              string    `json:"type"`
-	SchemaVersion     int       `json:"schema_version"`
-	DatabaseSchema    int       `json:"database_schema"`
-	Path              string    `json:"path"`
-	PrivateFiles      bool      `json:"private_files"`
-	Bytes             int64     `json:"bytes"`
-	RetentionAge      string    `json:"retention_age"`
-	MaxBytes          int64     `json:"max_bytes"`
-	UUID              string    `json:"store_uuid"`
-	HighWater         int64     `json:"high_water"`
-	LowWater          int64     `json:"low_water"`
-	CapturesTruncated bool      `json:"captures_truncated"`
-	GapsTruncated     bool      `json:"gaps_truncated"`
-	Captures          []Capture `json:"captures"`
-	Gaps              []Gap     `json:"gaps"`
+	Channel   string
+	Session   string
+	Transport string
+	Started   time.Time
+	Ended     *time.Time
+	Heartbeat time.Time
+	Clean     bool
+	Healthy   bool
 }
 
-func (s *Store) Status(ctx context.Context) (Status, error) {
-	out := Status{SchemaVersion: 1, Type: "history_status", UUID: s.uuid, Path: s.path, PrivateFiles: privateFilesOK(s.path)}
+// StoreStatus describes the store files, policy, sequence water marks and
+// the newest captures and gaps. output.HistoryStatusV1 publishes it.
+type StoreStatus struct {
+	DatabaseSchema    int
+	Path              string
+	PrivateFiles      bool
+	Bytes             int64
+	RetentionAge      string
+	MaxBytes          int64
+	UUID              string
+	HighWater         int64
+	LowWater          int64
+	CapturesTruncated bool
+	GapsTruncated     bool
+	Captures          []Capture
+	Gaps              []Gap
+}
+
+func (s *Store) Status(ctx context.Context) (StoreStatus, error) {
+	out := StoreStatus{UUID: s.uuid, Path: s.path, PrivateFiles: privateFilesOK(s.path)}
 	if e := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&out.DatabaseSchema); e != nil {
 		return out, e
 	}

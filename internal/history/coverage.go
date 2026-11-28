@@ -9,12 +9,13 @@ import (
 
 func nowUTC() time.Time { return time.Now().UTC() }
 
+// Gap is a span of one channel's chat that a recorder knows it missed.
 type Gap struct {
-	Channel string    `json:"channel"`
-	Start   time.Time `json:"start"`
-	End     time.Time `json:"end"`
-	Cause   string    `json:"cause"`
-	Lost    *int64    `json:"lost"`
+	Channel string
+	Start   time.Time
+	End     time.Time
+	Cause   string
+	Lost    *int64
 }
 
 func (s *Store) BeginCapture(ctx context.Context, channel, session, transport string, at time.Time) error {
