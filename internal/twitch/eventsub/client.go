@@ -35,6 +35,8 @@ type Config struct {
 	HTTPClient        *http.Client
 	Buffer            int
 	ConnectTimeout    time.Duration
+	// Now stamps connection events. Nil means time.Now.
+	Now func() time.Time
 }
 type Client struct {
 	sockets   map[*websocket.Conn]struct{}
@@ -72,6 +74,9 @@ func NewClient(config Config) (*Client, error) {
 	}
 	if config.ConnectTimeout <= 0 {
 		config.ConnectTimeout = defaultConnectTimeout
+	}
+	if config.Now == nil {
+		config.Now = time.Now
 	}
 	config.Buffer = max(config.Buffer, len(config.Channels)+2)
 	config.Scopes = append([]auth.Scope(nil), config.Scopes...)
@@ -187,7 +192,7 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 		case replacement := <-handover:
 			switching = false
 			if replacement.err != nil {
-				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: time.Now().UTC(), Reason: "EventSub handover failed"}})
+				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: c.config.Now().UTC(), Reason: "EventSub handover failed"}})
 				return
 			}
 			old := conn
@@ -202,7 +207,7 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 				continue
 			}
 			if result.err != nil {
-				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: time.Now().UTC(), Reason: "EventSub connection lost"}})
+				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: c.config.Now().UTC(), Reason: "EventSub connection lost"}})
 				return
 			}
 			frame := result.frame
