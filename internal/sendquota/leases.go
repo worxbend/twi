@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +19,13 @@ var ErrChannelLimit = errors.New("account concurrent channel limit exceeded")
 var ErrLeaseClosed = errors.New("channel lease closed")
 
 const leaseStaleAfter = 30 * time.Second
+
+var leaseJournal = journalFile{
+	limit:     1 << 20,
+	insecure:  "invalid private channel lease journal",
+	oversized: "invalid private channel lease journal",
+	invalid:   "invalid channel lease journal",
+}
 
 type channelLeaseRecord struct {
 	ID        string    `json:"id"`
@@ -54,21 +60,11 @@ func ReserveChannels(ctx context.Context, account string, channels []string) (*C
 	return ReserveChannelsAt(ctx, dir, account, channels)
 }
 func ReserveChannelsAt(ctx context.Context, dir, account string, channels []string) (*ChannelLease, error) {
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return nil, err
-	}
-	if !info.IsDir() || !owned(info) || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("channel lease directory must be private")
-	}
-	if err = checkAncestors(dir); err != nil {
+	if err := ensureStateDir(dir, "channel lease directory must be private"); err != nil {
 		return nil, err
 	}
 	nonce := make([]byte, 16)
-	if _, err = rand.Read(nonce); err != nil {
+	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
 	id := hex.EncodeToString(nonce)
@@ -225,22 +221,8 @@ func (l *ChannelLease) update(ctx context.Context, channels []string, remove boo
 }
 func readLeaseJournal(path string) (channelLeaseJournal, error) {
 	var journal channelLeaseJournal
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return journal, nil
-	}
-	if err != nil {
+	if err := leaseJournal.read(path, &journal); err != nil {
 		return journal, err
-	}
-	if !info.Mode().IsRegular() || !owned(info) || info.Mode().Perm()&0077 != 0 || info.Size() > 1<<20 {
-		return journal, errors.New("invalid private channel lease journal")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return journal, err
-	}
-	if err = json.Unmarshal(data, &journal); err != nil {
-		return journal, errors.New("invalid channel lease journal")
 	}
 	if len(journal.Leases) > 1000 {
 		return journal, errors.New("channel lease journal capacity exceeded")
@@ -263,35 +245,7 @@ func writeLeaseJournal(path string, journal channelLeaseJournal) error {
 	if len(data) > 1<<20 {
 		return fmt.Errorf("channel lease journal exceeds 1 MiB")
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), "lease-")
-	if err != nil {
-		return err
-	}
-	name := file.Name()
-	defer os.Remove(name)
-	n, err := file.Write(data)
-	if err == nil && n != len(data) {
-		err = io.ErrShortWrite
-	}
-	if err == nil {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if err = os.Rename(name, path); err != nil {
-		return err
-	}
-	dir, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return writeJournal(path, data)
 }
 
 func (l *ChannelLease) ReclaimedCount() int { l.mu.Lock(); defer l.mu.Unlock(); return l.reclaimed }

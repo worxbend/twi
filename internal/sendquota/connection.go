@@ -6,11 +6,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
-	"os"
 	"path/filepath"
 	"time"
 )
+
+var connectionJournal = journalFile{
+	limit:     65536,
+	insecure:  "invalid private connection quota journal",
+	oversized: "invalid private connection quota journal",
+	invalid:   "invalid connection quota journal",
+}
 
 // AcquireConnection coordinates normal-account IRC joins and managed authentication attempts.
 // Join permits are reserved at the upstream writer boundary, including automatic rejoin.
@@ -25,17 +30,7 @@ func AcquireConnectionAt(ctx context.Context, dir, account, kind string, count i
 	if count < 1 || count > 20 || (kind != "joins" && kind != "auth") {
 		return errors.New("invalid IRC connection permit request")
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || !owned(info) || info.Mode().Perm()&0077 != 0 {
-		return errors.New("connection quota directory must be private")
-	}
-	if err = checkAncestors(dir); err != nil {
+	if err := ensureStateDir(dir, "connection quota directory must be private"); err != nil {
 		return err
 	}
 	hash := sha256.Sum256([]byte(account))
@@ -67,19 +62,7 @@ func AcquireConnectionAt(ctx context.Context, dir, account, kind string, count i
 }
 func reserveConnectionAt(path string, count int, now time.Time) (time.Duration, error) {
 	var permits []time.Time
-	info, err := os.Lstat(path)
-	if err == nil {
-		if !info.Mode().IsRegular() || !owned(info) || info.Mode().Perm()&0077 != 0 || info.Size() > 65536 {
-			return 0, errors.New("invalid private connection quota journal")
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return 0, err
-		}
-		if err = json.Unmarshal(data, &permits); err != nil {
-			return 0, errors.New("invalid connection quota journal")
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if err := connectionJournal.read(path, &permits); err != nil {
 		return 0, err
 	}
 	retained := permits[:0]
@@ -98,33 +81,5 @@ func reserveConnectionAt(path string, count int, now time.Time) (time.Duration, 
 	if err != nil {
 		return 0, err
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), "connection-")
-	if err != nil {
-		return 0, err
-	}
-	name := file.Name()
-	defer os.Remove(name)
-	n, err := file.Write(data)
-	if err == nil && n != len(data) {
-		err = io.ErrShortWrite
-	}
-	if err == nil {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if err != nil {
-		return 0, err
-	}
-	if closeErr != nil {
-		return 0, closeErr
-	}
-	if err = os.Rename(name, path); err != nil {
-		return 0, err
-	}
-	dir, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return 0, err
-	}
-	defer dir.Close()
-	return 0, dir.Sync()
+	return 0, writeJournal(path, data)
 }

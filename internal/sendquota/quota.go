@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"sort"
 	"time"
@@ -40,6 +39,13 @@ type permit struct {
 }
 type journal struct {
 	Permits []permit `json:"permits"`
+}
+
+var quotaJournal = journalFile{
+	limit:     65536,
+	insecure:  "quota journal must be private regular file",
+	oversized: "quota journal oversized",
+	invalid:   "invalid quota journal",
 }
 
 // Acquire reserves before sending; crashes consume a permit until its window expires.
@@ -78,17 +84,7 @@ func AcquireRoleAt(ctx context.Context, dir, account, channel string, role Role,
 	if interval < 0 {
 		return errors.New("send interval must not be negative")
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || !owned(info) || info.Mode().Perm()&0077 != 0 {
-		return errors.New("quota directory must be private and not a symlink")
-	}
-	if err = checkAncestors(dir); err != nil {
+	if err := ensureStateDir(dir, "quota directory must be private and not a symlink"); err != nil {
 		return err
 	}
 	hash := sha256.Sum256([]byte(account))
@@ -137,21 +133,7 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 		effectiveInterval = time.Second
 	}
 	var data journal
-	if info, err := os.Lstat(path); err == nil {
-		if !info.Mode().IsRegular() || !owned(info) || info.Mode().Perm()&0077 != 0 {
-			return 0, errors.New("quota journal must be private regular file")
-		}
-		if info.Size() > 65536 {
-			return 0, errors.New("quota journal oversized")
-		}
-		bytes, err := os.ReadFile(path)
-		if err != nil {
-			return 0, err
-		}
-		if err = json.Unmarshal(bytes, &data); err != nil {
-			return 0, errors.New("invalid quota journal")
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if err := quotaJournal.read(path, &data); err != nil {
 		return 0, err
 	}
 	retained := data.Permits[:0]
@@ -208,31 +190,7 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 	if len(bytes) > 65536 {
 		return 0, errors.New("quota journal capacity exceeded")
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), "permit-")
-	if err != nil {
-		return 0, err
-	}
-	name := file.Name()
-	defer os.Remove(name)
-	if _, err = file.Write(bytes); err == nil {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if err != nil {
-		return 0, err
-	}
-	if closeErr != nil {
-		return 0, closeErr
-	}
-	if err = os.Rename(name, path); err != nil {
-		return 0, err
-	}
-	dir, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return 0, err
-	}
-	defer dir.Close()
-	return 0, dir.Sync()
+	return 0, writeJournal(path, bytes)
 }
 
 // WithAccountLock serializes a short account operation across local processes.
@@ -242,17 +200,7 @@ func WithAccountLock(ctx context.Context, namespace, account string, action func
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || !owned(info) || info.Mode().Perm()&0077 != 0 {
-		return errors.New("account lock directory must be private and not a symlink")
-	}
-	if err = checkAncestors(dir); err != nil {
+	if err = ensureStateDir(dir, "account lock directory must be private and not a symlink"); err != nil {
 		return err
 	}
 	hash := sha256.Sum256([]byte(account))
@@ -262,20 +210,4 @@ func WithAccountLock(ctx context.Context, namespace, account string, action func
 	}
 	defer release()
 	return action()
-}
-
-func checkAncestors(path string) error {
-	for directory := path; ; directory = filepath.Dir(directory) {
-		info, err := os.Lstat(directory)
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("account state directory must not contain symlinks")
-		}
-		if directory == filepath.Dir(directory) {
-			break
-		}
-	}
-	return nil
 }

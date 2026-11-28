@@ -345,8 +345,7 @@ var knownTestViolations = map[string]string{
 // knownFlockSites lists files outside internal/privatefs that still take
 // file locks themselves (ARCH-022).
 var knownFlockSites = map[string]string{
-	"internal/history/lock_unix.go":   "T-075",
-	"internal/sendquota/lock_unix.go": "T-075",
+	"internal/history/lock_unix.go": "T-075",
 }
 
 var flockCall = regexp.MustCompile(`\b(unix|syscall)\.Flock\b`)

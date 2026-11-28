@@ -1,0 +1,105 @@
+package sendquota
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+
+	"github.com/worxbend/twi/internal/privatefs"
+)
+
+// statePolicy is the private-file rule for quota, connection and lease state:
+// history's rule (ADR 0013), named for messages. sendquota keeps its own
+// user-facing messages and uses the policy's single-rule checks.
+var statePolicy = func() privatefs.Policy {
+	policy := privatefs.HistoryPolicy()
+	policy.Label = "send quota"
+	return policy
+}()
+
+// journalFile is one private JSON state file: its size limit and the
+// message for each rule it can break.
+type journalFile struct {
+	limit     int64
+	insecure  string // not a private regular file of the user
+	oversized string // larger than limit
+	invalid   string // not valid JSON
+}
+
+// read decodes the journal at path into v. A missing journal leaves v as it
+// is. The journal is judged by Lstat for the messages, then read without
+// following a symlink, so the file read is the file judged.
+func (j journalFile) read(path string, v any) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if statePolicy.CheckFileInfo(path, info) != nil {
+		return errors.New(j.insecure)
+	}
+	if info.Size() > j.limit {
+		return errors.New(j.oversized)
+	}
+	data, err := statePolicy.ReadFileNoFollow(path, j.limit)
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(data, v) != nil {
+		return errors.New(j.invalid)
+	}
+	return nil
+}
+
+// writeJournal atomically replaces the journal at path with data, mode 0600.
+// Callers hold the journal's lock; the write is not cancellable, as before
+// privatefs, so a reservation that was decided is recorded.
+func writeJournal(path string, data []byte) error {
+	return statePolicy.WriteAtomic(context.Background(), path, data, 0o600)
+}
+
+// ensureStateDir creates dir if missing and checks it: a private directory of
+// the user with no symlink at or above it. insecure is the message for a
+// directory that breaks the rule.
+func ensureStateDir(dir, insecure string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if statePolicy.CheckDirInfo(dir, info) != nil {
+		return errors.New(insecure)
+	}
+	return keepMessage(statePolicy.CheckAncestry(dir), "account state directory must not contain symlinks")
+}
+
+// lock takes the cross-process lock on path, waiting while another holder
+// has it until ctx is done. The returned func releases it.
+func lock(ctx context.Context, path string) (func(), error) {
+	held, err := privatefs.Lock(ctx, path)
+	if err != nil {
+		return nil, keepMessage(err, "quota lock must be private regular file")
+	}
+	return func() { _ = held.Unlock() }, nil // closing the file releases the lock anyway
+}
+
+// leaseLockHeld reports whether a live process still holds the lease lock at
+// path. A missing lock file is not held.
+func leaseLockHeld(path string) (bool, error) {
+	held, err := privatefs.LockHeld(path)
+	return held, keepMessage(err, "invalid private lease lock")
+}
+
+// keepMessage replaces a privatefs policy violation with sendquota's message;
+// other errors, and nil, pass through.
+func keepMessage(err error, message string) error {
+	if errors.Is(err, privatefs.ErrInsecure) {
+		return errors.New(message)
+	}
+	return err
+}
