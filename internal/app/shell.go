@@ -31,10 +31,6 @@ const (
 	activityLogMinWidth   = 100
 	activityLogNormalSize = 28
 	activityLogWideSize   = 34
-	// splashDuration is long enough for the startup chat to play through.
-	// Any keypress skips it, so the wait is never something a user is stuck
-	// with once they know it is there.
-	splashDuration = 10 * time.Second
 	// sidebarCloseAffordance marks the highlighted sidebar row as closable
 	// with x (keyboard) or a click on the glyph itself (mouse).
 	sidebarCloseAffordance = " ✕"
@@ -399,16 +395,6 @@ type composerSendCompletedMsg struct {
 type reconnectCompletedMsg struct {
 	channel string
 	err     error
-}
-
-// splashDeadline returns when the startup splash should end, or the zero
-// time when animation is disabled (splashActive treats a zero deadline as
-// "no splash").
-func splashDeadline(animationMode string) time.Time {
-	if animationMode == string(animation.ModeOff) {
-		return time.Time{}
-	}
-	return time.Now().Add(splashDuration)
 }
 
 // newShellModel builds the parts of the model that come from configuration,
