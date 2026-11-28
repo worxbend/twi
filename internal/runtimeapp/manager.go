@@ -5,6 +5,7 @@ package runtimeapp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -104,13 +105,13 @@ func (m *Manager) AuthorizeDestination(ctx context.Context, broadcasterID string
 		byID[grant.UserID] = grant
 	}
 	bot := byID[sender.UserID]
-	if !bot.Authorized || !has(bot.Scopes, "user:write:chat") || !has(bot.Scopes, "user:bot") {
+	if !bot.Authorized || !slices.Contains(bot.Scopes, auth.ScopeUserWriteChat) || !slices.Contains(bot.Scopes, auth.ScopeUserBot) {
 		return fmt.Errorf("sender must authorize user:write:chat and user:bot for this app: %w", twitch.ErrAuthFailed)
 	}
 	broadcaster := byID[broadcasterID]
-	channelBot := broadcaster.Authorized && has(broadcaster.Scopes, "channel:bot")
+	channelBot := broadcaster.Authorized && slices.Contains(broadcaster.Scopes, auth.ScopeChannelBot)
 	verified := false
-	if roles != nil && has(bot.Scopes, "user:read:moderated_channels") && sender.UserID != broadcasterID {
+	if roles != nil && slices.Contains(bot.Scopes, auth.ScopeUserReadModeratedChannels) && sender.UserID != broadcasterID {
 		proof, err := roles.GetModeratedChannels(ctx, sender.UserID, []string{broadcasterID})
 		if err != nil && !channelBot {
 			return err
@@ -132,12 +133,4 @@ func (m *Manager) ModeratorProof(_ context.Context, id string) (bool, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.moderators[id], nil
-}
-func has(scopes []auth.Scope, wanted auth.Scope) bool {
-	for _, scope := range scopes {
-		if scope == wanted {
-			return true
-		}
-	}
-	return false
 }
