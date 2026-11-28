@@ -54,23 +54,32 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 		wire = truncateChatMessage(actionWireText(wire))
 	}
 
-	if replyTo == "" {
-		if err := c.limiter.allowForRole(channel, wire, c.roleForChannel(channel)); err != nil {
-			return err
-		}
-		if err := c.reserveSend(ctx, channel); err != nil {
-			return err
-		}
-		return c.currentClient().Say(channel, wire)
-	}
 	// Replies count against the same allowance, but a reply to a different
 	// message is not a duplicate even with identical text, so the parent ID
 	// is part of the key.
-	if err := c.limiter.allowForRole(channel+"\x00"+replyTo, wire, c.roleForChannel(channel)); err != nil {
+	destination := channel
+	if replyTo != "" {
+		destination = channel + "\x00" + replyTo
+	}
+	if err := c.duplicates.check(destination, wire); err != nil {
 		return err
 	}
 	if err := c.reserveSend(ctx, channel); err != nil {
 		return err
+	}
+	if err := c.queueLine(channel, replyTo, wire); err != nil {
+		return err
+	}
+	// Commit last: a send refused by the permit or a full queue never went
+	// out, so its retry must not be rejected as a duplicate.
+	c.duplicates.commit(destination, wire)
+	return nil
+}
+
+// queueLine hands the line to the session as a reply when replyTo is set.
+func (c *Client) queueLine(channel, replyTo, wire string) error {
+	if replyTo == "" {
+		return c.currentClient().Say(channel, wire)
 	}
 	return c.currentClient().Reply(channel, replyTo, wire)
 }

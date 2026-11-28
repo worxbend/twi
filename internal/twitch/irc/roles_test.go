@@ -2,14 +2,10 @@ package irc
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"testing"
-	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestOwnUserStateRoleProofAndRevocation(t *testing.T) {
@@ -39,30 +35,6 @@ func TestOwnUserStateRoleProofAndRevocation(t *testing.T) {
 	c.resetRoles()
 	if c.roleForChannel("alpha") != sendquota.RoleNormal {
 		t.Fatal("reconnect retained role")
-	}
-}
-func TestLocalMixedRoleLimits(t *testing.T) {
-	now := time.Now()
-	limiter := newSendLimiter(func() time.Time { return now })
-	for i := range 20 {
-		if err := limiter.allowForRole("alpha", fmt.Sprintf("normal%d", i), sendquota.RoleNormal); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := limiter.allow("other", "normal overflow"); !errors.Is(err, twitch.ErrRateLimited) {
-		t.Fatalf("normal limit %v", err)
-	}
-	for i := range 80 {
-		if err := limiter.allowForRole("alpha", fmt.Sprintf("privilege%d", i), sendquota.RoleVIP); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := limiter.allowForRole("alpha", "privilege overflow", sendquota.RoleModerator); !errors.Is(err, twitch.ErrRateLimited) {
-		t.Fatalf("privileged limit %v", err)
-	}
-	now = now.Add(30 * time.Second)
-	if err := limiter.allow("other", "window reset"); err != nil {
-		t.Fatal(err)
 	}
 }
 

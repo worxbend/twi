@@ -126,7 +126,7 @@ type Client struct {
 	// session.
 	connectStarted atomic.Bool
 
-	limiter *sendLimiter
+	duplicates *duplicateGuard
 
 	droppedEvents atomic.Uint64
 	// connected tracks whether the IRC session has completed registration.
@@ -212,7 +212,7 @@ func NewClient(cfg Config) (*Client, error) {
 		},
 		logger:         logger,
 		onOAuthRefresh: cfg.OnOAuthRefresh,
-		limiter:        newSendLimiter(now),
+		duplicates:     newDuplicateGuard(now),
 		done:           make(chan struct{}),
 	}, nil
 }
