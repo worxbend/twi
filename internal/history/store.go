@@ -127,7 +127,7 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 	hasModeration := false
 	facts := batchFacts{}
 	for _, record := range records {
-		if record.Type != "message" {
+		if kindOf(record) != kindMessage {
 			hasModeration = true
 		}
 		r, inserted, err := s.appendRecord(ctx, tx, facts, record)
@@ -162,7 +162,7 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 }
 
 func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, r automation.Record) (automation.Record, bool, error) {
-	if r.Type == "send_result" || r.Source == "local" {
+	if kindOf(r) == kindSendResult || r.Source == "local" {
 		return r, false, errors.New("only observed records may enter history")
 	}
 	r.SchemaVersion = 1
@@ -181,7 +181,7 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, 
 	r.Source = "history"
 	r.Cursor = nil
 	var e error
-	if r.Type == "message" || r.Type == "user_notice" {
+	if isRedactableKind(kindOf(r)) {
 		var n int
 		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM tombstones WHERE channel=? AND message_id=?", r.Channel.Login, r.ID).Scan(&n)
 		if e != nil {
@@ -192,7 +192,7 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, 
 			return r, false, e
 		}
 		r.Deleted = r.Deleted || n > 0
-		if r.Type == "user_notice" && !r.Deleted {
+		if kindOf(r) == kindUserNotice && !r.Deleted {
 			if r.Deleted, e = noticeErased(ctx, tx, r); e != nil {
 				return r, false, e
 			}
@@ -210,7 +210,7 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, 
 			redact(&r)
 		}
 	}
-	if r.Type == "delete" || r.Type == "clear" || r.Type == "message_deleted" || r.Type == "chat_cleared" || r.Type == "user_banned" || r.Type == "user_timed_out" || r.Type == "user_messages_cleared" {
+	if isModerationKind(kindOf(r)) {
 		if e = s.moderate(ctx, tx, r); e != nil {
 			return r, false, e
 		}

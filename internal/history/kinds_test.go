@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -28,4 +29,53 @@ func TestPersistedRecordKinds(t *testing.T) {
 		want = append(want, kind+" "+kind)
 	}
 	assertLines(t, "kinds", queryLines(t, s.db, "SELECT kind||' '||json_extract(payload,'$.type') FROM events ORDER BY seq"), want)
+}
+
+// TestRecordKindValues pins each typed kind to its persisted string, and the
+// SQL kind filters to the same strings.
+func TestRecordKindValues(t *testing.T) {
+	kinds := map[recordKind]string{
+		kindMessage: "message", kindUserNotice: "user_notice", kindSendResult: "send_result",
+		kindMessageDeleted: "message_deleted", kindChatCleared: "chat_cleared", kindUserBanned: "user_banned",
+		kindUserTimedOut: "user_timed_out", kindUserMessagesCleared: "user_messages_cleared",
+	}
+	for kind, want := range kinds {
+		if string(kind) != want {
+			t.Errorf("kind %q, want %q", kind, want)
+		}
+	}
+	redactable := "kind IN ('" + string(kindMessage) + "','" + string(kindUserNotice) + "')"
+	for name, sql := range map[string]string{"moderated rows": moderatedKindsSQL, "reply previews": replyPreviewsSQL("?")} {
+		if !strings.Contains(sql, redactable) {
+			t.Errorf("%s SQL %q lacks %q", name, sql, redactable)
+		}
+	}
+	notice := "kind='" + string(kindUserNotice) + "'"
+	for name, sql := range map[string]string{"erased notice": erasedNoticeSQL, "legacy notice": legacyNoticeErasedSQL} {
+		if !strings.Contains(sql, notice) {
+			t.Errorf("%s SQL %q lacks %q", name, sql, notice)
+		}
+	}
+}
+
+// TestRecordKindPredicates pins which persisted kinds each check accepts.
+func TestRecordKindPredicates(t *testing.T) {
+	want := map[string][4]bool{ // redactable, moderation, message deletion, user scoped
+		"message":               {true, false, false, false},
+		"user_notice":           {true, false, false, false},
+		"notice":                {false, false, false, false},
+		"moderation_action":     {false, false, false, false},
+		"message_deleted":       {false, true, true, false},
+		"chat_cleared":          {false, true, false, false},
+		"user_banned":           {false, true, false, true},
+		"user_timed_out":        {false, true, false, true},
+		"user_messages_cleared": {false, true, false, true},
+	}
+	for _, kind := range persistedKinds {
+		k := recordKind(kind)
+		got := [4]bool{isRedactableKind(k), isModerationKind(k), isMessageDeletion(k), isUserScopedModeration(k)}
+		if got != want[kind] {
+			t.Errorf("%s predicates = %v, want %v", kind, got, want[kind])
+		}
+	}
 }
