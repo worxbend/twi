@@ -1,3 +1,11 @@
+/* Theme swatches keep their colour in data-c, because the page's CSP
+   (style-src 'self') blocks style attributes in the markup. Writing
+   element.style from this same-origin script is allowed. */
+(function () {
+  var swatches = document.querySelectorAll('.sw span[data-c]');
+  for (var i = 0; i < swatches.length; i++) swatches[i].style.background = swatches[i].dataset.c;
+})();
+
 /* Animated walkthrough of the TUI. Pure DOM, no dependencies. The sequence
    mirrors the real key bindings, so it stays honest about how the app works:
    nothing here happens that twi does not do. */

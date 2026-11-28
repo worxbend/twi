@@ -280,6 +280,7 @@ section { padding: 4rem 0; }
   padding: .9rem 1.1rem; border-radius: 0 10px 10px 0; color: var(--muted); font-size: .95rem;
 }
 .note strong { color: var(--text); }
+.note--spaced { margin-bottom: .9rem; }
 
 /* ---------- keys ---------- */
 .keys { display: grid; gap: .55rem; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
