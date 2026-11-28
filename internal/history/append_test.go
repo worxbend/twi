@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -87,6 +88,55 @@ func TestAppendRecordRedactionOutcomes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAppendBatchReturnsStoredRecords pins what AppendBatch returns: each
+// inserted record as stored, with its sequence and cursor, whether or not
+// moderation in the batch changed earlier rows.
+func TestAppendBatchReturnsStoredRecords(t *testing.T) {
+	at := time.Now().UTC()
+	notice := message("alpha", "notice", at)
+	notice.Type, notice.SystemText = "user_notice", "system body"
+	ban := automation.Record{Type: "user_banned", Channel: notice.Channel, TargetUserID: "user", EventAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}
+	batches := map[string][]automation.Record{
+		"messages and notices": {message("alpha", "first", at), notice},
+		"with moderation":      {message("alpha", "first", at), notice, ban},
+	}
+	for name, batch := range batches {
+		t.Run(name, func(t *testing.T) {
+			s := fixture(t)
+			results, err := s.AppendBatch(context.Background(), batch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, result := range results {
+				var payload []byte
+				if err := s.db.QueryRow("SELECT payload FROM events WHERE seq=?", result.Record.Sequence).Scan(&payload); err != nil {
+					t.Fatal(err)
+				}
+				var stored automation.Record
+				if err := json.Unmarshal(payload, &stored); err != nil {
+					t.Fatal(err)
+				}
+				returned := result.Record
+				returned.Sequence, returned.Cursor = 0, nil
+				if !result.Inserted || canonicalJSON(t, returned) != canonicalJSON(t, stored) || result.Record.Cursor == nil || *result.Record.Cursor != s.Cursor(result.Record.Sequence) {
+					t.Fatalf("returned %s (inserted %v), stored %s", canonicalJSON(t, returned), result.Inserted, payload)
+				}
+			}
+		})
+	}
+}
+
+// canonicalJSON encodes r the way history stores it, so two records compare
+// by their stored form.
+func canonicalJSON(t *testing.T, r automation.Record) string {
+	t.Helper()
+	encoded, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
 }
 
 // TestAppendModerationKindRedactsEarlierMessages pins DATA-007: each
