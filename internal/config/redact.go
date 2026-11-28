@@ -92,7 +92,7 @@ var secretMarkers = []string{
 // containsSecretMarker reports whether a config value looks like it carries a
 // credential, so `twi config show` prints a marker instead of the value.
 //
-// See the note on debuglog.containsCredentialMarker: twi has three scanners of
+// See the note on debuglog.containsCredentialMarker: twi has two scanners of
 // this shape and they must stay separate. This one reads config values, where
 // a credential arrives as an explicit "key=" or "key:" pair, so it matches
 // those forms and their hyphenated spellings rather than bare words -- a bare

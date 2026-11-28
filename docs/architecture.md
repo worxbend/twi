@@ -109,7 +109,7 @@ Saved credentials are Unix-only. The restrictive credential file uses a private 
 
 ## Debug Flow
 
-Debug logs are JSON lines written only when explicitly enabled. Callers send curated fields through `internal/debuglog`; auth, config, storage, transport, asset, and render code must not dump raw private data. Debug-log files are opened through hardened helpers that reject unsafe files before writing.
+Debug logs are JSON lines written only when explicitly enabled. Callers send curated fields through `internal/debuglog`; auth, config, storage, transport, asset, and render code must not dump raw private data. Debug-log files are opened by `debuglog.OpenFile` (`internal/debuglog/file.go`), which refuses a symlink at the final path, a non-regular file, and a file group or other may access, before writing; `internal/cli` only picks the path and the secrets to redact.
 
 ## Extension Points
 
