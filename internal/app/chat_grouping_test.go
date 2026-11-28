@@ -14,9 +14,8 @@ import (
 // drops an author header that the settled row then flips (SHELL-015,
 // UI-028).
 //
-// The cases stay within ASCII. The two rules still differ for a few
-// non-ASCII case pairs, such as "ſ" and "s", because one compares
-// strings.ToLower keys and the other uses strings.EqualFold.
+// The non-ASCII cases are pairs where strings.ToLower and strings.EqualFold
+// disagree: both decisions must follow the one EqualFold rule.
 func TestContinuesActiveGroupAgreesWithAssignChatAuthorGroups(t *testing.T) {
 	chat := func(message twitch.ChatMessage) twitch.ChatMessage {
 		message.Channel = "alpha"
@@ -47,6 +46,8 @@ func TestContinuesActiveGroupAgreesWithAssignChatAuthorGroups(t *testing.T) {
 		{name: "anonymous system lines", previous: chat(twitch.ChatMessage{Type: twitch.MessageTypeSystem, SystemEventID: "status"}), message: chat(twitch.ChatMessage{Type: twitch.MessageTypeSystem, SystemEventID: "status"}), want: false},
 		{name: "authorless notices", previous: chat(twitch.ChatMessage{ID: "notice-1", Type: twitch.MessageTypeNotice, SystemEventID: "raid"}), message: chat(twitch.ChatMessage{ID: "notice-2", Type: twitch.MessageTypeNotice, SystemEventID: "raid"}), want: false},
 		{name: "notice then chat by its author", previous: chat(twitch.ChatMessage{ID: "notice-1", AuthorLogin: "alice", Type: twitch.MessageTypeNotice}), message: chat(twitch.ChatMessage{AuthorLogin: "alice"}), want: true},
+		{name: "long s folds to s", previous: chat(twitch.ChatMessage{AuthorLogin: "ſam"}), message: chat(twitch.ChatMessage{AuthorLogin: "sam"}), want: true},
+		{name: "dotted capital I does not fold to i", previous: chat(twitch.ChatMessage{AuthorLogin: "İvy"}), message: chat(twitch.ChatMessage{AuthorLogin: "ivy"}), want: false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

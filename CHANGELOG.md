@@ -190,6 +190,10 @@ report their build revision and `development` unless an explicit version is supp
   `history-status-v1.schema.json` declares `captures_truncated` and
   `gaps_truncated`. twi already emitted these fields; the output is unchanged
   and stays schema version 1.
+- **Grouped chat:** an arriving message now groups with the previous author
+  by the same rule while it animates in as once it settles. Before, a few
+  non-ASCII login pairs (such as `ſam` and `sam`) showed or hid the author
+  header during the reveal and then flipped it.
 
 ### Changed
 

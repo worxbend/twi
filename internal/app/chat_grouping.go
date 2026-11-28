@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/worxbend/twi/internal/twitch"
@@ -12,10 +11,9 @@ import (
 // reflects exactly what the user can see rather than hidden history. It
 // leaves groupIndex, the arrival-order number that picks the stripe, alone.
 //
-// This walks the whole visible backlog on every call, so it compares
-// identities directly with chatGroupIdentityEqual rather than going through
-// chatAuthorGroupKey: building that key allocates a lowercased, prefixed
-// string per message, which added up across a large scrollback.
+// Two messages share a group when chatGroupIdentityEqual matches their
+// identities. continuesActiveGroup applies the same rule to predict this for
+// a reveal frame.
 func assignChatAuthorGroups(blocks []chatRowBlock) {
 	var previous chatGroupIdentity
 	for index := range blocks {
@@ -35,10 +33,10 @@ func assignChatAuthorGroups(blocks []chatRowBlock) {
 	}
 }
 
-// chatGroupIdentity is the allocation-free counterpart of chatAuthorGroupKey:
-// same precedence and grouping semantics, but comparable with
-// chatGroupIdentityEqual instead of string equality, so assignChatAuthorGroups
-// does not have to build a key string for every message it walks.
+// chatGroupIdentity is who a message is grouped by: the first non-blank of
+// author login, author ID and display name, else the message ID, else
+// nobody. It is compared with chatGroupIdentityEqual, without building a key
+// string, so walking a large scrollback does not allocate per message.
 type chatGroupIdentity struct {
 	kind  byte // 'a' = author identity, 'm' = message ID, 0 = anonymous
 	value string
@@ -56,25 +54,12 @@ func chatGroupIdentityOf(message twitch.ChatMessage) chatGroupIdentity {
 	return chatGroupIdentity{}
 }
 
-// chatGroupIdentityEqual mirrors chatAuthorGroupKey equality: anonymous
-// identities (blockIndex-qualified in the key form) never match, and the kind
-// byte keeps the author and message-ID spaces from colliding the way the
-// key's "author:"/"message:" prefixes did.
+// chatGroupIdentityEqual is the one author-grouping rule. Anonymous
+// identities never match, the kind byte keeps author and message-ID values
+// from matching each other, and values compare case-insensitively with
+// strings.EqualFold.
 func chatGroupIdentityEqual(a, b chatGroupIdentity) bool {
 	return a.kind != 0 && a.kind == b.kind && strings.EqualFold(a.value, b.value)
-}
-
-func chatAuthorGroupKey(message twitch.ChatMessage, blockIndex int) string {
-	for _, identity := range []string{message.AuthorLogin, message.AuthorID, message.DisplayName} {
-		if identity = strings.TrimSpace(identity); identity != "" {
-			return "author:" + strings.ToLower(identity)
-		}
-	}
-	if messageID := strings.TrimSpace(message.ID); messageID != "" {
-		return "message:" + strings.ToLower(messageID)
-	}
-	eventID := strings.ToLower(strings.TrimSpace(message.SystemEventID))
-	return fmt.Sprintf("anonymous:%s:%d", eventID, blockIndex)
 }
 
 // continuesActiveGroup reports whether message follows another from the same
@@ -99,7 +84,5 @@ func (m shellModel) continuesActiveGroup(message twitch.ChatMessage) bool {
 	if !m.messageVisibleForState(state, previous) {
 		return false
 	}
-	// The block indices only matter for anonymous messages, which never
-	// group; any distinct pair of indices gives the same answer here.
-	return chatAuthorGroupKey(previous, 0) == chatAuthorGroupKey(message, 1)
+	return chatGroupIdentityEqual(chatGroupIdentityOf(previous), chatGroupIdentityOf(message))
 }
