@@ -19,7 +19,7 @@
     "file:internal/render/message.go": 869,
     "file:internal/storage/credentials.go": 903,
     "file:internal/theme/presets.go": 720,
-    "file:internal/twitch/irc/client.go": 757,
+    "file:internal/twitch/irc/client.go": 753,
     "file:internal/twitch/irc/irc_client_test.go": 919,
     "file:internal/twitch/irc/managed_session.go": 424,
     "file:internal/twitch/irc/normalize.go": 536,

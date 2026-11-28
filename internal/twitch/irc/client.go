@@ -53,10 +53,6 @@ type Config struct {
 	OnOAuthRefresh func(context.Context, auth.RefreshResult) error
 }
 
-// OAuthRefresh is the former name of auth.RefreshResult, kept while callers
-// migrate (T-050).
-type OAuthRefresh = auth.RefreshResult
-
 type chatSession interface {
 	Connect() error
 	Disconnect() error
