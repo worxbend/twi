@@ -35,25 +35,6 @@ const (
 	emptyStateScannerWidth = 16
 )
 
-// frameState is the animation clock: what is currently being animated, and
-// which timers are already in flight.
-//
-// The "scheduled" flags matter more than they look. Bubble Tea timers are
-// commands, not a running loop, so scheduling one twice makes animation run
-// at double speed and burn processor twice over; these flags are what make
-// scheduling idempotent. frameTimestamps is the sliding window the status
-// line's frame rate is measured over.
-type frameState struct {
-	frameTickScheduled  bool
-	lastFrameAt         time.Time
-	splashUntil         time.Time
-	splashSkipped       bool
-	frameTimestamps     []time.Time
-	revealTickScheduled bool
-	paletteRevealSeq    animation.Sequence
-	paletteRevealKey    string
-}
-
 // paneState is the standing show/hide and width choices for the columns
 // beside chat.
 //
@@ -1994,40 +1975,6 @@ func (m shellModel) hasPendingReveals() bool {
 	return false
 }
 
-// scheduleFrameTick starts the shared animation clock. It runs continuously
-// (not just while something is mid-animation) whenever animation is enabled,
-// driving the pulsing status indicators, startup splash,
-// and command-palette typewriter reveal from one ticker.
-func (m *shellModel) scheduleFrameTick() tea.Cmd {
-	if m.frames.frameTickScheduled || m.animationMode == string(animation.ModeOff) {
-		return nil
-	}
-	m.frames.frameTickScheduled = true
-	return animation.ScheduleFrame(animation.DefaultFrameInterval)
-}
-
-// advanceFrame runs once per animation-clock tick. It records the frame for
-// FPS measurement and advances the command-palette typewriter reveal. The
-// splash expires based on a wall-clock deadline checked at render time, so it
-// needs no per-tick bookkeeping here.
-func (m *shellModel) advanceFrame(now time.Time) {
-	m.frames.lastFrameAt = now
-	m.frames.frameTimestamps = append(m.frames.frameTimestamps, now)
-	cutoff := now.Add(-time.Second)
-	trimmed := m.frames.frameTimestamps[:0]
-	for _, ts := range m.frames.frameTimestamps {
-		if ts.After(cutoff) {
-			trimmed = append(trimmed, ts)
-		}
-	}
-	m.frames.frameTimestamps = trimmed
-	m.sampleResourceUsage(now)
-	m.trimChatByteSamples(now)
-	if m.palette.open {
-		m.refreshPaletteReveal(now)
-	}
-}
-
 // scheduleRevealTick arms the per-character reveal timer. It stays armed only
 // while some channel has reveals in flight (hasPendingReveals), and the
 // revealTickScheduled flag keeps scheduling idempotent.
@@ -2081,19 +2028,6 @@ func (m *shellModel) refreshActiveRevealRows() {
 		}
 		state.revealQueue.ReplaceRows(id, render.Rows(message, m.messageRenderOptions(rowWidth, message, m.continuesActiveGroup(message))))
 	}
-}
-
-func animationConfigFor(mode string) animation.Config {
-	cfg := animation.DefaultConfig()
-	switch animation.Mode(mode) {
-	case animation.ModeOff:
-		cfg.Mode = animation.ModeOff
-	case animation.ModeReduced:
-		cfg.Mode = animation.ModeReduced
-	default:
-		cfg.Mode = animation.ModeFast
-	}
-	return cfg
 }
 
 func (m shellModel) renderOptions(width int) render.Options {
