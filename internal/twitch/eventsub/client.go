@@ -111,57 +111,6 @@ func (c *Client) Close() error {
 	return nil
 }
 
-type envelope struct {
-	Metadata struct {
-		ID           string    `json:"message_id"`
-		Type         string    `json:"message_type"`
-		At           time.Time `json:"message_timestamp"`
-		Subscription string    `json:"subscription_type"`
-	} `json:"metadata"`
-	Payload struct {
-		Session struct {
-			ID        string `json:"id"`
-			Keepalive int    `json:"keepalive_timeout_seconds"`
-			Reconnect string `json:"reconnect_url"`
-		} `json:"session"`
-		Subscription struct {
-			Type   string `json:"type"`
-			Status string `json:"status"`
-		} `json:"subscription"`
-		Event json.RawMessage `json:"event"`
-	} `json:"payload"`
-}
-
-func (c *Client) welcome(ctx context.Context, endpoint string) (*websocket.Conn, envelope, error) {
-	bounded, cancel := context.WithTimeout(ctx, c.config.ConnectTimeout)
-	defer cancel()
-	conn, _, err := websocket.Dial(bounded, endpoint, &websocket.DialOptions{HTTPClient: c.config.HTTPClient})
-	if err != nil {
-		return nil, envelope{}, twitch.NewSafeError("EventSub WebSocket connection failed", err)
-	}
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		_ = conn.CloseNow()
-		return nil, envelope{}, context.Canceled
-	}
-	c.sockets[conn] = struct{}{}
-	c.mu.Unlock()
-	conn.SetReadLimit(1 << 20)
-	_, data, err := conn.Read(bounded)
-	var frame envelope
-	if err == nil {
-		err = json.Unmarshal(data, &frame)
-	}
-	if err != nil || frame.Metadata.Type != "session_welcome" || frame.Payload.Session.ID == "" {
-		_ = conn.CloseNow()
-		c.mu.Lock()
-		delete(c.sockets, conn)
-		c.mu.Unlock()
-		return nil, envelope{}, errors.New("EventSub welcome missing or invalid")
-	}
-	return conn, frame, nil
-}
 func (c *Client) subscribe(ctx context.Context, session string, channel Channel, kind string) error {
 	if kind == "channel.chat.message" {
 		if err := sendquota.AcquireConnection(ctx, strings.ToLower(c.config.AccountLogin), "joins", 1); err != nil {
@@ -278,12 +227,6 @@ func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 	return events, nil
 }
 
-type readResult struct {
-	conn  *websocket.Conn
-	frame envelope
-	err   error
-}
-
 func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope, events chan twitch.Event, emit func(twitch.Event)) {
 	defer close(events)
 	defer c.Close()
@@ -292,28 +235,7 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 		emit(twitch.Event{Kind: twitch.EventChannelReady, RoomState: twitch.RoomState{Channel: channel.Login, RoomID: channel.ID}})
 	}
 	results := make(chan readResult, 8)
-	startReader := func(socket *websocket.Conn, keepalive int) {
-		go func() {
-			for {
-				readCtx, cancel := context.WithTimeout(ctx, time.Duration(max(keepalive, 10)+1)*time.Second)
-				_, data, err := socket.Read(readCtx)
-				cancel()
-				var frame envelope
-				if err == nil {
-					err = json.Unmarshal(data, &frame)
-				}
-				select {
-				case results <- readResult{socket, frame, err}:
-				case <-ctx.Done():
-					return
-				}
-				if err != nil {
-					return
-				}
-			}
-		}()
-	}
-	startReader(conn, welcome.Payload.Session.Keepalive)
+	go readFrames(ctx, conn, welcome.Payload.Session.Keepalive, results)
 	handover := make(chan readResult)
 	var switching bool
 	seen := make(map[string]bool)
@@ -333,7 +255,7 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 			}
 			old := conn
 			conn = replacement.conn
-			startReader(conn, replacement.frame.Payload.Session.Keepalive)
+			go readFrames(ctx, conn, replacement.frame.Payload.Session.Keepalive, results)
 			_ = old.CloseNow()
 			c.mu.Lock()
 			delete(c.sockets, old)
