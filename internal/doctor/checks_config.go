@@ -10,7 +10,6 @@ import (
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -26,13 +25,13 @@ func configPathCheck(path string, loadWarnings []string, loadErr error) Check {
 	if loadErr != nil {
 		return warnCheck(name, fmt.Sprintf("%s (load failed: %s; using env/defaults)", displayPath, config.RedactDisplayValue(loadErr.Error())))
 	}
-	err := storage.CheckReadableFile(path)
+	err := checkReadableFile(path)
 	switch {
 	case err == nil && len(loadWarnings) > 0:
 		return warnCheck(name, strings.Join(loadWarnings, "; "))
 	case err == nil:
 		return okCheck(name, fmt.Sprintf("%s (readable)", displayPath))
-	case errors.Is(err, storage.ErrPathIsDirectory):
+	case errors.Is(err, errPathIsDirectory):
 		return warnCheck(name, fmt.Sprintf("%s is a directory", displayPath))
 	case errors.Is(err, os.ErrNotExist):
 		return warnCheck(name, fmt.Sprintf("%s (not found; using env/defaults)", displayPath))
