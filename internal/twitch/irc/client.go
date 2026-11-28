@@ -14,6 +14,7 @@ import (
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventstream"
@@ -43,7 +44,7 @@ type Config struct {
 	OAuthToken    string
 	// Secrets are credentials the client never sends, such as the refresh
 	// token and client secret, that logs and warnings must still redact.
-	Secrets     []auth.Secret
+	Secrets     []secret.Secret
 	Channels    []string
 	Buffer      int
 	Now         func() time.Time
@@ -158,7 +159,7 @@ func NewClient(cfg Config) (*Client, error) {
 
 	permit := cfg.ReservePermit
 	client := newSession(username, token, channels)
-	secrets := append([]auth.Secret{auth.NewSecret(token)}, cfg.Secrets...)
+	secrets := append([]secret.Secret{secret.NewSecret(token)}, cfg.Secrets...)
 	logger := cfg.DebugLogger.WithSecrets(secrets...)
 	done := make(chan struct{})
 
@@ -465,7 +466,7 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 	token := strings.TrimSpace(stripControlChars(refreshed.AccessToken.Reveal()))
 	c.mu.Lock()
 	c.token = token
-	c.recovery.secrets = append(c.recovery.secrets, auth.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
+	c.recovery.secrets = append(c.recovery.secrets, secret.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
 	next := newSession(c.username, token, c.channels)
 	c.client = next
 	c.mu.Unlock()
@@ -596,7 +597,7 @@ func (c *Client) persistOAuthRefresh(ctx context.Context, refreshed auth.Refresh
 // the configured secrets and each token pair a refresh has minted since.
 func (c *Client) refreshPersistenceWarning(err error) string {
 	c.mu.RLock()
-	redactor := auth.NewRedactor(c.recovery.secrets...)
+	redactor := secret.NewRedactor(c.recovery.secrets...)
 	c.mu.RUnlock()
 	detail := redactError(redactor.Redact(err.Error()))
 	return "warning: Twitch IRC refreshed OAuth credentials but could not save them (" + detail + "); using refreshed credentials in memory for this chat session only. Run `twi login` on a supported Unix platform or update env/config credentials before the next session."
@@ -648,7 +649,7 @@ func stripControlChars(value string) string {
 type authRecovery struct {
 	refresh   func(context.Context, time.Time) (auth.RefreshResult, error)
 	onRefresh func(context.Context, auth.RefreshResult) error
-	secrets   []auth.Secret
+	secrets   []secret.Secret
 }
 
 // available reports whether a rejected login can be refreshed and retried.

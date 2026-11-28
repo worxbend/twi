@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -27,9 +27,9 @@ func credentialSafeError(err error) error {
 // redactError makes a transport error safe to show and to log.
 //
 // It carries no secrets of its own, so it relies entirely on the patterns in
-// internal/auth. This used to run a second, wider oauth: pattern afterwards to
+// internal/secret. This used to run a second, wider oauth: pattern afterwards to
 // catch the quoted form Twitch uses in its IRC errors; that case now lives in
-// internal/auth with the rest of the policy.
+// internal/secret with the rest of the policy.
 func redactError(value string) string {
-	return auth.NewRedactor().Redact(value)
+	return secret.NewRedactor().Redact(value)
 }

@@ -14,6 +14,7 @@ import (
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -134,7 +135,7 @@ func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:    "viewer",
 		OAuthToken:  "oauth:configured-token",
-		Secrets:     []auth.Secret{auth.NewSecret("refresh-secret"), auth.NewSecret("client-secret")},
+		Secrets:     []secret.Secret{secret.NewSecret("refresh-secret"), secret.NewSecret("client-secret")},
 		Channels:    []string{"example"},
 		DebugLogger: logger,
 	})
@@ -207,12 +208,12 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:   "viewer",
 		OAuthToken: "oauth:old-access-token",
-		Secrets:    []auth.Secret{auth.NewSecret("old-refresh-token"), auth.NewSecret("client-secret")},
+		Secrets:    []secret.Secret{secret.NewSecret("old-refresh-token"), secret.NewSecret("client-secret")},
 		RefreshOAuth: func(_ context.Context, at time.Time) (auth.RefreshResult, error) {
 			if !at.Equal(now) {
 				t.Errorf("refresh timestamp = %s, want the client clock", at)
 			}
-			return auth.RefreshResult{AccessToken: auth.NewSecret("oauth:new-access-token"), RefreshToken: auth.NewSecret("new-refresh-token")}, nil
+			return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:new-access-token"), RefreshToken: secret.NewSecret("new-refresh-token")}, nil
 		},
 		Channels: []string{"example"},
 		Now:      func() time.Time { return now },
@@ -338,7 +339,7 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		issued++
-		return auth.RefreshResult{AccessToken: auth.NewSecret(fmt.Sprintf("oauth:new-access-token-%d", issued)), RefreshToken: auth.NewSecret(fmt.Sprintf("new-refresh-token-%d", issued))}, nil
+		return auth.RefreshResult{AccessToken: secret.NewSecret(fmt.Sprintf("oauth:new-access-token-%d", issued)), RefreshToken: secret.NewSecret(fmt.Sprintf("new-refresh-token-%d", issued))}, nil
 	}
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
@@ -399,7 +400,7 @@ func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 		Username:   "viewer",
 		OAuthToken: "oauth:old",
 		RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
-			return auth.RefreshResult{AccessToken: auth.NewSecret("oauth:still-rejected"), RefreshToken: auth.NewSecret("r")}, nil
+			return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:still-rejected"), RefreshToken: secret.NewSecret("r")}, nil
 		},
 		Channels: []string{"example"},
 		Now:      func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },

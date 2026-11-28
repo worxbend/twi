@@ -19,6 +19,7 @@ import (
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -277,7 +278,7 @@ func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 	}
 	client, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:first", Channels: []string{"alpha"}, RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
 		refreshes.Add(1)
-		return auth.RefreshResult{AccessToken: auth.NewSecret("oauth:second"), RefreshToken: auth.NewSecret("refresh")}, nil
+		return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:second"), RefreshToken: secret.NewSecret("refresh")}, nil
 	}})
 	if err != nil {
 		t.Fatal(err)
