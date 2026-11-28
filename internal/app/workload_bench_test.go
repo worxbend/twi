@@ -67,6 +67,7 @@ func BenchmarkTUIWorkload(b *testing.B) {
 			model, clock := newWorkloadModel(workload)
 			channels := model.channels.channelNames()
 			next := workload.backlog
+			warmRenderCaches(model)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

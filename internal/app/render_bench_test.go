@@ -44,10 +44,19 @@ func benchModel(b *testing.B, count int) shellModel {
 	return model
 }
 
+// warmRenderCaches runs one View and one scroll clamp so a benchmark loop
+// measures steady-state frames. b.Loop times its first iteration too, so
+// without this the row-cache fill lands in the reported ns/op.
+func warmRenderCaches(model shellModel) {
+	_ = model.View().Content
+	_ = model.maxScrollOffset()
+}
+
 func BenchmarkView(b *testing.B) {
 	for _, count := range []int{100, 1000, 5000} {
 		b.Run(fmt.Sprintf("messages=%d", count), func(b *testing.B) {
 			model := benchModel(b, count)
+			warmRenderCaches(model)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
@@ -63,6 +72,7 @@ func BenchmarkMaxScrollOffset(b *testing.B) {
 	for _, count := range []int{100, 1000, 5000} {
 		b.Run(fmt.Sprintf("messages=%d", count), func(b *testing.B) {
 			model := benchModel(b, count)
+			warmRenderCaches(model)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
