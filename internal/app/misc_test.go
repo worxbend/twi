@@ -210,21 +210,21 @@ func TestMoveMiscSelectionWrapsAndHandlesEmpty(t *testing.T) {
 	}
 }
 
-// TestMiscDescriptionEditorKeys pins the marker description editor. It
-// removes one rune per backspace, ignores ctrl+h and ctrl+u, and has no cap,
-// although Twitch rejects descriptions longer than 140 characters. SHELL-019
-// and FEAT-012 track the shared grapheme-aware editor.
+// TestMiscDescriptionEditorKeys checks the marker description editor uses
+// the shared line editor: backspace removes one grapheme cluster, ctrl+h is
+// backspace, ctrl+u clears, and the description stops at Twitch's
+// 140-character limit (SHELL-019, FEAT-012).
 func TestMiscDescriptionEditorKeys(t *testing.T) {
 	tests := []struct {
 		name, typed string
 		key         tea.KeyPressMsg
 		want        string
 	}{
-		{name: "backspace on a skin tone leaves its base (SHELL-019)", typed: "gg\U0001F44D\U0001F3FD", key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "gg\U0001F44D"},
-		{name: "backspace on a flag leaves one indicator (SHELL-019)", typed: "gg\U0001F1FA\U0001F1E6", key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "gg\U0001F1FA"},
-		{name: "ctrl+h is ignored (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "gg"},
-		{name: "ctrl+u is ignored (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: "gg"},
-		{name: "space past 140 runes is kept (FEAT-012)", typed: strings.Repeat("x", 140), key: tea.KeyPressMsg{Code: tea.KeySpace}, want: strings.Repeat("x", 140) + " "},
+		{name: "backspace removes a skin tone with its base (SHELL-019)", typed: "gg" + thumbsUpMedium, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "gg"},
+		{name: "backspace removes a whole flag (SHELL-019)", typed: "gg" + flagUkraine, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "gg"},
+		{name: "ctrl+h is backspace (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "g"},
+		{name: "ctrl+u clears (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: ""},
+		{name: "space past 140 runes is refused (FEAT-012)", typed: strings.Repeat("x", 140), key: tea.KeyPressMsg{Code: tea.KeySpace}, want: strings.Repeat("x", 140)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -234,7 +234,7 @@ func TestMiscDescriptionEditorKeys(t *testing.T) {
 
 			h.press(tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Text: tt.typed}, tt.key)
 
-			if got := h.m.misc.editBuffer; got != tt.want {
+			if got := h.m.misc.editor.String(); got != tt.want {
 				t.Fatalf("description = %q, want %q", got, tt.want)
 			}
 		})

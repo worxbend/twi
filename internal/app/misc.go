@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/twitch"
@@ -14,6 +13,9 @@ import (
 const (
 	miscRequestTimeout = 5 * time.Second
 	miscPaneHeader     = " Misc: Stream Markers"
+	// markerDescriptionMaxRunes is Twitch's limit: Create Stream Marker
+	// accepts a description of at most 140 characters.
+	markerDescriptionMaxRunes = 140
 )
 
 // miscState drives the Misc tab: a list of the broadcaster's own stream
@@ -28,11 +30,11 @@ type miscState struct {
 
 	selected int
 
-	creating   bool
-	createErr  string
-	createOK   bool
-	editing    bool // typing a description for a new marker
-	editBuffer string
+	creating  bool
+	createErr string
+	createOK  bool
+	editing   bool // typing a description for a new marker
+	editor    lineEditor
 }
 
 type miscMarkersLoadedMsg struct {
@@ -171,24 +173,14 @@ func (m shellModel) handleMiscKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		switch msg.String() {
 		case "esc":
 			m.misc.editing = false
-			m.misc.editBuffer = ""
+			m.misc.editor = lineEditor{}
 		case "enter":
-			description := m.misc.editBuffer
+			description := m.misc.editor.String()
 			m.misc.editing = false
-			m.misc.editBuffer = ""
+			m.misc.editor = lineEditor{}
 			return m, m.scheduleCreateMarker(description)
-		case "backspace":
-			if n := len(m.misc.editBuffer); n > 0 {
-				_, size := utf8.DecodeLastRuneInString(m.misc.editBuffer)
-				m.misc.editBuffer = m.misc.editBuffer[:n-size]
-			}
-		case "space":
-			m.misc.editBuffer += " "
 		default:
-			if msg.Text == "" {
-				break
-			}
-			m.misc.editBuffer += msg.Text
+			m.misc.editor.handleKey(msg)
 		}
 		return m, nil
 	}
@@ -203,7 +195,7 @@ func (m shellModel) handleMiscKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 			return m, nil
 		}
 		m.misc.editing = true
-		m.misc.editBuffer = ""
+		m.misc.editor = lineEditor{maxRunes: markerDescriptionMaxRunes}
 		m.misc.createErr = ""
 		m.misc.createOK = false
 	case "esc":
@@ -279,7 +271,7 @@ func (m shellModel) miscMarkerLines(width, height int) []formLine {
 	var header formLine
 	switch {
 	case m.misc.editing:
-		header = formLine{text: " New marker description (enter=save, esc=cancel): " + m.misc.editBuffer + "█", kind: formHeader}
+		header = formLine{text: " New marker description (enter=save, esc=cancel): " + m.misc.editor.String() + "█", kind: formHeader}
 	case m.misc.creating:
 		header = formLine{text: miscPaneHeader + " (creating marker...)", kind: formHeader}
 	case m.misc.createErr != "":

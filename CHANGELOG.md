@@ -36,6 +36,8 @@ report their build revision and `development` unless an explicit version is supp
   ctrl+h is backspace, ctrl+u clears the field, typed and pasted text is
   sanitized, and the title stops at Twitch's 140-character limit instead of
   failing on save.
+- **Stream marker descriptions** edit the same way, and stop at Twitch's
+  140-character limit.
 
 - **Twitch rate limits past the request deadline:** a Helix read or chat send
   that Twitch rate-limits beyond the caller's deadline now fails at once with
