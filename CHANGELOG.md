@@ -187,6 +187,11 @@ report their build revision and `development` unless an explicit version is supp
   handovers still end the session.
 - An EventSub reconnect handover no longer drops notifications still in
   flight on the old connection: twi keeps reading it until Twitch closes it.
+- EventSub chat now gives emotes and badges the same asset refs as IRC. An
+  emote is a `twitch_emote` with its static CDN URL, not an `emote`. A badge
+  gets the asset ID `set/version` (for example `subscriber/12`), not the bare
+  version that made `subscriber/1` and `bits/1` the same asset. The message
+  inspector shows the same refs for both transports.
 - `twi produce` over IRC now fails at once with an auth error when Twitch
   answers the login with "Login unsuccessful", instead of waiting out the
   timeout. It reads login notices with the same rule as the chat client.

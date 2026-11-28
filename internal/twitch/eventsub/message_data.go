@@ -44,7 +44,7 @@ func normalizeFragments(raw []chatFragment) []twitch.MessageFragment {
 		case "emote":
 			value.Type = twitch.FragmentEmote
 			if fragment.Emote != nil {
-				value.Ref = twitch.AssetRef{Kind: "emote", ID: fragment.Emote.ID}
+				value.Ref = twitch.EmoteAssetRef(fragment.Emote.ID)
 			}
 		case "mention":
 			value.Type = twitch.FragmentMention
@@ -71,7 +71,7 @@ func normalizeFragments(raw []chatFragment) []twitch.MessageFragment {
 func normalizeBadges(raw []chatBadge) []twitch.Badge {
 	badges := make([]twitch.Badge, 0, len(raw))
 	for _, badge := range raw {
-		badges = append(badges, twitch.Badge{SetID: badge.SetID, ID: badge.ID, Info: badge.Info, Ref: twitch.AssetRef{Kind: "badge", ID: badge.ID}})
+		badges = append(badges, twitch.Badge{SetID: badge.SetID, ID: badge.ID, Info: badge.Info})
 	}
 	return badges
 }
