@@ -1,9 +1,7 @@
 package storage
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
@@ -48,8 +45,6 @@ const (
 	// after user action, but config/env secrets are not copied automatically.
 	CredentialMigrationExplicitOnly CredentialMigration = "explicit-only"
 )
-
-const maxCredentialFileBytes = 1 << 20
 
 // DefaultCredentialFilePath returns the platform config-directory path for the
 // fallback credential file.
@@ -128,36 +123,6 @@ func ValidateCredentialFileMode(mode fs.FileMode) error {
 
 func credentialSpecialModeBits(mode fs.FileMode) fs.FileMode {
 	return mode & (fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky)
-}
-
-// MarshalCredentialFile encodes the raw fallback credential file. This is the
-// storage-owned reveal path for auth.Secret values; callers must not use it for
-// diagnostics, logs, or user-facing output.
-func MarshalCredentialFile(record CredentialRecord) ([]byte, error) {
-	data, err := json.MarshalIndent(credentialFileFromRecord(record), "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return append(data, '\n'), nil
-}
-
-// ParseCredentialFile decodes the fallback credential file format without
-// exposing token values in errors.
-func ParseCredentialFile(data []byte) (CredentialRecord, error) {
-	var file credentialFileRecord
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&file); err != nil {
-		return CredentialRecord{}, fmt.Errorf("decode credential file: %w", err)
-	}
-	var extra json.RawMessage
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return CredentialRecord{}, fmt.Errorf("%w: trailing data", ErrMalformedCredentialFile)
-	}
-	if file.Version != CredentialFileRecordVersion {
-		return CredentialRecord{}, fmt.Errorf("%w: %d", ErrUnsupportedCredentialFileFormat, file.Version)
-	}
-	return file.toRecord()
 }
 
 // CredentialFileStore persists Twitch OAuth credentials to the restrictive
@@ -331,83 +296,6 @@ func (s *CredentialFileStore) DeleteCredentials(ctx context.Context) error {
 		return credentialOperationError("sync credential directory", filepath.Dir(s.plan.Path), err, auth.Redactor{})
 	}
 	return nil
-}
-
-type credentialFileRecord struct {
-	Version int                  `json:"version"`
-	Twitch  credentialFileTwitch `json:"twitch"`
-}
-
-type credentialFileTwitch struct {
-	UserID       string   `json:"user_id,omitempty"`
-	Login        string   `json:"login,omitempty"`
-	DisplayName  string   `json:"display_name,omitempty"`
-	ClientID     string   `json:"client_id,omitempty"`
-	AccessToken  string   `json:"access_token,omitempty"`
-	RefreshToken string   `json:"refresh_token,omitempty"`
-	TokenType    string   `json:"token_type,omitempty"`
-	Scopes       []string `json:"scopes,omitempty"`
-	ExpiresAt    string   `json:"expires_at,omitempty"`
-	UpdatedAt    string   `json:"updated_at,omitempty"`
-}
-
-func credentialFileFromRecord(record CredentialRecord) credentialFileRecord {
-	return credentialFileRecord{
-		Version: CredentialFileRecordVersion,
-		Twitch: credentialFileTwitch{
-			UserID:       record.UserID,
-			Login:        record.Login,
-			DisplayName:  record.DisplayName,
-			ClientID:     record.ClientID,
-			AccessToken:  record.AccessToken.Reveal(),
-			RefreshToken: record.RefreshToken.Reveal(),
-			TokenType:    record.TokenType,
-			Scopes:       auth.ScopeValues(record.Scopes),
-			ExpiresAt:    formatCredentialTime(record.ExpiresAt),
-			UpdatedAt:    formatCredentialTime(record.UpdatedAt),
-		},
-	}
-}
-
-func (f credentialFileRecord) toRecord() (CredentialRecord, error) {
-	expiresAt, err := parseCredentialTime("expires_at", f.Twitch.ExpiresAt)
-	if err != nil {
-		return CredentialRecord{}, err
-	}
-	updatedAt, err := parseCredentialTime("updated_at", f.Twitch.UpdatedAt)
-	if err != nil {
-		return CredentialRecord{}, err
-	}
-	return CredentialRecord{
-		UserID:       f.Twitch.UserID,
-		Login:        f.Twitch.Login,
-		DisplayName:  f.Twitch.DisplayName,
-		ClientID:     f.Twitch.ClientID,
-		AccessToken:  auth.NewSecret(f.Twitch.AccessToken),
-		RefreshToken: auth.NewSecret(f.Twitch.RefreshToken),
-		TokenType:    f.Twitch.TokenType,
-		Scopes:       auth.Scopes(f.Twitch.Scopes...),
-		ExpiresAt:    expiresAt,
-		UpdatedAt:    updatedAt,
-	}, nil
-}
-
-func formatCredentialTime(value time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	return value.Format(time.RFC3339Nano)
-}
-
-func parseCredentialTime(field, value string) (time.Time, error) {
-	if strings.TrimSpace(value) == "" {
-		return time.Time{}, nil
-	}
-	parsed, err := time.Parse(time.RFC3339Nano, value)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid credential %s", field)
-	}
-	return parsed, nil
 }
 
 // checkCredentialFile stats the credential file and validates its directory
