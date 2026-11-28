@@ -27,16 +27,6 @@ const (
 	defaultReducedUnitsPerTick = 4
 )
 
-// Mode controls how much reveal motion is applied. The vocabulary lives in
-// internal/display; these names forward to it until callers migrate (T-078).
-type Mode = display.MotionMode
-
-const (
-	ModeOff     = display.MotionOff
-	ModeReduced = display.MotionReduced
-	ModeFast    = display.MotionFast
-)
-
 // Clock provides deterministic time for queues and tests.
 type Clock interface {
 	Now() time.Time
