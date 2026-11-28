@@ -8,16 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/twitch"
 	"modernc.org/sqlite"
 )
@@ -43,141 +40,6 @@ type Query struct {
 	ChannelStarts           map[string]int64
 }
 
-func DefaultPath() (string, error)           { return paths.System().HistoryDB() }
-func Open(path string) (*Store, error)       { return open(context.Background(), path, false, false) }
-func OpenWriter(path string) (*Store, error) { return open(context.Background(), path, true, false) }
-
-// OpenExistingWriter upgrades/maintains an existing private store without creating one.
-func OpenExistingWriter(path string) (*Store, error) {
-	return OpenExistingWriterContext(context.Background(), path)
-}
-
-// OpenExistingWriterContext bounds migrations by command cancellation only.
-func OpenExistingWriterContext(ctx context.Context, path string) (*Store, error) {
-	return open(ctx, path, true, true)
-}
-func open(parent context.Context, path string, writer, existing bool) (_ *Store, err error) {
-	if parent == nil {
-		parent = context.Background()
-	}
-	if err = parent.Err(); err != nil {
-		return nil, err
-	}
-	if path == "" {
-		path, err = DefaultPath()
-		if err != nil {
-			return nil, err
-		}
-	}
-	path, err = filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	if writer && !existing {
-		if err = privateDirectory(filepath.Dir(path)); err != nil {
-			return nil, err
-		}
-	}
-	if !writer || existing {
-		if err = validateDirectory(filepath.Dir(path)); err != nil {
-			return nil, err
-		}
-	}
-	if err = checkFile(path, !writer || existing); err != nil {
-		return nil, err
-	}
-	for _, suffix := range []string{"-wal", "-shm", ".lock"} {
-		if err = checkFile(path+suffix, false); err != nil {
-			return nil, err
-		}
-	}
-	s := &Store{path: path} // not the named result, which `return nil, err` nils before the defer
-	defer func() {
-		if err != nil {
-			_ = s.Close() // the open error wins; Close only frees resources
-		}
-	}()
-	if writer {
-		s.lock, err = lockWriter(path + ".lock")
-		if err != nil {
-			return nil, err
-		}
-		flags := os.O_RDWR
-		if !existing {
-			flags |= os.O_CREATE
-		}
-		f, e := os.OpenFile(path, flags, 0600)
-		if e != nil {
-			return nil, e
-		}
-		if e = f.Close(); e != nil {
-			return nil, e
-		}
-	}
-	u := url.URL{Scheme: "file", Path: path}
-	q := u.Query()
-	if !writer {
-		q.Set("mode", "ro")
-	} else if existing {
-		q.Set("mode", "rw")
-	}
-	q.Add("_pragma", "busy_timeout(3000)")
-	q.Add("_pragma", "synchronous(FULL)")
-	u.RawQuery = q.Encode()
-	s.db, err = sql.Open("sqlite", u.String())
-	if err != nil {
-		return nil, err
-	}
-	s.db.SetMaxOpenConns(1)
-	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
-	defer cancel()
-	if err = s.db.PingContext(ctx); err != nil {
-		return nil, err
-	}
-	var version int
-	err = s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version)
-	if err != nil {
-		return nil, err
-	}
-	if version > schemaCurrent() {
-		return nil, fmt.Errorf("unsupported newer history schema %d", version)
-	}
-	if !writer && version > 0 && version < schemaMinReadable {
-		return nil, fmt.Errorf("history schema %d requires writer upgrade; run twi history upgrade --history PATH before reading", version)
-	}
-	if version == 0 {
-		if !writer || existing {
-			return nil, errors.New("history schema missing")
-		}
-		if err = initialize(ctx, s.db); err != nil {
-			return nil, err
-		}
-		version = schemaInitialized
-	}
-	if writer {
-		if err = migrate(parent, s.db, version); err != nil {
-			return nil, err
-		}
-		ctx, cancel = context.WithTimeout(parent, 10*time.Second)
-		defer cancel()
-		if err = startWriter(ctx, s.db); err != nil {
-			return nil, err
-		}
-	}
-	if err = s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&s.schema); err != nil {
-		return nil, err
-	}
-	err = s.db.QueryRowContext(ctx, "SELECT uuid FROM store_metadata WHERE singleton=1").Scan(&s.uuid)
-	if err != nil {
-		return nil, err
-	}
-	if writer {
-		if err = restrictStoreFiles(path); err != nil {
-			return nil, err
-		}
-	}
-	return s, nil
-}
 func (s *Store) Close() error {
 	if s == nil {
 		return nil

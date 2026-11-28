@@ -1,0 +1,232 @@
+package history
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/worxbend/twi/internal/paths"
+)
+
+// startupTimeout bounds each startup phase of open: checking the schema, then
+// starting a writer. Migrations run between them under the caller's context
+// alone (see migrate).
+const startupTimeout = 10 * time.Second
+
+// openMode is what an open may do to the store.
+type openMode int
+
+const (
+	// modeReader reads an existing store at a readable schema.
+	modeReader openMode = iota
+	// modeWriterCreate writes, creating the directory, file and schema if missing.
+	modeWriterCreate
+	// modeWriterExisting writes and upgrades an existing store, never creating one.
+	modeWriterExisting
+)
+
+// writes reports whether the open takes the writer lock and may change the store.
+func (m openMode) writes() bool { return m != modeReader }
+
+// mayCreate reports whether the open may create the directory, file and schema.
+func (m openMode) mayCreate() bool { return m == modeWriterCreate }
+
+// sqliteMode is the mode parameter of the SQLite URI.
+func (m openMode) sqliteMode() string {
+	switch m {
+	case modeReader:
+		return "ro"
+	case modeWriterExisting:
+		return "rw"
+	default:
+		return "" // modeWriterCreate keeps SQLite's default, rwc
+	}
+}
+
+func DefaultPath() (string, error)     { return paths.System().HistoryDB() }
+func Open(path string) (*Store, error) { return open(context.Background(), path, modeReader) }
+func OpenWriter(path string) (*Store, error) {
+	return open(context.Background(), path, modeWriterCreate)
+}
+
+// OpenExistingWriter upgrades/maintains an existing private store without creating one.
+func OpenExistingWriter(path string) (*Store, error) {
+	return OpenExistingWriterContext(context.Background(), path)
+}
+
+// OpenExistingWriterContext bounds migrations by command cancellation only.
+func OpenExistingWriterContext(ctx context.Context, path string) (*Store, error) {
+	return open(ctx, path, modeWriterExisting)
+}
+
+// open runs the open steps in order. Each step after the Store exists keeps
+// what it acquired on s, so the deferred Close frees it on any error.
+func open(parent context.Context, path string, mode openMode) (_ *Store, err error) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	if err = parent.Err(); err != nil {
+		return nil, err
+	}
+	if path, err = resolvePath(path); err != nil {
+		return nil, err
+	}
+	if err = prepareFiles(path, mode); err != nil {
+		return nil, err
+	}
+	s := &Store{path: path} // not the named result, which `return nil, err` nils before the defer
+	defer func() {
+		if err != nil {
+			_ = s.Close() // the open error wins; Close only frees resources
+		}
+	}()
+	if mode.writes() {
+		if err = acquireWriter(s, mode); err != nil {
+			return nil, err
+		}
+	}
+	if s.db, err = sql.Open("sqlite", sqliteDSN(path, mode)); err != nil {
+		return nil, err
+	}
+	s.db.SetMaxOpenConns(1)
+	if err = startStore(parent, s, mode); err != nil {
+		return nil, err
+	}
+	if mode.writes() {
+		if err = restrictStoreFiles(path); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// resolvePath makes path absolute, using the default store path when it is empty.
+func resolvePath(path string) (string, error) {
+	if path == "" {
+		var err error
+		if path, err = DefaultPath(); err != nil {
+			return "", err
+		}
+	}
+	return filepath.Abs(path)
+}
+
+// prepareFiles checks the store's directory and files before anything opens
+// them. Only modeWriterCreate creates the directory and may lack the store
+// file. The -wal, -shm and .lock files are optional, but must be private.
+func prepareFiles(path string, mode openMode) error {
+	var err error
+	if mode.mayCreate() {
+		err = privateDirectory(filepath.Dir(path))
+	} else {
+		err = validateDirectory(filepath.Dir(path))
+	}
+	if err != nil {
+		return err
+	}
+	if err = checkFile(path, !mode.mayCreate()); err != nil {
+		return err
+	}
+	for _, suffix := range []string{"-wal", "-shm", ".lock"} {
+		if err = checkFile(path+suffix, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// acquireWriter takes the writer lock, then opens the store file read-write,
+// creating it only for modeWriterCreate. The lock is set on s first, so open's
+// cleanup releases it when opening the file fails.
+func acquireWriter(s *Store, mode openMode) (err error) {
+	if s.lock, err = lockWriter(s.path + ".lock"); err != nil {
+		return err
+	}
+	flags := os.O_RDWR
+	if mode.mayCreate() {
+		flags |= os.O_CREATE
+	}
+	f, err := os.OpenFile(s.path, flags, 0600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// sqliteDSN is the SQLite URI for the store: the open mode, a 3 s busy
+// timeout and FULL synchronous commits.
+func sqliteDSN(path string, mode openMode) string {
+	u := url.URL{Scheme: "file", Path: path}
+	q := u.Query()
+	if m := mode.sqliteMode(); m != "" {
+		q.Set("mode", m)
+	}
+	q.Add("_pragma", "busy_timeout(3000)")
+	q.Add("_pragma", "synchronous(FULL)")
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// startStore checks the schema, migrates and starts a writer, then loads the
+// store identity. The identity load shares the timeout of the phase before it.
+func startStore(parent context.Context, s *Store, mode openMode) error {
+	ctx, cancel := context.WithTimeout(parent, startupTimeout)
+	defer cancel()
+	version, err := checkSchema(ctx, s.db, mode)
+	if err != nil {
+		return err
+	}
+	if mode.writes() {
+		if err = migrate(parent, s.db, version); err != nil {
+			return err
+		}
+		ctx, cancel = context.WithTimeout(parent, startupTimeout)
+		defer cancel()
+		if err = startWriter(ctx, s.db); err != nil {
+			return err
+		}
+	}
+	return loadIdentity(ctx, s)
+}
+
+// checkSchema pings the store and refuses a schema that mode cannot use. Only
+// modeWriterCreate initializes a store without a schema (version 0). It
+// returns the store's schema version.
+func checkSchema(ctx context.Context, db *sql.DB, mode openMode) (int, error) {
+	if err := db.PingContext(ctx); err != nil {
+		return 0, err
+	}
+	var version int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return 0, err
+	}
+	if version > schemaCurrent() {
+		return 0, fmt.Errorf("unsupported newer history schema %d", version)
+	}
+	if !mode.writes() && version > 0 && version < schemaMinReadable {
+		return 0, fmt.Errorf("history schema %d requires writer upgrade; run twi history upgrade --history PATH before reading", version)
+	}
+	if version > 0 {
+		return version, nil
+	}
+	if !mode.mayCreate() {
+		return 0, errors.New("history schema missing")
+	}
+	if err := initialize(ctx, db); err != nil {
+		return 0, err
+	}
+	return schemaInitialized, nil
+}
+
+// loadIdentity reads the schema the store ended at and its uuid into s.
+func loadIdentity(ctx context.Context, s *Store) error {
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&s.schema); err != nil {
+		return err
+	}
+	return s.db.QueryRowContext(ctx, "SELECT uuid FROM store_metadata WHERE singleton=1").Scan(&s.uuid)
+}
