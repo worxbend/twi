@@ -227,3 +227,18 @@ func (m *shellModel) applyNewFollowerActivity(page []twitch.Follower) {
 		})
 	}
 }
+
+// activityState backs the activity column: the entries it lists, and the
+// bookkeeping that keeps them meaningful.
+//
+// seenFollowerIDs suppresses repeats, because the followers endpoint returns
+// the same recent followers on every poll. The membershipBurst fields collapse
+// the flood of JOIN/PART lines Twitch delivers in batches into a single
+// summarised entry instead of scrolling everything else away.
+type activityState struct {
+	activityLog          []activityEntry
+	seenFollowerIDs      map[string]bool
+	membershipBurstAt    time.Time
+	membershipBurstCount int
+	membershipBurstIndex int
+}
