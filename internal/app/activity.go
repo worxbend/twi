@@ -97,10 +97,7 @@ func (m *shellModel) recordActivityFromMessage(message twitch.ChatMessage) {
 }
 
 func cheerActivityText(message twitch.ChatMessage) string {
-	name := strings.TrimSpace(message.DisplayName)
-	if name == "" {
-		name = strings.TrimSpace(message.AuthorLogin)
-	}
+	name := message.AuthorLabel()
 	if name == "" {
 		name = "someone"
 	}
