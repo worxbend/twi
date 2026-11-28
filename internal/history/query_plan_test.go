@@ -71,6 +71,18 @@ func TestMessageIDLookupsUseIdentityIndex(t *testing.T) {
 	}
 }
 
+// TestErasedNoticeLookupUsesDeletedNoticeIndex pins the user notice check in
+// appendRecord to schema 8's event_deleted_notice partial index, so appending
+// a notice reads only the channel's deleted notices.
+func TestErasedNoticeLookupUsesDeletedNoticeIndex(t *testing.T) {
+	s := openPerfStore(t)
+	args := []any{perfChannel, time.Now().UnixNano(), "author-id", "author-login"}
+	if plan := explainPlan(t, s.db, erasedNoticeSQL, args...); !strings.Contains(plan, "event_deleted_notice") {
+		t.Fatalf("plan does not use event_deleted_notice:\n%s", plan)
+	}
+	assertNoChannelScan(t, s.db, erasedNoticeSQL, args...)
+}
+
 // TestReplyWithEmptyParentKeepsLegacyRedaction pins PERF-031 step 4. An empty
 // reply-parent-msg-id tag reaches the store as ParentID "". Such a reply keeps
 // the pre-index lookups, which match stored rows whose message_id is also "".
