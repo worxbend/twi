@@ -73,7 +73,7 @@ func (s *Service) Deliver(ctx context.Context, channel, text, reply string) (aut
 	return s.DeliverAction(ctx, channel, text, reply, false)
 }
 func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string, action bool) (automation.SendResult, int) {
-	receipt := automation.SendResult{SchemaVersion: 1, Type: "send_result", Channel: automation.Channel{Login: channel}, ObservedAt: time.Now().UTC(), Status: "rejected"}
+	receipt := automation.SendResult{SchemaVersion: 1, Type: automation.RecordTypeSendResult, Channel: automation.Channel{Login: channel}, ObservedAt: time.Now().UTC(), Status: "rejected"}
 	fail := func(code int, reason, message string) (automation.SendResult, int) {
 		receipt.DropReason = &automation.DropReason{Code: reason, Message: message}
 		receipt.ObservedAt = time.Now().UTC()
