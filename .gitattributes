@@ -1,0 +1,3 @@
+# Whole-frame TUI goldens are padded to an exact terminal width; trailing
+# spaces are part of the expected frame.
+internal/app/testdata/views/*.txt -whitespace
