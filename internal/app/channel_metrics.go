@@ -111,3 +111,17 @@ func (m shellModel) debugChannelMetricsFailed(kind string, err error) {
 		debuglog.Err("error", err),
 	)
 }
+
+// channelMetricsState is the follower and subscriber counts shown in the
+// status line, and the tick that refreshes them.
+//
+// The "known" flags exist because zero is a real count: a channel genuinely
+// can have no subscribers, and that must read as "0" rather than as "not
+// loaded yet", which is what a bare int cannot express.
+type channelMetricsState struct {
+	followerCount               int
+	followerCountKnown          bool
+	subscriberCount             int
+	subscriberCountKnown        bool
+	channelMetricsTickScheduled bool
+}
