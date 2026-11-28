@@ -283,7 +283,7 @@ func (c serviceHandleCase) newSource() (*ServiceChatSource, *callRecorder) {
 		transport:       "irc",
 		messages:        make(chan twitch.ChatMessage, c.messageBuffer),
 		states:          make(chan ConnectionState, 16),
-		moderations:     make(chan twitch.ModerationEvent, 4),
+		moderations:     moderationOutbox{events: make(chan twitch.ModerationEvent, 4)},
 		users:           make(chan twitch.UserState, 1),
 		memberships:     make(chan twitch.MembershipEvent, 1),
 		captureChannels: map[string]bool{"alpha": true},
@@ -319,44 +319,141 @@ func observeHandle(source *ServiceChatSource, recorder *callRecorder) handleObse
 	return got
 }
 
-// TestServiceChatSourceModerationBlocksUntilRead pins SHELL-007: unlike every
-// other stream, a full moderation stream blocks handle (and with it capture)
-// until the UI reads or the context ends.
-func TestServiceChatSourceModerationBlocksUntilRead(t *testing.T) {
+func moderation(channel string) chatservice.Event {
+	return received(twitch.Event{Kind: twitch.EventModeration, Moderation: twitch.ModerationEvent{Type: twitch.ModerationMessageDeleted, Channel: channel}})
+}
+
+// fillModerations leaves the moderation stream full, as a stalled UI would.
+func fillModerations(source *ServiceChatSource) {
+	for range cap(source.moderations.events) {
+		source.moderations.events <- twitch.ModerationEvent{}
+	}
+}
+
+// TestServiceChatSourceModerationWaitIsBounded pins the SHELL-007 fix. It
+// used to pin the bug: a full moderation stream blocked handle, and with it
+// capture, until the UI read. Now handle waits at most
+// moderationDeliveryTimeout, then drops the event and counts it.
+func TestServiceChatSourceModerationWaitIsBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		source, _ := serviceHandleCase{}.newSource()
-		for range cap(source.moderations) {
-			source.moderations <- twitch.ModerationEvent{}
-		}
+		fillModerations(source)
 		done := make(chan struct{})
+		start := time.Now()
 		go func() {
 			defer close(done)
-			source.handle(context.Background(), received(twitch.Event{Kind: twitch.EventModeration, Moderation: twitch.ModerationEvent{Channel: "alpha"}}))
+			source.handle(context.Background(), moderation("alpha"))
 		}()
 
 		synctest.Wait()
 		select {
 		case <-done:
-			t.Fatal("handle returned while the moderation stream was full, want it to block")
+			t.Fatal("handle returned at once while the moderation stream was full, want a bounded wait")
 		default:
 		}
+		time.Sleep(moderationDeliveryTimeout)
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatalf("handle still blocked after %v, want it to give up", moderationDeliveryTimeout)
+		}
+
+		if waited := time.Since(start); waited != moderationDeliveryTimeout {
+			t.Fatalf("handle waited %v, want %v", waited, moderationDeliveryTimeout)
+		}
+		if got := source.DroppedMessages(); got != 1 {
+			t.Fatalf("DroppedMessages() = %d, want the timed-out moderation counted", got)
+		}
+	})
+}
+
+func TestServiceChatSourceModerationDeliveredWhenReadWithinWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source, _ := serviceHandleCase{}.newSource()
+		fillModerations(source)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			source.handle(context.Background(), moderation("alpha"))
+		}()
+		synctest.Wait()
+
 		<-source.Moderations()
 		<-done
+
+		if got := len(source.Moderations()); got != cap(source.moderations.events) {
+			t.Fatalf("moderation stream holds %d, want %d with the waiting event delivered", got, cap(source.moderations.events))
+		}
+		if got := source.DroppedMessages(); got != 0 {
+			t.Fatalf("DroppedMessages() = %d, want 0", got)
+		}
+	})
+}
+
+// TestServiceChatSourceModerationBurstDoesNotStallCapture feeds a burst larger
+// than the moderation stream to a UI that never reads. The whole burst costs
+// one bounded wait, every event still reaches the recorder, and the chat
+// message behind the burst is delivered.
+func TestServiceChatSourceModerationBurstDoesNotStallCapture(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source, recorder := serviceHandleCase{recorder: basicRecorder, messageBuffer: 1}.newSource()
+		const burst = 129
+		start := time.Now()
+
+		for range burst {
+			source.handle(context.Background(), moderation("alpha"))
+		}
+		source.handle(context.Background(), chatMessage("alpha", "m1"))
+
+		if waited := time.Since(start); waited != moderationDeliveryTimeout {
+			t.Fatalf("burst held capture for %v, want one wait of %v", waited, moderationDeliveryTimeout)
+		}
+		if got := len(recorder.recorded()); got != burst+1 {
+			t.Fatalf("recorder saw %d records, want %d", got, burst+1)
+		}
+		if got, want := source.DroppedMessages(), uint64(burst-cap(source.moderations.events)); got != want {
+			t.Fatalf("DroppedMessages() = %d, want %d", got, want)
+		}
+		if got := len(source.Messages()); got != 1 {
+			t.Fatalf("message stream holds %d, want the message behind the burst", got)
+		}
+	})
+}
+
+func TestServiceChatSourceModerationWaitsAgainAfterTheUICatchesUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source, _ := serviceHandleCase{}.newSource()
+		fillModerations(source)
+		source.handle(context.Background(), moderation("alpha"))
+		<-source.Moderations()
+		source.handle(context.Background(), moderation("alpha"))
+		start := time.Now()
+
+		source.handle(context.Background(), moderation("alpha"))
+
+		if waited := time.Since(start); waited != moderationDeliveryTimeout {
+			t.Fatalf("handle waited %v after the UI caught up, want %v", waited, moderationDeliveryTimeout)
+		}
+		if got := source.DroppedMessages(); got != 2 {
+			t.Fatalf("DroppedMessages() = %d, want 2", got)
+		}
 	})
 }
 
 func TestServiceChatSourceModerationGivesUpWhenContextEnds(t *testing.T) {
 	source, _ := serviceHandleCase{}.newSource()
-	for range cap(source.moderations) {
-		source.moderations <- twitch.ModerationEvent{}
-	}
+	fillModerations(source)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	source.handle(ctx, received(twitch.Event{Kind: twitch.EventModeration, Moderation: twitch.ModerationEvent{Channel: "alpha"}}))
+	source.handle(ctx, moderation("alpha"))
 
-	if got := len(source.Moderations()); got != cap(source.moderations) {
-		t.Fatalf("moderation stream holds %d, want the %d queued before", got, cap(source.moderations))
+	if got := len(source.Moderations()); got != cap(source.moderations.events) {
+		t.Fatalf("moderation stream holds %d, want the %d queued before", got, cap(source.moderations.events))
+	}
+	if got := source.DroppedMessages(); got != 0 {
+		t.Fatalf("DroppedMessages() = %d, want 0: shutdown is not a drop", got)
 	}
 }
 

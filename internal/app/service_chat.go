@@ -22,7 +22,7 @@ type ServiceChatSource struct {
 	recorder        ChatRecorder
 	messages        chan twitch.ChatMessage
 	states          chan ConnectionState
-	moderations     chan twitch.ModerationEvent
+	moderations     moderationOutbox
 	users           chan twitch.UserState
 	memberships     chan twitch.MembershipEvent
 	dropped         atomic.Uint64
@@ -41,7 +41,7 @@ type ServiceChatSource struct {
 
 func NewServiceChatSource(ctx context.Context, factory func(context.Context) (*chatservice.Service, error), transport string, recorder ChatRecorder) (*ServiceChatSource, error) {
 	lifetime, lifetimeCancel := context.WithCancel(ctx)
-	c := &ServiceChatSource{lifetimeCancel: lifetimeCancel, factory: factory, parent: lifetime, recorder: recorder, transport: transport, messages: make(chan twitch.ChatMessage, 128), states: make(chan ConnectionState, 128), moderations: make(chan twitch.ModerationEvent, 128), users: make(chan twitch.UserState, 128), memberships: make(chan twitch.MembershipEvent, 128), disabledCapture: map[string]bool{}}
+	c := &ServiceChatSource{lifetimeCancel: lifetimeCancel, factory: factory, parent: lifetime, recorder: recorder, transport: transport, messages: make(chan twitch.ChatMessage, 128), states: make(chan ConnectionState, 128), moderations: moderationOutbox{events: make(chan twitch.ModerationEvent, 128)}, users: make(chan twitch.UserState, 128), memberships: make(chan twitch.MembershipEvent, 128), disabledCapture: map[string]bool{}}
 	if factory == nil {
 		lifetimeCancel()
 		return nil, errors.New("live service factory required")
@@ -54,7 +54,7 @@ func NewServiceChatSource(ctx context.Context, factory func(context.Context) (*c
 }
 func (c *ServiceChatSource) Messages() <-chan twitch.ChatMessage        { return c.messages }
 func (c *ServiceChatSource) ConnectionStates() <-chan ConnectionState   { return c.states }
-func (c *ServiceChatSource) Moderations() <-chan twitch.ModerationEvent { return c.moderations }
+func (c *ServiceChatSource) Moderations() <-chan twitch.ModerationEvent { return c.moderations.events }
 func (c *ServiceChatSource) UserStates() <-chan twitch.UserState        { return c.users }
 func (c *ServiceChatSource) Memberships() <-chan twitch.MembershipEvent { return c.memberships }
 func (c *ServiceChatSource) DroppedMessages() uint64                    { return c.dropped.Load() }
@@ -220,7 +220,7 @@ func (c *ServiceChatSource) Close() error {
 		}
 		close(c.messages)
 		close(c.states)
-		close(c.moderations)
+		close(c.moderations.events)
 		close(c.users)
 		close(c.memberships)
 	})
@@ -310,30 +310,16 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 			m := messageFromUserNotice(e.UserNotice)
 			message = &m
 		case twitch.EventModeration:
-			select {
-			case c.moderations <- e.Moderation:
-			case <-ctx.Done():
-			}
-		case twitch.EventUserState:
-			select {
-			case c.users <- e.UserState:
-			case <-ctx.Done():
-			default:
-			}
-		case twitch.EventMembership:
-			select {
-			case c.memberships <- e.Membership:
-			case <-ctx.Done():
-			default:
-			}
-		}
-		if message != nil {
-			select {
-			case c.messages <- *message:
-			case <-ctx.Done():
-			default:
+			if c.moderations.deliver(ctx, e.Moderation) {
 				c.dropped.Add(1)
 			}
+		case twitch.EventUserState:
+			offer(c.users, e.UserState)
+		case twitch.EventMembership:
+			offer(c.memberships, e.Membership)
+		}
+		if message != nil && !offer(c.messages, *message) && ctx.Err() == nil {
+			c.dropped.Add(1)
 		}
 	}
 }

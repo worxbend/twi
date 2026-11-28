@@ -11,7 +11,7 @@ import (
 
 // TestLiveChatClientRoutesSideChannelEvents pins the LiveChatClient bridge for
 // the three side streams. Each drops rather than blocks when its buffer is
-// full; ServiceChatSource blocks on moderation instead (SHELL-007). These
+// full; ServiceChatSource waits a bounded time on moderation (SHELL-007). These
 // cases go with LiveChatClient in T-048.
 func TestLiveChatClientRoutesSideChannelEvents(t *testing.T) {
 	tests := []struct {

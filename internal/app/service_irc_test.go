@@ -31,8 +31,9 @@ import (
 //   - Intentional divergences, pinned elsewhere: LiveChatClient drops a new
 //     state when its buffer is full, ServiceChatSource evicts the oldest for
 //     critical states (TestServiceCriticalStateSurvivesSaturatedQueue);
-//     LiveChatClient drops moderations, ServiceChatSource blocks
-//     (TestServiceChatSourceModerationBlocksUntilRead, SHELL-007).
+//     LiveChatClient drops moderations at once, ServiceChatSource waits
+//     moderationDeliveryTimeout first
+//     (TestServiceChatSourceModerationWaitIsBounded, SHELL-007).
 
 // transportQueue hands out transports in order, then fails.
 type transportQueue struct {

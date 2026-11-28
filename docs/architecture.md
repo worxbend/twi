@@ -211,6 +211,15 @@ for headless commands. The old TUI lifecycle facade, `app.LiveChatClient`
 (`internal/app/live_chat.go`), has no production caller and is being removed
 by T-048.
 
+`app.ServiceChatSource` records each live event before it hands the event to
+the UI, on one goroutine, so UI delivery must never block capture. Messages,
+user states and memberships drop at once when their UI buffer is full.
+Moderation events (deletions, bans, timeouts) get a bounded wait of 250 ms,
+because a dropped one leaves removed text visible. After one timeout they drop
+at once until the UI reads again, so a burst costs one wait in total. Dropped
+messages and moderation events count into the status bar's dropped counter;
+history still holds them.
+
 IRC socket lifetime is managed by twi; the maintained go-twitch-irc parser still
 normalizes wire messages. Hidden library reconnects are not allowed to bypass
 authentication permits. Control writes and joins use separate bounded queues so
