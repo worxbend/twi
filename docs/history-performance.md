@@ -113,3 +113,66 @@ persists body removal and refreshes FTS transactionally. Older unsupported schem
 fail with explicit upgrade guidance rather than leaking content or reporting raw
 missing-column errors. `OpenExistingWriter` never creates a missing store or its
 parent directory and refuses to initialize an empty file.
+
+# Batch, reply and moderation cost
+
+The slow-consumer workload above contains only plain messages. Reply and
+moderation writes look up rows by `message_id` and author, and today those
+lookups scan the whole channel (PERF-001, PERF-002, PERF-031). Their cost grows
+with store size, and a slow flush can overflow the 100-record Attachment queue,
+which ends capture (PERF-015). PERF-002 supersedes DATA-034.
+
+```sh
+GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkAppendBatch100' -benchmem -benchtime=1s -count=5 ./internal/history
+go test ./internal/history -run 'TestMessageIDLookupsUseIdentityIndex' -v
+```
+
+`BenchmarkAppendBatch100` and `BenchmarkAppendBatch100Replies` seed one channel
+with 20,000 messages from 500 authors through `AppendBatch`, then time one
+100-record batch per iteration. Every iteration commits, so the store grows by
+100 rows per iteration from that size. `BenchmarkModerationOnLargeChannel`
+(200,000 messages, half replies, 100 bans and 100 deletions, reports p99 batch
+latency) is written but skipped until T-017, because seeding 100,000 replies is
+quadratic before T-014 and T-015.
+
+T-010 baseline (2026-11-28, AMD Ryzen 7 5700X, Go 1.27.2, `GOMAXPROCS=2`,
+medians of five one-second samples). The host was shared with other heavy jobs
+(load average about 100 on 16 threads), so times are an upper bound:
+
+| Benchmark | ms per 100-record batch | Records/s | Allocations/op |
+| --- | ---: | ---: | ---: |
+| `BenchmarkAppendBatch100` (plain) | 59.4 | 1,682 | 7,783 |
+| `BenchmarkAppendBatch100Replies` | 5,195 | 19 | 15,070 |
+
+Times spread 70-100% between samples on that host. A reply batch still costs
+about 90 times a plain one, which matches PERF-001: each reply runs channel
+scans. Rerun on an idle host before using these as a before figure.
+
+## Budget tests
+
+Each test has its final assertion and skips until the named task deletes its
+`t.Skip` line. Wall-clock tests also skip under `go test -short`. The last
+column is what each test reported when run unskipped at T-010 on the loaded
+host above.
+
+| Test | Contract | Enabled by | Measured at T-010 (unskipped) |
+| --- | --- | --- | --- |
+| `TestMessageIDLookupsUseIdentityIndex` | Every `message_id` lookup on `events` plans through `event_message_identity`, and the checked SQL still appears in the package | runs now (deletion tombstones); T-014 (reply parent, boundary, deletion redaction) | tombstone lookup passes; the other three plan as `event_channel_received` channel scans |
+| `TestReplyIngestDoesNotScaleWithStoreSize` | 100-reply batch at 50k rows < 3x the 5k cost and < 250 ms | T-015 | 1.86 s at 5k, 35.3 s at 50k (ratio 18.9) |
+| `TestModerationIsIdempotentOnWrites` | Repeating a ban rewrites 0 events rows, so no FTS churn | T-015 | 23 rows rewritten |
+| `TestModerationCostIsIndexed` | One ban at 50k rows < 50 ms | T-017 | 1.93 s |
+| `TestAttachmentSurvivesBurst` | 2,000 records at about 2,000/s into a 50k-row store (10% replies, 1% deletions) without overflow | T-098 | queue full at record 200 |
+
+The CI `perf-evidence` job uploads the batch benchmarks with the TUI workload;
+see `docs/tui-performance.md`.
+
+## Service-level objectives
+
+Targets for the history writer on the reference machine (PERF-025). They are
+the acceptance bar for T-014 to T-017 and T-098, not current behaviour.
+
+| Objective | Target |
+| --- | --- |
+| Ingest throughput, 10% replies, 100k-row channel | >= 2,000 records/s |
+| Moderation transaction p99, 100k-row channel | <= 50 ms |
+| Attachment burst | 2,000 records at 2,000/s with no overflow |

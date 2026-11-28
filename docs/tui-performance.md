@@ -97,3 +97,52 @@ go test -run '^$' -bench . -benchmem -count 10 ./internal/render ./internal/them
 ```
 
 Compare two runs with `benchstat` on the same machine and toolchain. The render golden (`internal/render/testdata/rows.golden`) and the cross-preset contrast matrix (`TestTokenPairsReadable`) are the matching correctness pins.
+
+### Warm model benchmarks
+
+`BenchmarkView`, `BenchmarkMaxScrollOffset` and `BenchmarkTUIWorkload` run one `View()` and one `maxScrollOffset()` before `b.Loop`. `b.Loop` times its first iteration, so without the warm-up a short run reported the cold row-cache fill (527 ms for the 5,000-message View) instead of a steady frame.
+
+```sh
+GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkTUIWorkload|BenchmarkView|BenchmarkMaxScrollOffset' -benchmem -benchtime=1s -count=5 ./internal/app | tee /tmp/twi-tui-bench.txt
+```
+
+T-010 baseline (2026-11-28, same Ryzen 7 5700X and Go 1.27.2, `GOMAXPROCS=2`, medians of five one-second samples). The host was shared with other heavy jobs (load average about 100 on 16 threads), so treat times as an upper bound and compare allocations first:
+
+| Benchmark | ms/op | MB/op | Allocations/op |
+| --- | ---: | ---: | ---: |
+| TUIWorkload/quiet-one | 7.58 | 0.79 | 22,352 |
+| TUIWorkload/quiet-many | 13.69 | 1.39 | 41,094 |
+| TUIWorkload/busy-one | 69.01 | 14.78 | 69,984 |
+| TUIWorkload/busy-many | 68.42 | 13.03 | 55,086 |
+| TUIWorkload/busy-animated | 50.55 | 17.73 | 59,242 |
+| View/messages=5000 (warm) | 22.80 | 3.59 | 39,165 |
+| MaxScrollOffset/messages=5000 (warm) | 7.56 | 2.29 | 2 |
+
+Times spread up to 100% between samples on that host; allocated bytes stayed within 1% for every case except busy-one (11%). The busy cases ran only a few iterations per second, which is why their allocation counts sit above the October medians. Rerun on an idle host before using these as a before figure.
+
+### Budget tests
+
+`internal/app/perf_budget_test.go` holds the phase 7 scaling contracts. Each test has its final assertion and stays skipped until the named task deletes its `t.Skip` line. They count bytes, allocations or renders, not wall time, so they run in plain `go test ./...` once enabled.
+
+| Test | Contract | Enabled by | Measured at T-010 (unskipped) |
+| --- | --- | --- | --- |
+| `TestIngestAllocsIndependentOfBacklog` | Scrolled Update+View allocated bytes at backlog 2,000 < 1.5x backlog 200 | T-154 | 1.76 MB/op vs 5.40 MB/op, ratio 3.07 |
+| `TestMinuteBoundaryDoesNotRerenderOldMessages` | Crossing a minute re-renders 0 of 500 messages older than an hour; a 2-minute-old one re-renders once | T-153 | 500 of 500 re-rendered |
+| `TestAnimationOffRendersOnce` | With motion off, `render.Rows` runs once per message | T-156 | needs the `renderRows` seam T-156 adds |
+| `TestViewAllocBudget` | Warm 120x40 busy-one View <= post-fix allocations x2 | T-158 | 41,248 allocations per warm View |
+
+The ingest test compares allocated bytes because the per-message backlog rebuild is a few large slices: the allocation count barely moves (about 42,000 vs 47,000) while the bytes triple.
+
+### CI performance evidence
+
+The `perf-evidence` job in `.github/workflows/ci.yml` runs `BenchmarkTUIWorkload` and `BenchmarkAppendBatch100*` five times with `GOMAXPROCS=2` and uploads `bench.txt` as the `perf-evidence` artifact. It never blocks a merge: shared runners vary too much to gate on time. To compare a branch, download its artifact and one from a `main` run and run `benchstat main.txt branch.txt`. The budget tests above are the blocking gate.
+
+### Service-level objectives
+
+These targets apply to the model benchmark on the reference machine with `GOMAXPROCS=2`. They are set at or slightly above the expected post-fix baselines (PERF-025) and are the phase 7 exit criteria. The regression budgets above stay as looser tripwires for any hardware.
+
+| Objective | Target | Owning work |
+| --- | --- | --- |
+| busy-one Update+View | <= 12 ms/op | PERF-003 step 1 (T-018), then T-154 |
+| Minute-boundary frame | <= 2x a normal frame | T-153 (`BenchmarkMinuteBoundaryFrame`) |
+| quiet-many Update+View | <= 3 ms/op | T-159 |
