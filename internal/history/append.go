@@ -46,11 +46,13 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 	}
 	defer tx.Rollback()
 	results := make([]AppendResult, 0, len(records))
-	hasModeration := false
+	// Only moderate changes rows stored earlier, so only a batch with a
+	// moderation record must re-read what it inserted.
+	needsRefresh := false
 	facts := batchFacts{}
 	for _, record := range records {
-		if kindOf(record) != kindMessage {
-			hasModeration = true
+		if isModerationKind(kindOf(record)) {
+			needsRefresh = true
 		}
 		r, inserted, err := s.appendRecord(ctx, tx, facts, record)
 		if err != nil {
@@ -59,7 +61,7 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 		facts.observe(r)
 		results = append(results, AppendResult{r, inserted})
 	}
-	if hasModeration {
+	if needsRefresh {
 		for i := range results {
 			if !results[i].Inserted {
 				continue
