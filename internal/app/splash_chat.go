@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -93,7 +93,7 @@ func (m shellModel) splashChatRows(fraction float64, width, maxRows int) []strin
 		line := splashChatScript[i]
 		text := line.text
 		if i == revealed-1 && typing < 1 {
-			text = truncateToFraction(text, typing)
+			text = termtext.TruncateToFraction(text, typing)
 		}
 		rows = append(rows, m.splashChatRow(splashMascots[line.mascot], text, width, canvas, i == revealed-1 && typing < 1))
 	}
@@ -113,16 +113,16 @@ func (m shellModel) splashChatRow(mascot splashMascot, text string, width int, c
 
 	// Drop the face first, before touching the message: what was said
 	// matters more than who has room to be drawn.
-	if uniseg.StringWidth(head+": "+text) > width {
+	if termtext.Width(head+": "+text) > width {
 		head = mascot.Name
 	}
 
 	styledHead := splashStyledLine(head, color, canvas, true)
 	styledSep := splashStyledLine(": ", m.theme.Muted, canvas, false)
-	body := fitLine(text, clampMin(width-uniseg.StringWidth(head)-2, 1))
+	body := fitLine(text, clampMin(width-termtext.Width(head)-2, 1))
 	styledBody := splashStyledLine(body, m.theme.Foreground, canvas, false)
 
-	plainWidth := uniseg.StringWidth(head) + 2 + uniseg.StringWidth(body)
+	plainWidth := termtext.Width(head) + 2 + termtext.Width(body)
 	pad := ""
 	if plainWidth < width {
 		pad = splashStyledLine(strings.Repeat(" ", width-plainWidth), m.theme.Foreground, canvas, false)
@@ -153,22 +153,4 @@ func splashChatProgress(fraction float64) (revealed int, typing float64) {
 	within := (progress - float64(index)*slot) / slot
 	typing = clampFraction(within / splashChatTypeShare)
 	return index + 1, typing
-}
-
-// truncateToFraction returns the leading portion of text, measured in
-// grapheme clusters so a multi-byte character is never split in half.
-func truncateToFraction(text string, fraction float64) string {
-	var clusters []string
-	graphemes := uniseg.NewGraphemes(text)
-	for graphemes.Next() {
-		clusters = append(clusters, graphemes.Str())
-	}
-	if len(clusters) == 0 {
-		return ""
-	}
-	keep := int(clampFraction(fraction) * float64(len(clusters)))
-	if keep >= len(clusters) {
-		return text
-	}
-	return strings.Join(clusters[:keep], "")
 }

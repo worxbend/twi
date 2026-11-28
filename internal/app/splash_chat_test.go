@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 func splashTestModel(t *testing.T, width, height int) (shellModel, time.Time) {
@@ -213,12 +214,12 @@ func TestSplashChatProgressBounds(t *testing.T) {
 func TestTruncateToFractionKeepsGraphemesWhole(t *testing.T) {
 	const text = "hey chat 👋 ʕ•ᴥ•ʔ"
 	for i := range 21 {
-		got := truncateToFraction(text, float64(i)/20)
+		got := termtext.TruncateToFraction(text, float64(i)/20)
 		if !strings.HasPrefix(text, got) {
-			t.Fatalf("truncateToFraction(%.2f) = %q, which is not a prefix of the original", float64(i)/20, got)
+			t.Fatalf("TruncateToFraction(%.2f) = %q, which is not a prefix of the original", float64(i)/20, got)
 		}
 	}
-	if got := truncateToFraction(text, 1); got != text {
+	if got := termtext.TruncateToFraction(text, 1); got != text {
 		t.Fatalf("full fraction = %q, want the whole string", got)
 	}
 }
