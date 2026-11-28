@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,30 +21,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
-
-func TestMain(m *testing.M) {
-
-	dir, err := os.MkdirTemp("", "twi-cli-test-config-")
-	if err != nil {
-		panic(err)
-	}
-	cacheDir, err := os.MkdirTemp("", "twi-cli-test-cache-")
-	if err != nil {
-		panic(err)
-	}
-	if err := os.Setenv("XDG_CONFIG_HOME", dir); err != nil {
-		panic(err)
-	}
-	if err := os.Setenv("XDG_CACHE_HOME", cacheDir); err != nil {
-		panic(err)
-	}
-	_ = os.Setenv("TWI_DEBUG_LOG", "")
-	_ = os.Setenv("TWI_DEBUG_LOG_PATH", "")
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	_ = os.RemoveAll(cacheDir)
-	os.Exit(code)
-}
 
 func TestHelp(t *testing.T) {
 	r := newRunner()
@@ -1782,117 +1757,6 @@ func TestDoctorReportsConfigLoadErrorAndUsesEnvFallback(t *testing.T) {
 	}
 	if strings.Contains(run.stdout, "oauth:secret") {
 		t.Fatalf("doctor output leaked token: %s", run.stdout)
-	}
-}
-
-func doctorCheck(t *testing.T, report doctor.Report, name string) doctor.Check {
-	t.Helper()
-	for _, check := range report.Checks {
-		if check.Name == name {
-			return check
-		}
-	}
-	t.Fatalf("doctor report missing check %q: %#v", name, report.Checks)
-	return doctor.Check{}
-}
-
-func freeLocalPort(t *testing.T) int {
-	t.Helper()
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen on ephemeral port: %v", err)
-	}
-	defer listener.Close()
-
-	addr, ok := listener.Addr().(*net.TCPAddr)
-	if !ok {
-		t.Fatalf("listener addr = %T, want *net.TCPAddr", listener.Addr())
-	}
-	return addr.Port
-}
-
-func assertOutputDoesNotContain(t *testing.T, output string, values ...string) {
-	t.Helper()
-	for _, value := range values {
-		if strings.Contains(output, value) {
-			t.Fatalf("output leaked %q: %s", value, output)
-		}
-	}
-}
-
-func clearTwitchCredentialEnv(t *testing.T) {
-	t.Helper()
-	for _, key := range []string{
-		"TWI_TWITCH_USERNAME",
-		"TWI_TWITCH_OAUTH_TOKEN",
-		"TWI_TWITCH_REFRESH_TOKEN",
-		"TWI_TWITCH_CLIENT_ID",
-		"TWI_TWITCH_CLIENT_SECRET",
-		"TWITCH_USERNAME",
-		"TWITCH_ACCESS_TOKEN",
-		"TWITCH_REFRESH_TOKEN",
-		"TWITCH_CLIENT_ID",
-		"TWITCH_CLIENT_SECRET",
-	} {
-		t.Setenv(key, "")
-	}
-}
-
-// clearTWIEnv blanks every TWI_/TWITCH_ variable present in the environment,
-// so tests that assert on config-file values are not affected by whatever a
-// developer shell happens to export. Blank values are enough: config.Load
-// skips empty env entries exactly as if they were unset.
-func clearTWIEnv(t *testing.T) {
-	t.Helper()
-	for _, entry := range os.Environ() {
-		key, _, ok := strings.Cut(entry, "=")
-		if !ok {
-			continue
-		}
-		if strings.HasPrefix(key, "TWI_") || strings.HasPrefix(key, "TWITCH_") {
-			t.Setenv(key, "")
-		}
-	}
-}
-
-func writeStoredCredentialFixture(t *testing.T, record storage.CredentialRecord) {
-	t.Helper()
-	store, err := storage.NewDefaultCredentialFileStore()
-	if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {
-		t.Skipf("credential-file fallback unsupported on this platform: %v", err)
-	}
-	if err != nil {
-		t.Fatalf("NewDefaultCredentialFileStore returned error: %v", err)
-	}
-	if err := store.SaveCredentials(context.Background(), record); err != nil {
-		t.Fatalf("SaveCredentials fixture returned error: %v", err)
-	}
-}
-
-func writeRawStoredCredentialFile(t *testing.T, content string) {
-	t.Helper()
-	if _, err := storage.NewDefaultCredentialFileStore(); errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {
-		t.Skipf("credential-file fallback unsupported on this platform: %v", err)
-	} else if err != nil {
-		t.Fatalf("NewDefaultCredentialFileStore returned error: %v", err)
-	}
-	path, err := storage.DefaultCredentialFilePath()
-	if err != nil {
-		t.Fatalf("DefaultCredentialFilePath returned error: %v", err)
-	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, storage.CredentialDirectoryMode); err != nil {
-		t.Fatalf("mkdir credential dir: %v", err)
-	}
-	if err := os.Chmod(dir, storage.CredentialDirectoryMode); err != nil {
-		t.Fatalf("chmod credential dir: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(content), storage.CredentialFileMode); err != nil {
-		t.Fatalf("write credential file: %v", err)
-	}
-	if err := os.Chmod(path, storage.CredentialFileMode); err != nil {
-		t.Fatalf("chmod credential file: %v", err)
 	}
 }
 
