@@ -108,6 +108,16 @@ func migrate(ctx context.Context, db *sql.DB, from int) error {
 	return nil
 }
 
+// startWriter switches an upgraded store to WAL and ends the capture
+// intervals a crashed writer left open.
+func startWriter(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;"); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, "UPDATE capture_intervals SET ended=heartbeat, clean=0 WHERE ended IS NULL")
+	return err
+}
+
 // commitSchema runs apply and stamps version in one transaction.
 func commitSchema(ctx context.Context, db *sql.DB, version int, apply func(context.Context, *sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)

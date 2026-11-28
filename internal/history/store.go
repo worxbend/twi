@@ -158,10 +158,7 @@ func open(parent context.Context, path string, writer, existing bool) (s *Store,
 		if err = migrate(ctx, s.db, version); err != nil {
 			return nil, err
 		}
-		if _, err = s.db.ExecContext(ctx, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;"); err != nil {
-			return nil, err
-		}
-		if _, err = s.db.ExecContext(ctx, "UPDATE capture_intervals SET ended=heartbeat, clean=0 WHERE ended IS NULL"); err != nil {
+		if err = startWriter(ctx, s.db); err != nil {
 			return nil, err
 		}
 	}
@@ -173,10 +170,8 @@ func open(parent context.Context, path string, writer, existing bool) (s *Store,
 		return nil, err
 	}
 	if writer {
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			if e := os.Chmod(path+suffix, 0600); e != nil && !os.IsNotExist(e) {
-				return nil, e
-			}
+		if err = restrictStoreFiles(path); err != nil {
+			return nil, err
 		}
 	}
 	return s, nil

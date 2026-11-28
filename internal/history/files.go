@@ -25,6 +25,16 @@ func checkFile(path string, required bool) error {
 	}
 	return nil
 }
+
+// restrictStoreFiles makes the store and its WAL files owner-only.
+func restrictStoreFiles(path string) error {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if e := os.Chmod(path+suffix, 0600); e != nil && !os.IsNotExist(e) {
+			return e
+		}
+	}
+	return nil
+}
 func privateDirectory(path string) error {
 	if e := os.MkdirAll(path, 0700); e != nil {
 		return e

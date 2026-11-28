@@ -18,7 +18,6 @@
     "file:internal/cli/setup.go": 471,
     "file:internal/config/config.go": 548,
     "file:internal/doctor/doctor.go": 626,
-    "file:internal/history/store.go": 402,
     "file:internal/render/message.go": 869,
     "file:internal/storage/credentials.go": 903,
     "file:internal/theme/presets.go": 720,
