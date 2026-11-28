@@ -63,7 +63,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, in
 	fs.BoolVar(&o.broadcast, "broadcast", false, "explicit multi-channel fan-out")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "validate without authentication or sending")
 	fs.DurationVar(&o.interval, "min-interval", 0, "additional per-channel send interval")
-	fs.DurationVar(&o.timeout, "request-timeout", 15*time.Second, "per-send request timeout")
+	fs.DurationVar(&o.timeout, "request-timeout", defaultRequestTimeout, "per-send request timeout")
 	fs.DurationVar(&o.duration, "duration", 0, "maximum total producer duration")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: twi produce -t CHANNEL [-m TEXT | --file PATH] [--dry-run]")

@@ -99,3 +99,11 @@ func pinnedHistoryStore(t *testing.T) (string, string) {
 	}
 	return path, store.UUID()
 }
+
+// The --max-bytes default is spelled for flag help; it must still be the
+// budget a new store records.
+func TestDefaultHistoryBudgetIsStoreDefault(t *testing.T) {
+	if budget, err := parseByteBudget(defaultHistoryBudget); err != nil || budget != history.DefaultMaxBytes {
+		t.Fatal(budget, err)
+	}
+}

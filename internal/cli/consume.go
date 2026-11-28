@@ -179,7 +179,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 					continue
 				}
 				if len(ready) < wanted {
-					if len(pending) >= 1024 {
+					if len(pending) >= liveStartupBufferLimit {
 						dataDiagnostic(stderr, o.dataOptions, "capture_gap", errors.New("startup buffer full"))
 						if !o.allowPartial {
 							return 6

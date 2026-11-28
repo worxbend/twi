@@ -28,14 +28,14 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, "unknown history command")
 		return 2
 	}
-	o := dataOptions{format: "jsonl", diagnosticFormat: "text", connectTimeout: 30 * time.Second}
+	o := dataOptions{format: "jsonl", diagnosticFormat: "text", connectTimeout: defaultConnectTimeout}
 	fs := flag.NewFlagSet("history "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.historyPath, "history", "", "history database path")
 	fs.StringVar(&o.format, "format", "jsonl", "jsonl or text")
 	fs.StringVar(&o.diagnosticFormat, "diagnostic-format", "text", "text or jsonl")
 	age := history.DefaultRetentionAge
-	budget := "1GiB"
+	budget := defaultHistoryBudget
 	dry := false
 	if args[0] == "prune" {
 		fs.DurationVar(&age, "retention", age, "retained age")

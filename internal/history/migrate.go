@@ -28,8 +28,10 @@ const (
 const (
 	// DefaultRetentionAge is the retained age of a new store policy and the
 	// default age a prune keeps.
-	DefaultRetentionAge       = 7 * 24 * time.Hour
-	defaultMaxBytes     int64 = 1 << 30
+	DefaultRetentionAge = 7 * 24 * time.Hour
+	// DefaultMaxBytes is the store byte budget of a new store policy and the
+	// default budget a prune or recorder targets.
+	DefaultMaxBytes int64 = 1 << 30
 )
 
 // migration upgrades a store to schema `to` from the version just below it.
@@ -143,7 +145,7 @@ func createStorePolicy(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, storePolicyDDL); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO store_policy VALUES(1,?,?)", int64(DefaultRetentionAge), defaultMaxBytes)
+	_, err := tx.ExecContext(ctx, "INSERT INTO store_policy VALUES(1,?,?)", int64(DefaultRetentionAge), DefaultMaxBytes)
 	return err
 }
 

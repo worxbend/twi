@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"sync"
-	"time"
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/chatservice"
@@ -61,7 +60,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		capture = recorder
 	}
 	source, err := app.NewServiceChatSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: 30 * time.Second}, opts.transport)
+		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: defaultConnectTimeout}, opts.transport)
 	}, opts.transport, capture)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
@@ -128,7 +127,7 @@ func (r *runner) newStoredAcknowledgedSender(ctx context.Context, cfg config.Con
 // resolving again would mark the applied saved token as shadowed and drop the
 // sender's Reload and Persist (CLI-005).
 func (r *runner) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
-	delivery, err := r.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: 30 * time.Second}, timeout: 15 * time.Second, rate: "wait"})
+	delivery, err := r.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: defaultConnectTimeout}, timeout: defaultRequestTimeout, rate: "wait"})
 	if err != nil {
 		return nil, err
 	}

@@ -33,7 +33,7 @@ func addDataFlags(fs *flag.FlagSet, o *dataOptions, history bool) {
 	fs.BoolVar(&o.json, "J", false, "JSONL output")
 	fs.BoolVar(&o.quiet, "quiet", false, "suppress informational diagnostics")
 	fs.BoolVar(&o.quiet, "q", false, "suppress informational diagnostics")
-	fs.DurationVar(&o.connectTimeout, "connect-timeout", 30*time.Second, "initial readiness timeout")
+	fs.DurationVar(&o.connectTimeout, "connect-timeout", defaultConnectTimeout, "initial readiness timeout")
 	if history {
 		fs.StringVar(&o.historyPath, "history", "", "history database path")
 	}

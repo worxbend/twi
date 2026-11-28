@@ -41,8 +41,8 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	addDataFlags(fs, &o, true)
-	retention := fs.Duration("retention", 168*time.Hour, "retained age")
-	budget := fs.String("max-bytes", "1GiB", "target total store budget including WAL")
+	retention := fs.Duration("retention", history.DefaultRetentionAge, "retained age")
+	budget := fs.String("max-bytes", defaultHistoryBudget, "target total store budget including WAL")
 	transport := fs.String("transport", "irc", "irc or eventsub")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
