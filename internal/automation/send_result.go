@@ -7,7 +7,7 @@ type DropReason struct {
 	Message string `json:"message"`
 }
 type SendResult struct {
-	Transport     string      `json:"transport,omitempty"`
+	Transport     Transport   `json:"transport,omitempty"`
 	Authorization string      `json:"authorization,omitempty"`
 	ForSourceOnly *bool       `json:"for_source_only,omitempty"`
 	SchemaVersion int         `json:"schema_version"`

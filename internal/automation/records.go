@@ -3,6 +3,24 @@ package automation
 
 import "time"
 
+// Record and send-result discriminators. They are wire strings: consumers
+// match on them and history persists and filters on them, so a value never
+// changes.
+const (
+	// RecordTypeSendResult is the type of a producer's send receipt.
+	RecordTypeSendResult = "send_result"
+	// SourceLive marks a record read from a live chat reader.
+	SourceLive = "live"
+	// SourceHistory marks a record read back from recorded history.
+	SourceHistory = "history"
+	// SourceLocal marks a record that never came from Twitch; history
+	// refuses to store it.
+	SourceLocal = "local"
+	// TimeSourceReceived marks an event time copied from the local receive
+	// time because the platform supplied none.
+	TimeSourceReceived = "received"
+)
+
 type Channel struct {
 	ID    string `json:"id"`
 	Login string `json:"login"`
@@ -53,7 +71,7 @@ type Record struct {
 	EventAt              time.Time         `json:"event_at"`
 	ReceivedAt           time.Time         `json:"received_at"`
 	TimeSource           string            `json:"time_source"`
-	Transport            string            `json:"transport"`
+	Transport            Transport         `json:"transport"`
 	Source               string            `json:"source"`
 	Cursor               *string           `json:"cursor"`
 	Reply                *Reply            `json:"reply"`

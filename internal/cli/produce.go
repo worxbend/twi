@@ -314,7 +314,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 					outputOrStorageFailure = true
 				}
 			}
-			receipt.Transport = o.transport
+			receipt.Transport = automation.Transport(o.transport)
 			receipt.Authorization = o.authMode
 			if o.authMode == "app" {
 				sourceOnly := o.sharedChat != "all"

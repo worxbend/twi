@@ -40,7 +40,7 @@ func SafeText(s string) string {
 
 // FromEvent omits raw tags and wire frames. received is the local observation time.
 func FromEvent(e twitch.Event, received time.Time, transport string) (automation.Record, bool) {
-	r := automation.Record{SchemaVersion: 1, ReceivedAt: received, EventAt: received, TimeSource: "received", Transport: transport, Source: "live"}
+	r := automation.Record{SchemaVersion: 1, ReceivedAt: received, EventAt: received, TimeSource: "received", Transport: automation.Transport(transport), Source: "live"}
 	switch e.Kind {
 	case twitch.EventMessage:
 		m := e.Message
