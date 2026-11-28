@@ -1,0 +1,300 @@
+package history
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pinnedSchemaVersion is the schema a writer upgrades every older store to.
+// Each version below it has a frozen fixture in testdata/schema_v<N>.sql.
+const pinnedSchemaVersion = 7
+
+const schemaFixtureUUID = "0123456789abcdef0123456789abcdef"
+
+// incrementalAutoVacuum is PRAGMA auto_vacuum's value for INCREMENTAL. It is
+// fixed when the first table is created, so initialize must set it first.
+const incrementalAutoVacuum = 2
+
+// upgradedTombstonesSQL is the tombstones DDL that SQLite's ALTER TABLE ADD
+// COLUMN leaves in a store that started before schema 3. It keeps the
+// column's DEFAULT 0, which a store created at schema 3 or later never had,
+// so those stores do not match a fresh store byte for byte. Pinned as today's
+// behaviour (DATA-003): a migration must not rebuild the table to hide it.
+const upgradedTombstonesSQL = "CREATE TABLE tombstones(channel TEXT NOT NULL,message_id TEXT NOT NULL, deleted_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(channel,message_id))"
+
+func TestMigrationsFromEveryVersion(t *testing.T) {
+	fresh := fixture(t)
+	if mode := pragmaInt(t, fresh.db, "auto_vacuum"); mode != incrementalAutoVacuum {
+		t.Fatalf("fresh store auto_vacuum %d, want incremental", mode)
+	}
+	freshSchema := schemaObjects(t, fresh.db)
+	var firstDump string
+	for from := 1; from < pinnedSchemaVersion; from++ {
+		t.Run(fmt.Sprintf("v%d", from), func(t *testing.T) {
+			s, err := OpenExistingWriter(schemaFixture(t, from))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { s.Close() })
+			assertUpgradedIdentity(t, s)
+			assertSchemaMatchesFresh(t, s.db, freshSchema, from)
+			assertMigratedData(t, s.db)
+			dump := tableDump(t, s.db)
+			if firstDump == "" {
+				firstDump = dump
+			} else if dump != firstDump {
+				t.Fatalf("migrated rows differ from the v1 fixture:\n%s\nwant:\n%s", dump, firstDump)
+			}
+		})
+	}
+}
+
+func TestOpenVersionGates(t *testing.T) {
+	for from := 1; from < pinnedSchemaVersion; from++ {
+		t.Run(fmt.Sprintf("reader v%d", from), func(t *testing.T) {
+			path := schemaFixture(t, from)
+			s, err := Open(path)
+			if from < 6 {
+				want := fmt.Sprintf("history schema %d requires writer upgrade; run twi history upgrade --history PATH before reading", from)
+				if err == nil || err.Error() != want {
+					s.Close()
+					t.Fatalf("reader on schema %d: got %v, want %q", from, err, want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if got := userVersion(t, s.db); got != from || s.schema != from {
+				t.Fatalf("reader migrated schema %d to %d (store reports %d)", from, got, s.schema)
+			}
+		})
+	}
+	openers := map[string]func(string) (*Store, error){"Open": Open, "OpenWriter": OpenWriter, "OpenExistingWriter": OpenExistingWriter}
+	for name, opener := range openers {
+		t.Run("newer schema "+name, func(t *testing.T) {
+			want := fmt.Sprintf("unsupported newer history schema %d", pinnedSchemaVersion+1)
+			if newer, err := opener(newerSchemaStore(t)); err == nil || err.Error() != want {
+				newer.Close()
+				t.Fatalf("got %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+// newerSchemaStore returns the path of a fresh store stamped one version past
+// what this binary supports. Each caller gets its own file: a refused open
+// does not release the writer lock today, so a shared file would report
+// ErrWriterBusy to the next opener.
+func newerSchemaStore(t *testing.T) string {
+	t.Helper()
+	s, err := OpenWriter(filepath.Join(t.TempDir(), "private", "chat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err = s.db.Exec(fmt.Sprintf("PRAGMA user_version=%d", pinnedSchemaVersion+1)); err != nil {
+		t.Fatal(err)
+	}
+	return s.path
+}
+
+// schemaFixture builds a private store file from testdata/schema_v<version>.sql.
+func schemaFixture(t *testing.T, version int) string {
+	t.Helper()
+	script, err := os.ReadFile(filepath.Join("testdata", fmt.Sprintf("schema_v%d.sql", version)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "private")
+	if err = os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "chat.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(string(script)); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func assertUpgradedIdentity(t *testing.T, s *Store) {
+	t.Helper()
+	if got := userVersion(t, s.db); got != pinnedSchemaVersion || s.schema != pinnedSchemaVersion {
+		t.Fatalf("user_version %d, store schema %d, want %d", got, s.schema, pinnedSchemaVersion)
+	}
+	if s.UUID() != schemaFixtureUUID {
+		t.Fatalf("uuid %q, want %q", s.UUID(), schemaFixtureUUID)
+	}
+	high, err := s.HighWater(context.Background())
+	if err != nil || high != 15 {
+		t.Fatalf("high water %d (%v), want 15", high, err)
+	}
+	if seq, err := s.ParseCursor(context.Background(), s.Cursor(13)); err != nil || seq != 13 {
+		t.Fatalf("cursor to seq 13: %d, %v", seq, err)
+	}
+}
+
+func assertSchemaMatchesFresh(t *testing.T, db *sql.DB, fresh map[string]string, from int) {
+	t.Helper()
+	want := make(map[string]string, len(fresh))
+	for key, ddl := range fresh {
+		want[key] = ddl
+	}
+	if from < 3 {
+		want["table tombstones"] = normalizeSQL(upgradedTombstonesSQL)
+	}
+	got := schemaObjects(t, db)
+	for key, ddl := range want {
+		if got[key] != ddl {
+			t.Errorf("%s:\n got %q\nwant %q", key, got[key], ddl)
+		}
+	}
+	for key := range got {
+		if _, ok := want[key]; !ok {
+			t.Errorf("unexpected schema object %s", key)
+		}
+	}
+}
+
+func assertMigratedData(t *testing.T, db *sql.DB) {
+	t.Helper()
+	wantEvents := []string{
+		"10 deleted=0 text=hello world reply=",
+		"11 deleted=1 text= reply=",
+		"12 deleted=0 text=reply text reply=",
+		"13 deleted=1 text= reply=",
+		"15 deleted=0 text= reply=",
+	}
+	gotEvents := queryLines(t, db, "SELECT seq||' deleted='||deleted||' text='||COALESCE(json_extract(payload,'$.text'),'')||' reply='||COALESCE(json_extract(payload,'$.reply.text'),'') FROM events ORDER BY seq")
+	assertLines(t, "events", gotEvents, wantEvents)
+	assertLines(t, "search", queryLines(t, db, "SELECT rowid||' '||text FROM event_search ORDER BY rowid"), []string{"10 hello world", "12 reply text"})
+	assertLines(t, "boundaries", queryLines(t, db, "SELECT channel||' '||user_id||' '||user_login||' '||before_at FROM moderation_boundaries"), []string{"alpha u4  500"})
+	assertLines(t, "tombstones", queryLines(t, db, "SELECT channel||' '||message_id||' '||deleted_at FROM tombstones"), []string{"alpha m2 0"})
+	assertLines(t, "policy", queryLines(t, db, "SELECT retention_age||' '||max_bytes FROM store_policy"), []string{"604800000000000 1073741824"})
+	assertLines(t, "captures", queryLines(t, db, "SELECT id||' '||ended||' '||clean FROM capture_intervals"), []string{"1 450 0"})
+}
+
+func assertLines(t *testing.T, what string, got, want []string) {
+	t.Helper()
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("%s:\n got %q\nwant %q", what, got, want)
+	}
+}
+
+// schemaObjects maps "type name" to whitespace-normalized DDL for every
+// sqlite_master entry, so two stores compare independent of creation order.
+func schemaObjects(t *testing.T, db *sql.DB) map[string]string {
+	t.Helper()
+	objects := map[string]string{}
+	rows, err := db.Query("SELECT type,name,COALESCE(sql,'') FROM sqlite_master")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, name, ddl string
+		if err = rows.Scan(&kind, &name, &ddl); err != nil {
+			t.Fatal(err)
+		}
+		objects[kind+" "+name] = normalizeSQL(ddl)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return objects
+}
+
+func normalizeSQL(ddl string) string { return strings.Join(strings.Fields(ddl), " ") }
+
+// tableDump renders every row of every table except FTS shadow tables, whose
+// segment layout depends on insert history rather than on stored content.
+func tableDump(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	tables := queryLines(t, db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'event_search%' ORDER BY name")
+	var dump strings.Builder
+	for _, table := range tables {
+		fmt.Fprintf(&dump, "[%s]\n", table)
+		for _, row := range queryRows(t, db, "SELECT * FROM "+table+" ORDER BY 1,2") {
+			fmt.Fprintln(&dump, row)
+		}
+	}
+	dump.WriteString("[event_search]\n")
+	for _, row := range queryRows(t, db, "SELECT rowid,text,channel FROM event_search ORDER BY rowid") {
+		fmt.Fprintln(&dump, row)
+	}
+	return dump.String()
+}
+
+func queryLines(t *testing.T, db *sql.DB, query string) []string {
+	t.Helper()
+	var lines []string
+	for _, row := range queryRows(t, db, query) {
+		lines = append(lines, row[0])
+	}
+	return lines
+}
+
+// queryRows returns each row as its columns rendered as text, NULL as "<null>".
+func queryRows(t *testing.T, db *sql.DB, query string) [][]string {
+	t.Helper()
+	rows, err := db.Query(query)
+	if err != nil {
+		t.Fatal(query, err)
+	}
+	defer rows.Close()
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out [][]string
+	for rows.Next() {
+		cells := make([]sql.NullString, len(columns))
+		targets := make([]any, len(columns))
+		for i := range cells {
+			targets[i] = &cells[i]
+		}
+		if err = rows.Scan(targets...); err != nil {
+			t.Fatal(err)
+		}
+		row := make([]string, len(cells))
+		for i, cell := range cells {
+			row[i] = "<null>"
+			if cell.Valid {
+				row[i] = cell.String
+			}
+		}
+		out = append(out, row)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func userVersion(t *testing.T, db *sql.DB) int { return pragmaInt(t, db, "user_version") }
+
+func pragmaInt(t *testing.T, db *sql.DB, name string) int {
+	t.Helper()
+	var value int
+	if err := db.QueryRow("PRAGMA " + name).Scan(&value); err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
