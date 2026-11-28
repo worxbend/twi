@@ -11,7 +11,7 @@ import (
 )
 
 func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
-	model := newMockModel("example", config.Default())
+	model := newMockModel("example", configLoggedInAs("example"))
 	model.selfBroadcasterID = "123"
 	model.services.followerLookup = &appFakeFollowerLookup{page: twitch.FollowersPage{Total: 42, Followers: []twitch.Follower{
 		{UserID: "1", UserName: "Viewer1"},

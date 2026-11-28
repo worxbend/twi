@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"log/slog"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -84,8 +83,7 @@ func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellMode
 		// GetChannelFollowers only ever returns the logged-in user's own
 		// followers, so the page can annotate a roster only while the active
 		// channel is the user's own channel.
-		if username := m.effectiveConfig.Twitch.Username; username != "" &&
-			strings.EqualFold(m.activeChannelState().name, username) {
+		if isOwnChannel(m.activeChannelName(), m.effectiveConfig.Twitch.Username) {
 			m.activeChannelState().roster.applyFollowers(msg.followers.Followers)
 		}
 	}
@@ -97,6 +95,14 @@ func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellMode
 		m.metrics.subscriberCountKnown = true
 	}
 	return m
+}
+
+// isOwnChannel reports whether channel belongs to the logged-in account
+// username. Follower and subscriber metrics are polled for that account
+// (resolveChannelMetricsCommand), so they describe only that channel.
+func isOwnChannel(channel, username string) bool {
+	own := channelKey(username)
+	return own != "" && channelKey(channel) == own
 }
 
 func (m shellModel) debugChannelMetricsFailed(kind string, err error) {

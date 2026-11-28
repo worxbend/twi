@@ -207,7 +207,11 @@ func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []stat
 	pulse := statusPulse(now)
 
 	parts := make([]statusMetric, 0, 8)
-	if active.live {
+	switch {
+	case !active.liveStatusKnown:
+		// No Get Streams result yet (no resolver, or the first poll is still
+		// in flight): claiming OFFLINE would be a false signal.
+	case active.live:
 		parts = append(parts, statusMetric{
 			text: pulseLabel("LIVE", pulse) + " " + formatElapsed(liveElapsed(now, active.liveSince)),
 			kind: metricLive,
@@ -215,14 +219,19 @@ func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []stat
 		if active.viewerCount > 0 {
 			parts = append(parts, statusMetric{text: fmt.Sprintf("viewers=%d", active.viewerCount), kind: metricCount})
 		}
-	} else {
+	default:
 		parts = append(parts, statusMetric{text: "OFFLINE", kind: metricLive})
 	}
-	if m.metrics.followerCountKnown {
-		parts = append(parts, statusMetric{text: fmt.Sprintf("followers=%d", m.metrics.followerCount), kind: metricCount})
-	}
-	if m.metrics.subscriberCountKnown {
-		parts = append(parts, statusMetric{text: fmt.Sprintf("subs=%d", m.metrics.subscriberCount), kind: metricCount})
+	// Follower and subscriber counts are the logged-in account's, not the
+	// active channel's; next to another channel's viewers they would read as
+	// that channel's.
+	if isOwnChannel(active.name, m.effectiveConfig.Twitch.Username) {
+		if m.metrics.followerCountKnown {
+			parts = append(parts, statusMetric{text: fmt.Sprintf("followers=%d", m.metrics.followerCount), kind: metricCount})
+		}
+		if m.metrics.subscriberCountKnown {
+			parts = append(parts, statusMetric{text: fmt.Sprintf("subs=%d", m.metrics.subscriberCount), kind: metricCount})
+		}
 	}
 	if debugRecording {
 		parts = append(parts, statusMetric{text: pulseLabel("REC", pulse), kind: metricRecording})

@@ -75,6 +75,7 @@ func newMockModelWithClock(channel string, cfg config.Config, clock animation.Cl
 		}
 		state.messages = seededMockMessages(channelName, connectedAt)
 		state.live = true
+		state.liveStatusKnown = true
 		state.liveSince = connectedAt
 		state.viewerCount = 128
 	}

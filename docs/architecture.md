@@ -179,6 +179,16 @@ capability — only `stream_status_mode`/`emote_autocomplete_mode` and Twitch
 API credentials. Both are `nil`-able app-facing interfaces so `--mock` mode
 and credential-free runs degrade to simulated/sample data instead of failing.
 
+The status bar separates channel-scoped from account-scoped telemetry. The
+LIVE/OFFLINE badge and viewer count describe the active channel, and the badge
+appears only once a Get Streams poll has reported that channel
+(`channelState.liveStatusKnown`): with no resolver, or before the first poll
+answers, it shows neither LIVE nor OFFLINE. Follower and subscriber counts are
+polled for the logged-in account (`Twitch.Username`), so they appear only while
+the active channel is that account's own; on any other channel they are hidden
+rather than shown with a `my ` prefix, which would still sit next to another
+channel's viewers.
+
 ## Automation and durable history
 
 Producer, consumer, foreground recorder, and local history commands are implemented

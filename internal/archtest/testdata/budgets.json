@@ -128,7 +128,7 @@
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
     "func:internal/twitch/irc.oauthRefreshConfig.refresh": 77,
-    "package-lines:internal/app": 15103,
+    "package-lines:internal/app": 15119,
     "package-lines:internal/cli": 5391,
     "params:internal/app.gradientBackgroundLine": 8,
     "params:internal/app.gradientForegroundText": 6,

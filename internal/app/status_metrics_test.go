@@ -9,6 +9,21 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// configLoggedInAs is the default config for the account login, the account
+// whose follower and subscriber counts the status bar polls.
+func configLoggedInAs(login string) config.Config {
+	cfg := config.Default()
+	cfg.Twitch.Username = login
+	return cfg
+}
+
+// newUnpolledModel is a shell whose channels have had no stream status poll
+// yet. The mock seeds a known demo LIVE status, so a first poll against it
+// would not be a baseline.
+func newUnpolledModel(channel string, cfg config.Config) shellModel {
+	return newLiveModelWithClock(channel, cfg, NewFakeChatClient(1), nil)
+}
+
 func TestFormatStatusMetrics(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -30,7 +45,7 @@ func TestFormatStatusMetrics(t *testing.T) {
 			notContains: []string{"LIVE", "viewers=", "followers=", "subs=", "REC", "cpu="},
 		},
 		{
-			name: "live with all metrics",
+			name: "live with all metrics on own channel",
 			setup: func(model *shellModel, now time.Time) {
 				model.metrics.followerCount = 42
 				model.metrics.followerCountKnown = true
@@ -54,7 +69,7 @@ func TestFormatStatusMetrics(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			model := newMockModel("example", config.Default())
+			model := newMockModel("example", configLoggedInAs("example"))
 			liveSince := model.channels.activeState().liveSince
 			now := tt.now(liveSince)
 			if tt.setup != nil {
@@ -69,6 +84,58 @@ func TestFormatStatusMetrics(t *testing.T) {
 			for _, unwanted := range tt.notContains {
 				if strings.Contains(line, unwanted) {
 					t.Errorf("formatStatusMetrics = %q, unexpectedly contains %q", line, unwanted)
+				}
+			}
+		})
+	}
+}
+
+// FEAT-015: without a Get Streams result (no resolver, stream_status_mode=off,
+// or the first poll still in flight) twi cannot tell live from offline, so
+// the status bar claims neither until a poll answers.
+func TestStatusBarShowsNoLiveBadgeUntilStatusIsKnown(t *testing.T) {
+	h := newLiveHarness(t, "example", config.Default(), NewFakeChatClient(1))
+	h.resize(160, 24)
+
+	if view := h.view(); strings.Contains(view, "OFFLINE") {
+		t.Fatalf("status bar shows OFFLINE before any stream status poll:\n%s", view)
+	}
+
+	h.send(streamStatusResolvedMsg{results: []twitch.StreamInfo{{UserLogin: "example", Live: false}}})
+	if view := h.view(); !strings.Contains(view, "OFFLINE") {
+		t.Fatalf("status bar missing OFFLINE after a poll reported the stream offline:\n%s", view)
+	}
+}
+
+// FEAT-015: follower/subscriber counts belong to the logged-in account, so
+// the status bar shows them only while that account's own channel is active.
+func TestStatusBarShowsAccountCountsOnlyOnOwnChannel(t *testing.T) {
+	tests := []struct {
+		name       string
+		username   string
+		wantCounts bool
+	}{
+		{name: "own channel", username: "example", wantCounts: true},
+		{name: "own channel with different case", username: "Example", wantCounts: true},
+		{name: "another channel", username: "someoneelse", wantCounts: false},
+		{name: "no configured username", username: "", wantCounts: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newLiveHarness(t, "example", configLoggedInAs(tt.username), NewFakeChatClient(1))
+			h.m.services.followerLookup = &appFakeFollowerLookup{}
+			h.m.services.subscriptionLookup = &appFakeSubscriptionLookup{}
+			h.resize(160, 24)
+
+			h.send(channelMetricsResolvedMsg{
+				followers:     twitch.FollowersPage{Total: 42},
+				subscriptions: twitch.SubscriptionsPage{Total: 7},
+			})
+
+			view := h.view()
+			for _, count := range []string{"followers=42", "subs=7"} {
+				if got := strings.Contains(view, count); got != tt.wantCounts {
+					t.Errorf("status bar contains %q = %v, want %v:\n%s", count, got, tt.wantCounts, view)
 				}
 			}
 		})

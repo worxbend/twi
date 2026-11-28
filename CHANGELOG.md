@@ -23,6 +23,9 @@ report their build revision and `development` unless an explicit version is supp
   description containing "failed" or "saved" no longer turns red or green, a
   wrapped error is red on every line, and "saved" / "marker created!" now show
   in the success colour instead of the header accent.
+- **Status bar telemetry:** the status bar no longer shows OFFLINE while a
+  channel's live status is unknown, and shows your follower and subscriber
+  counts only while your own channel is active.
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
 - **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable

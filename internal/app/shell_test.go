@@ -2891,7 +2891,7 @@ func TestScheduleEmoteIndexLookupNoIndex(t *testing.T) {
 func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 	cfg := config.Default()
 	cfg.DefaultChannels = []string{"alpha", "beta"}
-	model := newMockModel("alpha", cfg)
+	model := newUnpolledModel("alpha", cfg)
 
 	startedAt := time.Date(2026, 7, 12, 18, 0, 0, 0, time.UTC)
 	model.applyStreamStatusResults([]twitch.StreamInfo{
@@ -2915,7 +2915,7 @@ func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 func TestApplyStreamStatusResultsLogsLiveOfflineTransitionsAfterBaseline(t *testing.T) {
 	cfg := config.Default()
 	cfg.DefaultChannels = []string{"alpha"}
-	model := newMockModel("alpha", cfg)
+	model := newUnpolledModel("alpha", cfg)
 
 	model.applyStreamStatusResults([]twitch.StreamInfo{{UserLogin: "alpha", Live: false}})
 	if len(model.activity.activityLog) != 0 {
