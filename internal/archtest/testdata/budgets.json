@@ -21,7 +21,7 @@
     "file:internal/twitch/irc/client.go": 753,
     "file:internal/twitch/irc/irc_client_test.go": 919,
     "file:internal/twitch/irc/managed_session.go": 424,
-    "file:internal/twitch/irc/normalize.go": 536,
+    "file:internal/twitch/irc/normalize.go": 425,
     "func:cmd/twi.TestSignalExitWithBlockedInput": 64,
     "func:internal/app.(*HistoryChatSource).run": 101,
     "func:internal/app.(*ServiceChatSource).handle": 91,
