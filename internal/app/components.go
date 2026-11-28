@@ -242,53 +242,85 @@ func pickerHeaderRuns(line string, tokens theme.Tokens) []run {
 	return runs
 }
 
+// formLineKind says how styleFormLines draws a form row. The code that
+// builds a row sets it, so user text in a row (a stream title, a tag, a
+// marker description) can never borrow a status colour.
+type formLineKind int
+
+const (
+	formField    formLineKind = iota // plain row; the zero value, so padding rows are plain
+	formHeader                       // pane title, with an optional " (hint)"
+	formSelected                     // the "> "-marked row
+	formError                        // every line of a failure message
+	formSuccess                      // a confirmation
+	formQuiet                        // in-progress or placeholder text
+)
+
+// formLine is one row of a form-like tab screen and the kind it is drawn as.
+type formLine struct {
+	text string
+	kind formLineKind
+}
+
+// formLines gives each text, one row apiece, the same kind.
+func formLines(kind formLineKind, texts ...string) []formLine {
+	lines := make([]formLine, len(texts))
+	for index, text := range texts {
+		lines[index] = formLine{text: text, kind: kind}
+	}
+	return lines
+}
+
+// padFormLines fits each row to width and returns exactly height rows,
+// filling the tail with blank field rows.
+func padFormLines(lines []formLine, width, height int) []formLine {
+	padded := make([]formLine, height)
+	copy(padded, lines)
+	for index := range padded {
+		padded[index].text = fitLine(padded[index].text, width)
+	}
+	return padded
+}
+
 // styleFormLines styles the rows of the form-like tab screens (Stream Info,
-// Stream Markers): the header row gets an accent name with a muted hint, the
-// "> "-marked row is the selection, failure rows announce themselves in the
-// error token, confirmations in success, and in-progress or placeholder rows
+// Stream Markers) by kind alone: the header gets an accent name with a muted
+// hint, the selection is raised with an accent marker, failures use the
+// error token, confirmations success, and in-progress or placeholder rows
 // recede to mute. Each row is styled in as few chunks as possible so the
 // strings tests match ("Title: Hello world", "Load failed: ...") stay
 // contiguous.
-func (m shellModel) styleFormLines(lines []string, width int) []string {
+func (m shellModel) styleFormLines(lines []formLine, width int) []string {
 	tokens := m.tokens()
 	styled := make([]string, len(lines))
 	for index, line := range lines {
-		switch {
-		case index == 0:
-			name, hint, found := strings.Cut(line, " (")
-			runs := []run{{text: name, foreground: tokens.Accent, background: tokens.SurfaceHi, bold: true}}
-			if found {
-				runs = append(runs, run{text: " (" + hint, foreground: tokens.Muted, background: tokens.SurfaceHi})
-			}
-			styled[index] = renderRuns(width, tokens.SurfaceHi, runs...)
-		case strings.HasPrefix(line, pickerSelectedPrefix):
-			styled[index] = renderRuns(width, tokens.Selection,
-				run{text: pickerSelectedPrefix, foreground: tokens.Accent, background: tokens.Selection, bold: true},
-				run{text: strings.TrimPrefix(line, pickerSelectedPrefix), foreground: tokens.Text, background: tokens.Selection, bold: true},
-			)
-		case strings.Contains(line, "failed") || strings.Contains(line, "Unavailable"):
-			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Error})
-		case strings.Contains(line, "saved") || strings.Contains(line, "created!"):
-			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Success, bold: true})
-		case isQuietFormLine(line):
-			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Muted})
-		default:
-			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Text})
-		}
+		styled[index] = styleFormLine(line, width, tokens)
 	}
 	return styled
 }
 
-// isQuietFormLine reports the placeholder and in-progress rows that should
-// recede rather than compete with the form's actual fields.
-func isQuietFormLine(line string) bool {
-	trimmed := strings.TrimSpace(line)
-	for _, prefix := range []string{"Loading", "no markers", "no messages", "Run `", "Reopen"} {
-		if strings.HasPrefix(trimmed, prefix) {
-			return true
+func styleFormLine(line formLine, width int, tokens theme.Tokens) string {
+	switch line.kind {
+	case formHeader:
+		name, hint, found := strings.Cut(line.text, " (")
+		runs := []run{{text: name, foreground: tokens.Accent, background: tokens.SurfaceHi, bold: true}}
+		if found {
+			runs = append(runs, run{text: " (" + hint, foreground: tokens.Muted, background: tokens.SurfaceHi})
 		}
+		return renderRuns(width, tokens.SurfaceHi, runs...)
+	case formSelected:
+		return renderRuns(width, tokens.Selection,
+			run{text: pickerSelectedPrefix, foreground: tokens.Accent, background: tokens.Selection, bold: true},
+			run{text: strings.TrimPrefix(line.text, pickerSelectedPrefix), foreground: tokens.Text, background: tokens.Selection, bold: true},
+		)
+	case formError:
+		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Error})
+	case formSuccess:
+		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Success, bold: true})
+	case formQuiet:
+		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Muted})
+	default:
+		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Text})
 	}
-	return false
 }
 
 // pickerSelectedLine computes which row index of a picker's drawn lines

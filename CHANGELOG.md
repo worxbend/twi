@@ -19,6 +19,10 @@ report their build revision and `development` unless an explicit version is supp
   Twitch responses and callback text, and cap that text at 256 characters.
 ### Fixed
 
+- **Stream Info and Stream Markers colours:** a title, tag or marker
+  description containing "failed" or "saved" no longer turns red or green, a
+  wrapped error is red on every line, and "saved" / "marker created!" now show
+  in the success colour instead of the header accent.
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
 - **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable

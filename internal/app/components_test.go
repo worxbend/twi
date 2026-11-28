@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/theme"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestRenderRunsPreservesWidthAndText(t *testing.T) {
@@ -173,5 +174,168 @@ func TestHelpViewStylesKeycapsWithoutChangingText(t *testing.T) {
 		if got := lipgloss.Width(line); got != 100 {
 			t.Fatalf("help line %d width = %d, want 100: %q", number+1, got, line)
 		}
+	}
+}
+
+// formRow is one unselected form row as styleFormLines draws it: the row
+// text, fitted to the pane width, in a single foreground on Surface.
+func formRow(tokens theme.Tokens, width int, text, foreground string, bold bool) string {
+	return renderRuns(width, tokens.Surface, run{text: fitLine(text, width), foreground: foreground, bold: bold})
+}
+
+func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
+	const width = 80
+	tests := []struct {
+		name  string
+		lines func(m shellModel) []string
+		row   int
+		text  string
+	}{
+		{
+			name: "stream title containing failed",
+			lines: func(m shellModel) []string {
+				m.services.channelManager = &appFakeChannelManager{}
+				m.streamInfo.loaded = true
+				m.streamInfo.title = "run failed"
+				m.streamInfo.selected = streamInfoFieldLanguage
+				return m.styleFormLines(m.streamInfoLines(width, 10), width)
+			},
+			row:  1,
+			text: "  Title: run failed",
+		},
+		{
+			name: "stream tags containing saved",
+			lines: func(m shellModel) []string {
+				m.services.channelManager = &appFakeChannelManager{}
+				m.streamInfo.loaded = true
+				m.streamInfo.tags = "saved, chill"
+				m.streamInfo.selected = streamInfoFieldTitle
+				return m.styleFormLines(m.streamInfoLines(width, 10), width)
+			},
+			row:  4,
+			text: "  Tags: saved, chill",
+		},
+		{
+			name: "marker description containing failed",
+			lines: func(m shellModel) []string {
+				m.services.markerManager = &appFakeMarkerManager{}
+				m.misc.loaded = true
+				m.misc.markers = []twitch.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
+				m.misc.selected = 1
+				return m.styleFormLines(m.miscLines(width, 10), width)
+			},
+			row:  1,
+			text: "  1:23  boss attempt failed",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "example", config.Default(), nil)
+			tokens := h.m.tokens()
+			lines := tt.lines(h.m)
+			if want := formRow(tokens, width, tt.text, tokens.Text, false); lines[tt.row] != want {
+				t.Fatalf("row %d = %q, want plain text styling %q", tt.row, lines[tt.row], want)
+			}
+		})
+	}
+}
+
+func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
+	const width = 30
+	const reason = "twitch rejected the request because the token lacks a scope"
+	tests := []struct {
+		name    string
+		lines   func(m shellModel) []string
+		first   int
+		message string
+	}{
+		{
+			name: "stream info load failure",
+			lines: func(m shellModel) []string {
+				m.services.channelManager = &appFakeChannelManager{}
+				m.streamInfo.loadErr = reason
+				return m.styleFormLines(m.streamInfoLines(width, 12), width)
+			},
+			first:   1,
+			message: "Load failed: " + reason,
+		},
+		{
+			name: "stream info save failure",
+			lines: func(m shellModel) []string {
+				m.services.channelManager = &appFakeChannelManager{}
+				m.streamInfo.loaded = true
+				m.streamInfo.saveErr = reason
+				return m.styleFormLines(m.streamInfoLines(width, 12), width)
+			},
+			first:   0,
+			message: "Stream Info: save failed: " + reason,
+		},
+		{
+			name: "marker create failure",
+			lines: func(m shellModel) []string {
+				m.services.markerManager = &appFakeMarkerManager{}
+				m.misc.loaded = true
+				m.misc.createErr = reason
+				return m.styleFormLines(m.miscLines(width, 12), width)
+			},
+			first:   1,
+			message: "Create failed: " + reason,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "example", config.Default(), nil)
+			tokens := h.m.tokens()
+			lines := tt.lines(h.m)
+			wrapped := wrapIndentedText(tt.message, width)
+			if len(wrapped) < 2 {
+				t.Fatalf("message wraps to %d line(s) at width %d, want a continuation line", len(wrapped), width)
+			}
+			for offset, text := range wrapped {
+				row := tt.first + offset
+				if want := formRow(tokens, width, text, tokens.Error, false); lines[row] != want {
+					t.Fatalf("row %d = %q, want error styling %q", row, lines[row], want)
+				}
+			}
+		})
+	}
+}
+
+func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
+	const width = 80
+	tests := []struct {
+		name  string
+		lines func(m shellModel) []string
+		text  string
+	}{
+		{
+			name: "stream info saved",
+			lines: func(m shellModel) []string {
+				m.services.channelManager = &appFakeChannelManager{}
+				m.streamInfo.loaded = true
+				m.streamInfo.saveOK = true
+				return m.styleFormLines(m.streamInfoLines(width, 10), width)
+			},
+			text: " Stream Info: saved",
+		},
+		{
+			name: "marker created",
+			lines: func(m shellModel) []string {
+				m.services.markerManager = &appFakeMarkerManager{}
+				m.misc.loaded = true
+				m.misc.createOK = true
+				return m.styleFormLines(m.miscLines(width, 10), width)
+			},
+			text: miscPaneHeader + " (marker created!)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "example", config.Default(), nil)
+			tokens := h.m.tokens()
+			if got, want := tt.lines(h.m)[0], formRow(tokens, width, tt.text, tokens.Success, true); got != want {
+				t.Fatalf("status row = %q, want success styling %q", got, want)
+			}
+		})
 	}
 }

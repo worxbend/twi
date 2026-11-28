@@ -394,58 +394,57 @@ func (m shellModel) streamInfoView(layout shellLayout) string {
 	})
 }
 
-func (m shellModel) streamInfoLines(width, height int) []string {
+func (m shellModel) streamInfoLines(width, height int) []formLine {
 	if height <= 0 {
 		return nil
 	}
 
-	var lines []string
+	var lines []formLine
 	switch {
 	case m.services.channelManager == nil:
-		lines = []string{
-			streamInfoTitleRow,
-			" Unavailable: requires Twitch API credentials (client ID + OAuth token).",
-			" Run `twi login` to grant channel:manage:broadcast, then restart twi.",
+		lines = []formLine{
+			{text: streamInfoTitleRow, kind: formHeader},
+			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},
+			{text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", kind: formQuiet},
 		}
 	case m.streamInfo.loading && !m.streamInfo.loaded:
-		lines = []string{streamInfoTitleRow, " Loading current stream info..."}
+		lines = []formLine{{text: streamInfoTitleRow, kind: formHeader}, {text: " Loading current stream info...", kind: formQuiet}}
 	case m.streamInfo.loadErr != "":
-		lines = append([]string{streamInfoTitleRow}, wrapIndentedText("Load failed: "+m.streamInfo.loadErr, width)...)
-		lines = append(lines, " Reopen the tab (alt+2) to retry.")
+		lines = append(formLines(formHeader, streamInfoTitleRow), formLines(formError, wrapIndentedText("Load failed: "+m.streamInfo.loadErr, width)...)...)
+		lines = append(lines, formLine{text: " Reopen the tab (alt+2) to retry.", kind: formQuiet})
 	default:
 		lines = m.streamInfoFieldLines(width)
 	}
 
-	out := padPaneLines(lines, width, height)
+	out := padFormLines(lines, width, height)
 	return out
 }
 
-func (m shellModel) streamInfoFieldLines(width int) []string {
-	var lines []string
+func (m shellModel) streamInfoFieldLines(width int) []formLine {
+	var lines []formLine
 	switch {
 	case m.streamInfo.saving:
-		lines = []string{" Stream Info (saving...)"}
+		lines = formLines(formHeader, " Stream Info (saving...)")
 	case m.streamInfo.saveErr != "":
-		lines = wrapIndentedText("Stream Info: save failed: "+m.streamInfo.saveErr, width)
+		lines = formLines(formError, wrapIndentedText("Stream Info: save failed: "+m.streamInfo.saveErr, width)...)
 	case m.streamInfo.saveNoChanges:
-		lines = []string{" Stream Info: no changes to save"}
+		lines = formLines(formHeader, " Stream Info: no changes to save")
 	case m.streamInfo.saveOK:
-		lines = []string{" Stream Info: saved"}
+		lines = formLines(formSuccess, " Stream Info: saved")
 	default:
-		lines = []string{" Stream Info (enter=edit/select category, ctrl+s=save, esc=dismiss)"}
+		lines = formLines(formHeader, " Stream Info (enter=edit/select category, ctrl+s=save, esc=dismiss)")
 	}
 
 	for field := streamInfoField(0); field < streamInfoFieldCount; field++ {
-		prefix := "  "
+		prefix, kind := "  ", formField
 		value := m.streamInfoFieldValue(field)
-		editingThis := m.streamInfo.editing && m.streamInfo.selected == field
-		if editingThis {
-			prefix = "> "
-			value = m.streamInfo.editBuffer + "█"
-		} else if m.streamInfo.selected == field {
-			prefix = "> "
+		if m.streamInfo.selected == field {
+			prefix, kind = pickerSelectedPrefix, formSelected
+			if m.streamInfo.editing {
+				value = m.streamInfo.editBuffer + "█"
+			}
 		}
-		lines = append(lines, fmt.Sprintf("%s%s: %s", prefix, streamInfoFieldLabels[field], value))
+		lines = append(lines, formLine{text: fmt.Sprintf("%s%s: %s", prefix, streamInfoFieldLabels[field], value), kind: kind})
 	}
 	return lines
 }

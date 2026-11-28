@@ -249,49 +249,49 @@ func (m shellModel) miscView(layout shellLayout) string {
 	})
 }
 
-func (m shellModel) miscLines(width, height int) []string {
+func (m shellModel) miscLines(width, height int) []formLine {
 	if height <= 0 {
 		return nil
 	}
 
-	var lines []string
+	var lines []formLine
 	switch {
 	case m.services.markerManager == nil:
-		lines = []string{
-			miscPaneHeader,
-			" Unavailable: requires Twitch API credentials (client ID + OAuth token).",
-			" Run `twi login` to grant channel:manage:broadcast, then restart twi.",
+		lines = []formLine{
+			{text: miscPaneHeader, kind: formHeader},
+			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},
+			{text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", kind: formQuiet},
 		}
 	case m.misc.loading && !m.misc.loaded:
-		lines = []string{miscPaneHeader, " Loading markers..."}
+		lines = []formLine{{text: miscPaneHeader, kind: formHeader}, {text: " Loading markers...", kind: formQuiet}}
 	case m.misc.loadErr != "":
-		lines = append([]string{miscPaneHeader}, wrapIndentedText("Load failed: "+m.misc.loadErr, width)...)
-		lines = append(lines, " Reopen the tab (alt+3) to retry.")
+		lines = append(formLines(formHeader, miscPaneHeader), formLines(formError, wrapIndentedText("Load failed: "+m.misc.loadErr, width)...)...)
+		lines = append(lines, formLine{text: " Reopen the tab (alt+3) to retry.", kind: formQuiet})
 	default:
 		lines = m.miscMarkerLines(width, height)
 	}
 
-	out := padPaneLines(lines, width, height)
+	out := padFormLines(lines, width, height)
 	return out
 }
 
-func (m shellModel) miscMarkerLines(width, height int) []string {
-	var header string
+func (m shellModel) miscMarkerLines(width, height int) []formLine {
+	var header formLine
 	switch {
 	case m.misc.editing:
-		header = " New marker description (enter=save, esc=cancel): " + m.misc.editBuffer + "█"
+		header = formLine{text: " New marker description (enter=save, esc=cancel): " + m.misc.editBuffer + "█", kind: formHeader}
 	case m.misc.creating:
-		header = miscPaneHeader + " (creating marker...)"
+		header = formLine{text: miscPaneHeader + " (creating marker...)", kind: formHeader}
 	case m.misc.createErr != "":
-		return append([]string{miscPaneHeader}, wrapIndentedText("Create failed: "+m.misc.createErr, width)...)
+		return append(formLines(formHeader, miscPaneHeader), formLines(formError, wrapIndentedText("Create failed: "+m.misc.createErr, width)...)...)
 	case m.misc.createOK:
-		header = miscPaneHeader + " (marker created!)"
+		header = formLine{text: miscPaneHeader + " (marker created!)", kind: formSuccess}
 	default:
-		header = miscPaneHeader + " (enter=add marker, up/down=select)"
+		header = formLine{text: miscPaneHeader + " (enter=add marker, up/down=select)", kind: formHeader}
 	}
-	lines := []string{header}
+	lines := []formLine{header}
 	if len(m.misc.markers) == 0 {
-		lines = append(lines, "  no markers yet for the current stream/video")
+		lines = append(lines, formLine{text: "  no markers yet for the current stream/video", kind: formQuiet})
 		return lines
 	}
 	// The pane draws a window around the selection rather than truncating the
@@ -300,15 +300,15 @@ func (m shellModel) miscMarkerLines(width, height int) []string {
 	start := paletteWindowStart(m.misc.selected, len(m.misc.markers), visible)
 	for i := start; i < len(m.misc.markers) && i < start+visible; i++ {
 		marker := m.misc.markers[i]
-		prefix := "  "
+		prefix, kind := "  ", formField
 		if i == m.misc.selected {
-			prefix = "> "
+			prefix, kind = pickerSelectedPrefix, formSelected
 		}
 		description := marker.Description
 		if description == "" {
 			description = "(no description)"
 		}
-		lines = append(lines, fmt.Sprintf("%s%s  %s", prefix, formatMarkerPosition(marker.PositionSeconds), description))
+		lines = append(lines, formLine{text: fmt.Sprintf("%s%s  %s", prefix, formatMarkerPosition(marker.PositionSeconds), description), kind: kind})
 	}
 	return lines
 }
