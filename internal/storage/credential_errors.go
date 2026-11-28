@@ -88,7 +88,6 @@ func credentialErrorMatches(err error) []error {
 		fs.ErrPermission,
 		fs.ErrExist,
 		fs.ErrNotExist,
-		ErrPathIsDirectory,
 	} {
 		if errors.Is(err, candidate) {
 			matches = append(matches, candidate)
