@@ -223,6 +223,26 @@ func checkSchema(ctx context.Context, db *sql.DB, mode openMode) (int, error) {
 	return schemaInitialized, nil
 }
 
+// startWriter switches an upgraded store to WAL and ends the capture
+// intervals a crashed writer left open.
+func startWriter(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;"); err != nil {
+		return err
+	}
+	return recoverUncleanCaptures(ctx, db)
+}
+
+// recoverUncleanCaptures ends every capture interval that is still open when
+// a writer starts. The writer lock is exclusive, so no live writer can own
+// such an interval: its writer crashed or was killed. The interval ends at
+// its last heartbeat, the last time capture was known to run, and is marked
+// unclean, because events between that heartbeat and the crash may be
+// missing. TestProcessKillRecoveryAndInterruptedMigration pins the rule.
+func recoverUncleanCaptures(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, "UPDATE capture_intervals SET ended=heartbeat, clean=0 WHERE ended IS NULL")
+	return err
+}
+
 // loadIdentity reads the schema the store ended at and its uuid into s.
 func loadIdentity(ctx context.Context, s *Store) error {
 	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&s.schema); err != nil {
