@@ -268,6 +268,9 @@ report their build revision and `development` unless an explicit version is supp
   redacted begin, wait and save events to the debug log like browser login.
 - A `twi chat` terminal UI failure exits 1 for every source. `--history` and
   `--transport eventsub` used to exit 7; IRC and `--mock` already exited 1.
+- `twi chat` exits 3 (authorization), instead of 2, when the OAuth token is
+  missing, expired, malformed or lacks a required scope, or its login cannot
+  be determined. An invalid channel still exits 2.
 
 ## [0.19.0] — 2026-10-12
 

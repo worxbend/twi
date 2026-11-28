@@ -54,11 +54,11 @@ var exitPins = []exitPin{
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return liveChatArgs(t)
 	}},
-	{name: "chat without a token is a credential failure", want: 2, stderr: "missing Twitch credentials", args: func(t *testing.T, r *runner) []string {
+	{name: "chat without a token is a credential failure", want: 3, stderr: "missing Twitch credentials", args: func(t *testing.T, r *runner) []string {
 		withoutCredentialStore(r)
 		return liveChatArgs(t)
 	}},
-	{name: "chat with an expired token is a credential failure", want: 2, stderr: "OAuth token expired", args: func(t *testing.T, r *runner) []string {
+	{name: "chat with an expired token is a credential failure", want: 3, stderr: "OAuth token expired", args: func(t *testing.T, r *runner) []string {
 		withLiveToken(t, r, twitch.TokenValidationExpired)
 		return liveChatArgs(t)
 	}},

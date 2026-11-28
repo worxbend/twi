@@ -26,8 +26,8 @@ func TestLiveChatMissingCredentialsAreActionableAndRedacted(t *testing.T) {
 
 	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if run.code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	if run.code != 3 {
+		t.Fatalf("Run returned %d, want 3; stderr=%q", run.code, run.stderr)
 	}
 	// A username is no longer required: the IRC login is derived from the
 	// token, so only the token itself can be missing.
@@ -102,8 +102,8 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 
 	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if run.code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	if run.code != 3 {
+		t.Fatalf("Run returned %d, want 3; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"twitch OAuth token validation failed", "chat:edit", "twi doctor", "--mock"} {
 		if !strings.Contains(run.stderr, want) {
@@ -152,8 +152,8 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 
 	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if run.code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	if run.code != 3 {
+		t.Fatalf("Run returned %d, want 3; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"missing required scopes", "Saved login credentials are present but were not used", "TWI_TWITCH_OAUTH_TOKEN", "TWITCH_ACCESS_TOKEN", "twitch_oauth_token"} {
 		if !strings.Contains(run.stderr, want) {
@@ -272,8 +272,8 @@ func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
 
 	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if run.code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	if run.code != 3 {
+		t.Fatalf("Run returned %d, want 3; stderr=%q", run.code, run.stderr)
 	}
 	if !strings.Contains(run.stderr, "missing required scopes") {
 		t.Fatalf("stderr missing scope failure: %q", run.stderr)
