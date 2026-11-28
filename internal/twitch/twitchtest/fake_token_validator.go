@@ -1,9 +1,13 @@
-package twitch
+// Package twitchtest holds twitch test doubles. Production code must not
+// import it.
+package twitchtest
 
 import (
 	"context"
 	"errors"
 	"sync"
+
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // ErrFakeTokenValidatorNoResult is returned when a fake has no queued or
@@ -12,7 +16,7 @@ var ErrFakeTokenValidatorNoResult = errors.New("fake token validator has no resu
 
 // FakeTokenValidationOutcome is one queued fake validation response.
 type FakeTokenValidationOutcome struct {
-	Result TokenValidationResult
+	Result twitch.TokenValidationResult
 	Err    error
 }
 
@@ -20,13 +24,13 @@ type FakeTokenValidationOutcome struct {
 type FakeTokenValidator struct {
 	mu sync.Mutex
 
-	requests []TokenCredentials
+	requests []twitch.TokenCredentials
 	outcomes []FakeTokenValidationOutcome
 	def      FakeTokenValidationOutcome
 	hasDef   bool
 }
 
-var _ TokenValidator = (*FakeTokenValidator)(nil)
+var _ twitch.TokenValidator = (*FakeTokenValidator)(nil)
 
 // NewFakeTokenValidator creates a fake validator with optional queued outcomes.
 func NewFakeTokenValidator(outcomes ...FakeTokenValidationOutcome) *FakeTokenValidator {
@@ -37,9 +41,9 @@ func NewFakeTokenValidator(outcomes ...FakeTokenValidationOutcome) *FakeTokenVal
 
 // ValidateToken records credentials and returns the next queued or default
 // outcome. It returns ctx.Err before recording when the context is canceled.
-func (v *FakeTokenValidator) ValidateToken(ctx context.Context, credentials TokenCredentials) (TokenValidationResult, error) {
+func (v *FakeTokenValidator) ValidateToken(ctx context.Context, credentials twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
 	if err := ctx.Err(); err != nil {
-		return TokenValidationResult{}, err
+		return twitch.TokenValidationResult{}, err
 	}
 
 	v.mu.Lock()
@@ -54,11 +58,11 @@ func (v *FakeTokenValidator) ValidateToken(ctx context.Context, credentials Toke
 	if v.hasDef {
 		return v.def.Result, v.def.Err
 	}
-	return TokenValidationResult{}, ErrFakeTokenValidatorNoResult
+	return twitch.TokenValidationResult{}, ErrFakeTokenValidatorNoResult
 }
 
 // Queue appends an outcome returned by a future ValidateToken call.
-func (v *FakeTokenValidator) Queue(result TokenValidationResult, err error) {
+func (v *FakeTokenValidator) Queue(result twitch.TokenValidationResult, err error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -66,7 +70,7 @@ func (v *FakeTokenValidator) Queue(result TokenValidationResult, err error) {
 }
 
 // SetDefault sets the outcome returned after all queued outcomes are consumed.
-func (v *FakeTokenValidator) SetDefault(result TokenValidationResult, err error) {
+func (v *FakeTokenValidator) SetDefault(result twitch.TokenValidationResult, err error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -76,11 +80,11 @@ func (v *FakeTokenValidator) SetDefault(result TokenValidationResult, err error)
 
 // Requests returns a copy of credential requests recorded by the fake. The
 // returned values may contain secrets and should only be used in tests.
-func (v *FakeTokenValidator) Requests() []TokenCredentials {
+func (v *FakeTokenValidator) Requests() []twitch.TokenCredentials {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
-	requests := make([]TokenCredentials, len(v.requests))
+	requests := make([]twitch.TokenCredentials, len(v.requests))
 	copy(requests, v.requests)
 	return requests
 }

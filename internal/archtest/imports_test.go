@@ -211,6 +211,10 @@ var productionRules = []rule{
 		why: "ADR 0011: credential-store fakes and the store contract test; only tests import it (ARCH-021)",
 	},
 	{
+		pkgs: []string{"internal/auth/authtest", "internal/twitch/twitchtest"}, allow: []string{"internal/auth", "internal/twitch"},
+		why: "ADR 0011: auth and twitch test doubles over their package's types; only tests import them (ARCH-021)",
+	},
+	{
 		pkgs: []string{"internal/sendquota"}, allow: []string{"internal/twitch", "internal/privatefs", "internal/paths"},
 		why: "ADR 0011 L3: cross-process send permits; no auth, UI or application packages",
 	},

@@ -18,6 +18,7 @@ import (
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/irc"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 // newProducerDelivery builds its runtimeauth manager and Helix clients
@@ -125,7 +126,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
-		return twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{Result: twitch.TokenValidationResult{
+		return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Result: twitch.TokenValidationResult{
 			Status:   twitch.TokenValidationValid,
 			Identity: twitch.TokenIdentity{Login: "saved"},
 			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},

@@ -10,7 +10,7 @@
     "file:internal/auth/oauth.go": 564,
     "file:internal/auth/oauth_test.go": 822,
     "file:internal/cli/cli.go": 1307,
-    "file:internal/cli/cli_test.go": 2067,
+    "file:internal/cli/cli_test.go": 2054,
     "file:internal/cli/login.go": 427,
     "file:internal/cli/produce.go": 487,
     "file:internal/cli/setup.go": 471,

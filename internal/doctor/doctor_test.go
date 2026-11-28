@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 func TestDoctorRunsWithoutCredentialsAndUsesWarnings(t *testing.T) {
@@ -54,7 +55,7 @@ func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.ClientSecret = "client-secret"
 
-	validator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:        twitch.TokenValidationMissingScope,
 			Identity:      twitch.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
@@ -187,7 +188,7 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 				Environ:           []string{"TERM=xterm-256color"},
 				CacheDir:          filepath.Join(t.TempDir(), "cache"),
 				ReachabilityProbe: func(context.Context) error { return nil },
-				TokenValidator: twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+				TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 					Result: tt.result,
 				}),
 			})
@@ -214,7 +215,7 @@ func TestDoctorReportsTokenValidationContext(t *testing.T) {
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
-		TokenValidator: twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+		TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 			Result: twitch.TokenValidationResult{
 				Status:           twitch.TokenValidationMissingScope,
 				Identity:         twitch.TokenIdentity{UserID: "42", Login: "viewer"},
@@ -248,7 +249,7 @@ func TestDoctorRedactsValidatorErrors(t *testing.T) {
 	cfg.Twitch.RefreshToken = "refresh-secret"
 	cfg.Twitch.ClientSecret = "client-secret"
 
-	validator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Err: errors.New("Bearer bearer-secret rejected with client-secret and authorization_code=auth-code-secret"),
 	})
 
@@ -281,7 +282,7 @@ func TestDoctorStripsControlsBeforeRedacting(t *testing.T) {
 	cfg.Twitch.OAuthToken = "oauth:secret-token"
 	cfg.Twitch.ClientSecret = "client-secret"
 
-	validator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Err: errors.New("\x1b]0;pwned\x07 rejected client-\x1bsecret"),
 	})
 	report := RunWithOptions(context.Background(), cfg, Options{
@@ -309,7 +310,7 @@ func TestDoctorContinuesWhenValidationCanceled(t *testing.T) {
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
-		TokenValidator: twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+		TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 			Result: twitch.TokenValidationResult{Status: twitch.TokenValidationValid},
 		}),
 	})
@@ -545,7 +546,7 @@ func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
 	cfg.Twitch.RefreshToken = "refresh-secret"
 	cfg.Twitch.ClientID = "client-id"
 
-	validator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:           twitch.TokenValidationExpired,
 			RefreshAvailable: false,

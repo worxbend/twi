@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/auth/authtest"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
+	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 // cliResult is the exit code and captured output of one runner.Run call.
@@ -27,7 +30,7 @@ func runCLI(t *testing.T, r *runner, args ...string) cliResult {
 
 // loginFixture holds the fakes installFakeLogin wires into a runner.
 type loginFixture struct {
-	flow      *auth.FakeLoginFlow
+	flow      *authtest.FakeLoginFlow
 	waiter    *fakeLoginCallbackWaiter
 	openedURL string
 }
@@ -86,7 +89,7 @@ func installFakeLogin(t *testing.T, r *runner, opts ...loginChallengeOption) *lo
 		opt(&challenge)
 	}
 	fixture := &loginFixture{
-		flow: auth.NewFakeLoginFlow(),
+		flow: authtest.NewFakeLoginFlow(),
 		waiter: &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
 			Code:  auth.NewSecret("callback-code"),
 			State: auth.NewSecret("state-secret"),
@@ -132,4 +135,19 @@ func installMemoryCredentialStore(r *runner) *storagetest.MemoryCredentialStore 
 // failingCredentialStore returns a store whose every operation fails with err.
 func failingCredentialStore(err error) storage.CredentialStore {
 	return storagetest.FailingCredentialStore{Err: err}
+}
+
+func (r *runner) installValidLiveTokenValidator(t *testing.T, login string) *twitchtest.FakeTokenValidator {
+	t.Helper()
+	fake := twitchtest.NewFakeTokenValidator()
+	fake.SetDefault(twitch.TokenValidationResult{
+		Status:   twitch.TokenValidationValid,
+		Identity: twitch.TokenIdentity{Login: login},
+		Scopes:   twitch.RequiredIRCScopes(),
+	}, nil)
+
+	r.newLiveTokenValidator = func() twitch.TokenValidator {
+		return fake
+	}
+	return fake
 }

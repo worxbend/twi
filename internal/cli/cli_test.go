@@ -14,11 +14,13 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/auth/authtest"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 func TestMain(m *testing.M) {
@@ -658,7 +660,7 @@ func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) 
 	flowStarted := false
 	r.newLoginFlow = func() auth.LoginFlow {
 		flowStarted = true
-		return auth.NewFakeLoginFlow()
+		return authtest.NewFakeLoginFlow()
 	}
 	browserOpened := false
 	r.openLoginBrowser = func(context.Context, string) error {
@@ -897,7 +899,7 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
-	fakeValidator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:        twitch.TokenValidationMissingScope,
 			Identity:      twitch.TokenIdentity{Login: "viewer"},
@@ -948,7 +950,7 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 		UpdatedAt:    time.Now(),
 	})
 
-	fakeValidator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:        twitch.TokenValidationMissingScope,
 			Identity:      twitch.TokenIdentity{Login: "viewer"},
@@ -992,7 +994,7 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 	t.Setenv("TWI_TWITCH_USERNAME", "worxbend")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
-	fakeValidator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:   twitch.TokenValidationWrongUser,
 			Identity: twitch.TokenIdentity{Login: "recursive_escalator"},
@@ -1032,7 +1034,7 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 	t.Setenv("TWI_TWITCH_USERNAME", "")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
-	fakeValidator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:   twitch.TokenValidationValid,
 			Identity: twitch.TokenIdentity{Login: "recursive_escalator"},
@@ -1069,7 +1071,7 @@ func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
 	t.Setenv("TWI_TWITCH_USERNAME", "worxbend")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
-	fakeValidator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:        twitch.TokenValidationWrongUser,
 			Identity:      twitch.TokenIdentity{Login: "other_viewer"},
@@ -1101,7 +1103,7 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	fakeValidator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Err: errors.New("temporary validator failure for oauth:secret-token client_secret=client-secret"),
 	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
@@ -1490,7 +1492,7 @@ func TestDoctorDoesNotPrintSecrets(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
 	r.buildDoctorReport = func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
-		validator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+		validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 			Result: twitch.TokenValidationResult{
 				Status: twitch.TokenValidationMalformed,
 				Detail: "Twitch rejected oauth:access-token-private with Bearer bearer-secret, client_secret=client-secret, refresh_token=refresh-secret, authorization_code=auth-code-secret",
@@ -1602,7 +1604,7 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 		UpdatedAt:    time.Now(),
 	})
 
-	fake := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fake := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:   twitch.TokenValidationValid,
 			Identity: twitch.TokenIdentity{UserID: "42", Login: "viewer"},
@@ -1661,7 +1663,7 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 		UpdatedAt:    time.Now(),
 	})
 
-	fake := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fake := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:   twitch.TokenValidationValid,
 			Identity: twitch.TokenIdentity{UserID: "42", Login: "env_viewer"},
@@ -1703,7 +1705,7 @@ func TestDefaultDoctorReportWiresTokenValidator(t *testing.T) {
 	cfg.Twitch.Username = "viewer"
 	cfg.Twitch.OAuthToken = "oauth:access-token-private"
 
-	fake := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
+	fake := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
 			Status:   twitch.TokenValidationValid,
 			Identity: twitch.TokenIdentity{UserID: "42", Login: "viewer"},
@@ -1892,21 +1894,6 @@ func writeRawStoredCredentialFile(t *testing.T, content string) {
 	if err := os.Chmod(path, storage.CredentialFileMode); err != nil {
 		t.Fatalf("chmod credential file: %v", err)
 	}
-}
-
-func (r *runner) installValidLiveTokenValidator(t *testing.T, login string) *twitch.FakeTokenValidator {
-	t.Helper()
-	fake := twitch.NewFakeTokenValidator()
-	fake.SetDefault(twitch.TokenValidationResult{
-		Status:   twitch.TokenValidationValid,
-		Identity: twitch.TokenIdentity{Login: login},
-		Scopes:   twitch.RequiredIRCScopes(),
-	}, nil)
-
-	r.newLiveTokenValidator = func() twitch.TokenValidator {
-		return fake
-	}
-	return fake
 }
 
 // --channel and --channels accumulate into one list, so a comma-separated

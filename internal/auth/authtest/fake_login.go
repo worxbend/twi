@@ -1,9 +1,13 @@
-package auth
+// Package authtest holds auth test doubles. Production code must not import
+// it.
+package authtest
 
 import (
 	"context"
 	"errors"
 	"sync"
+
+	"github.com/worxbend/twi/internal/auth"
 )
 
 // ErrFakeLoginFlowNoResult is returned when a fake login flow has no queued or
@@ -12,13 +16,13 @@ var ErrFakeLoginFlowNoResult = errors.New("fake login flow has no result")
 
 // FakeLoginChallengeOutcome is one queued BeginLogin response.
 type FakeLoginChallengeOutcome struct {
-	Challenge LoginChallenge
+	Challenge auth.LoginChallenge
 	Err       error
 }
 
 // FakeLoginResultOutcome is one queued CompleteLogin response.
 type FakeLoginResultOutcome struct {
-	Result LoginResult
+	Result auth.LoginResult
 	Err    error
 }
 
@@ -27,8 +31,8 @@ type FakeLoginResultOutcome struct {
 type FakeLoginFlow struct {
 	mu sync.Mutex
 
-	beginRequests   []LoginRequest
-	completeCalls   []LoginCallback
+	beginRequests   []auth.LoginRequest
+	completeCalls   []auth.LoginCallback
 	beginOutcomes   []FakeLoginChallengeOutcome
 	completeResults []FakeLoginResultOutcome
 	defaultBegin    FakeLoginChallengeOutcome
@@ -37,7 +41,7 @@ type FakeLoginFlow struct {
 	hasDefaultDone  bool
 }
 
-var _ LoginFlow = (*FakeLoginFlow)(nil)
+var _ auth.LoginFlow = (*FakeLoginFlow)(nil)
 
 // NewFakeLoginFlow creates an empty fake login flow.
 func NewFakeLoginFlow() *FakeLoginFlow {
@@ -46,9 +50,9 @@ func NewFakeLoginFlow() *FakeLoginFlow {
 
 // BeginLogin records request and returns the next queued or default challenge.
 // It returns ctx.Err before recording when the context is canceled.
-func (f *FakeLoginFlow) BeginLogin(ctx context.Context, request LoginRequest) (LoginChallenge, error) {
+func (f *FakeLoginFlow) BeginLogin(ctx context.Context, request auth.LoginRequest) (auth.LoginChallenge, error) {
 	if err := ctx.Err(); err != nil {
-		return LoginChallenge{}, err
+		return auth.LoginChallenge{}, err
 	}
 
 	f.mu.Lock()
@@ -63,14 +67,14 @@ func (f *FakeLoginFlow) BeginLogin(ctx context.Context, request LoginRequest) (L
 	if f.hasDefaultBegin {
 		return cloneLoginChallenge(f.defaultBegin.Challenge), f.defaultBegin.Err
 	}
-	return LoginChallenge{}, ErrFakeLoginFlowNoResult
+	return auth.LoginChallenge{}, ErrFakeLoginFlowNoResult
 }
 
 // CompleteLogin records callback and returns the next queued or default result.
 // It returns ctx.Err before recording when the context is canceled.
-func (f *FakeLoginFlow) CompleteLogin(ctx context.Context, callback LoginCallback) (LoginResult, error) {
+func (f *FakeLoginFlow) CompleteLogin(ctx context.Context, callback auth.LoginCallback) (auth.LoginResult, error) {
 	if err := ctx.Err(); err != nil {
-		return LoginResult{}, err
+		return auth.LoginResult{}, err
 	}
 
 	f.mu.Lock()
@@ -85,11 +89,11 @@ func (f *FakeLoginFlow) CompleteLogin(ctx context.Context, callback LoginCallbac
 	if f.hasDefaultDone {
 		return cloneLoginResult(f.defaultComplete.Result), f.defaultComplete.Err
 	}
-	return LoginResult{}, ErrFakeLoginFlowNoResult
+	return auth.LoginResult{}, ErrFakeLoginFlowNoResult
 }
 
 // QueueBegin appends a BeginLogin outcome returned by a future call.
-func (f *FakeLoginFlow) QueueBegin(challenge LoginChallenge, err error) {
+func (f *FakeLoginFlow) QueueBegin(challenge auth.LoginChallenge, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -97,7 +101,7 @@ func (f *FakeLoginFlow) QueueBegin(challenge LoginChallenge, err error) {
 }
 
 // QueueComplete appends a CompleteLogin outcome returned by a future call.
-func (f *FakeLoginFlow) QueueComplete(result LoginResult, err error) {
+func (f *FakeLoginFlow) QueueComplete(result auth.LoginResult, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -106,7 +110,7 @@ func (f *FakeLoginFlow) QueueComplete(result LoginResult, err error) {
 
 // SetDefaultBegin sets the BeginLogin outcome returned after queued outcomes
 // are consumed.
-func (f *FakeLoginFlow) SetDefaultBegin(challenge LoginChallenge, err error) {
+func (f *FakeLoginFlow) SetDefaultBegin(challenge auth.LoginChallenge, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -116,7 +120,7 @@ func (f *FakeLoginFlow) SetDefaultBegin(challenge LoginChallenge, err error) {
 
 // SetDefaultComplete sets the CompleteLogin outcome returned after queued
 // outcomes are consumed.
-func (f *FakeLoginFlow) SetDefaultComplete(result LoginResult, err error) {
+func (f *FakeLoginFlow) SetDefaultComplete(result auth.LoginResult, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -126,11 +130,11 @@ func (f *FakeLoginFlow) SetDefaultComplete(result LoginResult, err error) {
 
 // BeginRequests returns a copy of BeginLogin requests recorded by the fake.
 // The returned values may contain secrets and should only be used in tests.
-func (f *FakeLoginFlow) BeginRequests() []LoginRequest {
+func (f *FakeLoginFlow) BeginRequests() []auth.LoginRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	requests := make([]LoginRequest, len(f.beginRequests))
+	requests := make([]auth.LoginRequest, len(f.beginRequests))
 	for i := range f.beginRequests {
 		requests[i] = cloneLoginRequest(f.beginRequests[i])
 	}
@@ -139,32 +143,41 @@ func (f *FakeLoginFlow) BeginRequests() []LoginRequest {
 
 // CompleteCalls returns a copy of CompleteLogin callbacks recorded by the fake.
 // The returned values may contain secrets and should only be used in tests.
-func (f *FakeLoginFlow) CompleteCalls() []LoginCallback {
+func (f *FakeLoginFlow) CompleteCalls() []auth.LoginCallback {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	calls := make([]LoginCallback, len(f.completeCalls))
+	calls := make([]auth.LoginCallback, len(f.completeCalls))
 	copy(calls, f.completeCalls)
 	return calls
 }
 
-func cloneLoginRequest(request LoginRequest) LoginRequest {
+func cloneLoginRequest(request auth.LoginRequest) auth.LoginRequest {
 	request.Scopes = cloneScopes(request.Scopes)
 	return request
 }
 
-func cloneLoginChallenge(challenge LoginChallenge) LoginChallenge {
+func cloneLoginChallenge(challenge auth.LoginChallenge) auth.LoginChallenge {
 	challenge.Scopes = cloneScopes(challenge.Scopes)
 	return challenge
 }
 
-func cloneLoginResult(result LoginResult) LoginResult {
+func cloneLoginResult(result auth.LoginResult) auth.LoginResult {
 	result.Scopes = cloneScopes(result.Scopes)
 	result.Tokens = cloneTokenSet(result.Tokens)
 	return result
 }
 
-func cloneTokenSet(tokens TokenSet) TokenSet {
+func cloneTokenSet(tokens auth.TokenSet) auth.TokenSet {
 	tokens.Scopes = cloneScopes(tokens.Scopes)
 	return tokens
+}
+
+// cloneScopes mirrors auth's unexported helper, so the fake never shares a
+// caller's backing array.
+func cloneScopes(scopes []auth.Scope) []auth.Scope {
+	if scopes == nil {
+		return nil
+	}
+	return append([]auth.Scope(nil), scopes...)
 }
