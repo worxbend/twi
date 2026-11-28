@@ -1,0 +1,102 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/storage"
+)
+
+// cliResult is the exit code and captured output of one runner.Run call.
+type cliResult struct {
+	code   int
+	stdout string
+	stderr string
+}
+
+func runCLI(t *testing.T, r *runner, args ...string) cliResult {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := r.Run(args, &stdout, &stderr)
+	return cliResult{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+// loginFixture holds the fakes installFakeLogin wires into a runner.
+type loginFixture struct {
+	flow      *auth.FakeLoginFlow
+	waiter    *fakeLoginCallbackWaiter
+	openedURL string
+}
+
+type loginChallengeOption func(*auth.LoginChallenge)
+
+func withAuthorizationURL(rawURL string) loginChallengeOption {
+	return func(challenge *auth.LoginChallenge) {
+		challenge.AuthorizationURL = auth.NewSecret(rawURL)
+	}
+}
+
+func expiringIn(lifetime time.Duration) loginChallengeOption {
+	return func(challenge *auth.LoginChallenge) {
+		challenge.ExpiresAt = time.Now().Add(lifetime)
+	}
+}
+
+// installFakeLogin replaces the runner's OAuth flow, callback waiter and
+// browser opener with fakes. One challenge is queued; each test queues the
+// completion outcome it needs on the returned fixture's flow.
+func installFakeLogin(t *testing.T, r *runner, opts ...loginChallengeOption) *loginFixture {
+	t.Helper()
+	challenge := auth.LoginChallenge{
+		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?state=state-secret"),
+		State:            auth.NewSecret("state-secret"),
+		Scopes:           auth.RequiredChatScopes(),
+	}
+	for _, opt := range opts {
+		opt(&challenge)
+	}
+	fixture := &loginFixture{
+		flow: auth.NewFakeLoginFlow(),
+		waiter: &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
+			Code:  auth.NewSecret("callback-code"),
+			State: auth.NewSecret("state-secret"),
+		}},
+	}
+	fixture.flow.QueueBegin(challenge, nil)
+	r.newLoginFlow = func() auth.LoginFlow {
+		return fixture.flow
+	}
+	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
+		return fixture.waiter, nil
+	}
+	r.openLoginBrowser = func(_ context.Context, targetURL string) error {
+		fixture.openedURL = targetURL
+		return nil
+	}
+	return fixture
+}
+
+// fakeLoginSuccess is a completed login for Twitch user "viewer" with both
+// chat scopes and the given tokens.
+func fakeLoginSuccess(accessToken, refreshToken string) auth.LoginResult {
+	return auth.LoginResult{
+		Identity: auth.Identity{UserID: "42", Login: "viewer"},
+		Tokens: auth.TokenSet{
+			AccessToken:  auth.NewSecret(accessToken),
+			RefreshToken: auth.NewSecret(refreshToken),
+			Scopes:       auth.RequiredChatScopes(),
+		},
+		Scopes: auth.RequiredChatScopes(),
+	}
+}
+
+func installMemoryCredentialStore(r *runner) *storage.MemoryCredentialStore {
+	store := storage.NewMemoryCredentialStore()
+	r.newCredentialStore = func() (storage.CredentialStore, error) {
+		return store, nil
+	}
+	return store
+}

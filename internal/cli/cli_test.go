@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -51,20 +50,18 @@ func TestMain(m *testing.M) {
 func TestHelp(t *testing.T) {
 	r := newRunner()
 
-	var stdout, stderr bytes.Buffer
+	run := runCLI(t, r, "--help")
 
-	code := r.Run([]string{"--help"}, &stdout, &stderr)
-
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0", code)
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0", run.code)
 	}
 	for _, want := range []string{"twi chat", "twi setup", "TWI_ENABLE_MOUSE", "TWI_AVATAR_MODE", "TWI_DEBUG_LOG"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("help output missing %q: %q", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("help output missing %q: %q", want, run.stdout)
 		}
 	}
-	if stderr.Len() != 0 {
-		t.Fatalf("stderr = %q, want empty", stderr.String())
+	if run.stderr != "" {
+		t.Fatalf("stderr = %q, want empty", run.stderr)
 	}
 }
 
@@ -76,17 +73,16 @@ func TestChatDebugLogFlagWritesRedactedMockLog(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "debug-client-secret")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"chat",
 		"--mock",
 		"--channel", "example",
 		"--debug-log",
 		"--debug-log-path", logPath,
-	}, &stdout, &stderr)
+	)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	data, err := os.ReadFile(logPath)
 	if err != nil {
@@ -107,17 +103,16 @@ func TestDebugLogFlagCanDisableEnvLogging(t *testing.T) {
 	t.Setenv("TWI_DEBUG_LOG", "true")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"chat",
 		"--mock",
 		"--channel", "example",
 		"--debug-log=false",
 		"--debug-log-path", logPath,
-	}, &stdout, &stderr)
+	)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	if _, err := os.Stat(logPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("debug log stat error = %v, want not exist", err)
@@ -132,40 +127,37 @@ func TestDebugLogRejectsExistingGroupReadableFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"chat",
 		"--mock",
 		"--channel", "example",
 		"--debug-log",
 		"--debug-log-path", logPath,
-	}, &stdout, &stderr)
+	)
 
-	if code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 1 {
+		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "open debug log") || !strings.Contains(stderr.String(), "private user-only") {
-		t.Fatalf("stderr missing private-permission failure: %q", stderr.String())
+	if !strings.Contains(run.stderr, "open debug log") || !strings.Contains(run.stderr, "private user-only") {
+		t.Fatalf("stderr missing private-permission failure: %q", run.stderr)
 	}
 }
 
 func TestSetupHelp(t *testing.T) {
 	r := newRunner()
 
-	var stdout, stderr bytes.Buffer
+	run := runCLI(t, r, "setup", "--help")
 
-	code := r.Run([]string{"setup", "--help"}, &stdout, &stderr)
-
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"twi setup", "non-secret", "--non-interactive", "--login-dry-run", "credential store"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("setup help output missing %q: %q", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("setup help output missing %q: %q", want, run.stdout)
 		}
 	}
-	if stderr.Len() != 0 {
-		t.Fatalf("stderr = %q, want empty", stderr.String())
+	if run.stderr != "" {
+		t.Fatalf("stderr = %q, want empty", run.stderr)
 	}
 }
 
@@ -179,8 +171,7 @@ func TestSetupNonInteractiveWritesConfigAndRunsLoginDryRunWithoutSecrets(t *test
 	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "setup-refresh-secret")
 	path := filepath.Join(t.TempDir(), "config.toml?state=setup-path-secret")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"setup",
 		"--config", path,
 		"--non-interactive",
@@ -192,13 +183,13 @@ func TestSetupNonInteractiveWritesConfigAndRunsLoginDryRunWithoutSecrets(t *test
 		"--avatar-mode", "off",
 		"--animation-mode", "reduced",
 		"--login-dry-run",
-	}, &stdout, &stderr)
+	)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "Updated non-secret config: [redacted]") || !strings.Contains(stdout.String(), "Twitch OAuth login dry run") {
-		t.Fatalf("setup output missing config update or login dry run:\n%s", stdout.String())
+	if !strings.Contains(run.stdout, "Updated non-secret config: [redacted]") || !strings.Contains(run.stdout, "Twitch OAuth login dry run") {
+		t.Fatalf("setup output missing config update or login dry run:\n%s", run.stdout)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -217,7 +208,7 @@ func TestSetupNonInteractiveWritesConfigAndRunsLoginDryRunWithoutSecrets(t *test
 			t.Fatalf("setup config missing %q:\n%s", want, configOutput)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String()+configOutput,
+	assertOutputDoesNotContain(t, run.stdout+run.stderr+configOutput,
 		"client-secret", "setup-access-secret", "setup-refresh-secret", "setup-path-secret", "oauth:setup-access-secret", "twitch_client_secret", "twitch_oauth_token", "twitch_refresh_token")
 }
 
@@ -227,21 +218,20 @@ func TestSetupRejectsUnsupportedAnimationMode(t *testing.T) {
 	clearTwitchCredentialEnv(t)
 	path := filepath.Join(t.TempDir(), "config.toml")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"setup",
 		"--config", path,
 		"--non-interactive",
 		"--username", "viewer",
 		"--channel", "one",
 		"--animation-mode", "expressive",
-	}, &stdout, &stderr)
+	)
 
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "animation mode must be one of: off, reduced, fast") {
-		t.Fatalf("stderr = %q, want supported animation mode list", stderr.String())
+	if !strings.Contains(run.stderr, "animation mode must be one of: off, reduced, fast") {
+		t.Fatalf("stderr = %q, want supported animation mode list", run.stderr)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("config file stat error = %v, want not exist", err)
@@ -262,19 +252,18 @@ func TestSetupNonInteractiveRejectsUnsupportedExistingMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"setup",
 		"--config", path,
 		"--non-interactive",
 		"--client-id", "client-id",
-	}, &stdout, &stderr)
+	)
 
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "setup config: animation mode must be one of: off, reduced, fast") {
-		t.Fatalf("stderr = %q, want supported animation mode list", stderr.String())
+	if !strings.Contains(run.stderr, "setup config: animation mode must be one of: off, reduced, fast") {
+		t.Fatalf("stderr = %q, want supported animation mode list", run.stderr)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -293,8 +282,6 @@ func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 	path := filepath.Join(t.TempDir(), "config.toml")
 
-	r.resetLoginTestHooks(t)
-	oldSetupInput := r.setupInput
 	r.setupInput = strings.NewReader(strings.Join([]string{
 		"viewer",
 		"client-id",
@@ -304,55 +291,25 @@ func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
 		"n",
 		"login",
 	}, "\n") + "\n")
-	t.Cleanup(func() {
-		r.setupInput = oldSetupInput
-	})
 
-	credentialStore := storage.NewMemoryCredentialStore()
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
-		return credentialStore, nil
-	}
-	fakeFlow := auth.NewFakeLoginFlow()
-	fakeFlow.QueueBegin(auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?client_id=client-id&state=state-secret"),
-		State:            auth.NewSecret("state-secret"),
-		Scopes:           auth.RequiredChatScopes(),
-		ExpiresAt:        time.Now().Add(time.Minute),
-	}, nil)
-	fakeFlow.QueueComplete(auth.LoginResult{
-		Identity: auth.Identity{UserID: "42", Login: "viewer"},
-		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret("oauth:access-secret"),
-			RefreshToken: auth.NewSecret("refresh-secret"),
-			Scopes:       auth.RequiredChatScopes(),
-		},
-		Scopes: auth.RequiredChatScopes(),
-	}, nil)
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
-		return &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
-			Code:  auth.NewSecret("callback-code"),
-			State: auth.NewSecret("state-secret"),
-		}}, nil
-	}
-	r.openLoginBrowser = func(context.Context, string) error {
-		return nil
-	}
+	credentialStore := installMemoryCredentialStore(r)
+	login := installFakeLogin(t, r,
+		withAuthorizationURL("https://auth.example/authorize?client_id=client-id&state=state-secret"),
+		expiringIn(time.Minute),
+	)
+	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"setup", "--config", path}, &stdout, &stderr)
+	run := runCLI(t, r, "setup", "--config", path)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q stdout=%q", code, stderr.String(), stdout.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q stdout=%q", run.code, run.stderr, run.stdout)
 	}
 	for _, want := range []string{"Twitch username", "Twitch app client ID", "Default channels", "Avatar mode", "Credential setup", "Starting login handoff", "Login succeeded for Twitch user: viewer"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("setup wizard output missing %q:\n%s", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("setup wizard output missing %q:\n%s", want, run.stdout)
 		}
 	}
-	requests := fakeFlow.BeginRequests()
+	requests := login.flow.BeginRequests()
 	if len(requests) != 1 {
 		t.Fatalf("begin requests = %d, want 1", len(requests))
 	}
@@ -373,27 +330,25 @@ func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
 			t.Fatalf("setup config missing %q:\n%s", want, configOutput)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String()+configOutput,
+	assertOutputDoesNotContain(t, run.stdout+run.stderr+configOutput,
 		"client-secret", "state-secret", "callback-code", "oauth:access-secret", "access-secret", "refresh-secret", "https://auth.example")
 }
 
 func TestLoginHelp(t *testing.T) {
 	r := newRunner()
 
-	var stdout, stderr bytes.Buffer
+	run := runCLI(t, r, "login", "--help")
 
-	code := r.Run([]string{"login", "--help"}, &stdout, &stderr)
-
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"twi login", "chat:read", "chat:edit", "not printed", "credential store", "TWI_TWITCH_CLIENT_ID"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("login help output missing %q: %q", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("login help output missing %q: %q", want, run.stdout)
 		}
 	}
-	if stderr.Len() != 0 {
-		t.Fatalf("stderr = %q, want empty", stderr.String())
+	if run.stderr != "" {
+		t.Fatalf("stderr = %q, want empty", run.stderr)
 	}
 }
 
@@ -405,16 +360,15 @@ func TestLoginDryRunExplainsFlowAndRedactsSecrets(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:access-secret")
 	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "refresh-secret")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"login",
-		"--config", t.TempDir() + "/missing.toml",
+		"--config", t.TempDir()+"/missing.toml",
 		"--redirect-uri", "http://127.0.0.1:17643/oauth/twitch/callback?state=state-secret&client_secret=client-secret&code=callback-code",
 		"--dry-run",
-	}, &stdout, &stderr)
+	)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{
 		"dry run",
@@ -426,11 +380,11 @@ func TestLoginDryRunExplainsFlowAndRedactsSecrets(t *testing.T) {
 		"saved privately",
 		"saved credentials",
 	} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("dry-run output missing %q: %q", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("dry-run output missing %q: %q", want, run.stdout)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "client-secret", "oauth:access-secret", "access-secret", "refresh-secret", "state-secret", "callback-code")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret", "oauth:access-secret", "access-secret", "refresh-secret", "state-secret", "callback-code")
 }
 
 func TestLoginUsesConfiguredRedirectURLWhenFlagNotExplicit(t *testing.T) {
@@ -443,13 +397,12 @@ func TestLoginUsesConfiguredRedirectURLWhenFlagNotExplicit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", cfgPath, "--dry-run"}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	run := runCLI(t, r, "login", "--config", cfgPath, "--dry-run")
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "Redirect URI: http://127.0.0.1:9999/custom/callback") {
-		t.Fatalf("dry-run output missing configured redirect URL:\n%s", stdout.String())
+	if !strings.Contains(run.stdout, "Redirect URI: http://127.0.0.1:9999/custom/callback") {
+		t.Fatalf("dry-run output missing configured redirect URL:\n%s", run.stdout)
 	}
 }
 
@@ -463,16 +416,15 @@ func TestLoginExplicitRedirectURIFlagOverridesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"login", "--config", cfgPath, "--dry-run",
 		"--redirect-uri", "http://127.0.0.1:1234/flag/callback",
-	}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	)
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "Redirect URI: http://127.0.0.1:1234/flag/callback") {
-		t.Fatalf("dry-run output missing explicit flag redirect URI:\n%s", stdout.String())
+	if !strings.Contains(run.stdout, "Redirect URI: http://127.0.0.1:1234/flag/callback") {
+		t.Fatalf("dry-run output missing explicit flag redirect URI:\n%s", run.stdout)
 	}
 }
 
@@ -483,23 +435,20 @@ func TestLoginWriteDefaultConfigCreatesFileOnlyWhenMissing(t *testing.T) {
 	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", cfgPath, "--dry-run", "--write-default-config"}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	run := runCLI(t, r, "login", "--config", cfgPath, "--dry-run", "--write-default-config")
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	if _, err := os.Stat(cfgPath); err == nil {
 		t.Fatal("config file was written during --dry-run, want no write")
 	}
 
-	stdout.Reset()
-	stderr.Reset()
 	// The exit code is deliberately ignored: --write-default-config writes the
 	// file and reports it, but login itself still exits non-zero without a
 	// client ID/secret. This case is about the file, not the exit status.
-	r.Run([]string{"login", "--config", cfgPath, "--write-default-config"}, &stdout, &stderr)
-	if !strings.Contains(stdout.String(), "Default config written to") {
-		t.Fatalf("stdout missing write confirmation: %q", stdout.String())
+	run = runCLI(t, r, "login", "--config", cfgPath, "--write-default-config")
+	if !strings.Contains(run.stdout, "Default config written to") {
+		t.Fatalf("stdout missing write confirmation: %q", run.stdout)
 	}
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -509,14 +458,12 @@ func TestLoginWriteDefaultConfigCreatesFileOnlyWhenMissing(t *testing.T) {
 		t.Fatalf("written default config missing expected key:\n%s", data)
 	}
 
-	stdout.Reset()
-	stderr.Reset()
 	if err := os.WriteFile(cfgPath, append(data, []byte("# user edit\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.Run([]string{"login", "--config", cfgPath, "--write-default-config"}, &stdout, &stderr)
-	if !strings.Contains(stdout.String(), "already exists") {
-		t.Fatalf("stdout missing already-exists message: %q", stdout.String())
+	run = runCLI(t, r, "login", "--config", cfgPath, "--write-default-config")
+	if !strings.Contains(run.stdout, "already exists") {
+		t.Fatalf("stdout missing already-exists message: %q", run.stdout)
 	}
 	after, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -534,16 +481,15 @@ func TestLoginDryRunIgnoresMalformedStoredCredentials(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	writeRawStoredCredentialFile(t, `{"version":1,"twitch":{"access_token":"oauth:stored-secret","expires_at":"oauth:bad-time"}}`)
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml", "--dry-run"}, &stdout, &stderr)
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml", "--dry-run")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "Twitch OAuth login dry run") {
-		t.Fatalf("dry-run output missing heading: %q", stdout.String())
+	if !strings.Contains(run.stdout, "Twitch OAuth login dry run") {
+		t.Fatalf("dry-run output missing heading: %q", run.stdout)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "oauth:stored-secret", "stored-secret", "oauth:bad-time", "bad-time")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:stored-secret", "stored-secret", "oauth:bad-time", "bad-time")
 }
 
 func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.T) {
@@ -552,61 +498,31 @@ func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	r.resetLoginTestHooks(t)
-	credentialStore := storage.NewMemoryCredentialStore()
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
-		return credentialStore, nil
-	}
-
-	fakeFlow := auth.NewFakeLoginFlow()
-	fakeFlow.QueueBegin(auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?client_id=client-id&state=state-secret"),
-		State:            auth.NewSecret("state-secret"),
-		Scopes:           auth.RequiredChatScopes(),
-		ExpiresAt:        time.Now().Add(time.Minute),
-	}, nil)
-	fakeFlow.QueueComplete(auth.LoginResult{
-		Identity: auth.Identity{UserID: "42", Login: "viewer"},
-		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret("oauth:access-secret"),
-			RefreshToken: auth.NewSecret("refresh-secret"),
-			Scopes:       auth.RequiredChatScopes(),
-		},
-		Scopes: auth.RequiredChatScopes(),
-	}, nil)
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-
-	waiter := &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
-		Code:  auth.NewSecret("callback-code"),
-		State: auth.NewSecret("state-secret"),
-	}}
+	credentialStore := installMemoryCredentialStore(r)
+	login := installFakeLogin(t, r,
+		withAuthorizationURL("https://auth.example/authorize?client_id=client-id&state=state-secret"),
+		expiringIn(time.Minute),
+	)
+	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
 	r.newLoginCallbackWaiter = func(redirectURI string) (loginCallbackWaiter, error) {
 		if redirectURI != defaultLoginRedirectURI {
 			t.Fatalf("redirect URI = %q, want %q", redirectURI, defaultLoginRedirectURI)
 		}
-		return waiter, nil
-	}
-	var openedURL string
-	r.openLoginBrowser = func(_ context.Context, targetURL string) error {
-		openedURL = targetURL
-		return nil
+		return login.waiter, nil
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if openedURL != "https://auth.example/authorize?client_id=client-id&state=state-secret" {
-		t.Fatalf("opened URL = %q, want fake auth URL", openedURL)
+	if login.openedURL != "https://auth.example/authorize?client_id=client-id&state=state-secret" {
+		t.Fatalf("opened URL = %q, want fake auth URL", login.openedURL)
 	}
-	if !waiter.closed {
+	if !login.waiter.closed {
 		t.Fatal("callback waiter was not closed")
 	}
-	requests := fakeFlow.BeginRequests()
+	requests := login.flow.BeginRequests()
 	if len(requests) != 1 {
 		t.Fatalf("begin requests = %d, want 1", len(requests))
 	}
@@ -624,11 +540,11 @@ func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.
 		t.Fatal("saved credential tokens did not match login result")
 	}
 	for _, want := range []string{"Starting Twitch OAuth login", "chat:read", "chat:edit", "Login succeeded for Twitch user: viewer", "Refresh token: received", "Credentials saved"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("login output missing %q: %q", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("login output missing %q: %q", want, run.stdout)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(),
+	assertOutputDoesNotContain(t, run.stdout+run.stderr,
 		"client-secret", "state-secret", "callback-code", "oauth:access-secret", "access-secret", "refresh-secret", "https://auth.example")
 }
 
@@ -639,50 +555,22 @@ func TestLoginDebugLogRedactsOAuthFlowSecrets(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
-	r.resetLoginTestHooks(t)
-	credentialStore := storage.NewMemoryCredentialStore()
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
-		return credentialStore, nil
-	}
-	fakeFlow := auth.NewFakeLoginFlow()
-	fakeFlow.QueueBegin(auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?client_id=client-id&state=state-secret&client_secret=client-secret"),
-		State:            auth.NewSecret("state-secret"),
-		Scopes:           auth.RequiredChatScopes(),
-		ExpiresAt:        time.Now().Add(time.Minute),
-	}, nil)
-	fakeFlow.QueueComplete(auth.LoginResult{
-		Identity: auth.Identity{UserID: "42", Login: "viewer"},
-		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret("oauth:access-secret"),
-			RefreshToken: auth.NewSecret("refresh-secret"),
-			Scopes:       auth.RequiredChatScopes(),
-		},
-		Scopes: auth.RequiredChatScopes(),
-	}, nil)
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
-		return &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
-			Code:  auth.NewSecret("callback-code"),
-			State: auth.NewSecret("state-secret"),
-		}}, nil
-	}
-	r.openLoginBrowser = func(context.Context, string) error {
-		return nil
-	}
+	installMemoryCredentialStore(r)
+	login := installFakeLogin(t, r,
+		withAuthorizationURL("https://auth.example/authorize?client_id=client-id&state=state-secret&client_secret=client-secret"),
+		expiringIn(time.Minute),
+	)
+	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"login",
-		"--config", t.TempDir() + "/missing.toml",
+		"--config", t.TempDir()+"/missing.toml",
 		"--debug-log",
 		"--debug-log-path", logPath,
-	}, &stdout, &stderr)
+	)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	data, err := os.ReadFile(logPath)
 	if err != nil {
@@ -713,40 +601,13 @@ func TestLoginOverwritesMalformedStoredCredentialsWithoutPrintingTokens(t *testi
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 	writeRawStoredCredentialFile(t, `{"version":1,"twitch":{"access_token":"oauth:old-stored-secret","expires_at":"oauth:bad-time"}}`)
 
-	r.resetLoginTestHooks(t)
-	fakeFlow := auth.NewFakeLoginFlow()
-	fakeFlow.QueueBegin(auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?state=state-secret"),
-		State:            auth.NewSecret("state-secret"),
-		Scopes:           auth.RequiredChatScopes(),
-	}, nil)
-	fakeFlow.QueueComplete(auth.LoginResult{
-		Identity: auth.Identity{UserID: "42", Login: "viewer"},
-		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret("new-access-secret"),
-			RefreshToken: auth.NewSecret("new-refresh-secret"),
-			Scopes:       auth.RequiredChatScopes(),
-		},
-		Scopes: auth.RequiredChatScopes(),
-	}, nil)
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
-		return &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
-			Code:  auth.NewSecret("callback-code"),
-			State: auth.NewSecret("state-secret"),
-		}}, nil
-	}
-	r.openLoginBrowser = func(context.Context, string) error {
-		return nil
-	}
+	login := installFakeLogin(t, r)
+	login.flow.QueueComplete(fakeLoginSuccess("new-access-secret", "new-refresh-secret"), nil)
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	store, err := storage.NewDefaultCredentialFileStore()
 	if err != nil {
@@ -762,7 +623,7 @@ func TestLoginOverwritesMalformedStoredCredentialsWithoutPrintingTokens(t *testi
 	if record.AccessToken.Reveal() != "new-access-secret" || record.RefreshToken.Reveal() != "new-refresh-secret" {
 		t.Fatalf("saved tokens = (%q, %q), want new login tokens", record.AccessToken.Reveal(), record.RefreshToken.Reveal())
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(),
+	assertOutputDoesNotContain(t, run.stdout+run.stderr,
 		"client-secret", "state-secret", "callback-code", "new-access-secret", "new-refresh-secret", "old-stored-secret", "oauth:bad-time", "https://auth.example")
 }
 
@@ -772,49 +633,19 @@ func TestLoginCredentialSaveFailureIsRedacted(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	r.resetLoginTestHooks(t)
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
-		return saveFailCredentialStore{err: errors.New("cannot write oauth:access-secret refresh_token=refresh-secret client_secret=client-secret")}, nil
-	}
+	installMemoryCredentialStore(r).SetErrors(nil, errors.New("cannot write oauth:access-secret refresh_token=refresh-secret client_secret=client-secret"), nil)
+	login := installFakeLogin(t, r)
+	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
 
-	fakeFlow := auth.NewFakeLoginFlow()
-	fakeFlow.QueueBegin(auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?state=state-secret"),
-		State:            auth.NewSecret("state-secret"),
-		Scopes:           auth.RequiredChatScopes(),
-	}, nil)
-	fakeFlow.QueueComplete(auth.LoginResult{
-		Identity: auth.Identity{UserID: "42", Login: "viewer"},
-		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret("oauth:access-secret"),
-			RefreshToken: auth.NewSecret("refresh-secret"),
-			Scopes:       auth.RequiredChatScopes(),
-		},
-		Scopes: auth.RequiredChatScopes(),
-	}, nil)
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
-		return &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
-			Code:  auth.NewSecret("callback-code"),
-			State: auth.NewSecret("state-secret"),
-		}}, nil
-	}
-	r.openLoginBrowser = func(context.Context, string) error {
-		return nil
-	}
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
-
-	if code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 1 {
+		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "save credentials:") || !strings.Contains(stderr.String(), auth.RedactedSecret) {
-		t.Fatalf("stderr missing redacted save failure: %q", stderr.String())
+	if !strings.Contains(run.stderr, "save credentials:") || !strings.Contains(run.stderr, auth.RedactedSecret) {
+		t.Fatalf("stderr missing redacted save failure: %q", run.stderr)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "client-secret", "state-secret", "callback-code", "oauth:access-secret", "access-secret", "refresh-secret", "https://auth.example")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret", "state-secret", "callback-code", "oauth:access-secret", "access-secret", "refresh-secret", "https://auth.example")
 }
 
 func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) {
@@ -823,7 +654,6 @@ func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) 
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	r.resetLoginTestHooks(t)
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use environment variables or a private flat config file; oauth:storage-secret state=state-secret client_secret=client-secret", storage.ErrUnsupportedCredentialFilePlatform)
 	}
@@ -838,21 +668,20 @@ func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) 
 		return nil
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 1 {
+		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
 	if flowStarted || browserOpened {
 		t.Fatalf("login started OAuth flow=%v browser=%v, want credential storage preflight to stop first", flowStarted, browserOpened)
 	}
 	for _, want := range []string{"prepare credential storage", "disabled on non-Unix builds", "environment variables", "private flat config file"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr missing %q: %q", want, stderr.String())
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "client-secret", "storage-secret", "state-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret", "storage-secret", "state-secret")
 }
 
 func TestLoginCancellationIsClearAndRedacted(t *testing.T) {
@@ -861,31 +690,22 @@ func TestLoginCancellationIsClearAndRedacted(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	r.resetLoginTestHooks(t)
-
-	fakeFlow := auth.NewFakeLoginFlow()
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
-		return &fakeLoginCallbackWaiter{}, nil
-	}
+	installFakeLogin(t, r)
 	r.newLoginContext = func(time.Duration) (context.Context, context.CancelFunc) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		return ctx, func() {}
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 1 {
+		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "start login: login canceled") {
-		t.Fatalf("stderr missing cancellation: %q", stderr.String())
+	if !strings.Contains(run.stderr, "start login: login canceled") {
+		t.Fatalf("stderr missing cancellation: %q", run.stderr)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "client-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret")
 }
 
 func TestLoginUnsupportedCallbackFailsClearly(t *testing.T) {
@@ -894,18 +714,17 @@ func TestLoginUnsupportedCallbackFailsClearly(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml", "--redirect-uri", "https://example.com/callback"}, &stdout, &stderr)
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml", "--redirect-uri", "https://example.com/callback")
 
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
 	for _, want := range []string{"prepare login callback", "localhost", "127.0.0.1"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr missing %q: %q", want, stderr.String())
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "client-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret")
 }
 
 func TestLoginBrowserFailureRedactsAuthorizationURLAndState(t *testing.T) {
@@ -914,34 +733,20 @@ func TestLoginBrowserFailureRedactsAuthorizationURLAndState(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	r.resetLoginTestHooks(t)
-
-	fakeFlow := auth.NewFakeLoginFlow()
-	fakeFlow.QueueBegin(auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?state=state-secret&client_secret=client-secret"),
-		State:            auth.NewSecret("state-secret"),
-		Scopes:           auth.RequiredChatScopes(),
-	}, nil)
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
-		return &fakeLoginCallbackWaiter{}, nil
-	}
+	installFakeLogin(t, r, withAuthorizationURL("https://auth.example/authorize?state=state-secret&client_secret=client-secret"))
 	r.openLoginBrowser = func(context.Context, string) error {
 		return errors.New("cannot open https://auth.example/authorize?state=state-secret&client_secret=client-secret")
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 1 {
+		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "open browser:") {
-		t.Fatalf("stderr missing browser error: %q", stderr.String())
+	if !strings.Contains(run.stderr, "open browser:") {
+		t.Fatalf("stderr missing browser error: %q", run.stderr)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "client-secret", "state-secret", "https://auth.example")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret", "state-secret", "https://auth.example")
 }
 
 func TestLoginOAuthFailureIsRedacted(t *testing.T) {
@@ -950,38 +755,18 @@ func TestLoginOAuthFailureIsRedacted(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	r.resetLoginTestHooks(t)
+	login := installFakeLogin(t, r)
+	login.flow.QueueComplete(auth.LoginResult{}, errors.New("provider rejected authorization_code=callback-code state=state-secret access_token=oauth:access-secret refresh_token=refresh-secret client_secret=client-secret"))
 
-	fakeFlow := auth.NewFakeLoginFlow()
-	fakeFlow.QueueBegin(auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?state=state-secret"),
-		State:            auth.NewSecret("state-secret"),
-		Scopes:           auth.RequiredChatScopes(),
-	}, nil)
-	fakeFlow.QueueComplete(auth.LoginResult{}, errors.New("provider rejected authorization_code=callback-code state=state-secret access_token=oauth:access-secret refresh_token=refresh-secret client_secret=client-secret"))
-	r.newLoginFlow = func() auth.LoginFlow {
-		return fakeFlow
-	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
-		return &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
-			Code:  auth.NewSecret("callback-code"),
-			State: auth.NewSecret("state-secret"),
-		}}, nil
-	}
-	r.openLoginBrowser = func(context.Context, string) error {
-		return nil
-	}
+	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"login", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
-
-	if code != 1 {
-		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	if run.code != 1 {
+		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "complete login:") || !strings.Contains(stderr.String(), auth.RedactedSecret) {
-		t.Fatalf("stderr missing redacted OAuth failure: %q", stderr.String())
+	if !strings.Contains(run.stderr, "complete login:") || !strings.Contains(run.stderr, auth.RedactedSecret) {
+		t.Fatalf("stderr missing redacted OAuth failure: %q", run.stderr)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(),
+	assertOutputDoesNotContain(t, run.stdout+run.stderr,
 		"client-secret", "state-secret", "callback-code", "oauth:access-secret", "access-secret", "refresh-secret", "https://auth.example")
 }
 
@@ -1082,15 +867,13 @@ func TestOpenBrowserSucceedsWhenCommandExitsZero(t *testing.T) {
 func TestMockChat(t *testing.T) {
 	r := newRunner()
 
-	var stdout, stderr bytes.Buffer
+	run := runCLI(t, r, "chat", "--mock", "--channel", "example")
 
-	code := r.Run([]string{"chat", "--mock", "--channel", "example"}, &stdout, &stderr)
-
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "#example") {
-		t.Fatalf("mock chat output missing channel: %q", stdout.String())
+	if !strings.Contains(run.stdout, "#example") {
+		t.Fatalf("mock chat output missing channel: %q", run.stdout)
 	}
 }
 
@@ -1101,16 +884,15 @@ func TestMockChatIgnoresMalformedStoredCredentials(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	writeRawStoredCredentialFile(t, `{"version":1,"twitch":{"access_token":"oauth:stored-secret","expires_at":"oauth:bad-time"}}`)
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--mock", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--mock", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "#example") {
-		t.Fatalf("mock chat output missing channel: %q", stdout.String())
+	if !strings.Contains(run.stdout, "#example") {
+		t.Fatalf("mock chat output missing channel: %q", run.stdout)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "oauth:stored-secret", "stored-secret", "oauth:bad-time", "bad-time")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:stored-secret", "stored-secret", "oauth:bad-time", "bad-time")
 }
 
 func TestLiveChatMissingCredentialsAreActionableAndRedacted(t *testing.T) {
@@ -1119,21 +901,20 @@ func TestLiveChatMissingCredentialsAreActionableAndRedacted(t *testing.T) {
 	t.Setenv("TWI_TWITCH_USERNAME", "")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "")
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", code, stderr.String())
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
 	}
 	// A username is no longer required: the IRC login is derived from the
 	// token, so only the token itself can be missing.
 	for _, want := range []string{"chat:read", "chat:edit", "--mock"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr missing %q: %q", want, stderr.String())
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
 		}
 	}
-	if strings.Contains(stderr.String(), "oauth:secret-token") {
-		t.Fatalf("stderr leaked token: %q", stderr.String())
+	if strings.Contains(run.stderr, "oauth:secret-token") {
+		t.Fatalf("stderr leaked token: %q", run.stderr)
 	}
 }
 
@@ -1143,13 +924,6 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 	r.installValidLiveTokenValidator(t, "viewer")
-
-	oldNewLiveChatClient := r.newLiveChatClient
-	oldRunLiveChat := r.runLiveChat
-	defer func() {
-		r.newLiveChatClient = oldNewLiveChatClient
-		r.runLiveChat = oldRunLiveChat
-	}()
 
 	var gotChannels []string
 	fake := app.NewFakeChatClient(1)
@@ -1165,20 +939,19 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 		return err
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if strings.Contains(stderr.String(), "oauth:secret-token") {
-		t.Fatalf("stderr leaked token: %q", stderr.String())
+	if strings.Contains(run.stderr, "oauth:secret-token") {
+		t.Fatalf("stderr leaked token: %q", run.stderr)
 	}
 	if got, want := strings.Join(gotChannels, ","), "example"; got != want {
 		t.Fatalf("factory channels = %q, want %q", got, want)
 	}
-	if !strings.Contains(stdout.String(), "live shell started") {
-		t.Fatalf("stdout missing live shell output: %q", stdout.String())
+	if !strings.Contains(run.stdout, "live shell started") {
+		t.Fatalf("stdout missing live shell output: %q", run.stdout)
 	}
 }
 
@@ -1196,12 +969,6 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 			MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit},
 		},
 	})
-	oldNewLiveTokenValidator := r.newLiveTokenValidator
-	oldNewLiveChatClient := r.newLiveChatClient
-	t.Cleanup(func() {
-		r.newLiveTokenValidator = oldNewLiveTokenValidator
-		r.newLiveChatClient = oldNewLiveChatClient
-	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
@@ -1210,18 +977,17 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 		return nil, nil
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", code, stderr.String())
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"twitch OAuth token validation failed", "chat:edit", "twi doctor", "--mock"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr missing %q: %q", want, stderr.String())
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "oauth:secret-token", "secret-token")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token")
 	if got := len(fakeValidator.Requests()); got != 1 {
 		t.Fatalf("validator requests = %d, want 1", got)
 	}
@@ -1253,12 +1019,6 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 			MissingScopes: []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
 		},
 	})
-	oldNewLiveTokenValidator := r.newLiveTokenValidator
-	oldNewLiveChatClient := r.newLiveChatClient
-	t.Cleanup(func() {
-		r.newLiveTokenValidator = oldNewLiveTokenValidator
-		r.newLiveChatClient = oldNewLiveChatClient
-	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
@@ -1267,15 +1027,14 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 		return nil, nil
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", code, stderr.String())
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"missing required scopes", "Saved login credentials are present but were not used", "TWI_TWITCH_OAUTH_TOKEN", "TWITCH_ACCESS_TOKEN", "twitch_oauth_token"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr missing %q: %q", want, stderr.String())
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
 		}
 	}
 	requests := fakeValidator.Requests()
@@ -1285,7 +1044,7 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 	if requests[0].OAuthToken != "oauth:env-secret-token" {
 		t.Fatalf("validator token = %q, want env token", requests[0].OAuthToken)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "env-secret-token", "stored-access-token", "stored-refresh-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "env-secret-token", "stored-access-token", "stored-refresh-secret")
 }
 
 func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
@@ -1305,14 +1064,6 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 			Detail:   `OAuth token belongs to Twitch user "recursive_escalator", not configured username "worxbend"`,
 		},
 	})
-	oldNewLiveTokenValidator := r.newLiveTokenValidator
-	oldNewLiveChatClient := r.newLiveChatClient
-	oldRunLiveChat := r.runLiveChat
-	t.Cleanup(func() {
-		r.newLiveTokenValidator = oldNewLiveTokenValidator
-		r.newLiveChatClient = oldNewLiveChatClient
-		r.runLiveChat = oldRunLiveChat
-	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
 
 	var connectedAs string
@@ -1322,21 +1073,20 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 	}
 	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "someoneelse"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "someoneelse")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	if connectedAs != "recursive_escalator" {
 		t.Fatalf("connected as %q, want the token's own login", connectedAs)
 	}
 	for _, want := range []string{"warning:", "worxbend", "recursive_escalator"} {
-		if !strings.Contains(stderr.String(), want) {
-			t.Fatalf("stderr missing %q: %q", want, stderr.String())
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "oauth:secret-token", "secret-token")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token")
 }
 
 func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
@@ -1353,14 +1103,6 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
 		},
 	})
-	oldNewLiveTokenValidator := r.newLiveTokenValidator
-	oldNewLiveChatClient := r.newLiveChatClient
-	oldRunLiveChat := r.runLiveChat
-	t.Cleanup(func() {
-		r.newLiveTokenValidator = oldNewLiveTokenValidator
-		r.newLiveChatClient = oldNewLiveChatClient
-		r.runLiveChat = oldRunLiveChat
-	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
 
 	var connectedAs string
@@ -1370,18 +1112,17 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 	}
 	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	if connectedAs != "recursive_escalator" {
 		t.Fatalf("connected as %q, want the login derived from the token", connectedAs)
 	}
 	// Nothing disagreed, so there is nothing to warn about.
-	if strings.Contains(stderr.String(), "warning: configured twitch_username") {
-		t.Fatalf("unexpected stale-username warning: %q", stderr.String())
+	if strings.Contains(run.stderr, "warning: configured twitch_username") {
+		t.Fatalf("unexpected stale-username warning: %q", run.stderr)
 	}
 }
 
@@ -1400,28 +1141,21 @@ func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
 			MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit},
 		},
 	})
-	oldNewLiveTokenValidator := r.newLiveTokenValidator
-	oldNewLiveChatClient := r.newLiveChatClient
-	t.Cleanup(func() {
-		r.newLiveTokenValidator = oldNewLiveTokenValidator
-		r.newLiveChatClient = oldNewLiveChatClient
-	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
 	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		t.Fatal("newLiveChatClient called despite missing required scopes")
 		return nil, nil
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stderr=%q", code, stderr.String())
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "missing required scopes") {
-		t.Fatalf("stderr missing scope failure: %q", stderr.String())
+	if !strings.Contains(run.stderr, "missing required scopes") {
+		t.Fatalf("stderr missing scope failure: %q", run.stderr)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "oauth:secret-token", "secret-token")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token")
 }
 
 func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) {
@@ -1433,14 +1167,6 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 
 	fakeValidator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
 		Err: errors.New("temporary validator failure for oauth:secret-token client_secret=client-secret"),
-	})
-	oldNewLiveTokenValidator := r.newLiveTokenValidator
-	oldNewLiveChatClient := r.newLiveChatClient
-	oldRunLiveChat := r.runLiveChat
-	t.Cleanup(func() {
-		r.newLiveTokenValidator = oldNewLiveTokenValidator
-		r.newLiveChatClient = oldNewLiveChatClient
-		r.runLiveChat = oldRunLiveChat
 	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
@@ -1457,19 +1183,18 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 		return err
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stderr.String(), "warning: Twitch OAuth token validation failed") || !strings.Contains(stderr.String(), "continuing to IRC authentication") {
-		t.Fatalf("stderr missing validation warning: %q", stderr.String())
+	if !strings.Contains(run.stderr, "warning: Twitch OAuth token validation failed") || !strings.Contains(run.stderr, "continuing to IRC authentication") {
+		t.Fatalf("stderr missing validation warning: %q", run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "live shell started") {
-		t.Fatalf("stdout missing live shell output: %q", stdout.String())
+	if !strings.Contains(run.stdout, "live shell started") {
+		t.Fatalf("stdout missing live shell output: %q", run.stdout)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "oauth:secret-token", "secret-token", "client-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token", "client-secret")
 }
 
 func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testing.T) {
@@ -1478,15 +1203,6 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 	r.installValidLiveTokenValidator(t, "viewer")
-
-	oldNewCredentialStore := r.newCredentialStore
-	oldNewLiveChatClient := r.newLiveChatClient
-	oldRunLiveChat := r.runLiveChat
-	t.Cleanup(func() {
-		r.newCredentialStore = oldNewCredentialStore
-		r.newLiveChatClient = oldNewLiveChatClient
-		r.runLiveChat = oldRunLiveChat
-	})
 
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use env/config; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
@@ -1503,16 +1219,15 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 		return err
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "example"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "live shell started") {
-		t.Fatalf("stdout missing live shell output: %q", stdout.String())
+	if !strings.Contains(run.stdout, "live shell started") {
+		t.Fatalf("stdout missing live shell output: %q", run.stdout)
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "oauth:secret-token", "secret-token", "stored-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token", "stored-secret")
 }
 
 func TestPersistRefreshedIRCCredentialsSavesThroughStoreWithEffectiveConfig(t *testing.T) {
@@ -1586,6 +1301,8 @@ func TestPersistRefreshedIRCCredentialsUnavailableAndFailureErrorsAreRedacted(t 
 		RefreshToken: auth.NewSecret("new-refresh-token"),
 		RefreshedAt:  time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC),
 	}
+	saveFailingStore := storage.NewMemoryCredentialStore()
+	saveFailingStore.SetErrors(nil, errors.New("cannot write oauth:new-access-token refresh_token=new-refresh-token client_secret=configured-client-secret"), nil)
 
 	for _, tc := range []struct {
 		name   string
@@ -1602,7 +1319,7 @@ func TestPersistRefreshedIRCCredentialsUnavailableAndFailureErrorsAreRedacted(t 
 		{
 			name: "save failure",
 			status: credentialLoadStatus{
-				Store: saveFailCredentialStore{err: errors.New("cannot write oauth:new-access-token refresh_token=new-refresh-token client_secret=configured-client-secret")},
+				Store: saveFailingStore,
 			},
 			want: "save refreshed credentials",
 		},
@@ -1637,13 +1354,6 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 	r.installValidLiveTokenValidator(t, "viewer")
 
-	oldNewLiveChatClient := r.newLiveChatClient
-	oldRunLiveChat := r.runLiveChat
-	defer func() {
-		r.newLiveChatClient = oldNewLiveChatClient
-		r.runLiveChat = oldRunLiveChat
-	}()
-
 	var gotFactoryChannels []string
 	var gotRunChannels []string
 	fake := app.NewFakeChatClient(1)
@@ -1659,14 +1369,13 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 		return nil
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--config", t.TempDir() + "/missing.toml", "--channel", "alpha", "--channel", "#Beta"}, &stdout, &stderr)
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "alpha", "--channel", "#Beta")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if strings.Contains(stderr.String(), "currently supports one channel") {
-		t.Fatalf("stderr rejected multi-channel live mode: %q", stderr.String())
+	if strings.Contains(run.stderr, "currently supports one channel") {
+		t.Fatalf("stderr rejected multi-channel live mode: %q", run.stderr)
 	}
 	if got, want := strings.Join(gotFactoryChannels, ","), "alpha,Beta"; got != want {
 		t.Fatalf("factory channels = %q, want %q", got, want)
@@ -1680,17 +1389,16 @@ func TestProfileListMarksActiveTheme(t *testing.T) {
 	r := newRunner()
 
 	clearTWIEnv(t)
-	var stdout, stderr bytes.Buffer
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	code := r.Run([]string{"profile", "list", "--config", cfgPath}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	run := runCLI(t, r, "profile", "list", "--config", cfgPath)
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "> claude") {
-		t.Fatalf("profile list output missing active default theme marker:\n%s", stdout.String())
+	if !strings.Contains(run.stdout, "> claude") {
+		t.Fatalf("profile list output missing active default theme marker:\n%s", run.stdout)
 	}
-	if !strings.Contains(stdout.String(), "custom") {
-		t.Fatalf("profile list output missing custom entry:\n%s", stdout.String())
+	if !strings.Contains(run.stdout, "custom") {
+		t.Fatalf("profile list output missing custom entry:\n%s", run.stdout)
 	}
 }
 
@@ -1698,15 +1406,14 @@ func TestProfileShowPrintsResolvedPalette(t *testing.T) {
 	r := newRunner()
 
 	clearTWIEnv(t)
-	var stdout, stderr bytes.Buffer
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	code := r.Run([]string{"profile", "show", "--config", cfgPath}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	run := runCLI(t, r, "profile", "show", "--config", cfgPath)
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"theme_name = claude", "background = #", "accent = #"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("profile show output missing %q:\n%s", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("profile show output missing %q:\n%s", want, run.stdout)
 		}
 	}
 }
@@ -1720,13 +1427,12 @@ func TestProfileSetPersistsThemeAndPreservesOtherSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"profile", "set", "nord", "--config", cfgPath}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	run := runCLI(t, r, "profile", "set", "nord", "--config", cfgPath)
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), "theme set to nord") {
-		t.Fatalf("profile set output = %q, want confirmation", stdout.String())
+	if !strings.Contains(run.stdout, "theme set to nord") {
+		t.Fatalf("profile set output = %q, want confirmation", run.stdout)
 	}
 
 	data, err := os.ReadFile(cfgPath)
@@ -1746,13 +1452,12 @@ func TestProfileSetCustomAppliesHexFlags(t *testing.T) {
 
 	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"profile", "set", "custom", "--config", cfgPath,
 		"--background", "#010101", "--foreground", "#fefefe", "--accent", "#abcdef",
-	}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	)
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -1773,14 +1478,13 @@ func TestProfileSetCustomAppliesHexFlags(t *testing.T) {
 func TestProfileSetUnknownThemeRejected(t *testing.T) {
 	r := newRunner()
 
-	var stdout, stderr bytes.Buffer
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	code := r.Run([]string{"profile", "set", "not-a-theme", "--config", cfgPath}, &stdout, &stderr)
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stdout=%q", code, stdout.String())
+	run := runCLI(t, r, "profile", "set", "not-a-theme", "--config", cfgPath)
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stdout=%q", run.code, run.stdout)
 	}
-	if !strings.Contains(stderr.String(), "unknown theme") {
-		t.Fatalf("stderr = %q, want unknown theme message", stderr.String())
+	if !strings.Contains(run.stderr, "unknown theme") {
+		t.Fatalf("stderr = %q, want unknown theme message", run.stderr)
 	}
 }
 
@@ -1789,10 +1493,9 @@ func TestProfileSetAcceptsFlagsBeforeName(t *testing.T) {
 
 	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"profile", "set", "--config", cfgPath, "nord"}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	run := runCLI(t, r, "profile", "set", "--config", cfgPath, "nord")
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -1807,17 +1510,16 @@ func TestProfileSetRejectsMalformedHexColor(t *testing.T) {
 	r := newRunner()
 
 	clearTWIEnv(t)
-	var stdout, stderr bytes.Buffer
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"profile", "set", "custom", "--config", cfgPath,
 		"--background", "blue",
-	}, &stdout, &stderr)
-	if code != 2 {
-		t.Fatalf("Run returned %d, want 2; stdout=%q", code, stdout.String())
+	)
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stdout=%q", run.code, run.stdout)
 	}
-	if !strings.Contains(stderr.String(), "--background must be a #rrggbb color") {
-		t.Fatalf("stderr = %q, want #rrggbb validation message", stderr.String())
+	if !strings.Contains(run.stderr, "--background must be a #rrggbb color") {
+		t.Fatalf("stderr = %q, want #rrggbb validation message", run.stderr)
 	}
 	if _, err := os.Stat(cfgPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("config file stat error = %v, want not exist", err)
@@ -1830,13 +1532,12 @@ func TestSetupUsernameHelpIsNotAHelpRequest(t *testing.T) {
 	r := newRunner()
 
 	clearTWIEnv(t)
-	var stdout, stderr bytes.Buffer
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"setup", "--config", cfgPath, "--non-interactive", "--username", "help",
-	}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	)
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -1853,16 +1554,15 @@ func TestConfigShowRedactsSecrets(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	var stdout, stderr bytes.Buffer
 	cfgPath := filepath.Join(t.TempDir(), "missing.toml?state=config-path-secret&code=config-code-secret")
-	code := r.Run([]string{"config", "show", "--config", cfgPath}, &stdout, &stderr)
+	run := runCLI(t, r, "config", "show", "--config", cfgPath)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, secret := range []string{"oauth:secret", "client-secret"} {
-		if strings.Contains(stdout.String(), secret) {
-			t.Fatalf("config output leaked %q: %s", secret, stdout.String())
+		if strings.Contains(run.stdout, secret) {
+			t.Fatalf("config output leaked %q: %s", secret, run.stdout)
 		}
 	}
 }
@@ -1884,11 +1584,10 @@ func TestConfigShowLoadsStoredCredentialsAndRedactsTokens(t *testing.T) {
 		UpdatedAt:    time.Now(),
 	})
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"config", "show", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "config", "show", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{
 		`twitch_username = "viewer"`,
@@ -1896,11 +1595,11 @@ func TestConfigShowLoadsStoredCredentialsAndRedactsTokens(t *testing.T) {
 		`twitch_refresh_token = "[redacted]"`,
 		`twitch_client_id = "client-id"`,
 	} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("config output missing %q:\n%s", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("config output missing %q:\n%s", want, run.stdout)
 		}
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "stored-access-token", "stored-refresh-secret", "config-path-secret", "config-code-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "stored-access-token", "stored-refresh-secret", "config-path-secret", "config-code-secret")
 }
 
 func TestConfigShowIgnoresUnsupportedCredentialFileFallback(t *testing.T) {
@@ -1908,11 +1607,6 @@ func TestConfigShowIgnoresUnsupportedCredentialFileFallback(t *testing.T) {
 
 	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
-
-	oldNewCredentialStore := r.newCredentialStore
-	t.Cleanup(func() {
-		r.newCredentialStore = oldNewCredentialStore
-	})
 
 	for _, tc := range []struct {
 		name string
@@ -1934,16 +1628,15 @@ func TestConfigShowIgnoresUnsupportedCredentialFileFallback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r.newCredentialStore = tc.hook
 
-			var stdout, stderr bytes.Buffer
-			code := r.Run([]string{"config", "show", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+			run := runCLI(t, r, "config", "show", "--config", t.TempDir()+"/missing.toml")
 
-			if code != 0 {
-				t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+			if run.code != 0 {
+				t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 			}
-			if !strings.Contains(stdout.String(), `twitch_username = "viewer"`) || !strings.Contains(stdout.String(), `twitch_oauth_token = "[redacted]"`) {
-				t.Fatalf("config output missing env credentials:\n%s", stdout.String())
+			if !strings.Contains(run.stdout, `twitch_username = "viewer"`) || !strings.Contains(run.stdout, `twitch_oauth_token = "[redacted]"`) {
+				t.Fatalf("config output missing env credentials:\n%s", run.stdout)
 			}
-			assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "secret-token", "stored-secret")
+			assertOutputDoesNotContain(t, run.stdout+run.stderr, "secret-token", "stored-secret")
 		})
 	}
 }
@@ -1953,25 +1646,20 @@ func TestConfigShowWarnsAndContinuesWhenCredentialStoreFails(t *testing.T) {
 
 	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
 
-	oldNewCredentialStore := r.newCredentialStore
-	t.Cleanup(func() {
-		r.newCredentialStore = oldNewCredentialStore
-	})
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, errors.New("keyring unavailable")
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"config", "show", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "config", "show", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if !strings.Contains(stdout.String(), `twitch_username = "viewer"`) {
-		t.Fatalf("config output missing env credentials:\n%s", stdout.String())
+	if !strings.Contains(run.stdout, `twitch_username = "viewer"`) {
+		t.Fatalf("config output missing env credentials:\n%s", run.stdout)
 	}
-	if !strings.Contains(stderr.String(), "warning") || !strings.Contains(stderr.String(), "keyring unavailable") {
-		t.Fatalf("stderr = %q, want credential-store warning", stderr.String())
+	if !strings.Contains(run.stderr, "warning") || !strings.Contains(run.stderr, "keyring unavailable") {
+		t.Fatalf("stderr = %q, want credential-store warning", run.stderr)
 	}
 }
 
@@ -1982,10 +1670,6 @@ func TestDoctorDoesNotPrintSecrets(t *testing.T) {
 	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "refresh-secret")
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
-	oldBuildDoctorReport := r.buildDoctorReport
-	defer func() {
-		r.buildDoctorReport = oldBuildDoctorReport
-	}()
 	r.buildDoctorReport = func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 		validator := twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{
 			Result: twitch.TokenValidationResult{
@@ -2004,20 +1688,19 @@ func TestDoctorDoesNotPrintSecrets(t *testing.T) {
 		})
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"doctor", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "doctor", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"[warn] config file:", "[ok] oauth token: present", "[warn] token validation:", "[redacted]"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("doctor output missing %q: %s", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("doctor output missing %q: %s", want, run.stdout)
 		}
 	}
 	for _, secret := range []string{"oauth:access-token-private", "access-token-private", "bearer-secret", "client-secret", "refresh-secret", "auth-code-secret"} {
-		if strings.Contains(stdout.String(), secret) {
-			t.Fatalf("doctor output leaked %q: %s", secret, stdout.String())
+		if strings.Contains(run.stdout, secret) {
+			t.Fatalf("doctor output leaked %q: %s", secret, run.stdout)
 		}
 	}
 }
@@ -2030,10 +1713,6 @@ func TestDoctorDebugLogWritesRedactedCommandEvents(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "doctor-client-secret")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
-	oldBuildDoctorReport := r.buildDoctorReport
-	t.Cleanup(func() {
-		r.buildDoctorReport = oldBuildDoctorReport
-	})
 	r.buildDoctorReport = func(context.Context, config.Config, error) doctor.Report {
 		return doctor.Report{Checks: []doctor.Check{{
 			Name:   "fixture",
@@ -2042,16 +1721,15 @@ func TestDoctorDebugLogWritesRedactedCommandEvents(t *testing.T) {
 		}}}
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{
+	run := runCLI(t, r,
 		"doctor",
-		"--config", t.TempDir() + "/missing.toml",
+		"--config", t.TempDir()+"/missing.toml",
 		"--debug-log",
 		"--debug-log-path", logPath,
-	}, &stdout, &stderr)
+	)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	data, err := os.ReadFile(logPath)
 	if err != nil {
@@ -2069,13 +1747,6 @@ func TestDoctorDebugLogWritesRedactedCommandEvents(t *testing.T) {
 func TestDoctorWarnsWhenCredentialFileFallbackUnsupported(t *testing.T) {
 	r := newRunner()
 
-	oldNewCredentialStore := r.newCredentialStore
-	oldBuildDoctorReport := r.buildDoctorReport
-	t.Cleanup(func() {
-		r.newCredentialStore = oldNewCredentialStore
-		r.buildDoctorReport = oldBuildDoctorReport
-	})
-
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use environment variables or a private flat config file", storage.ErrUnsupportedCredentialFilePlatform)
 	}
@@ -2083,15 +1754,14 @@ func TestDoctorWarnsWhenCredentialFileFallbackUnsupported(t *testing.T) {
 		return doctor.Report{}
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"doctor", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "doctor", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"[warn] credential store:", "disabled on non-Unix builds", "environment variables", "private flat config file", "using env/config/defaults"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("doctor output missing %q: %s", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("doctor output missing %q: %s", want, run.stdout)
 		}
 	}
 }
@@ -2121,14 +1791,6 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 		},
 	})
 
-	oldNewDoctorTokenValidator := r.newDoctorTokenValidator
-	oldDoctorReachabilityProbe := r.doctorReachabilityProbe
-	oldDoctorCacheDir := r.doctorCacheDir
-	defer func() {
-		r.newDoctorTokenValidator = oldNewDoctorTokenValidator
-		r.doctorReachabilityProbe = oldDoctorReachabilityProbe
-		r.doctorCacheDir = oldDoctorCacheDir
-	}()
 	r.newDoctorTokenValidator = func() twitch.TokenValidator {
 		return fake
 	}
@@ -2139,15 +1801,14 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 		return t.TempDir()
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"doctor", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "doctor", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"[ok] credential file:", "[ok] twitch username: set", "[ok] oauth token: present", "[ok] token validation:"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("doctor output missing %q:\n%s", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("doctor output missing %q:\n%s", want, run.stdout)
 		}
 	}
 	requests := fake.Requests()
@@ -2157,7 +1818,7 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 	if requests[0].Username != "viewer" || requests[0].OAuthToken != "oauth:stored-access-token" || requests[0].RefreshToken != "stored-refresh-secret" || requests[0].ClientID != "client-id" {
 		t.Fatalf("validator request = %#v, want stored credentials", requests[0])
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(), "stored-access-token", "stored-refresh-secret", "credential-path-secret")
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "stored-access-token", "stored-refresh-secret", "credential-path-secret")
 }
 
 func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
@@ -2189,14 +1850,6 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 		},
 	})
 
-	oldNewDoctorTokenValidator := r.newDoctorTokenValidator
-	oldDoctorReachabilityProbe := r.doctorReachabilityProbe
-	oldDoctorCacheDir := r.doctorCacheDir
-	defer func() {
-		r.newDoctorTokenValidator = oldNewDoctorTokenValidator
-		r.doctorReachabilityProbe = oldDoctorReachabilityProbe
-		r.doctorCacheDir = oldDoctorCacheDir
-	}()
 	r.newDoctorTokenValidator = func() twitch.TokenValidator {
 		return fake
 	}
@@ -2207,11 +1860,10 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 		return t.TempDir()
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"doctor", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	run := runCLI(t, r, "doctor", "--config", t.TempDir()+"/missing.toml")
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	requests := fake.Requests()
 	if len(requests) != 1 {
@@ -2220,7 +1872,7 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 	if requests[0].Username != "env_viewer" || requests[0].OAuthToken != "oauth:env-access-token" || requests[0].RefreshToken != "env-refresh-secret" || requests[0].ClientID != "env-client-id" {
 		t.Fatalf("validator request = %#v, want env credentials to win", requests[0])
 	}
-	assertOutputDoesNotContain(t, stdout.String()+stderr.String(),
+	assertOutputDoesNotContain(t, run.stdout+run.stderr,
 		"env-access-token", "env-refresh-secret", "stored-access-token", "stored-refresh-secret")
 }
 
@@ -2240,14 +1892,6 @@ func TestDefaultDoctorReportWiresTokenValidator(t *testing.T) {
 		},
 	})
 
-	oldNewDoctorTokenValidator := r.newDoctorTokenValidator
-	oldDoctorReachabilityProbe := r.doctorReachabilityProbe
-	oldDoctorCacheDir := r.doctorCacheDir
-	defer func() {
-		r.newDoctorTokenValidator = oldNewDoctorTokenValidator
-		r.doctorReachabilityProbe = oldDoctorReachabilityProbe
-		r.doctorCacheDir = oldDoctorCacheDir
-	}()
 	r.newDoctorTokenValidator = func() twitch.TokenValidator {
 		return fake
 	}
@@ -2288,10 +1932,6 @@ func TestDoctorReportsConfigLoadErrorAndUsesEnvFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	oldBuildDoctorReport := r.buildDoctorReport
-	defer func() {
-		r.buildDoctorReport = oldBuildDoctorReport
-	}()
 	r.buildDoctorReport = func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 		if cfgErr == nil {
 			t.Fatal("doctor report builder received nil config error, want parse error")
@@ -2309,19 +1949,18 @@ func TestDoctorReportsConfigLoadErrorAndUsesEnvFallback(t *testing.T) {
 		})
 	}
 
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"doctor", "--config", path}, &stdout, &stderr)
+	run := runCLI(t, r, "doctor", "--config", path)
 
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
 	for _, want := range []string{"[warn] config file:", "load failed", "[ok] oauth token: present"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("doctor output missing %q: %s", want, stdout.String())
+		if !strings.Contains(run.stdout, want) {
+			t.Fatalf("doctor output missing %q: %s", want, run.stdout)
 		}
 	}
-	if strings.Contains(stdout.String(), "oauth:secret") {
-		t.Fatalf("doctor output leaked token: %s", stdout.String())
+	if strings.Contains(run.stdout, "oauth:secret") {
+		t.Fatalf("doctor output leaked token: %s", run.stdout)
 	}
 }
 
@@ -2359,23 +1998,6 @@ func (w *fakeLoginCallbackWaiter) Wait(ctx context.Context, expectedState auth.S
 func (w *fakeLoginCallbackWaiter) Close() error {
 	w.closed = true
 	return nil
-}
-
-func (r *runner) resetLoginTestHooks(t *testing.T) {
-	t.Helper()
-
-	oldNewLoginFlow := r.newLoginFlow
-	oldNewLoginContext := r.newLoginContext
-	oldNewLoginCallbackWaiter := r.newLoginCallbackWaiter
-	oldOpenLoginBrowser := r.openLoginBrowser
-	oldNewCredentialStore := r.newCredentialStore
-	t.Cleanup(func() {
-		r.newLoginFlow = oldNewLoginFlow
-		r.newLoginContext = oldNewLoginContext
-		r.newLoginCallbackWaiter = oldNewLoginCallbackWaiter
-		r.openLoginBrowser = oldOpenLoginBrowser
-		r.newCredentialStore = oldNewCredentialStore
-	})
 }
 
 func freeLocalPort(t *testing.T) int {
@@ -2487,36 +2109,10 @@ func (r *runner) installValidLiveTokenValidator(t *testing.T, login string) *twi
 		Scopes:   twitch.RequiredIRCScopes(),
 	}, nil)
 
-	oldNewLiveTokenValidator := r.newLiveTokenValidator
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fake
 	}
-	t.Cleanup(func() {
-		r.newLiveTokenValidator = oldNewLiveTokenValidator
-	})
 	return fake
-}
-
-type saveFailCredentialStore struct {
-	err error
-}
-
-func (s saveFailCredentialStore) LoadCredentials(ctx context.Context) (storage.CredentialRecord, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return storage.CredentialRecord{}, false, err
-	}
-	return storage.CredentialRecord{}, false, nil
-}
-
-func (s saveFailCredentialStore) SaveCredentials(ctx context.Context, _ storage.CredentialRecord) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return s.err
-}
-
-func (s saveFailCredentialStore) DeleteCredentials(ctx context.Context) error {
-	return ctx.Err()
 }
 
 // --channel and --channels accumulate into one list, so a comma-separated
@@ -2542,13 +2138,12 @@ func TestChatWithoutChannelsDoesNotExitEarly(t *testing.T) {
 	r := newRunner()
 
 	clearTwitchCredentialEnv(t)
-	var stdout, stderr bytes.Buffer
-	code := r.Run([]string{"chat", "--mock", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("Run returned %d, want 0; stderr=%q", code, stderr.String())
+	run := runCLI(t, r, "chat", "--mock", "--config", t.TempDir()+"/missing.toml")
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if strings.Contains(stderr.String(), "no channel configured") {
-		t.Fatalf("stderr still reports the removed no-channel guard: %q", stderr.String())
+	if strings.Contains(run.stderr, "no channel configured") {
+		t.Fatalf("stderr still reports the removed no-channel guard: %q", run.stderr)
 	}
 }
 
