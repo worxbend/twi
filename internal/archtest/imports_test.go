@@ -182,6 +182,11 @@ var productionRules = []rule{
 			"no UI, application, config, storage, history or cli",
 	},
 	{
+		pkgs: []string{"internal/twitch/adaptertest"}, allow: []string{"internal/twitch", "internal/textsafe"},
+		why: "ADR 0012: adapter escape-test support asserts display safety over the twitch model; " +
+			"only adapter tests import it",
+	},
+	{
 		pkgs: []string{"internal/twitch/eventstream"}, allow: []string{"internal/twitch"},
 		why: "ADR 0011 L3: the shared event sink depends on the twitch model only",
 	},

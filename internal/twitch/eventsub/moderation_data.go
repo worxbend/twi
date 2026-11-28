@@ -130,5 +130,5 @@ func normalizeModeration(frame envelope) (twitch.Event, bool, error) {
 			event.Type = twitch.ModerationChatCleared
 		}
 	}
-	return twitch.Event{Kind: twitch.EventModeration, Moderation: event}, true, nil
+	return twitch.Event{Kind: twitch.EventModeration, Moderation: sanitizeModeration(event)}, true, nil
 }

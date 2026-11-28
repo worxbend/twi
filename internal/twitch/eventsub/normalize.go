@@ -84,5 +84,5 @@ func normalize(frame envelope) (twitch.Event, error) {
 		message.Type = twitch.MessageTypeAction
 		stripActionFragmentBoundaries(message.Fragments)
 	}
-	return twitch.Event{Kind: twitch.EventMessage, Message: message}, nil
+	return twitch.Event{Kind: twitch.EventMessage, Message: sanitizeChatMessage(message)}, nil
 }

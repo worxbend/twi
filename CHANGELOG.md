@@ -35,6 +35,9 @@ report their build revision and `development` unless an explicit version is supp
 - Terminal-safe text now also drops bytes that are not valid UTF-8 (a lone
   `0x9b` is an 8-bit CSI), ARABIC LETTER MARK (U+061C), and the line and
   paragraph separators U+2028/U+2029.
+- EventSub chat now strips terminal escapes and bidi controls at ingest, like
+  IRC: names, message and reply text, system messages, fragments, badge info,
+  moderation reasons and parameters reach history and JSON output display-safe.
 
 ## [0.19.0] — 2026-10-12
 

@@ -73,7 +73,7 @@ func normalizeControl(frame envelope) (twitch.Event, bool, error) {
 			notice.Params["recipient_login"] = data.Gift.RecipientLogin
 			notice.Params["sub_tier"] = data.Gift.Tier
 		}
-		return twitch.Event{Kind: twitch.EventUserNotice, UserNotice: notice}, true, nil
+		return twitch.Event{Kind: twitch.EventUserNotice, UserNotice: sanitizeUserNotice(notice)}, true, nil
 	case "channel.chat.user_message_hold", "channel.chat.user_message_update":
 		var data struct {
 			BroadcasterID    string `json:"broadcaster_user_id"`
