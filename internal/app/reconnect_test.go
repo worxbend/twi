@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -50,5 +52,112 @@ func TestCompleteReconnectOutcomes(t *testing.T) {
 				t.Error("At is zero, want the completion time")
 			}
 		})
+	}
+}
+
+func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	cfg.DefaultChannels = []string{"alpha", "beta"}
+	client := NewFakeChatClient(1)
+	if err := client.QueueReconnectError(errors.New("dial failed for oauth:secret-token")); err != nil {
+		t.Fatalf("QueueReconnectError returned error: %v", err)
+	}
+	h := newLiveHarness(t, "alpha", cfg, client)
+	alpha := h.channel("alpha")
+	beta := h.channel("beta")
+
+	alpha.messages = numberedMockMessages("alpha", 3)
+	alpha.composerText = "alpha draft"
+	alpha.replyTo = replyContextFromMessage(alpha.messages[1])
+	alpha.scrollOffset = 1
+	beforeReply := *alpha.replyTo
+	beta.messages = numberedMockMessages("beta", 2)
+	beta.composerText = "beta draft"
+	beta.unread = 2
+
+	cmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	if cmd == nil {
+		t.Fatal("ctrl+r returned nil command, want reconnect command")
+	}
+	if !h.m.reconnectInFlight {
+		t.Fatal("reconnectInFlight = false, want true")
+	}
+	if got, want := h.channel("alpha").status.Status, ConnectionReconnecting; got != want {
+		t.Fatalf("status after first reconnect request = %q, want %q", got, want)
+	}
+
+	if repeatedCmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}); repeatedCmd != nil {
+		t.Fatalf("repeated reconnect returned command %#v, want nil", repeatedCmd)
+	}
+	if !strings.Contains(h.channel("alpha").status.Detail, "already in progress") {
+		t.Fatalf("repeated reconnect detail = %q, want in-progress feedback", h.channel("alpha").status.Detail)
+	}
+	if got, want := client.ReconnectCount(), 0; got != want {
+		t.Fatalf("reconnect count before command executes = %d, want %d", got, want)
+	}
+
+	h.send(cmd().(reconnectCompletedMsg))
+	if h.m.reconnectInFlight {
+		t.Fatal("reconnectInFlight after completion = true, want false")
+	}
+	if got, want := h.channel("alpha").status.Status, ConnectionFailed; got != want {
+		t.Fatalf("status after failed reconnect = %q, want %q", got, want)
+	}
+	detail := h.channel("alpha").status.Detail
+	if !strings.Contains(detail, "retry with ctrl+r") {
+		t.Fatalf("failed reconnect detail = %q, want retry guidance", detail)
+	}
+	if strings.Contains(detail, "oauth:secret-token") {
+		t.Fatalf("failed reconnect detail leaked token: %q", detail)
+	}
+
+	assertReconnectPreservedChannelState(t, h, beforeReply)
+
+	cmd = h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	if cmd == nil {
+		t.Fatal("second ctrl+r returned nil command, want reconnect command")
+	}
+	h.send(cmd().(reconnectCompletedMsg))
+	if got, want := client.ReconnectCount(), 2; got != want {
+		t.Fatalf("reconnect count after retry = %d, want %d", got, want)
+	}
+	if got, want := h.channel("alpha").status.Status, ConnectionConnecting; got != want {
+		t.Fatalf("status after successful reconnect = %q, want %q", got, want)
+	}
+	if !strings.Contains(h.channel("alpha").status.Detail, "waiting for Twitch IRC") {
+		t.Fatalf("status detail after successful reconnect = %q, want waiting feedback", h.channel("alpha").status.Detail)
+	}
+	assertReconnectPreservedChannelState(t, h, beforeReply)
+}
+
+func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeReply composerReplyContext) {
+	t.Helper()
+
+	alpha := h.channel("alpha")
+	beta := h.channel("beta")
+	if alpha == nil || beta == nil {
+		t.Fatalf("channel states = %#v, want alpha and beta", h.m.channels.channelNames())
+	}
+	if got, want := len(alpha.messages), 3; got != want {
+		t.Fatalf("alpha history length = %d, want %d", got, want)
+	}
+	if got, want := len(beta.messages), 2; got != want {
+		t.Fatalf("beta history length = %d, want %d", got, want)
+	}
+	if got, want := alpha.composerText, "alpha draft"; got != want {
+		t.Fatalf("alpha composerText = %q, want %q", got, want)
+	}
+	if alpha.replyTo == nil || *alpha.replyTo != beforeReply {
+		t.Fatalf("alpha replyTo = %#v, want %#v", alpha.replyTo, beforeReply)
+	}
+	if got, want := alpha.scrollOffset, 1; got != want {
+		t.Fatalf("alpha scrollOffset = %d, want %d", got, want)
+	}
+	if got, want := beta.composerText, "beta draft"; got != want {
+		t.Fatalf("beta composerText = %q, want %q", got, want)
+	}
+	if got, want := beta.unread, 2; got != want {
+		t.Fatalf("beta unread = %d, want %d", got, want)
 	}
 }
