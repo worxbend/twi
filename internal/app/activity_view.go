@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -29,7 +29,7 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 		lines = append(lines, m.activityLogLine(entry, contentWidth))
 	}
 	for len(lines) < layout.activityContentHeight {
-		lines = append(lines, fitLine("", contentWidth))
+		lines = append(lines, termtext.Fit("", contentWidth))
 	}
 	if len(lines) > layout.activityContentHeight {
 		lines = lines[:layout.activityContentHeight]
@@ -64,12 +64,12 @@ func (m shellModel) activityLogLine(entry activityEntry, width int) string {
 	var builder strings.Builder
 	used := 0
 	write := func(value, foreground string, bold bool) {
-		value = fitLine(value, min(uniseg.StringWidth(value), clampMin(width-used, 0)))
+		value = termtext.Fit(value, min(termtext.Width(value), clampMin(width-used, 0)))
 		if value == "" {
 			return
 		}
 		builder.WriteString(paneStyledText(value, foreground, m.theme.Surface, bold))
-		used += uniseg.StringWidth(value)
+		used += termtext.Width(value)
 	}
 
 	if width >= 18 && !entry.At.IsZero() {

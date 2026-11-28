@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -174,16 +174,16 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 	if m.themeSettings.saveError != "" {
 		header, headerColor = m.themeSettings.saveError, m.theme.Error
 	}
-	lines := []string{paneStyledText(fitLine(header, width), headerColor, background, false)}
+	lines := []string{paneStyledText(termtext.Fit(header, width), headerColor, background, false)}
 	if height == 1 {
 		return lines
 	}
 
-	blank := paneStyledText(fitLine("", width), m.theme.Muted, background, false)
+	blank := paneStyledText(termtext.Fit("", width), m.theme.Muted, background, false)
 	footer := ""
 	if height >= 4 {
 		footer = paneStyledText(
-			fitLine("↑/↓ move · home/end jump · enter save · esc cancel", width),
+			termtext.Fit("↑/↓ move · home/end jump · enter save · esc cancel", width),
 			m.theme.Muted,
 			background,
 			false,
@@ -238,16 +238,16 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 	var builder strings.Builder
 	used := 0
 	write := func(text, color string, bold bool) {
-		text = fitLine(text, min(uniseg.StringWidth(text), clampMin(width-used, 0)))
+		text = termtext.Fit(text, min(termtext.Width(text), clampMin(width-used, 0)))
 		if text == "" {
 			return
 		}
 		builder.WriteString(paneStyledText(text, color, rowBackground, bold))
-		used += uniseg.StringWidth(text)
+		used += termtext.Width(text)
 	}
 
 	write(prefix, prefixColor, selected)
-	write(fitLine(label, themeSettingsLabelWidth(m.effectiveConfig.Features.ThemeName)), m.theme.Foreground, selected)
+	write(termtext.Fit(label, themeSettingsLabelWidth(m.effectiveConfig.Features.ThemeName)), m.theme.Foreground, selected)
 	if width-used >= themeSwatchWidth()+2 {
 		write("  ", m.theme.Muted, false)
 		palette, _ := theme.ResolvePalette(name, m.effectiveConfig.Features.ThemeCustom)
@@ -283,7 +283,7 @@ func themeSwatchColors(palette theme.Palette) []string {
 }
 
 func themeSwatchWidth() int {
-	return len(themeSwatchColors(theme.Palette{})) * uniseg.StringWidth(themeSwatchCell)
+	return len(themeSwatchColors(theme.Palette{})) * termtext.Width(themeSwatchCell)
 }
 
 // themeSettingsLabelWidth pads every name to a shared column so the swatch
@@ -291,9 +291,9 @@ func themeSwatchWidth() int {
 func themeSettingsLabelWidth(activeName string) int {
 	widest := 0
 	for _, name := range themeSettingsNames() {
-		width := uniseg.StringWidth(name)
+		width := termtext.Width(name)
 		if strings.EqualFold(name, activeName) {
-			width += uniseg.StringWidth(" (active)")
+			width += termtext.Width(" (active)")
 		}
 		widest = max(widest, width)
 	}

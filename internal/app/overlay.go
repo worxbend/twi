@@ -93,13 +93,6 @@ func fitBlock(value string, width, height int) string {
 	return strings.Join(out, "\n")
 }
 
-// fitLine forwards to termtext.Fit for activity_view.go, chat_row_paint.go
-// and theme_settings.go, which T-084 and T-078 own while they are in flight.
-// Call termtext.Fit there and delete this once both have landed.
-func fitLine(value string, width int) string {
-	return termtext.Fit(value, width)
-}
-
 // pickerWindow decides which slice of a selectable list a pane should draw and
 // which entry in it is highlighted.
 //

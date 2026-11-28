@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -86,7 +86,7 @@ func terminalRowString(row render.Row, width int, background string) string {
 		return ""
 	}
 	if row.Width() > width {
-		return backgroundStyledLine(fitLine(row.Plain(), width), background)
+		return backgroundStyledLine(termtext.Fit(row.Plain(), width), background)
 	}
 	out := row.TerminalStringWithBackground(background)
 	if padding := width - row.Width(); padding > 0 {
@@ -281,8 +281,8 @@ func (m shellModel) messageGroupHeaderString(label, color string, block chatRowB
 	}
 
 	background := m.messageGroupBackground(block, blockIndex)
-	name := fitLine(label, rowWidth-fixed)
-	fillWidth := rowWidth - fixed - uniseg.StringWidth(name)
+	name := termtext.Fit(label, rowWidth-fixed)
+	fillWidth := rowWidth - fixed - termtext.Width(name)
 
 	rule := lipgloss.NewStyle().Foreground(lipgloss.Color(m.theme.Border)).Background(lipgloss.Color(background))
 	title := lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Background(lipgloss.Color(background)).Bold(true)

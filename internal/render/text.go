@@ -1,20 +1,11 @@
 package render
 
-// Terminal cell arithmetic lives in termtext. takeCells and textWidth only
-// forward to it for author.go and badges.go; call termtext there and delete
-// them once T-078 and T-084 have landed.
-
 import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-// takeCells returns the longest prefix of value that fits in limit cells.
-func takeCells(value string, limit int) string {
-	return termtext.Take(value, limit)
-}
 
 // graphemeStrings splits text into grapheme clusters: the pieces a reader
 // perceives as single characters, which is what the renderer must not break
@@ -34,11 +25,6 @@ func fragmentsWidth(fragments []Fragment) int {
 		width += fragment.Width()
 	}
 	return width
-}
-
-// textWidth is how many terminal cells a string occupies.
-func textWidth(value string) int {
-	return termtext.Width(value)
 }
 
 // isMentionPart reports whether a cluster can be part of a Twitch login, which

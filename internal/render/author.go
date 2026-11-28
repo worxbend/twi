@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -181,9 +182,9 @@ func initials(value string) string {
 		if clusters := graphemeStrings(word); len(clusters) > 0 {
 			builder.WriteString(strings.ToUpper(clusters[0]))
 		}
-		if textWidth(builder.String()) >= 2 {
+		if termtext.Width(builder.String()) >= 2 {
 			break
 		}
 	}
-	return takeCells(builder.String(), 2)
+	return termtext.Take(builder.String(), 2)
 }

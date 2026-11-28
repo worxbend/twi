@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -186,12 +187,13 @@ func badgeFallbackWidth(badge twitch.Badge, assets AssetOptions) int {
 	if assets.BadgeWidthCells > 0 {
 		return assets.BadgeWidthCells
 	}
-	return textWidth(badgeLabel(badge) + " ")
+	return termtext.Width(badgeLabel(badge) + " ")
 }
 
 // compactBadgeLabel names a badge in the few cells a fixed-width text badge
 // gets. Sets with an accepted abbreviation in badgeStyles use it; anything else
-// keeps its raw set ID, which fitCells later truncates if it does not fit.
+// keeps its raw set ID, which termtext.FitEllipsis later truncates if it does
+// not fit.
 //
 // A badge version other than "1" is appended ("sub/12" for a 12-month
 // subscriber) when the name is short enough to leave room for it.
@@ -203,7 +205,7 @@ func compactBadgeLabel(badge twitch.Badge) string {
 	if name == "" {
 		name = "badge"
 	}
-	if badge.ID != "" && badge.ID != "1" && textWidth(name) <= 3 {
+	if badge.ID != "" && badge.ID != "1" && termtext.Width(name) <= 3 {
 		name += "/" + badge.ID
 	}
 	return "[" + name + "]"
