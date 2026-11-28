@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -70,6 +72,90 @@ func TestSetupWizardPromptChannels(t *testing.T) {
 				t.Fatalf("output missing invalid-channel notice for %s:\n%s", tt.wantInvalid, out.String())
 			}
 		})
+	}
+}
+
+func TestSetupWizardPromptChannelsRedactsInvalidInput(t *testing.T) {
+	var out strings.Builder
+	wizard := newTestSetupWizard("oauth:echo-secret\nbeta\n", &out)
+
+	got, err := wizard.promptChannels("Default channels", nil)
+
+	if err != nil {
+		t.Fatalf("promptChannels error = %v", err)
+	}
+	if !slices.Equal(got, []string{"beta"}) {
+		t.Fatalf("promptChannels = %q, want [beta]", got)
+	}
+	if strings.Contains(out.String(), "echo-secret") {
+		t.Fatalf("invalid-channel notice echoed a secret-looking value:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), `Invalid channel "[redacted]"`) {
+		t.Fatalf("output missing redacted invalid-channel notice:\n%s", out.String())
+	}
+}
+
+// T-184: --non-interactive skips the wizard, so channels read from the config
+// file must pass the same twitch.ParseChannel check before they are saved.
+func TestSetupNonInteractiveRejectsInvalidConfigChannels(t *testing.T) {
+	tests := []struct {
+		name       string
+		channels   string
+		wantStderr string
+		secret     string
+	}{
+		{name: "invalid login", channels: "beta,Bad Name!", wantStderr: `default channel "Bad Name!" is not a valid Twitch login`},
+		{name: "secret-looking value is redacted", channels: "oauth:file-secret", wantStderr: "setup config: ", secret: "file-secret"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearTWIEnv(t)
+			cfgPath := filepath.Join(t.TempDir(), "config.toml")
+			original := "default_channels = \"" + tt.channels + "\"\n"
+			if err := os.WriteFile(cfgPath, []byte(original), 0o600); err != nil {
+				t.Fatalf("WriteFile returned error: %v", err)
+			}
+
+			run := runCLI(t, newRunner(), "setup", "--config", cfgPath, "--non-interactive")
+
+			if run.code != 2 {
+				t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+			}
+			if !strings.Contains(run.stderr, tt.wantStderr) {
+				t.Fatalf("stderr = %q, want it to contain %q", run.stderr, tt.wantStderr)
+			}
+			if tt.secret != "" && strings.Contains(run.stderr, tt.secret) {
+				t.Fatalf("stderr echoed a secret-looking channel: %q", run.stderr)
+			}
+			data, err := os.ReadFile(cfgPath)
+			if err != nil {
+				t.Fatalf("ReadFile returned error: %v", err)
+			}
+			if string(data) != original {
+				t.Fatalf("setup rewrote the config despite the invalid channel:\n%s", data)
+			}
+		})
+	}
+}
+
+func TestSetupNonInteractiveNormalizesConfigChannels(t *testing.T) {
+	clearTWIEnv(t)
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(cfgPath, []byte("default_channels = \" #beta, gamma,\"\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile returned error: %v", err)
+	}
+
+	run := runCLI(t, newRunner(), "setup", "--config", cfgPath, "--non-interactive")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatalf("ReadFile returned error: %v", err)
+	}
+	if !strings.Contains(string(data), `default_channels = "beta,gamma"`) {
+		t.Fatalf("setup config missing normalized channels:\n%s", data)
 	}
 }
 

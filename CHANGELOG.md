@@ -94,6 +94,10 @@ report their build revision and `development` unless an explicit version is supp
 - `twi setup` validates default channels as Twitch logins and asks again on an
   invalid name instead of saving it; `" #beta"` now saves as `beta`. The wizard
   also redacts a credential-shaped config path.
+- `twi setup --non-interactive` applies the same channel check to default
+  channels read from the config file or environment: an invalid name exits 2
+  and leaves the file unchanged. The wizard's invalid-channel notice redacts a
+  credential-shaped entry instead of echoing it.
 - **A too-open credential file can now be deleted or replaced.** Deleting saved
   credentials and `twi login` refused a `credentials.json` whose mode was not
   exactly `0600`, which left the exposed token on disk. They now remove it or

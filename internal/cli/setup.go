@@ -208,6 +208,9 @@ func applySetupFlagOptions(cfg *config.Config, opts setupFlagOptions) {
 
 func validateAndNormalizeSetupConfig(cfg *config.Config) error {
 	var err error
+	if cfg.DefaultChannels, err = validateSetupChannels(cfg.DefaultChannels); err != nil {
+		return err
+	}
 	if cfg.Features.AvatarMode, err = normalizeSetupEnum("avatar mode", cfg.Features.AvatarMode, setupAvatarModes); err != nil {
 		return err
 	}
@@ -299,14 +302,11 @@ func (w setupWizard) promptChannels(label string, current []string) ([]string, e
 			return nil, err
 		}
 		channels := twitch.NormalizeChannels(strings.Split(cmp.Or(value, defaultValue), ","))
-		invalid := slices.IndexFunc(channels, func(channel string) bool {
-			_, err := twitch.ParseChannel(channel)
-			return err != nil
-		})
-		if invalid < 0 {
+		invalid, found := firstInvalidChannel(channels)
+		if !found {
 			return channels, nil
 		}
-		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", channels[invalid])
+		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", config.RedactDisplayValue(invalid))
 	}
 }
 
