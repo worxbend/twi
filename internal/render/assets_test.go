@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -84,7 +85,7 @@ func TestRowsReserveStableAssetFallbackWidths(t *testing.T) {
 		if got := fragment.Width(); got != check.want {
 			t.Fatalf("%s width = %d, want %d: %#v", check.kind, got, check.want, fragment)
 		}
-		if got := textWidth(fragmentFallbackText(fragment)); got != check.want {
+		if got := termtext.Width(fragmentFallbackText(fragment)); got != check.want {
 			t.Fatalf("%s fallback display width = %d, want %d: %q", check.kind, got, check.want, fragmentFallbackText(fragment))
 		}
 		if fragment.Ref != check.ref {

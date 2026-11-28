@@ -1,6 +1,10 @@
 package render
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/worxbend/twi/internal/termtext"
+)
 
 // wrap lays a message out across as many rows of width cells as it needs.
 //
@@ -80,7 +84,7 @@ func appendWrappedFragments(rows []Row, current Row, used int, fragments []Fragm
 		// moves. A word wider than the line still falls through to
 		// cluster-by-cluster wrapping below, so nothing becomes unrenderable.
 		for _, chunk := range wrapChunks(fragment.Text) {
-			chunkWidth := textWidth(chunk)
+			chunkWidth := termtext.Width(chunk)
 			fitsBesideIndent := chunkWidth > 0 && chunkWidth <= width-indentWidth
 			overflowsRow := used+chunkWidth > width && used > indentWidth
 			if fitsBesideIndent && overflowsRow && strings.TrimSpace(chunk) != "" {
@@ -142,7 +146,7 @@ func appendWrappedClusters(rows []Row, current Row, used int, fragment Fragment,
 			continue
 		}
 
-		clusterWidth := textWidth(cluster)
+		clusterWidth := termtext.Width(cluster)
 		if used+clusterWidth > width && used > indentWidth {
 			rows, current, used = breakToContinuation(rows, current, indentWidth)
 			if strings.TrimSpace(cluster) == "" {

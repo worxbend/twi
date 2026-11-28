@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -51,7 +52,7 @@ func (f Fragment) Width() int {
 	if f.WidthCells > 0 {
 		return f.WidthCells
 	}
-	return textWidth(f.Text)
+	return termtext.Width(f.Text)
 }
 
 // Atomic reports whether a fragment has to survive wrapping in one piece.
@@ -218,5 +219,5 @@ func fragmentFallbackText(fragment Fragment) string {
 	if fragment.WidthCells <= 0 {
 		return text
 	}
-	return fitCells(text, fragment.WidthCells)
+	return termtext.FitEllipsis(text, fragment.WidthCells)
 }

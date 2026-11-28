@@ -2,6 +2,7 @@ package render
 
 import (
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -52,7 +53,7 @@ func chooseDecorations(msg twitch.ChatMessage, opts Options, author string) pref
 	}
 
 	for {
-		if d.width(msg, opts)+textWidth(author) <= opts.Width {
+		if d.width(msg, opts)+termtext.Width(author) <= opts.Width {
 			return d
 		}
 		switch {
@@ -72,12 +73,12 @@ func chooseDecorations(msg twitch.ChatMessage, opts Options, author string) pref
 // width is the number of cells the decorations and the fixed punctuation of
 // the prefix occupy, excluding the author's name.
 func (d prefixDecorations) width(msg twitch.ChatMessage, opts Options) int {
-	width := textWidth(messageSeparator)
+	width := termtext.Width(messageSeparator)
 	if msg.Type == twitch.MessageTypeAction {
-		width = textWidth(actionMark) + textWidth(actionSeparator)
+		width = termtext.Width(actionMark) + termtext.Width(actionSeparator)
 	}
 	if d.firstMessage {
-		width += textWidth(firstMessageMark)
+		width += termtext.Width(firstMessageMark)
 	}
 	if d.timestamp {
 		width += timestampWidth

@@ -3,6 +3,8 @@ package render
 import (
 	"fmt"
 	"time"
+
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 // humanizeDuration renders an age at one significant unit ("3mo", "5d",
@@ -29,7 +31,7 @@ func humanizeDuration(d time.Duration) string {
 // timestampWidth is the width of a drawn clock plus the space after it. It is
 // measured from the renderer's own formatter rather than written out as a
 // number, so changing the clock format keeps the prefix budget correct.
-var timestampWidth = textWidth(timestampText(time.Time{}, time.Time{}) + " ")
+var timestampWidth = termtext.Width(timestampText(time.Time{}, time.Time{}) + " ")
 
 // relativeTimestampWindow is how recent a message has to be for
 // timestampText to show its age ("2m") instead of a clock time. Kept short

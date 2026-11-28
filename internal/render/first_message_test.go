@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -114,7 +115,7 @@ func TestFirstMessageRowsStayWithinWidth(t *testing.T) {
 		for _, row := range Rows(msg, DefaultOptions(width)) {
 			total := 0
 			for _, f := range row.Fragments {
-				total += textWidth(f.Text)
+				total += termtext.Width(f.Text)
 			}
 			if total > width {
 				t.Fatalf("width=%d: row is %d cells wide, want <= %d", width, total, width)
