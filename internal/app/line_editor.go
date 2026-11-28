@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 // lineEditor is the one model of an editable single line of text, so every
@@ -63,10 +63,10 @@ func (e lineEditor) String() string {
 
 // deleteLastGrapheme returns text without its last grapheme cluster.
 func deleteLastGrapheme(text string) string {
-	last := 0
-	graphemes := uniseg.NewGraphemes(text)
-	for graphemes.Next() {
-		last, _ = graphemes.Positions()
+	last, offset := 0, 0
+	for cluster := range termtext.Clusters(text) {
+		last = offset
+		offset += len(cluster)
 	}
 	return text[:last]
 }
@@ -95,18 +95,14 @@ func sanitizeTypedText(text string) string {
 // leave the composer holding a broken glyph. The cap lands on the last
 // cluster that still fits. capped reports whether anything was cut.
 func truncateRunesAtClusterBoundary(text string, maxRunes int) (truncated string, capped bool) {
-	runes := 0
-	cut := len(text)
-	graphemes := uniseg.NewGraphemes(text)
-	for graphemes.Next() {
-		from, to := graphemes.Positions()
-		clusterRunes := utf8.RuneCountInString(text[from:to])
+	runes, cut := 0, 0
+	for cluster := range termtext.Clusters(text) {
+		clusterRunes := utf8.RuneCountInString(cluster)
 		if runes+clusterRunes > maxRunes {
-			cut = from
-			capped = true
-			break
+			return text[:cut], true
 		}
 		runes += clusterRunes
+		cut += len(cluster)
 	}
-	return text[:cut], capped
+	return text, false
 }
