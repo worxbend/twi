@@ -204,6 +204,112 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	}
 }
 
+// twoChannelHarness is a live shell with #alpha active and #beta open.
+func twoChannelHarness(t *testing.T, client ChatSource) *shellHarness {
+	t.Helper()
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	cfg.DefaultChannels = []string{"alpha", "beta"}
+	return newLiveHarness(t, "alpha", cfg, client)
+}
+
+// closeActiveChannel closes the active channel, name, with the space x chord.
+func closeActiveChannel(t *testing.T, h *shellHarness, name string) {
+	t.Helper()
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace}, tea.KeyPressMsg{Text: "x"})
+	if h.channel(name) != nil {
+		t.Fatalf("test setup: #%s still open after space x", name)
+	}
+}
+
+func TestStreamStatusResultAfterCloseDoesNotResurrectChannel(t *testing.T) {
+	h := twoChannelHarness(t, NewFakeChatClient(1))
+	closeActiveChannel(t, h, "alpha")
+
+	h.send(streamStatusResolvedMsg{results: []twitch.StreamInfo{
+		{UserLogin: "alpha", Live: true},
+		{UserLogin: "beta", Live: true},
+	}})
+
+	if h.channel("alpha") != nil {
+		t.Fatal("stream-status poll answering after close resurrected #alpha")
+	}
+	if beta := h.channel("beta"); !beta.live || !beta.liveStatusKnown {
+		t.Fatalf("#beta live=%v known=%v, want the poll applied to the open channel", beta.live, beta.liveStatusKnown)
+	}
+}
+
+func TestReconnectCompletionAfterCloseDoesNotResurrectChannel(t *testing.T) {
+	ctrlR := tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
+	for _, tt := range []struct {
+		name string
+		err  error
+	}{
+		{name: "success", err: nil},
+		{name: "unavailable", err: ErrReconnectUnavailable},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := NewFakeChatClient(1)
+			if err := client.QueueReconnectError(tt.err); err != nil {
+				t.Fatalf("QueueReconnectError returned error: %v", err)
+			}
+			h := twoChannelHarness(t, client)
+			reconnect := h.press(ctrlR)
+			closeActiveChannel(t, h, "alpha")
+
+			h.run(reconnect)
+
+			if h.channel("alpha") != nil {
+				t.Fatal("reconnect completing after close resurrected #alpha")
+			}
+			if h.press(ctrlR) == nil {
+				t.Fatal("ctrl+r after the late completion returned nil, want the reconnect no longer in flight")
+			}
+		})
+	}
+}
+
+func TestReconnectWithNoChannelOpenReportsOnEmptyState(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	cfg.DefaultChannels = nil
+	h := newLiveHarness(t, "", cfg, NewFakeChatClient(1))
+
+	h.run(h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}))
+
+	if got, want := h.status().Status, ConnectionConnecting; got != want {
+		t.Fatalf("empty-state status after reconnect = %q, want %q", got, want)
+	}
+}
+
+func TestTransportEventsAfterCloseDoNotResurrectChannel(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		msg  tea.Msg
+	}{
+		{name: "connection state", msg: chatClientConnectionStateMsg{ok: true, state: ConnectionState{
+			Status: ConnectionConnected, Channel: "alpha", Detail: "late notice",
+		}}},
+		{name: "moderation", msg: chatClientModerationMsg{ok: true, event: twitch.ModerationEvent{
+			Type: twitch.ModerationChatCleared, Channel: "alpha",
+		}}},
+		{name: "user state", msg: chatClientUserStateMsg{ok: true, state: twitch.UserState{
+			Channel: "alpha", DisplayName: "Me",
+		}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := twoChannelHarness(t, NewFakeChatClient(1))
+			closeActiveChannel(t, h, "alpha")
+
+			h.send(tt.msg)
+
+			if h.channel("alpha") != nil {
+				t.Fatalf("%s for a closed channel resurrected #alpha", tt.name)
+			}
+		})
+	}
+}
+
 func TestFollowedChannelsMissingScopeReportsRecoveryHint(t *testing.T) {
 	model := emptyChannelModel(t, NewFakeChatClient(1))
 	model.channelPicker = channelPickerState{open: true, loading: true}

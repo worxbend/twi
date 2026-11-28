@@ -59,7 +59,7 @@ func (m shellModel) resolveStreamStatusCommand() tea.Cmd {
 	}
 }
 
-// applyStreamStatusResults updates each configured channel's live/offline
+// applyStreamStatusResults updates each open channel's live/offline
 // state from a Get Streams poll and, once a channel's status is known from a
 // prior poll, logs an activity entry for a live<->offline transition. The
 // very first poll for a channel only establishes that baseline silently, the
@@ -68,8 +68,8 @@ func (m shellModel) resolveStreamStatusCommand() tea.Cmd {
 // started.
 func (m *shellModel) applyStreamStatusResults(results []twitch.StreamInfo) {
 	for _, result := range results {
-		state := m.channels.ensure(result.UserLogin)
-		if state == nil {
+		state, open := m.channels.lookup(result.UserLogin)
+		if !open {
 			continue
 		}
 		wasLive, hadKnownStatus := state.live, state.liveStatusKnown

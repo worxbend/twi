@@ -40,6 +40,9 @@ report their build revision and `development` unless an explicit version is supp
   description containing "failed" or "saved" no longer turns red or green, a
   wrapped error is red on every line, and "saved" / "marker created!" now show
   in the success colour instead of the header accent.
+- **Closed channels stay closed:** a stream-status poll, manual reconnect or
+  late Twitch state, moderation or USERSTATE event that finishes after you close
+  a channel no longer reopens it as a ghost tab that never receives messages.
 - **Status bar telemetry:** the status bar no longer shows OFFLINE while a
   channel's live status is unknown, and shows your follower and subscriber
   counts only while your own channel is active.

@@ -127,6 +127,12 @@ func (h *shellHarness) scroll() int {
 	return h.m.activeChannelState().scrollOffset
 }
 
+// status is the active channel's connection state, or the empty state's
+// while nothing is open.
+func (h *shellHarness) status() ConnectionState {
+	return h.m.activeChannelState().status
+}
+
 // channel returns the named channel's state, or nil when the shell has none.
 func (h *shellHarness) channel(name string) *channelState {
 	return h.m.channels.states[channelKey(name)]

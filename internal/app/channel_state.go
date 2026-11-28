@@ -318,34 +318,32 @@ func (s *channelStateSet) applyMembership(event twitch.MembershipEvent) *channel
 	return state
 }
 
+// applyConnectionState sets the status of the channel state.Channel names,
+// or of every open channel when it names none. The empty state takes an
+// unnamed status while nothing is open.
 func (s *channelStateSet) applyConnectionState(state ConnectionState) *channelState {
-	channel := state.Channel
-	if channel == "" {
-		var first *channelState
-		for _, key := range s.order {
-			ch := s.states[key]
-			if ch == nil {
-				continue
-			}
-			next := state
-			next.Channel = ch.name
-			ch.status = next
-			if first == nil {
-				first = ch
-			}
-		}
-		if first != nil {
-			return first
-		}
-		channel = s.activeName()
+	if state.Channel != "" {
+		return s.applyConnectionStateTo(state)
 	}
-	ch := s.ensure(channel)
-	if ch == nil {
-		return nil
+	var first *channelState
+	for _, key := range s.order {
+		ch := s.states[key]
+		if ch == nil {
+			continue
+		}
+		next := state
+		next.Channel = ch.name
+		ch.status = next
+		if first == nil {
+			first = ch
+		}
 	}
-	state.Channel = ch.name
-	ch.status = state
-	return ch
+	if first != nil {
+		return first
+	}
+	placeholder := s.emptyState()
+	placeholder.status = state
+	return placeholder
 }
 
 func (s *channelStateSet) totalUnread() int {

@@ -2180,8 +2180,8 @@ func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
 	if strings.TrimSpace(channel) == "" {
 		channel = m.activeChannelName()
 	}
-	state := m.channels.ensure(channel)
-	if state == nil {
+	state, open := m.channels.lookup(channel)
+	if !open {
 		return
 	}
 
@@ -2219,8 +2219,8 @@ func (m *shellModel) applyUserState(state twitch.UserState) {
 	if strings.TrimSpace(channel) == "" {
 		channel = m.activeChannelName()
 	}
-	target := m.channels.ensure(channel)
-	if target == nil {
+	target, open := m.channels.lookup(channel)
+	if !open {
 		return
 	}
 	target.selfBadges = state.Badges
@@ -2275,7 +2275,7 @@ func (m *shellModel) ingestMessage(message twitch.ChatMessage) []tea.Cmd {
 }
 
 func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
-	if state := m.channels.ensure(message.Channel); state != nil {
+	if state := m.channels.ensure(message.Channel); state != nil { // message arrival may open its channel
 		state.removeLocalEcho(message.ID)
 	}
 	m.recordChatBytes(message)
@@ -2402,7 +2402,7 @@ func (m *shellModel) completeReveals(state *channelState, completed []animation.
 }
 
 func (m *shellModel) appendStaticMessage(message twitch.ChatMessage, preserveScrolledView bool) {
-	state := m.channels.ensure(message.Channel)
+	state := m.channels.ensure(message.Channel) // callers pass an open channel's message: never creates
 	if state == nil {
 		state = m.activeChannelState()
 	}

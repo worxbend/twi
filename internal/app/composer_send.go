@@ -174,7 +174,7 @@ func (s *channelState) failWith(state composerSendState, feedback string, sent q
 // Twitch does not send a client its own PRIVMSG back, so without this the
 // message the user typed would appear to vanish.
 func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result SendResult) {
-	state := m.channels.ensure(sent.Channel)
+	state := m.channels.ensure(sent.Channel) // the send's channel is open (channelStateForActiveSend found it)
 	if state == nil {
 		return
 	}
@@ -230,7 +230,7 @@ func (m shellModel) localEchoMessage(sent queuedComposerSend, result SendResult,
 	display := author
 	color := "#9146ff"
 	var badges []twitch.Badge
-	if state := m.channels.ensure(channel); state != nil {
+	if state := m.channels.ensure(channel); state != nil { // channel is the open echo target's name
 		badges = state.selfBadges
 		if name := strings.TrimSpace(state.selfDisplayName); name != "" {
 			display = name

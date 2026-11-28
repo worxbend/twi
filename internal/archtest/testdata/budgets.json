@@ -2,7 +2,7 @@
   "entries": {
     "file:internal/animation/reveal.go": 465,
     "file:internal/animation/text.go": 481,
-    "file:internal/app/channel_state.go": 511,
+    "file:internal/app/channel_state.go": 509,
     "file:internal/app/command_palette.go": 564,
     "file:internal/app/live_chat.go": 1222,
     "file:internal/app/live_chat_test.go": 1441,
@@ -125,7 +125,7 @@
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
     "func:internal/twitch/irc.oauthRefreshConfig.refresh": 77,
-    "package-lines:internal/app": 15228,
+    "package-lines:internal/app": 15268,
     "package-lines:internal/cli": 5525,
     "params:internal/app.gradientBackgroundLine": 8,
     "params:internal/app.gradientForegroundText": 6,

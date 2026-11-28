@@ -506,7 +506,7 @@ func (m *shellModel) completeReconnect(msg reconnectCompletedMsg) {
 	}
 	if msg.err != nil {
 		if errors.Is(msg.err, ErrReconnectUnavailable) {
-			state := m.channels.ensure(channel).status
+			state := m.channels.statusOf(channel)
 			state.Channel = channel
 			if state.Status == "" {
 				state.Status = ConnectionDisconnected
