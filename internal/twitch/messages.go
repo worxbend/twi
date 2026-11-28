@@ -28,6 +28,18 @@ func NormalizeIRCOAuthToken(value string) string {
 	return "oauth:" + value
 }
 
+// BareAccessToken strips the "oauth:" prefix (any case) an IRC-style token
+// carries, since Helix and EventSub want the bare access token. It is the
+// inverse of NormalizeIRCOAuthToken; both adapters share it so they cannot
+// disagree about which token reaches the wire.
+func BareAccessToken(value string) string {
+	value = strings.TrimSpace(value)
+	if prefix, body, ok := strings.Cut(value, ":"); ok && strings.EqualFold(prefix, "oauth") {
+		return strings.TrimSpace(body)
+	}
+	return value
+}
+
 // IsLoginRune reports whether r can appear in a Twitch login name.
 //
 // Twitch logins are letters, digits and underscore. Four packages needed to

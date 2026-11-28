@@ -62,7 +62,7 @@ func redactCredentials(value string, credentials twitch.TokenCredentials) string
 func credentialSecrets(credentials twitch.TokenCredentials) []string {
 	values := []string{
 		strings.TrimSpace(credentials.OAuthToken),
-		strings.TrimSpace(accessTokenForValidation(credentials.OAuthToken)),
+		strings.TrimSpace(twitch.BareAccessToken(credentials.OAuthToken)),
 		strings.TrimSpace(credentials.RefreshToken),
 		strings.TrimSpace(credentials.ClientSecret),
 	}
@@ -76,14 +76,4 @@ func credentialSecrets(credentials twitch.TokenCredentials) []string {
 		secrets = append(secrets, value)
 	}
 	return secrets
-}
-
-// accessTokenForValidation strips the "oauth:" prefix an IRC-style token
-// carries, since the HTTP APIs want the bare access token.
-func accessTokenForValidation(value string) string {
-	value = strings.TrimSpace(value)
-	if prefix, body, ok := strings.Cut(value, ":"); ok && strings.EqualFold(prefix, "oauth") {
-		return strings.TrimSpace(body)
-	}
-	return value
 }

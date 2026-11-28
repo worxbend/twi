@@ -102,7 +102,7 @@ func (t transport) setAuthHeaders(req *http.Request) {
 	if t.clientID != "" {
 		req.Header.Set("Client-Id", t.clientID)
 	}
-	if token := accessTokenForValidation(t.token()); token != "" {
+	if token := twitch.BareAccessToken(t.token()); token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 }

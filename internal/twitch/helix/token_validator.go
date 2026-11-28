@@ -64,7 +64,7 @@ func (v *OAuthTokenValidator) ValidateToken(ctx context.Context, credentials twi
 		return twitch.TokenValidationResult{}, err
 	}
 
-	token := accessTokenForValidation(credentials.OAuthToken)
+	token := twitch.BareAccessToken(credentials.OAuthToken)
 	if token == "" {
 		return twitch.TokenValidationResult{
 			Status:           twitch.TokenValidationMalformed,

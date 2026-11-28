@@ -10,6 +10,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/textsafe"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // HTTPError retains safe server status and quota information through error wrapping.
@@ -150,7 +151,7 @@ func (t transport) httpError(resp *http.Response, labels errorLabels) *HTTPError
 	}
 	// Both the request's token and the current live token are private: rotation may
 	// have happened while this request was in flight.
-	secrets := []auth.Secret{auth.NewSecret(t.token()), auth.NewSecret(accessTokenForValidation(t.token()))}
+	secrets := []auth.Secret{auth.NewSecret(t.token()), auth.NewSecret(twitch.BareAccessToken(t.token()))}
 	if resp.Request != nil {
 		old := strings.TrimPrefix(resp.Request.Header.Get("Authorization"), "Bearer ")
 		secrets = append(secrets, auth.NewSecret(old))

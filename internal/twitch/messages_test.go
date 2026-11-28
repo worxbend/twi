@@ -28,6 +28,27 @@ func TestNormalizeIRCOAuthToken(t *testing.T) {
 	}
 }
 
+func TestBareAccessToken(t *testing.T) {
+	tests := []struct {
+		name, in, want string
+	}{
+		{name: "bare token is unchanged", in: "abc123", want: "abc123"},
+		{name: "prefix is stripped", in: "oauth:abc123", want: "abc123"},
+		{name: "prefix match ignores case", in: "OAuth:abc123", want: "abc123"},
+		{name: "whitespace around token and body is trimmed", in: " oauth: abc123\n", want: "abc123"},
+		{name: "other prefix is kept", in: "bearer:abc123", want: "bearer:abc123"},
+		{name: "blank stays blank", in: "", want: ""},
+		{name: "prefix alone becomes blank", in: "oauth:", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := twitch.BareAccessToken(tt.in); got != tt.want {
+				t.Fatalf("BareAccessToken(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestIsLoginRune(t *testing.T) {
 	tests := []struct {
 		name string
