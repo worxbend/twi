@@ -96,11 +96,7 @@ func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
 	if msg.err != nil {
 		// Tokens issued before user:read:follows existed land here; say so
 		// rather than leaving an unexplained short list.
-		if twitch.IsMissingScope(msg.err) {
-			m.channelPicker.err = "follow list unavailable (run `twi login` to grant user:read:follows)"
-		} else {
-			m.channelPicker.err = credentialSafeDetail(msg.err)
-		}
+		m.channelPicker.err = helixUserMessage(msg.err, "follow list unavailable (run `twi login` to grant user:read:follows)", credentialSafeDetail)
 		return
 	}
 	m.channelPicker.err = ""

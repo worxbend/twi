@@ -213,12 +213,6 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 // clips:edit, and a 404 means Twitch has nothing to clip because the
 // broadcaster isn't currently live.
 func clipErrorMessage(err error) string {
-	switch {
-	case twitch.IsMissingScope(err):
-		return "your Twitch login is missing the clips:edit scope (or the token expired); run `twi login` to re-authenticate"
-	case twitch.IsClipCreationUnavailable(err):
-		return "clips aren't available: you are not currently live"
-	default:
-		return err.Error()
-	}
+	return helixUserMessage(err, "your Twitch login is missing the clips:edit scope (or the token expired); run `twi login` to re-authenticate", error.Error,
+		helixErrorCase{matches: twitch.IsClipCreationUnavailable, message: "clips aren't available: you are not currently live"})
 }
