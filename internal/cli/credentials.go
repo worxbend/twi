@@ -43,10 +43,7 @@ func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config)
 	store, err := r.credentialStore()
 	status := credentialLoadStatus{}
 	if store != nil {
-		status.Path = credentialStorePath(store)
-		status.Label = credentialStoreLabel(store)
-		status.Location = credentialStoreLocation(store)
-		status.Store = store
+		describeCredentialStore(&status, store)
 	}
 	if err != nil {
 		status.Err = err
@@ -141,31 +138,31 @@ func credentialPrecedenceHint(status credentialLoadStatus) string {
 	return "Saved login credentials are present but were not used because environment or flat-config token credentials take precedence; unset TWI_TWITCH_OAUTH_TOKEN/TWITCH_ACCESS_TOKEN or remove twitch_oauth_token from config.toml, then retry."
 }
 
-func credentialStorePath(store storage.CredentialStore) string {
-	if withPath, ok := store.(interface{ Path() string }); ok {
-		return withPath.Path()
-	}
-	return ""
+// credentialStoreDescriber is the optional contract a credential store
+// implements to name itself and where it lives in status and doctor output.
+type credentialStoreDescriber interface {
+	Path() string
+	StoreLabel() string
+	StoreLocation() string
 }
 
-func credentialStoreLabel(store storage.CredentialStore) string {
-	if withLabel, ok := store.(interface{ StoreLabel() string }); ok {
-		return strings.TrimSpace(withLabel.StoreLabel())
-	}
-	if credentialStorePath(store) != "" {
-		return "credential file"
-	}
-	return "credential store"
-}
+var _ credentialStoreDescriber = (*storage.CredentialFileStore)(nil)
 
-func credentialStoreLocation(store storage.CredentialStore) string {
-	if withLocation, ok := store.(interface{ StoreLocation() string }); ok {
-		return strings.TrimSpace(withLocation.StoreLocation())
+// genericCredentialStoreLabel names a store that does not describe itself.
+const genericCredentialStoreLabel = "credential store"
+
+// describeCredentialStore fills the store fields of status from store.
+func describeCredentialStore(status *credentialLoadStatus, store storage.CredentialStore) {
+	status.Store = store
+	describer, ok := store.(credentialStoreDescriber)
+	if !ok {
+		status.Label = genericCredentialStoreLabel
+		status.Location = genericCredentialStoreLabel
+		return
 	}
-	if path := credentialStorePath(store); path != "" {
-		return path
-	}
-	return credentialStoreLabel(store)
+	status.Path = describer.Path()
+	status.Label = strings.TrimSpace(describer.StoreLabel())
+	status.Location = strings.TrimSpace(describer.StoreLocation())
 }
 
 // credentialStoreUnavailableMsg is the shared detail for the cases where no
