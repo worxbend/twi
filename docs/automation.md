@@ -80,11 +80,50 @@ pruned positions fail. Checkpoints advance after successful output. A crash afte
 output but before checkpoint may repeat a record; downstream durability is not
 proved by a pipe write. Deduplicate by message identity/cursor when required.
 
-Exit codes: 0 normal bounded read/all sends accepted or validated; 1 internal;
-2 arguments/input; 3 authorization; 4 network or unknown send; 5 rejection;
-6 history/cursor/coverage; 7 local I/O/storage; 8 mixed send batch; 130 SIGINT;
-143 SIGTERM. Consumer broken pipes succeed; producer broken pipes stop sends
-and fail with 7 because receipts cannot be reported reliably.
+Exit codes (`internal/cli/exitcode.go`):
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Normal bounded read, normal EOF, or all sends accepted or validated |
+| 1 | Internal failure |
+| 2 | Invalid arguments, input record or option combination |
+| 3 | Missing or invalid credentials or authorization |
+| 4 | Network or readiness failure, or unknown send outcome |
+| 5 | Explicit send rejection, including fail-fast rate refusal |
+| 6 | History, capture coverage or cursor failure |
+| 7 | Local input/output, checkpoint or storage failure |
+| 8 | Mixed send batch: at least one send succeeded and at least one failed, was unknown or was not processed |
+| 130 / 143 | SIGINT / SIGTERM |
+
+Consumer broken pipes succeed; producer broken pipes stop sends and fail with 7
+because receipts cannot be reported reliably.
+
+Interactive commands use the same codes:
+
+- `twi chat`: 2 for flags, conflicting options, an invalid account or an
+  invalid channel; 3 when the OAuth token is missing, rejected or lacks a
+  scope; 7 when a history database cannot be attached or recorded; 1 when the
+  config, debug log or saved credentials cannot be loaded, the chat source
+  cannot start, or the terminal UI fails (every source). `--transport
+  eventsub` startup failures and `--allow-send` sender setup failures use the
+  data and producer classes above (3, 4 or 7).
+- `twi login`: 2 for flags, an unknown capability, an invalid account, a
+  missing client ID or secret, or an unusable callback URL; 7 when the private
+  credential store cannot be opened or written (browser and `--device`); 1
+  when the config or debug log cannot be loaded or written, or the OAuth flow
+  fails.
+- `twi setup`: 2 for flags, unanswered prompts or invalid values; 1 when the
+  config cannot be loaded or written, or prompt input fails; then `twi login`'s
+  codes when it hands off.
+- `twi doctor`, `twi config`, `twi profile`: 2 for flags; 1 when the config
+  cannot be loaded or saved. `doctor` exits 0 whatever its checks report.
+- `twi account`: 2 for usage or an invalid account; 7 for credential store
+  failures.
+- `twi version`, `twi completion`: 2 for unexpected arguments.
+- A config load failure exits 1 in these interactive commands and 7 in
+  `produce`, `consume` and `record`.
+- `account`, `config`, `doctor`, `login`, `profile`, `setup`, `version` and
+  `completion` exit 7 when stdout or stderr cannot be written.
 
 Discover commands with `twi --help`, command `--help`, `twi version`, and
 `twi completion bash|zsh|fish`. Credentials use the existing private store or
