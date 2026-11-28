@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/assets"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 // emotePickerState mirrors commandPaletteState's shape: a searchable,
@@ -97,14 +98,14 @@ func (m shellModel) emotePickerLines(width, height int) []string {
 	if query != "" {
 		header += ": " + query
 	}
-	lines := []string{fitLine(header, width)}
+	lines := []string{termtext.Fit(header, width)}
 	if height == 1 {
 		return lines
 	}
 
 	entries := m.visibleEmotePickerEntries()
 	if len(entries) == 0 {
-		lines = append(lines, fitLine("  no matches", width))
+		lines = append(lines, termtext.Fit("  no matches", width))
 	} else {
 		start, selected := pickerWindow(m.emotePicker.selected, len(entries), height)
 		for i := start; i < len(entries) && len(lines) < height; i++ {
@@ -112,11 +113,11 @@ func (m shellModel) emotePickerLines(width, height int) []string {
 			if i == selected {
 				prefix = "> "
 			}
-			lines = append(lines, fitLine(prefix+entries[i].Name, width))
+			lines = append(lines, termtext.Fit(prefix+entries[i].Name, width))
 		}
 	}
 	for len(lines) < height {
-		lines = append(lines, fitLine("", width))
+		lines = append(lines, termtext.Fit("", width))
 	}
 	return lines[:height]
 }

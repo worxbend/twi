@@ -35,7 +35,7 @@ func (m shellModel) frameElapsed() time.Duration {
 // show through the gaps between colored runs.
 //
 // Pass the label itself, truncated with termtext.Take rather than padded
-// with fitLine, and pad the result with centeredEffectLine or
+// with termtext.Fit, and pad the result with centeredEffectLine or
 // paddedEffectLine. Animating a padded row would spread the effect across the
 // blank cells instead of the words.
 func animatedText(text string, cfg animation.TextConfig, elapsed time.Duration, background string) string {
@@ -69,7 +69,7 @@ func centeredEffectLine(styled string, width int, background string) string {
 
 // paddedEffectLine extends styled effect output to width with background
 // cells, the left-aligned counterpart to centeredEffectLine. Rows that share
-// a pane with fitLine-padded static rows need it so the surface color reaches
+// a pane with termtext.Fit-padded static rows need it so the surface color reaches
 // the pane edge on every row.
 func paddedEffectLine(styled string, width int, background string) string {
 	return styled + backgroundSpaces(width-lipgloss.Width(styled), background)

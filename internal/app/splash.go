@@ -264,7 +264,7 @@ func centeredPlainLine(text string, width int) string {
 }
 
 func centeredFittedLine(text string, width int) string {
-	return centeredPlainLine(strings.TrimRight(fitLine(text, width), " "), width)
+	return centeredPlainLine(strings.TrimRight(termtext.Fit(text, width), " "), width)
 }
 
 // splashDeadline returns when the startup splash should end, or the zero

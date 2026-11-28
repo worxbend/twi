@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"strings"
+
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 func (m shellModel) chatView(layout shellLayout) string {
@@ -43,5 +45,5 @@ func (m shellModel) emptyFilterRow(width int) string {
 	if hidden > 0 {
 		detail = fmt.Sprintf("no matching messages (%d hidden)", hidden)
 	}
-	return fitLine(" filter: "+summary+" - "+detail, width)
+	return termtext.Fit(" filter: "+summary+" - "+detail, width)
 }

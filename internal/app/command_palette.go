@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 type commandPaletteState struct {
@@ -130,7 +131,7 @@ func (m shellModel) paletteRevealedLines(lines []string, width int) []string {
 	}
 	out := make([]string, len(lines))
 	for i, row := range frame {
-		out[i] = fitLine(row.Plain(), width)
+		out[i] = termtext.Fit(row.Plain(), width)
 	}
 	return out
 }
@@ -365,14 +366,14 @@ func (m shellModel) commandPaletteLines(width, height int) []string {
 	if query != "" {
 		header += ": " + query
 	}
-	lines := []string{fitLine(header, width)}
+	lines := []string{termtext.Fit(header, width)}
 	if height == 1 {
 		return lines
 	}
 
 	commands := m.visibleCommandPaletteCommands()
 	if len(commands) == 0 {
-		lines = append(lines, fitLine("  no matches", width))
+		lines = append(lines, termtext.Fit("  no matches", width))
 	} else {
 		start, selected := pickerWindow(m.palette.selected, len(commands), height)
 		for i := start; i < len(commands) && len(lines) < height; i++ {
@@ -384,11 +385,11 @@ func (m shellModel) commandPaletteLines(width, height int) []string {
 			if commands[i].shortcut != "" {
 				label += "  " + commands[i].shortcut
 			}
-			lines = append(lines, fitLine(label, width))
+			lines = append(lines, termtext.Fit(label, width))
 		}
 	}
 	for len(lines) < height {
-		lines = append(lines, fitLine("", width))
+		lines = append(lines, termtext.Fit("", width))
 	}
 	return lines[:height]
 }

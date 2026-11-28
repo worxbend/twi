@@ -154,7 +154,7 @@ func styleLineSpans(line string, width int, base run, spans ...lineSpan) string 
 	if width <= 0 {
 		return ""
 	}
-	plain := fitLine(line, width)
+	plain := termtext.Fit(line, width)
 	cells := splitCells(plain)
 	// Resolve each cell's piece, then emit maximal same-style chunks: ANSI
 	// must never land inside a label, because rendering tests (and users'
@@ -277,7 +277,7 @@ func padFormLines(lines []formLine, width, height int) []formLine {
 	padded := make([]formLine, height)
 	copy(padded, lines)
 	for index := range padded {
-		padded[index].text = fitLine(padded[index].text, width)
+		padded[index].text = termtext.Fit(padded[index].text, width)
 	}
 	return padded
 }

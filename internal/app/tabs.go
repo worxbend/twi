@@ -169,6 +169,18 @@ func (m shellModel) tabBarContextParts() (string, string) {
 	return username, channel
 }
 
+// nonEmptyStrings returns the values that are not blank, trimmed.
+func nonEmptyStrings(values ...string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
 func tabBarContextForWidth(username, channel string, width int) string {
 	if width <= 0 {
 		return ""

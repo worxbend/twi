@@ -1,6 +1,10 @@
 package app
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/worxbend/twi/internal/termtext"
+)
 
 // anyOverlayOpen reports whether a modal overlay (command palette, inspect
 // panel, theme settings, emote picker, channel picker, or category picker)
@@ -74,9 +78,26 @@ func padPaneLines(lines []string, width, height int) []string {
 		if i < len(lines) {
 			line = lines[i]
 		}
-		out = append(out, fitLine(line, width))
+		out = append(out, termtext.Fit(line, width))
 	}
 	return out
+}
+
+// fitBlock fits a multi-line block to exactly height rows of width cells.
+func fitBlock(value string, width, height int) string {
+	if height <= 0 {
+		return ""
+	}
+	lines := strings.Split(value, "\n")
+	out := padPaneLines(lines, width, height)
+	return strings.Join(out, "\n")
+}
+
+// fitLine forwards to termtext.Fit for activity_view.go, chat_row_paint.go
+// and theme_settings.go, which T-084 and T-078 own while they are in flight.
+// Call termtext.Fit there and delete this once both have landed.
+func fitLine(value string, width int) string {
+	return termtext.Fit(value, width)
 }
 
 // pickerWindow decides which slice of a selectable list a pane should draw and

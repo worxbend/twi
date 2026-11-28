@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -114,5 +115,5 @@ func (m shellModel) replyContextLine(width int) string {
 	if reply.Text != "" {
 		line += ": " + redactDiagnosticText(reply.Text)
 	}
-	return fitLine(line, clampMin(width, 1))
+	return termtext.Fit(line, clampMin(width, 1))
 }

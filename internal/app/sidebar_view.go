@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -59,10 +60,10 @@ func (m shellModel) sidebarView(layout shellLayout) string {
 		lines = append(lines, m.sidebarChannelLine(state, key == m.channels.active, contentWidth, showClose))
 	}
 	if len(m.channels.order) == 0 {
-		lines = append(lines, fitLine(" (none open)", contentWidth))
+		lines = append(lines, termtext.Fit(" (none open)", contentWidth))
 	}
 	for len(lines) < layout.sidebarContentHeight {
-		lines = append(lines, fitLine("", contentWidth))
+		lines = append(lines, termtext.Fit("", contentWidth))
 	}
 	if len(lines) > layout.sidebarContentHeight {
 		lines = lines[:layout.sidebarContentHeight]
@@ -141,7 +142,7 @@ func (m shellModel) sidebarChannelLine(state *channelState, active bool, content
 	var b strings.Builder
 	used := 0
 	write := func(value, foreground string, bold bool) {
-		value = fitLine(value, min(uniseg.StringWidth(value), clampMin(budget-used, 0)))
+		value = termtext.Fit(value, min(uniseg.StringWidth(value), clampMin(budget-used, 0)))
 		if value == "" {
 			return
 		}

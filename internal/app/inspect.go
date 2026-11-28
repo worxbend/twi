@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -32,7 +33,7 @@ func (m shellModel) inspectView(layout shellLayout) string {
 		lines: func(width, height int) []string {
 			lines := m.inspectLines(width, height)
 			for len(lines) < height {
-				lines = append(lines, fitLine("", width))
+				lines = append(lines, termtext.Fit("", width))
 			}
 			return lines
 		},
@@ -78,7 +79,7 @@ func fitInspectLines(lines []string, width, height int) []string {
 		lines = lines[:height]
 	}
 	for i := range lines {
-		lines[i] = fitLine(redactDiagnosticText(lines[i]), width)
+		lines[i] = termtext.Fit(redactDiagnosticText(lines[i]), width)
 	}
 	return lines
 }

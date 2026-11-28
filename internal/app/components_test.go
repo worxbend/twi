@@ -49,8 +49,8 @@ func TestStyleLineSpansKeepsTextAndColorsOnlyTheSpan(t *testing.T) {
 	if got := lipgloss.Width(line); got != 20 {
 		t.Fatalf("styleLineSpans width = %d, want 20: %q", got, line)
 	}
-	if stripped := ansi.Strip(line); stripped != fitLine(plain, 20) {
-		t.Fatalf("styleLineSpans changed the text: %q, want %q", stripped, fitLine(plain, 20))
+	if stripped := ansi.Strip(line); stripped != termtext.Fit(plain, 20) {
+		t.Fatalf("styleLineSpans changed the text: %q, want %q", stripped, termtext.Fit(plain, 20))
 	}
 	// The label must survive as one contiguous styled chunk: substring
 	// matching on styled output is how the tab bar tests (and terminal
@@ -181,7 +181,7 @@ func TestHelpViewStylesKeycapsWithoutChangingText(t *testing.T) {
 // formRow is one unselected form row as styleFormLines draws it: the row
 // text, fitted to the pane width, in a single foreground on Surface.
 func formRow(tokens theme.Tokens, width int, text, foreground string, bold bool) string {
-	return renderRuns(width, tokens.Surface, run{text: fitLine(text, width), foreground: foreground, bold: bold})
+	return renderRuns(width, tokens.Surface, run{text: termtext.Fit(text, width), foreground: foreground, bold: bold})
 }
 
 func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {

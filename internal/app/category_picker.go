@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -218,7 +219,7 @@ func (m shellModel) categoryPickerLines(width, height int) []string {
 	case m.categoryPicker.query != "":
 		header = " Category search: " + m.categoryPicker.query
 	}
-	lines := []string{fitLine(header, width)}
+	lines := []string{termtext.Fit(header, width)}
 	if height == 1 {
 		return lines
 	}
@@ -230,10 +231,10 @@ func (m shellModel) categoryPickerLines(width, height int) []string {
 		if i == selected {
 			prefix = "> "
 		}
-		lines = append(lines, fitLine(prefix+entries[i].Name, width))
+		lines = append(lines, termtext.Fit(prefix+entries[i].Name, width))
 	}
 	for len(lines) < height {
-		lines = append(lines, fitLine("", width))
+		lines = append(lines, termtext.Fit("", width))
 	}
 	return lines[:height]
 }

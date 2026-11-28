@@ -43,7 +43,7 @@ func (m shellModel) emptyStateLine(text string, width int) string {
 	return lipgloss.NewStyle().
 		Foreground(lipgloss.Color(m.theme.Muted)).
 		Background(lipgloss.Color(m.theme.Surface)).
-		Render(fitLine(emptyStateIndent+text, width))
+		Render(termtext.Fit(emptyStateIndent+text, width))
 }
 
 // emptyStateHeadline drifts an accent gradient through the headline. Muted is

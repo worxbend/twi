@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -239,7 +240,7 @@ func (m shellModel) channelPickerLines(width, height int) []string {
 	case m.channelPicker.query != "":
 		header = " Open channel: " + m.channelPicker.query
 	}
-	lines := []string{fitLine(header, width)}
+	lines := []string{termtext.Fit(header, width)}
 	if height == 1 {
 		return lines
 	}
@@ -251,10 +252,10 @@ func (m shellModel) channelPickerLines(width, height int) []string {
 		if i == selected {
 			prefix = "> "
 		}
-		lines = append(lines, fitLine(prefix+channelPickerEntryLabel(entries[i]), width))
+		lines = append(lines, termtext.Fit(prefix+channelPickerEntryLabel(entries[i]), width))
 	}
 	for len(lines) < height {
-		lines = append(lines, fitLine("", width))
+		lines = append(lines, termtext.Fit("", width))
 	}
 	return lines[:height]
 }

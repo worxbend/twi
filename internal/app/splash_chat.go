@@ -119,7 +119,7 @@ func (m shellModel) splashChatRow(mascot splashMascot, text string, width int, c
 
 	styledHead := splashStyledLine(head, color, canvas, true)
 	styledSep := splashStyledLine(": ", m.theme.Muted, canvas, false)
-	body := fitLine(text, clampMin(width-termtext.Width(head)-2, 1))
+	body := termtext.Fit(text, clampMin(width-termtext.Width(head)-2, 1))
 	styledBody := splashStyledLine(body, m.theme.Foreground, canvas, false)
 
 	plainWidth := termtext.Width(head) + 2 + termtext.Width(body)
