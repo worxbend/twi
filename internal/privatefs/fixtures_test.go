@@ -64,11 +64,35 @@ func symlinkToPrivateDir(t *testing.T, root string) string {
 // root/link/leaf, a private directory reached through a symlinked ancestor.
 func privateDirUnderSymlinkedAncestor(t *testing.T, root string) string {
 	t.Helper()
+	return filepath.Join(symlinkTo(t, realDirWithLeaf(t, root), filepath.Join(root, "link")), "leaf")
+}
+
+// privateDirUnderWritableSymlink builds root/shared (mode 0777) holding
+// link -> root/real and returns root/shared/link/leaf: another user could
+// swap that symlink.
+func privateDirUnderWritableSymlink(t *testing.T, root string) string {
+	t.Helper()
+	shared := dirWithMode(0o777)(t, root)
+	return filepath.Join(symlinkTo(t, realDirWithLeaf(t, root), filepath.Join(shared, "link")), "leaf")
+}
+
+// privateDirUnderSymlinkChain builds root/hop -> root/dir/link, where
+// root/dir/link is the swappable symlink of privateDirUnderWritableSymlink,
+// and returns root/hop/leaf.
+func privateDirUnderSymlinkChain(t *testing.T, root string) string {
+	t.Helper()
+	swappable := filepath.Dir(privateDirUnderWritableSymlink(t, root))
+	return filepath.Join(symlinkTo(t, swappable, filepath.Join(root, "hop")), "leaf")
+}
+
+// realDirWithLeaf creates root/real/leaf, both 0700, and returns root/real.
+func realDirWithLeaf(t *testing.T, root string) string {
+	t.Helper()
 	real := filepath.Join(root, "real")
 	if err := os.MkdirAll(filepath.Join(real, "leaf"), 0o700); err != nil {
 		t.Fatalf("mkdir fixture: %v", err)
 	}
-	return filepath.Join(symlinkTo(t, real, filepath.Join(root, "link")), "leaf")
+	return real
 }
 
 func symlinkTo(t *testing.T, target, link string) string {

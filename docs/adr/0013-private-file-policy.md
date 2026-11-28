@@ -1,6 +1,6 @@
 # ADR 0013: one private-file policy
 
-Status: accepted 2026-11-29. The ancestor rule stays open until T-075.
+Status: accepted 2026-11-29. Ancestor rule decided 2026-11-29 (T-075).
 
 Task ids (`T-nnn`) and finding ids (`SEC-nnn`, `ARCH-nnn`, `DATA-nnn`) refer
 to the restructuring plan from the 2026-11-28 architecture review
@@ -78,17 +78,38 @@ the owner yet. Adding the check changes behaviour (a container that runs
 under a different uid than the file owner would stop loading credentials),
 so it needs its own `fix` task with a CHANGELOG line.
 
-### Ancestor rule: decided in T-075
+### Ancestor rule (decided in T-075)
 
-Rejecting every symlinked ancestor breaks history and token refresh when
-`$HOME` or `~/.local` is reached through a symlink (Fedora Atomic
-`/home -> var/home`, dotfile managers, NAS homes). Checking only the leaf
-lets a writable ancestor be swapped. T-075 picks the rule (proposed:
-reject a symlinked ancestor only inside a group- or other-writable or
-foreign-owned directory, otherwise resolve it and check the leaf), pins and
-then flips a history test for it, and records the result here. Until
-then the contract test pins the split: `CredentialPolicy` accepts a
-symlinked ancestor and `HistoryPolicy` rejects it.
+Rejecting every symlinked ancestor broke history, send quotas and token
+refresh when `$HOME` or `~/.local` is reached through a symlink (Fedora
+Atomic `/home -> var/home`, macOS `/var -> private/var`, dotfile managers,
+NAS homes). Checking only the leaf lets a writable ancestor be swapped.
+
+Decision: `CheckAncestry` (used when `CheckAncestors` is set) follows a
+symlinked ancestor only when it is trusted, meaning only the effective user
+or root could have placed or changed it:
+
+- the user or root owns the symlink;
+- the user or root owns the directory that holds it;
+- that directory has no group or other write bit.
+
+A trusted symlink's target is walked by the same rule, so a chain cannot hop
+through an untrusted link, and the walk stops after 40 symlinks. A
+non-directory component is still rejected, and so is a symlink at the leaf
+(`CheckDirInfo`): the leaf is the directory twi creates and owns. Non-unix
+builds trust no symlink.
+
+The rule covers `HistoryPolicy` users: history, sendquota and the
+`runtimeauth` refresh lock. `CredentialPolicy` still checks only the leaf.
+`TestOpenWriterThroughSymlinkedAncestor` and
+`TestOpenWriterRejectsSymlinkInWritableDirectory` (history),
+`TestStateThroughSymlinkedAncestor` (sendquota) and the contract table pin
+both halves.
+
+Not checked: write bits on real (non-symlink) ancestors. A group-writable
+real ancestor was accepted before T-075 and still is: the walk rejects a
+symlink another user plants there, and the leaf checks reject a directory
+they own.
 
 ### Non-unix builds fail closed
 

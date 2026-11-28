@@ -10,8 +10,9 @@ import (
 )
 
 // TestOpenWriterThroughSymlinkedAncestor pins how a store reached through a
-// symlinked ancestor directory is judged (DATA-035): today every symlink above
-// the store is rejected.
+// symlinked ancestor directory is judged (DATA-035, T-075): a symlink that
+// only the user or root could have placed is followed, as for /home ->
+// var/home or a dotfile-managed ~/.local.
 func TestOpenWriterThroughSymlinkedAncestor(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
@@ -19,6 +20,38 @@ func TestOpenWriterThroughSymlinkedAncestor(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := filepath.Join(root, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := OpenWriter(filepath.Join(link, "sub", "history.sqlite3"))
+	if err != nil {
+		t.Fatalf("OpenWriter through a trusted symlinked ancestor = %v, want nil", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(real, "sub", "history.sqlite3")); err != nil {
+		t.Fatalf("store not created in the symlink's target: %v", err)
+	}
+}
+
+// TestOpenWriterRejectsSymlinkInWritableDirectory pins the other half of the
+// DATA-035 rule: a symlink in a group- or other-writable directory could be
+// swapped by another user, so it is never followed.
+func TestOpenWriterRejectsSymlinkInWritableDirectory(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	shared := filepath.Join(root, "shared")
+	for _, dir := range []string{real, shared} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(shared, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(shared, "link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}

@@ -54,4 +54,5 @@ question about which packages actually depend on which.
   defence in depth. Enforced by the adapter escape tests (T-029).
 - **0013 — One private-file policy.** Accepted; `internal/privatefs` owns
   every private-file check, lock and atomic write, with per-package policies
-  that keep today's rules. The ancestor rule is decided in T-075.
+  that keep today's rules. A symlinked ancestor is followed only when just
+  the user or root could have changed it (T-075).

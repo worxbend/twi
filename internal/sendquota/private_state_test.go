@@ -56,18 +56,33 @@ func TestPrivateStateMessages(t *testing.T) {
 }
 
 // TestStateThroughSymlinkedAncestor pins how state reached through a symlinked
-// ancestor directory is judged (DATA-035): today every symlink is rejected.
+// ancestor directory is judged (DATA-035, T-075): a symlink that only the
+// user or root could have placed is followed; one in a group- or
+// other-writable directory is not.
 func TestStateThroughSymlinkedAncestor(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
-	if err := os.Mkdir(real, 0o700); err != nil {
+	shared := filepath.Join(root, "shared")
+	for _, dir := range []string{real, shared} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(shared, 0o777); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(root, "link")
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
+	trusted := filepath.Join(root, "link")
+	untrusted := filepath.Join(shared, "link")
+	for _, link := range []string{trusted, untrusted} {
+		if err := os.Symlink(real, link); err != nil {
+			t.Fatal(err)
+		}
 	}
-	err := AcquireAt(context.Background(), filepath.Join(link, "quota"), "user", "alpha", true, 0)
+
+	if err := AcquireAt(context.Background(), filepath.Join(trusted, "quota"), "user", "alpha", true, 0); err != nil {
+		t.Fatalf("AcquireAt through a trusted symlink = %v, want nil", err)
+	}
+	err := AcquireAt(context.Background(), filepath.Join(untrusted, "quota"), "user", "alpha", true, 0)
 	assertStateMessage(t, err, "account state directory must not contain symlinks")
 }
 

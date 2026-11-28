@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 )
 
 // ErrInsecure is wrapped by every policy violation when Policy.Err is nil.
@@ -171,24 +170,6 @@ func (p Policy) CheckDirInfo(path string, info fs.FileInfo) error {
 		return err
 	}
 	return withChmodHint(p.CheckDirMode(info.Mode()), path, p.MaxDirMode)
-}
-
-// CheckAncestry walks from path up to the root and rejects any component
-// that is a symlink or not a directory. CheckDir applies it when
-// CheckAncestors is set.
-func (p Policy) CheckAncestry(path string) error {
-	for dir := path; ; dir = filepath.Dir(dir) {
-		info, err := os.Lstat(dir)
-		if err != nil {
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-			return p.violation("%s directory path must not contain symlinks: %s", p.Label, dir)
-		}
-		if dir == filepath.Dir(dir) {
-			return nil
-		}
-	}
 }
 
 func (p Policy) checkOwner(kind string, info fs.FileInfo) error {

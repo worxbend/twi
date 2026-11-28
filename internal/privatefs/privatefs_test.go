@@ -64,9 +64,13 @@ func TestCheckDirContract(t *testing.T) {
 		{"setgid directory", dirWithMode(0o700 | fs.ModeSetgid), reject, accept},
 		{"symlink leaf directory", symlinkToPrivateDir, reject, reject},
 		{"regular file at the directory path", fileWithMode(0o600), reject, reject},
-		// Today storage checks only the leaf, while history rejects a symlink
-		// anywhere above it. ADR 0013 records the split; T-075 decides it.
-		{"symlinked ancestor", privateDirUnderSymlinkedAncestor, accept, reject},
+		// Storage checks only the leaf. History follows a symlinked ancestor
+		// that only the user or root could have placed, and rejects one in a
+		// group- or other-writable directory, also at the end of a chain
+		// (DATA-035, T-075, ADR 0013).
+		{"symlinked ancestor", privateDirUnderSymlinkedAncestor, accept, accept},
+		{"symlinked ancestor in a writable directory", privateDirUnderWritableSymlink, accept, reject},
+		{"trusted symlink to an untrusted one", privateDirUnderSymlinkChain, accept, reject},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -76,6 +80,17 @@ func TestCheckDirContract(t *testing.T) {
 			assertVerdict(t, "history", privatefs.HistoryPolicy().CheckDir(path), tc.history)
 		})
 	}
+}
+
+// TestCheckAncestryStopsASymlinkLoop walks a loop the kernel would refuse
+// (ELOOP): root/a -> root/b -> root/a. The walk follows trusted targets
+// itself, so it must bound the hops.
+func TestCheckAncestryStopsASymlinkLoop(t *testing.T) {
+	t.Parallel()
+	root := resolvedTempDir(t)
+	symlinkTo(t, filepath.Join(root, "b"), filepath.Join(root, "a"))
+	symlinkTo(t, filepath.Join(root, "a"), filepath.Join(root, "b"))
+	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckAncestry(filepath.Join(root, "a")), reject)
 }
 
 func TestCheckFileMissing(t *testing.T) {

@@ -7,3 +7,7 @@ import "io/fs"
 // Owned reports false on non-unix builds: ownership cannot be checked there,
 // so a policy that requires an owner fails closed (ADR 0013).
 func Owned(fs.FileInfo) bool { return false }
+
+// ownedByUserOrRoot reports false on non-unix builds, so CheckAncestry
+// rejects every symlink there (ADR 0013).
+func ownedByUserOrRoot(fs.FileInfo) bool { return false }
