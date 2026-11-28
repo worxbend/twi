@@ -298,7 +298,6 @@ var knownViolations = map[string]string{
 	"internal/app -> internal/chatservice":             "T-095",
 	"internal/app -> internal/history":                 "T-095",
 	"internal/app -> internal/output":                  "T-099",
-	"internal/cli -> internal/animation":               "T-078",
 	"internal/cli -> internal/assets":                  "T-132",
 	"internal/cli -> internal/sendquota":               "T-132",
 	"internal/cli -> internal/storage":                 "T-132",

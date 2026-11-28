@@ -37,11 +37,6 @@ const (
 	ModeFast    = display.MotionFast
 )
 
-// Modes forwards to display.MotionModes.
-func Modes() []string {
-	return display.MotionModes()
-}
-
 // Clock provides deterministic time for queues and tests.
 type Clock interface {
 	Now() time.Time

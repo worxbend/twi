@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -45,7 +45,7 @@ const (
 // the prompt cannot offer a set the rest of the program disagrees with.
 var (
 	setupAvatarModes    = config.AvatarModes()
-	setupAnimationModes = animation.Modes()
+	setupAnimationModes = display.MotionModes()
 )
 
 type setupFlagOptions struct {
