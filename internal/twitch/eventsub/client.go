@@ -27,15 +27,17 @@ type Channel struct{ Login, ID string }
 type Config struct {
 	Scopes            []auth.Scope
 	ModeratorChannels []string
-	ClientID, UserID  string
+	UserID            string
 	AccountLogin      string
-	Token             func() string
 	Channels          []Channel
 	ExcludedChannels  []string
-	URL, APIURL       string
-	HTTPClient        *http.Client
-	Buffer            int
-	ConnectTimeout    time.Duration
+	// Subscriber creates the session's subscriptions over Helix.
+	Subscriber SubscriptionCreator
+	URL        string
+	// HTTPClient dials the WebSocket. Nil means a 15s-timeout client.
+	HTTPClient     *http.Client
+	Buffer         int
+	ConnectTimeout time.Duration
 	// Now stamps connection events. Nil means time.Now.
 	Now func() time.Time
 }
@@ -53,8 +55,8 @@ type Client struct {
 }
 
 func NewClient(config Config) (*Client, error) {
-	if config.AccountLogin == "" || config.ClientID == "" || config.UserID == "" || config.Token == nil || len(config.Channels) == 0 || len(config.Channels) > MaxReadChannels {
-		return nil, errors.New("EventSub requires client, user, token and 1 to 42 channels")
+	if config.AccountLogin == "" || config.UserID == "" || config.Subscriber == nil || len(config.Channels) == 0 || len(config.Channels) > MaxReadChannels {
+		return nil, errors.New("EventSub requires account, user, subscriber and 1 to 42 channels")
 	}
 	for _, channel := range config.Channels {
 		if channel.Login == "" || channel.ID == "" {
@@ -63,9 +65,6 @@ func NewClient(config Config) (*Client, error) {
 	}
 	if config.URL == "" {
 		config.URL = "wss://eventsub.wss.twitch.tv/ws"
-	}
-	if config.APIURL == "" {
-		config.APIURL = "https://api.twitch.tv/helix/eventsub/subscriptions"
 	}
 	if config.HTTPClient == nil {
 		config.HTTPClient = &http.Client{Timeout: 15 * time.Second}

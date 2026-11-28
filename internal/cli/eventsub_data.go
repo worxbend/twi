@@ -16,7 +16,8 @@ import (
 )
 
 func eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels []string, allowPartial bool, connectTimeout time.Duration) (func(context.Context) (chatservice.Reader, error), error) {
-	lookup := helix.NewUsersClient(helix.UsersClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token})
+	helixConfig := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token}
+	lookup := helix.NewUsersClient(helixConfig)
 	return func(ctx context.Context) (chatservice.Reader, error) {
 		users, err := lookup.GetUsers(ctx, twitch.UserLookupRequest{UserLogins: channels})
 		if err != nil {
@@ -26,13 +27,24 @@ func eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels [
 		if err != nil {
 			return nil, err
 		}
-		roles := helix.NewModeratedChannelsClient(helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token})
+		roles := helix.NewModeratedChannelsClient(helixConfig)
 		moderated, err := resolveModeratorChannels(ctx, roles, manager.Identity(), manager.Scopes(), resolved)
 		if err != nil {
 			return nil, err
 		}
-		return eventsub.NewClient(eventsub.Config{ModeratorChannels: moderated, Scopes: manager.Scopes(), ConnectTimeout: connectTimeout, AccountLogin: manager.Identity().Login, ClientID: cfg.Twitch.ClientID, UserID: manager.Identity().UserID, Token: manager.Token, Channels: resolved, ExcludedChannels: excluded})
+		return eventsub.NewClient(eventsub.Config{ModeratorChannels: moderated, Scopes: manager.Scopes(), ConnectTimeout: connectTimeout, AccountLogin: manager.Identity().Login, UserID: manager.Identity().UserID, Subscriber: eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helixConfig)}, Channels: resolved, ExcludedChannels: excluded})
 	}, nil
+}
+
+// eventSubSubscriber adapts the Helix subscriptions client to the eventsub
+// port; the two adapters never import each other (ADR 0011).
+type eventSubSubscriber struct {
+	client *helix.EventSubSubscriptionsClient
+}
+
+func (s eventSubSubscriber) Create(ctx context.Context, sub eventsub.Subscription) (eventsub.Cost, error) {
+	cost, err := s.client.Create(ctx, helix.EventSubSubscription(sub))
+	return eventsub.Cost(cost), err
 }
 
 func resolveEventSubChannels(channels []string, users []twitch.UserIdentity, partial bool) ([]eventsub.Channel, []string, error) {

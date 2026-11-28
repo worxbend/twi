@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 )
@@ -17,57 +15,67 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
-// TestTransportErrorsKeepCauseWithoutSecrets pins NET-009 for EventSub: each
-// failure keeps its fixed message and its cause, and never prints the token.
-func TestTransportErrorsKeepCauseWithoutSecrets(t *testing.T) {
+// TestDialErrorKeepsCauseWithoutSecrets pins NET-009 for the WebSocket dial:
+// the failure keeps its fixed message and its cause, and never prints the
+// token. Subscription errors are the helix adapter's and are pinned there.
+func TestDialErrorKeepsCauseWithoutSecrets(t *testing.T) {
 	const token = "s3cr3t-eventsub-token"
 	failing := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("dial %s: %w", token, errTransportSentinel)
 	})}
-	garbage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-		fmt.Fprint(w, "not json")
-	}))
-	defer garbage.Close()
-	newClient := func(apiURL string, httpClient *http.Client) *Client {
-		t.Helper()
-		client, err := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return token }, Channels: []Channel{{"alpha", "1"}}, URL: "wss://eventsub.invalid/ws", APIURL: apiURL, HTTPClient: httpClient})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return client
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: []Channel{{"alpha", "1"}}, URL: "wss://eventsub.invalid/ws", HTTPClient: failing})
+	if err != nil {
+		t.Fatal(err)
 	}
-	subscribe := func(c *Client) error {
-		return c.subscribe(context.Background(), "session", Channel{"alpha", "1"}, "channel.moderate")
+	_, _, dialErr := client.welcome(context.Background(), "wss://eventsub.invalid/ws")
+	if dialErr == nil || !errors.Is(dialErr, errTransportSentinel) {
+		t.Fatalf("dial error = %v, want errors.Is to reach the transport sentinel", dialErr)
 	}
-	_, _, dialErr := newClient("", failing).welcome(context.Background(), "wss://eventsub.invalid/ws")
+	if strings.Contains(fmt.Sprintf("%+v", dialErr), token) {
+		t.Errorf("dial error text leaked the token: %v", dialErr)
+	}
+}
+
+type stubSubscriber struct {
+	cost Cost
+	err  error
+	got  []Subscription
+}
+
+func (s *stubSubscriber) Create(_ context.Context, sub Subscription) (Cost, error) {
+	s.got = append(s.got, sub)
+	return s.cost, s.err
+}
+
+// TestSubscribeThroughSubscriber pins NET-010: subscribe builds the request
+// for the Subscriber port, returns its error unchanged, and still refuses a
+// cost above Twitch's maximum.
+func TestSubscribeThroughSubscriber(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	cases := []struct {
-		name     string
-		err      error
-		sentinel bool
-		urlErr   bool
+		name    string
+		stub    *stubSubscriber
+		wantErr string
 	}{
-		{"dial", dialErr, true, false},
-		{"subscription request", subscribe(newClient("https://api.invalid/subscriptions", failing)), true, true},
-		{"subscription endpoint", subscribe(newClient("://bad", failing)), false, true},
-		{"subscription response", subscribe(newClient(garbage.URL, garbage.Client())), false, false},
+		{"created", &stubSubscriber{cost: Cost{Total: 1, Max: 10}}, ""},
+		{"no maximum reported", &stubSubscriber{cost: Cost{Total: 5}}, ""},
+		{"quota exhausted", &stubSubscriber{cost: Cost{Total: 11, Max: 10}}, "quota exhausted"},
+		{"creator failure", &stubSubscriber{err: errTransportSentinel}, errTransportSentinel.Error()},
 	}
 	for _, tc := range cases {
-		if tc.err == nil {
-			t.Fatalf("%s: error = nil", tc.name)
-		}
-		if errors.Unwrap(tc.err) == nil {
-			t.Errorf("%s: error = %v, want a wrapped cause", tc.name, tc.err)
-		}
-		if tc.sentinel && !errors.Is(tc.err, errTransportSentinel) {
-			t.Errorf("%s: error = %v, want errors.Is to reach the transport sentinel", tc.name, tc.err)
-		}
-		var urlErr *url.Error
-		if tc.urlErr && !errors.As(tc.err, &urlErr) {
-			t.Errorf("%s: error = %v, want errors.As to reach *url.Error", tc.name, tc.err)
-		}
-		if strings.Contains(fmt.Sprintf("%+v", tc.err), token) {
-			t.Errorf("%s: error text leaked the token: %v", tc.name, tc.err)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: tc.stub, Channels: []Channel{{"alpha", "1"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = client.subscribe(context.Background(), "session", Channel{"alpha", "1"}, "channel.moderate")
+			if (err == nil) != (tc.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("subscribe error = %v, want %q", err, tc.wantErr)
+			}
+			want := Subscription{Type: "channel.moderate", Version: "2", Condition: map[string]string{"broadcaster_user_id": "1", "moderator_user_id": "user"}, SessionID: "session"}
+			if len(tc.stub.got) != 1 || fmt.Sprint(tc.stub.got[0]) != fmt.Sprint(want) {
+				t.Fatalf("subscriptions = %+v, want [%+v]", tc.stub.got, want)
+			}
+		})
 	}
 }

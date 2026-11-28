@@ -38,7 +38,7 @@ func TestHeldMessageBodyNeverBecomesObservedChat(t *testing.T) {
 }
 func TestModerationV2ScopesConditionsAndPrivacy(t *testing.T) {
 	scopes := auth.ModerationScopes()
-	client, err := NewClient(Config{AccountLogin: "viewer", ClientID: "client", UserID: "1", Token: func() string { return "token" }, Channels: []Channel{{Login: "alpha", ID: "1"}, {Login: "beta", ID: "2"}}, Scopes: scopes})
+	client, err := NewClient(Config{AccountLogin: "viewer", UserID: "1", Subscriber: newRecordingSubscriber(), Channels: []Channel{{Login: "alpha", ID: "1"}, {Login: "beta", ID: "2"}}, Scopes: scopes})
 	if err != nil {
 		t.Fatal(err)
 	}

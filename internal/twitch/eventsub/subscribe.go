@@ -1,19 +1,34 @@
 package eventsub
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
-	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
+
+// Subscription is one EventSub subscription request for a WebSocket session.
+type Subscription struct {
+	Type      string
+	Version   string
+	Condition map[string]string
+	SessionID string
+}
+
+// Cost is the subscription cost Twitch reports after a create.
+type Cost struct {
+	Total int
+	Max   int
+}
+
+// SubscriptionCreator creates one subscription through Twitch Helix. The
+// composition root adapts the Helix client to it, so this adapter speaks only
+// the WebSocket protocol and never imports helix (ADR 0011).
+type SubscriptionCreator interface {
+	Create(ctx context.Context, sub Subscription) (Cost, error)
+}
 
 // subscribeAll creates every subscription for the session, channel by channel.
 // All requests share one ConnectTimeout budget; the first one also has its
@@ -46,45 +61,21 @@ func (c *Client) subscribe(ctx context.Context, session string, channel Channel,
 			return err
 		}
 	}
-	request := struct {
-		Type      string            `json:"type"`
-		Version   string            `json:"version"`
-		Condition map[string]string `json:"condition"`
-		Transport map[string]string `json:"transport"`
-	}{kind, "1", map[string]string{"broadcaster_user_id": channel.ID, "user_id": c.config.UserID}, map[string]string{"method": "websocket", "session_id": session}}
-	if kind == "channel.moderate" {
-		request.Version = "2"
-		delete(request.Condition, "user_id")
-		request.Condition["moderator_user_id"] = c.config.UserID
-	}
-	body, _ := json.Marshal(request)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.config.APIURL, bytes.NewReader(body))
+	cost, err := c.config.Subscriber.Create(ctx, c.subscription(session, channel, kind))
 	if err != nil {
-		return twitch.NewSafeError("invalid EventSub subscription endpoint", err)
+		return err
 	}
-	req.Header.Set("Client-Id", c.config.ClientID)
-	req.Header.Set("Authorization", "Bearer "+strings.TrimPrefix(c.config.Token(), "oauth:"))
-	req.Header.Set("Content-Type", "application/json")
-	response, err := c.config.HTTPClient.Do(req)
-	if err != nil {
-		return twitch.NewSafeError("EventSub subscription request failed", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusAccepted {
-		if response.StatusCode == 401 || response.StatusCode == 403 {
-			return fmt.Errorf("EventSub authorization denied: %w", twitch.ErrAuthFailed)
-		}
-		return fmt.Errorf("EventSub subscription returned HTTP %d", response.StatusCode)
-	}
-	var result struct {
-		TotalCost int `json:"total_cost"`
-		MaxCost   int `json:"max_total_cost"`
-	}
-	if err = jsonbody.Decode(response.Body, 1<<20, &result); err != nil {
-		return twitch.NewSafeError("invalid EventSub subscription response", err)
-	}
-	if result.MaxCost > 0 && result.TotalCost > result.MaxCost {
+	if cost.Max > 0 && cost.Total > cost.Max {
 		return errors.New("EventSub subscription quota exhausted")
 	}
 	return nil
+}
+
+// subscription builds the request for kind. channel.moderate v2 names the
+// moderator; every other chat kind names the reading user.
+func (c *Client) subscription(session string, channel Channel, kind string) Subscription {
+	if kind == "channel.moderate" {
+		return Subscription{Type: kind, Version: "2", Condition: map[string]string{"broadcaster_user_id": channel.ID, "moderator_user_id": c.config.UserID}, SessionID: session}
+	}
+	return Subscription{Type: kind, Version: "1", Condition: map[string]string{"broadcaster_user_id": channel.ID, "user_id": c.config.UserID}, SessionID: session}
 }

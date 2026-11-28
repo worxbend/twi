@@ -41,7 +41,7 @@ func TestLiveControlledEventSubReconnect(t *testing.T) {
 	}
 	created := make(chan *eventsub.Client, 3)
 	service, err := chatservice.New(chatservice.Config{Channels: []string{channel}, ConnectTimeout: 35 * time.Second, MaxReconnects: 2, Factory: func(context.Context) (chatservice.Reader, error) {
-		reader, err := eventsub.NewClient(eventsub.Config{AccountLogin: channel, ClientID: clientID, UserID: identity.Identity.UserID, Token: func() string { return token }, Channels: []eventsub.Channel{{Login: channel, ID: identity.Identity.UserID}}, Scopes: []auth.Scope{auth.ScopeUserReadChat}})
+		reader, err := eventsub.NewClient(eventsub.Config{AccountLogin: channel, UserID: identity.Identity.UserID, Subscriber: liveSubscriber{helix.NewEventSubSubscriptionsClient(helix.ClientConfig{ClientID: clientID, OAuthToken: token})}, Channels: []eventsub.Channel{{Login: channel, ID: identity.Identity.UserID}}, Scopes: []auth.Scope{auth.ScopeUserReadChat}})
 		if err == nil {
 			created <- reader
 		}
@@ -106,4 +106,15 @@ func TestLiveControlledEventSubReconnect(t *testing.T) {
 			t.Fatal("cannot save private live evidence report")
 		}
 	}
+}
+
+// liveSubscriber adapts the Helix subscriptions client to the eventsub port,
+// as the cli composition does.
+type liveSubscriber struct {
+	client *helix.EventSubSubscriptionsClient
+}
+
+func (s liveSubscriber) Create(ctx context.Context, sub eventsub.Subscription) (eventsub.Cost, error) {
+	cost, err := s.client.Create(ctx, helix.EventSubSubscription(sub))
+	return eventsub.Cost(cost), err
 }

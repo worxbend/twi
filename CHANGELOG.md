@@ -223,6 +223,9 @@ report their build revision and `development` unless an explicit version is supp
   call and chat send. It still said "per-send request timeout".
 - The `/channels` picker stops reading the follow list when Twitch repeats a
   page cursor, instead of requesting the same page ten times.
+- EventSub subscriptions now go through the shared Helix client: a token
+  saved as `OAuth:…` (any case) is sent bare, and a refused subscription
+  reports Twitch's status, reason and rate-limit reset like other Helix calls.
 
 ### Changed
 

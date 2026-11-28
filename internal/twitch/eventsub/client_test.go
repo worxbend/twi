@@ -20,17 +20,8 @@ import (
 
 func TestWebSocketSubscribeDeduplicateRevocation(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	var subscriptions atomic.Int32
+	subscriber := newRecordingSubscriber()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/subscriptions" {
-			if r.Header.Get("Authorization") != "Bearer secret" {
-				t.Error("wrong token")
-			}
-			subscriptions.Add(1)
-			w.WriteHeader(http.StatusAccepted)
-			fmt.Fprint(w, `{"total_cost":0,"max_total_cost":10}`)
-			return
-		}
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			t.Error(err)
@@ -40,12 +31,10 @@ func TestWebSocketSubscribeDeduplicateRevocation(t *testing.T) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		conn.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
-		for subscriptions.Load() < int32(len(readSubscriptions())) {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(time.Millisecond):
-			}
+		select {
+		case <-subscriber.all:
+		case <-ctx.Done():
+			return
 		}
 		message := `{"metadata":{"message_type":"notification","message_id":"delivery","message_timestamp":"2026-01-01T00:00:00Z","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","chatter_user_id":"2","chatter_user_login":"viewer","message_id":"chat-id","message":{"text":"hi"}}}}`
 		conn.Write(ctx, websocket.MessageText, []byte(message))
@@ -54,7 +43,7 @@ func TestWebSocketSubscribeDeduplicateRevocation(t *testing.T) {
 		<-ctx.Done()
 	}))
 	defer server.Close()
-	client, err := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http"), APIURL: server.URL + "/subscriptions"})
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: subscriber, Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,9 +67,27 @@ func TestWebSocketSubscribeDeduplicateRevocation(t *testing.T) {
 			revoked++
 		}
 	}
-	if messages != 1 || ready != 1 || revoked != 1 || subscriptions.Load() != int32(len(readSubscriptions())) {
-		t.Fatalf("messages=%d ready=%d revoked=%d subscriptions=%d", messages, ready, revoked, subscriptions.Load())
+	if messages != 1 || ready != 1 || revoked != 1 || subscriber.created.Load() != int32(len(readSubscriptions())) {
+		t.Fatalf("messages=%d ready=%d revoked=%d subscriptions=%d", messages, ready, revoked, subscriber.created.Load())
 	}
+}
+
+// recordingSubscriber counts created subscriptions and closes all once every
+// read subscription of one channel exists.
+type recordingSubscriber struct {
+	created atomic.Int32
+	all     chan struct{}
+}
+
+func newRecordingSubscriber() *recordingSubscriber {
+	return &recordingSubscriber{all: make(chan struct{})}
+}
+
+func (s *recordingSubscriber) Create(context.Context, Subscription) (Cost, error) {
+	if s.created.Add(1) == int32(len(readSubscriptions())) {
+		close(s.all)
+	}
+	return Cost{Total: 0, Max: 10}, nil
 }
 func TestWelcomeTimeout(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -93,7 +100,7 @@ func TestWelcomeTimeout(t *testing.T) {
 		_, _, _ = conn.Read(r.Context())
 	}))
 	defer server.Close()
-	client, _ := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http"), ConnectTimeout: 10 * time.Millisecond})
+	client, _ := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http"), ConnectTimeout: 10 * time.Millisecond})
 	if _, err := client.Connect(context.Background()); err == nil {
 		t.Fatal("missing welcome accepted")
 	}
@@ -120,11 +127,11 @@ func TestModerationAndSharedSource(t *testing.T) {
 func TestDirectedHandoverRetainsOldNotifications(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		t.Setenv("XDG_STATE_HOME", t.TempDir())
-		fixture := &handoverFixture{ctx: t.Context(), subscribed: make(chan struct{}), newDelivered: make(chan struct{})}
+		fixture := &handoverFixture{ctx: t.Context(), subscriber: newRecordingSubscriber(), newDelivered: make(chan struct{})}
 		server := httptest.NewTestServer(t, fixture)
 		network := server.Client() // starts the in-memory network and sets server.URL
 		fixture.endpoint = "ws" + strings.TrimPrefix(server.URL, "http")
-		client, err := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: []Channel{{"alpha", "1"}}, URL: fixture.endpoint + "/ws", APIURL: server.URL + "/subscriptions", HTTPClient: network})
+		client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: fixture.subscriber, Channels: []Channel{{"alpha", "1"}}, URL: fixture.endpoint + "/ws", HTTPClient: network})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +155,7 @@ func TestDirectedHandoverRetainsOldNotifications(t *testing.T) {
 		default:
 			t.Fatal("handover dropped the notification still in flight on the old socket")
 		}
-		if fixture.subscriptions.Load() != int32(len(readSubscriptions())) {
+		if fixture.subscriber.created.Load() != int32(len(readSubscriptions())) {
 			t.Fatal("handover resubscribed")
 		}
 	})
@@ -158,22 +165,13 @@ func TestDirectedHandoverRetainsOldNotifications(t *testing.T) {
 // /next. The old socket sends its last notification only after the test has
 // received the new socket's first one.
 type handoverFixture struct {
-	ctx           context.Context
-	endpoint      string
-	subscriptions atomic.Int32
-	subscribed    chan struct{}
-	newDelivered  chan struct{}
+	ctx          context.Context
+	endpoint     string
+	subscriber   *recordingSubscriber
+	newDelivered chan struct{}
 }
 
 func (f *handoverFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/subscriptions" {
-		if f.subscriptions.Add(1) == int32(len(readSubscriptions())) {
-			close(f.subscribed)
-		}
-		w.WriteHeader(http.StatusAccepted)
-		fmt.Fprint(w, `{"total_cost":0,"max_total_cost":10}`)
-		return
-	}
 	socket, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -181,7 +179,7 @@ func (f *handoverFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer socket.CloseNow()
 	socket.Write(f.ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
 	if r.URL.Path == "/ws" {
-		if !f.await(f.subscribed) {
+		if !f.await(f.subscriber.all) {
 			return
 		}
 		data := fmt.Sprintf(`{"metadata":{"message_type":"session_reconnect"},"payload":{"session":{"reconnect_url":%q}}}`, f.endpoint+"/next")
@@ -227,17 +225,8 @@ func awaitMessage(t *testing.T, events <-chan twitch.Event, id string) {
 func serveFrames(t *testing.T, frames ...string) *Client {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	var subscriptions atomic.Int32
-	subscribed := make(chan struct{})
+	subscriber := newRecordingSubscriber()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/subscriptions" {
-			if subscriptions.Add(1) == int32(len(readSubscriptions())) {
-				close(subscribed)
-			}
-			w.WriteHeader(http.StatusAccepted)
-			fmt.Fprint(w, `{"total_cost":0,"max_total_cost":10}`)
-			return
-		}
 		socket, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
@@ -246,7 +235,7 @@ func serveFrames(t *testing.T, frames ...string) *Client {
 		ctx := t.Context()
 		socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
 		select {
-		case <-subscribed:
+		case <-subscriber.all:
 		case <-ctx.Done():
 			return
 		}
@@ -258,7 +247,7 @@ func serveFrames(t *testing.T, frames ...string) *Client {
 		_, _, _ = socket.Read(ctx)
 	}))
 	t.Cleanup(server.Close)
-	client, err := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http"), APIURL: server.URL + "/subscriptions"})
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: subscriber, Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +351,7 @@ func TestEventSubSharesAccountChannelLimitBeforeOpeningSocket(t *testing.T) {
 	for i := range channels {
 		channels[i] = Channel{Login: fmt.Sprintf("eventsub%d", i), ID: fmt.Sprint(i + 1)}
 	}
-	client, err := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: channels, URL: "ws://127.0.0.1:1"})
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: channels, URL: "ws://127.0.0.1:1"})
 	if err != nil {
 		t.Fatal(err)
 	}
