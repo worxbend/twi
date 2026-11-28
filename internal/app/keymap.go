@@ -116,26 +116,3 @@ func compactHelpLine() string {
 	}
 	return " " + strings.Join(parts, " | ")
 }
-
-// documentedKeys reports every key form named in the table, for the coverage
-// test that compares it against what Update actually handles.
-func documentedKeys() map[string]bool {
-	keys := make(map[string]bool, len(keyBindings)*2)
-	for _, binding := range keyBindings {
-		for _, key := range strings.Split(binding.Keys, "/") {
-			key = strings.TrimSpace(key)
-			if key == "" {
-				continue
-			}
-			keys[key] = true
-			// A digit range such as "1-4" documents each key in it; other
-			// surfaces name them individually.
-			if len(key) == 3 && key[1] == '-' && key[0] >= '0' && key[0] <= '9' && key[2] >= '0' && key[2] <= '9' {
-				for digit := key[0]; digit <= key[2]; digit++ {
-					keys[string(digit)] = true
-				}
-			}
-		}
-	}
-	return keys
-}

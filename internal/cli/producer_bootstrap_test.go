@@ -132,7 +132,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 		}})
 	}
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
-		return app.NewFakeChatClient(1), nil
+		return newStubChatSource(), nil
 	}
 	var senderAuth runtimeauth.Config
 	r.producerDelivery = func(_ context.Context, cfg config.Config, status credentialLoadStatus, _ producerOptions) (*producer.Service, error) {

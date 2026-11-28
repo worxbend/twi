@@ -862,7 +862,7 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 	r.installValidLiveTokenValidator(t, "viewer")
 
 	var gotChannels []string
-	fake := app.NewFakeChatClient(1)
+	fake := newStubChatSource()
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		gotChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil
@@ -1005,7 +1005,7 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 	var connectedAs string
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		connectedAs = cfg.Twitch.Username
-		return app.NewFakeChatClient(1), nil
+		return newStubChatSource(), nil
 	}
 	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
 
@@ -1044,7 +1044,7 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 	var connectedAs string
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		connectedAs = cfg.Twitch.Username
-		return app.NewFakeChatClient(1), nil
+		return newStubChatSource(), nil
 	}
 	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
 
@@ -1107,7 +1107,7 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
-	fakeClient := app.NewFakeChatClient(1)
+	fakeClient := newStubChatSource()
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		return fakeClient, nil
 	}
@@ -1143,7 +1143,7 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use env/config; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
 	}
-	fake := app.NewFakeChatClient(1)
+	fake := newStubChatSource()
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		return fake, nil
 	}
@@ -1175,7 +1175,7 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 
 	var gotFactoryChannels []string
 	var gotRunChannels []string
-	fake := app.NewFakeChatClient(1)
+	fake := newStubChatSource()
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		gotFactoryChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil

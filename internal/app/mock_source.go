@@ -57,10 +57,6 @@ func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) erro
 	return err
 }
 
-func newMockModel(channel string, cfg config.Config) shellModel {
-	return newMockModelWithClock(channel, cfg, nil)
-}
-
 func newMockModelWithClock(channel string, cfg config.Config, clock animation.Clock) shellModel {
 	connectedAt := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	model := newShellModel(channel, cfg, clock)
@@ -103,15 +99,6 @@ func sampleEmoteEntries() []assets.EmoteEntry {
 	entries = append(entries, builtInEmojiEntries()...)
 	for _, name := range names {
 		entries = append(entries, assets.EmoteEntry{Name: name})
-	}
-	return entries
-}
-
-func builtInEmojiEntries() []assets.EmoteEntry {
-	names := []string{"✨", "💜", "🔥", "😂", "🎉", "👀", "🚀", "💬", "🌈", "⚡"}
-	entries := make([]assets.EmoteEntry, len(names))
-	for i, name := range names {
-		entries[i] = assets.EmoteEntry{Name: name}
 	}
 	return entries
 }

@@ -540,10 +540,6 @@ func newShellModel(channel string, cfg config.Config, clock animation.Clock) she
 	}
 }
 
-func newLiveModelWithClock(channel string, cfg config.Config, client ChatSource, clock animation.Clock) shellModel {
-	return newLiveModelWithClockAndOptions(channel, cfg, client, clock, ClientOptions{})
-}
-
 func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client ChatSource, clock animation.Clock, opts ClientOptions) shellModel {
 	model := newShellModel(channel, cfg, clock)
 	active := model.channels.activeState()
@@ -1494,21 +1490,6 @@ func (m shellModel) chatRowCount(layout shellLayout) int {
 		return 1
 	}
 	return count
-}
-
-func (m shellModel) chatRows(layout shellLayout) []string {
-	active := m.activeChannelState()
-	rowWidth := m.chatRowWidth(layout)
-	if m.channels.empty() {
-		return m.noChannelRows(rowWidth)
-	}
-	blocks := m.visibleChatRowBlocks(layout)
-
-	rows := m.styleChatRowWindow(blocks, rowWidth, 0, -1)
-	if len(rows) == 0 && active.messageFilters.active() {
-		rows = append(rows, backgroundStyledLine(m.emptyFilterRow(rowWidth), m.theme.Background))
-	}
-	return rows
 }
 
 func (m shellModel) visibleChatRowBlocks(layout shellLayout) []chatRowBlock {

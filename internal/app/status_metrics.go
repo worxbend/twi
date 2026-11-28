@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"runtime"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -243,18 +242,6 @@ func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []stat
 	parts = append(parts, statusMetric{text: fmt.Sprintf("fps=%.0f", m.fps()), kind: metricSystem})
 	parts = append(parts, statusMetric{text: fmt.Sprintf("chat=%.1fKB/s", m.chatBitrateBps()/1024), kind: metricSystem})
 	return parts
-}
-
-// formatStatusMetrics renders the LIVE/REC telemetry segment of the status
-// bar as one plain string. The status line itself styles statusMetricParts;
-// this projection stays for callers (and tests) that want the text.
-func (m shellModel) formatStatusMetrics(now time.Time, debugRecording bool) string {
-	parts := m.statusMetricParts(now, debugRecording)
-	texts := make([]string, 0, len(parts))
-	for _, part := range parts {
-		texts = append(texts, part.text)
-	}
-	return strings.Join(texts, " ")
 }
 
 // metricsNow returns the animation clock's last tick time (the zero time

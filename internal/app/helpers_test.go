@@ -1,0 +1,57 @@
+package app
+
+import (
+	"strings"
+	"time"
+
+	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/config"
+)
+
+// Test-only constructors and projections of the shell model. Production code
+// builds models through newLiveModelWithClockAndOptions and
+// newMockModelWithClock and renders through View. shellModel.chatRows lives
+// in harness_test.go, beside the harness method that wraps it.
+
+func newLiveModelWithClock(channel string, cfg config.Config, client ChatSource, clock animation.Clock) shellModel {
+	return newLiveModelWithClockAndOptions(channel, cfg, client, clock, ClientOptions{})
+}
+
+func newMockModel(channel string, cfg config.Config) shellModel {
+	return newMockModelWithClock(channel, cfg, nil)
+}
+
+// formatStatusMetrics renders the LIVE/REC telemetry segment of the status
+// bar as one plain string. The status line itself styles statusMetricParts;
+// this projection stays for tests that want the text.
+func (m shellModel) formatStatusMetrics(now time.Time, debugRecording bool) string {
+	parts := m.statusMetricParts(now, debugRecording)
+	texts := make([]string, 0, len(parts))
+	for _, part := range parts {
+		texts = append(texts, part.text)
+	}
+	return strings.Join(texts, " ")
+}
+
+// documentedKeys reports every key form named in the table, for the coverage
+// test that compares it against what Update actually handles.
+func documentedKeys() map[string]bool {
+	keys := make(map[string]bool, len(keyBindings)*2)
+	for _, binding := range keyBindings {
+		for _, key := range strings.Split(binding.Keys, "/") {
+			key = strings.TrimSpace(key)
+			if key == "" {
+				continue
+			}
+			keys[key] = true
+			// A digit range such as "1-4" documents each key in it; other
+			// surfaces name them individually.
+			if len(key) == 3 && key[1] == '-' && key[0] >= '0' && key[0] <= '9' && key[2] >= '0' && key[2] <= '9' {
+				for digit := key[0]; digit <= key[2]; digit++ {
+					keys[string(digit)] = true
+				}
+			}
+		}
+	}
+	return keys
+}

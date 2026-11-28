@@ -101,6 +101,23 @@ func (h *shellHarness) chatRows() []string {
 	return h.m.chatRows(h.m.layout())
 }
 
+// chatRows styles every visible chat row of the active channel. View renders
+// only the scrolled window; tests use the whole pane.
+func (m shellModel) chatRows(layout shellLayout) []string {
+	active := m.activeChannelState()
+	rowWidth := m.chatRowWidth(layout)
+	if m.channels.empty() {
+		return m.noChannelRows(rowWidth)
+	}
+	blocks := m.visibleChatRowBlocks(layout)
+
+	rows := m.styleChatRowWindow(blocks, rowWidth, 0, -1)
+	if len(rows) == 0 && active.messageFilters.active() {
+		rows = append(rows, backgroundStyledLine(m.emptyFilterRow(rowWidth), m.theme.Background))
+	}
+	return rows
+}
+
 // assertFits checks the current frame against the last window size.
 func (h *shellHarness) assertFits() {
 	h.t.Helper()
