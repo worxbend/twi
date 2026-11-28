@@ -87,3 +87,13 @@ go tool pprof -alloc_space /tmp/twi-tui-performance/app.test /tmp/twi-tui-perfor
 The script pins `GOMAXPROCS=2`, `GOGC=100`, `GOMEMLIMIT=off` and clears inherited runtime debug instrumentation. `benchmarks.txt` contains three one-second samples per model case; `memory.txt` contains three GC-live samples. `runtime.json` contains per-scenario counters and latency, `cpu-top.txt`/`alloc-top.txt` identify hotspots, and `cpu-workloads.txt` records workload labels. `summary.json` combines the results and explicit budgets. CPU sampling and allocation sampling have overhead, so native-profile results should be compared against other profile runs with the same settings. The runtime `post_run_live_heap_delta_bytes` is a post-shutdown GC-live delta against the warmed program, so it may be negative when startup buffers are reclaimed; absolute model retention is reported by the separate memory benchmark.
 
 Recorded final cohort after module tidy: `/tmp/twi-tui-performance-final-module`; source SHA-256 `803a91335b31614b24891bfc15f5cd7cf3a7baae5a4c40ec2391481f6e1d7c10`. All measured budgets passed and source was unchanged during this final cohort.
+
+### Package micro-benchmarks
+
+`internal/render`, `internal/theme` and `internal/animation` carry package-level benchmarks for before/after numbers on hotspot fixes: `BenchmarkRows{ASCII,CJK,Emoji,Grouped}`, `BenchmarkFor`, `BenchmarkIdentityColor`, `BenchmarkSequenceFrame` (500 characters, mid-reveal) and `BenchmarkQueueFrames32`. Each uses a fixed clock and reports allocations:
+
+```sh
+go test -run '^$' -bench . -benchmem -count 10 ./internal/render ./internal/theme ./internal/animation | tee /tmp/twi-micro.txt
+```
+
+Compare two runs with `benchstat` on the same machine and toolchain. The render golden (`internal/render/testdata/rows.golden`) and the cross-preset contrast matrix (`TestTokenPairsReadable`) are the matching correctness pins.
