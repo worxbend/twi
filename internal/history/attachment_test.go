@@ -210,6 +210,9 @@ func TestAttachmentLossCountAndBounds(t *testing.T) {
 	known := 0
 	unknown := 0
 	for _, g := range status.Gaps {
+		if g.Cause != "upstream_overflow" {
+			t.Fatalf("persisted gap cause = %q, want the upstream_overflow wire value", g.Cause)
+		}
 		if g.Lost == nil {
 			unknown++
 		} else {
