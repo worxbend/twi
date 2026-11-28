@@ -266,6 +266,8 @@ report their build revision and `development` unless an explicit version is supp
 - `twi login --device` prints why the credential store is unavailable (for
   example its insecure mode), redacted, instead of a fixed line, and writes
   redacted begin, wait and save events to the debug log like browser login.
+- A `twi chat` terminal UI failure exits 1 for every source. `--history` and
+  `--transport eventsub` used to exit 7; IRC and `--mock` already exited 1.
 
 ## [0.19.0] — 2026-10-12
 

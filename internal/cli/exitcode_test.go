@@ -78,7 +78,7 @@ var exitPins = []exitPin{
 	{name: "chat history attach failure is local storage", want: 7, stderr: "history attachment:", args: func(t *testing.T, _ *runner) []string {
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", filepath.Join(t.TempDir(), "missing", "history.db")}
 	}},
-	{name: "chat history TUI failure is local storage", want: 7, stderr: "history chat: terminal gone", args: func(t *testing.T, r *runner) []string {
+	{name: "chat history TUI failure fails internally", want: 1, stderr: "history chat: terminal gone", args: func(t *testing.T, r *runner) []string {
 		path, _, _ := historyFixture(t, 1)
 		withFailingTUI(r)
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path}

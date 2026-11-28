@@ -34,7 +34,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path str
 	}
 	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, SourceDetail: "local history"}); err != nil {
 		fmt.Fprintf(stderr, "history chat: %s\n", config.RedactDisplayValue(err.Error()))
-		return exitLocalIO
+		return exitInternal
 	}
 	return exitOK
 }
@@ -81,7 +81,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + opts.transport}); err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-		return exitLocalIO
+		return exitInternal
 	}
 	return exitOK
 }
