@@ -142,22 +142,42 @@ func TestOpenVersionGates(t *testing.T) {
 			}
 		})
 	}
+	newer := newerSchemaStore(t)
 	openers := map[string]func(string) (*Store, error){"Open": Open, "OpenWriter": OpenWriter, "OpenExistingWriter": OpenExistingWriter}
 	for name, opener := range openers {
 		t.Run("newer schema "+name, func(t *testing.T) {
 			want := fmt.Sprintf("unsupported newer history schema %d", pinnedSchemaVersion+1)
-			if newer, err := opener(newerSchemaStore(t)); err == nil || err.Error() != want {
-				newer.Close()
+			if s, err := opener(newer); err == nil || err.Error() != want {
+				s.Close()
 				t.Fatalf("got %v, want %q", err, want)
 			}
 		})
 	}
 }
 
+// TestRefusedOpenReleasesWriterLock pins that a writer open which refuses the
+// store closes its database and releases the lock, so a retry in the same
+// process sees the refusal again instead of ErrWriterBusy.
+func TestRefusedOpenReleasesWriterLock(t *testing.T) {
+	path := newerSchemaStore(t)
+	want := fmt.Sprintf("unsupported newer history schema %d", pinnedSchemaVersion+1)
+	for attempt := 1; attempt <= 2; attempt++ {
+		if s, err := OpenExistingWriter(path); err == nil || err.Error() != want {
+			s.Close()
+			t.Fatalf("attempt %d: got %v, want %q", attempt, err, want)
+		}
+	}
+	lock, err := lockWriter(path + ".lock")
+	if err != nil {
+		t.Fatalf("lock still held after refused opens: %v", err)
+	}
+	if err = unlockWriter(lock); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // newerSchemaStore returns the path of a fresh store stamped one version past
-// what this binary supports. Each caller gets its own file: a refused open
-// does not release the writer lock today, so a shared file would report
-// ErrWriterBusy to the next opener.
+// what this binary supports.
 func newerSchemaStore(t *testing.T) string {
 	t.Helper()
 	s, err := OpenWriter(filepath.Join(t.TempDir(), "private", "chat.db"))

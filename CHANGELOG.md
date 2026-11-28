@@ -28,6 +28,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- A history open that refuses the store (newer schema, failed migration or
+  policy check) now releases the writer lock and closes the database, so a
+  retry in the same process no longer fails with "history writer already
+  active".
 - **Composer backspace removes a whole character:** backspace (and now
   ctrl+h) deletes the last grapheme cluster, so an emoji with a skin tone, a
   flag, a ZWJ family or an accented letter no longer leaves a broken piece

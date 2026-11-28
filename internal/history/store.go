@@ -56,7 +56,7 @@ func OpenExistingWriter(path string) (*Store, error) {
 func OpenExistingWriterContext(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, true, true)
 }
-func open(parent context.Context, path string, writer, existing bool) (s *Store, err error) {
+func open(parent context.Context, path string, writer, existing bool) (_ *Store, err error) {
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -91,10 +91,10 @@ func open(parent context.Context, path string, writer, existing bool) (s *Store,
 			return nil, err
 		}
 	}
-	s = &Store{path: path}
+	s := &Store{path: path} // not the named result, which `return nil, err` nils before the defer
 	defer func() {
 		if err != nil {
-			s.Close()
+			_ = s.Close() // the open error wins; Close only frees resources
 		}
 	}()
 	if writer {
