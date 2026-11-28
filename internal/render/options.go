@@ -103,3 +103,20 @@ func (o AssetOptions) withFallbackWidths() AssetOptions {
 	}
 	return o
 }
+
+// normalized fills in what Rows needs but a caller may leave unset: a width
+// clamped to the renderable range, the default palette, and fallback asset
+// widths.
+func (o Options) normalized() Options {
+	if o.Width <= 0 {
+		o.Width = defaultWidth
+	}
+	if o.Width < minimumRenderWidth {
+		o.Width = minimumRenderWidth
+	}
+	if o.Palette == (theme.Palette{}) {
+		o.Palette = theme.DefaultPalette()
+	}
+	o.Assets = o.Assets.withFallbackWidths()
+	return o
+}

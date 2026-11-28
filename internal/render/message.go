@@ -55,16 +55,7 @@ func (a AuthorMeta) now() time.Time {
 
 // Rows renders a normalized Twitch chat message into width-bounded rows.
 func Rows(msg twitch.ChatMessage, opts Options) []Row {
-	if opts.Width <= 0 {
-		opts.Width = defaultWidth
-	}
-	if opts.Width < minimumRenderWidth {
-		opts.Width = minimumRenderWidth
-	}
-	if opts.Palette == (theme.Palette{}) {
-		opts.Palette = theme.DefaultPalette()
-	}
-	opts.Assets = opts.Assets.withFallbackWidths()
+	opts = opts.normalized()
 
 	if opts.layout() == LayoutGrouped {
 		return groupedRows(msg, opts)
