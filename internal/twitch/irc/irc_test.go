@@ -276,7 +276,7 @@ func TestNormalizeIRCProtocolEvents(t *testing.T) {
 
 func normalizeParsedFixture(t *testing.T, raw string) twitch.Event {
 	t.Helper()
-	return normalizeMessage(gempir.ParseMessage(raw))
+	return normalizeMessage(gempir.ParseMessage(raw), time.Date(2026, 7, 2, 10, 30, 0, 0, time.UTC))
 }
 
 func TestParseFirstMessageTag(t *testing.T) {

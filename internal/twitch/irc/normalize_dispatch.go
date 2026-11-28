@@ -9,10 +9,13 @@ import (
 )
 
 // normalizeMessage converts a go-twitch-irc callback payload into the
-// internal event model used by the rest of twi. The Client's registered
-// handlers call the per-type normalizers directly with the injected clock;
-// this dispatch helper (with its time.Now()) exists for the wire-level tests.
-func normalizeMessage(message gempir.Message) twitch.Event {
+// internal event model used by the rest of twi.
+//
+// now stamps the events whose wire form carries no time of its own (JOIN,
+// PART, RECONNECT). The caller passes its clock in, so the dispatcher reads
+// no hidden time.Now() and can serve as the single entry point for every
+// message type.
+func normalizeMessage(message gempir.Message, now time.Time) twitch.Event {
 	switch message := message.(type) {
 	case *gempir.PrivateMessage:
 		return NormalizePrivateMessage(*message)
@@ -29,11 +32,11 @@ func normalizeMessage(message gempir.Message) twitch.Event {
 	case *gempir.UserStateMessage:
 		return NormalizeUserStateMessage(*message)
 	case *gempir.UserJoinMessage:
-		return NormalizeUserJoinMessage(*message, time.Now())
+		return NormalizeUserJoinMessage(*message, now)
 	case *gempir.UserPartMessage:
-		return NormalizeUserPartMessage(*message, time.Now())
+		return NormalizeUserPartMessage(*message, now)
 	case *gempir.ReconnectMessage:
-		return NormalizeReconnectMessage(*message, time.Now())
+		return NormalizeReconnectMessage(*message, now)
 	case *gempir.RawMessage:
 		return NormalizeRawMessage(*message)
 	default:
