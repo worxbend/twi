@@ -154,7 +154,7 @@ func (s *Service) run(ctx context.Context, session *Session, upstream <-chan twi
 	ready := make(map[string]bool)
 	excluded := make(map[string]bool)
 	reportUnavailable := func() bool {
-		if selection, ok := client.(interface{ UnavailableChannels() []string }); ok {
+		if selection, ok := client.(UnavailableReporter); ok {
 			for _, channel := range selection.UnavailableChannels() {
 				channel = twitch.ChannelKey(channel)
 				if !excluded[channel] {
@@ -307,7 +307,7 @@ func (s *Service) run(ctx context.Context, session *Session, upstream <-chan twi
 				return
 			}
 			if !ok {
-				if terminal, ok := client.(interface{ TerminalError() error }); ok {
+				if terminal, ok := client.(TerminalErrorReporter); ok {
 					if err := terminal.TerminalError(); err != nil {
 						emit(Event{Kind: EventFailed, Err: err})
 						return
