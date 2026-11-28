@@ -1518,8 +1518,8 @@ func TestProfileSetRejectsMalformedHexColor(t *testing.T) {
 	if run.code != 2 {
 		t.Fatalf("Run returned %d, want 2; stdout=%q", run.code, run.stdout)
 	}
-	if !strings.Contains(run.stderr, "--background must be a #rrggbb color") {
-		t.Fatalf("stderr = %q, want #rrggbb validation message", run.stderr)
+	if !strings.Contains(run.stderr, "--background must be a hex color (#rgb or #rrggbb)") {
+		t.Fatalf("stderr = %q, want hex validation message", run.stderr)
 	}
 	if _, err := os.Stat(cfgPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("config file stat error = %v, want not exist", err)

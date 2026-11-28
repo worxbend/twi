@@ -177,6 +177,35 @@ func TestContrastCorrectedForegroundHandlesInvalidInput(t *testing.T) {
 	}
 }
 
+func TestNormalizeHexAcceptsParserFormsAsCanonicalHex(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+		ok    bool
+	}{
+		{name: "short with hash", input: "#fff", want: "#ffffff", ok: true},
+		{name: "short bare", input: "fff", want: "#ffffff", ok: true},
+		{name: "long with hash", input: "#ffffff", want: "#ffffff", ok: true},
+		{name: "long bare upper case", input: "ABCDEF", want: "#abcdef", ok: true},
+		{name: "surrounding space", input: " #abc ", want: "#aabbcc", ok: true},
+		{name: "sign after hash", input: "#+fffff", ok: false},
+		{name: "double hash", input: "##fff", ok: false},
+		{name: "four digits", input: "#ffff", ok: false},
+		{name: "seven digits", input: "#1234567", ok: false},
+		{name: "colour name", input: "blue", ok: false},
+		{name: "empty", input: "", ok: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := NormalizeHex(tt.input)
+			if got != tt.want || ok != tt.ok {
+				t.Fatalf("NormalizeHex(%q) = %q, %v; want %q, %v", tt.input, got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}
+
 func TestGradientInterpolatesEndpointsAndMidpoint(t *testing.T) {
 	got := Gradient("#ff8000", "#00c0ff", 3)
 	want := []string{"#ff8000", "#80a080", "#00c0ff"}

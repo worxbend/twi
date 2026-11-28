@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -941,11 +940,7 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 	}
 	cfg.Features.ThemeName = name
 	if name == customProfileName {
-		colors := []struct {
-			flag  string
-			dst   *string
-			value string
-		}{
+		colors := []colorFlag{
 			{"background", &cfg.Features.ThemeCustom.Background, background},
 			{"foreground", &cfg.Features.ThemeCustom.Foreground, foreground},
 			{"accent", &cfg.Features.ThemeCustom.Accent, accent},
@@ -956,15 +951,9 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 			{"error", &cfg.Features.ThemeCustom.Error, errorColor},
 			{"success", &cfg.Features.ThemeCustom.Success, success},
 		}
-		for _, color := range colors {
-			if strings.TrimSpace(color.value) == "" {
-				continue
-			}
-			if !validHexColor(color.value) {
-				fmt.Fprintf(stderr, "--%s must be a #rrggbb color, got %q\n", color.flag, color.value)
-				return 2
-			}
-			*color.dst = color.value
+		if err := applyColorFlags(colors); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
 		}
 	}
 
@@ -976,19 +965,28 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// validHexColor reports whether value is a #rrggbb color, the only form
-// `twi profile set` accepts: anything else would be written to config.toml
-// and then silently ignored by the theme package's parser.
-func validHexColor(value string) bool {
-	if len(value) != 7 || value[0] != '#' {
-		return false
+// colorFlag ties a `profile set` color flag to the custom-theme field it sets.
+type colorFlag struct {
+	name  string
+	dst   *string
+	value string
+}
+
+// applyColorFlags stores every non-empty flag value in its field as #rrggbb.
+// It accepts exactly what the theme parser accepts and returns an error
+// naming the first flag whose value the parser rejects.
+func applyColorFlags(flags []colorFlag) error {
+	for _, color := range flags {
+		if strings.TrimSpace(color.value) == "" {
+			continue
+		}
+		hex, ok := theme.NormalizeHex(color.value)
+		if !ok {
+			return fmt.Errorf("--%s must be a hex color (#rgb or #rrggbb), got %q", color.name, color.value)
+		}
+		*color.dst = hex
 	}
-	// ParseUint would accept a leading '+', which is no part of a color.
-	if value[1] == '+' {
-		return false
-	}
-	_, err := strconv.ParseUint(value[1:], 16, 32)
-	return err == nil
+	return nil
 }
 
 func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {

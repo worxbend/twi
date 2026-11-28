@@ -117,6 +117,18 @@ func canonicalHex(color rgb) string {
 	return fmt.Sprintf("#%02x%02x%02x", color.r, color.g, color.b)
 }
 
+// NormalizeHex reports whether value is a color this package parses (#rgb,
+// rgb, #rrggbb or rrggbb, surrounding space ignored) and returns it as
+// #rrggbb. Callers that store a color should store the normalized form:
+// lipgloss reads a bare "fff" as no color and a bare "123456" as an ANSI index.
+func NormalizeHex(value string) (string, bool) {
+	color, ok := parseHexColor(value)
+	if !ok {
+		return "", false
+	}
+	return canonicalHex(color), true
+}
+
 // Gradient returns steps colors interpolated between start and end. Invalid
 // endpoints degrade to the original start value so visual enhancements never
 // make a custom theme unusable.
