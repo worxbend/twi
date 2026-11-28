@@ -2,12 +2,12 @@ package storage
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 const (
@@ -65,27 +65,19 @@ func (p CredentialFilePlan) validateError(err error, redactor auth.Redactor) err
 // ValidateCredentialDirectoryMode rejects permission bits beyond
 // CredentialDirectoryMode and special bits; stricter modes expose nothing.
 func ValidateCredentialDirectoryMode(mode fs.FileMode) error {
-	if mode.Perm()&^CredentialDirectoryMode != 0 {
-		return fmt.Errorf("%w: directory mode %s", ErrInsecureCredentialPermissions, mode.Perm())
-	}
-	if special := credentialSpecialModeBits(mode); special != 0 {
-		return fmt.Errorf("%w: directory special mode bits %s", ErrInsecureCredentialPermissions, special)
-	}
-	return nil
+	return credentialPolicy().CheckDirMode(mode)
 }
 
 // ValidateCredentialFileMode rejects permission bits beyond
 // CredentialFileMode and special bits; stricter modes expose nothing.
 func ValidateCredentialFileMode(mode fs.FileMode) error {
-	if mode.Perm()&^CredentialFileMode != 0 {
-		return fmt.Errorf("%w: file mode %s", ErrInsecureCredentialPermissions, mode.Perm())
-	}
-	if special := credentialSpecialModeBits(mode); special != 0 {
-		return fmt.Errorf("%w: file special mode bits %s", ErrInsecureCredentialPermissions, special)
-	}
-	return nil
+	return credentialPolicy().CheckFileMode(mode)
 }
 
-func credentialSpecialModeBits(mode fs.FileMode) fs.FileMode {
-	return mode & (fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky)
+// credentialPolicy is the privatefs credential policy reporting violations
+// as ErrInsecureCredentialPermissions.
+func credentialPolicy() privatefs.Policy {
+	policy := privatefs.CredentialPolicy()
+	policy.Err = ErrInsecureCredentialPermissions
+	return policy
 }

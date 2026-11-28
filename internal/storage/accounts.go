@@ -51,7 +51,7 @@ func ListNamedAccounts() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = validateCredentialDirectory(dir); errors.Is(err, os.ErrNotExist) {
+	if err = credentialPolicy().CheckDir(dir); errors.Is(err, os.ErrNotExist) {
 		return []string{}, nil
 	} else if err != nil {
 		return nil, err

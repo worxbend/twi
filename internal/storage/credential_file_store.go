@@ -3,11 +3,11 @@ package storage
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 // CredentialFileStore persists Twitch OAuth credentials to the restrictive
@@ -99,20 +99,12 @@ func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (CredentialRe
 	}
 	defer file.Close()
 
-	openedInfo, err := file.Stat()
-	if err != nil {
-		return CredentialRecord{}, false, loadErr(err)
-	}
-	if err := validateCredentialFileInfo(s.plan.Path, openedInfo); err != nil {
-		return CredentialRecord{}, false, loadErr(err)
-	}
-
-	data, err := io.ReadAll(io.LimitReader(file, maxCredentialFileBytes+1))
-	if err != nil {
-		return CredentialRecord{}, false, loadErr(err)
-	}
-	if len(data) > maxCredentialFileBytes {
+	data, err := credentialPolicy().ReadOpenFile(s.plan.Path, file, maxCredentialFileBytes)
+	if errors.Is(err, privatefs.ErrTooLarge) {
 		return CredentialRecord{}, false, credentialMalformedPayloadError("load credential file", s.plan.Path, errors.New("credential file is too large"))
+	}
+	if err != nil {
+		return CredentialRecord{}, false, loadErr(err)
 	}
 
 	record, err := ParseCredentialFile(data)
@@ -139,14 +131,15 @@ func (s *CredentialFileStore) SaveCredentials(ctx context.Context, record Creden
 		return credentialOperationError("marshal credential file", s.plan.Path, err, record.Redactor())
 	}
 
+	policy := credentialPolicy()
 	dir := filepath.Dir(s.plan.Path)
-	if err := ensureCredentialDirectory(dir); err != nil {
+	if err := policy.EnsureDir(dir); err != nil {
 		return credentialOperationError("prepare credential directory", dir, err, record.Redactor())
 	}
-	if err := validateCredentialReplacementTarget(s.plan.Path); err != nil {
+	if err := policy.CheckReplaceTarget(s.plan.Path); err != nil {
 		return credentialOperationError("prepare credential file", s.plan.Path, err, record.Redactor())
 	}
-	if err := writeCredentialFileAtomically(ctx, s.plan.Path, data, CredentialFileMode); err != nil {
+	if err := policy.WriteAtomic(ctx, s.plan.Path, data, CredentialFileMode); err != nil {
 		return credentialOperationError("save credential file", s.plan.Path, err, record.Redactor())
 	}
 	return nil
@@ -177,7 +170,7 @@ func (s *CredentialFileStore) DeleteCredentials(ctx context.Context) error {
 	if err := os.Remove(s.plan.Path); err != nil {
 		return deleteErr(err)
 	}
-	if err := syncCredentialDirectory(filepath.Dir(s.plan.Path)); err != nil {
+	if err := privatefs.SyncDir(filepath.Dir(s.plan.Path)); err != nil {
 		return credentialOperationError("sync credential directory", filepath.Dir(s.plan.Path), err, auth.Redactor{})
 	}
 	return nil
@@ -194,10 +187,11 @@ func (s *CredentialFileStore) checkCredentialFile(wrapErr func(error) error) (bo
 	if err != nil {
 		return false, wrapErr(err)
 	}
-	if err := validateCredentialDirectory(filepath.Dir(s.plan.Path)); err != nil {
+	policy := credentialPolicy()
+	if err := policy.CheckDir(filepath.Dir(s.plan.Path)); err != nil {
 		return false, wrapErr(err)
 	}
-	if err := validateCredentialFileType(info); err != nil {
+	if err := policy.CheckFileType(info); err != nil {
 		return false, wrapErr(err)
 	}
 	return true, nil

@@ -4,7 +4,8 @@ package storage
 
 import (
 	"os"
-	"syscall"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 func credentialFilePlatformPolicy() credentialFilePlatform {
@@ -12,5 +13,5 @@ func credentialFilePlatformPolicy() credentialFilePlatform {
 }
 
 func openCredentialFileNoFollow(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	return privatefs.OpenNoFollow(path, os.O_RDONLY, 0)
 }
