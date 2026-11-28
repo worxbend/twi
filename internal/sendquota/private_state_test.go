@@ -1,0 +1,107 @@
+//go:build unix
+
+package sendquota
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestPrivateStateMessages pins the messages for each private-file rule the
+// quota, connection and lease state enforces (ADR 0013).
+func TestPrivateStateMessages(t *testing.T) {
+	ctx := context.Background()
+	acquire := func(dir string) error { return AcquireAt(ctx, dir, "user", "alpha", true, 0) }
+	connect := func(dir string) error { return AcquireConnectionAt(ctx, dir, "user", "joins", 1) }
+	reserve := func(dir string) error {
+		lease, err := ReserveChannelsAt(ctx, dir, "user", []string{"alpha"})
+		if err == nil {
+			_ = lease.Close()
+		}
+		return err
+	}
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T, dir string)
+		run     func(dir string) error
+		want    string
+	}{
+		{"open quota directory", chmodDir(0o750), acquire, "quota directory must be private and not a symlink"},
+		{"open connection directory", chmodDir(0o750), connect, "connection quota directory must be private"},
+		{"open lease directory", chmodDir(0o750), reserve, "channel lease directory must be private"},
+		{"open quota lock", stateFile(accountFile("user")+".lock", 0o644, ""), acquire, "quota lock must be private regular file"},
+		{"open quota journal", stateFile(accountFile("user"), 0o644, ""), acquire, "quota journal must be private regular file"},
+		{"oversized quota journal", stateFile(accountFile("user"), 0o600, strings.Repeat(" ", 65537)), acquire, "quota journal oversized"},
+		{"corrupt quota journal", stateFile(accountFile("user"), 0o600, "{"), acquire, "invalid quota journal"},
+		{"open connection journal", stateFile(accountFile("user")+"-joins", 0o644, ""), connect, "invalid private connection quota journal"},
+		{"corrupt connection journal", stateFile(accountFile("user")+"-joins", 0o600, "{"), connect, "invalid connection quota journal"},
+		{"open lease journal", stateFile(accountFile("user"), 0o644, ""), reserve, "invalid private channel lease journal"},
+		{"corrupt lease journal", stateFile(accountFile("user"), 0o600, "{"), reserve, "invalid channel lease journal"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "state")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			tc.prepare(t, dir)
+			assertStateMessage(t, tc.run(dir), tc.want)
+		})
+	}
+}
+
+// TestStateThroughSymlinkedAncestor pins how state reached through a symlinked
+// ancestor directory is judged (DATA-035): today every symlink is rejected.
+func TestStateThroughSymlinkedAncestor(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	if err := os.Mkdir(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	err := AcquireAt(context.Background(), filepath.Join(link, "quota"), "user", "alpha", true, 0)
+	assertStateMessage(t, err, "account state directory must not contain symlinks")
+}
+
+// accountFile is the state file name for account: the hex SHA-256 of it.
+func accountFile(account string) string {
+	hash := sha256.Sum256([]byte(account))
+	return hex.EncodeToString(hash[:])
+}
+
+func chmodDir(mode os.FileMode) func(t *testing.T, dir string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func stateFile(name string, mode os.FileMode, content string) func(t *testing.T, dir string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func assertStateMessage(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}
