@@ -42,7 +42,6 @@ func TestManagedSessionDepartOnFullQueueKeepsSessionAndChannel(t *testing.T) {
 // because the server still has it joined.
 func TestClientDepartOnFullQueueReturnsErrorAndKeepsChannel(t *testing.T) {
 	client, session := connectedManagedClient(t)
-	session.registered = true
 	fillOutgoing(session)
 
 	err := client.Depart(context.Background(), "example")
@@ -62,7 +61,6 @@ func TestClientDepartOnFullQueueReturnsErrorAndKeepsChannel(t *testing.T) {
 // PART is queued and the channel leaves both lists.
 func TestClientDepartQueuesPartOnRegisteredSession(t *testing.T) {
 	client, session := connectedManagedClient(t)
-	session.registered = true
 
 	if err := client.Depart(context.Background(), "example"); err != nil {
 		t.Fatalf("Depart = %v, want nil", err)

@@ -93,12 +93,10 @@ func actionWireText(text string) string {
 
 // requireConnected refuses a send on a session that is not registered.
 //
-// The session's Say and Reply queue a line onto an internal channel whether
-// or not a connection exists. Without this check,
-// Send always returned nil, so the composer reported a message as accepted
-// while it was written into a buffer on a dead socket and never reached
-// Twitch. Reporting success for something that did not happen is worse than
-// reporting the failure.
+// Without a check, Send returned nil while the line sat in a buffer on a dead
+// socket and never reached Twitch. This early check spares the permit and
+// duplicate guard; the session's own check under its lock (offerRegistered)
+// is what closes the window where the session ends after this one.
 func (c *Client) requireConnected() error {
 	if c.connected.Load() {
 		return nil

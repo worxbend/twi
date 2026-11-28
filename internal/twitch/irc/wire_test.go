@@ -147,6 +147,7 @@ func TestManagedSessionReplyIdentifierRules(t *testing.T) {
 	}
 	for _, tc := range cases {
 		session := newManagedSession("viewer", "oauth:test-token", nil)
+		session.registered = true
 		err := session.Reply("alpha", tc.id, "hi")
 		failed := session.terminal != nil
 		queued := len(session.outgoing) == 1

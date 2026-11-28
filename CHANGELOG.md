@@ -106,6 +106,9 @@ report their build revision and `development` unless an explicit version is supp
 - **Leaving a channel no longer drops the connection.** When the IRC outbound
   queue is full, leaving a channel now fails with "too many messages waiting
   to send" and keeps the channel, instead of disconnecting from every channel.
+- **No false "queued" when IRC drops mid-send:** a message sent just as the
+  IRC connection ends now fails with "not connected" instead of being reported
+  as queued and silently lost.
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
 - **`twi chat --allow-send` token refresh:** the acknowledged sender now

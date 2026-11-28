@@ -111,7 +111,7 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 	go func() { defer workers.Done(); s.writer(ctx, conn) }()
 	go func() { defer workers.Done(); s.joiner(ctx) }()
 	go func() { defer workers.Done(); s.pinger(ctx) }()
-	defer func() { cancel(); _ = conn.Close(); workers.Wait() }()
+	defer func() { endRegistration(s); cancel(); _ = conn.Close(); workers.Wait() }()
 	scanner := newLineScanner(conn)
 	for {
 		if err = conn.SetReadDeadline(time.Now().Add(s.readTimeout)); err != nil {
@@ -365,7 +365,7 @@ func (s *managedSession) Depart(channel string) error {
 	return nil
 }
 func (s *managedSession) Say(channel, text string) error {
-	return offer(s.outgoing, "PRIVMSG #"+channel+" :"+truncateChatMessage(text))
+	return offerRegistered(s, "PRIVMSG #"+channel+" :"+truncateChatMessage(text))
 }
 func (s *managedSession) Reply(channel, parent, text string) error {
 	if parent == "" {
@@ -374,7 +374,7 @@ func (s *managedSession) Reply(channel, parent, text string) error {
 	if err := validateReplyParentID(parent); err != nil {
 		return err
 	}
-	return offer(s.outgoing, "@reply-parent-msg-id="+parent+" PRIVMSG #"+channel+" :"+truncateChatMessage(text))
+	return offerRegistered(s, "@reply-parent-msg-id="+parent+" PRIVMSG #"+channel+" :"+truncateChatMessage(text))
 }
 
 func (s *managedSession) OnConnect(callback func()) { s.onConnect = callback }

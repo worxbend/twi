@@ -162,7 +162,7 @@ func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.
 
 	// Send refuses on an unregistered session, so mark this one connected:
 	// the subject here is what the debug log records, not the gate.
-	client.connected.Store(true)
+	markLive(t, client)
 
 	client.logger.Log(context.Background(), "twitch.irc.test_error", slog.String("error", "oauth:configured-token refresh-secret client-secret"))
 	client.refresh.Logger.Log(context.Background(), "twitch.oauth_refresh.test_error", slog.String("error", "oauth:configured-token refresh-secret client-secret"))
@@ -644,7 +644,7 @@ func TestIRCClientSendRefusesAfterDisconnect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
-	client.connected.Store(true)
+	markLive(t, client)
 	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello"}); err != nil {
 		t.Fatalf("Send while connected returned %v, want nil", err)
 	}

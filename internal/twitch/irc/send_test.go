@@ -10,7 +10,8 @@ import (
 )
 
 // connectedManagedClient returns a client marked connected over a real
-// managedSession that never dials, so a send lands in the session's queue.
+// managedSession that never dials but counts as registered, so a send lands
+// in the session's queue.
 func connectedManagedClient(t *testing.T) (*Client, *managedSession) {
 	t.Helper()
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
@@ -21,12 +22,79 @@ func connectedManagedClient(t *testing.T) (*Client, *managedSession) {
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
-	client.connected.Store(true)
+	return client, markLive(t, client)
+}
+
+// markLive marks client connected and its never-dialed managedSession
+// registered, the state a completed registration leaves both in.
+func markLive(t *testing.T, client *Client) *managedSession {
+	t.Helper()
 	session, ok := client.currentClient().(*managedSession)
 	if !ok {
 		t.Fatalf("session is %T, want *managedSession", client.currentClient())
 	}
-	return client, session
+	client.connected.Store(true)
+	session.registered = true
+	return session
+}
+
+// TestSendRefusesWhenSessionEndsAfterConnectedCheck is the T-187 TOCTOU
+// regression: Send checked the client's connected flag, then queued on a
+// session that had ended in between, and returned nil for a line that would
+// never be written.
+func TestSendRefusesWhenSessionEndsAfterConnectedCheck(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(*managedSession)
+	}{
+		{name: "not registered", end: func(s *managedSession) { s.registered = false }},
+		{name: "failed", end: func(s *managedSession) { s.fail(errors.New("write: broken pipe")) }},
+		{name: "disconnected", end: func(s *managedSession) { _ = s.Disconnect() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client, session := connectedManagedClient(t)
+			tt.end(session)
+
+			for _, message := range []twitch.OutboundMessage{
+				{Channel: "example", Text: "say"},
+				{Channel: "example", Text: "reply", ReplyToMessageID: "parent-1"},
+			} {
+				if err := client.Send(context.Background(), message); !errors.Is(err, twitch.ErrNotConnected) {
+					t.Fatalf("Send %q = %v, want ErrNotConnected", message.Text, err)
+				}
+			}
+			if queued := len(session.outgoing); queued != 0 {
+				t.Fatalf("ended session queued %d lines, want 0", queued)
+			}
+		})
+	}
+}
+
+// TestManagedSessionRefusesSayAfterConnectionEnds covers a session whose
+// read loop returned (here on EOF) while the client still thought it live.
+func TestManagedSessionRefusesSayAfterConnectionEnds(t *testing.T) {
+	session, server := managedPipe(t, nil)
+	registered := make(chan struct{})
+	session.OnConnect(func() { close(registered) })
+	result := make(chan error, 1)
+	go func() { result <- session.ConnectContext(context.Background()) }()
+	initialSetup(t, server)
+	if _, err := server.Write([]byte(":tmi.twitch.tv 001 viewer :Welcome\r\n")); err != nil {
+		t.Fatalf("write 001: %v", err)
+	}
+	<-registered
+	if err := server.Close(); err != nil {
+		t.Fatalf("close server: %v", err)
+	}
+	sessionResult(t, result)
+	if session.terminal != nil || session.closed {
+		t.Fatalf("session ended with terminal=%v closed=%v; want a plain EOF", session.terminal, session.closed)
+	}
+
+	if err := session.Say("example", "hi"); !errors.Is(err, twitch.ErrNotConnected) {
+		t.Fatalf("Say after the connection ended = %v, want ErrNotConnected", err)
+	}
 }
 
 // TestSendRejectsInvalidReplyIDWithoutClosingSession is the NET-003
@@ -92,7 +160,7 @@ func TestSendRetryAfterDeniedPermitIsNotADuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
-	client.connected.Store(true)
+	markLive(t, client)
 	message := twitch.OutboundMessage{Channel: "example", Text: "hi"}
 
 	if err := client.Send(context.Background(), message); !errors.Is(err, twitch.ErrRateLimited) {
