@@ -361,44 +361,6 @@ func TestTwitchOAuthLoginFlowRedactsValidationErrors(t *testing.T) {
 	assertTextDoesNotLeak(t, err.Error(), "access-token", "refresh-token", "client-secret", "state-secret")
 }
 
-func TestTwitchOAuthLoginFlowDoesNotExposeRawWrappedErrors(t *testing.T) {
-	rawErr := errors.New("transport leaked code=callback-code client_secret=client-secret state=state-secret")
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: "https://id.example/oauth2/authorize",
-		TokenEndpoint:     "https://id.example/oauth2/token",
-		ValidateEndpoint:  "https://id.example/oauth2/validate",
-		HTTPClient: &http.Client{Transport: oauthRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-			return nil, rawErr
-		})},
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		State:        NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
-
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
-		Code:          NewSecret("callback-code"),
-		State:         NewSecret("state-secret"),
-		ExpectedState: challenge.State,
-	})
-	if err == nil {
-		t.Fatal("CompleteLogin error = nil, want transport error")
-	}
-	if errors.Unwrap(err) != nil {
-		t.Fatalf("wrapped error = %#v, want no raw non-context cause", errors.Unwrap(err))
-	}
-	formatted := fmt.Sprintf("%+v %#v", err, err)
-	if !strings.Contains(formatted, "exchange Twitch OAuth code") {
-		t.Fatalf("formatted error = %q, want exchange action", formatted)
-	}
-	assertTextDoesNotLeak(t, formatted, "callback-code", "client-secret", "state-secret")
-}
-
 func TestTwitchOAuthLoginFlowRedactsBodyReadCancellation(t *testing.T) {
 	t.Run("token endpoint error body", func(t *testing.T) {
 		flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{

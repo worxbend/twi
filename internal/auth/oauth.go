@@ -259,23 +259,6 @@ type oauthErrorResponse struct {
 	Message          string `json:"message"`
 }
 
-type redactedWrapError struct {
-	message string
-	cause   error
-}
-
-func (e redactedWrapError) Error() string {
-	return e.message
-}
-
-func (e redactedWrapError) GoString() string {
-	return e.message
-}
-
-func (e redactedWrapError) Unwrap() error {
-	return e.cause
-}
-
 func (f *TwitchOAuthLoginFlow) newAttempt(request LoginRequest) (oauthLoginAttempt, error) {
 	clientID := strings.TrimSpace(request.ClientID)
 	if clientID == "" {

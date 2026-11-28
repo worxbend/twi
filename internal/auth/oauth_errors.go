@@ -22,3 +22,20 @@ func remoteErrorDetail(value string, redactor Redactor) string {
 	}
 	return detail
 }
+
+type redactedWrapError struct {
+	message string
+	cause   error
+}
+
+func (e redactedWrapError) Error() string {
+	return e.message
+}
+
+func (e redactedWrapError) GoString() string {
+	return e.message
+}
+
+func (e redactedWrapError) Unwrap() error {
+	return e.cause
+}
