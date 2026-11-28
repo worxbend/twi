@@ -3,7 +3,7 @@
     "file:internal/animation/reveal.go": 465,
     "file:internal/animation/text.go": 466,
     "file:internal/app/channel_state.go": 508,
-    "file:internal/app/shell.go": 2299,
+    "file:internal/app/shell.go": 2263,
     "file:internal/app/shell_test.go": 3005,
     "file:internal/app/stream_info.go": 450,
     "file:internal/auth/oauth.go": 564,

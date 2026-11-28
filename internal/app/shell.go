@@ -29,42 +29,6 @@ const (
 	emptyStateScannerWidth = 16
 )
 
-// shellTab is a top-level screen selectable from the tab bar. tabChat is the
-// zero value so a freshly constructed model always starts on Chat.
-type shellTab int
-
-const (
-	tabChat shellTab = iota
-	tabStreamInfo
-	tabMisc
-)
-
-// shellTabs lists every tab in display/shortcut order: tab N is switched to
-// with Alt+N (1-indexed to match the visible labels).
-var shellTabs = []struct {
-	tab   shellTab
-	label string
-}{
-	{tab: tabChat, label: "Chat"},
-	{tab: tabStreamInfo, label: "Stream Info"},
-	{tab: tabMisc, label: "Misc"},
-}
-
-// tabForShortcutRune maps an Alt+<digit> keypress to the tab it selects.
-// Bubble Tea (and most terminals) cannot distinguish Ctrl+1/Ctrl+2 from a
-// plain "1"/"2" keypress, so tab switching uses Alt+<digit> instead - the
-// combination terminals reliably report as a distinct, non-conflicting key.
-func tabForShortcutRune(r rune) (shellTab, bool) {
-	if r < '1' || r > '9' {
-		return 0, false
-	}
-	index := int(r - '1')
-	if index >= len(shellTabs) {
-		return 0, false
-	}
-	return shellTabs[index].tab, true
-}
-
 type shellFocus int
 
 const (
