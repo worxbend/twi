@@ -33,6 +33,30 @@ const (
 	// user follows through Twitch Helix "Get Followed Channels", used to
 	// autocomplete the /channels picker.
 	ScopeUserReadFollows Scope = "user:read:follows"
+	// ScopeUserBot lets an app act in chat as the authorizing user, shown
+	// as a bot; app-token sends require it from the sender.
+	ScopeUserBot Scope = "user:bot"
+	// ScopeChannelBot lets the authorizing broadcaster admit an app's bot
+	// users to their channel's chat.
+	ScopeChannelBot Scope = "channel:bot"
+	// ScopeUserReadModeratedChannels allows reading the channels the user
+	// moderates, used as proof of a moderator role in a room.
+	ScopeUserReadModeratedChannels Scope = "user:read:moderated_channels"
+	// ScopeModeratorManageChatMessages allows deleting chat messages as a
+	// moderator.
+	ScopeModeratorManageChatMessages Scope = "moderator:manage:chat_messages"
+)
+
+// Read grants documented for the EventSub channel.moderate v2 subscription.
+const (
+	ScopeModeratorReadBlockedTerms  Scope = "moderator:read:blocked_terms"
+	ScopeModeratorReadChatSettings  Scope = "moderator:read:chat_settings"
+	ScopeModeratorReadUnbanRequests Scope = "moderator:read:unban_requests"
+	ScopeModeratorReadBannedUsers   Scope = "moderator:read:banned_users"
+	ScopeModeratorReadChatMessages  Scope = "moderator:read:chat_messages"
+	ScopeModeratorReadWarnings      Scope = "moderator:read:warnings"
+	ScopeModeratorReadModerators    Scope = "moderator:read:moderators"
+	ScopeModeratorReadVIPs          Scope = "moderator:read:vips"
 )
 
 var requiredChatScopes = []Scope{ScopeChatRead, ScopeChatEdit}
@@ -143,13 +167,13 @@ func CapabilityScopes(capability string) ([]Scope, bool) {
 	case "send", "chat-send":
 		return []Scope{ScopeUserWriteChat}, true
 	case "bot-send":
-		return []Scope{ScopeUserWriteChat, Scope("user:bot")}, true
+		return []Scope{ScopeUserWriteChat, ScopeUserBot}, true
 	case "channel-bot":
-		return []Scope{Scope("channel:bot")}, true
+		return []Scope{ScopeChannelBot}, true
 	case "moderation-read":
-		return append([]Scope{ScopeUserReadChat, Scope("user:read:moderated_channels")}, ModerationScopes()...), true
+		return append([]Scope{ScopeUserReadChat, ScopeUserReadModeratedChannels}, ModerationScopes()...), true
 	case "validation":
-		return append([]Scope{ScopeChatRead, ScopeChatEdit, ScopeUserReadChat, ScopeUserWriteChat, Scope("moderator:manage:chat_messages"), Scope("user:read:moderated_channels"), Scope("user:bot"), Scope("channel:bot")}, ModerationScopes()...), true
+		return append([]Scope{ScopeChatRead, ScopeChatEdit, ScopeUserReadChat, ScopeUserWriteChat, ScopeModeratorManageChatMessages, ScopeUserReadModeratedChannels, ScopeUserBot, ScopeChannelBot}, ModerationScopes()...), true
 	case "eventsub", "eventsub-read":
 		return []Scope{ScopeUserReadChat}, true
 	default:
@@ -160,6 +184,7 @@ func CapabilityScopes(capability string) ([]Scope, bool) {
 // ModerationScopes returns the documented minimal grants for channel.moderate v2.
 func ModerationScopes() []Scope {
 	return []Scope{
-		"moderator:read:blocked_terms", "moderator:read:chat_settings", "moderator:read:unban_requests", "moderator:read:banned_users", "moderator:read:chat_messages", "moderator:read:warnings", "moderator:read:moderators", "moderator:read:vips",
+		ScopeModeratorReadBlockedTerms, ScopeModeratorReadChatSettings, ScopeModeratorReadUnbanRequests, ScopeModeratorReadBannedUsers,
+		ScopeModeratorReadChatMessages, ScopeModeratorReadWarnings, ScopeModeratorReadModerators, ScopeModeratorReadVIPs,
 	}
 }
