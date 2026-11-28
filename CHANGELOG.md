@@ -15,6 +15,8 @@ report their build revision and `development` unless an explicit version is supp
 
 - **Signed release provenance:** tagged releases now carry a GitHub build
   provenance attestation for every asset; verify with `gh attestation verify`.
+- OAuth login errors strip terminal escape and bidi control characters from
+  Twitch responses and callback text, and cap that text at 256 characters.
 
 ## [0.19.0] — 2026-10-12
 

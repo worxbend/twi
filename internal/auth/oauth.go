@@ -494,15 +494,15 @@ func (f *TwitchOAuthLoginFlow) validateAccessToken(ctx context.Context, accessTo
 }
 
 func oauthDeniedError(callback LoginCallback, redactor Redactor) error {
-	code := strings.TrimSpace(callback.Error)
+	code := remoteErrorDetail(callback.Error, redactor)
 	if code == "" {
 		code = "access_denied"
 	}
-	detail := strings.TrimSpace(callback.ErrorDescription)
-	if detail != "" {
-		return errors.New(redactor.Redact("complete Twitch OAuth login: Twitch authorization denied (" + code + "): " + detail))
+	message := "complete Twitch OAuth login: Twitch authorization denied (" + code + ")"
+	if detail := remoteErrorDetail(callback.ErrorDescription, redactor); detail != "" {
+		message += ": " + detail
 	}
-	return errors.New(redactor.Redact("complete Twitch OAuth login: Twitch authorization denied (" + code + ")"))
+	return errors.New(redactor.Redact(message))
 }
 
 func missingScopesError(source string, missing, required []Scope) error {
@@ -511,8 +511,8 @@ func missingScopesError(source string, missing, required []Scope) error {
 
 func oauthStatusError(action string, statusCode int, detail string, redactor Redactor) error {
 	message := action + ": Twitch returned HTTP " + strconv.Itoa(statusCode)
-	if strings.TrimSpace(detail) != "" {
-		message += ": " + strings.TrimSpace(detail)
+	if safeDetail := remoteErrorDetail(detail, redactor); safeDetail != "" {
+		message += ": " + safeDetail
 	}
 	return errors.New(redactor.Redact(message))
 }
