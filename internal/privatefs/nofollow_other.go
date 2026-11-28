@@ -1,0 +1,15 @@
+//go:build !unix
+
+package privatefs
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+)
+
+// OpenNoFollow fails on non-unix builds: they have no no-follow open, so a
+// private file cannot be opened safely (ADR 0013).
+func OpenNoFollow(path string, _ int, _ fs.FileMode) (*os.File, error) {
+	return nil, &fs.PathError{Op: "open", Path: path, Err: errors.ErrUnsupported}
+}

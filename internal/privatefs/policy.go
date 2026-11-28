@@ -1,0 +1,227 @@
+// Package privatefs is twi's one private-file policy: the checks that keep
+// credentials, history and lock files private to the current user.
+//
+// A Policy judges a path by its type (never a symlink), its permission bits
+// (no bit beyond MaxFileMode or MaxDirMode), and optionally its special bits,
+// its owner and its ancestors. Opens never follow a symlink, writes replace a
+// file atomically, and locks are private flock files. Only this package calls
+// Flock (enforced by internal/archtest). ADR 0013 records the rules and the
+// per-policy differences that remain.
+package privatefs
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// ErrInsecure is wrapped by every policy violation when Policy.Err is nil.
+var ErrInsecure = errors.New("insecure private file permissions")
+
+// Policy is one set of private-file rules. The zero value is not useful; start
+// from CredentialPolicy or HistoryPolicy.
+type Policy struct {
+	// MaxFileMode and MaxDirMode are the permission bits a file or directory
+	// may carry. Stricter modes pass: a mode passes when it has no bit
+	// outside the maximum.
+	MaxFileMode fs.FileMode
+	MaxDirMode  fs.FileMode
+	// RejectSpecialBits rejects setuid, setgid and sticky bits.
+	RejectSpecialBits bool
+	// RequireOwner rejects a file or directory the effective user does not own.
+	RequireOwner bool
+	// CheckAncestors rejects a symlink or non-directory anywhere above a
+	// checked directory, up to the root.
+	CheckAncestors bool
+	// Label names the protected data in error messages, as in
+	// "credential file is a symlink".
+	Label string
+	// Err is the sentinel every violation wraps; nil means ErrInsecure.
+	Err error
+}
+
+// CredentialPolicy returns the credential store's rules (SEC-006, T-020): a
+// file 0600 or stricter, a directory 0700 or stricter, no special bits. Only
+// the leaf directory is checked, and the owner is not.
+func CredentialPolicy() Policy {
+	return Policy{MaxFileMode: 0o600, MaxDirMode: 0o700, RejectSpecialBits: true, Label: "credential"}
+}
+
+// HistoryPolicy returns the history store's rules: owned by the effective
+// user, no group or other bit on files or directories, and no symlink in any
+// ancestor of a directory. Special bits are not checked.
+func HistoryPolicy() Policy {
+	return Policy{MaxFileMode: 0o700, MaxDirMode: 0o700, RequireOwner: true, CheckAncestors: true, Label: "history"}
+}
+
+// GroupOrOtherReadable reports whether mode grants group or other any
+// permission bit. twi treats a write or execute bit as exposing the file too.
+func GroupOrOtherReadable(mode fs.FileMode) bool {
+	return mode.Perm()&0o077 != 0
+}
+
+// CheckFileMode rejects permission bits beyond MaxFileMode and, when the
+// policy says so, special bits.
+func (p Policy) CheckFileMode(mode fs.FileMode) error {
+	return p.checkMode("file", mode, p.MaxFileMode)
+}
+
+// CheckDirMode rejects permission bits beyond MaxDirMode and, when the policy
+// says so, special bits.
+func (p Policy) CheckDirMode(mode fs.FileMode) error {
+	return p.checkMode("directory", mode, p.MaxDirMode)
+}
+
+// CheckFileType rejects a symlink or non-regular file without judging its
+// mode, so a caller can still delete or replace a too-open file: removing it
+// or installing a private file over it is the safe outcome.
+func (p Policy) CheckFileType(info fs.FileInfo) error {
+	if info.Mode()&os.ModeSymlink != 0 {
+		return p.violation("%s file is a symlink", p.Label)
+	}
+	if !info.Mode().IsRegular() {
+		return p.violation("%s file is not a regular file", p.Label)
+	}
+	return nil
+}
+
+// CheckFileInfo applies every file rule to info, which describes path. A mode
+// error names the chmod that fixes it.
+func (p Policy) CheckFileInfo(path string, info fs.FileInfo) error {
+	if err := p.CheckFileType(info); err != nil {
+		return err
+	}
+	if err := p.checkOwner("file", info); err != nil {
+		return err
+	}
+	return withChmodHint(p.CheckFileMode(info.Mode()), path, p.MaxFileMode)
+}
+
+// CheckFile applies every file rule to path without following a symlink. A
+// missing file passes unless required.
+func (p Policy) CheckFile(path string, required bool) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) && !required {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return p.CheckFileInfo(path, info)
+}
+
+// CheckReplaceTarget accepts a missing path or a regular file of any mode as
+// the target of WriteAtomic, which installs a file with a private mode.
+func (p Policy) CheckReplaceTarget(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return p.CheckFileType(info)
+}
+
+// CheckDir applies every directory rule to path without following a symlink.
+func (p Policy) CheckDir(path string) error {
+	if p.CheckAncestors {
+		if err := p.checkAncestors(path); err != nil {
+			return err
+		}
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	return p.checkDirInfo(path, info)
+}
+
+// EnsureDir creates a missing directory (and its parents) with MaxDirMode,
+// then checks it. An existing directory is checked, never chmodded.
+func (p Policy) EnsureDir(path string) error {
+	_, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(path, p.MaxDirMode); err != nil {
+			return err
+		}
+		// MkdirAll applies the umask; set the leaf mode it was asked for.
+		if err := os.Chmod(path, p.MaxDirMode); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	return p.CheckDir(path)
+}
+
+func (p Policy) checkDirInfo(path string, info fs.FileInfo) error {
+	if info.Mode()&os.ModeSymlink != 0 {
+		return p.violation("%s directory is a symlink", p.Label)
+	}
+	if !info.IsDir() {
+		return p.violation("%s directory is not a directory", p.Label)
+	}
+	if err := p.checkOwner("directory", info); err != nil {
+		return err
+	}
+	return withChmodHint(p.CheckDirMode(info.Mode()), path, p.MaxDirMode)
+}
+
+// checkAncestors walks from path up to the root and rejects any component
+// that is a symlink or not a directory.
+func (p Policy) checkAncestors(path string) error {
+	for dir := path; ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return p.violation("%s directory path must not contain symlinks: %s", p.Label, dir)
+		}
+		if dir == filepath.Dir(dir) {
+			return nil
+		}
+	}
+}
+
+func (p Policy) checkOwner(kind string, info fs.FileInfo) error {
+	if p.RequireOwner && !Owned(info) {
+		return p.violation("%s %s must belong to the current user", p.Label, kind)
+	}
+	return nil
+}
+
+func (p Policy) checkMode(kind string, mode, limit fs.FileMode) error {
+	if mode.Perm()&^limit != 0 {
+		return p.violation("%s mode %s", kind, mode.Perm())
+	}
+	if !p.RejectSpecialBits {
+		return nil
+	}
+	if special := mode & (fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky); special != 0 {
+		return p.violation("%s special mode bits %s", kind, special)
+	}
+	return nil
+}
+
+// violation formats a policy error that wraps the policy's sentinel.
+func (p Policy) violation(format string, args ...any) error {
+	sentinel := p.Err
+	if sentinel == nil {
+		sentinel = ErrInsecure
+	}
+	return fmt.Errorf("%w: %s", sentinel, fmt.Sprintf(format, args...))
+}
+
+// withChmodHint appends the chmod that fixes a mode error at path. It returns
+// nil for a nil err. The path is not redacted; callers that print errors for
+// a user redact the whole message.
+func withChmodHint(err error, path string, want fs.FileMode) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w; run: chmod %o %q", err, want, path)
+}

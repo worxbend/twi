@@ -1,0 +1,275 @@
+//go:build unix
+
+package privatefs_test
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/worxbend/twi/internal/privatefs"
+)
+
+// verdict is what a policy must say about one fixture.
+type verdict int
+
+const (
+	accept verdict = iota
+	reject         // fails with privatefs.ErrInsecure
+)
+
+// contractCase is one fixture checked against both predeclared policies. The
+// cases come from the storage, history and sendquota symlink and mode tests
+// (SEC-007, ARCH-022, DATA-023); each policy must keep its package's rules.
+type contractCase struct {
+	name       string
+	make       func(t *testing.T, root string) string
+	credential verdict
+	history    verdict
+}
+
+func TestCheckFileContract(t *testing.T) {
+	t.Parallel()
+	cases := []contractCase{
+		{"private file 0600", fileWithMode(0o600), accept, accept},
+		{"stricter file 0400", fileWithMode(0o400), accept, accept},
+		{"owner-executable file 0700", fileWithMode(0o700), reject, accept},
+		{"group-readable file 0640", fileWithMode(0o640), reject, reject},
+		{"other-readable file 0604", fileWithMode(0o604), reject, reject},
+		{"setuid file", fileWithMode(0o600 | fs.ModeSetuid), reject, accept},
+		{"symlink to a private file", symlinkToPrivateFile, reject, reject},
+		{"directory at the file path", dirWithMode(0o700), reject, reject},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := tc.make(t, resolvedTempDir(t))
+			assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckFile(path, true), tc.credential)
+			assertVerdict(t, "history", privatefs.HistoryPolicy().CheckFile(path, true), tc.history)
+		})
+	}
+}
+
+func TestCheckDirContract(t *testing.T) {
+	t.Parallel()
+	cases := []contractCase{
+		{"private directory 0700", dirWithMode(0o700), accept, accept},
+		{"stricter directory 0500", dirWithMode(0o500), accept, accept},
+		{"group-readable directory 0750", dirWithMode(0o750), reject, reject},
+		{"other-readable directory 0705", dirWithMode(0o705), reject, reject},
+		{"setgid directory", dirWithMode(0o700 | fs.ModeSetgid), reject, accept},
+		{"symlink leaf directory", symlinkToPrivateDir, reject, reject},
+		{"regular file at the directory path", fileWithMode(0o600), reject, reject},
+		// Today storage checks only the leaf, while history rejects a symlink
+		// anywhere above it. ADR 0013 records the split; T-075 decides it.
+		{"symlinked ancestor", privateDirUnderSymlinkedAncestor, accept, reject},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := tc.make(t, resolvedTempDir(t))
+			assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckDir(path), tc.credential)
+			assertVerdict(t, "history", privatefs.HistoryPolicy().CheckDir(path), tc.history)
+		})
+	}
+}
+
+func TestCheckFileMissing(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "missing")
+	for _, policy := range []privatefs.Policy{privatefs.CredentialPolicy(), privatefs.HistoryPolicy()} {
+		if err := policy.CheckFile(path, false); err != nil {
+			t.Fatalf("%s CheckFile(missing, optional) = %v, want nil", policy.Label, err)
+		}
+		if err := policy.CheckFile(path, true); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s CheckFile(missing, required) = %v, want fs.ErrNotExist", policy.Label, err)
+		}
+	}
+}
+
+func TestCheckFileRejectsForeignOwnerWhenRequired(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() != 0 {
+		t.Skip("only root can create a file owned by another user")
+	}
+	path := fileWithMode(0o600)(t, resolvedTempDir(t))
+	if err := os.Chown(path, 65534, 65534); err != nil {
+		t.Fatalf("chown fixture: %v", err)
+	}
+	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckFile(path, true), reject)
+	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckFile(path, true), accept)
+}
+
+func TestPolicyErrorsWrapTheConfiguredSentinel(t *testing.T) {
+	t.Parallel()
+	sentinel := errors.New("insecure test permissions")
+	policy := privatefs.CredentialPolicy()
+	policy.Err = sentinel
+	path := fileWithMode(0o644)(t, resolvedTempDir(t))
+
+	err := policy.CheckFile(path, true)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("CheckFile error = %v, want the configured sentinel", err)
+	}
+	want := "insecure test permissions: file mode -rw-r--r--; run: chmod 600 " + `"` + path + `"`
+	if err.Error() != want {
+		t.Fatalf("CheckFile error = %q, want %q", err, want)
+	}
+}
+
+func TestCheckModesNameTheChmodFix(t *testing.T) {
+	t.Parallel()
+	dir := dirWithMode(0o755)(t, resolvedTempDir(t))
+	err := privatefs.CredentialPolicy().CheckDir(dir)
+	want := `directory mode -rwxr-xr-x; run: chmod 700 "` + dir + `"`
+	if !errors.Is(err, privatefs.ErrInsecure) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("CheckDir 0755 = %v, want ErrInsecure containing %q", err, want)
+	}
+}
+
+func TestCheckModeTables(t *testing.T) {
+	t.Parallel()
+	policy := privatefs.CredentialPolicy()
+	for _, mode := range []fs.FileMode{0o600, 0o400, 0o200, 0o000} {
+		if err := policy.CheckFileMode(mode); err != nil {
+			t.Errorf("CheckFileMode(%#o) = %v, want nil", mode, err)
+		}
+	}
+	for _, mode := range []fs.FileMode{0o700, 0o640, 0o604, 0o666, 0o777, fs.ModeSetuid | 0o600, fs.ModeSetgid | 0o600, fs.ModeSticky | 0o600} {
+		if err := policy.CheckFileMode(mode); !errors.Is(err, privatefs.ErrInsecure) {
+			t.Errorf("CheckFileMode(%#o) = %v, want ErrInsecure", mode, err)
+		}
+	}
+	for _, mode := range []fs.FileMode{0o700, 0o500, 0o300, 0o000} {
+		if err := policy.CheckDirMode(mode); err != nil {
+			t.Errorf("CheckDirMode(%#o) = %v, want nil", mode, err)
+		}
+	}
+	for _, mode := range []fs.FileMode{0o750, 0o705, 0o777, fs.ModeSetuid | 0o700, fs.ModeSetgid | 0o700, fs.ModeSticky | 0o700} {
+		if err := policy.CheckDirMode(mode); !errors.Is(err, privatefs.ErrInsecure) {
+			t.Errorf("CheckDirMode(%#o) = %v, want ErrInsecure", mode, err)
+		}
+	}
+}
+
+func TestCheckFileTypeIgnoresMode(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		make func(t *testing.T, root string) string
+		want verdict
+	}{
+		{"too-open regular file", fileWithMode(0o644), accept},
+		{"symlink", symlinkToPrivateFile, reject},
+		{"directory", dirWithMode(0o700), reject},
+	}
+	for _, tc := range tests {
+		info, err := os.Lstat(tc.make(t, resolvedTempDir(t)))
+		if err != nil {
+			t.Fatalf("%s: lstat: %v", tc.name, err)
+		}
+		assertVerdict(t, tc.name, privatefs.CredentialPolicy().CheckFileType(info), tc.want)
+	}
+}
+
+func TestCheckReplaceTarget(t *testing.T) {
+	t.Parallel()
+	policy := privatefs.CredentialPolicy()
+	assertVerdict(t, "missing", policy.CheckReplaceTarget(filepath.Join(t.TempDir(), "missing")), accept)
+	assertVerdict(t, "too-open file", policy.CheckReplaceTarget(fileWithMode(0o644)(t, resolvedTempDir(t))), accept)
+	assertVerdict(t, "symlink", policy.CheckReplaceTarget(symlinkToPrivateFile(t, resolvedTempDir(t))), reject)
+	assertVerdict(t, "directory", policy.CheckReplaceTarget(dirWithMode(0o700)(t, resolvedTempDir(t))), reject)
+}
+
+func TestEnsureDirCreatesPrivateDirectories(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(resolvedTempDir(t), "a", "b", "twi")
+	for _, policy := range []privatefs.Policy{privatefs.CredentialPolicy(), privatefs.HistoryPolicy()} {
+		if err := policy.EnsureDir(dir); err != nil {
+			t.Fatalf("%s EnsureDir = %v, want nil", policy.Label, err)
+		}
+		assertPerm(t, dir, 0o700)
+	}
+}
+
+func TestEnsureDirRejectsUnsafeExistingDirectories(t *testing.T) {
+	t.Parallel()
+	open := dirWithMode(0o755)(t, resolvedTempDir(t))
+	if err := privatefs.CredentialPolicy().EnsureDir(open); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("EnsureDir(0755) = %v, want ErrInsecure", err)
+	}
+	assertPerm(t, open, 0o755) // an existing directory is judged, never chmodded
+	link := symlinkToPrivateDir(t, resolvedTempDir(t))
+	if err := privatefs.CredentialPolicy().EnsureDir(link); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("EnsureDir(symlink) = %v, want ErrInsecure", err)
+	}
+}
+
+func TestOwnedReportsTheCurrentUser(t *testing.T) {
+	t.Parallel()
+	info, err := os.Lstat(fileWithMode(0o600)(t, resolvedTempDir(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !privatefs.Owned(info) {
+		t.Fatal("Owned(own file) = false, want true")
+	}
+}
+
+func TestGroupOrOtherReadable(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		mode fs.FileMode
+		want bool
+	}{
+		{0o600, false}, {0o700, false}, {0o400, false}, {0o000, false},
+		{0o640, true}, {0o604, true}, {0o610, true}, {0o602, true}, {0o777, true},
+	}
+	for _, tc := range tests {
+		if got := privatefs.GroupOrOtherReadable(tc.mode); got != tc.want {
+			t.Errorf("GroupOrOtherReadable(%#o) = %v, want %v", tc.mode, got, tc.want)
+		}
+	}
+}
+
+func TestOpenNoFollowRefusesSymlinks(t *testing.T) {
+	t.Parallel()
+	link := symlinkToPrivateFile(t, resolvedTempDir(t))
+	file, err := privatefs.OpenNoFollow(link, os.O_RDONLY, 0)
+	if err == nil {
+		_ = file.Close()
+		t.Fatal("OpenNoFollow(symlink) opened the target")
+	}
+	if !errors.Is(err, syscall.ELOOP) && !errors.Is(err, syscall.EMLINK) {
+		t.Fatalf("OpenNoFollow(symlink) = %v, want ELOOP", err)
+	}
+}
+
+func assertVerdict(t *testing.T, who string, err error, want verdict) {
+	t.Helper()
+	switch want {
+	case accept:
+		if err != nil {
+			t.Fatalf("%s: got %v, want accepted", who, err)
+		}
+	case reject:
+		if !errors.Is(err, privatefs.ErrInsecure) {
+			t.Fatalf("%s: got %v, want privatefs.ErrInsecure", who, err)
+		}
+	}
+}
+
+func assertPerm(t *testing.T, path string, want fs.FileMode) {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatalf("lstat %s: %v", path, err)
+	}
+	if got := info.Mode().Perm(); got != want {
+		t.Fatalf("%s mode = %#o, want %#o", path, got, want)
+	}
+}

@@ -52,3 +52,6 @@ question about which packages actually depend on which.
 - **0012 — Terminal text sanitisation.** Accepted; adapters make normalized
   `twitch.Event` text display-safe at ingest, and the render strip stays as
   defence in depth. Enforced by the adapter escape tests (T-029).
+- **0013 — One private-file policy.** Accepted; `internal/privatefs` owns
+  every private-file check, lock and atomic write, with per-package policies
+  that keep today's rules. The ancestor rule is decided in T-075.
