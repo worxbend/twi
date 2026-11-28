@@ -24,13 +24,36 @@ func TestListedBadgeModesNormalizeToThemselves(t *testing.T) {
 	}
 }
 
-func TestNormalizeFallsBackToTheDefault(t *testing.T) {
-	for _, in := range []string{"", "nonsense"} {
-		if got := NormalizeLayoutMode(in); got != DefaultLayoutMode {
-			t.Errorf("NormalizeLayoutMode(%q) = %q, want %q", in, got, DefaultLayoutMode)
+func TestNormalizeLayoutModeFallsBackToDefault(t *testing.T) {
+	for _, test := range []struct {
+		in   string
+		want LayoutMode
+	}{
+		{"inline", LayoutInline},
+		{"GROUPED", LayoutGrouped},
+		{" compact ", LayoutCompact},
+		{"", DefaultLayoutMode},
+		{"nonsense", DefaultLayoutMode},
+	} {
+		if got := NormalizeLayoutMode(test.in); got != test.want {
+			t.Errorf("NormalizeLayoutMode(%q) = %q, want %q", test.in, got, test.want)
 		}
-		if got := NormalizeBadgeMode(in); got != DefaultBadgeMode {
-			t.Errorf("NormalizeBadgeMode(%q) = %q, want %q", in, got, DefaultBadgeMode)
+	}
+}
+
+func TestNormalizeBadgeModeFallsBackToDefault(t *testing.T) {
+	for _, test := range []struct {
+		in   string
+		want BadgeMode
+	}{
+		{"text", BadgeModeText},
+		{"GLYPH", BadgeModeGlyph},
+		{" off ", BadgeModeOff},
+		{"", DefaultBadgeMode},
+		{"nonsense", DefaultBadgeMode},
+	} {
+		if got := NormalizeBadgeMode(test.in); got != test.want {
+			t.Errorf("NormalizeBadgeMode(%q) = %q, want %q", test.in, got, test.want)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -20,26 +21,9 @@ func layoutTestMessage() twitch.ChatMessage {
 	}
 }
 
-func TestNormalizeLayoutModeFallsBackToDefault(t *testing.T) {
-	for _, test := range []struct {
-		in   string
-		want LayoutMode
-	}{
-		{"inline", LayoutInline},
-		{"GROUPED", LayoutGrouped},
-		{" compact ", LayoutCompact},
-		{"", DefaultLayoutMode},
-		{"nonsense", DefaultLayoutMode},
-	} {
-		if got := NormalizeLayoutMode(test.in); got != test.want {
-			t.Errorf("NormalizeLayoutMode(%q) = %q, want %q", test.in, got, test.want)
-		}
-	}
-}
-
 func TestGroupedLayoutPutsAuthorOnItsOwnRow(t *testing.T) {
 	opts := DefaultOptions(72)
-	opts.Layout = LayoutGrouped
+	opts.Layout = display.LayoutGrouped
 
 	rows := rowsToPlain(Rows(layoutTestMessage(), opts))
 	if len(rows) != 2 {
@@ -63,7 +47,7 @@ func TestGroupedLayoutPutsAuthorOnItsOwnRow(t *testing.T) {
 
 func TestGroupedLayoutSuppressesRepeatedAuthorHeader(t *testing.T) {
 	opts := DefaultOptions(72)
-	opts.Layout = LayoutGrouped
+	opts.Layout = display.LayoutGrouped
 	opts.ContinuesGroup = true
 
 	rows := rowsToPlain(Rows(layoutTestMessage(), opts))
@@ -80,7 +64,7 @@ func TestGroupedLayoutSuppressesRepeatedAuthorHeader(t *testing.T) {
 
 func TestCompactLayoutDropsDecorations(t *testing.T) {
 	opts := DefaultOptions(72)
-	opts.Layout = LayoutCompact
+	opts.Layout = display.LayoutCompact
 	opts.Assets = FallbackAssetOptions()
 
 	rows := rowsToPlain(Rows(layoutTestMessage(), opts))
@@ -95,13 +79,13 @@ func TestCompactLayoutDropsDecorations(t *testing.T) {
 func TestBadgeModesRenderBadgesDifferently(t *testing.T) {
 	msg := layoutTestMessage()
 	for _, test := range []struct {
-		mode        BadgeMode
+		mode        display.BadgeMode
 		wantContain string
 		wantAbsent  string
 	}{
-		{mode: BadgeModeGlyph, wantContain: "⚔", wantAbsent: "[mod"},
-		{mode: BadgeModeText, wantContain: "[mod", wantAbsent: "⚔"},
-		{mode: BadgeModeOff, wantContain: "Alice_L", wantAbsent: "⚔"},
+		{mode: display.BadgeModeGlyph, wantContain: "⚔", wantAbsent: "[mod"},
+		{mode: display.BadgeModeText, wantContain: "[mod", wantAbsent: "⚔"},
+		{mode: display.BadgeModeOff, wantContain: "Alice_L", wantAbsent: "⚔"},
 	} {
 		opts := DefaultOptions(72)
 		opts.Badges = test.mode
@@ -117,8 +101,8 @@ func TestBadgeModesRenderBadgesDifferently(t *testing.T) {
 
 func TestBadgeModeOffAlsoDropsBadgesInGroupedHeader(t *testing.T) {
 	opts := DefaultOptions(72)
-	opts.Layout = LayoutGrouped
-	opts.Badges = BadgeModeOff
+	opts.Layout = display.LayoutGrouped
+	opts.Badges = display.BadgeModeOff
 
 	header := rowsToPlain(Rows(layoutTestMessage(), opts))[0]
 	if strings.Contains(header, "⚔") || strings.Contains(header, "[mod") {
@@ -194,7 +178,7 @@ func TestHighlightEmotesTintsEmoteAndEmojiBackgrounds(t *testing.T) {
 func TestAuthorMetaRendersOnlyKnownFacts(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	opts := DefaultOptions(100)
-	opts.Layout = LayoutGrouped
+	opts.Layout = display.LayoutGrouped
 	opts.Meta = AuthorMeta{
 		Role:             "mod",
 		SubscribedMonths: 26,
@@ -215,7 +199,7 @@ func TestAuthorMetaRendersOnlyKnownFacts(t *testing.T) {
 func TestAuthorMetaOmitsUnknownFollowState(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	opts := DefaultOptions(100)
-	opts.Layout = LayoutGrouped
+	opts.Layout = display.LayoutGrouped
 	// FollowKnown is false: twi has no follower data for this user. That must
 	// never be rendered as "does not follow".
 	opts.Meta = AuthorMeta{Role: "vip", FirstSeen: now.Add(-time.Hour), Now: now}
@@ -231,7 +215,7 @@ func TestAuthorMetaOmitsUnknownFollowState(t *testing.T) {
 
 func TestEmptyAuthorMetaRendersNothing(t *testing.T) {
 	opts := DefaultOptions(100)
-	opts.Layout = LayoutGrouped
+	opts.Layout = display.LayoutGrouped
 
 	header := rowsToPlain(Rows(layoutTestMessage(), opts))[0]
 	if strings.Contains(header, "·") {
@@ -265,7 +249,7 @@ func TestAllLayoutsRespectWidthBudget(t *testing.T) {
 	msg.Text = "a much longer message that will certainly need to wrap somewhere"
 	msg.DisplayName = "AVeryLongDisplayNameIndeed"
 
-	for _, layout := range []LayoutMode{LayoutInline, LayoutGrouped, LayoutCompact} {
+	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 		for width := minimumRenderWidth; width <= 100; width++ {
 			opts := Options{
 				Width:           width,

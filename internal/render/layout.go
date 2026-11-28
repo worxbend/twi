@@ -3,26 +3,8 @@ package render
 import (
 	"strings"
 
-	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-// LayoutMode selects how a message's author and text are arranged. The
-// vocabulary lives in internal/display so config validation need not link
-// the renderer; these names forward to it until callers migrate (T-078).
-type LayoutMode = display.LayoutMode
-
-const (
-	LayoutInline      = display.LayoutInline
-	LayoutGrouped     = display.LayoutGrouped
-	LayoutCompact     = display.LayoutCompact
-	DefaultLayoutMode = display.DefaultLayoutMode
-)
-
-// NormalizeLayoutMode forwards to display.NormalizeLayoutMode.
-func NormalizeLayoutMode(value string) LayoutMode {
-	return display.NormalizeLayoutMode(value)
-}
 
 // groupedRows renders LayoutGrouped: an author header row followed by the
 // message text indented beneath it. Consecutive messages from the same author

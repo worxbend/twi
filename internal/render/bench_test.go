@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -12,22 +13,22 @@ import (
 var benchNow = time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC)
 
 func BenchmarkRowsASCII(b *testing.B) {
-	benchmarkRows(b, LayoutInline, strings.Repeat("the quick brown fox jumps over the lazy dog ", 4))
+	benchmarkRows(b, display.LayoutInline, strings.Repeat("the quick brown fox jumps over the lazy dog ", 4))
 }
 
 func BenchmarkRowsCJK(b *testing.B) {
-	benchmarkRows(b, LayoutInline, strings.Repeat("こんにちは世界、今日はいい天気ですね。", 4))
+	benchmarkRows(b, display.LayoutInline, strings.Repeat("こんにちは世界、今日はいい天気ですね。", 4))
 }
 
 func BenchmarkRowsEmoji(b *testing.B) {
-	benchmarkRows(b, LayoutInline, strings.Repeat("gg 😀 👍🏽 🇺🇸 ☕️ nice ", 6))
+	benchmarkRows(b, display.LayoutInline, strings.Repeat("gg 😀 👍🏽 🇺🇸 ☕️ nice ", 6))
 }
 
 func BenchmarkRowsGrouped(b *testing.B) {
-	benchmarkRows(b, LayoutGrouped, strings.Repeat("the quick brown fox jumps over the lazy dog ", 4))
+	benchmarkRows(b, display.LayoutGrouped, strings.Repeat("the quick brown fox jumps over the lazy dog ", 4))
 }
 
-func benchmarkRows(b *testing.B, layout LayoutMode, text string) {
+func benchmarkRows(b *testing.B, layout display.LayoutMode, text string) {
 	msg := twitch.ChatMessage{
 		Timestamp:   benchNow.Add(-10 * time.Minute),
 		AuthorID:    "1001",

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -36,7 +37,7 @@ func TestMessageOpeningWithLongMentionKeepsItsAuthor(t *testing.T) {
 		Text:        "@averylongmentionname hello",
 		Type:        twitch.MessageTypeChat,
 	}
-	for _, layout := range []LayoutMode{LayoutInline, LayoutGrouped, LayoutCompact} {
+	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 		for width := 14; width <= 60; width++ {
 			opts := DefaultOptions(width)
 			opts.Layout = layout
@@ -94,7 +95,7 @@ func TestWrappingNeverDropsContent(t *testing.T) {
 		"日本語のテキスト @someone です",
 	}
 	for _, text := range texts {
-		for _, layout := range []LayoutMode{LayoutInline, LayoutGrouped, LayoutCompact} {
+		for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 			for width := 10; width <= 60; width++ {
 				msg := twitch.ChatMessage{
 					AuthorLogin: "u", DisplayName: "u",
@@ -120,7 +121,7 @@ func TestWrappedRowsStayWithinWidth(t *testing.T) {
 		Text:        "@averylongmentionname hello there everyone",
 		Type:        twitch.MessageTypeChat,
 	}
-	for _, layout := range []LayoutMode{LayoutInline, LayoutGrouped, LayoutCompact} {
+	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 		for width := 14; width <= 60; width++ {
 			opts := DefaultOptions(width)
 			opts.Layout = layout
@@ -180,7 +181,7 @@ func TestOverlongAuthorNameStillWraps(t *testing.T) {
 		strings.Repeat("日", 30),
 	}
 	for _, name := range names {
-		for _, layout := range []LayoutMode{LayoutInline, LayoutGrouped, LayoutCompact} {
+		for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 			for width := minimumRenderWidth; width <= 44; width++ {
 				msg := twitch.ChatMessage{
 					AuthorLogin: "login",

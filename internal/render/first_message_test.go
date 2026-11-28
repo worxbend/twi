@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -95,7 +96,7 @@ func TestFirstMessageMarkerAbsentInCompactLayout(t *testing.T) {
 		FirstMessage: true,
 	}
 	opts := DefaultOptions(80)
-	opts.Layout = LayoutCompact
+	opts.Layout = display.LayoutCompact
 	if hasFragmentKind(Rows(msg, opts), FragmentFirstMessage) {
 		t.Fatal("compact layout rendered the first-message marker")
 	}

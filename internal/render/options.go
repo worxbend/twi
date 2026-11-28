@@ -1,14 +1,17 @@
 package render
 
-import "github.com/worxbend/twi/internal/theme"
+import (
+	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/theme"
+)
 
 // Options controls message rendering and wrapping.
 type Options struct {
 	Width   int
 	Palette theme.Palette
 	Assets  AssetOptions
-	Layout  LayoutMode
-	Badges  BadgeMode
+	Layout  display.LayoutMode
+	Badges  display.BadgeMode
 	// ContinuesGroup marks a message as following another from the same
 	// author. LayoutGrouped uses it to suppress the repeated author header.
 	ContinuesGroup bool
@@ -31,12 +34,12 @@ func DefaultOptions(width int) Options {
 	}
 }
 
-func (o Options) layout() LayoutMode {
-	return NormalizeLayoutMode(string(o.Layout))
+func (o Options) layout() display.LayoutMode {
+	return display.NormalizeLayoutMode(string(o.Layout))
 }
 
-func (o Options) badgeMode() BadgeMode {
-	return NormalizeBadgeMode(string(o.Badges))
+func (o Options) badgeMode() display.BadgeMode {
+	return display.NormalizeBadgeMode(string(o.Badges))
 }
 
 // emoteHighlightBlend is how far the emote/emoji chip background is pulled

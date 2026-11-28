@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -35,7 +36,7 @@ type goldenFixture struct {
 func TestRowsGolden(t *testing.T) {
 	useUTCLocal(t)
 	var out strings.Builder
-	for _, layout := range []LayoutMode{LayoutInline, LayoutGrouped, LayoutCompact} {
+	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 		for _, width := range []int{8, 24, 40, 80} {
 			for _, fixture := range goldenFixtures() {
 				fmt.Fprintf(&out, "=== %s w=%d %s\n", layout, width, fixture.name)
@@ -46,7 +47,7 @@ func TestRowsGolden(t *testing.T) {
 	assertGolden(t, rowsGoldenPath, out.String())
 }
 
-func goldenOptions(layout LayoutMode, width int, fixture goldenFixture) Options {
+func goldenOptions(layout display.LayoutMode, width int, fixture goldenFixture) Options {
 	opts := DefaultOptions(width)
 	opts.Layout = layout
 	opts.Assets = FallbackAssetOptions()

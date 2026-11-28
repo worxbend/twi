@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -58,7 +59,7 @@ func TestRowsReserveStableAssetFallbackWidths(t *testing.T) {
 	opts.Assets = FallbackAssetOptions()
 	// This case is about the fixed-width text fallbacks, so it pins the text
 	// badge mode rather than riding on whatever the default happens to be.
-	opts.Badges = BadgeModeText
+	opts.Badges = display.BadgeModeText
 
 	rows := Rows(msg, opts)
 	if got := rows[0].Plain(); !strings.Contains(got, "[AL] 20:00 [mod] ") {

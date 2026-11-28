@@ -82,20 +82,3 @@ func TestBadgeGlyphLookupIsCaseInsensitive(t *testing.T) {
 		t.Fatalf("BadgeGlyph case mismatch: got %q, want %q", glyph, want)
 	}
 }
-
-func TestNormalizeBadgeModeFallsBackToDefault(t *testing.T) {
-	for _, test := range []struct {
-		in   string
-		want BadgeMode
-	}{
-		{"text", BadgeModeText},
-		{"GLYPH", BadgeModeGlyph},
-		{" off ", BadgeModeOff},
-		{"", DefaultBadgeMode},
-		{"nonsense", DefaultBadgeMode},
-	} {
-		if got := NormalizeBadgeMode(test.in); got != test.want {
-			t.Errorf("NormalizeBadgeMode(%q) = %q, want %q", test.in, got, test.want)
-		}
-	}
-}

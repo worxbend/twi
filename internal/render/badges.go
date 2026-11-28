@@ -8,23 +8,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// BadgeMode selects how Twitch badges are drawn beside a username. The
-// vocabulary lives in internal/display; these names forward to it until
-// callers migrate (T-078).
-type BadgeMode = display.BadgeMode
-
-const (
-	BadgeModeText    = display.BadgeModeText
-	BadgeModeGlyph   = display.BadgeModeGlyph
-	BadgeModeOff     = display.BadgeModeOff
-	DefaultBadgeMode = display.DefaultBadgeMode
-)
-
-// NormalizeBadgeMode forwards to display.NormalizeBadgeMode.
-func NormalizeBadgeMode(value string) BadgeMode {
-	return display.NormalizeBadgeMode(value)
-}
-
 // BadgeGlyphWidth is the cell width reserved for one glyph badge: the icon
 // plus a single separating space.
 const BadgeGlyphWidth = 2
@@ -122,14 +105,14 @@ func badgeGlyphColor(setID string, palette theme.Palette) string {
 // mode: bracketed text labels, single-cell glyphs, or nothing.
 func badgeFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 	mode := opts.badgeMode()
-	if mode == BadgeModeOff || len(msg.Badges) == 0 {
+	if mode == display.BadgeModeOff || len(msg.Badges) == 0 {
 		return nil
 	}
 	// Each glyph fragment reserves BadgeGlyphWidth (icon plus one trailing
 	// pad cell), so callers supply any leading separator themselves rather
 	// than getting a doubled space after an element that already ends in one.
 	render := badgeGlyphFragment
-	if mode != BadgeModeGlyph {
+	if mode != display.BadgeModeGlyph {
 		render = badgeFallbackFragment
 	}
 	fragments := make([]Fragment, 0, len(msg.Badges))
@@ -186,9 +169,9 @@ func badgeFallbackFragment(badge twitch.Badge, opts Options) Fragment {
 // active badge mode, used to budget the message prefix before rendering.
 func badgeSetWidth(badges []twitch.Badge, opts Options) int {
 	switch opts.badgeMode() {
-	case BadgeModeOff:
+	case display.BadgeModeOff:
 		return 0
-	case BadgeModeGlyph:
+	case display.BadgeModeGlyph:
 		return len(badges) * BadgeGlyphWidth
 	default:
 		width := 0

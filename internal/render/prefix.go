@@ -1,6 +1,9 @@
 package render
 
-import "github.com/worxbend/twi/internal/twitch"
+import (
+	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/twitch"
+)
 
 // The fixed punctuation of a message prefix. These are the exact strings
 // messagePrefix draws, and prefixDecorations.width measures them to budget the
@@ -39,11 +42,11 @@ type prefixDecorations struct {
 // one people scan for. If nothing is left to drop, the prefix is allowed to
 // overflow rather than losing the author's name.
 func chooseDecorations(msg twitch.ChatMessage, opts Options, author string) prefixDecorations {
-	compact := opts.layout() == LayoutCompact
+	compact := opts.layout() == display.LayoutCompact
 	d := prefixDecorations{
 		// LayoutCompact trades every decoration for message text.
 		timestamp:    !compact && opts.Width >= inlineMinWidthForTimestamp,
-		badges:       !compact && opts.Width >= inlineMinWidthForBadges && len(msg.Badges) > 0 && opts.badgeMode() != BadgeModeOff,
+		badges:       !compact && opts.Width >= inlineMinWidthForBadges && len(msg.Badges) > 0 && opts.badgeMode() != display.BadgeModeOff,
 		avatar:       !compact && opts.Assets.ShowAvatars && opts.Width >= inlineMinWidthForAvatar,
 		firstMessage: msg.FirstMessage && !compact && opts.Width >= inlineMinWidthForFirstMessage,
 	}

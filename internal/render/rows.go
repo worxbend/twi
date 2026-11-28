@@ -1,6 +1,9 @@
 package render
 
-import "github.com/worxbend/twi/internal/twitch"
+import (
+	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/twitch"
+)
 
 const (
 	defaultWidth       = 80
@@ -11,7 +14,7 @@ const (
 func Rows(msg twitch.ChatMessage, opts Options) []Row {
 	opts = opts.normalized()
 
-	if opts.layout() == LayoutGrouped {
+	if opts.layout() == display.LayoutGrouped {
 		return groupedRows(msg, opts)
 	}
 
