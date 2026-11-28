@@ -69,3 +69,42 @@ func TestExplicitAccountCannotIgnoreUnavailableStore(t *testing.T) {
 		}
 	}
 }
+
+// CLI-005: the saved token that an earlier resolution applied to cfg does not
+// shadow the record it came from; only a different configured token does.
+func TestApplyStoredCredentialsShadowsOnlyADifferentConfiguredToken(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		configured   string
+		resolveFirst bool
+		wantShadowed bool
+	}{
+		{name: "saved token resolved twice", resolveFirst: true},
+		{name: "configured token equals the saved one", configured: "saved-access"},
+		{name: "configured token differs from the saved one", configured: "oauth:environment-access", wantShadowed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRunner()
+			store := installMemoryCredentialStore(r)
+			if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: auth.NewSecret("saved-access"), RefreshToken: auth.NewSecret("saved-refresh")}); err != nil {
+				t.Fatal(err)
+			}
+			cfg := config.Default()
+			cfg.Twitch.OAuthToken = tt.configured
+			if tt.resolveFirst {
+				if _, err := r.applyStoredCredentials(context.Background(), &cfg); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			status, err := r.applyStoredCredentials(context.Background(), &cfg)
+
+			if err != nil || status.AccessTokenShadowed != tt.wantShadowed {
+				t.Fatalf("applyStoredCredentials = shadowed %t, %v; want shadowed %t", status.AccessTokenShadowed, err, tt.wantShadowed)
+			}
+		})
+	}
+}

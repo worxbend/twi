@@ -123,12 +123,22 @@ func (s *acknowledgedSender) Send(ctx context.Context, request app.SendRequest) 
 	}
 	return result, errors.New("Twitch send " + receipt.Status + ": " + config.RedactDisplayValue(result.Detail))
 }
-func (r *runner) newAcknowledgedSender(ctx context.Context, cfg config.Config) (*acknowledgedSender, error) {
+
+// newStoredAcknowledgedSender resolves saved credentials into a copy of cfg
+// for callers that have not resolved them yet.
+func (r *runner) newStoredAcknowledgedSender(ctx context.Context, cfg config.Config) (*acknowledgedSender, error) {
 	status, err := r.applyStoredCredentials(ctx, &cfg)
 	if err != nil {
 		return nil, err
 	}
-	delivery, err := newProducerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: 30 * time.Second}, timeout: 15 * time.Second, rate: "wait"})
+	return r.newAcknowledgedSender(ctx, cfg, status)
+}
+
+// newAcknowledgedSender takes cfg and status from one credential resolution;
+// resolving again would mark the applied saved token as shadowed and drop the
+// sender's Reload and Persist (CLI-005).
+func (r *runner) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
+	delivery, err := r.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: 30 * time.Second}, timeout: 15 * time.Second, rate: "wait"})
 	if err != nil {
 		return nil, err
 	}

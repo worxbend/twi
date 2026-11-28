@@ -530,7 +530,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		return 1
 	}
 	if opts.allowSend {
-		sender, err := r.newAcknowledgedSender(ctx, cfg)
+		sender, err := r.newAcknowledgedSender(ctx, cfg, status)
 		if err != nil {
 			_ = client.Close()
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
@@ -1093,7 +1093,7 @@ func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config)
 			cfg.Twitch.ClientID = ""
 		}
 		status.Record = record.Clone()
-		status.AccessTokenShadowed = record.AccessToken.Present() && strings.TrimSpace(cfg.Twitch.OAuthToken) != ""
+		status.AccessTokenShadowed = savedTokenShadowed(cfg.Twitch.OAuthToken, record.AccessToken)
 		applyCredentialRecord(cfg, record)
 	}
 	return status, nil
@@ -1324,7 +1324,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path str
 	defer source.Close()
 	var display app.ChatSource = source
 	if len(allowSend) > 0 && allowSend[0] {
-		sender, err := r.newAcknowledgedSender(ctx, cfg)
+		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return producerAuthErrorCode(err)
@@ -1372,7 +1372,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	var display app.ChatSource = source
 	if opts.allowSend {
-		sender, err := r.newAcknowledgedSender(ctx, cfg)
+		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return producerAuthErrorCode(err)

@@ -52,6 +52,9 @@ report their build revision and `development` unless an explicit version is supp
   instead of reporting it as sent and then disconnecting from every channel.
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
+- **`twi chat --allow-send` token refresh:** the acknowledged sender now
+  reloads and saves rotated tokens for your saved login, and a configured
+  token identical to the saved one no longer counts as overriding it.
 - **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable
   standard-library vulnerabilities GO-2026-6859 (`net/http`) and GO-2026-6809
   (`crypto/x509`).

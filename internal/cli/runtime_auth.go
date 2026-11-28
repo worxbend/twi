@@ -13,6 +13,14 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// savedTokenShadowed reports whether a configured token other than the saved
+// one takes precedence. The saved token itself, applied to cfg by an earlier
+// resolution, does not shadow the record it came from (CLI-005).
+func savedTokenShadowed(configured string, saved auth.Secret) bool {
+	configured = twitch.NormalizeIRCOAuthToken(configured)
+	return saved.Present() && configured != "" && configured != twitch.NormalizeIRCOAuthToken(saved.Reveal())
+}
+
 // configureStoredRuntimeAuth enables coordinated refresh only for the active saved token.
 func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentialLoadStatus) {
 	if status.Store == nil || !status.Present || status.AccessTokenShadowed {

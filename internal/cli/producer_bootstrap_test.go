@@ -8,7 +8,11 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -70,29 +74,73 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 	}
 }
 
-func TestNewAcknowledgedSenderPropagatesCredentialStoreFailure(t *testing.T) {
+func TestNewStoredAcknowledgedSenderPropagatesCredentialStoreFailure(t *testing.T) {
 	storeErr := errors.New("store unreadable")
 	r := newRunner()
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, storeErr }
 
-	sender, err := r.newAcknowledgedSender(context.Background(), config.Default())
+	sender, err := r.newStoredAcknowledgedSender(context.Background(), config.Default())
 
 	if sender != nil || !errors.Is(err, storeErr) {
-		t.Fatalf("newAcknowledgedSender = %v, %v; want nil and the store error", sender, err)
+		t.Fatalf("newStoredAcknowledgedSender = %v, %v; want nil and the store error", sender, err)
 	}
 }
 
-// CLI-003: newAcknowledgedSender calls newProducerDelivery directly, not the
-// r.producerDelivery seam, so only paths that fail before the network are
-// reachable here.
-func TestNewAcknowledgedSenderRejectsMissingToken(t *testing.T) {
+// CLI-003 (flipped by T-023): newAcknowledgedSender goes through the
+// r.producerDelivery seam with the caller's credential status, so a fake
+// delivery observes it without any network call.
+func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
+	deliveryErr := errors.New("delivery unavailable")
+	status := credentialLoadStatus{Present: true, Label: "saved login"}
+	var gotStatus credentialLoadStatus
 	r := newRunner()
-	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+	r.producerDelivery = func(_ context.Context, _ config.Config, got credentialLoadStatus, _ producerOptions) (*producer.Service, error) {
+		gotStatus = got
+		return nil, deliveryErr
+	}
 
-	sender, err := r.newAcknowledgedSender(context.Background(), config.Default())
+	sender, err := r.newAcknowledgedSender(context.Background(), config.Default(), status)
 
-	if sender != nil || !errors.Is(err, twitch.ErrAuthFailed) {
-		t.Fatalf("newAcknowledgedSender = %v, %v; want nil and an auth failure", sender, err)
+	if sender != nil || !errors.Is(err, deliveryErr) {
+		t.Fatalf("newAcknowledgedSender = %v, %v; want nil and the seam's error", sender, err)
+	}
+	if gotStatus.Label != status.Label || !gotStatus.Present {
+		t.Fatalf("seam got status %+v, want the caller's %+v", gotStatus, status)
+	}
+}
+
+// CLI-005: live chat resolves saved credentials once and hands that status to
+// the acknowledged sender, so the sender's runtimeauth manager can reload and
+// persist rotated tokens.
+func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
+	for _, name := range []string{"TWI_TWITCH_USERNAME", "TWI_TWITCH_OAUTH_TOKEN", "TWI_TWITCH_REFRESH_TOKEN", "TWI_TWITCH_CLIENT_ID", "TWITCH_USERNAME", "TWITCH_ACCESS_TOKEN", "TWITCH_REFRESH_TOKEN", "TWITCH_CLIENT_ID"} {
+		t.Setenv(name, "")
+	}
+	r := newRunner()
+	store := installMemoryCredentialStore(r)
+	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: auth.NewSecret("saved-access"), RefreshToken: auth.NewSecret("saved-refresh")}); err != nil {
+		t.Fatal(err)
+	}
+	r.newLiveTokenValidator = func() twitch.TokenValidator {
+		return twitch.NewFakeTokenValidator(twitch.FakeTokenValidationOutcome{Result: twitch.TokenValidationResult{
+			Status:   twitch.TokenValidationValid,
+			Identity: twitch.TokenIdentity{Login: "saved"},
+			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+		}})
+	}
+	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		return app.NewFakeChatClient(1), nil
+	}
+	var senderAuth runtimeauth.Config
+	r.producerDelivery = func(_ context.Context, cfg config.Config, status credentialLoadStatus, _ producerOptions) (*producer.Service, error) {
+		configureStoredRuntimeAuth(&senderAuth, cfg, status)
+		return nil, errors.New("delivery stopped by test")
+	}
+
+	runCLI(t, r, "chat", "--allow-send", "--config", t.TempDir()+"/missing.toml", "--channel", "someone")
+
+	if senderAuth.Reload == nil || senderAuth.Persist == nil {
+		t.Fatalf("sender runtimeauth Reload set %t, Persist set %t; want both set for the saved token", senderAuth.Reload != nil, senderAuth.Persist != nil)
 	}
 }
 
