@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"testing"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -84,8 +85,32 @@ func messagesContainText(messages []twitch.ChatMessage, text string) bool {
 	return false
 }
 
-func lipglossWidth(value string) int {
-	return lipgloss.Width(value)
+// assertViewFits enforces the core TUI layout contract: the view is exactly
+// height lines tall (skipped when height is 0) and no line is wider than
+// width cells.
+func assertViewFits(t *testing.T, view string, width, height int) {
+	t.Helper()
+	if height > 0 {
+		if got := lineCount(view); got != height {
+			t.Fatalf("view line count = %d, want %d:\n%s", got, height, view)
+		}
+	}
+	for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
+		if got := lipgloss.Width(line); got > width {
+			t.Fatalf("line %d width = %d, want <= %d:\n%s", i+1, got, width, view)
+		}
+	}
+}
+
+// assertLinesExactWidth checks that every line of view, including any empty
+// line after a trailing newline, is exactly width cells wide.
+func assertLinesExactWidth(t *testing.T, view string, width int) {
+	t.Helper()
+	for i, line := range strings.Split(view, "\n") {
+		if got := lipgloss.Width(line); got != width {
+			t.Fatalf("line %d width = %d, want %d:\n%s", i+1, got, width, view)
+		}
+	}
 }
 
 // visibleChatPage returns the chat rows currently on screen, which is what

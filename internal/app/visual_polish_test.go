@@ -71,14 +71,7 @@ func TestSplashViewRemainsResponsiveOnCompactTerminal(t *testing.T) {
 	model.frames.splashUntil = now.Add(splashDuration)
 
 	view := model.splashViewAt(now.Add(time.Second))
-	if got := lineCount(view); got != 8 {
-		t.Fatalf("compact splash height = %d, want 8:\n%s", got, view)
-	}
-	for _, line := range strings.Split(view, "\n") {
-		if got := lipgloss.Width(line); got > 30 {
-			t.Fatalf("compact splash line width = %d, want <= 30: %q", got, line)
-		}
-	}
+	assertViewFits(t, view, 30, 8)
 }
 
 func TestSplashViewFitsVeryShortTerminals(t *testing.T) {
@@ -89,14 +82,7 @@ func TestSplashViewFitsVeryShortTerminals(t *testing.T) {
 	for _, height := range []int{1, 3, 5} {
 		model.width, model.height = 30, height
 		view := model.splashViewAt(now.Add(time.Second))
-		if got := lineCount(view); got != height {
-			t.Fatalf("short splash height = %d, want %d:\n%s", got, height, view)
-		}
-		for _, line := range strings.Split(view, "\n") {
-			if got := lipgloss.Width(line); got > model.width {
-				t.Fatalf("short splash line width = %d, want <= %d: %q", got, model.width, line)
-			}
-		}
+		assertViewFits(t, view, model.width, height)
 	}
 }
 

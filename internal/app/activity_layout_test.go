@@ -23,11 +23,7 @@ func TestActivityLogColumnAppearsAboveMinWidthAndRenders(t *testing.T) {
 	if !strings.Contains(view, "Activity") || !strings.Contains(view, "NewViewer followed") {
 		t.Fatalf("view missing activity log content:\n%s", view)
 	}
-	for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
-		if got := lipglossWidth(line); got > model.width {
-			t.Fatalf("line %d width = %d, want <= %d:\n%s", i+1, got, model.width, view)
-		}
-	}
+	assertViewFits(t, view, model.width, 0)
 }
 
 func TestActivityLogColumnHiddenBelowMinWidth(t *testing.T) {

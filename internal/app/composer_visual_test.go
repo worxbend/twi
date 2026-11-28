@@ -21,11 +21,7 @@ func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
 	if got, want := lineCount(view), 4; got != want {
 		t.Fatalf("composer height = %d, want %d:\n%s", got, want, view)
 	}
-	for number, line := range strings.Split(view, "\n") {
-		if got := lipgloss.Width(line); got != layout.width {
-			t.Fatalf("composer line %d width = %d, want %d:\n%s", number+1, got, layout.width, view)
-		}
-	}
+	assertLinesExactWidth(t, view, layout.width)
 	for _, want := range []string{"▌", "hello chat", "█", "Chat", "#alpha", "ready"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("composer missing %q:\n%s", want, view)
@@ -127,11 +123,7 @@ func TestComposerCompactsWithoutOverflow(t *testing.T) {
 		if got := lineCount(view); got != layout.composerHeight {
 			t.Fatalf("width %d composer height = %d, want %d:\n%s", width, got, layout.composerHeight, view)
 		}
-		for number, line := range strings.Split(view, "\n") {
-			if got := lipgloss.Width(line); got > width {
-				t.Fatalf("width %d line %d rendered width = %d:\n%s", width, number+1, got, view)
-			}
-		}
+		assertViewFits(t, view, width, 0)
 	}
 }
 

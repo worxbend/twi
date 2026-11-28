@@ -1288,14 +1288,7 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 	updated, _ = model.Update(tea.WindowSizeMsg{Width: 36, Height: 9})
 	model = updated.(shellModel)
 	view := ansi.Strip(model.View().Content)
-	if got, want := lineCount(view), 9; got != want {
-		t.Fatalf("burst resized view line count = %d, want %d:\n%s", got, want, view)
-	}
-	for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
-		if got := lipglossWidth(line); got > 36 {
-			t.Fatalf("burst resized line %d width = %d, want <= 36:\n%s", i+1, got, view)
-		}
-	}
+	assertViewFits(t, view, 36, 9)
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	model = updated.(shellModel)
@@ -1453,14 +1446,7 @@ func TestMockShellResizeDuringAnimationStaysWithinBounds(t *testing.T) {
 	updated, _ = model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
 	view := ansi.Strip(updated.View().Content)
 
-	if got, want := lineCount(view), 8; got != want {
-		t.Fatalf("resized active view line count = %d, want %d:\n%s", got, want, view)
-	}
-	for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
-		if got := lipglossWidth(line); got > 24 {
-			t.Fatalf("line %d width = %d, want <= 24:\n%s", i+1, got, view)
-		}
-	}
+	assertViewFits(t, view, 24, 8)
 }
 
 func TestMockShellResizeReflowsActiveRevealInBothDirections(t *testing.T) {
@@ -1509,14 +1495,7 @@ func TestMockShellNarrowLayoutStaysWithinBounds(t *testing.T) {
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
 	view := ansi.Strip(updated.View().Content)
 
-	if got, want := lineCount(view), 8; got != want {
-		t.Fatalf("narrow view line count = %d, want %d:\n%s", got, want, view)
-	}
-	for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
-		if got, want := lipglossWidth(line), 24; got > want {
-			t.Fatalf("line %d width = %d, want <= %d:\n%s", i+1, got, want, view)
-		}
-	}
+	assertViewFits(t, view, 24, 8)
 	for _, notWant := range []string{"animation=", "images=", "mock source ready"} {
 		if strings.Contains(view, notWant) {
 			t.Fatalf("narrow view contains nonessential status text %q:\n%s", notWant, view)
@@ -1557,14 +1536,7 @@ func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 			layout := rendered.(shellModel).layout()
 			view := ansi.Strip(rendered.View().Content)
 
-			if got, want := lineCount(view), tt.height; got != want {
-				t.Fatalf("line count = %d, want %d:\n%s", got, want, view)
-			}
-			for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
-				if got := lipglossWidth(line); got > tt.width {
-					t.Fatalf("line %d width = %d, want <= %d:\n%s", i+1, got, tt.width, view)
-				}
-			}
+			assertViewFits(t, view, tt.width, tt.height)
 			if (layout.sidebarWidth > 0) != tt.wantSidebar {
 				t.Fatalf("sidebarWidth = %d, want sidebar visible %v:\n%s", layout.sidebarWidth, tt.wantSidebar, view)
 			}
@@ -2377,14 +2349,7 @@ func TestMessageFiltersKeepNarrowAndWideLayoutsCoherent(t *testing.T) {
 			updated, _ := model.Update(tea.WindowSizeMsg{Width: tt.width, Height: tt.height})
 			view := ansi.Strip(updated.View().Content)
 
-			if got, want := lineCount(view), tt.height; got != want {
-				t.Fatalf("filtered view line count = %d, want %d:\n%s", got, want, view)
-			}
-			for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
-				if got := lipglossWidth(line); got > tt.width {
-					t.Fatalf("filtered line %d width = %d, want <= %d:\n%s", i+1, got, tt.width, view)
-				}
-			}
+			assertViewFits(t, view, tt.width, tt.height)
 		})
 	}
 }
@@ -2480,14 +2445,7 @@ func TestMockShellTinyWidthsDoNotExceedWindowWidth(t *testing.T) {
 			updated, _ := model.Update(tea.WindowSizeMsg{Width: width, Height: 8})
 			view := ansi.Strip(updated.View().Content)
 
-			if got, want := lineCount(view), 8; got != want {
-				t.Fatalf("tiny view line count = %d, want %d:\n%s", got, want, view)
-			}
-			for i, line := range strings.Split(strings.TrimSuffix(view, "\n"), "\n") {
-				if got := lipglossWidth(line); got > width {
-					t.Fatalf("line %d width = %d, want <= %d:\n%s", i+1, got, width, view)
-				}
-			}
+			assertViewFits(t, view, width, 8)
 		})
 	}
 }
