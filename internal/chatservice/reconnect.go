@@ -8,6 +8,15 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// reconnectAfterDisconnect reports a disconnected gap when capture was
+// observed, then reconnects. False means the run must stop.
+func (s *Service) reconnectAfterDisconnect(ctx context.Context, st *runState) bool {
+	if !st.observedGap(ctx, GapDisconnected, time.Time{}) {
+		return false
+	}
+	return s.reconnect(ctx, st)
+}
+
 // reconnect closes the current transport and dials a replacement with capped
 // backoff. False means the run must stop; reconnect has reported why.
 func (s *Service) reconnect(ctx context.Context, st *runState) bool {
@@ -18,17 +27,12 @@ func (s *Service) reconnect(ctx context.Context, st *runState) bool {
 		if !st.waitBeforeRetry(ctx) {
 			return false
 		}
-		timeout := s.config.ConnectTimeout
-		if !st.initialComplete {
-			timeout = min(timeout, time.Until(st.initialDeadline))
-			if timeout <= 0 {
-				st.emit(ctx, Event{Kind: EventFailed, Err: errors.New("chat startup readiness timed out")})
-				return false
-			}
+		timeout, ok := st.withinStartup(ctx, s.config.ConnectTimeout)
+		if !ok {
+			return false
 		}
 		replacement, next, err := s.dial(ctx, timeout)
 		if err != nil {
-
 			if errors.Is(err, twitch.ErrAuthFailed) {
 				st.emit(ctx, Event{Kind: EventFailed, Err: err})
 				return false
@@ -44,14 +48,9 @@ func (s *Service) reconnect(ctx context.Context, st *runState) bool {
 // waitBeforeRetry sleeps the backoff for the current attempt. Before startup
 // completes, the wait never runs past the initial readiness deadline.
 func (st *runState) waitBeforeRetry(ctx context.Context) bool {
-	delay := ReconnectDelay(st.retries, 250*time.Millisecond, 16*time.Second)
-	if !st.initialComplete {
-		remaining := time.Until(st.initialDeadline)
-		if remaining <= 0 {
-			st.emit(ctx, Event{Kind: EventFailed, Err: errors.New("chat startup readiness timed out")})
-			return false
-		}
-		delay = min(delay, remaining)
+	delay, ok := st.withinStartup(ctx, ReconnectDelay(st.retries, 250*time.Millisecond, 16*time.Second))
+	if !ok {
+		return false
 	}
 	wait := time.NewTimer(delay)
 	select {
@@ -61,6 +60,21 @@ func (st *runState) waitBeforeRetry(ctx context.Context) bool {
 	case <-wait.C:
 	}
 	return true
+}
+
+// withinStartup caps limit at the time left before the initial readiness
+// deadline, until startup completes. False means the deadline has passed;
+// withinStartup has reported the startup failure and the run must stop.
+func (st *runState) withinStartup(ctx context.Context, limit time.Duration) (time.Duration, bool) {
+	if st.initialComplete {
+		return limit, true
+	}
+	remaining := time.Until(st.initialDeadline)
+	if remaining <= 0 {
+		st.emit(ctx, Event{Kind: EventFailed, Err: errors.New("chat startup readiness timed out")})
+		return 0, false
+	}
+	return min(limit, remaining), true
 }
 
 // dial opens a replacement reader and its session within timeout.

@@ -273,10 +273,7 @@ func (s *Service) onUpstreamClosed(ctx context.Context, st *runState) bool {
 			return false
 		}
 	}
-	if st.observed && !st.emit(ctx, Event{Kind: EventGap, Gap: GapDisconnected}) {
-		return false
-	}
-	return s.reconnect(ctx, st)
+	return s.reconnectAfterDisconnect(ctx, st)
 }
 
 // onConnection applies a transport connection event to the run state.
@@ -292,10 +289,7 @@ func (s *Service) onConnection(ctx context.Context, st *runState, connection twi
 			st.emit(ctx, Event{Kind: EventFailed, Err: connection.Err})
 			return stopRun
 		}
-		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Gap: GapDisconnected}) {
-			return stopRun
-		}
-		if !s.reconnect(ctx, st) {
+		if !s.reconnectAfterDisconnect(ctx, st) {
 			return stopRun
 		}
 		return skipEvent
@@ -304,7 +298,7 @@ func (s *Service) onConnection(ctx context.Context, st *runState, connection twi
 		if st.initialComplete && len(s.config.Channels) > 0 {
 			st.deadline.Reset(s.config.ConnectTimeout)
 		}
-		if st.observed && !st.emit(ctx, Event{Kind: EventGap, Gap: GapReconnecting, At: connection.At}) {
+		if !st.observedGap(ctx, GapReconnecting, connection.At) {
 			return stopRun
 		}
 	}
