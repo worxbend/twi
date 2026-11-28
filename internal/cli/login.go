@@ -351,61 +351,6 @@ func validateLoginConfig(request auth.LoginRequest) error {
 	return nil
 }
 
-func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, timeout time.Duration, capability ...string) {
-	redactor := newTwitchSecretRedactor(cfg)
-
-	fmt.Fprintln(stdout, "Twitch OAuth login dry run")
-	fmt.Fprintf(stdout, "Requested scopes: %s\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(capability...)), ", "))
-	fmt.Fprintf(stdout, "Redirect URI: %s\n", redactor.Redact(redirectURI))
-	fmt.Fprintf(stdout, "Timeout: %s\n", timeout)
-	fmt.Fprintf(stdout, "Client ID: %s\n", presentMissing(cfg.Twitch.ClientID))
-	fmt.Fprintf(stdout, "Client secret: %s\n", presentMissing(cfg.Twitch.ClientSecret))
-	fmt.Fprintln(stdout, "Real login opens a browser and waits for a localhost callback.")
-	fmt.Fprintln(stdout, "On supported Unix platforms, tokens are validated, saved privately, and never printed.")
-	fmt.Fprintln(stdout, "For live chat, saved credentials are used when environment variables or flat config credentials are empty.")
-}
-
-func presentMissing(value string) string {
-	if strings.TrimSpace(value) == "" {
-		return "missing"
-	}
-	return "present"
-}
-
-func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor auth.Redactor, account ...string) {
-	login := strings.TrimSpace(result.Identity.Login)
-	if login == "" {
-		login = strings.TrimSpace(result.Identity.DisplayName)
-	}
-	if login == "" {
-		login = "unknown"
-	}
-	fmt.Fprintf(stdout, "Login succeeded for Twitch user: %s\n", redactor.Redact(login))
-	fmt.Fprintf(stdout, "Granted scopes: %s\n", redactor.Redact(strings.Join(auth.ScopeValues(result.Scopes), ", ")))
-	if result.Tokens.RefreshAvailable() {
-		fmt.Fprintln(stdout, "Refresh token: received")
-	} else {
-		fmt.Fprintln(stdout, "Refresh token: not returned")
-	}
-	fmt.Fprintln(stdout, "Credentials saved to the private credential store.")
-	if len(account) > 0 && account[0] != "" {
-		fmt.Fprintf(stdout, "Select these credentials with --account %s.\n", account[0])
-	} else {
-		fmt.Fprintln(stdout, "Environment variables and flat config credentials still take precedence when present.")
-	}
-}
-
-func printLoginError(stderr io.Writer, action string, err error, redactor auth.Redactor) {
-	switch {
-	case errors.Is(err, context.Canceled):
-		fmt.Fprintf(stderr, "%s: login canceled\n", action)
-	case errors.Is(err, context.DeadlineExceeded):
-		fmt.Fprintf(stderr, "%s: login timed out\n", action)
-	default:
-		fmt.Fprintf(stderr, "%s: %s\n", action, redactor.RedactDisplay(err.Error()))
-	}
-}
-
 func loginCapabilityScopes(capability ...string) []auth.Scope {
 	value := "tui"
 	if len(capability) > 0 {
