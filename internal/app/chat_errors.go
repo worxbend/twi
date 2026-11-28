@@ -29,6 +29,12 @@ func isRateLimited(err error) bool {
 	return errors.Is(err, twitch.ErrRateLimited) || errors.Is(err, twitch.ErrDuplicateMessage) || errors.Is(err, twitch.ErrSendQueueFull)
 }
 
+// credentialSafeError is for connect and reconnect failures: dial errors can
+// carry the OAuth token, and callers log err.Error().
+func credentialSafeError(err error) error {
+	return twitch.NewSafeError(credentialSafeDetail(err), err)
+}
+
 func credentialSafeSendError(err error) error {
 	if err == nil {
 		return nil

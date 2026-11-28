@@ -47,8 +47,9 @@ func TestCredentialSafeDetailReportsRealAuthFailures(t *testing.T) {
 // silently stopped matching. The DeadlineExceeded branch in Reconnect could
 // not fire for exactly this reason.
 //
-// credentialSafeSendError is the production user of that wrapping since the
-// connect-side credentialSafeError went with the old live chat client.
+// credentialSafeSendError and the connect-side credentialSafeError share that
+// wrapping; TestServiceChatSourceReconnectReturnsCredentialSafeDialError
+// covers the connect side.
 func TestCredentialSafeSendErrorPreservesTheChain(t *testing.T) {
 	for _, sentinel := range []error{context.DeadlineExceeded, context.Canceled, twitch.ErrAuthFailed} {
 		wrapped := credentialSafeSendError(fmt.Errorf("connect: %w", sentinel))

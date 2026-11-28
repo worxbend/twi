@@ -196,8 +196,9 @@ func (c *ServiceChatSource) Reconnect(ctx context.Context) error {
 	}
 	c.emitState(ctx, ConnectionState{Status: ConnectionReconnecting, Detail: "restarting Twitch " + c.transport, At: time.Now()})
 	if err := c.start(ctx); err != nil {
-		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: credentialSafeDetail(err), Err: err, At: time.Now()})
-		return err
+		safe := credentialSafeError(err)
+		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: safe.Error(), Err: safe, At: time.Now()})
+		return safe
 	}
 	return nil
 }

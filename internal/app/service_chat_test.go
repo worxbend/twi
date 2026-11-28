@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -231,6 +232,56 @@ func TestServiceChatSourceReconnectWithCancelledContextKeepsSession(t *testing.T
 			}
 		default:
 			t.Error("no message after Reconnect(cancelled); the session stopped")
+		}
+	})
+}
+
+// TestServiceChatSourceReconnectReturnsCredentialSafeDialError: a dial error
+// can carry the OAuth token, and Reconnect's caller may log err.Error(). The
+// returned error and the failed state's Err must print redacted text while
+// errors.Is still reaches the dial error.
+func TestServiceChatSourceReconnectReturnsCredentialSafeDialError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const token = "oauth:abcdefghijklmnopqrstuvwxyz0123"
+		dialErr := errors.New("dial failed " + token)
+		var dials atomic.Int32
+		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{Channels: []string{"alpha"}, Factory: func(context.Context) (chatservice.Reader, error) {
+				if dials.Add(1) > 1 {
+					return nil, dialErr
+				}
+				return newFakeTwitchTransport(4), nil
+			}})
+		}, "irc", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer source.Close()
+
+		reconnectErr := source.Reconnect(context.Background())
+		synctest.Wait()
+		var failed ConnectionState
+		for len(source.ConnectionStates()) > 0 {
+			if state := <-source.ConnectionStates(); state.Status == ConnectionFailed {
+				failed = state
+			}
+		}
+
+		if !errors.Is(reconnectErr, dialErr) {
+			t.Fatalf("Reconnect = %v, want it to wrap the dial error", reconnectErr)
+		}
+		for _, text := range []string{reconnectErr.Error(), fmt.Sprintf("%v", reconnectErr), fmt.Sprintf("%+v", reconnectErr)} {
+			if strings.Contains(text, token) {
+				t.Errorf("Reconnect error text %q leaks the token", text)
+			}
+		}
+		if failed.Err == nil || strings.Contains(failed.Err.Error(), token) || !errors.Is(failed.Err, dialErr) {
+			t.Errorf("failed state Err = %v, want a redacted error wrapping the dial error", failed.Err)
+		}
+		// completeReconnect labels the failure with credentialSafeDetail.
+		if got, want := credentialSafeDetail(reconnectErr), credentialSafeDetail(dialErr); got != want {
+			t.Errorf("reconnect label detail = %q, want unchanged %q", got, want)
 		}
 	})
 }

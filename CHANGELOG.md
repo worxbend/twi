@@ -30,6 +30,9 @@ report their build revision and `development` unless an explicit version is supp
   real Twitch redirect. The callback server also bounds read, write and idle
   time at 10 seconds and sends `Cache-Control: no-store` and
   `Referrer-Policy: no-referrer`.
+- A failed manual chat reconnect returns an error whose text has the OAuth
+  token redacted, so logging it can no longer leak the token. The status bar
+  message is unchanged.
 
 ### Fixed
 
