@@ -6,7 +6,7 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -50,7 +50,7 @@ func (m shellModel) tabBarLine(width int) string {
 	labels := m.tabBarLabelsForWidth(context, width)
 
 	plain := " " + strings.Join(labels, "  ")
-	available := width - uniseg.StringWidth(plain)
+	available := width - termtext.Width(plain)
 	contextStart := -1
 	visibleContext := ""
 	if context != "" && available > 0 {
@@ -59,8 +59,8 @@ func (m shellModel) tabBarLine(width int) string {
 			contextWidth -= 2
 		}
 		visibleContext = tabBarContextForWidth(username, channel, contextWidth)
-		gap := available - uniseg.StringWidth(visibleContext)
-		contextStart = uniseg.StringWidth(plain) + gap
+		gap := available - termtext.Width(visibleContext)
+		contextStart = termtext.Width(plain) + gap
 		plain += strings.Repeat(" ", gap) + visibleContext
 	}
 
@@ -77,17 +77,17 @@ func (m shellModel) tabBarLine(width int) string {
 	var spans []lineSpan
 	position := 1 // the run's leading space
 	for _, label := range labels {
-		labelWidth := uniseg.StringWidth(label)
+		labelWidth := termtext.Width(label)
 		if strings.HasPrefix(label, "*") {
 			start := max(position-1, 0)
-			end := min(position+labelWidth+1, uniseg.StringWidth(plain))
+			end := min(position+labelWidth+1, termtext.Width(plain))
 			spans = append(spans, lineSpan{start: start, end: end, piece: pill})
 		}
 		position += labelWidth + 2
 	}
 	if contextStart >= 0 {
-		contextWidth := uniseg.StringWidth(visibleContext)
-		channelWidth := uniseg.StringWidth(channel)
+		contextWidth := termtext.Width(visibleContext)
+		channelWidth := termtext.Width(channel)
 		if channel != "" && contextWidth >= channelWidth {
 			spans = append(spans, lineSpan{
 				start: contextStart + contextWidth - channelWidth,
@@ -106,10 +106,10 @@ func (m shellModel) tabBarLine(width int) string {
 // cannot drift from what is drawn.
 func (m shellModel) tabBarLabelsForWidth(context string, width int) []string {
 	labels := m.tabBarLabels(false)
-	if uniseg.StringWidth(" "+strings.Join(labels, "  "))+2+uniseg.StringWidth(context) > width {
+	if termtext.Width(" "+strings.Join(labels, "  "))+2+termtext.Width(context) > width {
 		labels = m.tabBarLabels(true)
 	}
-	if uniseg.StringWidth(" "+strings.Join(labels, "  "))+2+uniseg.StringWidth(context) > width {
+	if termtext.Width(" "+strings.Join(labels, "  "))+2+termtext.Width(context) > width {
 		labels = []string{m.activeTabMarker()}
 	}
 	return labels
@@ -173,9 +173,9 @@ func tabBarContextForWidth(username, channel string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	channelWidth := uniseg.StringWidth(channel)
+	channelWidth := termtext.Width(channel)
 	if channelWidth >= width {
-		return truncateDisplayWidth(channel, width)
+		return strings.TrimRight(termtext.Take(channel, width), " ")
 	}
 	if username == "" {
 		return channel
@@ -184,11 +184,7 @@ func tabBarContextForWidth(username, channel string, width int) string {
 	if usernameWidth <= 0 {
 		return channel
 	}
-	return truncateDisplayWidth(username, usernameWidth) + "  " + channel
-}
-
-func truncateDisplayWidth(value string, width int) string {
-	return strings.TrimRight(fitLine(value, width), " ")
+	return strings.TrimRight(termtext.Take(username, usernameWidth), " ") + "  " + channel
 }
 
 func sanitizeTabBarValue(value string) string {
