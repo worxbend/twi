@@ -1147,8 +1147,8 @@ func TestMockShellFastModeRevealsIncomingMessage(t *testing.T) {
 	}
 
 	initial := ansi.Strip(model.View().Content)
-	clock.Add(mockRevealDelay)
-	updated, _ = model.Update(mockAnimationTickMsg{})
+	clock.Add(revealTickInterval)
+	updated, _ = model.Update(revealTickMsg{})
 	model = updated.(shellModel)
 	if got := ansi.Strip(model.View().Content); got == initial {
 		t.Fatalf("first animation tick did not change view:\n%s", got)
@@ -1430,8 +1430,8 @@ func TestMockShellResizeDuringAnimationStaysWithinBounds(t *testing.T) {
 	})
 	model = updated.(shellModel)
 
-	clock.Add(mockRevealDelay)
-	updated, _ = model.Update(mockAnimationTickMsg{})
+	clock.Add(revealTickInterval)
+	updated, _ = model.Update(revealTickMsg{})
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
 	view := ansi.Strip(updated.View().Content)
@@ -1448,8 +1448,8 @@ func TestMockShellResizeReflowsActiveRevealInBothDirections(t *testing.T) {
 		message: mockIncomingMessage("example", "resize-reflow", strings.Repeat("active reveal wraps responsively ", 8)),
 	})
 	model = updated.(shellModel)
-	clock.Add(45 * mockRevealDelay)
-	updated, _ = model.Update(mockAnimationTickMsg{})
+	clock.Add(45 * revealTickInterval)
+	updated, _ = model.Update(revealTickMsg{})
 	model = updated.(shellModel)
 	revealID := model.activeChannelState().activeOrder[0]
 
@@ -2559,8 +2559,8 @@ func changedRevealFrames(t *testing.T, mode, text string) int {
 	changed := 0
 	for model.activeChannelState().revealQueue.Len() > 0 {
 		before := ansi.Strip(model.View().Content)
-		clock.Add(mockRevealDelay)
-		updated, _ = model.Update(mockAnimationTickMsg{})
+		clock.Add(revealTickInterval)
+		updated, _ = model.Update(revealTickMsg{})
 		model = updated.(shellModel)
 		if after := ansi.Strip(model.View().Content); after != before {
 			changed++
@@ -2579,8 +2579,8 @@ func driveRevealToCompletion(t *testing.T, model *shellModel, clock *appFakeCloc
 		if i > 1000 {
 			t.Fatal("reveal did not complete")
 		}
-		clock.Add(mockRevealDelay)
-		updated, _ := model.Update(mockAnimationTickMsg{})
+		clock.Add(revealTickInterval)
+		updated, _ := model.Update(revealTickMsg{})
 		*model = updated.(shellModel)
 	}
 }

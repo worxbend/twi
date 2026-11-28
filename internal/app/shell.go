@@ -27,7 +27,7 @@ const (
 	defaultShellWidth     = 88
 	defaultShellHeight    = 22
 	mockIncomingDelay     = 650 * time.Millisecond
-	mockRevealDelay       = 20 * time.Millisecond
+	revealTickInterval    = 20 * time.Millisecond
 	sidebarMinWidth       = 72
 	sidebarNormalSize     = 18
 	sidebarWideSize       = 24
@@ -104,7 +104,8 @@ type shellModel struct {
 	// rowCache memoizes per-message rendered rows across repaints. It is a
 	// pointer so the copies Bubble Tea makes on every Update share one cache.
 	rowCache *chatRowCache
-	// incoming, nextIncoming and nextReveal drive the mock chat source only.
+	// incoming and nextIncoming drive the mock source; nextReveal numbers
+	// reveal IDs for every source.
 	incoming     []twitch.ChatMessage
 	nextIncoming int
 	nextReveal   int
@@ -387,7 +388,7 @@ type mockIncomingMessageMsg struct {
 	index     int
 }
 
-type mockAnimationTickMsg struct{}
+type revealTickMsg struct{}
 
 type chatClientMessageMsg struct {
 	message twitch.ChatMessage
@@ -749,7 +750,7 @@ func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 		m.metrics.channelMetricsTickScheduled = false
 		cmd := tea.Batch(m.resolveChannelMetricsCommand(), m.scheduleChannelMetricsTick())
 		return *m, cmd, true
-	case mockAnimationTickMsg:
+	case revealTickMsg:
 		m.frames.revealTickScheduled = false
 		// Every channel's queue advances, not just the active one: a reveal
 		// still in flight when the user switches channel would otherwise
@@ -837,16 +838,6 @@ func (m *shellModel) updateAsyncResults(msg tea.Msg) (shellModel, tea.Cmd, bool)
 	return *m, nil, false
 }
 
-// handleKey routes one keypress.
-//
-// It is separated from Update because keyboard handling is by far the largest
-// part of it -- the other twenty-odd message types are a handful of lines
-// each -- and mixing the two made Update impossible to read as a whole.
-//
-// The order below is the precedence of the bindings, and it matters: keys
-// that must work everywhere (quit, tab switching, the panel toggles) are
-// consumed first, then an open overlay or a non-chat tab gets first refusal
-// on what is left, and only then do the chat-view bindings apply.
 // droppedMessageCount reports messages lost to a full buffer, or zero for a
 // source that cannot drop (mock mode, test fakes).
 func (m shellModel) droppedMessageCount() uint64 {
@@ -2189,8 +2180,6 @@ func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
 	}
 }
 
-// markMessageDeleted flags every retained message matching pred, in both the
-// settled backlog and any message still animating in.
 // applyUserState records the authenticated user's own badges and identity for
 // the target channel. Twitch re-sends USERSTATE after every message that user
 // sends, so this stays current as roles change mid-session.
@@ -2349,7 +2338,7 @@ func (m *shellModel) nextRevealID(message twitch.ChatMessage) string {
 	m.nextReveal++
 	base := message.ID
 	if base == "" {
-		base = "mock-message"
+		base = "message"
 	}
 	return fmt.Sprintf("%s/%d", base, m.nextReveal)
 }
@@ -2470,8 +2459,8 @@ func (m *shellModel) scheduleRevealTick() tea.Cmd {
 		return nil
 	}
 	m.frames.revealTickScheduled = true
-	return tea.Tick(mockRevealDelay, func(time.Time) tea.Msg {
-		return mockAnimationTickMsg{}
+	return tea.Tick(revealTickInterval, func(time.Time) tea.Msg {
+		return revealTickMsg{}
 	})
 }
 

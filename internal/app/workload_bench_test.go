@@ -81,7 +81,7 @@ func BenchmarkTUIWorkload(b *testing.B) {
 				model = applyWorkloadMsg(model, animation.FrameMsg{At: clock.now})
 				if workload.animation != "off" {
 					for range 5 {
-						model = applyWorkloadMsg(model, mockAnimationTickMsg{})
+						model = applyWorkloadMsg(model, revealTickMsg{})
 					}
 				}
 				_ = model.View()

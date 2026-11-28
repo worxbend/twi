@@ -226,6 +226,16 @@ func (m *shellModel) handleMentionKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd,
 	return *m, nil, false
 }
 
+// handleKey routes one keypress.
+//
+// It is separated from Update because keyboard handling is by far the largest
+// part of it -- the other twenty-odd message types are a handful of lines
+// each -- and mixing the two made Update impossible to read as a whole.
+//
+// The order below is the precedence of the bindings, and it matters: keys
+// that must work everywhere (quit, tab switching, the panel toggles) are
+// consumed first, then an open overlay or a non-chat tab gets first refusal
+// on what is left, and only then do the chat-view bindings apply.
 func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	if model, cmd, handled := m.handleAlwaysOnKey(msg); handled {
 		return model, cmd

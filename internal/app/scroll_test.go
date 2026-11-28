@@ -65,8 +65,8 @@ func TestCompletingRevealBatchWhileScrolledKeepsViewport(t *testing.T) {
 		if ticks > 1000 {
 			t.Fatal("reveals did not complete")
 		}
-		clock.Add(mockRevealDelay)
-		h.send(mockAnimationTickMsg{})
+		clock.Add(revealTickInterval)
+		h.send(revealTickMsg{})
 		if got := queueLen(); got != 0 && got != batch {
 			t.Fatalf("reveal queue len = %d mid-run, want the batch to finish in one tick", got)
 		}
