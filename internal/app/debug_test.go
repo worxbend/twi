@@ -7,17 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
 	var logs bytes.Buffer
 	logger := debuglog.New(&logs, debuglog.Options{
 		Enabled: true,
-		Secrets: []auth.Secret{
-			auth.NewSecret("explicit-send-secret"),
+		Secrets: []secret.Secret{
+			secret.NewSecret("explicit-send-secret"),
 		},
 	})
 	model := newLiveModelWithClockAndOptions("example", config.Default(), NewFakeChatClient(1), nil, ClientOptions{DebugLogger: logger})

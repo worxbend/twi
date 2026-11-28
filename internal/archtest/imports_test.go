@@ -302,7 +302,6 @@ var productionRules = []rule{
 var knownViolations = map[string]string{
 	"internal/animation -> charm.land/bubbletea/v2":    "T-123",
 	"internal/animation -> internal/render":            "T-123",
-	"internal/app -> internal/auth":                    "T-079",
 	"internal/app -> internal/automation":              "T-095",
 	"internal/app -> internal/chatservice":             "T-095",
 	"internal/app -> internal/history":                 "T-095",

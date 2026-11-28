@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
@@ -259,7 +259,7 @@ const redactedMarker = "[redacted]"
 // redactSensitive then removes anything credential-shaped, which matters
 // because reply and system tags can quote text the user typed.
 func redactDiagnosticText(value string) string {
-	return auth.NewRedactor().WithPlaceholder(redactedMarker).Redact(textsafe.Display(value))
+	return secret.NewRedactor().WithPlaceholder(redactedMarker).Redact(textsafe.Display(value))
 }
 
 func sensitiveDiagnosticKey(key string) bool {

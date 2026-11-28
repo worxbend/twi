@@ -4,11 +4,11 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-var credentialRedactor = auth.NewRedactor()
+var credentialRedactor = secret.NewRedactor()
 
 var (
 	ErrReconnectUnavailable = errors.New("manual reconnect unavailable for this chat source")

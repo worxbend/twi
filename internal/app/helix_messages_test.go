@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -72,19 +72,19 @@ func newHelixScreenHarness(t *testing.T, c helixScreenCase) *shellHarness {
 // and every Helix-facing screen used to print err.Error() as is, so a token
 // in that text reached the terminal. The follow list already redacted.
 func TestHelixErrorsRenderWithoutCredentials(t *testing.T) {
-	const secret = "abc123"
-	leaky := fmt.Errorf("helix request failed: token oauth:%s; Authorization: Bearer %s", secret, secret)
+	const credential = "abc123"
+	leaky := fmt.Errorf("helix request failed: token oauth:%s; Authorization: Bearer %s", credential, credential)
 	for _, c := range helixScreenCases() {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHelixScreenHarness(t, c)
 			h.send(c.result(h, leaky))
 
 			stored := c.stored(h)
-			if !strings.Contains(stored, auth.RedactedSecret) {
+			if !strings.Contains(stored, secret.RedactedSecret) {
 				t.Fatalf("stored message = %q, want the redacted error", stored)
 			}
 			for label, text := range map[string]string{"stored message": stored, "view": h.view()} {
-				if strings.Contains(text, secret) {
+				if strings.Contains(text, credential) {
 					t.Fatalf("%s leaks the credential:\n%s", label, text)
 				}
 			}
