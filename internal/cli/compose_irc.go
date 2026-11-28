@@ -6,11 +6,47 @@ import (
 	"sync"
 	"time"
 
+	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/irc"
 )
+
+// liveIRCTransportFactory builds a transport from whatever credentials are
+// current, not from the ones present at startup.
+//
+// The factory is called again for every manual reconnect, and a refresh in
+// between rotates both tokens. Reading through the holder is what makes ctrl+r
+// work after a refresh; capturing cfg by value is what made it rebuild the
+// client with credentials Twitch had already invalidated.
+func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) app.ChatTransportFactory {
+	return func(context.Context) (twitch.ChatClient, error) {
+		return irc.NewClient(liveIRCConfig(cfg, holder, logger, credentialStatus))
+	}
+}
+
+// liveIRCConfig assembles the transport config from the credentials that are
+// current right now, which is the whole point of the holder.
+func liveIRCConfig(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) irc.Config {
+	creds := tokenCredentials(holder.current())
+	refresh, sharedCallback, validate := sharedIRCRefresh(cfg, holder, credentialStatus)
+	ircCfg := irc.Config{
+		ValidateOAuth:  validate,
+		Username:       creds.Username,
+		OAuthToken:     creds.OAuthToken,
+		Secrets:        ircSecrets(creds),
+		Channels:       cfg.DefaultChannels,
+		DebugLogger:    logger,
+		OnOAuthRefresh: sharedCallback,
+	}
+	if creds.RefreshAvailable() {
+		ircCfg.RefreshOAuth = refresh
+	}
+	return ircCfg
+}
 
 // configureStoredRuntimeAuth enables coordinated refresh only for the active saved token.
 func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentialLoadStatus) {
