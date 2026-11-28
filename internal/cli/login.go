@@ -243,13 +243,6 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		return 1
 	}
 
-	waiter, err := r.newLoginCallbackWaiter(request.RedirectURI)
-	if err != nil {
-		reportFailure("cli.login.callback_unavailable", "prepare login callback", err)
-		return 2
-	}
-	defer waiter.Close()
-
 	ctx, cancel := r.newLoginContext(opts.timeout)
 	stopParent := context.AfterFunc(parent, cancel)
 	defer stopParent()
@@ -261,6 +254,12 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		reportFailure("cli.login.begin_failed", "start login", err)
 		return 1
 	}
+	waiter, err := r.newLoginCallbackWaiter(request.RedirectURI, challenge.State)
+	if err != nil {
+		reportFailure("cli.login.callback_unavailable", "prepare login callback", err)
+		return 2
+	}
+	defer waiter.Close()
 	logger = logger.WithSecrets(challenge.AuthorizationURL, challenge.State)
 	logger.Log(context.Background(), "cli.login.begin_succeeded",
 		slog.Int("scope_count", len(challenge.Scopes)),
@@ -279,7 +278,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	}
 	logger.Log(context.Background(), "cli.login.browser_opened")
 
-	callback, err := waiter.Wait(ctx, challenge.State)
+	callback, err := waiter.Wait(ctx)
 	if err != nil {
 		reportFailure("cli.login.callback_failed", "wait for OAuth callback", err)
 		return 1

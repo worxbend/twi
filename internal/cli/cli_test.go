@@ -503,7 +503,7 @@ func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.
 		expiringIn(time.Minute),
 	)
 	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
-	r.newLoginCallbackWaiter = func(redirectURI string) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(redirectURI string, _ auth.Secret) (loginCallbackWaiter, error) {
 		if redirectURI != defaultLoginRedirectURI {
 			t.Fatalf("redirect URI = %q, want %q", redirectURI, defaultLoginRedirectURI)
 		}

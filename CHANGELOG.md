@@ -20,6 +20,11 @@ report their build revision and `development` unless an explicit version is supp
 - `twi chat`, `twi login` and `twi doctor` warn when `config.toml` holds a
   token or client secret but is readable by group/other, and print the
   `chmod 600` fix. The file still loads.
+- `twi login`'s localhost callback now rejects a request whose OAuth state or
+  Host does not match with `400`, so a forged request can no longer block the
+  real Twitch redirect. The callback server also bounds read, write and idle
+  time at 10 seconds and sends `Cache-Control: no-store` and
+  `Referrer-Policy: no-referrer`.
 ### Fixed
 
 - **Twitch rate limits past the request deadline:** a Helix read or chat send

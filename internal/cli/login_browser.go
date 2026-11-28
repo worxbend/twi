@@ -11,6 +11,15 @@ import (
 	"time"
 )
 
+// openBrowser hands targetURL to $BROWSER, open or xdg-open.
+//
+// security: accepted risk (SEC-008, SEC-020). The authorization URL, state
+// included, travels on the browser command's argv, which other local users
+// can read from /proc/<pid>/cmdline. xdg-open, open and $BROWSER take the URL
+// only on argv, so there is no portable alternative. A local user who reads
+// the state could race the real redirect with their own code and get their
+// account saved (login CSRF). twi prints the logged-in user on success, so
+// the victim can see it and log in again.
 func (r *runner) openBrowser(ctx context.Context, targetURL string) error {
 	targetURL = strings.TrimSpace(targetURL)
 	if targetURL == "" {

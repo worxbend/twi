@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net"
@@ -14,21 +15,39 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 )
 
+// loginCallbackServerTimeout bounds every read, write and idle keep-alive on
+// the loopback callback server, so a stalled local client cannot hold it open.
+const loginCallbackServerTimeout = 10 * time.Second
+
 type loginCallbackWaiter interface {
-	Wait(context.Context, auth.Secret) (auth.LoginCallback, error)
+	Wait(context.Context) (auth.LoginCallback, error)
 	Close() error
 }
 
+// localLoginCallbackWaiter serves the OAuth redirect on the loopback address
+// and hands exactly one callback whose state matches expectedState to Wait.
+// Requests with any other state are rejected without taking the slot, so a
+// local process or web page cannot block or hijack the real redirect.
 type localLoginCallbackWaiter struct {
-	server *http.Server
-	done   chan string
-	errs   chan error
+	server        *http.Server
+	expectedState auth.Secret
+	callbackHost  string
+	callbackPath  string
+	done          chan url.Values
+	errs          chan error
 
 	closeOnce sync.Once
 	closeErr  error
 }
 
-func newLocalLoginCallbackWaiter(rawRedirectURI string) (*localLoginCallbackWaiter, error) {
+// newLocalLoginCallbackWaiter starts listening before the browser opens. It
+// takes the login's state up front because Twitch may redirect at once when
+// the user has already authorized the app.
+func newLocalLoginCallbackWaiter(rawRedirectURI string, expectedState auth.Secret) (*localLoginCallbackWaiter, error) {
+	// An empty expected state would make an empty received state match.
+	if !expectedState.Present() {
+		return nil, errors.New("OAuth callback requires the login state")
+	}
 	parsed, err := validateLocalLoginRedirectURI(rawRedirectURI)
 	if err != nil {
 		return nil, err
@@ -40,32 +59,23 @@ func newLocalLoginCallbackWaiter(rawRedirectURI string) (*localLoginCallbackWait
 	}
 
 	waiter := &localLoginCallbackWaiter{
-		done: make(chan string, 1),
-		errs: make(chan error, 1),
+		expectedState: expectedState,
+		callbackHost:  parsed.Host,
+		callbackPath:  parsed.EscapedPath(),
+		done:          make(chan url.Values, 1),
+		errs:          make(chan error, 1),
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc(parsed.EscapedPath(), func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		if r.URL.EscapedPath() != parsed.EscapedPath() {
-			http.NotFound(w, r)
-			return
-		}
+	mux.HandleFunc(parsed.EscapedPath(), waiter.serveCallback)
 
-		rawCallbackURL := "http://" + r.Host + r.URL.RequestURI()
-		select {
-		case waiter.done <- rawCallbackURL:
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			fmt.Fprintln(w, "twi received the Twitch login callback. You can return to the terminal.")
-		default:
-			http.Error(w, "callback already received", http.StatusConflict)
-		}
-	})
-
-	waiter.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	waiter.server = &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       loginCallbackServerTimeout,
+		WriteTimeout:      loginCallbackServerTimeout,
+		IdleTimeout:       loginCallbackServerTimeout,
+	}
 	go func() {
 		if err := waiter.server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			select {
@@ -77,14 +87,44 @@ func newLocalLoginCallbackWaiter(rawRedirectURI string) (*localLoginCallbackWait
 	return waiter, nil
 }
 
-func (w *localLoginCallbackWaiter) Wait(ctx context.Context, expectedState auth.Secret) (auth.LoginCallback, error) {
+func (w *localLoginCallbackWaiter) serveCallback(rw http.ResponseWriter, r *http.Request) {
+	rw.Header().Set("Cache-Control", "no-store")
+	rw.Header().Set("Referrer-Policy", "no-referrer")
+	switch {
+	case r.Method != http.MethodGet:
+		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	case r.URL.EscapedPath() != w.callbackPath:
+		http.NotFound(rw, r)
+		return
+	case !strings.EqualFold(r.Host, w.callbackHost):
+		// DNS-rebinding hygiene: the redirect always names the configured host.
+		http.Error(rw, "unexpected host", http.StatusBadRequest)
+		return
+	}
+
+	query := r.URL.Query()
+	if !w.stateMatches(query.Get("state")) {
+		http.Error(rw, "invalid OAuth state", http.StatusBadRequest)
+		return
+	}
 	select {
-	case rawCallbackURL := <-w.done:
-		request, err := http.NewRequest(http.MethodGet, rawCallbackURL, nil)
-		if err != nil {
-			return auth.LoginCallback{}, fmt.Errorf("parse OAuth callback: %w", err)
-		}
-		return auth.LoginCallbackFromRequest(request, expectedState), nil
+	case w.done <- query:
+		rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintln(rw, "twi received the Twitch login callback. You can return to the terminal.")
+	default:
+		http.Error(rw, "callback already received", http.StatusConflict)
+	}
+}
+
+func (w *localLoginCallbackWaiter) stateMatches(received string) bool {
+	return subtle.ConstantTimeCompare([]byte(received), []byte(w.expectedState.Reveal())) == 1
+}
+
+func (w *localLoginCallbackWaiter) Wait(ctx context.Context) (auth.LoginCallback, error) {
+	select {
+	case query := <-w.done:
+		return auth.LoginCallbackFromQuery(query, w.expectedState), nil
 	case err := <-w.errs:
 		return auth.LoginCallback{}, err
 	case <-ctx.Done():

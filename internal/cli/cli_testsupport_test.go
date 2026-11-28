@@ -32,12 +32,13 @@ type loginFixture struct {
 }
 
 type fakeLoginCallbackWaiter struct {
-	callback auth.LoginCallback
-	err      error
-	closed   bool
+	callback      auth.LoginCallback
+	expectedState auth.Secret
+	err           error
+	closed        bool
 }
 
-func (w *fakeLoginCallbackWaiter) Wait(ctx context.Context, expectedState auth.Secret) (auth.LoginCallback, error) {
+func (w *fakeLoginCallbackWaiter) Wait(ctx context.Context) (auth.LoginCallback, error) {
 	if err := ctx.Err(); err != nil {
 		return auth.LoginCallback{}, err
 	}
@@ -46,7 +47,7 @@ func (w *fakeLoginCallbackWaiter) Wait(ctx context.Context, expectedState auth.S
 	}
 	callback := w.callback
 	if !callback.ExpectedState.Present() {
-		callback.ExpectedState = expectedState
+		callback.ExpectedState = w.expectedState
 	}
 	return callback, nil
 }
@@ -94,7 +95,8 @@ func installFakeLogin(t *testing.T, r *runner, opts ...loginChallengeOption) *lo
 	r.newLoginFlow = func() auth.LoginFlow {
 		return fixture.flow
 	}
-	r.newLoginCallbackWaiter = func(string) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(_ string, expectedState auth.Secret) (loginCallbackWaiter, error) {
+		fixture.waiter.expectedState = expectedState
 		return fixture.waiter, nil
 	}
 	r.openLoginBrowser = func(_ context.Context, targetURL string) error {

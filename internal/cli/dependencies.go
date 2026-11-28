@@ -36,7 +36,7 @@ type runner struct {
 	newLoginFlow                   func() auth.LoginFlow
 	newDeviceLoginFlow             func() auth.DeviceLoginFlow
 	newLoginContext                func(timeout time.Duration) (context.Context, context.CancelFunc)
-	newLoginCallbackWaiter         func(redirectURI string) (loginCallbackWaiter, error)
+	newLoginCallbackWaiter         func(redirectURI string, expectedState auth.Secret) (loginCallbackWaiter, error)
 	openLoginBrowser               func(context.Context, string) error
 	setupInput                     io.Reader
 	// browserExitGracePeriod is how long openBrowser waits for a freshly launched
@@ -105,8 +105,8 @@ func newRunner() *runner {
 	r.newLoginContext = func(timeout time.Duration) (context.Context, context.CancelFunc) {
 		return context.WithTimeout(context.Background(), timeout)
 	}
-	r.newLoginCallbackWaiter = func(redirectURI string) (loginCallbackWaiter, error) {
-		return newLocalLoginCallbackWaiter(redirectURI)
+	r.newLoginCallbackWaiter = func(redirectURI string, expectedState auth.Secret) (loginCallbackWaiter, error) {
+		return newLocalLoginCallbackWaiter(redirectURI, expectedState)
 	}
 	r.openLoginBrowser = r.openBrowser
 	r.setupInput = os.Stdin

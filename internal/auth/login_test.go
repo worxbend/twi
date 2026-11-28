@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -110,6 +111,28 @@ func TestLoginCallbackFromRequestParsesCallbackValues(t *testing.T) {
 		if strings.Contains(formatted, raw) {
 			t.Fatalf("formatted callback leaked %q: %s", raw, formatted)
 		}
+	}
+}
+
+func TestLoginCallbackFromQueryParsesCallbackValues(t *testing.T) {
+	query := url.Values{
+		"code":              {"callback-code"},
+		"state":             {"state-secret"},
+		"error":             {" access_denied "},
+		"error_description": {"user denied"},
+	}
+
+	callback := LoginCallbackFromQuery(query, NewSecret("expected-state"))
+
+	want := LoginCallback{
+		Code:             NewSecret("callback-code"),
+		State:            NewSecret("state-secret"),
+		ExpectedState:    NewSecret("expected-state"),
+		Error:            "access_denied",
+		ErrorDescription: "user denied",
+	}
+	if !reflect.DeepEqual(callback, want) {
+		t.Fatalf("callback = %#v, want parsed query values", callback)
 	}
 }
 
