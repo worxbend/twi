@@ -204,42 +204,13 @@ func urlHasCredentialMarker(parsed *url.URL) bool {
 	return false
 }
 
-// credentialMarkers are the substrings containsCredentialMarker scans for.
-// Package-level because the list is constant and the scan runs per debug-log
-// attribute value.
-var credentialMarkers = []string{
-	"oauth:",
-	"access_token",
-	"oauth_token",
-	"refresh_token",
-	"client_secret",
-	"authorization_code",
-	"code_verifier",
-	"code_challenge",
-	"authorization",
-	"bearer ",
-	"state=",
-	"state:",
-	"code=",
-	"code:",
-}
-
 // containsCredentialMarker reports whether a debug-log attribute value looks
 // like it carries a credential.
 //
-// twi has two scanners of this shape -- this one and
-// config.containsSecretMarker -- and they look similar enough to invite
-// merging. They must not be merged. Each is tuned to a different input and a
-// different risk: this one reads free-form attribute values written by twi
-// itself, so it matches bare words like "authorization" that would be far too
-// broad elsewhere. Folding the two lists into one would silently widen or
-// narrow both of them at once.
+// It shares secret's credential-key list with config.containsSecretMarker
+// but not its mode. This one reads free-form attribute values written by twi
+// itself, so it uses secret.MarkerLoose, which matches bare words like
+// "authorization" that would be far too broad for config values.
 func containsCredentialMarker(value string) bool {
-	lower := strings.ToLower(strings.TrimSpace(value))
-	for _, marker := range credentialMarkers {
-		if strings.Contains(lower, marker) {
-			return true
-		}
-	}
-	return false
+	return secret.ContainsCredentialMarker(strings.TrimSpace(value), secret.MarkerLoose)
 }
