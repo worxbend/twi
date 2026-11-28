@@ -112,10 +112,17 @@ The rule covers `HistoryPolicy` users: history, sendquota and the
 `TestStateThroughSymlinkedAncestor` (sendquota) and the contract table pin
 both halves.
 
-Not checked: write bits on real (non-symlink) ancestors. A group-writable
-real ancestor was accepted before T-075 and still is: the walk rejects a
-symlink another user plants there, and the leaf checks reject a directory
-they own.
+Open risk: write bits on real (non-symlink) ancestors are not checked. A
+group- or other-writable real ancestor was accepted before T-075 and still
+is. The walk rejects a symlink another user planted there, and the leaf
+checks reject a directory they own, but only at check time: callers reopen
+by path afterwards, so another user who can write a real ancestor can swap
+an entry under it between the check and the use. A whole-path rule (every
+directory owned by the user or root, with no group or other write bit
+unless it is sticky and holds a child the user or root owns) would close
+that. It was not adopted, because it rejects common layouts: with the user
+private group umask 0002 that Ubuntu applies, `~/.local` and
+`~/.local/state` are 0775, and so are the directories `t.TempDir` makes.
 
 ### Non-unix builds fail closed
 
