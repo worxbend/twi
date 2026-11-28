@@ -15,8 +15,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const rawEventTODO = "TODO: add a typed normalizer for this Twitch IRC message before rendering it in the app"
-
 const twitchEmoteStaticURLTemplate = "https://static-cdn.jtvnw.net/emoticons/v2/%s/static/light/2.0"
 
 // normalizeMessage converts a go-twitch-irc callback payload into the
@@ -48,10 +46,7 @@ func normalizeMessage(message gempir.Message) twitch.Event {
 	case *gempir.RawMessage:
 		return NormalizeRawMessage(*message)
 	default:
-		return twitch.Event{
-			Kind: twitch.EventRaw,
-			Raw:  twitch.RawEvent{TODO: rawEventTODO},
-		}
+		return twitch.Event{Kind: twitch.EventRaw}
 	}
 }
 
@@ -230,7 +225,6 @@ func NormalizeRawMessage(message gempir.RawMessage) twitch.Event {
 			Text:    textsafe.Display(message.Message),
 			Raw:     message.Raw,
 			RawTags: cloneStringMap(message.Tags),
-			TODO:    rawEventTODO,
 		},
 	}
 }

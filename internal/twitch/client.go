@@ -216,5 +216,4 @@ type RawEvent struct {
 	Raw     string
 	// RawTags is retained only for diagnostics/debug views.
 	RawTags map[string]string
-	TODO    string
 }

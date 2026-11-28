@@ -3,7 +3,6 @@ package irc
 import (
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -261,7 +260,7 @@ func TestNormalizeIRCProtocolEvents(t *testing.T) {
 			event: normalizeParsedFixture(t, `@debug=1 :tmi.twitch.tv UNSUPPORTED #pajlada :payload text`),
 			check: func(t *testing.T, event twitch.Event) {
 				t.Helper()
-				if event.Kind != twitch.EventRaw || !strings.Contains(event.Raw.TODO, "TODO") || event.Raw.RawType != "UNSUPPORTED" {
+				if event.Kind != twitch.EventRaw || event.Raw.RawType != "UNSUPPORTED" {
 					t.Fatalf("raw fallback event = %#v", event)
 				}
 			},
