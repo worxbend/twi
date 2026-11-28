@@ -63,22 +63,9 @@ type Config struct {
 	OnOAuthRefresh func(context.Context, OAuthRefresh) error
 }
 
-// OAuthRefresh describes refreshed Twitch OAuth credentials produced while
-// recovering from an IRC authentication failure.
-type OAuthRefresh struct {
-	AccessToken         auth.Secret
-	RefreshToken        auth.Secret
-	TokenType           string
-	Scopes              []auth.Scope
-	ExpiresAt           time.Time
-	RefreshedAt         time.Time
-	RefreshTokenUpdated bool
-}
-
-// Redactor returns an auth redactor configured with refreshed token material.
-func (r OAuthRefresh) Redactor() auth.Redactor {
-	return auth.NewRedactor(r.AccessToken, r.RefreshToken)
-}
+// OAuthRefresh is the former name of auth.RefreshResult, kept while callers
+// migrate (T-050).
+type OAuthRefresh = auth.RefreshResult
 
 type chatSession interface {
 	Connect() error
