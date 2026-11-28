@@ -1,0 +1,93 @@
+package irc
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"errors"
+	"io"
+	"net"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Twitch IRC wire facts shared by managedSession (the chat client's socket)
+// and Producer (the synchronous sender). Each used to keep its own copy, and
+// the copies had begun to drift (NET-014).
+const (
+	twitchIRCAddr = "irc.chat.twitch.tv:6697"
+	dialTimeout   = 15 * time.Second
+	writeTimeout  = 15 * time.Second
+	maxLineBytes  = 64 * 1024
+
+	maxReplyParentIDBytes = 512
+	// replyParentIDForbidden would end the IRCv3 tag value or the line.
+	replyParentIDForbidden = " ;\\\t\r\n"
+)
+
+// dialTwitchIRC opens a TLS connection to Twitch chat. TLS takes the server
+// name from twitchIRCAddr.
+func dialTwitchIRC(ctx context.Context) (net.Conn, error) {
+	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: dialTimeout}, Config: &tls.Config{MinVersion: tls.VersionTLS12}}
+	return dialer.DialContext(ctx, "tcp", twitchIRCAddr)
+}
+
+// registrationLines are the lines that open a session, in order.
+func registrationLines(caps []string, token, nick string) []string {
+	return []string{"CAP REQ :" + strings.Join(caps, " "), "PASS " + token, "NICK " + nick}
+}
+
+// newLineScanner splits an IRC stream into lines of at most maxLineBytes.
+func newLineScanner(r io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 4096), maxLineBytes)
+	return scanner
+}
+
+// validateReplyParentID accepts an id that is safe to send as a
+// reply-parent-msg-id tag value. An empty id means "not a reply" and passes.
+func validateReplyParentID(id string) error {
+	if !utf8.ValidString(id) || len(id) > maxReplyParentIDBytes || strings.ContainsAny(id, replyParentIDForbidden) {
+		return errors.New("invalid IRC reply identifier")
+	}
+	for _, character := range id {
+		if unicode.IsControl(character) {
+			return errors.New("invalid IRC reply identifier")
+		}
+	}
+	return nil
+}
+
+// authNoticeTexts are the NOTICE bodies Twitch sends when login itself fails.
+//
+// These arrive before registration completes, on the "*" channel, with no
+// msg-id, so the text is the only signal available. Every tagged notice --
+// msg_banned, no_permission, msg_channel_suspended and the rest -- describes
+// channel or account state on a connection that authenticated fine, and none
+// of them belong here.
+var authNoticeTexts = []string{
+	"login authentication failed",
+	"login unsuccessful",
+	"improperly formatted auth",
+}
+
+// isAuthNoticeText reports whether a NOTICE body means the credentials were
+// rejected.
+//
+// It matches the specific bodies Twitch sends for a failed login rather than
+// searching for "auth", "invalid", "permission" or "scope" anywhere in the
+// notice. That broad matching flipped the whole client to a failed state --
+// red status bar, "verify your OAuth token" -- on an ordinary no_permission
+// notice, while the connection was perfectly healthy.
+func isAuthNoticeText(text string) bool {
+	text = strings.ToLower(strings.TrimSpace(text))
+	if text == "" {
+		return false
+	}
+	return slices.ContainsFunc(authNoticeTexts, func(known string) bool {
+		return strings.Contains(text, known)
+	})
+}

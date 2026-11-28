@@ -1,9 +1,7 @@
 package irc
 
 import (
-	"bufio"
 	"context"
-	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -52,10 +50,7 @@ var _ chatSession = (*managedSession)(nil)
 
 func newManagedSession(username, token string, channels []string) *managedSession {
 	session := &managedSession{username: username, token: token, channels: normalizeChannels(channels), outgoing: make(chan string, 128), controls: make(chan string, 16), joins: make(chan string, 100), Capabilities: []string{gempir.TagsCapability, gempir.CommandsCapability, gempir.MembershipCapability}, pingInterval: 30 * time.Second, readTimeout: 90 * time.Second}
-	session.dial = func(ctx context.Context) (net.Conn, error) {
-		dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 15 * time.Second}, Config: &tls.Config{MinVersion: tls.VersionTLS12}}
-		return dialer.DialContext(ctx, "tcp", "irc.chat.twitch.tv:6697")
-	}
+	session.dial = dialTwitchIRC
 	session.reserve = func(ctx context.Context, kind string, count int) error {
 		return sendquota.AcquireConnection(ctx, strings.ToLower(username), kind, count)
 	}
@@ -105,7 +100,7 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 		}
 	}()
 	defer func() { close(stopped); <-watchDone }()
-	for _, line := range []string{"CAP REQ :" + strings.Join(s.Capabilities, " "), "PASS " + s.token, "NICK " + s.username} {
+	for _, line := range registrationLines(s.Capabilities, s.token, s.username) {
 		if err = s.write(conn, line); err != nil {
 			return s.result(ctx, err)
 		}
@@ -116,8 +111,7 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 	go func() { defer workers.Done(); s.joiner(ctx) }()
 	go func() { defer workers.Done(); s.pinger(ctx) }()
 	defer func() { cancel(); _ = conn.Close(); workers.Wait() }()
-	scanner := bufio.NewScanner(conn)
-	scanner.Buffer(make([]byte, 4096), 64*1024)
+	scanner := newLineScanner(conn)
 	for {
 		if err = conn.SetReadDeadline(time.Now().Add(s.readTimeout)); err != nil {
 			return s.result(ctx, err)
@@ -248,7 +242,7 @@ func (s *managedSession) write(conn net.Conn, line string) error {
 	return s.writeUnlocked(conn, line)
 }
 func (s *managedSession) writeUnlocked(conn net.Conn, line string) error {
-	if err := conn.SetWriteDeadline(time.Now().Add(15 * time.Second)); err != nil {
+	if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
 		return err
 	}
 	payload := line + "\r\n"
@@ -374,7 +368,7 @@ func (s *managedSession) Say(channel, text string) {
 	s.enqueue(context.Background(), s.outgoing, "PRIVMSG #"+channel+" :"+truncateChatMessage(text))
 }
 func (s *managedSession) Reply(channel, parent, text string) {
-	if parent == "" || strings.ContainsAny(parent, " ;\\\t\r\n") {
+	if parent == "" || strings.ContainsAny(parent, replyParentIDForbidden) {
 		s.fail(errors.New("invalid IRC reply message identity"))
 		return
 	}

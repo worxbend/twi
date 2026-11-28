@@ -1,9 +1,7 @@
 package irc
 
 import (
-	"bufio"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -54,10 +53,7 @@ func NewProducer(ctx context.Context, config ProducerConfig) (*Producer, error) 
 	}
 	config.Login = channel.String()
 	if config.Dial == nil {
-		config.Dial = func(ctx context.Context) (net.Conn, error) {
-			dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 15 * time.Second}, Config: &tls.Config{ServerName: "irc.chat.twitch.tv", MinVersion: tls.VersionTLS12}}
-			return dialer.DialContext(ctx, "tcp", "irc.chat.twitch.tv:6697")
-		}
+		config.Dial = dialTwitchIRC
 	}
 	if config.ReserveAuth == nil {
 		config.ReserveAuth = func(ctx context.Context, login string) error {
@@ -135,8 +131,8 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 			return err
 		}
 	}
-	if strings.ContainsAny(message.ReplyToMessageID, " ;\\\t\r\n") {
-		return errors.New("invalid IRC reply identifier")
+	if err := validateReplyParentID(message.ReplyToMessageID); err != nil {
+		return err
 	}
 	session := p.session
 	select {
@@ -204,7 +200,7 @@ func (p *Producer) write(ctx context.Context, s *producerSession, line string) e
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(writeTimeout)
 	if value, ok := ctx.Deadline(); ok {
 		deadline = value
 	}
@@ -240,8 +236,7 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 		defer stop()
 		defer close(session.done)
 		defer p.closeSession(session)
-		reader := bufio.NewScanner(conn)
-		reader.Buffer(make([]byte, 4096), 64*1024)
+		reader := newLineScanner(conn)
 		for reader.Scan() {
 			line := reader.Text()
 			command, params := producerCommand(line)
@@ -278,7 +273,7 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 			}
 		}
 	}()
-	for _, line := range []string{"CAP REQ :twitch.tv/tags twitch.tv/commands", "PASS " + token, "NICK " + p.config.Login} {
+	for _, line := range registrationLines([]string{gempir.TagsCapability, gempir.CommandsCapability}, token, p.config.Login) {
 		if err := p.write(ctx, session, line); err != nil {
 			p.closeSession(session)
 			return err
@@ -334,13 +329,5 @@ func validateProducerWire(message twitch.OutboundMessage) error {
 			return errors.New("IRC message contains forbidden control")
 		}
 	}
-	if !utf8.ValidString(message.ReplyToMessageID) || len(message.ReplyToMessageID) > 512 || strings.ContainsAny(message.ReplyToMessageID, " ;\\\t\r\n") {
-		return errors.New("invalid IRC reply identifier")
-	}
-	for _, character := range message.ReplyToMessageID {
-		if unicode.IsControl(character) {
-			return errors.New("invalid IRC reply identifier")
-		}
-	}
-	return nil
+	return validateReplyParentID(message.ReplyToMessageID)
 }
