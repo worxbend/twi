@@ -115,7 +115,7 @@ type AuthorizationClient struct {
 }
 
 func NewAuthorizationClient(config ClientConfig) *AuthorizationClient {
-	return &AuthorizationClient{transport: newTransport(config.HTTPClient, config.ClientID, config.OAuthTokenSource, config.OAuthToken, config.RetryPolicy), endpoint: endpointOrDefault(config.Endpoint, "https://api.twitch.tv/helix/authorization/users")}
+	return &AuthorizationClient{transport: newTransport(config), endpoint: endpointOrDefault(config.Endpoint, "https://api.twitch.tv/helix/authorization/users")}
 }
 func (c *AuthorizationClient) GetGrants(ctx context.Context, ids []string) ([]AuthorizationGrant, error) {
 	if len(ids) < 1 || len(ids) > 10 {

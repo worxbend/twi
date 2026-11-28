@@ -55,8 +55,7 @@ func TestHelixChatAssetsClientGlobalAndChannelMetadata(t *testing.T) {
 		ChannelEmotesEndpoint: server.URL + "/emotes/channel",
 		GlobalBadgesEndpoint:  server.URL + "/badges/global",
 		ChannelBadgesEndpoint: server.URL + "/badges/channel",
-		ClientID:              "client-id",
-		OAuthToken:            "oauth:access-token",
+		ClientConfig:          ClientConfig{ClientID: "client-id", OAuthToken: "oauth:access-token"},
 	})
 
 	global, err := client.GetGlobalEmotes(context.Background())
@@ -154,7 +153,7 @@ func TestHelixChatAssetsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 
 	client := NewChatAssetsClient(ChatAssetsClientConfig{
 		GlobalEmotesEndpoint: server.URL,
-		OAuthToken:           "oauth:access-token",
+		ClientConfig:         ClientConfig{OAuthToken: "oauth:access-token"},
 	})
 	_, err := client.GetGlobalEmotes(context.Background())
 	if err == nil {

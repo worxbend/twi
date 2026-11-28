@@ -38,21 +38,18 @@ type transport struct {
 }
 
 // newTransport builds the shared plumbing from the fields every Helix
-// client config carries. A nil httpClient falls back to a client with a
+// client config carries. A nil HTTPClient falls back to a client with a
 // timeout so a zero-valued config still produces a usable client.
-func newTransport(httpClient *http.Client, clientID string, tokenSource func() string, staticToken string, policy ...*RetryPolicy) transport {
+func newTransport(cfg ClientConfig) transport {
+	httpClient := cfg.HTTPClient
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: defaultHTTPTimeout}
 	}
-	var selected *RetryPolicy
-	if len(policy) > 0 {
-		selected = policy[0]
-	}
 	return transport{
 		httpClient:       httpClient,
-		clientID:         strings.TrimSpace(clientID),
-		oauthTokenSource: resolveTokenSource(tokenSource, staticToken),
-		retry:            normalizeRetryPolicy(selected),
+		clientID:         strings.TrimSpace(cfg.ClientID),
+		oauthTokenSource: resolveTokenSource(cfg.OAuthTokenSource, cfg.OAuthToken),
+		retry:            normalizeRetryPolicy(cfg.RetryPolicy),
 	}
 }
 

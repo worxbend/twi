@@ -164,12 +164,12 @@ func newEmoteIndex(cfg config.Config, tokenSource func() string) *assets.EmoteIn
 	if !twitchAPIConfigured(cfg) {
 		return nil
 	}
-	return assets.NewEmoteIndex(helix.NewChatAssetsClient(helix.ChatAssetsClientConfig{
+	return assets.NewEmoteIndex(helix.NewChatAssetsClient(helix.ChatAssetsClientConfig{ClientConfig: helix.ClientConfig{
 		HTTPClient:       &http.Client{Timeout: helixInteractiveTimeout},
 		ClientID:         cfg.Twitch.ClientID,
 		OAuthToken:       cfg.Twitch.OAuthToken,
 		OAuthTokenSource: tokenSource,
-	}))
+	}}))
 }
 
 // newStreamStatusResolver wires the real Twitch Helix "Get Streams" LIVE

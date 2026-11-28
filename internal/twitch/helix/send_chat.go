@@ -47,7 +47,7 @@ func NewSendChatClient(cfg ClientConfig) *SendChatClient {
 	if timeout <= 0 {
 		timeout = 15 * time.Second
 	}
-	return &SendChatClient{transport: newTransport(cfg.HTTPClient, cfg.ClientID, cfg.OAuthTokenSource, cfg.OAuthToken, cfg.RetryPolicy), endpoint: endpointOrDefault(cfg.Endpoint, "https://api.twitch.tv/helix/chat/messages"), timeout: timeout}
+	return &SendChatClient{transport: newTransport(cfg), endpoint: endpointOrDefault(cfg.Endpoint, "https://api.twitch.tv/helix/chat/messages"), timeout: timeout}
 }
 func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (SendChatResult, int, error) {
 	for attempt := 0; ; attempt++ {

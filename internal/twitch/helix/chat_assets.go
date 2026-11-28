@@ -2,7 +2,6 @@ package helix
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -17,20 +16,15 @@ const (
 )
 
 // ChatAssetsClientConfig configures the Twitch Helix chat asset adapter.
-// Endpoint fields and HTTPClient are injectable for fake HTTP tests.
+// It carries the settings every Helix adapter takes, plus one endpoint per
+// chat asset lookup in place of ClientConfig.Endpoint, which this adapter
+// does not read. The endpoint fields are injectable for fake HTTP tests.
 type ChatAssetsClientConfig struct {
-	// OAuthTokenSource, when set, is read on every request so a token
-	// refreshed mid-session takes effect. OAuthToken is the static fallback
-	// used when no source is supplied.
-	OAuthTokenSource      func() string
+	ClientConfig
 	ChannelEmotesEndpoint string
 	GlobalEmotesEndpoint  string
 	ChannelBadgesEndpoint string
 	GlobalBadgesEndpoint  string
-	HTTPClient            *http.Client
-	ClientID              string
-	OAuthToken            string
-	RetryPolicy           *RetryPolicy
 }
 
 // ChatAssetsClient resolves Twitch emote and badge metadata through
@@ -51,7 +45,7 @@ func NewChatAssetsClient(cfg ChatAssetsClientConfig) *ChatAssetsClient {
 		globalEmotesEndpoint:  endpointOrDefault(cfg.GlobalEmotesEndpoint, defaultHelixGlobalEmotesURL),
 		channelBadgesEndpoint: endpointOrDefault(cfg.ChannelBadgesEndpoint, defaultHelixChannelBadgesURL),
 		globalBadgesEndpoint:  endpointOrDefault(cfg.GlobalBadgesEndpoint, defaultHelixGlobalBadgesURL),
-		transport:             newTransport(cfg.HTTPClient, cfg.ClientID, cfg.OAuthTokenSource, cfg.OAuthToken, cfg.RetryPolicy),
+		transport:             newTransport(cfg.ClientConfig),
 	}
 }
 
@@ -111,24 +105,15 @@ func fetchChatAsset[T any](ctx context.Context, c *ChatAssetsClient, endpoint, b
 	if err := ctx.Err(); err != nil {
 		return decoded, err
 	}
-	url, err := helixChatAssetURL(endpoint, broadcasterID)
+	var query url.Values
+	if broadcasterID != "" {
+		query = url.Values{"broadcaster_id": {broadcasterID}}
+	}
+	assetURL, err := queryURL(endpoint, query)
 	if err != nil {
 		return decoded, credentialSafeUserError("create Twitch chat asset request", err, c.token())
 	}
-	return getJSON[T](ctx, c.transport, url, chatAssetLabels)
-}
-
-func helixChatAssetURL(endpoint, broadcasterID string) (string, error) {
-	parsed, err := url.Parse(endpoint)
-	if err != nil {
-		return "", err
-	}
-	if broadcasterID != "" {
-		query := parsed.Query()
-		query.Set("broadcaster_id", broadcasterID)
-		parsed.RawQuery = query.Encode()
-	}
-	return parsed.String(), nil
+	return getJSON[T](ctx, c.transport, assetURL, chatAssetLabels)
 }
 
 type helixEmotesResponse struct {
