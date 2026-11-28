@@ -1,11 +1,14 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -102,5 +105,465 @@ func TestRateLimitedSendFailureShowsRateLimited(t *testing.T) {
 	}
 	if want := "rate limited: " + detail; h.channel("example").sendFeedback != want {
 		t.Fatalf("sendFeedback = %q, want %q", h.channel("example").sendFeedback, want)
+	}
+}
+
+func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testing.T) {
+	client := NewFakeChatClient(1)
+	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
+	if err := client.QueueSendResult(SendResult{MessageID: "sent-1", AcceptedAt: acceptedAt, Detail: "accepted by Twitch"}, nil); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	cfg := config.Default()
+	cfg.Twitch.Username = "self_user"
+	h := newLiveHarness(t, "example", cfg, client)
+	h.m.focus = focusComposer
+	h.channel("example").composerText = " hello chat "
+
+	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("Enter returned nil command, want send command")
+	}
+	if got := h.composer(); got != "" {
+		t.Fatalf("composerText after queue = %q, want cleared", got)
+	}
+	if send := h.channel("example").activeSend; send == nil || send.Channel != "example" || send.Text != "hello chat" {
+		t.Fatalf("activeSend = %#v, want queued trimmed send for #example", send)
+	}
+	if got, want := h.channel("example").sendState, composerSendSending; got != want {
+		t.Fatalf("sendState after queue = %q, want %q", got, want)
+	}
+
+	sendMsg := cmd()
+	completed, ok := sendMsg.(composerSendCompletedMsg)
+	if !ok {
+		t.Fatalf("send command returned %T, want composerSendCompletedMsg", sendMsg)
+	}
+	if extra := h.send(completed); extra != nil {
+		t.Fatalf("successful single send returned extra command %#v", extra)
+	}
+	if got := h.composer(); got != "" {
+		t.Fatalf("composerText after success = %q, want cleared", got)
+	}
+	if got, want := h.channel("example").sendState, composerSendSucceeded; got != want {
+		t.Fatalf("sendState after success = %q, want %q", got, want)
+	}
+	messages := h.messages()
+	if len(messages) != 1 {
+		t.Fatalf("messages after success = %d, want local sent message: %#v", len(messages), messages)
+	}
+	local := messages[0]
+	if local.ID != "sent-1" || local.Channel != "example" || local.Text != "hello chat" || local.DisplayName != "self_user" || local.Type != twitch.MessageTypeChat {
+		t.Fatalf("local sent message = %#v, want self-authored chat row", local)
+	}
+	if !local.Timestamp.Equal(acceptedAt) {
+		t.Fatalf("local sent timestamp = %v, want %v", local.Timestamp, acceptedAt)
+	}
+	sent := client.SentRequests()
+	if len(sent) != 1 || sent[0].Channel != "example" || sent[0].Text != "hello chat" {
+		t.Fatalf("SentRequests = %#v, want one trimmed send to active channel", sent)
+	}
+	view := h.view()
+	for _, want := range []string{"accepted by Twitch", "hello chat", "self_user"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("view missing %q after successful send:\n%s", want, view)
+		}
+	}
+}
+
+func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	cfg.Twitch.Username = "self_user"
+	client := NewFakeChatClient(1)
+	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
+	if err := client.QueueSendResult(SendResult{MessageID: "sent-echo", AcceptedAt: acceptedAt}, nil); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	model := newLiveModelWithClock("example", cfg, client, nil)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = "hello chat"
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	updated, _ = model.Update(cmd().(composerSendCompletedMsg))
+	model = updated.(shellModel)
+	if got := len(model.activeChannelState().messages); got != 1 {
+		t.Fatalf("messages after local echo = %d, want 1", got)
+	}
+
+	serverEcho := twitch.ChatMessage{
+		ID:          "sent-echo",
+		Channel:     "example",
+		Timestamp:   acceptedAt.Add(time.Second),
+		AuthorLogin: "self_user",
+		DisplayName: "Self User",
+		Text:        "hello chat from Twitch",
+		Type:        twitch.MessageTypeChat,
+	}
+	updated, _ = model.Update(chatClientMessageMsg{message: serverEcho, ok: true})
+	model = updated.(shellModel)
+
+	messages := model.activeChannelState().messages
+	if len(messages) != 1 {
+		t.Fatalf("messages after server echo = %d, want replacement only: %#v", len(messages), messages)
+	}
+	if messages[0].ID != "sent-echo" || messages[0].Text != "hello chat from Twitch" || messages[0].DisplayName != "Self User" {
+		t.Fatalf("message after server echo = %#v, want authoritative Twitch row", messages[0])
+	}
+}
+
+func TestLiveShellEnterIgnoresEmptyComposer(t *testing.T) {
+	client := NewFakeChatClient(1)
+	model := newLiveModelWithClock("example", config.Default(), client, nil)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = "   "
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("empty composer returned command %#v, want nil", cmd)
+	}
+	if model.activeChannelState().activeSend != nil || len(model.activeChannelState().sendQueue) != 0 {
+		t.Fatalf("empty composer queued send: active=%#v queue=%#v", model.activeChannelState().activeSend, model.activeChannelState().sendQueue)
+	}
+	if got := client.SentRequests(); len(got) != 0 {
+		t.Fatalf("SentRequests length = %d, want 0", len(got))
+	}
+}
+
+func TestLiveShellFailedSendShowsReasonAndRestoresComposer(t *testing.T) {
+	client := NewFakeChatClient(1)
+	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	model := newLiveModelWithClock("example", config.Default(), client, nil)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = "please send"
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	completed := cmd().(composerSendCompletedMsg)
+	updated, _ = model.Update(completed)
+	model = updated.(shellModel)
+
+	if got, want := model.activeChannelState().composerText, "please send"; got != want {
+		t.Fatalf("composerText after failed send = %q, want %q", got, want)
+	}
+	if got, want := model.activeChannelState().sendState, composerSendFailed; got != want {
+		t.Fatalf("sendState after failure = %q, want %q", got, want)
+	}
+	for _, want := range []string{"failed", errNetworkUnavailable.Error()} {
+		if !strings.Contains(ansi.Strip(model.View().Content), want) {
+			t.Fatalf("view missing %q after failed send:\n%s", want, ansi.Strip(model.View().Content))
+		}
+	}
+}
+
+func TestLiveShellSendFailureUsesSendScopeGuidance(t *testing.T) {
+	client := NewFakeChatClient(1)
+	if err := client.QueueSendResult(SendResult{}, errors.Join(twitch.ErrAuthFailed, errors.New("missing scope for oauth:secret-token"))); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	model := newLiveModelWithClock("example", config.Default(), client, nil)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = "please send"
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	completed := cmd().(composerSendCompletedMsg)
+	updated, _ = model.Update(completed)
+	model = updated.(shellModel)
+
+	if strings.Contains(model.activeChannelState().sendFeedback, "oauth:secret-token") {
+		t.Fatalf("sendFeedback leaked token: %q", model.activeChannelState().sendFeedback)
+	}
+	for _, want := range []string{"chat:edit", "send failed"} {
+		if !strings.Contains(model.activeChannelState().sendFeedback, want) {
+			t.Fatalf("sendFeedback = %q, want %q", model.activeChannelState().sendFeedback, want)
+		}
+	}
+	if strings.Contains(model.activeChannelState().sendFeedback, "chat:read") {
+		t.Fatalf("sendFeedback points at read scope instead of edit scope: %q", model.activeChannelState().sendFeedback)
+	}
+}
+
+func TestLiveShellFailedSendRestoresQueuedFollowupText(t *testing.T) {
+	client := NewFakeChatClient(2)
+	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	model := newLiveModelWithClock("example", config.Default(), client, nil)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = "first message"
+
+	updated, firstCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if firstCmd == nil {
+		t.Fatal("first Enter returned nil command, want send command")
+	}
+
+	model.activeChannelState().composerText = "second message"
+	updated, secondCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if secondCmd != nil {
+		t.Fatalf("queued follow-up returned command %#v while first send active, want nil", secondCmd)
+	}
+	if got := model.activeChannelState().composerText; got != "" {
+		t.Fatalf("composerText after queued follow-up = %q, want cleared", got)
+	}
+	if got := len(model.activeChannelState().sendQueue); got != 1 {
+		t.Fatalf("sendQueue length = %d, want 1 queued follow-up", got)
+	}
+
+	completed := firstCmd().(composerSendCompletedMsg)
+	updated, cmd := model.Update(completed)
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("failed send returned next queued command %#v, want queue stopped", cmd)
+	}
+	if got := len(model.activeChannelState().sendQueue); got != 0 {
+		t.Fatalf("sendQueue length after failure = %d, want drained into composer", got)
+	}
+	for _, want := range []string{"first message", "second message"} {
+		if !strings.Contains(model.activeChannelState().composerText, want) {
+			t.Fatalf("composerText after failed queued send = %q, want it to contain %q", model.activeChannelState().composerText, want)
+		}
+	}
+	if got := len(client.SentRequests()); got != 1 {
+		t.Fatalf("SentRequests length = %d, want only first send attempted", got)
+	}
+	for _, want := range []string{"failed", errNetworkUnavailable.Error()} {
+		if !strings.Contains(ansi.Strip(model.View().Content), want) {
+			t.Fatalf("view missing %q after queued failure:\n%s", want, ansi.Strip(model.View().Content))
+		}
+	}
+}
+
+func TestLiveShellRateLimitedSendShowsReasonAndRestoresComposer(t *testing.T) {
+	client := NewFakeChatClient(1)
+	if err := client.QueueSendResult(SendResult{
+		RateLimited: true,
+		RetryAfter:  30 * time.Second,
+		Detail:      "sending messages too quickly",
+	}, nil); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	model := newLiveModelWithClock("example", config.Default(), client, nil)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = "slow down?"
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	completed := cmd().(composerSendCompletedMsg)
+	updated, _ = model.Update(completed)
+	model = updated.(shellModel)
+
+	if got, want := model.activeChannelState().composerText, "slow down?"; got != want {
+		t.Fatalf("composerText after rate limit = %q, want %q", got, want)
+	}
+	if got, want := model.activeChannelState().sendState, composerSendRateLimited; got != want {
+		t.Fatalf("sendState after rate limit = %q, want %q", got, want)
+	}
+	for _, want := range []string{"rate limited", "sending messages too quickly"} {
+		if !strings.Contains(ansi.Strip(model.View().Content), want) {
+			t.Fatalf("view missing %q after rate limit:\n%s", want, ansi.Strip(model.View().Content))
+		}
+	}
+}
+
+func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	cfg.DefaultChannels = []string{"alpha", "beta"}
+	client := NewFakeChatClient(3)
+	for _, queued := range []struct {
+		result SendResult
+		err    error
+	}{
+		{result: SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), Detail: "beta action accepted"}},
+		{result: SendResult{RateLimited: true, RetryAfter: 10 * time.Second, Detail: "alpha cooldown"}},
+		{err: errNetworkUnavailable},
+	} {
+		if err := client.QueueSendResult(queued.result, queued.err); err != nil {
+			t.Fatalf("QueueSendResult returned error: %v", err)
+		}
+	}
+	model := newLiveModelWithClock("alpha", cfg, client, nil)
+	alpha := model.channels.ensure("alpha")
+	beta := model.channels.ensure("beta")
+	alpha.messages = []twitch.ChatMessage{
+		{ID: "alpha-parent", Channel: "alpha", Timestamp: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), DisplayName: "alpha_viewer", Text: "alpha question", Type: twitch.MessageTypeChat},
+	}
+	beta.messages = []twitch.ChatMessage{
+		{ID: "beta-parent", Channel: "beta", Timestamp: time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC), DisplayName: "beta_viewer", Text: "beta question", Type: twitch.MessageTypeChat},
+	}
+
+	alpha.composerText = "alpha draft"
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("alpha reply selection returned command %#v, want nil", cmd)
+	}
+	if alpha.replyTo == nil || alpha.replyTo.MessageID != "alpha-parent" {
+		t.Fatalf("alpha replyTo = %#v, want alpha-parent", alpha.replyTo)
+	}
+
+	updated, cmd = model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("switch to beta returned command %#v, want nil", cmd)
+	}
+	if got, want := model.activeChannelName(), "beta"; got != want {
+		t.Fatalf("active channel = %q, want %q", got, want)
+	}
+	if got, want := alpha.composerText, "alpha draft"; got != want {
+		t.Fatalf("alpha draft after switching = %q, want %q", got, want)
+	}
+	if got := beta.composerText; got != "" {
+		t.Fatalf("beta draft after switching = %q, want empty", got)
+	}
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	model = updated.(shellModel)
+	if beta.replyTo == nil || beta.replyTo.MessageID != "beta-parent" {
+		t.Fatalf("beta replyTo = %#v, want beta-parent", beta.replyTo)
+	}
+	model.focus = focusComposer
+	beta.composerText = " /me beta waves "
+	updated, betaActionCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if betaActionCmd == nil {
+		t.Fatal("beta /me Enter returned nil command, want send command")
+	}
+	if beta.replyTo != nil || beta.composerText != "" {
+		t.Fatalf("beta composer after queue = text %q reply %#v, want cleared", beta.composerText, beta.replyTo)
+	}
+
+	model.focus = focusChat
+	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
+	model = updated.(shellModel)
+	if got, want := model.activeChannelName(), "alpha"; got != want {
+		t.Fatalf("active channel = %q, want %q", got, want)
+	}
+	if alpha.replyTo == nil || alpha.replyTo.MessageID != "alpha-parent" || alpha.composerText != "alpha draft" {
+		t.Fatalf("alpha state after beta queue = text %q reply %#v, want preserved", alpha.composerText, alpha.replyTo)
+	}
+	updated, _ = model.Update(betaActionCmd().(composerSendCompletedMsg))
+	model = updated.(shellModel)
+	if got, want := alpha.composerText, "alpha draft"; got != want {
+		t.Fatalf("alpha draft after off-channel beta completion = %q, want %q", got, want)
+	}
+	if got, want := beta.sendState, composerSendSucceeded; got != want {
+		t.Fatalf("beta sendState after action success = %q, want %q", got, want)
+	}
+
+	model.focus = focusComposer
+	alpha.composerText = "alpha reply body"
+	updated, alphaRateLimitCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if alphaRateLimitCmd == nil {
+		t.Fatal("alpha reply Enter returned nil command, want send command")
+	}
+	updated, _ = model.Update(alphaRateLimitCmd().(composerSendCompletedMsg))
+	model = updated.(shellModel)
+	if got, want := alpha.composerText, "alpha reply body"; got != want {
+		t.Fatalf("alpha draft after rate limit = %q, want %q", got, want)
+	}
+	if alpha.replyTo == nil || alpha.replyTo.MessageID != "alpha-parent" {
+		t.Fatalf("alpha replyTo after rate limit = %#v, want alpha-parent", alpha.replyTo)
+	}
+	if got, want := alpha.sendState, composerSendRateLimited; got != want {
+		t.Fatalf("alpha sendState after rate limit = %q, want %q", got, want)
+	}
+	if !strings.Contains(alpha.sendFeedback, "alpha cooldown") {
+		t.Fatalf("alpha sendFeedback = %q, want rate-limit detail", alpha.sendFeedback)
+	}
+
+	model.focus = focusChat
+	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
+	model = updated.(shellModel)
+	if got, want := model.activeChannelName(), "beta"; got != want {
+		t.Fatalf("active channel = %q, want %q", got, want)
+	}
+	if strings.Contains(ansi.Strip(model.View().Content), "alpha cooldown") {
+		t.Fatalf("beta view leaked alpha rate-limit feedback:\n%s", ansi.Strip(model.View().Content))
+	}
+	model.focus = focusComposer
+	beta.composerText = "beta failed send"
+	updated, betaFailureCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if betaFailureCmd == nil {
+		t.Fatal("beta failed-send Enter returned nil command, want send command")
+	}
+
+	model.focus = focusChat
+	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
+	model = updated.(shellModel)
+	alpha.composerText = "alpha fresh draft"
+	updated, _ = model.Update(betaFailureCmd().(composerSendCompletedMsg))
+	model = updated.(shellModel)
+	if got, want := beta.composerText, "beta failed send"; got != want {
+		t.Fatalf("beta draft after off-channel failure = %q, want %q", got, want)
+	}
+	if got, want := alpha.composerText, "alpha fresh draft"; got != want {
+		t.Fatalf("alpha draft after off-channel beta failure = %q, want %q", got, want)
+	}
+	if got, want := beta.sendState, composerSendFailed; got != want {
+		t.Fatalf("beta sendState after failure = %q, want %q", got, want)
+	}
+	if !strings.Contains(beta.sendFeedback, errNetworkUnavailable.Error()) {
+		t.Fatalf("beta sendFeedback = %q, want failure detail", beta.sendFeedback)
+	}
+
+	sent := client.SentRequests()
+	if got, want := len(sent), 3; got != want {
+		t.Fatalf("SentRequests length = %d, want %d: %#v", got, want, sent)
+	}
+	if sent[0].Channel != "beta" || !sent[0].Action || sent[0].Text != "beta waves" {
+		t.Fatalf("first send = %#v, want beta /me action", sent[0])
+	}
+	if sent[1].Channel != "alpha" || sent[1].ReplyToMessageID != "alpha-parent" || sent[1].Text != "alpha reply body" {
+		t.Fatalf("second send = %#v, want alpha reply", sent[1])
+	}
+	if sent[2].Channel != "beta" || sent[2].Text != "beta failed send" {
+		t.Fatalf("third send = %#v, want beta failed send", sent[2])
+	}
+}
+
+func TestLiveShellMeInputQueuesActionSend(t *testing.T) {
+	client := NewFakeChatClient(1)
+	if err := client.QueueSendResult(SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)}, nil); err != nil {
+		t.Fatalf("QueueSendResult returned error: %v", err)
+	}
+	model := newLiveModelWithClock("example", config.Default(), client, nil)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = " /me waves at chat "
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if cmd == nil {
+		t.Fatal("/me Enter returned nil command, want send command")
+	}
+	completed := cmd().(composerSendCompletedMsg)
+	updated, _ = model.Update(completed)
+	model = updated.(shellModel)
+
+	sent := client.SentRequests()
+	if len(sent) != 1 {
+		t.Fatalf("SentRequests length = %d, want 1", len(sent))
+	}
+	if got, want := sent[0].Text, "waves at chat"; got != want {
+		t.Fatalf("Text = %q, want stripped action body %q", got, want)
+	}
+	if !sent[0].Action {
+		t.Fatal("Action = false, want true")
+	}
+	messages := model.activeChannelState().messages
+	if len(messages) != 1 {
+		t.Fatalf("messages after action send = %d, want local action row: %#v", len(messages), messages)
+	}
+	if messages[0].Text != "waves at chat" || messages[0].Type != twitch.MessageTypeAction {
+		t.Fatalf("local action message = %#v, want action row", messages[0])
 	}
 }
