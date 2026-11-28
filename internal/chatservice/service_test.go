@@ -3,9 +3,14 @@ package chatservice
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/worxbend/twi/internal/twitch"
+	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -264,4 +269,401 @@ func TestEmptySelectionReconnectHasNoChannelReadinessDeadline(t *testing.T) {
 		}
 	case <-time.After(50 * time.Millisecond):
 	}
+}
+
+// The run pins below record the exact Event sequence Service.run emits for each
+// path through its loop: readiness, the readiness deadline, partial capture,
+// disconnect and reconnect, auth failure, retry exhaustion and overflow. They
+// run in a synctest bubble, so timers, tickers and time.Now are fake and the
+// deadline, backoff and loss windows are deterministic.
+
+// pinTimeout is the ConnectTimeout every run pin uses unless it sets its own.
+const pinTimeout = time.Second
+
+type runStep func(h *runHarness)
+
+type runScenario struct {
+	name    string
+	config  Config // the harness sets Factory, ReaderChanged and Validate
+	readers int
+	wrap    func(f *fakeClient) Reader // optional capability wrapper for reader 0
+	// failDials maps a zero-based Factory call to the error it returns.
+	failDials map[int]error
+	// rejectRevalidation fails every Validate call after the startup one.
+	rejectRevalidation bool
+	steps              []runStep
+	want               runTrace
+}
+
+type runTrace struct {
+	Events  []string // describeEvent of each emitted Event, in order
+	Readers []string // ReaderChanged arguments: "reader<i>" or "nil"
+	Closed  []int    // indexes of readers whose Close ran
+	Done    bool     // run closed its output before the test cancelled it
+}
+
+type runHarness struct {
+	fakes   []*fakeClient
+	readers []Reader
+	mu      sync.Mutex
+	trace   runTrace
+}
+
+func newRunHarness(sc runScenario) *runHarness {
+	h := &runHarness{}
+	for i := range max(sc.readers, 1) {
+		fake := &fakeClient{events: make(chan twitch.Event, 8)}
+		var reader Reader = fake
+		if i == 0 && sc.wrap != nil {
+			reader = sc.wrap(fake)
+		}
+		h.fakes = append(h.fakes, fake)
+		h.readers = append(h.readers, reader)
+	}
+	return h
+}
+
+func (h *runHarness) config(sc runScenario) Config {
+	config := sc.config
+	if config.ConnectTimeout == 0 {
+		config.ConnectTimeout = pinTimeout
+	}
+	dials, next := 0, 0
+	config.Factory = func(context.Context) (Reader, error) {
+		attempt := dials
+		dials++
+		if err := sc.failDials[attempt]; err != nil {
+			return nil, err
+		}
+		if next == len(h.readers) {
+			return nil, errors.New("harness has no reader left")
+		}
+		next++
+		return h.readers[next-1], nil
+	}
+	if sc.rejectRevalidation {
+		validations := 0
+		config.Validate = func(context.Context) error {
+			validations++
+			if validations > 1 {
+				return errors.New("token revoked")
+			}
+			return nil
+		}
+	}
+	config.ReaderChanged = h.readerChanged
+	return config
+}
+
+func (h *runHarness) readerChanged(reader Reader) {
+	name := "nil"
+	if reader != nil {
+		name = fmt.Sprintf("reader%d", slices.Index(h.readers, reader))
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.trace.Readers = append(h.trace.Readers, name)
+}
+
+func (h *runHarness) collect(events <-chan Event, done chan<- struct{}) {
+	defer close(done)
+	for e := range events {
+		h.mu.Lock()
+		h.trace.Events = append(h.trace.Events, describeEvent(e))
+		h.mu.Unlock()
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.trace.Done = true
+}
+
+func (h *runHarness) snapshot() runTrace {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	trace := runTrace{Events: slices.Clone(h.trace.Events), Readers: slices.Clone(h.trace.Readers), Done: h.trace.Done}
+	for i, fake := range h.fakes {
+		if fake.closed.Load() {
+			trace.Closed = append(trace.Closed, i)
+		}
+	}
+	return trace
+}
+
+func describeEvent(e Event) string {
+	parts := []string{string(e.Kind)}
+	if e.Kind == EventReceived {
+		parts = append(parts, string(e.Twitch.Kind))
+		if e.Twitch.Kind == twitch.EventConnection {
+			parts = append(parts, string(e.Twitch.Connection.Type))
+		}
+	}
+	if e.Channel != "" {
+		parts = append(parts, e.Channel)
+	}
+	if e.Reason != "" {
+		parts = append(parts, e.Reason)
+	}
+	if e.Lost != 0 {
+		parts = append(parts, fmt.Sprintf("lost=%d", e.Lost))
+	}
+	if !e.Since.IsZero() {
+		parts = append(parts, "window="+e.At.Sub(e.Since).String())
+	}
+	if e.Err != nil {
+		parts = append(parts, "err="+e.Err.Error())
+	}
+	return strings.Join(parts, " ")
+}
+
+func stepSend(reader int, e twitch.Event) runStep {
+	return func(h *runHarness) { h.fakes[reader].events <- e }
+}
+
+func stepCloseUpstream(reader int) runStep {
+	return func(h *runHarness) { close(h.fakes[reader].events) }
+}
+
+func stepDrops(reader int, total uint64) runStep {
+	return func(h *runHarness) { h.fakes[reader].drops.Store(total) }
+}
+
+func stepAdvance(d time.Duration) runStep {
+	return func(*runHarness) { time.Sleep(d) }
+}
+
+func upConnection(kind twitch.ConnectionEventType, err error) twitch.Event {
+	return twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: kind, Err: err}}
+}
+
+func upRoomState(channel string) twitch.Event {
+	return twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: channel}}
+}
+
+func upMessage(channel string) twitch.Event {
+	return twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{Channel: channel, Text: "hi"}}
+}
+
+type terminalReader struct {
+	*fakeClient
+	err error
+}
+
+func (r *terminalReader) TerminalError() error { return r.err }
+
+var (
+	errDialRefused = errors.New("dial refused")
+	pinReady       = []string{"ready alpha", "event room_state"}
+	pinDeadline    = "error err=chat channel readiness timed out after 1s"
+)
+
+// pinEvents joins event groups into one expected sequence.
+func pinEvents(groups ...[]string) []string { return slices.Concat(groups...) }
+
+var runScenarios = []runScenario{
+	{
+		name:   "every channel ready",
+		config: Config{Channels: []string{"alpha", "beta"}},
+		steps: []runStep{
+			stepSend(0, upConnection(twitch.ConnectionEventConnect, nil)), stepSend(0, upRoomState("alpha")),
+			stepSend(0, upRoomState("Beta")), stepAdvance(2 * time.Second), stepSend(0, upMessage("alpha")),
+		},
+		want: runTrace{Events: []string{
+			"event connection connect", "ready alpha", "event room_state", "ready beta", "event room_state", "event message",
+		}, Readers: []string{"reader0"}},
+	},
+	{
+		name:   "readiness deadline fails a full capture",
+		config: Config{Channels: []string{"alpha", "beta"}},
+		steps:  []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(2 * time.Second)},
+		want: runTrace{Events: pinEvents(pinReady, []string{pinDeadline}),
+			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:   "readiness deadline excludes unready channels from a partial capture",
+		config: Config{Channels: []string{"alpha", "beta"}, AllowPartial: true},
+		steps:  []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(2 * time.Second), stepSend(0, upMessage("alpha"))},
+		want: runTrace{Events: pinEvents(pinReady, []string{"unavailable beta channel readiness timed out", "event message"}),
+			Readers: []string{"reader0"}},
+	},
+	{
+		name:   "readiness deadline fails a partial capture with nothing ready",
+		config: Config{Channels: []string{"alpha", "beta"}, AllowPartial: true},
+		steps:  []runStep{stepAdvance(2 * time.Second)},
+		want:   runTrace{Events: []string{pinDeadline}, Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:   "unavailable identity is excluded before readiness",
+		config: Config{Channels: []string{"alpha", "missing"}, AllowPartial: true},
+		wrap: func(f *fakeClient) Reader {
+			return &partiallyResolvedReader{fakeClient: f, unavailable: []string{"Missing"}}
+		},
+		steps: []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(2 * time.Second)},
+		want: runTrace{Events: pinEvents([]string{"unavailable missing channel identity unavailable"}, pinReady),
+			Readers: []string{"reader0"}},
+	},
+	{
+		name:    "disconnect after readiness reconnects behind a gap",
+		config:  Config{Channels: []string{"alpha"}},
+		readers: 2,
+		steps: []runStep{
+			stepSend(0, upRoomState("alpha")), stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)),
+			stepAdvance(time.Second), stepSend(1, upRoomState("alpha")),
+		},
+		want: runTrace{Events: pinEvents(pinReady, []string{"gap disconnected"}, pinReady),
+			Readers: []string{"reader0", "nil", "reader1"}, Closed: []int{0}},
+	},
+	{
+		name:    "closed upstream reconnects behind a gap",
+		config:  Config{Channels: []string{"alpha"}},
+		readers: 2,
+		steps: []runStep{
+			stepSend(0, upRoomState("alpha")), stepCloseUpstream(0), stepAdvance(time.Second), stepSend(1, upRoomState("alpha")),
+		},
+		want: runTrace{Events: pinEvents(pinReady, []string{"gap disconnected"}, pinReady),
+			Readers: []string{"reader0", "nil", "reader1"}, Closed: []int{0}},
+	},
+	{
+		name:   "terminal error on a closed upstream ends the run",
+		config: Config{Channels: []string{"alpha"}},
+		wrap: func(f *fakeClient) Reader {
+			return &terminalReader{fakeClient: f, err: errors.New("subscription revoked")}
+		},
+		steps: []runStep{stepCloseUpstream(0)},
+		want: runTrace{Events: []string{"error err=subscription revoked"},
+			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:   "auth failure notice ends the run",
+		config: Config{Channels: []string{"alpha"}},
+		steps:  []runStep{stepSend(0, twitch.Event{Kind: twitch.EventNotice, Notice: twitch.Notice{AuthFailed: true}})},
+		want: runTrace{Events: []string{"error err=twitch authentication failed"},
+			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:   "error event ends the run with its error",
+		config: Config{Channels: []string{"alpha"}},
+		steps:  []runStep{stepSend(0, twitch.Event{Kind: twitch.EventError, Err: errors.New("transport broke")})},
+		want: runTrace{Events: []string{"error err=transport broke"},
+			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:   "auth failure disconnect ends the run without a gap",
+		config: Config{Channels: []string{"alpha"}},
+		steps: []runStep{
+			stepSend(0, upRoomState("alpha")),
+			stepSend(0, upConnection(twitch.ConnectionEventDisconnect, fmt.Errorf("login: %w", twitch.ErrAuthFailed))),
+		},
+		want: runTrace{Events: pinEvents(pinReady, []string{"error err=login: twitch authentication failed"}),
+			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:      "auth failure while reconnecting ends the run",
+		config:    Config{Channels: []string{"alpha"}},
+		failDials: map[int]error{1: fmt.Errorf("refresh: %w", twitch.ErrAuthFailed)},
+		steps: []runStep{
+			stepSend(0, upRoomState("alpha")), stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)),
+			stepAdvance(time.Second),
+		},
+		want: runTrace{Events: pinEvents(pinReady, []string{"gap disconnected", "error err=refresh: twitch authentication failed"}),
+			Readers: []string{"reader0", "nil", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:      "reconnect attempts run out",
+		config:    Config{Channels: []string{"alpha"}, MaxReconnects: 2},
+		failDials: map[int]error{1: errDialRefused, 2: errDialRefused},
+		steps: []runStep{
+			stepSend(0, upRoomState("alpha")), stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)),
+			stepAdvance(2 * time.Second),
+		},
+		want: runTrace{Events: pinEvents(pinReady, []string{"gap disconnected", "error err=chat reconnect attempts exhausted"}),
+			Readers: []string{"reader0", "nil", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:    "startup reconnect keeps the initial readiness deadline",
+		config:  Config{Channels: []string{"alpha"}},
+		readers: 2,
+		steps:   []runStep{stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)), stepAdvance(2 * time.Second)},
+		want: runTrace{Events: []string{pinDeadline},
+			Readers: []string{"reader0", "nil", "reader1", "nil"}, Closed: []int{0, 1}, Done: true},
+	},
+	{
+		name:   "startup readiness expires while retrying",
+		config: Config{Channels: []string{"alpha"}},
+		steps:  []runStep{stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)), stepAdvance(2 * time.Second)},
+		want: runTrace{Events: []string{"error err=chat startup readiness timed out"},
+			Readers: []string{"reader0", "nil", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:   "overflow is reported on the loss tick and before the next event",
+		config: Config{Channels: []string{"alpha"}},
+		steps: []runStep{
+			stepDrops(0, 5), stepAdvance(100 * time.Millisecond), stepDrops(0, 7), stepSend(0, upMessage("alpha")),
+		},
+		want: runTrace{Events: []string{
+			"gap upstream_overflow lost=5 window=100ms", "gap upstream_overflow lost=2 window=0s", "event message",
+		}, Readers: []string{"reader0"}},
+	},
+	{
+		name:   "transport reconnect after an observed record is a gap",
+		config: Config{Channels: []string{"alpha", "beta"}},
+		steps:  []runStep{stepSend(0, upMessage("alpha")), stepSend(0, upConnection(twitch.ConnectionEventReconnect, nil))},
+		want: runTrace{Events: []string{"event message", "gap reconnecting", "event connection reconnect"},
+			Readers: []string{"reader0"}},
+	},
+	{
+		name:               "failed revalidation ends the run",
+		config:             Config{Channels: []string{"alpha"}, ValidationInterval: time.Second},
+		rejectRevalidation: true,
+		steps:              []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(time.Second)},
+		want: runTrace{Events: pinEvents(pinReady, []string{"gap authorization_failed err=token revoked", "error err=token revoked"}),
+			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+	},
+	{
+		name:   "empty selection has no readiness deadline",
+		config: Config{AllowEmptySelection: true},
+		steps:  []runStep{stepSend(0, upConnection(twitch.ConnectionEventConnect, nil)), stepAdvance(2 * time.Second)},
+		want:   runTrace{Events: []string{"event connection connect"}, Readers: []string{"reader0"}},
+	},
+}
+
+func TestRunEventSequences(t *testing.T) {
+	for _, sc := range runScenarios {
+		t.Run(sc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				got := runPinned(t, sc)
+				if !slices.Equal(got.Events, sc.want.Events) || !slices.Equal(got.Readers, sc.want.Readers) ||
+					!slices.Equal(got.Closed, sc.want.Closed) || got.Done != sc.want.Done {
+					t.Errorf("trace\n got: %+v\nwant: %+v", got, sc.want)
+				}
+			})
+		})
+	}
+}
+
+// runPinned runs one scenario inside the caller's bubble and returns the trace
+// observed after its last step, before the test cancels the run.
+func runPinned(t *testing.T, sc runScenario) runTrace {
+	t.Helper()
+	h := newRunHarness(sc)
+	service, err := New(h.config(sc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	events, err := service.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go h.collect(events, done)
+	synctest.Wait()
+	for _, step := range sc.steps {
+		step(h)
+		synctest.Wait()
+	}
+	trace := h.snapshot()
+	cancel()
+	<-done
+	return trace
 }
