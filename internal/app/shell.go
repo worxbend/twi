@@ -1,9 +1,7 @@
 package app
 
 import (
-	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -56,15 +54,6 @@ type chatRowBlock struct {
 	// revealed marks a block whose rows are an in-progress animation frame
 	// and must not be re-rendered from the message.
 	revealed bool
-}
-
-// debugStreamStatusResolveFailed records a failed stream-status poll. The
-// caller rate-limits it to the first failure of a consecutive streak (see the
-// streamStatusResolvedMsg handler).
-func (m shellModel) debugStreamStatusResolveFailed(err error) {
-	m.debugLogger.Log(context.Background(), "app.stream_status.resolve_failed",
-		slog.String("error", err.Error()),
-	)
 }
 
 // Minimum status bar widths at which each optional segment earns its room.
