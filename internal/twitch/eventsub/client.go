@@ -195,15 +195,14 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: c.config.Now().UTC(), Reason: "EventSub handover failed"}})
 				return
 			}
-			old := conn
-			conn = replacement.conn
+			conn = replacement.conn // the old socket stays open until forget; see there
 			go readFrames(ctx, conn, replacement.frame.Payload.Session.Keepalive, results)
-			_ = old.CloseNow()
-			c.mu.Lock()
-			delete(c.sockets, old)
-			c.mu.Unlock()
 		case result := <-results:
-			if result.conn != conn && (result.err != nil || result.frame.Metadata.Type != "notification") {
+			if result.conn != conn && result.err != nil {
+				c.forget(result.conn) // Twitch closed the replaced socket, or its keepalive lapsed
+				continue
+			}
+			if result.conn != conn && result.frame.Metadata.Type != "notification" {
 				continue
 			}
 			if result.err != nil {
@@ -234,6 +233,17 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 			}
 		}
 	}
+}
+
+// forget closes a socket replaced by a handover once its reader ends and stops
+// tracking it. run keeps reading the old socket until then, because
+// notifications Twitch sent on it before the handover may still be in flight;
+// Twitch closes it, or its keepalive read deadline ends it.
+func (c *Client) forget(socket *websocket.Conn) {
+	_ = socket.CloseNow()
+	c.mu.Lock()
+	delete(c.sockets, socket)
+	c.mu.Unlock()
 }
 
 // TerminalError preserves fatal capability/protocol failures even under overload.

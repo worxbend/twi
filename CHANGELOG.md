@@ -171,6 +171,8 @@ report their build revision and `development` unless an explicit version is supp
   channel. Oversized moderation values and lists are cut to 2048 bytes and 64
   items, with a marker, instead of being rejected. Revocations and failed
   handovers still end the session.
+- An EventSub reconnect handover no longer drops notifications still in
+  flight on the old connection: twi keeps reading it until Twitch closes it.
 - `twi produce` over IRC now fails at once with an auth error when Twitch
   answers the login with "Login unsuccessful", instead of waiting out the
   timeout. It reads login notices with the same rule as the chat client.

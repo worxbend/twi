@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -110,79 +111,114 @@ func TestModerationAndSharedSource(t *testing.T) {
 	}
 }
 
+// TestDirectedHandoverRetainsOldNotifications pins that a session_reconnect
+// handover loses no notification Twitch sent on the old socket. The old and
+// new sockets are separate streams, so an old frame can arrive after the new
+// socket's first notification, and the client must keep reading the old
+// socket until Twitch closes it. The synctest bubble and the in-memory test
+// network force that order without a real timeout.
 func TestDirectedHandoverRetainsOldNotifications(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	fixtureCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	var subscriptions atomic.Int32
-	oldDelivered := make(chan struct{})
-	subscribed := make(chan struct{})
-	var endpoint string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/subscriptions" {
-			if subscriptions.Add(1) == int32(len(readSubscriptions())) {
-				close(subscribed)
-			}
-			w.WriteHeader(http.StatusAccepted)
-			fmt.Fprint(w, `{"total_cost":0,"max_total_cost":10}`)
-			return
-		}
-		socket, err := websocket.Accept(w, r, nil)
+	synctest.Test(t, func(t *testing.T) {
+		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		fixture := &handoverFixture{ctx: t.Context(), subscribed: make(chan struct{}), newDelivered: make(chan struct{})}
+		server := httptest.NewTestServer(t, fixture)
+		network := server.Client() // starts the in-memory network and sets server.URL
+		fixture.endpoint = "ws" + strings.TrimPrefix(server.URL, "http")
+		client, err := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: []Channel{{"alpha", "1"}}, URL: fixture.endpoint + "/ws", APIURL: server.URL + "/subscriptions", HTTPClient: network})
 		if err != nil {
-			return
+			t.Fatal(err)
 		}
-		defer socket.CloseNow()
-		// Fixture sockets stay live until explicit client cleanup.
-		ctx := fixtureCtx
-		if r.URL.Path == "/next" {
-			select {
-			case <-oldDelivered:
-			case <-ctx.Done():
-				return
+		events, err := client.Connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_ = client.Close()
+			for range events { // run closes events after its own Close releases the lease files in TempDir
 			}
-		}
-		socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
-		if r.URL.Path == "/ws" {
-			select {
-			case <-subscribed:
-			case <-ctx.Done():
-				return
-			}
-			data := fmt.Sprintf(`{"metadata":{"message_type":"session_reconnect"},"payload":{"session":{"reconnect_url":%q}}}`, endpoint+"/next")
-			socket.Write(ctx, websocket.MessageText, []byte(data))
-			socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"notification","message_id":"during-handover","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"chat-id","message":{"text":"handover"}}}}`))
-			close(oldDelivered)
-			_, _, _ = socket.Read(ctx)
-		} else {
-			socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"notification","message_id":"new","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"new-id","message":{"text":"new"}}}}`))
-			_, _, _ = socket.Read(ctx)
-		}
-	}))
-	defer func() { cancel(); server.Close() }()
-	endpoint = "ws" + strings.TrimPrefix(server.URL, "http")
-	client, _ := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: []Channel{{"alpha", "1"}}, URL: endpoint + "/ws", APIURL: server.URL + "/subscriptions"})
-	ctx := fixtureCtx
-	defer client.Close()
-	events, err := client.Connect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	messages := 0
-	for messages < 2 {
+		}()
+		awaitMessage(t, events, "new-id")
+		close(fixture.newDelivered)
+		synctest.Wait()
 		select {
 		case e := <-events:
-			if e.Kind == twitch.EventMessage {
-				messages++
+			if e.Kind != twitch.EventMessage || e.Message.ID != "chat-id" {
+				t.Fatalf("event after the old socket's last notification = %+v, want message chat-id", e)
 			}
-			if e.Kind == twitch.EventConnection || e.Kind == twitch.EventError {
-				t.Fatalf("false handover gap: %+v", e)
-			}
-		case <-ctx.Done():
-			t.Fatal("handover lost notification")
+		default:
+			t.Fatal("handover dropped the notification still in flight on the old socket")
+		}
+		if fixture.subscriptions.Load() != int32(len(readSubscriptions())) {
+			t.Fatal("handover resubscribed")
+		}
+	})
+}
+
+// handoverFixture serves an EventSub session that Twitch moves from /ws to
+// /next. The old socket sends its last notification only after the test has
+// received the new socket's first one.
+type handoverFixture struct {
+	ctx           context.Context
+	endpoint      string
+	subscriptions atomic.Int32
+	subscribed    chan struct{}
+	newDelivered  chan struct{}
+}
+
+func (f *handoverFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/subscriptions" {
+		if f.subscriptions.Add(1) == int32(len(readSubscriptions())) {
+			close(f.subscribed)
+		}
+		w.WriteHeader(http.StatusAccepted)
+		fmt.Fprint(w, `{"total_cost":0,"max_total_cost":10}`)
+		return
+	}
+	socket, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer socket.CloseNow()
+	socket.Write(f.ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
+	if r.URL.Path == "/ws" {
+		if !f.await(f.subscribed) {
+			return
+		}
+		data := fmt.Sprintf(`{"metadata":{"message_type":"session_reconnect"},"payload":{"session":{"reconnect_url":%q}}}`, f.endpoint+"/next")
+		socket.Write(f.ctx, websocket.MessageText, []byte(data))
+		if !f.await(f.newDelivered) {
+			return
+		}
+		socket.Write(f.ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"notification","message_id":"during-handover","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"chat-id","message":{"text":"handover"}}}}`))
+	} else {
+		socket.Write(f.ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"notification","message_id":"new","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"new-id","message":{"text":"new"}}}}`))
+	}
+	_, _, _ = socket.Read(f.ctx) // hold the socket open until the client or the test ends it
+}
+
+// await blocks until ready closes or the test ends, and reports which.
+func (f *handoverFixture) await(ready <-chan struct{}) bool {
+	select {
+	case <-ready:
+		return true
+	case <-f.ctx.Done():
+		return false
+	}
+}
+
+// awaitMessage reads events until the chat message with id arrives. A
+// connection or error event on the way is a false handover gap.
+func awaitMessage(t *testing.T, events <-chan twitch.Event, id string) {
+	t.Helper()
+	for e := range events {
+		if e.Kind == twitch.EventConnection || e.Kind == twitch.EventError {
+			t.Fatalf("false handover gap: %+v", e)
+		}
+		if e.Kind == twitch.EventMessage && e.Message.ID == id {
+			return
 		}
 	}
-	if subscriptions.Load() != int32(len(readSubscriptions())) {
-		t.Fatal("handover resubscribed")
-	}
+	t.Fatalf("events closed before message %s arrived", id)
 }
 
 // serveFrames starts an EventSub fixture that sends a welcome, waits for every
