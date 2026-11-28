@@ -135,7 +135,7 @@ var lifecycleHandleCases = []serviceHandleCase{
 		recorder: optionalCapabilityRecorder,
 		events: []chatservice.Event{
 			{Kind: chatservice.EventReady, Channel: "alpha"},
-			{Kind: chatservice.EventGap, Reason: "disconnected", Lost: 2},
+			{Kind: chatservice.EventGap, Gap: chatservice.GapDisconnected, Lost: 2},
 			roomState("alpha"),
 		},
 		want: handleObservation{
@@ -149,7 +149,7 @@ var lifecycleHandleCases = []serviceHandleCase{
 		recorder: optionalCapabilityRecorder,
 		events: []chatservice.Event{
 			{Kind: chatservice.EventReady, Channel: "alpha"},
-			{Kind: chatservice.EventGap, Reason: "upstream_overflow", Lost: 3},
+			{Kind: chatservice.EventGap, Gap: chatservice.GapUpstreamOverflow, Lost: 3},
 			roomState("alpha"),
 		},
 		want: handleObservation{
@@ -162,7 +162,7 @@ var lifecycleHandleCases = []serviceHandleCase{
 		// SHELL-005: without a Loss method the overflow gap is not recorded.
 		name:     "overflow gap records nothing when the recorder lacks Loss",
 		recorder: basicRecorder,
-		events:   []chatservice.Event{{Kind: chatservice.EventGap, Reason: "upstream_overflow", Lost: 3}},
+		events:   []chatservice.Event{{Kind: chatservice.EventGap, Gap: chatservice.GapUpstreamOverflow, Lost: 3}},
 		want:     handleObservation{States: []string{"connected||capture gap: upstream_overflow"}, Dropped: 3},
 	},
 	{

@@ -249,32 +249,31 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 		}
 		c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Channel: event.Channel, Detail: "joined Twitch " + c.transport, At: event.At})
 	case chatservice.EventGap:
-		if event.Reason != "upstream_overflow" {
+		coverageEnded := event.Gap.InvalidatesReadiness()
+		if coverageEnded {
 			c.mu.Lock()
 			clear(c.readyChannels)
 			c.mu.Unlock()
 		}
 		c.dropped.Add(event.Lost)
 		if c.recorder != nil {
-			if event.Reason == "upstream_overflow" {
-				if sink, ok := c.recorder.(interface {
-					Loss(context.Context, time.Time, time.Time, uint64) error
-				}); ok {
-					if err := sink.Loss(ctx, event.Since, event.At, event.Lost); err != nil {
-						c.captureFailure(err)
-					}
-				}
-			} else {
+			if coverageEnded {
 				if err := c.recorder.Lost(ctx, event.At); err != nil {
+					c.captureFailure(err)
+				}
+			} else if sink, ok := c.recorder.(interface {
+				Loss(context.Context, time.Time, time.Time, uint64) error
+			}); ok {
+				if err := sink.Loss(ctx, event.Since, event.At, event.Lost); err != nil {
 					c.captureFailure(err)
 				}
 			}
 		}
-		status := ConnectionReconnecting
-		if event.Reason == "upstream_overflow" {
-			status = ConnectionConnected
+		status := ConnectionConnected
+		if coverageEnded {
+			status = ConnectionReconnecting
 		}
-		c.emitState(ctx, ConnectionState{Status: status, Detail: "capture gap: " + event.Reason, At: event.At})
+		c.emitState(ctx, ConnectionState{Status: status, Detail: "capture gap: " + string(event.Gap), At: event.At})
 	case chatservice.EventFailed:
 		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: credentialSafeDetail(event.Err), Err: event.Err, At: event.At})
 	case chatservice.EventUnavailable:
