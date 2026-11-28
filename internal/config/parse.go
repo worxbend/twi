@@ -4,11 +4,11 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"strconv"
 	"strings"
 
+	"github.com/worxbend/twi/internal/privatefs"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -56,7 +56,7 @@ func applyFile(cfg *Config, path string) error {
 	}
 	// A too-open mode is a warning, not an error, so a setup that works today
 	// keeps loading while it is told how to fix the mode.
-	if holdsCredential && accessibleByGroupOrOther(info.Mode()) {
+	if holdsCredential && privatefs.GroupOrOtherReadable(info.Mode()) {
 		cfg.Warnings = append(cfg.Warnings, exposedCredentialFileWarning(path))
 	}
 	return nil
@@ -68,10 +68,6 @@ func applyFile(cfg *Config, path string) error {
 func isCredentialKey(key string) bool {
 	s, ok := settingsByKey[key]
 	return ok && s.format == nil
-}
-
-func accessibleByGroupOrOther(mode fs.FileMode) bool {
-	return mode.Perm()&0o077 != 0
 }
 
 func exposedCredentialFileWarning(path string) string {

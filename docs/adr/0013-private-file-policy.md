@@ -108,7 +108,9 @@ disabled on non-unix builds (`storage` checks that before any file access).
   `ErrInsecureCredentialPermissions` and its exact messages.
 - `storage` migrated in T-074. T-075 migrated `sendquota` (journals,
   directories, locks), the `runtimeauth` refresh lock, `history` (directory
-  and file checks, writer lock, checkpoint I/O). History's checkpoint read and sendquota's journal reads go
+  and file checks, writer lock, checkpoint I/O) and `config` (the
+  group/other check on a credential-holding config file, and the config
+  writer, which gained a directory fsync). History's checkpoint read and sendquota's journal reads go
   through `ReadFileNoFollow`, which closes their check-then-open window.
 - `history` and `sendquota` keep their exact user-facing messages, pinned by
   tests, by composing the single-rule checks instead of calling `CheckFile`

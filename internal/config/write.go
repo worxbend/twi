@@ -2,10 +2,13 @@ package config
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 // keyValueSeparator joins a key and its value in the flat config syntax twi
@@ -97,28 +100,12 @@ func configLineKey(line string) (string, bool) {
 	return key, true
 }
 
+// writeFilePrivate atomically replaces path with data, mode 0600, creating
+// its directory 0700 if missing. A config file may hold credentials, so the
+// temp file is checked against the credential rule before the rename.
 func writeFilePrivate(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, path)
+	return privatefs.CredentialPolicy().WriteAtomic(context.Background(), path, data, 0o600)
 }
