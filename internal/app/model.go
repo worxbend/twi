@@ -10,7 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -171,8 +171,8 @@ func newShellModel(channel string, cfg config.Config, clock animation.Clock) she
 		mouseEnabled:  cfg.Features.EnableMouse,
 		avatarMode:    cfg.Features.AvatarMode,
 		display: displayState{
-			messageLayout:   render.NormalizeLayoutMode(cfg.Features.MessageLayout),
-			badgeMode:       render.NormalizeBadgeMode(cfg.Features.BadgeMode),
+			messageLayout:   display.NormalizeLayoutMode(cfg.Features.MessageLayout),
+			badgeMode:       display.NormalizeBadgeMode(cfg.Features.BadgeMode),
 			highlightEmotes: cfg.Features.HighlightEmotes,
 			fullUsername:    cfg.Features.FullUsername,
 		},

@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -57,7 +57,7 @@ func chatText(model shellModel) string {
 
 func TestGroupedLayoutNamesAuthorOncePerRun(t *testing.T) {
 	model := displayTestModel(t)
-	model.display.messageLayout = render.LayoutGrouped
+	model.display.messageLayout = display.LayoutGrouped
 
 	text := chatText(model)
 	// Two consecutive Alice messages share one header; Bobby starts a new one.
@@ -76,7 +76,7 @@ func TestGroupedLayoutNamesAuthorOncePerRun(t *testing.T) {
 
 func TestInlineLayoutNamesAuthorOnEveryMessage(t *testing.T) {
 	model := displayTestModel(t)
-	model.display.messageLayout = render.LayoutInline
+	model.display.messageLayout = display.LayoutInline
 
 	if got := strings.Count(chatText(model), "Alice_L"); got != 2 {
 		t.Fatalf("inline chat names Alice_L %d times, want 2 (one per message)", got)
@@ -85,11 +85,11 @@ func TestInlineLayoutNamesAuthorOnEveryMessage(t *testing.T) {
 
 func TestCycleMessageLayoutRotatesAndPersists(t *testing.T) {
 	model := displayTestModel(t)
-	if model.display.messageLayout != render.LayoutInline {
+	if model.display.messageLayout != display.LayoutInline {
 		t.Fatalf("default layout = %q, want inline", model.display.messageLayout)
 	}
 
-	for _, want := range []render.LayoutMode{render.LayoutGrouped, render.LayoutCompact, render.LayoutInline} {
+	for _, want := range []display.LayoutMode{display.LayoutGrouped, display.LayoutCompact, display.LayoutInline} {
 		updated, _ := model.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 		model = updated.(shellModel)
 		if model.display.messageLayout != want {
@@ -116,7 +116,7 @@ func TestCycleBadgeModeRotatesAndChangesRendering(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.display.badgeMode != render.BadgeModeText {
+	if model.display.badgeMode != display.BadgeModeText {
 		t.Fatalf("badge mode after one ctrl+b = %q, want text", model.display.badgeMode)
 	}
 	if got := chatText(model); !strings.Contains(got, "[mod") || strings.Contains(got, "⚔") {
@@ -125,7 +125,7 @@ func TestCycleBadgeModeRotatesAndChangesRendering(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.display.badgeMode != render.BadgeModeOff {
+	if model.display.badgeMode != display.BadgeModeOff {
 		t.Fatalf("badge mode after two ctrl+b = %q, want off", model.display.badgeMode)
 	}
 	if got := chatText(model); strings.Contains(got, "[mod") || strings.Contains(got, "⚔") {
@@ -134,7 +134,7 @@ func TestCycleBadgeModeRotatesAndChangesRendering(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.display.badgeMode != render.BadgeModeGlyph {
+	if model.display.badgeMode != display.BadgeModeGlyph {
 		t.Fatalf("badge mode after three ctrl+b = %q, want glyph again", model.display.badgeMode)
 	}
 }
@@ -188,7 +188,7 @@ func TestDisplayTogglesSurviveAFailedConfigWrite(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.display.messageLayout != render.LayoutGrouped {
+	if model.display.messageLayout != display.LayoutGrouped {
 		t.Fatalf("layout = %q after a failed save, want the change applied anyway", model.display.messageLayout)
 	}
 	if feedback := model.activeChannelState().sendFeedback; !strings.Contains(feedback, "not saved") {

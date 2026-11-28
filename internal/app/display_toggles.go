@@ -3,7 +3,7 @@ package app
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/display"
 )
 
 // Display toggles let the chat surface be reshaped without leaving the app.
@@ -18,12 +18,12 @@ import (
 // cycleMessageLayout advances the chat layout: inline → grouped → compact.
 func (m *shellModel) cycleMessageLayout() {
 	switch m.display.messageLayout {
-	case render.LayoutInline:
-		m.display.messageLayout = render.LayoutGrouped
-	case render.LayoutGrouped:
-		m.display.messageLayout = render.LayoutCompact
+	case display.LayoutInline:
+		m.display.messageLayout = display.LayoutGrouped
+	case display.LayoutGrouped:
+		m.display.messageLayout = display.LayoutCompact
 	default:
-		m.display.messageLayout = render.LayoutInline
+		m.display.messageLayout = display.LayoutInline
 	}
 	m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(cfg *config.Config) {
 		cfg.Features.MessageLayout = string(m.display.messageLayout)
@@ -33,12 +33,12 @@ func (m *shellModel) cycleMessageLayout() {
 // cycleBadgeMode advances badge rendering: glyph → text → off.
 func (m *shellModel) cycleBadgeMode() {
 	switch m.display.badgeMode {
-	case render.BadgeModeGlyph:
-		m.display.badgeMode = render.BadgeModeText
-	case render.BadgeModeText:
-		m.display.badgeMode = render.BadgeModeOff
+	case display.BadgeModeGlyph:
+		m.display.badgeMode = display.BadgeModeText
+	case display.BadgeModeText:
+		m.display.badgeMode = display.BadgeModeOff
 	default:
-		m.display.badgeMode = render.BadgeModeGlyph
+		m.display.badgeMode = display.BadgeModeGlyph
 	}
 	m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(cfg *config.Config) {
 		cfg.Features.BadgeMode = string(m.display.badgeMode)
@@ -112,8 +112,8 @@ func (m *shellModel) handleDisplayToggleKey(msg tea.KeyPressMsg) bool {
 // displayState is the set of rendering choices the display-toggle keys flip.
 // They start from the config file and are changed live from the keyboard.
 type displayState struct {
-	messageLayout   render.LayoutMode
-	badgeMode       render.BadgeMode
+	messageLayout   display.LayoutMode
+	badgeMode       display.BadgeMode
 	highlightEmotes bool
 	fullUsername    bool
 }

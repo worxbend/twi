@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
@@ -13,8 +14,8 @@ import (
 // messages a given change actually affected.
 type chatRenderParams struct {
 	width        int
-	layout       render.LayoutMode
-	badges       render.BadgeMode
+	layout       display.LayoutMode
+	badges       display.BadgeMode
 	highlight    bool
 	fullUsername bool
 	showAvatars  bool

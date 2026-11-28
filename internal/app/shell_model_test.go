@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/display"
 )
 
 // TestLiveModelReadsEveryFeatureSetting is the regression guard for a class of
@@ -41,8 +41,8 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 		got   any
 		want  any
 	}{
-		{"MessageLayout", live.display.messageLayout, render.NormalizeLayoutMode("grouped")},
-		{"BadgeMode", live.display.badgeMode, render.NormalizeBadgeMode("text")},
+		{"MessageLayout", live.display.messageLayout, display.NormalizeLayoutMode("grouped")},
+		{"BadgeMode", live.display.badgeMode, display.NormalizeBadgeMode("text")},
 		{"HighlightEmotes", live.display.highlightEmotes, false},
 		{"FullUsername", live.display.fullUsername, true},
 		{"EnableMouse", live.mouseEnabled, false},
