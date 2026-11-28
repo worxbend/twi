@@ -1,0 +1,83 @@
+package config
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/worxbend/twi/internal/theme"
+)
+
+func TestDefaultConfigValidates(t *testing.T) {
+	if problems := Default().Validate(); len(problems) != 0 {
+		t.Fatalf("Default().Validate() = %+v, want no problems", problems)
+	}
+}
+
+// Every vocabulary setting reports its own key and the value exactly as
+// loaded, in the order a config file lists the settings.
+func TestValidateReportsEveryUnknownMode(t *testing.T) {
+	cfg := Default()
+	cfg.Features.AvatarMode = "nonsense-avatar"
+	cfg.Features.AnimationMode = "nonsense-animation"
+	cfg.Features.ThemeName = "nonsense-theme"
+	cfg.Features.StreamStatusMode = "nonsense-status"
+	cfg.Features.EmoteAutocompleteMode = "nonsense-emote"
+	cfg.Features.MessageLayout = "nonsense-layout"
+	cfg.Features.BadgeMode = "nonsense-badge"
+
+	want := []Problem{
+		{Key: "avatar_mode", Value: "nonsense-avatar"},
+		{Key: "animation_mode", Value: "nonsense-animation"},
+		{Key: "theme_name", Value: "nonsense-theme"},
+		{Key: "stream_status_mode", Value: "nonsense-status"},
+		{Key: "emote_autocomplete_mode", Value: "nonsense-emote"},
+		{Key: "message_layout", Value: "nonsense-layout"},
+		{Key: "badge_mode", Value: "nonsense-badge"},
+	}
+	if got := cfg.Validate(); !slices.Equal(got, want) {
+		t.Fatalf("Validate() = %+v, want %+v", got, want)
+	}
+}
+
+// Validation matches exactly: the renderer normalizes " Grouped " for
+// display, but doctor has always called such a value unknown.
+func TestValidateMatchesValuesExactly(t *testing.T) {
+	cfg := Default()
+	cfg.Features.MessageLayout = " Grouped "
+	want := []Problem{{Key: "message_layout", Value: " Grouped "}}
+	if got := cfg.Validate(); !slices.Equal(got, want) {
+		t.Fatalf("Validate() = %+v, want %+v", got, want)
+	}
+}
+
+// A blank theme_name falls back to the default theme, so it is not a
+// problem; a blank mode elsewhere is.
+func TestValidateAcceptsBlankThemeOnly(t *testing.T) {
+	cfg := Default()
+	cfg.Features.ThemeName = "  "
+	cfg.Features.AvatarMode = ""
+	want := []Problem{{Key: "avatar_mode", Value: ""}}
+	if got := cfg.Validate(); !slices.Equal(got, want) {
+		t.Fatalf("Validate() = %+v, want %+v", got, want)
+	}
+}
+
+// Drift guard: every theme name validation accepts must resolve to a real
+// palette, or a config that passes `twi doctor` would silently render the
+// default theme.
+func TestEveryAcceptedThemeNameResolves(t *testing.T) {
+	names := settingsByKey["theme_name"].oneOf.allowed()
+	if !slices.Contains(names, theme.ThemeCustom) {
+		t.Fatalf("theme_name accepts %q, want it to include %q", names, theme.ThemeCustom)
+	}
+	for _, name := range names {
+		cfg := Default()
+		cfg.Features.ThemeName = name
+		if problems := cfg.Validate(); len(problems) != 0 {
+			t.Errorf("theme_name %q: Validate() = %+v, want no problems", name, problems)
+		}
+		if _, ok := theme.ResolvePalette(name, theme.Palette{}); !ok {
+			t.Errorf("theme_name %q passes validation but does not resolve to a palette", name)
+		}
+	}
+}
