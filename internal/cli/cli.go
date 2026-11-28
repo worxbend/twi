@@ -1040,10 +1040,6 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 	return 0
 }
 
-func printDoctorCheck(stdout io.Writer, check doctor.Check) {
-	fmt.Fprintf(stdout, "[%s] %s: %s\n", check.Status, check.Name, check.Detail)
-}
-
 // reportable reports whether the credential load produced anything worth its
 // own doctor check line: a store identity, a found record, or a load error.
 func (s credentialLoadStatus) reportable() bool {
