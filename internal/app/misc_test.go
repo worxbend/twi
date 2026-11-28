@@ -209,3 +209,34 @@ func TestMoveMiscSelectionWrapsAndHandlesEmpty(t *testing.T) {
 		t.Fatalf("selected = %d, want 1 (wrap forward)", model.misc.selected)
 	}
 }
+
+// TestMiscDescriptionEditorKeys pins the marker description editor. It
+// removes one rune per backspace, ignores ctrl+h and ctrl+u, and has no cap,
+// although Twitch rejects descriptions longer than 140 characters. SHELL-019
+// and FEAT-012 track the shared grapheme-aware editor.
+func TestMiscDescriptionEditorKeys(t *testing.T) {
+	tests := []struct {
+		name, typed string
+		key         tea.KeyPressMsg
+		want        string
+	}{
+		{name: "backspace on a skin tone leaves its base (SHELL-019)", typed: "gg\U0001F44D\U0001F3FD", key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "gg\U0001F44D"},
+		{name: "backspace on a flag leaves one indicator (SHELL-019)", typed: "gg\U0001F1FA\U0001F1E6", key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "gg\U0001F1FA"},
+		{name: "ctrl+h is ignored (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "gg"},
+		{name: "ctrl+u is ignored (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: "gg"},
+		{name: "space past 140 runes is kept (FEAT-012)", typed: strings.Repeat("x", 140), key: tea.KeyPressMsg{Code: tea.KeySpace}, want: strings.Repeat("x", 140) + " "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "example", config.Default(), nil)
+			h.m.activeTab = tabMisc
+			h.m.misc.loaded = true
+
+			h.press(tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Text: tt.typed}, tt.key)
+
+			if got := h.m.misc.editBuffer; got != tt.want {
+				t.Fatalf("description = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

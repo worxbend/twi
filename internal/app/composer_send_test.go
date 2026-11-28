@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
 
 func TestQueueComposerSendBareMeKeepsDraftAndExplains(t *testing.T) {
 	model := composerTestModel(t)
@@ -51,5 +55,18 @@ func TestFullSendQueueRetainsDraft(t *testing.T) {
 	state = updated.activeChannelState()
 	if cmd != nil || state.composerText != "keep this draft" || len(state.sendQueue) != maxPendingComposerSends || state.sendState != composerSendFailed {
 		t.Fatal("queue pressure changed draft or scheduled work")
+	}
+}
+
+// TestRestoreComposerTextJoinsFailedSends pins FEAT-030: failed sends come
+// back as one joined draft with no cap, so it can exceed what Twitch takes.
+func TestRestoreComposerTextJoinsFailedSends(t *testing.T) {
+	state := &channelState{}
+	part := strings.Repeat("x", 300)
+
+	state.restoreComposerText(part, part)
+
+	if got := utf8.RuneCountInString(state.composerText); got != 601 {
+		t.Fatalf("restored draft holds %d runes, want 601 (FEAT-030)", got)
 	}
 }

@@ -58,6 +58,37 @@ func TestComposerPasteDropsControlCharacters(t *testing.T) {
 	}
 }
 
+// TestComposerKeyEditing pins composer keys that skip the paste rules. Space
+// appends past the 500-rune cap (FEAT-030). ctrl+h is not backspace, a typed
+// tab is dropped where a pasted one becomes a space, and a typed C1 control
+// is kept where a pasted one is dropped (SHELL-019).
+func TestComposerKeyEditing(t *testing.T) {
+	full := strings.Repeat("x", twitch.MaxChatMessageRunes)
+	tests := []struct {
+		name, draft string
+		key         tea.KeyPressMsg
+		want        string
+	}{
+		{name: "space past the cap is appended (FEAT-030)", draft: full, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: full + " "},
+		{name: "ctrl+h is ignored (SHELL-019)", draft: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "gg"},
+		{name: "typed tab is dropped (SHELL-019)", draft: "a", key: tea.KeyPressMsg{Text: "\t"}, want: "a"},
+		{name: "typed C1 control is kept (SHELL-019)", draft: "a", key: tea.KeyPressMsg{Text: "\u009b"}, want: "a\u009b"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "alpha", config.Default(), nil)
+			h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+			h.channel("alpha").composerText = tt.draft
+
+			h.press(tt.key)
+
+			if got := h.composer(); got != tt.want {
+				t.Fatalf("composer = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestComposerTypingStillWorks(t *testing.T) {
 	model := composerTestModel(t)
 	for _, r := range "gg wp" {
