@@ -3470,6 +3470,70 @@ Follow-ups noted after §10.5 was written:
 - **T-121:** must move `config/theme_colors.go` together with `ResolveTheme`.
 - **T-173:** document the invalid theme-colour warning.
 
+### 10.6 Phases 2–3 (2026-11-28)
+
+#### Checkpoint C3: passed
+
+Phase 2 (T-048..T-051) and Phase 3 (T-052..T-073) are done. So are the new tasks T-180 and T-191..T-197, and the early test-hygiene slice T-174a.
+
+All gates ran in the isolated env, and every one passed:
+- gofmt, vet, `go test ./...`, `go test -race ./...`
+- view, render and doctor goldens under `TZ=Asia/Tokyo`
+- staticcheck, govulncheck ("No vulnerabilities found"), `go mod tidy`
+- archtest, the coupling ratchet (243/317), the workflow, site and pin scripts
+- `$HOME` isolation
+- smoke commands, `git diff --check`, `release-dry-run.sh --skip-docker`
+
+Non-test files over 600 lines: only `theme/presets.go` (720, data table) and `twitch/irc/client.go` (753, split in phase 5 by T-114..T-116). The C3 test count baseline is 1242 `Test*` functions.
+
+God files removed in phases 2–3: `app/shell.go`, `app/live_chat.go`, `cli/cli.go`, `cli/cli_test.go`, `app/shell_test.go`, `storage/credentials.go`, `render/message.go`, `config/config.go`, `irc/normalize.go`; plus `doctor.go`, `app/misc.go` and `app/stream_info.go` reduced to small files.
+
+#### New tasks done during phases 2–3
+
+| Task | What | Source |
+| --- | --- | --- |
+| T-191 | A reconnect with an already-cancelled context no longer stops the live session. | T-048 |
+| T-192 | A failed reconnect returns a credential-safe error. | T-048 |
+| T-193 | A failed first start returns redacted text and keeps the auth hint. | T-192 |
+| T-194 | Login flags moved to `login_flags.go`; explicit parameters; exit 2 for an unknown capability pinned (already true). | T-062 |
+| T-196 | Helix screen errors (Stream Info, Markers, Clip, category search, follow list) are redacted, with Helix-specific auth wording. | T-059 |
+| T-197 | The auth Redactor covers `Authorization: OAuth <token>`; debuglog reuses it. | T-183/T-196 |
+| T-174a | Load-flaky tests fixed. This found and fixed a real EventSub handover bug: in-flight notifications on the old socket were dropped. History scaling tests now count pages read, and wall-clock budgets run only with `TWI_PERF_BUDGETS=1`. | T-038/T-051 |
+
+#### New task, still open
+
+| Task | Type | Lane | Depends on | What |
+| --- | --- | --- | --- | --- |
+| T-195 | refactor(app) | LB | T-146 | Stream info state machine. First move the stream info tests (`stream_info_test`, `category_picker_test`, `components_test`, `view_golden_test`) onto `shellHarness` or accessors. Then add `asyncStatus` and the values array, and cut `streamInfoState` below 16 fields. |
+
+#### Folded into existing tasks
+
+- **T-149:** also move `shellModel.selfBroadcasterID` into `broadcaster.go` (wrapper type).
+- **T-080:** fold the duplicated "gap if observed, then reconnect" pair and the duplicated startup-readiness-timeout emit in `chatservice`. Add a compile-time check that `eventsub.Client` implements the chatservice capability interfaces, if import rules allow it.
+- **T-090:** use `eventsub.Config.Now` in tests. Replace the `1<<20` decode literal. Add a `closeSocket` helper so `run` drops to 60 lines or fewer.
+- **T-095:** `app.ChatClient` has no production implementer; decide whether to keep or remove it. Check other app start paths (`NewHistoryChatSource`) for errors that carry tokens.
+- **T-105/T-110:** add a token-URL seam so the `sharedIRCRefresh` glue (Persist error to `OnOAuthRefresh`) can be tested. The runtimeauth Validate-triggered refresh does not update the credential holder when it adopts another process's token (pre-existing).
+- **T-132:** `configureStoredRuntimeAuth` is called from `live_data.go` and `producer_bootstrap.go`.
+- **T-173 (docs):**
+  - fix stale references to `cli/cli.go` and `cli/runtime_auth.go` in ADR 0011;
+  - note that the site swatches need JavaScript;
+  - document the invalid theme-colour warning.
+- **T-174 (rest):**
+  - the helix real sleep;
+  - the `internal/cli` `-race` flake (did not reproduce at C1 or C3);
+  - CLI-033 import regrouping in `live_data.go`, `consume*.go`, `history.go`, `output/encode.go`.
+- **SHELL-013 (T-141 or similar):** rename `layout.miscHeight`, `miscContentHeight` and `miscFramed` to body geometry.
+- **FEAT-027 remainder (T-147):** `err.Error()` to `debuglog.Err` in app debug, and an event-name const block.
+
+#### Decisions recorded in phases 2–3
+
+- **Display-queue overflow** in `ServiceChatSource` drops the newest message; the deleted `LiveChatClient` dropped the oldest. Kept as is.
+- **Reveal frames** now group with the previous author by the same `EqualFold` rule as settled rows (T-054 fix).
+- **Accepted risks:**
+  - the `http.Header` `%v` form (`map[Authorization:[OAuth x]]`) is not redacted;
+  - a letters-only `code: value` is not caught by the redaction pattern (explicit secrets still are).
+- **Process.** A `refactor` commit may raise `package-lines:` by the header overhead of new files, and by the const-block and import lines that a move needs. A behaviour step that needs test edits is split out of a move task into its own task.
+
 
 ---
 
