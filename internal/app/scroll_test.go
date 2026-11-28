@@ -2,10 +2,12 @@ package app
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -77,5 +79,50 @@ func TestCompletingRevealBatchWhileScrolledKeepsViewport(t *testing.T) {
 	}
 	if afterView := h.view(); afterView != beforeView {
 		t.Fatalf("batch completion changed visible scrolled page:\nbefore:\n%s\nafter:\n%s", beforeView, afterView)
+	}
+}
+
+func TestMockShellPageKeysScrollViewport(t *testing.T) {
+	model := newMockModel("example", config.Default())
+	model.activeChannelState().messages = numberedMockMessages("example", 12)
+
+	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 13})
+	model = updated.(shellModel)
+	bottom := ansi.Strip(model.View().Content)
+	if !strings.Contains(bottom, "message-11") {
+		t.Fatalf("bottom viewport missing latest message:\n%s", bottom)
+	}
+	if strings.Contains(bottom, "message-00") {
+		t.Fatalf("bottom viewport unexpectedly contains oldest message:\n%s", bottom)
+	}
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	model = updated.(shellModel)
+	scrolled := ansi.Strip(model.View().Content)
+	if !strings.Contains(scrolled, "message-04") {
+		t.Fatalf("page up viewport missing previous page message:\n%s", scrolled)
+	}
+	if model.activeChannelState().scrollOffset == 0 {
+		t.Fatal("scrollOffset = 0 after page up, want non-zero")
+	}
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	model = updated.(shellModel)
+	if !strings.Contains(ansi.Strip(model.View().Content), "message-00") {
+		t.Fatalf("second page up viewport missing oldest message:\n%s", ansi.Strip(model.View().Content))
+	}
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	model = updated.(shellModel)
+	if model.activeChannelState().scrollOffset == 0 {
+		t.Fatal("scrollOffset after one page down = 0, want still scrolled")
+	}
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	model = updated.(shellModel)
+	if model.activeChannelState().scrollOffset != 0 {
+		t.Fatalf("scrollOffset after second page down = %d, want 0", model.activeChannelState().scrollOffset)
+	}
+	if !strings.Contains(ansi.Strip(model.View().Content), "message-11") {
+		t.Fatalf("second page down viewport missing latest message:\n%s", ansi.Strip(model.View().Content))
 	}
 }
