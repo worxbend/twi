@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -50,6 +51,61 @@ func TestLiveChatClientRoutesSideChannelEvents(t *testing.T) {
 
 				if got := tt.pending(client); got != 1 {
 					t.Fatalf("%s stream holds %d events after two arrivals with buffer 1, want 1 (second dropped)", tt.name, got)
+				}
+			})
+		})
+	}
+}
+
+// TestLiveChatClientReportsRecorderFailures pins captureFailure. A recorder
+// with Fail gets the error; without it the failure is reported as a
+// "connected" state, which can overwrite a failed status (SHELL-005 says not
+// to copy this pattern).
+func TestLiveChatClientReportsRecorderFailures(t *testing.T) {
+	tests := []struct {
+		name       string
+		recorder   func(*callRecorder) ChatRecorder
+		wantStates []string
+		wantCalls  []string
+	}{
+		{
+			name:       "recorder with Fail",
+			recorder:   func(r *callRecorder) ChatRecorder { return fullRecorder{r} },
+			wantStates: []string{"connecting"},
+			wantCalls:  []string{"ready:alpha", "fail:boom"},
+		},
+		{
+			name:       "recorder without Fail (SHELL-005)",
+			recorder:   func(r *callRecorder) ChatRecorder { return r },
+			wantStates: []string{"connecting", "connected|history recording failed: boom"},
+			wantCalls:  []string{"ready:alpha"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				transport := newFakeTwitchTransport(4)
+				calls := &callRecorder{err: errRecorderBoom}
+				client, err := NewLiveChatClientWithOptions(context.Background(), transport, 4, LiveChatClientOptions{Recorder: tt.recorder(calls)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer client.Close()
+
+				transport.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+				synctest.Wait()
+
+				var states []string
+				for len(client.ConnectionStates()) > 0 {
+					state := <-client.ConnectionStates()
+					entry := string(state.Status)
+					if state.Err != nil {
+						entry += "|" + state.Detail
+					}
+					states = append(states, entry)
+				}
+				if !slices.Equal(states, tt.wantStates) || !slices.Equal(calls.recorded(), tt.wantCalls) {
+					t.Fatalf("states %q calls %q, want states %q calls %q", states, calls.recorded(), tt.wantStates, tt.wantCalls)
 				}
 			})
 		})
