@@ -43,6 +43,9 @@ report their build revision and `development` unless an explicit version is supp
   OAuth tokens and bearer credentials instead of showing the raw Twitch
   error. A rejected login on those screens and the follow list now says "run
   `twi login`" instead of the chat connection's IRC hint.
+- `twi login` errors, chat and Twitch API errors, and `twi doctor` now redact
+  the token in an `Authorization: OAuth <token>` header, in any letter case
+  and as a quoted JSON pair. Before, only the debug log did.
 
 ### Fixed
 

@@ -31,6 +31,13 @@ var (
 	credentialKeyIndex      = 2 * credentialKeyPattern.SubexpIndex("key")
 	credentialSepIndex      = 2 * credentialKeyPattern.SubexpIndex("sep")
 	credentialValueIndex    = 2 * credentialKeyPattern.SubexpIndex("value")
+
+	// oauthHeaderPattern catches the token in Twitch's "Authorization: OAuth
+	// <token>" header, also as a quoted JSON pair. It is anchored on the
+	// header name on purpose: a bare "OAuth \S+" would also eat the next word
+	// of prose such as "OAuth token invalid", which runtimeauth writes and
+	// which is worth keeping readable.
+	oauthHeaderPattern = regexp.MustCompile(`(?i)(authorization["']?\s*:\s*["']?oauth\s+)[^\s"'&?]+`)
 )
 
 // Secret wraps a sensitive auth value. Its default string formatting is
@@ -151,6 +158,7 @@ func (r Redactor) Redact(value string) string {
 	value = oauthQuotedTokenPattern.ReplaceAllString(value, marker)
 	value = oauthTokenPattern.ReplaceAllString(value, marker)
 	value = bearerTokenPattern.ReplaceAllString(value, "${1}"+marker)
+	value = oauthHeaderPattern.ReplaceAllString(value, "${1}"+marker)
 	return redactCredentialKeys(value, marker)
 }
 

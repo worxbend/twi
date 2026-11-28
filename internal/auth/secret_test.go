@@ -228,6 +228,31 @@ func TestRedactorRedactsAuthorizationBearerHeader(t *testing.T) {
 	}
 }
 
+// TestRedactorRedactsAuthorizationOAuthHeader pins T-197: Twitch's validate
+// endpoint takes "Authorization: OAuth <token>", and only the debug log used
+// to know that form. The rows where want equals input are prose the header
+// rule must leave alone.
+func TestRedactorRedactsAuthorizationOAuthHeader(t *testing.T) {
+	for _, tc := range []struct{ name, input, want string }{
+		{"header", "Authorization: OAuth abc", "Authorization: OAuth " + RedactedSecret},
+		{"lower case", "authorization: oauth abc", "authorization: oauth " + RedactedSecret},
+		{"no space after colon", "Authorization:OAuth abc", "Authorization:OAuth " + RedactedSecret},
+		{"quoted header", `"Authorization: OAuth abc"`, `"Authorization: OAuth ` + RedactedSecret + `"`},
+		{"curl flag", `-H 'Authorization: OAuth abc' https://id.twitch.tv/oauth2/validate`, `-H 'Authorization: OAuth ` + RedactedSecret + `' https://id.twitch.tv/oauth2/validate`},
+		{"json", `{"Authorization":"OAuth abc"}`, `{"Authorization":"OAuth ` + RedactedSecret + `"}`},
+		{"spaced json", `{"Authorization": "OAuth abc"}`, `{"Authorization": "OAuth ` + RedactedSecret + `"}`},
+		{"single quoted json", `{'authorization': 'oauth abc'}`, `{'authorization': 'oauth ` + RedactedSecret + `'}`},
+		{"oauth prose", "OAuth token invalid; run twi login for required capability", "OAuth token invalid; run twi login for required capability"},
+		{"code prose", "exchange Twitch OAuth code: Twitch returned HTTP 400", "exchange Twitch OAuth code: Twitch returned HTTP 400"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NewRedactor().Redact(tc.input); got != tc.want {
+				t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRedactorRedactDisplayStripsControlsBeforeRedacting(t *testing.T) {
 	redactor := NewRedactor(NewSecret("splitsecret"))
 	got := redactor.RedactDisplay("bad \x1b]0;title\x07 split\x1bsecret")
