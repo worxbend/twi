@@ -1,0 +1,263 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
+)
+
+// exitPin is one command failure class and the exit status RunContext
+// returns for it. The table is the CLI-004 pin: it records the codes the
+// commands return, so a change to any of them is deliberate.
+type exitPin struct {
+	name string
+	// args prepares r and the environment, then returns the command line.
+	args func(t *testing.T, r *runner) []string
+	want int
+	// stderr, when set, proves the case reached the intended failure path.
+	stderr string
+}
+
+var exitPins = []exitPin{
+	{name: "unknown command is usage", want: 2, args: fixedArgs("nope")},
+	{name: "version with an argument is usage", want: 2, args: fixedArgs("version", "extra")},
+	{name: "completion for an unknown shell is usage", want: 2, args: fixedArgs("completion", "tcsh")},
+	{name: "config with an unknown subcommand is usage", want: 2, args: fixedArgs("config", "nope")},
+	{name: "profile with an unknown subcommand is usage", want: 2, args: fixedArgs("profile", "nope")},
+	{name: "account without a subcommand is usage", want: 2, args: fixedArgs("account")},
+	{name: "doctor with an unknown flag is usage", want: 2, args: fixedArgs("doctor", "--nope")},
+	{name: "setup with an unparsable config fails internally", want: 1, args: func(t *testing.T, _ *runner) []string {
+		return []string{"setup", "--non-interactive", "--config", unparsableConfig(t)}
+	}},
+
+	{name: "chat with an unknown flag is usage", want: 2, args: fixedArgs("chat", "--nope")},
+	{name: "chat with an unknown transport is usage", want: 2, args: fixedArgs("chat", "--transport", "smoke")},
+	{name: "chat with an invalid account is usage", want: 2, args: fixedArgs("chat", "--account", "-bad")},
+	{name: "chat mock with allow-send is usage", want: 2, args: fixedArgs("chat", "--mock", "--allow-send")},
+	{name: "chat with an unparsable config fails internally", want: 1, args: func(t *testing.T, _ *runner) []string {
+		return []string{"chat", "--config", unparsableConfig(t), "--channel", "example"}
+	}},
+	{name: "chat credential store failure fails internally", want: 1, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		return liveChatArgs(t)
+	}},
+	{name: "chat without a token is a credential failure", want: 2, stderr: "missing Twitch credentials", args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return liveChatArgs(t)
+	}},
+	{name: "chat with an expired token is a credential failure", want: 2, stderr: "OAuth token expired", args: func(t *testing.T, r *runner) []string {
+		withLiveToken(t, r, twitch.TokenValidationExpired)
+		return liveChatArgs(t)
+	}},
+	{name: "chat with an invalid channel is usage", want: 2, stderr: "invalid channel login", args: func(t *testing.T, r *runner) []string {
+		withLiveToken(t, r, twitch.TokenValidationValid)
+		t.Setenv("TWI_DEFAULT_CHANNELS", "bad channel!")
+		return []string{"chat", "--config", missingConfig(t)}
+	}},
+	{name: "chat IRC TUI failure fails internally", want: 1, stderr: "live chat: terminal gone", args: func(t *testing.T, r *runner) []string {
+		withLiveToken(t, r, twitch.TokenValidationValid)
+		r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+			return &stubChatSource{}, nil
+		}
+		withFailingTUI(r)
+		return liveChatArgs(t)
+	}},
+	{name: "chat history attach failure is local storage", want: 7, stderr: "history attachment:", args: func(t *testing.T, _ *runner) []string {
+		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", filepath.Join(t.TempDir(), "missing", "history.db")}
+	}},
+	{name: "chat history TUI failure is local storage", want: 7, stderr: "history chat: terminal gone", args: func(t *testing.T, r *runner) []string {
+		path, _, _ := historyFixture(t, 1)
+		withFailingTUI(r)
+		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path}
+	}},
+
+	{name: "login with an unknown flag is usage", want: 2, args: fixedArgs("login", "--nope")},
+	{name: "login with an unknown capability is usage", want: 2, args: fixedArgs("login", "--capability", "nope")},
+	{name: "login with an invalid account is usage", want: 2, args: fixedArgs("login", "--account", "-bad")},
+	{name: "login with an unparsable config fails internally", want: 1, args: func(t *testing.T, _ *runner) []string {
+		return []string{"login", "--config", unparsableConfig(t)}
+	}},
+	{name: "login without a client ID is usage", want: 2, args: func(t *testing.T, _ *runner) []string {
+		return []string{"login", "--config", missingConfig(t)}
+	}},
+	{name: "login credential store failure fails internally", want: 1, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		return []string{"login", "--config", missingConfig(t)}
+	}},
+	{name: "login credential save failure fails internally", want: 1, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		installMemoryCredentialStore(r).SetErrors(nil, errors.New("disk full"), nil)
+		installFakeLogin(t, r).flow.QueueComplete(fakeLoginSuccess("access", "refresh"), nil)
+		return []string{"login", "--config", missingConfig(t)}
+	}},
+	{name: "login OAuth failure fails internally", want: 1, args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		installMemoryCredentialStore(r)
+		installFakeLogin(t, r).flow.QueueComplete(auth.LoginResult{}, errors.New("provider rejected"))
+		return []string{"login", "--config", missingConfig(t)}
+	}},
+	{name: "device login without a client ID is usage", want: 2, args: func(t *testing.T, _ *runner) []string {
+		return []string{"login", "--device", "--config", missingConfig(t)}
+	}},
+	{name: "device login credential store failure is local storage", want: 7, stderr: "credential storage", args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		return []string{"login", "--device", "--config", missingConfig(t)}
+	}},
+	{name: "device login credential save failure is local storage", want: 7, stderr: "save device credentials: disk full", args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		installMemoryCredentialStore(r).SetErrors(nil, errors.New("disk full"), nil)
+		r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{} }
+		return []string{"login", "--device", "--config", missingConfig(t)}
+	}},
+	{name: "device login flow failure fails internally", want: 1, stderr: "complete device login", args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		installMemoryCredentialStore(r)
+		r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceWaitFailure{} }
+		return []string{"login", "--device", "--config", missingConfig(t)}
+	}},
+
+	{name: "consume with an unknown flag is usage", want: 2, args: fixedArgs("consume", "--nope")},
+	{name: "consume with an unparsable config is local storage", want: 7, stderr: "expected key = value", args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return []string{"consume", "--channel", "alpha", "--config", unparsableConfig(t)}
+	}},
+	{name: "consume without a token is authorization", want: 3, args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return []string{"consume", "--channel", "alpha", "--config", missingConfig(t)}
+	}},
+	{name: "consume with an invalid account is usage", want: 2, args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return []string{"consume", "--channel", "alpha", "--account", "-bad", "--config", missingConfig(t)}
+	}},
+	{name: "consume from a missing history store is coverage", want: 6, stderr: "history_unavailable", args: func(t *testing.T, _ *runner) []string {
+		return []string{"consume", "--channel", "alpha", "--offset", "beginning", "--history", missingHistory(t)}
+	}},
+
+	{name: "produce with an unknown flag is usage", want: 2, args: fixedArgs("produce", "--nope")},
+	{name: "produce with an invalid account is usage", want: 2, args: fixedArgs("produce", "-t", "alpha", "-m", "hi", "--account", "-bad")},
+	{name: "produce with an unparsable config is local storage", want: 7, args: func(t *testing.T, _ *runner) []string {
+		return []string{"produce", "-t", "alpha", "-m", "hi", "--config", unparsableConfig(t)}
+	}},
+	{name: "produce without credentials is authorization", want: 3, args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return []string{"produce", "-t", "alpha", "-m", "hi", "--config", missingConfig(t)}
+	}},
+
+	{name: "record with an unknown flag is usage", want: 2, args: fixedArgs("record", "--nope")},
+	{name: "record without a channel is usage", want: 2, args: fixedArgs("record")},
+	{name: "record with an unparsable config is local storage", want: 7, stderr: "expected key = value", args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return []string{"record", "--channel", "alpha", "--history", filepath.Join(t.TempDir(), "h.db"), "--config", unparsableConfig(t)}
+	}},
+	{name: "record without a token is authorization", want: 3, args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return []string{"record", "--channel", "alpha", "--history", filepath.Join(t.TempDir(), "h.db"), "--config", missingConfig(t)}
+	}},
+
+	{name: "history without a subcommand is usage", want: 2, args: fixedArgs("history")},
+	{name: "history with an unknown subcommand is usage", want: 2, args: fixedArgs("history", "nope")},
+	{name: "history status of a missing store is coverage", want: 6, stderr: "history_unavailable", args: func(t *testing.T, _ *runner) []string {
+		return []string{"history", "status", "--history", missingHistory(t)}
+	}},
+}
+
+func TestRunContextExitCodesPerFailureClass(t *testing.T) {
+	for _, pin := range exitPins {
+		t.Run(pin.name, func(t *testing.T) {
+			clearTWIEnv(t)
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			r := newRunner()
+			args := pin.args(t, r)
+			var stdout, stderr bytes.Buffer
+
+			code := r.RunContext(context.Background(), args, strings.NewReader(""), &stdout, &stderr)
+
+			if code != pin.want {
+				t.Fatalf("twi %s exited %d, want %d; stderr=%q", strings.Join(args, " "), code, pin.want, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), pin.stderr) {
+				t.Fatalf("stderr = %q, want it to contain %q", stderr.String(), pin.stderr)
+			}
+		})
+	}
+}
+
+func fixedArgs(args ...string) func(*testing.T, *runner) []string {
+	return func(*testing.T, *runner) []string { return args }
+}
+
+func missingConfig(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "missing.toml")
+}
+
+func unparsableConfig(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("not a key value line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// missingHistory is a history path in a private directory with no database.
+func missingHistory(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "missing.db")
+}
+
+func liveChatArgs(t *testing.T) []string {
+	t.Helper()
+	return []string{"chat", "--config", missingConfig(t), "--channel", "example"}
+}
+
+func withoutCredentialStore(r *runner) {
+	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+}
+
+func withLiveToken(t *testing.T, r *runner, status twitch.TokenValidationStatus) {
+	t.Helper()
+	withoutCredentialStore(r)
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:pin-token")
+	fake := twitchtest.NewFakeTokenValidator()
+	fake.SetDefault(twitch.TokenValidationResult{Status: status, Identity: twitch.TokenIdentity{Login: "viewer"}, Scopes: twitch.RequiredIRCScopes()}, nil)
+	r.newLiveTokenValidator = func() twitch.TokenValidator { return fake }
+}
+
+func withFailingTUI(r *runner) {
+	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error {
+		return errors.New("terminal gone")
+	}
+}
+
+func withLoginClient(t *testing.T) {
+	t.Helper()
+	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
+	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+}
+
+// deviceWaitFailure is a device flow whose consent wait fails.
+type deviceWaitFailure struct{ deviceLoginStub }
+
+func (*deviceWaitFailure) WaitDevice(context.Context, auth.LoginRequest, auth.DeviceChallenge) (auth.LoginResult, error) {
+	return auth.LoginResult{}, errors.New("authorization_pending expired")
+}
