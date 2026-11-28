@@ -43,6 +43,10 @@ report their build revision and `development` unless an explicit version is supp
   emoji chips. A bare ❤ is no longer a chip; ❤️ (with U+FE0F) still is.
 - The debug log now redacts access and refresh tokens minted by a mid-session
   refresh, and the token in an `Authorization: OAuth` header (SEC-005).
+### Changed
+
+- The chat view no longer recounts the whole scrollback after each message
+  while it follows the live tail, so busy channels use less CPU and memory.
 
 ## [0.19.0] — 2026-10-12
 

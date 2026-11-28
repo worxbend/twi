@@ -2065,13 +2065,13 @@ func (m *shellModel) scrollBy(delta int) {
 
 func (m *shellModel) clampScroll() {
 	active := m.activeChannelState()
-	maxScroll := m.maxScrollOffset()
-	if active.scrollOffset > maxScroll {
-		active.scrollOffset = maxScroll
-	}
-	if active.scrollOffset < 0 {
+	if active.scrollOffset <= 0 {
+		// maxScrollOffset is never negative, so the live tail needs no
+		// backlog row count: skipping it keeps per-message cost flat.
 		active.scrollOffset = 0
+		return
 	}
+	active.scrollOffset = min(active.scrollOffset, m.maxScrollOffset())
 }
 
 func (m shellModel) maxScrollOffset() int {
@@ -2400,25 +2400,25 @@ func (m *shellModel) nextRevealID(message twitch.ChatMessage) string {
 // applies to the active channel: it is computed from the visible row count,
 // which is the active channel's. Non-active channels already accept new
 // backlog rows without adjusting their saved scroll offset (see applyMessage),
-// so completed reveals there behave the same way.
+// so completed reveals there behave the same way. The batch shifts the offset
+// once by its total row delta, so the backlog is counted twice per batch.
 func (m *shellModel) completeReveals(state *channelState, completed []animation.CompletedReveal) {
-	isActive := state == m.activeChannelState()
+	preserveScrolledView := len(completed) > 0 && state == m.activeChannelState() && state.scrollOffset > 0
+	beforeRows := 0
+	if preserveScrolledView {
+		beforeRows = m.chatRowCount(m.layout())
+	}
 	for _, reveal := range completed {
 		message, ok := state.activeMessages[reveal.ID]
 		if !ok {
 			continue
 		}
-		preserveScrolledView := isActive && state.scrollOffset > 0
-		beforeRows := 0
-		if preserveScrolledView {
-			beforeRows = m.chatRowCount(m.layout())
-		}
 		delete(state.activeMessages, reveal.ID)
 		state.removeActiveRevealID(reveal.ID)
 		m.appendStaticMessage(message, false)
-		if preserveScrolledView {
-			state.scrollOffset = clampMin(state.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
-		}
+	}
+	if preserveScrolledView {
+		state.scrollOffset = clampMin(state.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
 	}
 }
 
