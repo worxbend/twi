@@ -1,16 +1,11 @@
 package app
 
 import (
-	"context"
-	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-const streamInfoRequestTimeout = 5 * time.Second
 
 // streamInfoField is one editable row on the Stream Info tab.
 type streamInfoField int
@@ -56,149 +51,6 @@ type streamInfoState struct {
 	saveNoChanges bool
 }
 
-type streamInfoLoadedMsg struct {
-	broadcasterID string
-	info          twitch.ChannelInfo
-	err           error
-}
-
-type streamInfoSavedMsg struct {
-	info      twitch.ChannelInfo
-	err       error
-	noChanges bool
-}
-
-// scheduleStreamInfoLoad fetches the logged-in broadcaster's current channel
-// info the first time the Stream Info tab opens (or after a failed load).
-// Repeat opens reuse the already-resolved broadcaster ID instead of looking
-// it up again.
-func (m *shellModel) scheduleStreamInfoLoad() tea.Cmd {
-	if m.services.channelManager == nil {
-		m.streamInfo.loadErr = "Stream Info requires Twitch API credentials (client ID + OAuth token); run `twi login`."
-		return nil
-	}
-	if m.streamInfo.loading {
-		return nil
-	}
-	m.streamInfo.loading = true
-	m.streamInfo.loadErr = ""
-
-	channelManager := m.services.channelManager
-	userLookup := m.services.userLookup
-	username := m.effectiveConfig.Twitch.Username
-	knownID := m.selfBroadcasterID
-
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, streamInfoRequestTimeout)
-		defer cancel()
-
-		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
-		if err != nil {
-			return streamInfoLoadedMsg{err: err}
-		}
-
-		info, err := channelManager.GetChannelInformation(ctx, id)
-		if err != nil {
-			return streamInfoLoadedMsg{broadcasterID: id, err: err}
-		}
-		return streamInfoLoadedMsg{broadcasterID: id, info: info}
-	}
-}
-
-func (m shellModel) applyStreamInfoLoaded(msg streamInfoLoadedMsg) shellModel {
-	m.streamInfo.loading = false
-	if msg.broadcasterID != "" {
-		m.selfBroadcasterID = msg.broadcasterID
-	}
-	if msg.err != nil {
-		m.streamInfo.loadErr = streamInfoErrorMessage(msg.err)
-		return m
-	}
-	m.streamInfo.loadErr = ""
-	m.streamInfo.loaded = true
-	m.seedStreamInfoFields(msg.info)
-	return m
-}
-
-// scheduleStreamInfoSave diffs the working field values against the last
-// confirmed snapshot and sends only the changed fields to Twitch. The
-// category's Twitch game ID is always already known - it's only ever set by
-// picking a real category in the category picker (category_picker.go), never
-// typed - so no name->ID resolution is needed here.
-func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
-	if m.services.channelManager == nil || m.streamInfo.saving {
-		return nil
-	}
-	if m.selfBroadcasterID == "" {
-		m.streamInfo.saveErr = "Cannot save yet: stream info has not finished loading. Reopen the tab (alt+2) to retry."
-		return nil
-	}
-
-	original := m.streamInfo.original
-	title := strings.TrimSpace(m.streamInfo.title)
-	category := strings.TrimSpace(m.streamInfo.category)
-	categoryGameID := m.streamInfo.categoryGameID
-	language := strings.TrimSpace(m.streamInfo.language)
-	tags := parseStreamInfoTags(m.streamInfo.tags)
-	broadcasterID := m.selfBroadcasterID
-	channelManager := m.services.channelManager
-
-	m.streamInfo.saving = true
-	m.streamInfo.saveErr = ""
-	m.streamInfo.saveOK = false
-	m.streamInfo.saveNoChanges = false
-
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, streamInfoRequestTimeout)
-		defer cancel()
-
-		update := twitch.ChannelInfoUpdate{}
-		next := original
-		if title != original.Title {
-			update.Title = &title
-			next.Title = title
-		}
-		if language != original.Language {
-			update.Language = &language
-			next.Language = language
-		}
-		if !slices.Equal(tags, original.Tags) {
-			update.Tags = &tags
-			next.Tags = tags
-		}
-		if category != original.GameName {
-			id := categoryGameID
-			update.GameID = &id
-			next.GameID = id
-			next.GameName = category
-		}
-
-		if update.IsEmpty() {
-			return streamInfoSavedMsg{info: next, noChanges: true}
-		}
-		if err := channelManager.ModifyChannelInformation(ctx, broadcasterID, update); err != nil {
-			return streamInfoSavedMsg{err: err}
-		}
-		return streamInfoSavedMsg{info: next}
-	}
-}
-
-func (m shellModel) applyStreamInfoSaved(msg streamInfoSavedMsg) shellModel {
-	m.streamInfo.saving = false
-	if msg.err != nil {
-		m.streamInfo.saveErr = streamInfoErrorMessage(msg.err)
-		m.streamInfo.saveOK = false
-		return m
-	}
-	m.streamInfo.saveErr = ""
-	m.streamInfo.saveOK = !msg.noChanges
-	m.streamInfo.saveNoChanges = msg.noChanges
-	m.seedStreamInfoFields(msg.info)
-	return m
-}
-
 // seedStreamInfoFields resets the working field values (and the confirmed
 // snapshot they are diffed against on save) from a Twitch-side ChannelInfo,
 // after either a successful load or a successful save.
@@ -209,18 +61,6 @@ func (m *shellModel) seedStreamInfoFields(info twitch.ChannelInfo) {
 	m.streamInfo.categoryGameID = info.GameID
 	m.streamInfo.language = info.Language
 	m.streamInfo.tags = strings.Join(info.Tags, ", ")
-}
-
-// streamInfoErrorMessage turns a Twitch channel-info error into user-facing
-// text. A 401 from Get/Modify Channel Information means the current token
-// predates (or otherwise lacks) channel:manage:broadcast - re-running `twi
-// login` is the actual fix, so say so directly instead of showing the raw
-// Twitch JSON body.
-func streamInfoErrorMessage(err error) string {
-	if twitch.IsMissingScope(err) {
-		return "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+2)."
-	}
-	return err.Error()
 }
 
 func parseStreamInfoTags(raw string) []string {
