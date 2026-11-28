@@ -1,34 +1,18 @@
 package irc
 
 import (
-	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
+
+	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/adaptertest"
 )
 
 // escapePayload is text carrying control sequences a terminal would act on:
 // clear the screen, move the cursor, set a scroll region, ring the bell.
 const escapePayload = "hi\x1b[2J\x1b[10;10H\x1b[1;5r\x07there"
-
-// rawFieldPaths are the field paths deliberately exempt from sanitization.
-//
-// RawTags and Params are the protocol's own key/value maps, kept verbatim so
-// the inspect panel can show a message exactly as Twitch delivered it. They
-// are sanitized where they are rendered, not here -- see redactDiagnosticText
-// in internal/app.
-var rawFieldPaths = map[string]bool{
-	"Message.RawTags":    true,
-	"Notice.RawTags":     true,
-	"UserNotice.RawTags": true,
-	"UserNotice.Params":  true,
-	"RoomState.RawTags":  true,
-	"Moderation.RawTags": true,
-	"UserState.RawTags":  true,
-	"Raw.RawTags":        true,
-}
 
 // TestNormalizersStripEscapesFromEveryDisplayedField enforces the invariant
 // internal/textsafe states: every string that reaches the screen from outside
@@ -48,105 +32,50 @@ func TestNormalizersStripEscapesFromEveryDisplayedField(t *testing.T) {
 	}
 	tags := map[string]string{"first-msg": "1", "badge-info": "subscriber/" + escapePayload}
 
-	events := map[string]func() any{
-		"PrivateMessage": func() any {
+	events := map[string]func() twitch.Event{
+		"PrivateMessage": func() twitch.Event {
 			return NormalizePrivateMessage(gempir.PrivateMessage{
 				ID: "id", Channel: "example", RoomID: "1", Time: time.Now(),
 				User: user, Message: escapePayload, Tags: tags,
 				Reply: &gempir.Reply{ParentMsgID: "p", ParentUserLogin: "parent" + escapePayload, ParentMsgBody: escapePayload},
 			})
 		},
-		"NoticeMessage": func() any {
+		"NoticeMessage": func() twitch.Event {
 			return NormalizeNoticeMessage(gempir.NoticeMessage{Channel: "example", MsgID: "id", Message: escapePayload})
 		},
-		"UserNoticeMessage": func() any {
+		"UserNoticeMessage": func() twitch.Event {
 			return NormalizeUserNoticeMessage(gempir.UserNoticeMessage{
 				ID: "id", Channel: "example", RoomID: "1", User: user,
 				Message: escapePayload, SystemMsg: escapePayload, MsgID: "raid", Tags: tags,
 			})
 		},
-		"ClearChatMessage": func() any {
+		"ClearChatMessage": func() twitch.Event {
 			return NormalizeClearChatMessage(gempir.ClearChatMessage{
 				Channel: "example", TargetUsername: "target" + escapePayload, TargetUserID: "2",
 			})
 		},
-		"ClearMessage": func() any {
+		"ClearMessage": func() twitch.Event {
 			return NormalizeClearMessage(gempir.ClearMessage{
 				Channel: "example", Login: "login" + escapePayload, TargetMsgID: "m", Message: escapePayload,
 			})
 		},
-		"UserStateMessage": func() any {
+		"UserStateMessage": func() twitch.Event {
 			return NormalizeUserStateMessage(gempir.UserStateMessage{Channel: "example", User: user})
 		},
-		"RoomStateMessage": func() any {
+		"RoomStateMessage": func() twitch.Event {
 			return NormalizeRoomStateMessage(gempir.RoomStateMessage{Channel: "example", RoomID: "1"})
 		},
-		"UserJoinMessage": func() any {
+		"UserJoinMessage": func() twitch.Event {
 			return NormalizeUserJoinMessage(gempir.UserJoinMessage{Channel: "example", User: "user" + escapePayload}, time.Now())
 		},
-		"UserPartMessage": func() any {
+		"UserPartMessage": func() twitch.Event {
 			return NormalizeUserPartMessage(gempir.UserPartMessage{Channel: "example", User: "user" + escapePayload}, time.Now())
 		},
 	}
 
 	for name, build := range events {
 		t.Run(name, func(t *testing.T) {
-			walkStringFields(t, reflect.ValueOf(build()), "")
+			adaptertest.AssertDisplaySafe(t, build(), ircRawFieldPaths...)
 		})
 	}
-}
-
-// walkStringFields visits every string reachable from v and fails on any that
-// still contains a control character, unless its path is exempt.
-func walkStringFields(t *testing.T, v reflect.Value, path string) {
-	t.Helper()
-	switch v.Kind() {
-	case reflect.String:
-		if rawFieldPaths[path] {
-			return
-		}
-		if containsControl(v.String()) {
-			t.Errorf("%s = %q still contains a control character; it needs textsafe.Display", path, v.String())
-		}
-	case reflect.Pointer, reflect.Interface:
-		if !v.IsNil() {
-			walkStringFields(t, v.Elem(), path)
-		}
-	case reflect.Struct:
-		for i := range v.NumField() {
-			name := v.Type().Field(i).Name
-			child := name
-			if path != "" {
-				child = path + "." + name
-			}
-			if rawFieldPaths[child] {
-				continue
-			}
-			walkStringFields(t, v.Field(i), child)
-		}
-	case reflect.Slice, reflect.Array:
-		for i := range v.Len() {
-			walkStringFields(t, v.Index(i), path)
-		}
-	case reflect.Map:
-		if rawFieldPaths[path] {
-			return
-		}
-		for _, key := range v.MapKeys() {
-			walkStringFields(t, key, path)
-			walkStringFields(t, v.MapIndex(key), path)
-		}
-	}
-}
-
-// containsControl reports whether value holds a C0 or C1 control character,
-// excluding the CTCP delimiter, which is meaningful in a chat message and is
-// deliberately preserved.
-func containsControl(value string) bool {
-	return strings.ContainsFunc(value, func(r rune) bool {
-		if r == ctcpDelimiter {
-			return false
-		}
-		return r < 0x20 || (r >= 0x7f && r <= 0x9f)
-	})
 }

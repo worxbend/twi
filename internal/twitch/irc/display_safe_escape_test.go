@@ -10,6 +10,11 @@ import (
 )
 
 // ircRawFieldPaths are kept verbatim for the inspect panel (ADR 0012).
+//
+// RawTags and Params are the protocol's own key/value maps, kept verbatim so
+// the inspect panel can show a message exactly as Twitch delivered it. They
+// are sanitized where they are rendered, not here -- see redactDiagnosticText
+// in internal/app.
 var ircRawFieldPaths = []string{
 	"Message.RawTags", "Notice.RawTags", "UserNotice.RawTags", "UserNotice.Params",
 	"RoomState.RawTags", "Moderation.RawTags", "UserState.RawTags", "Raw.RawTags",
