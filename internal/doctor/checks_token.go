@@ -11,18 +11,16 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func tokenValidationCheck(ctx context.Context, cfg config.Config, validator twitch.TokenValidator) Check {
-	// Every result of this check is reported under the same name, and every
-	// one but the last is a warning, so both are bound once here.
-	warn := func(parts ...string) Check {
-		return warnCheck("token validation", joinTokenValidationDetails(parts...))
-	}
+// tokenCheckName is the name every result of the token check is reported
+// under.
+const tokenCheckName = "token validation"
 
+func tokenValidationCheck(ctx context.Context, cfg config.Config, validator twitch.TokenValidator) Check {
 	if strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
-		return warn("skipped; OAuth token missing")
+		return tokenWarn("skipped; OAuth token missing")
 	}
 	if validator == nil {
-		return warn("not available; required scopes " + tokenScopesCSV(twitch.RequiredIRCScopes()) + " were not verified")
+		return tokenWarn("not available; required scopes " + tokenScopesCSV(twitch.RequiredIRCScopes()) + " were not verified")
 	}
 
 	validation, err := validator.ValidateToken(ctx, tokenCredentialsFromConfig(cfg.Twitch))
@@ -31,72 +29,90 @@ func tokenValidationCheck(ctx context.Context, cfg config.Config, validator twit
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			outcome = "canceled"
 		}
-		return warn(fmt.Sprintf("%s: %v; token identity, expiry, and scopes were not verified", outcome, err))
+		return tokenWarn(fmt.Sprintf("%s: %v; token identity, expiry, and scopes were not verified", outcome, err))
+	}
+	return tokenReport{v: validation, cfg: cfg.Twitch}.check()
+}
+
+// tokenWarn is a token check warning built from detail parts. Every result
+// of the check but the last is a warning.
+func tokenWarn(parts ...string) Check {
+	return warnCheck(tokenCheckName, joinTokenValidationDetails(parts...))
+}
+
+// tokenReport turns a validator's answer into the token check's line.
+type tokenReport struct {
+	v   twitch.TokenValidationResult
+	cfg config.TwitchConfig
+}
+
+// check maps the validation status to the report line.
+func (r tokenReport) check() Check {
+	missing := r.v.MissingRequiredIRCScopes()
+
+	if r.v.Status == twitch.TokenValidationValid && twitch.LoginMismatch(r.cfg.Username, r.v.Identity.Login) {
+		return tokenWarn(staleUsernameDetail(r.cfg.Username, r.v.Identity.Login))
 	}
 
-	// capabilities is what the token may do and for how long. summary
-	// prefixes that with who it belongs to, and detailed puts a leading
-	// explanation in front of the whole thing -- between them they build
-	// every result below, which previously repeated these four lines five
-	// times over.
-	capabilities := func() []string {
-		return []string{
-			tokenScopeDetail("granted scopes", validation.Scopes),
-			tokenExpiryDetail(validation.ExpiresAt),
-			refreshAvailabilityDetail(validation.RefreshAvailable, cfg.Twitch),
-		}
-	}
-	summary := func() []string {
-		return append([]string{tokenIdentityDetail(validation.Identity)}, capabilities()...)
-	}
-	detailed := func(lead string) []string {
-		return append([]string{lead}, summary()...)
-	}
-	missing := validation.MissingRequiredIRCScopes()
-
-	if validation.Status == twitch.TokenValidationValid && twitch.LoginMismatch(cfg.Twitch.Username, validation.Identity.Login) {
-		return warn(staleUsernameDetail(cfg.Twitch.Username, validation.Identity.Login))
-	}
-
-	switch validation.Status {
+	switch r.v.Status {
 	case twitch.TokenValidationValid:
 	case twitch.TokenValidationMalformed:
-		return warn(
-			tokenValidationDetail(validation, "malformed OAuth token"),
-			refreshAvailabilityDetail(validation.RefreshAvailable, cfg.Twitch),
+		return tokenWarn(
+			tokenValidationDetail(r.v, "malformed OAuth token"),
+			refreshAvailabilityDetail(r.v.RefreshAvailable, r.cfg),
 		)
 	case twitch.TokenValidationExpired:
-		return warn(
-			tokenValidationDetail(validation, "OAuth token expired"),
-			tokenExpiryDetail(validation.ExpiresAt),
-			refreshAvailabilityDetail(validation.RefreshAvailable, cfg.Twitch),
+		return tokenWarn(
+			tokenValidationDetail(r.v, "OAuth token expired"),
+			tokenExpiryDetail(r.v.ExpiresAt),
+			refreshAvailabilityDetail(r.v.RefreshAvailable, r.cfg),
 		)
 	case twitch.TokenValidationWrongUser:
 		// Not a blocker: live chat authenticates as the token's own account
 		// and ignores a stale twitch_username, so this only flags config that
 		// no longer matches reality.
-		return warn(detailed(staleUsernameDetail(cfg.Twitch.Username, validation.Identity.Login))...)
+		return tokenWarn(r.detailed(staleUsernameDetail(r.cfg.Username, r.v.Identity.Login))...)
 	case twitch.TokenValidationMissingScope:
-		lead := tokenValidationDetail(validation, "missing required IRC scope")
+		lead := tokenValidationDetail(r.v, "missing required IRC scope")
 		if len(missing) > 0 {
 			lead = "missing required scopes: " + tokenScopesCSV(missing)
 		}
-		return warn(detailed(lead)...)
+		return tokenWarn(r.detailed(lead)...)
 	default:
-		return warn(tokenValidationDetail(validation, "token validation returned unknown state"))
+		return tokenWarn(tokenValidationDetail(r.v, "token validation returned unknown state"))
 	}
 
 	// The token is valid; the only thing that can still make this a warning
 	// is a required scope that was never granted.
 	if len(missing) > 0 {
-		return warn(detailed("missing required scopes: " + tokenScopesCSV(missing))...)
+		return tokenWarn(r.detailed("missing required scopes: " + tokenScopesCSV(missing))...)
 	}
-	return okCheck("token validation", joinTokenValidationDetails(append(
+	return okCheck(tokenCheckName, joinTokenValidationDetails(append(
 		[]string{
-			tokenIdentityDetail(validation.Identity),
+			tokenIdentityDetail(r.v.Identity),
 			"required scopes present: " + tokenScopesCSV(twitch.RequiredIRCScopes()),
 		},
-		capabilities()...)...))
+		r.capabilities()...)...))
+}
+
+// capabilities is what the token may do and for how long. summary prefixes
+// that with who it belongs to, and detailed puts a leading explanation in
+// front of the whole thing -- between them they build every result of
+// check, which previously repeated these four lines five times over.
+func (r tokenReport) capabilities() []string {
+	return []string{
+		tokenScopeDetail("granted scopes", r.v.Scopes),
+		tokenExpiryDetail(r.v.ExpiresAt),
+		refreshAvailabilityDetail(r.v.RefreshAvailable, r.cfg),
+	}
+}
+
+func (r tokenReport) summary() []string {
+	return append([]string{tokenIdentityDetail(r.v.Identity)}, r.capabilities()...)
+}
+
+func (r tokenReport) detailed(lead string) []string {
+	return append([]string{lead}, r.summary()...)
 }
 
 // staleUsernameDetail explains a configured username that disagrees with the
