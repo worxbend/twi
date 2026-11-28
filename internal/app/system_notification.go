@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf16"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -319,4 +321,46 @@ func systemNotificationSummary(notification SystemNotification) string {
 		return summary
 	}
 	return summary + ": " + body
+}
+
+func (m *shellModel) maybeNotifyForSystemEvent(message twitch.ChatMessage) tea.Cmd {
+	if !m.shouldNotifyForSystemEvent(message) {
+		return nil
+	}
+	if message.Channel == "" {
+		message.Channel = m.activeChannelName()
+	}
+	notification, ok := systemNotificationFromMessage(message)
+	if !ok {
+		return nil
+	}
+	m.lastSystemNotification = &notification
+	if m.services.systemNotifier == nil {
+		return nil
+	}
+	notifier := m.services.systemNotifier
+	logger := m.debugLogger
+	lifetime := m.lifetimeContext()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
+		defer cancel()
+
+		if err := notifier.Notify(ctx, notification); err != nil {
+			logger.Log(ctx, "app.notify.failed", slog.String("error", err.Error()))
+		}
+		return nil
+	}
+}
+
+func (m shellModel) shouldNotifyForSystemEvent(message twitch.ChatMessage) bool {
+	if _, ok := systemNotificationFromMessage(message); !ok {
+		return false
+	}
+	if !m.messageTargetsActiveChannel(message) {
+		return true
+	}
+	if !m.terminalFocused {
+		return true
+	}
+	return m.focus != focusChat || m.anyOverlayOpen()
 }
