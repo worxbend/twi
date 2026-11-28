@@ -2,7 +2,6 @@ package history
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/worxbend/twi/internal/automation"
 )
@@ -15,9 +14,9 @@ const erasedNoticeSQL = "SELECT count(*) FROM events e WHERE channel=? AND kind=
 
 // noticeErased reports whether a stored deleted legacy notice erases user
 // notice r: same channel and author, or no author, at or after r's event time.
-func noticeErased(ctx context.Context, tx *sql.Tx, r automation.Record) (bool, error) {
+func (l moderationLookup) noticeErased(ctx context.Context, r automation.Record) (bool, error) {
 	var n int
-	if e := tx.QueryRowContext(ctx, erasedNoticeSQL, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil {
+	if e := l.tx.QueryRowContext(ctx, erasedNoticeSQL, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil {
 		return false, e
 	}
 	return n > 0, nil
