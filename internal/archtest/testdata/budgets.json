@@ -80,7 +80,7 @@
     "func:internal/twitch/eventsub.normalizeControl": 95,
     "func:internal/twitch/eventsub.normalizeModeration": 86,
     "func:internal/twitch/helix.(*OAuthTokenValidator).ValidateToken": 64,
-    "func:internal/twitch/helix.TestHelixChatAssetsClientGlobalAndChannelMetadata": 83,
+    "func:internal/twitch/helix.TestHelixChatAssetsClientGlobalAndChannelMetadata": 82,
     "func:internal/twitch/helix.TestOAuthTokenValidatorMapsCredentialStates": 71,
     "func:internal/twitch/irc.(*Client).Connect": 125,
     "func:internal/twitch/irc.(*Client).registerHandlers": 77,
