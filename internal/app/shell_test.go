@@ -83,15 +83,14 @@ func TestMockShellWindowSizeKeepsViewWithinHeight(t *testing.T) {
 }
 
 func TestMockShellFocusHelpAndComposerInput(t *testing.T) {
-	model := newMockModel("example", config.Default())
+	h := newMockHarness(t, "example", config.Default(), nil)
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	model = updated.(shellModel)
-	if got, want := model.focus, focusComposer; got != want {
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+	if got, want := h.focus(), focusComposer; got != want {
 		t.Fatalf("focus after tab = %v, want %v", got, want)
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "focus=composer") {
-		t.Fatalf("composer focus marker missing:\n%s", ansi.Strip(model.View().Content))
+	if !strings.Contains(h.view(), "focus=composer") {
+		t.Fatalf("composer focus marker missing:\n%s", h.view())
 	}
 
 	for _, msg := range []tea.KeyPressMsg{
@@ -99,47 +98,41 @@ func TestMockShellFocusHelpAndComposerInput(t *testing.T) {
 		{Code: tea.KeySpace},
 		{Text: string([]rune{'q'})},
 	} {
-		updated, cmd := model.Update(msg)
-		if cmd != nil {
+		if cmd := h.press(msg); cmd != nil {
 			t.Fatalf("composer input returned command for %#v", msg)
 		}
-		model = updated.(shellModel)
 	}
-	if got, want := model.activeChannelState().composerText, "hi q"; got != want {
+	if got, want := h.composer(), "hi q"; got != want {
 		t.Fatalf("composer text = %q, want %q", got, want)
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "hi q") {
-		t.Fatalf("composer view missing typed text:\n%s", ansi.Strip(model.View().Content))
+	if !strings.Contains(h.view(), "hi q") {
+		t.Fatalf("composer view missing typed text:\n%s", h.view())
 	}
 
 	// "?" is a literal character while the composer has focus, not the help
 	// hotkey - otherwise it could never be typed into a message.
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'?'})})
-	model = updated.(shellModel)
-	if model.helpExpanded {
+	h.press(tea.KeyPressMsg{Text: string([]rune{'?'})})
+	if h.m.helpExpanded {
 		t.Fatal("? toggled help while typing a message, want it inserted as text")
 	}
-	if got, want := model.activeChannelState().composerText, "hi q?"; got != want {
+	if got, want := h.composer(), "hi q?"; got != want {
 		t.Fatalf("composer text = %q, want %q", got, want)
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	model = updated.(shellModel)
-	if got, want := model.focus, focusChat; got != want {
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+	if got, want := h.focus(), focusChat; got != want {
 		t.Fatalf("focus after second tab = %v, want %v", got, want)
 	}
 
 	// Away from the composer it is the help hotkey again.
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'?'})})
-	model = updated.(shellModel)
-	if !model.helpExpanded {
+	h.press(tea.KeyPressMsg{Text: string([]rune{'?'})})
+	if !h.m.helpExpanded {
 		t.Fatal("helpExpanded = false after ? outside the composer, want true")
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "pgup/pgdn") {
-		t.Fatalf("expanded help missing page key hint:\n%s", ansi.Strip(model.View().Content))
+	if !strings.Contains(h.view(), "pgup/pgdn") {
+		t.Fatalf("expanded help missing page key hint:\n%s", h.view())
 	}
-	_, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'q'})})
-	if cmd == nil {
+	if cmd := h.press(tea.KeyPressMsg{Text: string([]rune{'q'})}); cmd == nil {
 		t.Fatal("q from chat focus returned nil command, want tea.Quit")
 	}
 }
@@ -320,22 +313,21 @@ func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testi
 	}
 	cfg := config.Default()
 	cfg.Twitch.Username = "self_user"
-	model := newLiveModelWithClock("example", cfg, client, nil)
-	model.focus = focusComposer
-	model.activeChannelState().composerText = " hello chat "
+	h := newLiveHarness(t, "example", cfg, client)
+	h.m.focus = focusComposer
+	h.channel("example").composerText = " hello chat "
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter returned nil command, want send command")
 	}
-	if got := model.activeChannelState().composerText; got != "" {
+	if got := h.composer(); got != "" {
 		t.Fatalf("composerText after queue = %q, want cleared", got)
 	}
-	if model.activeChannelState().activeSend == nil || model.activeChannelState().activeSend.Channel != "example" || model.activeChannelState().activeSend.Text != "hello chat" {
-		t.Fatalf("activeSend = %#v, want queued trimmed send for #example", model.activeChannelState().activeSend)
+	if send := h.channel("example").activeSend; send == nil || send.Channel != "example" || send.Text != "hello chat" {
+		t.Fatalf("activeSend = %#v, want queued trimmed send for #example", send)
 	}
-	if got, want := model.activeChannelState().sendState, composerSendSending; got != want {
+	if got, want := h.channel("example").sendState, composerSendSending; got != want {
 		t.Fatalf("sendState after queue = %q, want %q", got, want)
 	}
 
@@ -344,18 +336,16 @@ func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testi
 	if !ok {
 		t.Fatalf("send command returned %T, want composerSendCompletedMsg", sendMsg)
 	}
-	updated, cmd = model.Update(completed)
-	model = updated.(shellModel)
-	if cmd != nil {
-		t.Fatalf("successful single send returned extra command %#v", cmd)
+	if extra := h.send(completed); extra != nil {
+		t.Fatalf("successful single send returned extra command %#v", extra)
 	}
-	if got := model.activeChannelState().composerText; got != "" {
+	if got := h.composer(); got != "" {
 		t.Fatalf("composerText after success = %q, want cleared", got)
 	}
-	if got, want := model.activeChannelState().sendState, composerSendSucceeded; got != want {
+	if got, want := h.channel("example").sendState, composerSendSucceeded; got != want {
 		t.Fatalf("sendState after success = %q, want %q", got, want)
 	}
-	messages := model.activeChannelState().messages
+	messages := h.messages()
 	if len(messages) != 1 {
 		t.Fatalf("messages after success = %d, want local sent message: %#v", len(messages), messages)
 	}
@@ -370,7 +360,7 @@ func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testi
 	if len(sent) != 1 || sent[0].Channel != "example" || sent[0].Text != "hello chat" {
 		t.Fatalf("SentRequests = %#v, want one trimmed send to active channel", sent)
 	}
-	view := ansi.Strip(model.View().Content)
+	view := h.view()
 	for _, want := range []string{"accepted by Twitch", "hello chat", "self_user"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q after successful send:\n%s", want, view)
@@ -2362,9 +2352,9 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	if err := client.QueueReconnectError(errors.New("dial failed for oauth:secret-token")); err != nil {
 		t.Fatalf("QueueReconnectError returned error: %v", err)
 	}
-	model := newLiveModelWithClock("alpha", cfg, client, nil)
-	alpha := model.channels.ensure("alpha")
-	beta := model.channels.ensure("beta")
+	h := newLiveHarness(t, "alpha", cfg, client)
+	alpha := h.channel("alpha")
+	beta := h.channel("beta")
 
 	alpha.messages = numberedMockMessages("alpha", 3)
 	alpha.composerText = "alpha draft"
@@ -2375,39 +2365,35 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	beta.composerText = "beta draft"
 	beta.unread = 2
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
+	cmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatal("ctrl+r returned nil command, want reconnect command")
 	}
-	if !model.reconnectInFlight {
+	if !h.m.reconnectInFlight {
 		t.Fatal("reconnectInFlight = false, want true")
 	}
-	if got, want := model.activeChannelState().status.Status, ConnectionReconnecting; got != want {
+	if got, want := h.channel("alpha").status.Status, ConnectionReconnecting; got != want {
 		t.Fatalf("status after first reconnect request = %q, want %q", got, want)
 	}
 
-	updated, repeatedCmd := model.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	if repeatedCmd != nil {
+	if repeatedCmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}); repeatedCmd != nil {
 		t.Fatalf("repeated reconnect returned command %#v, want nil", repeatedCmd)
 	}
-	if !strings.Contains(model.activeChannelState().status.Detail, "already in progress") {
-		t.Fatalf("repeated reconnect detail = %q, want in-progress feedback", model.activeChannelState().status.Detail)
+	if !strings.Contains(h.channel("alpha").status.Detail, "already in progress") {
+		t.Fatalf("repeated reconnect detail = %q, want in-progress feedback", h.channel("alpha").status.Detail)
 	}
 	if got, want := client.ReconnectCount(), 0; got != want {
 		t.Fatalf("reconnect count before command executes = %d, want %d", got, want)
 	}
 
-	updated, _ = model.Update(cmd().(reconnectCompletedMsg))
-	model = updated.(shellModel)
-	if model.reconnectInFlight {
+	h.send(cmd().(reconnectCompletedMsg))
+	if h.m.reconnectInFlight {
 		t.Fatal("reconnectInFlight after completion = true, want false")
 	}
-	if got, want := model.activeChannelState().status.Status, ConnectionFailed; got != want {
+	if got, want := h.channel("alpha").status.Status, ConnectionFailed; got != want {
 		t.Fatalf("status after failed reconnect = %q, want %q", got, want)
 	}
-	detail := model.activeChannelState().status.Detail
+	detail := h.channel("alpha").status.Detail
 	if !strings.Contains(detail, "retry with ctrl+r") {
 		t.Fatalf("failed reconnect detail = %q, want retry guidance", detail)
 	}
@@ -2415,25 +2401,23 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 		t.Fatalf("failed reconnect detail leaked token: %q", detail)
 	}
 
-	assertReconnectPreservedChannelState(t, model, beforeReply)
+	assertReconnectPreservedChannelState(t, h, beforeReply)
 
-	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
+	cmd = h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatal("second ctrl+r returned nil command, want reconnect command")
 	}
-	updated, _ = model.Update(cmd().(reconnectCompletedMsg))
-	model = updated.(shellModel)
+	h.send(cmd().(reconnectCompletedMsg))
 	if got, want := client.ReconnectCount(), 2; got != want {
 		t.Fatalf("reconnect count after retry = %d, want %d", got, want)
 	}
-	if got, want := model.activeChannelState().status.Status, ConnectionConnecting; got != want {
+	if got, want := h.channel("alpha").status.Status, ConnectionConnecting; got != want {
 		t.Fatalf("status after successful reconnect = %q, want %q", got, want)
 	}
-	if !strings.Contains(model.activeChannelState().status.Detail, "waiting for Twitch IRC") {
-		t.Fatalf("status detail after successful reconnect = %q, want waiting feedback", model.activeChannelState().status.Detail)
+	if !strings.Contains(h.channel("alpha").status.Detail, "waiting for Twitch IRC") {
+		t.Fatalf("status detail after successful reconnect = %q, want waiting feedback", h.channel("alpha").status.Detail)
 	}
-	assertReconnectPreservedChannelState(t, model, beforeReply)
+	assertReconnectPreservedChannelState(t, h, beforeReply)
 }
 
 func TestMockShellTinyWidthsDoNotExceedWindowWidth(t *testing.T) {
@@ -2601,13 +2585,13 @@ func driveRevealToCompletion(t *testing.T, model *shellModel, clock *appFakeCloc
 	}
 }
 
-func assertReconnectPreservedChannelState(t *testing.T, model shellModel, beforeReply composerReplyContext) {
+func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeReply composerReplyContext) {
 	t.Helper()
 
-	alpha := model.channels.states[channelKey("alpha")]
-	beta := model.channels.states[channelKey("beta")]
+	alpha := h.channel("alpha")
+	beta := h.channel("beta")
 	if alpha == nil || beta == nil {
-		t.Fatalf("channel states = %#v, want alpha and beta", model.channels.channelNames())
+		t.Fatalf("channel states = %#v, want alpha and beta", h.m.channels.channelNames())
 	}
 	if got, want := len(alpha.messages), 3; got != want {
 		t.Fatalf("alpha history length = %d, want %d", got, want)

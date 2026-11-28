@@ -1,0 +1,158 @@
+package app
+
+import (
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/twitch"
+)
+
+// maxRunSteps bounds shellHarness.run. A command chain still producing
+// messages after this many steps is rescheduling itself (a ticker or a
+// stream read), and following it further would hang the test.
+const maxRunSteps = 64
+
+// shellHarness drives a shellModel the way the Bubble Tea runtime does and
+// reads back what a user can observe. Tests written against it survive a
+// split of shellModel or channelState: only the readers below change.
+// scripts/check-test-coupling.sh counts the direct model access it replaces.
+type shellHarness struct {
+	t *testing.T
+	m shellModel
+}
+
+func newMockHarness(t *testing.T, channel string, cfg config.Config, clock animation.Clock) *shellHarness {
+	t.Helper()
+	return &shellHarness{t: t, m: newMockModelWithClock(channel, cfg, clock)}
+}
+
+func newLiveHarness(t *testing.T, channel string, cfg config.Config, client ChatSource) *shellHarness {
+	t.Helper()
+	return &shellHarness{t: t, m: newLiveModelWithClock(channel, cfg, client, nil)}
+}
+
+// send delivers one message to Update and keeps the resulting model.
+func (h *shellHarness) send(msg tea.Msg) tea.Cmd {
+	h.t.Helper()
+	updated, cmd := h.m.Update(msg)
+	model, ok := updated.(shellModel)
+	if !ok {
+		h.t.Fatalf("Update returned %T, want shellModel", updated)
+	}
+	h.m = model
+	return cmd
+}
+
+// press delivers keys in order. The commands they return are batched so
+// none is lost; a single key's command comes back unchanged.
+func (h *shellHarness) press(keys ...tea.KeyPressMsg) tea.Cmd {
+	h.t.Helper()
+	cmds := make([]tea.Cmd, 0, len(keys))
+	for _, key := range keys {
+		cmds = append(cmds, h.send(key))
+	}
+	return tea.Batch(cmds...)
+}
+
+// resize delivers a window-size change.
+func (h *shellHarness) resize(width, height int) tea.Cmd {
+	h.t.Helper()
+	return h.send(tea.WindowSizeMsg{Width: width, Height: height})
+}
+
+// run executes cmd as the runtime would: each message it yields goes back
+// through Update, batches are flattened, and the commands those updates
+// return are followed in turn. The test fails when the chain is still going
+// after maxRunSteps commands.
+func (h *shellHarness) run(cmd tea.Cmd) {
+	h.t.Helper()
+	pending := []tea.Cmd{cmd}
+	for steps := 0; len(pending) > 0; steps++ {
+		if steps == maxRunSteps {
+			h.t.Fatalf("run: commands still pending after %d steps; one keeps rescheduling itself", maxRunSteps)
+		}
+		next := pending[0]
+		pending = pending[1:]
+		if next == nil {
+			continue
+		}
+		switch msg := next().(type) {
+		case nil:
+			// The command finished without a message to deliver.
+		case tea.BatchMsg:
+			pending = append(pending, msg...)
+		default:
+			pending = append(pending, h.send(msg))
+		}
+	}
+}
+
+// view is the current frame without terminal styling.
+func (h *shellHarness) view() string {
+	return ansi.Strip(h.m.View().Content)
+}
+
+// assertFits checks the current frame against the last window size.
+func (h *shellHarness) assertFits() {
+	h.t.Helper()
+	assertViewFits(h.t, h.view(), h.m.width, h.m.height)
+}
+
+func (h *shellHarness) focus() shellFocus {
+	return h.m.focus
+}
+
+func (h *shellHarness) composer() string {
+	return h.m.activeChannelState().composerText
+}
+
+func (h *shellHarness) reply() *composerReplyContext {
+	return h.m.activeChannelState().replyTo
+}
+
+func (h *shellHarness) messages() []twitch.ChatMessage {
+	return h.m.activeChannelState().messages
+}
+
+func (h *shellHarness) scroll() int {
+	return h.m.activeChannelState().scrollOffset
+}
+
+// channel returns the named channel's state, or nil when the shell has none.
+func (h *shellHarness) channel(name string) *channelState {
+	return h.m.channels.states[channelKey(name)]
+}
+
+func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {
+	h := newMockHarness(t, "example", config.Default(), nil)
+
+	h.run(tea.Batch(
+		func() tea.Msg { return tea.WindowSizeMsg{Width: 48, Height: 10} },
+		func() tea.Msg { return tea.KeyPressMsg{Code: tea.KeyTab} },
+	))
+
+	if got, want := h.focus(), focusComposer; got != want {
+		t.Fatalf("focus after batched tab = %v, want %v", got, want)
+	}
+	assertViewFits(t, h.view(), 48, 10)
+}
+
+func TestShellHarnessReadersFollowTheActiveChannel(t *testing.T) {
+	h := newLiveHarness(t, "example", config.Default(), NewFakeChatClient(1))
+	h.channel("example").messages = numberedMockMessages("example", 12)
+	h.resize(72, 13)
+	h.assertFits()
+
+	h.press(tea.KeyPressMsg{Text: "r"})
+	if reply := h.reply(); reply == nil || reply.MessageID != "mock-11" {
+		t.Fatalf("reply() = %#v, want latest message mock-11", reply)
+	}
+
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab}, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if h.scroll() == 0 {
+		t.Fatal("scroll() = 0 after page up, want non-zero")
+	}
+}
