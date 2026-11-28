@@ -33,15 +33,14 @@ func TestIngestAllocsIndependentOfBacklog(t *testing.T) {
 // View, with the active channel scrolled away from the bottom.
 func scrolledIngestBytes(t *testing.T, backlog int) float64 {
 	t.Helper()
-	model, clock := newWorkloadModel(tuiWorkload{name: "scrolled", channels: 1, backlog: backlog, animation: "off"})
-	channel := model.activeChannelName()
-	model.activeChannelState().scrollOffset = 5
+	h, clock := newWorkloadHarness(t, tuiWorkload{name: "scrolled", channels: 1, backlog: backlog, animation: "off"})
+	channel := h.m.activeChannelName()
+	h.channel(channel).scrollOffset = 5
 	next := backlog
 	ingest := func() {
-		updated, _ := model.Update(chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
-		model = updated.(shellModel)
+		h.send(chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
 		next++
-		_ = model.View()
+		_ = h.m.View()
 	}
 	ingest()
 	const runs = 20
@@ -61,8 +60,8 @@ func scrolledIngestBytes(t *testing.T, backlog int) float64 {
 func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
 	t.Skip("enabled by T-153")
 	const oldCount = 500
-	model, clock := newWorkloadModel(tuiWorkload{name: "minute", channels: 1, animation: "off"})
-	state := model.activeChannelState()
+	h, clock := newWorkloadHarness(t, tuiWorkload{name: "minute", channels: 1, animation: "off"})
+	state := h.channel(h.m.activeChannelName())
 	oldIDs := make([]string, 0, oldCount)
 	for index := range oldCount {
 		message := workloadMessage(state.name, index, clock.now.Add(-2*time.Hour+time.Duration(index)*time.Second))
@@ -71,13 +70,13 @@ func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
 	}
 	recent := workloadMessage(state.name, oldCount, clock.now.Add(-2*time.Minute))
 	state.messages = append(state.messages, recent)
-	model = advanceFrame(model, clock, 0)
-	before := rowCacheSnapshot(model)
+	advanceFrame(h, clock, 0)
+	before := rowCacheSnapshot(h.m)
 
-	model = advanceFrame(model, clock, 61*time.Second)
-	afterBoundary := rowCacheSnapshot(model)
-	model = advanceFrame(model, clock, 0)
-	afterRepeat := rowCacheSnapshot(model)
+	advanceFrame(h, clock, 61*time.Second)
+	afterBoundary := rowCacheSnapshot(h.m)
+	advanceFrame(h, clock, 0)
+	afterRepeat := rowCacheSnapshot(h.m)
 
 	stale := 0
 	for _, id := range oldIDs {
@@ -96,13 +95,20 @@ func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
 	}
 }
 
+// newWorkloadHarness wraps a workload model so budget tests drive it
+// through shellHarness.
+func newWorkloadHarness(t *testing.T, workload tuiWorkload) (*shellHarness, *appFakeClock) {
+	t.Helper()
+	model, clock := newWorkloadModel(workload)
+	return &shellHarness{t: t, m: model}, clock
+}
+
 // advanceFrame moves the shared clock and delivers one frame tick and View.
-func advanceFrame(model shellModel, clock *appFakeClock, step time.Duration) shellModel {
+func advanceFrame(h *shellHarness, clock *appFakeClock, step time.Duration) {
+	h.t.Helper()
 	clock.now = clock.now.Add(step)
-	updated, _ := model.Update(animation.FrameMsg{At: clock.now})
-	model = updated.(shellModel)
-	_ = model.View()
-	return model
+	h.send(animation.FrameMsg{At: clock.now})
+	_ = h.m.View()
 }
 
 // rowCacheSnapshot records the identity of each cached row slice; an entry
@@ -122,14 +128,13 @@ func rowCacheSnapshot(model shellModel) map[string]*render.Row {
 func TestAnimationOffRendersOnce(t *testing.T) {
 	t.Skip("enabled by T-156")
 	renders := installRowRenderCounter(t)
-	model, clock := newWorkloadModel(tuiWorkload{name: "off", channels: 1, animation: "off"})
+	h, clock := newWorkloadHarness(t, tuiWorkload{name: "off", channels: 1, animation: "off"})
 	const arrivals = 10
 	for index := range arrivals {
-		updated, _ := model.Update(chatClientMessageMsg{message: workloadMessage(model.activeChannelName(), index, clock.now), ok: true})
-		model = updated.(shellModel)
-		_ = model.View()
+		h.send(chatClientMessageMsg{message: workloadMessage(h.m.activeChannelName(), index, clock.now), ok: true})
+		_ = h.m.View()
 	}
-	_ = model.View()
+	_ = h.m.View()
 	if *renders != arrivals {
 		t.Fatalf("render.Rows ran %d times for %d messages with animation off, want one each", *renders, arrivals)
 	}
