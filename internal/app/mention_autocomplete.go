@@ -56,9 +56,6 @@ type mentionAutocompleteState struct {
 // tailDisplayCells), so this only has to inspect the trailing word. The "@"
 // must start a word, so an email-like "a@b" never triggers completion.
 func composerMentionPrefix(text string) (string, bool) {
-	if text == "" {
-		return "", false
-	}
 	index := strings.LastIndex(text, "@")
 	if index < 0 {
 		return "", false
@@ -71,15 +68,11 @@ func composerMentionPrefix(text string) (string, bool) {
 	}
 	prefix := text[index+1:]
 	for _, r := range prefix {
-		if !isMentionRune(r) {
+		if !twitch.IsLoginRune(r) {
 			return "", false
 		}
 	}
 	return prefix, true
-}
-
-func isMentionRune(r rune) bool {
-	return twitch.IsLoginRune(r)
 }
 
 // mentionSuggestions returns the completions offered for the current draft,
@@ -126,14 +119,8 @@ func (m *shellModel) moveMentionSelection(delta int) {
 	if len(matches) == 0 {
 		return
 	}
-	selected := m.mentionSelectedIndex(matches) + delta
-	if selected < 0 {
-		selected = len(matches) - 1
-	}
-	if selected >= len(matches) {
-		selected = 0
-	}
-	m.mentionAutocomplete.selected = selected
+	count := len(matches)
+	m.mentionAutocomplete.selected = (m.mentionSelectedIndex(matches) + delta + count) % count
 }
 
 // acceptMentionSuggestion replaces the trailing @prefix with the selected
