@@ -128,19 +128,6 @@ func TestNewIRCClientNormalizesChannelsAndCapabilities(t *testing.T) {
 	}
 }
 
-func TestCredentialSafeIRCErrorRedactsOAuthPattern(t *testing.T) {
-	err := credentialSafeError(errors.New("server rejected oauth:secret-token client_secret=client-secret"))
-	if err == nil {
-		t.Fatal("credentialSafeError returned nil, want error")
-	}
-	if strings.Contains(err.Error(), "oauth:secret-token") || strings.Contains(err.Error(), "client-secret") {
-		t.Fatalf("error leaked token: %q", err.Error())
-	}
-	if !strings.Contains(err.Error(), "<redacted>") {
-		t.Fatalf("error = %q, want redacted token marker", err.Error())
-	}
-}
-
 func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.T) {
 	var logs bytes.Buffer
 	logger := debuglog.New(&logs, debuglog.Options{Enabled: true})

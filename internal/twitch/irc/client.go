@@ -602,32 +602,6 @@ func (c *Client) refreshPersistenceWarning(err error) string {
 	return "warning: Twitch IRC refreshed OAuth credentials but could not save them (" + detail + "); using refreshed credentials in memory for this chat session only. Run `twi login` on a supported Unix platform or update env/config credentials before the next session."
 }
 
-func credentialSafeError(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, gempir.ErrLoginAuthenticationFailed) {
-		// Joined to ErrAuthFailed so the app can classify this without
-		// inspecting the message, and to the original cause so nothing
-		// further up loses context it might need.
-		return twitch.NewSafeError(
-			"twitch IRC authentication failed; verify username, OAuth token, and chat:read scope",
-			errors.Join(twitch.ErrAuthFailed, err),
-		)
-	}
-	return twitch.NewSafeError("twitch IRC connection failed: "+redactError(err.Error()), err)
-}
-
-// redactError makes a transport error safe to show and to log.
-//
-// It carries no secrets of its own, so it relies entirely on the patterns in
-// internal/auth. This used to run a second, wider oauth: pattern afterwards to
-// catch the quoted form Twitch uses in its IRC errors; that case now lives in
-// internal/auth with the rest of the policy.
-func redactError(value string) string {
-	return auth.NewRedactor().Redact(value)
-}
-
 func normalizeChannels(values []string) []string {
 	channels := make([]string, 0, len(values))
 	for _, value := range values {
