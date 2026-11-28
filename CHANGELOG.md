@@ -25,6 +25,7 @@ report their build revision and `development` unless an explicit version is supp
   real Twitch redirect. The callback server also bounds read, write and idle
   time at 10 seconds and sends `Cache-Control: no-store` and
   `Referrer-Policy: no-referrer`.
+
 ### Fixed
 
 - **Composer backspace removes a whole character:** backspace (and now
@@ -130,20 +131,19 @@ report their build revision and `development` unless an explicit version is supp
   cancelled JOIN: the next message reconnects and joins again. A JOIN Twitch
   refuses (suspended channel, ban) now fails at once with the notice id
   instead of a timeout, and a JOIN with no answer fails after 10 seconds.
-### Changed
-
-- The chat view no longer recounts the whole scrollback after each message
-  while it follows the live tail, so busy channels use less CPU and memory.
-### Changed
-
-- History message deletions and reply-parent checks look up message ids through
-  the store's identity index instead of scanning the whole channel.
 - **Mention completion:** tab inserts the chatter's login when their display
   name is localized (`@tanaka`, not `@田中`), so the mention reaches them; the
   suggestion strip shows `田中 (tanaka)`.
 - **Read-only `twi doctor`:** the cache check no longer creates the cache
   directory or writes a probe file; a missing directory is reported as "not
   created yet".
+
+### Changed
+
+- The chat view no longer recounts the whole scrollback after each message
+  while it follows the live tail, so busy channels use less CPU and memory.
+- History message deletions and reply-parent checks look up message ids through
+  the store's identity index instead of scanning the whole channel.
 - History reply batches check for legacy deleted notices once per batch, not
   once per reply, and a repeated ban no longer rewrites rows it already redacted.
 - **History store schema 8 (automatic, one-way):** the first writer open
