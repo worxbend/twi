@@ -1,8 +1,9 @@
 //go:build unix
 
-package cli
+package debuglog
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,70 +11,57 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/worxbend/twi/internal/config"
 )
-
-func TestDebugLogOpenUnixPlatformDocumentsNoFollowGuarantee(t *testing.T) {
-	if !debugLogOpenUsesNoFollow {
-		t.Fatal("Unix debug log opener should advertise no-follow opening")
-	}
-	if !strings.Contains(debugLogOpenPlatformNote, "O_NOFOLLOW") || !strings.Contains(debugLogOpenPlatformNote, "file descriptor") {
-		t.Fatalf("Unix platform note does not document no-follow descriptor validation: %q", debugLogOpenPlatformNote)
-	}
-}
 
 func TestOpenDebugLoggerUnixCreatesPrivateParentAndFile(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "nested", "debug.log")
-	cfg := config.Default()
-	cfg.Debug.Enabled = true
-	cfg.Debug.LogPath = logPath
 
-	logger, closeLog, err := openDebugLogger(cfg)
+	logger, closeLog, err := Open(logPath, nil, redactPathForTest)
 	if err != nil {
-		t.Fatalf("openDebugLogger returned error: %v", err)
+		t.Fatalf("Open returned error: %v", err)
 	}
 	if !logger.Enabled() {
 		t.Fatal("debug logger disabled, want enabled")
 	}
+	logger.Log(context.Background(), "debuglog.test.opened")
 	closeLog()
 
 	dirInfo, err := os.Stat(filepath.Dir(logPath))
 	if err != nil {
 		t.Fatalf("stat debug log parent dir: %v", err)
 	}
-	if got := dirInfo.Mode().Perm(); got != debugLogDirMode {
-		t.Fatalf("debug log parent dir mode = %04o, want %04o", got, debugLogDirMode)
+	if got := dirInfo.Mode().Perm(); got != dirMode {
+		t.Fatalf("debug log parent dir mode = %04o, want %04o", got, dirMode)
 	}
 	fileInfo, err := os.Stat(logPath)
 	if err != nil {
 		t.Fatalf("stat debug log file: %v", err)
 	}
-	if got := fileInfo.Mode().Perm(); got != debugLogFileMode {
-		t.Fatalf("debug log file mode = %04o, want %04o", got, debugLogFileMode)
+	if got := fileInfo.Mode().Perm(); got != fileMode {
+		t.Fatalf("debug log file mode = %04o, want %04o", got, fileMode)
 	}
 	data, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatalf("read debug log file: %v", err)
 	}
-	if !strings.Contains(string(data), `"event":"cli.debug_log.opened"`) {
+	if !strings.Contains(string(data), `"event":"debuglog.test.opened"`) {
 		t.Fatalf("debug log missing opened event:\n%s", string(data))
 	}
 }
 
 func TestOpenDebugLogFileUnixRejectsExistingGroupReadableFileWithRedactedPath(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "debug.log?client_secret=debug-path-secret")
-	if err := os.WriteFile(logPath, []byte("existing\n"), debugLogFileMode); err != nil {
+	if err := os.WriteFile(logPath, []byte("existing\n"), fileMode); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(logPath, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	file, err := openDebugLogFile(logPath)
+	file, err := OpenFile(logPath, redactPathForTest)
 	if err == nil {
 		_ = file.Close()
-		t.Fatal("openDebugLogFile succeeded, want private-permission failure")
+		t.Fatal("OpenFile succeeded, want private-permission failure")
 	}
 	if !strings.Contains(err.Error(), "private user-only") || !strings.Contains(err.Error(), "[redacted]") {
 		t.Fatalf("error missing redacted private-permission detail: %v", err)
@@ -85,14 +73,14 @@ func TestOpenDebugLogFileUnixRejectsExistingGroupReadableFileWithRedactedPath(t 
 
 func TestOpenDebugLogFileUnixRejectsDirectoryWithRedactedPath(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "debug.log?code=debug-dir-secret")
-	if err := os.Mkdir(logPath, debugLogDirMode); err != nil {
+	if err := os.Mkdir(logPath, dirMode); err != nil {
 		t.Fatal(err)
 	}
 
-	file, err := openDebugLogFile(logPath)
+	file, err := OpenFile(logPath, redactPathForTest)
 	if err == nil {
 		_ = file.Close()
-		t.Fatal("openDebugLogFile succeeded, want directory failure")
+		t.Fatal("OpenFile succeeded, want directory failure")
 	}
 	if !strings.Contains(err.Error(), "debug log path is a directory") || !strings.Contains(err.Error(), "[redacted]") {
 		t.Fatalf("error missing redacted directory detail: %v", err)
@@ -105,7 +93,7 @@ func TestOpenDebugLogFileUnixRejectsDirectoryWithRedactedPath(t *testing.T) {
 func TestOpenDebugLogFileUnixRejectsSymlinkWithRedactedPath(t *testing.T) {
 	dir := t.TempDir()
 	targetPath := filepath.Join(dir, "target.log")
-	if err := os.WriteFile(targetPath, []byte("target\n"), debugLogFileMode); err != nil {
+	if err := os.WriteFile(targetPath, []byte("target\n"), fileMode); err != nil {
 		t.Fatal(err)
 	}
 	logPath := filepath.Join(dir, "debug.log?state=debug-link-secret")
@@ -113,10 +101,10 @@ func TestOpenDebugLogFileUnixRejectsSymlinkWithRedactedPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	file, err := openDebugLogFile(logPath)
+	file, err := OpenFile(logPath, redactPathForTest)
 	if err == nil {
 		_ = file.Close()
-		t.Fatal("openDebugLogFile succeeded, want symlink failure")
+		t.Fatal("OpenFile succeeded, want symlink failure")
 	}
 	if !strings.Contains(err.Error(), "debug log path must not be a symlink") || !strings.Contains(err.Error(), "[redacted]") {
 		t.Fatalf("error missing redacted symlink detail: %v", err)
@@ -133,8 +121,8 @@ func TestOpenDebugLogFileUnixRejectsSymlinkWithRedactedPath(t *testing.T) {
 	}
 }
 
-// The tests below pin the debug-log open rules before they move to
-// internal/debuglog (T-076): the move must not change any of them.
+// The tests below pinned the debug-log open rules in internal/cli before the
+// open moved here (T-076); a change to any of them is a policy change.
 
 func TestOpenDebugLogFileUnixPermissionRule(t *testing.T) {
 	const permErr = "allow group/other access; require private user-only permissions: "
@@ -159,17 +147,17 @@ func TestOpenDebugLogFileUnixPermissionRule(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			file, err := openDebugLogFile(logPath)
+			file, err := OpenFile(logPath, redactPathForTest)
 			if tt.wantErr == "" {
 				if err != nil {
-					t.Fatalf("openDebugLogFile returned error: %v", err)
+					t.Fatalf("OpenFile returned error: %v", err)
 				}
 				_ = file.Close()
 				return
 			}
 			if err == nil {
 				_ = file.Close()
-				t.Fatal("openDebugLogFile succeeded, want permission failure")
+				t.Fatal("OpenFile succeeded, want permission failure")
 			}
 			if want := tt.wantErr + logPath; err.Error() != want {
 				t.Fatalf("error = %q, want %q", err, want)
@@ -184,9 +172,9 @@ func TestOpenDebugLogFileUnixAppendsToExistingPrivateFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	file, err := openDebugLogFile(logPath)
+	file, err := OpenFile(logPath, redactPathForTest)
 	if err != nil {
-		t.Fatalf("openDebugLogFile returned error: %v", err)
+		t.Fatalf("OpenFile returned error: %v", err)
 	}
 	if _, err := file.WriteString("appended\n"); err != nil {
 		t.Fatal(err)
@@ -215,10 +203,10 @@ func TestOpenDebugLogFileUnixRejectsDanglingSymlinkWithoutCreatingTarget(t *test
 		t.Fatal(err)
 	}
 
-	file, err := openDebugLogFile(logPath)
+	file, err := OpenFile(logPath, redactPathForTest)
 	if err == nil {
 		_ = file.Close()
-		t.Fatal("openDebugLogFile succeeded, want symlink failure")
+		t.Fatal("OpenFile succeeded, want symlink failure")
 	}
 	if want := "debug log path must not be a symlink: " + logPath; err.Error() != want {
 		t.Fatalf("error = %q, want %q", err, want)
@@ -236,7 +224,7 @@ func TestOpenDebugLogFileUnixRejectsFIFOWithoutBlocking(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		file, err := openDebugLogFile(logPath)
+		file, err := OpenFile(logPath, redactPathForTest)
 		if err == nil {
 			_ = file.Close()
 		}
@@ -245,13 +233,13 @@ func TestOpenDebugLogFileUnixRejectsFIFOWithoutBlocking(t *testing.T) {
 	select {
 	case err := <-done:
 		if err == nil {
-			t.Fatal("openDebugLogFile succeeded, want non-regular-file failure")
+			t.Fatal("OpenFile succeeded, want non-regular-file failure")
 		}
 		if want := "debug log path is not a regular file: " + logPath; err.Error() != want {
 			t.Fatalf("error = %q, want %q", err, want)
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("openDebugLogFile blocked on a FIFO")
+		t.Fatal("OpenFile blocked on a FIFO")
 	}
 }
 
@@ -267,13 +255,9 @@ func TestOpenDebugLoggerUnixFollowsSymlinkedParentDirectory(t *testing.T) {
 	if err := os.Symlink(realDir, linkDir); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Default()
-	cfg.Debug.Enabled = true
-	cfg.Debug.LogPath = filepath.Join(linkDir, "debug.log")
-
-	_, closeLog, err := openDebugLogger(cfg)
+	_, closeLog, err := Open(filepath.Join(linkDir, "debug.log"), nil, redactPathForTest)
 	if err != nil {
-		t.Fatalf("openDebugLogger returned error: %v", err)
+		t.Fatalf("Open returned error: %v", err)
 	}
 	closeLog()
 
@@ -292,13 +276,9 @@ func TestOpenDebugLoggerUnixLeavesExistingParentModeAlone(t *testing.T) {
 	if err := os.Chmod(parent, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Default()
-	cfg.Debug.Enabled = true
-	cfg.Debug.LogPath = filepath.Join(parent, "debug.log")
-
-	_, closeLog, err := openDebugLogger(cfg)
+	_, closeLog, err := Open(filepath.Join(parent, "debug.log"), nil, redactPathForTest)
 	if err != nil {
-		t.Fatalf("openDebugLogger returned error: %v", err)
+		t.Fatalf("Open returned error: %v", err)
 	}
 	closeLog()
 
