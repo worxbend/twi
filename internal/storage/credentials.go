@@ -176,10 +176,10 @@ func (p CredentialFilePlan) validateError(err error, redactor auth.Redactor) err
 	return credentialOperationError("validate credential file plan", p.Path, err, redactor)
 }
 
-// ValidateCredentialDirectoryMode rejects credential directories that do not
-// match the exact restrictive fallback directory mode.
+// ValidateCredentialDirectoryMode rejects permission bits beyond
+// CredentialDirectoryMode and special bits; stricter modes expose nothing.
 func ValidateCredentialDirectoryMode(mode fs.FileMode) error {
-	if mode.Perm() != CredentialDirectoryMode {
+	if mode.Perm()&^CredentialDirectoryMode != 0 {
 		return fmt.Errorf("%w: directory mode %s", ErrInsecureCredentialPermissions, mode.Perm())
 	}
 	if special := credentialSpecialModeBits(mode); special != 0 {
@@ -188,10 +188,10 @@ func ValidateCredentialDirectoryMode(mode fs.FileMode) error {
 	return nil
 }
 
-// ValidateCredentialFileMode rejects credential files that do not match the
-// exact restrictive fallback file mode.
+// ValidateCredentialFileMode rejects permission bits beyond
+// CredentialFileMode and special bits; stricter modes expose nothing.
 func ValidateCredentialFileMode(mode fs.FileMode) error {
-	if mode.Perm() != CredentialFileMode {
+	if mode.Perm()&^CredentialFileMode != 0 {
 		return fmt.Errorf("%w: file mode %s", ErrInsecureCredentialPermissions, mode.Perm())
 	}
 	if special := credentialSpecialModeBits(mode); special != 0 {
@@ -327,7 +327,7 @@ func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (CredentialRe
 	if err != nil {
 		return CredentialRecord{}, false, loadErr(err)
 	}
-	if err := validateCredentialFileInfo(openedInfo); err != nil {
+	if err := validateCredentialFileInfo(s.plan.Path, openedInfo); err != nil {
 		return CredentialRecord{}, false, loadErr(err)
 	}
 
@@ -621,9 +621,9 @@ func parseCredentialTime(field, value string) (time.Time, error) {
 	return parsed, nil
 }
 
-// checkCredentialFile stats the fallback credential file and validates its
-// directory and file metadata, wrapping failures with wrapErr. It reports
-// false without an error when the credential file does not exist.
+// checkCredentialFile stats the credential file and validates its directory
+// and file type, wrapping failures with wrapErr; load checks the file mode after
+// open. It reports false without an error when the file does not exist.
 func (s *CredentialFileStore) checkCredentialFile(wrapErr func(error) error) (bool, error) {
 	info, err := os.Lstat(s.plan.Path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -635,7 +635,7 @@ func (s *CredentialFileStore) checkCredentialFile(wrapErr func(error) error) (bo
 	if err := validateCredentialDirectory(filepath.Dir(s.plan.Path)); err != nil {
 		return false, wrapErr(err)
 	}
-	if err := validateCredentialFileInfo(info); err != nil {
+	if err := validateCredentialFileType(info); err != nil {
 		return false, wrapErr(err)
 	}
 	return true, nil
@@ -646,7 +646,7 @@ func validateCredentialDirectory(dir string) error {
 	if err != nil {
 		return err
 	}
-	return validateCredentialDirectoryInfo(info)
+	return validateCredentialDirectoryInfo(dir, info)
 }
 
 func ensureCredentialDirectory(dir string) error {
@@ -673,10 +673,10 @@ func ensureCredentialDirectory(dir string) error {
 			return err
 		}
 	}
-	return validateCredentialDirectoryInfo(info)
+	return validateCredentialDirectoryInfo(dir, info)
 }
 
-func validateCredentialDirectoryInfo(info fs.FileInfo) error {
+func validateCredentialDirectoryInfo(dir string, info fs.FileInfo) error {
 	mode := info.Mode()
 	if mode&os.ModeSymlink != 0 {
 		return fmt.Errorf("%w: credential directory is a symlink", ErrInsecureCredentialPermissions)
@@ -684,7 +684,7 @@ func validateCredentialDirectoryInfo(info fs.FileInfo) error {
 	if !info.IsDir() {
 		return fmt.Errorf("%w: credential directory is not a directory", ErrInsecureCredentialPermissions)
 	}
-	return ValidateCredentialDirectoryMode(mode)
+	return withChmodHint(ValidateCredentialDirectoryMode(mode), dir, CredentialDirectoryMode)
 }
 
 func validateCredentialReplacementTarget(path string) error {
@@ -695,18 +695,14 @@ func validateCredentialReplacementTarget(path string) error {
 	if err != nil {
 		return err
 	}
-	return validateCredentialFileInfo(info)
+	return validateCredentialFileType(info) // the rename installs a 0600 file
 }
 
-func validateCredentialFileInfo(info fs.FileInfo) error {
-	mode := info.Mode()
-	if mode&os.ModeSymlink != 0 {
-		return fmt.Errorf("%w: credential file is a symlink", ErrInsecureCredentialPermissions)
+func validateCredentialFileInfo(path string, info fs.FileInfo) error {
+	if err := validateCredentialFileType(info); err != nil {
+		return err
 	}
-	if !mode.IsRegular() {
-		return fmt.Errorf("%w: credential file is not a regular file", ErrInsecureCredentialPermissions)
-	}
-	return ValidateCredentialFileMode(mode)
+	return withChmodHint(ValidateCredentialFileMode(info.Mode()), path, CredentialFileMode)
 }
 
 func writeCredentialFileAtomically(ctx context.Context, path string, data []byte, mode fs.FileMode) error {
@@ -772,7 +768,7 @@ func validateCredentialTempFile(path string, mode fs.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if err := validateCredentialFileInfo(info); err != nil {
+	if err := validateCredentialFileInfo(path, info); err != nil {
 		return err
 	}
 	if info.Mode().Perm() != mode {

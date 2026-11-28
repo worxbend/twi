@@ -27,6 +27,11 @@ report their build revision and `development` unless an explicit version is supp
 - `twi setup` validates default channels as Twitch logins and asks again on an
   invalid name instead of saving it; `" #beta"` now saves as `beta`. The wizard
   also redacts a credential-shaped config path.
+- **A too-open credential file can now be deleted or replaced.** Deleting saved
+  credentials and `twi login` refused a `credentials.json` whose mode was not
+  exactly `0600`, which left the exposed token on disk. They now remove it or
+  replace it with a `0600` file; symlinks are still refused. Stricter modes
+  (such as a `0400` file) are accepted, and mode errors name the `chmod` fix.
 
 ## [0.19.0] — 2026-10-12
 

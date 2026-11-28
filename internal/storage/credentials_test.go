@@ -158,19 +158,24 @@ func TestCredentialFilePlanUsesRestrictiveDefaults(t *testing.T) {
 }
 
 func TestCredentialPermissionValidationRejectsGroupWorldAndExecutableModes(t *testing.T) {
-	if err := ValidateCredentialFileMode(0o600); err != nil {
-		t.Fatalf("ValidateCredentialFileMode(0600) returned error: %v", err)
+	// SEC-006: modes stricter than 0600/0700 expose nothing and are accepted.
+	for _, mode := range []fs.FileMode{0o600, 0o400, 0o200, 0o000} {
+		if err := ValidateCredentialFileMode(mode); err != nil {
+			t.Fatalf("ValidateCredentialFileMode(%#o) returned error: %v", mode, err)
+		}
 	}
-	for _, mode := range []fs.FileMode{0o700, 0o640, 0o604, 0o666, 0o777, 0o400, 0o200, 0o000, fs.ModeSetuid | 0o600, fs.ModeSetgid | 0o600, fs.ModeSticky | 0o600} {
+	for _, mode := range []fs.FileMode{0o700, 0o640, 0o604, 0o666, 0o777, fs.ModeSetuid | 0o600, fs.ModeSetgid | 0o600, fs.ModeSticky | 0o600} {
 		if err := ValidateCredentialFileMode(fs.FileMode(mode)); !errors.Is(err, ErrInsecureCredentialPermissions) {
 			t.Fatalf("ValidateCredentialFileMode(%#o) = %v, want ErrInsecureCredentialPermissions", mode, err)
 		}
 	}
 
-	if err := ValidateCredentialDirectoryMode(0o700); err != nil {
-		t.Fatalf("ValidateCredentialDirectoryMode(0700) returned error: %v", err)
+	for _, mode := range []fs.FileMode{0o700, 0o500, 0o300, 0o000} {
+		if err := ValidateCredentialDirectoryMode(mode); err != nil {
+			t.Fatalf("ValidateCredentialDirectoryMode(%#o) returned error: %v", mode, err)
+		}
 	}
-	for _, mode := range []fs.FileMode{0o750, 0o705, 0o777, 0o500, 0o300, 0o000, fs.ModeSetuid | 0o700, fs.ModeSetgid | 0o700, fs.ModeSticky | 0o700} {
+	for _, mode := range []fs.FileMode{0o750, 0o705, 0o777, fs.ModeSetuid | 0o700, fs.ModeSetgid | 0o700, fs.ModeSticky | 0o700} {
 		if err := ValidateCredentialDirectoryMode(fs.FileMode(mode)); !errors.Is(err, ErrInsecureCredentialPermissions) {
 			t.Fatalf("ValidateCredentialDirectoryMode(%#o) = %v, want ErrInsecureCredentialPermissions", mode, err)
 		}
@@ -299,6 +304,9 @@ func TestCredentialFileStoreOverwriteReplacesAtomicallyWithoutTempFiles(t *testi
 
 func TestCredentialFileStoreFailedSaveKeepsExistingFile(t *testing.T) {
 	skipIfNotUnix(t, "directory mode write-denial check is Unix-specific")
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the read-only directory mode")
+	}
 
 	dir := filepath.Join(t.TempDir(), "twi")
 	path := filepath.Join(dir, "credentials.json")
@@ -322,8 +330,8 @@ func TestCredentialFileStoreFailedSaveKeepsExistingFile(t *testing.T) {
 	newRecord := credentialFixture()
 	newRecord.AccessToken = auth.NewSecret("oauth:new-access-secret")
 	err = store.SaveCredentials(context.Background(), newRecord)
-	if !errors.Is(err, ErrInsecureCredentialPermissions) {
-		t.Fatalf("SaveCredentials with unsafe dir mode error = %v, want ErrInsecureCredentialPermissions", err)
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("SaveCredentials with read-only dir error = %v, want fs.ErrPermission", err)
 	}
 	assertCredentialErrorDoesNotLeak(t, err, "oauth:new-access-secret", "new-access-secret", "refresh-secret")
 
@@ -441,9 +449,7 @@ func TestCredentialFileStoreRejectsUnsafePermissions(t *testing.T) {
 	if _, _, err := store.LoadCredentials(context.Background()); !errors.Is(err, ErrInsecureCredentialPermissions) {
 		t.Fatalf("LoadCredentials unsafe file error = %v, want ErrInsecureCredentialPermissions", err)
 	}
-	if err := store.SaveCredentials(context.Background(), credentialFixture()); !errors.Is(err, ErrInsecureCredentialPermissions) {
-		t.Fatalf("SaveCredentials unsafe file error = %v, want ErrInsecureCredentialPermissions", err)
-	}
+	// SaveCredentials now replaces a too-open file: TestCredentialFileStoreSaveReplacesTooOpenFile.
 }
 
 func TestCredentialFileStoreRejectsSymlinkWithoutFollowing(t *testing.T) {
