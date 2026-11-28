@@ -1,9 +1,13 @@
 package app
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -134,5 +138,263 @@ func TestCommandPaletteEscAndEnterStillEndTheOverlay(t *testing.T) {
 	}
 	if model.focus != focusComposer {
 		t.Fatalf("focus after running \"focus composer\" = %v, want the composer", model.focus)
+	}
+}
+
+func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	cfg.DefaultChannels = []string{"alpha", "beta", "gamma"}
+	model := newMockModel("alpha", cfg)
+	model.width = 88
+	model.height = 15
+
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("open palette returned command %#v, want nil", cmd)
+	}
+	if !model.palette.open {
+		t.Fatal("palette open = false, want true")
+	}
+	view := ansi.Strip(model.View().Content)
+	for _, want := range []string{"Command", "Focus composer", "focus=palette"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("palette view missing %q:\n%s", want, view)
+		}
+	}
+	if got, want := lineCount(view), 15; got != want {
+		t.Fatalf("palette view line count = %d, want %d:\n%s", got, want, view)
+	}
+
+	updated, cmd = model.Update(tea.KeyPressMsg{Text: string([]rune("gamma"))})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("palette filter returned command %#v, want nil", cmd)
+	}
+	if got, want := model.palette.query, "gamma"; got != want {
+		t.Fatalf("palette query = %q, want %q", got, want)
+	}
+	commands := model.visibleCommandPaletteCommands()
+	if len(commands) != 1 || commands[0].channel != "gamma" {
+		t.Fatalf("filtered commands = %#v, want only switch to gamma", commands)
+	}
+
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("palette channel switch returned command %#v, want nil without visible assets", cmd)
+	}
+	if model.palette.open {
+		t.Fatal("palette open after execute = true, want false")
+	}
+	if got, want := model.activeChannelName(), "gamma"; got != want {
+		t.Fatalf("active channel = %q, want %q", got, want)
+	}
+}
+
+func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing.T) {
+	model := newMockModel("example", config.Default())
+	model.activeChannelState().messages = numberedMockMessages("example", 4)
+	model.focus = focusComposer
+	model.activeChannelState().composerText = "draft text"
+	model.activeChannelState().replyTo = replyContextFromMessage(model.activeChannelState().messages[2])
+	beforeReply := *model.activeChannelState().replyTo
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune("help"))})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("palette filter returned command %#v, want nil", cmd)
+	}
+	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+		t.Fatalf("composer text after palette filter = %q, want %q", got, want)
+	}
+	if got, want := model.palette.query, "help"; got != want {
+		t.Fatalf("palette query = %q, want %q", got, want)
+	}
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("palette escape returned command %#v, want nil", cmd)
+	}
+	if model.palette.open {
+		t.Fatal("palette open after esc = true, want false")
+	}
+	if got, want := model.focus, focusComposer; got != want {
+		t.Fatalf("focus after palette esc = %v, want %v", got, want)
+	}
+	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+		t.Fatalf("composer text after palette esc = %q, want %q", got, want)
+	}
+	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
+		t.Fatalf("replyTo after palette esc = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	}
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune("focus chat"))})
+	model = updated.(shellModel)
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("focus chat command returned command %#v, want nil", cmd)
+	}
+	if got, want := model.focus, focusChat; got != want {
+		t.Fatalf("focus after palette focus command = %v, want %v", got, want)
+	}
+	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+		t.Fatalf("composer text after focus command = %q, want %q", got, want)
+	}
+	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
+		t.Fatalf("replyTo after focus command = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	}
+}
+
+func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
+	client := NewFakeChatClient(1)
+	model := newLiveModelWithClock("example", config.Default(), client, nil)
+	state := model.activeChannelState()
+	state.messages = numberedMockMessages("example", 3)
+	state.composerText = "draft text"
+	state.replyTo = replyContextFromMessage(state.messages[1])
+	beforeReply := *state.replyTo
+	model.focus = focusComposer
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune("clear local"))})
+	model = updated.(shellModel)
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("clear local command returned command %#v, want nil", cmd)
+	}
+	if got := len(model.activeChannelState().messages); got != 0 {
+		t.Fatalf("messages after palette clear = %d, want 0", got)
+	}
+	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+		t.Fatalf("composer text after palette clear = %q, want %q", got, want)
+	}
+	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
+		t.Fatalf("replyTo after palette clear = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	}
+
+	// ctrl+l asks before discarding the backlog; see
+	// TestClearChatAsksBeforeDiscardingHistory. The palette entry above does
+	// not, because choosing it from a list is already deliberate.
+	model.activeChannelState().messages = numberedMockMessages("example", 2)
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("ctrl+l returned command %#v, want nil", cmd)
+	}
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("confirming ctrl+l returned command %#v, want nil", cmd)
+	}
+	if got := len(model.activeChannelState().messages); got != 0 {
+		t.Fatalf("messages after confirmed ctrl+l = %d, want 0", got)
+	}
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune("reconnect"))})
+	model = updated.(shellModel)
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model = updated.(shellModel)
+	if cmd == nil {
+		t.Fatal("palette reconnect returned nil command, want reconnect command")
+	}
+	if model.palette.open {
+		t.Fatal("palette open after reconnect execute = true, want false")
+	}
+	if got, want := model.activeChannelState().status.Status, ConnectionReconnecting; got != want {
+		t.Fatalf("status after reconnect request = %q, want %q", got, want)
+	}
+	updated, _ = model.Update(cmd().(reconnectCompletedMsg))
+	model = updated.(shellModel)
+	if got, want := client.ReconnectCount(), 1; got != want {
+		t.Fatalf("reconnect count = %d, want %d", got, want)
+	}
+	if got, want := model.activeChannelState().status.Status, ConnectionConnecting; got != want {
+		t.Fatalf("status after reconnect completion = %q, want %q", got, want)
+	}
+	if !strings.Contains(model.activeChannelState().status.Detail, "waiting for Twitch IRC") {
+		t.Fatalf("status detail after reconnect completion = %q, want waiting feedback", model.activeChannelState().status.Detail)
+	}
+
+	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	if cmd == nil {
+		t.Fatal("ctrl+r returned nil command, want reconnect command")
+	}
+	updated, _ = model.Update(cmd().(reconnectCompletedMsg))
+	model = updated.(shellModel)
+	if got, want := client.ReconnectCount(), 2; got != want {
+		t.Fatalf("reconnect count after ctrl+r = %d, want %d", got, want)
+	}
+	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+		t.Fatalf("composer text after reconnect = %q, want %q", got, want)
+	}
+	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
+		t.Fatalf("replyTo after reconnect = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	}
+
+	mockModel := newMockModel("example", config.Default())
+	updated, cmd = mockModel.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	mockModel = updated.(shellModel)
+	if cmd != nil {
+		t.Fatalf("unsupported ctrl+r returned command %#v, want nil", cmd)
+	}
+	if got, want := mockModel.activeChannelState().status.Status, ConnectionConnected; got != want {
+		t.Fatalf("unsupported reconnect status = %q, want preserved %q", got, want)
+	}
+	if !strings.Contains(mockModel.activeChannelState().status.Detail, "unavailable") {
+		t.Fatalf("unsupported reconnect detail = %q, want unavailable guidance", mockModel.activeChannelState().status.Detail)
+	}
+}
+
+func TestCommandPaletteRevealProgressesThenSettles(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "fast"
+	model := newMockModel("alpha", cfg)
+	model.width, model.height = 88, 18
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	if !model.palette.open {
+		t.Fatal("palette open = false, want true")
+	}
+
+	partial := ansi.Strip(model.View().Content)
+	if strings.Contains(partial, "Focus composer") {
+		t.Fatalf("palette view fully revealed on first frame, want a partial typewriter reveal:\n%s", partial)
+	}
+
+	now := time.Now()
+	for i := 0; i < 200 && !model.frames.paletteRevealSeq.Done(); i++ {
+		now = now.Add(50 * time.Millisecond)
+		updated, _ = model.Update(animation.FrameMsg{At: now})
+		model = updated.(shellModel)
+	}
+	settled := ansi.Strip(model.View().Content)
+	if !strings.Contains(settled, "Focus composer") {
+		t.Fatalf("palette view never fully revealed after ticking:\n%s", settled)
+	}
+}
+
+func TestCommandPaletteFullyRevealedImmediatelyWhenAnimationOff(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	model := newMockModel("alpha", cfg)
+	model.width, model.height = 88, 18
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	if !strings.Contains(ansi.Strip(model.View().Content), "Focus composer") {
+		t.Fatalf("palette view not fully revealed with animation off:\n%s", ansi.Strip(model.View().Content))
 	}
 }
