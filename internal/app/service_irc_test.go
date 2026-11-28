@@ -592,3 +592,42 @@ func TestServiceIRCClientSupersededRejoinStaysSilent(t *testing.T) {
 		}
 	})
 }
+
+// TestServiceIRCClientReconnectClosesOldTransportFirstAndCanRetry ports the
+// restartable-client reconnect tests: the old transport is closed before the
+// replacement is dialled, a failed dial reports a redacted failure and leaves
+// sends disconnected, and the next reconnect dials and connects again.
+func TestServiceIRCClientReconnectClosesOldTransportFirstAndCanRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		factory := &fakeRestartTransportFactory{}
+		first := factory.queueTransport(newFakeTwitchTransport(4))
+		factory.queueError(errors.New("dial failed access_token=secret-token&client_secret=super-secret"))
+		second := factory.queueTransport(newFakeTwitchTransport(4))
+		client, err := NewServiceIRCClient(context.Background(), factory.newTransport, []string{"alpha"}, nil, debuglog.Logger{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+
+		failed := client.Reconnect(context.Background())
+		synctest.Wait()
+		states := drainStates(client)
+		_, sendErr := client.Send(context.Background(), SendRequest{Channel: "alpha", Text: "hello"})
+		retried := client.Reconnect(context.Background())
+		synctest.Wait()
+
+		if failed == nil || !first.closedCalled() || factory.createdBeforePreviousClose() {
+			t.Fatalf("failed Reconnect = %v, first closed %v, dialled before close %v; want an error after closing first", failed, first.closedCalled(), factory.createdBeforePreviousClose())
+		}
+		last := states[len(states)-1]
+		if !strings.HasPrefix(last, string(ConnectionFailed)+"|") || strings.Contains(last, "secret-token") || strings.Contains(last, "super-secret") {
+			t.Errorf("last state = %q, want a redacted failure", last)
+		}
+		if !errors.Is(sendErr, ErrLiveChatDisconnected) {
+			t.Errorf("Send after failed Reconnect = %v, want %v", sendErr, ErrLiveChatDisconnected)
+		}
+		if retried != nil || !second.connectCalled() {
+			t.Errorf("second Reconnect = %v, replacement connected %v; want nil and connected", retried, second.connectCalled())
+		}
+	})
+}
