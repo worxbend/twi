@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,26 +13,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
-
-type appFakeMarkerManager struct {
-	markers   []twitch.StreamMarker
-	getErr    error
-	created   twitch.StreamMarker
-	createErr error
-
-	lastCreateDescription string
-	createCalls           int
-}
-
-func (f *appFakeMarkerManager) GetStreamMarkers(context.Context, string, int) ([]twitch.StreamMarker, error) {
-	return f.markers, f.getErr
-}
-
-func (f *appFakeMarkerManager) CreateStreamMarker(_ context.Context, _ string, description string) (twitch.StreamMarker, error) {
-	f.createCalls++
-	f.lastCreateDescription = description
-	return f.created, f.createErr
-}
 
 func TestTabSwitchAltThreeOpensMiscTab(t *testing.T) {
 	model := newMockModel("example", config.Default())

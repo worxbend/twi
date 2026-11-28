@@ -1,12 +1,10 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"testing"
 
@@ -15,56 +13,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
-
-type appFakeChannelManager struct {
-	info       twitch.ChannelInfo
-	getErr     error
-	modifyErr  error
-	lastUpdate twitch.ChannelInfoUpdate
-	modified   bool
-}
-
-func (f *appFakeChannelManager) GetChannelInformation(context.Context, string) (twitch.ChannelInfo, error) {
-	return f.info, f.getErr
-}
-
-func (f *appFakeChannelManager) ModifyChannelInformation(_ context.Context, _ string, update twitch.ChannelInfoUpdate) error {
-	f.modified = true
-	f.lastUpdate = update
-	return f.modifyErr
-}
-
-type appFakeGameLookup struct {
-	games map[string]twitch.Game
-	err   error
-}
-
-func (f *appFakeGameLookup) SearchCategories(_ context.Context, query string, limit int) ([]twitch.Game, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	query = strings.ToLower(strings.TrimSpace(query))
-	var matches []twitch.Game
-	for name, game := range f.games {
-		if query == "" || strings.Contains(strings.ToLower(name), query) {
-			matches = append(matches, game)
-		}
-	}
-	sort.Slice(matches, func(i, j int) bool { return matches[i].Name < matches[j].Name })
-	if limit > 0 && len(matches) > limit {
-		matches = matches[:limit]
-	}
-	return matches, nil
-}
-
-type appFakeUserLookup struct {
-	users []twitch.UserIdentity
-	err   error
-}
-
-func (f *appFakeUserLookup) GetUsers(context.Context, twitch.UserLookupRequest) ([]twitch.UserIdentity, error) {
-	return f.users, f.err
-}
 
 func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
 	model := newMockModel("example", config.Default())

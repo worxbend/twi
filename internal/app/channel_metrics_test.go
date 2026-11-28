@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -10,24 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-type appFakeFollowerLookup struct {
-	page twitch.FollowersPage
-	err  error
-}
-
-func (f *appFakeFollowerLookup) GetChannelFollowers(context.Context, string, int) (twitch.FollowersPage, error) {
-	return f.page, f.err
-}
-
-type appFakeSubscriptionLookup struct {
-	page twitch.SubscriptionsPage
-	err  error
-}
-
-func (f *appFakeSubscriptionLookup) GetBroadcasterSubscriptions(context.Context, string, int) (twitch.SubscriptionsPage, error) {
-	return f.page, f.err
-}
 
 func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 	model := newMockModel("example", config.Default())

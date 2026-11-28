@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,19 +12,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
-
-type appFakeClipManager struct {
-	clip   twitch.Clip
-	err    error
-	calls  int
-	lastID string
-}
-
-func (f *appFakeClipManager) CreateClip(_ context.Context, broadcasterID string) (twitch.Clip, error) {
-	f.calls++
-	f.lastID = broadcasterID
-	return f.clip, f.err
-}
 
 func TestParseClipCommandRecognizesVariants(t *testing.T) {
 	cases := []struct {

@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/assets"
@@ -21,35 +19,6 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-type appFakeClock struct {
-	now time.Time
-}
-
-// errNetworkUnavailable is the shared send failure queued by tests that
-// assert how the composer surfaces a network error.
-var errNetworkUnavailable = errors.New("network unavailable")
-
-type appFakeSystemNotifier struct {
-	notifications []SystemNotification
-	err           error
-}
-
-func (n *appFakeSystemNotifier) Notify(ctx context.Context, notification SystemNotification) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	n.notifications = append(n.notifications, notification)
-	return n.err
-}
-
-func (c *appFakeClock) Now() time.Time {
-	return c.now
-}
-
-func (c *appFakeClock) Add(d time.Duration) {
-	c.now = c.now.Add(d)
-}
 
 func TestRunMockRendersInitialShellForNonInteractiveOutput(t *testing.T) {
 	cfg := config.Default()
@@ -2523,30 +2492,6 @@ func TestMockShellTinyWidthsDoNotExceedWindowWidth(t *testing.T) {
 	}
 }
 
-func mockIncomingMessage(channel, id, text string) twitch.ChatMessage {
-	return twitch.ChatMessage{
-		ID:          id,
-		Channel:     channel,
-		Timestamp:   time.Date(2026, 7, 2, 20, 0, 10, 0, time.UTC),
-		AuthorLogin: "viewer",
-		DisplayName: "viewer",
-		Text:        text,
-		Type:        twitch.MessageTypeChat,
-	}
-}
-
-func raidSystemEventMessage(channel string) twitch.ChatMessage {
-	return twitch.ChatMessage{
-		ID:            "raid-1",
-		Channel:       channel,
-		Timestamp:     time.Date(2026, 7, 2, 20, 0, 11, 0, time.UTC),
-		DisplayName:   "raider",
-		Text:          "15 raiders from raider joined",
-		Type:          twitch.MessageTypeNotice,
-		SystemEventID: "raid",
-	}
-}
-
 func highThroughputBurstMessages(channel string, count int, startedAt time.Time) []twitch.ChatMessage {
 	messages := make([]twitch.ChatMessage, 0, count)
 	for i := 0; i < count; i++ {
@@ -2729,31 +2674,6 @@ func assertReconnectPreservedChannelState(t *testing.T, model shellModel, before
 	}
 }
 
-func lineCount(value string) int {
-	value = strings.TrimSuffix(value, "\n")
-	if value == "" {
-		return 0
-	}
-	return strings.Count(value, "\n") + 1
-}
-
-func numberedMockMessages(channel string, count int) []twitch.ChatMessage {
-	startedAt := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
-	messages := make([]twitch.ChatMessage, 0, count)
-	for i := 0; i < count; i++ {
-		messages = append(messages, twitch.ChatMessage{
-			ID:          fmt.Sprintf("mock-%02d", i),
-			Channel:     channel,
-			Timestamp:   startedAt.Add(time.Duration(i) * time.Second),
-			AuthorLogin: "viewer",
-			DisplayName: "viewer",
-			Text:        fmt.Sprintf("message-%02d", i),
-			Type:        twitch.MessageTypeChat,
-		})
-	}
-	return messages
-}
-
 func filterTestMessages(channel string) []twitch.ChatMessage {
 	startedAt := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	return []twitch.ChatMessage{
@@ -2805,19 +2725,6 @@ func filterTestMessages(channel string) []twitch.ChatMessage {
 			RawTags:   map[string]string{"level": "error"},
 		},
 	}
-}
-
-func messagesContainText(messages []twitch.ChatMessage, text string) bool {
-	for _, message := range messages {
-		if strings.Contains(message.Text, text) {
-			return true
-		}
-	}
-	return false
-}
-
-func lipglossWidth(value string) int {
-	return lipgloss.Width(value)
 }
 
 func TestScheduleFrameTickRunsContinuouslyWhenAnimationEnabled(t *testing.T) {
@@ -2987,18 +2894,6 @@ func TestScheduleBroadcasterIDLookupNoAvatarResolver(t *testing.T) {
 	if cmd := model.scheduleBroadcasterIDLookup(); cmd != nil {
 		t.Fatal("scheduleBroadcasterIDLookup() without UserLookup returned non-nil, want nil")
 	}
-}
-
-type fakeEmoteListerForApp struct {
-	global []twitch.EmoteMetadata
-}
-
-func (f *fakeEmoteListerForApp) GetGlobalEmotes(context.Context) ([]twitch.EmoteMetadata, error) {
-	return f.global, nil
-}
-
-func (f *fakeEmoteListerForApp) GetChannelEmotes(context.Context, string) ([]twitch.EmoteMetadata, error) {
-	return nil, nil
 }
 
 func TestScheduleEmoteIndexLookupResolvesAndSkipsWhenCached(t *testing.T) {

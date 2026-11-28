@@ -183,14 +183,6 @@ func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
 	}
 }
 
-// visibleChatPage returns the chat rows currently on screen, which is what
-// "the visible scrolled page" means for scroll-stability assertions.
-func visibleChatPage(model shellModel) string {
-	layout := model.layout()
-	rows := visibleRows(model.chatRows(layout), layout.chatContentHeight, model.activeChannelState().scrollOffset)
-	return strings.Join(rows, "\n")
-}
-
 func TestMessageGroupSeparatorPreservesResponsiveWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	notice := chatRowBlock{message: twitch.ChatMessage{Type: twitch.MessageTypeNotice}}
