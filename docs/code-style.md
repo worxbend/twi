@@ -18,17 +18,19 @@ Package ownership, layers, and allowed import edges are decided in
 enforced by tests in `internal/archtest` (T-002, T-003), run by `go test ./...`. A change that
 needs an edge ADR 0011 denies amends the ADR in the same change.
 
-Two rules that the current code still breaks, so new code must not copy them:
+`internal/app` is presentation only: Bubble Tea model, update loop, view
+composition, per-channel UI state. The current code still breaks this rule, so
+new code must not copy it: chat transport adapters and recording orchestration
+still in `app` (`service_chat.go`, `service_irc.go`, `history_chat.go`,
+`recording.go`) are moving to `internal/livechat` and `internal/capture`; do
+not add more.
 
-- `internal/app` is presentation only: Bubble Tea model, update loop, view
-  composition, per-channel UI state. Chat transport adapters and recording
-  orchestration still in `app` (`service_chat.go`, `service_irc.go`,
-  `history_chat.go`, `recording.go`) are moving to `internal/livechat` and
-  `internal/capture`; do not add more.
-- Test fakes do not ship in production files. Put them in `_test.go` files or a
-  `*test` support package (for example `internal/twitch/twitchtest`). The
-  existing fakes in `internal/storage`, `internal/app`, `internal/auth` and
-  `internal/twitch` production files are being moved out.
+Test fakes do not ship in production files. Put them in `_test.go` files or a
+`*test` support package (`internal/auth/authtest`,
+`internal/storage/storagetest`, `internal/twitch/twitchtest`). `internal/archtest`
+fails when production code imports a `*test` package. The `--mock` chat source
+(`internal/app/mock_source.go`) is a product feature, not a test double, and
+stays in production.
 
 ## Error Handling
 

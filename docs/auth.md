@@ -204,7 +204,7 @@ The internal login boundary now lives in `internal/auth`. It defines:
   callback codes, authorization URLs, and client secrets are redacted by default
   when formatted; adapters must deliberately reveal them only for OAuth HTTP
   requests or test assertions.
-- `FakeLoginFlow` for unit tests.
+- `FakeLoginFlow` for unit tests, in the test-only `internal/auth/authtest`.
 - `TwitchOAuthLoginFlow`, a context-aware authorization-code adapter that builds
   Twitch authorization URLs, validates callback state, exchanges callback codes
   for access and refresh tokens, validates the returned token through Twitch's
@@ -242,7 +242,9 @@ for login/setup work:
 - `CredentialStore` with load, save, and delete methods.
 - `CredentialRecord`, the storage-owned DTO for Twitch identity, client ID,
   access token, refresh token, token type, scopes, expiry, and update time.
-- `MemoryCredentialStore` and `FailingCredentialStore` fakes for unit tests.
+- `MemoryCredentialStore` and `FailingCredentialStore` fakes for unit tests,
+  and `RunCredentialStoreContract`, the test every store passes, in the
+  test-only `internal/storage/storagetest`.
 - `CredentialFileStore`, the restrictive Unix-only local fallback implementation.
 - A versioned fallback JSON record format for Twitch credentials.
 
