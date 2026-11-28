@@ -124,6 +124,8 @@ report their build revision and `development` unless an explicit version is supp
 - **Read-only `twi doctor`:** the cache check no longer creates the cache
   directory or writes a probe file; a missing directory is reported as "not
   created yet".
+- History reply batches check for legacy deleted notices once per batch, not
+  once per reply, and a repeated ban no longer rewrites rows it already redacted.
 
 ## [0.19.0] — 2026-10-12
 

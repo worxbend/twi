@@ -13,7 +13,6 @@ import (
 // the event_search_update trigger on an events UPDATE, so zero UPDATEs also
 // means zero FTS churn.
 func TestModerationIsIdempotentOnWrites(t *testing.T) {
-	t.Skip("enabled by T-015")
 	const seeded, banned = 1_000, 7
 	s := openPerfStore(t)
 	ctx := context.Background()

@@ -42,7 +42,7 @@ var identityLookups = []identityLookup{
 	},
 	{
 		name:    "message deletion redaction",
-		sql:     "UPDATE events SET deleted=1 WHERE channel=? AND kind IN ('message','user_notice') AND message_id=? AND message_id<>''",
+		sql:     "UPDATE events SET deleted=1 WHERE channel=? AND kind IN ('message','user_notice') AND message_id=? AND message_id<>'' AND deleted=0",
 		sources: []string{`predicate += " AND message_id=? AND message_id<>''"`},
 	},
 }
@@ -131,6 +131,15 @@ func explainPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
 		t.Fatal(err)
 	}
 	return strings.Join(details, "\n")
+}
+
+// assertNoChannelScan fails when query's plan walks a channel through
+// event_channel_received instead of a narrower index.
+func assertNoChannelScan(t *testing.T, db *sql.DB, query string, args ...any) {
+	t.Helper()
+	if plan := explainPlan(t, db, query, args...); strings.Contains(plan, "event_channel_received") {
+		t.Fatalf("plan scans the channel through event_channel_received:\n%s", plan)
+	}
 }
 
 // packageSource concatenates the package's non-test Go files.

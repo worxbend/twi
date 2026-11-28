@@ -320,14 +320,16 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 	defer tx.Rollback()
 	results := make([]AppendResult, 0, len(records))
 	hasModeration := false
+	facts := batchFacts{}
 	for _, record := range records {
 		if record.Type != "message" {
 			hasModeration = true
 		}
-		r, inserted, err := s.appendRecord(ctx, tx, record)
+		r, inserted, err := s.appendRecord(ctx, tx, facts, record)
 		if err != nil {
 			return nil, storageError(err)
 		}
+		facts.observe(r)
 		results = append(results, AppendResult{r, inserted})
 	}
 	if hasModeration {
@@ -354,7 +356,7 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 	return results, nil
 }
 
-func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, r automation.Record) (automation.Record, bool, error) {
+func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, r automation.Record) (automation.Record, bool, error) {
 	if r.Type == "send_result" || r.Source == "local" {
 		return r, false, errors.New("only observed records may enter history")
 	}
@@ -392,7 +394,7 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, r automation.Recor
 			r.Deleted = n > 0
 		}
 		if r.Reply != nil {
-			hidden, e := replyParentHidden(ctx, tx, r.Channel.Login, r.Reply.ParentID)
+			hidden, e := replyParentHidden(ctx, tx, facts, r.Channel.Login, r.Reply.ParentID)
 			if e != nil {
 				return r, false, e
 			}
@@ -480,7 +482,7 @@ func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) e
 	if _, e := tx.ExecContext(ctx, "INSERT OR IGNORE INTO tombstones(channel,message_id,deleted_at) SELECT channel,message_id,"+strconv.FormatInt(r.EventAt.UnixNano(), 10)+" FROM events WHERE "+predicate+" AND message_id<>''", args...); e != nil {
 		return e
 	}
-	if _, e := tx.ExecContext(ctx, "UPDATE events SET deleted=1,payload=json_set(payload,'$.deleted',json('true'),'$.text','','$.fragments',json('null'),'$.system_text','','$.notice_parameters',json('null')) WHERE "+predicate, args...); e != nil {
+	if _, e := tx.ExecContext(ctx, "UPDATE events SET deleted=1,payload=json_set(payload,'$.deleted',json('true'),'$.text','','$.fragments',json('null'),'$.system_text','','$.notice_parameters',json('null')) WHERE "+predicate+" AND deleted=0", args...); e != nil {
 		return e
 	}
 	return redactReplyPreviews(ctx, tx, r.Channel.Login)

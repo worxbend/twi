@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"fmt"
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -13,17 +14,19 @@ import (
 // TestReplyIngestDoesNotScaleWithStoreSize pins PERF-001: one 100-reply batch
 // must cost about the same at 50k rows as at 5k rows.
 func TestReplyIngestDoesNotScaleWithStoreSize(t *testing.T) {
-	t.Skip("enabled by T-015")
 	if testing.Short() {
 		t.Skip("wall-clock scaling test; seeds 50k rows")
+	}
+	if raceEnabled {
+		t.Skip("wall-clock scaling test; race instrumentation distorts SQLite timings")
 	}
 	const small, large = 5_000, 50_000
 	s := openPerfStore(t)
 	at := time.Now().UTC().Add(-time.Hour)
 	seedPerfMessages(t, s, 0, small, at)
-	atSmall := timeAppendBatch(t, s, perfReplyBatch(large, small, at))
+	atSmall := fastestReplyBatch(t, s, large, small, at)
 	seedPerfMessages(t, s, small, large, at)
-	atLarge := timeAppendBatch(t, s, perfReplyBatch(large+perfBatch, large, at))
+	atLarge := fastestReplyBatch(t, s, large+replyBatchSamples*perfBatch, large, at)
 	t.Logf("100-reply batch: %s at %d rows, %s at %d rows", atSmall, small, atLarge, large)
 	if ratio := float64(atLarge) / float64(atSmall); ratio >= 3 {
 		t.Fatalf("reply batch grows with store size: ratio %.2f (want < 3)", ratio)
@@ -33,6 +36,23 @@ func TestReplyIngestDoesNotScaleWithStoreSize(t *testing.T) {
 	}
 }
 
+// replyBatchSamples is how many reply batches fastestReplyBatch times. The
+// minimum filters scheduler noise on a shared host; 300 extra rows do not
+// change the store size class being measured.
+const replyBatchSamples = 3
+
+// fastestReplyBatch commits replyBatchSamples reply batches with indexes from
+// next onward, each replying among the first parents messages, and returns
+// the fastest commit.
+func fastestReplyBatch(t *testing.T, s *Store, next, parents int, at time.Time) time.Duration {
+	t.Helper()
+	fastest := time.Duration(math.MaxInt64)
+	for sample := range replyBatchSamples {
+		fastest = min(fastest, timeAppendBatch(t, s, perfReplyBatch(next+sample*perfBatch, parents, at)))
+	}
+	return fastest
+}
+
 func timeAppendBatch(t *testing.T, s *Store, batch []automation.Record) time.Duration {
 	t.Helper()
 	began := time.Now()
@@ -40,6 +60,80 @@ func timeAppendBatch(t *testing.T, s *Store, batch []automation.Record) time.Dur
 		t.Fatal(err)
 	}
 	return time.Since(began)
+}
+
+// TestPerReplyLookupsDoNotScanChannel pins PERF-001 step 5 for the events
+// statements every reply runs. The legacy-notice count still walks the
+// channel; batchFacts runs it once per batch until T-017 indexes it.
+func TestPerReplyLookupsDoNotScanChannel(t *testing.T) {
+	s := openPerfStore(t)
+	for name, query := range map[string]string{
+		"reply parent deleted":         replyParentDeletedSQL,
+		"reply parent behind boundary": replyParentBoundarySQL,
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertNoChannelScan(t, s.db, query, "perf", "m1", "perf", "m1")
+		})
+	}
+}
+
+// TestBatchRefreshesLegacyNoticeFact pins the batchFacts invalidation: once a
+// record in a batch erases a legacy notice, later replies in the same batch
+// must lose their parent preview, as they would in a batch of their own.
+func TestBatchRefreshesLegacyNoticeFact(t *testing.T) {
+	at := time.Now().UTC()
+	cases := []struct {
+		name  string
+		setup []automation.Record
+		erase automation.Record
+	}{
+		{
+			name:  "deleted legacy notice stored mid-batch",
+			setup: []automation.Record{{Type: "user_banned", Channel: automation.Channel{ID: "alpha", Login: "alpha"}, TargetUserID: "noticer", EventAt: at, ReceivedAt: at}},
+			erase: legacyNotice("", at.Add(-time.Second)),
+		},
+		{
+			name:  "moderation erases a stored legacy notice mid-batch",
+			setup: []automation.Record{legacyNotice("sub", at.Add(-time.Second))},
+			erase: automation.Record{Type: "user_banned", Channel: automation.Channel{ID: "alpha", Login: "alpha"}, TargetUserID: "noticer", EventAt: at, ReceivedAt: at},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := fixture(t)
+			ctx := context.Background()
+			if _, err := s.AppendBatch(ctx, append([]automation.Record{message("alpha", "parent", at.Add(-time.Minute))}, tc.setup...)); err != nil {
+				t.Fatal(err)
+			}
+			results, err := s.AppendBatch(ctx, []automation.Record{replyTo("parent", "before", at), tc.erase, replyTo("parent", "after", at)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := results[0].Record.Reply.Text; got != "parent body" {
+				t.Fatalf("reply before the erasure has preview %q, want it kept", got)
+			}
+			if got := results[2].Record.Reply.Text; got != "" {
+				t.Fatalf("reply after the erasure has preview %q, want it redacted", got)
+			}
+		})
+	}
+}
+
+// legacyNotice is a user notice in alpha by noticer whose message_id is a
+// legacy identity (empty or a notice subtype).
+func legacyNotice(id string, at time.Time) automation.Record {
+	r := message("alpha", id, at)
+	r.Type = "user_notice"
+	r.Author = automation.Author{ID: "noticer"}
+	return r
+}
+
+// replyTo is a reply in alpha from replier to the message parentID.
+func replyTo(parentID, id string, at time.Time) automation.Record {
+	r := message("alpha", id, at)
+	r.Author = automation.Author{ID: "replier"}
+	r.Reply = &automation.Reply{ParentID: parentID, Text: "parent body"}
+	return r
 }
 
 // TestAttachmentSurvivesBurst pins PERF-015: an interactive Attachment must

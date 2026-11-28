@@ -148,17 +148,35 @@ Times spread 70-100% between samples on that host. A reply batch still costs
 about 90 times a plain one, which matches PERF-001: each reply runs channel
 scans. Rerun on an idle host before using these as a before figure.
 
+T-015 (2026-11-28, same CPU, Go 1.27.4, all 16 threads, load average 20-50)
+caches the legacy-notice check per channel for one `AppendBatch`, so a reply
+batch walks the channel once instead of once per reply. Before and after
+binaries were interleaved, eight samples each, compared with `benchstat`:
+
+| Measurement | Before (T-014) | After (T-015) |
+| --- | ---: | ---: |
+| `BenchmarkAppendBatch100Replies`, 20k rows | 846.8 ms, 119 records/s | 36.9 ms, 2,729 records/s (p=0.000) |
+| `BenchmarkAppendBatch100` (plain), 20k rows | 20.4 ms | 26.3 ms (no significant change, p=0.878) |
+| 100-reply batch, `TestReplyIngestDoesNotScaleWithStoreSize` | 176 ms at 5k, 2.48 s at 50k (ratio 14.1) | 36 ms at 5k, 100 ms at 50k (ratio 2.75) |
+| Rows rewritten by a repeated ban, `TestModerationIsIdempotentOnWrites` | 23 | 0 |
+
+Samples spread 120-270% on the loaded host. The once-per-batch legacy-notice
+check, user moderation by author and the reply-preview UPDATE still walk the
+channel; T-017's schema 8 indexes remove those scans.
+
 ## Budget tests
 
 Each test has its final assertion and skips until the named task deletes its
-`t.Skip` line. Wall-clock tests also skip under `go test -short`. The last
+`t.Skip` line. Wall-clock tests also skip under `go test -short`;
+`TestReplyIngestDoesNotScaleWithStoreSize` also skips under `-race`, because
+the instrumented pure-Go SQLite driver runs several times slower. The last
 column is what each test reported when run unskipped at T-010 on the loaded
 host above.
 
 | Test | Contract | Enabled by | Measured at T-010 (unskipped) |
 | --- | --- | --- | --- |
 | `TestMessageIDLookupsUseIdentityIndex` | Every `message_id` lookup on `events` plans through `event_message_identity`, and the checked SQL still appears in the package | runs now (deletion tombstones); T-014 (reply parent, boundary, deletion redaction) | tombstone lookup passes; the other three plan as `event_channel_received` channel scans |
-| `TestReplyIngestDoesNotScaleWithStoreSize` | 100-reply batch at 50k rows < 3x the 5k cost and < 250 ms | T-015 | 1.86 s at 5k, 35.3 s at 50k (ratio 18.9) |
+| `TestReplyIngestDoesNotScaleWithStoreSize` | 100-reply batch at 50k rows < 3x the 5k cost and < 250 ms (fastest of three batches per size) | T-015 | 1.86 s at 5k, 35.3 s at 50k (ratio 18.9) |
 | `TestModerationIsIdempotentOnWrites` | Repeating a ban rewrites 0 events rows, so no FTS churn | T-015 | 23 rows rewritten |
 | `TestModerationCostIsIndexed` | One ban at 50k rows < 50 ms | T-017 | 1.93 s |
 | `TestAttachmentSurvivesBurst` | 2,000 records at about 2,000/s into a 50k-row store (10% replies, 1% deletions) without overflow | T-098 | queue full at record 200 |
