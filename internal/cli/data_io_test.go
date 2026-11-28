@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
+	"os"
 	"testing"
 	"time"
 )
@@ -30,4 +32,54 @@ func TestCancellationReleasesBlockedOutput(t *testing.T) {
 		t.Fatal("blocked output ignored cancellation")
 	}
 	close(sink.release)
+}
+
+func TestContextWriterReportsShortWrite(t *testing.T) {
+	n, err := (contextWriter{context.Background(), halfCLIWriter{}}).Write([]byte("record"))
+	if n != 3 || !errors.Is(err, io.ErrShortWrite) {
+		t.Fatal(n, err)
+	}
+}
+
+// BenchmarkContextWriter measures the per-write goroutine and copy that
+// contextWriter adds on the consume path: 10k JSONL records per iteration,
+// written directly and through contextWriter, to io.Discard and to a pipe.
+func BenchmarkContextWriter(b *testing.B) {
+	record := []byte(`{"schema_version":1,"type":"message","id":"8b2f0c1e-1d4b-4c55-9d1e-6a0f6c1f2a10","channel":{"id":"12345","login":"alpha"},"author":{"id":"67890","login":"viewer","display_name":"Viewer"},"text":"hello from the benchmark","event_at":"2026-11-29T12:00:00.123Z","received_at":"2026-11-29T12:00:00.125Z","time_source":"irc_server","transport":"irc","source":"live"}` + "\n")
+	run := func(b *testing.B, sink io.Writer) {
+		b.SetBytes(int64(len(record)) * 10000)
+		b.ReportAllocs()
+		for b.Loop() {
+			for range 10000 {
+				if _, err := sink.Write(record); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+	}
+	b.Run("discard/direct", func(b *testing.B) { run(b, io.Discard) })
+	b.Run("discard/context", func(b *testing.B) { run(b, contextWriter{context.Background(), io.Discard}) })
+	b.Run("pipe/direct", func(b *testing.B) { run(b, benchmarkPipe(b)) })
+	b.Run("pipe/context", func(b *testing.B) { run(b, contextWriter{context.Background(), benchmarkPipe(b)}) })
+}
+
+// benchmarkPipe returns the write end of an os.Pipe whose read end is drained
+// until the benchmark ends.
+func benchmarkPipe(b *testing.B) io.Writer {
+	b.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		b.Fatal(err)
+	}
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		_, _ = io.Copy(io.Discard, reader)
+	}()
+	b.Cleanup(func() {
+		_ = writer.Close()
+		<-drained
+		_ = reader.Close()
+	})
+	return writer
 }

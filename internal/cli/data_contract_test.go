@@ -208,3 +208,29 @@ func TestLegacyCommandOutputFailure(t *testing.T) {
 type shortCLIWriter struct{}
 
 func (shortCLIWriter) Write(p []byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// halfCLIWriter accepts half of every write and reports no error, which the
+// io.Writer contract forbids. Every command must treat it as an output failure.
+type halfCLIWriter struct{}
+
+func (halfCLIWriter) Write(p []byte) (int, error) { return len(p) / 2, nil }
+
+func TestShortWriteFailsCommandOutput(t *testing.T) {
+	historyPath, _ := pinnedHistoryStore(t)
+	for _, args := range [][]string{
+		{"version"},
+		{"produce", "--dry-run", "-t", "alpha", "-m", "hello"},
+		{"produce", "--dry-run", "-t", "alpha", "-m", "hello", "--format", "text"},
+		{"history", "status", "--history", historyPath},
+		{"history", "status", "--history", historyPath, "--format", "text"},
+	} {
+		var out, diagnostics bytes.Buffer
+		if code := newRunner().RunContext(context.Background(), args, strings.NewReader(""), &out, &diagnostics); code != 0 || out.Len() == 0 {
+			t.Fatal("control run failed", args, code, diagnostics.String())
+		}
+		diagnostics.Reset()
+		if code := newRunner().RunContext(context.Background(), args, strings.NewReader(""), halfCLIWriter{}, &diagnostics); code != 7 {
+			t.Fatal(args, code, diagnostics.String())
+		}
+	}
+}
