@@ -291,6 +291,16 @@ func (e *chatterEntry) name() string {
 	return e.Login
 }
 
+// mentionName is what a completed @mention inserts. Twitch matches mentions
+// by login, so the display name is used only when it is the login recased:
+// a localized one (田中 for tanaka) would notify no one.
+func (e *chatterEntry) mentionName() string {
+	if name := e.name(); strings.EqualFold(name, e.Login) {
+		return name
+	}
+	return e.Login
+}
+
 // roleLabel returns the highest-precedence role for a chatter, or "" when
 // they hold none. Precedence matches Twitch's own badge ordering.
 func (e *chatterEntry) roleLabel() string {

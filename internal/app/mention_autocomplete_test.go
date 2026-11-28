@@ -178,3 +178,60 @@ func TestMentionAutocompleteEnterStillSends(t *testing.T) {
 		t.Fatalf("draft after enter = %q, want it untouched by the suggestion strip", got)
 	}
 }
+
+// mentionHarness returns a composer-focused harness whose roster holds one
+// chatter, so a "@tan" draft has exactly that completion.
+func mentionHarness(t *testing.T, login, displayName string) *shellHarness {
+	t.Helper()
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+	h.channel("alpha").roster.observeMessage(twitch.ChatMessage{
+		AuthorLogin: login, DisplayName: displayName, Timestamp: time.Now(),
+	})
+	return h
+}
+
+func pressText(h *shellHarness, text string) {
+	h.t.Helper()
+	for _, r := range text {
+		h.press(tea.KeyPressMsg{Text: string(r)})
+	}
+}
+
+// FEAT-023: Twitch matches mentions against the login, so completion must
+// not insert a localized display name.
+func TestMentionAutocompleteInsertsTheLogin(t *testing.T) {
+	tests := []struct {
+		name        string
+		login       string
+		displayName string
+		want        string
+	}{
+		{name: "localized display name", login: "tanaka", displayName: "田中", want: "hi @tanaka "},
+		{name: "display name differs only in case", login: "tanakasan", displayName: "TanakaSan", want: "hi @TanakaSan "},
+		{name: "no display name", login: "tanaka", displayName: "", want: "hi @tanaka "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := mentionHarness(t, tt.login, tt.displayName)
+			pressText(h, "hi @tan")
+
+			h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+
+			if got := h.composer(); got != tt.want {
+				t.Fatalf("draft after tab = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMentionAutocompleteStripShowsLoginBesideLocalizedName(t *testing.T) {
+	h := mentionHarness(t, "tanaka", "田中")
+	h.resize(90, 22)
+
+	pressText(h, "hi @tan")
+
+	if view := h.view(); !strings.Contains(view, "[田中 (tanaka)]") {
+		t.Fatalf("suggestion strip does not name the login that tab inserts:\n%s", view)
+	}
+}

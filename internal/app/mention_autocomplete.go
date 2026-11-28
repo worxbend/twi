@@ -124,7 +124,7 @@ func (m *shellModel) moveMentionSelection(delta int) {
 }
 
 // acceptMentionSuggestion replaces the trailing @prefix with the selected
-// chatter's name and a trailing space, so the user can keep typing.
+// chatter's mention name and a trailing space, so the user can keep typing.
 func (m *shellModel) acceptMentionSuggestion() bool {
 	matches := m.mentionSuggestions()
 	if len(matches) == 0 {
@@ -136,7 +136,7 @@ func (m *shellModel) acceptMentionSuggestion() bool {
 	if index < 0 {
 		return false
 	}
-	state.composerText = state.composerText[:index] + "@" + entry.name() + " "
+	state.composerText = state.composerText[:index] + "@" + entry.mentionName() + " "
 	m.mentionAutocomplete = mentionAutocompleteState{}
 	return true
 }
@@ -178,6 +178,9 @@ func (m shellModel) composerMentionSegments(matches []*chatterEntry) []composerS
 			segments = append(segments, composerSegment{text: " ", foreground: m.theme.Muted})
 		}
 		label := entry.name()
+		if mention := entry.mentionName(); mention != label {
+			label += " (" + mention + ")" // what tab inserts, e.g. 田中 (tanaka)
+		}
 		if glyph := roleGlyph(entry.roleLabel()); glyph != "" {
 			label = glyph + label
 		}

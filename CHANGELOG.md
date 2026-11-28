@@ -51,6 +51,9 @@ report their build revision and `development` unless an explicit version is supp
 
 - History message deletions and reply-parent checks look up message ids through
   the store's identity index instead of scanning the whole channel.
+- **Mention completion:** tab inserts the chatter's login when their display
+  name is localized (`@tanaka`, not `@田中`), so the mention reaches them; the
+  suggestion strip shows `田中 (tanaka)`.
 
 ## [0.19.0] — 2026-10-12
 
