@@ -13,6 +13,11 @@ import (
 
 var ErrAttachmentOverflow = errors.New("recorder attachment queue full")
 
+// gapCauseUpstreamOverflow is the persisted Gap.Cause for counted reader loss.
+// It equals chatservice.GapUpstreamOverflow; history must not import
+// chatservice, so the wire value is repeated here and pinned by tests.
+const gapCauseUpstreamOverflow = "upstream_overflow"
+
 // Attachment is an explicitly opened, bounded recording sink for interactive
 // clients. It never starts a background daemon. Errors must be surfaced by the
 // caller; queue exhaustion terminates capture with a coverage gap.
@@ -272,7 +277,7 @@ func (a *Attachment) Loss(ctx context.Context, start, end time.Time, lost uint64
 		return errors.New("invalid recorder loss interval or count")
 	}
 	for channel := range a.ready {
-		gap := Gap{Channel: channel, Start: start, End: end.Add(time.Nanosecond), Cause: "upstream_overflow"}
+		gap := Gap{Channel: channel, Start: start, End: end.Add(time.Nanosecond), Cause: gapCauseUpstreamOverflow}
 		if len(a.ready) == 1 && lost > 0 {
 			count := int64(lost)
 			gap.Lost = &count
