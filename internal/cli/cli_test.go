@@ -863,7 +863,7 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 
 	var gotChannels []string
 	fake := app.NewFakeChatClient(1)
-	r.newLiveChatClient = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		gotChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil
 	}
@@ -908,8 +908,8 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
-	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
-		t.Fatal("newLiveChatClient called after definitive token validation failure")
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		t.Fatal("newChatSource called after definitive token validation failure")
 		return nil, nil
 	}
 
@@ -958,8 +958,8 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
-	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
-		t.Fatal("newLiveChatClient called after definitive token validation failure")
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		t.Fatal("newChatSource called after definitive token validation failure")
 		return nil, nil
 	}
 
@@ -1003,7 +1003,7 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
 
 	var connectedAs string
-	r.newLiveChatClient = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		connectedAs = cfg.Twitch.Username
 		return app.NewFakeChatClient(1), nil
 	}
@@ -1042,7 +1042,7 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
 
 	var connectedAs string
-	r.newLiveChatClient = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		connectedAs = cfg.Twitch.Username
 		return app.NewFakeChatClient(1), nil
 	}
@@ -1078,8 +1078,8 @@ func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
 		},
 	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
-	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
-		t.Fatal("newLiveChatClient called despite missing required scopes")
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		t.Fatal("newChatSource called despite missing required scopes")
 		return nil, nil
 	}
 
@@ -1108,7 +1108,7 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 		return fakeValidator
 	}
 	fakeClient := app.NewFakeChatClient(1)
-	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		return fakeClient, nil
 	}
 	r.runLiveChat = func(stdout io.Writer, _ config.Config, client app.ChatSource, _ app.ClientOptions) error {
@@ -1144,7 +1144,7 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use env/config; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
 	}
 	fake := app.NewFakeChatClient(1)
-	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		return fake, nil
 	}
 	r.runLiveChat = func(stdout io.Writer, _ config.Config, client app.ChatSource, _ app.ClientOptions) error {
@@ -1176,7 +1176,7 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 	var gotFactoryChannels []string
 	var gotRunChannels []string
 	fake := app.NewFakeChatClient(1)
-	r.newLiveChatClient = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		gotFactoryChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil
 	}

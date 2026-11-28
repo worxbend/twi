@@ -131,7 +131,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
 		}})
 	}
-	r.newLiveChatClient = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		return app.NewFakeChatClient(1), nil
 	}
 	var senderAuth runtimeauth.Config

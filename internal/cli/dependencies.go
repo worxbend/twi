@@ -24,7 +24,7 @@ type runner struct {
 	recordReader                   func(context.Context, dataOptions, string) (*chatservice.Service, error)
 	account                        string
 	newNamedCredentialStore        func(string) (storage.CredentialStore, error)
-	newLiveChatClient              func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error)
+	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error)
 	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentialHolder) app.ClientOptions
 	runLiveChat                    func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error
 	newDoctorTokenValidator        func() twitch.TokenValidator
@@ -54,7 +54,7 @@ func newRunner() *runner {
 		return r.makeDataReader(ctx, o, transport)
 	}
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) { return storage.NewNamedCredentialStore(name) }
-	r.newLiveChatClient = func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error) {
 		return app.NewServiceIRCClient(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
 	}
 	r.newLiveClientOptionsWithHolder = func(cfg config.Config, holder *credentialHolder) app.ClientOptions {

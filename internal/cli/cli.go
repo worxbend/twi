@@ -84,7 +84,7 @@ Environment:
 // between rotates both tokens. Reading through the holder is what makes ctrl+r
 // work after a refresh; capturing cfg by value is what made it rebuild the
 // client with credentials Twitch had already invalidated.
-func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) app.LiveChatTransportFactory {
+func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) app.ChatTransportFactory {
 	return func(context.Context) (twitch.ChatClient, error) {
 		return irc.NewClient(liveIRCConfig(cfg, holder, logger, credentialStatus))
 	}
@@ -506,7 +506,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	if recorder != nil {
 		capture = recorder
 	}
-	client, err := r.newLiveChatClient(ctx, cfg, holder, logger, status, capture)
+	client, err := r.newChatSource(ctx, cfg, holder, logger, status, capture)
 	if err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
 		fmt.Fprintf(stderr, "start Twitch IRC chat: %v\n", err)
