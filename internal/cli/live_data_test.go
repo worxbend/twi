@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,7 +57,7 @@ func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testin
 	if config.OnOAuthRefresh != nil || refreshCalls.Load() != 1 || persistCalls.Load() != 1 {
 		t.Fatalf("duplicate persistence refresh=%d persist=%d", refreshCalls.Load(), persistCalls.Load())
 	}
-	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || next.RefreshToken != "rotated" {
+	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || !slices.Contains(next.Secrets, auth.NewSecret("rotated")) {
 		t.Fatal("reconnect factory retained stale credentials")
 	}
 }

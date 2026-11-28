@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"github.com/worxbend/twi/internal/twitch/irc"
 	"sync"
 	"time"
 
@@ -50,16 +49,26 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 	}
 }
 
+// tokenCredentials is the runtime auth view of configured Twitch credentials.
+func tokenCredentials(c config.TwitchConfig) twitch.TokenCredentials {
+	return twitch.TokenCredentials{Username: c.Username, OAuthToken: c.OAuthToken, RefreshToken: c.RefreshToken, ClientID: c.ClientID, ClientSecret: c.ClientSecret}
+}
+
+// ircSecrets lists the credentials the IRC transport never sends but must
+// redact from its logs and warnings.
+func ircSecrets(c twitch.TokenCredentials) []auth.Secret {
+	return []auth.Secret{auth.NewSecret(c.RefreshToken), auth.NewSecret(c.ClientSecret)}
+}
+
 // sharedIRCRefresh keeps token rotation and persistence inside the account lock.
-func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status credentialLoadStatus) (func(context.Context, time.Time) (irc.OAuthRefresh, error), func(context.Context, irc.OAuthRefresh) error, func(context.Context) error) {
-	credentials := holder.current()
-	authConfig := runtimeauth.Config{Credentials: twitch.TokenCredentials{Username: credentials.Username, OAuthToken: credentials.OAuthToken, RefreshToken: credentials.RefreshToken, ClientID: credentials.ClientID, ClientSecret: credentials.ClientSecret}, Required: auth.RequiredChatScopes()}
+func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status credentialLoadStatus) (func(context.Context, time.Time) (auth.RefreshResult, error), func(context.Context, auth.RefreshResult) error, func(context.Context) error) {
+	authConfig := runtimeauth.Config{Credentials: tokenCredentials(holder.current()), Required: auth.RequiredChatScopes()}
 	configureStoredRuntimeAuth(&authConfig, cfg, status)
 	var persistenceErr error
 	var persistenceMu sync.Mutex
 	persist := authConfig.Persist
 	authConfig.Persist = func(ctx context.Context, credentials twitch.TokenCredentials) error {
-		refreshed := irc.OAuthRefresh{AccessToken: auth.NewSecret(credentials.OAuthToken), RefreshToken: auth.NewSecret(credentials.RefreshToken)}
+		refreshed := auth.RefreshResult{AccessToken: auth.NewSecret(credentials.OAuthToken), RefreshToken: auth.NewSecret(credentials.RefreshToken)}
 		holder.applyRefresh(refreshed)
 		if persist != nil {
 			err := persist(ctx, credentials)
@@ -71,16 +80,16 @@ func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status creden
 		return nil
 	}
 	manager := runtimeauth.New(authConfig)
-	refresh := func(ctx context.Context, at time.Time) (irc.OAuthRefresh, error) {
+	refresh := func(ctx context.Context, at time.Time) (auth.RefreshResult, error) {
 		if err := manager.Refresh(ctx); err != nil {
-			return irc.OAuthRefresh{}, err
+			return auth.RefreshResult{}, err
 		}
 		credentials := manager.Credentials()
-		refreshed := irc.OAuthRefresh{AccessToken: auth.NewSecret(credentials.OAuthToken), RefreshToken: auth.NewSecret(credentials.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: true}
+		refreshed := auth.RefreshResult{AccessToken: auth.NewSecret(credentials.OAuthToken), RefreshToken: auth.NewSecret(credentials.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: true}
 		holder.applyRefresh(refreshed)
 		return refreshed, nil
 	}
-	callback := func(_ context.Context, refreshed irc.OAuthRefresh) error {
+	callback := func(_ context.Context, refreshed auth.RefreshResult) error {
 		holder.applyRefresh(refreshed)
 		persistenceMu.Lock()
 		err := persistenceErr

@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
 func TestCredentialHolderReturnsInitialCredentials(t *testing.T) {
@@ -33,7 +33,7 @@ func TestCredentialHolderAppliesRefresh(t *testing.T) {
 		RefreshToken: "refresh-old",
 		ClientID:     "client-id",
 	}}
-	holder.applyRefresh(irc.OAuthRefresh{
+	holder.applyRefresh(auth.RefreshResult{
 		AccessToken:  auth.NewSecret("oauth:new"),
 		RefreshToken: auth.NewSecret("refresh-new"),
 	})
@@ -59,7 +59,7 @@ func TestCredentialHolderKeepsRefreshTokenWhenNotRotated(t *testing.T) {
 		OAuthToken:   "oauth:old",
 		RefreshToken: "refresh-keep",
 	}}
-	holder.applyRefresh(irc.OAuthRefresh{
+	holder.applyRefresh(auth.RefreshResult{
 		AccessToken: auth.NewSecret("oauth:new"),
 	})
 
@@ -86,7 +86,7 @@ func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
 	holder := &credentialHolder{creds: cfg.Twitch}
 
 	// A refresh lands mid-session, rotating both tokens.
-	holder.applyRefresh(irc.OAuthRefresh{
+	holder.applyRefresh(auth.RefreshResult{
 		AccessToken:  auth.NewSecret("oauth:fresh"),
 		RefreshToken: auth.NewSecret("refresh-fresh"),
 	})
@@ -96,11 +96,14 @@ func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
 	if ircCfg.OAuthToken != "oauth:fresh" {
 		t.Errorf("reconnect would use token %q, want the refreshed %q", ircCfg.OAuthToken, "oauth:fresh")
 	}
-	if ircCfg.RefreshToken != "refresh-fresh" {
-		t.Errorf("reconnect would use refresh token %q, want the rotated %q", ircCfg.RefreshToken, "refresh-fresh")
+	if ircCfg.RefreshOAuth == nil {
+		t.Error("reconnect lost the ability to refresh")
 	}
-	if ircCfg.ClientSecret != "client-secret" {
-		t.Errorf("reconnect lost the client secret: %q", ircCfg.ClientSecret)
+	if !slices.Contains(ircCfg.Secrets, auth.NewSecret("refresh-fresh")) {
+		t.Error("reconnect would not redact the rotated refresh token")
+	}
+	if !slices.Contains(ircCfg.Secrets, auth.NewSecret("client-secret")) {
+		t.Error("reconnect would not redact the client secret")
 	}
 }
 
@@ -114,7 +117,7 @@ func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
 	ircCfg := liveIRCConfig(cfg, holder, debuglog.Logger{}, credentialLoadStatus{})
 	// Persisting fails here (no credential store), which must not stop the
 	// in-memory update: the next reconnect reads the holder, not the disk.
-	_ = ircCfg.OnOAuthRefresh(context.Background(), irc.OAuthRefresh{
+	_ = ircCfg.OnOAuthRefresh(context.Background(), auth.RefreshResult{
 		AccessToken:  auth.NewSecret("oauth:fresh"),
 		RefreshToken: auth.NewSecret("refresh-fresh"),
 	})
@@ -133,7 +136,7 @@ func TestCredentialHolderIsSafeForConcurrentUse(t *testing.T) {
 	go func() {
 		defer close(done)
 		for range 200 {
-			holder.applyRefresh(irc.OAuthRefresh{AccessToken: auth.NewSecret("oauth:next")})
+			holder.applyRefresh(auth.RefreshResult{AccessToken: auth.NewSecret("oauth:next")})
 		}
 	}()
 	for range 200 {
@@ -163,7 +166,7 @@ func TestRotatedTokensAreRedactedFromDebugLog(t *testing.T) {
 	// irc.NewClient derives its logger like this, before any refresh happens.
 	transportLogger := ircCfg.DebugLogger.WithSecrets(auth.NewSecret(ircCfg.OAuthToken))
 
-	_ = ircCfg.OnOAuthRefresh(context.Background(), irc.OAuthRefresh{
+	_ = ircCfg.OnOAuthRefresh(context.Background(), auth.RefreshResult{
 		AccessToken:  auth.NewSecret("oauth:" + rotatedAccess),
 		RefreshToken: auth.NewSecret(rotatedRefresh),
 	})

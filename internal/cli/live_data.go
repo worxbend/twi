@@ -67,16 +67,17 @@ func loadDataConfig(path string) (config.Config, error) {
 
 func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Config {
 	credentials := manager.Credentials()
-	return irc.Config{
-		Username: manager.Identity().Login, OAuthToken: manager.Token(), RefreshToken: credentials.RefreshToken, ClientID: credentials.ClientID, ClientSecret: credentials.ClientSecret, Channels: channels,
-		RefreshOAuth: func(ctx context.Context, at time.Time) (irc.OAuthRefresh, error) {
+	ircCfg := irc.Config{Username: manager.Identity().Login, OAuthToken: manager.Token(), Secrets: ircSecrets(credentials), Channels: channels}
+	if credentials.RefreshAvailable() {
+		ircCfg.RefreshOAuth = func(ctx context.Context, at time.Time) (auth.RefreshResult, error) {
 			if err := manager.Refresh(ctx); err != nil {
-				return irc.OAuthRefresh{}, err
+				return auth.RefreshResult{}, err
 			}
 			refreshed := manager.Credentials()
-			return irc.OAuthRefresh{AccessToken: auth.NewSecret(twitch.NormalizeIRCOAuthToken(refreshed.OAuthToken)), RefreshToken: auth.NewSecret(refreshed.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: refreshed.RefreshToken != credentials.RefreshToken}, nil
-		},
+			return auth.RefreshResult{AccessToken: auth.NewSecret(twitch.NormalizeIRCOAuthToken(refreshed.OAuthToken)), RefreshToken: auth.NewSecret(refreshed.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: refreshed.RefreshToken != credentials.RefreshToken}, nil
+		}
 	}
+	return ircCfg
 }
 
 type dataLocalError struct{ error }

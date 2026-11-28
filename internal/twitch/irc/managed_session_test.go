@@ -275,9 +275,9 @@ func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 		}()
 		return session
 	}
-	client, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:first", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret", Channels: []string{"alpha"}, RefreshOAuth: func(context.Context, time.Time) (OAuthRefresh, error) {
+	client, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:first", Channels: []string{"alpha"}, RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
 		refreshes.Add(1)
-		return OAuthRefresh{AccessToken: auth.NewSecret("oauth:second"), RefreshToken: auth.NewSecret("refresh")}, nil
+		return auth.RefreshResult{AccessToken: auth.NewSecret("oauth:second"), RefreshToken: auth.NewSecret("refresh")}, nil
 	}})
 	if err != nil {
 		t.Fatal(err)

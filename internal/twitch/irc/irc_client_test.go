@@ -5,13 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
-	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,12 +145,11 @@ func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.
 	var logs bytes.Buffer
 	logger := debuglog.New(&logs, debuglog.Options{Enabled: true})
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:     "viewer",
-		OAuthToken:   "oauth:configured-token",
-		RefreshToken: "refresh-secret",
-		ClientSecret: "client-secret",
-		Channels:     []string{"example"},
-		DebugLogger:  logger,
+		Username:    "viewer",
+		OAuthToken:  "oauth:configured-token",
+		Secrets:     []auth.Secret{auth.NewSecret("refresh-secret"), auth.NewSecret("client-secret")},
+		Channels:    []string{"example"},
+		DebugLogger: logger,
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -165,7 +160,6 @@ func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.
 	markLive(t, client)
 
 	client.logger.Log(context.Background(), "twitch.irc.test_error", slog.String("error", "oauth:configured-token refresh-secret client-secret"))
-	client.refresh.Logger.Log(context.Background(), "twitch.oauth_refresh.test_error", slog.String("error", "oauth:configured-token refresh-secret client-secret"))
 	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello oauth:message-secret"}); err != nil {
 		t.Fatalf("Send returned error: %v", err)
 	}
@@ -196,117 +190,6 @@ func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.
 	}
 }
 
-func TestOAuthRefreshConfigRefreshesAccessToken(t *testing.T) {
-	var gotForm url.Values
-	httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.Method != http.MethodPost {
-			t.Fatalf("method = %s, want POST", r.Method)
-		}
-		if got := r.Header.Get("Content-Type"); got != "application/x-www-form-urlencoded" {
-			t.Fatalf("content-type = %q, want form encoding", got)
-		}
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		gotForm, err = url.ParseQuery(string(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return responseWithStatus(http.StatusOK, `{"access_token":"new-access-token","refresh_token":"new-refresh-token","token_type":"bearer","expires_in":3600,"scope":["chat:read","chat:edit"]}`), nil
-	})}
-
-	refreshedAt := time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
-	refreshed, err := oauthRefreshConfig{
-		ClientID:     "client-id",
-		ClientSecret: "client-secret",
-		RefreshToken: "old-refresh-token",
-		TokenURL:     "https://example.invalid/token",
-		HTTPClient:   httpClient,
-	}.refresh(context.Background(), refreshedAt)
-	if err != nil {
-		t.Fatalf("refresh returned error: %v", err)
-	}
-
-	if got := refreshed.AccessToken.Reveal(); got != "oauth:new-access-token" {
-		t.Fatalf("token = %q, want oauth-prefixed token", got)
-	}
-	if got := refreshed.RefreshToken.Reveal(); got != "new-refresh-token" {
-		t.Fatalf("refresh = %q, want new refresh token", got)
-	}
-	if !refreshed.RefreshTokenUpdated {
-		t.Fatal("RefreshTokenUpdated = false, want true")
-	}
-	if refreshed.TokenType != "bearer" {
-		t.Fatalf("TokenType = %q, want bearer", refreshed.TokenType)
-	}
-	if got, want := strings.Join(auth.ScopeValues(refreshed.Scopes), ","), "chat:read,chat:edit"; got != want {
-		t.Fatalf("Scopes = %q, want %q", got, want)
-	}
-	if !refreshed.ExpiresAt.Equal(refreshedAt.Add(time.Hour)) {
-		t.Fatalf("ExpiresAt = %s, want one hour after refresh", refreshed.ExpiresAt)
-	}
-	for key, want := range map[string]string{
-		"grant_type":    "refresh_token",
-		"refresh_token": "old-refresh-token",
-		"client_id":     "client-id",
-		"client_secret": "client-secret",
-	} {
-		if got := gotForm.Get(key); got != want {
-			t.Fatalf("form[%s] = %q, want %q", key, got, want)
-		}
-	}
-}
-
-func TestOAuthRefreshConfigKeepsExistingRefreshTokenWhenResponseOmitsOne(t *testing.T) {
-	httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return responseWithStatus(http.StatusOK, `{"access_token":"oauth:new-access-token","token_type":"bearer"}`), nil
-	})}
-
-	refreshed, err := oauthRefreshConfig{
-		ClientID:     "client-id",
-		ClientSecret: "client-secret",
-		RefreshToken: "old-refresh-token",
-		TokenURL:     "https://example.invalid/token",
-		HTTPClient:   httpClient,
-	}.refresh(context.Background(), time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC))
-	if err != nil {
-		t.Fatalf("refresh returned error: %v", err)
-	}
-
-	if got := refreshed.AccessToken.Reveal(); got != "oauth:new-access-token" {
-		t.Fatalf("token = %q, want existing oauth-prefixed token", got)
-	}
-	if got := refreshed.RefreshToken.Reveal(); got != "old-refresh-token" {
-		t.Fatalf("refresh = %q, want existing refresh token", got)
-	}
-	if refreshed.RefreshTokenUpdated {
-		t.Fatal("RefreshTokenUpdated = true, want false when response omits refresh token")
-	}
-}
-
-func TestOAuthRefreshConfigErrorsDoNotLeakSecrets(t *testing.T) {
-	httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return responseWithStatus(http.StatusUnauthorized, "secret-token-value"), nil
-	})}
-
-	_, err := oauthRefreshConfig{
-		ClientID:     "client-id",
-		ClientSecret: "client-secret-value",
-		RefreshToken: "secret-token-value",
-		TokenURL:     "https://example.invalid/token",
-		HTTPClient:   httpClient,
-	}.refresh(context.Background(), time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC))
-	if err == nil {
-		t.Fatal("refresh returned nil error, want HTTP error")
-	}
-	for _, secret := range []string{"client-secret-value", "secret-token-value"} {
-		if strings.Contains(err.Error(), secret) {
-			t.Fatalf("refresh error leaked secret %q: %v", secret, err)
-		}
-	}
-}
-
 func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedToken(t *testing.T) {
 	oldNewIRCClient := newSession
 	t.Cleanup(func() {
@@ -333,22 +216,20 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 	}
 
 	now := time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
-	var persisted []OAuthRefresh
+	var persisted []auth.RefreshResult
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:     "viewer",
-		OAuthToken:   "oauth:old-access-token",
-		RefreshToken: "old-refresh-token",
-		ClientID:     "client-id",
-		ClientSecret: "client-secret",
-		RefreshOAuth: func(_ context.Context, at time.Time) (OAuthRefresh, error) {
+		Username:   "viewer",
+		OAuthToken: "oauth:old-access-token",
+		Secrets:    []auth.Secret{auth.NewSecret("old-refresh-token"), auth.NewSecret("client-secret")},
+		RefreshOAuth: func(_ context.Context, at time.Time) (auth.RefreshResult, error) {
 			if !at.Equal(now) {
 				t.Errorf("refresh timestamp = %s, want the client clock", at)
 			}
-			return OAuthRefresh{AccessToken: auth.NewSecret("oauth:new-access-token"), RefreshToken: auth.NewSecret("new-refresh-token")}, nil
+			return auth.RefreshResult{AccessToken: auth.NewSecret("oauth:new-access-token"), RefreshToken: auth.NewSecret("new-refresh-token")}, nil
 		},
 		Channels: []string{"example"},
 		Now:      func() time.Time { return now },
-		OnOAuthRefresh: func(_ context.Context, refreshed OAuthRefresh) error {
+		OnOAuthRefresh: func(_ context.Context, refreshed auth.RefreshResult) error {
 			persisted = append(persisted, refreshed)
 			return errors.New("cannot write oauth:new-access-token refresh_token=new-refresh-token client_secret=client-secret")
 		},
@@ -404,20 +285,6 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 		if strings.Contains(warning, forbidden) {
 			t.Fatalf("warning leaked %q: %q", forbidden, warning)
 		}
-	}
-}
-
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-func responseWithStatus(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Body:       io.NopCloser(strings.NewReader(body)),
-		Header:     make(http.Header),
 	}
 }
 
@@ -480,19 +347,16 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 	}
 
 	var issued int
-	refresh := func(context.Context, time.Time) (OAuthRefresh, error) {
+	refresh := func(context.Context, time.Time) (auth.RefreshResult, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		issued++
-		return OAuthRefresh{AccessToken: auth.NewSecret(fmt.Sprintf("oauth:new-access-token-%d", issued)), RefreshToken: auth.NewSecret(fmt.Sprintf("new-refresh-token-%d", issued))}, nil
+		return auth.RefreshResult{AccessToken: auth.NewSecret(fmt.Sprintf("oauth:new-access-token-%d", issued)), RefreshToken: auth.NewSecret(fmt.Sprintf("new-refresh-token-%d", issued))}, nil
 	}
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:     "viewer",
 		OAuthToken:   "oauth:old-access-token",
-		RefreshToken: "old-refresh-token",
-		ClientID:     "client-id",
-		ClientSecret: "client-secret",
 		RefreshOAuth: refresh,
 		Channels:     []string{"example"},
 		Now:          func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
@@ -545,13 +409,10 @@ func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 	}
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:     "viewer",
-		OAuthToken:   "oauth:old",
-		RefreshToken: "old-refresh",
-		ClientID:     "client-id",
-		ClientSecret: "client-secret",
-		RefreshOAuth: func(context.Context, time.Time) (OAuthRefresh, error) {
-			return OAuthRefresh{AccessToken: auth.NewSecret("oauth:still-rejected"), RefreshToken: auth.NewSecret("r")}, nil
+		Username:   "viewer",
+		OAuthToken: "oauth:old",
+		RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
+			return auth.RefreshResult{AccessToken: auth.NewSecret("oauth:still-rejected"), RefreshToken: auth.NewSecret("r")}, nil
 		},
 		Channels: []string{"example"},
 		Now:      func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
@@ -647,53 +508,6 @@ func TestIRCClientSendRefusesAfterDisconnect(t *testing.T) {
 	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello"}); !errors.Is(err, twitch.ErrNotConnected) {
 		t.Fatalf("Send after disconnect = %v, want ErrNotConnected", err)
 	}
-}
-
-// TestOAuthRefreshStopsReadingOversizedResponseBody bounds the token refresh.
-//
-// twi runs unattended for hours and refreshes its token on a timer. Decoding
-// straight from resp.Body reads as much as the JSON asks for with no ceiling,
-// so a token endpoint (or anything sitting in front of it) answering with an
-// endless body would have the process buffer all of it. The body here is far
-// larger than the 4 KiB cap, and the refresh must fail rather than swallow it.
-func TestOAuthRefreshStopsReadingOversizedResponseBody(t *testing.T) {
-	var read atomic.Int64
-	oversized := `{"access_token":"a","token_type":"bearer","expires_in":3600,"padding":"` +
-		strings.Repeat("x", 8*maxOAuthRefreshBodySize) + `"}`
-
-	httpClient := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		resp := responseWithStatus(http.StatusOK, oversized)
-		resp.Body = io.NopCloser(&countingReader{r: resp.Body, count: &read})
-		return resp, nil
-	})}
-
-	_, err := oauthRefreshConfig{
-		ClientID:     "client-id",
-		ClientSecret: "client-secret",
-		RefreshToken: "old-refresh-token",
-		TokenURL:     "https://example.invalid/token",
-		HTTPClient:   httpClient,
-	}.refresh(context.Background(), time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC))
-	if err == nil {
-		t.Fatal("refresh accepted an oversized token response; the decode is unbounded")
-	}
-	if got := read.Load(); got > maxOAuthRefreshBodySize {
-		t.Fatalf("read %d bytes of the response body, want no more than %d", got, maxOAuthRefreshBodySize)
-	}
-}
-
-// countingReader records how many bytes were actually pulled from a response
-// body, which is what "bounded" means here -- not merely that the decode
-// failed, but that it stopped reading.
-type countingReader struct {
-	r     io.Reader
-	count *atomic.Int64
-}
-
-func (c *countingReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.count.Add(int64(n))
-	return n, err
 }
 
 // TestNormalizeChannelTrimsWhitespaceBeforeTheHash is a regression test for a
@@ -1065,22 +879,6 @@ func TestSendTruncatesActionKeepingClosingDelimiter(t *testing.T) {
 	if runes[0] != ctcpDelimiter || runes[len(runes)-1] != ctcpDelimiter {
 		t.Fatalf("truncated action lost its CTCP wrapper: %q ... %q",
 			string(runes[0]), string(runes[len(runes)-1]))
-	}
-}
-
-func TestOAuthRefreshDelegatesToSharedAccountOwner(t *testing.T) {
-	called := false
-	at := time.Now()
-	config := oauthRefreshConfig{RefreshOAuth: func(ctx context.Context, observed time.Time) (OAuthRefresh, error) {
-		called = true
-		if !observed.Equal(at) {
-			t.Error("refresh timestamp changed")
-		}
-		return OAuthRefresh{AccessToken: auth.NewSecret("oauth:shared-token")}, nil
-	}}
-	refreshed, err := config.refresh(context.Background(), at)
-	if err != nil || !called || refreshed.AccessToken.Reveal() != "oauth:shared-token" {
-		t.Fatalf("delegation called=%v err=%v", called, err)
 	}
 }
 

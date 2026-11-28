@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -94,37 +93,21 @@ func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger
 // liveIRCConfig assembles the transport config from the credentials that are
 // current right now, which is the whole point of the holder.
 func liveIRCConfig(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) irc.Config {
-	creds := holder.current()
+	creds := tokenCredentials(holder.current())
 	refresh, sharedCallback, validate := sharedIRCRefresh(cfg, holder, credentialStatus)
-	refreshedByManager := false
-	return irc.Config{
-		ValidateOAuth: validate,
-		RefreshOAuth: func(ctx context.Context, at time.Time) (irc.OAuthRefresh, error) {
-			result, err := refresh(ctx, at)
-			if err == nil {
-				refreshedByManager = true
-			}
-			return result, err
-		},
-		Username:     creds.Username,
-		OAuthToken:   creds.OAuthToken,
-		RefreshToken: creds.RefreshToken,
-		ClientID:     creds.ClientID,
-		ClientSecret: creds.ClientSecret,
-		Channels:     cfg.DefaultChannels,
-		DebugLogger:  logger,
-		OnOAuthRefresh: func(ctx context.Context, refreshed irc.OAuthRefresh) error {
-			if refreshedByManager {
-				refreshedByManager = false
-				return sharedCallback(ctx, refreshed)
-			}
-			// Update the holder before persisting: a failed disk write must
-			// not leave the process using dead credentials, and the in-memory
-			// value is what the next reconnect reads.
-			holder.applyRefresh(refreshed)
-			return persistRefreshedIRCCredentials(ctx, holder.configWithCurrentCredentials(cfg), credentialStatus, refreshed)
-		},
+	ircCfg := irc.Config{
+		ValidateOAuth:  validate,
+		Username:       creds.Username,
+		OAuthToken:     creds.OAuthToken,
+		Secrets:        ircSecrets(creds),
+		Channels:       cfg.DefaultChannels,
+		DebugLogger:    logger,
+		OnOAuthRefresh: sharedCallback,
 	}
+	if creds.RefreshAvailable() {
+		ircCfg.RefreshOAuth = refresh
+	}
+	return ircCfg
 }
 
 // newLiveClientOptionsWithHolder builds the Helix-backed features against a
@@ -1171,65 +1154,6 @@ func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) 
 // credential store can serve the process, kept identical so login, chat, and
 // doctor all name the same failure the same way.
 const credentialStoreUnavailableMsg = "credential store unavailable"
-
-func persistRefreshedIRCCredentials(ctx context.Context, cfg config.Config, status credentialLoadStatus, refreshed irc.OAuthRefresh) error {
-	redactor := auth.NewRedactor(
-		auth.NewSecret(cfg.Twitch.OAuthToken),
-		auth.NewSecret(cfg.Twitch.RefreshToken),
-		auth.NewSecret(cfg.Twitch.ClientSecret),
-		status.Record.AccessToken,
-		status.Record.RefreshToken,
-		refreshed.AccessToken,
-		refreshed.RefreshToken,
-	)
-	if status.Store == nil {
-		if status.Err != nil {
-			return fmt.Errorf("%s: %s", credentialStoreUnavailableMsg, redactor.Redact(status.Err.Error()))
-		}
-		return errors.New(credentialStoreUnavailableMsg)
-	}
-
-	record := refreshedCredentialRecord(cfg, status.Record, refreshed)
-	if err := status.Store.SaveCredentials(ctx, record); err != nil {
-		return fmt.Errorf("save refreshed credentials: %s", redactor.Redact(err.Error()))
-	}
-	return nil
-}
-
-func refreshedCredentialRecord(cfg config.Config, base storage.CredentialRecord, refreshed irc.OAuthRefresh) storage.CredentialRecord {
-	record := base.Clone()
-	if login := strings.TrimSpace(cfg.Twitch.Username); login != "" {
-		if record.Login != "" && !strings.EqualFold(record.Login, login) {
-			record.UserID = ""
-			record.DisplayName = ""
-		}
-		record.Login = login
-	}
-	if clientID := strings.TrimSpace(cfg.Twitch.ClientID); clientID != "" {
-		record.ClientID = clientID
-	}
-	record.AccessToken = refreshed.AccessToken
-	record.RefreshToken = refreshed.RefreshToken
-	if strings.TrimSpace(refreshed.TokenType) != "" {
-		record.TokenType = strings.TrimSpace(refreshed.TokenType)
-	} else if strings.TrimSpace(record.TokenType) == "" {
-		record.TokenType = "bearer"
-	}
-	if len(refreshed.Scopes) > 0 {
-		record.Scopes = slices.Clone(refreshed.Scopes)
-	} else if len(record.Scopes) == 0 {
-		record.Scopes = auth.LoginScopes()
-	}
-	if !refreshed.ExpiresAt.IsZero() {
-		record.ExpiresAt = refreshed.ExpiresAt
-	}
-	if !refreshed.RefreshedAt.IsZero() {
-		record.UpdatedAt = refreshed.RefreshedAt.UTC()
-	} else {
-		record.UpdatedAt = time.Now().UTC()
-	}
-	return record
-}
 
 func credentialFileDoctorCheck(status credentialLoadStatus) doctor.Check {
 	label := strings.TrimSpace(status.Label)

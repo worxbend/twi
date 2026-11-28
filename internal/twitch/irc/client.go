@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -18,18 +16,10 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
 
 const (
-	defaultEventBuffer   = 128
-	defaultOAuthTokenURL = "https://id.twitch.tv/oauth2/token"
-	// eventOAuthRefreshFailed is the debug-log event every failed token
-	// refresh attempt is reported under.
-	eventOAuthRefreshFailed = "twitch.oauth_refresh.failed"
-	// oauthRefreshTimeout bounds the token-endpoint call made while
-	// recovering a dropped connection, matching the login flow's timeout.
-	oauthRefreshTimeout = 15 * time.Second
+	defaultEventBuffer = 128
 	// maxAuthRefreshes bounds how many times one connect attempt will
 	// refresh and retry, so a server that keeps rejecting a freshly minted
 	// token cannot spin.
@@ -42,25 +32,25 @@ type Config struct {
 	// ValidateOAuth performs bounded hourly token maintenance when supplied.
 	ValidateOAuth      func(context.Context) error
 	ValidationInterval time.Duration
-	// RefreshOAuth delegates refresh to the shared account owner when supplied.
-	RefreshOAuth func(context.Context, time.Time) (OAuthRefresh, error)
+	// RefreshOAuth asks the shared account owner for new tokens after Twitch
+	// rejects the login. Leave it nil when the credentials cannot be
+	// refreshed: without it an authentication rejection is final.
+	RefreshOAuth func(context.Context, time.Time) (auth.RefreshResult, error)
 	// ReservePermit overrides local process quota coordination for embedded callers and tests.
 	ReservePermit func(context.Context, string, string) error
 	Username      string
 	OAuthToken    string
-	RefreshToken  string
-	ClientID      string
-	ClientSecret  string
-	TokenURL      string
-	HTTPClient    *http.Client
-	Channels      []string
-	Buffer        int
-	Now           func() time.Time
-	DebugLogger   debuglog.Logger
+	// Secrets are credentials the client never sends, such as the refresh
+	// token and client secret, that logs and warnings must still redact.
+	Secrets     []auth.Secret
+	Channels    []string
+	Buffer      int
+	Now         func() time.Time
+	DebugLogger debuglog.Logger
 	// OnOAuthRefresh is called after a successful auth refresh and before the
 	// replacement IRC session connects. Callback errors are reported as
 	// redacted warnings and do not prevent reconnect with the refreshed token.
-	OnOAuthRefresh func(context.Context, OAuthRefresh) error
+	OnOAuthRefresh func(context.Context, auth.RefreshResult) error
 }
 
 // OAuthRefresh is the former name of auth.RefreshResult, kept while callers
@@ -101,9 +91,8 @@ type Client struct {
 	channels           []string
 	buffer             int
 	now                func() time.Time
-	refresh            oauthRefreshConfig
+	recovery           authRecovery
 	logger             debuglog.Logger
-	onOAuthRefresh     func(context.Context, OAuthRefresh) error
 	mu                 sync.RWMutex
 
 	done      chan struct{}
@@ -172,11 +161,8 @@ func NewClient(cfg Config) (*Client, error) {
 
 	permit := cfg.ReservePermit
 	client := newSession(username, token, channels)
-	logger := cfg.DebugLogger.WithSecrets(
-		auth.NewSecret(token),
-		auth.NewSecret(cfg.RefreshToken),
-		auth.NewSecret(cfg.ClientSecret),
-	)
+	secrets := append([]auth.Secret{auth.NewSecret(token)}, cfg.Secrets...)
+	logger := cfg.DebugLogger.WithSecrets(secrets...)
 
 	return &Client{
 		validateOAuth:      cfg.ValidateOAuth,
@@ -189,19 +175,14 @@ func NewClient(cfg Config) (*Client, error) {
 		channels:           channels,
 		buffer:             buffer,
 		now:                now,
-		refresh: oauthRefreshConfig{
-			RefreshOAuth: cfg.RefreshOAuth,
-			ClientID:     cfg.ClientID,
-			ClientSecret: cfg.ClientSecret,
-			RefreshToken: cfg.RefreshToken,
-			TokenURL:     cfg.TokenURL,
-			HTTPClient:   cfg.HTTPClient,
-			Logger:       logger,
+		recovery: authRecovery{
+			refresh:   cfg.RefreshOAuth,
+			onRefresh: cfg.OnOAuthRefresh,
+			secrets:   secrets,
 		},
-		logger:         logger,
-		onOAuthRefresh: cfg.OnOAuthRefresh,
-		duplicates:     newDuplicateGuard(now),
-		done:           make(chan struct{}),
+		logger:     logger,
+		duplicates: newDuplicateGuard(now),
+		done:       make(chan struct{}),
 	}, nil
 }
 
@@ -383,7 +364,7 @@ func (c *Client) registerHandlers(client chatSession, emit func(twitch.Event)) {
 		event := NormalizeNoticeMessage(message)
 		// The adapter owns configured auth recovery. Readers only see terminal
 		// authorization failure after refresh is unavailable or exhausted.
-		if event.Notice.AuthFailed && c.refresh.available() {
+		if event.Notice.AuthFailed && c.recovery.available() {
 			return
 		}
 		emit(event)
@@ -485,7 +466,7 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 	} else {
 		err = client.Connect()
 	}
-	if !errors.Is(err, gempir.ErrLoginAuthenticationFailed) || !c.refresh.available() {
+	if !errors.Is(err, gempir.ErrLoginAuthenticationFailed) || !c.recovery.available() {
 		return err
 	}
 
@@ -497,7 +478,7 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 	c.logger.Log(ctx, "twitch.irc.auth_refresh.start")
 
 	refreshedAt := c.now().UTC()
-	refreshed, refreshErr := c.refresh.refresh(ctx, refreshedAt)
+	refreshed, refreshErr := c.recovery.refresh(ctx, refreshedAt)
 	if refreshErr != nil {
 		c.logger.Log(ctx, "twitch.irc.auth_refresh.failed", slog.String("error", redactError(refreshErr.Error())))
 		return fmt.Errorf("refresh Twitch OAuth token after IRC auth failure: %w", refreshErr)
@@ -505,17 +486,14 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 	c.logger.Log(ctx, "twitch.irc.auth_refresh.succeeded", slog.Bool("refresh_token_updated", refreshed.RefreshTokenUpdated))
 
 	token := strings.TrimSpace(stripControlChars(refreshed.AccessToken.Reveal()))
-	refreshToken := refreshed.RefreshToken.Reveal()
 	c.mu.Lock()
-	oldToken := c.token
-	oldRefreshToken := c.refresh.RefreshToken
 	c.token = token
-	c.refresh.RefreshToken = refreshToken
+	c.recovery.secrets = append(c.recovery.secrets, auth.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
 	next := newSession(c.username, token, c.channels)
 	c.client = next
 	c.mu.Unlock()
 
-	if err := c.persistOAuthRefresh(ctx, refreshed, oldToken, oldRefreshToken, emit); err != nil {
+	if err := c.persistOAuthRefresh(ctx, refreshed, emit); err != nil {
 		c.logger.Log(ctx, "twitch.irc.auth_refresh.persistence_failed", slog.String("error", err.Error()))
 	}
 
@@ -619,16 +597,16 @@ var newSession = func(username, token string, channels []string) chatSession {
 	return newManagedSession(username, token, channels)
 }
 
-func (c *Client) persistOAuthRefresh(ctx context.Context, refreshed OAuthRefresh, oldToken, oldRefreshToken string, emit func(twitch.Event)) error {
-	if c.onOAuthRefresh == nil {
+func (c *Client) persistOAuthRefresh(ctx context.Context, refreshed auth.RefreshResult, emit func(twitch.Event)) error {
+	if c.recovery.onRefresh == nil {
 		return nil
 	}
-	err := c.onOAuthRefresh(ctx, refreshed)
+	err := c.recovery.onRefresh(ctx, refreshed)
 	if err == nil {
 		c.logger.Log(ctx, "twitch.irc.auth_refresh.persistence_succeeded")
 		return nil
 	}
-	warning := c.refreshPersistenceWarning(err, refreshed, oldToken, oldRefreshToken)
+	warning := c.refreshPersistenceWarning(err)
 	emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{
 		Type:   twitch.ConnectionEventReconnect,
 		At:     c.now(),
@@ -637,20 +615,12 @@ func (c *Client) persistOAuthRefresh(ctx context.Context, refreshed OAuthRefresh
 	return errors.New(warning)
 }
 
-func (c *Client) refreshPersistenceWarning(err error, refreshed OAuthRefresh, oldToken, oldRefreshToken string) string {
+// refreshPersistenceWarning redacts every credential this client has held:
+// the configured secrets and each token pair a refresh has minted since.
+func (c *Client) refreshPersistenceWarning(err error) string {
 	c.mu.RLock()
-	token := c.token
-	refreshToken := c.refresh.RefreshToken
+	redactor := auth.NewRedactor(c.recovery.secrets...)
 	c.mu.RUnlock()
-	redactor := auth.NewRedactor(
-		auth.NewSecret(oldToken),
-		auth.NewSecret(oldRefreshToken),
-		auth.NewSecret(token),
-		auth.NewSecret(refreshToken),
-		auth.NewSecret(c.refresh.ClientSecret),
-		refreshed.AccessToken,
-		refreshed.RefreshToken,
-	)
 	detail := redactError(redactor.Redact(err.Error()))
 	return "warning: Twitch IRC refreshed OAuth credentials but could not save them (" + detail + "); using refreshed credentials in memory for this chat session only. Run `twi login` on a supported Unix platform or update env/config credentials before the next session."
 }
@@ -721,109 +691,19 @@ func stripControlChars(value string) string {
 	return b.String()
 }
 
-type oauthRefreshConfig struct {
-	RefreshOAuth func(context.Context, time.Time) (OAuthRefresh, error)
-	ClientID     string
-	ClientSecret string
-	RefreshToken string
-	TokenURL     string
-	HTTPClient   *http.Client
-	Logger       debuglog.Logger
+// authRecovery is the caller's answer to a login rejection: new tokens from
+// the shared account owner, a hook that persists them, and every credential
+// the persistence warning must redact. secrets is guarded by Client.mu.
+type authRecovery struct {
+	refresh   func(context.Context, time.Time) (auth.RefreshResult, error)
+	onRefresh func(context.Context, auth.RefreshResult) error
+	secrets   []auth.Secret
 }
 
-type oauthRefreshResponse struct {
-	AccessToken  string   `json:"access_token"`
-	RefreshToken string   `json:"refresh_token"`
-	TokenType    string   `json:"token_type"`
-	ExpiresIn    int      `json:"expires_in"`
-	Scopes       []string `json:"scope"`
-}
-
-func (c oauthRefreshConfig) available() bool {
-	return twitch.TokenCredentials{
-		RefreshToken: c.RefreshToken,
-		ClientID:     c.ClientID,
-		ClientSecret: c.ClientSecret,
-	}.RefreshAvailable()
-}
-
-func (c oauthRefreshConfig) refresh(ctx context.Context, refreshedAt time.Time) (OAuthRefresh, error) {
-	if c.RefreshOAuth != nil {
-		return c.RefreshOAuth(ctx, refreshedAt)
-	}
-	endpoint := strings.TrimSpace(c.TokenURL)
-	if endpoint == "" {
-		endpoint = defaultOAuthTokenURL
-	}
-	fields := debuglog.URLFields("token_url", endpoint)
-	c.Logger.Log(ctx, "twitch.oauth_refresh.request", fields...)
-	httpClient := c.HTTPClient
-	if httpClient == nil {
-		// Not http.DefaultClient: it has no timeout, and nothing else on this
-		// path sets a deadline either, so a token endpoint that accepts the
-		// connection and then stalls would hang the reconnect indefinitely --
-		// with chat already down. Matches the login flow's timeout.
-		httpClient = &http.Client{Timeout: oauthRefreshTimeout}
-	}
-
-	form := url.Values{}
-	currentRefreshToken := strings.TrimSpace(c.RefreshToken)
-	form.Set("grant_type", "refresh_token")
-	form.Set("refresh_token", currentRefreshToken)
-	form.Set("client_id", strings.TrimSpace(c.ClientID))
-	form.Set("client_secret", strings.TrimSpace(c.ClientSecret))
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return OAuthRefresh{}, err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		c.Logger.Log(ctx, eventOAuthRefreshFailed, slog.String("error", redactError(err.Error())))
-		return OAuthRefresh{}, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		c.Logger.Log(ctx, eventOAuthRefreshFailed, slog.Int("http_status", resp.StatusCode))
-		return OAuthRefresh{}, fmt.Errorf("twitch OAuth refresh returned HTTP %d", resp.StatusCode)
-	}
-
-	var decoded oauthRefreshResponse
-	if err := jsonbody.Decode(resp.Body, maxOAuthRefreshBodySize, &decoded); err != nil {
-		c.Logger.Log(ctx, eventOAuthRefreshFailed, slog.String("error", redactError(err.Error())))
-		return OAuthRefresh{}, err
-	}
-
-	accessToken := twitch.NormalizeIRCOAuthToken(decoded.AccessToken)
-	if accessToken == "" {
-		c.Logger.Log(ctx, eventOAuthRefreshFailed, slog.String("error", "missing access token"))
-		return OAuthRefresh{}, errors.New("twitch OAuth refresh response did not include an access token")
-	}
-
-	returnedRefreshToken := strings.TrimSpace(decoded.RefreshToken)
-	refreshToken := returnedRefreshToken
-	if refreshToken == "" {
-		refreshToken = currentRefreshToken
-	}
-	c.Logger.Log(ctx, "twitch.oauth_refresh.succeeded", slog.Bool("refresh_token_returned", returnedRefreshToken != ""))
-	if refreshedAt.IsZero() {
-		refreshedAt = time.Now().UTC()
-	}
-	result := OAuthRefresh{
-		AccessToken:         auth.NewSecret(accessToken),
-		RefreshToken:        auth.NewSecret(refreshToken),
-		TokenType:           strings.TrimSpace(decoded.TokenType),
-		Scopes:              auth.Scopes(decoded.Scopes...),
-		RefreshedAt:         refreshedAt,
-		RefreshTokenUpdated: returnedRefreshToken != "" && refreshToken != currentRefreshToken,
-	}
-	if decoded.ExpiresIn > 0 {
-		result.ExpiresAt = refreshedAt.Add(time.Duration(decoded.ExpiresIn) * time.Second)
-	}
-	return result, nil
+// available reports whether a rejected login can be refreshed and retried.
+// It reads only refresh, which never changes after NewClient.
+func (r *authRecovery) available() bool {
+	return r.refresh != nil
 }
 
 // observeOwnRole accepts only Twitch's authenticated USERSTATE callback. A

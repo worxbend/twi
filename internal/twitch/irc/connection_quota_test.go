@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	gempir "github.com/gempir/go-twitch-irc/v4"
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/twitch"
 	"testing"
 	"time"
@@ -47,7 +48,9 @@ func TestIRCAuthNoticeDefersToConfiguredRecovery(t *testing.T) {
 			session := newManagedSession("reader", "oauth:old", nil)
 			client := &Client{now: time.Now}
 			if refreshAvailable {
-				client.refresh = oauthRefreshConfig{ClientID: "client", ClientSecret: "secret", RefreshToken: "refresh"}
+				client.recovery = authRecovery{refresh: func(context.Context, time.Time) (auth.RefreshResult, error) {
+					return auth.RefreshResult{}, nil
+				}}
 			}
 			var events []twitch.Event
 			client.registerHandlers(session, func(event twitch.Event) { events = append(events, event) })

@@ -3,9 +3,9 @@ package cli
 import (
 	"sync"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
 // credentialHolder is the current Twitch credentials for the process.
@@ -42,7 +42,7 @@ func (h *credentialHolder) current() config.TwitchConfig {
 // Twitch may or may not rotate the refresh token; when it does not, the
 // response carries an empty one and the existing value stays valid, so an
 // empty field must never overwrite what is held.
-func (h *credentialHolder) applyRefresh(refreshed irc.OAuthRefresh) {
+func (h *credentialHolder) applyRefresh(refreshed auth.RefreshResult) {
 	if h == nil {
 		return
 	}
@@ -55,13 +55,6 @@ func (h *credentialHolder) applyRefresh(refreshed irc.OAuthRefresh) {
 	if refresh := refreshed.RefreshToken.Reveal(); refresh != "" {
 		h.creds.RefreshToken = refresh
 	}
-}
-
-// configWithCurrentCredentials returns cfg with its Twitch credentials
-// replaced by the live ones, for callers that need a whole config.
-func (h *credentialHolder) configWithCurrentCredentials(cfg config.Config) config.Config {
-	cfg.Twitch = h.current()
-	return cfg
 }
 
 // tokenSource returns an accessor for the current access token, suitable for
