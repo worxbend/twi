@@ -14,7 +14,6 @@
     "file:internal/cli/login.go": 427,
     "file:internal/cli/produce.go": 487,
     "file:internal/cli/setup.go": 471,
-    "file:internal/config/config.go": 432,
     "file:internal/doctor/doctor.go": 626,
     "file:internal/render/message.go": 869,
     "file:internal/storage/credentials.go": 903,
