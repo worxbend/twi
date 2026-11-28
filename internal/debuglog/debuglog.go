@@ -10,10 +10,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
-const Redacted = auth.RedactedSecret
+const Redacted = secret.RedactedSecret
 
 var rawURLPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>]+`)
 
@@ -21,7 +21,7 @@ var rawURLPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>]+`)
 // that must be removed from every string or error field before writing.
 type Options struct {
 	Enabled bool
-	Secrets []auth.Secret
+	Secrets []secret.Secret
 }
 
 // Logger writes redacted JSON debug records. The zero value is disabled.
@@ -55,13 +55,13 @@ func (l Logger) Enabled() bool {
 
 // AddSecrets registers secrets for redaction by l and every copy of l. It is
 // safe for concurrent use, and a no-op on a disabled logger.
-func (l Logger) AddSecrets(secrets ...auth.Secret) {
+func (l Logger) AddSecrets(secrets ...secret.Secret) {
 	l.secrets.add(secrets...)
 }
 
 // WithSecrets adds secrets as AddSecrets does and returns l. The secrets are
 // shared with every copy of l, not scoped to the returned value.
-func (l Logger) WithSecrets(secrets ...auth.Secret) Logger {
+func (l Logger) WithSecrets(secrets ...secret.Secret) Logger {
 	l.AddSecrets(secrets...)
 	return l
 }

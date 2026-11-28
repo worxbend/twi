@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func TestDisabledLoggerWritesNothing(t *testing.T) {
@@ -25,9 +25,9 @@ func TestLoggerRedactsSecretsAndAvoidsRawAnyDumps(t *testing.T) {
 	var buf bytes.Buffer
 	logger := New(&buf, Options{
 		Enabled: true,
-		Secrets: []auth.Secret{
-			auth.NewSecret("plain-refresh-secret"),
-			auth.NewSecret("client-secret"),
+		Secrets: []secret.Secret{
+			secret.NewSecret("plain-refresh-secret"),
+			secret.NewSecret("client-secret"),
 		},
 	})
 

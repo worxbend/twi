@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // Failure messages in this file never print the log: it would hold the
@@ -18,9 +18,9 @@ func TestSecretAddedLaterIsRedactedByEarlierCopies(t *testing.T) {
 	const rotated = "rotatedtokenfixture"
 	var buf bytes.Buffer
 	logger := New(&buf, Options{Enabled: true})
-	transportCopy := logger.WithSecrets(auth.NewSecret("startuptokenfixture"))
+	transportCopy := logger.WithSecrets(secret.NewSecret("startuptokenfixture"))
 
-	logger.AddSecrets(auth.NewSecret(rotated))
+	logger.AddSecrets(secret.NewSecret(rotated))
 	transportCopy.Log(context.Background(), "test.copy", slog.String("error", "rejected "+rotated))
 
 	if strings.Contains(buf.String(), rotated) {
@@ -59,9 +59,9 @@ func TestOAuthProseIsNotRedactedAsSecret(t *testing.T) {
 func TestZeroLoggerAcceptsSecretsAndStillRedactsPatterns(t *testing.T) {
 	var logger Logger
 
-	logger.AddSecrets(auth.NewSecret("ignoredfixture"))
+	logger.AddSecrets(secret.NewSecret("ignoredfixture"))
 
-	if got := logger.WithSecrets(auth.NewSecret("ignoredfixture")).Redact("Bearer abc"); got != "Bearer "+Redacted {
+	if got := logger.WithSecrets(secret.NewSecret("ignoredfixture")).Redact("Bearer abc"); got != "Bearer "+Redacted {
 		t.Fatalf("disabled logger Redact = %q, want the bearer pattern still applied", got)
 	}
 }
@@ -74,7 +74,7 @@ func TestAddSecretsIsSafeDuringLogging(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for range 200 {
-			logger.AddSecrets(auth.NewSecret("concurrentfixture"))
+			logger.AddSecrets(secret.NewSecret("concurrentfixture"))
 		}
 	}()
 	for range 200 {

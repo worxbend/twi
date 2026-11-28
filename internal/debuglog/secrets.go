@@ -3,7 +3,7 @@ package debuglog
 import (
 	"sync"
 
-	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // secretSet is the explicit secrets a Logger redacts, shared by every copy of
@@ -16,16 +16,16 @@ import (
 // appear in a late error.
 type secretSet struct {
 	mu       sync.RWMutex
-	redactor auth.Redactor
+	redactor secret.Redactor
 }
 
-func newSecretSet(secrets ...auth.Secret) *secretSet {
-	return &secretSet{redactor: auth.NewRedactor(secrets...)}
+func newSecretSet(secrets ...secret.Secret) *secretSet {
+	return &secretSet{redactor: secret.NewRedactor(secrets...)}
 }
 
 // add registers secrets for redaction. A nil set ignores them; it belongs to
 // a disabled logger, which writes nothing.
-func (s *secretSet) add(secrets ...auth.Secret) {
+func (s *secretSet) add(secrets ...secret.Secret) {
 	if s == nil || len(secrets) == 0 {
 		return
 	}
@@ -43,9 +43,9 @@ func (s *secretSet) redact(value string) string {
 // currentRedactor returns a snapshot that is safe to use after the lock is
 // released: add replaces the redactor through Redactor.With, which builds a
 // new secret list instead of changing the old one.
-func (s *secretSet) currentRedactor() auth.Redactor {
+func (s *secretSet) currentRedactor() secret.Redactor {
 	if s == nil {
-		return auth.Redactor{}
+		return secret.Redactor{}
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()

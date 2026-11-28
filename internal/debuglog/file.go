@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/privatefs"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 const (
@@ -24,7 +24,7 @@ const (
 // redacts secrets, with a func that closes the file. An existing parent
 // directory is used as it is, and an error creating one is returned as the OS
 // gave it.
-func Open(path string, secrets []auth.Secret, redactPath func(string) string) (Logger, func(), error) {
+func Open(path string, secrets []secret.Secret, redactPath func(string) string) (Logger, func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
 		return Logger{}, func() {}, err
 	}

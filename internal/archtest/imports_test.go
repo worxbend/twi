@@ -315,7 +315,6 @@ var knownViolations = map[string]string{
 	"internal/cli -> internal/twitch/irc":              "T-132",
 	"internal/config -> internal/theme":                "T-121",
 	"internal/config -> internal/twitch":               "T-121",
-	"internal/debuglog -> internal/auth":               "T-079",
 	"internal/history -> database/sql":                 "T-102",
 	"internal/history -> internal/paths":               "T-102",
 	"internal/history -> modernc.org/sqlite":           "T-102",
