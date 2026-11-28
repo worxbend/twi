@@ -71,12 +71,45 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	cfg.DefaultChannels = []string{"pixelforge", "synthwave", "codegolf"}
 
-	model := newMockModel("pixelforge", cfg)
+	at := time.Date(2026, 8, 1, 20, 14, 0, 0, time.UTC)
+	now := at.Add(8 * time.Minute)
+	model := newMockModelWithClock("pixelforge", cfg, &appFakeClock{now: now})
 	model.width, model.height = width, height
 	model.frames.splashSkipped = true
+	// View reads the last animation tick as "now"; left zero, author meta
+	// falls back to the wall clock and "seen 3mo" drifts with the calendar.
+	model.frames.lastFrameAt = now
 
-	at := time.Date(2026, 8, 1, 20, 14, 0, 0, time.Local)
-	messages := []twitch.ChatMessage{
+	messages := screenshotMessages(at)
+	state := model.activeChannelState()
+	state.messages = messages
+	state.activeOrder = nil
+	state.activeMessages = map[string]twitch.ChatMessage{}
+	state.live = true
+	state.liveSince = at.Add(-97 * time.Minute)
+	state.viewerCount = 1284
+	for _, message := range messages {
+		state.roster.observeMessage(message)
+	}
+	state.roster.applyFollowers([]twitch.Follower{
+		{UserLogin: "nova_dev", FollowedAt: at.Add(-420 * 24 * time.Hour)},
+		{UserLogin: "syntaxerror", FollowedAt: at.Add(-63 * 24 * time.Hour)},
+	})
+	for _, login := range []string{"nova_dev", "syntaxerror", "lurkbot", "quietviewer", "chatfan22"} {
+		model.applyMembershipEvent(twitch.MembershipEvent{
+			Type: twitch.MembershipJoin, Channel: "pixelforge", Login: login, At: at,
+		})
+	}
+	model.appendActivity(activityEntry{Kind: activityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
+	model.appendActivity(activityEntry{Kind: activityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
+	model.appendActivity(activityEntry{Kind: activityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
+	return model
+}
+
+// screenshotMessages is the conversation every screenshot shows, one message
+// a minute from at.
+func screenshotMessages(at time.Time) []twitch.ChatMessage {
+	return []twitch.ChatMessage{
 		{
 			ID: "m1", Channel: "pixelforge", AuthorLogin: "pixelforge", DisplayName: "PixelForge",
 			Timestamp: at, Type: twitch.MessageTypeChat, Text: "welcome in, we're building the render pipeline today 🔥",
@@ -101,30 +134,6 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 			Timestamp: at.Add(4 * time.Minute), Type: twitch.MessageTypeChat, Text: "no browser tab, no problem ✨",
 		},
 	}
-
-	state := model.activeChannelState()
-	state.messages = messages
-	state.activeOrder = nil
-	state.activeMessages = map[string]twitch.ChatMessage{}
-	state.live = true
-	state.liveSince = at.Add(-97 * time.Minute)
-	state.viewerCount = 1284
-	for _, message := range messages {
-		state.roster.observeMessage(message)
-	}
-	state.roster.applyFollowers([]twitch.Follower{
-		{UserLogin: "nova_dev", FollowedAt: at.Add(-420 * 24 * time.Hour)},
-		{UserLogin: "syntaxerror", FollowedAt: at.Add(-63 * 24 * time.Hour)},
-	})
-	for _, login := range []string{"nova_dev", "syntaxerror", "lurkbot", "quietviewer", "chatfan22"} {
-		model.applyMembershipEvent(twitch.MembershipEvent{
-			Type: twitch.MembershipJoin, Channel: "pixelforge", Login: login, At: at,
-		})
-	}
-	model.appendActivity(activityEntry{Kind: activityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
-	model.appendActivity(activityEntry{Kind: activityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
-	model.appendActivity(activityEntry{Kind: activityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
-	return model
 }
 
 func sceneGrouped(t *testing.T) string {

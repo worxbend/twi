@@ -1,0 +1,30 @@
+ *1:Chat   2:Stream Info   3:Misc                                                                                        #pixelforge
+ LIVE 1:45:00 viewers=1284 mem=0MB fps=0 chat=0.0KB/s | #pixelforge connected | channels=3 - mock source ready: no network focus=cha
+┌─ 📡 Channels · 03 ───┐┌─ 💬 Chat · #pixelforge · 👥 6 ───────────────────────────────────────────────┐┌─ ⚡ Activity · 08 ───────┐
+│> * #pixelforge       ││ ╭ ✉ [P]  PixelForge ◉  20:14 · broadcaster · seen 8m                         ││ 20:14 ⇄ #pixelforge nova_│
+│  * #synthwave        ││ ╰      welcome in, we're building the render pipeline today 🔥               ││ 20:14 ⇄ #pixelforge synta│
+│  * #codegolf         ││ ╭─── nova_dev                                                              ╮ ││ 20:14 ⇄ #pixelforge lurkb│
+│                      ││ │ ✉ [ND] nova_dev ⚔ ★  20:15 · mod · sub 26mo · follows 1y · seen 8m         ││ 20:14 ⇄ #pixelforge quiet│
+│                      ││ │      finally a chat client that lives in my terminal Kappa                 ││ 20:14 ⇄ #pixelforge chatf│
+│                      ││ ╰ ✉    grouped layout is really nice for reading back                        ││ 20:19 ♥ #pixelforge chatf│
+│                      ││ ╭─── SyntaxError                                                           ╮ ││ 20:20 ★ #pixelforge raid │
+│                      ││ │ ✉ [S]  SyntaxError ◆  20:17 · vip · follows 2mo · seen 8m                  ││ 20:21 ◈ #pixelforge nova_│
+│                      ││ ╰      @nova_dev agreed 💜 the swatches sold me                              ││                          │
+│                      ││ ╭─── lurkbot                                                               ╮ ││                          │
+│                      ││ │ ✉ [L]  lurkbot 4m · seen 8m                                                ││                          │
+│                      ││ ╰      no browser tab, no problem ✨                                         ││                          │
+│                      ││                                                                              ││                          │
+│                      ││                                                                              ││                          │
+└──────────────────────┘└──────────────────────────────────────────────────────────────────────────────┘└──────────────────────────┘
+┌─ 😀 Emote Search ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Emote search                                                                                                                    │
+│ > Kappa                                                                                                                          │
+│   ✨                                                                                                                             │
+│   💜                                                                                                                             │
+│   🔥                                                                                                                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ ▌  Message #pixelforge…                                                                                                            
+ ▌                                                                                                                                  
+ ▌                                                                                                                                  
+ ▌  ✉ Chat · #pixelforge · ready                                                                                                    
+⌨ ctrl+p | i/esc | jk | space e/c | [] | 1-4/0 | ? | r/K | ctrl+e | q quit/ctrl+c quit | mock source: no network                    
