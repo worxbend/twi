@@ -392,17 +392,3 @@ func (m shellModel) commandPaletteLines(width, height int) []string {
 	}
 	return lines[:height]
 }
-
-func paletteWindowStart(selected, total, height int) int {
-	if height <= 0 || total <= height {
-		return 0
-	}
-	start := selected - height/2
-	if start < 0 {
-		return 0
-	}
-	if start+height > total {
-		return total - height
-	}
-	return start
-}
