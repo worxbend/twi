@@ -158,7 +158,7 @@ func (m shellModel) applyStreamMarkerCreated(msg streamMarkerCreatedMsg) shellMo
 // the channel isn't currently live (Twitch only maintains a markers-eligible
 // video while a broadcast is in progress).
 func streamMarkersErrorMessage(err error) string {
-	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+3).", error.Error,
+	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+3).",
 		helixErrorCase{matches: twitch.IsNoVideoFound, message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
 }
 

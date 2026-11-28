@@ -133,5 +133,5 @@ func (m shellModel) applyStreamInfoSaved(msg streamInfoSavedMsg) shellModel {
 // login` is the actual fix, so say so directly instead of showing the raw
 // Twitch JSON body.
 func streamInfoErrorMessage(err error) string {
-	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+2).", error.Error)
+	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+2).")
 }

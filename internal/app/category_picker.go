@@ -177,7 +177,7 @@ func (m shellModel) applyCategoryPickerResults(msg categoryPickerResultsMsg) she
 	}
 	m.categoryPicker.loading = false
 	if msg.err != nil {
-		m.categoryPicker.err = msg.err.Error()
+		m.categoryPicker.err = helixUserMessage(msg.err, helixAuthFailedDetail)
 		m.categoryPicker.results = nil
 		return m
 	}

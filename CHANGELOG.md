@@ -39,6 +39,10 @@ report their build revision and `development` unless an explicit version is supp
 - The project website sets a strict Content-Security-Policy (same-origin
   only, no inline script or style, Trusted Types required), and
   `scripts/check-site.py` fails on inline code that the policy would block.
+- The Stream Info, Stream Markers, clip and category search errors redact
+  OAuth tokens and bearer credentials instead of showing the raw Twitch
+  error. A rejected login on those screens and the follow list now says "run
+  `twi login`" instead of the chat connection's IRC hint.
 
 ### Fixed
 
