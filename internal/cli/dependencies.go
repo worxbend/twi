@@ -2,6 +2,11 @@ package cli
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"os"
+	"time"
+
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
@@ -12,10 +17,6 @@ import (
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
-	"io"
-	"net/http"
-	"os"
-	"time"
 )
 
 // runner owns dependency overrides for one invocation. No mutable command factories are shared.
@@ -57,21 +58,7 @@ func newRunner() *runner {
 	r.newChatSource = func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error) {
 		return app.NewServiceIRCClient(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
 	}
-	r.newLiveClientOptionsWithHolder = func(cfg config.Config, holder *credentialHolder) app.ClientOptions {
-		tokenSource := holder.tokenSource()
-		return app.ClientOptions{
-			StreamStatusResolver: newStreamStatusResolver(cfg, tokenSource),
-			EmoteIndex:           newEmoteIndex(cfg, tokenSource),
-			ChannelManager:       newChannelManager(cfg, tokenSource),
-			GameLookup:           newGameLookup(cfg, tokenSource),
-			UserLookup:           newUserLookup(cfg, tokenSource),
-			MarkerManager:        newMarkerManager(cfg, tokenSource),
-			FollowerLookup:       newFollowerLookup(cfg, tokenSource),
-			SubscriptionLookup:   newSubscriptionLookup(cfg, tokenSource),
-			ClipManager:          newClipManager(cfg, tokenSource),
-			FollowedChannels:     newFollowedChannelLookup(cfg, tokenSource),
-		}
-	}
+	r.newLiveClientOptionsWithHolder = newLiveClientOptions
 	r.runLiveChat = app.RunClientWithOptions
 	r.newDoctorTokenValidator = func() twitch.TokenValidator {
 		return helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{

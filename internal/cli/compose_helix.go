@@ -5,20 +5,36 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
-// newLiveClientOptionsWithHolder builds the Helix-backed features against a
-// live token source, so a mid-session refresh reaches them.
+// newLiveClientOptions builds the Helix-backed features against a live token
+// source, so a mid-session refresh reaches them.
 //
 // Without it, every client froze the startup token at construction: after the
 // IRC transport refreshed, chat kept working while the LIVE indicator,
 // follower and subscriber counts, /clip, stream markers, Stream Info and the
 // emote index all began returning 401 -- a failure mode that looks like
 // several unrelated features breaking at once.
+func newLiveClientOptions(cfg config.Config, holder *credentialHolder) app.ClientOptions {
+	tokenSource := holder.tokenSource()
+	return app.ClientOptions{
+		StreamStatusResolver: newStreamStatusResolver(cfg, tokenSource),
+		EmoteIndex:           newEmoteIndex(cfg, tokenSource),
+		ChannelManager:       newChannelManager(cfg, tokenSource),
+		GameLookup:           newGameLookup(cfg, tokenSource),
+		UserLookup:           newUserLookup(cfg, tokenSource),
+		MarkerManager:        newMarkerManager(cfg, tokenSource),
+		FollowerLookup:       newFollowerLookup(cfg, tokenSource),
+		SubscriptionLookup:   newSubscriptionLookup(cfg, tokenSource),
+		ClipManager:          newClipManager(cfg, tokenSource),
+		FollowedChannels:     newFollowedChannelLookup(cfg, tokenSource),
+	}
+}
 
 const (
 	// helixInteractiveTimeout bounds the Helix calls made while someone is
