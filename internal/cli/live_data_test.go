@@ -2,15 +2,20 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/runtimeauth"
+	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -54,4 +59,92 @@ func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testin
 	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || next.RefreshToken != "rotated" {
 		t.Fatal("reconnect factory retained stale credentials")
 	}
+}
+
+func TestDataErrorCodeClassifiesFailures(t *testing.T) {
+	tests := []struct {
+		name     string
+		err      error
+		wantAuth bool
+		wantCode int
+	}{
+		{name: "auth failure", err: fmt.Errorf("validate: %w", twitch.ErrAuthFailed), wantAuth: true, wantCode: 3},
+		{name: "local config failure", err: dataLocalError{errors.New("bad config")}, wantCode: 7},
+		{name: "path failure", err: &os.PathError{Op: "open", Path: "/x", Err: os.ErrPermission}, wantCode: 7},
+		{name: "auth wins over local", err: dataLocalError{twitch.ErrAuthFailed}, wantAuth: true, wantCode: 3},
+		{name: "anything else is a connection failure", err: errors.New("dial tcp: refused"), wantCode: 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isAuthDataError(tt.err); got != tt.wantAuth {
+				t.Errorf("isAuthDataError = %v, want %v", got, tt.wantAuth)
+			}
+			if got := dataErrorCode(tt.err); got != tt.wantCode {
+				t.Errorf("dataErrorCode = %d, want %d", got, tt.wantCode)
+			}
+		})
+	}
+}
+
+// makeDataReaderCase drives makeDataReader up to the point it returns a
+// service; nothing here reaches the network, because chatservice.New only
+// validates its config.
+type makeDataReaderCase struct {
+	name         string
+	transport    string
+	channels     int
+	account      string
+	configBody   string
+	token        string
+	wantChannels int
+	wantErr      string
+	wantCode     int
+}
+
+var makeDataReaderCases = []makeDataReaderCase{
+	{name: "eventsub is capped at MaxReadChannels", transport: "eventsub", channels: 43, token: "tok", wantErr: "EventSub supports up to 42 selected channels", wantCode: 4},
+	{name: "irc is not held to the eventsub cap", transport: "irc", channels: 43, token: "tok", wantChannels: 43},
+	{name: "eventsub within the cap builds a service", transport: "eventsub", channels: 1, token: "tok", wantChannels: 1},
+	// CLI-004: an invalid --account is a usage error but exits 4 (remote).
+	{name: "invalid account name", transport: "irc", channels: 1, account: "-bad", token: "tok", wantErr: "invalid account name", wantCode: 4},
+	{name: "unparsable config is a local error", transport: "irc", channels: 1, configBody: "not a key value line\n", token: "tok", wantErr: ":1: expected key = value", wantCode: 7},
+	{name: "missing token is an auth error", transport: "irc", channels: 1, wantErr: "auth_scope_missing", wantCode: 3},
+}
+
+func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
+	for _, tt := range makeDataReaderCases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("TWI_TWITCH_OAUTH_TOKEN", tt.token)
+			r := newRunner()
+			r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+
+			service, err := r.makeDataReader(context.Background(), tt.options(t), tt.transport)
+
+			if tt.wantCode != 0 {
+				if service != nil || err == nil || !strings.Contains(err.Error(), tt.wantErr) || dataErrorCode(err) != tt.wantCode {
+					t.Fatalf("makeDataReader = %v, %v (code %d); want error containing %q with code %d", service, err, dataErrorCode(err), tt.wantErr, tt.wantCode)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("makeDataReader error = %v", err)
+			}
+			if got := len(service.SelectedChannels()); got != tt.wantChannels {
+				t.Fatalf("selected channels = %d, want %d", got, tt.wantChannels)
+			}
+		})
+	}
+}
+
+func (c makeDataReaderCase) options(t *testing.T) dataOptions {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(c.configBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	channels := make(stringList, c.channels)
+	for i := range channels {
+		channels[i] = fmt.Sprintf("chan%02d", i)
+	}
+	return dataOptions{account: c.account, channels: channels, configPath: path, connectTimeout: time.Second}
 }
