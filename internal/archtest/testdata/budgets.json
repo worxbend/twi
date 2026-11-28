@@ -8,7 +8,6 @@
     "file:internal/app/stream_info.go": 450,
     "file:internal/auth/oauth.go": 564,
     "file:internal/auth/oauth_test.go": 822,
-    "file:internal/cli/cli_test.go": 1077,
     "file:internal/cli/produce.go": 487,
     "file:internal/theme/presets.go": 720,
     "file:internal/twitch/irc/client.go": 753,

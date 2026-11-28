@@ -1,0 +1,392 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
+)
+
+func TestLiveChatMissingCredentialsAreActionableAndRedacted(t *testing.T) {
+	r := newRunner()
+
+	t.Setenv("TWI_TWITCH_USERNAME", "")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "")
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	}
+	// A username is no longer required: the IRC login is derived from the
+	// token, so only the token itself can be missing.
+	for _, want := range []string{"chat:read", "chat:edit", "--mock"} {
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
+		}
+	}
+	if strings.Contains(run.stderr, "oauth:secret-token") {
+		t.Fatalf("stderr leaked token: %q", run.stderr)
+	}
+}
+
+func TestLiveChatConfiguredStartsClient(t *testing.T) {
+	r := newRunner()
+
+	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	r.installValidLiveTokenValidator(t, "viewer")
+
+	var gotChannels []string
+	fake := newStubChatSource()
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+		gotChannels = append([]string(nil), cfg.DefaultChannels...)
+		return fake, nil
+	}
+	r.runLiveChat = func(stdout io.Writer, cfg config.Config, client app.ChatSource, opts app.ClientOptions) error {
+		if client != fake {
+			t.Fatalf("runLiveChat client = %#v, want fake", client)
+		}
+		_, err := stdout.Write([]byte("live shell started\n"))
+		return err
+	}
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if strings.Contains(run.stderr, "oauth:secret-token") {
+		t.Fatalf("stderr leaked token: %q", run.stderr)
+	}
+	if got, want := strings.Join(gotChannels, ","), "example"; got != want {
+		t.Fatalf("factory channels = %q, want %q", got, want)
+	}
+	if !strings.Contains(run.stdout, "live shell started") {
+		t.Fatalf("stdout missing live shell output: %q", run.stdout)
+	}
+}
+
+func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
+	r := newRunner()
+
+	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Result: twitch.TokenValidationResult{
+			Status:        twitch.TokenValidationMissingScope,
+			Identity:      twitch.TokenIdentity{Login: "viewer"},
+			Scopes:        []twitch.TokenScope{twitch.ScopeChatRead},
+			MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit},
+		},
+	})
+	r.newLiveTokenValidator = func() twitch.TokenValidator {
+		return fakeValidator
+	}
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		t.Fatal("newChatSource called after definitive token validation failure")
+		return nil, nil
+	}
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	}
+	for _, want := range []string{"twitch OAuth token validation failed", "chat:edit", "twi doctor", "--mock"} {
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
+		}
+	}
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token")
+	if got := len(fakeValidator.Requests()); got != 1 {
+		t.Fatalf("validator requests = %d, want 1", got)
+	}
+}
+
+func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *testing.T) {
+	r := newRunner()
+
+	clearTwitchCredentialEnv(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:env-secret-token")
+	writeStoredCredentialFixture(t, storage.CredentialRecord{
+		UserID:       "42",
+		Login:        "viewer",
+		DisplayName:  "Viewer",
+		ClientID:     "client-id",
+		AccessToken:  auth.NewSecret("stored-access-token"),
+		RefreshToken: auth.NewSecret("stored-refresh-secret"),
+		TokenType:    "bearer",
+		Scopes:       auth.RequiredChatScopes(),
+		UpdatedAt:    time.Now(),
+	})
+
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Result: twitch.TokenValidationResult{
+			Status:        twitch.TokenValidationMissingScope,
+			Identity:      twitch.TokenIdentity{Login: "viewer"},
+			MissingScopes: []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+		},
+	})
+	r.newLiveTokenValidator = func() twitch.TokenValidator {
+		return fakeValidator
+	}
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		t.Fatal("newChatSource called after definitive token validation failure")
+		return nil, nil
+	}
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	}
+	for _, want := range []string{"missing required scopes", "Saved login credentials are present but were not used", "TWI_TWITCH_OAUTH_TOKEN", "TWITCH_ACCESS_TOKEN", "twitch_oauth_token"} {
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
+		}
+	}
+	requests := fakeValidator.Requests()
+	if len(requests) != 1 {
+		t.Fatalf("validator requests = %d, want 1", len(requests))
+	}
+	if requests[0].OAuthToken != "oauth:env-secret-token" {
+		t.Fatalf("validator token = %q, want env token", requests[0].OAuthToken)
+	}
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "env-secret-token", "stored-access-token", "stored-refresh-secret")
+}
+
+func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
+	r := newRunner()
+
+	// The account the token belongs to is the only login Twitch IRC will
+	// accept, so a stale twitch_username must not block the connection - twi
+	// connects as the token's owner and warns about the stale setting.
+	t.Setenv("TWI_TWITCH_USERNAME", "worxbend")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Result: twitch.TokenValidationResult{
+			Status:   twitch.TokenValidationWrongUser,
+			Identity: twitch.TokenIdentity{Login: "recursive_escalator"},
+			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+			Detail:   `OAuth token belongs to Twitch user "recursive_escalator", not configured username "worxbend"`,
+		},
+	})
+	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
+
+	var connectedAs string
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+		connectedAs = cfg.Twitch.Username
+		return newStubChatSource(), nil
+	}
+	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "someoneelse")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if connectedAs != "recursive_escalator" {
+		t.Fatalf("connected as %q, want the token's own login", connectedAs)
+	}
+	for _, want := range []string{"warning:", "worxbend", "recursive_escalator"} {
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr missing %q: %q", want, run.stderr)
+		}
+	}
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token")
+}
+
+func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
+	r := newRunner()
+
+	// With no twitch_username at all, the token alone is enough to start.
+	t.Setenv("TWI_TWITCH_USERNAME", "")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Result: twitch.TokenValidationResult{
+			Status:   twitch.TokenValidationValid,
+			Identity: twitch.TokenIdentity{Login: "recursive_escalator"},
+			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+		},
+	})
+	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
+
+	var connectedAs string
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+		connectedAs = cfg.Twitch.Username
+		return newStubChatSource(), nil
+	}
+	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if connectedAs != "recursive_escalator" {
+		t.Fatalf("connected as %q, want the login derived from the token", connectedAs)
+	}
+	// Nothing disagreed, so there is nothing to warn about.
+	if strings.Contains(run.stderr, "warning: configured twitch_username") {
+		t.Fatalf("unexpected stale-username warning: %q", run.stderr)
+	}
+}
+
+func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
+	r := newRunner()
+
+	// Scopes are a real blocker even though the username no longer is.
+	t.Setenv("TWI_TWITCH_USERNAME", "worxbend")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Result: twitch.TokenValidationResult{
+			Status:        twitch.TokenValidationWrongUser,
+			Identity:      twitch.TokenIdentity{Login: "other_viewer"},
+			Scopes:        []twitch.TokenScope{twitch.ScopeChatRead},
+			MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit},
+		},
+	})
+	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		t.Fatal("newChatSource called despite missing required scopes")
+		return nil, nil
+	}
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 2 {
+		t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
+	}
+	if !strings.Contains(run.stderr, "missing required scopes") {
+		t.Fatalf("stderr missing scope failure: %q", run.stderr)
+	}
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token")
+}
+
+func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) {
+	r := newRunner()
+
+	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+
+	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Err: errors.New("temporary validator failure for oauth:secret-token client_secret=client-secret"),
+	})
+	r.newLiveTokenValidator = func() twitch.TokenValidator {
+		return fakeValidator
+	}
+	fakeClient := newStubChatSource()
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		return fakeClient, nil
+	}
+	r.runLiveChat = func(stdout io.Writer, _ config.Config, client app.ChatSource, _ app.ClientOptions) error {
+		if client != fakeClient {
+			t.Fatalf("runLiveChat client = %#v, want fake", client)
+		}
+		_, err := stdout.Write([]byte("live shell started\n"))
+		return err
+	}
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if !strings.Contains(run.stderr, "warning: Twitch OAuth token validation failed") || !strings.Contains(run.stderr, "continuing to IRC authentication") {
+		t.Fatalf("stderr missing validation warning: %q", run.stderr)
+	}
+	if !strings.Contains(run.stdout, "live shell started") {
+		t.Fatalf("stdout missing live shell output: %q", run.stdout)
+	}
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token", "client-secret")
+}
+
+func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testing.T) {
+	r := newRunner()
+
+	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	r.installValidLiveTokenValidator(t, "viewer")
+
+	r.newCredentialStore = func() (storage.CredentialStore, error) {
+		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use env/config; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
+	}
+	fake := newStubChatSource()
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		return fake, nil
+	}
+	r.runLiveChat = func(stdout io.Writer, _ config.Config, client app.ChatSource, _ app.ClientOptions) error {
+		if client != fake {
+			t.Fatalf("runLiveChat client = %#v, want fake", client)
+		}
+		_, err := stdout.Write([]byte("live shell started\n"))
+		return err
+	}
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if !strings.Contains(run.stdout, "live shell started") {
+		t.Fatalf("stdout missing live shell output: %q", run.stdout)
+	}
+	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token", "stored-secret")
+}
+
+func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
+	r := newRunner()
+
+	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
+	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	r.installValidLiveTokenValidator(t, "viewer")
+
+	var gotFactoryChannels []string
+	var gotRunChannels []string
+	fake := newStubChatSource()
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+		gotFactoryChannels = append([]string(nil), cfg.DefaultChannels...)
+		return fake, nil
+	}
+	r.runLiveChat = func(_ io.Writer, cfg config.Config, client app.ChatSource, _ app.ClientOptions) error {
+		if client != fake {
+			t.Fatalf("runLiveChat client = %#v, want fake", client)
+		}
+		gotRunChannels = append([]string(nil), cfg.DefaultChannels...)
+		return nil
+	}
+
+	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "alpha", "--channel", "#Beta")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if strings.Contains(run.stderr, "currently supports one channel") {
+		t.Fatalf("stderr rejected multi-channel live mode: %q", run.stderr)
+	}
+	if got, want := strings.Join(gotFactoryChannels, ","), "alpha,Beta"; got != want {
+		t.Fatalf("factory channels = %q, want %q", got, want)
+	}
+	if got, want := strings.Join(gotRunChannels, ","), "alpha,Beta"; got != want {
+		t.Fatalf("run channels = %q, want %q", got, want)
+	}
+}
