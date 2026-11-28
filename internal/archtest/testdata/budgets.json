@@ -82,7 +82,6 @@
     "func:internal/doctor.tokenValidationCheck": 86,
     "func:internal/history.(*Attachment).run": 107,
     "func:internal/history.(*Store).Prune": 103,
-    "func:internal/history.(*Store).Snapshot": 61,
     "func:internal/history.(*Store).Status": 84,
     "func:internal/history.(*Store).appendRecord": 79,
     "func:internal/history.(*Store).read": 78,
@@ -150,7 +149,7 @@
     "type-fields:internal/twitch/irc.Client": 22,
     "type-fields:internal/twitch/irc.managedSession": 31,
     "type-methods:internal/app.shellModel": 299,
-    "type-methods:internal/history.Store": 31,
+    "type-methods:internal/history.Store": 30,
     "type-methods:internal/twitch/irc.managedSession": 27
   },
   "reasons": {

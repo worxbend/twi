@@ -23,6 +23,38 @@ func fixture(t *testing.T) *Store {
 func message(channel, id string, at time.Time) automation.Record {
 	return automation.Record{Type: "message", ID: id, Channel: automation.Channel{ID: channel, Login: channel}, Author: automation.Author{ID: "user"}, Text: "body", EventAt: at, ReceivedAt: at, Transport: "irc"}
 }
+
+// readHistory reads q the way production readers do (cli consume_history,
+// app history_chat): retention check, TailBoundary for a Last query, then
+// ReadThrough pages up to the captured high-water mark.
+func readHistory(ctx context.Context, s *Store, q Query) ([]automation.Record, int64, error) {
+	if !q.AllowPartial {
+		if e := s.CheckRetention(ctx, q); e != nil {
+			return nil, 0, e
+		}
+	}
+	high, e := s.HighWater(ctx)
+	if e != nil {
+		return nil, 0, e
+	}
+	if q.Last > 0 {
+		selection, e := s.TailBoundary(ctx, q)
+		if e != nil {
+			return nil, high, e
+		}
+		high, q.ChannelStarts, q.Last = selection.HighWater, selection.Starts, 0
+	}
+	var records []automation.Record
+	for after := int64(0); after < high; {
+		page, next, e := s.ReadThrough(ctx, q, after, high, 256)
+		if e != nil {
+			return nil, high, e
+		}
+		records = append(records, page...)
+		after = next
+	}
+	return records, high, nil
+}
 func TestStoreDedupTailAndCursor(t *testing.T) {
 	s := fixture(t)
 	ctx := context.Background()
@@ -39,7 +71,7 @@ func TestStoreDedupTailAndCursor(t *testing.T) {
 	if _, ok, e := s.Append(ctx, message("beta", "1", at)); e != nil || !ok {
 		t.Fatal("shared observation collapsed")
 	}
-	records, high, e := s.Snapshot(ctx, Query{Channels: []string{"alpha", "beta"}, Last: 1, AllowPartial: true})
+	records, high, e := readHistory(ctx, s, Query{Channels: []string{"alpha", "beta"}, Last: 1, AllowPartial: true})
 	if e != nil || len(records) != 2 || records[0].ID != "3" {
 		t.Fatalf("tail %#v %v", records, e)
 	}
@@ -73,11 +105,11 @@ func TestModerationCannotRestoreBody(t *testing.T) {
 		t.Fatal(e)
 	}
 	s.Append(ctx, message("alpha", "1", at))
-	records, _, e := s.Snapshot(ctx, Query{Channels: []string{"alpha"}})
+	records, _, e := readHistory(ctx, s, Query{Channels: []string{"alpha"}})
 	if e != nil || len(records) != 1 || records[0].Reply.Text != "" {
 		t.Fatalf("moderation %#v %v", records, e)
 	}
-	all, _, e := s.Snapshot(ctx, Query{Channels: []string{"alpha"}, AllEvents: true})
+	all, _, e := readHistory(ctx, s, Query{Channels: []string{"alpha"}, AllEvents: true})
 	if e != nil || all[0].Text != "" || !all[0].Deleted {
 		t.Fatal(all, e)
 	}
@@ -214,7 +246,7 @@ func TestClearRedactsOtherAuthorsReply(t *testing.T) {
 	if _, _, e := s.Append(ctx, automation.Record{Type: "user_banned", Channel: r.Channel, TargetUserID: "user", ReceivedAt: at}); e != nil {
 		t.Fatal(e)
 	}
-	rows, _, e := s.Snapshot(ctx, Query{Channels: []string{"alpha"}})
+	rows, _, e := readHistory(ctx, s, Query{Channels: []string{"alpha"}})
 	if e != nil || len(rows) != 1 || rows[0].Reply.Text != "" {
 		t.Fatal(rows, e)
 	}
@@ -322,11 +354,11 @@ func TestRetainedCoverageDoesNotHidePrunedWindow(t *testing.T) {
 	if e := s.CheckRetention(ctx, q); !errors.Is(e, ErrIncomplete) {
 		t.Fatal(e)
 	}
-	if _, _, e := s.Snapshot(ctx, q); !errors.Is(e, ErrIncomplete) {
+	if _, _, e := readHistory(ctx, s, q); !errors.Is(e, ErrIncomplete) {
 		t.Fatal(e)
 	}
 	q.AllowPartial = true
-	if rows, _, e := s.Snapshot(ctx, q); e != nil || len(rows) != 1 {
+	if rows, _, e := readHistory(ctx, s, q); e != nil || len(rows) != 1 {
 		t.Fatal(rows, e)
 	}
 }

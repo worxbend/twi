@@ -195,7 +195,7 @@ func TestSchema7KeepsUnrelatedAndPostDeleteNotifications(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	snapshots, _, err := legacy.Snapshot(ctx, Query{Last: 1, AllowPartial: true})
+	snapshots, _, err := readHistory(ctx, legacy, Query{Channels: []string{"alpha"}, Last: 1, AllowPartial: true})
 	if err != nil || len(snapshots) != 1 {
 		t.Fatal(snapshots, err)
 	}

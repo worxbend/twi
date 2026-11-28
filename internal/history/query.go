@@ -10,68 +10,6 @@ import (
 	"time"
 )
 
-func (s *Store) Snapshot(ctx context.Context, q Query) ([]automation.Record, int64, error) {
-	if !q.AllowPartial {
-		if e := s.CheckRetention(ctx, q); e != nil {
-			return nil, 0, e
-		}
-	}
-	high, e := s.HighWater(ctx)
-	if e != nil {
-		return nil, 0, e
-	}
-	records, _, e := s.read(ctx, q, 0, high, 0)
-	if e != nil {
-		return nil, high, e
-	}
-	if q.Last > 0 {
-		counts := map[string]int{}
-		keep := make([]automation.Record, 0, len(records))
-		for i := len(records) - 1; i >= 0; i-- {
-			r := records[i]
-			if r.Type != "message" || counts[r.Channel.Login] < q.Last {
-				keep = append(keep, r)
-				if r.Type == "message" {
-					counts[r.Channel.Login]++
-				}
-			}
-		}
-		for _, c := range q.Channels {
-			if counts[c] < q.Last && !q.AllowPartial {
-				return nil, high, fmt.Errorf("%w: #%s has %d of %d requested messages", ErrIncomplete, c, counts[c], q.Last)
-			}
-		}
-		if !q.AllowPartial {
-			for _, channel := range q.Channels {
-				var oldest time.Time
-				for _, r := range keep {
-					if r.Channel.Login == channel && (oldest.IsZero() || r.ReceivedAt.Before(oldest)) {
-						oldest = r.ReceivedAt
-					}
-				}
-				if !oldest.IsZero() {
-					if e = s.CheckCoverage(ctx, []string{channel}, oldest, nowUTC()); e != nil {
-						return nil, high, e
-					}
-				}
-			}
-		}
-		records = records[:0]
-		for i := len(keep) - 1; i >= 0; i-- {
-			records = append(records, keep[i])
-		}
-	}
-	if !q.Since.IsZero() && !q.AllowPartial {
-		end := q.Until
-		if end.IsZero() {
-			end = nowUTC()
-		}
-		if e = s.CheckCoverage(ctx, q.Channels, q.Since, end); e != nil {
-			return nil, high, e
-		}
-	}
-	return records, high, nil
-}
 func (s *Store) ReadAfter(ctx context.Context, q Query, after int64, limit int) ([]automation.Record, int64, error) {
 	high, e := s.HighWater(ctx)
 	if e != nil {
