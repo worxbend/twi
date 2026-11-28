@@ -2,10 +2,14 @@ package eventsub
 
 import (
 	"encoding/json"
+	"errors"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/twitch"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func controlFrame(kind, payload string) envelope {
@@ -124,12 +128,84 @@ func TestModerationActionTargetSettingsAndSharedPrivacyScope(t *testing.T) {
 	}
 }
 
+// TestNormalizeFailuresAreMalformedNotifications pins the contract run relies
+// on to skip a notification rather than end the session (NET-029).
+func TestNormalizeFailuresAreMalformedNotifications(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, kind, payload string }{
+		{"chat wrong type", "channel.chat.message", `{"broadcaster_user_login":"alpha","message_id":"m","chatter_user_name":5}`},
+		{"chat missing identity", "channel.chat.message", `{"broadcaster_user_login":"alpha"}`},
+		{"notice wrong type", "channel.chat.notification", `{"broadcaster_user_login":5}`},
+		{"notice missing type", "channel.chat.notification", `{"broadcaster_user_login":"alpha"}`},
+		{"held wrong type", "channel.chat.user_message_hold", `{"message_id":5}`},
+		{"held missing identity", "channel.chat.user_message_hold", `{"broadcaster_user_login":"alpha"}`},
+		{"moderation wrong type", "channel.moderate", `{"action":5}`},
+		{"moderation missing action", "channel.moderate", `{"broadcaster_user_login":"alpha"}`},
+		{"moderation details wrong type", "channel.moderate", `{"broadcaster_user_login":"alpha","action":"ban","ban":{"user_id":5}}`},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := normalize(controlFrame(test.kind, test.payload)); !errors.Is(err, errMalformedNotification) {
+				t.Fatalf("err = %v, want errMalformedNotification", err)
+			}
+		})
+	}
+}
+
+// TestModerationParametersAreBoundedNotRejected pins NET-029: an oversized
+// moderation value or list is cut to 2048 bytes and 64 items with a marker
+// instead of failing the notification.
+func TestModerationParametersAreBoundedNotRejected(t *testing.T) {
+	t.Parallel()
+	terms := func(n int) string {
+		values := make([]string, n)
+		for i := range values {
+			values[i] = strconv.Quote("t" + strconv.Itoa(i))
+		}
+		return "[" + strings.Join(values, ",") + "]"
+	}
+	exact := strings.Repeat("a", 2048)
+	long := strings.Repeat("é", 1500) // 3000 bytes; byte 2045 falls inside a rune
+	cases := []struct {
+		name, payload string
+		check         func(map[string]string) bool
+	}{
+		{"value at bound kept", `"action":"approve_unban_request","unban_request":{"moderator_message":"` + exact + `"}`, func(p map[string]string) bool { return p["moderator_message"] == exact }},
+		{"value over bound cut on a rune", `"action":"approve_unban_request","unban_request":{"moderator_message":"` + long + `"}`, func(p map[string]string) bool {
+			v := p["moderator_message"]
+			return len(v) <= 2048 && utf8.ValidString(v) && strings.HasSuffix(v, "…") && strings.HasPrefix(long, strings.TrimSuffix(v, "…"))
+		}},
+		{"list item over bound cut", `"action":"warn","warn":{"user_id":"target","chat_rules_cited":["` + long + `"]}`, func(p map[string]string) bool {
+			return len(p["cited_rule_0"]) <= 2048 && strings.HasSuffix(p["cited_rule_0"], "…")
+		}},
+		{"list at bound kept", `"action":"add_blocked_term","automod_terms":{"terms":` + terms(64) + `}`, func(p map[string]string) bool {
+			_, marked := p["term_omitted"]
+			return p["term_63"] == "t63" && !marked
+		}},
+		{"list over bound cut with count", `"action":"add_blocked_term","automod_terms":{"terms":` + terms(70) + `}`, func(p map[string]string) bool {
+			_, kept := p["term_64"]
+			return p["term_63"] == "t63" && !kept && p["term_omitted"] == "6"
+		}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			event, err := normalize(controlFrame("channel.moderate", `{"broadcaster_user_id":"1","broadcaster_user_login":"alpha",`+test.payload+`}`))
+			if err != nil {
+				t.Fatalf("oversized moderation payload rejected: %v", err)
+			}
+			if !test.check(event.Moderation.Parameters) {
+				t.Fatalf("parameters = %q", event.Moderation.Parameters)
+			}
+		})
+	}
+}
+
 func TestBasicModerationControlRequiresScopedIdentity(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ kind, payload string }{{"channel.chat.message_delete", `{"broadcaster_user_login":"alpha"}`}, {"channel.chat.clear_user_messages", `{"broadcaster_user_login":"alpha"}`}, {"channel.chat.message_delete", `{"message_id":"target"}`}, {"channel.chat.clear_user_messages", `{"target_user_id":"target"}`}, {"channel.chat.clear", `{}`}}
 	for _, test := range cases {
-		if _, err := normalize(controlFrame(test.kind, test.payload)); err == nil {
-			t.Fatalf("unscoped control accepted: %s %s", test.kind, test.payload)
+		if _, err := normalize(controlFrame(test.kind, test.payload)); !errors.Is(err, errMalformedNotification) {
+			t.Fatalf("unscoped control %s %s: err = %v, want errMalformedNotification", test.kind, test.payload, err)
 		}
 	}
 	event, err := normalize(controlFrame("channel.chat.clear_user_messages", `{"broadcaster_user_login":"alpha","target_user_id":"target"}`))

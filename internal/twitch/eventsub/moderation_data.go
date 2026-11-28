@@ -2,12 +2,20 @@ package eventsub
 
 import (
 	"encoding/json"
-	"errors"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/twitch"
+)
+
+// Bounds on moderation parameters copied from a payload. A value or list over
+// its bound is cut, with a marker, rather than failing the notification.
+const (
+	maxModerationParameterBytes = 2048
+	maxModerationListItems      = 64
+	truncationMarker            = "…"
 )
 
 // actionPayload deliberately excludes message_body and arbitrary extra fields.
@@ -42,10 +50,10 @@ func normalizeModeration(frame envelope) (twitch.Event, bool, error) {
 		SourceLogin      string `json:"source_broadcaster_user_login"`
 	}
 	if err := json.Unmarshal(frame.Payload.Event, &base); err != nil {
-		return twitch.Event{}, true, errors.New("invalid EventSub moderation notification")
+		return twitch.Event{}, true, malformed("invalid EventSub moderation notification")
 	}
 	if base.BroadcasterLogin == "" || base.Action == "" {
-		return twitch.Event{}, true, errors.New("moderation notification missing identity")
+		return twitch.Event{}, true, malformed("moderation notification missing identity")
 	}
 	event := twitch.ModerationEvent{Type: twitch.ModerationAction, Action: base.Action, ModeratorID: base.ModeratorID, ModeratorLogin: base.ModeratorLogin, ModeratorName: base.ModeratorName, SourceChannelID: base.SourceID, SourceChannelLogin: base.SourceLogin, DeliveryID: frame.Metadata.ID, Channel: base.BroadcasterLogin, RoomID: base.BroadcasterID, Timestamp: frame.Metadata.At, Parameters: map[string]string{}}
 	field := ""
@@ -60,12 +68,12 @@ func normalizeModeration(frame envelope) (twitch.Event, bool, error) {
 	if field != "" {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(frame.Payload.Event, &fields); err != nil {
-			return twitch.Event{}, true, errors.New("invalid moderation payload")
+			return twitch.Event{}, true, malformed("invalid moderation payload")
 		}
 		var details actionPayload
 		if raw := fields[field]; len(raw) > 0 && string(raw) != "null" {
 			if err := json.Unmarshal(raw, &details); err != nil {
-				return twitch.Event{}, true, errors.New("invalid moderation action details")
+				return twitch.Event{}, true, malformed("invalid moderation action details")
 			}
 		}
 		event.TargetUserID = details.UserID
@@ -94,27 +102,12 @@ func normalizeModeration(frame envelope) (twitch.Event, bool, error) {
 		}
 		stringsToCopy := map[string]string{"moderator_message": details.ModeratorMessage, "terms_action": details.TermsAction, "terms_list": details.TermsList}
 		for key, value := range stringsToCopy {
-			if len(value) > 2048 {
-				return twitch.Event{}, true, errors.New("moderation parameter exceeds bound")
-			}
 			if value != "" {
-				event.Parameters[key] = value
+				event.Parameters[key] = boundParameter(value)
 			}
 		}
-		if len(details.Terms) > 64 || len(details.CitedRules) > 64 {
-			return twitch.Event{}, true, errors.New("moderation parameter list exceeds bound")
-		}
-		for _, list := range []struct {
-			name   string
-			values []string
-		}{{"term", details.Terms}, {"cited_rule", details.CitedRules}} {
-			for index, value := range list.values {
-				if len(value) > 2048 {
-					return twitch.Event{}, true, errors.New("moderation parameter exceeds bound")
-				}
-				event.Parameters[list.name+"_"+strconv.Itoa(index)] = value
-			}
-		}
+		copyParameterList(event.Parameters, "term", details.Terms)
+		copyParameterList(event.Parameters, "cited_rule", details.CitedRules)
 	}
 	// Shared-room actions retain their target metadata as auxiliary events. Only
 	// observed-room clear/delete subscriptions authorize privacy changes here.
@@ -131,4 +124,30 @@ func normalizeModeration(frame envelope) (twitch.Event, bool, error) {
 		}
 	}
 	return twitch.Event{Kind: twitch.EventModeration, Moderation: sanitizeModeration(event)}, true, nil
+}
+
+// copyParameterList stores the first maxModerationListItems values as
+// name_0, name_1, ... and, when it leaves values out, their count as
+// name_omitted.
+func copyParameterList(parameters map[string]string, name string, values []string) {
+	if omitted := len(values) - maxModerationListItems; omitted > 0 {
+		parameters[name+"_omitted"] = strconv.Itoa(omitted)
+		values = values[:maxModerationListItems]
+	}
+	for index, value := range values {
+		parameters[name+"_"+strconv.Itoa(index)] = boundParameter(value)
+	}
+}
+
+// boundParameter cuts value to at most maxModerationParameterBytes, marker
+// included, without splitting a UTF-8 sequence.
+func boundParameter(value string) string {
+	if len(value) <= maxModerationParameterBytes {
+		return value
+	}
+	cut := maxModerationParameterBytes - len(truncationMarker)
+	for cut > 0 && !utf8.RuneStart(value[cut]) {
+		cut--
+	}
+	return value[:cut] + truncationMarker
 }

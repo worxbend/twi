@@ -185,6 +185,90 @@ func TestDirectedHandoverRetainsOldNotifications(t *testing.T) {
 	}
 }
 
+// serveFrames starts an EventSub fixture that sends a welcome, waits for every
+// read subscription, then writes frames in order and holds the socket open
+// until the test ends. It returns a client configured for channel alpha.
+func serveFrames(t *testing.T, frames ...string) *Client {
+	t.Helper()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	var subscriptions atomic.Int32
+	subscribed := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/subscriptions" {
+			if subscriptions.Add(1) == int32(len(readSubscriptions())) {
+				close(subscribed)
+			}
+			w.WriteHeader(http.StatusAccepted)
+			fmt.Fprint(w, `{"total_cost":0,"max_total_cost":10}`)
+			return
+		}
+		socket, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer socket.CloseNow()
+		ctx := t.Context()
+		socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
+		select {
+		case <-subscribed:
+		case <-ctx.Done():
+			return
+		}
+		for _, frame := range frames {
+			if socket.Write(ctx, websocket.MessageText, []byte(frame)) != nil {
+				return
+			}
+		}
+		_, _, _ = socket.Read(ctx)
+	}))
+	t.Cleanup(server.Close)
+	client, err := NewClient(Config{AccountLogin: "fixture", ClientID: "client", UserID: "user", Token: func() string { return "secret" }, Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http"), APIURL: server.URL + "/subscriptions"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
+// TestMalformedNotificationDoesNotEndSession pins NET-029: a notification that
+// does not decode is skipped with a non-terminal notice and counted, and the
+// next notification on the same session still arrives.
+func TestMalformedNotificationDoesNotEndSession(t *testing.T) {
+	malformed := `{"metadata":{"message_type":"notification","message_id":"bad","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","chatter_user_name":5,"message_id":"bad-id","message":{"text":"bad"}}}}`
+	valid := `{"metadata":{"message_type":"notification","message_id":"good","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"good-id","message":{"text":"good"}}}}`
+	client := serveFrames(t, malformed, valid)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	events, err := client.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notices []twitch.Notice
+	for event := range events {
+		switch event.Kind {
+		case twitch.EventError:
+			t.Fatalf("malformed notification ended the session: %v", event.Err)
+		case twitch.EventNotice:
+			notices = append(notices, event.Notice)
+		case twitch.EventMessage:
+			if event.Message.ID != "good-id" {
+				t.Fatalf("message = %+v, want the valid notification", event.Message)
+			}
+			if len(notices) != 1 || notices[0].ID != "eventsub_malformed" || notices[0].Channel != "alpha" || notices[0].Text == "" {
+				t.Fatalf("notices = %+v, want one eventsub_malformed notice for alpha", notices)
+			}
+			if err := client.TerminalError(); err != nil {
+				t.Fatalf("TerminalError() = %v, want nil", err)
+			}
+			if n := client.MalformedNotifications(); n != 1 {
+				t.Fatalf("MalformedNotifications() = %d, want 1", n)
+			}
+			return
+		}
+	}
+	t.Fatal("session ended before the valid notification arrived")
+}
+
 func TestEventSubSharesAccountChannelLimitBeforeOpeningSocket(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	ircChannels := make([]string, 75)

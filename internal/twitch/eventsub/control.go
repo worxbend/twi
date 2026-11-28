@@ -2,7 +2,6 @@ package eventsub
 
 import (
 	"encoding/json"
-	"errors"
 	"github.com/worxbend/twi/internal/twitch"
 	"strconv"
 )
@@ -47,10 +46,10 @@ func normalizeControl(frame envelope) (twitch.Event, bool, error) {
 			} `json:"sub_gift"`
 		}
 		if err := json.Unmarshal(frame.Payload.Event, &data); err != nil {
-			return twitch.Event{}, true, errors.New("invalid EventSub chat notification")
+			return twitch.Event{}, true, malformed("invalid EventSub chat notification")
 		}
 		if data.BroadcasterLogin == "" || data.NoticeType == "" {
-			return twitch.Event{}, true, errors.New("EventSub notification missing channel or type")
+			return twitch.Event{}, true, malformed("EventSub notification missing channel or type")
 		}
 		notice := twitch.UserNotice{DeliveryID: frame.Metadata.ID, SourceChannelID: data.SourceID, SourceChannelLogin: data.SourceLogin, SourceMessageID: data.SourceMessageID, ID: data.MessageID, MessageID: data.NoticeType, Channel: data.BroadcasterLogin, RoomID: data.BroadcasterID, Timestamp: frame.Metadata.At, AuthorID: data.ChatterID, AuthorLogin: data.ChatterLogin, DisplayName: data.ChatterName, AuthorColor: data.Color, Text: data.Message.Text, SystemText: data.System, Params: map[string]string{}}
 		notice.Fragments = normalizeFragments(data.Message.Fragments)
@@ -83,10 +82,10 @@ func normalizeControl(frame envelope) (twitch.Event, bool, error) {
 			Status           string `json:"status"`
 		}
 		if err := json.Unmarshal(frame.Payload.Event, &data); err != nil {
-			return twitch.Event{}, true, errors.New("invalid EventSub held-message notification")
+			return twitch.Event{}, true, malformed("invalid EventSub held-message notification")
 		}
 		if data.MessageID == "" || data.BroadcasterLogin == "" {
-			return twitch.Event{}, true, errors.New("held-message notification missing identity")
+			return twitch.Event{}, true, malformed("held-message notification missing identity")
 		}
 		action := "message_held"
 		kind := twitch.ModerationAction

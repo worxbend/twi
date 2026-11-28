@@ -36,15 +36,16 @@ type Config struct {
 	ConnectTimeout    time.Duration
 }
 type Client struct {
-	sockets  map[*websocket.Conn]struct{}
-	closed   bool
-	config   Config
-	cancel   context.CancelFunc
-	mu       sync.Mutex
-	started  bool
-	terminal error
-	lease    *sendquota.ChannelLease
-	dropped  atomic.Uint64
+	sockets   map[*websocket.Conn]struct{}
+	closed    bool
+	config    Config
+	cancel    context.CancelFunc
+	mu        sync.Mutex
+	started   bool
+	terminal  error
+	lease     *sendquota.ChannelLease
+	dropped   atomic.Uint64
+	malformed atomic.Uint64
 }
 
 func NewClient(config Config) (*Client, error) {
@@ -382,12 +383,7 @@ func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope
 					delete(seen, order[0])
 					order = order[1:]
 				}
-				event, err := normalize(frame)
-				if err != nil {
-					emit(twitch.Event{Kind: twitch.EventError, Err: err})
-					return
-				}
-				emit(event)
+				c.deliverNotification(frame, emit)
 			}
 		}
 	}

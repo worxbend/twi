@@ -2,7 +2,6 @@ package eventsub
 
 import (
 	"encoding/json"
-	"errors"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -38,18 +37,18 @@ func normalize(frame envelope) (twitch.Event, error) {
 		} `json:"reply"`
 	}
 	if err := json.Unmarshal(frame.Payload.Event, &data); err != nil {
-		return twitch.Event{}, errors.New("invalid EventSub chat notification")
+		return twitch.Event{}, malformed("invalid EventSub chat notification")
 	}
 	switch frame.Metadata.Subscription {
 	case "channel.chat.message_delete", "channel.chat.clear", "channel.chat.clear_user_messages":
 		if data.BroadcasterLogin == "" {
-			return twitch.Event{}, errors.New("EventSub moderation control missing channel")
+			return twitch.Event{}, malformed("EventSub moderation control missing channel")
 		}
 		if frame.Metadata.Subscription == "channel.chat.message_delete" && data.ID == "" {
-			return twitch.Event{}, errors.New("EventSub message deletion missing target message")
+			return twitch.Event{}, malformed("EventSub message deletion missing target message")
 		}
 		if frame.Metadata.Subscription == "channel.chat.clear_user_messages" && data.TargetUserID == "" {
-			return twitch.Event{}, errors.New("EventSub user clear missing target user")
+			return twitch.Event{}, malformed("EventSub user clear missing target user")
 		}
 
 		kind := twitch.ModerationChatCleared
@@ -65,7 +64,7 @@ func normalize(frame envelope) (twitch.Event, error) {
 		return twitch.Event{Kind: twitch.EventRaw}, nil
 	}
 	if data.ID == "" || data.BroadcasterLogin == "" {
-		return twitch.Event{}, errors.New("EventSub chat notification missing identity")
+		return twitch.Event{}, malformed("EventSub chat notification missing identity")
 	}
 	message := twitch.ChatMessage{ID: data.ID, Channel: data.BroadcasterLogin, ChannelID: data.BroadcasterID, Timestamp: frame.Metadata.At, AuthorID: data.ChatterID, AuthorLogin: data.ChatterLogin, DisplayName: data.ChatterName, AuthorColor: data.Color, Text: data.Message.Text, Type: twitch.MessageTypeChat, DeliveryID: frame.Metadata.ID, SourceChannelID: data.SourceID, SourceChannelLogin: data.SourceLogin, SourceMessageID: data.SourceMessageID}
 	if data.Reply != nil {

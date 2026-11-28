@@ -62,6 +62,12 @@ report their build revision and `development` unless an explicit version is supp
 - `twi login` no longer kills a browser it started through `$BROWSER` when
   login finishes, fails or times out. The browser runs in its own session, so
   Ctrl-C in the terminal does not reach it either.
+- **One bad EventSub notification no longer disconnects every channel.** A
+  notification that does not decode (for example after a Twitch schema
+  change) is skipped and reported as an `eventsub_malformed` notice in its
+  channel. Oversized moderation values and lists are cut to 2048 bytes and 64
+  items, with a marker, instead of being rejected. Revocations and failed
+  handovers still end the session.
 ### Changed
 
 - The chat view no longer recounts the whole scrollback after each message
