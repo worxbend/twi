@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/worxbend/twi/internal/secret"
 	"io"
 	"net/http"
 	"net/url"
@@ -19,8 +20,8 @@ type DeviceLoginFlow interface {
 }
 
 type DeviceChallenge struct {
-	DeviceCode      Secret
-	UserCode        Secret
+	DeviceCode      secret.Secret
+	UserCode        secret.Secret
 	VerificationURI string
 	ExpiresAt       time.Time
 	Interval        time.Duration
@@ -136,7 +137,7 @@ func (f *TwitchDeviceLogin) BeginDevice(ctx context.Context, request LoginReques
 	if decoded.UserCode == decoded.DeviceCode || strings.Contains(verification.String(), decoded.DeviceCode) {
 		return DeviceChallenge{}, errors.New("private device code appeared in public verification URL")
 	}
-	return DeviceChallenge{DeviceCode: NewSecret(decoded.DeviceCode), UserCode: NewSecret(decoded.UserCode), VerificationURI: verification.String(), ExpiresAt: f.oauth.now().Add(time.Duration(decoded.ExpiresIn) * time.Second), Interval: time.Duration(decoded.Interval) * time.Second}, nil
+	return DeviceChallenge{DeviceCode: secret.NewSecret(decoded.DeviceCode), UserCode: secret.NewSecret(decoded.UserCode), VerificationURI: verification.String(), ExpiresAt: f.oauth.now().Add(time.Duration(decoded.ExpiresIn) * time.Second), Interval: time.Duration(decoded.Interval) * time.Second}, nil
 }
 
 func (f *TwitchDeviceLogin) WaitDevice(parent context.Context, request LoginRequest, challenge DeviceChallenge) (LoginResult, error) {
@@ -184,9 +185,9 @@ func (f *TwitchDeviceLogin) WaitDevice(parent context.Context, request LoginRequ
 		if json.Unmarshal(data, &decoded) != nil || decoded.AccessToken == "" || decoded.RefreshToken == "" || !strings.EqualFold(decoded.TokenType, "bearer") || decoded.ExpiresIn <= 0 || decoded.ExpiresIn > 86400 {
 			return LoginResult{}, errors.New("invalid device token response")
 		}
-		access, refresh := NewSecret(decoded.AccessToken), NewSecret(decoded.RefreshToken)
+		access, refresh := secret.NewSecret(decoded.AccessToken), secret.NewSecret(decoded.RefreshToken)
 		validationCtx, stop := context.WithTimeout(ctx, f.oauth.requestTimeout)
-		validated, err := f.oauth.validateAccessToken(validationCtx, access, NewRedactor(request.ClientSecret, challenge.DeviceCode, challenge.UserCode, access, refresh))
+		validated, err := f.oauth.validateAccessToken(validationCtx, access, secret.NewRedactor(request.ClientSecret, challenge.DeviceCode, challenge.UserCode, access, refresh))
 		stop()
 		if err != nil {
 			return LoginResult{}, err

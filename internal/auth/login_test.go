@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/worxbend/twi/internal/secret"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -42,22 +43,22 @@ func TestLoginResultMissingRequiredScopes(t *testing.T) {
 func TestLoginTypesDoNotFormatSecrets(t *testing.T) {
 	values := []any{
 		LoginRequest{
-			ClientSecret: NewSecret("client-secret"),
-			State:        NewSecret("state-secret"),
+			ClientSecret: secret.NewSecret("client-secret"),
+			State:        secret.NewSecret("state-secret"),
 		},
 		LoginChallenge{
-			AuthorizationURL: NewSecret("https://id.example/authorize?state=state-secret"),
-			State:            NewSecret("state-secret"),
+			AuthorizationURL: secret.NewSecret("https://id.example/authorize?state=state-secret"),
+			State:            secret.NewSecret("state-secret"),
 		},
 		LoginCallback{
-			Code:          NewSecret("callback-code"),
-			State:         NewSecret("state-secret"),
-			ExpectedState: NewSecret("state-secret"),
+			Code:          secret.NewSecret("callback-code"),
+			State:         secret.NewSecret("state-secret"),
+			ExpectedState: secret.NewSecret("state-secret"),
 		},
 		LoginResult{
 			Tokens: TokenSet{
-				AccessToken:  NewSecret("oauth:access-secret"),
-				RefreshToken: NewSecret("refresh-secret"),
+				AccessToken:  secret.NewSecret("oauth:access-secret"),
+				RefreshToken: secret.NewSecret("refresh-secret"),
 			},
 		},
 	}
@@ -83,7 +84,7 @@ func TestLoginCallbackDenied(t *testing.T) {
 	if !(LoginCallback{Error: "access_denied"}).Denied() {
 		t.Fatal("Denied = false, want true")
 	}
-	if (LoginCallback{Code: NewSecret("code")}).Denied() {
+	if (LoginCallback{Code: secret.NewSecret("code")}).Denied() {
 		t.Fatal("Denied = true for callback with code")
 	}
 }
@@ -91,7 +92,7 @@ func TestLoginCallbackDenied(t *testing.T) {
 func TestLoginCallbackFromRequestParsesCallbackValues(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/callback?code=callback-code&state=state-secret&error=access_denied&error_description=user+denied", nil)
 
-	callback := LoginCallbackFromRequest(request, NewSecret("expected-state"))
+	callback := LoginCallbackFromRequest(request, secret.NewSecret("expected-state"))
 	if callback.Code.Reveal() != "callback-code" {
 		t.Fatalf("code = %q, want callback-code", callback.Code.Reveal())
 	}
@@ -121,12 +122,12 @@ func TestLoginCallbackFromQueryParsesCallbackValues(t *testing.T) {
 		"error_description": {"user denied"},
 	}
 
-	callback := LoginCallbackFromQuery(query, NewSecret("expected-state"))
+	callback := LoginCallbackFromQuery(query, secret.NewSecret("expected-state"))
 
 	want := LoginCallback{
-		Code:             NewSecret("callback-code"),
-		State:            NewSecret("state-secret"),
-		ExpectedState:    NewSecret("expected-state"),
+		Code:             secret.NewSecret("callback-code"),
+		State:            secret.NewSecret("state-secret"),
+		ExpectedState:    secret.NewSecret("expected-state"),
 		Error:            "access_denied",
 		ErrorDescription: "user denied",
 	}
@@ -136,15 +137,15 @@ func TestLoginCallbackFromQueryParsesCallbackValues(t *testing.T) {
 }
 
 func TestSecretFormattingRedactsByDefault(t *testing.T) {
-	secret := NewSecret("oauth:secret-token")
+	token := secret.NewSecret("oauth:secret-token")
 	tokenSet := TokenSet{
-		AccessToken:  secret,
-		RefreshToken: NewSecret("refresh-secret"),
+		AccessToken:  token,
+		RefreshToken: secret.NewSecret("refresh-secret"),
 	}
 
 	for _, formatted := range []string{
-		fmt.Sprint(secret),
-		fmt.Sprintf("%#v", secret),
+		fmt.Sprint(token),
+		fmt.Sprintf("%#v", token),
 		fmt.Sprintf("%v", tokenSet),
 		fmt.Sprintf("%+v", tokenSet),
 		fmt.Sprintf("%#v", tokenSet),
@@ -155,20 +156,20 @@ func TestSecretFormattingRedactsByDefault(t *testing.T) {
 				t.Fatalf("formatted value leaked %q: %s", raw, formatted)
 			}
 		}
-		if !strings.Contains(formatted, RedactedSecret) {
+		if !strings.Contains(formatted, secret.RedactedSecret) {
 			t.Fatalf("formatted value = %q, want redaction marker", formatted)
 		}
 	}
 
-	if got := secret.Reveal(); got != "oauth:secret-token" {
+	if got := token.Reveal(); got != "oauth:secret-token" {
 		t.Fatalf("Reveal = %q, want raw secret for HTTP adapters and tests", got)
 	}
 }
 
 func TestSecretStructuredEncodingRedactsByDefault(t *testing.T) {
 	tokenSet := TokenSet{
-		AccessToken:  NewSecret("oauth:access-secret"),
-		RefreshToken: NewSecret("refresh-secret"),
+		AccessToken:  secret.NewSecret("oauth:access-secret"),
+		RefreshToken: secret.NewSecret("refresh-secret"),
 	}
 
 	encoded, err := json.Marshal(tokenSet)

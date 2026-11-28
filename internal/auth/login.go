@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"github.com/worxbend/twi/internal/secret"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,10 +21,10 @@ type LoginFlow interface {
 // use Secret so accidental formatting does not print raw values.
 type LoginRequest struct {
 	ClientID     string
-	ClientSecret Secret
+	ClientSecret secret.Secret
 	RedirectURI  string
 	Scopes       []Scope
-	State        Secret
+	State        secret.Secret
 }
 
 // RequiredScopes returns the request scopes, or the default chat read/send
@@ -36,31 +37,31 @@ func (r LoginRequest) RequiredScopes() []Scope {
 }
 
 // Redactor returns a redactor configured with request secrets.
-func (r LoginRequest) Redactor() Redactor {
-	return NewRedactor(r.ClientSecret, r.State)
+func (r LoginRequest) Redactor() secret.Redactor {
+	return secret.NewRedactor(r.ClientSecret, r.State)
 }
 
 // LoginChallenge is the user-visible authorization challenge produced by a
 // login flow. AuthorizationURL is sensitive because it can contain state or
 // challenge material, so callers must reveal it deliberately.
 type LoginChallenge struct {
-	AuthorizationURL Secret
-	State            Secret
+	AuthorizationURL secret.Secret
+	State            secret.Secret
 	Scopes           []Scope
 	ExpiresAt        time.Time
 }
 
 // Redactor returns a redactor configured with challenge secrets.
-func (c LoginChallenge) Redactor() Redactor {
-	return NewRedactor(c.AuthorizationURL, c.State)
+func (c LoginChallenge) Redactor() secret.Redactor {
+	return secret.NewRedactor(c.AuthorizationURL, c.State)
 }
 
 // LoginCallback contains the OAuth callback values received after a user
 // authorizes or denies the login request.
 type LoginCallback struct {
-	Code             Secret
-	State            Secret
-	ExpectedState    Secret
+	Code             secret.Secret
+	State            secret.Secret
+	ExpectedState    secret.Secret
 	Error            string
 	ErrorDescription string
 }
@@ -68,7 +69,7 @@ type LoginCallback struct {
 // LoginCallbackFromRequest extracts OAuth callback values from an HTTP request.
 // The returned code and state values are Secret values so accidental formatting
 // remains redacted.
-func LoginCallbackFromRequest(r *http.Request, expectedState Secret) LoginCallback {
+func LoginCallbackFromRequest(r *http.Request, expectedState secret.Secret) LoginCallback {
 	if r == nil || r.URL == nil {
 		return LoginCallback{ExpectedState: expectedState}
 	}
@@ -78,10 +79,10 @@ func LoginCallbackFromRequest(r *http.Request, expectedState Secret) LoginCallba
 // LoginCallbackFromQuery extracts OAuth callback values from the redirect's
 // query parameters. The returned code and state values are Secret values so
 // accidental formatting remains redacted.
-func LoginCallbackFromQuery(query url.Values, expectedState Secret) LoginCallback {
+func LoginCallbackFromQuery(query url.Values, expectedState secret.Secret) LoginCallback {
 	return LoginCallback{
-		Code:             NewSecret(query.Get("code")),
-		State:            NewSecret(query.Get("state")),
+		Code:             secret.NewSecret(query.Get("code")),
+		State:            secret.NewSecret(query.Get("state")),
 		ExpectedState:    expectedState,
 		Error:            strings.TrimSpace(query.Get("error")),
 		ErrorDescription: strings.TrimSpace(query.Get("error_description")),
@@ -95,8 +96,8 @@ func (c LoginCallback) Denied() bool {
 }
 
 // Redactor returns a redactor configured with callback secrets.
-func (c LoginCallback) Redactor() Redactor {
-	return NewRedactor(c.Code, c.State, c.ExpectedState)
+func (c LoginCallback) Redactor() secret.Redactor {
+	return secret.NewRedactor(c.Code, c.State, c.ExpectedState)
 }
 
 // Identity is the Twitch user identity associated with a completed login.
@@ -110,8 +111,8 @@ type Identity struct {
 // AccessToken and RefreshToken are Secret values and do not print raw tokens
 // through fmt by default.
 type TokenSet struct {
-	AccessToken  Secret
-	RefreshToken Secret
+	AccessToken  secret.Secret
+	RefreshToken secret.Secret
 	TokenType    string
 	ExpiresAt    time.Time
 	Scopes       []Scope
@@ -124,8 +125,8 @@ func (t TokenSet) RefreshAvailable() bool {
 }
 
 // Redactor returns a redactor configured with token secrets.
-func (t TokenSet) Redactor() Redactor {
-	return NewRedactor(t.AccessToken, t.RefreshToken)
+func (t TokenSet) Redactor() secret.Redactor {
+	return secret.NewRedactor(t.AccessToken, t.RefreshToken)
 }
 
 // LoginResult is the typed result of a completed OAuth login. It carries token
@@ -147,6 +148,6 @@ func (r LoginResult) MissingRequiredScopes() []Scope {
 }
 
 // Redactor returns a redactor configured with all result token secrets.
-func (r LoginResult) Redactor() Redactor {
+func (r LoginResult) Redactor() secret.Redactor {
 	return r.Tokens.Redactor()
 }

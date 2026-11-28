@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/worxbend/twi/internal/secret"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,7 +42,7 @@ func TestOAuthStatusErrorSanitisesRemoteBody(t *testing.T) {
 		{
 			name:     "secret split by an escape byte is still redacted",
 			body:     "client-\x1bsecret",
-			want:     "HTTP 400: " + RedactedSecret,
+			want:     "HTTP 400: " + secret.RedactedSecret,
 			unwanted: []string{"client-secret", "secret"},
 		},
 	}
@@ -80,7 +81,7 @@ func TestOAuthDeniedErrorSanitisesCallbackText(t *testing.T) {
 	flow, challenge := beginTestOAuthLogin(t, "http://127.0.0.1:1")
 
 	_, err := flow.CompleteLogin(context.Background(), LoginCallback{
-		State:            NewSecret("state-secret"),
+		State:            secret.NewSecret("state-secret"),
 		ExpectedState:    challenge.State,
 		Error:            "access_denied\x1b[31m",
 		ErrorDescription: "\x1b]0;pwned\x07user said no " + strings.Repeat("x", 2*maxRemoteErrorDetailRunes),
@@ -102,7 +103,7 @@ func TestOAuthDeniedErrorDefaultsCodeWhenSanitisedAway(t *testing.T) {
 	flow, challenge := beginTestOAuthLogin(t, "http://127.0.0.1:1")
 
 	_, err := flow.CompleteLogin(context.Background(), LoginCallback{
-		State:         NewSecret("state-secret"),
+		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
 		Error:         "\x1b\x07",
 	})
@@ -126,8 +127,8 @@ func completeLoginAgainstTokenBody(t *testing.T, body string) error {
 
 	flow, challenge := beginTestOAuthLogin(t, server.URL)
 	_, err := flow.CompleteLogin(context.Background(), LoginCallback{
-		Code:          NewSecret("callback-code"),
-		State:         NewSecret("state-secret"),
+		Code:          secret.NewSecret("callback-code"),
+		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
 	})
 	if err == nil {
@@ -145,9 +146,9 @@ func beginTestOAuthLogin(t *testing.T, tokenEndpoint string) (*TwitchOAuthLoginF
 	})
 	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
 		ClientID:     "client-id",
-		ClientSecret: NewSecret("client-secret"),
+		ClientSecret: secret.NewSecret("client-secret"),
 		RedirectURI:  "http://127.0.0.1/callback",
-		State:        NewSecret("state-secret"),
+		State:        secret.NewSecret("state-secret"),
 	})
 	if err != nil {
 		t.Fatalf("BeginLogin error = %v", err)
@@ -167,17 +168,17 @@ func TestTwitchOAuthLoginFlowDoesNotExposeRawWrappedErrors(t *testing.T) {
 	})
 	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
 		ClientID:     "client-id",
-		ClientSecret: NewSecret("client-secret"),
+		ClientSecret: secret.NewSecret("client-secret"),
 		RedirectURI:  "http://127.0.0.1/callback",
-		State:        NewSecret("state-secret"),
+		State:        secret.NewSecret("state-secret"),
 	})
 	if err != nil {
 		t.Fatalf("BeginLogin error = %v", err)
 	}
 
 	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
-		Code:          NewSecret("callback-code"),
-		State:         NewSecret("state-secret"),
+		Code:          secret.NewSecret("callback-code"),
+		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
 	})
 	if err == nil {

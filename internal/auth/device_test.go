@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/worxbend/twi/internal/secret"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -90,8 +91,8 @@ func TestDeviceLoginCancellationAndDeniedErrorsStayPrivate(t *testing.T) {
 	for _, response := range []string{`{"message":"access_denied"}`, `{"message":"private-device access-secret client-secret"}`} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(400); fmt.Fprint(w, response) }))
 		flow := NewTwitchDeviceLogin(DeviceLoginConfig{OAuth: TwitchOAuthLoginFlowConfig{TokenEndpoint: server.URL}, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
-		challenge := DeviceChallenge{DeviceCode: NewSecret("private-device"), Interval: time.Second, ExpiresAt: time.Now().Add(time.Minute)}
-		_, err := flow.WaitDevice(context.Background(), LoginRequest{ClientID: "client", ClientSecret: NewSecret("client-secret")}, challenge)
+		challenge := DeviceChallenge{DeviceCode: secret.NewSecret("private-device"), Interval: time.Second, ExpiresAt: time.Now().Add(time.Minute)}
+		_, err := flow.WaitDevice(context.Background(), LoginRequest{ClientID: "client", ClientSecret: secret.NewSecret("client-secret")}, challenge)
 		if err == nil || strings.Contains(err.Error(), "private-device") || strings.Contains(err.Error(), "client-secret") {
 			t.Fatal("unsafe exchange failure", err)
 		}
@@ -113,7 +114,7 @@ func TestDeviceLoginDoesNotForwardSecretToRedirect(t *testing.T) {
 	}))
 	defer server.Close()
 	flow := NewTwitchDeviceLogin(DeviceLoginConfig{OAuth: TwitchOAuthLoginFlowConfig{TokenEndpoint: server.URL}, Wait: func(context.Context, time.Duration) error { return nil }})
-	_, err := flow.WaitDevice(context.Background(), LoginRequest{ClientID: "client", ClientSecret: NewSecret("client-secret")}, DeviceChallenge{DeviceCode: NewSecret("device-secret"), Interval: time.Second, ExpiresAt: time.Now().Add(time.Minute)})
+	_, err := flow.WaitDevice(context.Background(), LoginRequest{ClientID: "client", ClientSecret: secret.NewSecret("client-secret")}, DeviceChallenge{DeviceCode: secret.NewSecret("device-secret"), Interval: time.Second, ExpiresAt: time.Now().Add(time.Minute)})
 	if err == nil || forwarded {
 		t.Fatal("device grant followed redirect", err)
 	}

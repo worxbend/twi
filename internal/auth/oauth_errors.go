@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"github.com/worxbend/twi/internal/secret"
 	"strings"
 
 	"github.com/worxbend/twi/internal/textsafe"
@@ -15,7 +16,7 @@ const maxRemoteErrorDetailRunes = 256
 // Controls go before redaction, so an escape byte cannot split a secret past
 // the redactor; the cap comes after it, so it cannot cut a secret short of
 // matching and leave its prefix behind.
-func remoteErrorDetail(value string, redactor Redactor) string {
+func remoteErrorDetail(value string, redactor secret.Redactor) string {
 	detail := redactor.Redact(strings.TrimSpace(textsafe.Display(value)))
 	if runes := []rune(detail); len(runes) > maxRemoteErrorDetailRunes {
 		return string(runes[:maxRemoteErrorDetailRunes])

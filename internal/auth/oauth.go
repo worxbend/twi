@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/worxbend/twi/internal/secret"
 	"io"
 	"net/http"
 	"net/url"
@@ -42,7 +43,7 @@ type TwitchOAuthLoginFlowConfig struct {
 	ValidateEndpoint  string
 	HTTPClient        *http.Client
 	Now               func() time.Time
-	StateGenerator    func() (Secret, error)
+	StateGenerator    func() (secret.Secret, error)
 	StateTTL          time.Duration
 	RequestTimeout    time.Duration
 }
@@ -55,7 +56,7 @@ type TwitchOAuthLoginFlow struct {
 	validateEndpoint  string
 	httpClient        *http.Client
 	now               func() time.Time
-	stateGenerator    func() (Secret, error)
+	stateGenerator    func() (secret.Secret, error)
 	stateTTL          time.Duration
 	requestTimeout    time.Duration
 
@@ -135,7 +136,7 @@ func (f *TwitchOAuthLoginFlow) BeginLogin(ctx context.Context, request LoginRequ
 	}
 
 	return LoginChallenge{
-		AuthorizationURL: NewSecret(authorizationURL),
+		AuthorizationURL: secret.NewSecret(authorizationURL),
 		State:            attempt.State,
 		Scopes:           cloneScopes(attempt.Scopes),
 		ExpiresAt:        attempt.ExpiresAt,
@@ -158,7 +159,7 @@ func (f *TwitchOAuthLoginFlow) CompleteLogin(ctx context.Context, callback Login
 	if err != nil {
 		return LoginResult{}, err
 	}
-	redactor := NewRedactor(attempt.ClientSecret, attempt.State, callback.Code, callback.State, callback.ExpectedState)
+	redactor := secret.NewRedactor(attempt.ClientSecret, attempt.State, callback.Code, callback.State, callback.ExpectedState)
 
 	if callback.Denied() {
 		return LoginResult{}, oauthDeniedError(callback, redactor)
@@ -172,12 +173,12 @@ func (f *TwitchOAuthLoginFlow) CompleteLogin(ctx context.Context, callback Login
 	httpCtx, cancel := context.WithTimeout(ctx, f.requestTimeout)
 	defer cancel()
 
-	tokens, err := f.exchangeCode(httpCtx, attempt, NewSecret(code), redactor)
+	tokens, err := f.exchangeCode(httpCtx, attempt, secret.NewSecret(code), redactor)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	tokenRedactor := NewRedactor(attempt.ClientSecret, attempt.State, callback.Code, tokens.AccessToken, tokens.RefreshToken)
+	tokenRedactor := secret.NewRedactor(attempt.ClientSecret, attempt.State, callback.Code, tokens.AccessToken, tokens.RefreshToken)
 	validation, err := f.validateAccessToken(httpCtx, tokens.AccessToken, tokenRedactor)
 	if err != nil {
 		return LoginResult{}, err
@@ -215,16 +216,16 @@ func (f *TwitchOAuthLoginFlow) CompleteLogin(ctx context.Context, callback Login
 
 type oauthLoginAttempt struct {
 	ClientID     string
-	ClientSecret Secret
+	ClientSecret secret.Secret
 	RedirectURI  string
 	Scopes       []Scope
-	State        Secret
+	State        secret.Secret
 	ExpiresAt    time.Time
 }
 
 type oauthExchangedToken struct {
-	AccessToken  Secret
-	RefreshToken Secret
+	AccessToken  secret.Secret
+	RefreshToken secret.Secret
 	TokenType    string
 	ExpiresAt    time.Time
 	Scopes       []Scope
@@ -287,7 +288,7 @@ func (f *TwitchOAuthLoginFlow) newAttempt(request LoginRequest) (oauthLoginAttem
 	if !state.Present() {
 		return oauthLoginAttempt{}, errors.New("start Twitch OAuth login: OAuth state generator returned an empty state")
 	}
-	state = NewSecret(strings.TrimSpace(state.Reveal()))
+	state = secret.NewSecret(strings.TrimSpace(state.Reveal()))
 
 	return oauthLoginAttempt{
 		ClientID:     clientID,
@@ -376,7 +377,7 @@ func (f *TwitchOAuthLoginFlow) consumeAttempt(state string) (oauthLoginAttempt, 
 	return attempt, nil
 }
 
-func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLoginAttempt, code Secret, redactor Redactor) (oauthExchangedToken, error) {
+func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLoginAttempt, code secret.Secret, redactor secret.Redactor) (oauthExchangedToken, error) {
 	form := url.Values{}
 	form.Set("grant_type", "authorization_code")
 	form.Set("client_id", attempt.ClientID)
@@ -418,8 +419,8 @@ func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLo
 	scopes := Scopes(decoded.Scope...)
 
 	tokens := oauthExchangedToken{
-		AccessToken:  NewSecret(accessToken),
-		RefreshToken: NewSecret(strings.TrimSpace(decoded.RefreshToken)),
+		AccessToken:  secret.NewSecret(accessToken),
+		RefreshToken: secret.NewSecret(strings.TrimSpace(decoded.RefreshToken)),
 		TokenType:    strings.TrimSpace(decoded.TokenType),
 		Scopes:       cloneScopes(scopes),
 	}
@@ -429,7 +430,7 @@ func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLo
 	return tokens, nil
 }
 
-func (f *TwitchOAuthLoginFlow) validateAccessToken(ctx context.Context, accessToken Secret, redactor Redactor) (oauthValidatedToken, error) {
+func (f *TwitchOAuthLoginFlow) validateAccessToken(ctx context.Context, accessToken secret.Secret, redactor secret.Redactor) (oauthValidatedToken, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.validateEndpoint, nil)
 	if err != nil {
 		return oauthValidatedToken{}, oauthSafeError("create Twitch OAuth validation request", err, redactor)
@@ -476,7 +477,7 @@ func (f *TwitchOAuthLoginFlow) validateAccessToken(ctx context.Context, accessTo
 	}, nil
 }
 
-func oauthDeniedError(callback LoginCallback, redactor Redactor) error {
+func oauthDeniedError(callback LoginCallback, redactor secret.Redactor) error {
 	code := remoteErrorDetail(callback.Error, redactor)
 	if code == "" {
 		code = "access_denied"
@@ -492,7 +493,7 @@ func missingScopesError(source string, missing, required []Scope) error {
 	return errors.New(source + " is missing required OAuth scope(s): " + strings.Join(ScopeValues(missing), ", ") + "; restart login and approve: " + strings.Join(ScopeValues(required), ", "))
 }
 
-func oauthStatusError(action string, statusCode int, detail string, redactor Redactor) error {
+func oauthStatusError(action string, statusCode int, detail string, redactor secret.Redactor) error {
 	message := action + ": Twitch returned HTTP " + strconv.Itoa(statusCode)
 	if safeDetail := remoteErrorDetail(detail, redactor); safeDetail != "" {
 		message += ": " + safeDetail
@@ -500,7 +501,7 @@ func oauthStatusError(action string, statusCode int, detail string, redactor Red
 	return errors.New(redactor.Redact(message))
 }
 
-func oauthSafeError(action string, err error, redactor Redactor) error {
+func oauthSafeError(action string, err error, redactor secret.Redactor) error {
 	if err == nil {
 		return nil
 	}
@@ -538,10 +539,10 @@ func oauthResponseDetail(body io.Reader) (string, error) {
 	return text, nil
 }
 
-func randomOAuthState() (Secret, error) {
+func randomOAuthState() (secret.Secret, error) {
 	var data [32]byte
 	if _, err := rand.Read(data[:]); err != nil {
 		return "", err
 	}
-	return NewSecret(base64.RawURLEncoding.EncodeToString(data[:])), nil
+	return secret.NewSecret(base64.RawURLEncoding.EncodeToString(data[:])), nil
 }
