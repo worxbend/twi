@@ -138,10 +138,6 @@ func BadgeModes() []string {
 	return []string{string(BadgeModeGlyph), string(BadgeModeText), string(BadgeModeOff)}
 }
 
-// badgeAssetKind is the AssetRef kind every badge carries, mirroring
-// emoteAssetKind for channel emotes.
-const badgeAssetKind = "badge"
-
 // badgeFragments renders a message's badges according to the active badge
 // mode: bracketed text labels, single-cell glyphs, or nothing.
 func badgeFragments(msg twitch.ChatMessage, opts Options) []Fragment {
@@ -248,22 +244,4 @@ func compactBadgeLabel(badge twitch.Badge) string {
 		name += "/" + badge.ID
 	}
 	return "[" + name + "]"
-}
-
-func badgeAssetID(badge twitch.Badge) string {
-	if badge.ID == "" {
-		return badge.SetID
-	}
-	return badge.SetID + "/" + badge.ID
-}
-
-func badgeAssetRef(badge twitch.Badge) twitch.AssetRef {
-	ref := badge.Ref
-	if ref.Kind == "" {
-		ref.Kind = badgeAssetKind
-	}
-	if ref.ID == "" {
-		ref.ID = badgeAssetID(badge)
-	}
-	return ref
 }

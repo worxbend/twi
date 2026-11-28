@@ -191,24 +191,6 @@ func emojiFragment(cluster string, ref twitch.AssetRef, opts Options) Fragment {
 	}
 }
 
-// emoteAssetKind is the AssetRef kind every channel emote carries, whether it
-// arrived as a rich message fragment or as a legacy emote range.
-const emoteAssetKind = "twitch_emote"
-
-func emoteFragmentRef(fragment twitch.MessageFragment) twitch.AssetRef {
-	ref := fragment.Ref
-	if ref.Kind == "" {
-		ref.Kind = emoteAssetKind
-	}
-	if ref.ID == "" {
-		_, id, ok := twitch.StaticEmoteCDNURL(ref.URL)
-		if ok {
-			ref.ID = id
-		}
-	}
-	return ref
-}
-
 func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 	textRunes := []rune(msg.Text)
 	if len(textRunes) == 0 {
@@ -303,29 +285,4 @@ func splitTextFragments(text string, opts Options) []Fragment {
 	}
 	flushText()
 	return coalesceAdjacent(fragments)
-}
-
-func emoteAssetRef(emote twitch.Emote) twitch.AssetRef {
-	ref := emote.Ref
-	if ref.Kind == "" {
-		ref.Kind = emoteAssetKind
-	}
-	if ref.ID == "" {
-		ref.ID = emote.ID
-	}
-	return ref
-}
-
-func emojiAssetRef(text string, ref twitch.AssetRef) twitch.AssetRef {
-	if ref.Kind == "" {
-		ref.Kind = "emoji"
-	}
-	if ref.ID == "" || ref.ID == text {
-		if id, ok := emoji.AssetID(text); ok {
-			ref.ID = id
-		} else if ref.ID == "" {
-			ref.ID = text
-		}
-	}
-	return ref
 }
