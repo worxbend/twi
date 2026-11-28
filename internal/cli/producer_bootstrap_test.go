@@ -145,6 +145,21 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	if senderAuth.Reload == nil || senderAuth.Persist == nil {
 		t.Fatalf("sender runtimeauth Reload set %t, Persist set %t; want both set for the saved token", senderAuth.Reload != nil, senderAuth.Persist != nil)
 	}
+	// Persist is the only rule that writes refreshed tokens (CLI-006): it
+	// rotates both tokens and keeps the saved identity.
+	if err := senderAuth.Persist(context.Background(), twitch.TokenCredentials{OAuthToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"}); err != nil {
+		t.Fatalf("Persist returned error: %v", err)
+	}
+	saved, ok, err := store.LoadCredentials(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("LoadCredentials = ok %t, err %v; want the persisted record", ok, err)
+	}
+	if saved.AccessToken.Reveal() != "oauth:rotated-access" || saved.RefreshToken.Reveal() != "rotated-refresh" {
+		t.Fatal("saved record does not hold the rotated tokens")
+	}
+	if saved.Login != "saved" || saved.ClientID != "saved-client" {
+		t.Fatalf("saved identity = (%q, %q), want the stored (saved, saved-client)", saved.Login, saved.ClientID)
+	}
 }
 
 // The acknowledged Helix sender refuses /me before reaching the delivery
