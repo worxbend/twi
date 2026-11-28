@@ -12,11 +12,11 @@ import (
 	"github.com/worxbend/twi/internal/config"
 )
 
-func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, timeout time.Duration, capability ...string) {
+func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, timeout time.Duration, capability string) {
 	redactor := newTwitchSecretRedactor(cfg)
 
 	fmt.Fprintln(stdout, "Twitch OAuth login dry run")
-	fmt.Fprintf(stdout, "Requested scopes: %s\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(capability...)), ", "))
+	fmt.Fprintf(stdout, "Requested scopes: %s\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(capability)), ", "))
 	fmt.Fprintf(stdout, "Redirect URI: %s\n", redactor.Redact(redirectURI))
 	fmt.Fprintf(stdout, "Timeout: %s\n", timeout)
 	fmt.Fprintf(stdout, "Client ID: %s\n", presentMissing(cfg.Twitch.ClientID))
@@ -33,7 +33,7 @@ func presentMissing(value string) string {
 	return "present"
 }
 
-func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor auth.Redactor, account ...string) {
+func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor auth.Redactor, account string) {
 	login := strings.TrimSpace(result.Identity.Login)
 	if login == "" {
 		login = strings.TrimSpace(result.Identity.DisplayName)
@@ -49,8 +49,8 @@ func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor auth.
 		fmt.Fprintln(stdout, "Refresh token: not returned")
 	}
 	fmt.Fprintln(stdout, "Credentials saved to the private credential store.")
-	if len(account) > 0 && account[0] != "" {
-		fmt.Fprintf(stdout, "Select these credentials with --account %s.\n", account[0])
+	if account != "" {
+		fmt.Fprintf(stdout, "Select these credentials with --account %s.\n", account)
 	} else {
 		fmt.Fprintln(stdout, "Environment variables and flat config credentials still take precedence when present.")
 	}

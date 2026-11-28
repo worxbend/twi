@@ -233,11 +233,10 @@ func validateLoginConfig(request auth.LoginRequest) error {
 	return nil
 }
 
-func loginCapabilityScopes(capability ...string) []auth.Scope {
-	value := "tui"
-	if len(capability) > 0 {
-		value = capability[0]
-	}
-	scopes, _ := auth.CapabilityScopes(value)
+// loginCapabilityScopes returns the scopes a --capability value requests.
+// It ignores the ok result because parseLoginFlags already rejected an
+// unknown capability with exit 2; an empty capability means "tui".
+func loginCapabilityScopes(capability string) []auth.Scope {
+	scopes, _ := auth.CapabilityScopes(capability)
 	return scopes
 }
