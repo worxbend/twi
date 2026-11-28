@@ -116,3 +116,59 @@ jobs:
           else
             git diff-tree --check --no-commit-id --root -r "$GITHUB_SHA"
           fi
+
+  # Benchmark evidence for benchstat comparison (PERF-025). Shared runners are
+  # too noisy to gate on timing, so this job never blocks a merge; the
+  # deterministic budget tests in go-quality are the gate.
+  perf-evidence:
+    name: Performance evidence (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      GOTOOLCHAIN: auto
+      TERM: xterm-256color
+      XDG_CONFIG_HOME: /tmp/twi-config
+      XDG_CACHE_HOME: /tmp/twi-cache
+      TWI_TWITCH_USERNAME: ""
+      TWI_TWITCH_OAUTH_TOKEN: ""
+      TWI_TWITCH_REFRESH_TOKEN: ""
+      TWI_TWITCH_CLIENT_ID: ""
+      TWI_TWITCH_CLIENT_SECRET: ""
+      TWITCH_USERNAME: ""
+      TWITCH_ACCESS_TOKEN: ""
+      TWITCH_REFRESH_TOKEN: ""
+      TWITCH_CLIENT_ID: ""
+      TWITCH_CLIENT_SECRET: ""
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Prepare isolated app directories
+        run: mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/perf"
+
+      - name: Run TUI and history benchmarks
+        shell: bash
+        run: |
+          GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkTUIWorkload|BenchmarkAppendBatch100' \
+            -benchmem -benchtime=1s -count=5 ./internal/app ./internal/history \
+            | tee "$RUNNER_TEMP/perf/bench.txt"
+
+      - name: Upload benchmark output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-evidence
+          path: ${{ runner.temp }}/perf/bench.txt
+          if-no-files-found: error
