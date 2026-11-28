@@ -1,14 +1,15 @@
 package config
 
 import (
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 // The legal values for the settings whose meaning lives here rather than in a
 // package of their own. The ones that do belong elsewhere are published by
-// their owner: render.LayoutModes, render.BadgeModes, animation.Modes and
-// theme.PresetNames.
+// their owner: display.LayoutModes, display.BadgeModes, display.MotionModes
+// and theme.PresetNames. Config.Validate checks every one of them.
 func AvatarModes() []string            { return []string{"off", "initials"} }
 func StreamStatusModes() []string      { return []string{"auto", "off"} }
 func EmoteAutocompleteModes() []string { return []string{"auto", "off"} }
@@ -59,10 +60,10 @@ type FeatureConfig struct {
 	StreamStatusMode      string
 	EmoteAutocompleteMode string
 	// MessageLayout selects the chat message arrangement: "inline",
-	// "grouped", or "compact". See internal/render.LayoutMode.
+	// "grouped", or "compact". See internal/display.LayoutMode.
 	MessageLayout string
 	// BadgeMode selects how badges render beside a username: "glyph",
-	// "text", or "off". See internal/render.BadgeMode.
+	// "text", or "off". See internal/display.BadgeMode.
 	BadgeMode string
 	// HighlightEmotes draws emotes and emoji on a tinted chip background.
 	HighlightEmotes bool
@@ -115,12 +116,12 @@ func Default() Config {
 		Features: FeatureConfig{
 			EnableMouse:           true,
 			AvatarMode:            "initials",
-			AnimationMode:         "fast",
+			AnimationMode:         string(display.DefaultMotionMode),
 			ThemeName:             theme.DefaultThemeName,
 			StreamStatusMode:      "auto",
 			EmoteAutocompleteMode: "auto",
-			MessageLayout:         "inline",
-			BadgeMode:             "glyph",
+			MessageLayout:         string(display.DefaultLayoutMode),
+			BadgeMode:             string(display.DefaultBadgeMode),
 			HighlightEmotes:       true,
 			FullUsername:          false,
 			ScrollbackLimit:       DefaultScrollbackLimit,
