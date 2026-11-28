@@ -60,31 +60,15 @@ func RunWithOptions(ctx context.Context, cfg config.Config, opts Options) Report
 		opts.ReachabilityProbe = ProbeTwitchIRCReachability
 	}
 
-	env := envMap(opts.Environ)
-	checks := []Check{
-		configPathCheck(cfg.Path, cfg.Warnings, opts.ConfigLoadError),
-		usernameCheck(cfg.Twitch.Username),
-		credentialCheck("oauth token", cfg.Twitch.OAuthToken, "live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set"),
-		credentialCheck("refresh token", cfg.Twitch.RefreshToken, "auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set"),
-		credentialCheck("client id", cfg.Twitch.ClientID, "optional Helix/API features unavailable"),
-		clientSecretCheck(cfg.Twitch),
-		channelsCheck(cfg.DefaultChannels),
-		tokenValidationCheck(ctx, cfg, opts.TokenValidator),
-		reachabilityCheck(ctx, opts.ReachabilityProbe),
-		terminalCheck(env),
-		colorCheck(env),
-		mouseCheck(env),
-		cacheCheck(opts.CacheDir),
-		legacyAssetCacheCheck(opts.CacheDir),
-		featureModesCheck(cfg.Features),
-		streamStatusCheck(cfg),
-	}
-
+	env := checkEnv{cfg: cfg, opts: opts, vars: envMap(opts.Environ)}
 	redactor := sensitiveRedactor(cfg)
-	for i := range checks {
-		checks[i].Detail = redactor.RedactDisplay(checks[i].Detail)
+	report := Report{Checks: make([]Check, 0, len(checks))}
+	for _, run := range checks {
+		check := run(ctx, env)
+		check.Detail = redactor.RedactDisplay(check.Detail)
+		report.Checks = append(report.Checks, check)
 	}
-	return Report{Checks: checks}
+	return report
 }
 
 func okCheck(name, detail string) Check {
