@@ -39,18 +39,20 @@ func restrictStoreFiles(path string) error {
 	}
 	return nil
 }
+
+// privateDirectory creates a missing store directory, after checking the
+// ancestors it would be created under, then validates it.
 func privateDirectory(path string) error {
+	if e := ancestryError(historyFiles.CheckCreatable(path)); e != nil {
+		return e
+	}
 	if e := os.MkdirAll(path, 0700); e != nil {
 		return e
 	}
 	return validateDirectory(path)
 }
 func validateDirectory(path string) error {
-	e := historyFiles.CheckAncestry(path)
-	if errors.Is(e, privatefs.ErrInsecure) {
-		return errors.New("history directory must not contain symlinks")
-	}
-	if e != nil {
+	if e := ancestryError(historyFiles.CheckAncestry(path)); e != nil {
 		return e
 	}
 	i, e := os.Lstat(path)
@@ -66,6 +68,15 @@ func validateDirectory(path string) error {
 		return errors.New("history directory permissions must be private (0700)")
 	}
 	return nil
+}
+
+// ancestryError gives a privatefs ancestry violation history's message; other
+// errors, and nil, pass through.
+func ancestryError(e error) error {
+	if errors.Is(e, privatefs.ErrInsecure) {
+		return errors.New("history directory must not contain symlinks")
+	}
+	return e
 }
 
 // lockWriter takes the store's single-writer lock for the store's lifetime.

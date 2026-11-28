@@ -217,6 +217,38 @@ func TestEnsureDirCreatesPrivateDirectories(t *testing.T) {
 	}
 }
 
+// TestEnsureDirContract runs EnsureDir on a missing directory below each
+// fixture. A policy that rejects the ancestry must create nothing.
+func TestEnsureDirContract(t *testing.T) {
+	t.Parallel()
+	cases := []contractCase{
+		{"missing leaf below a trusted symlink", privateDirUnderSymlinkedAncestor, accept, accept},
+		{"missing leaf below a symlink in a writable directory", privateDirUnderWritableSymlink, accept, reject},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			policies := []struct {
+				name   string
+				policy privatefs.Policy
+				want   verdict
+			}{
+				{"credential", privatefs.CredentialPolicy(), tc.credential},
+				{"history", privatefs.HistoryPolicy(), tc.history},
+			}
+			for _, pc := range policies {
+				parent := tc.make(t, resolvedTempDir(t))
+				dir := filepath.Join(parent, "new")
+				assertVerdict(t, pc.name, pc.policy.EnsureDir(dir), pc.want)
+				_, err := os.Lstat(dir)
+				if created := err == nil; created != (pc.want == accept) {
+					t.Fatalf("%s: EnsureDir created the directory = %v, want %v", pc.name, created, pc.want == accept)
+				}
+			}
+		})
+	}
+}
+
 func TestEnsureDirRejectsUnsafeExistingDirectories(t *testing.T) {
 	t.Parallel()
 	open := dirWithMode(0o755)(t, resolvedTempDir(t))

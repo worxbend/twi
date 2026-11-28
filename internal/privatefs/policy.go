@@ -139,10 +139,14 @@ func (p Policy) CheckDir(path string) error {
 }
 
 // EnsureDir creates a missing directory (and its parents) with MaxDirMode,
-// then checks it. An existing directory is checked, never chmodded.
+// after CheckCreatable when CheckAncestors is set, then checks it. An
+// existing directory is checked, never chmodded.
 func (p Policy) EnsureDir(path string) error {
 	_, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
+		if err := p.checkCreatable(path); err != nil {
+			return err
+		}
 		if err := os.MkdirAll(path, p.MaxDirMode); err != nil {
 			return err
 		}

@@ -101,7 +101,9 @@ Only a leading run of `..` in a relative target is followed (GNU Stow's
 `../dotfiles/...`), resolved from the link's real directory. A
 non-directory component is still rejected, and so is a symlink at the leaf
 (`CheckDirInfo`): the leaf is the directory twi creates and owns. Non-unix
-builds trust no symlink.
+builds trust no symlink. Before creating a missing directory, `EnsureDir`,
+history and sendquota run `CheckCreatable` (the walk on its deepest existing
+ancestor), so a refused path leaves no new directory behind.
 
 The rule covers `HistoryPolicy` users: history, sendquota and the
 `runtimeauth` refresh lock. `CredentialPolicy` still checks only the leaf.

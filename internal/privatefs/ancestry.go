@@ -1,6 +1,7 @@
 package privatefs
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,6 +23,36 @@ const maxSymlinkHops = 40
 func (p Policy) CheckAncestry(path string) error {
 	hops := 0
 	return p.walkAncestry(path, &hops)
+}
+
+// CheckCreatable applies CheckAncestry to the deepest existing ancestor of a
+// missing path, so a caller never creates directories below an unsafe one.
+// An existing path passes: the caller judges it as it is.
+func (p Policy) CheckCreatable(path string) error {
+	existing := path
+	for {
+		_, err := os.Lstat(existing)
+		if err == nil {
+			break
+		}
+		parent := filepath.Dir(existing)
+		if !errors.Is(err, fs.ErrNotExist) || parent == existing {
+			return err
+		}
+		existing = parent
+	}
+	if existing == path {
+		return nil
+	}
+	return p.CheckAncestry(existing)
+}
+
+// checkCreatable applies CheckCreatable when the policy checks ancestors.
+func (p Policy) checkCreatable(path string) error {
+	if !p.CheckAncestors {
+		return nil
+	}
+	return p.CheckCreatable(path)
 }
 
 func (p Policy) walkAncestry(path string, hops *int) error {

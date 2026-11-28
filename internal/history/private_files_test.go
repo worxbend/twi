@@ -58,6 +58,9 @@ func TestOpenWriterRejectsSymlinkInWritableDirectory(t *testing.T) {
 
 	_, err := OpenWriter(filepath.Join(link, "sub", "history.sqlite3"))
 	assertMessage(t, err, "history directory must not contain symlinks")
+	if _, err := os.Lstat(filepath.Join(real, "sub")); !os.IsNotExist(err) {
+		t.Fatalf("refused open created the store directory through the symlink: %v", err)
+	}
 }
 
 // TestPrivateFileMessages pins the messages a user sees for each private-file

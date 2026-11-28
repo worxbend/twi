@@ -61,10 +61,14 @@ func writeJournal(path string, data []byte) error {
 	return statePolicy.WriteAtomic(context.Background(), path, data, 0o600)
 }
 
-// ensureStateDir creates dir if missing and checks it: a private directory of
-// the user with no symlink at or above it. insecure is the message for a
+// ensureStateDir creates dir if missing, after checking the ancestors it
+// would be created under, and checks it: a private directory of the user
+// with no untrusted symlink at or above it. insecure is the message for a
 // directory that breaks the rule.
 func ensureStateDir(dir, insecure string) error {
+	if err := keepMessage(statePolicy.CheckCreatable(dir), ancestryMessage); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -75,8 +79,11 @@ func ensureStateDir(dir, insecure string) error {
 	if statePolicy.CheckDirInfo(dir, info) != nil {
 		return errors.New(insecure)
 	}
-	return keepMessage(statePolicy.CheckAncestry(dir), "account state directory must not contain symlinks")
+	return keepMessage(statePolicy.CheckAncestry(dir), ancestryMessage)
 }
+
+// ancestryMessage is sendquota's message for an unsafe ancestor directory.
+const ancestryMessage = "account state directory must not contain symlinks"
 
 // lock takes the cross-process lock on path, waiting while another holder
 // has it until ctx is done. The returned func releases it.

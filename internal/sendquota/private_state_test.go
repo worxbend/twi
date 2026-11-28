@@ -82,8 +82,11 @@ func TestStateThroughSymlinkedAncestor(t *testing.T) {
 	if err := AcquireAt(context.Background(), filepath.Join(trusted, "quota"), "user", "alpha", true, 0); err != nil {
 		t.Fatalf("AcquireAt through a trusted symlink = %v, want nil", err)
 	}
-	err := AcquireAt(context.Background(), filepath.Join(untrusted, "quota"), "user", "alpha", true, 0)
+	err := AcquireAt(context.Background(), filepath.Join(untrusted, "refused"), "user", "alpha", true, 0)
 	assertStateMessage(t, err, "account state directory must not contain symlinks")
+	if _, err := os.Lstat(filepath.Join(real, "refused")); !os.IsNotExist(err) {
+		t.Fatalf("refused AcquireAt created the state directory through the symlink: %v", err)
+	}
 }
 
 // accountFile is the state file name for account: the hex SHA-256 of it.
