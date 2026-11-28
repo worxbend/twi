@@ -167,3 +167,15 @@ func (m shellModel) activeEmoteEntries() []assets.EmoteEntry {
 	}
 	return entries
 }
+
+// emoteIndexState is the emote metadata behind autocomplete and the emote
+// picker.
+//
+// emoteEntriesRequested is tracked separately from emoteEntries so a channel
+// whose lookup legitimately returned nothing is not re-fetched on every
+// keystroke.
+type emoteIndexState struct {
+	emoteIndex            *assets.EmoteIndex
+	emoteEntries          map[string][]assets.EmoteEntry
+	emoteEntriesRequested map[string]bool
+}

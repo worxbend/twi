@@ -11,7 +11,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/animation"
-	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
@@ -35,18 +34,6 @@ const (
 	emptyStateScannerGlyph = "◆"
 	emptyStateScannerWidth = 16
 )
-
-// emoteIndexState is the emote metadata behind autocomplete and the emote
-// picker.
-//
-// emoteEntriesRequested is tracked separately from emoteEntries so a channel
-// whose lookup legitimately returned nothing is not re-fetched on every
-// keystroke.
-type emoteIndexState struct {
-	emoteIndex            *assets.EmoteIndex
-	emoteEntries          map[string][]assets.EmoteEntry
-	emoteEntriesRequested map[string]bool
-}
 
 // displayState is the set of rendering choices the display-toggle keys flip.
 // They start from the config file and are changed live from the keyboard.
