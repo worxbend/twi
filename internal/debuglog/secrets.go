@@ -1,17 +1,10 @@
 package debuglog
 
 import (
-	"regexp"
 	"sync"
 
 	"github.com/worxbend/twi/internal/auth"
 )
-
-// oauthHeaderPattern catches the token in Twitch's "Authorization: OAuth <token>"
-// header. It is anchored on the header name on purpose: a bare "OAuth \S+"
-// would also eat the next word of prose such as "OAuth token invalid", which
-// runtimeauth writes and which is worth keeping readable.
-var oauthHeaderPattern = regexp.MustCompile(`(?i)(authorization:\s*oauth\s+)[^\s"'&?]+`)
 
 // secretSet is the explicit secrets a Logger redacts, shared by every copy of
 // that Logger.
@@ -44,8 +37,7 @@ func (s *secretSet) add(secrets ...auth.Secret) {
 // redact removes the registered secrets and the known credential patterns. A
 // nil set still applies the patterns.
 func (s *secretSet) redact(value string) string {
-	value = s.currentRedactor().Redact(value)
-	return oauthHeaderPattern.ReplaceAllString(value, "${1}"+Redacted)
+	return s.currentRedactor().Redact(value)
 }
 
 // currentRedactor returns a snapshot that is safe to use after the lock is
