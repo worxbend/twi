@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
@@ -92,5 +93,27 @@ func TestNewAcknowledgedSenderRejectsMissingToken(t *testing.T) {
 
 	if sender != nil || !errors.Is(err, twitch.ErrAuthFailed) {
 		t.Fatalf("newAcknowledgedSender = %v, %v; want nil and an auth failure", sender, err)
+	}
+}
+
+// The acknowledged Helix sender refuses /me before reaching the delivery
+// service, and ircSendingSource routes every send through it.
+func TestAcknowledgedSenderRefusesActions(t *testing.T) {
+	sender := &acknowledgedSender{}
+	tests := []struct {
+		name   string
+		source app.ChatSender
+	}{
+		{name: "acknowledged sender", source: sender},
+		{name: "irc sending source", source: &ircSendingSource{sender: sender}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := tt.source.Send(context.Background(), app.SendRequest{Channel: "alpha", Text: "waves", Action: true})
+
+			if err == nil || err.Error() != "acknowledged Helix sender does not support /me actions" || result != (app.SendResult{}) {
+				t.Fatalf("Send(action) = %+v, %v; want empty result and the /me refusal", result, err)
+			}
+		})
 	}
 }
