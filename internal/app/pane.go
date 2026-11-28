@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -93,7 +92,7 @@ func (m shellModel) paneTitleLine(width int, icon, title, accent, railColor, fra
 		prefix = ""
 	}
 	labelText := termtext.Take(prefix+label+" ", innerWidth)
-	labelWidth := uniseg.StringWidth(labelText)
+	labelWidth := termtext.Width(labelText)
 	remainder := strings.Repeat("─", clampMin(innerWidth-labelWidth, 0))
 
 	left := paneStyledText("┌", railColor, m.canvasBackground(), true)

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -136,18 +135,18 @@ func (m shellModel) sidebarChannelLine(state *channelState, active bool, content
 
 	budget := contentWidth
 	if showClose {
-		budget = clampMin(contentWidth-uniseg.StringWidth(sidebarCloseAffordance), 0)
+		budget = clampMin(contentWidth-termtext.Width(sidebarCloseAffordance), 0)
 	}
 
 	var b strings.Builder
 	used := 0
 	write := func(value, foreground string, bold bool) {
-		value = termtext.Fit(value, min(uniseg.StringWidth(value), clampMin(budget-used, 0)))
+		value = termtext.Fit(value, min(termtext.Width(value), clampMin(budget-used, 0)))
 		if value == "" {
 			return
 		}
 		b.WriteString(paneStyledText(value, foreground, m.theme.Surface, bold))
-		used += uniseg.StringWidth(value)
+		used += termtext.Width(value)
 	}
 
 	write(marker, m.theme.Foreground, false)

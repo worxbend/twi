@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/termtext"
 )
@@ -66,7 +65,7 @@ func (m shellModel) emptyStateHeadline(text string, width int, elapsed time.Dura
 // stationary marker carries no meaning, unlike the headline, whose wording
 // still has to be there.
 func (m shellModel) emptyStateScanner(width int, elapsed time.Duration) string {
-	indentWidth := uniseg.StringWidth(emptyStateIndent)
+	indentWidth := termtext.Width(emptyStateIndent)
 	track := min(width-indentWidth-2, emptyStateScannerWidth)
 	if track < 4 || m.animationMode == string(animation.ModeOff) {
 		return ""
