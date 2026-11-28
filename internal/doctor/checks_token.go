@@ -23,7 +23,7 @@ func tokenValidationCheck(ctx context.Context, cfg config.Config, validator twit
 		return tokenWarn("not available; required scopes " + tokenScopesCSV(twitch.RequiredIRCScopes()) + " were not verified")
 	}
 
-	validation, err := validator.ValidateToken(ctx, tokenCredentialsFromConfig(cfg.Twitch))
+	validation, err := validator.ValidateToken(ctx, cfg.Twitch.TokenCredentials())
 	if err != nil {
 		outcome := "failed"
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -130,16 +130,6 @@ func staleUsernameDetail(configured, actual string) string {
 		"configured twitch_username %q is stale; the token belongs to %q and live chat will connect as %q (channels are unaffected)",
 		configured, actual, actual,
 	)
-}
-
-func tokenCredentialsFromConfig(cfg config.TwitchConfig) twitch.TokenCredentials {
-	return twitch.TokenCredentials{
-		Username:     cfg.Username,
-		OAuthToken:   cfg.OAuthToken,
-		RefreshToken: cfg.RefreshToken,
-		ClientID:     cfg.ClientID,
-		ClientSecret: cfg.ClientSecret,
-	}
 }
 
 func tokenValidationDetail(validation twitch.TokenValidationResult, fallback string) string {
