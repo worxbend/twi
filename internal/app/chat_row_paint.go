@@ -1,0 +1,311 @@
+package app
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/theme"
+	"github.com/worxbend/twi/internal/twitch"
+)
+
+// styleChatRowWindow converts blocks into styled terminal rows, producing
+// only the rows in [start, start+count). A negative count means "to the end".
+//
+// Styling a row is not free, and only a screenful is ever displayed, so the
+// viewport path asks for just the window it will draw rather than styling the
+// whole backlog and slicing afterwards.
+func (m shellModel) styleChatRowWindow(blocks []chatRowBlock, rowWidth, start, count int) []string {
+	if start < 0 {
+		start = 0
+	}
+	capacity := count
+	if capacity < 0 {
+		capacity = chatRowBlockCount(blocks)
+	}
+	rows := make([]string, 0, clampMin(capacity, 0))
+	index := 0
+	// want reports whether the row at the current global index falls inside
+	// the requested window, and stops the walk once it is past the end.
+	want := func() (keep, done bool) {
+		if index < start {
+			return false, false
+		}
+		if count >= 0 && len(rows) >= count {
+			return false, true
+		}
+		return true, false
+	}
+	for _, block := range blocks {
+		if block.separatorBefore {
+			keep, done := want()
+			if done {
+				return rows
+			}
+			if keep {
+				rows = append(rows, m.messageGroupSeparatorString(block, block.groupIndex, rowWidth))
+			}
+			index++
+		}
+		if len(block.rows) == 0 {
+			keep, done := want()
+			if done {
+				return rows
+			}
+			if keep {
+				rows = append(rows, m.messageRowString(block, block.groupIndex, 0, render.Row{}, rowWidth))
+			}
+			index++
+			continue
+		}
+		for rowIndex, row := range block.rows {
+			keep, done := want()
+			if done {
+				return rows
+			}
+			if keep {
+				rows = append(rows, m.messageRowString(block, block.groupIndex, rowIndex, row, rowWidth))
+			}
+			index++
+		}
+	}
+	return rows
+}
+
+// terminalRowString renders row to an exact-width terminal line. background
+// (the active theme's background) is applied explicitly to every fragment
+// and to the trailing width-padding, rather than relying on an outer
+// lipgloss wrap: fragments each end in their own ANSI reset, so an outer
+// Background() applied after the fact only colors text up to the row's
+// first reset (see Row.TerminalStringWithBackground) — real terminals then
+// show their own default background, which some render as transparent, for
+// everything after that.
+func terminalRowString(row render.Row, width int, background string) string {
+	if width <= 0 {
+		return ""
+	}
+	if row.Width() > width {
+		return backgroundStyledLine(fitLine(row.Plain(), width), background)
+	}
+	out := row.TerminalStringWithBackground(background)
+	if padding := width - row.Width(); padding > 0 {
+		out += backgroundStyledLine(strings.Repeat(" ", padding), background)
+	}
+	return out
+}
+
+// backgroundStyledLine wraps plain (non-ANSI) text in an explicit background
+// style so it renders opaque instead of falling through to the terminal's
+// own default/transparent background. Safe to call with already-plain text
+// only (never pre-styled ANSI content — see terminalRowString's doc comment
+// for why wrapping already-styled content doesn't work).
+func backgroundStyledLine(text string, background string) string {
+	if text == "" || strings.TrimSpace(background) == "" {
+		return text
+	}
+	return lipgloss.NewStyle().Background(lipgloss.Color(background)).Render(text)
+}
+
+func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex int, row render.Row, rowWidth int) string {
+	gutterWidth := messageGutterWidth(rowWidth)
+	background := m.messageGroupBackground(block, blockIndex)
+	contentWidth := clampMin(rowWidth-gutterWidth, 1)
+	content := terminalRowString(row, contentWidth, background)
+	if gutterWidth == 0 {
+		return content
+	}
+
+	railColor := m.messageRailColor(block, blockIndex)
+	glyph := railGlyph(block, rowIndex, chatRowBlockRowCount(block))
+	rail := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(railColor)).
+		Background(lipgloss.Color(background)).
+		Bold(block.animating).
+		Render(glyph + " ")
+	if gutterWidth == 2 {
+		return rail + content
+	}
+	icon := "  "
+	if rowIndex == 0 {
+		icon = "✉ "
+	}
+	iconColor := railColor
+	if !block.animating {
+		iconColor = m.theme.Muted
+	}
+	return rail + lipgloss.NewStyle().
+		Foreground(lipgloss.Color(iconColor)).
+		Background(lipgloss.Color(background)).
+		Bold(block.animating).
+		Render(icon) + content
+}
+
+// messageGroupTint is how far a message group's surface is pulled toward its
+// author's identity color. It is small on purpose: the tint has to stay a
+// background that message text remains readable on, while still making a
+// user's block recognizable at a glance.
+const messageGroupTint = 0.10
+
+// messageRailTint is stronger than the surface tint because the rail is a
+// solid two-cell glyph rather than a text background, so it can carry much
+// more of the author's color without hurting legibility.
+const messageRailTint = 0.65
+
+// messageGroupBackground returns the surface a message group is drawn on:
+// the alternating base/surface stripe, tinted toward the author's stable
+// identity color so consecutive messages from one person read as one block.
+func (m shellModel) messageGroupBackground(block chatRowBlock, blockIndex int) string {
+	background := m.theme.Background
+	if blockIndex%2 == 1 {
+		background = m.theme.Surface
+	}
+	color := m.messageAuthorColor(block.message)
+	if color == "" {
+		return background
+	}
+	return theme.Mix(background, color, messageGroupTint)
+}
+
+// messageRailColor returns the left rail color for a message group. The rail
+// carries the author's identity color so the same person is recognizable
+// down the gutter; animating messages keep the shared-clock gradient shimmer
+// that marks a message as still arriving.
+func (m shellModel) messageRailColor(block chatRowBlock, blockIndex int) string {
+	if block.animating {
+		railColors := theme.SeamlessGradient(m.theme.Accent, m.gradientEndColor(), 8)
+		index := (blockIndex + m.gradientPhase(len(railColors))) % len(railColors)
+		return railColors[index]
+	}
+	color := m.messageAuthorColor(block.message)
+	if color == "" {
+		railColors := theme.Gradient(m.theme.Accent, m.gradientEndColor(), 8)
+		return railColors[blockIndex%len(railColors)]
+	}
+	return theme.Mix(m.theme.Border, color, messageRailTint)
+}
+
+// messageAuthorColor returns a message author's stable identity color, or ""
+// for rows with no real author (notices, system placeholders) so those keep
+// the neutral accent treatment instead of being tinted by a fake identity.
+func (m shellModel) messageAuthorColor(message twitch.ChatMessage) string {
+	switch message.Type {
+	case twitch.MessageTypeNotice, twitch.MessageTypeSystem:
+		return ""
+	}
+	identity := strings.TrimSpace(message.AuthorLogin)
+	if identity == "" {
+		identity = strings.TrimSpace(message.DisplayName)
+	}
+	if identity == "" {
+		return ""
+	}
+	return theme.IdentityColor(identity, []string{m.theme.Background, m.theme.Surface}, m.theme.Foreground)
+}
+
+// railGlyph picks the left-rail glyph for one content row of a message
+// group: a rounded corner where the group's box opens or closes, a plain
+// bar everywhere else.
+//
+// The opening corner is normally drawn on the header row instead (see
+// messageGroupHeaderString), so a group's own first content row only draws
+// its own "╭" when there is no header above it to draw one -- true only for
+// the very first group in the backlog, which predates any separator.
+func railGlyph(block chatRowBlock, rowIndex, rowCount int) string {
+	if block.groupEnd && rowIndex == rowCount-1 {
+		return "╰"
+	}
+	if !block.continuesGroup && rowIndex == 0 && !block.separatorBefore {
+		return "╭"
+	}
+	return "│"
+}
+
+// messageGroupAuthorLabel is the name a group header names its box after, or
+// "" for messages with no real author (notices, twi's own status lines) --
+// messageGroupSeparatorString falls back to a plain rule for those rather
+// than titling a box with nobody's name.
+func messageGroupAuthorLabel(message twitch.ChatMessage) string {
+	if name := strings.TrimSpace(message.DisplayName); name != "" {
+		return name
+	}
+	return strings.TrimSpace(message.AuthorLogin)
+}
+
+// messageGroupSeparatorString draws the rule that opens a message group:
+// a titled header naming the author when there is one to name and the pane
+// is wide enough, or the bare horizontal rule it has always been otherwise.
+//
+// LayoutGrouped also gives the author their own header row inside the group
+// (see groupedHeaderFragments), so the name appears twice for that layout -
+// once on the box's own title, once on the per-message header beneath it,
+// which additionally carries role/sub/follow/seen context the box title
+// does not. That is the intended box-preview look, not a bug to dodge: the
+// box names whose conversation this is at a glance while scrolling past it,
+// and the row beneath answers "who are they" once you stop on it.
+func (m shellModel) messageGroupSeparatorString(block chatRowBlock, blockIndex, rowWidth int) string {
+	if rowWidth <= 0 {
+		return ""
+	}
+	label := messageGroupAuthorLabel(block.message)
+	color := m.messageAuthorColor(block.message)
+	if label == "" || color == "" {
+		return m.messageGroupPlainRuleString(rowWidth)
+	}
+	return m.messageGroupHeaderString(label, color, block, blockIndex, rowWidth)
+}
+
+// messageGroupPlainRuleString is the bare horizontal rule drawn when a group
+// has no real author to name, or the pane is too narrow for a titled header.
+func (m shellModel) messageGroupPlainRuleString(rowWidth int) string {
+	line := strings.Repeat("─", rowWidth)
+	if rowWidth >= 5 {
+		line = "  " + strings.Repeat("─", rowWidth-4) + "  "
+	}
+	return lipgloss.NewStyle().
+		Foreground(lipgloss.Color(m.theme.Border)).
+		Background(lipgloss.Color(m.theme.Surface)).
+		Render(line)
+}
+
+// messageGroupHeaderString draws the rounded top border that opens a message
+// group: a corner cap aligned with railGlyph's rail below it, the author's
+// name in their identity color, and a rule filling the rest of the width.
+//
+// leftWidth mirrors messageGutterWidth exactly, so the corner cap lands on
+// the same column the rail draws its own glyph in; below messageGutterWidth's
+// narrowest breakpoint there is no rail to cap, so this falls back to the
+// plain rule instead of drawing a corner that floats over nothing.
+func (m shellModel) messageGroupHeaderString(label, color string, block chatRowBlock, blockIndex, rowWidth int) string {
+	leftWidth := messageGutterWidth(rowWidth)
+	if leftWidth < 2 {
+		return m.messageGroupPlainRuleString(rowWidth)
+	}
+	left := "╭" + strings.Repeat("─", leftWidth-1)
+	const rightCap = "╮"
+	// Fixed cost of everything but the name and the fill: the left cap, a
+	// space before the name, a space before the right cap, and the right
+	// cap itself.
+	fixed := leftWidth + 3
+	if rowWidth < fixed {
+		return m.messageGroupPlainRuleString(rowWidth)
+	}
+
+	background := m.messageGroupBackground(block, blockIndex)
+	name := fitLine(label, rowWidth-fixed)
+	fillWidth := rowWidth - fixed - uniseg.StringWidth(name)
+
+	rule := lipgloss.NewStyle().Foreground(lipgloss.Color(m.theme.Border)).Background(lipgloss.Color(background))
+	title := lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Background(lipgloss.Color(background)).Bold(true)
+
+	var b strings.Builder
+	b.WriteString(rule.Render(left))
+	b.WriteString(rule.Render(" "))
+	b.WriteString(title.Render(name))
+	if fillWidth > 0 {
+		b.WriteString(rule.Render(strings.Repeat("─", fillWidth)))
+	}
+	b.WriteString(rule.Render(" "))
+	b.WriteString(rule.Render(rightCap))
+	return b.String()
+}
