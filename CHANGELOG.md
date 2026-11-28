@@ -43,6 +43,8 @@ report their build revision and `development` unless an explicit version is supp
   emoji chips. A bare ❤ is no longer a chip; ❤️ (with U+FE0F) still is.
 - The debug log now redacts access and refresh tokens minted by a mid-session
   refresh, and the token in an `Authorization: OAuth` header (SEC-005).
+- Helix, app-token, EventSub and IRC producer transport errors keep their
+  underlying cause (TLS, DNS, timeout) for diagnosis; messages stay redacted.
 ### Changed
 
 - The chat view no longer recounts the whole scrollback after each message

@@ -136,7 +136,7 @@ func (c *Client) welcome(ctx context.Context, endpoint string) (*websocket.Conn,
 	defer cancel()
 	conn, _, err := websocket.Dial(bounded, endpoint, &websocket.DialOptions{HTTPClient: c.config.HTTPClient})
 	if err != nil {
-		return nil, envelope{}, errors.New("EventSub WebSocket connection failed")
+		return nil, envelope{}, twitch.NewSafeError("EventSub WebSocket connection failed", err)
 	}
 	c.mu.Lock()
 	if c.closed {
@@ -181,14 +181,14 @@ func (c *Client) subscribe(ctx context.Context, session string, channel Channel,
 	body, _ := json.Marshal(request)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.config.APIURL, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("invalid EventSub subscription endpoint")
+		return twitch.NewSafeError("invalid EventSub subscription endpoint", err)
 	}
 	req.Header.Set("Client-Id", c.config.ClientID)
 	req.Header.Set("Authorization", "Bearer "+strings.TrimPrefix(c.config.Token(), "oauth:"))
 	req.Header.Set("Content-Type", "application/json")
 	response, err := c.config.HTTPClient.Do(req)
 	if err != nil {
-		return errors.New("EventSub subscription request failed")
+		return twitch.NewSafeError("EventSub subscription request failed", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusAccepted {
@@ -202,7 +202,7 @@ func (c *Client) subscribe(ctx context.Context, session string, channel Channel,
 		MaxCost   int `json:"max_total_cost"`
 	}
 	if err = jsonbody.Decode(response.Body, 1<<20, &result); err != nil {
-		return errors.New("invalid EventSub subscription response")
+		return twitch.NewSafeError("invalid EventSub subscription response", err)
 	}
 	if result.MaxCost > 0 && result.TotalCost > result.MaxCost {
 		return errors.New("EventSub subscription quota exhausted")

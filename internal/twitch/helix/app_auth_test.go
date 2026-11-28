@@ -2,8 +2,11 @@ package helix
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -84,5 +87,44 @@ func TestAppTokenExchangeNeverForwardsSecretsThroughRedirect(t *testing.T) {
 	}
 	if provided.CheckRedirect != nil {
 		t.Fatal("constructor mutated shared caller client")
+	}
+}
+
+// TestAppTokenTransportErrorsKeepCauseWithoutSecrets pins NET-009 for the
+// app-token client: the fixed message stays, and the cause stays reachable.
+func TestAppTokenTransportErrorsKeepCauseWithoutSecrets(t *testing.T) {
+	t.Parallel()
+	const secret = "fake-transport-secret"
+	failing := &http.Client{Transport: oauthValidatorRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, fmt.Errorf("dial %s: %w", secret, errTransportSentinel)
+	})}
+	client := NewAppTokenClient(AppTokenConfig{HTTPClient: failing, ClientID: "client", ClientSecret: auth.NewSecret(secret), TokenURL: "https://id.invalid/token", ValidateURL: "https://id.invalid/validate"})
+	broken := NewAppTokenClient(AppTokenConfig{ClientID: "client", ClientSecret: auth.NewSecret(secret), TokenURL: "://bad", ValidateURL: "://bad"})
+	acquire := func(c *AppTokenClient) error { _, _, err := c.Acquire(context.Background()); return err }
+	validate := func(c *AppTokenClient) error { return c.Validate(context.Background(), auth.NewSecret(secret)) }
+	cases := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"acquire request", acquire(client), errTransportSentinel},
+		{"validate request", validate(client), errTransportSentinel},
+		{"acquire build", acquire(broken), nil},
+		{"validate build", validate(broken), nil},
+	}
+	for _, tc := range cases {
+		if tc.err == nil {
+			t.Fatalf("%s: error = nil", tc.name)
+		}
+		if tc.want != nil && !errors.Is(tc.err, tc.want) {
+			t.Errorf("%s: error = %v, want errors.Is to reach the transport sentinel", tc.name, tc.err)
+		}
+		var urlErr *url.Error
+		if !errors.As(tc.err, &urlErr) {
+			t.Errorf("%s: error = %v, want errors.As to reach *url.Error", tc.name, tc.err)
+		}
+		if strings.Contains(fmt.Sprintf("%+v", tc.err), secret) {
+			t.Errorf("%s: error text leaked the secret: %v", tc.name, tc.err)
+		}
 	}
 }

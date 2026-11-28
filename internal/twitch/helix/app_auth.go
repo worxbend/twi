@@ -43,12 +43,12 @@ func (c *AppTokenClient) Acquire(ctx context.Context) (auth.Secret, time.Time, e
 	values := url.Values{"client_id": {c.clientID}, "client_secret": {c.secret.Reveal()}, "grant_type": {"client_credentials"}}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL, strings.NewReader(values.Encode()))
 	if err != nil {
-		return auth.NewSecret(""), time.Time{}, errors.New("cannot create app token request")
+		return auth.NewSecret(""), time.Time{}, twitch.NewSafeError("cannot create app token request", err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response, err := c.client.Do(request)
 	if err != nil {
-		return auth.NewSecret(""), time.Time{}, errors.New("app token endpoint unavailable")
+		return auth.NewSecret(""), time.Time{}, twitch.NewSafeError("app token endpoint unavailable", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 200 {
@@ -74,12 +74,12 @@ func (c *AppTokenClient) Acquire(ctx context.Context) (auth.Secret, time.Time, e
 func (c *AppTokenClient) Validate(ctx context.Context, token auth.Secret) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.validateURL, nil)
 	if err != nil {
-		return errors.New("cannot create app validation request")
+		return twitch.NewSafeError("cannot create app validation request", err)
 	}
 	request.Header.Set("Authorization", "OAuth "+token.Reveal())
 	response, err := c.client.Do(request)
 	if err != nil {
-		return errors.New("app token validation unavailable")
+		return twitch.NewSafeError("app token validation unavailable", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 200 {

@@ -19,7 +19,8 @@ import (
 // A cancelled or timed-out context is returned unchanged: that is the caller's
 // own doing, and wrapping it would hide the sentinel value the caller checks
 // for. Every other error keeps its text with the credential values in
-// credentials replaced by a placeholder.
+// credentials replaced by a placeholder, and keeps err reachable through
+// errors.Is and errors.As.
 func credentialSafeError(action string, err error, credentials twitch.TokenCredentials) error {
 	if err == nil {
 		return nil
@@ -27,7 +28,7 @@ func credentialSafeError(action string, err error, credentials twitch.TokenCrede
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return errors.New(action + ": " + redactCredentials(err.Error(), credentials))
+	return twitch.NewSafeError(action+": "+redactCredentials(err.Error(), credentials), err)
 }
 
 // credentialSafeUserError is credentialSafeError for the Helix adapters, which
