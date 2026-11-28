@@ -72,6 +72,10 @@ var (
 		"internal/history", "internal/render", "internal/reveal", "internal/animation",
 		"internal/theme", "internal/config", "internal/debuglog", "internal/assets", "internal/notify",
 	})
+	twitchAdapterAllow = []string{
+		"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
+		"internal/twitch/jsonbody", "internal/twitch/eventstream", "internal/debuglog", "internal/sendquota",
+	}
 	cliAllow = slices.Concat(kernel, []string{"internal/twitch", "internal/auth"}, application, []string{
 		"internal/app", "internal/theme", "internal/config", "internal/output",
 		"internal/debuglog", "internal/doctor",
@@ -173,11 +177,15 @@ var productionRules = []rule{
 		why: "ADR 0011 L3: read-only diagnostics; validating settings must not link render, animation, theme or charm.land",
 	},
 	{
-		pkgs: []string{"internal/twitch/irc", "internal/twitch/eventsub", "internal/twitch/helix"},
-		allow: []string{
-			"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
-			"internal/twitch/jsonbody", "internal/twitch/eventstream", "internal/debuglog", "internal/sendquota",
-		},
+		pkgs:         []string{"internal/twitch/irc"},
+		allow:        twitchAdapterAllow,
+		denyExternal: []string{"net/http", "net/url"},
+		why: "ADR 0011 L3 + NET-008: the IRC adapter speaks IRC only; " +
+			"OAuth token refresh belongs to runtimeauth, never a second HTTP client here",
+	},
+	{
+		pkgs:  []string{"internal/twitch/eventsub", "internal/twitch/helix"},
+		allow: twitchAdapterAllow,
 		why: "ADR 0011 L3: Twitch adapters translate wire formats into the twitch model; " +
 			"no UI, application, config, storage, history or cli",
 	},
