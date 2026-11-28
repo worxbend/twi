@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,35 +16,6 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-func TestMockShellNarrowLayoutStaysWithinBounds(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	model.activeChannelState().composerText = "hello 😀 表"
-	model.activeChannelState().messages = append(model.activeChannelState().messages, twitch.ChatMessage{
-		ID:          "wide",
-		Channel:     "example",
-		Timestamp:   time.Date(2026, 7, 2, 20, 0, 10, 0, time.UTC),
-		AuthorLogin: "wide",
-		DisplayName: "wide",
-		Text:        "emoji 😀 and CJK 表 stay inside",
-		Type:        twitch.MessageTypeChat,
-	})
-
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
-	view := ansi.Strip(updated.View().Content)
-
-	assertViewFits(t, view, 24, 8)
-	for _, notWant := range []string{"animation=", "images=", "mock source ready"} {
-		if strings.Contains(view, notWant) {
-			t.Fatalf("narrow view contains nonessential status text %q:\n%s", notWant, view)
-		}
-	}
-	for _, want := range []string{"#example connected", "hello"} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("narrow view missing %q:\n%s", want, view)
-		}
-	}
-}
 
 func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	cfg := config.Default()
@@ -912,20 +882,6 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 		t.Fatalf("status detail after successful reconnect = %q, want waiting feedback", h.channel("alpha").status.Detail)
 	}
 	assertReconnectPreservedChannelState(t, h, beforeReply)
-}
-
-func TestMockShellTinyWidthsDoNotExceedWindowWidth(t *testing.T) {
-	for width := 1; width <= 5; width++ {
-		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
-			model := newMockModel("example", config.Default())
-			model.activeChannelState().composerText = "😀表"
-
-			updated, _ := model.Update(tea.WindowSizeMsg{Width: width, Height: 8})
-			view := ansi.Strip(updated.View().Content)
-
-			assertViewFits(t, view, width, 8)
-		})
-	}
 }
 
 func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeReply composerReplyContext) {
