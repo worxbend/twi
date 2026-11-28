@@ -47,6 +47,10 @@ report their build revision and `development` unless an explicit version is supp
 
 - The chat view no longer recounts the whole scrollback after each message
   while it follows the live tail, so busy channels use less CPU and memory.
+### Changed
+
+- History message deletions and reply-parent checks look up message ids through
+  the store's identity index instead of scanning the whole channel.
 
 ## [0.19.0] — 2026-10-12
 

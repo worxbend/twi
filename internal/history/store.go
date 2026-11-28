@@ -453,7 +453,7 @@ func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) e
 		if r.TargetMessageID == "" {
 			return errors.New("message deletion lacks target identity")
 		}
-		predicate += " AND message_id=?"
+		predicate += " AND message_id=? AND message_id<>''"
 		args = append(args, r.TargetMessageID)
 		if _, e := tx.ExecContext(ctx, "INSERT OR IGNORE INTO tombstones VALUES(?,?,?)", r.Channel.Login, r.TargetMessageID, r.EventAt.UnixNano()); e != nil {
 			return e

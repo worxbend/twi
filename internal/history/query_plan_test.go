@@ -7,16 +7,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/automation"
 )
 
 // identityLookup is one store statement that looks events up by message_id.
 // sources are Go source fragments that must appear in the package, so the
 // copied SQL cannot drift from what the store executes.
 type identityLookup struct {
-	name     string
-	sql      string
-	sources  []string
-	enabling string // task that makes the statement use the index; "" runs today
+	name    string
+	sql     string
+	sources []string
 }
 
 // identityLookups lists the message_id lookups on events in their indexed
@@ -29,22 +31,19 @@ var identityLookups = []identityLookup{
 		sources: []string{`predicate += " AND message_id=?`, `" FROM events WHERE "+predicate+" AND message_id<>''"`},
 	},
 	{
-		name:     "reply parent deleted",
-		sql:      "SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)",
-		sources:  []string{"SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)"},
-		enabling: "T-014",
+		name:    "reply parent deleted",
+		sql:     "SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)",
+		sources: []string{"SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)"},
 	},
 	{
-		name:     "reply parent behind boundary",
-		sql:      "SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')",
-		sources:  []string{"SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')"},
-		enabling: "T-014",
+		name:    "reply parent behind boundary",
+		sql:     "SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')",
+		sources: []string{"SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')"},
 	},
 	{
-		name:     "message deletion redaction",
-		sql:      "UPDATE events SET deleted=1 WHERE channel=? AND kind IN ('message','user_notice') AND message_id=? AND message_id<>''",
-		sources:  []string{`predicate += " AND message_id=? AND message_id<>''"`},
-		enabling: "T-014",
+		name:    "message deletion redaction",
+		sql:     "UPDATE events SET deleted=1 WHERE channel=? AND kind IN ('message','user_notice') AND message_id=? AND message_id<>''",
+		sources: []string{`predicate += " AND message_id=? AND message_id<>''"`},
 	},
 }
 
@@ -56,9 +55,6 @@ func TestMessageIDLookupsUseIdentityIndex(t *testing.T) {
 	source := packageSource(t)
 	for _, lookup := range identityLookups {
 		t.Run(lookup.name, func(t *testing.T) {
-			if lookup.enabling != "" {
-				t.Skip("enabled by " + lookup.enabling)
-			}
 			for _, fragment := range lookup.sources {
 				if !strings.Contains(source, fragment) {
 					t.Fatalf("store no longer contains %q; update this lookup to the executed SQL", fragment)
@@ -70,6 +66,45 @@ func TestMessageIDLookupsUseIdentityIndex(t *testing.T) {
 			}
 			if plan := explainPlan(t, s.db, lookup.sql, args...); !strings.Contains(plan, "event_message_identity") {
 				t.Fatalf("plan does not use event_message_identity:\n%s", plan)
+			}
+		})
+	}
+}
+
+// TestReplyWithEmptyParentKeepsLegacyRedaction pins PERF-031 step 4. An empty
+// reply-parent-msg-id tag reaches the store as ParentID "". Such a reply keeps
+// the pre-index lookups, which match stored rows whose message_id is also "".
+func TestReplyWithEmptyParentKeepsLegacyRedaction(t *testing.T) {
+	cases := []struct {
+		name       string
+		bannedUser string
+		wantText   string
+	}{
+		{name: "deleted empty-id row redacts the preview", bannedUser: "user", wantText: ""},
+		{name: "live empty-id row keeps the preview despite a boundary", bannedUser: "other", wantText: "parent body"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := fixture(t)
+			ctx := context.Background()
+			at := time.Now().UTC()
+			parent := message("alpha", "", at)
+			if _, _, err := s.Append(ctx, parent); err != nil {
+				t.Fatal(err)
+			}
+			ban := automation.Record{Type: "user_banned", Channel: parent.Channel, TargetUserID: tc.bannedUser, ReceivedAt: at}
+			if _, _, err := s.Append(ctx, ban); err != nil {
+				t.Fatal(err)
+			}
+			reply := message("alpha", "reply", at.Add(time.Second))
+			reply.Author.ID = "replier"
+			reply.Reply = &automation.Reply{ParentID: "", Text: "parent body"}
+			got, _, err := s.Append(ctx, reply)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Reply.Text != tc.wantText {
+				t.Fatalf("reply preview = %q, want %q", got.Reply.Text, tc.wantText)
 			}
 		})
 	}
