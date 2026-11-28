@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/twitch"
 	"modernc.org/sqlite"
 )
 
@@ -162,25 +161,10 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 }
 
 func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, r automation.Record) (automation.Record, bool, error) {
-	if kindOf(r) == kindSendResult || r.Source == "local" {
-		return r, false, errors.New("only observed records may enter history")
+	r, e := normalizeObserved(r, time.Now().UTC())
+	if e != nil {
+		return r, false, e
 	}
-	r.SchemaVersion = 1
-	channel, err := twitch.ParseChannel(r.Channel.Login)
-	if err != nil {
-		return r, false, err
-	}
-	r.Channel.Login = channel.String()
-	if r.ReceivedAt.IsZero() {
-		r.ReceivedAt = time.Now().UTC()
-	}
-	if r.EventAt.IsZero() {
-		r.EventAt = r.ReceivedAt
-		r.TimeSource = "received"
-	}
-	r.Source = "history"
-	r.Cursor = nil
-	var e error
 	if isRedactableKind(kindOf(r)) {
 		var n int
 		e = tx.QueryRowContext(ctx, "SELECT count(*) FROM tombstones WHERE channel=? AND message_id=?", r.Channel.Login, r.ID).Scan(&n)
@@ -241,16 +225,6 @@ func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, 
 	r.Cursor = &c
 	return r, true, nil
 }
-func redact(r *automation.Record) {
-	r.Text = ""
-	r.Fragments = nil
-	r.SystemText = ""
-	r.NoticeParameters = nil
-	if r.Reply != nil {
-		r.Reply.Text = ""
-	}
-}
-
 func storageError(err error) error {
 	var databaseError *sqlite.Error
 	if errors.As(err, &databaseError) && databaseError.Code()&255 == 13 {

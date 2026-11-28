@@ -73,7 +73,7 @@
     "func:internal/cli.validateProducerInput": 63,
     "func:internal/doctor.TestDoctorReportsTokenValidationStates": 76,
     "func:internal/history.(*Attachment).run": 107,
-    "func:internal/history.(*Store).appendRecord": 79,
+    "func:internal/history.(*Store).appendRecord": 64,
     "func:internal/history.(*Store).read": 78,
     "func:internal/history.TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery": 75,
     "func:internal/history.TestSlowConsumerWorkload": 92,
