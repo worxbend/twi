@@ -17,14 +17,8 @@ import (
 )
 
 const (
-	mockIncomingDelay     = 650 * time.Millisecond
-	revealTickInterval    = 20 * time.Millisecond
-	sidebarMinWidth       = 72
-	sidebarNormalSize     = 18
-	sidebarWideSize       = 24
-	activityLogMinWidth   = 100
-	activityLogNormalSize = 28
-	activityLogWideSize   = 34
+	mockIncomingDelay  = 650 * time.Millisecond
+	revealTickInterval = 20 * time.Millisecond
 	// sidebarCloseAffordance marks the highlighted sidebar row as closable
 	// with x (keyboard) or a click on the glyph itself (mouse).
 	sidebarCloseAffordance = " ✕"
@@ -34,21 +28,6 @@ const (
 	emptyStateScannerGlyph = "◆"
 	emptyStateScannerWidth = 16
 )
-
-// paneState is the standing show/hide and width choices for the columns
-// beside chat.
-//
-// A zero width override means "size this pane from the terminal width"; a
-// configured or resized value is clamped at layout time rather than when it
-// is set, because what a terminal can afford is not knowable until it reports
-// its size.
-type paneState struct {
-	activityVisibility    activityVisibility
-	sidebarWidthOverride  int
-	activityWidthOverride int
-	sidebarVisibility     sidebarVisibility
-	sidebarSelected       int
-}
 
 // shellTab is a top-level screen selectable from the tab bar. tabChat is the
 // zero value so a freshly constructed model always starts on Chat.

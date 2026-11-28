@@ -37,6 +37,15 @@ const (
 	minChatWidthAfterPanes = 32
 )
 
+const (
+	sidebarMinWidth       = 72
+	sidebarNormalSize     = 18
+	sidebarWideSize       = 24
+	activityLogMinWidth   = 100
+	activityLogNormalSize = 28
+	activityLogWideSize   = 34
+)
+
 // toggleActivity flips the activity column between shown and hidden,
 // starting from whatever the layout currently shows so the first press
 // always does the visible thing regardless of what auto had decided. This
@@ -155,4 +164,19 @@ func paneWidthOrDefault(override, fallback, minimum, maximum, totalWidth, otherP
 		want = override
 	}
 	return clampPaneWidth(want, minimum, maximum, totalWidth, otherPaneWidth)
+}
+
+// paneState is the standing show/hide and width choices for the columns
+// beside chat.
+//
+// A zero width override means "size this pane from the terminal width"; a
+// configured or resized value is clamped at layout time rather than when it
+// is set, because what a terminal can afford is not knowable until it reports
+// its size.
+type paneState struct {
+	activityVisibility    activityVisibility
+	sidebarWidthOverride  int
+	activityWidthOverride int
+	sidebarVisibility     sidebarVisibility
+	sidebarSelected       int
 }
