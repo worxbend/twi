@@ -40,12 +40,8 @@ func TestDoctorRunsWithoutCredentialsAndUsesWarnings(t *testing.T) {
 	if check := doctorCheck(t, report, "legacy asset cache"); check.Status != StatusOK {
 		t.Fatalf("cache pruning status = %q, want ok; detail=%q", check.Status, check.Detail)
 	}
-	entries, err := os.ReadDir(cacheDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("cache diagnostics left entries behind: %#v", entries)
+	if _, err := os.Stat(cacheDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cache diagnostics created %s (stat err=%v); doctor must stay read-only", cacheDir, err)
 	}
 }
 

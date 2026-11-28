@@ -4,10 +4,10 @@
 // It lives outside internal/app because it is not part of the terminal UI. It
 // draws nothing, holds no shell state, and imports neither Bubble Tea nor
 // lipgloss -- it reads configuration, credentials, the terminal environment
-// and the filesystem, and returns a Report that the CLI prints. Keeping it in
-// the UI package meant those 600 lines were rebuilt and reasoned about
-// alongside chat rendering, and it was the only reason internal/app depended
-// on internal/storage at all.
+// and the filesystem, never writing to any of them, and returns a Report
+// that the CLI prints. Keeping it in the UI package meant those 600 lines were
+// rebuilt and reasoned about alongside chat rendering, and it was the only
+// reason internal/app depended on internal/storage at all.
 package doctor
 
 import (

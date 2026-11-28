@@ -54,6 +54,9 @@ report their build revision and `development` unless an explicit version is supp
 - **Mention completion:** tab inserts the chatter's login when their display
   name is localized (`@tanaka`, not `@田中`), so the mention reaches them; the
   suggestion strip shows `田中 (tanaka)`.
+- **Read-only `twi doctor`:** the cache check no longer creates the cache
+  directory or writes a probe file; a missing directory is reported as "not
+  created yet".
 
 ## [0.19.0] — 2026-10-12
 
