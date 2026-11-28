@@ -147,21 +147,6 @@ func TextDone(text string, cfg TextConfig, elapsed time.Duration) bool {
 	return revealedClusters(total, cfg, elapsed) >= total
 }
 
-// TextPlain returns the unstyled text of a frame, which is what the label
-// occupies on screen.
-func TextPlain(cells []TextCell) string {
-	var builder strings.Builder
-	for _, cell := range cells {
-		builder.WriteString(cell.Text)
-	}
-	return builder.String()
-}
-
-// TextWidth returns the display width of a frame in terminal cells.
-func TextWidth(cells []TextCell) int {
-	return uniseg.StringWidth(TextPlain(cells))
-}
-
 type textCluster struct {
 	text  string
 	width int

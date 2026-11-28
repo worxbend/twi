@@ -46,8 +46,8 @@ func TestTextFramePreservesDisplayWidthAcrossFrames(t *testing.T) {
 				for step := -2; step < 40; step++ {
 					elapsed := time.Duration(step) * 60 * time.Millisecond
 					cells := TextFrame(testCase.text, textConfig(effect), elapsed)
-					if got := TextWidth(cells); got != testCase.width {
-						t.Fatalf("%s width at %s = %d, want %d (%q)", effect, elapsed, got, testCase.width, TextPlain(cells))
+					if got := textWidth(cells); got != testCase.width {
+						t.Fatalf("%s width at %s = %d, want %d (%q)", effect, elapsed, got, testCase.width, textPlain(cells))
 					}
 				}
 			}
@@ -60,8 +60,8 @@ func TestTextFrameBouncePreservesTrackWidth(t *testing.T) {
 	cfg.Width = 16
 	for step := range 60 {
 		cells := TextFrame("◆", cfg, time.Duration(step)*90*time.Millisecond)
-		if got := TextWidth(cells); got != 16 {
-			t.Fatalf("bounce width at step %d = %d, want 16 (%q)", step, got, TextPlain(cells))
+		if got := textWidth(cells); got != 16 {
+			t.Fatalf("bounce width at step %d = %d, want 16 (%q)", step, got, textPlain(cells))
 		}
 	}
 }
@@ -71,12 +71,12 @@ func TestTypewriterRevealsClustersInOrderAndSettles(t *testing.T) {
 	cfg.Step = 50 * time.Millisecond
 	const text = "hello 💜"
 
-	blank := TextPlain(TextFrame(text, cfg, -time.Second))
+	blank := textPlain(TextFrame(text, cfg, -time.Second))
 	if strings.TrimSpace(blank) != "" {
 		t.Fatalf("frame before the effect starts = %q, want blank", blank)
 	}
 
-	revealed := TextPlain(TextFrame(text, cfg, 150*time.Millisecond))
+	revealed := textPlain(TextFrame(text, cfg, 150*time.Millisecond))
 	if !strings.HasPrefix(revealed, "hel") {
 		t.Fatalf("frame after 3 steps = %q, want it to start with %q", revealed, "hel")
 	}
@@ -87,7 +87,7 @@ func TestTypewriterRevealsClustersInOrderAndSettles(t *testing.T) {
 	// The emoji is one cluster, so it lands whole rather than as a partial
 	// two-column write.
 	done := TextFrame(text, cfg, time.Second)
-	if got := TextPlain(done); got != text {
+	if got := textPlain(done); got != text {
 		t.Fatalf("settled frame = %q, want %q", got, text)
 	}
 	if !TextDone(text, cfg, time.Second) {
@@ -105,7 +105,7 @@ func TestTypewriterCaretBlinksAtTheRevealHead(t *testing.T) {
 
 	var withCaret, withoutCaret bool
 	for step := 1; step < 12; step++ {
-		frame := TextPlain(TextFrame("hello world", cfg, time.Duration(step)*cfg.Step))
+		frame := textPlain(TextFrame("hello world", cfg, time.Duration(step)*cfg.Step))
 		if strings.Contains(frame, "▌") {
 			withCaret = true
 			continue
@@ -115,7 +115,7 @@ func TestTypewriterCaretBlinksAtTheRevealHead(t *testing.T) {
 	if !withCaret || !withoutCaret {
 		t.Fatalf("caret blink: visible=%t hidden=%t, want both across the reveal", withCaret, withoutCaret)
 	}
-	if strings.Contains(TextPlain(TextFrame("hello world", cfg, time.Minute)), "▌") {
+	if strings.Contains(textPlain(TextFrame("hello world", cfg, time.Minute)), "▌") {
 		t.Fatal("settled typewriter still shows a caret, want it dropped")
 	}
 }
@@ -127,8 +127,8 @@ func TestGradientWaveRotatesColorsWithoutChangingText(t *testing.T) {
 
 	first := TextFrame(text, cfg, 0)
 	later := TextFrame(text, cfg, 400*time.Millisecond)
-	if TextPlain(first) != text || TextPlain(later) != text {
-		t.Fatalf("gradient wave altered the text: %q / %q", TextPlain(first), TextPlain(later))
+	if textPlain(first) != text || textPlain(later) != text {
+		t.Fatalf("gradient wave altered the text: %q / %q", textPlain(first), textPlain(later))
 	}
 	if sameColors(first, later) {
 		t.Fatal("gradient wave colors are identical four steps apart, want the wave to move")
@@ -147,8 +147,8 @@ func TestShimmerSweepsAHighlightAndRests(t *testing.T) {
 	resting := 0
 	for step := 0; step < uniseg.StringWidth(text)+shimmerRest; step++ {
 		cells := TextFrame(text, cfg, time.Duration(step)*cfg.Step)
-		if TextPlain(cells) != text {
-			t.Fatalf("shimmer altered the text at step %d: %q", step, TextPlain(cells))
+		if textPlain(cells) != text {
+			t.Fatalf("shimmer altered the text at step %d: %q", step, textPlain(cells))
 		}
 		if hasColorOtherThan(cells, cfg.Base) {
 			highlighted++
@@ -173,7 +173,7 @@ func TestBounceTravelsBothWaysAndLeavesATrail(t *testing.T) {
 	trailed := false
 	for step := range 24 {
 		cells := TextFrame("◆", cfg, time.Duration(step)*cfg.Step)
-		plain := TextPlain(cells)
+		plain := textPlain(cells)
 		positions = append(positions, uniseg.StringWidth(plain[:strings.Index(plain, "◆")]))
 		if strings.Count(plain, "◆") > 1 {
 			trailed = true
@@ -207,8 +207,8 @@ func TestBounceTravelsBothWaysAndLeavesATrail(t *testing.T) {
 func TestBounceWithoutRoomRendersStatically(t *testing.T) {
 	cfg := textConfig(EffectBounce)
 	cfg.Width = 1
-	first := TextPlain(TextFrame("◆", cfg, 0))
-	later := TextPlain(TextFrame("◆", cfg, time.Second))
+	first := textPlain(TextFrame("◆", cfg, 0))
+	later := textPlain(TextFrame("◆", cfg, time.Second))
 	if first != "◆" || later != "◆" {
 		t.Fatalf("stationary bounce = %q / %q, want %q", first, later, "◆")
 	}
@@ -223,10 +223,10 @@ func TestModeOffRendersTheStaticFrameForEveryEffect(t *testing.T) {
 
 		first := TextFrame(text, cfg, 0)
 		later := TextFrame(text, cfg, 3*time.Second)
-		if TextPlain(first) != text {
-			t.Fatalf("%s with animation off = %q, want the plain label", effect, TextPlain(first))
+		if textPlain(first) != text {
+			t.Fatalf("%s with animation off = %q, want the plain label", effect, textPlain(first))
 		}
-		if !sameColors(first, later) || TextPlain(first) != TextPlain(later) {
+		if !sameColors(first, later) || textPlain(first) != textPlain(later) {
 			t.Fatalf("%s with animation off changed between frames", effect)
 		}
 		if !TextDone(text, cfg, 0) {

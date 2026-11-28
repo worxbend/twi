@@ -1,7 +1,7 @@
 {
   "entries": {
     "file:internal/animation/reveal.go": 465,
-    "file:internal/animation/text.go": 481,
+    "file:internal/animation/text.go": 466,
     "file:internal/app/channel_state.go": 508,
     "file:internal/app/command_palette.go": 564,
     "file:internal/app/shell.go": 2839,
