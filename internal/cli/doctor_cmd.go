@@ -1,0 +1,120 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"strings"
+
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/textsafe"
+)
+
+func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var cfgPath, account string
+	fs.StringVar(&account, "account", "", "explicit named credential account")
+	var debugFlags debugFlagOptions
+	addConfigFlag(fs, &cfgPath)
+	addDebugFlags(fs, &debugFlags)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "unexpected doctor positional arguments")
+		return 2
+	}
+	if err := r.selectAccount(account); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	environ := os.Environ()
+	overrides := config.Overrides{ConfigPath: cfgPath}
+	applyDebugFlagOverrides(&overrides, debugFlags)
+	cfg, loadErr := config.Load(environ, overrides)
+	if loadErr != nil {
+		fallback, err := config.LoadEnvOnly(environ, overrides)
+		if err != nil {
+			reportLoadConfigError(stderr, err)
+			return 1
+		}
+		cfg = fallback
+	}
+	// applyStoredCredentials already records any load error on the status it
+	// returns, so the error result itself is only a signal to skip ahead.
+	credentialStatus, _ := r.applyStoredCredentials(ctx, &cfg)
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
+	if !ok {
+		return 1
+	}
+	defer closeLog()
+	logger.Log(ctx, "cli.doctor.start")
+
+	report := r.buildDoctorReport(ctx, cfg, loadErr)
+	if credentialStatus.reportable() {
+		printDoctorCheck(stdout, credentialFileDoctorCheck(credentialStatus))
+	}
+	for _, check := range report.Checks {
+		printDoctorCheck(stdout, check)
+	}
+	logger.Log(ctx, "cli.doctor.complete", slog.Int("check_count", len(report.Checks)))
+	return 0
+}
+
+// printDoctorCheck is the last stop before the terminal for every doctor
+// line, including checks built outside doctor.Run, so it strips terminal
+// controls from the text a check may quote from a store or a remote error.
+// Redaction already happened where each check was built.
+func printDoctorCheck(stdout io.Writer, check doctor.Check) {
+	fmt.Fprintf(stdout, "[%s] %s: %s\n", check.Status, textsafe.Display(check.Name), textsafe.Display(check.Detail))
+}
+
+// reportable reports whether the credential load produced anything worth its
+// own doctor check line: a store identity, a found record, or a load error.
+func (s credentialLoadStatus) reportable() bool {
+	return s.Path != "" || s.Label != "" || s.Location != "" || s.Present || s.Err != nil
+}
+
+func credentialFileDoctorCheck(status credentialLoadStatus) doctor.Check {
+	label := strings.TrimSpace(status.Label)
+	if label == "" {
+		label = "credential store"
+	}
+	location := strings.TrimSpace(status.Location)
+	if location == "" {
+		location = strings.TrimSpace(status.Path)
+	}
+	if location == "" {
+		location = label
+	}
+	displayLocation := config.RedactDisplayValue(location)
+	if status.Err != nil {
+		return doctor.Check{
+			Name:   label,
+			Status: doctor.StatusWarn,
+			Detail: fmt.Sprintf("%s load failed: %s; using env/config/defaults", displayLocation, config.RedactDisplayValue(status.Err.Error())),
+		}
+	}
+	if status.Present {
+		return doctor.Check{
+			Name:   label,
+			Status: doctor.StatusOK,
+			Detail: displayLocation + " loaded",
+		}
+	}
+	return doctor.Check{
+		Name:   label,
+		Status: doctor.StatusWarn,
+		Detail: displayLocation + " not found; run `twi login` after configuring a Twitch app client",
+	}
+}
