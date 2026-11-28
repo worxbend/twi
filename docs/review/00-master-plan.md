@@ -3450,3 +3450,22 @@ Phase 1 implementation surfaced the items below. Each new task gets the next fre
 - **Race and timing.** Wall-clock budget tests skip under `-race` as they do under `-short`. Scaling tests take the best of three samples.
 - **Moderation SLO.** A single ban costs 6–7 ms at 50k rows. A batch of 10 bans that each redact 400 rows has p99 about 270 ms. Rewrite the `docs/history-performance.md` SLO per transaction kind at T-152.
 - **Accepted risks.** OAuth state is visible on the browser's argv (SEC-008/SEC-020). Two identical concurrent IRC sends can both pass the local duplicate check; Twitch rejects the second.
+
+#### Checkpoint C1 (2026-11-28): passed
+
+Phase 1 is done: T-014..T-047 and T-179..T-190.
+
+All gates ran in the isolated env, and every one passed:
+- gofmt, vet, `go test ./...`, `go test -race ./...`
+- `-race -count=5 ./internal/cli`. The earlier flake did not reproduce.
+- `TestReplyIngestDoesNotScaleWithStoreSize` and `TestModerationCostIsIndexed` in non-short mode
+- view and render goldens under `TZ=Asia/Tokyo`
+- staticcheck, govulncheck ("No vulnerabilities found"), `go mod tidy`
+- archtest, the coupling ratchet (243/317), the workflow, site and pin scripts
+- `$HOME` isolation
+- smoke commands, `git diff --check`, `release-dry-run.sh --skip-docker`
+
+Follow-ups noted after §10.5 was written:
+- **T-087:** `internal/cli/history.go` hard-codes the `"1GiB"` budget; export `history.DefaultMaxBytes`. The auth Redactor lacks the `Authorization: OAuth <token>` pattern that debuglog has.
+- **T-121:** must move `config/theme_colors.go` together with `ResolveTheme`.
+- **T-173:** document the invalid theme-colour warning.

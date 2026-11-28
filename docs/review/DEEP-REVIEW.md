@@ -3451,6 +3451,25 @@ Phase 1 implementation surfaced the items below. Each new task gets the next fre
 - **Moderation SLO.** A single ban costs 6–7 ms at 50k rows. A batch of 10 bans that each redact 400 rows has p99 about 270 ms. Rewrite the `docs/history-performance.md` SLO per transaction kind at T-152.
 - **Accepted risks.** OAuth state is visible on the browser's argv (SEC-008/SEC-020). Two identical concurrent IRC sends can both pass the local duplicate check; Twitch rejects the second.
 
+#### Checkpoint C1 (2026-11-28): passed
+
+Phase 1 is done: T-014..T-047 and T-179..T-190.
+
+All gates ran in the isolated env, and every one passed:
+- gofmt, vet, `go test ./...`, `go test -race ./...`
+- `-race -count=5 ./internal/cli`. The earlier flake did not reproduce.
+- `TestReplyIngestDoesNotScaleWithStoreSize` and `TestModerationCostIsIndexed` in non-short mode
+- view and render goldens under `TZ=Asia/Tokyo`
+- staticcheck, govulncheck ("No vulnerabilities found"), `go mod tidy`
+- archtest, the coupling ratchet (243/317), the workflow, site and pin scripts
+- `$HOME` isolation
+- smoke commands, `git diff --check`, `release-dry-run.sh --skip-docker`
+
+Follow-ups noted after §10.5 was written:
+- **T-087:** `internal/cli/history.go` hard-codes the `"1GiB"` budget; export `history.DefaultMaxBytes`. The auth Redactor lacks the `Authorization: OAuth <token>` pattern that debuglog has.
+- **T-121:** must move `config/theme_colors.go` together with `ResolveTheme`.
+- **T-173:** document the invalid theme-colour warning.
+
 
 ---
 
@@ -7308,7 +7327,7 @@ Recommended execution order for implementers:
   - Magic numbers: `version > 7` (`store.go:153`), `version < 6` (`store.go:156`), `s.schema >= 7` (`redaction_migration.go:79,86`), `s.schema < 7` (`query.go:176`).
   - The policy default `604800000000000,1073741824` is duplicated (`store.go:183,240`).
   - The uuid is concatenated into SQL: `"INSERT INTO store_metadata(singleton,uuid) VALUES(1,'"+id+"')` (`store.go:241`). It is hex-safe today, but the pattern is bad.
-- Problem: there is no single schema timeline, so a v8 needs edits in `open`, the max-version gate, the reader gate and every `schema >= 7` site. Fresh and upgraded stores take different paths. Mid-string failure in a v2-v5 string: `open` defers `s.Close()` on error, so the connection closes and SQLite rolls back. `TestProcessKillRecoveryAndInterruptedMigration` covers the interrupted-DDL case. The divergence is therefore maintainability, not a confirmed defect.
+- Problem: there is no single schema timeline, so a v8 needs edits in `open`, the max-version gate, the reader gate and every `schema >= 7` site. Fresh and upgraded stores take different paths. Mid-string failure in a v2-v5 string: this review first said `open` defers `s.Close()` on error, so the connection closes and SQLite rolls back. That was false until T-182 (`a9baf4d`). `open` named its result `s`, so every `return nil, err` set `s` to nil before the deferred `Close` ran, and each refused open leaked the connection and the writer lock. A retry in the same process got `ErrWriterBusy`. T-182 builds the store in a local, so the defer now closes it. `TestProcessKillRecoveryAndInterruptedMigration` covers the interrupted-DDL case. The divergence is therefore maintainability, not a confirmed defect.
 - Recommendation:
   1. Pin. Add `TestMigrationsFromEveryVersion`. It builds fixture databases at `user_version` 1-6 from the historical DDL: copy today's strings verbatim into `internal/history/testdata_migrations_test.go`; the v1 DDL is `store.go:227-237` minus the later tables. Open each fixture with `OpenExistingWriter` and assert:
      - `user_version == 7`;
