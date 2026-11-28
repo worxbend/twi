@@ -3,6 +3,8 @@ package config
 import (
 	"net/url"
 	"strings"
+
+	"github.com/worxbend/twi/internal/secret"
 )
 
 const redacted = "[redacted]"
@@ -46,65 +48,16 @@ func redactUnsafe(value string) string {
 	return value
 }
 
-// secretMarkers are the credential-shaped substrings containsSecretMarker
-// scans for. Package-level because the list is constant and the scan runs
-// once per displayed config value.
-var secretMarkers = []string{
-	"oauth:",
-	"oauth_token=",
-	"oauth-token=",
-	"oauth_token:",
-	"oauth-token:",
-	"access_token=",
-	"access-token=",
-	"access_token:",
-	"access-token:",
-	"refresh_token=",
-	"refresh-token=",
-	"refresh_token:",
-	"refresh-token:",
-	"client_secret=",
-	"client-secret=",
-	"client_secret:",
-	"client-secret:",
-	"authorization_code=",
-	"authorization-code=",
-	"authorization_code:",
-	"authorization-code:",
-	"code_verifier=",
-	"code-verifier=",
-	"code_verifier:",
-	"code-verifier:",
-	"code_challenge=",
-	"code-challenge=",
-	"code_challenge:",
-	"code-challenge:",
-	"state=",
-	"state:",
-	"code=",
-	"code:",
-	"authorization=",
-	"authorization: bearer",
-	"bearer ",
-	"bearer%20",
-}
-
 // containsSecretMarker reports whether a config value looks like it carries a
 // credential, so `twi config show` prints a marker instead of the value.
 //
-// See the note on debuglog.containsCredentialMarker: twi has two scanners of
-// this shape and they must stay separate. This one reads config values, where
-// a credential arrives as an explicit "key=" or "key:" pair, so it matches
-// those forms and their hyphenated spellings rather than bare words -- a bare
-// "authorization" would redact a legitimate setting.
+// It shares secret's credential-key list with debuglog.containsCredentialMarker
+// but not its mode. This one reads config values, where a credential arrives
+// as an explicit "key=" or "key:" pair, so it uses secret.MarkerStrict, which
+// matches those forms and their hyphenated spellings rather than bare words --
+// a bare "authorization" would redact a legitimate setting.
 func containsSecretMarker(value string) bool {
-	lower := strings.ToLower(value)
-	for _, marker := range secretMarkers {
-		if strings.Contains(lower, marker) {
-			return true
-		}
-	}
-	return false
+	return secret.ContainsCredentialMarker(value, secret.MarkerStrict)
 }
 
 func containsURLUserInfo(value string) bool {
