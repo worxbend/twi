@@ -12,10 +12,14 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-func TestGradientBackgroundLinePreservesRequestedWidth(t *testing.T) {
-	line := gradientBackgroundLine(" ✦ twi 視聴者", 24, "#ff8000", "#00c0ff", "#ffffff", "#000000", 3, true)
-	if got := lipgloss.Width(line); got != 24 {
-		t.Fatalf("gradient line width = %d, want 24: %q", got, line)
+func TestGradientForegroundTextPreservesDisplayWidth(t *testing.T) {
+	const label = " ✦ twi 視聴者"
+	line := gradientForegroundText(label, "#ff8000", "#00c0ff", "#000000", 3, true)
+	if got, want := lipgloss.Width(line), lipgloss.Width(label); got != want {
+		t.Fatalf("gradient text width = %d, want %d: %q", got, want, line)
+	}
+	if got := ansi.Strip(line); got != label {
+		t.Fatalf("gradient text = %q, want %q", got, label)
 	}
 }
 

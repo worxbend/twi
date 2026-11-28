@@ -33,32 +33,6 @@ func (m shellModel) gradientEndColor() string {
 	return m.theme.Success
 }
 
-func gradientBackgroundLine(value string, width int, start, end, preferredForeground, fallbackForeground string, phase int, bold bool) string {
-	if width <= 0 {
-		return ""
-	}
-	plain := fitLine(value, width)
-	colors := theme.SeamlessGradient(start, end, width)
-	if len(colors) == 0 {
-		return plain
-	}
-	var builder strings.Builder
-	cell := 0
-	graphemes := uniseg.NewGraphemes(plain)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		color := colors[(cell+phase)%len(colors)]
-		foreground := theme.ContrastCorrectedForeground(preferredForeground, color, fallbackForeground)
-		style := lipgloss.NewStyle().
-			Foreground(lipgloss.Color(foreground)).
-			Background(lipgloss.Color(color)).
-			Bold(bold)
-		builder.WriteString(style.Render(cluster))
-		cell += uniseg.StringWidth(cluster)
-	}
-	return builder.String()
-}
-
 func gradientForegroundText(value, start, end, background string, phase int, bold bool) string {
 	width := uniseg.StringWidth(value)
 	if width <= 0 {
