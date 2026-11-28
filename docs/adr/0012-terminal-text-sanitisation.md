@@ -1,0 +1,148 @@
+# ADR 0012: terminal text sanitisation at ingest
+
+Status: accepted 2026-11-28. Refines the "normalize before rendering" rule of
+[ADR 0004](0004-normalize-chat-events-before-rendering.md), which states no
+sanitisation rule of its own.
+
+Task ids (`T-nnn`) and finding ids (`NET-nnn`, `SEC-nnn`) refer to the
+restructuring plan from the 2026-11-28 architecture review
+(`docs/review/00-master-plan.md`). This ADR records the decision that T-029
+implements (NET-001, SEC-014, SEC-013).
+
+## Context
+
+twi shows text it did not write. A terminal acts on control bytes inside that
+text: an ESC starts an escape sequence, a C1 CSI (0x9b) does the same in
+terminals that honour 8-bit controls, and a bidi override (U+202E) makes one
+string display as another. `internal/textsafe.Display` removes those
+characters. At commit `c3e372c` it was applied in three different places:
+
+- The IRC adapter (`twitch/irc/normalize.go`) and the Helix adapter
+  (`twitch/helix/*.go`) applied it at ingest, to every display field.
+- The EventSub adapter (`twitch/eventsub`) applied it nowhere. Chatter names,
+  message text, reply bodies, system messages, fragment text, badge info,
+  moderation reasons and moderation parameters were copied verbatim into
+  `twitch.Event`.
+- The render funnel (`render/fragment.go`, `fragmentFallbackText`) applied it
+  again to every drawn fragment.
+
+The `textsafe` package doc said the opposite of the code: wire text was "kept
+intact wherever twi stores or forwards it, and cleaned on the way to the
+terminal". So a `twitch.ChatMessage` meant different things depending on the
+adapter that built it. History stored sanitised IRC text and raw EventSub
+text for the same message. Consumers that never pass through the render
+funnel (activity strings built from `DisplayName`, roster and mention
+autocomplete, width math done before drawing, `output` encoders) were safe
+only if their transport happened to be IRC.
+
+`textsafe` itself had two gaps (SEC-013):
+
+- It ranged over the string, so a lone invalid byte such as `0x9b` decoded as
+  U+FFFD, which is not a control. `NeedsSanitizing` returned false and
+  `Display` returned the raw C1 byte unchanged. When another unsafe rune was
+  present, the slow path re-encoded the same byte as U+FFFD instead, so the
+  two paths disagreed.
+- Its bidi list omitted U+061C ARABIC LETTER MARK.
+
+## Decision
+
+### Normalized text is display-safe
+
+Every display field of a `twitch.Event` that an adapter produces has already
+passed through `textsafe.Display`. Display fields are author and target
+names and logins, message text, system text, reply parent login, author and
+text, fragment text, badge info, moderation reasons, and the values of
+curated parameter maps (`UserNotice.Params` and `ModerationEvent.Parameters`
+from EventSub).
+
+Each adapter owns this at its single exit point:
+
+- IRC: the `Normalize*` functions in `twitch/irc/normalize.go`.
+- EventSub: `twitch/eventsub/sanitize.go`, called at the end of `normalize`
+  (chat messages), of `normalizeControl` for `channel.chat.notification`, and
+  of `normalizeModeration`. It runs after `/me` detection, because the CTCP
+  delimiter (0x01) that marks an action is itself a control and would
+  otherwise be removed first.
+- Helix: at decode, as today.
+
+Application, history, output and UI code may rely on it. They must not add
+their own sanitisation for adapter-produced text; the adapter is the
+boundary.
+
+### The render strip stays as defence in depth
+
+`render.fragmentFallbackText` keeps calling `textsafe.Display`. It also covers
+text that never came from an adapter (mock data, history written by older
+versions, locally built strings), and it costs nothing on clean text because
+`Display` returns its input unchanged when there is nothing to remove.
+
+### Diagnostic maps stay verbatim
+
+`RawTags` on every event and the IRC `UserNotice.Params` map are the
+protocol's own key/value pairs, kept so the inspect panel can show a message
+as Twitch sent it. They are exempt from the ingest rule. Code that shows them
+sanitises them itself (`redactDiagnosticText` in `internal/app`). EventSub
+has no raw tag map; its parameter maps hold curated values and are
+sanitised.
+
+### Identifiers are not display fields
+
+Message, user and room ids, channel logins taken from Twitch routing fields
+(`Channel`, `SourceChannelLogin`), colours and type tags are not covered.
+Neither adapter sanitises them today. The render strip still applies when
+they are drawn. Widening the rule to them is a separate decision.
+
+### What textsafe removes
+
+`Display` drops, rather than replaces:
+
+- C0 controls, DEL and C1 controls (`unicode.IsControl`);
+- every byte that is not part of a valid UTF-8 sequence. A lone `0x9b` is
+  an 8-bit CSI to a terminal that honours C1; dropping invalid bytes also
+  makes the result valid UTF-8. A well-formed U+FFFD in the input is kept;
+- the bidi formatting characters LRM, RLM, ALM (U+061C), the embeddings and
+  overrides U+202A..U+202E, and the isolates U+2066..U+2069;
+- LINE SEPARATOR (U+2028) and PARAGRAPH SEPARATOR (U+2029). Unicode line
+  breaking (UAX #14) classes both as mandatory breaks (BK), so wrapping code
+  that follows it would start a new row in the middle of one message. A chat
+  row is a single logical line, and no chat text needs them.
+
+Zero-width joiners, non-joiners and variation selectors stay, because emoji
+are built from them. `NeedsSanitizing` reports exactly the condition under
+which `Display` changes its input, and clean text costs no allocation.
+
+### Parity is a test
+
+`internal/twitch/adaptertest.AssertDisplaySafe` walks every string reachable
+from a `twitch.Event` by reflection and fails on any that
+`textsafe.NeedsSanitizing` flags, except named exempt paths. The IRC and
+EventSub escape tests feed the same hostile payload through every display
+field and call it. A new field is covered without anyone remembering to add
+it. `adaptertest` is test support: production code must not import it
+(`internal/archtest`), and it may import only `twitch` and `textsafe`.
+
+## Alternatives considered
+
+- **Sanitise only at the sinks (the old package doc).** Rejected: IRC and
+  Helix already sanitise at ingest, every sink would have to remember to do
+  it, and history would keep storing the same message two ways.
+- **Sanitise in `internal/app` or `internal/output`.** Rejected: it moves the
+  boundary away from the untrusted input and still leaves history and other
+  consumers inconsistent.
+- **Replace removed characters with a visible glyph.** Rejected: a stray
+  control byte in an ordinary message would put noise on screen, and there is
+  nothing useful to show in its place.
+- **Keep U+2028/U+2029.** Rejected: they carry no meaning in a single chat
+  line, and keeping them depends on every wrapper ignoring UAX #14.
+
+## Consequences
+
+- EventSub chat text, names, reasons and parameters now match what IRC
+  produces for the same hostile input. Records captured before this change
+  may still hold raw EventSub text; the render strip covers them on display.
+- Text containing invalid UTF-8, ALM or line and paragraph separators loses
+  those characters everywhere `Display` runs.
+- A new adapter or a new display field must sanitise at the adapter exit
+  point and extend the adapter's escape test. `AssertDisplaySafe` fails if a
+  new string field is left raw.
+- `internal/archtest` has a row for `internal/twitch/adaptertest`.

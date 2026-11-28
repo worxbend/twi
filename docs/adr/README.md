@@ -49,3 +49,6 @@ question about which packages actually depend on which.
 - **0011 — Bounded contexts and layering.** Accepted; context map, layers,
   allowed import edges, and migration order. Terms are defined in the
   [glossary](../glossary.md). Enforced by `internal/archtest` (T-002, T-003).
+- **0012 — Terminal text sanitisation.** Accepted; adapters make normalized
+  `twitch.Event` text display-safe at ingest, and the render strip stays as
+  defence in depth. Enforced by the adapter escape tests (T-029).
