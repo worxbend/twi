@@ -15,7 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/textsafe"
 )
 
-func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var cfgPath, account string
@@ -25,18 +25,18 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 	addDebugFlags(fs, &debugFlags)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return 0
+			return exitOK
 		}
-		return 2
+		return exitUsage
 	}
 
 	if fs.NArg() != 0 {
 		fmt.Fprintln(stderr, "unexpected doctor positional arguments")
-		return 2
+		return exitUsage
 	}
 	if err := r.selectAccount(account); err != nil {
 		fmt.Fprintln(stderr, err)
-		return 2
+		return exitUsage
 	}
 	environ := os.Environ()
 	overrides := config.Overrides{ConfigPath: cfgPath}
@@ -46,7 +46,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 		fallback, err := config.LoadEnvOnly(environ, overrides)
 		if err != nil {
 			reportLoadConfigError(stderr, err)
-			return 1
+			return exitInternal
 		}
 		cfg = fallback
 	}
@@ -55,7 +55,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 	credentialStatus, _ := r.applyStoredCredentials(ctx, &cfg)
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	defer closeLog()
 	logger.Log(ctx, "cli.doctor.start")
@@ -68,7 +68,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 		printDoctorCheck(stdout, check)
 	}
 	logger.Log(ctx, "cli.doctor.complete", slog.Int("check_count", len(report.Checks)))
-	return 0
+	return exitOK
 }
 
 // printDoctorCheck is the last stop before the terminal for every doctor

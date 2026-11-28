@@ -227,7 +227,7 @@ func TestHistoryFollowUntilChecksFinalCoverage(t *testing.T) {
 			defer cancel()
 			var out, diagnostics bytes.Buffer
 			code := consumeHistory(ctx, o, start, &out, &diagnostics)
-			expected := 6
+			expected := exitCode(6)
 			if partial {
 				expected = 0
 			}

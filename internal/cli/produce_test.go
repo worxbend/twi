@@ -41,7 +41,7 @@ func TestProduceStrictJSONRouting(t *testing.T) {
 
 	for _, test := range []struct {
 		name, input string
-		code        int
+		code        exitCode
 	}{
 		{"valid", `{"channel":"Alpha","text":"Hello","client_id":"job-1"}`, 0},
 		{"unknown", `{"channel":"alpha","text":"Hello","typo":true}`, 2},
@@ -165,7 +165,7 @@ func TestProduceInputErrorUsesMixedExitAfterSuccess(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		files []string
-		code  int
+		code  exitCode
 	}{{"missing_first", []string{filepath.Join(dir, "missing.txt")}, 7}, {"missing_after_success", []string{file, filepath.Join(dir, "missing.txt")}, 8}} {
 		t.Run(test.name, func(t *testing.T) {
 			args := []string{"--dry-run", "-t", "alpha"}

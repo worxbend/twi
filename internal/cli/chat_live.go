@@ -19,15 +19,15 @@ import (
 // runLiveChatSessionContext connects the shell to real Twitch chat: it loads
 // stored credentials, validates the token and resolves the login it belongs
 // to, then wires the transports and runs the UI.
-func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer, settings ...chatOptions) (result int) {
+func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer, settings ...chatOptions) (result exitCode) {
 	status, err := r.applyStoredCredentials(ctx, &cfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
-		return 1
+		return exitInternal
 	}
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	defer closeLog()
 	logger.Log(ctx, "cli.chat.start",
@@ -35,7 +35,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		slog.Int("channel_count", len(cfg.DefaultChannels)),
 	)
 	if !r.resolveLiveChatIdentityContext(ctx, &cfg, status, logger, stderr) {
-		return 2
+		return exitUsage
 	}
 
 	// One holder is shared by the IRC transport and every Helix client, so a
@@ -52,12 +52,12 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), "irc")
 		if err != nil {
 			fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
-			return 7
+			return exitLocalIO
 		}
 		defer func() {
 			if err := recorder.Close(); err != nil {
 				fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
-				result = 7
+				result = exitLocalIO
 			}
 		}()
 	}
@@ -69,21 +69,21 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	if err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
 		fmt.Fprintf(stderr, "start Twitch IRC chat: %v\n", err)
-		return 1
+		return exitInternal
 	}
 	if opts.allowSend {
 		sender, err := r.newAcknowledgedSender(ctx, cfg, status)
 		if err != nil {
 			_ = client.Close()
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return producerAuthErrorCode(err)
+			return classifyProducerError(err)
 		}
 		if ircSource, ok := client.(*app.ServiceIRCClient); ok {
 			client = &ircSendingSource{ServiceIRCClient: ircSource, sender: sender}
 		} else {
 			_ = client.Close()
 			fmt.Fprintln(stderr, "acknowledged sends require the shared IRC source")
-			return 2
+			return exitUsage
 		}
 	}
 	options := r.newLiveClientOptionsWithHolder(cfg, holder)
@@ -91,10 +91,10 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	if err := r.runLiveChat(stdout, cfg, client, options); err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
 		fmt.Fprintf(stderr, "live chat: %v\n", err)
-		return 1
+		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false))
-	return 0
+	return exitOK
 }
 
 // resolveLiveChatIdentityContext validates the configured credentials and

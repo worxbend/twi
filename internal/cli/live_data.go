@@ -81,14 +81,3 @@ func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Conf
 type dataLocalError struct{ error }
 
 func (e dataLocalError) Unwrap() error { return e.error }
-func dataErrorCode(err error) int {
-	if isAuthDataError(err) {
-		return 3
-	}
-	var local dataLocalError
-	var path *os.PathError
-	if errors.As(err, &local) || errors.As(err, &path) {
-		return 7
-	}
-	return 4
-}

@@ -13,14 +13,14 @@ import (
 
 // runProfile implements `twi profile list|show|set <name>`, the theme
 // management surface documented alongside the Ctrl+T settings view.
-func runProfile(args []string, stdout, stderr io.Writer) int {
+func runProfile(args []string, stdout, stderr io.Writer) exitCode {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, "usage: twi profile list|show|set <name>")
-		return 0
+		return exitOK
 	}
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "usage: twi profile list|show|set <name>")
-		return 2
+		return exitUsage
 	}
 
 	switch args[0] {
@@ -32,18 +32,18 @@ func runProfile(args []string, stdout, stderr io.Writer) int {
 		return runProfileSet(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown profile command %q\n", args[0])
-		return 2
+		return exitUsage
 	}
 }
 
-func runProfileList(args []string, stdout, stderr io.Writer) int {
+func runProfileList(args []string, stdout, stderr io.Writer) exitCode {
 	cfgPath, code, ok := parseConfigPathFlag("profile list", args, stderr)
 	if !ok {
 		return code
 	}
 	cfg, ok := loadConfigOrReport(cfgPath, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	active := strings.ToLower(strings.TrimSpace(cfg.Features.ThemeName))
 	for _, name := range append(theme.PresetNames(), theme.ThemeCustom) {
@@ -53,17 +53,17 @@ func runProfileList(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "%s%s\n", marker, name)
 	}
-	return 0
+	return exitOK
 }
 
-func runProfileShow(args []string, stdout, stderr io.Writer) int {
+func runProfileShow(args []string, stdout, stderr io.Writer) exitCode {
 	cfgPath, code, ok := parseConfigPathFlag("profile show", args, stderr)
 	if !ok {
 		return code
 	}
 	cfg, ok := loadConfigOrReport(cfgPath, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	palette := cfg.ResolveTheme()
 	fmt.Fprintf(stdout, "theme_name = %s\n", cfg.Features.ThemeName)
@@ -76,10 +76,10 @@ func runProfileShow(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "warning = %s\n", palette.Warning)
 	fmt.Fprintf(stdout, "error = %s\n", palette.Error)
 	fmt.Fprintf(stdout, "success = %s\n", palette.Success)
-	return 0
+	return exitOK
 }
 
-func runProfileSet(args []string, stdout, stderr io.Writer) int {
+func runProfileSet(args []string, stdout, stderr io.Writer) exitCode {
 	fs := flag.NewFlagSet("profile set", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var cfgPath string
@@ -98,30 +98,30 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 	// parse the leading flags, take the name, then parse what follows it.
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return 0
+			return exitOK
 		}
-		return 2
+		return exitUsage
 	}
 	if fs.NArg() == 0 {
 		fmt.Fprintln(stderr, "usage: twi profile set <name> [--background '#rrggbb' --foreground '#rrggbb' --accent '#rrggbb' --muted '#rrggbb' --border '#rrggbb' --surface '#rrggbb' --warning '#rrggbb' --error '#rrggbb' --success '#rrggbb']")
-		return 2
+		return exitUsage
 	}
 	name := strings.ToLower(strings.TrimSpace(fs.Arg(0)))
 	if err := fs.Parse(fs.Args()[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return 0
+			return exitOK
 		}
-		return 2
+		return exitUsage
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintf(stderr, "unexpected profile set argument %q\n", fs.Arg(0))
-		return 2
+		return exitUsage
 	}
 
 	if name != theme.ThemeCustom {
 		if _, ok := theme.Presets()[name]; !ok {
 			fmt.Fprintf(stderr, "unknown theme %q; run `twi profile list` for available names\n", name)
-			return 2
+			return exitUsage
 		}
 	}
 
@@ -131,7 +131,7 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 	cfg, err := config.Load(nil, config.Overrides{ConfigPath: cfgPath})
 	if err != nil {
 		reportLoadConfigError(stderr, err)
-		return 1
+		return exitInternal
 	}
 	cfg.Features.ThemeName = name
 	if name == theme.ThemeCustom {
@@ -148,16 +148,16 @@ func runProfileSet(args []string, stdout, stderr io.Writer) int {
 		}
 		if err := applyColorFlags(colors); err != nil {
 			fmt.Fprintln(stderr, err)
-			return 2
+			return exitUsage
 		}
 	}
 
 	if err := config.WriteNonSecretFile(cfg.Path, cfg); err != nil {
 		fmt.Fprintf(stderr, "save theme: %s\n", config.RedactDisplayValue(err.Error()))
-		return 1
+		return exitInternal
 	}
 	fmt.Fprintf(stdout, "theme set to %s\n", name)
-	return 0
+	return exitOK
 }
 
 // colorFlag ties a `profile set` color flag to the custom-theme field it sets.

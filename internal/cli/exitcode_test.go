@@ -176,6 +176,18 @@ var exitPins = []exitPin{
 	}},
 }
 
+// The numbers are the published contract (PLAN.md §7, ADR 0007,
+// docs/automation.md); producer.Service returns them as plain ints, so a
+// renumbered constant would silently disagree with it.
+func TestExitCodeValuesMatchContract(t *testing.T) {
+	contract := []exitCode{exitOK, exitInternal, exitUsage, exitAuth, exitUnavailable, exitRejected, exitCoverage, exitLocalIO, exitPartialBatch}
+	for want, code := range contract {
+		if int(code) != want {
+			t.Errorf("exit code %d is %d, want %d", want, code, want)
+		}
+	}
+}
+
 func TestRunContextExitCodesPerFailureClass(t *testing.T) {
 	for _, pin := range exitPins {
 		t.Run(pin.name, func(t *testing.T) {

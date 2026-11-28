@@ -64,7 +64,7 @@ type setupFlagOptions struct {
 // parseSetupFlags parses the `twi setup` command line. ok is false when the
 // caller should return code immediately -- because --help was asked for, or
 // because the arguments were rejected.
-func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOptions, code int, ok bool) {
+func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOptions, code exitCode, ok bool) {
 	opts = setupFlagOptions{
 		avatarMode:    newEnumFlag("avatar mode", setupAvatarModes),
 		animationMode: newEnumFlag("animation mode", setupAnimationModes),
@@ -93,20 +93,20 @@ func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOpt
 		if errors.Is(err, flag.ErrHelp) {
 			fs.SetOutput(stdout)
 			fs.Usage()
-			return opts, 0, false
+			return opts, exitOK, false
 		}
 		_, _ = io.Copy(stderr, &parseOutput)
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	fs.SetOutput(stderr)
 	if rejectPositionalArgs(fs, "setup", stderr) {
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	if opts.login && opts.loginDryRun {
 		fmt.Fprintln(stderr, "choose only one of --login or --login-dry-run")
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
-	return opts, 0, true
+	return opts, exitOK, true
 }
 
 // setupCredentialAction is what setup should do about credentials once the
@@ -123,7 +123,7 @@ func setupCredentialActionFor(opts setupFlagOptions) setupCredentialAction {
 	}
 }
 
-func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) exitCode {
 	opts, code, ok := parseSetupFlags(args, stdout, stderr)
 	if !ok {
 		return code
@@ -132,7 +132,7 @@ func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Re
 	cfg, err := config.Load(os.Environ(), config.Overrides{ConfigPath: opts.cfgPath})
 	if err != nil {
 		reportLoadConfigError(stderr, err)
-		return 1
+		return exitInternal
 	}
 	applySetupFlagOptions(&cfg, opts)
 
@@ -146,26 +146,26 @@ func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Re
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				fmt.Fprintln(stderr, "setup canceled before all prompts were answered; rerun with --non-interactive for CI")
-				return 2
+				return exitUsage
 			}
 			fmt.Fprintf(stderr, "setup input: %v\n", err)
-			return 1
+			return exitInternal
 		}
 	}
 	if err := validateAndNormalizeSetupConfig(&cfg); err != nil {
 		fmt.Fprintf(stderr, "setup config: %s\n", config.RedactDisplayValue(err.Error()))
-		return 2
+		return exitUsage
 	}
 
 	// Setup deliberately materializes the env-merged effective config: its job
 	// is to capture the configuration the flags or wizard just confirmed, so
 	// values that arrived via the environment are written along with the rest.
 	if ctx.Err() != nil {
-		return 1
+		return exitInternal
 	}
 	if err := config.WriteNonSecretFile(cfg.Path, cfg); err != nil {
 		fmt.Fprintf(stderr, "write config: %s\n", config.RedactDisplayValue(err.Error()))
-		return 1
+		return exitInternal
 	}
 	displayPath := config.RedactDisplayValue(cfg.Path)
 	fmt.Fprintf(stdout, "Updated non-secret config: %s\n", displayPath)
@@ -180,7 +180,7 @@ func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Re
 		return r.runLoginContext(ctx, []string{"--config", cfg.Path, "--dry-run"}, stdout, stderr)
 	default:
 		fmt.Fprintf(stdout, "Next: run `twi login --config %s` when your Twitch app client ID and client secret are ready.\n", displayPath)
-		return 0
+		return exitOK
 	}
 }
 

@@ -36,7 +36,7 @@ func parseByteBudget(s string) (int64, error) {
 	}
 	return n, nil
 }
-func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) (result int) {
+func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) (result exitCode) {
 	o := dataOptions{}
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -46,18 +46,18 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 	transport := fs.String("transport", "irc", "irc or eventsub")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return 0
+			return exitOK
 		}
-		return 2
+		return exitUsage
 	}
 	if err := validateDataOptions(&o); err != nil {
 		dataDiagnostic(stderr, o, "invalid_arguments", err)
-		return 2
+		return exitUsage
 	}
 	maxBytes, err := parseByteBudget(*budget)
 	if err != nil || *retention <= 0 || len(o.channels) == 0 || len(o.channels) > 100 || (*transport == "eventsub" && len(o.channels) > eventsub.MaxReadChannels) || fs.NArg() > 0 || (*transport != "irc" && *transport != "eventsub") {
 		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("explicit channels, valid transport, positive retention and byte budget required"))
-		return 2
+		return exitUsage
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -65,22 +65,22 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 	service, err := r.recordReader(ctx, o, *transport)
 	if err != nil {
 		dataDiagnostic(stderr, o, "setup_failed", err)
-		return dataErrorCode(err)
+		return classifyDataError(err)
 	}
 	events, err := service.Run(ctx)
 	if err != nil {
 		dataDiagnostic(stderr, o, "connection_failed", err)
-		return dataErrorCode(err)
+		return classifyDataError(err)
 	}
 	store, err := history.OpenWriter(o.historyPath)
 	if err != nil {
 		dataDiagnostic(stderr, o, "storage_failed", err)
-		return 7
+		return exitLocalIO
 	}
 	defer store.Close()
 	if _, err = store.Prune(ctx, history.Retention{Age: *retention, MaxBytes: maxBytes, Now: time.Now().UTC()}, false); err != nil {
 		dataDiagnostic(stderr, o, "storage_failed", err)
-		return 7
+		return exitLocalIO
 	}
 	session := fmt.Sprintf("%d", time.Now().UnixNano())
 	ready := map[string]bool{}
@@ -91,9 +91,9 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 	defer func() {
 		end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		if err := store.EndCapture(end, session, time.Now().UTC(), result == 0); err != nil && result == 0 {
+		if err := store.EndCapture(end, session, time.Now().UTC(), result == exitOK); err != nil && result == exitOK {
 			dataDiagnostic(stderr, o, "storage_failed", err)
-			result = 7
+			result = exitLocalIO
 		}
 	}()
 	heartbeat := time.NewTicker(2 * time.Second)
@@ -137,20 +137,20 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		defer cancel()
 		if err := flush(end); err != nil {
 			captureFailure(err)
-			result = 7
+			result = exitLocalIO
 		}
 	}()
-	storageFail := func(err error) int {
+	storageFail := func(err error) exitCode {
 		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-			return 0
+			return exitOK
 		}
 		captureFailure(err)
-		return 7
+		return exitLocalIO
 	}
 	for {
 		select {
 		case <-ctx.Done():
-			return 0
+			return exitOK
 		case <-batchTimer.C:
 			if err = flush(ctx); err != nil {
 				return storageFail(err)
@@ -166,10 +166,10 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		case e, ok := <-events:
 			if !ok {
 				if ctx.Err() != nil {
-					return 0
+					return exitOK
 				}
 				dataDiagnostic(stderr, o, "connection_failed", errors.New("reader stopped"))
-				return 4
+				return exitUnavailable
 			}
 			switch e.Kind {
 			case chatservice.EventReady:
@@ -185,9 +185,9 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 				}
 				dataDiagnostic(stderr, o, "connection_failed", e.Err)
 				if isAuthDataError(e.Err) {
-					return 3
+					return exitAuth
 				}
-				return 4
+				return exitUnavailable
 			case chatservice.EventGap:
 				if err = flush(ctx); err != nil {
 					return storageFail(err)

@@ -9,14 +9,14 @@ import (
 // buildVersion is set by release builds through -ldflags -X.
 var buildVersion = "development"
 
-func runVersion(args []string, out, errout io.Writer) int {
+func runVersion(args []string, out, errout io.Writer) exitCode {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(out, "Usage: twi version")
-		return 0
+		return exitOK
 	}
 	if len(args) > 0 {
 		fmt.Fprintln(errout, "version takes no arguments")
-		return 2
+		return exitUsage
 	}
 	version := buildVersion
 	revision := "unknown"
@@ -31,18 +31,18 @@ func runVersion(args []string, out, errout io.Writer) int {
 		}
 	}
 	if _, err := fmt.Fprintf(out, "twi %s (%s)\n", version, revision); err != nil {
-		return 7
+		return exitLocalIO
 	}
-	return 0
+	return exitOK
 }
-func runCompletion(args []string, out, errout io.Writer) int {
+func runCompletion(args []string, out, errout io.Writer) exitCode {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(out, "Usage: twi completion bash|zsh|fish")
-		return 0
+		return exitOK
 	}
 	if len(args) != 1 {
 		fmt.Fprintln(errout, "usage: twi completion bash|zsh|fish")
-		return 2
+		return exitUsage
 	}
 	commands := "chat produce consume record history account config doctor login profile setup version completion"
 	var script string
@@ -55,10 +55,10 @@ func runCompletion(args []string, out, errout io.Writer) int {
 		script = "complete -c twi -f -a '" + commands + "'\n"
 	default:
 		fmt.Fprintln(errout, "unsupported completion shell")
-		return 2
+		return exitUsage
 	}
 	if _, err := io.WriteString(out, script); err != nil {
-		return 7
+		return exitLocalIO
 	}
-	return 0
+	return exitOK
 }

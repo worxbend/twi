@@ -75,7 +75,7 @@ type loginOptions struct {
 // parseLoginFlags parses the `twi login` command line. ok is false when the
 // caller should return code immediately -- because --help was asked for, or
 // because the arguments were rejected.
-func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions, code int, ok bool) {
+func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions, code exitCode, ok bool) {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	addConfigFlag(fs, &opts.configPath)
@@ -98,22 +98,22 @@ func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions
 		if errors.Is(err, flag.ErrHelp) {
 			fs.SetOutput(stdout)
 			fs.Usage()
-			return opts, 0, false
+			return opts, exitOK, false
 		}
 		_, _ = io.Copy(stderr, &parseOutput)
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	fs.SetOutput(stderr)
 	if rejectPositionalArgs(fs, "login", stderr) {
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	if _, valid := auth.CapabilityScopes(opts.capability); !valid {
 		fmt.Fprintln(stderr, "unknown login capability")
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	if opts.timeout <= 0 {
 		fmt.Fprintln(stderr, "login timeout must be greater than zero")
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "redirect-uri" {
@@ -122,7 +122,7 @@ func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions
 	})
 	if opts.device && opts.redirectURIExplicit {
 		fmt.Fprintln(stderr, "--device cannot be combined with --redirect-uri")
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
-	return opts, 0, true
+	return opts, exitOK, true
 }

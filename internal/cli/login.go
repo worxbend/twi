@@ -21,20 +21,20 @@ const (
 	defaultLoginTimeout     = 5 * time.Minute
 )
 
-func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	opts, code, ok := parseLoginFlags(args, stdout, stderr)
 	if !ok {
 		return code
 	}
 	if err := r.selectAccount(opts.account); err != nil {
 		fmt.Fprintln(stderr, err)
-		return 2
+		return exitUsage
 	}
 	overrides := config.Overrides{ConfigPath: opts.configPath}
 	applyDebugFlagOverrides(&overrides, opts.debugFlags)
 	cfg, ok := loadSessionConfigOrReport(overrides, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	// An explicit --redirect-uri wins; otherwise the config file's value is
 	// preferred over the built-in default, so a Twitch app registered with a
@@ -49,7 +49,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 		wrote, err := writeDefaultConfigIfMissing(cfg)
 		if err != nil {
 			fmt.Fprintf(stderr, "write default config: %s\n", config.RedactDisplayValue(err.Error()))
-			return 1
+			return exitInternal
 		}
 		if wrote {
 			fmt.Fprintf(stdout, "Default config written to %s.\n", config.RedactDisplayValue(cfg.Path))
@@ -59,7 +59,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 	}
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	defer closeLog()
 	logger.Log(context.Background(), "cli.login.start",
@@ -71,11 +71,11 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 	if opts.dryRun {
 		if opts.device {
 			fmt.Fprintf(stdout, "Device login for scopes: %s\nNo browser, callback listener, or network request during dry-run.\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(opts.capability)), ", "))
-			return 0
+			return exitOK
 		}
 		printLoginDryRun(stdout, cfg, redirectURI, opts.timeout, opts.capability)
 		logger.Log(context.Background(), "cli.login.complete", slog.Bool("dry_run", true))
-		return 0
+		return exitOK
 	}
 
 	if opts.device {
@@ -92,7 +92,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 // It is separate from runLogin so the command's setup -- flags, config, the
 // debug log, --dry-run -- can be read without the OAuth handshake in the way,
 // and so the handshake itself reads as one sequence of steps.
-func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, logger debuglog.Logger, stdout, stderr io.Writer) int {
+func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, logger debuglog.Logger, stdout, stderr io.Writer) exitCode {
 	request := auth.LoginRequest{
 		ClientID:     strings.TrimSpace(cfg.Twitch.ClientID),
 		ClientSecret: auth.NewSecret(cfg.Twitch.ClientSecret),
@@ -113,7 +113,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	}
 	if err := validateLoginConfig(request); err != nil {
 		reportFailure("cli.login.config_invalid", "validate login config", err)
-		return 2
+		return exitUsage
 	}
 
 	store, err := r.credentialStore()
@@ -122,7 +122,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	}
 	if err != nil {
 		reportFailure("cli.login.storage_failed", "prepare credential storage", err)
-		return 1
+		return exitInternal
 	}
 
 	ctx, cancel := r.newLoginContext(opts.timeout)
@@ -134,12 +134,12 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	challenge, err := flow.BeginLogin(ctx, request)
 	if err != nil {
 		reportFailure("cli.login.begin_failed", "start login", err)
-		return 1
+		return exitInternal
 	}
 	waiter, err := r.newLoginCallbackWaiter(request.RedirectURI, challenge.State)
 	if err != nil {
 		reportFailure("cli.login.callback_unavailable", "prepare login callback", err)
-		return 2
+		return exitUsage
 	}
 	defer waiter.Close()
 	logger = logger.WithSecrets(challenge.AuthorizationURL, challenge.State)
@@ -156,14 +156,14 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 
 	if err := r.openLoginBrowser(ctx, challenge.AuthorizationURL.Reveal()); err != nil {
 		reportFailure("cli.login.browser_failed", "open browser", err)
-		return 1
+		return exitInternal
 	}
 	logger.Log(context.Background(), "cli.login.browser_opened")
 
 	callback, err := waiter.Wait(ctx)
 	if err != nil {
 		reportFailure("cli.login.callback_failed", "wait for OAuth callback", err)
-		return 1
+		return exitInternal
 	}
 	logger = logger.WithSecrets(callback.Code, callback.State, callback.ExpectedState)
 	logger.Log(context.Background(), "cli.login.callback_received",
@@ -175,7 +175,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	result, err := flow.CompleteLogin(ctx, callback)
 	if err != nil {
 		reportFailure("cli.login.complete_failed", "complete login", err)
-		return 1
+		return exitInternal
 	}
 	logger = logger.WithSecrets(result.Tokens.AccessToken, result.Tokens.RefreshToken)
 	logger.Log(context.Background(), "cli.login.complete_succeeded",
@@ -188,12 +188,12 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	record := storage.CredentialRecordFromLoginResult(result, request.ClientID, time.Now().UTC())
 	if err := store.SaveCredentials(ctx, record); err != nil {
 		reportFailure("cli.login.save_failed", "save credentials", err)
-		return 1
+		return exitInternal
 	}
 	logger.Log(context.Background(), "cli.login.save_succeeded")
 	printLoginSuccess(stdout, result, redactor, r.account)
 	logger.Log(context.Background(), "cli.login.complete", slog.Bool("dry_run", false))
-	return 0
+	return exitOK
 }
 
 // writeDefaultConfigIfMissing writes the effective non-secret config (built-in

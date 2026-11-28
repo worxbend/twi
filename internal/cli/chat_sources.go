@@ -15,11 +15,11 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) int {
+func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) exitCode {
 	source, err := app.NewHistoryChatSource(ctx, path, cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
 	if err != nil {
 		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
-		return 7
+		return exitLocalIO
 	}
 	defer source.Close()
 	var display app.ChatSource = source
@@ -27,31 +27,31 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path str
 		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return producerAuthErrorCode(err)
+			return classifyProducerError(err)
 		}
 		display = &historySendingSource{HistoryChatSource: source, acknowledgedSender: sender}
 		cfg.Twitch.Username = sender.delivery.Identity().Login
 	}
 	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, SourceDetail: "local history"}); err != nil {
 		fmt.Fprintf(stderr, "history chat: %s\n", config.RedactDisplayValue(err.Error()))
-		return 7
+		return exitLocalIO
 	}
-	return 0
+	return exitOK
 }
 
-func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result int) {
+func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
 	var recorder *history.Attachment
 	if opts.recordHistory != "" {
 		var err error
 		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return 7
+			return exitLocalIO
 		}
 		defer func() {
 			if err := recorder.Close(); err != nil {
 				fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-				result = 7
+				result = exitLocalIO
 			}
 		}()
 	}
@@ -64,7 +64,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}, opts.transport, capture)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-		return dataErrorCode(err)
+		return classifyDataError(err)
 	}
 	defer source.Close()
 	if login := source.Identity().Login; login != "" {
@@ -75,15 +75,15 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return producerAuthErrorCode(err)
+			return classifyProducerError(err)
 		}
 		display = &serviceSendingSource{ServiceChatSource: source, acknowledgedSender: sender}
 	}
 	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + opts.transport}); err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-		return 7
+		return exitLocalIO
 	}
-	return 0
+	return exitOK
 }
 
 type acknowledgedSender struct {
@@ -99,7 +99,7 @@ func (s *acknowledgedSender) Send(ctx context.Context, request app.SendRequest) 
 	defer s.mu.Unlock()
 	receipt, code := s.delivery.Deliver(ctx, request.Channel, request.Text, request.ReplyToMessageID)
 	result := app.SendResult{MessageID: receipt.MessageID, Detail: receipt.Status}
-	if code == 0 {
+	if exitCode(code) == exitOK {
 		result.AcceptedAt = receipt.ObservedAt
 		return result, nil
 	}

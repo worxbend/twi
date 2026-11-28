@@ -42,7 +42,7 @@ type producerInput struct {
 	Action   bool   `json:"action,omitempty"`
 }
 
-func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, int, bool) {
+func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, exitCode, bool) {
 	var o producerOptions
 	fs := flag.NewFlagSet("produce", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -77,15 +77,15 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, in
 		if errors.Is(err, flag.ErrHelp) {
 			fs.SetOutput(stdout)
 			fs.Usage()
-			return o, 0, false
+			return o, exitOK, false
 		}
 		_, _ = io.Copy(stderr, &parseOutput)
-		return o, 2, false
+		return o, exitUsage, false
 	}
 	fs.SetOutput(stderr)
-	invalid := func(message string) (producerOptions, int, bool) {
+	invalid := func(message string) (producerOptions, exitCode, bool) {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New(message))
-		return o, 2, false
+		return o, exitUsage, false
 	}
 	if fs.NArg() != 0 {
 		return invalid("stray positional arguments")
@@ -144,7 +144,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, in
 	if count > 1 {
 		return invalid("stdin may appear only once")
 	}
-	return o, 0, true
+	return o, exitOK, true
 }
 func validateProducerInput(raw []byte, o producerOptions) (producerInput, []string, error) {
 	var input producerInput
@@ -211,7 +211,7 @@ func validateProducerInput(raw []byte, o producerOptions) (producerInput, []stri
 	return input, channels, nil
 }
 
-func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) exitCode {
 	ctx, stopReading := context.WithCancel(ctx)
 	defer stopReading()
 	o, code, ok := parseProducer(args, stdout, stderr)
@@ -220,7 +220,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 	}
 	if err := r.selectAccount(o.account); err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
-		return 2
+		return exitUsage
 	}
 	if o.duration > 0 {
 		var cancel context.CancelFunc
@@ -231,14 +231,14 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 	if len(o.messages) == 0 && (len(o.files) == 0 || containsProducerStdin(o.files)) {
 		if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("provide --message, --file, or piped stdin"))
-			return 2
+			return exitUsage
 		}
 	}
 	// Explicit finite arguments are validated before any authentication or send.
 	for _, message := range o.messages {
 		if _, _, err := validateProducerInput([]byte(message), o); err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_input", err)
-			return 2
+			return exitUsage
 		}
 	}
 	var delivery *producer.Service
@@ -246,38 +246,38 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 		cfg, err := config.Load(os.Environ(), config.Overrides{ConfigPath: o.configPath})
 		if err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "config_error", err)
-			return 7
+			return exitLocalIO
 		}
 		credentialStatus, credentialErr := r.applyStoredCredentials(ctx, &cfg)
 		if err = credentialErr; err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "credentials_error", err)
-			return 7
+			return exitLocalIO
 		}
 		if strings.TrimSpace(cfg.Twitch.ClientID) == "" || o.authMode == "app" && strings.TrimSpace(cfg.Twitch.ClientSecret) == "" || o.authMode != "app" && strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
 			dataDiagnostic(stderr, o.dataOptions, "credentials_missing", errors.New("producer requires OAuth token and Twitch client ID; run twi login --capability chat-send"))
-			return 3
+			return exitAuth
 		}
 		delivery, err = r.producerDelivery(ctx, cfg, credentialStatus, o)
 		if err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "auth_failed", err)
-			return producerAuthErrorCode(err)
+			return classifyProducerError(err)
 		}
 	}
 	if delivery != nil {
 		defer delivery.Close()
 	}
-	successes, firstFailure, index := 0, 0, 0
+	successes, firstFailure, index := 0, exitOK, 0
 	outputOrStorageFailure := false
-	exit := func(failure int) int {
+	exit := func(failure exitCode) exitCode {
 		if outputOrStorageFailure {
-			return 7
+			return exitLocalIO
 		}
-		if successes > 0 && failure != 0 {
-			return 8
+		if successes > 0 && failure != exitOK {
+			return exitPartialBatch
 		}
-		if firstFailure != 0 {
+		if firstFailure != exitOK {
 			if successes > 0 {
-				return 8
+				return exitPartialBatch
 			}
 			return firstFailure
 		}
@@ -294,23 +294,23 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 		}
 		for _, channel := range channels {
 			if ctx.Err() != nil {
-				if firstFailure == 0 {
-					firstFailure = 4
+				if firstFailure == exitOK {
+					firstFailure = exitUnavailable
 				}
 				return false
 			}
 			receipt := automation.SendResult{SchemaVersion: 1, Type: "send_result", InputIndex: index, ClientID: input.ClientID, Channel: automation.Channel{Login: channel}, Status: "validated", ObservedAt: time.Now().UTC()}
-			failure := 0
+			failure := exitOK
 			if err != nil {
 				receipt.Status = "invalid"
-				failure = 2
+				failure = exitUsage
 				receipt.DropReason = &automation.DropReason{Code: "invalid_input", Message: err.Error()}
 			}
-			if failure == 0 && !o.dryRun {
-				receipt, failure = delivery.DeliverAction(ctx, channel, input.Text, input.Reply, input.Action)
+			if failure == exitOK && !o.dryRun {
+				receipt, failure = deliverProducerInput(ctx, delivery, channel, input)
 				receipt.InputIndex = index
 				receipt.ClientID = input.ClientID
-				if failure == 7 {
+				if failure == exitLocalIO {
 					outputOrStorageFailure = true
 				}
 			}
@@ -333,12 +333,12 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			}
 			if outputErr != nil {
 				dataDiagnostic(stderr, o.dataOptions, "output_failed", errors.New("cannot write producer receipt"))
-				firstFailure = 7
+				firstFailure = exitLocalIO
 				outputOrStorageFailure = true
 				return false
 			}
-			if failure != 0 {
-				if firstFailure == 0 {
+			if failure != exitOK {
+				if firstFailure == exitOK {
 					firstFailure = failure
 				}
 				if o.onError == "stop" {
@@ -353,13 +353,13 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 	if len(o.messages) > 0 {
 		for _, message := range o.messages {
 			if ctx.Err() != nil {
-				return exit(4)
+				return exit(exitUnavailable)
 			}
 			if !process([]byte(message)) {
 				return exit(firstFailure)
 			}
 		}
-		return exit(0)
+		return exit(exitOK)
 	}
 	files := o.files
 	if len(files) == 0 {
@@ -373,7 +373,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			file, err = os.Open(path)
 			if err != nil {
 				dataDiagnostic(stderr, o.dataOptions, "input_error", errors.New("cannot open producer input file"))
-				return exit(7)
+				return exit(exitLocalIO)
 			}
 			reader = file
 		}
@@ -388,7 +388,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 				if file != nil {
 					_ = file.Close()
 				}
-				return exit(4)
+				return exit(exitUnavailable)
 			case record, open := <-records:
 				if !open {
 					reading = false
@@ -417,17 +417,17 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			if errors.Is(scanErr, bufio.ErrTooLong) {
 				process(make([]byte, maxProduceRecord+1))
 				dataDiagnostic(stderr, o.dataOptions, "invalid_input", errors.New("input record exceeds 64 KiB"))
-				if firstFailure == 7 {
-					return 7
+				if firstFailure == exitLocalIO {
+					return exitLocalIO
 				}
-				return exit(2)
+				return exit(exitUsage)
 			}
 			dataDiagnostic(stderr, o.dataOptions, "input_error", errors.New("producer input read failed"))
-			return exit(7)
+			return exit(exitLocalIO)
 		}
 
 	}
-	return exit(0)
+	return exit(exitOK)
 }
 func containsProducerStdin(files []string) bool {
 	for _, file := range files {
@@ -474,5 +474,3 @@ func readProducerRecords(ctx context.Context, reader io.Reader, delimiter string
 		}
 	}
 }
-
-func producerAuthErrorCode(err error) int { return producer.AuthErrorCode(err) }

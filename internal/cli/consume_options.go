@@ -19,7 +19,7 @@ type consumeOptions struct {
 	historical                                                                    bool
 }
 
-func parseConsume(args []string, w io.Writer) (consumeOptions, int, error) {
+func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) {
 	o := consumeOptions{}
 	fs := flag.NewFlagSet("consume", flag.ContinueOnError)
 	fs.SetOutput(w)
@@ -51,7 +51,7 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, int, error) {
 		}
 		return o, 2, e
 	}
-	fail := func(s string) (consumeOptions, int, error) { return o, 2, fmt.Errorf("%s", s) }
+	fail := func(s string) (consumeOptions, exitCode, error) { return o, exitUsage, fmt.Errorf("%s", s) }
 	if e := validateDataOptions(&o.dataOptions); e != nil {
 		return o, 2, e
 	}

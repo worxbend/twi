@@ -56,7 +56,7 @@ func TestHistorySearchOutputExitContract(t *testing.T) {
 	path, _, _ := historyFixture(t, 1)
 	for _, test := range []struct {
 		err  error
-		code int
+		code exitCode
 	}{{syscall.EPIPE, 0}, {io.ErrShortWrite, 7}} {
 		var diagnostics bytes.Buffer
 		code := runHistorySearch(context.Background(), []string{"--history", path, "--query", "hello"}, searchErrorSink{test.err}, &diagnostics)

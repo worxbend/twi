@@ -11,22 +11,22 @@ import (
 	"time"
 )
 
-func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	stdout, stderr = dataStreams(ctx, stdout, stderr)
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "usage: twi history status|prune|search|upgrade [--history PATH]")
-		return 2
+		return exitUsage
 	}
 	if args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(stdout, "usage: twi history status|prune|search|upgrade [--history PATH]")
-		return 0
+		return exitOK
 	}
 	if args[0] == "search" {
 		return runHistorySearch(ctx, args[1:], stdout, stderr)
 	}
 	if args[0] != "status" && args[0] != "prune" && args[0] != "upgrade" {
 		fmt.Fprintln(stderr, "unknown history command")
-		return 2
+		return exitUsage
 	}
 	o := dataOptions{format: "jsonl", diagnosticFormat: "text", connectTimeout: defaultConnectTimeout}
 	fs := flag.NewFlagSet("history "+args[0], flag.ContinueOnError)
@@ -49,18 +49,18 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return 0
+			return exitOK
 		}
-		return 2
+		return exitUsage
 	}
 	maxBytes, err := parseByteBudget(budget)
 	if err != nil || age <= 0 || fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "invalid retention arguments")
-		return 2
+		return exitUsage
 	}
 	if err = validateDataOptions(&o); err != nil {
 		dataDiagnostic(stderr, o, "invalid_arguments", err)
-		return 2
+		return exitUsage
 	}
 	var store *history.Store
 	// Maintenance requires an existing database. Upgrade never changes retention
@@ -72,7 +72,7 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if err != nil {
 		dataDiagnostic(stderr, o, "history_unavailable", err)
-		return historyCode(err)
+		return classifyHistoryError(err)
 	}
 	defer store.Close()
 	if args[0] == "status" || args[0] == "upgrade" {
@@ -90,9 +90,9 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if err != nil {
 		dataDiagnostic(stderr, o, "storage_failed", err)
-		return 7
+		return exitLocalIO
 	}
-	return 0
+	return exitOK
 }
 
 // historyStatusV1 publishes s as a history_status record. Empty lists stay

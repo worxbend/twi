@@ -63,7 +63,7 @@ func (joinOnlyReader) Connect(ctx context.Context) (<-chan twitch.Event, error) 
 type recordGapCase struct {
 	name       string
 	config     func() chatservice.Config
-	wantCode   int
+	wantCode   exitCode
 	wantCauses []string
 }
 

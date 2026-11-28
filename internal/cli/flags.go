@@ -24,22 +24,22 @@ func addConfigFlag(fs *flag.FlagSet, dst *string) {
 
 // parseConfigPathFlag parses args with a flag set carrying only --config,
 // which is all the read-only config and profile subcommands accept.
-func parseConfigPathFlag(name string, args []string, stderr io.Writer) (string, int, bool) {
+func parseConfigPathFlag(name string, args []string, stderr io.Writer) (string, exitCode, bool) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var cfgPath string
 	addConfigFlag(fs, &cfgPath)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return "", 0, false
+			return "", exitOK, false
 		}
-		return "", 2, false
+		return "", exitUsage, false
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintln(stderr, "unexpected positional arguments")
-		return "", 2, false
+		return "", exitUsage, false
 	}
-	return cfgPath, 0, true
+	return cfgPath, exitOK, true
 }
 
 // loadConfigOrReport loads the env-merged config for a read-only subcommand,

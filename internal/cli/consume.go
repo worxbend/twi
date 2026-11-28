@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	start := time.Now()
 	o, code, err := parseConsume(args, stderr)
 	if err != nil {
@@ -36,23 +36,23 @@ func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr i
 	service, err := r.makeDataReader(ctx, o.dataOptions, o.transport, o.allowPartial)
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-			return 0
+			return exitOK
 		}
-		code = dataErrorCode(err)
+		code = classifyDataError(err)
 		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
 		return code
 	}
 	events, err := service.Run(ctx)
 	if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-		return 0
+		return exitOK
 	}
 	if err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
-		return dataErrorCode(err)
+		return classifyDataError(err)
 	}
 	return consumeLive(ctx, o, events, stdout, stderr)
 }
-func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservice.Event, stdout, stderr io.Writer) int {
+func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservice.Event, stdout, stderr io.Writer) exitCode {
 	ready := map[string]bool{}
 	excluded := map[string]bool{}
 	selected := make(map[string]bool, len(o.channels))
@@ -69,29 +69,29 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 			idle.Stop()
 		}
 	}()
-	emit := func(r automation.Record) (int, bool) {
+	emit := func(r automation.Record) (exitCode, bool) {
 		if !o.eventsAll() && r.Type != "message" {
-			return 0, false
+			return exitOK, false
 		}
 		if err := output.Write(stdout, r, o.format, o.textOnly); err != nil {
 			if ctx.Err() != nil {
-				return 0, true
+				return exitOK, true
 			}
 			if errors.Is(err, syscall.EPIPE) {
-				return 0, true
+				return exitOK, true
 			}
 			dataDiagnostic(stderr, o.dataOptions, "output_failed", err)
-			return 7, true
+			return exitLocalIO, true
 		}
 		emitted++
 		if idle != nil {
 			idle.Reset(o.idle)
 		}
-		return 0, o.count > 0 && emitted >= o.count
+		return exitOK, o.count > 0 && emitted >= o.count
 	}
-	flush := func() (int, bool) {
+	flush := func() (exitCode, bool) {
 		if len(ready) < wanted {
-			return 0, false
+			return exitOK, false
 		}
 
 		if o.idle > 0 && idle == nil {
@@ -105,34 +105,34 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 		}
 		pending = nil
 
-		return 0, false
+		return exitOK, false
 	}
 
 	for {
 		select {
 		case <-ctx.Done():
-			return 0
+			return exitOK
 		case <-idleC:
-			return 0
+			return exitOK
 		case e, ok := <-events:
 			if !ok {
 				if ctx.Err() != nil {
-					return 0
+					return exitOK
 				}
 				dataDiagnostic(stderr, o.dataOptions, "connection_failed", errors.New("reader stopped"))
-				return 4
+				return exitUnavailable
 			}
 			switch e.Kind {
 			case chatservice.EventFailed:
 				if ctx.Err() != nil {
-					return 0
+					return exitOK
 				}
 				dataDiagnostic(stderr, o.dataOptions, "channel_unavailable", e.Err)
-				return dataErrorCode(e.Err)
+				return classifyDataError(e.Err)
 			case chatservice.EventGap:
 				if isAuthDataError(e.Err) {
 					dataDiagnostic(stderr, o.dataOptions, "auth_failed", e.Err)
-					return 3
+					return exitAuth
 				}
 				dataDiagnostic(stderr, o.dataOptions, "capture_gap", errors.New(string(e.Gap)))
 				// Validation failures carry their terminal auth/network class in the next event.
@@ -140,7 +140,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 					continue
 				}
 				if !o.allowPartial {
-					return 6
+					return exitCoverage
 				}
 				if e.Gap.InvalidatesReadiness() {
 					clear(ready)
@@ -182,7 +182,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 					if len(pending) >= liveStartupBufferLimit {
 						dataDiagnostic(stderr, o.dataOptions, "capture_gap", errors.New("startup buffer full"))
 						if !o.allowPartial {
-							return 6
+							return exitCoverage
 						}
 						continue
 					}

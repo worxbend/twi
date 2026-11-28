@@ -11,11 +11,14 @@ import (
 	"github.com/worxbend/twi/internal/storage"
 )
 
-func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fail := func(err error) int { fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error())); return 7 }
+func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+	fail := func(err error) exitCode {
+		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		return exitLocalIO
+	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, "Usage: twi account list | show NAME | remove NAME\nSave credentials with: twi login --account NAME")
-		return 0
+		return exitOK
 	}
 	if len(args) == 1 && args[0] == "list" {
 		names, err := storage.ListNamedAccounts()
@@ -24,18 +27,18 @@ func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr i
 		}
 		for _, name := range names {
 			if _, err := fmt.Fprintln(stdout, name); err != nil {
-				return 7
+				return exitLocalIO
 			}
 		}
-		return 0
+		return exitOK
 	}
 	if len(args) != 2 || (args[0] != "show" && args[0] != "remove") {
 		fmt.Fprintln(stderr, "Usage: twi account list | show NAME | remove NAME")
-		return 2
+		return exitUsage
 	}
 	if err := r.selectAccount(args[1]); err != nil {
 		fmt.Fprintln(stderr, err)
-		return 2
+		return exitUsage
 	}
 	store, err := r.credentialStore()
 	if err != nil {
@@ -45,7 +48,7 @@ func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr i
 		if err := store.DeleteCredentials(ctx); err != nil {
 			return fail(err)
 		}
-		return 0
+		return exitOK
 	}
 	record, present, err := store.LoadCredentials(ctx)
 	if err != nil {
@@ -59,9 +62,9 @@ func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr i
 		Name, Login, UserID, ClientID string
 		Scopes                        []string
 	}{Name: r.account, Login: record.Login, UserID: record.UserID, ClientID: record.ClientID, Scopes: accountScopes(record)}); err != nil {
-		return 7
+		return exitLocalIO
 	}
-	return 0
+	return exitOK
 }
 func accountScopes(record storage.CredentialRecord) []string {
 	scopes := make([]string, len(record.Scopes))

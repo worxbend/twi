@@ -67,10 +67,11 @@ func (r *runner) Run(args []string, stdout, stderr io.Writer) int {
 }
 
 // RunContext executes commands with caller-owned cancellation and streams.
+// Commands return exitCode; it becomes an int only at this boundary.
 func (r *runner) RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	if len(args) == 0 {
 		fmt.Fprint(stdout, usage)
-		return 0
+		return int(exitOK)
 	}
 
 	switch args[0] {
@@ -80,42 +81,42 @@ func (r *runner) RunContext(ctx context.Context, args []string, stdin io.Reader,
 		stdout, stderr = out, diagnostics
 		defer func() {
 			if out.err != nil || diagnostics.err != nil {
-				code = 7
+				code = int(exitLocalIO)
 			}
 		}()
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
-		return 0
+		return int(exitOK)
 	case "account":
-		return r.runAccount(ctx, args[1:], stdout, stderr)
+		return int(r.runAccount(ctx, args[1:], stdout, stderr))
 	case "produce", "-P":
-		return r.runProduce(ctx, args[1:], stdin, stdout, stderr)
+		return int(r.runProduce(ctx, args[1:], stdin, stdout, stderr))
 	case "consume", "-C":
-		return r.runConsume(ctx, args[1:], stdout, stderr)
+		return int(r.runConsume(ctx, args[1:], stdout, stderr))
 	case "record":
-		return r.runRecord(ctx, args[1:], stdout, stderr)
+		return int(r.runRecord(ctx, args[1:], stdout, stderr))
 	case "history":
-		return runHistory(ctx, args[1:], stdout, stderr)
+		return int(runHistory(ctx, args[1:], stdout, stderr))
 	case "version":
-		return runVersion(args[1:], stdout, stderr)
+		return int(runVersion(args[1:], stdout, stderr))
 	case "completion":
-		return runCompletion(args[1:], stdout, stderr)
+		return int(runCompletion(args[1:], stdout, stderr))
 	case "chat":
-		return r.runChatContext(ctx, args[1:], stdout, stderr)
+		return int(r.runChatContext(ctx, args[1:], stdout, stderr))
 	case "config":
-		return r.runConfig(args[1:], stdout, stderr)
+		return int(r.runConfig(args[1:], stdout, stderr))
 	case "doctor":
-		return r.runDoctorContext(ctx, args[1:], stdout, stderr)
+		return int(r.runDoctorContext(ctx, args[1:], stdout, stderr))
 	case "login":
-		return r.runLoginContext(ctx, args[1:], stdout, stderr)
+		return int(r.runLoginContext(ctx, args[1:], stdout, stderr))
 	case "profile":
-		return runProfile(args[1:], stdout, stderr)
+		return int(runProfile(args[1:], stdout, stderr))
 	case "setup":
-		return r.runSetupContext(ctx, args[1:], stdin, stdout, stderr)
+		return int(r.runSetupContext(ctx, args[1:], stdin, stdout, stderr))
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
-		return 2
+		return int(exitUsage)
 	}
 }

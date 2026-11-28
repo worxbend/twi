@@ -26,7 +26,7 @@ type consumeLiveCase struct {
 	count        int
 	allowPartial bool
 	events       []chatservice.Event
-	wantCode     int
+	wantCode     exitCode
 	wantIDs      []string // message ids on stdout, in order
 	wantStderr   string
 }

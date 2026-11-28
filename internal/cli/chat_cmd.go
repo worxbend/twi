@@ -27,7 +27,7 @@ type chatOptions struct {
 
 // parseChatFlags parses the `twi chat` command line. ok is false when the
 // caller should return code immediately.
-func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code int, ok bool) {
+func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code exitCode, ok bool) {
 	fs := flag.NewFlagSet("chat", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Var(&opts.channels, "channel", "Twitch channel to join; repeat for multiple channels")
@@ -43,19 +43,19 @@ func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code int
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return opts, 0, false
+			return opts, exitOK, false
 		}
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	if opts.transport != "irc" && opts.transport != "eventsub" {
 		fmt.Fprintln(stderr, "transport must be irc or eventsub")
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "unexpected chat positional arguments")
-		return opts, 2, false
+		return opts, exitUsage, false
 	}
-	return opts, 0, true
+	return opts, exitOK, true
 }
 
 // chatConfig loads the effective configuration for `twi chat`; config.Load
@@ -69,30 +69,30 @@ func chatConfig(opts chatOptions, stderr io.Writer) (config.Config, bool) {
 	return loadSessionConfigOrReport(overrides, stderr)
 }
 
-func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	opts, code, ok := parseChatFlags(args, stderr)
 	if !ok {
 		return code
 	}
 	if err := r.selectAccount(opts.account); err != nil {
 		fmt.Fprintln(stderr, err)
-		return 2
+		return exitUsage
 	}
 	if opts.mock && opts.allowSend {
 		fmt.Fprintln(stderr, "--mock conflicts with --allow-send")
-		return 2
+		return exitUsage
 	}
 	if opts.mock && opts.recordHistory != "" {
 		fmt.Fprintln(stderr, "--mock conflicts with --record-history")
-		return 2
+		return exitUsage
 	}
 	if opts.historyPath != "" && (opts.mock || opts.recordHistory != "") {
 		fmt.Fprintln(stderr, "--history conflicts with --mock and --record-history")
-		return 2
+		return exitUsage
 	}
 	cfg, ok := chatConfig(opts, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	if opts.historyPath != "" {
 		return r.runHistoryChat(ctx, cfg, opts.historyPath, stdout, stderr, opts.allowSend)
@@ -109,10 +109,10 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 // runMockChatContext drives the shell against the built-in mock chat source,
 // which needs no credentials and no network. It is how the UI is exercised
 // without a Twitch account.
-func runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) int {
+func runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) exitCode {
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
 	if !ok {
-		return 1
+		return exitInternal
 	}
 	defer closeLog()
 	logger.Log(ctx, "cli.chat.start",
@@ -122,8 +122,8 @@ func runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr i
 	if err := app.RunMockWithOptions(stdout, cfg, app.ClientOptions{DebugLogger: logger, Context: ctx}); err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
 		fmt.Fprintf(stderr, "mock chat: %v\n", err)
-		return 1
+		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", true))
-	return 0
+	return exitOK
 }

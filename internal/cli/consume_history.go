@@ -17,19 +17,13 @@ import (
 	"time"
 )
 
-func historyCode(err error) int {
-	if errors.Is(err, history.ErrIncomplete) || errors.Is(err, history.ErrCursorExpired) || errors.Is(err, os.ErrNotExist) {
-		return 6
-	}
-	return 7
-}
-func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdout, stderr io.Writer) int {
-	fail := func(code string, err error) int {
+func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdout, stderr io.Writer) exitCode {
+	fail := func(code string, err error) exitCode {
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-			return 0
+			return exitOK
 		}
 		dataDiagnostic(stderr, o.dataOptions, code, err)
-		return historyCode(err)
+		return classifyHistoryError(err)
 	}
 	q := history.Query{Channels: []string(o.channels), Last: o.last, TimeField: o.timeField, AllEvents: o.eventsAll(), AllowPartial: o.allowPartial}
 	var err error
@@ -37,7 +31,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 		q.Since, err = parseDataTime(o.since, start)
 		if err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
-			return 2
+			return exitUsage
 		}
 	}
 	if o.until != "" {
@@ -47,12 +41,12 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 				err = fmt.Errorf("until must be after since")
 			}
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
-			return 2
+			return exitUsage
 		}
 	}
 	if q.Until.After(start) && !o.follow {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", fmt.Errorf("future until requires follow"))
-		return 2
+		return exitUsage
 	}
 	store, err := history.Open(o.historyPath)
 	if err != nil {
@@ -103,7 +97,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 			return fail("checkpoint_failed", e)
 		} else if o.offset == "" && o.last == 0 && o.since == "" {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("first cursor-file use requires initial selector"))
-			return 2
+			return exitUsage
 		}
 	}
 	checkpoint := func(pos int64) error {
@@ -179,10 +173,10 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 	}
 	emitted := 0
 	lastOutput := time.Now()
-	emit := func(rows []automation.Record) (int, bool) {
+	emit := func(rows []automation.Record) (exitCode, bool) {
 		for _, r := range rows {
 			if ctx.Err() != nil {
-				return 0, true
+				return exitOK, true
 			}
 			fresh, visible, e := store.Refresh(ctx, r, q.AllEvents)
 			if e != nil {
@@ -197,10 +191,10 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 			r = fresh
 			if err = output.Write(stdout, r, o.format, o.textOnly); err != nil {
 				if ctx.Err() != nil {
-					return 0, true
+					return exitOK, true
 				}
 				if errors.Is(err, syscall.EPIPE) {
-					return 0, true
+					return exitOK, true
 				}
 				return fail("output_failed", err), true
 			}
@@ -210,15 +204,15 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 				return fail("checkpoint_failed", err), true
 			}
 			if o.count > 0 && emitted >= o.count {
-				return 0, true
+				return exitOK, true
 			}
 		}
-		return 0, false
+		return exitOK, false
 	}
 	q.Last = 0
 	for position < snapshotEnd {
 		if ctx.Err() != nil {
-			return 0
+			return exitOK
 		}
 		records, next, e := store.ReadThrough(ctx, q, position, snapshotEnd, 256)
 		if e != nil {
@@ -236,7 +230,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 		return fail("checkpoint_failed", err)
 	}
 	if !o.follow {
-		return 0
+		return exitOK
 	}
 	q.Last = 0
 	q.ChannelStarts = nil
@@ -246,10 +240,10 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 	for {
 		select {
 		case <-ctx.Done():
-			return 0
+			return exitOK
 		case <-ticker.C:
 			if o.idle > 0 && time.Since(lastOutput) >= o.idle {
-				return 0
+				return exitOK
 			}
 			if !q.Until.IsZero() && !time.Now().Before(q.Until) {
 				if e := store.CheckCoverage(ctx, q.Channels, start, q.Until); e != nil {
@@ -258,7 +252,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 					}
 					dataDiagnostic(stderr, o.dataOptions, "capture_gap", e)
 					if !o.allowPartial {
-						return 6
+						return exitCoverage
 					}
 				}
 				high, e := store.HighWater(ctx)
@@ -278,7 +272,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 						return fail("checkpoint_failed", e)
 					}
 				}
-				return 0
+				return exitOK
 			}
 			if _, err = store.ParseCursor(ctx, store.Cursor(position)); err != nil {
 				return fail("cursor_expired", err)
@@ -297,7 +291,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 					lastWarning = issue.Error()
 				}
 				if !o.allowPartial {
-					return 6
+					return exitCoverage
 				}
 			}
 			records, position, err = store.ReadAfter(ctx, q, position, 256)

@@ -67,7 +67,7 @@ func TestDataErrorCodeClassifiesFailures(t *testing.T) {
 		name     string
 		err      error
 		wantAuth bool
-		wantCode int
+		wantCode exitCode
 	}{
 		{name: "auth failure", err: fmt.Errorf("validate: %w", twitch.ErrAuthFailed), wantAuth: true, wantCode: 3},
 		{name: "local config failure", err: dataLocalError{errors.New("bad config")}, wantCode: 7},
@@ -80,8 +80,8 @@ func TestDataErrorCodeClassifiesFailures(t *testing.T) {
 			if got := isAuthDataError(tt.err); got != tt.wantAuth {
 				t.Errorf("isAuthDataError = %v, want %v", got, tt.wantAuth)
 			}
-			if got := dataErrorCode(tt.err); got != tt.wantCode {
-				t.Errorf("dataErrorCode = %d, want %d", got, tt.wantCode)
+			if got := classifyDataError(tt.err); got != tt.wantCode {
+				t.Errorf("classifyDataError = %d, want %d", got, tt.wantCode)
 			}
 		})
 	}
@@ -99,7 +99,7 @@ type makeDataReaderCase struct {
 	token        string
 	wantChannels int
 	wantErr      string
-	wantCode     int
+	wantCode     exitCode
 }
 
 var makeDataReaderCases = []makeDataReaderCase{
@@ -122,8 +122,8 @@ func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
 			service, err := r.makeDataReader(context.Background(), tt.options(t), tt.transport)
 
 			if tt.wantCode != 0 {
-				if service != nil || err == nil || !strings.Contains(err.Error(), tt.wantErr) || dataErrorCode(err) != tt.wantCode {
-					t.Fatalf("makeDataReader = %v, %v (code %d); want error containing %q with code %d", service, err, dataErrorCode(err), tt.wantErr, tt.wantCode)
+				if service != nil || err == nil || !strings.Contains(err.Error(), tt.wantErr) || classifyDataError(err) != tt.wantCode {
+					t.Fatalf("makeDataReader = %v, %v (code %d); want error containing %q with code %d", service, err, classifyDataError(err), tt.wantErr, tt.wantCode)
 				}
 				return
 			}
