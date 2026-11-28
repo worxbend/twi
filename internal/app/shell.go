@@ -29,21 +29,6 @@ func fitLine(value string, width int) string {
 	return builder.String()
 }
 
-// insertComposerText appends typed or pasted text to the composer.
-//
-// A bracketed paste arrives as one burst of runes and can carry line breaks
-// and more text than Twitch will accept. The transport already refuses to put
-// a line break on the wire, but silently sending only part of what the
-// composer shows is its own surprise, so both are resolved here where the
-// user can still see and edit the result: breaks collapse to spaces, and the
-// text stops at Twitch's limit rather than being trimmed later.
-func (m *shellModel) insertComposerText(text string) {
-	state := m.activeChannelState()
-	if state.appendDraft(text) {
-		state.sendFeedback = draftCappedFeedback
-	}
-}
-
 func fitBlock(value string, width, height int) string {
 	if height <= 0 {
 		return ""
