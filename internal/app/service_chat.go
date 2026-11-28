@@ -173,6 +173,10 @@ func (c *ServiceChatSource) start(startup context.Context) error {
 	return nil
 }
 func (c *ServiceChatSource) Reconnect(ctx context.Context) error {
+	// A dead request must not tear down the session it can never replace.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !c.lifecycle.TryLock() {
 		return ErrReconnectInProgress
 	}

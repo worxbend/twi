@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -177,6 +179,60 @@ func TestSharedSourceCloseCancelsBlockedManualReconnect(t *testing.T) {
 	if !blocked.closedCalled() {
 		t.Fatal("close leaked replacement transport")
 	}
+}
+
+// TestServiceChatSourceReconnectWithCancelledContextKeepsSession covers a
+// regression from deleting LiveChatClient: Reconnect tore the live session
+// down before noticing its context was already cancelled, so a dead request
+// left chat stopped and reported "failed: context canceled".
+func TestServiceChatSourceReconnectWithCancelledContextKeepsSession(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		first := newFakeTwitchTransport(4)
+		var dials atomic.Int32
+		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{Channels: []string{"alpha"}, Factory: func(context.Context) (chatservice.Reader, error) {
+				if dials.Add(1) > 1 {
+					return newFakeTwitchTransport(4), nil
+				}
+				return first, nil
+			}})
+		}, "irc", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer source.Close()
+		first.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		synctest.Wait()
+		for len(source.ConnectionStates()) > 0 {
+			<-source.ConnectionStates()
+		}
+
+		cancelled, cancel := context.WithCancel(context.Background())
+		cancel()
+		reconnectErr := source.Reconnect(cancelled)
+		synctest.Wait()
+
+		if !errors.Is(reconnectErr, context.Canceled) {
+			t.Fatalf("Reconnect(cancelled) = %v, want %v", reconnectErr, context.Canceled)
+		}
+		if n := len(source.ConnectionStates()); n != 0 {
+			t.Errorf("Reconnect(cancelled) emitted %d states (first %+v), want none", n, <-source.ConnectionStates())
+		}
+		if first.closedCalled() || dials.Load() != 1 {
+			t.Fatalf("session closed %v, dials %d; want the running session kept and no new dial", first.closedCalled(), dials.Load())
+		}
+		first.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "after", Channel: "alpha", Text: "still live"}})
+		synctest.Wait()
+		select {
+		case message := <-source.Messages():
+			if message.ID != "after" {
+				t.Errorf("message = %q, want %q", message.ID, "after")
+			}
+		default:
+			t.Error("no message after Reconnect(cancelled); the session stopped")
+		}
+	})
 }
 
 func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {

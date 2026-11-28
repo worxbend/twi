@@ -33,6 +33,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- **A cancelled manual reconnect keeps chat running:** a reconnect request
+  whose context was already cancelled (for example while twi shuts down) used
+  to stop the live session first and then report "failed: context canceled".
+  It now returns the cancellation and leaves the session connected.
 - A history open that refuses the store (newer schema, failed migration or
   policy check) now releases the writer lock and closes the database, so a
   retry in the same process no longer fails with "history writer already
