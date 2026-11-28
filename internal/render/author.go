@@ -117,14 +117,7 @@ func authorMetaFragments(opts Options) []Fragment {
 }
 
 func usernameColor(msg twitch.ChatMessage, palette theme.Palette) string {
-	identity := msg.AuthorLogin
-	if identity == "" {
-		identity = msg.DisplayName
-	}
-	if identity == "" {
-		identity = msg.AuthorID
-	}
-	return theme.IdentityColor(identity, []string{palette.Background, palette.Surface}, palette.Foreground)
+	return theme.IdentityColor(msg.AuthorKey(), []string{palette.Background, palette.Surface}, palette.Foreground)
 }
 
 func displayAuthor(msg twitch.ChatMessage) string {

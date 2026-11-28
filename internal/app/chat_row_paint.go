@@ -189,18 +189,10 @@ func (m shellModel) messageRailColor(block chatRowBlock, blockIndex int) string 
 // for rows with no real author (notices, system placeholders) so those keep
 // the neutral accent treatment instead of being tinted by a fake identity.
 func (m shellModel) messageAuthorColor(message twitch.ChatMessage) string {
-	switch message.Type {
-	case twitch.MessageTypeNotice, twitch.MessageTypeSystem:
+	if !message.HasAuthor() {
 		return ""
 	}
-	identity := strings.TrimSpace(message.AuthorLogin)
-	if identity == "" {
-		identity = strings.TrimSpace(message.DisplayName)
-	}
-	if identity == "" {
-		return ""
-	}
-	return theme.IdentityColor(identity, []string{m.theme.Background, m.theme.Surface}, m.theme.Foreground)
+	return theme.IdentityColor(message.AuthorKey(), []string{m.theme.Background, m.theme.Surface}, m.theme.Foreground)
 }
 
 // railGlyph picks the left-rail glyph for one content row of a message

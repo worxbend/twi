@@ -22,11 +22,11 @@ func TestAuthorIdentityPerCase(t *testing.T) {
 		cheerName     string
 	}{
 		{name: "login only", message: twitch.ChatMessage{AuthorLogin: "alice"}, group: chatGroupIdentity{kind: 'a', value: "alice"}, colorIdentity: "alice", headerLabel: "alice", cheerName: "alice"},
-		{name: "id only", message: twitch.ChatMessage{AuthorID: "1001"}, group: chatGroupIdentity{kind: 'a', value: "1001"}, colorIdentity: "", headerLabel: "", cheerName: "someone"},
+		{name: "id only", message: twitch.ChatMessage{AuthorID: "1001"}, group: chatGroupIdentity{kind: 'a', value: "1001"}, colorIdentity: "1001", headerLabel: "", cheerName: "someone"},
 		{name: "display name only", message: twitch.ChatMessage{DisplayName: "Viewer"}, group: chatGroupIdentity{kind: 'a', value: "Viewer"}, colorIdentity: "Viewer", headerLabel: "Viewer", cheerName: "Viewer"},
-		{name: "id and display name", message: twitch.ChatMessage{AuthorID: "1001", DisplayName: "Viewer"}, group: chatGroupIdentity{kind: 'a', value: "1001"}, colorIdentity: "Viewer", headerLabel: "Viewer", cheerName: "Viewer"},
+		{name: "id and display name", message: twitch.ChatMessage{AuthorID: "1001", DisplayName: "Viewer"}, group: chatGroupIdentity{kind: 'a', value: "1001"}, colorIdentity: "1001", headerLabel: "Viewer", cheerName: "Viewer"},
 		{name: "all three", message: twitch.ChatMessage{AuthorLogin: "alice", AuthorID: "1001", DisplayName: "Alice"}, group: chatGroupIdentity{kind: 'a', value: "alice"}, colorIdentity: "alice", headerLabel: "Alice", cheerName: "Alice"},
-		{name: "whitespace login", message: twitch.ChatMessage{AuthorLogin: "  ", AuthorID: "1001"}, group: chatGroupIdentity{kind: 'a', value: "1001"}, colorIdentity: "", headerLabel: "", cheerName: "someone"},
+		{name: "whitespace login", message: twitch.ChatMessage{AuthorLogin: "  ", AuthorID: "1001"}, group: chatGroupIdentity{kind: 'a', value: "1001"}, colorIdentity: "1001", headerLabel: "", cheerName: "someone"},
 		{name: "notice with author", message: twitch.ChatMessage{Type: twitch.MessageTypeNotice, AuthorLogin: "alice", DisplayName: "Alice"}, group: chatGroupIdentity{kind: 'a', value: "alice"}, colorIdentity: "", headerLabel: "Alice", cheerName: "Alice"},
 		{name: "authorless notice", message: twitch.ChatMessage{Type: twitch.MessageTypeNotice, ID: "n-1"}, group: chatGroupIdentity{kind: 'm', value: "n-1"}, colorIdentity: "", headerLabel: "", cheerName: "someone"},
 		{name: "system", message: twitch.ChatMessage{Type: twitch.MessageTypeSystem}, group: chatGroupIdentity{}, colorIdentity: "", headerLabel: "", cheerName: "someone"},

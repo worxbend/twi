@@ -49,6 +49,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- **Login-less chat rows are colored by user ID:** a row with a user ID but
+  no login (or a blank one) takes its username, rail and group-header color
+  from the ID, not the display name, and an ID-only row is tinted like any
+  other author. Twitch chat always carries a login, so real chat is unchanged.
 - **A cancelled manual reconnect keeps chat running:** a reconnect request
   whose context was already cancelled (for example while twi shuts down) used
   to stop the live session first and then report "failed: context canceled".
