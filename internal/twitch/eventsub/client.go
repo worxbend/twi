@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/eventstream"
 )
 
 const (
@@ -47,7 +48,7 @@ type Client struct {
 	started   bool
 	terminal  error
 	lease     *sendquota.ChannelLease
-	dropped   atomic.Uint64
+	events    *eventstream.Sink
 	malformed atomic.Uint64
 }
 
@@ -83,7 +84,7 @@ func NewClient(config Config) (*Client, error) {
 	config.ModeratorChannels = append([]string(nil), config.ModeratorChannels...)
 	config.Channels = append([]Channel(nil), config.Channels...)
 	config.ExcludedChannels = append([]string(nil), config.ExcludedChannels...)
-	candidate := &Client{config: config, sockets: make(map[*websocket.Conn]struct{})}
+	candidate := &Client{config: config, sockets: make(map[*websocket.Conn]struct{}), events: eventstream.New(config.Buffer, nil)}
 	count := 0
 	for _, channel := range config.Channels {
 		count += len(candidate.subscriptions(channel))
@@ -93,7 +94,10 @@ func NewClient(config Config) (*Client, error) {
 	}
 	return candidate, nil
 }
-func (c *Client) DroppedEvents() uint64 { return c.dropped.Load() }
+
+// DroppedEvents implements twitch.EventDropCounter: the number of events
+// discarded, oldest first, because the consumer could not keep up.
+func (c *Client) DroppedEvents() uint64 { return c.events.Dropped() }
 
 func (c *Client) Close() error {
 	c.mu.Lock()
@@ -154,24 +158,20 @@ func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 		_ = c.Close()
 		return nil, err
 	}
-	events := make(chan twitch.Event, c.config.Buffer)
+	// emit records a terminal error before queueing it, so TerminalError
+	// still reports it if the overflowing stream later drops the event.
 	emit := func(event twitch.Event) {
 		if event.Kind == twitch.EventError {
 			c.setTerminal(event.Err)
 		}
-		select {
-		case events <- event:
-		case <-ctx.Done():
-		default:
-			c.dropped.Add(1)
-		}
+		c.events.Emit(ctx, event)
 	}
-	go c.run(ctx, conn, welcome, events, emit)
-	return events, nil
+	go c.run(ctx, conn, welcome, emit)
+	return c.events.C(), nil
 }
 
-func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope, events chan twitch.Event, emit func(twitch.Event)) {
-	defer close(events)
+func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope, emit func(twitch.Event)) {
+	defer c.events.Close()
 	defer c.Close()
 	defer func() { _ = conn.CloseNow() }()
 	for _, channel := range c.config.Channels {

@@ -61,6 +61,11 @@ func NewSafeError(detail string, cause error) error {
 // consumer must never wedge the goroutine that answers Twitch's PING -- but
 // the count has to reach the UI, because silently losing chat is not
 // something a moderator should have to discover for themselves.
+//
+// Every transport uses one policy: a full buffer discards its oldest unread
+// event, so the newest chat and moderation survive, and the count is the
+// number of events discarded. Losses therefore look the same to gap
+// accounting whichever transport reported them.
 type EventDropCounter interface {
 	DroppedEvents() uint64
 }

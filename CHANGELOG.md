@@ -206,6 +206,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- When the reader falls behind, EventSub chat now drops the oldest unread
+  event, as IRC does, instead of the newest, so the latest messages and
+  moderation events survive a burst. Dropped events still count toward the
+  `upstream_overflow` gap.
 - The chat view no longer recounts the whole scrollback after each message
   while it follows the live tail, so busy channels use less CPU and memory.
 - History message deletions and reply-parent checks look up message ids through

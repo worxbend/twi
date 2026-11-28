@@ -305,6 +305,48 @@ func TestMalformedNotificationDoesNotEndSession(t *testing.T) {
 	t.Fatal("session ended before the valid notification arrived")
 }
 
+// TestOverflowDropsOldestEvent pins NET-015: EventSub shares IRC's overflow
+// policy. With nobody reading, a full buffer keeps the newest events,
+// including the final revocation error, and DroppedEvents counts the
+// discarded oldest ones.
+func TestOverflowDropsOldestEvent(t *testing.T) {
+	const notifications = defaultBuffer + 72
+	frames := make([]string, 0, notifications+1)
+	for i := range notifications {
+		frames = append(frames, fmt.Sprintf(`{"metadata":{"message_type":"notification","message_id":"d%d","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"m%d","message":{"text":"hi"}}}}`, i, i))
+	}
+	frames = append(frames, `{"metadata":{"message_type":"revocation"},"payload":{"subscription":{"status":"authorization_revoked"}}}`)
+	client := serveFrames(t, frames...)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	events, err := client.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emitted := 1 + notifications + 1 // channel ready, notifications, revocation
+	wantDropped := uint64(emitted - defaultBuffer)
+	for client.DroppedEvents() < wantDropped {
+		select {
+		case <-ctx.Done():
+			t.Fatalf("DroppedEvents() = %d, want %d", client.DroppedEvents(), wantDropped)
+		case <-time.After(time.Millisecond):
+		}
+	}
+	var got []twitch.Event
+	for event := range events {
+		got = append(got, event)
+	}
+	if len(got) != defaultBuffer || client.DroppedEvents() != wantDropped {
+		t.Fatalf("read %d events, dropped %d; want %d read, %d dropped", len(got), client.DroppedEvents(), defaultBuffer, wantDropped)
+	}
+	if first, want := got[0].Message.ID, fmt.Sprintf("m%d", emitted-defaultBuffer-1); first != want {
+		t.Fatalf("oldest kept event = %q (kind %v), want message %s: the newest events must survive", first, got[0].Kind, want)
+	}
+	if last := got[len(got)-1]; last.Kind != twitch.EventError || !twitch.IsAuthError(last.Err) {
+		t.Fatalf("newest kept event = %+v, want the revocation error", last)
+	}
+}
+
 func TestEventSubSharesAccountChannelLimitBeforeOpeningSocket(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	ircChannels := make([]string, 75)

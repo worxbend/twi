@@ -221,5 +221,9 @@ history still holds them.
 IRC socket lifetime is managed by twi; the maintained go-twitch-irc parser still
 normalizes wire messages. Hidden library reconnects are not allowed to bypass
 authentication permits. Control writes and joins use separate bounded queues so
-rate waits preserve PING/PONG handling. IRC/EventSub reserve shared per-account
+rate waits preserve PING/PONG handling. IRC and EventSub hand events to their
+reader through one bounded stream, `internal/twitch/eventstream`, that never
+blocks the socket goroutine: when the reader falls behind it drops the oldest
+unread event and counts it (`DroppedEvents`), which chatservice reports as an
+`upstream_overflow` gap. IRC/EventSub reserve shared per-account
 channel leases before subscribing and release them after socket shutdown.
