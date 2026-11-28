@@ -244,7 +244,7 @@ func safeDiagnosticValue(value string) string {
 }
 
 // redactedMarker is what twi's diagnostic output prints in place of a
-// credential. internal/auth uses "<redacted>" for the same purpose; the
+// credential. internal/secret uses "<redacted>" for the same purpose; the
 // bracket form is what `twi doctor` and `twi config show` have always printed.
 const redactedMarker = "[redacted]"
 

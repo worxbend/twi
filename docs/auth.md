@@ -200,10 +200,11 @@ The internal login boundary now lives in `internal/auth`. It defines:
   `TokenSet` request/response types.
 - `ScopeChatRead`, `ScopeChatEdit`, and helpers for the default chat read/send
   scope set.
-- `Secret` and `Redactor` contracts. Token values, refresh tokens, OAuth state,
-  callback codes, authorization URLs, and client secrets are redacted by default
-  when formatted; adapters must deliberately reveal them only for OAuth HTTP
-  requests or test assertions.
+- Credential fields typed as `secret.Secret` (the `Secret` and `Redactor`
+  contracts live in `internal/secret`). Token values, refresh tokens, OAuth
+  state, callback codes, authorization URLs, and client secrets are redacted by
+  default when formatted; adapters must deliberately reveal them only for OAuth
+  HTTP requests or test assertions.
 - `FakeLoginFlow` for unit tests, in the test-only `internal/auth/authtest`.
 - `TwitchOAuthLoginFlow`, a context-aware authorization-code adapter that builds
   Twitch authorization URLs, validates callback state, exchanges callback codes
@@ -248,7 +249,7 @@ for login/setup work:
 - `CredentialFileStore`, the restrictive Unix-only local fallback implementation.
 - A versioned fallback JSON record format for Twitch credentials.
 
-`CredentialRecord` stores token values as `auth.Secret`, so ordinary formatting
+`CredentialRecord` stores token values as `secret.Secret`, so ordinary formatting
 and ordinary JSON encoding remain redacted. The Unix file implementation must
 use `MarshalCredentialFile` and `ParseCredentialFile`; that marshal helper is
 the explicit storage-owned reveal path for access and refresh tokens. Do not
