@@ -17,6 +17,11 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+const (
+	defaultBuffer         = 128
+	defaultConnectTimeout = 30 * time.Second
+)
+
 type Channel struct{ Login, ID string }
 type Config struct {
 	Scopes            []auth.Scope
@@ -63,10 +68,10 @@ func NewClient(config Config) (*Client, error) {
 		config.HTTPClient = &http.Client{Timeout: 15 * time.Second}
 	}
 	if config.Buffer <= 0 {
-		config.Buffer = 128
+		config.Buffer = defaultBuffer
 	}
 	if config.ConnectTimeout <= 0 {
-		config.ConnectTimeout = 30 * time.Second
+		config.ConnectTimeout = defaultConnectTimeout
 	}
 	config.Buffer = max(config.Buffer, len(config.Channels)+2)
 	config.Scopes = append([]auth.Scope(nil), config.Scopes...)
@@ -78,8 +83,8 @@ func NewClient(config Config) (*Client, error) {
 	for _, channel := range config.Channels {
 		count += len(candidate.subscriptions(channel))
 	}
-	if count > 300 {
-		return nil, errors.New("EventSub subscription count exceeds 300")
+	if count > maxSubscriptions {
+		return nil, fmt.Errorf("EventSub subscription count exceeds %d", maxSubscriptions)
 	}
 	return candidate, nil
 }

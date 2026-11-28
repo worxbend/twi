@@ -6,6 +6,10 @@ import "github.com/worxbend/twi/internal/auth"
 const MaxReadChannels = 42
 const MaxModerationChannels = 37
 
+// maxSubscriptions is the Twitch limit of enabled subscriptions on one
+// WebSocket session.
+const maxSubscriptions = 300
+
 func readSubscriptions() []string {
 	return []string{"channel.chat.message", "channel.chat.message_delete", "channel.chat.clear", "channel.chat.clear_user_messages", "channel.chat.notification", "channel.chat.user_message_hold", "channel.chat.user_message_update"}
 }

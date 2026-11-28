@@ -10,6 +10,9 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// maxFrameBytes caps one WebSocket frame read from Twitch.
+const maxFrameBytes = 1 << 20
+
 type envelope struct {
 	Metadata struct {
 		ID           string    `json:"message_id"`
@@ -46,7 +49,7 @@ func (c *Client) welcome(ctx context.Context, endpoint string) (*websocket.Conn,
 	}
 	c.sockets[conn] = struct{}{}
 	c.mu.Unlock()
-	conn.SetReadLimit(1 << 20)
+	conn.SetReadLimit(maxFrameBytes)
 	_, data, err := conn.Read(bounded)
 	var frame envelope
 	if err == nil {
