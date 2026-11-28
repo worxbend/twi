@@ -103,6 +103,9 @@ report their build revision and `development` unless an explicit version is supp
 - **Refused sends read "rate limited":** a send refused for going too fast, as
   a repeat, or because the outbound queue is full now shows "rate limited" in
   the composer, with the reason, instead of "failed". The draft comes back.
+- **Leaving a channel no longer drops the connection.** When the IRC outbound
+  queue is full, leaving a channel now fails with "too many messages waiting
+  to send" and keeps the channel, instead of disconnecting from every channel.
 - **IRC emote placement:** emotes no longer shift onto the wrong text or vanish
   when a stripped control or bidi character precedes them in a message.
 - **`twi chat --allow-send` token refresh:** the acknowledged sender now

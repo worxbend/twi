@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -83,7 +84,7 @@ type chatSession interface {
 	Connect() error
 	Disconnect() error
 	Join(channels ...string)
-	Depart(channel string)
+	Depart(channel string) error
 	Say(channel, text string) error
 	Reply(channel, parentMsgID, text string) error
 	OnConnect(func())
@@ -569,7 +570,9 @@ func (c *Client) Join(ctx context.Context, channels ...string) error {
 	return nil
 }
 
-// Depart leaves a channel and drops it from the reconnect list.
+// Depart leaves a channel and drops it from the reconnect list. A PART the
+// session refuses leaves the list unchanged, so the caller can retry. c.mu is
+// held throughout so a reconnect cannot rebuild a session mid-departure.
 func (c *Client) Depart(ctx context.Context, channel string) error {
 	normalized := normalizeChannels([]string{channel})
 	if len(normalized) == 0 {
@@ -577,16 +580,13 @@ func (c *Client) Depart(ctx context.Context, channel string) error {
 	}
 	target := normalized[0]
 	c.mu.Lock()
-	remaining := make([]string, 0, len(c.channels))
-	for _, existing := range c.channels {
-		if existing != target {
-			remaining = append(remaining, existing)
-		}
+	if err := c.client.Depart(target); err != nil {
+		c.mu.Unlock()
+		return fmt.Errorf("leave #%s: %w", target, err)
 	}
-	c.channels = remaining
+	c.channels = slices.DeleteFunc(slices.Clone(c.channels), func(existing string) bool { return existing == target })
 	delete(c.roles, target)
 	c.mu.Unlock()
-	c.currentClient().Depart(target)
 	c.logger.Log(ctx, "twitch.irc.depart", slog.String("channel", target))
 	return nil
 }

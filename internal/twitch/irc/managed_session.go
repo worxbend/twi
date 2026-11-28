@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -348,21 +349,20 @@ func (s *managedSession) Join(channels ...string) {
 		}
 	}
 }
-func (s *managedSession) Depart(channel string) {
+
+// Depart keeps the channel when its PART does not fit the queue: the server
+// still has it joined, and the caller gets the error to retry.
+func (s *managedSession) Depart(channel string) error {
 	channel = normalizeChannel(channel)
 	s.mu.Lock()
-	remaining := s.channels[:0]
-	for _, current := range s.channels {
-		if current != channel {
-			remaining = append(remaining, current)
+	defer s.mu.Unlock()
+	if s.registered {
+		if err := offer(s.outgoing, "PART #"+channel); err != nil {
+			return err
 		}
 	}
-	s.channels = remaining
-	active := s.registered
-	s.mu.Unlock()
-	if active {
-		s.enqueue(context.Background(), s.outgoing, "PART #"+channel)
-	}
+	s.channels = slices.DeleteFunc(s.channels, func(current string) bool { return current == channel })
+	return nil
 }
 func (s *managedSession) Say(channel, text string) error {
 	return offer(s.outgoing, "PRIVMSG #"+channel+" :"+truncateChatMessage(text))
