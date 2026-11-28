@@ -38,6 +38,9 @@ report their build revision and `development` unless an explicit version is supp
   failing on save.
 - **Stream marker descriptions** edit the same way, and stop at Twitch's
   140-character limit.
+- **Search fields** in the command palette and the emote, channel and
+  category pickers: backspace removes a whole character, and typed control
+  characters are dropped.
 
 - **Twitch rate limits past the request deadline:** a Helix read or chat send
   that Twitch rate-limits beyond the caller's deadline now fails at once with

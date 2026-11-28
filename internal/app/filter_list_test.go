@@ -2,7 +2,6 @@ package app
 
 import (
 	"testing"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -67,9 +66,9 @@ func TestFilterListEditsResetTheHighlight(t *testing.T) {
 	}
 
 	list.selected = 3
-	list.deleteRune()
+	list.deleteGrapheme()
 	if list.query != "kap" || list.selected != 0 {
-		t.Fatalf("deleteRune = %q/%d, want \"kap\"/0", list.query, list.selected)
+		t.Fatalf("deleteGrapheme = %q/%d, want \"kap\"/0", list.query, list.selected)
 	}
 
 	list.selected = 2
@@ -79,50 +78,50 @@ func TestFilterListEditsResetTheHighlight(t *testing.T) {
 	}
 }
 
-func TestFilterListDeleteRuneOnEmptyQueryKeepsTheHighlight(t *testing.T) {
+func TestFilterListDeleteGraphemeOnEmptyQueryKeepsTheHighlight(t *testing.T) {
 	// Nothing was edited, so there is no reason to move the highlight.
 	list := filterList{selected: 3}
-	list.deleteRune()
+	list.deleteGrapheme()
 	if list.query != "" || list.selected != 3 {
-		t.Fatalf("deleteRune on an empty query = %q/%d, want \"\"/3", list.query, list.selected)
+		t.Fatalf("deleteGrapheme on an empty query = %q/%d, want \"\"/3", list.query, list.selected)
 	}
 }
 
-// TestFilterListDeleteRuneMatchesByteSlicing pins down the one place where the
-// four overlays had drifted before they shared this code: two of them trimmed
-// the query by converting it to a []rune and dropping the last element, the
-// other two decoded the final rune with utf8.DecodeLastRuneInString and sliced
-// that many bytes off the end. The shared helper uses the []rune form, so this
-// test checks the two agree on the text a query can actually contain - the
-// query is only ever built from keystrokes, which are always valid UTF-8.
-func TestFilterListDeleteRuneMatchesByteSlicing(t *testing.T) {
-	byteSlicing := func(query string) string {
-		if n := len(query); n > 0 {
-			_, size := utf8.DecodeLastRuneInString(query)
-			return query[:n-size]
-		}
-		return query
+// TestFilterListDeleteGraphemeRemovesOneCluster checks that backspace in
+// every searchable overlay removes one grapheme cluster. It used to remove
+// one rune, which left a skin-tone base, one regional indicator, a broken ZWJ
+// sequence or a bare letter without its accent behind (FEAT-012).
+func TestFilterListDeleteGraphemeRemovesOneCluster(t *testing.T) {
+	tests := []struct {
+		name, query, want string
+	}{
+		{name: "empty", query: "", want: ""},
+		{name: "ascii", query: "kappa", want: "kapp"},
+		{name: "trailing 2-byte rune", query: "café", want: "caf"},
+		{name: "CJK", query: "日本語", want: "日本"},
+		{name: "4-byte rune", query: "pog🎉", want: "pog"},
+		{name: "combining accent goes with its letter (FEAT-012)", query: "caf" + eCombining, want: "caf"},
+		{name: "ZWJ family goes whole (FEAT-012)", query: "pog" + familyZWJ, want: "pog"},
+		{name: "skin tone goes with its base (FEAT-012)", query: "pog" + thumbsUpMedium, want: "pog"},
+		{name: "flag goes whole (FEAT-012)", query: "pog" + flagUkraine, want: "pog"},
+		{name: "trailing space", query: "two words ", want: "two words"},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list := filterList{query: tt.query}
+			list.deleteGrapheme()
+			if list.query != tt.want {
+				t.Fatalf("deleteGrapheme(%q) = %q, want %q", tt.query, list.query, tt.want)
+			}
+		})
+	}
+}
 
-	queries := []string{
-		"",
-		"a",
-		"kappa",
-		"café",  // trailing 2-byte rune
-		"日本語",   // 3-byte runes
-		"pog🎉",  // 4-byte rune outside the basic plane
-		"🎉🎉",    // nothing but 4-byte runes
-		"é",    // combining acute accent as its own rune
-		"👨‍👩‍👧", // zero-width joiner family sequence
-		" ",
-		"two words ",
-	}
-	for _, query := range queries {
-		list := filterList{query: query}
-		list.deleteRune()
-		if want := byteSlicing(query); list.query != want {
-			t.Fatalf("deleteRune(%q) = %q, byte slicing gives %q", query, list.query, want)
-		}
+func TestFilterListInsertDropsControlCharacters(t *testing.T) {
+	list := filterList{query: "pog"}
+	list.insert([]rune("\x1b[31m\x07ok"))
+	if list.query != "pog[31mok" {
+		t.Fatalf("insert = %q, want control characters dropped", list.query)
 	}
 }
 

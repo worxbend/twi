@@ -77,7 +77,7 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 		m.categoryPicker.move(1, len(m.categoryPickerEntries()))
 		return m, nil
 	case "backspace", "ctrl+h":
-		m.categoryPicker.deleteRune()
+		m.categoryPicker.deleteGrapheme()
 		return m, m.debounceCategorySearch()
 	case "ctrl+u":
 		m.categoryPicker.clearQuery()

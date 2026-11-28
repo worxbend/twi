@@ -8,8 +8,8 @@ import (
 
 // handlePaste routes clipboard text directly to the active input. Pasted
 // shortcut names and single letters must never invoke commands or send chat.
+// Every input inserts through lineEditor, which sanitizes the text.
 func (m shellModel) handlePaste(content string) (shellModel, tea.Cmd) {
-	content = sanitizeTypedText(content)
 	switch {
 	case m.splashActive():
 		m.frames.splashSkipped = true

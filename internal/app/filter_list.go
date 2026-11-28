@@ -53,25 +53,27 @@ func (l *filterList) clamp(count int) {
 	}
 }
 
-// insert appends typed characters to the query and sends the highlight back to
-// the top row. The highlight is reset because the row that was highlighted
-// before the edit is unlikely to still sit at the same index once the narrower
-// query is applied.
+// insert appends typed characters to the query through the shared line
+// editor, so control characters are dropped as in every other input, and
+// sends the highlight back to the top row. The highlight is reset because the
+// row that was highlighted before the edit is unlikely to still sit at the
+// same index once the narrower query is applied.
 func (l *filterList) insert(runes []rune) {
-	l.query += string(runes)
+	query := lineEditor{text: l.query}
+	query.insert(string(runes))
+	l.query = query.String()
 	l.selected = 0
 }
 
-// deleteRune removes the last character of the query and, like insert, sends
-// the highlight back to the top row. It removes one whole rune rather than one
-// byte, so a multi-byte character such as an emoji disappears on a single
-// backspace instead of leaving half of it behind.
-func (l *filterList) deleteRune() {
+// deleteGrapheme removes the last grapheme cluster of the query and, like
+// insert, sends the highlight back to the top row. A cluster can span several
+// runes (a skin-tone emoji, a flag, a ZWJ family, a letter with a combining
+// accent), and removing only its last rune would leave a broken piece behind.
+func (l *filterList) deleteGrapheme() {
 	if l.query == "" {
 		return
 	}
-	runes := []rune(l.query)
-	l.query = string(runes[:len(runes)-1])
+	l.query = deleteLastGrapheme(l.query)
 	l.selected = 0
 }
 
@@ -99,7 +101,7 @@ func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, count int) (hand
 	case "down", "tab":
 		list.move(1, count)
 	case "backspace", "ctrl+h":
-		list.deleteRune()
+		list.deleteGrapheme()
 	case "ctrl+u":
 		list.clearQuery()
 	case "space":
