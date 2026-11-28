@@ -80,6 +80,50 @@ func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 	}
 }
 
+// NET-019: the followed walk had no repeated-cursor guard, so a server that
+// returned the same cursor forever cost all maxFollowedChannelPages requests.
+// The picker still gets the channels seen so far.
+func TestHelixFollowedChannelsClientStopsOnRepeatedCursor(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		fmt.Fprint(w, `{"data":[{"broadcaster_login":"alpha"}],"pagination":{"cursor":"stuck"}}`)
+	}))
+	defer server.Close()
+
+	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	followed, err := client.GetFollowedChannels(context.Background(), "123")
+	if err != nil {
+		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
+	}
+	if len(followed) != 1 || followed[0].BroadcasterLogin != "alpha" {
+		t.Fatalf("followed = %#v, want [alpha] once", followed)
+	}
+	if got := requests.Load(); got > 2 {
+		t.Fatalf("requests = %d, want at most 2", got)
+	}
+}
+
+// The page cap keeps an account with thousands of follows from hanging the
+// picker; hitting it returns what was read rather than an error.
+func TestHelixFollowedChannelsClientReturnsPartialListAtPageCap(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := requests.Add(1)
+		fmt.Fprintf(w, `{"data":[{"broadcaster_login":"user%d"}],"pagination":{"cursor":"page%d"}}`, n, n+1)
+	}))
+	defer server.Close()
+
+	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	followed, err := client.GetFollowedChannels(context.Background(), "123")
+	if err != nil {
+		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
+	}
+	if len(followed) != maxFollowedChannelPages || requests.Load() != maxFollowedChannelPages {
+		t.Fatalf("followed = %d entries after %d requests, want %d of each", len(followed), requests.Load(), maxFollowedChannelPages)
+	}
+}
+
 func TestHelixFollowedChannelsClientMissingUserID(t *testing.T) {
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: "http://unused.invalid"})
 	if _, err := client.GetFollowedChannels(context.Background(), "  "); err == nil {

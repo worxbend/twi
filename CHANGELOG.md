@@ -219,6 +219,8 @@ report their build revision and `development` unless an explicit version is supp
   to bound only the chat send. The channel lookup, moderator check and app
   authorization lookup ignored it and stopped at a fixed 15 seconds; each
   attempt now stops at the configured timeout, shorter or longer.
+- The `/channels` picker stops reading the follow list when Twitch repeats a
+  page cursor, instead of requesting the same page ten times.
 
 ### Changed
 

@@ -2,6 +2,7 @@ package helix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -42,30 +43,40 @@ func NewFollowedChannelsClient(cfg FollowedChannelsClientConfig) *FollowedChanne
 	}
 }
 
+// followedChannelsLabels reports every Get Followed Channels failure. A 401
+// means the token lacks user:read:follows, which the picker tells apart.
+var followedChannelsLabels = errorLabels{
+	action:   "get Twitch followed channels",
+	subject:  "followed channels",
+	endpoint: "Get Followed Channels",
+
+	channelAPIReasons: map[int]twitch.ChannelAPIReason{
+		http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
+	},
+}
+
 // GetFollowedChannels fetches every channel userID follows, walking Twitch's
 // pagination cursor up to maxFollowedChannelPages. Duplicate logins across
 // pages are dropped, so a follow list that shifts mid-walk cannot produce
-// repeated picker entries.
+// repeated picker entries. A walk the page cap or a pagination guard cuts
+// short still returns what it read: the picker is a search box, and a partial
+// list serves it better than none.
 func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID string) ([]twitch.FollowedChannel, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return nil, fmt.Errorf("get Twitch followed channels: missing user ID")
 	}
 
-	var (
-		followed []twitch.FollowedChannel
-		seen     = make(map[string]bool)
-		cursor   string
-	)
-	for page := 0; page < maxFollowedChannelPages; page++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		decoded, err := c.fetchPage(ctx, userID, cursor)
-		if err != nil {
-			return nil, err
-		}
-		for _, item := range decoded.Data {
+	var followed []twitch.FollowedChannel
+	seen := make(map[string]bool)
+	walk := pageWalk{
+		endpoint: c.endpoint,
+		query:    url.Values{"user_id": {userID}, "first": {strconv.Itoa(followedChannelsPageLimit)}},
+		labels:   followedChannelsLabels,
+		maxPages: maxFollowedChannelPages,
+	}
+	err := paginate(ctx, c.transport, walk, func(page helixFollowedChannelsResponse) bool {
+		for _, item := range page.Data {
 			login := strings.TrimSpace(item.BroadcasterLogin)
 			if login == "" || seen[strings.ToLower(login)] {
 				continue
@@ -79,42 +90,12 @@ func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID
 				FollowedAt:       followedAt,
 			})
 		}
-		cursor = strings.TrimSpace(decoded.Pagination.Cursor)
-		if cursor == "" || len(decoded.Data) == 0 {
-			break
-		}
+		return false
+	})
+	if err != nil && !errors.Is(err, ErrPaginationIncomplete) {
+		return nil, err
 	}
 	return followed, nil
-}
-
-func (c *FollowedChannelsClient) fetchPage(ctx context.Context, userID, cursor string) (helixFollowedChannelsResponse, error) {
-	var empty helixFollowedChannelsResponse
-
-	parsed, err := url.Parse(c.endpoint)
-	if err != nil {
-		return empty, credentialSafeUserError("create Twitch followed channels request", err, c.token())
-	}
-	q := parsed.Query()
-	q.Set("user_id", userID)
-	q.Set("first", strconv.Itoa(followedChannelsPageLimit))
-	if cursor != "" {
-		q.Set("after", cursor)
-	}
-	parsed.RawQuery = q.Encode()
-
-	decoded, err := getJSON[helixFollowedChannelsResponse](ctx, c.transport, parsed.String(), errorLabels{
-		action:   "get Twitch followed channels",
-		subject:  "followed channels",
-		endpoint: "Get Followed Channels",
-
-		channelAPIReasons: map[int]twitch.ChannelAPIReason{
-			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
-		},
-	})
-	if err != nil {
-		return empty, err
-	}
-	return decoded, nil
 }
 
 type helixFollowedChannelsResponse struct {
@@ -124,6 +105,12 @@ type helixFollowedChannelsResponse struct {
 		Cursor string `json:"cursor"`
 	} `json:"pagination"`
 }
+
+func (r helixFollowedChannelsResponse) nextCursor() string {
+	return strings.TrimSpace(r.Pagination.Cursor)
+}
+
+func (r helixFollowedChannelsResponse) empty() bool { return len(r.Data) == 0 }
 
 type helixFollowedChannelItem struct {
 	BroadcasterID    string `json:"broadcaster_id"`
