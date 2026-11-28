@@ -1,0 +1,120 @@
+package history
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// identityLookup is one store statement that looks events up by message_id.
+// sources are Go source fragments that must appear in the package, so the
+// copied SQL cannot drift from what the store executes.
+type identityLookup struct {
+	name     string
+	sql      string
+	sources  []string
+	enabling string // task that makes the statement use the index; "" runs today
+}
+
+// identityLookups lists the message_id lookups on events in their indexed
+// form. EXPLAIN plans depend only on WHERE, so UPDATE statements carry a
+// minimal SET clause.
+var identityLookups = []identityLookup{
+	{
+		name:    "message deletion tombstones",
+		sql:     "INSERT OR IGNORE INTO tombstones(channel,message_id,deleted_at) SELECT channel,message_id,0 FROM events WHERE channel=? AND kind IN ('message','user_notice') AND message_id=? AND message_id<>''",
+		sources: []string{`predicate += " AND message_id=?`, `" FROM events WHERE "+predicate+" AND message_id<>''"`},
+	},
+	{
+		name:     "reply parent deleted",
+		sql:      "SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)",
+		sources:  []string{"SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)"},
+		enabling: "T-014",
+	},
+	{
+		name:     "reply parent behind boundary",
+		sql:      "SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')",
+		sources:  []string{"SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')"},
+		enabling: "T-014",
+	},
+	{
+		name:     "message deletion redaction",
+		sql:      "UPDATE events SET deleted=1 WHERE channel=? AND kind IN ('message','user_notice') AND message_id=? AND message_id<>''",
+		sources:  []string{`predicate += " AND message_id=? AND message_id<>''"`},
+		enabling: "T-014",
+	},
+}
+
+// TestMessageIDLookupsUseIdentityIndex pins PERF-031: every message_id lookup
+// on events must use the partial unique index event_message_identity instead
+// of walking the channel through event_channel_received.
+func TestMessageIDLookupsUseIdentityIndex(t *testing.T) {
+	s := openPerfStore(t)
+	source := packageSource(t)
+	for _, lookup := range identityLookups {
+		t.Run(lookup.name, func(t *testing.T) {
+			if lookup.enabling != "" {
+				t.Skip("enabled by " + lookup.enabling)
+			}
+			for _, fragment := range lookup.sources {
+				if !strings.Contains(source, fragment) {
+					t.Fatalf("store no longer contains %q; update this lookup to the executed SQL", fragment)
+				}
+			}
+			args := make([]any, strings.Count(lookup.sql, "?"))
+			for index := range args {
+				args[index] = "x"
+			}
+			if plan := explainPlan(t, s.db, lookup.sql, args...); !strings.Contains(plan, "event_message_identity") {
+				t.Fatalf("plan does not use event_message_identity:\n%s", plan)
+			}
+		})
+	}
+}
+
+// explainPlan returns the EXPLAIN QUERY PLAN detail lines of query.
+func explainPlan(t *testing.T, db *sql.DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var details []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err = rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, detail)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(details, "\n")
+}
+
+// packageSource concatenates the package's non-test Go files.
+func packageSource(t *testing.T) string {
+	t.Helper()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source strings.Builder
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source.Write(content)
+	}
+	return source.String()
+}
