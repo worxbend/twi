@@ -1,0 +1,101 @@
+package app
+
+import (
+	"strings"
+	"testing"
+)
+
+const (
+	thumbsUpMedium = "\U0001F44D\U0001F3FD"                       // base + skin-tone modifier
+	flagUkraine    = "\U0001F1FA\U0001F1E6"                       // two regional indicators
+	familyZWJ      = "\U0001F468\u200D\U0001F469\u200D\U0001F467" // three people joined by ZWJ
+	eCombining     = "e\u0301"                                    // e + combining acute
+)
+
+func TestDeleteLastGrapheme(t *testing.T) {
+	tests := []struct {
+		name, text, want string
+	}{
+		{name: "empty stays empty", text: "", want: ""},
+		{name: "ascii", text: "ab", want: "a"},
+		{name: "single ascii", text: "a", want: ""},
+		{name: "skin tone", text: "a" + thumbsUpMedium, want: "a"},
+		{name: "flag", text: "x" + flagUkraine, want: "x"},
+		{name: "ZWJ family", text: familyZWJ, want: ""},
+		{name: "combining mark", text: eCombining, want: ""},
+		{name: "combining mark after text", text: "caf" + eCombining, want: "caf"},
+		{name: "CJK", text: "日本", want: "日"},
+		{name: "two flags lose one", text: flagUkraine + flagUkraine, want: flagUkraine},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := deleteLastGrapheme(tt.text); got != tt.want {
+				t.Fatalf("deleteLastGrapheme(%q) = %q, want %q", tt.text, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSanitizeTypedText(t *testing.T) {
+	tests := []struct {
+		name, text, want string
+	}{
+		{name: "plain text is kept", text: "gg wp", want: "gg wp"},
+		{name: "line breaks become spaces", text: "a\r\nb", want: "a  b"},
+		{name: "tab becomes a space", text: "a\tb", want: "a b"},
+		{name: "C0 controls are dropped", text: "a\x07\x1b[31mb", want: "a[31mb"},
+		{name: "DEL is dropped", text: "a\x7fb", want: "ab"},
+		{name: "C1 controls are dropped", text: "a\u009b31mb\u0085", want: "a31mb"},
+		{name: "emoji and combining marks are kept", text: familyZWJ + eCombining, want: familyZWJ + eCombining},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sanitizeTypedText(tt.text); got != tt.want {
+				t.Fatalf("sanitizeTypedText(%q) = %q, want %q", tt.text, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLineEditorInsert(t *testing.T) {
+	tests := []struct {
+		name       string
+		editor     lineEditor
+		insert     string
+		want       string
+		wantCapped bool
+	}{
+		{name: "appends to the end", editor: lineEditor{text: "gg"}, insert: " wp", want: "gg wp"},
+		{name: "sanitizes what it inserts", editor: lineEditor{}, insert: "a\nb\x1b", want: "a b"},
+		{name: "no cap when maxRunes is zero", editor: lineEditor{}, insert: strings.Repeat("x", 600), want: strings.Repeat("x", 600)},
+		{name: "space at the cap is refused", editor: lineEditor{text: strings.Repeat("x", 5), maxRunes: 5}, insert: " ", want: strings.Repeat("x", 5), wantCapped: true},
+		{name: "cap counts runes, not cells", editor: lineEditor{maxRunes: 3}, insert: "日本語中", want: "日本語", wantCapped: true},
+		{name: "cap never splits a skin tone", editor: lineEditor{text: "abcd", maxRunes: 5}, insert: thumbsUpMedium, want: "abcd", wantCapped: true},
+		{name: "cap never splits a flag", editor: lineEditor{text: "abc", maxRunes: 4}, insert: flagUkraine, want: "abc", wantCapped: true},
+		{name: "cap never splits a ZWJ family", editor: lineEditor{maxRunes: 4}, insert: familyZWJ, want: "", wantCapped: true},
+		{name: "whole cluster that fits is kept", editor: lineEditor{text: "abc", maxRunes: 5}, insert: flagUkraine, want: "abc" + flagUkraine},
+		{name: "combining mark at the cap keeps the text already there", editor: lineEditor{text: "abce", maxRunes: 4}, insert: "\u0301", want: "abce", wantCapped: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			editor := tt.editor
+			capped := editor.insert(tt.insert)
+			if got := editor.String(); got != tt.want {
+				t.Fatalf("text = %q, want %q", got, tt.want)
+			}
+			if capped != tt.wantCapped {
+				t.Fatalf("capped = %v, want %v", capped, tt.wantCapped)
+			}
+		})
+	}
+}
+
+func TestLineEditorBackspaceRemovesOneGrapheme(t *testing.T) {
+	editor := lineEditor{text: "hi" + familyZWJ}
+
+	editor.backspace()
+
+	if got := editor.String(); got != "hi" {
+		t.Fatalf("text after backspace = %q, want %q", got, "hi")
+	}
+}

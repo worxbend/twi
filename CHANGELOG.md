@@ -27,6 +27,12 @@ report their build revision and `development` unless an explicit version is supp
   `Referrer-Policy: no-referrer`.
 ### Fixed
 
+- **Composer backspace removes a whole character:** backspace (and now
+  ctrl+h) deletes the last grapheme cluster, so an emoji with a skin tone, a
+  flag, a ZWJ family or an accented letter no longer leaves a broken piece
+  in the draft. Typed text is sanitized like a paste: a tab becomes a space
+  and C1 control characters are dropped.
+
 - **Twitch rate limits past the request deadline:** a Helix read or chat send
   that Twitch rate-limits beyond the caller's deadline now fails at once with
   the HTTP 429 error instead of waiting out the deadline and reporting a bare

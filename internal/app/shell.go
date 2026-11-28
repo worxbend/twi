@@ -2639,39 +2639,10 @@ func (m shellModel) authorMeta(message twitch.ChatMessage) render.AuthorMeta {
 // user can still see and edit the result: breaks collapse to spaces, and the
 // text stops at Twitch's limit rather than being trimmed later.
 func (m *shellModel) insertComposerText(text string) {
-	if text == "" {
-		return
-	}
-	var b strings.Builder
-	b.Grow(len(text))
-	for _, r := range text {
-		switch {
-		case r == '\r' || r == '\n':
-			b.WriteRune(' ')
-		case r < 0x20 || r == 0x7f:
-			// Control characters have no meaning in a chat message and are
-			// interpreted by terminals that render it later.
-		default:
-			b.WriteRune(r)
-		}
-	}
-
 	state := m.activeChannelState()
-	combined := state.composerText + b.String()
-	truncated, capped := truncateRunesAtClusterBoundary(combined, twitch.MaxChatMessageRunes)
-	if capped {
-		state.sendFeedback = fmt.Sprintf("message capped at %d characters", twitch.MaxChatMessageRunes)
+	if state.appendDraft(text) {
+		state.sendFeedback = draftCappedFeedback
 	}
-	state.composerText = truncated
-}
-
-func (m *shellModel) deleteComposerRune() {
-	state := m.activeChannelState()
-	if state.composerText == "" {
-		return
-	}
-	runes := []rune(state.composerText)
-	state.composerText = string(runes[:len(runes)-1])
 }
 
 func (m *shellModel) selectReplyMessage(delta int) {

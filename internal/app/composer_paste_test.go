@@ -58,10 +58,10 @@ func TestComposerPasteDropsControlCharacters(t *testing.T) {
 	}
 }
 
-// TestComposerKeyEditing pins composer keys that skip the paste rules. Space
-// appends past the 500-rune cap (FEAT-030). ctrl+h is not backspace, a typed
-// tab is dropped where a pasted one becomes a space, and a typed C1 control
-// is kept where a pasted one is dropped (SHELL-019).
+// TestComposerKeyEditing checks that composer keys follow the shared line
+// editor's rules. Space still appends past the 500-rune cap (FEAT-030).
+// ctrl+h is backspace, and typed text is sanitized like a paste: a tab becomes
+// a space and a C1 control is dropped (SHELL-019).
 func TestComposerKeyEditing(t *testing.T) {
 	full := strings.Repeat("x", twitch.MaxChatMessageRunes)
 	tests := []struct {
@@ -70,9 +70,9 @@ func TestComposerKeyEditing(t *testing.T) {
 		want        string
 	}{
 		{name: "space past the cap is appended (FEAT-030)", draft: full, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: full + " "},
-		{name: "ctrl+h is ignored (SHELL-019)", draft: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "gg"},
-		{name: "typed tab is dropped (SHELL-019)", draft: "a", key: tea.KeyPressMsg{Text: "\t"}, want: "a"},
-		{name: "typed C1 control is kept (SHELL-019)", draft: "a", key: tea.KeyPressMsg{Text: "\u009b"}, want: "a\u009b"},
+		{name: "ctrl+h is backspace (SHELL-019)", draft: "g" + thumbsUpMedium, key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "g"},
+		{name: "typed tab becomes a space (SHELL-019)", draft: "a", key: tea.KeyPressMsg{Text: "\t"}, want: "a "},
+		{name: "typed C1 control is dropped (SHELL-019)", draft: "a", key: tea.KeyPressMsg{Text: "\u009b"}, want: "a"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

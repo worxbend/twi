@@ -185,18 +185,18 @@ func TestCompactComposerKeepsReplyContextVisible(t *testing.T) {
 	}
 }
 
-// TestComposerBackspaceRemovesTheLastRune pins deleteComposerRune. It removes
-// one rune, not one grapheme: a combining mark or skin-tone modifier is
-// stripped and its base stays behind. SHELL-019 tracks the grapheme fix.
-func TestComposerBackspaceRemovesTheLastRune(t *testing.T) {
+// TestComposerBackspaceRemovesTheLastGrapheme checks that backspace removes
+// one grapheme cluster, not one rune: a combining mark or skin-tone modifier
+// goes together with its base (SHELL-019).
+func TestComposerBackspaceRemovesTheLastGrapheme(t *testing.T) {
 	tests := []struct {
 		name, draft, want string
 	}{
 		{name: "empty draft stays empty", draft: "", want: ""},
 		{name: "ascii", draft: "abc", want: "ab"},
 		{name: "wide rune", draft: "日本", want: "日"},
-		{name: "combining mark leaves its base (SHELL-019)", draft: "e\u0301", want: "e"},
-		{name: "skin-tone modifier leaves its base (SHELL-019)", draft: "\U0001F44D\U0001F3FD", want: "\U0001F44D"},
+		{name: "combining mark goes with its base (SHELL-019)", draft: "caf" + eCombining, want: "caf"},
+		{name: "skin-tone modifier goes with its base (SHELL-019)", draft: "a" + thumbsUpMedium, want: "a"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

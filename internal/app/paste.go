@@ -1,9 +1,7 @@
 package app
 
 import (
-	"strings"
 	"time"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -11,15 +9,7 @@ import (
 // handlePaste routes clipboard text directly to the active input. Pasted
 // shortcut names and single letters must never invoke commands or send chat.
 func (m shellModel) handlePaste(content string) (shellModel, tea.Cmd) {
-	content = strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\r' || r == '\t' {
-			return ' '
-		}
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, content)
+	content = sanitizeTypedText(content)
 	switch {
 	case m.splashActive():
 		m.frames.splashSkipped = true

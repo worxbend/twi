@@ -274,9 +274,9 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		m.pendingClearChat = true
 	case "ctrl+r":
 		return m, m.requestReconnect()
-	case "backspace":
+	case "backspace", "ctrl+h":
 		if m.focus == focusComposer {
-			m.deleteComposerRune()
+			m.activeChannelState().backspaceDraft()
 			m.resetMentionSelection()
 		}
 	case "esc":
