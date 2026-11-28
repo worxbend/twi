@@ -56,11 +56,8 @@ type chatterEntry struct {
 	LastSeen  time.Time
 	Messages  int
 
-	Broadcaster bool
-	Moderator   bool
-	VIP         bool
-	Subscriber  bool
-	Staff       bool
+	// Roles holds every role the chatter's badges have granted this session.
+	Roles twitch.Role
 	// SubscribedMonths is the cumulative tenure Twitch reports in the
 	// subscriber badge's badge-info tag, or 0 when unknown.
 	SubscribedMonths int
@@ -173,25 +170,18 @@ func (r *chatterRoster) observeMembership(event twitch.MembershipEvent) {
 	entry.Present = event.Type == twitch.MembershipJoin
 }
 
-// applyBadgeRoles maps Twitch badge sets onto role flags. Roles are sticky
-// within a session: a message that arrives without badges (Twitch omits them
-// in some contexts) must not silently demote a known moderator.
+// applyBadgeRoles adds the roles Twitch badge sets grant to entry. Roles are
+// sticky within a session: a message that arrives without badges (Twitch
+// omits them in some contexts) must not silently demote a known moderator.
 func applyBadgeRoles(entry *chatterEntry, badges []twitch.Badge) {
 	for _, badge := range badges {
-		switch strings.ToLower(strings.TrimSpace(badge.SetID)) {
-		case "broadcaster":
-			entry.Broadcaster = true
-		case "moderator":
-			entry.Moderator = true
-		case "vip":
-			entry.VIP = true
-		case "subscriber", "founder":
-			entry.Subscriber = true
-			if months, err := strconv.Atoi(strings.TrimSpace(badge.Info)); err == nil && months > entry.SubscribedMonths {
-				entry.SubscribedMonths = months
-			}
-		case "staff", "admin", "global_mod":
-			entry.Staff = true
+		role := twitch.RoleFromBadgeSet(badge.SetID)
+		entry.Roles |= role
+		if role != twitch.RoleSubscriber {
+			continue
+		}
+		if months, err := strconv.Atoi(strings.TrimSpace(badge.Info)); err == nil && months > entry.SubscribedMonths {
+			entry.SubscribedMonths = months
 		}
 	}
 }
@@ -301,21 +291,22 @@ func (e *chatterEntry) mentionName() string {
 	return e.Login
 }
 
-// roleLabel returns the highest-precedence role for a chatter, or "" when
-// they hold none. Precedence matches Twitch's own badge ordering.
+// roleLabel returns the short label of a chatter's highest role, or "" when
+// they hold none. Precedence is twitch.Role's, Twitch's own badge ordering.
 func (e *chatterEntry) roleLabel() string {
-	switch {
-	case e == nil:
+	if e == nil {
 		return ""
-	case e.Broadcaster:
+	}
+	switch e.Roles.Highest() {
+	case twitch.RoleBroadcaster:
 		return "broadcaster"
-	case e.Staff:
+	case twitch.RoleStaff:
 		return "staff"
-	case e.Moderator:
+	case twitch.RoleModerator:
 		return "mod"
-	case e.VIP:
+	case twitch.RoleVIP:
 		return "vip"
-	case e.Subscriber:
+	case twitch.RoleSubscriber:
 		return "sub"
 	default:
 		return ""

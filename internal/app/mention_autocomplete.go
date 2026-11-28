@@ -9,19 +9,12 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// roleGlyph maps a roster role label onto the same icon the message renderer
-// uses for that badge, so a user reads identically in the suggestion strip
-// and in chat.
-func roleGlyph(role string) string {
-	var setID string
-	switch role {
-	case "broadcaster", "staff", "vip":
-		setID = role
-	case "mod":
-		setID = "moderator"
-	case "sub":
-		setID = "subscriber"
-	default:
+// roleGlyph returns the icon the message renderer draws for the badge of the
+// highest role in roles, so a user reads identically in the suggestion strip
+// and in chat. It returns "" when roles is empty.
+func roleGlyph(roles twitch.Role) string {
+	setID := roles.BadgeSetID()
+	if setID == "" {
 		return ""
 	}
 	glyph, _ := render.BadgeGlyph(setID)
@@ -183,7 +176,7 @@ func (m shellModel) composerMentionSegments(matches []*chatterEntry) []composerS
 		if mention := entry.mentionName(); mention != label {
 			label += " (" + mention + ")" // what tab inserts, e.g. 田中 (tanaka)
 		}
-		if glyph := roleGlyph(entry.roleLabel()); glyph != "" {
+		if glyph := roleGlyph(entry.Roles); glyph != "" {
 			label = glyph + label
 		}
 		if i == selected {

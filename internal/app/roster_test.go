@@ -32,8 +32,8 @@ func TestRosterObservesMessagesAndBadges(t *testing.T) {
 	if entry.DisplayName != "Alice" || entry.Color != "#ff0000" {
 		t.Fatalf("entry identity = %q/%q, want Alice/#ff0000", entry.DisplayName, entry.Color)
 	}
-	if !entry.Moderator || !entry.Subscriber {
-		t.Fatalf("roles = mod:%v sub:%v, want both true", entry.Moderator, entry.Subscriber)
+	if want := twitch.RoleModerator | twitch.RoleSubscriber; entry.Roles != want {
+		t.Fatalf("roles = %v, want moderator and subscriber (%v)", entry.Roles, want)
 	}
 	if entry.SubscribedMonths != 26 {
 		t.Fatalf("SubscribedMonths = %d, want 26 from badge-info", entry.SubscribedMonths)
@@ -44,7 +44,7 @@ func TestRosterObservesMessagesAndBadges(t *testing.T) {
 
 	// A later badge-less message must not demote a known moderator.
 	roster.observeMessage(twitch.ChatMessage{AuthorLogin: "alice", Timestamp: at.Add(time.Minute)})
-	if entry, _ = roster.lookup("alice"); !entry.Moderator {
+	if entry, _ = roster.lookup("alice"); entry.Roles&twitch.RoleModerator == 0 {
 		t.Fatal("badge-less message cleared moderator role, want roles to be sticky")
 	}
 	if entry.Messages != 2 {

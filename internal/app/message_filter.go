@@ -177,10 +177,13 @@ func isMessageFilterMentionRune(r rune) bool {
 	return twitch.IsLoginRune(r)
 }
 
+// filteredRoles are the roles the role filter matches. Staff and
+// subscriber badges do not count.
+const filteredRoles = twitch.RoleBroadcaster | twitch.RoleModerator | twitch.RoleVIP
+
 func messageHasRoleBadge(message twitch.ChatMessage) bool {
 	for _, badge := range message.Badges {
-		switch strings.ToLower(strings.TrimSpace(badge.SetID)) {
-		case "broadcaster", "moderator", "vip":
+		if twitch.RoleFromBadgeSet(badge.SetID)&filteredRoles != 0 {
 			return true
 		}
 	}
