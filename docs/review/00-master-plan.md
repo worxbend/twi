@@ -3412,3 +3412,41 @@ T-008 pinned these as today's behaviour. Each test carries a comment naming its 
 - `scripts/check-test-coupling.sh` ratchets `updated.(shellModel)` casts (baseline 245) and `activeChannelState()` calls (baseline 317) in app tests. New app tests use `shellHarness` (`internal/app/harness_test.go`).
 - Whole-frame goldens live in `internal/app/testdata/views/` and are exempt from whitespace checks through `.gitattributes`. Regenerate them with `go test ./internal/app -run ViewGolden -update`, only in commits flagged `behavior:`.
 - `internal/paths` owns every XDG and home path. Add new paths there.
+
+### 10.5 Phase 1 findings (2026-11-28)
+
+Phase 1 implementation surfaced the items below. Each new task gets the next free id. Phases follow plan §5: a correctness or security fix goes into the next open wave of its lane, and test work goes with T-174.
+
+#### New tasks
+
+| Task | Type | Lane | Depends on | What and why | Source |
+| --- | --- | --- | --- | --- | --- |
+| T-182 | fix(history) | LF | T-017 | `open()` leaks the writer lock and DB connection on every refusal. The named result `s` is nil, so the deferred `Close` does nothing, and a retry in the same process gets `ErrWriterBusy`. The DATA-003 claim was false. | T-016 |
+| T-183 | fix(security) | LG | none | The redactor over-redacts: errors read "exchange Twitch OAuth code: <redacted> returned HTTP 400", probably because `credentialKeyPattern` matches `code: Twitch`. Also sanitise centrally in `cli/login.go printLoginError` and the doctor printer. | T-040 |
+| T-184 | fix(cli) | LC | none | `twi setup --non-interactive` saves config-file channels without `twitch.ParseChannel`. The invalid-channel notice echoes input without `RedactDisplayValue`. | T-043 |
+| T-185 | docs | LI | none | `docs/config.md:114-115`, `docs/auth.md:272-273` and `docs/architecture.md:108` still say "exact modes". Change to "0600/0700 or stricter". Note the setgid-directory edge case: the `chmod 700` hint does not clear setgid. | T-020 |
+| T-186 | fix(cli) | LC | none | `newProducerDelivery` does not map `irc.JoinRefusedError` to an exit status (it reports 0). | T-034 |
+| T-187 | fix(app,irc) | LA + LD | none | `app` `isRateLimited` ignores `twitch.ErrSendQueueFull`. The irc `Depart` fail-fast enqueue still closes the session on a full queue during PART. `requireConnected` is checked before queueing (TOCTOU). | T-032 |
+| T-188 | fix(config) | LL | none | Hand-edited theme colours (`theme_accent = "fff"`) reach lipgloss unnormalized. lipgloss reads `fff` as no colour and `123456` as ANSI 123. Normalize at config load with `theme.NormalizeHex`. | T-042 |
+| T-189 | fix(runtimeauth) | LG | none | `runtimeauth/manager.go` builds credential-safe errors without a cause. Wrap the cause as T-035 did, with redacted text. | T-035 |
+| T-190 | perf(history) | LF | T-182 | The inline deleted-notice check in `appendRecord` should use the `event_deleted_notice` index (pin it with `assertNoChannelScan`). `internal/cli/history.go:37` duplicates the 168h retention default; use the history default. | T-017, T-016 |
+
+#### Folded into existing tasks
+
+- **T-174** (test hygiene) now also covers:
+  - Make `eventsub TestDirectedHandoverRetainsOldNotifications` deterministic. It flaked once at load 36.
+  - Remove the real ~2s sleep in `helix TestHelixUsersClientRateLimitLikeResponse`.
+  - Fold the `irc/normalize_escape_test.go` field walker into `twitch/adaptertest.AssertDisplaySafe`.
+  - Find the `internal/cli -race` flake seen once at load ~50 (re-run at C1 with `-count=5`).
+- **T-138:** must cut `channelState` fields. A one-time raise to 27 (`headGroupSeq`, T-045) was approved.
+- **T-057** (stream_info/status split): also moves the status bar helpers into `status_bar_metrics.go`. This is the deferred step 4 of T-026.
+- **T-066:** delete `storage.ProbeWritableDir`, which has no callers since T-046.
+- **NET-015 / T-090** (eventstream): surface `eventsub.MalformedNotifications()`.
+
+#### Decisions recorded
+
+- **Budgets.** `fix`, `feat` and `perf` commits may raise `package-lines:` entries, by the net lines the fix needs, stated in the commit body. A `refactor` commit may raise them by new-file header overhead only. File, func, params and type entries never rise, except the one approved `channelState` raise.
+- **History migrations** run under the caller's context, not open()'s 10s startup timeout, because a 1M-row upgrade takes about 13s. An interrupted upgrade rolls back.
+- **Race and timing.** Wall-clock budget tests skip under `-race` as they do under `-short`. Scaling tests take the best of three samples.
+- **Moderation SLO.** A single ban costs 6–7 ms at 50k rows. A batch of 10 bans that each redact 400 rows has p99 about 270 ms. Rewrite the `docs/history-performance.md` SLO per transaction kind at T-152.
+- **Accepted risks.** OAuth state is visible on the browser's argv (SEC-008/SEC-020). Two identical concurrent IRC sends can both pass the local duplicate check; Twitch rejects the second.
