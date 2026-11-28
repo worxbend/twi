@@ -219,10 +219,10 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 			name: "marker description containing failed",
 			lines: func(m shellModel) []string {
 				m.services.markerManager = &appFakeMarkerManager{}
-				m.misc.loaded = true
-				m.misc.markers = []twitch.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
-				m.misc.selected = 1
-				return m.styleFormLines(m.miscLines(width, 10), width)
+				m.markers.loaded = true
+				m.markers.markers = []twitch.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
+				m.markers.selected = 1
+				return m.styleFormLines(m.streamMarkersLines(width, 10), width)
 			},
 			row:  1,
 			text: "  1:23  boss attempt failed",
@@ -274,9 +274,9 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 			name: "marker create failure",
 			lines: func(m shellModel) []string {
 				m.services.markerManager = &appFakeMarkerManager{}
-				m.misc.loaded = true
-				m.misc.createErr = reason
-				return m.styleFormLines(m.miscLines(width, 12), width)
+				m.markers.loaded = true
+				m.markers.createErr = reason
+				return m.styleFormLines(m.streamMarkersLines(width, 12), width)
 			},
 			first:   1,
 			message: "Create failed: " + reason,
@@ -322,11 +322,11 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 			name: "marker created",
 			lines: func(m shellModel) []string {
 				m.services.markerManager = &appFakeMarkerManager{}
-				m.misc.loaded = true
-				m.misc.createOK = true
-				return m.styleFormLines(m.miscLines(width, 10), width)
+				m.markers.loaded = true
+				m.markers.createOK = true
+				return m.styleFormLines(m.streamMarkersLines(width, 10), width)
 			},
-			text: miscPaneHeader + " (marker created!)",
+			text: streamMarkersPaneHeader + " (marker created!)",
 		},
 	}
 	for _, tt := range tests {

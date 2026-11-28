@@ -208,7 +208,7 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 	return m
 }
 
-// clipErrorMessage mirrors miscErrorMessage/streamInfoErrorMessage: a 401
+// clipErrorMessage mirrors streamMarkersErrorMessage/streamInfoErrorMessage: a 401
 // from Create Clip means the current token predates (or otherwise lacks)
 // clips:edit, and a 404 means Twitch has nothing to clip because the
 // broadcaster isn't currently live.

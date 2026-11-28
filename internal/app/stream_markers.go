@@ -11,18 +11,18 @@ import (
 )
 
 const (
-	miscRequestTimeout = 5 * time.Second
-	miscPaneHeader     = " Misc: Stream Markers"
+	streamMarkersRequestTimeout = 5 * time.Second
+	streamMarkersPaneHeader     = " Misc: Stream Markers"
 	// markerDescriptionMaxRunes is Twitch's limit: Create Stream Marker
 	// accepts a description of at most 140 characters.
 	markerDescriptionMaxRunes = 140
 )
 
-// miscState drives the Misc tab: a list of the broadcaster's own stream
+// streamMarkersState drives the Misc tab: a list of the broadcaster's own stream
 // markers (Twitch Helix "Get Stream Markers", most recent video first) plus
 // the ability to create a new one (Twitch Helix "Create Stream Marker",
 // which only succeeds while the broadcaster is live).
-type miscState struct {
+type streamMarkersState struct {
 	loading bool
 	loaded  bool
 	loadErr string
@@ -37,31 +37,31 @@ type miscState struct {
 	editor    lineEditor
 }
 
-type miscMarkersLoadedMsg struct {
+type streamMarkersLoadedMsg struct {
 	broadcasterID string
 	markers       []twitch.StreamMarker
 	err           error
 }
 
-type miscMarkerCreatedMsg struct {
+type streamMarkerCreatedMsg struct {
 	marker twitch.StreamMarker
 	err    error
 }
 
-// scheduleMiscLoad fetches the logged-in broadcaster's stream markers the
+// scheduleMarkersLoad fetches the logged-in broadcaster's stream markers the
 // first time the Misc tab opens (or after a failed load), reusing the
 // already-resolved broadcaster ID from shellModel.selfBroadcasterID
 // when Stream Info already resolved it.
-func (m *shellModel) scheduleMiscLoad() tea.Cmd {
+func (m *shellModel) scheduleMarkersLoad() tea.Cmd {
 	if m.services.markerManager == nil {
-		m.misc.loadErr = "Misc requires Twitch API credentials (client ID + OAuth token); run `twi login`."
+		m.markers.loadErr = "Misc requires Twitch API credentials (client ID + OAuth token); run `twi login`."
 		return nil
 	}
-	if m.misc.loading {
+	if m.markers.loading {
 		return nil
 	}
-	m.misc.loading = true
-	m.misc.loadErr = ""
+	m.markers.loading = true
+	m.markers.loadErr = ""
 
 	markerManager := m.services.markerManager
 	userLookup := m.services.userLookup
@@ -70,36 +70,36 @@ func (m *shellModel) scheduleMiscLoad() tea.Cmd {
 
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, miscRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, streamMarkersRequestTimeout)
 		defer cancel()
 
 		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
 		if err != nil {
-			return miscMarkersLoadedMsg{err: err}
+			return streamMarkersLoadedMsg{err: err}
 		}
 
 		markers, err := markerManager.GetStreamMarkers(ctx, id, 0)
 		if err != nil {
-			return miscMarkersLoadedMsg{broadcasterID: id, err: err}
+			return streamMarkersLoadedMsg{broadcasterID: id, err: err}
 		}
-		return miscMarkersLoadedMsg{broadcasterID: id, markers: markers}
+		return streamMarkersLoadedMsg{broadcasterID: id, markers: markers}
 	}
 }
 
-func (m shellModel) applyMiscLoaded(msg miscMarkersLoadedMsg) shellModel {
-	m.misc.loading = false
+func (m shellModel) applyStreamMarkersLoaded(msg streamMarkersLoadedMsg) shellModel {
+	m.markers.loading = false
 	if msg.broadcasterID != "" {
 		m.selfBroadcasterID = msg.broadcasterID
 	}
 	if msg.err != nil {
-		m.misc.loadErr = miscErrorMessage(msg.err)
+		m.markers.loadErr = streamMarkersErrorMessage(msg.err)
 		return m
 	}
-	m.misc.loadErr = ""
-	m.misc.loaded = true
-	m.misc.markers = msg.markers
-	if m.misc.selected >= len(m.misc.markers) {
-		m.misc.selected = 0
+	m.markers.loadErr = ""
+	m.markers.loaded = true
+	m.markers.markers = msg.markers
+	if m.markers.selected >= len(m.markers.markers) {
+		m.markers.selected = 0
 	}
 	return m
 }
@@ -108,7 +108,7 @@ func (m shellModel) applyMiscLoaded(msg miscMarkersLoadedMsg) shellModel {
 // stream with an optional description. Twitch rejects this when the
 // broadcaster isn't currently live; that error surfaces as-is in createErr.
 func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
-	if m.services.markerManager == nil || m.misc.creating {
+	if m.services.markerManager == nil || m.markers.creating {
 		return nil
 	}
 	markerManager := m.services.markerManager
@@ -116,48 +116,48 @@ func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
 	username := m.effectiveConfig.Twitch.Username
 	knownID := m.selfBroadcasterID
 
-	m.misc.creating = true
-	m.misc.createErr = ""
-	m.misc.createOK = false
+	m.markers.creating = true
+	m.markers.createErr = ""
+	m.markers.createOK = false
 
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, miscRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, streamMarkersRequestTimeout)
 		defer cancel()
 
 		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
 		if err != nil {
-			return miscMarkerCreatedMsg{err: err}
+			return streamMarkerCreatedMsg{err: err}
 		}
 		marker, err := markerManager.CreateStreamMarker(ctx, id, description)
 		if err != nil {
-			return miscMarkerCreatedMsg{err: err}
+			return streamMarkerCreatedMsg{err: err}
 		}
-		return miscMarkerCreatedMsg{marker: marker}
+		return streamMarkerCreatedMsg{marker: marker}
 	}
 }
 
-func (m shellModel) applyMiscMarkerCreated(msg miscMarkerCreatedMsg) shellModel {
-	m.misc.creating = false
+func (m shellModel) applyStreamMarkerCreated(msg streamMarkerCreatedMsg) shellModel {
+	m.markers.creating = false
 	if msg.err != nil {
-		m.misc.createErr = miscErrorMessage(msg.err)
-		m.misc.createOK = false
+		m.markers.createErr = streamMarkersErrorMessage(msg.err)
+		m.markers.createOK = false
 		return m
 	}
-	m.misc.createErr = ""
-	m.misc.createOK = true
-	m.misc.markers = append([]twitch.StreamMarker{msg.marker}, m.misc.markers...)
-	m.misc.selected = 0
+	m.markers.createErr = ""
+	m.markers.createOK = true
+	m.markers.markers = append([]twitch.StreamMarker{msg.marker}, m.markers.markers...)
+	m.markers.selected = 0
 	return m
 }
 
-// miscErrorMessage mirrors streamInfoErrorMessage: a 401 from either stream
+// streamMarkersErrorMessage mirrors streamInfoErrorMessage: a 401 from either stream
 // marker endpoint means the current token predates (or otherwise lacks)
 // channel:manage:broadcast. A 404 from Get/Create Stream Marker means
 // Twitch has no video to attach markers to, which in practice always means
 // the channel isn't currently live (Twitch only maintains a markers-eligible
 // video while a broadcast is in progress).
-func miscErrorMessage(err error) string {
+func streamMarkersErrorMessage(err error) string {
 	switch {
 	case twitch.IsMissingScope(err):
 		return "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+3)."
@@ -168,63 +168,63 @@ func miscErrorMessage(err error) string {
 	}
 }
 
-func (m shellModel) handleMiscKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
-	if m.misc.editing {
+func (m shellModel) handleStreamMarkersKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+	if m.markers.editing {
 		switch msg.String() {
 		case "esc":
-			m.misc.editing = false
-			m.misc.editor = lineEditor{}
+			m.markers.editing = false
+			m.markers.editor = lineEditor{}
 		case "enter":
-			description := m.misc.editor.String()
-			m.misc.editing = false
-			m.misc.editor = lineEditor{}
+			description := m.markers.editor.String()
+			m.markers.editing = false
+			m.markers.editor = lineEditor{}
 			return m, m.scheduleCreateMarker(description)
 		default:
-			m.misc.editor.handleKey(msg)
+			m.markers.editor.handleKey(msg)
 		}
 		return m, nil
 	}
 
 	switch msg.String() {
 	case "up":
-		m.moveMiscSelection(-1)
+		m.moveMarkerSelection(-1)
 	case "down", "tab":
-		m.moveMiscSelection(1)
+		m.moveMarkerSelection(1)
 	case "enter":
-		if !m.misc.loaded || m.misc.loading || m.misc.creating {
+		if !m.markers.loaded || m.markers.loading || m.markers.creating {
 			return m, nil
 		}
-		m.misc.editing = true
-		m.misc.editor = lineEditor{maxRunes: markerDescriptionMaxRunes}
-		m.misc.createErr = ""
-		m.misc.createOK = false
+		m.markers.editing = true
+		m.markers.editor = lineEditor{maxRunes: markerDescriptionMaxRunes}
+		m.markers.createErr = ""
+		m.markers.createOK = false
 	case "esc":
-		m.misc.createErr = ""
-		m.misc.createOK = false
+		m.markers.createErr = ""
+		m.markers.createOK = false
 	}
 	return m, nil
 }
 
-func (m *shellModel) moveMiscSelection(delta int) {
-	if len(m.misc.markers) == 0 {
-		m.misc.selected = 0
+func (m *shellModel) moveMarkerSelection(delta int) {
+	if len(m.markers.markers) == 0 {
+		m.markers.selected = 0
 		return
 	}
-	m.misc.selected += delta
-	if m.misc.selected < 0 {
-		m.misc.selected = len(m.misc.markers) - 1
+	m.markers.selected += delta
+	if m.markers.selected < 0 {
+		m.markers.selected = len(m.markers.markers) - 1
 	}
-	if m.misc.selected >= len(m.misc.markers) {
-		m.misc.selected = 0
+	if m.markers.selected >= len(m.markers.markers) {
+		m.markers.selected = 0
 	}
 }
 
-func (m shellModel) miscView(layout shellLayout) string {
+func (m shellModel) streamMarkersView(layout shellLayout) string {
 	contentWidth := layout.width
 	if layout.miscFramed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.miscLines(contentWidth, layout.miscContentHeight)
+	lines := m.streamMarkersLines(contentWidth, layout.miscContentHeight)
 	content := strings.Join(m.styleFormLines(lines, contentWidth), "\n")
 	if !layout.miscFramed {
 		return fitBlock(content, layout.width, layout.miscHeight)
@@ -241,7 +241,7 @@ func (m shellModel) miscView(layout shellLayout) string {
 	})
 }
 
-func (m shellModel) miscLines(width, height int) []formLine {
+func (m shellModel) streamMarkersLines(width, height int) []formLine {
 	if height <= 0 {
 		return nil
 	}
@@ -250,50 +250,50 @@ func (m shellModel) miscLines(width, height int) []formLine {
 	switch {
 	case m.services.markerManager == nil:
 		lines = []formLine{
-			{text: miscPaneHeader, kind: formHeader},
+			{text: streamMarkersPaneHeader, kind: formHeader},
 			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},
 			{text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", kind: formQuiet},
 		}
-	case m.misc.loading && !m.misc.loaded:
-		lines = []formLine{{text: miscPaneHeader, kind: formHeader}, {text: " Loading markers...", kind: formQuiet}}
-	case m.misc.loadErr != "":
-		lines = append(formLines(formHeader, miscPaneHeader), formLines(formError, wrapIndentedText("Load failed: "+m.misc.loadErr, width)...)...)
+	case m.markers.loading && !m.markers.loaded:
+		lines = []formLine{{text: streamMarkersPaneHeader, kind: formHeader}, {text: " Loading markers...", kind: formQuiet}}
+	case m.markers.loadErr != "":
+		lines = append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, wrapIndentedText("Load failed: "+m.markers.loadErr, width)...)...)
 		lines = append(lines, formLine{text: " Reopen the tab (alt+3) to retry.", kind: formQuiet})
 	default:
-		lines = m.miscMarkerLines(width, height)
+		lines = m.streamMarkerListLines(width, height)
 	}
 
 	out := padFormLines(lines, width, height)
 	return out
 }
 
-func (m shellModel) miscMarkerLines(width, height int) []formLine {
+func (m shellModel) streamMarkerListLines(width, height int) []formLine {
 	var header formLine
 	switch {
-	case m.misc.editing:
-		header = formLine{text: " New marker description (enter=save, esc=cancel): " + m.misc.editor.String() + "█", kind: formHeader}
-	case m.misc.creating:
-		header = formLine{text: miscPaneHeader + " (creating marker...)", kind: formHeader}
-	case m.misc.createErr != "":
-		return append(formLines(formHeader, miscPaneHeader), formLines(formError, wrapIndentedText("Create failed: "+m.misc.createErr, width)...)...)
-	case m.misc.createOK:
-		header = formLine{text: miscPaneHeader + " (marker created!)", kind: formSuccess}
+	case m.markers.editing:
+		header = formLine{text: " New marker description (enter=save, esc=cancel): " + m.markers.editor.String() + "█", kind: formHeader}
+	case m.markers.creating:
+		header = formLine{text: streamMarkersPaneHeader + " (creating marker...)", kind: formHeader}
+	case m.markers.createErr != "":
+		return append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, wrapIndentedText("Create failed: "+m.markers.createErr, width)...)...)
+	case m.markers.createOK:
+		header = formLine{text: streamMarkersPaneHeader + " (marker created!)", kind: formSuccess}
 	default:
-		header = formLine{text: miscPaneHeader + " (enter=add marker, up/down=select)", kind: formHeader}
+		header = formLine{text: streamMarkersPaneHeader + " (enter=add marker, up/down=select)", kind: formHeader}
 	}
 	lines := []formLine{header}
-	if len(m.misc.markers) == 0 {
+	if len(m.markers.markers) == 0 {
 		lines = append(lines, formLine{text: "  no markers yet for the current stream/video", kind: formQuiet})
 		return lines
 	}
 	// The pane draws a window around the selection rather than truncating the
 	// tail, so moving the selection past the visible rows scrolls the list.
 	visible := height - len(lines)
-	start := paletteWindowStart(m.misc.selected, len(m.misc.markers), visible)
-	for i := start; i < len(m.misc.markers) && i < start+visible; i++ {
-		marker := m.misc.markers[i]
+	start := paletteWindowStart(m.markers.selected, len(m.markers.markers), visible)
+	for i := start; i < len(m.markers.markers) && i < start+visible; i++ {
+		marker := m.markers.markers[i]
 		prefix, kind := "  ", formField
-		if i == m.misc.selected {
+		if i == m.markers.selected {
 			prefix, kind = pickerSelectedPrefix, formSelected
 		}
 		description := marker.Description

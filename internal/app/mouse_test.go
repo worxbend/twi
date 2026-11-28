@@ -232,7 +232,7 @@ func TestClickTabBarWithCompactFallback(t *testing.T) {
 	}
 
 	model = leftClick(model, 8, 0)
-	if model.activeTab != tabMisc {
+	if model.activeTab != tabMarkers {
 		t.Fatalf("tab after clicking compact tab 3 = %v, want misc", model.activeTab)
 	}
 }

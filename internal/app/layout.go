@@ -81,9 +81,9 @@ func (m shellModel) layout() shellLayout {
 	}
 
 	onStreamInfo := m.activeTab == tabStreamInfo
-	onMisc := m.activeTab == tabMisc
+	onMarkers := m.activeTab == tabMarkers
 
-	if !onStreamInfo && !onMisc {
+	if !onStreamInfo && !onMarkers {
 		layout.composerHeight = 4
 		if m.activeChannelState().replyTo != nil {
 			layout.composerHeight++
@@ -172,7 +172,7 @@ func (m shellModel) layout() shellLayout {
 		layout.streamInfoHeight = body.height
 		layout.streamInfoContentHeight = body.contentHeight
 		layout.streamInfoFramed = body.framed
-	case onMisc:
+	case onMarkers:
 		body := layout.takeBodyFromChat(width)
 		layout.miscHeight = body.height
 		layout.miscContentHeight = body.contentHeight

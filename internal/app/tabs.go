@@ -23,8 +23,8 @@ func (m shellModel) switchToTab(tab shellTab) (shellModel, tea.Cmd) {
 	switch tab {
 	case tabStreamInfo:
 		return m, m.scheduleStreamInfoLoad()
-	case tabMisc:
-		return m, m.scheduleMiscLoad()
+	case tabMarkers:
+		return m, m.scheduleMarkersLoad()
 	}
 	return m, nil
 }
@@ -208,7 +208,7 @@ type shellTab int
 const (
 	tabChat shellTab = iota
 	tabStreamInfo
-	tabMisc
+	tabMarkers
 )
 
 // shellTabs lists every tab in display/shortcut order: tab N is switched to
@@ -219,7 +219,7 @@ var shellTabs = []struct {
 }{
 	{tab: tabChat, label: "Chat"},
 	{tab: tabStreamInfo, label: "Stream Info"},
-	{tab: tabMisc, label: "Misc"},
+	{tab: tabMarkers, label: "Misc"},
 }
 
 // tabForShortcutRune maps an Alt+<digit> keypress to the tab it selects.

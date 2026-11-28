@@ -84,7 +84,7 @@ type shellModel struct {
 	categoryPicker      categoryPickerState
 	mentionAutocomplete mentionAutocompleteState
 	streamInfo          streamInfoState
-	misc                miscState
+	markers             streamMarkersState
 	helpExpanded        bool
 	inspectOpen         bool
 	// leaderPending marks an armed space-leader chord.

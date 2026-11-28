@@ -192,8 +192,8 @@ func (m shellModel) routeKeyToOpenPanel(msg tea.KeyPressMsg) (shellModel, tea.Cm
 		model, cmd = m.handleCategoryPickerKey(msg)
 	case m.activeTab == tabStreamInfo:
 		model, cmd = m.handleStreamInfoKey(msg)
-	case m.activeTab == tabMisc:
-		model, cmd = m.handleMiscKey(msg)
+	case m.activeTab == tabMarkers:
+		model, cmd = m.handleStreamMarkersKey(msg)
 	default:
 		return m, nil, false
 	}

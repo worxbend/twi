@@ -28,8 +28,8 @@ func (m shellModel) handlePaste(content string) (shellModel, tea.Cmd) {
 	case m.themeSettings.open:
 	case m.activeTab == tabStreamInfo && m.streamInfo.editing:
 		m.streamInfo.editor.insert(content)
-	case m.activeTab == tabMisc && m.misc.editing:
-		m.misc.editor.insert(content)
+	case m.activeTab == tabMarkers && m.markers.editing:
+		m.markers.editor.insert(content)
 	case m.activeTab == tabChat && m.focus == focusComposer:
 		m.insertComposerText(content)
 		m.resetMentionSelection()

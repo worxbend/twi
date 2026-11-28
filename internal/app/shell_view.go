@@ -50,7 +50,7 @@ func (m shellModel) viewContent() string {
 		regions = append(regions, m.streamInfoView(layout))
 	}
 	if layout.miscHeight > 0 {
-		regions = append(regions, m.miscView(layout))
+		regions = append(regions, m.streamMarkersView(layout))
 	}
 	if layout.paletteHeight > 0 {
 		regions = append(regions, m.commandPaletteView(layout))

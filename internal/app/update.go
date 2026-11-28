@@ -131,10 +131,10 @@ func (m *shellModel) updateAsyncResults(msg tea.Msg) (shellModel, tea.Cmd, bool)
 		return model, cmd, true
 	case categoryPickerResultsMsg:
 		return m.applyCategoryPickerResults(msg), nil, true
-	case miscMarkersLoadedMsg:
-		return m.applyMiscLoaded(msg), nil, true
-	case miscMarkerCreatedMsg:
-		return m.applyMiscMarkerCreated(msg), nil, true
+	case streamMarkersLoadedMsg:
+		return m.applyStreamMarkersLoaded(msg), nil, true
+	case streamMarkerCreatedMsg:
+		return m.applyStreamMarkerCreated(msg), nil, true
 	case clipCreatedMsg:
 		return m.applyClipCreated(msg), nil, true
 	}

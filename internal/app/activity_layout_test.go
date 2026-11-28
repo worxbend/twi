@@ -50,7 +50,7 @@ func TestActivityLogColumnHiddenOnStreamInfoAndMiscTabs(t *testing.T) {
 		t.Fatalf("activityWidth on Stream Info tab = %d, want 0", layout.activityWidth)
 	}
 
-	model.activeTab = tabMisc
+	model.activeTab = tabMarkers
 	if layout := model.layout(); layout.activityWidth != 0 {
 		t.Fatalf("activityWidth on Misc tab = %d, want 0", layout.activityWidth)
 	}
