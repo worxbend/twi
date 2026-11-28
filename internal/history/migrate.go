@@ -26,7 +26,9 @@ const (
 
 // Store policy written when a store gains the store_policy table.
 const (
-	defaultRetentionAge       = 7 * 24 * time.Hour
+	// DefaultRetentionAge is the retained age of a new store policy and the
+	// default age a prune keeps.
+	DefaultRetentionAge       = 7 * 24 * time.Hour
 	defaultMaxBytes     int64 = 1 << 30
 )
 
@@ -151,7 +153,7 @@ func createStorePolicy(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, storePolicyDDL); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO store_policy VALUES(1,?,?)", int64(defaultRetentionAge), defaultMaxBytes)
+	_, err := tx.ExecContext(ctx, "INSERT INTO store_policy VALUES(1,?,?)", int64(DefaultRetentionAge), defaultMaxBytes)
 	return err
 }
 

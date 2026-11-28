@@ -34,7 +34,7 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	fs.StringVar(&o.historyPath, "history", "", "history database path")
 	fs.StringVar(&o.format, "format", "jsonl", "jsonl or text")
 	fs.StringVar(&o.diagnosticFormat, "diagnostic-format", "text", "text or jsonl")
-	age := 168 * time.Hour
+	age := history.DefaultRetentionAge
 	budget := "1GiB"
 	dry := false
 	if args[0] == "prune" {
