@@ -1,12 +1,6 @@
 package config
 
-import (
-	"strconv"
-	"strings"
-
-	"github.com/worxbend/twi/internal/theme"
-	"github.com/worxbend/twi/internal/twitch"
-)
+import "github.com/worxbend/twi/internal/theme"
 
 // The legal values for the settings whose meaning lives here rather than in a
 // package of their own. The ones that do belong elsewhere are published by
@@ -115,100 +109,4 @@ func Default() Config {
 			ScrollbackLimit:       DefaultScrollbackLimit,
 		},
 	}
-}
-
-func trimValue(value string) string {
-	value = strings.TrimSpace(value)
-	value = trimQuotePair(value)
-	if strings.HasPrefix(value, "[") && strings.HasSuffix(value, "]") {
-		value = strings.TrimPrefix(strings.TrimSuffix(value, "]"), "[")
-	}
-	return value
-}
-
-// trimQuotePair removes one matching pair of surrounding quotes, and only
-// one: a value written '"quoted"' keeps its inner quotes, which are part of
-// the value itself. A double-quoted value is unescaped the way quote wrote
-// it (strconv.Quote), so a value containing a quote or a backslash survives a
-// WriteNonSecretFile round trip; a value that fails to unquote -- say, a
-// hand-written one with a lone backslash -- falls back to the raw strip.
-func trimQuotePair(value string) string {
-	if len(value) >= 2 {
-		first, last := value[0], value[len(value)-1]
-		if first == last && (first == '"' || first == '\'') {
-			if first == '"' {
-				if unquoted, err := strconv.Unquote(value); err == nil {
-					return unquoted
-				}
-			}
-			return value[1 : len(value)-1]
-		}
-	}
-	return value
-}
-
-func splitList(value string) []string {
-	if strings.TrimSpace(value) == "" {
-		return nil
-	}
-	parts := splitListItems(value)
-	for i := range parts {
-		parts[i] = trimQuotePair(strings.TrimSpace(parts[i]))
-	}
-	return normalizeChannels(parts)
-}
-
-// splitListItems splits on the commas that separate items, not the ones
-// inside a quoted item: ["a, b", "c"] is two channels, not three. As in
-// stripInlineComment, the byte after a backslash inside double quotes is
-// data, not syntax.
-func splitListItems(value string) []string {
-	var parts []string
-	start := 0
-	var quote byte
-	for i := 0; i < len(value); i++ {
-		switch c := value[i]; {
-		case quote != 0:
-			if c == '\\' && quote == '"' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '"' || c == '\'':
-			quote = c
-		case c == ',':
-			parts = append(parts, value[start:i])
-			start = i + 1
-		}
-	}
-	return append(parts, value[start:])
-}
-
-// normalizeChannels defers to the shared rule in internal/twitch so that a
-// channel name means the same thing here, in the UI and on the IRC wire. This
-// package used to trim the "#" before the surrounding whitespace, which left
-// the "#" in place for a value like " #beta" -- the second entry of a config
-// line written `channels = alpha, #beta`.
-func normalizeChannels(values []string) []string {
-	return twitch.NormalizeChannels(values)
-}
-
-func parseInt(value string, fallback int) int {
-	parsed, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
-func parseBool(value string, fallback bool) bool {
-	parsed, err := strconv.ParseBool(strings.TrimSpace(value))
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
-func quote(value string) string {
-	return strconv.Quote(value)
 }
