@@ -16,14 +16,6 @@ const (
 	sidebarCloseAffordance = " ✕"
 )
 
-type shellFocus int
-
-const (
-	focusChat shellFocus = iota
-	focusComposer
-	focusSidebar
-)
-
 type composerReplyContext struct {
 	MessageID string
 	Author    string
@@ -514,24 +506,6 @@ func fitLine(value string, width int) string {
 	return builder.String()
 }
 
-func (m *shellModel) cycleFocus() {
-	switch m.focus {
-	case focusChat:
-		m.focus = focusComposer
-	case focusComposer:
-		// The sidebar only joins the cycle while it is on screen, so tab
-		// never stops on something invisible.
-		if m.layout().sidebarWidth > 0 {
-			m.syncSidebarSelectionToActive()
-			m.focus = focusSidebar
-			return
-		}
-		m.focus = focusChat
-	default:
-		m.focus = focusChat
-	}
-}
-
 func messageFilterForShortcutRune(r rune) (messageFilter, bool) {
 	for _, def := range messageFilterDefinitions {
 		if def.shortcut == string(r) {
@@ -704,19 +678,6 @@ func (m shellModel) replyContextLine(width int) string {
 		line += ": " + redactDiagnosticText(reply.Text)
 	}
 	return fitLine(line, clampMin(width, 1))
-}
-
-func (m shellModel) focusName() string {
-	if m.palette.open {
-		return "palette"
-	}
-	if m.focus == focusComposer {
-		return "composer"
-	}
-	if m.focus == focusSidebar {
-		return "channels"
-	}
-	return "chat"
 }
 
 func (m shellModel) helpLines(width, height int) []string {
