@@ -1,7 +1,10 @@
 package app
 
 import (
+	"fmt"
+	"path/filepath"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
@@ -155,5 +158,37 @@ func TestClampChannelPickerSelectionPullsTheHighlightBackIn(t *testing.T) {
 	model.clampChannelPickerSelection()
 	if model.channelPicker.selected != 0 {
 		t.Fatalf("selected after clamping a negative index = %d, want 0", model.channelPicker.selected)
+	}
+}
+
+// TestChannelPickerViewGolden pins whole frames of the open picker with 0, 1
+// and 4 follows. Regenerate only for a deliberate visual change:
+//
+//	go test ./internal/app -run TestChannelPickerViewGolden -update
+func TestChannelPickerViewGolden(t *testing.T) {
+	// Sequential: the time.Local swap is not safe beside parallel tests.
+	saved := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = saved })
+
+	follows := []twitch.FollowedChannel{
+		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
+		{BroadcasterLogin: "delta", BroadcasterName: "Delta Streams"},
+		{BroadcasterLogin: "epsilon", BroadcasterName: "epsilon"},
+		{BroadcasterLogin: "zeta", BroadcasterName: "Zeta"},
+	}
+	for _, count := range []int{0, 1, 4} {
+		name := fmt.Sprintf("channel-picker-follows-%d", count)
+		t.Run(name, func(t *testing.T) {
+			cfg := config.Default()
+			cfg.Features.AnimationMode = "off"
+			cfg.DefaultChannels = []string{"alpha"}
+			h := newMockHarness(t, "alpha", cfg, nil)
+			h.resize(96, 24)
+			h.m.followedChannelList = follows[:count]
+			h.m.channelPicker = channelPickerState{open: true}
+
+			assertViewGolden(t, filepath.Join("testdata", "views", name+".txt"), h.view())
+		})
 	}
 }

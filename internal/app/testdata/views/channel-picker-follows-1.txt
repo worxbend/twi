@@ -1,0 +1,24 @@
+ *1:Chat   2:Stream Info   3:Misc                                                         #alpha
+ LIVE 0:00 viewers=128 mem=0MB fps=0 chat=0.0KB/s | #alpha connected - mock source ready: no net
+┌─ 💬 Chat · #alpha · 👥 ~0 ───────────────────────────────────────────────────────────────────┐
+│ ╰ ✉ [TB] 20:00 twi_bot: ✨ Mock chat is ready in the Bubble Tea shell. 💜                    │
+│ ╭─── viewer42                                                                              ╮ │
+│ ╰ ✉ [V]  20:00 viewer42: @twi_bot composer, help, and status regions are visible. 👀         │
+│   ────────────────────────────────────────────────────────────────────────────────────────   │
+│ │ ✉ [M]  20:00 moderator: [notice] 🔔 No Twitch credentials or network calls are used for    │
+│ ╰                         --mock.                                                            │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ 📡 Open Channel ────────────────────────────────────────────────────────────────────────────┐
+│  Open channel (enter=open, esc=cancel)                                                       │
+│ > #alpha · open                                                                              │
+│   #gamma (GammaTV) · followed                                                                │
+│                                                                                              │
+│                                                                                              │
+│                                                                                              │
+│                                                                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+ ▌  Message #alpha…                                                                             
+ ▌                                                                                              
+ ▌                                                                                              
+ ▌  ✉ Chat · #alpha · ready                                                                     
+⌨ ctrl+p | i/esc | jk | space e/c | [] | 1-4/0 | ? | r/K | ctrl+e | q quit/ctrl+c quit          
