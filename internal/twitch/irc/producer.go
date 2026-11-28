@@ -14,6 +14,7 @@ import (
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -41,8 +42,7 @@ type producerSession struct {
 	done      chan struct{}
 	welcome   chan error
 	roomsMu   sync.Mutex
-	rooms     map[string]chan struct{}
-	leases    map[string]*sendquota.ChannelLease
+	rooms     map[string]*producerRoom
 	closeOnce sync.Once
 }
 
@@ -88,10 +88,8 @@ func (p *Producer) closeSession(s *producerSession) {
 	s.closeOnce.Do(func() {
 		_ = s.conn.Close()
 		s.roomsMu.Lock()
-		for _, lease := range s.leases {
-			if lease != nil {
-				_ = lease.Close()
-			}
+		for _, room := range s.rooms {
+			closeLease(room.lease)
 		}
 		s.roomsMu.Unlock()
 	})
@@ -137,43 +135,8 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 		return errors.New("IRC producer connection ended before write")
 	default:
 	}
-	session.roomsMu.Lock()
-	ready, exists := session.rooms[channel.String()]
-	session.roomsMu.Unlock()
-	if !exists {
-		session.roomsMu.Lock()
-		count := len(session.rooms)
-		session.roomsMu.Unlock()
-		if count >= 100 {
-			return errors.New("IRC producer channel selection exceeds 100")
-		}
-		lease, err := p.config.Lease(ctx, channel.String())
-		if err != nil {
-			return err
-		}
-		if err := p.config.ReserveJoin(ctx, p.config.Login); err != nil {
-			if lease != nil {
-				_ = lease.Close()
-			}
-			return err
-		}
-		ready = make(chan struct{})
-		session.roomsMu.Lock()
-		session.rooms[channel.String()] = ready
-		session.leases[channel.String()] = lease
-		session.roomsMu.Unlock()
-		if err := p.write(ctx, session, "JOIN #"+channel.String()); err != nil {
-			return err
-		}
-	}
-	select {
-	case <-ready:
-	case <-session.done:
-		return errors.New("IRC channel readiness failed")
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-p.ctx.Done():
-		return p.ctx.Err()
+	if err := p.ensureRoom(ctx, session, channel.String()); err != nil {
+		return err
 	}
 	text := message.Text
 	if message.Action {
@@ -227,7 +190,7 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 	if err != nil {
 		return twitch.NewSafeError("IRC producer connection failed", err)
 	}
-	session := &producerSession{conn: conn, token: token, done: make(chan struct{}), welcome: make(chan error, 1), rooms: map[string]chan struct{}{}, leases: map[string]*sendquota.ChannelLease{}}
+	session := &producerSession{conn: conn, token: token, done: make(chan struct{}), welcome: make(chan error, 1), rooms: map[string]*producerRoom{}}
 	stop := context.AfterFunc(p.ctx, func() { p.closeSession(session) })
 	go func() {
 		defer stop()
@@ -235,38 +198,8 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 		defer p.closeSession(session)
 		reader := newLineScanner(conn)
 		for reader.Scan() {
-			line := reader.Text()
-			command, params := producerCommand(line)
-			if command == "PING" {
-				bounded, cancel := context.WithTimeout(p.ctx, 5*time.Second)
-				_ = p.write(bounded, session, "PONG "+strings.Join(params, " "))
-				cancel()
-				continue
-			}
-			if command == "001" {
-				select {
-				case session.welcome <- nil:
-				default:
-				}
-			}
-			if command == "NOTICE" && isAuthNoticeLine(line) {
-				select {
-				case session.welcome <- twitch.ErrAuthFailed:
-				default:
-				}
+			if !p.handleServerLine(session, reader.Text()) {
 				return
-			}
-			if command == "ROOMSTATE" && len(params) > 0 {
-				room := twitch.ChannelKey(params[0])
-				session.roomsMu.Lock()
-				if ready := session.rooms[room]; ready != nil {
-					select {
-					case <-ready:
-					default:
-						close(ready)
-					}
-				}
-				session.roomsMu.Unlock()
 			}
 		}
 	}()
@@ -295,11 +228,53 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 	return nil
 }
 
-// isAuthNoticeLine reports whether a NOTICE line's trailing text means the
-// login was rejected.
-func isAuthNoticeLine(line string) bool {
+// handleServerLine acts on one line from Twitch and reports whether to keep
+// reading.
+func (p *Producer) handleServerLine(s *producerSession, line string) bool {
+	command, params := producerCommand(line)
+	switch command {
+	case "PING":
+		bounded, cancel := context.WithTimeout(p.ctx, 5*time.Second)
+		_ = p.write(bounded, s, "PONG "+strings.Join(params, " "))
+		cancel()
+	case "001":
+		s.signalWelcome(nil)
+	case "NOTICE":
+		return s.handleNotice(line)
+	case "ROOMSTATE":
+		if len(params) > 0 {
+			s.answerRoom(twitch.ChannelKey(params[0]), nil)
+		}
+	}
+	return true
+}
+
+// handleNotice reports whether to keep reading. A login-failure notice fails
+// registration and ends the session. Any other tagged notice for a room
+// still waiting on ROOMSTATE is Twitch refusing that JOIN.
+func (s *producerSession) handleNotice(line string) bool {
 	notice, ok := gempir.ParseMessage(line).(*gempir.NoticeMessage)
-	return ok && isAuthNoticeText(notice.Message)
+	if !ok {
+		return true
+	}
+	if isAuthNoticeText(notice.Message) {
+		s.signalWelcome(twitch.ErrAuthFailed)
+		return false
+	}
+	if notice.MsgID != "" {
+		channel := twitch.ChannelKey(notice.Channel)
+		s.answerRoom(channel, &JoinRefusedError{Channel: channel, Notice: textsafe.Display(notice.MsgID)})
+	}
+	return true
+}
+
+// signalWelcome reports the registration outcome to connect; only the first
+// outcome counts.
+func (s *producerSession) signalWelcome(err error) {
+	select {
+	case s.welcome <- err:
+	default:
+	}
 }
 
 func producerCommand(line string) (string, []string) {

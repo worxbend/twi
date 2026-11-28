@@ -2,12 +2,15 @@ package irc
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
@@ -113,4 +116,168 @@ func TestProducerWireBoundaryRejectsInjectionBeforeDial(t *testing.T) {
 	if dialed {
 		t.Fatal("invalid wire input opened connection")
 	}
+}
+
+var errJoinWrite = errors.New("join write failed")
+
+// failJoinWriteConn fails every JOIN write, like a write that hit its
+// deadline, and passes every other write through.
+type failJoinWriteConn struct{ net.Conn }
+
+func (c failJoinWriteConn) Write(line []byte) (int, error) {
+	if bytes.HasPrefix(line, []byte("JOIN ")) {
+		return 0, errJoinWrite
+	}
+	return c.Conn.Write(line)
+}
+
+// serveProducerConn plays Twitch on server: it welcomes the producer after
+// NICK and answers each JOIN with joinReply (nothing when empty). Every line
+// it reads goes to the returned channel.
+func serveProducerConn(t *testing.T, server net.Conn, joinReply string) <-chan string {
+	t.Helper()
+	lines := make(chan string, 32)
+	go func() {
+		defer server.Close()
+		reader := bufio.NewReader(server)
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			line = strings.TrimSuffix(line, "\r\n")
+			lines <- line
+			switch {
+			case strings.HasPrefix(line, "NICK "):
+				_, _ = server.Write([]byte(":tmi.twitch.tv 001 bot :Welcome\r\n"))
+			case strings.HasPrefix(line, "JOIN ") && joinReply != "":
+				_, _ = server.Write([]byte(joinReply))
+			}
+		}
+	}()
+	return lines
+}
+
+// newDialProducer returns a producer that dials with dial and reserves
+// nothing.
+func newDialProducer(t *testing.T, dial func(context.Context) (net.Conn, error)) *Producer {
+	t.Helper()
+	allow := func(context.Context, string) error { return nil }
+	noLease := func(context.Context, string) (*sendquota.ChannelLease, error) { return nil, nil }
+	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake-token" }, Dial: dial, ReserveAuth: allow, ReserveJoin: allow, Lease: noLease})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = producer.Close() })
+	return producer
+}
+
+// countLines drains the lines already received and counts those with prefix.
+func countLines(lines <-chan string, prefix string) int {
+	count := 0
+	for {
+		select {
+		case line := <-lines:
+			if strings.HasPrefix(line, prefix) {
+				count++
+			}
+		default:
+			return count
+		}
+	}
+}
+
+// TestProducerRejoinsAfterAFailedJoinWrite pins NET-013: a JOIN write that
+// fails must not leave a room the next Send waits on forever. The failed
+// write ends the session (a timed-out TLS write corrupts the connection), so
+// the next Send dials again, writes JOIN again and delivers.
+func TestProducerRejoinsAfterAFailedJoinWrite(t *testing.T) {
+	t.Parallel()
+	const roomState = "@room-id=1 :tmi.twitch.tv ROOMSTATE #alpha\r\n"
+	firstClient, firstServer := net.Pipe()
+	secondClient, secondServer := net.Pipe()
+	serveProducerConn(t, firstServer, roomState)
+	secondLines := serveProducerConn(t, secondServer, roomState)
+	conns := []net.Conn{failJoinWriteConn{firstClient}, secondClient}
+	producer := newDialProducer(t, func(context.Context) (net.Conn, error) {
+		conn := conns[0]
+		conns = conns[1:]
+		return conn, nil
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	message := twitch.OutboundMessage{Channel: "alpha", Text: "hello"}
+
+	if err := producer.Send(ctx, message); !errors.Is(err, errJoinWrite) {
+		t.Fatalf("first Send err=%v, want the JOIN write error", err)
+	}
+	if err := producer.Send(ctx, message); err != nil {
+		t.Fatalf("second Send err=%v, want delivery after a fresh JOIN", err)
+	}
+
+	var written []string
+	for len(written) < 2 {
+		select {
+		case line := <-secondLines:
+			if strings.HasPrefix(line, "JOIN ") || strings.HasPrefix(line, "PRIVMSG ") {
+				written = append(written, line)
+			}
+		case <-ctx.Done():
+			t.Fatalf("second connection wrote %q, want JOIN then PRIVMSG", written)
+		}
+	}
+	if written[0] != "JOIN #alpha" || written[1] != "PRIVMSG #alpha :hello" {
+		t.Fatalf("second connection wrote %q, want JOIN then PRIVMSG", written)
+	}
+}
+
+// TestProducerFailsFastWhenTwitchRefusesTheJoin pins NET-013: a tagged NOTICE
+// for a room still waiting on ROOMSTATE fails that Send at once with a
+// JoinRefusedError, and the next Send joins again instead of reusing the
+// refused room.
+func TestProducerFailsFastWhenTwitchRefusesTheJoin(t *testing.T) {
+	t.Parallel()
+	client, server := net.Pipe()
+	lines := serveProducerConn(t, server, "@msg-id=msg_channel_suspended :tmi.twitch.tv NOTICE #alpha :This channel has been suspended.\r\n")
+	producer := newDialProducer(t, func(context.Context) (net.Conn, error) { return client, nil })
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	message := twitch.OutboundMessage{Channel: "alpha", Text: "hello"}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		err := producer.Send(ctx, message)
+		var refused *JoinRefusedError
+		if !errors.As(err, &refused) || refused.Channel != "alpha" || refused.Notice != "msg_channel_suspended" {
+			t.Fatalf("Send %d err=%v, want JoinRefusedError for #alpha msg_channel_suspended", attempt, err)
+		}
+	}
+	if joins := countLines(lines, "JOIN "); joins != 2 {
+		t.Fatalf("server saw %d JOINs, want 2 (a refused room is forgotten)", joins)
+	}
+}
+
+// TestProducerForgetsARoomTwitchNeverConfirms pins NET-013: a JOIN that gets
+// neither ROOMSTATE nor a NOTICE fails after roomReadyTimeout even when the
+// caller allows longer, and the next Send writes JOIN again.
+func TestProducerForgetsARoomTwitchNeverConfirms(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
+		lines := serveProducerConn(t, server, "")
+		producer := newDialProducer(t, func(context.Context) (net.Conn, error) { return client, nil })
+		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+		defer cancel()
+		message := twitch.OutboundMessage{Channel: "alpha", Text: "hello"}
+
+		for attempt := 1; attempt <= 2; attempt++ {
+			started := time.Now()
+			err := producer.Send(ctx, message)
+			if waited := time.Since(started); !errors.Is(err, context.DeadlineExceeded) || waited != roomReadyTimeout {
+				t.Fatalf("Send %d err=%v after %s, want DeadlineExceeded after %s", attempt, err, waited, roomReadyTimeout)
+			}
+		}
+		synctest.Wait()
+		if joins := countLines(lines, "JOIN "); joins != 2 {
+			t.Fatalf("server saw %d JOINs, want 2 (a timed-out room is forgotten)", joins)
+		}
+	})
 }

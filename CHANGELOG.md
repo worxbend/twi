@@ -94,6 +94,10 @@ report their build revision and `development` unless an explicit version is supp
 - `twi produce` over IRC now fails at once with an auth error when Twitch
   answers the login with "Login unsuccessful", instead of waiting out the
   timeout. It reads login notices with the same rule as the chat client.
+- `twi produce` over IRC no longer gets stuck on a channel after a failed or
+  cancelled JOIN: the next message reconnects and joins again. A JOIN Twitch
+  refuses (suspended channel, ban) now fails at once with the notice id
+  instead of a timeout, and a JOIN with no answer fails after 10 seconds.
 ### Changed
 
 - The chat view no longer recounts the whole scrollback after each message

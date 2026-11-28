@@ -116,8 +116,6 @@
     "func:internal/twitch/helix.TestOAuthTokenValidatorMapsCredentialStates": 71,
     "func:internal/twitch/irc.(*Client).Connect": 147,
     "func:internal/twitch/irc.(*Client).registerHandlers": 77,
-    "func:internal/twitch/irc.(*Producer).Send": 96,
-    "func:internal/twitch/irc.(*Producer).connect": 74,
     "func:internal/twitch/irc.(*managedSession).ConnectContext": 135,
     "func:internal/twitch/irc.TestEmitDropsOldestEventWhenTheConsumerFallsBehind": 69,
     "func:internal/twitch/irc.TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedToken": 99,
