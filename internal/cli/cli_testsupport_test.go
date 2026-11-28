@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/auth/authtest"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 	"github.com/worxbend/twi/internal/twitch"
@@ -43,7 +44,7 @@ type loginFixture struct {
 
 type fakeLoginCallbackWaiter struct {
 	callback      auth.LoginCallback
-	expectedState auth.Secret
+	expectedState secret.Secret
 	err           error
 	closed        bool
 }
@@ -71,7 +72,7 @@ type loginChallengeOption func(*auth.LoginChallenge)
 
 func withAuthorizationURL(rawURL string) loginChallengeOption {
 	return func(challenge *auth.LoginChallenge) {
-		challenge.AuthorizationURL = auth.NewSecret(rawURL)
+		challenge.AuthorizationURL = secret.NewSecret(rawURL)
 	}
 }
 
@@ -87,8 +88,8 @@ func expiringIn(lifetime time.Duration) loginChallengeOption {
 func installFakeLogin(t *testing.T, r *runner, opts ...loginChallengeOption) *loginFixture {
 	t.Helper()
 	challenge := auth.LoginChallenge{
-		AuthorizationURL: auth.NewSecret("https://auth.example/authorize?state=state-secret"),
-		State:            auth.NewSecret("state-secret"),
+		AuthorizationURL: secret.NewSecret("https://auth.example/authorize?state=state-secret"),
+		State:            secret.NewSecret("state-secret"),
 		Scopes:           auth.RequiredChatScopes(),
 	}
 	for _, opt := range opts {
@@ -97,15 +98,15 @@ func installFakeLogin(t *testing.T, r *runner, opts ...loginChallengeOption) *lo
 	fixture := &loginFixture{
 		flow: authtest.NewFakeLoginFlow(),
 		waiter: &fakeLoginCallbackWaiter{callback: auth.LoginCallback{
-			Code:  auth.NewSecret("callback-code"),
-			State: auth.NewSecret("state-secret"),
+			Code:  secret.NewSecret("callback-code"),
+			State: secret.NewSecret("state-secret"),
 		}},
 	}
 	fixture.flow.QueueBegin(challenge, nil)
 	r.newLoginFlow = func() auth.LoginFlow {
 		return fixture.flow
 	}
-	r.newLoginCallbackWaiter = func(_ string, expectedState auth.Secret) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(_ string, expectedState secret.Secret) (loginCallbackWaiter, error) {
 		fixture.waiter.expectedState = expectedState
 		return fixture.waiter, nil
 	}
@@ -122,8 +123,8 @@ func fakeLoginSuccess(accessToken, refreshToken string) auth.LoginResult {
 	return auth.LoginResult{
 		Identity: auth.Identity{UserID: "42", Login: "viewer"},
 		Tokens: auth.TokenSet{
-			AccessToken:  auth.NewSecret(accessToken),
-			RefreshToken: auth.NewSecret(refreshToken),
+			AccessToken:  secret.NewSecret(accessToken),
+			RefreshToken: secret.NewSecret(refreshToken),
 			Scopes:       auth.RequiredChatScopes(),
 		},
 		Scopes: auth.RequiredChatScopes(),

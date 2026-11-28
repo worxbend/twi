@@ -12,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
@@ -130,8 +131,8 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 		Login:        "viewer",
 		DisplayName:  "Viewer",
 		ClientID:     "client-id",
-		AccessToken:  auth.NewSecret("stored-access-token"),
-		RefreshToken: auth.NewSecret("stored-refresh-secret"),
+		AccessToken:  secret.NewSecret("stored-access-token"),
+		RefreshToken: secret.NewSecret("stored-refresh-secret"),
 		TokenType:    "bearer",
 		Scopes:       auth.RequiredChatScopes(),
 		UpdatedAt:    time.Now(),
@@ -189,8 +190,8 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 		Login:        "stored_viewer",
 		DisplayName:  "StoredViewer",
 		ClientID:     "stored-client-id",
-		AccessToken:  auth.NewSecret("stored-access-token"),
-		RefreshToken: auth.NewSecret("stored-refresh-secret"),
+		AccessToken:  secret.NewSecret("stored-access-token"),
+		RefreshToken: secret.NewSecret("stored-refresh-secret"),
 		TokenType:    "bearer",
 		Scopes:       auth.RequiredChatScopes(),
 		UpdatedAt:    time.Now(),

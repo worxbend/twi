@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
 
@@ -95,7 +96,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, logger debuglog.Logger, stdout, stderr io.Writer) exitCode {
 	request := auth.LoginRequest{
 		ClientID:     strings.TrimSpace(cfg.Twitch.ClientID),
-		ClientSecret: auth.NewSecret(cfg.Twitch.ClientSecret),
+		ClientSecret: secret.NewSecret(cfg.Twitch.ClientSecret),
 		RedirectURI:  strings.TrimSpace(redirectURI),
 		Scopes:       loginCapabilityScopes(opts.capability),
 	}

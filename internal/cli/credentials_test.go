@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -61,8 +61,8 @@ func TestTokenCredentialsFromRecord(t *testing.T) {
 	record := storage.CredentialRecord{
 		Login:        "saved",
 		ClientID:     "saved-client",
-		AccessToken:  auth.NewSecret("saved-access"),
-		RefreshToken: auth.NewSecret("saved-refresh"),
+		AccessToken:  secret.NewSecret("saved-access"),
+		RefreshToken: secret.NewSecret("saved-refresh"),
 	}
 
 	got := tokenCredentialsFromRecord(record, "configured-secret")

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
 
@@ -41,8 +42,8 @@ func TestConfigShowLoadsStoredCredentialsAndRedactsTokens(t *testing.T) {
 		Login:        "viewer",
 		DisplayName:  "Viewer",
 		ClientID:     "client-id",
-		AccessToken:  auth.NewSecret("stored-access-token"),
-		RefreshToken: auth.NewSecret("stored-refresh-secret"),
+		AccessToken:  secret.NewSecret("stored-access-token"),
+		RefreshToken: secret.NewSecret("stored-refresh-secret"),
 		TokenType:    "bearer",
 		Scopes:       auth.RequiredChatScopes(),
 		UpdatedAt:    time.Now(),

@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/app"
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/irc"
@@ -122,7 +122,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	}
 	r := newRunner()
 	store := installMemoryCredentialStore(r)
-	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: auth.NewSecret("saved-access"), RefreshToken: auth.NewSecret("saved-refresh")}); err != nil {
+	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 		t.Fatal(err)
 	}
 	r.newLiveTokenValidator = func() twitch.TokenValidator {

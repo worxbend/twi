@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 )
@@ -20,14 +21,14 @@ import (
 type deviceLoginStub struct{ canceled bool }
 
 func (*deviceLoginStub) BeginDevice(context.Context, auth.LoginRequest) (auth.DeviceChallenge, error) {
-	return auth.DeviceChallenge{DeviceCode: auth.NewSecret("private-device"), UserCode: auth.NewSecret("USERCODE"), VerificationURI: "https://www.twitch.tv/activate?device-code=USERCODE"}, nil
+	return auth.DeviceChallenge{DeviceCode: secret.NewSecret("private-device"), UserCode: secret.NewSecret("USERCODE"), VerificationURI: "https://www.twitch.tv/activate?device-code=USERCODE"}, nil
 }
 
 func (f *deviceLoginStub) WaitDevice(ctx context.Context, request auth.LoginRequest, _ auth.DeviceChallenge) (auth.LoginResult, error) {
 	if f.canceled {
 		return auth.LoginResult{}, ctx.Err()
 	}
-	return auth.LoginResult{Identity: auth.Identity{UserID: "123", Login: "owner"}, Scopes: request.Scopes, Tokens: auth.TokenSet{AccessToken: auth.NewSecret("private-access"), RefreshToken: auth.NewSecret("private-refresh"), TokenType: "bearer", ExpiresAt: time.Now().Add(time.Hour), Scopes: request.Scopes}}, nil
+	return auth.LoginResult{Identity: auth.Identity{UserID: "123", Login: "owner"}, Scopes: request.Scopes, Tokens: auth.TokenSet{AccessToken: secret.NewSecret("private-access"), RefreshToken: secret.NewSecret("private-refresh"), TokenType: "bearer", ExpiresAt: time.Now().Add(time.Hour), Scopes: request.Scopes}}, nil
 }
 
 func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T) {
@@ -144,7 +145,7 @@ func TestDeviceFlagConflictAndDryRun(t *testing.T) {
 
 func TestLoginSuccessRedactsReflectedSecretsInScopeMetadata(t *testing.T) {
 	var output bytes.Buffer
-	result := auth.LoginResult{Identity: auth.Identity{Login: "owner"}, Scopes: []auth.Scope{"chat:read", "private-access"}, Tokens: auth.TokenSet{AccessToken: auth.NewSecret("private-access")}}
+	result := auth.LoginResult{Identity: auth.Identity{Login: "owner"}, Scopes: []auth.Scope{"chat:read", "private-access"}, Tokens: auth.TokenSet{AccessToken: secret.NewSecret("private-access")}}
 	printLoginSuccess(&output, result, result.Redactor(), "validation")
 	if strings.Contains(output.String(), "private-access") || !strings.Contains(output.String(), "chat:read") {
 		t.Fatal("scope metadata leaked a known secret")

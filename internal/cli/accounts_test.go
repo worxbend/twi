@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 )
@@ -15,7 +15,7 @@ func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 	t.Parallel()
 	r := newRunner()
 	store := storagetest.NewMemoryCredentialStore()
-	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "named", ClientID: "named-client", AccessToken: auth.NewSecret("named-access"), RefreshToken: auth.NewSecret("named-refresh")}); err != nil {
+	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "named", ClientID: "named-client", AccessToken: secret.NewSecret("named-access"), RefreshToken: secret.NewSecret("named-refresh")}); err != nil {
 		t.Fatal(err)
 	}
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
@@ -90,7 +90,7 @@ func TestApplyStoredCredentialsShadowsOnlyADifferentConfiguredToken(t *testing.T
 			t.Parallel()
 			r := newRunner()
 			store := installMemoryCredentialStore(r)
-			if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: auth.NewSecret("saved-access"), RefreshToken: auth.NewSecret("saved-refresh")}); err != nil {
+			if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 				t.Fatal(err)
 			}
 			cfg := config.Default()

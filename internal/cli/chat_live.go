@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -216,15 +217,15 @@ func staleUsernameWarning(configured, resolved string) string {
 // newTwitchSecretRedactor redacts the Twitch secrets a loaded config can
 // already carry. Login flows extend the result with With as the OAuth
 // handshake teaches them new secrets.
-func newTwitchSecretRedactor(cfg config.Config) auth.Redactor {
-	return auth.NewRedactor(
-		auth.NewSecret(cfg.Twitch.OAuthToken),
-		auth.NewSecret(cfg.Twitch.RefreshToken),
-		auth.NewSecret(cfg.Twitch.ClientSecret),
+func newTwitchSecretRedactor(cfg config.Config) secret.Redactor {
+	return secret.NewRedactor(
+		secret.NewSecret(cfg.Twitch.OAuthToken),
+		secret.NewSecret(cfg.Twitch.RefreshToken),
+		secret.NewSecret(cfg.Twitch.ClientSecret),
 	)
 }
 
-func liveTokenValidationError(redactor auth.Redactor, detail string) error {
+func liveTokenValidationError(redactor secret.Redactor, detail string) error {
 	detail = strings.TrimSpace(detail)
 	if detail == "" {
 		detail = "token is not valid for live IRC chat"

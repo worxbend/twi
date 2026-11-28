@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
 
@@ -23,7 +24,7 @@ type deviceLogin struct {
 }
 
 func (r *runner) deviceLoginAndSave(parent context.Context, login deviceLogin, stdout, stderr io.Writer) exitCode {
-	request := auth.LoginRequest{ClientID: strings.TrimSpace(login.cfg.Twitch.ClientID), ClientSecret: auth.NewSecret(login.cfg.Twitch.ClientSecret), Scopes: loginCapabilityScopes(login.opts.capability)}
+	request := auth.LoginRequest{ClientID: strings.TrimSpace(login.cfg.Twitch.ClientID), ClientSecret: secret.NewSecret(login.cfg.Twitch.ClientSecret), Scopes: loginCapabilityScopes(login.opts.capability)}
 	if request.ClientID == "" {
 		fmt.Fprintln(stderr, "device login requires TWITCH_CLIENT_ID")
 		return exitUsage

@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
@@ -37,7 +38,7 @@ type runner struct {
 	newLoginFlow                   func() auth.LoginFlow
 	newDeviceLoginFlow             func() auth.DeviceLoginFlow
 	newLoginContext                func(timeout time.Duration) (context.Context, context.CancelFunc)
-	newLoginCallbackWaiter         func(redirectURI string, expectedState auth.Secret) (loginCallbackWaiter, error)
+	newLoginCallbackWaiter         func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error)
 	openLoginBrowser               func(context.Context, string) error
 	setupInput                     io.Reader
 	// browserExitGracePeriod is how long openBrowser waits for a freshly launched
@@ -92,7 +93,7 @@ func newRunner() *runner {
 	r.newLoginContext = func(timeout time.Duration) (context.Context, context.CancelFunc) {
 		return context.WithTimeout(context.Background(), timeout)
 	}
-	r.newLoginCallbackWaiter = func(redirectURI string, expectedState auth.Secret) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error) {
 		return newLocalLoginCallbackWaiter(redirectURI, expectedState)
 	}
 	r.openLoginBrowser = r.openBrowser

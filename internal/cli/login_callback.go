@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // loginCallbackServerTimeout bounds every read, write and idle keep-alive on
@@ -30,7 +31,7 @@ type loginCallbackWaiter interface {
 // local process or web page cannot block or hijack the real redirect.
 type localLoginCallbackWaiter struct {
 	server        *http.Server
-	expectedState auth.Secret
+	expectedState secret.Secret
 	callbackHost  string
 	callbackPath  string
 	done          chan url.Values
@@ -43,7 +44,7 @@ type localLoginCallbackWaiter struct {
 // newLocalLoginCallbackWaiter starts listening before the browser opens. It
 // takes the login's state up front because Twitch may redirect at once when
 // the user has already authorized the app.
-func newLocalLoginCallbackWaiter(rawRedirectURI string, expectedState auth.Secret) (*localLoginCallbackWaiter, error) {
+func newLocalLoginCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*localLoginCallbackWaiter, error) {
 	// An empty expected state would make an empty received state match.
 	if !expectedState.Present() {
 		return nil, errors.New("OAuth callback requires the login state")

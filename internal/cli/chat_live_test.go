@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
@@ -128,8 +129,8 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 		Login:        "viewer",
 		DisplayName:  "Viewer",
 		ClientID:     "client-id",
-		AccessToken:  auth.NewSecret("stored-access-token"),
-		RefreshToken: auth.NewSecret("stored-refresh-secret"),
+		AccessToken:  secret.NewSecret("stored-access-token"),
+		RefreshToken: secret.NewSecret("stored-refresh-secret"),
 		TokenType:    "bearer",
 		Scopes:       auth.RequiredChatScopes(),
 		UpdatedAt:    time.Now(),

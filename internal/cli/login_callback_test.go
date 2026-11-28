@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func TestLocalLoginCallbackWaiterReceivesCallbackAndHidesSecrets(t *testing.T) {
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
-	waiter, err := newLocalLoginCallbackWaiter(redirectURI, auth.NewSecret("state-secret"))
+	waiter, err := newLocalLoginCallbackWaiter(redirectURI, secret.NewSecret("state-secret"))
 	if err != nil {
 		t.Fatalf("newLocalLoginCallbackWaiter returned error: %v", err)
 	}
@@ -162,7 +163,7 @@ func TestLocalLoginCallbackWaiterBoundsServerTimeouts(t *testing.T) {
 func TestNewLocalLoginCallbackWaiterRequiresExpectedState(t *testing.T) {
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
 
-	waiter, err := newLocalLoginCallbackWaiter(redirectURI, auth.NewSecret(" "))
+	waiter, err := newLocalLoginCallbackWaiter(redirectURI, secret.NewSecret(" "))
 
 	if err == nil {
 		_ = waiter.Close()
@@ -181,7 +182,7 @@ func TestLoginGivesCallbackWaiterTheStateBeforeOpeningBrowser(t *testing.T) {
 	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
 	fixtureWaiter := r.newLoginCallbackWaiter
 	var stateAtCreation string
-	r.newLoginCallbackWaiter = func(redirectURI string, expectedState auth.Secret) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error) {
 		if login.openedURL != "" {
 			t.Fatal("callback waiter was created after the browser opened")
 		}
@@ -208,7 +209,7 @@ func TestLoginGivesCallbackWaiterTheStateBeforeOpeningBrowser(t *testing.T) {
 func startLoginCallbackWaiter(t *testing.T) (*localLoginCallbackWaiter, string) {
 	t.Helper()
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
-	waiter, err := newLocalLoginCallbackWaiter(redirectURI, auth.NewSecret("state-secret"))
+	waiter, err := newLocalLoginCallbackWaiter(redirectURI, secret.NewSecret("state-secret"))
 	if err != nil {
 		t.Fatalf("newLocalLoginCallbackWaiter returned error: %v", err)
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/runtimeauth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -57,7 +58,7 @@ func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testin
 	if config.OnOAuthRefresh != nil || refreshCalls.Load() != 1 || persistCalls.Load() != 1 {
 		t.Fatalf("duplicate persistence refresh=%d persist=%d", refreshCalls.Load(), persistCalls.Load())
 	}
-	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || !slices.Contains(next.Secrets, auth.NewSecret("rotated")) {
+	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || !slices.Contains(next.Secrets, secret.NewSecret("rotated")) {
 		t.Fatal("reconnect factory retained stale credentials")
 	}
 }

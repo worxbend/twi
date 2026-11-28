@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/auth/authtest"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
 
@@ -46,7 +47,7 @@ func TestPrintLoginErrorSanitisesRemoteText(t *testing.T) {
 	var stderr bytes.Buffer
 	err := errors.New("exchange Twitch OAuth code: Twitch returned HTTP 400: \x1b]0;pwned\x07 split\x1bsecret")
 
-	printLoginError(&stderr, "login", err, auth.NewRedactor(auth.NewSecret("splitsecret")))
+	printLoginError(&stderr, "login", err, secret.NewRedactor(secret.NewSecret("splitsecret")))
 
 	got := stderr.String()
 	if strings.ContainsAny(got, "\x1b\x07") {
@@ -230,7 +231,7 @@ func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.
 		expiringIn(time.Minute),
 	)
 	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
-	r.newLoginCallbackWaiter = func(redirectURI string, _ auth.Secret) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(redirectURI string, _ secret.Secret) (loginCallbackWaiter, error) {
 		if redirectURI != defaultLoginRedirectURI {
 			t.Fatalf("redirect URI = %q, want %q", redirectURI, defaultLoginRedirectURI)
 		}
@@ -368,7 +369,7 @@ func TestLoginCredentialSaveFailureIsRedacted(t *testing.T) {
 	if run.code != 7 {
 		t.Fatalf("Run returned %d, want 7; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(run.stderr, "save credentials:") || !strings.Contains(run.stderr, auth.RedactedSecret) {
+	if !strings.Contains(run.stderr, "save credentials:") || !strings.Contains(run.stderr, secret.RedactedSecret) {
 		t.Fatalf("stderr missing redacted save failure: %q", run.stderr)
 	}
 	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret", "state-secret", "callback-code", "oauth:access-secret", "access-secret", "refresh-secret", "https://auth.example")
@@ -489,7 +490,7 @@ func TestLoginOAuthFailureIsRedacted(t *testing.T) {
 	if run.code != 1 {
 		t.Fatalf("Run returned %d, want 1; stdout=%q stderr=%q", run.code, run.stdout, run.stderr)
 	}
-	if !strings.Contains(run.stderr, "complete login:") || !strings.Contains(run.stderr, auth.RedactedSecret) {
+	if !strings.Contains(run.stderr, "complete login:") || !strings.Contains(run.stderr, secret.RedactedSecret) {
 		t.Fatalf("stderr missing redacted OAuth failure: %q", run.stderr)
 	}
 	assertOutputDoesNotContain(t, run.stdout+run.stderr,

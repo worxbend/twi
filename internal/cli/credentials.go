@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -88,7 +88,7 @@ func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config)
 // savedTokenShadowed reports whether a configured token other than the saved
 // one takes precedence. The saved token itself, applied to cfg by an earlier
 // resolution, does not shadow the record it came from (CLI-005).
-func savedTokenShadowed(configured string, saved auth.Secret) bool {
+func savedTokenShadowed(configured string, saved secret.Secret) bool {
 	configured = twitch.NormalizeIRCOAuthToken(configured)
 	return saved.Present() && configured != "" && configured != twitch.NormalizeIRCOAuthToken(saved.Reveal())
 }

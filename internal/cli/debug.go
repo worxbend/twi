@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 type debugFlagOptions struct {
@@ -48,10 +48,10 @@ func openDebugLogger(cfg config.Config) (debuglog.Logger, func(), error) {
 		}
 		path = filepath.Join(cacheDir, "debug.log")
 	}
-	secrets := []auth.Secret{
-		auth.NewSecret(cfg.Twitch.OAuthToken),
-		auth.NewSecret(cfg.Twitch.RefreshToken),
-		auth.NewSecret(cfg.Twitch.ClientSecret),
+	secrets := []secret.Secret{
+		secret.NewSecret(cfg.Twitch.OAuthToken),
+		secret.NewSecret(cfg.Twitch.RefreshToken),
+		secret.NewSecret(cfg.Twitch.ClientSecret),
 	}
 	logger, closeLog, err := debuglog.Open(path, secrets, config.RedactDisplayValue)
 	if err != nil {

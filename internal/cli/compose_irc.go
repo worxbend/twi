@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/runtimeauth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
@@ -80,16 +81,16 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 		if !ok {
 			return errors.New("saved credentials disappeared")
 		}
-		record.AccessToken = auth.NewSecret(credentials.OAuthToken)
-		record.RefreshToken = auth.NewSecret(credentials.RefreshToken)
+		record.AccessToken = secret.NewSecret(credentials.OAuthToken)
+		record.RefreshToken = secret.NewSecret(credentials.RefreshToken)
 		return status.Store.SaveCredentials(ctx, record)
 	}
 }
 
 // ircSecrets lists the credentials the IRC transport never sends but must
 // redact from its logs and warnings.
-func ircSecrets(c twitch.TokenCredentials) []auth.Secret {
-	return []auth.Secret{auth.NewSecret(c.RefreshToken), auth.NewSecret(c.ClientSecret)}
+func ircSecrets(c twitch.TokenCredentials) []secret.Secret {
+	return []secret.Secret{secret.NewSecret(c.RefreshToken), secret.NewSecret(c.ClientSecret)}
 }
 
 // sharedIRCRefresh keeps token rotation and persistence inside the account lock.
@@ -99,7 +100,7 @@ func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status creden
 	var persistenceMu sync.Mutex
 	persist := authConfig.Persist
 	authConfig.Persist = func(ctx context.Context, credentials twitch.TokenCredentials) error {
-		refreshed := auth.RefreshResult{AccessToken: auth.NewSecret(credentials.OAuthToken), RefreshToken: auth.NewSecret(credentials.RefreshToken)}
+		refreshed := auth.RefreshResult{AccessToken: secret.NewSecret(credentials.OAuthToken), RefreshToken: secret.NewSecret(credentials.RefreshToken)}
 		holder.applyRefresh(refreshed)
 		if persist != nil {
 			err := persist(ctx, credentials)
@@ -116,7 +117,7 @@ func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status creden
 			return auth.RefreshResult{}, err
 		}
 		credentials := manager.Credentials()
-		refreshed := auth.RefreshResult{AccessToken: auth.NewSecret(credentials.OAuthToken), RefreshToken: auth.NewSecret(credentials.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: true}
+		refreshed := auth.RefreshResult{AccessToken: secret.NewSecret(credentials.OAuthToken), RefreshToken: secret.NewSecret(credentials.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: true}
 		holder.applyRefresh(refreshed)
 		return refreshed, nil
 	}

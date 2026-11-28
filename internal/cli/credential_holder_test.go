@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func TestCredentialHolderReturnsInitialCredentials(t *testing.T) {
@@ -34,8 +35,8 @@ func TestCredentialHolderAppliesRefresh(t *testing.T) {
 		ClientID:     "client-id",
 	}}
 	holder.applyRefresh(auth.RefreshResult{
-		AccessToken:  auth.NewSecret("oauth:new"),
-		RefreshToken: auth.NewSecret("refresh-new"),
+		AccessToken:  secret.NewSecret("oauth:new"),
+		RefreshToken: secret.NewSecret("refresh-new"),
 	})
 
 	got := holder.current()
@@ -60,7 +61,7 @@ func TestCredentialHolderKeepsRefreshTokenWhenNotRotated(t *testing.T) {
 		RefreshToken: "refresh-keep",
 	}}
 	holder.applyRefresh(auth.RefreshResult{
-		AccessToken: auth.NewSecret("oauth:new"),
+		AccessToken: secret.NewSecret("oauth:new"),
 	})
 
 	if got := holder.current().RefreshToken; got != "refresh-keep" {
@@ -87,8 +88,8 @@ func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
 
 	// A refresh lands mid-session, rotating both tokens.
 	holder.applyRefresh(auth.RefreshResult{
-		AccessToken:  auth.NewSecret("oauth:fresh"),
-		RefreshToken: auth.NewSecret("refresh-fresh"),
+		AccessToken:  secret.NewSecret("oauth:fresh"),
+		RefreshToken: secret.NewSecret("refresh-fresh"),
 	})
 
 	// What a subsequent ctrl+r would build the replacement transport from.
@@ -99,10 +100,10 @@ func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
 	if ircCfg.RefreshOAuth == nil {
 		t.Error("reconnect lost the ability to refresh")
 	}
-	if !slices.Contains(ircCfg.Secrets, auth.NewSecret("refresh-fresh")) {
+	if !slices.Contains(ircCfg.Secrets, secret.NewSecret("refresh-fresh")) {
 		t.Error("reconnect would not redact the rotated refresh token")
 	}
-	if !slices.Contains(ircCfg.Secrets, auth.NewSecret("client-secret")) {
+	if !slices.Contains(ircCfg.Secrets, secret.NewSecret("client-secret")) {
 		t.Error("reconnect would not redact the client secret")
 	}
 }
@@ -118,8 +119,8 @@ func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
 	// Persisting fails here (no credential store), which must not stop the
 	// in-memory update: the next reconnect reads the holder, not the disk.
 	_ = ircCfg.OnOAuthRefresh(context.Background(), auth.RefreshResult{
-		AccessToken:  auth.NewSecret("oauth:fresh"),
-		RefreshToken: auth.NewSecret("refresh-fresh"),
+		AccessToken:  secret.NewSecret("oauth:fresh"),
+		RefreshToken: secret.NewSecret("refresh-fresh"),
 	})
 
 	if got := holder.current().OAuthToken; got != "oauth:fresh" {
@@ -136,7 +137,7 @@ func TestCredentialHolderIsSafeForConcurrentUse(t *testing.T) {
 	go func() {
 		defer close(done)
 		for range 200 {
-			holder.applyRefresh(auth.RefreshResult{AccessToken: auth.NewSecret("oauth:next")})
+			holder.applyRefresh(auth.RefreshResult{AccessToken: secret.NewSecret("oauth:next")})
 		}
 	}()
 	for range 200 {
@@ -157,18 +158,18 @@ func TestRotatedTokensAreRedactedFromDebugLog(t *testing.T) {
 	cfg := config.Default()
 	cfg.Twitch = config.TwitchConfig{OAuthToken: "oauth:startupaccessfixture", RefreshToken: "startuprefreshfixture"}
 	var buf bytes.Buffer
-	logger := debuglog.New(&buf, debuglog.Options{Enabled: true, Secrets: []auth.Secret{
-		auth.NewSecret(cfg.Twitch.OAuthToken),
-		auth.NewSecret(cfg.Twitch.RefreshToken),
+	logger := debuglog.New(&buf, debuglog.Options{Enabled: true, Secrets: []secret.Secret{
+		secret.NewSecret(cfg.Twitch.OAuthToken),
+		secret.NewSecret(cfg.Twitch.RefreshToken),
 	}})
 	holder := &credentialHolder{creds: cfg.Twitch, debugLog: logger}
 	ircCfg := liveIRCConfig(cfg, holder, logger, credentialLoadStatus{})
 	// irc.NewClient derives its logger like this, before any refresh happens.
-	transportLogger := ircCfg.DebugLogger.WithSecrets(auth.NewSecret(ircCfg.OAuthToken))
+	transportLogger := ircCfg.DebugLogger.WithSecrets(secret.NewSecret(ircCfg.OAuthToken))
 
 	_ = ircCfg.OnOAuthRefresh(context.Background(), auth.RefreshResult{
-		AccessToken:  auth.NewSecret("oauth:" + rotatedAccess),
-		RefreshToken: auth.NewSecret(rotatedRefresh),
+		AccessToken:  secret.NewSecret("oauth:" + rotatedAccess),
+		RefreshToken: secret.NewSecret(rotatedRefresh),
 	})
 	transportLogger.Log(context.Background(), "test.rotated_token",
 		debuglog.Err("error", fmt.Errorf("login rejected %s; refresh %s", rotatedAccess, rotatedRefresh)))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, timeout time.Duration, capability string) {
@@ -33,7 +34,7 @@ func presentMissing(value string) string {
 	return "present"
 }
 
-func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor auth.Redactor, account string) {
+func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor secret.Redactor, account string) {
 	login := strings.TrimSpace(result.Identity.Login)
 	if login == "" {
 		login = strings.TrimSpace(result.Identity.DisplayName)
@@ -56,7 +57,7 @@ func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor auth.
 	}
 }
 
-func printLoginError(stderr io.Writer, action string, err error, redactor auth.Redactor) {
+func printLoginError(stderr io.Writer, action string, err error, redactor secret.Redactor) {
 	switch {
 	case errors.Is(err, context.Canceled):
 		fmt.Fprintf(stderr, "%s: login canceled\n", action)

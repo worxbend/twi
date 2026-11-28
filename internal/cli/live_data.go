@@ -8,6 +8,7 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/runtimeauth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/irc"
@@ -72,7 +73,7 @@ func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Conf
 				return auth.RefreshResult{}, err
 			}
 			refreshed := manager.Credentials()
-			return auth.RefreshResult{AccessToken: auth.NewSecret(twitch.NormalizeIRCOAuthToken(refreshed.OAuthToken)), RefreshToken: auth.NewSecret(refreshed.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: refreshed.RefreshToken != credentials.RefreshToken}, nil
+			return auth.RefreshResult{AccessToken: secret.NewSecret(twitch.NormalizeIRCOAuthToken(refreshed.OAuthToken)), RefreshToken: secret.NewSecret(refreshed.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: refreshed.RefreshToken != credentials.RefreshToken}, nil
 		}
 	}
 	return ircCfg
