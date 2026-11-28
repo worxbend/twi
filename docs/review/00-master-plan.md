@@ -3453,7 +3453,7 @@ Phase 1 implementation surfaced the items below. Each new task gets the next fre
 
 #### Checkpoint C1 (2026-11-28): passed
 
-Phase 1 is done: T-014..T-047 and T-179..T-190.
+Phase 1 is done: T-014..T-047 and T-179..T-190, except T-180 (schema drift). T-180 was missed at C1 and landed in Phase 3 (fix(schemas) commit).
 
 All gates ran in the isolated env, and every one passed:
 - gofmt, vet, `go test ./...`, `go test -race ./...`
