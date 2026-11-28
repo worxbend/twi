@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
 )
 
@@ -26,22 +27,19 @@ const (
 	defaultReducedUnitsPerTick = 4
 )
 
-// Mode controls how much reveal motion is applied.
-type Mode string
+// Mode controls how much reveal motion is applied. The vocabulary lives in
+// internal/display; these names forward to it until callers migrate (T-078).
+type Mode = display.MotionMode
 
 const (
-	// ModeOff renders rows fully without queuing or ticking.
-	ModeOff Mode = "off"
-	// ModeReduced reveals multiple units per slower tick for fewer frames.
-	ModeReduced Mode = "reduced"
-	// ModeFast reveals one unit per short tick.
-	ModeFast Mode = "fast"
+	ModeOff     = display.MotionOff
+	ModeReduced = display.MotionReduced
+	ModeFast    = display.MotionFast
 )
 
-// Modes lists every animation mode a config file may name, so that the code
-// which validates configuration does not repeat the strings.
+// Modes forwards to display.MotionModes.
 func Modes() []string {
-	return []string{string(ModeOff), string(ModeReduced), string(ModeFast)}
+	return display.MotionModes()
 }
 
 // Clock provides deterministic time for queues and tests.

@@ -3,40 +3,26 @@ package render
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// BadgeMode selects how Twitch badges are drawn beside a username.
-type BadgeMode string
+// BadgeMode selects how Twitch badges are drawn beside a username. The
+// vocabulary lives in internal/display; these names forward to it until
+// callers migrate (T-078).
+type BadgeMode = display.BadgeMode
 
 const (
-	// BadgeModeText draws bracketed labels such as "[mod]". Widest, but
-	// unambiguous on any terminal and any font.
-	BadgeModeText BadgeMode = "text"
-	// BadgeModeGlyph draws a single icon per badge. Compact enough to sit
-	// inline with the username without pushing message text off the row.
-	BadgeModeGlyph BadgeMode = "glyph"
-	// BadgeModeOff hides badges entirely.
-	BadgeModeOff BadgeMode = "off"
+	BadgeModeText    = display.BadgeModeText
+	BadgeModeGlyph   = display.BadgeModeGlyph
+	BadgeModeOff     = display.BadgeModeOff
+	DefaultBadgeMode = display.DefaultBadgeMode
 )
 
-// DefaultBadgeMode is used when a config value is missing or unrecognized.
-const DefaultBadgeMode = BadgeModeGlyph
-
-// NormalizeBadgeMode maps a config string onto a known mode, falling back to
-// DefaultBadgeMode so an unrecognized value degrades instead of failing.
+// NormalizeBadgeMode forwards to display.NormalizeBadgeMode.
 func NormalizeBadgeMode(value string) BadgeMode {
-	switch BadgeMode(strings.ToLower(strings.TrimSpace(value))) {
-	case BadgeModeText:
-		return BadgeModeText
-	case BadgeModeGlyph:
-		return BadgeModeGlyph
-	case BadgeModeOff:
-		return BadgeModeOff
-	default:
-		return DefaultBadgeMode
-	}
+	return display.NormalizeBadgeMode(value)
 }
 
 // BadgeGlyphWidth is the cell width reserved for one glyph badge: the icon
@@ -132,10 +118,9 @@ func badgeGlyphColor(setID string, palette theme.Palette) string {
 	return style.color(palette)
 }
 
-// BadgeModes lists every badge mode a config file may name. See LayoutModes
-// for why the set lives with the type rather than with its validators.
+// BadgeModes forwards to display.BadgeModes.
 func BadgeModes() []string {
-	return []string{string(BadgeModeGlyph), string(BadgeModeText), string(BadgeModeOff)}
+	return display.BadgeModes()
 }
 
 // badgeFragments renders a message's badges according to the active badge

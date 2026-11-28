@@ -3,53 +3,30 @@ package render
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// LayoutMode selects how a message's author and text are arranged.
-type LayoutMode string
+// LayoutMode selects how a message's author and text are arranged. The
+// vocabulary lives in internal/display so config validation need not link
+// the renderer; these names forward to it until callers migrate (T-078).
+type LayoutMode = display.LayoutMode
 
 const (
-	// LayoutInline puts the author and the message on one row:
-	// "12:00 [AB] Name: message text". Densest layout; every row is
-	// self-describing, which suits fast-moving chat.
-	LayoutInline LayoutMode = "inline"
-	// LayoutGrouped puts the author on their own header row with the
-	// message text indented beneath it, and omits the header entirely for
-	// consecutive messages from the same author (see Options.ContinuesGroup).
-	// Trades vertical space for a much clearer read of who said what.
-	LayoutGrouped LayoutMode = "grouped"
-	// LayoutCompact drops avatars, timestamps, and badges, leaving
-	// "Name: message". For narrow terminals and side-by-side panes.
-	LayoutCompact LayoutMode = "compact"
+	LayoutInline      = display.LayoutInline
+	LayoutGrouped     = display.LayoutGrouped
+	LayoutCompact     = display.LayoutCompact
+	DefaultLayoutMode = display.DefaultLayoutMode
 )
 
-// DefaultLayoutMode is used when a config value is missing or unrecognized.
-const DefaultLayoutMode = LayoutInline
-
-// LayoutModes lists every layout a config file may name.
-//
-// It exists so that whoever validates configuration -- `twi doctor`, `twi
-// setup` -- asks this package rather than repeating the strings. Those lists
-// had drifted before: a mode added here and not there makes doctor report a
-// perfectly valid config as "unknown".
+// LayoutModes forwards to display.LayoutModes.
 func LayoutModes() []string {
-	return []string{string(LayoutInline), string(LayoutGrouped), string(LayoutCompact)}
+	return display.LayoutModes()
 }
 
-// NormalizeLayoutMode maps a config string onto a known layout, falling back
-// to DefaultLayoutMode so an unrecognized value degrades instead of failing.
+// NormalizeLayoutMode forwards to display.NormalizeLayoutMode.
 func NormalizeLayoutMode(value string) LayoutMode {
-	switch LayoutMode(strings.ToLower(strings.TrimSpace(value))) {
-	case LayoutInline:
-		return LayoutInline
-	case LayoutGrouped:
-		return LayoutGrouped
-	case LayoutCompact:
-		return LayoutCompact
-	default:
-		return DefaultLayoutMode
-	}
+	return display.NormalizeLayoutMode(value)
 }
 
 // groupedRows renders LayoutGrouped: an author header row followed by the
