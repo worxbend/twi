@@ -36,6 +36,9 @@ report their build revision and `development` unless an explicit version is supp
 - `twi chat` redacts the OAuth token from the error it prints and logs when
   the live chat source fails to start. The rest of the message, including an
   auth failure's login hint, is unchanged.
+- The project website sets a strict Content-Security-Policy (same-origin
+  only, no inline script or style, Trusted Types required), and
+  `scripts/check-site.py` fails on inline code that the policy would block.
 
 ### Fixed
 

@@ -3,6 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Content Security Policy. GitHub Pages cannot set response headers, so the
+     policy is a meta tag, placed before the first fetched resource. The page
+     loads only same-origin images, styles.css and walkthrough.js, so nothing
+     needs 'unsafe-inline' or an external origin; everything else (fonts,
+     fetch, frames, plugins, forms, <base>) is blocked. Script may still write
+     element.style through the CSSOM. Trusted Types are required with no
+     policy allowed, so HTML-string sinks such as innerHTML throw: build DOM
+     with createElement and textContent, as walkthrough.js does. A meta policy
+     ignores frame-ancestors, report-uri and sandbox, so they are left out.
+     scripts/check-site.py fails on inline script, inline style and on*
+     handler attributes, which this policy would block. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>twi — Twitch chat that lives in your terminal</title>
 <meta name="description" content="twi is a keyboard-first terminal Twitch chat client written in Go. 13 themes, grouped message layouts, @mention autocomplete, and OAuth tokens that never leak into logs.">
 <link rel="icon" href="assets/twi-logo.svg" type="image/svg+xml">

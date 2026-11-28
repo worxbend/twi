@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check the microsite for broken asset paths, dangling fragment or label targets, and images without alt."""
+"""Check the microsite for broken asset paths, dangling fragment or label targets, images without alt,
+and inline code that the page's Content-Security-Policy blocks."""
 import argparse
 from html.parser import HTMLParser
 from pathlib import Path
@@ -22,6 +23,7 @@ class SiteReferences(HTMLParser):
         self.label_targets = []
         self.local_paths = []
         self.images_without_alt = []
+        self.inline_code = []
 
     def handle_starttag(self, tag, attrs):
         attributes = dict(attrs)
@@ -34,6 +36,19 @@ class SiteReferences(HTMLParser):
             self.label_targets.append((line, attributes['for']))
         for name in PATH_ATTRIBUTES:
             self.collect_reference(line, name, attributes.get(name))
+        self.collect_inline_code(line, tag, attributes)
+
+    def collect_inline_code(self, line, tag, attributes):
+        # The CSP in site/index.html has no 'unsafe-inline', so browsers refuse to run or apply these.
+        if tag == 'style':
+            self.inline_code.append((line, '<style> element; move it to styles.css'))
+        if tag == 'script' and not attributes.get('src'):
+            self.inline_code.append((line, 'inline <script>; move it to a .js file'))
+        if 'style' in attributes:
+            self.inline_code.append((line, 'style attribute; use a class in styles.css'))
+        for name in attributes:
+            if name.startswith('on'):
+                self.inline_code.append((line, f'{name} handler attribute; use addEventListener'))
 
     def collect_reference(self, line, name, reference):
         if not reference:
@@ -73,6 +88,8 @@ def site_problems(page, references):
             problems.append(f'{page}:{line}: label for="{target}" has no element with that id')
     for line, source in references.images_without_alt:
         problems.append(f'{page}:{line}: img {source!r} has no alt attribute')
+    for line, description in references.inline_code:
+        problems.append(f'{page}:{line}: CSP blocks inline code: {description}')
     return problems
 
 
