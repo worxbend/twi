@@ -108,3 +108,12 @@ func (m *shellModel) handleDisplayToggleKey(msg tea.KeyPressMsg) bool {
 	m.clampScroll()
 	return true
 }
+
+// displayState is the set of rendering choices the display-toggle keys flip.
+// They start from the config file and are changed live from the keyboard.
+type displayState struct {
+	messageLayout   render.LayoutMode
+	badgeMode       render.BadgeMode
+	highlightEmotes bool
+	fullUsername    bool
+}
