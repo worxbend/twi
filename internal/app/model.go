@@ -89,7 +89,7 @@ type shellModel struct {
 	nextSend                  int
 	streamStatus              streamStatusPoll
 	notifications             systemNotifications
-	followedChannelList       []broadcast.FollowedChannel
+	followedChannels          broadcast.FollowedChannelList
 	followedChannelsRequested bool
 
 	// after is the follow-up work the handler of the current message asked

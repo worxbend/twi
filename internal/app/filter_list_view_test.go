@@ -172,7 +172,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 			name:   "scrolled selection",
 			height: 4,
 			setup: func(h *shellHarness) {
-				h.m.followedChannelList = follows
+				h.m.followedChannels.Channels = follows
 				h.m.overlays.channelPicker.selected = 4
 			},
 			want: []string{

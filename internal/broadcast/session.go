@@ -170,13 +170,13 @@ func (s *Session) CreateMarker(ctx context.Context, description string) (StreamM
 }
 
 // FollowedChannels lists the channels the token owner follows.
-func (s *Session) FollowedChannels(ctx context.Context) ([]FollowedChannel, error) {
+func (s *Session) FollowedChannels(ctx context.Context) (FollowedChannelList, error) {
 	if !s.Has(FeatureFollowedChannels) {
-		return nil, UnavailableError{Feature: FeatureFollowedChannels}
+		return FollowedChannelList{}, UnavailableError{Feature: FeatureFollowedChannels}
 	}
 	id, err := s.SelfID(ctx)
 	if err != nil {
-		return nil, err
+		return FollowedChannelList{}, err
 	}
 	return s.ports.FollowedChannels.GetFollowedChannels(ctx, id)
 }

@@ -2,6 +2,7 @@ package helix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -36,8 +37,11 @@ func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
 		BroadcasterName:  "Alpha",
 		FollowedAt:       time.Date(2026, 7, 14, 22, 22, 8, 0, time.UTC),
 	}
-	if len(followed) != 1 || followed[0] != want {
-		t.Fatalf("followed = %#v, want [%#v]", followed, want)
+	if len(followed.Channels) != 1 || followed.Channels[0] != want {
+		t.Fatalf("followed = %#v, want [%#v]", followed.Channels, want)
+	}
+	if followed.Partial {
+		t.Fatal("Partial = true for a single-page list, want false")
 	}
 }
 
@@ -68,8 +72,11 @@ func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v", err)
 	}
-	logins := make([]string, 0, len(followed))
-	for _, entry := range followed {
+	if followed.Partial {
+		t.Fatal("Partial = true after Twitch sent no further cursor, want false")
+	}
+	logins := make([]string, 0, len(followed.Channels))
+	for _, entry := range followed.Channels {
 		logins = append(logins, entry.BroadcasterLogin)
 	}
 	if len(logins) != 3 || logins[0] != "alpha" || logins[1] != "beta" || logins[2] != "gamma" {
@@ -96,8 +103,11 @@ func TestHelixFollowedChannelsClientStopsOnRepeatedCursor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
 	}
-	if len(followed) != 1 || followed[0].BroadcasterLogin != "alpha" {
-		t.Fatalf("followed = %#v, want [alpha] once", followed)
+	if len(followed.Channels) != 1 || followed.Channels[0].BroadcasterLogin != "alpha" {
+		t.Fatalf("followed = %#v, want [alpha] once", followed.Channels)
+	}
+	if !followed.Partial {
+		t.Fatal("Partial = false after a repeated cursor stopped the walk, want true")
 	}
 	if got := requests.Load(); got > 2 {
 		t.Fatalf("requests = %d, want at most 2", got)
@@ -119,8 +129,97 @@ func TestHelixFollowedChannelsClientReturnsPartialListAtPageCap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
 	}
-	if len(followed) != maxFollowedChannelPages || requests.Load() != maxFollowedChannelPages {
-		t.Fatalf("followed = %d entries after %d requests, want %d of each", len(followed), requests.Load(), maxFollowedChannelPages)
+	if len(followed.Channels) != maxFollowedChannelPages || requests.Load() != maxFollowedChannelPages {
+		t.Fatalf("followed = %d entries after %d requests, want %d of each", len(followed.Channels), requests.Load(), maxFollowedChannelPages)
+	}
+	if !followed.Partial {
+		t.Fatal("Partial = false after the page cap stopped the walk, want true")
+	}
+}
+
+// T-215: a page that times out after earlier pages arrived keeps the channels
+// already read and marks the list partial, so the picker can say it is short
+// rather than presenting a prefix as the whole follow list.
+func TestHelixFollowedChannelsClientReturnsPartialListOnLaterPageTimeout(t *testing.T) {
+	tests := []struct {
+		name     string
+		cfg      func(endpoint string) FollowedChannelsClientConfig
+		deadline time.Duration
+	}{
+		{
+			name: "request timeout",
+			cfg: func(endpoint string) FollowedChannelsClientConfig {
+				return FollowedChannelsClientConfig{Endpoint: endpoint, RequestTimeout: 50 * time.Millisecond}
+			},
+			deadline: 3 * time.Second,
+		},
+		{
+			name: "caller deadline",
+			cfg: func(endpoint string) FollowedChannelsClientConfig {
+				return FollowedChannelsClientConfig{Endpoint: endpoint}
+			},
+			deadline: 200 * time.Millisecond,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if requests.Add(1) == 1 {
+					fmt.Fprint(w, `{"data":[{"broadcaster_login":"alpha"}],"pagination":{"cursor":"page2"}}`)
+					return
+				}
+				<-r.Context().Done()
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), tt.deadline)
+			defer cancel()
+
+			followed, err := NewFollowedChannelsClient(tt.cfg(server.URL)).GetFollowedChannels(ctx, "123")
+
+			if err != nil {
+				t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
+			}
+			if len(followed.Channels) != 1 || followed.Channels[0].BroadcasterLogin != "alpha" || !followed.Partial {
+				t.Fatalf("followed = %#v, want [alpha] marked partial", followed)
+			}
+		})
+	}
+}
+
+// With nothing read yet a timeout has no list to return, so it stays an error.
+func TestHelixFollowedChannelsClientFirstPageTimeoutIsAnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL, RequestTimeout: 50 * time.Millisecond})
+	if _, err := client.GetFollowedChannels(t.Context(), "123"); err == nil {
+		t.Fatal("GetFollowedChannels error = nil, want the first-page timeout")
+	}
+}
+
+// A cancelled walk is the caller giving up, not a short list; it stays an
+// error even after a page arrived.
+func TestHelixFollowedChannelsClientCancelledWalkIsAnError(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			fmt.Fprint(w, `{"data":[{"broadcaster_login":"alpha"}],"pagination":{"cursor":"page2"}}`)
+			return
+		}
+		cancel()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	_, err := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL}).GetFollowedChannels(ctx, "123")
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("GetFollowedChannels error = %v, want context.Canceled", err)
 	}
 }
 

@@ -23,7 +23,7 @@ func openChannelPickerModel(t *testing.T) shellModel {
 	cfg.Chat.DefaultChannels = []string{"alpha"}
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 96, 24
-	model.followedChannelList = []broadcast.FollowedChannel{
+	model.followedChannels.Channels = []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
 		{BroadcasterLogin: "delta", BroadcasterName: "Delta Streams"},
 	}
@@ -190,7 +190,7 @@ func TestClampChannelPickerSelectionPullsTheHighlightBackIn(t *testing.T) {
 func TestChannelPickerPageKeysMoveAWindow(t *testing.T) {
 	h := pickerPinHarness(t)
 	for _, login := range []string{"b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "b10"} {
-		h.m.followedChannelList = append(h.m.followedChannelList, broadcast.FollowedChannel{BroadcasterLogin: login})
+		h.m.followedChannels.Channels = append(h.m.followedChannels.Channels, broadcast.FollowedChannel{BroadcasterLogin: login})
 	}
 	h.m.overlays.active = overlayChannels
 	count := len(h.m.channelPickerEntries())
@@ -218,9 +218,9 @@ type countingFollowLookup struct {
 	calls    int
 }
 
-func (f *countingFollowLookup) GetFollowedChannels(context.Context, string) ([]broadcast.FollowedChannel, error) {
+func (f *countingFollowLookup) GetFollowedChannels(context.Context, string) (broadcast.FollowedChannelList, error) {
 	f.calls++
-	return f.channels, f.err
+	return broadcast.FollowedChannelList{Channels: f.channels}, f.err
 }
 
 // TestChannelPickerRetriesTheFollowListAfterAFailure covers FEAT-005: a
@@ -287,7 +287,7 @@ func TestChannelPickerViewGolden(t *testing.T) {
 			cfg.Chat.DefaultChannels = []string{"alpha"}
 			h := newMockHarness(t, "alpha", cfg, nil)
 			h.resize(96, 24)
-			h.m.followedChannelList = follows[:count]
+			h.m.followedChannels.Channels = follows[:count]
 			h.m.overlays.active = overlayChannels
 
 			assertViewGolden(t, filepath.Join("testdata", "views", name+".txt"), h.view())

@@ -121,6 +121,9 @@ report their build revision and `development` unless an explicit version is supp
 - The channel picker fetches the follow list again on the next open after a
   failed fetch, so running `twi login` to grant `user:read:follows` no longer
   needs a restart. A successful fetch is still cached for the session.
+- A follow-list fetch that times out after the first page keeps the channels
+  already read for the channel picker instead of failing outright. A
+  cancelled fetch, or a timeout before any channel arrived, is still an error.
 - The chat UI saves display toggles (ctrl+g, ctrl+b, ctrl+y, ctrl+n) and the
   theme picker's choice in the background, so a slow or hung config file
   system no longer freezes input and drawing. Enter in the theme picker now

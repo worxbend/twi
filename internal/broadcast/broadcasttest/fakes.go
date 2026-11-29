@@ -112,14 +112,16 @@ func (s *Subscriptions) GetBroadcasterSubscriptions(_ context.Context, id string
 	return s.Page, s.Err
 }
 
-// FollowedChannels answers with List or Err and records the last user ID.
+// FollowedChannels answers with List (marked Partial) or Err and records the
+// last user ID.
 type FollowedChannels struct {
-	List   []broadcast.FollowedChannel
-	Err    error
-	LastID string
+	List    []broadcast.FollowedChannel
+	Partial bool
+	Err     error
+	LastID  string
 }
 
-func (f *FollowedChannels) GetFollowedChannels(_ context.Context, id string) ([]broadcast.FollowedChannel, error) {
+func (f *FollowedChannels) GetFollowedChannels(_ context.Context, id string) (broadcast.FollowedChannelList, error) {
 	f.LastID = id
-	return f.List, f.Err
+	return broadcast.FollowedChannelList{Channels: f.List, Partial: f.Partial}, f.Err
 }

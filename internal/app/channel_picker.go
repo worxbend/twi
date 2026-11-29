@@ -47,8 +47,8 @@ type channelPickerEntry struct {
 }
 
 type followedChannelsResolvedMsg struct {
-	channels []broadcast.FollowedChannel
-	err      error
+	follows broadcast.FollowedChannelList
+	err     error
 }
 
 // openChannelPicker opens the overlay and, the first time it is used in a
@@ -78,8 +78,8 @@ func (m *shellModel) scheduleFollowedChannelsLookup() tea.Cmd {
 	m.followedChannelsRequested = true
 	m.overlays.channelPicker.loading = true
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
-		channels, err := session.FollowedChannels(ctx)
-		return followedChannelsResolvedMsg{channels: channels, err: err}
+		follows, err := session.FollowedChannels(ctx)
+		return followedChannelsResolvedMsg{follows: follows, err: err}
 	})
 }
 
@@ -93,11 +93,11 @@ func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
 		return
 	}
 	m.overlays.channelPicker.err = ""
-	m.followedChannelList = msg.channels
+	m.followedChannels = msg.follows
 	// Sorted once here rather than on every channelPickerEntries call: the
 	// list changes only when this message arrives, while the entries are
 	// rebuilt on every keystroke and render.
-	slices.SortStableFunc(m.followedChannelList, func(a, b broadcast.FollowedChannel) int {
+	slices.SortStableFunc(m.followedChannels.Channels, func(a, b broadcast.FollowedChannel) int {
 		return strings.Compare(strings.ToLower(a.BroadcasterLogin), strings.ToLower(b.BroadcasterLogin))
 	})
 	m.clampChannelPickerSelection()
@@ -155,7 +155,7 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 	query := strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.query))
 	query = strings.TrimPrefix(query, "#")
 
-	entries := make([]channelPickerEntry, 0, len(m.followedChannelList)+len(m.channels.channelNames())+1)
+	entries := make([]channelPickerEntry, 0, len(m.followedChannels.Channels)+len(m.channels.channelNames())+1)
 	seen := make(map[string]bool)
 	add := func(entry channelPickerEntry) {
 		key := twitch.ChannelKey(entry.login)
@@ -173,8 +173,8 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 	// Open channels borrow the follow list's display name when it is known, so
 	// a query matching only the display name still surfaces the open row
 	// first (with its "open" label) instead of the lower-priority follow row.
-	displayNames := make(map[string]string, len(m.followedChannelList))
-	for _, channel := range m.followedChannelList {
+	displayNames := make(map[string]string, len(m.followedChannels.Channels))
+	for _, channel := range m.followedChannels.Channels {
 		displayNames[twitch.ChannelKey(channel.BroadcasterLogin)] = channel.BroadcasterName
 	}
 	for _, name := range m.channels.channelNames() {
@@ -184,7 +184,7 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 		}
 		add(channelPickerEntry{login: name, display: display, open: true})
 	}
-	for _, channel := range m.followedChannelList {
+	for _, channel := range m.followedChannels.Channels {
 		add(channelPickerEntry{
 			login:    channel.BroadcasterLogin,
 			display:  channel.BroadcasterName,

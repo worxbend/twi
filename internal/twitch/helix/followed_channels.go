@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -58,13 +59,14 @@ var followedChannelsLabels = errorLabels{
 // GetFollowedChannels fetches every channel userID follows, walking Twitch's
 // pagination cursor up to maxFollowedChannelPages. Duplicate logins across
 // pages are dropped, so a follow list that shifts mid-walk cannot produce
-// repeated picker entries. A walk the page cap or a pagination guard cuts
-// short still returns what it read: the picker is a search box, and a partial
-// list serves it better than none.
-func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID string) ([]broadcast.FollowedChannel, error) {
+// repeated picker entries. A walk the page cap, a pagination guard or a
+// timeout after the first channels cuts short still returns what it read,
+// marked Partial: the picker is a search box, and a partial list serves it
+// better than none, as long as it does not pass for the whole list.
+func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID string) (broadcast.FollowedChannelList, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
-		return nil, fmt.Errorf("get Twitch followed channels: missing user ID")
+		return broadcast.FollowedChannelList{}, fmt.Errorf("get Twitch followed channels: missing user ID")
 	}
 
 	var followed []broadcast.FollowedChannel
@@ -92,10 +94,23 @@ func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID
 		}
 		return false
 	})
-	if err != nil && !errors.Is(err, ErrPaginationIncomplete) {
-		return nil, err
+	switch {
+	case err == nil:
+		return broadcast.FollowedChannelList{Channels: followed}, nil
+	case errors.Is(err, ErrPaginationIncomplete), len(followed) > 0 && isTimeout(err):
+		return broadcast.FollowedChannelList{Channels: followed, Partial: true}, nil
+	default:
+		return broadcast.FollowedChannelList{}, err
 	}
-	return followed, nil
+}
+
+// isTimeout reports whether err is a request running out of time: the
+// per-attempt RequestTimeout, the HTTP client's own timeout or the caller's
+// deadline (context.DeadlineExceeded is a net.Error too). A cancellation is
+// the caller giving up, not a timeout.
+func isTimeout(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 type helixFollowedChannelsResponse struct {

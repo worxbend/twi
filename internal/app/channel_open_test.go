@@ -143,7 +143,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha"}
 	model := newMockModel("alpha", cfg)
-	model.followedChannelList = []broadcast.FollowedChannel{
+	model.followedChannels.Channels = []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
 		{BroadcasterLogin: "alpha", BroadcasterName: "Alpha"},
 	}
@@ -186,7 +186,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	client := newJoiningChatClient()
 	model := emptyChannelModel(t, client)
-	model.followedChannelList = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
+	model.followedChannels.Channels = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
 	model.overlays.active = overlayChannels
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})

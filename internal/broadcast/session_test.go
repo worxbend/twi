@@ -116,7 +116,7 @@ func TestBroadcasterCallsUseSelfID(t *testing.T) {
 	if marker, err := session.CreateMarker(ctx, "here"); err != nil || marker.Description != "here" || markers.LastID != "123" {
 		t.Fatalf("CreateMarker() = %+v, %v (id %q)", marker, err, markers.LastID)
 	}
-	if list, err := session.FollowedChannels(ctx); err != nil || len(list) != 1 || followed.LastID != "123" {
+	if list, err := session.FollowedChannels(ctx); err != nil || len(list.Channels) != 1 || followed.LastID != "123" {
 		t.Fatalf("FollowedChannels() = %+v, %v (id %q)", list, err, followed.LastID)
 	}
 }
