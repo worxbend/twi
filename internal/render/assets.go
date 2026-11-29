@@ -10,26 +10,27 @@ import (
 // (emoteAssetRef).
 
 func emoteFragmentRef(fragment twitch.MessageFragment) twitch.AssetRef {
-	ref := fragment.Ref
-	if ref.Kind == "" {
-		ref.Kind = twitch.AssetKindTwitchEmote
-	}
-	if ref.ID == "" {
-		_, id, ok := twitch.StaticEmoteCDNURL(ref.URL)
-		if ok {
-			ref.ID = id
+	var cdnID string
+	if fragment.Ref.ID == "" {
+		if _, id, ok := twitch.StaticEmoteCDNURL(fragment.Ref.URL); ok {
+			cdnID = id
 		}
 	}
-	return ref
+	return withEmoteDefaults(fragment.Ref, cdnID)
 }
 
 func emoteAssetRef(emote twitch.Emote) twitch.AssetRef {
-	ref := emote.Ref
+	return withEmoteDefaults(emote.Ref, emote.ID)
+}
+
+// withEmoteDefaults fills what a channel emote's ref may leave out: the
+// emote asset kind, and id when the ref names no ID of its own.
+func withEmoteDefaults(ref twitch.AssetRef, id string) twitch.AssetRef {
 	if ref.Kind == "" {
 		ref.Kind = twitch.AssetKindTwitchEmote
 	}
 	if ref.ID == "" {
-		ref.ID = emote.ID
+		ref.ID = id
 	}
 	return ref
 }

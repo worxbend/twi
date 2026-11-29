@@ -133,8 +133,15 @@ func badgeGlyphFragment(badge twitch.Badge, opts Options) Fragment {
 }
 
 func badgeLabel(badge twitch.Badge) string {
-	name := emptyFallback(badge.SetID, "badge")
-	if badge.ID != "" && badge.ID != "1" {
+	return badgeName(badge.SetID, badge, func(string) bool { return true })
+}
+
+// badgeName brackets base as a badge label, or "badge" when base is empty.
+// A badge version other than "1" is appended ("sub/12") when versionFits
+// accepts the name it would follow.
+func badgeName(base string, badge twitch.Badge, versionFits func(name string) bool) string {
+	name := emptyFallback(base, "badge")
+	if badge.ID != "" && badge.ID != "1" && versionFits(name) {
 		name += "/" + badge.ID
 	}
 	return "[" + name + "]"
@@ -191,11 +198,5 @@ func compactBadgeLabel(badge twitch.Badge) string {
 	if style, ok := lookupBadgeStyle(badge.SetID); ok && style.shortLabel != "" {
 		name = style.shortLabel
 	}
-	if name == "" {
-		name = "badge"
-	}
-	if badge.ID != "" && badge.ID != "1" && termtext.Width(name) <= 3 {
-		name += "/" + badge.ID
-	}
-	return "[" + name + "]"
+	return badgeName(name, badge, func(name string) bool { return termtext.Width(name) <= 3 })
 }

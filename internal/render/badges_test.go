@@ -78,3 +78,32 @@ func TestBadgeGlyphLookupIsCaseInsensitive(t *testing.T) {
 		t.Fatalf("BadgeGlyph case mismatch: got %q, want %q", glyph, want)
 	}
 }
+
+// TestBadgeLabelsAppendVersion pins the version suffix rule both label
+// builders share: a version other than "1" is appended, and the compact label
+// appends it only to a name of at most three cells.
+func TestBadgeLabelsAppendVersion(t *testing.T) {
+	tests := []struct {
+		name        string
+		badge       twitch.Badge
+		wantLabel   string
+		wantCompact string
+	}{
+		{"version appended", twitch.Badge{SetID: "subscriber", ID: "12"}, "[subscriber/12]", "[sub/12]"},
+		{"version one omitted", twitch.Badge{SetID: "moderator", ID: "1"}, "[moderator]", "[mod]"},
+		{"no version", twitch.Badge{SetID: "vip"}, "[vip]", "[vip]"},
+		{"compact name too wide", twitch.Badge{SetID: "founder", ID: "0"}, "[founder/0]", "[found]"},
+		{"unknown short set", twitch.Badge{SetID: "abc", ID: "2"}, "[abc/2]", "[abc/2]"},
+		{"empty set ID", twitch.Badge{ID: "3"}, "[badge/3]", "[badge]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := badgeLabel(tt.badge); got != tt.wantLabel {
+				t.Errorf("badgeLabel = %q, want %q", got, tt.wantLabel)
+			}
+			if got := compactBadgeLabel(tt.badge); got != tt.wantCompact {
+				t.Errorf("compactBadgeLabel = %q, want %q", got, tt.wantCompact)
+			}
+		})
+	}
+}
