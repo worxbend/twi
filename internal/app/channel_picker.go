@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -215,17 +214,12 @@ func (m shellModel) channelPickerView(layout shellLayout) string {
 		accent: m.theme.Success,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			lines := m.channelPickerLines(width, height)
-			selectedLine := pickerSelectedLine(m.overlays.channelPicker.selected, len(m.channelPickerEntries()), height)
-			return m.stylePickerLines(lines, width, selectedLine)
+			return m.stylePickerLines(m.channelPickerRows(width, height), width)
 		},
 	})
 }
 
-func (m shellModel) channelPickerLines(width, height int) []string {
-	if height <= 0 {
-		return nil
-	}
+func (m shellModel) channelPickerRows(width, height int) filterListRows {
 	header := " Open channel (enter=open, esc=cancel)"
 	switch {
 	case m.overlays.channelPicker.loading:
@@ -235,24 +229,13 @@ func (m shellModel) channelPickerLines(width, height int) []string {
 	case m.overlays.channelPicker.query != "":
 		header = " Open channel: " + m.overlays.channelPicker.query
 	}
-	lines := []string{termtext.Fit(header, width)}
-	if height == 1 {
-		return lines
-	}
-
 	entries := m.channelPickerEntries()
-	start, selected := pickerWindow(m.overlays.channelPicker.selected, len(entries), height)
-	for i := start; i < len(entries) && len(lines) < height; i++ {
-		prefix := "  "
-		if i == selected {
-			prefix = "> "
-		}
-		lines = append(lines, termtext.Fit(prefix+channelPickerEntryLabel(entries[i]), width))
+	labels := make([]string, len(entries))
+	for i, entry := range entries {
+		labels[i] = channelPickerEntryLabel(entry)
 	}
-	for len(lines) < height {
-		lines = append(lines, termtext.Fit("", width))
-	}
-	return lines[:height]
+	view := filterListView{header: header, labels: labels, selected: m.overlays.channelPicker.selected}
+	return view.rows(width, height)
 }
 
 func channelPickerEntryLabel(entry channelPickerEntry) string {

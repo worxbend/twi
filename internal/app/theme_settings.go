@@ -26,6 +26,11 @@ const (
 	themeSwatchEmptyCell = "··"
 )
 
+// themePickerSelectedPrefix marks the highlighted theme. The full-page theme
+// list draws a chevron where the strip overlays draw pickerSelectedPrefix;
+// making the two match would be a deliberate visual change.
+const themePickerSelectedPrefix = "❯ "
+
 // themeSettingsNames lists the selectable entries: every built-in preset in
 // stable order, plus a trailing "custom" entry that previews whatever
 // cfg.UI.ThemeCustom currently holds. The preset list is static, so it
@@ -160,10 +165,7 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 		return nil
 	}
 	names := themeSettingsNames()
-	selected := m.overlays.themeSettings.selected
-	if selected < 0 || selected >= len(names) {
-		selected = 0
-	}
+	selected := drawnSelection(m.overlays.themeSettings.selected, len(names))
 
 	header := "Select a theme — the preview applies live"
 	lines := []string{styledText(termtext.Fit(header, width), m.theme.Muted, background, false)}
@@ -189,7 +191,7 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 	if footer != "" {
 		listHeight--
 	}
-	start := paletteWindowStart(selected, len(names), listHeight)
+	start := listWindowStart(selected, len(names), listHeight)
 	for i := start; i < len(names) && listHeight > 0; i++ {
 		lines = append(lines, m.themeSettingsEntryLine(names[i], width, i == selected, background))
 		listHeight--
@@ -220,7 +222,7 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 
 	prefix, prefixColor := "  ", m.theme.Muted
 	if selected {
-		prefix, prefixColor = "❯ ", m.theme.Accent
+		prefix, prefixColor = themePickerSelectedPrefix, m.theme.Accent
 	}
 	label := name
 	if strings.EqualFold(name, m.settings.prefs.ThemeName) {

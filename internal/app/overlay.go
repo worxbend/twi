@@ -42,21 +42,6 @@ func fitBlock(value string, width, height int) string {
 	return strings.Join(out, "\n")
 }
 
-// pickerWindow decides which slice of a selectable list a pane should draw and
-// which entry in it is highlighted.
-//
-// It returns the index to start drawing from and the selection to highlight,
-// with an out-of-range selection folded back to the first entry: the lists
-// behind these panes are refiltered as you type, so a selection can outlive
-// the entry it pointed at. One row of the pane goes to the filter line above
-// the list, which is why the window is one shorter than the pane.
-func pickerWindow(selected, total, paneHeight int) (start, active int) {
-	if selected < 0 || selected >= total {
-		selected = 0
-	}
-	return paletteWindowStart(selected, total, paneHeight-1), selected
-}
-
 // overlayPaneSpec describes one overlay pane's chrome and how to fill it.
 type overlayPaneSpec struct {
 	icon  string

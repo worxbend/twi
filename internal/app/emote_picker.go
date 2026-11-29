@@ -5,7 +5,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/assets"
-	"github.com/worxbend/twi/internal/termtext"
 )
 
 // emotePickerState mirrors commandPaletteState's shape: a searchable,
@@ -86,42 +85,21 @@ func (m shellModel) emotePickerView(layout shellLayout) string {
 		accent: m.theme.Error,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			lines := m.emotePickerLines(width, height)
-			selectedLine := pickerSelectedLine(m.overlays.emotePicker.selected, len(m.visibleEmotePickerEntries()), height)
-			return m.stylePickerLines(lines, width, selectedLine)
+			return m.stylePickerLines(m.emotePickerRows(width, height), width)
 		},
 	})
 }
 
-func (m shellModel) emotePickerLines(width, height int) []string {
-	if height <= 0 {
-		return nil
-	}
-	query := m.overlays.emotePicker.query
+func (m shellModel) emotePickerRows(width, height int) filterListRows {
 	header := " Emote search"
-	if query != "" {
+	if query := m.overlays.emotePicker.query; query != "" {
 		header += ": " + query
 	}
-	lines := []string{termtext.Fit(header, width)}
-	if height == 1 {
-		return lines
-	}
-
 	entries := m.visibleEmotePickerEntries()
-	if len(entries) == 0 {
-		lines = append(lines, termtext.Fit("  no matches", width))
-	} else {
-		start, selected := pickerWindow(m.overlays.emotePicker.selected, len(entries), height)
-		for i := start; i < len(entries) && len(lines) < height; i++ {
-			prefix := "  "
-			if i == selected {
-				prefix = "> "
-			}
-			lines = append(lines, termtext.Fit(prefix+entries[i].Name, width))
-		}
+	labels := make([]string, len(entries))
+	for i, entry := range entries {
+		labels[i] = entry.Name
 	}
-	for len(lines) < height {
-		lines = append(lines, termtext.Fit("", width))
-	}
-	return lines[:height]
+	view := filterListView{header: header, labels: labels, selected: m.overlays.emotePicker.selected, empty: filterListEmptyRow}
+	return view.rows(width, height)
 }

@@ -95,7 +95,7 @@ func (m *shellModel) refreshPaletteReveal(now time.Time) {
 	if layout.overlay.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.commandPaletteLines(contentWidth, layout.overlay.contentHeight)
+	lines := m.commandPaletteRows(contentWidth, layout.overlay.contentHeight).lines
 	key := strings.Join(lines, "\x00")
 	if key == m.frames.paletteRevealKey {
 		m.frames.paletteRevealSeq.Advance(now)
@@ -354,47 +354,26 @@ func (m shellModel) commandPaletteView(layout shellLayout) string {
 		accent: m.theme.Accent,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			lines := m.commandPaletteLines(width, height)
-			lines = m.paletteRevealedLines(lines, width)
-			selectedLine := pickerSelectedLine(m.overlays.palette.selected, len(m.visibleCommandPaletteCommands()), height)
-			return m.stylePickerLines(lines, width, selectedLine)
+			rows := m.commandPaletteRows(width, height)
+			rows.lines = m.paletteRevealedLines(rows.lines, width)
+			return m.stylePickerLines(rows, width)
 		},
 	})
 }
 
-func (m shellModel) commandPaletteLines(width, height int) []string {
-	if height <= 0 {
-		return nil
-	}
-	query := m.overlays.palette.query
+func (m shellModel) commandPaletteRows(width, height int) filterListRows {
 	header := " Command"
-	if query != "" {
+	if query := m.overlays.palette.query; query != "" {
 		header += ": " + query
 	}
-	lines := []string{termtext.Fit(header, width)}
-	if height == 1 {
-		return lines
-	}
-
 	commands := m.visibleCommandPaletteCommands()
-	if len(commands) == 0 {
-		lines = append(lines, termtext.Fit("  no matches", width))
-	} else {
-		start, selected := pickerWindow(m.overlays.palette.selected, len(commands), height)
-		for i := start; i < len(commands) && len(lines) < height; i++ {
-			prefix := "  "
-			if i == selected {
-				prefix = "> "
-			}
-			label := prefix + commands[i].title
-			if commands[i].shortcut != "" {
-				label += "  " + commands[i].shortcut
-			}
-			lines = append(lines, termtext.Fit(label, width))
+	labels := make([]string, len(commands))
+	for i, command := range commands {
+		labels[i] = command.title
+		if command.shortcut != "" {
+			labels[i] += "  " + command.shortcut
 		}
 	}
-	for len(lines) < height {
-		lines = append(lines, termtext.Fit("", width))
-	}
-	return lines[:height]
+	view := filterListView{header: header, labels: labels, selected: m.overlays.palette.selected, empty: filterListEmptyRow}
+	return view.rows(width, height)
 }

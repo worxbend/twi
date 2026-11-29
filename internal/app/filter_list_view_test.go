@@ -63,6 +63,33 @@ func runPickerPins(t *testing.T, pins []pickerLinesPin, lines func(m shellModel,
 	}
 }
 
+func TestPickerSelectedLineMirrorsTheDrawnWindow(t *testing.T) {
+	// No results, or a pane too short for a list under its header, has no
+	// highlighted row at all.
+	if got := pickerSelectedLine(0, 0, 6); got != -1 {
+		t.Fatalf("pickerSelectedLine with no rows = %d, want -1", got)
+	}
+	if got := pickerSelectedLine(0, 5, 1); got != -1 {
+		t.Fatalf("pickerSelectedLine with a header-only pane = %d, want -1", got)
+	}
+	// With everything visible the highlight is one row past the header.
+	if got := pickerSelectedLine(2, 5, 6); got != 3 {
+		t.Fatalf("pickerSelectedLine(2, 5, 6) = %d, want 3", got)
+	}
+	// A scrolled window keeps the highlighted row inside it.
+	got := pickerSelectedLine(9, 20, 6)
+	if got < 1 || got > 5 {
+		t.Fatalf("pickerSelectedLine(9, 20, 6) = %d, want a row inside the 5-line window", got)
+	}
+}
+
+// pickerRowLines adapts a picker's row builder to the plain lines a pin reads.
+func pickerRowLines(rows func(m shellModel, width, height int) filterListRows) func(m shellModel, width, height int) []string {
+	return func(m shellModel, width, height int) []string {
+		return rows(m, width, height).lines
+	}
+}
+
 func TestCommandPaletteLinesPins(t *testing.T) {
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
@@ -94,7 +121,7 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 			},
 			want: []string{" Command: channel", "> Open channel  space c", "  Close current channel  space x"},
 		},
-	}, shellModel.commandPaletteLines)
+	}, pickerRowLines(shellModel.commandPaletteRows))
 }
 
 func TestEmotePickerLinesPins(t *testing.T) {
@@ -113,7 +140,7 @@ func TestEmotePickerLinesPins(t *testing.T) {
 			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.selected = 6 },
 			want:   []string{" Emote search", "  😂", "  🎉", "> 👀", "  🚀"},
 		},
-	}, shellModel.emotePickerLines)
+	}, pickerRowLines(shellModel.emotePickerRows))
 }
 
 func TestChannelPickerLinesPins(t *testing.T) {
@@ -158,7 +185,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				"  #eta · followed",
 			},
 		},
-	}, shellModel.channelPickerLines)
+	}, pickerRowLines(shellModel.channelPickerRows))
 }
 
 func TestCategoryPickerLinesPins(t *testing.T) {
@@ -197,7 +224,7 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 				"  Science & Technology",
 			},
 		},
-	}, shellModel.categoryPickerLines)
+	}, pickerRowLines(shellModel.categoryPickerRows))
 }
 
 func TestThemeSettingsLinesPins(t *testing.T) {

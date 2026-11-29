@@ -248,7 +248,7 @@ func (m shellModel) streamMarkerListLines(width, height int) []formLine {
 	// The pane draws a window around the selection rather than truncating the
 	// tail, so moving the selection past the visible rows scrolls the list.
 	visible := height - len(lines)
-	start := paletteWindowStart(m.markers.selected, len(m.markers.markers), visible)
+	start := listWindowStart(m.markers.selected, len(m.markers.markers), visible)
 	for i := start; i < len(m.markers.markers) && i < start+visible; i++ {
 		marker := m.markers.markers[i]
 		prefix, kind := "  ", formField

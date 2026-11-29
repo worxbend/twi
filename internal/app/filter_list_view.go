@@ -1,0 +1,108 @@
+package app
+
+// filterListEmptyRow is what a searchable overlay draws under its header
+// when its query matches nothing.
+const filterListEmptyRow = "no matches"
+
+// filterListView is what a searchable overlay draws: a header row holding
+// the prompt and query, then a window of entry labels with the highlighted
+// one marked. The command palette and the emote, channel and category
+// pickers all draw through it, so windowing and the empty state live in one
+// place.
+type filterListView struct {
+	header string
+	// labels are the entries' texts in list order, without the selection
+	// marker.
+	labels   []string
+	selected int
+	// empty is the row drawn when labels is empty; "" draws no row.
+	empty string
+}
+
+// filterListRows are the rows a filterListView draws and the two that are
+// styled apart from the rest. selectedRow and emptyRow index lines, or are
+// -1 when that row is not drawn.
+type filterListRows struct {
+	lines       []string
+	selectedRow int
+	emptyRow    int
+}
+
+// rows lays the view out in exactly height rows of width cells: the header,
+// the window of labels around the selection, then blank rows.
+func (v filterListView) rows(width, height int) filterListRows {
+	rows := filterListRows{selectedRow: -1, emptyRow: -1}
+	if height <= 0 {
+		return rows
+	}
+	lines := []string{v.header}
+	if height > 1 {
+		switch {
+		case len(v.labels) > 0:
+			start, selected := pickerWindow(v.selected, len(v.labels), height)
+			for i := start; i < len(v.labels) && len(lines) < height; i++ {
+				prefix := "  "
+				if i == selected {
+					prefix = pickerSelectedPrefix
+				}
+				lines = append(lines, prefix+v.labels[i])
+			}
+			rows.selectedRow = pickerSelectedLine(v.selected, len(v.labels), height)
+		case v.empty != "":
+			rows.emptyRow = len(lines)
+			lines = append(lines, "  "+v.empty)
+		}
+	}
+	rows.lines = padPaneLines(lines, width, height)
+	return rows
+}
+
+// drawnSelection is the entry a list draws highlighted: selected, or the
+// first entry when selected is out of range. The lists behind these panes
+// are refiltered as you type, so a selection can outlive the entry it
+// pointed at.
+func drawnSelection(selected, count int) int {
+	if selected < 0 || selected >= count {
+		return 0
+	}
+	return selected
+}
+
+// pickerWindow decides which slice of a selectable list a pane should draw and
+// which entry in it is highlighted.
+//
+// It returns the index to start drawing from and the selection to highlight,
+// with an out-of-range selection folded back to the first entry (see
+// drawnSelection). One row of the pane goes to the filter line above the
+// list, which is why the window is one shorter than the pane.
+func pickerWindow(selected, total, paneHeight int) (start, active int) {
+	selected = drawnSelection(selected, total)
+	return listWindowStart(selected, total, paneHeight-1), selected
+}
+
+// pickerSelectedLine computes which row index of a picker's drawn lines
+// holds the highlight: one header row plus the selection's offset inside the
+// window pickerWindow draws, or -1 when no entry row is drawn.
+func pickerSelectedLine(selected, total, height int) int {
+	if total <= 0 || height <= 1 {
+		return -1
+	}
+	start, active := pickerWindow(selected, total, height)
+	return 1 + active - start
+}
+
+// listWindowStart is the first entry a list height rows tall draws so that
+// selected sits as near the middle as the list's ends allow.
+func listWindowStart(selected, total, height int) int {
+	if height <= 0 || total <= height {
+		return 0
+	}
+	start := selected - height/2
+	if start < 0 {
+		return 0
+	}
+	if start+height > total {
+		return total - height
+	}
+	return start
+}

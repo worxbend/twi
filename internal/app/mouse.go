@@ -274,7 +274,7 @@ func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, selected, co
 	if !inside {
 		return 0, false, false
 	}
-	index = paletteWindowStart(selected, count, pane.contentHeight-1) + row
+	index = listWindowStart(selected, count, pane.contentHeight-1) + row
 	return index, true, index >= 0 && index < count
 }
 

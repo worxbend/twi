@@ -226,24 +226,23 @@ const pickerSelectedPrefix = "> "
 // stylePickerLines styles the plain rows every searchable overlay builds
 // (command palette, emote/channel/category pickers): the header row raised
 // with an accent name, the highlighted row on the Selection token with an
-// accent marker, "no matches" quiet. selectedLine is the index into lines of
-// the highlighted row, or -1 when there is nothing to highlight. Text is
-// never altered, only the spans it is drawn with.
-func (m shellModel) stylePickerLines(lines []string, width, selectedLine int) []string {
+// accent marker, the empty-list row quiet. Text is never altered, only the
+// spans it is drawn with.
+func (m shellModel) stylePickerLines(rows filterListRows, width int) []string {
 	tokens := m.tokens()
-	styled := make([]string, len(lines))
-	for index, line := range lines {
+	styled := make([]string, len(rows.lines))
+	for index, line := range rows.lines {
 		switch {
 		case index == 0:
 			styled[index] = renderRuns(width, tokens.SurfaceHi, pickerHeaderRuns(line, tokens)...)
-		case index == selectedLine:
+		case index == rows.selectedRow:
 			rest := strings.TrimPrefix(line, pickerSelectedPrefix)
 			prefix := line[:len(line)-len(rest)]
 			styled[index] = renderRuns(width, tokens.Selection,
 				run{text: prefix, foreground: tokens.Accent, background: tokens.Selection, bold: true},
 				run{text: rest, foreground: tokens.Text, background: tokens.Selection, bold: true},
 			)
-		case strings.TrimSpace(line) == "no matches":
+		case index == rows.emptyRow:
 			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Muted, italic: true})
 		default:
 			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Text})
@@ -342,18 +341,6 @@ func styleFormLine(line formLine, width int, tokens theme.Tokens) string {
 	default:
 		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Text})
 	}
-}
-
-// pickerSelectedLine computes which row index of a picker's drawn lines
-// holds the highlight: one header row plus the selection's offset inside the
-// window pickerWindow draws. It mirrors the Lines builders' own windowing so
-// the styled row is always the one carrying the "> " marker.
-func pickerSelectedLine(selected, total, height int) int {
-	if total <= 0 || height <= 1 {
-		return -1
-	}
-	start, active := pickerWindow(selected, total, height)
-	return 1 + active - start
 }
 
 // splitCells breaks a single-line string into its grapheme clusters, one per

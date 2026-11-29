@@ -109,30 +109,10 @@ func TestProgressBarAdvancesInSubCellSteps(t *testing.T) {
 	}
 }
 
-func TestPickerSelectedLineMirrorsTheDrawnWindow(t *testing.T) {
-	// No results, or a pane too short for a list under its header, has no
-	// highlighted row at all.
-	if got := pickerSelectedLine(0, 0, 6); got != -1 {
-		t.Fatalf("pickerSelectedLine with no rows = %d, want -1", got)
-	}
-	if got := pickerSelectedLine(0, 5, 1); got != -1 {
-		t.Fatalf("pickerSelectedLine with a header-only pane = %d, want -1", got)
-	}
-	// With everything visible the highlight is one row past the header.
-	if got := pickerSelectedLine(2, 5, 6); got != 3 {
-		t.Fatalf("pickerSelectedLine(2, 5, 6) = %d, want 3", got)
-	}
-	// A scrolled window keeps the highlighted row inside it.
-	got := pickerSelectedLine(9, 20, 6)
-	if got < 1 || got > 5 {
-		t.Fatalf("pickerSelectedLine(9, 20, 6) = %d, want a row inside the 5-line window", got)
-	}
-}
-
 func TestStyledPickerLinesKeepTextContiguous(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	lines := []string{" Command: quit", "> Quit  q / ctrl+c", "  Focus composer  tab"}
-	styled := model.stylePickerLines(lines, 30, 1)
+	styled := model.stylePickerLines(filterListRows{lines: lines, selectedRow: 1, emptyRow: -1}, 30)
 	if len(styled) != len(lines) {
 		t.Fatalf("stylePickerLines returned %d lines, want %d", len(styled), len(lines))
 	}

@@ -114,17 +114,3 @@ func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, count int) (hand
 	}
 	return true
 }
-
-func paletteWindowStart(selected, total, height int) int {
-	if height <= 0 || total <= height {
-		return 0
-	}
-	start := selected - height/2
-	if start < 0 {
-		return 0
-	}
-	if start+height > total {
-		return total - height
-	}
-	return start
-}

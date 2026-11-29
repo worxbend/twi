@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
-	"github.com/worxbend/twi/internal/termtext"
 )
 
 const (
@@ -195,17 +194,12 @@ func (m shellModel) categoryPickerView(layout shellLayout) string {
 		accent: m.theme.Warning,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			lines := m.categoryPickerLines(width, height)
-			selectedLine := pickerSelectedLine(m.overlays.categoryPicker.selected, len(m.categoryPickerEntries()), height)
-			return m.stylePickerLines(lines, width, selectedLine)
+			return m.stylePickerLines(m.categoryPickerRows(width, height), width)
 		},
 	})
 }
 
-func (m shellModel) categoryPickerLines(width, height int) []string {
-	if height <= 0 {
-		return nil
-	}
+func (m shellModel) categoryPickerRows(width, height int) filterListRows {
 	header := " Category search (enter=select, esc=cancel)"
 	switch {
 	case !m.services.broadcast.Has(broadcast.FeatureCategories):
@@ -217,22 +211,11 @@ func (m shellModel) categoryPickerLines(width, height int) []string {
 	case m.overlays.categoryPicker.query != "":
 		header = " Category search: " + m.overlays.categoryPicker.query
 	}
-	lines := []string{termtext.Fit(header, width)}
-	if height == 1 {
-		return lines
-	}
-
 	entries := m.categoryPickerEntries()
-	start, selected := pickerWindow(m.overlays.categoryPicker.selected, len(entries), height)
-	for i := start; i < len(entries) && len(lines) < height; i++ {
-		prefix := "  "
-		if i == selected {
-			prefix = "> "
-		}
-		lines = append(lines, termtext.Fit(prefix+entries[i].Name, width))
+	labels := make([]string, len(entries))
+	for i, entry := range entries {
+		labels[i] = entry.Name
 	}
-	for len(lines) < height {
-		lines = append(lines, termtext.Fit("", width))
-	}
-	return lines[:height]
+	view := filterListView{header: header, labels: labels, selected: m.overlays.categoryPicker.selected}
+	return view.rows(width, height)
 }
