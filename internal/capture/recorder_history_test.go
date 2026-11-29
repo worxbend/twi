@@ -284,9 +284,16 @@ func hugeMessageEvent(channel string, at time.Time) chatservice.Event {
 	}}
 }
 
+// eventuallyTimeout only bounds a wait that is going to fail: a passing wait
+// returns as soon as done holds, so the deadline is sized for a loaded CI
+// host or -race, not for a fast run.
+const eventuallyTimeout = 10 * time.Second
+
+// eventually polls done until it holds. done must be false until the
+// behaviour under test happened (see TestRecorderPartChannelLeavesOthersHealthy).
 func eventually(t *testing.T, done func() bool, failure string) {
 	t.Helper()
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(eventuallyTimeout)
 	for !done() {
 		if time.Now().After(deadline) {
 			t.Fatal(failure)
