@@ -107,6 +107,13 @@ Known compromises:
   The edges `credentials -> storage` and `credentials -> config` are declared.
   A `credentials.Store` port over `auth.Credential` is deferred until
   `auth.Credential` is the only credential model (T-104).
+  As built: `Resolve(ctx, base, open, account)` takes a store opener, so
+  open and load failures share one tolerance rule; `PersistRotation` and
+  `ReloadSaved` back the `runtimeauth` Persist and Reload hooks, and
+  Persist receives the whole `auth.RefreshResult`; `Holder` learns rotated
+  secrets through its own `SecretSink` port, so `credentials` does not
+  import `debuglog`. The cli keeps flag parsing, printing and the login
+  flows (`LoginService` is not extracted yet).
 
 ### Composition root
 
