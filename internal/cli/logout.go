@@ -171,7 +171,7 @@ func (d credentialDeps) revokeSaved(ctx context.Context, store storage.Credentia
 // goes with it (ADR 0010: a record never holds one), and the configured
 // client ID stands in when the record lacks its own.
 func (d credentialDeps) revokeRecord(ctx context.Context, record storage.CredentialRecord, configured config.TwitchConfig, stderr io.Writer) logoutOutcome {
-	credential := record.ToAuth()
+	credential := record.Credential()
 	credential.Client.Secret = configured.ClientSecret
 	if strings.TrimSpace(credential.Client.ID) == "" {
 		credential.Client.ID = strings.TrimSpace(configured.ClientID)

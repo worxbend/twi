@@ -74,7 +74,7 @@ func loadSaved(ctx context.Context, store storage.CredentialStore) (storage.Cred
 // tokenCredentials is the runtime auth view of a saved record, with the
 // configured clientSecret and the access token in its IRC form.
 func tokenCredentials(r storage.CredentialRecord, clientSecret secret.Secret) auth.TokenCredentials {
-	saved := r.ToAuth()
+	saved := r.Credential()
 	saved.Client.Secret = clientSecret
 	runtime := auth.TokenCredentialsFor(saved)
 	runtime.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(runtime.OAuthToken.Reveal()))

@@ -49,11 +49,3 @@ func TestNamedAccountPrivateStore(t *testing.T) {
 		t.Fatal("symlink account accepted")
 	}
 }
-func TestAccountNamesCannotEscapePrivateDirectory(t *testing.T) {
-	t.Parallel()
-	for _, name := range []string{"", ".", "..", "../default", "/tmp/credentials", "a.b", "a/b", "work space", "α", string(make([]byte, 65))} {
-		if err := ValidateAccountName(name); err == nil {
-			t.Errorf("accepted %q", name)
-		}
-	}
-}

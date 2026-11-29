@@ -7,29 +7,19 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
 )
 
-// ValidateAccountName accepts an explicit local credential-store name, never a
-// path. Names are case-sensitive and do not imply a Twitch login or theme.
-func ValidateAccountName(name string) error {
-	if len(name) == 0 || len(name) > 64 {
-		return errors.New("account name must contain 1 to 64 ASCII letters, digits, hyphens, or underscores")
-	}
-	for i, r := range name {
-		alpha := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
-		if !alpha && (i == 0 || r != '_' && r != '-') {
-			return errors.New("invalid account name")
-		}
-	}
-	return nil
-}
+// ValidateAccountName forwards to auth.ValidateAccountName while callers
+// migrate (T-205).
+func ValidateAccountName(name string) error { return auth.ValidateAccountName(name) }
 
 // NewNamedCredentialStore uses the existing private-file persistence contract,
 // under env's accounts directory. Explicit selection never falls back to the
 // default store or environment token.
 func NewNamedCredentialStore(env paths.Env, name string) (*CredentialFileStore, error) {
-	if err := ValidateAccountName(name); err != nil {
+	if err := auth.ValidateAccountName(name); err != nil {
 		return nil, err
 	}
 	dir, err := env.AccountsDir()
@@ -66,7 +56,7 @@ func ListNamedAccounts(env paths.Env) ([]string, error) {
 			continue
 		}
 		name := strings.TrimSuffix(entry.Name(), ".json")
-		if ValidateAccountName(name) != nil {
+		if auth.ValidateAccountName(name) != nil {
 			continue
 		}
 		info, err := entry.Info()
