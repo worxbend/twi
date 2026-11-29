@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/theme"
 )
 
 // statusLineGoldenWidths are the status bar's segment thresholds: at each
@@ -76,6 +77,22 @@ func TestStatusLineGolden(t *testing.T) {
 			path := filepath.Join("testdata", "status_line", scene.name+".golden")
 			assertViewGolden(t, path, golden.String())
 		})
+	}
+}
+
+// TestRenderStatusBarNeedsNoModel draws the bar from a hand-built snapshot.
+func TestRenderStatusBarNeedsNoModel(t *testing.T) {
+	tokens := theme.For(theme.DefaultPalette())
+	snapshot := statusSnapshot{
+		channel: statusChannel{open: true, name: "alpha", status: livechat.ConnectionConnected, count: 1},
+		focus:   "chat",
+	}
+	want := " #alpha connected focus=chat" + strings.Repeat(" ", 16)
+	if got := ansi.Strip(renderStatusBar(snapshot, 44, tokens)); got != want {
+		t.Fatalf("renderStatusBar = %q, want %q", got, want)
+	}
+	if got := renderStatusBar(snapshot, 0, tokens); got != "" {
+		t.Fatalf("renderStatusBar at width 0 = %q, want empty", got)
 	}
 }
 
