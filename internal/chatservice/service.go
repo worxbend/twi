@@ -72,8 +72,8 @@ func New(config Config) (*Service, error) {
 	for i, channel := range selected {
 		config.Channels[i] = channel.String()
 	}
-	if len(config.Channels) == 0 && !config.AllowEmptySelection || len(config.Channels) > 100 {
-		return nil, errors.New("chat reader requires 1 to 100 channels")
+	if len(config.Channels) == 0 && !config.AllowEmptySelection || len(config.Channels) > twitch.MaxJoinedChannels {
+		return nil, fmt.Errorf("chat reader requires 1 to %d channels", twitch.MaxJoinedChannels)
 	}
 	if config.ConnectTimeout <= 0 {
 		config.ConnectTimeout = 30 * time.Second
