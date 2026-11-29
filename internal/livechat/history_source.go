@@ -2,6 +2,7 @@ package livechat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -60,6 +61,10 @@ const (
 	historyFollowPoll     = 100 * time.Millisecond
 	historyHealthInterval = 2 * time.Second
 )
+
+// errReplayStalled fails a replay whose feed returned a page that did not
+// advance the scan position; looping on it would spin forever.
+var errReplayStalled = errors.New("local history replay made no progress")
 
 // HistorySource attaches read-only to an explicitly running local recorder.
 // It replays bounded per-channel scrollback and follows local sequence numbers;
@@ -134,6 +139,10 @@ func (c *HistorySource) replay(ctx context.Context, feed HistoryFeed, boundary i
 			return false
 		}
 		if !c.deliverAll(ctx, feed, records) {
+			return false
+		}
+		if next <= after {
+			c.fail(ctx, errReplayStalled)
 			return false
 		}
 		after = next
