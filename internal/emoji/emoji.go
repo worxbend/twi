@@ -3,7 +3,6 @@ package emoji
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/rivo/uniseg"
 )
@@ -31,17 +30,24 @@ func AssetID(cluster string) (string, bool) {
 		return "", false
 	}
 
-	parts := make([]string, 0, len(runes))
+	// Build the ID in a stack buffer so the returned string is the only
+	// allocation; formatting each codepoint and joining cost one per rune
+	// more. 64 bytes holds a seven-codepoint ZWJ family; longer IDs grow.
+	var buf [64]byte
+	id := buf[:0]
 	for _, r := range runes {
 		if isVariationSelector(r) {
 			continue
 		}
-		parts = append(parts, strconv.FormatUint(uint64(r), 16))
+		if len(id) > 0 {
+			id = append(id, '-')
+		}
+		id = strconv.AppendUint(id, uint64(r), 16)
 	}
-	if len(parts) == 0 {
+	if len(id) == 0 {
 		return "", false
 	}
-	return strings.Join(parts, "-"), true
+	return string(id), true
 }
 
 // IsCluster reports whether cluster is a standard emoji grapheme cluster.
