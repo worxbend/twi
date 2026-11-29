@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
@@ -34,7 +34,7 @@ func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
 	if page.Total != 8 {
 		t.Fatalf("total = %d, want 8", page.Total)
 	}
-	want := twitch.Follower{UserID: "11111", UserLogin: "user1", UserName: "User1", FollowedAt: time.Date(2026, 7, 14, 22, 22, 8, 0, time.UTC)}
+	want := broadcast.Follower{UserID: "11111", UserLogin: "user1", UserName: "User1", FollowedAt: time.Date(2026, 7, 14, 22, 22, 8, 0, time.UTC)}
 	if len(page.Followers) != 1 || page.Followers[0] != want {
 		t.Fatalf("followers = %#v, want [%#v]", page.Followers, want)
 	}
@@ -56,7 +56,7 @@ func TestHelixFollowersClientMissingScopeIsDetectable(t *testing.T) {
 
 	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL})
 	_, err := client.GetChannelFollowers(context.Background(), "123", 20)
-	if !twitch.IsMissingScope(err) {
+	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
 }

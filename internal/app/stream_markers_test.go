@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
@@ -37,11 +37,11 @@ func TestStreamMarkersLoadsAndDisplaysMarkers(t *testing.T) {
 	cfg.Twitch.Username = "streamer"
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
-	model.services.markerManager = &appFakeMarkerManager{markers: []twitch.StreamMarker{
+	model.services.markerManager = &appFakeMarkerManager{markers: []broadcast.StreamMarker{
 		{ID: "1", Description: "hype moment", PositionSeconds: 65},
 		{ID: "2", Description: "", PositionSeconds: 3725},
 	}}
-	model.services.userLookup = &appFakeUserLookup{users: []twitch.UserIdentity{{UserID: "123", Login: "streamer"}}}
+	model.services.userLookup = &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}}
 
 	updated, cmd := model.switchToTab(tabMarkers)
 	model = updated
@@ -100,7 +100,7 @@ func TestStreamMarkersCreateMarkerFlow(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabMarkers
-	fake := &appFakeMarkerManager{created: twitch.StreamMarker{ID: "99", Description: "big play", PositionSeconds: 42}}
+	fake := &appFakeMarkerManager{created: broadcast.StreamMarker{ID: "99", Description: "big play", PositionSeconds: 42}}
 	model.services.markerManager = fake
 	model.selfBroadcasterID = "123"
 	model.markers.loaded = true
@@ -155,7 +155,7 @@ func TestStreamMarkersCreateMarkerFailureIsUserFriendlyOnMissingScope(t *testing
 
 	cmd := model.scheduleCreateMarker("")
 	msg := cmd().(streamMarkerCreatedMsg)
-	if !twitch.IsMissingScope(msg.err) {
+	if !broadcast.IsMissingScope(msg.err) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
 	model = model.applyStreamMarkerCreated(msg)
@@ -179,7 +179,7 @@ func TestStreamMarkersLoadFailureShowsNotLiveHintOnNoVideoFound(t *testing.T) {
 	model.selfBroadcasterID = "123"
 
 	loaded := model.scheduleMarkersLoad()().(streamMarkersLoadedMsg)
-	if !twitch.IsNoVideoFound(loaded.err) {
+	if !broadcast.IsNoVideoFound(loaded.err) {
 		t.Fatalf("loaded.err = %v, want a no-video-found error", loaded.err)
 	}
 	model = model.applyStreamMarkersLoaded(loaded)
@@ -198,7 +198,7 @@ func TestMoveMarkerSelectionWrapsAndHandlesEmpty(t *testing.T) {
 	if model.markers.selected != 0 {
 		t.Fatalf("selected = %d with no markers, want 0", model.markers.selected)
 	}
-	model.markers.markers = []twitch.StreamMarker{{ID: "1"}, {ID: "2"}, {ID: "3"}}
+	model.markers.markers = []broadcast.StreamMarker{{ID: "1"}, {ID: "2"}, {ID: "3"}}
 	model.moveMarkerSelection(-1)
 	if model.markers.selected != 2 {
 		t.Fatalf("selected after moving up from 0 = %d, want 2 (wrap)", model.markers.selected)

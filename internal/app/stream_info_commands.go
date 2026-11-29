@@ -5,19 +5,19 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 const streamInfoRequestTimeout = 5 * time.Second
 
 type streamInfoLoadedMsg struct {
 	broadcasterID string
-	info          twitch.ChannelInfo
+	info          broadcast.ChannelInfo
 	err           error
 }
 
 type streamInfoSavedMsg struct {
-	info      twitch.ChannelInfo
+	info      broadcast.ChannelInfo
 	err       error
 	noChanges bool
 }

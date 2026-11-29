@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -121,7 +122,7 @@ type clipCreatedMsg struct {
 	channel       string
 	broadcasterID string
 	offsets       clipOffsets
-	clip          twitch.Clip
+	clip          broadcast.Clip
 	err           error
 }
 
@@ -214,5 +215,5 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 // broadcaster isn't currently live.
 func clipErrorMessage(err error) string {
 	return helixUserMessage(err, "your Twitch login is missing the clips:edit scope (or the token expired); run `twi login` to re-authenticate",
-		helixErrorCase{matches: twitch.IsClipCreationUnavailable, message: "clips aren't available: you are not currently live"})
+		helixErrorCase{matches: broadcast.IsClipCreationUnavailable, message: "clips aren't available: you are not currently live"})
 }

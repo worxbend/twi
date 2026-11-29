@@ -6,8 +6,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -26,7 +26,7 @@ type categoryPickerState struct {
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
 	filterList
-	results    []twitch.Game
+	results    []broadcast.Game
 	loading    bool
 	err        string
 	generation int
@@ -36,7 +36,7 @@ type categoryPickerDebounceMsg struct{ generation int }
 
 type categoryPickerResultsMsg struct {
 	generation int
-	results    []twitch.Game
+	results    []broadcast.Game
 	err        error
 }
 
@@ -120,9 +120,9 @@ func (m shellModel) commitCategoryPickerSelection() (shellModel, tea.Cmd) {
 // categoryPickerEntries pins a synthetic "no category" entry first (Twitch
 // has no search result for "clear the category", so the picker offers it
 // directly) followed by the current search results.
-func (m shellModel) categoryPickerEntries() []twitch.Game {
-	entries := make([]twitch.Game, 0, len(m.categoryPicker.results)+1)
-	entries = append(entries, twitch.Game{Name: "(no category)"})
+func (m shellModel) categoryPickerEntries() []broadcast.Game {
+	entries := make([]broadcast.Game, 0, len(m.categoryPicker.results)+1)
+	entries = append(entries, broadcast.Game{Name: "(no category)"})
 	entries = append(entries, m.categoryPicker.results...)
 	return entries
 }

@@ -4,13 +4,14 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/assets"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestScheduleBroadcasterIDLookupResolvesAndCaches(t *testing.T) {
-	lookup := &appFakeUserLookup{users: []twitch.UserIdentity{
+	lookup := &appFakeUserLookup{users: []broadcast.UserIdentity{
 		{UserID: "100", Login: "alpha"},
 	}}
 	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{

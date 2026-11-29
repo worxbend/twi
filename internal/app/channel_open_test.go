@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -147,7 +148,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = []string{"alpha"}
 	model := newMockModel("alpha", cfg)
-	model.followedChannelList = []twitch.FollowedChannel{
+	model.followedChannelList = []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
 		{BroadcasterLogin: "alpha", BroadcasterName: "Alpha"},
 	}
@@ -190,7 +191,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	client := newJoiningChatClient()
 	model := emptyChannelModel(t, client)
-	model.followedChannelList = []twitch.FollowedChannel{{BroadcasterLogin: "gamma"}}
+	model.followedChannelList = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
 	model.channelPicker = channelPickerState{open: true}
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -228,7 +229,7 @@ func TestStreamStatusResultAfterCloseDoesNotResurrectChannel(t *testing.T) {
 	h := twoChannelHarness(t, livechattest.NewFake(1))
 	closeActiveChannel(t, h, "alpha")
 
-	h.send(streamStatusResolvedMsg{results: []twitch.StreamInfo{
+	h.send(streamStatusResolvedMsg{results: []broadcast.StreamInfo{
 		{UserLogin: "alpha", Live: true},
 		{UserLogin: "beta", Live: true},
 	}})
@@ -317,8 +318,8 @@ func TestFollowedChannelsMissingScopeReportsRecoveryHint(t *testing.T) {
 	model.channelPicker = channelPickerState{open: true, loading: true}
 
 	model.applyFollowedChannels(followedChannelsResolvedMsg{
-		err: twitch.NewChannelAPIError(
-			twitch.ChannelAPIMissingScope, 401, errors.New("twitch Get Followed Channels returned HTTP 401")),
+		err: broadcast.NewChannelAPIError(
+			broadcast.ChannelAPIMissingScope, 401, errors.New("twitch Get Followed Channels returned HTTP 401")),
 	})
 	if model.channelPicker.loading {
 		t.Fatal("loading = true after a failed lookup, want false")

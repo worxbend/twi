@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixUsersClientSuccessBatchesIDsAndLogins(t *testing.T) {
@@ -46,7 +46,7 @@ func TestHelixUsersClientSuccessBatchesIDsAndLogins(t *testing.T) {
 		OAuthToken: "oauth:access-token",
 	})
 
-	users, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{
+	users, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{
 		UserIDs:    []string{"42", "42", "99"},
 		UserLogins: []string{"Viewer", "viewer", "Mod"},
 	})
@@ -75,7 +75,7 @@ func TestHelixUsersClientMissingUsersReturnPartialData(t *testing.T) {
 	defer server.Close()
 
 	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
-	users, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{
+	users, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{
 		UserLogins: []string{"viewer", "missing"},
 	})
 	if err != nil {
@@ -97,7 +97,7 @@ func TestHelixUsersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
-	_, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{UserIDs: []string{"42"}})
+	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 	if err == nil {
 		t.Fatal("GetUsers error = nil, want API error")
 	}
@@ -116,7 +116,7 @@ func TestHelixUsersClientRateLimitLikeResponse(t *testing.T) {
 	defer server.Close()
 
 	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
-	_, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{UserLogins: []string{"viewer"}})
+	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserLogins: []string{"viewer"}})
 	if err == nil {
 		t.Fatal("GetUsers error = nil, want rate-limit-like error")
 	}
@@ -143,7 +143,7 @@ func TestHelixUsersClientHonorsContextCancellation(t *testing.T) {
 	}()
 
 	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
-	_, err := client.GetUsers(ctx, twitch.UserLookupRequest{UserIDs: []string{"42"}})
+	_, err := client.GetUsers(ctx, broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("GetUsers error = %v, want context.Canceled", err)
 	}
@@ -153,7 +153,7 @@ func TestHelixUsersClientSkipsEmptyLookupWithoutHTTP(t *testing.T) {
 	client := NewUsersClient(UsersClientConfig{
 		Endpoint: "://bad-url",
 	})
-	users, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{})
+	users, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{})
 	if err != nil {
 		t.Fatalf("GetUsers error = %v", err)
 	}

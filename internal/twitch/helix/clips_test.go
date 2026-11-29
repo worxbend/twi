@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixClipsClientCreateClip(t *testing.T) {
@@ -39,7 +39,7 @@ func TestHelixClipsClientCreateClip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateClip error = %v", err)
 	}
-	want := twitch.Clip{ID: "clip123", EditURL: "https://clips.twitch.tv/clip123/edit"}
+	want := broadcast.Clip{ID: "clip123", EditURL: "https://clips.twitch.tv/clip123/edit"}
 	if clip != want {
 		t.Fatalf("clip = %#v, want %#v", clip, want)
 	}
@@ -67,7 +67,7 @@ func TestHelixClipsClientMissingScopeIsDetectable(t *testing.T) {
 	if err == nil {
 		t.Fatal("CreateClip error = nil, want 401 error")
 	}
-	if !twitch.IsMissingScope(err) {
+	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
 }
@@ -84,10 +84,10 @@ func TestHelixClipsClientNotLiveIsDetectable(t *testing.T) {
 	if err == nil {
 		t.Fatal("CreateClip error = nil, want 404 error")
 	}
-	if !twitch.IsClipCreationUnavailable(err) {
+	if !broadcast.IsClipCreationUnavailable(err) {
 		t.Fatalf("IsClipCreationUnavailable(%v) = false, want true", err)
 	}
-	if twitch.IsMissingScope(err) {
+	if broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = true, want false for a 404", err)
 	}
 }

@@ -7,10 +7,10 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestRenderRunsPreservesWidthAndText(t *testing.T) {
@@ -221,7 +221,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 			lines: func(m shellModel) []string {
 				m.services.markerManager = &appFakeMarkerManager{}
 				m.markers.loaded = true
-				m.markers.markers = []twitch.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
+				m.markers.markers = []broadcast.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
 				m.markers.selected = 1
 				return m.styleFormLines(m.streamMarkersLines(width, 10), width)
 			},

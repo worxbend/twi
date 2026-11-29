@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -19,9 +20,9 @@ type channelMetricsTickMsg struct{}
 
 type channelMetricsResolvedMsg struct {
 	broadcasterID    string
-	followers        twitch.FollowersPage
+	followers        broadcast.FollowersPage
 	followersErr     error
-	subscriptions    twitch.SubscriptionsPage
+	subscriptions    broadcast.SubscriptionsPage
 	subscriptionsErr error
 }
 

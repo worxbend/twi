@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/assets"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/display"
@@ -101,7 +102,7 @@ type shellModel struct {
 	// so only the first of a streak is logged (the poll repeats every tick).
 	streamStatusErrorStreak   int
 	notifications             systemNotifications
-	followedChannelList       []twitch.FollowedChannel
+	followedChannelList       []broadcast.FollowedChannel
 	followedChannelsRequested bool
 	// selfBroadcasterID is the token owner's Twitch user ID, resolved once
 	// and needed by every broadcaster-scoped Helix call.
@@ -125,23 +126,23 @@ type twitchServices struct {
 	// notifier raises desktop notifications; nil disables them.
 	systemNotifier SystemNotifier
 	// streamStatusResolver backs the LIVE indicator.
-	streamStatusResolver twitch.StreamLookup
+	streamStatusResolver broadcast.StreamLookup
 	// channelManager reads and writes the Stream Info tab's fields.
-	channelManager twitch.ChannelManager
+	channelManager broadcast.ChannelManager
 	// gameLookup resolves a category name to a Twitch game ID.
-	gameLookup twitch.GameLookup
+	gameLookup broadcast.GameLookup
 	// userLookup resolves logins to user IDs, for the broadcaster ID the
 	// Helix calls need and for channel-specific emote autocomplete.
-	userLookup twitch.UserLookup
+	userLookup broadcast.UserLookup
 	// markerManager creates and lists the Misc tab's stream markers.
-	markerManager twitch.MarkerManager
+	markerManager broadcast.MarkerManager
 	// clipManager backs the /clip command.
-	clipManager twitch.ClipManager
+	clipManager broadcast.ClipManager
 	// followerLookup and subscriptionLookup back the status line's counts.
-	followerLookup     twitch.FollowerLookup
-	subscriptionLookup twitch.SubscriptionLookup
+	followerLookup     broadcast.FollowerLookup
+	subscriptionLookup broadcast.SubscriptionLookup
 	// followedChannels backs the channel picker's autocomplete.
-	followedChannels twitch.FollowedChannelLookup
+	followedChannels broadcast.FollowedChannelLookup
 }
 
 var _ tea.Model = shellModel{}

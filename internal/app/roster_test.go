@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
@@ -103,7 +104,7 @@ func TestRosterApplyFollowersOnlyAnnotatesKnownChatters(t *testing.T) {
 	followedAt := now.Add(-720 * time.Hour)
 	roster := newChatterRoster()
 	roster.observeMessage(twitch.ChatMessage{AuthorLogin: "chatter", Timestamp: now})
-	roster.applyFollowers([]twitch.Follower{
+	roster.applyFollowers([]broadcast.Follower{
 		{UserLogin: "chatter", FollowedAt: followedAt},
 		{UserLogin: "never-spoke", FollowedAt: followedAt},
 	})

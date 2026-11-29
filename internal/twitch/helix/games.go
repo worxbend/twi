@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -22,7 +22,7 @@ type GamesClient struct {
 	transport
 }
 
-var _ twitch.GameLookup = (*GamesClient)(nil)
+var _ broadcast.GameLookup = (*GamesClient)(nil)
 
 // NewGamesClient creates a GameLookup backed by Twitch Helix HTTP. The
 // returned client performs no network I/O until SearchCategories is called.
@@ -37,7 +37,7 @@ func NewGamesClient(cfg GamesClientConfig) *GamesClient {
 // returning up to limit fuzzy-matched categories in Twitch's relevance
 // order. A blank query skips network I/O and returns no results, since
 // Twitch's search endpoint requires a non-empty query.
-func (c *GamesClient) SearchCategories(ctx context.Context, query string, limit int) ([]twitch.Game, error) {
+func (c *GamesClient) SearchCategories(ctx context.Context, query string, limit int) ([]broadcast.Game, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, nil
@@ -63,14 +63,14 @@ func (c *GamesClient) SearchCategories(ctx context.Context, query string, limit 
 	if err != nil {
 		return nil, err
 	}
-	games := make([]twitch.Game, 0, len(decoded.Data))
+	games := make([]broadcast.Game, 0, len(decoded.Data))
 	for _, item := range decoded.Data {
 		id := strings.TrimSpace(item.ID)
 		name := textsafe.Display(strings.TrimSpace(item.Name))
 		if id == "" || name == "" {
 			continue
 		}
-		games = append(games, twitch.Game{ID: id, Name: name})
+		games = append(games, broadcast.Game{ID: id, Name: name})
 	}
 	return games, nil
 }

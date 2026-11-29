@@ -6,19 +6,19 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 // resolveSelfBroadcasterID looks up the logged-in user's own Twitch user ID
 // by login, the broadcaster_id every Stream Info and Misc tab Helix call
 // needs. Shared so both tabs reuse one lookup instead of resolving (and
 // caching, via shellModel.selfBroadcasterID) the ID twice.
-func resolveSelfBroadcasterID(ctx context.Context, userLookup twitch.UserLookup, username string) (string, error) {
+func resolveSelfBroadcasterID(ctx context.Context, userLookup broadcast.UserLookup, username string) (string, error) {
 	username = strings.TrimSpace(username)
 	if userLookup == nil || username == "" {
 		return "", errors.New("resolve your Twitch user ID: missing username or user lookup")
 	}
-	users, err := userLookup.GetUsers(ctx, twitch.UserLookupRequest{UserLogins: []string{username}})
+	users, err := userLookup.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{username}})
 	if err != nil {
 		return "", err
 	}
@@ -34,7 +34,7 @@ func resolveSelfBroadcasterID(ctx context.Context, userLookup twitch.UserLookup,
 // otherwise resolves it via resolveSelfBroadcasterID. Callers use this to
 // avoid repeating the "use the cached ID or look it up" check at every Helix
 // call site.
-func resolveBroadcasterID(ctx context.Context, userLookup twitch.UserLookup, username, knownID string) (string, error) {
+func resolveBroadcasterID(ctx context.Context, userLookup broadcast.UserLookup, username, knownID string) (string, error) {
 	if knownID != "" {
 		return knownID, nil
 	}

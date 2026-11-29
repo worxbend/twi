@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -34,8 +35,8 @@ var moderatedChannelsLabels = errorLabels{
 	subject:  "moderated channels",
 	endpoint: "Get Moderated Channels",
 
-	channelAPIReasons: map[int]twitch.ChannelAPIReason{
-		http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
+	channelAPIReasons: map[int]broadcast.ChannelAPIReason{
+		http.StatusUnauthorized: broadcast.ChannelAPIMissingScope,
 	},
 }
 
@@ -44,7 +45,7 @@ type ModeratedChannelsClient struct {
 	endpoint string
 }
 
-var _ twitch.ModeratedChannelLookup = (*ModeratedChannelsClient)(nil)
+var _ broadcast.ModeratedChannelLookup = (*ModeratedChannelsClient)(nil)
 
 func NewModeratedChannelsClient(config ClientConfig) *ModeratedChannelsClient {
 	return &ModeratedChannelsClient{transport: newTransport(config), endpoint: endpointOrDefault(config.Endpoint, defaultHelixModeratedChannelsURL)}
@@ -54,7 +55,7 @@ func NewModeratedChannelsClient(config ClientConfig) *ModeratedChannelsClient {
 // Pagination is bounded by 50 pages and the caller's context. If all selected
 // IDs are found, no further pages are needed. An incomplete negative lookup is
 // returned as an error, never mistaken for an authoritative complete list.
-func (c *ModeratedChannelsClient) GetModeratedChannels(ctx context.Context, userID string, selected []string) ([]twitch.ModeratedChannel, error) {
+func (c *ModeratedChannelsClient) GetModeratedChannels(ctx context.Context, userID string, selected []string) ([]broadcast.ModeratedChannel, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return nil, errors.New("moderated channel lookup requires token user ID")
@@ -69,7 +70,7 @@ func (c *ModeratedChannelsClient) GetModeratedChannels(ctx context.Context, user
 		}
 		wanted[id] = true
 	}
-	result := []twitch.ModeratedChannel{}
+	result := []broadcast.ModeratedChannel{}
 	seenIDs := map[string]bool{}
 	walk := pageWalk{
 		endpoint: c.endpoint,
@@ -81,7 +82,7 @@ func (c *ModeratedChannelsClient) GetModeratedChannels(ctx context.Context, user
 		for _, item := range page.Data {
 			if wanted[item.BroadcasterID] && !seenIDs[item.BroadcasterID] {
 				seenIDs[item.BroadcasterID] = true
-				result = append(result, twitch.ModeratedChannel{BroadcasterID: item.BroadcasterID, BroadcasterLogin: twitch.ChannelKey(item.BroadcasterLogin), BroadcasterName: textsafe.Display(item.BroadcasterName)})
+				result = append(result, broadcast.ModeratedChannel{BroadcasterID: item.BroadcasterID, BroadcasterLogin: twitch.ChannelKey(item.BroadcasterLogin), BroadcasterName: textsafe.Display(item.BroadcasterName)})
 			}
 		}
 		return len(seenIDs) == len(wanted)

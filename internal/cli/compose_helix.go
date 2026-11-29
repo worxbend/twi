@@ -7,8 +7,8 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/assets"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
@@ -89,9 +89,9 @@ func newHelixAdapter[T any](cfg config.Config, tokenSource func() string, timeou
 // (user:read:follows is requested at login but Twitch still enforces it
 // per-request; tokens issued before that scope existed simply fall back to
 // already-open and configured channels).
-func newFollowedChannelLookup(cfg config.Config, tokenSource func() string) twitch.FollowedChannelLookup {
+func newFollowedChannelLookup(cfg config.Config, tokenSource func() string) broadcast.FollowedChannelLookup {
 	return newHelixAdapter(cfg, tokenSource, helixBackgroundTimeout,
-		func(c helix.ClientConfig) twitch.FollowedChannelLookup {
+		func(c helix.ClientConfig) broadcast.FollowedChannelLookup {
 			return helix.NewFollowedChannelsClient(c)
 		})
 }
@@ -101,56 +101,56 @@ func newFollowedChannelLookup(cfg config.Config, tokenSource func() string) twit
 // credentials (channel:manage:broadcast is requested at login but Twitch
 // still enforces it per-request, so a missing grant simply surfaces as an
 // API error on the tab rather than being pre-checked here).
-func newChannelManager(cfg config.Config, tokenSource func() string) twitch.ChannelManager {
+func newChannelManager(cfg config.Config, tokenSource func() string) broadcast.ChannelManager {
 	return newHelixAdapter(cfg, tokenSource, helixBackgroundTimeout,
-		func(c helix.ClientConfig) twitch.ChannelManager { return helix.NewChannelsClient(c) })
+		func(c helix.ClientConfig) broadcast.ChannelManager { return helix.NewChannelsClient(c) })
 }
 
 // newGameLookup resolves a Stream Info category name to its Twitch game ID
 // when the user changes the category field.
-func newGameLookup(cfg config.Config, tokenSource func() string) twitch.GameLookup {
+func newGameLookup(cfg config.Config, tokenSource func() string) broadcast.GameLookup {
 	return newHelixAdapter(cfg, tokenSource, helixBackgroundTimeout,
-		func(c helix.ClientConfig) twitch.GameLookup { return helix.NewGamesClient(c) })
+		func(c helix.ClientConfig) broadcast.GameLookup { return helix.NewGamesClient(c) })
 }
 
 // newUserLookup resolves Twitch user IDs by login: the logged-in user's own
 // ID for Stream Info's Helix calls, and any active channel's broadcaster ID
 // for channel-specific emote autocomplete.
-func newUserLookup(cfg config.Config, tokenSource func() string) twitch.UserLookup {
+func newUserLookup(cfg config.Config, tokenSource func() string) broadcast.UserLookup {
 	return newHelixAdapter(cfg, tokenSource, helixInteractiveTimeout,
-		func(c helix.ClientConfig) twitch.UserLookup { return helix.NewUsersClient(c) })
+		func(c helix.ClientConfig) broadcast.UserLookup { return helix.NewUsersClient(c) })
 }
 
 // newMarkerManager wires the Misc tab's Create/Get Stream Marker calls to
 // real Twitch Helix. Uses the same channel:manage:broadcast scope already
 // requested for Stream Info, so no additional login scope is needed.
-func newMarkerManager(cfg config.Config, tokenSource func() string) twitch.MarkerManager {
+func newMarkerManager(cfg config.Config, tokenSource func() string) broadcast.MarkerManager {
 	return newHelixAdapter(cfg, tokenSource, helixBackgroundTimeout,
-		func(c helix.ClientConfig) twitch.MarkerManager { return helix.NewMarkersClient(c) })
+		func(c helix.ClientConfig) broadcast.MarkerManager { return helix.NewMarkersClient(c) })
 }
 
 // newClipManager wires the /clip chat command's Create Clip calls to real
 // Twitch Helix. Requires the clips:edit scope, requested at login alongside
 // the other tab scopes; Twitch still enforces it per-request.
-func newClipManager(cfg config.Config, tokenSource func() string) twitch.ClipManager {
+func newClipManager(cfg config.Config, tokenSource func() string) broadcast.ClipManager {
 	return newHelixAdapter(cfg, tokenSource, helixBackgroundTimeout,
-		func(c helix.ClientConfig) twitch.ClipManager { return helix.NewClipsClient(c) })
+		func(c helix.ClientConfig) broadcast.ClipManager { return helix.NewClipsClient(c) })
 }
 
 // newFollowerLookup wires the status line's follower count to real Twitch
 // Helix, gated on Twitch API credentials (moderator:read:followers is
 // requested at login but Twitch still enforces it per-request).
-func newFollowerLookup(cfg config.Config, tokenSource func() string) twitch.FollowerLookup {
+func newFollowerLookup(cfg config.Config, tokenSource func() string) broadcast.FollowerLookup {
 	return newHelixAdapter(cfg, tokenSource, helixBackgroundTimeout,
-		func(c helix.ClientConfig) twitch.FollowerLookup { return helix.NewFollowersClient(c) })
+		func(c helix.ClientConfig) broadcast.FollowerLookup { return helix.NewFollowersClient(c) })
 }
 
 // newSubscriptionLookup wires the status line's subscriber count to real
 // Twitch Helix, gated on Twitch API credentials (channel:read:subscriptions
 // is requested at login but Twitch still enforces it per-request).
-func newSubscriptionLookup(cfg config.Config, tokenSource func() string) twitch.SubscriptionLookup {
+func newSubscriptionLookup(cfg config.Config, tokenSource func() string) broadcast.SubscriptionLookup {
 	return newHelixAdapter(cfg, tokenSource, helixBackgroundTimeout,
-		func(c helix.ClientConfig) twitch.SubscriptionLookup {
+		func(c helix.ClientConfig) broadcast.SubscriptionLookup {
 			return helix.NewSubscriptionsClient(c)
 		})
 }
@@ -174,10 +174,10 @@ func newEmoteIndex(cfg config.Config, tokenSource func() string) *assets.EmoteIn
 
 // newStreamStatusResolver wires the real Twitch Helix "Get Streams" LIVE
 // indicator, gated only on stream_status_mode and Twitch API credentials.
-func newStreamStatusResolver(cfg config.Config, tokenSource func() string) twitch.StreamLookup {
+func newStreamStatusResolver(cfg config.Config, tokenSource func() string) broadcast.StreamLookup {
 	if strings.EqualFold(strings.TrimSpace(cfg.Features.StreamStatusMode), "off") {
 		return nil
 	}
 	return newHelixAdapter(cfg, tokenSource, helixInteractiveTimeout,
-		func(c helix.ClientConfig) twitch.StreamLookup { return helix.NewStreamsClient(c) })
+		func(c helix.ClientConfig) broadcast.StreamLookup { return helix.NewStreamsClient(c) })
 }

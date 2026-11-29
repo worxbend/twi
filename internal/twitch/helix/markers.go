@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -25,7 +25,7 @@ type MarkersClient struct {
 	transport
 }
 
-var _ twitch.MarkerManager = (*MarkersClient)(nil)
+var _ broadcast.MarkerManager = (*MarkersClient)(nil)
 
 // NewMarkersClient creates a MarkerManager backed by Twitch Helix HTTP.
 // The returned client performs no network I/O until a method is called.
@@ -39,13 +39,13 @@ func NewMarkersClient(cfg MarkersClientConfig) *MarkersClient {
 // CreateStreamMarker marks the current moment in userID's active stream.
 // Twitch rejects this (with a 400) when the broadcaster is not currently
 // live; description is optional and truncated by Twitch at 140 characters.
-func (c *MarkersClient) CreateStreamMarker(ctx context.Context, userID, description string) (twitch.StreamMarker, error) {
+func (c *MarkersClient) CreateStreamMarker(ctx context.Context, userID, description string) (broadcast.StreamMarker, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
-		return twitch.StreamMarker{}, fmt.Errorf("create Twitch stream marker: missing broadcaster ID")
+		return broadcast.StreamMarker{}, fmt.Errorf("create Twitch stream marker: missing broadcaster ID")
 	}
 	if err := ctx.Err(); err != nil {
-		return twitch.StreamMarker{}, err
+		return broadcast.StreamMarker{}, err
 	}
 
 	decoded, err := sendJSON[helixCreateMarkerResponse](ctx, c.transport, http.MethodPost, c.endpoint,
@@ -57,10 +57,10 @@ func (c *MarkersClient) CreateStreamMarker(ctx context.Context, userID, descript
 			errorLabels:  markerErrorLabels("create Twitch stream marker", "Create Stream Marker"),
 		})
 	if err != nil {
-		return twitch.StreamMarker{}, err
+		return broadcast.StreamMarker{}, err
 	}
 	if len(decoded.Data) == 0 {
-		return twitch.StreamMarker{}, fmt.Errorf("create Twitch stream marker: empty response")
+		return broadcast.StreamMarker{}, fmt.Errorf("create Twitch stream marker: empty response")
 	}
 	return toStreamMarker(decoded.Data[0]), nil
 }
@@ -68,7 +68,7 @@ func (c *MarkersClient) CreateStreamMarker(ctx context.Context, userID, descript
 // GetStreamMarkers lists markers for userID's most recent video (the
 // current live broadcast's in-progress VOD, when live), most recent video
 // first, in the order Twitch created the markers.
-func (c *MarkersClient) GetStreamMarkers(ctx context.Context, userID string, limit int) ([]twitch.StreamMarker, error) {
+func (c *MarkersClient) GetStreamMarkers(ctx context.Context, userID string, limit int) ([]broadcast.StreamMarker, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return nil, fmt.Errorf("get Twitch stream markers: missing broadcaster ID")
@@ -95,7 +95,7 @@ func (c *MarkersClient) GetStreamMarkers(ctx context.Context, userID string, lim
 		return nil, nil
 	}
 	videoMarkers := decoded.Data[0].Videos[0].Markers
-	out := make([]twitch.StreamMarker, 0, len(videoMarkers))
+	out := make([]broadcast.StreamMarker, 0, len(videoMarkers))
 	for _, m := range videoMarkers {
 		out = append(out, toStreamMarker(m))
 	}
@@ -111,16 +111,16 @@ func markerErrorLabels(action, endpoint string) errorLabels {
 		action:   action,
 		subject:  "stream markers",
 		endpoint: endpoint,
-		channelAPIReasons: map[int]twitch.ChannelAPIReason{
-			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
-			http.StatusNotFound:     twitch.ChannelAPINoVideoFound,
+		channelAPIReasons: map[int]broadcast.ChannelAPIReason{
+			http.StatusUnauthorized: broadcast.ChannelAPIMissingScope,
+			http.StatusNotFound:     broadcast.ChannelAPINoVideoFound,
 		},
 	}
 }
 
-func toStreamMarker(m helixMarker) twitch.StreamMarker {
+func toStreamMarker(m helixMarker) broadcast.StreamMarker {
 	createdAt, _ := time.Parse(time.RFC3339, m.CreatedAt)
-	return twitch.StreamMarker{
+	return broadcast.StreamMarker{
 		ID:              strings.TrimSpace(m.ID),
 		CreatedAt:       createdAt,
 		Description:     textsafe.Display(m.Description),

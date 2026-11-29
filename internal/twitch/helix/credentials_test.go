@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 var errTransportSentinel = errors.New("transport sentinel")
@@ -25,7 +25,7 @@ func TestCredentialSafeErrorKeepsCauseAndRedactsText(t *testing.T) {
 	})}
 	client := NewUsersClient(UsersClientConfig{HTTPClient: httpClient, OAuthToken: "oauth:" + token})
 
-	_, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{UserIDs: []string{"42"}})
+	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 
 	if !errors.Is(err, errTransportSentinel) {
 		t.Fatalf("GetUsers error = %v, want errors.Is to reach the transport sentinel", err)

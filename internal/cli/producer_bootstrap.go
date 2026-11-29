@@ -8,6 +8,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeapp"
@@ -60,7 +61,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 		return len(proof) == 1 && proof[0].BroadcasterID == broadcasterID, err
 	}, Auth: manager, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
 		Resolve: func(ctx context.Context, channel string) (string, error) {
-			resolved, err := users.GetUsers(ctx, twitch.UserLookupRequest{UserLogins: []string{channel}})
+			resolved, err := users.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{channel}})
 			if err != nil {
 				return "", err
 			}
@@ -122,7 +123,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
 	}
 	users := helix.NewUsersClient(hc)
-	sender, err := users.GetUsers(setup, twitch.UserLookupRequest{UserLogins: []string{o.senderLogin}})
+	sender, err := users.GetUsers(setup, broadcast.UserLookupRequest{UserLogins: []string{o.senderLogin}})
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +136,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 	sourceOnly := o.sharedChat != "all"
 	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, ModeratorProof: manager.ModeratorProof, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
 		Resolve: func(ctx context.Context, login string) (string, error) {
-			items, err := users.GetUsers(ctx, twitch.UserLookupRequest{UserLogins: []string{login}})
+			items, err := users.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{login}})
 			if err != nil {
 				return "", err
 			}

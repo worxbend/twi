@@ -11,7 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 var updateViewGoldens = flag.Bool("update", false, "rewrite testdata/views goldens")
@@ -126,7 +126,7 @@ func sceneChannelPicker(t *testing.T) string {
 // tab, enter on the category field) needs a loaded channel from Helix.
 func sceneCategoryPicker(t *testing.T) string {
 	h := screenshotHarness(t)
-	h.m.services.gameLookup = &appFakeGameLookup{games: map[string]twitch.Game{
+	h.m.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
 		"Software and Game Development": {ID: "1469308723", Name: "Software and Game Development"},
 		"Science & Technology":          {ID: "509670", Name: "Science & Technology"},
 		"Just Chatting":                 {ID: "509658", Name: "Just Chatting"},

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/twitch"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +13,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestHTTPErrorPreservesQuotaAndRedactsOldRotatedToken(t *testing.T) {
@@ -31,7 +33,7 @@ func TestHTTPErrorPreservesQuotaAndRedactsOldRotatedToken(t *testing.T) {
 	}))
 	defer server.Close()
 	client := NewUsersClient(ClientConfig{Endpoint: server.URL, OAuthTokenSource: func() string { return token.Load().(string) }, RetryPolicy: &RetryPolicy{Now: func() time.Time { return now }}})
-	_, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{UserLogins: []string{"alpha"}})
+	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserLogins: []string{"alpha"}})
 	var failure *HTTPError
 	if !errors.As(err, &failure) || failure.StatusCode != 403 || failure.RetryAfter != 3*time.Second || failure.RateLimitRemaining != 0 || failure.RateLimitLimit != 800 || !failure.RateLimitReset.Equal(now.Add(5*time.Second)) {
 		t.Fatalf("typed HTTP error lost facts: %v", err)
@@ -103,7 +105,7 @@ func TestReadRetriesExplicit503ButWriteNeverDoes(t *testing.T) {
 	}))
 	defer server.Close()
 	client := NewUsersClient(ClientConfig{Endpoint: server.URL, RetryPolicy: &RetryPolicy{Wait: true, MaxRetries: 1, WaitFunc: func(context.Context, time.Duration) error { return nil }}})
-	users, err := client.GetUsers(context.Background(), twitch.UserLookupRequest{UserLogins: []string{"alpha"}})
+	users, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserLogins: []string{"alpha"}})
 	if err != nil || calls != 2 || len(users) != 1 {
 		t.Fatal(users, err, calls)
 	}
@@ -118,7 +120,7 @@ type rateLimitCall struct {
 
 var rateLimitCalls = []rateLimitCall{
 	{"read", func(ctx context.Context, cfg ClientConfig) error {
-		_, err := NewUsersClient(cfg).GetUsers(ctx, twitch.UserLookupRequest{UserIDs: []string{"42"}})
+		_, err := NewUsersClient(cfg).GetUsers(ctx, broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 		return err
 	}},
 	{"send", func(ctx context.Context, cfg ClientConfig) error {

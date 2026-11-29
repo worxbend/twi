@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixSubscriptionsClientGetBroadcasterSubscriptions(t *testing.T) {
@@ -48,7 +48,7 @@ func TestHelixSubscriptionsClientMissingScopeIsDetectable(t *testing.T) {
 
 	client := NewSubscriptionsClient(SubscriptionsClientConfig{Endpoint: server.URL})
 	_, err := client.GetBroadcasterSubscriptions(context.Background(), "123", 1)
-	if !twitch.IsMissingScope(err) {
+	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
 }

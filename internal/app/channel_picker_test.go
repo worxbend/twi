@@ -7,8 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // openChannelPickerModel builds a shell with the channel picker open over a
@@ -20,7 +20,7 @@ func openChannelPickerModel(t *testing.T) shellModel {
 	cfg.DefaultChannels = []string{"alpha"}
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 96, 24
-	model.followedChannelList = []twitch.FollowedChannel{
+	model.followedChannelList = []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
 		{BroadcasterLogin: "delta", BroadcasterName: "Delta Streams"},
 	}
@@ -171,7 +171,7 @@ func TestChannelPickerViewGolden(t *testing.T) {
 	time.Local = time.UTC
 	t.Cleanup(func() { time.Local = saved })
 
-	follows := []twitch.FollowedChannel{
+	follows := []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
 		{BroadcasterLogin: "delta", BroadcasterName: "Delta Streams"},
 		{BroadcasterLogin: "epsilon", BroadcasterName: "epsilon"},

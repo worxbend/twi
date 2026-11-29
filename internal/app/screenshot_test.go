@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -87,7 +88,7 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 	for _, message := range messages {
 		state.roster.observeMessage(message)
 	}
-	state.roster.applyFollowers([]twitch.Follower{
+	state.roster.applyFollowers([]broadcast.Follower{
 		{UserLogin: "nova_dev", FollowedAt: at.Add(-420 * 24 * time.Hour)},
 		{UserLogin: "syntaxerror", FollowedAt: at.Add(-63 * 24 * time.Hour)},
 	})

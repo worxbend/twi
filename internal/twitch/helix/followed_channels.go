@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -31,7 +31,7 @@ type FollowedChannelsClient struct {
 	transport
 }
 
-var _ twitch.FollowedChannelLookup = (*FollowedChannelsClient)(nil)
+var _ broadcast.FollowedChannelLookup = (*FollowedChannelsClient)(nil)
 
 // NewFollowedChannelsClient creates a FollowedChannelLookup backed by
 // Twitch Helix HTTP. The returned client performs no network I/O until
@@ -50,8 +50,8 @@ var followedChannelsLabels = errorLabels{
 	subject:  "followed channels",
 	endpoint: "Get Followed Channels",
 
-	channelAPIReasons: map[int]twitch.ChannelAPIReason{
-		http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
+	channelAPIReasons: map[int]broadcast.ChannelAPIReason{
+		http.StatusUnauthorized: broadcast.ChannelAPIMissingScope,
 	},
 }
 
@@ -61,13 +61,13 @@ var followedChannelsLabels = errorLabels{
 // repeated picker entries. A walk the page cap or a pagination guard cuts
 // short still returns what it read: the picker is a search box, and a partial
 // list serves it better than none.
-func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID string) ([]twitch.FollowedChannel, error) {
+func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID string) ([]broadcast.FollowedChannel, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return nil, fmt.Errorf("get Twitch followed channels: missing user ID")
 	}
 
-	var followed []twitch.FollowedChannel
+	var followed []broadcast.FollowedChannel
 	seen := make(map[string]bool)
 	walk := pageWalk{
 		endpoint: c.endpoint,
@@ -83,7 +83,7 @@ func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID
 			}
 			seen[strings.ToLower(login)] = true
 			followedAt, _ := time.Parse(time.RFC3339, item.FollowedAt)
-			followed = append(followed, twitch.FollowedChannel{
+			followed = append(followed, broadcast.FollowedChannel{
 				BroadcasterID:    strings.TrimSpace(item.BroadcasterID),
 				BroadcasterLogin: login,
 				BroadcasterName:  textsafe.Display(strings.TrimSpace(item.BroadcasterName)),

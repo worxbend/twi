@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 // StreamsClient resolves broadcast status through Twitch Helix Get
@@ -16,7 +16,7 @@ type StreamsClient struct {
 	transport
 }
 
-var _ twitch.StreamLookup = (*StreamsClient)(nil)
+var _ broadcast.StreamLookup = (*StreamsClient)(nil)
 
 // NewStreamsClient creates a StreamLookup backed by Twitch Helix HTTP.
 // The returned client performs no network I/O until GetStreams is called.
@@ -31,7 +31,7 @@ func NewStreamsClient(cfg StreamsClientConfig) *StreamsClient {
 // logins and returns one StreamInfo per requested login, in the same order,
 // including offline channels (which are simply absent from the Helix
 // response). Empty requests return without network I/O.
-func (c *StreamsClient) GetStreams(ctx context.Context, logins []string) ([]twitch.StreamInfo, error) {
+func (c *StreamsClient) GetStreams(ctx context.Context, logins []string) ([]broadcast.StreamInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -62,15 +62,15 @@ func (c *StreamsClient) GetStreams(ctx context.Context, logins []string) ([]twit
 		live[login] = item
 	}
 
-	results := make([]twitch.StreamInfo, 0, len(unique))
+	results := make([]broadcast.StreamInfo, 0, len(unique))
 	for _, login := range unique {
 		item, ok := live[login]
 		if !ok || strings.ToLower(strings.TrimSpace(item.Type)) != "live" {
-			results = append(results, twitch.StreamInfo{UserLogin: login})
+			results = append(results, broadcast.StreamInfo{UserLogin: login})
 			continue
 		}
 		startedAt, _ := time.Parse(time.RFC3339, item.StartedAt)
-		results = append(results, twitch.StreamInfo{
+		results = append(results, broadcast.StreamInfo{
 			UserLogin:   login,
 			Live:        true,
 			StartedAt:   startedAt,

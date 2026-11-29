@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
@@ -53,14 +53,14 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 	cfg.Twitch.Username = "streamer"
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
-	model.services.channelManager = &appFakeChannelManager{info: twitch.ChannelInfo{
+	model.services.channelManager = &appFakeChannelManager{info: broadcast.ChannelInfo{
 		BroadcasterID: "123",
 		Title:         "Hello world",
 		GameName:      "Just Chatting",
 		Language:      "en",
 		Tags:          []string{"English", "Chill"},
 	}}
-	model.services.userLookup = &appFakeUserLookup{users: []twitch.UserIdentity{{UserID: "123", Login: "streamer"}}}
+	model.services.userLookup = &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}}
 
 	updated, cmd := model.switchToTab(tabStreamInfo)
 	model = updated
@@ -115,7 +115,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
-	channelManager := &appFakeChannelManager{info: twitch.ChannelInfo{
+	channelManager := &appFakeChannelManager{info: broadcast.ChannelInfo{
 		BroadcasterID: "123",
 		Title:         "Old title",
 		GameName:      "Old Game",
@@ -180,7 +180,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 func TestStreamInfoCategoryChangeSendsPickedGameID(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	channelManager := &appFakeChannelManager{info: twitch.ChannelInfo{
+	channelManager := &appFakeChannelManager{info: broadcast.ChannelInfo{
 		BroadcasterID: "123",
 		GameName:      "Old Game",
 	}}
@@ -212,12 +212,12 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabStreamInfo
-	model.services.channelManager = &appFakeChannelManager{info: twitch.ChannelInfo{
+	model.services.channelManager = &appFakeChannelManager{info: broadcast.ChannelInfo{
 		BroadcasterID: "123",
 		GameName:      "Old Game",
 		GameID:        "1",
 	}}
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]twitch.Game{
+	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
 		"Old Game":          {ID: "1", Name: "Old Game"},
 		"Fortnite":          {ID: "33214", Name: "Fortnite"},
 		"Fortnite Creative": {ID: "509670", Name: "Fortnite Creative"},
@@ -281,7 +281,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]twitch.Game{}}
+	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{}}
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
 	model.categoryPicker = categoryPickerState{open: true}
@@ -313,7 +313,7 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]twitch.Game{
+	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
 		"Fortnite": {ID: "33214", Name: "Fortnite"},
 	}}
 	model.categoryPicker = categoryPickerState{open: true}
@@ -334,7 +334,7 @@ func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 		t.Fatal("stale debounce triggered a search command, want nil")
 	}
 
-	staleResults := categoryPickerResultsMsg{generation: staleDebounce.generation, results: []twitch.Game{{ID: "1", Name: "Stale"}}}
+	staleResults := categoryPickerResultsMsg{generation: staleDebounce.generation, results: []broadcast.Game{{ID: "1", Name: "Stale"}}}
 	model = model.applyCategoryPickerResults(staleResults)
 	if len(model.categoryPicker.results) != 0 {
 		t.Fatalf("results = %#v after stale response, want unchanged (empty)", model.categoryPicker.results)
@@ -356,7 +356,7 @@ func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {
 	model.selfBroadcasterID = "123"
 
 	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
-	if !twitch.IsMissingScope(loaded.err) {
+	if !broadcast.IsMissingScope(loaded.err) {
 		t.Fatalf("loaded.err = %v, want a missing-scope error", loaded.err)
 	}
 	model = model.applyStreamInfoLoaded(loaded)

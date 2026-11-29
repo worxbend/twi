@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -20,7 +21,7 @@ type helixErrorCase struct {
 // missingScope when the token lacks the endpoint's scope, else the message of
 // the first extra case that matches err, else helixSafeDetail(err).
 func helixUserMessage(err error, missingScope string, extra ...helixErrorCase) string {
-	if twitch.IsMissingScope(err) {
+	if broadcast.IsMissingScope(err) {
 		return missingScope
 	}
 	for _, c := range extra {

@@ -9,10 +9,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/assets"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
-	"github.com/worxbend/twi/internal/twitch"
 	"golang.org/x/term"
 )
 
@@ -21,17 +21,17 @@ type ClientOptions struct {
 	Recorder             RecordingFailures
 	Context              context.Context
 	SystemNotifier       SystemNotifier
-	StreamStatusResolver twitch.StreamLookup
+	StreamStatusResolver broadcast.StreamLookup
 	EmoteIndex           *assets.EmoteIndex
 	DebugLogger          debuglog.Logger
-	ChannelManager       twitch.ChannelManager
-	GameLookup           twitch.GameLookup
-	UserLookup           twitch.UserLookup
-	MarkerManager        twitch.MarkerManager
-	FollowerLookup       twitch.FollowerLookup
-	SubscriptionLookup   twitch.SubscriptionLookup
-	ClipManager          twitch.ClipManager
-	FollowedChannels     twitch.FollowedChannelLookup
+	ChannelManager       broadcast.ChannelManager
+	GameLookup           broadcast.GameLookup
+	UserLookup           broadcast.UserLookup
+	MarkerManager        broadcast.MarkerManager
+	FollowerLookup       broadcast.FollowerLookup
+	SubscriptionLookup   broadcast.SubscriptionLookup
+	ClipManager          broadcast.ClipManager
+	FollowedChannels     broadcast.FollowedChannelLookup
 }
 
 type fdWriter interface {

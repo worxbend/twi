@@ -9,14 +9,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 func TestEventSubPartialIdentityResolution(t *testing.T) {
 	selected := []string{"alpha", "missing", "beta"}
-	users := []twitch.UserIdentity{{Login: "BETA", UserID: "2"}, {Login: "alpha", UserID: "1"}}
+	users := []broadcast.UserIdentity{{Login: "BETA", UserID: "2"}, {Login: "alpha", UserID: "1"}}
 	if _, _, err := resolveEventSubChannels(selected, users, false); err == nil {
 		t.Fatal("strict resolution accepted missing channel")
 	}

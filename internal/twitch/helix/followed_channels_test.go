@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
@@ -30,7 +30,7 @@ func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v", err)
 	}
-	want := twitch.FollowedChannel{
+	want := broadcast.FollowedChannel{
 		BroadcasterID:    "55",
 		BroadcasterLogin: "alpha",
 		BroadcasterName:  "Alpha",
@@ -140,7 +140,7 @@ func TestHelixFollowedChannelsClientMissingScopeIsDetectable(t *testing.T) {
 
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
 	_, err := client.GetFollowedChannels(context.Background(), "123")
-	if !twitch.IsMissingScope(err) {
+	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
 }

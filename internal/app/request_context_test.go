@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // recordingStreamLookup captures the context its call is given so a test can
@@ -17,7 +17,7 @@ type recordingStreamLookup struct {
 	got chan context.Context
 }
 
-func (r *recordingStreamLookup) GetStreams(ctx context.Context, _ []string) ([]twitch.StreamInfo, error) {
+func (r *recordingStreamLookup) GetStreams(ctx context.Context, _ []string) ([]broadcast.StreamInfo, error) {
 	r.got <- ctx
 	<-ctx.Done()
 	return nil, ctx.Err()

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -24,7 +25,7 @@ type GrantLookup interface {
 type Config struct {
 	Tokens     TokenProvider
 	Grants     GrantLookup
-	Moderators twitch.ModeratedChannelLookup
+	Moderators broadcast.ModeratedChannelLookup
 	Sender     auth.TokenIdentity
 }
 type Manager struct {
@@ -47,7 +48,7 @@ func (m *Manager) SetSender(sender auth.TokenIdentity) {
 	defer m.mu.Unlock()
 	m.config.Sender = sender
 }
-func (m *Manager) SetAuthority(grants GrantLookup, moderators twitch.ModeratedChannelLookup) {
+func (m *Manager) SetAuthority(grants GrantLookup, moderators broadcast.ModeratedChannelLookup) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.config.Grants = grants

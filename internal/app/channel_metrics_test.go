@@ -6,17 +6,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 	model := newMockModel("example", configLoggedInAs("example"))
 	model.selfBroadcasterID = "123"
-	model.services.followerLookup = &appFakeFollowerLookup{page: twitch.FollowersPage{Total: 42, Followers: []twitch.Follower{
+	model.services.followerLookup = &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 42, Followers: []broadcast.Follower{
 		{UserID: "1", UserName: "Viewer1"},
 	}}}
-	model.services.subscriptionLookup = &appFakeSubscriptionLookup{page: twitch.SubscriptionsPage{Total: 7, Points: 9}}
+	model.services.subscriptionLookup = &appFakeSubscriptionLookup{page: broadcast.SubscriptionsPage{Total: 7, Points: 9}}
 
 	cmd := model.resolveChannelMetricsCommand()
 	if cmd == nil {
@@ -66,13 +66,13 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 		cfg := config.Default()
 		cfg.Twitch.Username = username
 		model := newMockModel("example", cfg)
-		model.services.followerLookup = &appFakeFollowerLookup{page: twitch.FollowersPage{Total: 1, Followers: []twitch.Follower{
+		model.services.followerLookup = &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
 			{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
 		}}}
 		model.activeChannelState().roster.ensure("viewer", time.Now())
 		return model
 	}
-	followerPage := twitch.FollowersPage{Total: 1, Followers: []twitch.Follower{
+	followerPage := broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
 		{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
 	}}
 
@@ -97,7 +97,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 func TestChannelMetricsTickReschedulesAndResolvesAgain(t *testing.T) {
 	model := newMockModel("example", config.Default())
 	model.selfBroadcasterID = "123"
-	model.services.followerLookup = &appFakeFollowerLookup{page: twitch.FollowersPage{Total: 1}}
+	model.services.followerLookup = &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1}}
 
 	cmd := model.scheduleChannelMetricsTick()
 	if cmd == nil {

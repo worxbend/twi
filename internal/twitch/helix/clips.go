@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 // ClipsClient creates clips through Twitch Helix "Create Clip".
@@ -15,7 +15,7 @@ type ClipsClient struct {
 	transport
 }
 
-var _ twitch.ClipManager = (*ClipsClient)(nil)
+var _ broadcast.ClipManager = (*ClipsClient)(nil)
 
 // NewClipsClient creates a ClipManager backed by Twitch Helix HTTP. The
 // returned client performs no network I/O until CreateClip is called.
@@ -28,13 +28,13 @@ func NewClipsClient(cfg ClipsClientConfig) *ClipsClient {
 
 // CreateClip captures a clip of broadcasterID's current stream. Twitch
 // rejects this (with a 404) when the broadcaster is not currently live.
-func (c *ClipsClient) CreateClip(ctx context.Context, broadcasterID string) (twitch.Clip, error) {
+func (c *ClipsClient) CreateClip(ctx context.Context, broadcasterID string) (broadcast.Clip, error) {
 	broadcasterID = strings.TrimSpace(broadcasterID)
 	if broadcasterID == "" {
-		return twitch.Clip{}, fmt.Errorf("create Twitch clip: missing broadcaster ID")
+		return broadcast.Clip{}, fmt.Errorf("create Twitch clip: missing broadcaster ID")
 	}
 	if err := ctx.Err(); err != nil {
-		return twitch.Clip{}, err
+		return broadcast.Clip{}, err
 	}
 
 	decoded, err := sendJSON[helixCreateClipResponse](ctx, c.transport, http.MethodPost, c.endpoint,
@@ -46,12 +46,12 @@ func (c *ClipsClient) CreateClip(ctx context.Context, broadcasterID string) (twi
 			errorLabels:  clipErrorLabels("create Twitch clip", "Create Clip"),
 		})
 	if err != nil {
-		return twitch.Clip{}, err
+		return broadcast.Clip{}, err
 	}
 	if len(decoded.Data) == 0 {
-		return twitch.Clip{}, fmt.Errorf("create Twitch clip: empty response")
+		return broadcast.Clip{}, fmt.Errorf("create Twitch clip: empty response")
 	}
-	return twitch.Clip{
+	return broadcast.Clip{
 		ID:      strings.TrimSpace(decoded.Data[0].ID),
 		EditURL: strings.TrimSpace(decoded.Data[0].EditURL),
 	}, nil
@@ -65,9 +65,9 @@ func clipErrorLabels(action, endpoint string) errorLabels {
 	return errorLabels{
 		action:   action,
 		endpoint: endpoint,
-		channelAPIReasons: map[int]twitch.ChannelAPIReason{
-			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
-			http.StatusNotFound:     twitch.ChannelAPINoVideoFound,
+		channelAPIReasons: map[int]broadcast.ChannelAPIReason{
+			http.StatusUnauthorized: broadcast.ChannelAPIMissingScope,
+			http.StatusNotFound:     broadcast.ChannelAPINoVideoFound,
 		},
 	}
 }

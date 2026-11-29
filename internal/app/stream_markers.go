@@ -7,8 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -27,7 +27,7 @@ type streamMarkersState struct {
 	loading bool
 	loaded  bool
 	loadErr string
-	markers []twitch.StreamMarker
+	markers []broadcast.StreamMarker
 
 	selected int
 
@@ -40,12 +40,12 @@ type streamMarkersState struct {
 
 type streamMarkersLoadedMsg struct {
 	broadcasterID string
-	markers       []twitch.StreamMarker
+	markers       []broadcast.StreamMarker
 	err           error
 }
 
 type streamMarkerCreatedMsg struct {
-	marker twitch.StreamMarker
+	marker broadcast.StreamMarker
 	err    error
 }
 
@@ -147,7 +147,7 @@ func (m shellModel) applyStreamMarkerCreated(msg streamMarkerCreatedMsg) shellMo
 	}
 	m.markers.createErr = ""
 	m.markers.createOK = true
-	m.markers.markers = append([]twitch.StreamMarker{msg.marker}, m.markers.markers...)
+	m.markers.markers = append([]broadcast.StreamMarker{msg.marker}, m.markers.markers...)
 	m.markers.selected = 0
 	return m
 }
@@ -160,7 +160,7 @@ func (m shellModel) applyStreamMarkerCreated(msg streamMarkerCreatedMsg) shellMo
 // video while a broadcast is in progress).
 func streamMarkersErrorMessage(err error) string {
 	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+3).",
-		helixErrorCase{matches: twitch.IsNoVideoFound, message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
+		helixErrorCase{matches: broadcast.IsNoVideoFound, message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
 }
 
 func (m shellModel) handleStreamMarkersKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // UsersClient resolves Twitch users through Helix Get Users.
@@ -16,7 +16,7 @@ type UsersClient struct {
 	transport
 }
 
-var _ twitch.UserLookup = (*UsersClient)(nil)
+var _ broadcast.UserLookup = (*UsersClient)(nil)
 
 // NewUsersClient creates a UserLookup backed by Twitch Helix HTTP. The
 // returned client performs no network I/O until GetUsers is called.
@@ -29,7 +29,7 @@ func NewUsersClient(cfg UsersClientConfig) *UsersClient {
 
 // GetUsers performs one Helix Get Users request for the supplied unique IDs
 // and logins. Empty requests return without network I/O.
-func (c *UsersClient) GetUsers(ctx context.Context, req twitch.UserLookupRequest) ([]twitch.UserIdentity, error) {
+func (c *UsersClient) GetUsers(ctx context.Context, req broadcast.UserLookupRequest) ([]broadcast.UserIdentity, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -51,12 +51,12 @@ func (c *UsersClient) GetUsers(ctx context.Context, req twitch.UserLookupRequest
 	if err != nil {
 		return nil, err
 	}
-	users := make([]twitch.UserIdentity, 0, len(decoded.Data))
+	users := make([]broadcast.UserIdentity, 0, len(decoded.Data))
 	for _, item := range decoded.Data {
 		if strings.TrimSpace(item.ID) == "" && strings.TrimSpace(item.Login) == "" {
 			continue
 		}
-		users = append(users, twitch.UserIdentity{
+		users = append(users, broadcast.UserIdentity{
 			UserID:          strings.TrimSpace(item.ID),
 			Login:           strings.TrimSpace(item.Login),
 			DisplayName:     textsafe.Display(strings.TrimSpace(item.DisplayName)),

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
@@ -102,7 +103,7 @@ func TestStatusBarShowsNoLiveBadgeUntilStatusIsKnown(t *testing.T) {
 		t.Fatalf("status bar shows OFFLINE before any stream status poll:\n%s", view)
 	}
 
-	h.send(streamStatusResolvedMsg{results: []twitch.StreamInfo{{UserLogin: "example", Live: false}}})
+	h.send(streamStatusResolvedMsg{results: []broadcast.StreamInfo{{UserLogin: "example", Live: false}}})
 	if view := h.view(); !strings.Contains(view, "OFFLINE") {
 		t.Fatalf("status bar missing OFFLINE after a poll reported the stream offline:\n%s", view)
 	}
@@ -129,8 +130,8 @@ func TestStatusBarShowsAccountCountsOnlyOnOwnChannel(t *testing.T) {
 			h.resize(160, 24)
 
 			h.send(channelMetricsResolvedMsg{
-				followers:     twitch.FollowersPage{Total: 42},
-				subscriptions: twitch.SubscriptionsPage{Total: 7},
+				followers:     broadcast.FollowersPage{Total: 42},
+				subscriptions: broadcast.SubscriptionsPage{Total: 7},
 			})
 
 			view := h.view()
@@ -222,7 +223,7 @@ func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 	model := newUnpolledModel("alpha", cfg)
 
 	startedAt := time.Date(2026, 7, 12, 18, 0, 0, 0, time.UTC)
-	model.applyStreamStatusResults([]twitch.StreamInfo{
+	model.applyStreamStatusResults([]broadcast.StreamInfo{
 		{UserLogin: "alpha", Live: true, StartedAt: startedAt, ViewerCount: 99},
 		{UserLogin: "beta", Live: false},
 	})
@@ -245,23 +246,23 @@ func TestApplyStreamStatusResultsLogsLiveOfflineTransitionsAfterBaseline(t *test
 	cfg.DefaultChannels = []string{"alpha"}
 	model := newUnpolledModel("alpha", cfg)
 
-	model.applyStreamStatusResults([]twitch.StreamInfo{{UserLogin: "alpha", Live: false}})
+	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
 	if len(model.activity.activityLog) != 0 {
 		t.Fatalf("activityLog after baseline poll = %#v, want empty", model.activity.activityLog)
 	}
 
-	model.applyStreamStatusResults([]twitch.StreamInfo{{UserLogin: "alpha", Live: true}})
+	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
 	if len(model.activity.activityLog) != 1 || model.activity.activityLog[0].Kind != activityStreamStatus || model.activity.activityLog[0].Text != "stream went live" {
 		t.Fatalf("activityLog after going live = %#v, want one \"stream went live\" entry", model.activity.activityLog)
 	}
 
 	// Polling again with the same live status must not re-report it.
-	model.applyStreamStatusResults([]twitch.StreamInfo{{UserLogin: "alpha", Live: true}})
+	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
 	if len(model.activity.activityLog) != 1 {
 		t.Fatalf("activityLog after repeat poll = %#v, want still 1 entry", model.activity.activityLog)
 	}
 
-	model.applyStreamStatusResults([]twitch.StreamInfo{{UserLogin: "alpha", Live: false}})
+	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
 	if len(model.activity.activityLog) != 2 || model.activity.activityLog[1].Text != "stream went offline" {
 		t.Fatalf("activityLog after going offline = %#v, want a second \"stream went offline\" entry", model.activity.activityLog)
 	}

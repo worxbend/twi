@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -19,7 +20,7 @@ func eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels [
 	helixConfig := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token}
 	lookup := helix.NewUsersClient(helixConfig)
 	return func(ctx context.Context) (chatservice.Reader, error) {
-		users, err := lookup.GetUsers(ctx, twitch.UserLookupRequest{UserLogins: channels})
+		users, err := lookup.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: channels})
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +48,7 @@ func (s eventSubSubscriber) Create(ctx context.Context, sub eventsub.Subscriptio
 	return eventsub.Cost(cost), err
 }
 
-func resolveEventSubChannels(channels []string, users []twitch.UserIdentity, partial bool) ([]eventsub.Channel, []string, error) {
+func resolveEventSubChannels(channels []string, users []broadcast.UserIdentity, partial bool) ([]eventsub.Channel, []string, error) {
 	byLogin := make(map[string]string, len(users))
 	for _, user := range users {
 		byLogin[twitch.ChannelKey(user.Login)] = user.UserID
@@ -73,7 +74,7 @@ func resolveEventSubChannels(channels []string, users []twitch.UserIdentity, par
 
 // resolveModeratorChannels treats Twitch's current role list as the authority.
 // Scope grants permit lookup/subscription; they never establish a room role.
-func resolveModeratorChannels(ctx context.Context, lookup twitch.ModeratedChannelLookup, identity auth.TokenIdentity, scopes []auth.Scope, channels []eventsub.Channel) ([]string, error) {
+func resolveModeratorChannels(ctx context.Context, lookup broadcast.ModeratedChannelLookup, identity auth.TokenIdentity, scopes []auth.Scope, channels []eventsub.Channel) ([]string, error) {
 	if !eventsub.CanReadModeration(scopes) || !slices.Contains(scopes, auth.ScopeUserReadModeratedChannels) {
 		return nil, nil
 	}

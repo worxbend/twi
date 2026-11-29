@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -189,7 +190,7 @@ func applyBadgeRoles(entry *chatterEntry, badges []twitch.Badge) {
 // applyFollowers marks chatters that appear in a Get Channel Followers page.
 // Only logins already known to the roster are recorded, so polling followers
 // never invents chatters who have not been seen in this channel.
-func (r *chatterRoster) applyFollowers(followers []twitch.Follower) {
+func (r *chatterRoster) applyFollowers(followers []broadcast.Follower) {
 	if r == nil {
 		return
 	}

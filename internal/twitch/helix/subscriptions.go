@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 const (
@@ -23,7 +23,7 @@ type SubscriptionsClient struct {
 	transport
 }
 
-var _ twitch.SubscriptionLookup = (*SubscriptionsClient)(nil)
+var _ broadcast.SubscriptionLookup = (*SubscriptionsClient)(nil)
 
 // NewSubscriptionsClient creates a SubscriptionLookup backed by Twitch
 // Helix HTTP. The returned client performs no network I/O until
@@ -39,13 +39,13 @@ func NewSubscriptionsClient(cfg SubscriptionsClientConfig) *SubscriptionsClient 
 // Twitch returns `total`/`points` on every page regardless of how many
 // subscriber rows are requested, so limit only bounds the (unused, for
 // count purposes) row data and can stay small.
-func (c *SubscriptionsClient) GetBroadcasterSubscriptions(ctx context.Context, broadcasterID string, limit int) (twitch.SubscriptionsPage, error) {
+func (c *SubscriptionsClient) GetBroadcasterSubscriptions(ctx context.Context, broadcasterID string, limit int) (broadcast.SubscriptionsPage, error) {
 	broadcasterID = strings.TrimSpace(broadcasterID)
 	if broadcasterID == "" {
-		return twitch.SubscriptionsPage{}, fmt.Errorf("get Twitch broadcaster subscriptions: missing broadcaster ID")
+		return broadcast.SubscriptionsPage{}, fmt.Errorf("get Twitch broadcaster subscriptions: missing broadcaster ID")
 	}
 	if err := ctx.Err(); err != nil {
-		return twitch.SubscriptionsPage{}, err
+		return broadcast.SubscriptionsPage{}, err
 	}
 	limit = clampLimit(limit, defaultSubscriptionsPageLimit, maxSubscriptionsPageLimit)
 
@@ -54,7 +54,7 @@ func (c *SubscriptionsClient) GetBroadcasterSubscriptions(ctx context.Context, b
 		"first":          {strconv.Itoa(limit)},
 	})
 	if err != nil {
-		return twitch.SubscriptionsPage{}, credentialSafeUserError("create Twitch broadcaster subscriptions request", err, c.token())
+		return broadcast.SubscriptionsPage{}, credentialSafeUserError("create Twitch broadcaster subscriptions request", err, c.token())
 	}
 
 	decoded, err := getJSON[helixSubscriptionsResponse](ctx, c.transport, endpoint, errorLabels{
@@ -62,15 +62,15 @@ func (c *SubscriptionsClient) GetBroadcasterSubscriptions(ctx context.Context, b
 		subject:  "broadcaster subscriptions",
 		endpoint: "Get Broadcaster Subscriptions",
 
-		channelAPIReasons: map[int]twitch.ChannelAPIReason{
-			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
+		channelAPIReasons: map[int]broadcast.ChannelAPIReason{
+			http.StatusUnauthorized: broadcast.ChannelAPIMissingScope,
 		},
 	})
 	if err != nil {
-		return twitch.SubscriptionsPage{}, err
+		return broadcast.SubscriptionsPage{}, err
 	}
 
-	return twitch.SubscriptionsPage(decoded), nil
+	return broadcast.SubscriptionsPage(decoded), nil
 }
 
 type helixSubscriptionsResponse struct {

@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
@@ -40,7 +40,7 @@ func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetChannelInformation error = %v", err)
 	}
-	want := twitch.ChannelInfo{
+	want := broadcast.ChannelInfo{
 		BroadcasterID:    "123",
 		BroadcasterLogin: "alpha",
 		BroadcasterName:  "Alpha",
@@ -86,7 +86,7 @@ func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testin
 	})
 
 	title := "New title"
-	err := client.ModifyChannelInformation(context.Background(), "123", twitch.ChannelInfoUpdate{Title: &title})
+	err := client.ModifyChannelInformation(context.Background(), "123", broadcast.ChannelInfoUpdate{Title: &title})
 	if err != nil {
 		t.Fatalf("ModifyChannelInformation error = %v", err)
 	}
@@ -98,7 +98,7 @@ func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testin
 
 func TestHelixChannelsClientModifyChannelInformationEmptyUpdateSkipsNetwork(t *testing.T) {
 	client := NewChannelsClient(ChannelsClientConfig{Endpoint: "http://unused.invalid"})
-	if err := client.ModifyChannelInformation(context.Background(), "123", twitch.ChannelInfoUpdate{}); err != nil {
+	if err := client.ModifyChannelInformation(context.Background(), "123", broadcast.ChannelInfoUpdate{}); err != nil {
 		t.Fatalf("ModifyChannelInformation error = %v, want nil for empty update", err)
 	}
 }
@@ -115,21 +115,21 @@ func TestHelixChannelsClientMissingScopeIsDetectable(t *testing.T) {
 	if err == nil {
 		t.Fatal("GetChannelInformation error = nil, want 401 error")
 	}
-	if !twitch.IsMissingScope(err) {
+	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true for a 401 response", err)
 	}
 
-	modifyErr := client.ModifyChannelInformation(context.Background(), "123", twitch.ChannelInfoUpdate{Title: strPtr("x")})
-	if !twitch.IsMissingScope(modifyErr) {
+	modifyErr := client.ModifyChannelInformation(context.Background(), "123", broadcast.ChannelInfoUpdate{Title: strPtr("x")})
+	if !broadcast.IsMissingScope(modifyErr) {
 		t.Fatalf("IsMissingScope(%v) = false, want true for a 401 response", modifyErr)
 	}
 }
 
 func TestIsMissingScopeFalseForOtherErrors(t *testing.T) {
-	if twitch.IsMissingScope(nil) {
+	if broadcast.IsMissingScope(nil) {
 		t.Fatal("IsMissingScope(nil) = true, want false")
 	}
-	if twitch.IsMissingScope(fmt.Errorf("some other error")) {
+	if broadcast.IsMissingScope(fmt.Errorf("some other error")) {
 		t.Fatal("IsMissingScope(generic error) = true, want false")
 	}
 }

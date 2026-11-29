@@ -137,13 +137,13 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
 | `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
 | `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
-| `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
+| `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075); `runtimeapp` also `broadcast` (`ModeratedChannelLookup` role proof, T-120) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
 | `broadcast` | `twitch` | none | adapters, UI |
 | `history` (root) | `automation`, `twitch`, `privatefs` (cursor files, T-075) | none | `database/sql`, `modernc.org/sqlite`, `chatservice`, `output`, adapters, UI |
 | `history/replay` | `history`, `automation` | none | `history/sqlite`, UI, `cli` |
 | `history/sqlite` | `history`, `automation`, `privatefs`, `paths` | modernc sqlite | UI, `cli`, `chatservice` |
 | `doctor` | `config`, `auth`, `storage`, `privatefs`, `paths`, `display`, `twitch`, `secret` | x/term (if used) | `render`, `animation`, `theme`, `charm.land/*` |
-| `twitch/irc`, `twitch/eventsub`, `twitch/helix` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/jsonbody`, `twitch/eventstream`, `debuglog`, `sendquota` | gempir (irc), coder/websocket (eventsub) | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
+| `twitch/irc`, `twitch/eventsub`, `twitch/helix` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/jsonbody`, `twitch/eventstream`, `debuglog`, `sendquota`; `twitch/helix` also `broadcast` (the ports it implements, T-120) | gempir (irc), coder/websocket (eventsub) | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
 | `twitch/eventstream`, `twitch/jsonbody` | `twitch` (eventstream only) | none | everything else |
 | `storage` | `auth`, `secret`, `privatefs`, `paths` | none | UI, L2 |
 | `sendquota` | `twitch`, `privatefs`, `paths` | x/sys | `auth`, UI, L2 |
@@ -222,6 +222,17 @@ T-120 moved the token-validation identity types (`TokenValidator`,
 `AuthorizationGrant`) from `twitch` to `auth`, which removed `twitch -> auth`.
 The packages that named them through `twitch` now import `auth` for those L1
 values: `chatservice`, `livechat` and `producer` (L2) and `config` (L3).
+Two files edited by parallel tasks (`cli/chat_live.go`, T-199, and
+`livechat/service_source.go`, T-097) still use forwarders in
+`twitch/token_validation.go`, so `twitch -> auth` stays a known violation
+until they switch to the `auth` names and the forwarder file is deleted.
+
+T-120 also moved the broadcast-metadata types and ports (`channel.go`,
+`marker.go`, `clip.go`, `follower.go`, `subscription.go`, `stream.go`,
+`game.go`, `user.go`, `followed_channel.go`, `moderated_channels.go`) from
+`twitch` to `broadcast`. `twitch/helix` implements those ports, so it may
+import `broadcast`; `runtimeapp` reads moderator-role proof through
+`broadcast.ModeratedChannelLookup`.
 
 ### Enforcement
 

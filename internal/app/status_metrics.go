@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -23,7 +24,7 @@ type chatByteSample struct {
 type streamStatusTickMsg struct{}
 
 type streamStatusResolvedMsg struct {
-	results []twitch.StreamInfo
+	results []broadcast.StreamInfo
 	err     error
 }
 
@@ -64,7 +65,7 @@ func (m shellModel) resolveStreamStatusCommand() tea.Cmd {
 // same convention applyNewFollowerActivity uses, so twi doesn't log a
 // misleading "went live" for a stream that was already live before twi
 // started.
-func (m *shellModel) applyStreamStatusResults(results []twitch.StreamInfo) {
+func (m *shellModel) applyStreamStatusResults(results []broadcast.StreamInfo) {
 	for _, result := range results {
 		state, open := m.channels.lookup(result.UserLogin)
 		if !open {

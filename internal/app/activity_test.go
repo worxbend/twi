@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -76,7 +77,7 @@ func TestRecordActivityFromMessageCheerUsesSingularBit(t *testing.T) {
 
 func TestApplyNewFollowerActivityEstablishesBaselineSilently(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.applyNewFollowerActivity([]twitch.Follower{
+	model.applyNewFollowerActivity([]broadcast.Follower{
 		{UserID: "1", UserName: "First"},
 		{UserID: "2", UserName: "Second"},
 	})
@@ -90,9 +91,9 @@ func TestApplyNewFollowerActivityEstablishesBaselineSilently(t *testing.T) {
 
 func TestApplyNewFollowerActivityDetectsNewFollowersAfterBaseline(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.applyNewFollowerActivity([]twitch.Follower{{UserID: "1", UserName: "First"}})
+	model.applyNewFollowerActivity([]broadcast.Follower{{UserID: "1", UserName: "First"}})
 
-	model.applyNewFollowerActivity([]twitch.Follower{
+	model.applyNewFollowerActivity([]broadcast.Follower{
 		{UserID: "2", UserName: "Second", FollowedAt: time.Date(2026, 7, 14, 21, 0, 0, 0, time.UTC)},
 		{UserID: "1", UserName: "First"},
 	})
@@ -104,7 +105,7 @@ func TestApplyNewFollowerActivityDetectsNewFollowersAfterBaseline(t *testing.T) 
 	}
 
 	// Polling again with the same data must not re-report the same follower.
-	model.applyNewFollowerActivity([]twitch.Follower{
+	model.applyNewFollowerActivity([]broadcast.Follower{
 		{UserID: "2", UserName: "Second"},
 		{UserID: "1", UserName: "First"},
 	})
@@ -120,7 +121,7 @@ func TestApplyNewFollowerActivityReseedsOversizedSeenSet(t *testing.T) {
 		model.activity.seenFollowerIDs[strconv.Itoa(i)] = true
 	}
 
-	model.applyNewFollowerActivity([]twitch.Follower{
+	model.applyNewFollowerActivity([]broadcast.Follower{
 		{UserID: "new-1", UserName: "First"},
 		{UserID: "new-2", UserName: "Second"},
 	})

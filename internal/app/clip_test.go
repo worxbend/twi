@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
@@ -63,11 +63,11 @@ func TestParseClipCommandRecognizesVariants(t *testing.T) {
 }
 
 func TestLiveShellClipInputCreatesClip(t *testing.T) {
-	fake := &appFakeClipManager{clip: twitch.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"}}
+	fake := &appFakeClipManager{clip: broadcast.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"}}
 	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
 	model.services.clipManager = fake
-	model.services.userLookup = &appFakeUserLookup{users: []twitch.UserIdentity{{UserID: "456", Login: "example"}}}
+	model.services.userLookup = &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "456", Login: "example"}}}
 	model.selfBroadcasterID = "123"
 	model.activeChannelState().composerText = "/clip T-5m"
 
@@ -152,7 +152,7 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 
 	cmd := model.scheduleClipCreate(state, clipOffsets{})
 	msg := cmd().(clipCreatedMsg)
-	if !twitch.IsMissingScope(msg.err) {
+	if !broadcast.IsMissingScope(msg.err) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
 	model = model.applyClipCreated(msg)
@@ -177,7 +177,7 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 
 	cmd := model.scheduleClipCreate(state, clipOffsets{})
 	msg := cmd().(clipCreatedMsg)
-	if !twitch.IsClipCreationUnavailable(msg.err) {
+	if !broadcast.IsClipCreationUnavailable(msg.err) {
 		t.Fatalf("err = %v, want a not-live error", msg.err)
 	}
 	model = model.applyClipCreated(msg)
@@ -195,7 +195,7 @@ func TestClipCreatedAfterChannelCloseDoesNotResurrectChannel(t *testing.T) {
 
 	model = model.applyClipCreated(clipCreatedMsg{
 		channel: "example",
-		clip:    twitch.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"},
+		clip:    broadcast.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"},
 	})
 	if model.channelIsOpen("example") {
 		t.Fatal("clip completing after the channel was closed resurrected it")

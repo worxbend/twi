@@ -5,38 +5,39 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 type appFakeChannelManager struct {
-	info       twitch.ChannelInfo
+	info       broadcast.ChannelInfo
 	getErr     error
 	modifyErr  error
-	lastUpdate twitch.ChannelInfoUpdate
+	lastUpdate broadcast.ChannelInfoUpdate
 	modified   bool
 }
 
-func (f *appFakeChannelManager) GetChannelInformation(context.Context, string) (twitch.ChannelInfo, error) {
+func (f *appFakeChannelManager) GetChannelInformation(context.Context, string) (broadcast.ChannelInfo, error) {
 	return f.info, f.getErr
 }
 
-func (f *appFakeChannelManager) ModifyChannelInformation(_ context.Context, _ string, update twitch.ChannelInfoUpdate) error {
+func (f *appFakeChannelManager) ModifyChannelInformation(_ context.Context, _ string, update broadcast.ChannelInfoUpdate) error {
 	f.modified = true
 	f.lastUpdate = update
 	return f.modifyErr
 }
 
 type appFakeGameLookup struct {
-	games map[string]twitch.Game
+	games map[string]broadcast.Game
 	err   error
 }
 
-func (f *appFakeGameLookup) SearchCategories(_ context.Context, query string, limit int) ([]twitch.Game, error) {
+func (f *appFakeGameLookup) SearchCategories(_ context.Context, query string, limit int) ([]broadcast.Game, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	query = strings.ToLower(strings.TrimSpace(query))
-	var matches []twitch.Game
+	var matches []broadcast.Game
 	for name, game := range f.games {
 		if query == "" || strings.Contains(strings.ToLower(name), query) {
 			matches = append(matches, game)
@@ -50,60 +51,60 @@ func (f *appFakeGameLookup) SearchCategories(_ context.Context, query string, li
 }
 
 type appFakeUserLookup struct {
-	users []twitch.UserIdentity
+	users []broadcast.UserIdentity
 	err   error
 }
 
-func (f *appFakeUserLookup) GetUsers(context.Context, twitch.UserLookupRequest) ([]twitch.UserIdentity, error) {
+func (f *appFakeUserLookup) GetUsers(context.Context, broadcast.UserLookupRequest) ([]broadcast.UserIdentity, error) {
 	return f.users, f.err
 }
 
 type appFakeFollowerLookup struct {
-	page twitch.FollowersPage
+	page broadcast.FollowersPage
 	err  error
 }
 
-func (f *appFakeFollowerLookup) GetChannelFollowers(context.Context, string, int) (twitch.FollowersPage, error) {
+func (f *appFakeFollowerLookup) GetChannelFollowers(context.Context, string, int) (broadcast.FollowersPage, error) {
 	return f.page, f.err
 }
 
 type appFakeSubscriptionLookup struct {
-	page twitch.SubscriptionsPage
+	page broadcast.SubscriptionsPage
 	err  error
 }
 
-func (f *appFakeSubscriptionLookup) GetBroadcasterSubscriptions(context.Context, string, int) (twitch.SubscriptionsPage, error) {
+func (f *appFakeSubscriptionLookup) GetBroadcasterSubscriptions(context.Context, string, int) (broadcast.SubscriptionsPage, error) {
 	return f.page, f.err
 }
 
 type appFakeClipManager struct {
-	clip   twitch.Clip
+	clip   broadcast.Clip
 	err    error
 	calls  int
 	lastID string
 }
 
-func (f *appFakeClipManager) CreateClip(_ context.Context, broadcasterID string) (twitch.Clip, error) {
+func (f *appFakeClipManager) CreateClip(_ context.Context, broadcasterID string) (broadcast.Clip, error) {
 	f.calls++
 	f.lastID = broadcasterID
 	return f.clip, f.err
 }
 
 type appFakeMarkerManager struct {
-	markers   []twitch.StreamMarker
+	markers   []broadcast.StreamMarker
 	getErr    error
-	created   twitch.StreamMarker
+	created   broadcast.StreamMarker
 	createErr error
 
 	lastCreateDescription string
 	createCalls           int
 }
 
-func (f *appFakeMarkerManager) GetStreamMarkers(context.Context, string, int) ([]twitch.StreamMarker, error) {
+func (f *appFakeMarkerManager) GetStreamMarkers(context.Context, string, int) ([]broadcast.StreamMarker, error) {
 	return f.markers, f.getErr
 }
 
-func (f *appFakeMarkerManager) CreateStreamMarker(_ context.Context, _ string, description string) (twitch.StreamMarker, error) {
+func (f *appFakeMarkerManager) CreateStreamMarker(_ context.Context, _ string, description string) (broadcast.StreamMarker, error) {
 	f.createCalls++
 	f.lastCreateDescription = description
 	return f.created, f.createErr

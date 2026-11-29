@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -46,7 +47,7 @@ type channelPickerEntry struct {
 }
 
 type followedChannelsResolvedMsg struct {
-	channels []twitch.FollowedChannel
+	channels []broadcast.FollowedChannel
 	err      error
 }
 
@@ -105,7 +106,7 @@ func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
 	// Sorted once here rather than on every channelPickerEntries call: the
 	// list changes only when this message arrives, while the entries are
 	// rebuilt on every keystroke and render.
-	slices.SortStableFunc(m.followedChannelList, func(a, b twitch.FollowedChannel) int {
+	slices.SortStableFunc(m.followedChannelList, func(a, b broadcast.FollowedChannel) int {
 		return strings.Compare(strings.ToLower(a.BroadcasterLogin), strings.ToLower(b.BroadcasterLogin))
 	})
 	m.clampChannelPickerSelection()

@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixGamesClientSearchCategories(t *testing.T) {
@@ -28,7 +28,7 @@ func TestHelixGamesClientSearchCategories(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchCategories error = %v", err)
 	}
-	want := []twitch.Game{{ID: "33214", Name: "Fortnite"}, {ID: "509670", Name: "Fortnite Creative"}}
+	want := []broadcast.Game{{ID: "33214", Name: "Fortnite"}, {ID: "509670", Name: "Fortnite Creative"}}
 	if !reflect.DeepEqual(games, want) {
 		t.Fatalf("games = %#v, want %#v", games, want)
 	}

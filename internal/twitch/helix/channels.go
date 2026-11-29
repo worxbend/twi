@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // ChannelsClient reads and updates channel info through Twitch Helix
@@ -18,7 +18,7 @@ type ChannelsClient struct {
 	transport
 }
 
-var _ twitch.ChannelManager = (*ChannelsClient)(nil)
+var _ broadcast.ChannelManager = (*ChannelsClient)(nil)
 
 // NewChannelsClient creates a ChannelManager backed by Twitch Helix
 // HTTP. The returned client performs no network I/O until a method is
@@ -32,28 +32,28 @@ func NewChannelsClient(cfg ChannelsClientConfig) *ChannelsClient {
 
 // GetChannelInformation performs one Helix Get Channel Information request
 // for the given broadcaster ID.
-func (c *ChannelsClient) GetChannelInformation(ctx context.Context, broadcasterID string) (twitch.ChannelInfo, error) {
+func (c *ChannelsClient) GetChannelInformation(ctx context.Context, broadcasterID string) (broadcast.ChannelInfo, error) {
 	broadcasterID = strings.TrimSpace(broadcasterID)
 	if broadcasterID == "" {
-		return twitch.ChannelInfo{}, fmt.Errorf("get Twitch channel information: missing broadcaster ID")
+		return broadcast.ChannelInfo{}, fmt.Errorf("get Twitch channel information: missing broadcaster ID")
 	}
 	if err := ctx.Err(); err != nil {
-		return twitch.ChannelInfo{}, err
+		return broadcast.ChannelInfo{}, err
 	}
 
 	endpoint, err := c.channelsURL(broadcasterID)
 	if err != nil {
-		return twitch.ChannelInfo{}, credentialSafeUserError("create Twitch channel information request", err, c.token())
+		return broadcast.ChannelInfo{}, credentialSafeUserError("create Twitch channel information request", err, c.token())
 	}
 	decoded, err := getJSON[helixChannelsResponse](ctx, c.transport, endpoint, channelErrorLabels("get Twitch channel information", "Get Channel Information"))
 	if err != nil {
-		return twitch.ChannelInfo{}, err
+		return broadcast.ChannelInfo{}, err
 	}
 	if len(decoded.Data) == 0 {
-		return twitch.ChannelInfo{}, fmt.Errorf("get Twitch channel information: no channel found for broadcaster")
+		return broadcast.ChannelInfo{}, fmt.Errorf("get Twitch channel information: no channel found for broadcaster")
 	}
 	item := decoded.Data[0]
-	return twitch.ChannelInfo{
+	return broadcast.ChannelInfo{
 		BroadcasterID:    strings.TrimSpace(item.BroadcasterID),
 		BroadcasterLogin: strings.TrimSpace(item.BroadcasterLogin),
 		BroadcasterName:  textsafe.Display(strings.TrimSpace(item.BroadcasterName)),
@@ -68,7 +68,7 @@ func (c *ChannelsClient) GetChannelInformation(ctx context.Context, broadcasterI
 // ModifyChannelInformation performs one Helix Modify Channel Information
 // request, sending only the fields set on update. A successful request
 // returns Twitch's 204 No Content response as a nil error.
-func (c *ChannelsClient) ModifyChannelInformation(ctx context.Context, broadcasterID string, update twitch.ChannelInfoUpdate) error {
+func (c *ChannelsClient) ModifyChannelInformation(ctx context.Context, broadcasterID string, update broadcast.ChannelInfoUpdate) error {
 	broadcasterID = strings.TrimSpace(broadcasterID)
 	if broadcasterID == "" {
 		return fmt.Errorf("modify Twitch channel information: missing broadcaster ID")
@@ -107,8 +107,8 @@ func channelErrorLabels(action, endpoint string) errorLabels {
 		action:   action,
 		subject:  "channel information",
 		endpoint: endpoint,
-		channelAPIReasons: map[int]twitch.ChannelAPIReason{
-			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
+		channelAPIReasons: map[int]broadcast.ChannelAPIReason{
+			http.StatusUnauthorized: broadcast.ChannelAPIMissingScope,
 		},
 	}
 }

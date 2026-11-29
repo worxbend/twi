@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
@@ -40,7 +40,7 @@ func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateStreamMarker error = %v", err)
 	}
-	want := twitch.StreamMarker{
+	want := broadcast.StreamMarker{
 		ID:              "123",
 		CreatedAt:       time.Date(2026, 7, 14, 20, 0, 0, 0, time.UTC),
 		Description:     "hype moment",
@@ -112,12 +112,12 @@ func TestHelixMarkersClientMissingScopeIsDetectable(t *testing.T) {
 	if err == nil {
 		t.Fatal("CreateStreamMarker error = nil, want 401 error")
 	}
-	if !twitch.IsMissingScope(err) {
+	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
 
 	_, err = client.GetStreamMarkers(context.Background(), "123", 20)
-	if !twitch.IsMissingScope(err) {
+	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true for GetStreamMarkers 401", err)
 	}
 }
@@ -134,10 +134,10 @@ func TestHelixMarkersClientNoVideoFoundIsDetectable(t *testing.T) {
 	if err == nil {
 		t.Fatal("GetStreamMarkers error = nil, want 404 error")
 	}
-	if !twitch.IsNoVideoFound(err) {
+	if !broadcast.IsNoVideoFound(err) {
 		t.Fatalf("IsNoVideoFound(%v) = false, want true", err)
 	}
-	if twitch.IsMissingScope(err) {
+	if broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = true, want false for a 404", err)
 	}
 }

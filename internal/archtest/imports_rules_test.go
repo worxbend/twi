@@ -119,10 +119,19 @@ var productionRules = []rule{
 		why: "ADR 0011 L2: credential use cases; storage and config are declared compromises (T-107)",
 	},
 	{
-		pkgs:         []string{"internal/runtimeauth", "internal/runtimeapp"},
+		pkgs:         []string{"internal/runtimeauth"},
 		allow:        []string{"internal/auth", "internal/secret", "internal/twitch", "internal/privatefs", "internal/paths"},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: token managers use auth types and privatefs locks under paths' state dir, never helix, jsonbody or sendquota",
+	},
+	{
+		pkgs: []string{"internal/runtimeapp"},
+		allow: []string{
+			"internal/auth", "internal/secret", "internal/twitch", "internal/broadcast", "internal/privatefs", "internal/paths",
+		},
+		denyExternal: innerLayerDeny, transitive: true,
+		why: "ADR 0011 L2: the app-token manager uses auth types, broadcast's moderated-channel port and privatefs locks, " +
+			"never helix, jsonbody or sendquota",
 	},
 	{
 		pkgs: []string{"internal/broadcast"}, allow: []string{"internal/twitch"},
@@ -171,10 +180,16 @@ var productionRules = []rule{
 			"OAuth token refresh belongs to runtimeauth, never a second HTTP client here",
 	},
 	{
-		pkgs:  []string{"internal/twitch/eventsub", "internal/twitch/helix"},
+		pkgs:  []string{"internal/twitch/eventsub"},
 		allow: twitchAdapterAllow,
 		why: "ADR 0011 L3: Twitch adapters translate wire formats into the twitch model; " +
 			"no UI, application, config, storage, history or cli",
+	},
+	{
+		pkgs:  []string{"internal/twitch/helix"},
+		allow: slices.Concat(twitchAdapterAllow, []string{"internal/broadcast"}),
+		why: "ADR 0011 L3: helix implements the broadcast ports and translates wire formats into the twitch " +
+			"and broadcast models; no UI, other application packages, config, storage, history or cli",
 	},
 	{
 		pkgs: []string{"internal/twitch/adaptertest"}, allow: []string{"internal/twitch", "internal/textsafe"},

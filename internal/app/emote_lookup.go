@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/assets"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -42,7 +43,7 @@ func (m *shellModel) scheduleBroadcasterIDLookup() tea.Cmd {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
-		results, err := lookup.GetUsers(ctx, twitch.UserLookupRequest{UserLogins: []string{channel}})
+		results, err := lookup.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{channel}})
 		var userID string
 		if err == nil {
 			for _, result := range results {

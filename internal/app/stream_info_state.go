@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 // streamInfoField is one editable row on the Stream Info tab.
@@ -34,7 +34,7 @@ type streamInfoState struct {
 	loading  bool
 	loaded   bool
 	loadErr  string
-	original twitch.ChannelInfo
+	original broadcast.ChannelInfo
 
 	title          string
 	category       string
@@ -55,7 +55,7 @@ type streamInfoState struct {
 // seedStreamInfoFields resets the working field values (and the confirmed
 // snapshot they are diffed against on save) from a Twitch-side ChannelInfo,
 // after either a successful load or a successful save.
-func (m *shellModel) seedStreamInfoFields(info twitch.ChannelInfo) {
+func (m *shellModel) seedStreamInfoFields(info broadcast.ChannelInfo) {
 	m.streamInfo.original = info
 	m.streamInfo.title = info.Title
 	m.streamInfo.category = info.GameName
@@ -65,7 +65,7 @@ func (m *shellModel) seedStreamInfoFields(info twitch.ChannelInfo) {
 }
 
 // diffChannelInfo returns the changed fields and the snapshot after the save.
-func (s streamInfoState) diffChannelInfo() (update twitch.ChannelInfoUpdate, next twitch.ChannelInfo) {
+func (s streamInfoState) diffChannelInfo() (update broadcast.ChannelInfoUpdate, next broadcast.ChannelInfo) {
 	title := strings.TrimSpace(s.title)
 	category := strings.TrimSpace(s.category)
 	language := strings.TrimSpace(s.language)

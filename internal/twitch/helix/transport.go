@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
@@ -158,7 +159,7 @@ type errorLabels struct {
 	// -- "your token lacks a scope" versus "that channel is not live" --
 	// fill this in; the rest leave it empty and their failures arrive as
 	// plain errors.
-	channelAPIReasons map[int]twitch.ChannelAPIReason
+	channelAPIReasons map[int]broadcast.ChannelAPIReason
 }
 
 // responseError turns a non-2xx Helix response into an error whose message is
@@ -166,7 +167,7 @@ type errorLabels struct {
 func (t transport) responseError(resp *http.Response, labels errorLabels) error {
 	wrapped := t.httpError(resp, labels)
 	if reason, ok := labels.channelAPIReasons[resp.StatusCode]; ok {
-		return twitch.NewChannelAPIError(reason, resp.StatusCode, wrapped)
+		return broadcast.NewChannelAPIError(reason, resp.StatusCode, wrapped)
 	}
 	return wrapped
 }

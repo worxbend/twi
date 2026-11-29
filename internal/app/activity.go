@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -190,7 +191,7 @@ func (m *shellModel) appendActivity(entry activityEntry) {
 // per newly seen follower, oldest first. The very first poll only
 // establishes the seen-set as a baseline; it never floods the log by
 // treating every existing follower as "new".
-func (m *shellModel) applyNewFollowerActivity(page []twitch.Follower) {
+func (m *shellModel) applyNewFollowerActivity(page []broadcast.Follower) {
 	hadBaseline := m.activity.seenFollowerIDs != nil
 	if !hadBaseline {
 		m.activity.seenFollowerIDs = make(map[string]bool, len(page))

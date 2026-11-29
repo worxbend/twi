@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // TestCategoryPickerReopenInvalidatesInFlightSearch guards the generation
@@ -14,7 +14,7 @@ import (
 // the reopened picker's generation and overwrote its state.
 func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]twitch.Game{
+	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
 		"Old Game": {ID: "1", Name: "Old Game"},
 		"Fortnite": {ID: "33214", Name: "Fortnite"},
 	}}
@@ -44,7 +44,7 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 // picker was open must both be discarded once esc closes it.
 func TestCategoryPickerEscInvalidatesInFlightWork(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]twitch.Game{
+	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
 		"Fortnite": {ID: "33214", Name: "Fortnite"},
 	}}
 	model.streamInfo.category = "Fortnite"

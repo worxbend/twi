@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -25,7 +25,7 @@ type FollowersClient struct {
 	transport
 }
 
-var _ twitch.FollowerLookup = (*FollowersClient)(nil)
+var _ broadcast.FollowerLookup = (*FollowersClient)(nil)
 
 // NewFollowersClient creates a FollowerLookup backed by Twitch Helix
 // HTTP. The returned client performs no network I/O until
@@ -40,13 +40,13 @@ func NewFollowersClient(cfg FollowersClientConfig) *FollowersClient {
 // GetChannelFollowers fetches broadcasterID's total follower count and its
 // most recent followers (moderator_id is set to broadcasterID itself, the
 // only case twi needs: a broadcaster reading their own followers).
-func (c *FollowersClient) GetChannelFollowers(ctx context.Context, broadcasterID string, limit int) (twitch.FollowersPage, error) {
+func (c *FollowersClient) GetChannelFollowers(ctx context.Context, broadcasterID string, limit int) (broadcast.FollowersPage, error) {
 	broadcasterID = strings.TrimSpace(broadcasterID)
 	if broadcasterID == "" {
-		return twitch.FollowersPage{}, fmt.Errorf("get Twitch channel followers: missing broadcaster ID")
+		return broadcast.FollowersPage{}, fmt.Errorf("get Twitch channel followers: missing broadcaster ID")
 	}
 	if err := ctx.Err(); err != nil {
-		return twitch.FollowersPage{}, err
+		return broadcast.FollowersPage{}, err
 	}
 	limit = clampLimit(limit, defaultFollowersPageLimit, maxFollowersPageLimit)
 
@@ -56,7 +56,7 @@ func (c *FollowersClient) GetChannelFollowers(ctx context.Context, broadcasterID
 		"first":          {strconv.Itoa(limit)},
 	})
 	if err != nil {
-		return twitch.FollowersPage{}, credentialSafeUserError("create Twitch channel followers request", err, c.token())
+		return broadcast.FollowersPage{}, credentialSafeUserError("create Twitch channel followers request", err, c.token())
 	}
 
 	decoded, err := getJSON[helixFollowersResponse](ctx, c.transport, endpoint, errorLabels{
@@ -64,24 +64,24 @@ func (c *FollowersClient) GetChannelFollowers(ctx context.Context, broadcasterID
 		subject:  "channel followers",
 		endpoint: "Get Channel Followers",
 
-		channelAPIReasons: map[int]twitch.ChannelAPIReason{
-			http.StatusUnauthorized: twitch.ChannelAPIMissingScope,
+		channelAPIReasons: map[int]broadcast.ChannelAPIReason{
+			http.StatusUnauthorized: broadcast.ChannelAPIMissingScope,
 		},
 	})
 	if err != nil {
-		return twitch.FollowersPage{}, err
+		return broadcast.FollowersPage{}, err
 	}
-	followers := make([]twitch.Follower, 0, len(decoded.Data))
+	followers := make([]broadcast.Follower, 0, len(decoded.Data))
 	for _, item := range decoded.Data {
 		followedAt, _ := time.Parse(time.RFC3339, item.FollowedAt)
-		followers = append(followers, twitch.Follower{
+		followers = append(followers, broadcast.Follower{
 			UserID:     strings.TrimSpace(item.UserID),
 			UserLogin:  strings.TrimSpace(item.UserLogin),
 			UserName:   textsafe.Display(strings.TrimSpace(item.UserName)),
 			FollowedAt: followedAt,
 		})
 	}
-	return twitch.FollowersPage{Total: decoded.Total, Followers: followers}, nil
+	return broadcast.FollowersPage{Total: decoded.Total, Followers: followers}, nil
 }
 
 type helixFollowersResponse struct {

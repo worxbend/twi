@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/broadcast"
 )
 
 // NET-018: RequestTimeout used to be read only by SendChatClient. Every other
@@ -19,7 +19,7 @@ func TestRequestTimeoutBoundsEachAttempt(t *testing.T) {
 		call func(context.Context, ClientConfig) error
 	}{
 		{name: "read", call: func(ctx context.Context, cfg ClientConfig) error {
-			_, err := NewUsersClient(cfg).GetUsers(ctx, twitch.UserLookupRequest{UserLogins: []string{"example"}})
+			_, err := NewUsersClient(cfg).GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{"example"}})
 			return err
 		}},
 		{name: "write", call: func(ctx context.Context, cfg ClientConfig) error {

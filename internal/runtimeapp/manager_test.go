@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -46,10 +47,10 @@ type moderatorProof struct {
 	calls    int
 }
 
-func (m *moderatorProof) GetModeratedChannels(context.Context, string, []string) ([]twitch.ModeratedChannel, error) {
+func (m *moderatorProof) GetModeratedChannels(context.Context, string, []string) ([]broadcast.ModeratedChannel, error) {
 	m.calls++
 	if m.verified {
-		return []twitch.ModeratedChannel{{BroadcasterID: "broadcaster"}}, nil
+		return []broadcast.ModeratedChannel{{BroadcasterID: "broadcaster"}}, nil
 	}
 	return nil, nil
 }
