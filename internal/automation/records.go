@@ -83,5 +83,4 @@ type Record struct {
 	TargetMessageID      string            `json:"target_message_id,omitempty"`
 	TargetUserID         string            `json:"target_user_id,omitempty"`
 	Reason               string            `json:"reason,omitempty"`
-	Sequence             int64             `json:"-"`
 }
