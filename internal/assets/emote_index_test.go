@@ -3,7 +3,9 @@ package assets
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/worxbend/twi/internal/twitch"
@@ -176,5 +178,147 @@ func TestEmoteIndexReturnedSliceDoesNotShareCache(t *testing.T) {
 	}
 	if second[0].Name != "Kappa" {
 		t.Fatalf("cached entry name = %q, want %q (caller mutation leaked into the cache)", second[0].Name, "Kappa")
+	}
+}
+
+var errEmoteFetch = errors.New("emote fetch failed")
+
+// blockingEmoteLister holds every fetch until release is closed or the
+// fetch's own context ends, and counts the fetches it was asked for. With
+// failFirst, the first fetch fails once released.
+type blockingEmoteLister struct {
+	calls     atomic.Int32
+	release   chan struct{}
+	failFirst bool
+}
+
+func newBlockingEmoteLister() *blockingEmoteLister {
+	return &blockingEmoteLister{release: make(chan struct{})}
+}
+
+func (l *blockingEmoteLister) GetGlobalEmotes(ctx context.Context) ([]twitch.EmoteMetadata, error) {
+	call := l.calls.Add(1)
+	select {
+	case <-l.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if l.failFirst && call == 1 {
+		return nil, errEmoteFetch
+	}
+	return []twitch.EmoteMetadata{{ID: "1", Name: "Kappa"}}, nil
+}
+
+func (l *blockingEmoteLister) GetChannelEmotes(ctx context.Context, _ string) ([]twitch.EmoteMetadata, error) {
+	return l.GetGlobalEmotes(ctx)
+}
+
+type emoteLoadResult struct {
+	entries []EmoteEntry
+	err     error
+}
+
+// startLoads runs callers concurrent Loads of the global list and returns
+// the channel their results arrive on.
+func startLoads(ctx context.Context, idx *EmoteIndex, callers int) <-chan emoteLoadResult {
+	results := make(chan emoteLoadResult, callers)
+	for range callers {
+		go func() {
+			entries, err := idx.Load(ctx, "")
+			results <- emoteLoadResult{entries: entries, err: err}
+		}()
+	}
+	return results
+}
+
+// TestEmoteIndexConcurrentMissesShareOneFetch is the NET-024 regression:
+// lookups of one uncached key used to start one Helix fetch each.
+func TestEmoteIndexConcurrentMissesShareOneFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lister := newBlockingEmoteLister()
+		const callers = 8
+		results := startLoads(t.Context(), NewEmoteIndex(lister), callers)
+		synctest.Wait()
+		close(lister.release)
+
+		for range callers {
+			got := <-results
+			if got.err != nil || len(got.entries) != 1 {
+				t.Fatalf("Load = (%#v, %v), want the one shared entry", got.entries, got.err)
+			}
+		}
+		if calls := lister.calls.Load(); calls != 1 {
+			t.Fatalf("fetches = %d, want 1 shared by %d concurrent lookups", calls, callers)
+		}
+	})
+}
+
+func TestEmoteIndexSharedFailureReachesEveryCallerAndIsNotCached(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lister := newBlockingEmoteLister()
+		lister.failFirst = true
+		idx := NewEmoteIndex(lister)
+		const callers = 4
+		results := startLoads(t.Context(), idx, callers)
+		synctest.Wait()
+		close(lister.release)
+
+		for range callers {
+			if got := <-results; !errors.Is(got.err, errEmoteFetch) {
+				t.Fatalf("Load error = %v, want the shared fetch's error", got.err)
+			}
+		}
+		if calls := lister.calls.Load(); calls != 1 {
+			t.Fatalf("fetches = %d, want 1 shared by %d concurrent lookups", calls, callers)
+		}
+
+		entries, err := idx.Load(t.Context(), "")
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("Load after a failed fetch = (%#v, %v), want a fresh successful fetch", entries, err)
+		}
+		if calls := lister.calls.Load(); calls != 2 {
+			t.Fatalf("fetches = %d, want 2 (a failed fetch must not be cached)", calls)
+		}
+	})
+}
+
+// TestEmoteIndexCanceledCallerDoesNotFailSharedFetch pins that the shared
+// fetch runs detached from the caller that started it: that caller giving
+// up must not fail the callers still waiting on the same fetch.
+func TestEmoteIndexCanceledCallerDoesNotFailSharedFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lister := newBlockingEmoteLister()
+		idx := NewEmoteIndex(lister)
+		starterCtx, cancelStarter := context.WithCancel(t.Context())
+		starter := startLoads(starterCtx, idx, 1)
+		synctest.Wait()
+		joiner := startLoads(t.Context(), idx, 1)
+		synctest.Wait()
+
+		cancelStarter()
+		if got := <-starter; !errors.Is(got.err, context.Canceled) {
+			t.Fatalf("canceled caller's Load error = %v, want context.Canceled", got.err)
+		}
+		close(lister.release)
+		if got := <-joiner; got.err != nil || len(got.entries) != 1 {
+			t.Fatalf("waiting caller's Load = (%#v, %v), want the shared entry", got.entries, got.err)
+		}
+		if calls := lister.calls.Load(); calls != 1 {
+			t.Fatalf("fetches = %d, want 1 shared fetch", calls)
+		}
+	})
+}
+
+func TestEmoteIndexEndedContextStartsNoFetch(t *testing.T) {
+	lister := newBlockingEmoteLister()
+	close(lister.release)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := NewEmoteIndex(lister).Load(ctx, ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Load error = %v, want context.Canceled", err)
+	}
+	if calls := lister.calls.Load(); calls != 0 {
+		t.Fatalf("fetches = %d, want 0 for a caller whose context had already ended", calls)
 	}
 }

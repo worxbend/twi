@@ -393,6 +393,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- Concurrent emote-list lookups for one channel (Ctrl+E autocomplete, the
+  composer's quick-select row) share one Helix request instead of sending
+  one each. A failed request is not cached; the next lookup retries it.
 - `twi chat` raises at most one desktop notification per event kind and
   channel every 5 seconds. A burst, such as a gift bomb, notifies once at
   once and once more with a count when the 5 seconds end ("Gift subscription
