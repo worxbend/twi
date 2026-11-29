@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 func TestSharedIRCServiceReconnectReplaysRuntimeChannels(t *testing.T) {
@@ -90,7 +91,7 @@ func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 	reader := newFakeTwitchTransport(8)
 	recorder := &nativeRecorder{records: make(chan automation.Record, 8), ready: make(chan string, 8), lost: make(chan struct{}, 8)}
 	source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
-		return chatservice.New(chatservice.Config{Channels: []string{"alpha"}, Factory: func(context.Context) (chatservice.Reader, error) { return reader, nil }})
+		return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return reader, nil }})
 	}, "eventsub", recorder)
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +193,7 @@ func TestServiceChatSourceReconnectWithCancelledContextKeepsSession(t *testing.T
 		first := newFakeTwitchTransport(4)
 		var dials atomic.Int32
 		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
-			return chatservice.New(chatservice.Config{Channels: []string{"alpha"}, Factory: func(context.Context) (chatservice.Reader, error) {
+			return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) {
 				if dials.Add(1) > 1 {
 					return newFakeTwitchTransport(4), nil
 				}
@@ -247,7 +248,7 @@ func TestServiceChatSourceReconnectReturnsCredentialSafeDialError(t *testing.T) 
 		dialErr := errors.New("dial failed " + token)
 		var dials atomic.Int32
 		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
-			return chatservice.New(chatservice.Config{Channels: []string{"alpha"}, Factory: func(context.Context) (chatservice.Reader, error) {
+			return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) {
 				if dials.Add(1) > 1 {
 					return nil, dialErr
 				}

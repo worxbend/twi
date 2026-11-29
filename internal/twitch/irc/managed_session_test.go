@@ -21,6 +21,7 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 func managedPipe(t *testing.T, channels []string) (*managedSession, net.Conn) {
@@ -285,7 +286,7 @@ func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	service, err := chatservice.New(chatservice.Config{Factory: func(context.Context) (chatservice.Reader, error) { return client, nil }, Channels: []string{"alpha"}, ConnectTimeout: time.Second})
+	service, err := chatservice.New(chatservice.Config{Factory: func(context.Context) (chatservice.Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

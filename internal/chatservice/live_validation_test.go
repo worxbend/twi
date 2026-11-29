@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/helix"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 // This suite is opt-in and read-only. It never logs chat text or credentials.
@@ -40,7 +41,7 @@ func TestLiveControlledEventSubReconnect(t *testing.T) {
 		t.Fatal("EventSub read grant missing")
 	}
 	created := make(chan *eventsub.Client, 3)
-	service, err := chatservice.New(chatservice.Config{Channels: []string{channel}, ConnectTimeout: 35 * time.Second, MaxReconnects: 2, Factory: func(context.Context) (chatservice.Reader, error) {
+	service, err := chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels(channel), ConnectTimeout: 35 * time.Second, MaxReconnects: 2, Factory: func(context.Context) (chatservice.Reader, error) {
 		reader, err := eventsub.NewClient(eventsub.Config{AccountLogin: channel, UserID: identity.Identity.UserID, Subscriber: liveSubscriber{helix.NewEventSubSubscriptionsClient(helix.ClientConfig{ClientID: clientID, OAuthToken: token})}, Channels: []eventsub.Channel{{Login: channel, ID: identity.Identity.UserID}}, Scopes: []auth.Scope{auth.ScopeUserReadChat}})
 		if err == nil {
 			created <- reader

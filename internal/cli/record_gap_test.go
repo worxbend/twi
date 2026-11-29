@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 // gapScriptReader plays one scripted connection: alpha joins, Twitch asks for
@@ -114,7 +115,7 @@ func TestRecordPersistsGapReasonsVerbatim(t *testing.T) {
 			r := newRunner()
 			r.recordReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 				cfg := tt.config()
-				cfg.Channels = []string{"alpha"}
+				cfg.Channels = twitchtest.MustChannels("alpha")
 				return chatservice.New(cfg)
 			}
 			var stdout, stderr bytes.Buffer

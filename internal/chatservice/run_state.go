@@ -12,7 +12,7 @@ import (
 // current transport; reconnect replaces all three together.
 type runState struct {
 	output          chan Event
-	channels        []string
+	channels        []twitch.Channel
 	session         *Session
 	client          Reader
 	upstream        <-chan twitch.Event
@@ -26,7 +26,7 @@ type runState struct {
 	loss            lossCounter
 }
 
-func newRunState(session *Session, upstream <-chan twitch.Event, output chan Event, channels []string) *runState {
+func newRunState(session *Session, upstream <-chan twitch.Event, output chan Event, channels []twitch.Channel) *runState {
 	return &runState{
 		output:   output,
 		channels: channels,
@@ -82,9 +82,10 @@ func (st *runState) reportUnavailable(ctx context.Context) bool {
 // already excluded when the readiness deadline passes.
 func (st *runState) excludeUnready(ctx context.Context) bool {
 	for _, channel := range st.channels {
-		if !st.ready[twitch.ChannelKey(channel)] && !st.excluded[twitch.ChannelKey(channel)] {
-			st.excluded[twitch.ChannelKey(channel)] = true
-			if !st.emit(ctx, Event{Kind: EventUnavailable, Channel: twitch.ChannelKey(channel), Reason: "channel readiness timed out"}) {
+		login := channel.String()
+		if !st.ready[login] && !st.excluded[login] {
+			st.excluded[login] = true
+			if !st.emit(ctx, Event{Kind: EventUnavailable, Channel: login, Reason: "channel readiness timed out"}) {
 				return false
 			}
 		}
@@ -97,7 +98,7 @@ func (st *runState) excludeUnready(ctx context.Context) bool {
 func (st *runState) markReady(ctx context.Context, roomChannel string) bool {
 	channel := twitch.ChannelKey(roomChannel)
 	for _, wanted := range st.channels {
-		if twitch.ChannelKey(wanted) == channel && !st.ready[channel] && !st.excluded[channel] {
+		if wanted.String() == channel && !st.ready[channel] && !st.excluded[channel] {
 			st.ready[channel] = true
 			st.observed = true
 			if !st.emit(ctx, Event{Kind: EventReady, Channel: channel}) {

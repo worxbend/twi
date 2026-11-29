@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 	"slices"
 	"strings"
 	"sync"
@@ -36,7 +37,7 @@ func receive(t *testing.T, events <-chan Event) Event {
 }
 func TestReadinessRequiresEveryRoomState(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
-	service, err := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: []string{"alpha", "beta"}, ConnectTimeout: 30 * time.Millisecond})
+	service, err := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "beta"), ConnectTimeout: 30 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func TestReadinessRequiresEveryRoomState(t *testing.T) {
 }
 func TestDropsReportedWithoutNextMessage(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: []string{"alpha"}})
+	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha")})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	events, _ := service.Run(ctx)
@@ -73,7 +74,7 @@ func TestDropsReportedWithoutNextMessage(t *testing.T) {
 func TestHourlyAuthFailureEndsCapture(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
 	var calls atomic.Int32
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: []string{"alpha"}, ValidationInterval: time.Millisecond, Validate: func(context.Context) error {
+	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ValidationInterval: time.Millisecond, Validate: func(context.Context) error {
 		if calls.Add(1) > 1 {
 			return errors.New("revoked")
 		}
@@ -102,7 +103,7 @@ func TestReconnectCreatesGapAndRechecksQuietReadiness(t *testing.T) {
 			return first, nil
 		}
 		return second, nil
-	}, Channels: []string{"alpha"}, ConnectTimeout: 30 * time.Millisecond})
+	}, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: 30 * time.Millisecond})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	events, _ := service.Run(ctx)
@@ -123,7 +124,7 @@ func TestReconnectCreatesGapAndRechecksQuietReadiness(t *testing.T) {
 
 func TestPartialReadinessExcludesUnavailableChannel(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: []string{"alpha", "beta"}, AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
+	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "beta"), AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	events, _ := service.Run(ctx)
@@ -147,7 +148,7 @@ type partiallyResolvedReader struct {
 func (p *partiallyResolvedReader) UnavailableChannels() []string { return p.unavailable }
 func TestIdentityExclusionDoesNotWaitForReadinessTimeout(t *testing.T) {
 	client := &partiallyResolvedReader{fakeClient: &fakeClient{events: make(chan twitch.Event, 8)}, unavailable: []string{"missing"}}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: []string{"alpha", "missing"}, AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
+	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "missing"), AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	events, err := service.Run(ctx)
@@ -171,7 +172,7 @@ func TestIdentityExclusionDoesNotWaitForReadinessTimeout(t *testing.T) {
 
 func TestStartupAuthRetriesPreserveInitialReadinessDeadline(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: []string{"alpha"}, ConnectTimeout: 20 * time.Millisecond})
+	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: 20 * time.Millisecond})
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	events, err := service.Run(ctx)
@@ -210,7 +211,7 @@ func TestStartupAuthRetriesPreserveInitialReadinessDeadline(t *testing.T) {
 }
 func TestReconnectAfterObservedRecordRequiresGapBeforeReadiness(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: []string{"alpha", "beta"}})
+	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "beta")})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	events, _ := service.Run(ctx)
@@ -465,7 +466,7 @@ func pinEvents(groups ...[]string) []string { return slices.Concat(groups...) }
 var runScenarios = []runScenario{
 	{
 		name:   "every channel ready",
-		config: Config{Channels: []string{"alpha", "beta"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha", "beta")},
 		steps: []runStep{
 			stepSend(0, upConnection(twitch.ConnectionEventConnect, nil)), stepSend(0, upRoomState("alpha")),
 			stepSend(0, upRoomState("Beta")), stepAdvance(2 * time.Second), stepSend(0, upMessage("alpha")),
@@ -476,27 +477,27 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:   "readiness deadline fails a full capture",
-		config: Config{Channels: []string{"alpha", "beta"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha", "beta")},
 		steps:  []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(2 * time.Second)},
 		want: runTrace{Events: pinEvents(pinReady, []string{pinDeadline}),
 			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
 	},
 	{
 		name:   "readiness deadline excludes unready channels from a partial capture",
-		config: Config{Channels: []string{"alpha", "beta"}, AllowPartial: true},
+		config: Config{Channels: twitchtest.MustChannels("alpha", "beta"), AllowPartial: true},
 		steps:  []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(2 * time.Second), stepSend(0, upMessage("alpha"))},
 		want: runTrace{Events: pinEvents(pinReady, []string{"unavailable beta channel readiness timed out", "event message"}),
 			Readers: []string{"reader0"}},
 	},
 	{
 		name:   "readiness deadline fails a partial capture with nothing ready",
-		config: Config{Channels: []string{"alpha", "beta"}, AllowPartial: true},
+		config: Config{Channels: twitchtest.MustChannels("alpha", "beta"), AllowPartial: true},
 		steps:  []runStep{stepAdvance(2 * time.Second)},
 		want:   runTrace{Events: []string{pinDeadline}, Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
 	},
 	{
 		name:   "unavailable identity is excluded before readiness",
-		config: Config{Channels: []string{"alpha", "missing"}, AllowPartial: true},
+		config: Config{Channels: twitchtest.MustChannels("alpha", "missing"), AllowPartial: true},
 		wrap: func(f *fakeClient) Reader {
 			return &partiallyResolvedReader{fakeClient: f, unavailable: []string{"Missing"}}
 		},
@@ -506,7 +507,7 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:    "disconnect after readiness reconnects behind a gap",
-		config:  Config{Channels: []string{"alpha"}},
+		config:  Config{Channels: twitchtest.MustChannels("alpha")},
 		readers: 2,
 		steps: []runStep{
 			stepSend(0, upRoomState("alpha")), stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)),
@@ -517,7 +518,7 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:    "closed upstream reconnects behind a gap",
-		config:  Config{Channels: []string{"alpha"}},
+		config:  Config{Channels: twitchtest.MustChannels("alpha")},
 		readers: 2,
 		steps: []runStep{
 			stepSend(0, upRoomState("alpha")), stepCloseUpstream(0), stepAdvance(time.Second), stepSend(1, upRoomState("alpha")),
@@ -527,7 +528,7 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:   "terminal error on a closed upstream ends the run",
-		config: Config{Channels: []string{"alpha"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha")},
 		wrap: func(f *fakeClient) Reader {
 			return &terminalReader{fakeClient: f, err: errors.New("subscription revoked")}
 		},
@@ -537,21 +538,21 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:   "auth failure notice ends the run",
-		config: Config{Channels: []string{"alpha"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha")},
 		steps:  []runStep{stepSend(0, twitch.Event{Kind: twitch.EventNotice, Notice: twitch.Notice{AuthFailed: true}})},
 		want: runTrace{Events: []string{"error err=twitch authentication failed"},
 			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
 	},
 	{
 		name:   "error event ends the run with its error",
-		config: Config{Channels: []string{"alpha"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha")},
 		steps:  []runStep{stepSend(0, twitch.Event{Kind: twitch.EventError, Err: errors.New("transport broke")})},
 		want: runTrace{Events: []string{"error err=transport broke"},
 			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
 	},
 	{
 		name:   "auth failure disconnect ends the run without a gap",
-		config: Config{Channels: []string{"alpha"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha")},
 		steps: []runStep{
 			stepSend(0, upRoomState("alpha")),
 			stepSend(0, upConnection(twitch.ConnectionEventDisconnect, fmt.Errorf("login: %w", twitch.ErrAuthFailed))),
@@ -561,7 +562,7 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:      "auth failure while reconnecting ends the run",
-		config:    Config{Channels: []string{"alpha"}},
+		config:    Config{Channels: twitchtest.MustChannels("alpha")},
 		failDials: map[int]error{1: fmt.Errorf("refresh: %w", twitch.ErrAuthFailed)},
 		steps: []runStep{
 			stepSend(0, upRoomState("alpha")), stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)),
@@ -572,7 +573,7 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:      "reconnect attempts run out",
-		config:    Config{Channels: []string{"alpha"}, MaxReconnects: 2},
+		config:    Config{Channels: twitchtest.MustChannels("alpha"), MaxReconnects: 2},
 		failDials: map[int]error{1: errDialRefused, 2: errDialRefused},
 		steps: []runStep{
 			stepSend(0, upRoomState("alpha")), stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)),
@@ -583,7 +584,7 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:    "startup reconnect keeps the initial readiness deadline",
-		config:  Config{Channels: []string{"alpha"}},
+		config:  Config{Channels: twitchtest.MustChannels("alpha")},
 		readers: 2,
 		steps:   []runStep{stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)), stepAdvance(2 * time.Second)},
 		want: runTrace{Events: []string{pinDeadline},
@@ -591,14 +592,14 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:   "startup readiness expires while retrying",
-		config: Config{Channels: []string{"alpha"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha")},
 		steps:  []runStep{stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)), stepAdvance(2 * time.Second)},
 		want: runTrace{Events: []string{"error err=chat startup readiness timed out"},
 			Readers: []string{"reader0", "nil", "nil"}, Closed: []int{0}, Done: true},
 	},
 	{
 		name:   "overflow is reported on the loss tick and before the next event",
-		config: Config{Channels: []string{"alpha"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha")},
 		steps: []runStep{
 			stepDrops(0, 5), stepAdvance(100 * time.Millisecond), stepDrops(0, 7), stepSend(0, upMessage("alpha")),
 		},
@@ -608,14 +609,14 @@ var runScenarios = []runScenario{
 	},
 	{
 		name:   "transport reconnect after an observed record is a gap",
-		config: Config{Channels: []string{"alpha", "beta"}},
+		config: Config{Channels: twitchtest.MustChannels("alpha", "beta")},
 		steps:  []runStep{stepSend(0, upMessage("alpha")), stepSend(0, upConnection(twitch.ConnectionEventReconnect, nil))},
 		want: runTrace{Events: []string{"event message", "gap reconnecting", "event connection reconnect"},
 			Readers: []string{"reader0"}},
 	},
 	{
 		name:               "failed revalidation ends the run",
-		config:             Config{Channels: []string{"alpha"}, ValidationInterval: time.Second},
+		config:             Config{Channels: twitchtest.MustChannels("alpha"), ValidationInterval: time.Second},
 		rejectRevalidation: true,
 		steps:              []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(time.Second)},
 		want: runTrace{Events: pinEvents(pinReady, []string{"gap authorization_failed err=token revoked", "error err=token revoked"}),

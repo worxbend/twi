@@ -48,7 +48,7 @@ type Config struct {
 	// as network joins belongs on a goroutine the callee owns.
 	ReaderChanged      func(Reader)
 	Factory            func(context.Context) (Reader, error)
-	Channels           []string
+	Channels           []twitch.Channel
 	ConnectTimeout     time.Duration
 	Buffer             int
 	Validate           func(context.Context) error
@@ -64,14 +64,11 @@ func New(config Config) (*Service, error) {
 	if config.Factory == nil {
 		return nil, errors.New("chat reader factory required")
 	}
-	selected, err := twitch.ParseChannels(config.Channels)
+	selected, err := uniqueChannels(config.Channels)
 	if err != nil {
 		return nil, err
 	}
-	config.Channels = make([]string, len(selected))
-	for i, channel := range selected {
-		config.Channels[i] = channel.String()
-	}
+	config.Channels = selected
 	if len(config.Channels) == 0 && !config.AllowEmptySelection || len(config.Channels) > twitch.MaxJoinedChannels {
 		return nil, fmt.Errorf("chat reader requires 1 to %d channels", twitch.MaxJoinedChannels)
 	}
@@ -87,8 +84,25 @@ func New(config Config) (*Service, error) {
 	if config.MaxReconnects <= 0 {
 		config.MaxReconnects = 5
 	}
-	config.Channels = append([]string(nil), config.Channels...)
 	return &Service{config: config}, nil
+}
+
+// uniqueChannels copies the selection without repeats, in input order. The
+// copy keeps the caller's slice out of the running service. A zero Channel is
+// a caller bug: readiness would wait on a room that does not exist.
+func uniqueChannels(channels []twitch.Channel) ([]twitch.Channel, error) {
+	unique := make([]twitch.Channel, 0, len(channels))
+	seen := make(map[twitch.Channel]bool, len(channels))
+	for _, channel := range channels {
+		if !channel.Valid() {
+			return nil, twitch.ErrInvalidChannel
+		}
+		if !seen[channel] {
+			seen[channel] = true
+			unique = append(unique, channel)
+		}
+	}
+	return unique, nil
 }
 
 // Identity returns the token identity from Config.Identity, or the zero
@@ -101,7 +115,9 @@ func (s *Service) Identity() twitch.TokenIdentity {
 }
 
 // SelectedChannels returns a copy of the capture selection.
-func (s *Service) SelectedChannels() []string { return append([]string(nil), s.config.Channels...) }
+func (s *Service) SelectedChannels() []twitch.Channel {
+	return append([]twitch.Channel(nil), s.config.Channels...)
+}
 
 // Run starts a bounded reader. Callers must cancel the context when done.
 func (s *Service) Run(ctx context.Context) (<-chan Event, error) {
@@ -252,7 +268,7 @@ func (s *Service) handleUpstream(ctx context.Context, st *runState, e twitch.Eve
 	}
 	if e.Kind == twitch.EventNotice {
 		for _, channel := range s.config.Channels {
-			if twitch.ChannelKey(e.Notice.Channel) == twitch.ChannelKey(channel) {
+			if twitch.ChannelKey(e.Notice.Channel) == channel.String() {
 				st.observed = true
 				break
 			}

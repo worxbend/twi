@@ -57,7 +57,11 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport au
 		}
 		return readerFactory(ctx)
 	}
-	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: allowPartial, Factory: factory, Channels: []string(o.channels), ConnectTimeout: o.connectTimeout, Validate: manager.Validate})
+	selected, err := twitch.ParseChannels(o.channels)
+	if err != nil {
+		return nil, err
+	}
+	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: allowPartial, Factory: factory, Channels: selected, ConnectTimeout: o.connectTimeout, Validate: manager.Validate})
 }
 func isAuthDataError(err error) bool { return errors.Is(err, twitch.ErrAuthFailed) }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 // callRecorder logs each recorder call ServiceChatSource makes and returns
@@ -465,7 +466,7 @@ func TestServiceChatSourceReportsServiceIdentity(t *testing.T) {
 		identity := twitch.TokenIdentity{UserID: "42", Login: "reader"}
 		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 			return chatservice.New(chatservice.Config{
-				Channels: []string{"alpha"},
+				Channels: twitchtest.MustChannels("alpha"),
 				Identity: func() twitch.TokenIdentity { return identity },
 				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
 			})

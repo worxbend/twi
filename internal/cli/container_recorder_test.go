@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 type containerRecorderReader struct{}
@@ -42,7 +43,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 	defer stop()
 	r := newRunner()
 	r.recordReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
-		return chatservice.New(chatservice.Config{Channels: []string{"alpha"}, Factory: func(context.Context) (chatservice.Reader, error) { return containerRecorderReader{}, nil }})
+		return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return containerRecorderReader{}, nil }})
 	}
 	path := "/state/private/history.db"
 	if mode == "permissions" {

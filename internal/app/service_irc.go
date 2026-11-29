@@ -39,7 +39,11 @@ func NewServiceIRCClient(ctx context.Context, factory ChatTransportFactory, chan
 	lifetime, endLifetime := context.WithCancel(ctx)
 	client := &ServiceIRCClient{logger: logger, lifetime: lifetime, endLifetime: endLifetime, stopRejoin: func() {}}
 	source, err := NewServiceChatSource(lifetime, func(context.Context) (*chatservice.Service, error) {
-		return chatservice.New(chatservice.Config{Channels: channels, AllowEmptySelection: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
+		selected, err := twitch.ParseChannels(channels)
+		if err != nil {
+			return nil, err
+		}
+		return chatservice.New(chatservice.Config{Channels: selected, AllowEmptySelection: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
 	}, automation.TransportIRC, recorder)
 	if err != nil {
 		endLifetime()

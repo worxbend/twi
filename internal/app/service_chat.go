@@ -128,7 +128,7 @@ func (c *ServiceChatSource) start(startup context.Context) error {
 	}
 	selected := map[string]bool{}
 	for _, channel := range service.SelectedChannels() {
-		selected[twitch.ChannelKey(channel)] = true
+		selected[channel.String()] = true
 	}
 	done := make(chan struct{})
 	c.mu.Lock()
