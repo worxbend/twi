@@ -46,6 +46,17 @@ func styledText(text, foreground, background string, bold bool) string {
 		Render(text)
 }
 
+// backgroundSpaces paints count blank cells in background; zero or a
+// negative count draws nothing.
+func backgroundSpaces(count int, background string) string {
+	if count <= 0 {
+		return ""
+	}
+	return lipgloss.NewStyle().
+		Background(lipgloss.Color(background)).
+		Render(strings.Repeat(" ", count))
+}
+
 // renderRuns draws runs left to right on background, padded or truncated to
 // exactly width cells. Every cell leaves with an explicit background: the
 // panes embed these lines inside an outer lipgloss style, and the first inner

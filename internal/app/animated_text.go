@@ -74,12 +74,3 @@ func centeredEffectLine(styled string, width int, background string) string {
 func paddedEffectLine(styled string, width int, background string) string {
 	return styled + backgroundSpaces(width-lipgloss.Width(styled), background)
 }
-
-func backgroundSpaces(count int, background string) string {
-	if count <= 0 {
-		return ""
-	}
-	return lipgloss.NewStyle().
-		Background(lipgloss.Color(background)).
-		Render(strings.Repeat(" ", count))
-}

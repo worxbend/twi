@@ -57,15 +57,15 @@ func (m shellModel) composerView(layout shellLayout) string {
 	}
 	for _, segments := range panelLines {
 		body := renderComposerSegments(segments, contentWidth, m.theme.Surface)
-		body = composerSurfaceSpaces(bodyPadding, m.theme.Surface) + body
-		body += composerSurfaceSpaces(bodyWidth-lipgloss.Width(body), m.theme.Surface)
+		body = backgroundSpaces(bodyPadding, m.theme.Surface) + body
+		body += backgroundSpaces(bodyWidth-lipgloss.Width(body), m.theme.Surface)
 		panel := lipgloss.NewStyle().
 			Foreground(lipgloss.Color(railColor)).
 			Background(lipgloss.Color(m.theme.Surface)).
 			Bold(m.composerFocused()).
 			Render("▌") + body
-		line := composerBackgroundLine(1, m.canvasBackground()) + panel
-		line += composerBackgroundLine(layout.width-lipgloss.Width(line), m.canvasBackground())
+		line := backgroundSpaces(1, m.canvasBackground()) + panel
+		line += backgroundSpaces(layout.width-lipgloss.Width(line), m.canvasBackground())
 		lines = append(lines, line)
 	}
 
@@ -270,17 +270,4 @@ func renderComposerSegments(segments []composerSegment, width int, background st
 		remaining -= lipgloss.Width(text)
 	}
 	return builder.String()
-}
-
-func composerSurfaceSpaces(width int, background string) string {
-	if width <= 0 {
-		return ""
-	}
-	return lipgloss.NewStyle().
-		Background(lipgloss.Color(background)).
-		Render(strings.Repeat(" ", width))
-}
-
-func composerBackgroundLine(width int, background string) string {
-	return composerSurfaceSpaces(width, background)
 }
