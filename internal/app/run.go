@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -37,19 +39,27 @@ type fdWriter interface {
 
 // shellTerminal is what a built shell runs on: interactive reports whether w
 // is a terminal the shell can take over, and run drives the Bubble Tea
-// program until it quits. Tests pass their own to run a shell without a TTY.
+// program until it quits and returns the final model. stderr takes what the
+// shell reports after it hands the terminal back, and saveWait bounds how
+// long exit waits for the last preferences save. Tests pass their own to run
+// a shell without a TTY.
 type shellTerminal struct {
 	interactive func(w io.Writer) bool
-	run         func(model tea.Model, options ...tea.ProgramOption) error
+	run         func(model tea.Model, options ...tea.ProgramOption) (tea.Model, error)
+	stderr      io.Writer
+	saveWait    time.Duration
 }
+
+// exitSaveWait is how long exit waits for the last preferences save before
+// giving up on a hung file system.
+const exitSaveWait = 2 * time.Second
 
 func processTerminal() shellTerminal {
-	return shellTerminal{interactive: isInteractiveTerminal, run: runProgram}
+	return shellTerminal{interactive: isInteractiveTerminal, run: runProgram, stderr: os.Stderr, saveWait: exitSaveWait}
 }
 
-func runProgram(model tea.Model, options ...tea.ProgramOption) error {
-	_, err := tea.NewProgram(model, options...).Run()
-	return err
+func runProgram(model tea.Model, options ...tea.ProgramOption) (tea.Model, error) {
+	return tea.NewProgram(model, options...).Run()
 }
 
 // RunClient starts the Bubble Tea chat shell against a real app-facing chat
@@ -100,7 +110,11 @@ func runShell(w io.Writer, model shellModel, opts ClientOptions, terminal shellT
 	defer stop()
 	model.lifetime = lifetime
 
-	return terminal.run(model, tea.WithOutput(w), tea.WithContext(lifetime))
+	final, err := terminal.run(model, tea.WithOutput(w), tea.WithContext(lifetime))
+	if shell, ok := final.(shellModel); ok {
+		savePreferencesOnExit(lifetime, shell, terminal)
+	}
+	return err
 }
 
 func isInteractiveTerminal(w io.Writer) bool {

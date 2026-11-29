@@ -108,6 +108,10 @@ report their build revision and `development` unless an explicit version is supp
   system no longer freezes input and drawing. Enter in the theme picker now
   closes it at once; a failed save keeps the theme for the session and says
   "not saved" in the status bar instead of keeping the picker open.
+- Quitting the chat UI right after a display toggle or a theme choice no
+  longer loses that change: the shell saves the final preferences on exit,
+  waits at most 2 seconds for a slow config file system, and says on stderr
+  when the save failed or timed out.
 - With `animation_mode = off`, chat timestamps and author ages ("now", "2m",
   "seen 5m") advance as the chat repaints. They used to keep the value a
   message was first drawn with.

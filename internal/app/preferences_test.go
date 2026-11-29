@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
@@ -143,5 +146,110 @@ func TestThemePickerClosesOnEnterAndReportsAFailedSaveLater(t *testing.T) {
 	}
 	if got := h.feedback(); !strings.Contains(got, "not saved: read-only file system") {
 		t.Fatalf("feedback = %q, want it to report the failed save", got)
+	}
+}
+
+// quittingTerminal is an interactive terminal whose program plays keys into
+// the shell and quits at once. Like Bubble Tea at quit, it drops the commands
+// the keys returned, unless finishCommands runs them first.
+type quittingTerminal struct {
+	t              *testing.T
+	keys           []tea.KeyPressMsg
+	finishCommands bool
+	saveWait       time.Duration
+	stderr         bytes.Buffer
+}
+
+func (q *quittingTerminal) terminal() shellTerminal {
+	return shellTerminal{
+		interactive: func(io.Writer) bool { return true },
+		run: func(model tea.Model, _ ...tea.ProgramOption) (tea.Model, error) {
+			h := &shellHarness{t: q.t, m: model.(shellModel)}
+			for _, key := range q.keys {
+				if cmd := h.send(key); q.finishCommands {
+					h.run(cmd)
+				}
+			}
+			return h.m, nil
+		},
+		stderr:   &q.stderr,
+		saveWait: q.saveWait,
+	}
+}
+
+func TestQuitRightAfterAToggleStillSavesTheFinalPreferences(t *testing.T) {
+	store := &recordingPreferencesStore{}
+	h := newPreferencesHarness(t, store)
+	quit := &quittingTerminal{t: t, keys: []tea.KeyPressMsg{ctrlG, ctrlG}, saveWait: time.Second}
+
+	if err := runShell(&bytes.Buffer{}, h.m, ClientOptions{}, quit.terminal()); err != nil {
+		t.Fatalf("runShell error = %v", err)
+	}
+
+	if got := store.savedLayouts(); len(got) != 1 || got[0] != string(display.LayoutCompact) {
+		t.Fatalf("saved layouts = %v, want the final [compact] exactly once", got)
+	}
+	if quit.stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want nothing after a good save", quit.stderr.String())
+	}
+}
+
+func TestQuitDoesNotSaveAgainWhatTheShellAlreadySaved(t *testing.T) {
+	store := &recordingPreferencesStore{}
+	h := newPreferencesHarness(t, store)
+	quit := &quittingTerminal{t: t, keys: []tea.KeyPressMsg{ctrlG}, finishCommands: true, saveWait: time.Second}
+
+	if err := runShell(&bytes.Buffer{}, h.m, ClientOptions{}, quit.terminal()); err != nil {
+		t.Fatalf("runShell error = %v", err)
+	}
+
+	if got := store.savedLayouts(); len(got) != 1 || got[0] != string(display.LayoutGrouped) {
+		t.Fatalf("saved layouts = %v, want [grouped] once", got)
+	}
+}
+
+func TestQuitReportsAFailedFinalSaveOnStderr(t *testing.T) {
+	store := &recordingPreferencesStore{fail: func(config.UIPreferences) error {
+		return errors.New("read-only file system")
+	}}
+	h := newPreferencesHarness(t, store)
+	quit := &quittingTerminal{t: t, keys: []tea.KeyPressMsg{ctrlG}, saveWait: time.Second}
+
+	if err := runShell(&bytes.Buffer{}, h.m, ClientOptions{}, quit.terminal()); err != nil {
+		t.Fatalf("runShell error = %v", err)
+	}
+
+	if got := quit.stderr.String(); !strings.Contains(got, "UI preferences may not be saved: read-only file system") {
+		t.Fatalf("stderr = %q, want it to report the failed save", got)
+	}
+}
+
+// hungPreferencesStore never finishes a save until the test ends.
+type hungPreferencesStore struct{ release chan struct{} }
+
+func (s hungPreferencesStore) Save(config.UIPreferences) error {
+	<-s.release
+	return nil
+}
+
+func TestQuitGivesUpOnAHungPreferencesSave(t *testing.T) {
+	store := hungPreferencesStore{release: make(chan struct{})}
+	t.Cleanup(func() { close(store.release) })
+	h := newPreferencesHarness(t, store)
+	quit := &quittingTerminal{t: t, keys: []tea.KeyPressMsg{ctrlG}, saveWait: 20 * time.Millisecond}
+
+	returned := make(chan error, 1)
+	go func() { returned <- runShell(&bytes.Buffer{}, h.m, ClientOptions{}, quit.terminal()) }()
+	select {
+	case err := <-returned:
+		if err != nil {
+			t.Fatalf("runShell error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("runShell still waiting on a hung save, want it to give up after saveWait")
+	}
+
+	if got := quit.stderr.String(); !strings.Contains(got, "UI preferences may not be saved") {
+		t.Fatalf("stderr = %q, want it to report the abandoned save", got)
 	}
 }

@@ -21,11 +21,11 @@ type recordingTerminal struct {
 func (r *recordingTerminal) terminal() shellTerminal {
 	return shellTerminal{
 		interactive: func(io.Writer) bool { return true },
-		run: func(model tea.Model, options ...tea.ProgramOption) error {
+		run: func(model tea.Model, options ...tea.ProgramOption) (tea.Model, error) {
 			r.runs++
 			r.model, _ = model.(shellModel)
 			r.options = options
-			return nil
+			return model, nil
 		},
 	}
 }
@@ -98,9 +98,9 @@ func TestRunShellPrintsOneFrameWithoutATerminal(t *testing.T) {
 	var out bytes.Buffer
 	terminal := shellTerminal{
 		interactive: func(io.Writer) bool { return false },
-		run: func(tea.Model, ...tea.ProgramOption) error {
+		run: func(model tea.Model, _ ...tea.ProgramOption) (tea.Model, error) {
 			t.Fatal("non-interactive output started a program")
-			return nil
+			return model, nil
 		},
 	}
 

@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"fmt"
+	"log/slog"
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
@@ -34,11 +37,14 @@ type preferenceSaving struct {
 // preferenceWriter runs saves one at a time and never writes a snapshot older
 // than one it already tried. Bubble Tea runs commands concurrently, so two
 // quick toggles may reach the store in either order; each save carries the
-// whole snapshot, so skipping the older one loses nothing.
+// whole snapshot, so skipping the older one loses nothing. It also tries each
+// snapshot at most once, so the save on exit never repeats a command's save.
 type preferenceWriter struct {
 	store  PreferencesStore
 	mu     sync.Mutex
 	newest uint64
+	// newestErr is the outcome of the save numbered newest.
+	newestErr error
 }
 
 func newPreferenceSaving(store PreferencesStore) preferenceSaving {
@@ -64,13 +70,52 @@ func (s *preferenceSaving) save(label string, prefs config.UIPreferences) tea.Cm
 func (w *preferenceWriter) write(seq uint64, prefs config.UIPreferences) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if seq < w.newest {
+	switch {
+	case seq < w.newest:
 		// A newer snapshot was already written or tried; this result is
 		// superseded and the shell ignores it.
 		return nil
+	case seq == w.newest:
+		// This snapshot was already tried; its outcome stands.
+		return w.newestErr
 	}
 	w.newest = seq
-	return w.store.Save(prefs)
+	w.newestErr = w.store.Save(prefs)
+	return w.newestErr
+}
+
+// flush saves prefs, the shell's newest snapshot, unless that save was
+// already tried, and waits for it until ctx ends. Bubble Tea drops the
+// commands still pending when it quits, so the newest save may never have
+// run. A save still stuck on a hung file system is left running: the
+// process is exiting.
+func (s preferenceSaving) flush(ctx context.Context, prefs config.UIPreferences) error {
+	if s.writer == nil || s.seq == 0 {
+		return nil
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.writer.write(s.seq, prefs) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return fmt.Errorf("gave up waiting for the config file: %w", ctx.Err())
+	}
+}
+
+// savePreferencesOnExit flushes the final shell's preferences within
+// terminal.saveWait. The shell has no status bar any more, so a failure goes
+// to terminal.stderr and the debug log.
+func savePreferencesOnExit(ctx context.Context, final shellModel, terminal shellTerminal) {
+	wait, cancel := context.WithTimeout(ctx, terminal.saveWait)
+	defer cancel()
+	err := final.settings.saving.flush(wait, final.settings.prefs)
+	if err == nil {
+		return
+	}
+	reason := config.RedactDisplayValue(err.Error())
+	final.debugLogger.Log(ctx, "app.preferences.exit_save_failed", slog.String("error", reason))
+	fmt.Fprintf(terminal.stderr, "twi: UI preferences may not be saved: %s\n", reason)
 }
 
 // failureFeedback is the status text for msg: set only when msg is the
