@@ -158,3 +158,11 @@ disabled on non-unix builds (`storage` checks that before any file access).
   tests, by composing the single-rule checks instead of calling `CheckFile`
   or `CheckDir`. The `runtimeauth` refresh lock uses `EnsureDir` and
   `WithLock` and reports privatefs's messages.
+
+## Open changes
+
+- Credential owner check: `CredentialPolicy()` still has `RequireOwner`
+  off, so the credential store does not check who owns the credential file
+  or its directory (see Target rule for a leaf). Turning it on is a
+  behaviour change and needs its own `fix` task with a CHANGELOG line. No
+  plan task owns it yet.

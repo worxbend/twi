@@ -428,7 +428,7 @@ Read as "package may import these internal packages". Anything not listed is den
 | `sendquota` | `twitch`, `privatefs`, `paths` | x/sys | `auth`, UI, L2 |
 | `output` | `automation` | none | `twitch` (after T-099), UI |
 | `automation/fromtwitch` | `automation`, `twitch`, `textsafe` | none | UI, L2 |
-| `config` | `display`, `secret`, `privatefs`, `paths` | none | `theme`, `twitch` (target; documented edge until T-121), UI, `cli` |
+| `config` | `display`, `secret`, `auth` (`TokenCredentials`, T-120), `twitch` (root only; allowed edge per ADR 0011, T-122), `privatefs`, `paths` | none | `theme`, `twitch/irc|helix|eventsub`, UI, `cli` |
 | `debuglog` | `secret`, `privatefs` | none | `auth` (after T-079) |
 | `notify` | `termtext` | none | UI, L2 |
 | `assets` | `twitch` | none | UI, L2, `cli` |
@@ -3671,7 +3671,7 @@ Behaviour fixes and features shipped in phase 5, each with a CHANGELOG line:
 | No test for the livechat per-channel `Healthy` health path. | T-174 |
 | `twitch.EventDropCounter` lives in `errors.go`. | small move, any phase |
 | `logout --local-only` with nothing saved prints "Deleted the saved credentials". | T-174 |
-| Docs: README/auth.md client-secret-required-for-refresh, `docs/config.md` doctor cache probe and new warnings, ADR 0011 historical "until T-110" text, stale irc `doc.go` callback comments. | T-173 |
+| Docs: README/auth.md client-secret-required-for-refresh, `docs/config.md` doctor cache probe and new warnings, ADR 0011 historical "until T-110" text, stale irc `doc.go` callback comments. | T-206 (done; the irc `doc.go` comments were already fixed by T-172) |
 | main `run(ctx, args, signals) int` with a no-subprocess signal test; `send_transports_test` passes the real `os.Environ()`. | T-174 |
 | Notify throttle per-key map never pruned (bounded by channels × kinds). | T-152 era |
 | Producer ignores `lease.Errors()`; lease leak window between opening and storing a lease. | T-174 |

@@ -59,6 +59,12 @@ The vocabulary for each context is defined in [the glossary](../glossary.md).
 | **Diagnostics** | generic | `doctor`, `debuglog` | `doctor` (checks registry), `debuglog` (logger, secure file open) | Read-only consumers of config, storage and privatefs. |
 | **Platform kernel** (shared, small, explicit) | generic | copies spread over storage, history, sendquota, config, cli; `textsafe`, `emoji` | `privatefs`, `paths`, `termtext`, `secret`, `textsafe`, `emoji` | Shared kernel: stdlib (plus `x/sys`, `uniseg`) only, no domain types. |
 
+The "Packages at `b7702a9`" column is a snapshot of that commit. Some files
+it names are gone: `cli/cli.go`, `cli/runtime_auth.go` and
+`cli/credential_holder.go`. Credential resolution and the holder now live in
+`credentials` (T-107). The runtimeauth and transport wiring lives in
+`bootstrap` (T-132).
+
 Relationships to keep explicit:
 
 1. Twitch IRC, EventSub and Helix wire formats -> adapters (ACL) -> `twitch`
@@ -76,6 +82,8 @@ Relationships to keep explicit:
 7. Shared kernels (`secret`, `privatefs`, `paths`, `termtext`, `textsafe`,
    `emoji`, `display`) are small, stdlib-based and jointly owned. Anything
    larger is duplicated per context instead.
+8. IRC `Connect` does not reconnect; `internal/chatservice` owns the
+   reconnect policy (T-172).
 
 ### History stores the published record
 
@@ -178,7 +186,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `chatservice` | `twitch`, `auth` (identity values, T-120) | none | UI, `livechat`, `capture`, `history`, adapters |
 | `livechat` | `twitch`, `auth` (identity values, T-120), `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
-| `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
+| `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth` (edge removed by T-110), `sendquota` (known violation: T-110's `Quota` port still names `sendquota.Role`, so T-113 removes it), UI, `cli` |
 | `credentials` | `auth`, `secret`, `storage` (declared compromise: `ErrUnsupportedCredentialFilePlatform`), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
 | `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075); `runtimeapp` also `broadcast` (`ModeratedChannelLookup` role proof, T-120) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
 | `broadcast` | `twitch` | none | adapters, UI |
@@ -222,6 +230,12 @@ each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `producer -> sendquota` (T-110), `runtimeapp -> twitch/helix` (T-109),
 `runtimeauth -> twitch/helix`, `runtimeauth -> twitch/jsonbody` (T-108),
 `twitch -> auth` (T-120).
+
+That list is the historical seed of the ratchet. Every edge in it has been
+removed, or allowed by an amendment below (`output -> textsafe`), except
+`producer -> sendquota`: T-110 gave `producer` a `Quota` port, but the
+port still names `sendquota.Role`, so the edge stays a known violation for
+T-113. `internal/archtest/imports_known_test.go` is the current list.
 
 T-099 moved the record translation from `output` to `automation/fromtwitch`.
 The one caller in `app` (`service_chat.go`, the recorder hand-off) now
