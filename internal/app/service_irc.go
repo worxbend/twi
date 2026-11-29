@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
@@ -39,7 +40,7 @@ func NewServiceIRCClient(ctx context.Context, factory ChatTransportFactory, chan
 	client := &ServiceIRCClient{logger: logger, lifetime: lifetime, endLifetime: endLifetime, stopRejoin: func() {}}
 	source, err := NewServiceChatSource(lifetime, func(context.Context) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{Channels: channels, AllowEmptySelection: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
-	}, "irc", recorder)
+	}, automation.TransportIRC, recorder)
 	if err != nil {
 		endLifetime()
 		return nil, err

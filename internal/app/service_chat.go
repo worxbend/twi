@@ -33,14 +33,14 @@ type ServiceChatSource struct {
 	stopped         chan struct{}
 	closed          bool
 	once            sync.Once
-	transport       string
+	transport       automation.Transport
 	identity        twitch.TokenIdentity
 	captureChannels map[string]bool
 	disabledCapture map[string]bool
 	readyChannels   map[string]bool
 }
 
-func NewServiceChatSource(ctx context.Context, factory func(context.Context) (*chatservice.Service, error), transport string, recorder ChatRecorder) (*ServiceChatSource, error) {
+func NewServiceChatSource(ctx context.Context, factory func(context.Context) (*chatservice.Service, error), transport automation.Transport, recorder ChatRecorder) (*ServiceChatSource, error) {
 	lifetime, lifetimeCancel := context.WithCancel(ctx)
 	c := &ServiceChatSource{lifetimeCancel: lifetimeCancel, factory: factory, parent: lifetime, recorder: recorder, transport: transport, messages: make(chan twitch.ChatMessage, 128), states: make(chan ConnectionState, 128), moderations: moderationOutbox{events: make(chan twitch.ModerationEvent, 128)}, users: make(chan twitch.UserState, 128), memberships: make(chan twitch.MembershipEvent, 128), disabledCapture: map[string]bool{}}
 	if factory == nil {
@@ -145,7 +145,7 @@ func (c *ServiceChatSource) start(startup context.Context) error {
 	c.cancel = cancel
 	c.stopped = done
 	c.mu.Unlock()
-	c.emitState(run, ConnectionState{Status: ConnectionConnecting, Detail: "connecting to Twitch " + c.transport, At: time.Now()})
+	c.emitState(run, ConnectionState{Status: ConnectionConnecting, Detail: "connecting to Twitch " + string(c.transport), At: time.Now()})
 	go func() {
 		defer close(done)
 		defer func() {
@@ -195,7 +195,7 @@ func (c *ServiceChatSource) Reconnect(ctx context.Context) error {
 			c.captureFailure(err)
 		}
 	}
-	c.emitState(ctx, ConnectionState{Status: ConnectionReconnecting, Detail: "restarting Twitch " + c.transport, At: time.Now()})
+	c.emitState(ctx, ConnectionState{Status: ConnectionReconnecting, Detail: "restarting Twitch " + string(c.transport), At: time.Now()})
 	if err := c.start(ctx); err != nil {
 		safe := credentialSafeError(err)
 		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: safe.Error(), Err: safe, At: time.Now()})
@@ -248,7 +248,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 				c.captureFailure(err)
 			}
 		}
-		c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Channel: event.Channel, Detail: "joined Twitch " + c.transport, At: event.At})
+		c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Channel: event.Channel, Detail: "joined Twitch " + string(c.transport), At: event.At})
 	case chatservice.EventGap:
 		coverageEnded := event.Gap.InvalidatesReadiness()
 		if coverageEnded {
@@ -282,7 +282,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 	case chatservice.EventReceived:
 		e := event.Twitch
 		if c.recorder != nil {
-			if record, ok := output.FromEvent(e, event.At, automation.Transport(c.transport)); ok && c.captureSelected(record.Channel.Login) {
+			if record, ok := output.FromEvent(e, event.At, c.transport); ok && c.captureSelected(record.Channel.Login) {
 				if err := c.recorder.Submit(record); err != nil {
 					c.captureFailure(err)
 				}
@@ -304,7 +304,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 			c.readyChannels[channel] = true
 			c.mu.Unlock()
 			if !alreadyReady {
-				c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Channel: channel, Detail: "joined Twitch " + c.transport, At: event.At})
+				c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Channel: channel, Detail: "joined Twitch " + string(c.transport), At: event.At})
 			}
 		case twitch.EventMessage:
 			message = &e.Message

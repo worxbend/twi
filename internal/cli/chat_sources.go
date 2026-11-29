@@ -62,7 +62,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	source, err := app.NewServiceChatSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
 		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: defaultConnectTimeout}, opts.transport)
-	}, opts.transport, capture)
+	}, automation.Transport(opts.transport), capture)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return classifyDataError(err)
