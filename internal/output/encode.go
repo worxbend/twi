@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/twitch"
 	"io"
 	"strings"
 	"time"
@@ -37,9 +35,4 @@ func Write(w io.Writer, r automation.Record, format string, textOnly bool) (err 
 func SafeText(s string) string {
 	s = strings.NewReplacer("\n", `\n`, "\r", `\r`, "\t", `\t`).Replace(s)
 	return textsafe.Display(s)
-}
-
-// FromEvent forwards to fromtwitch.Record while callers migrate (T-099).
-func FromEvent(e twitch.Event, received time.Time, transport automation.Transport) (automation.Record, bool) {
-	return fromtwitch.Record(e, received, transport)
 }

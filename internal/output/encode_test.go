@@ -3,6 +3,7 @@ package output
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/twitch"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ import (
 
 func TestOutputContract(t *testing.T) {
 	e := twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "m", Channel: "#Alpha", AuthorLogin: "user", Text: "hello\n\x1b[2J\u202eend", RawTags: map[string]string{"oauth": "secret"}, Timestamp: time.Now()}}
-	r, ok := FromEvent(e, time.Now(), "irc")
+	r, ok := fromtwitch.Record(e, time.Now(), "irc")
 	if !ok {
 		t.Fatal("missing message")
 	}
@@ -39,7 +40,7 @@ type shortWriter struct{}
 
 func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
 func TestShortOutputWrite(t *testing.T) {
-	r, _ := FromEvent(twitch.Event{Kind: twitch.EventMessage}, time.Now(), "irc")
+	r, _ := fromtwitch.Record(twitch.Event{Kind: twitch.EventMessage}, time.Now(), "irc")
 	for _, format := range []string{"jsonl", "text"} {
 		if err := Write(shortWriter{}, r, format, false); err == nil {
 			t.Fatal("short write accepted", format)

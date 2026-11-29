@@ -228,8 +228,8 @@ var productionRules = []rule{
 		why: "ADR 0011 L3: cross-process send permits; no auth, UI or application packages",
 	},
 	{
-		pkgs: []string{"internal/output"}, allow: []string{"internal/automation"},
-		why: "ADR 0011 L3: output encodes the published record only",
+		pkgs: []string{"internal/output"}, allow: []string{"internal/automation", "internal/textsafe"},
+		why: "ADR 0011 L3: output encodes the published record only; the text format sanitises through textsafe",
 	},
 	{
 		pkgs: []string{"internal/config"}, allow: []string{"internal/display", "internal/secret", "internal/privatefs", "internal/paths"},
@@ -300,31 +300,26 @@ var productionRules = []rule{
 // Remove an entry in the commit that removes its edge. Never add one to land
 // a new edge: amend ADR 0011 and productionRules instead.
 var knownViolations = map[string]string{
-	"internal/app -> internal/automation": "T-095",
-	// The recorder translation in app/service_chat.go moved from output to
-	// fromtwitch (T-099); the edge leaves app with service_chat.go (T-095).
-	"internal/app -> internal/automation/fromtwitch":    "T-095",
-	"internal/app -> internal/chatservice":              "T-095",
-	"internal/app -> internal/history":                  "T-095",
-	"internal/cli -> internal/assets":                   "T-132",
-	"internal/cli -> internal/sendquota":                "T-132",
-	"internal/cli -> internal/storage":                  "T-132",
-	"internal/cli -> internal/twitch/eventsub":          "T-132",
-	"internal/cli -> internal/twitch/helix":             "T-132",
-	"internal/cli -> internal/twitch/irc":               "T-132",
-	"internal/config -> internal/theme":                 "T-121",
-	"internal/config -> internal/twitch":                "T-121",
-	"internal/history -> database/sql":                  "T-102",
-	"internal/history -> internal/paths":                "T-102",
-	"internal/history -> modernc.org/sqlite":            "T-102",
-	"internal/output -> internal/automation/fromtwitch": "T-099",
-	"internal/output -> internal/textsafe":              "T-099",
-	"internal/output -> internal/twitch":                "T-099",
-	"internal/producer -> internal/runtimeauth":         "T-110",
-	"internal/producer -> internal/sendquota":           "T-110",
-	"internal/runtimeauth -> internal/twitch/helix":     "T-108",
-	"internal/runtimeauth -> internal/twitch/jsonbody":  "T-108",
-	"internal/twitch -> internal/auth":                  "T-120",
+	"internal/app -> internal/automation":              "T-095",
+	"internal/app -> internal/automation/fromtwitch":   "T-095",
+	"internal/app -> internal/chatservice":             "T-095",
+	"internal/app -> internal/history":                 "T-095",
+	"internal/cli -> internal/assets":                  "T-132",
+	"internal/cli -> internal/sendquota":               "T-132",
+	"internal/cli -> internal/storage":                 "T-132",
+	"internal/cli -> internal/twitch/eventsub":         "T-132",
+	"internal/cli -> internal/twitch/helix":            "T-132",
+	"internal/cli -> internal/twitch/irc":              "T-132",
+	"internal/config -> internal/theme":                "T-121",
+	"internal/config -> internal/twitch":               "T-121",
+	"internal/history -> database/sql":                 "T-102",
+	"internal/history -> internal/paths":               "T-102",
+	"internal/history -> modernc.org/sqlite":           "T-102",
+	"internal/producer -> internal/runtimeauth":        "T-110",
+	"internal/producer -> internal/sendquota":          "T-110",
+	"internal/runtimeauth -> internal/twitch/helix":    "T-108",
+	"internal/runtimeauth -> internal/twitch/jsonbody": "T-108",
+	"internal/twitch -> internal/auth":                 "T-120",
 }
 
 // testFileRules keep test fixtures inside their layer (ARCH-028).

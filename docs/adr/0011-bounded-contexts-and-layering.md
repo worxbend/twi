@@ -147,7 +147,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `twitch/eventstream`, `twitch/jsonbody` | `twitch` (eventstream only) | none | everything else |
 | `storage` | `auth`, `secret`, `privatefs`, `paths` | none | UI, L2 |
 | `sendquota` | `twitch`, `privatefs`, `paths` | x/sys | `auth`, UI, L2 |
-| `output` | `automation` | none | `twitch` (after T-099), UI |
+| `output` | `automation`, `textsafe` (the text format sanitises fields) | none | `twitch`, UI |
 | `automation/fromtwitch` | `automation`, `twitch`, `textsafe` | none | UI, L2 |
 | `config` | `display`, `secret`, `privatefs`, `paths` | none | `theme`, `twitch` (documented edge until T-121), UI, `cli` |
 | `debuglog` | `secret`, `privatefs` | none | `auth` (after T-079) |
@@ -185,7 +185,9 @@ The one caller in `app` (`service_chat.go`, the recorder hand-off) now
 imports `automation/fromtwitch` instead of `output`, so the known violation
 `app -> output` became `app -> automation/fromtwitch`. It leaves `app` with
 `service_chat.go` (T-095), which decides whether the translation sits in
-`livechat` (amend its row) or behind `capture`.
+`livechat` (amend its row) or behind `capture`. `output` keeps `textsafe`:
+its text format must escape and sanitise record fields for the terminal, so
+T-099 allowed the edge instead of moving the sanitiser out (plan 9.3 #4).
 
 ### Enforcement
 

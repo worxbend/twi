@@ -16,7 +16,7 @@ const (
 	kindSendResult recordKind = automation.RecordTypeSendResult
 )
 
-// The moderation kinds history applies. output.FromEvent copies a record's
+// The moderation kinds history applies. fromtwitch.Record copies a record's
 // type from the twitch moderation type, so these are the same strings.
 const (
 	kindMessageDeleted      = recordKind(twitch.ModerationMessageDeleted)
