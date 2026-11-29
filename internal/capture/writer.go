@@ -1,0 +1,252 @@
+package capture
+
+import (
+	"context"
+	"math"
+	"time"
+
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/automation/fromtwitch"
+	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/twitch"
+)
+
+// writer is the capture state the run goroutine owns. It applies the ADR
+// 0008 addendum: coverage is the capture interval, and gap rows name only
+// ready channels.
+type writer struct {
+	store       Store
+	session     string
+	transport   automation.Transport
+	maintenance *Maintenance
+	selected    map[string]bool
+	paused      map[string]bool // parted at runtime; ignored until joined
+	ready       map[string]bool // channels with an open capture interval
+	pending     []automation.Record
+	lastDurable time.Time
+}
+
+func newWriter(store Store, transport automation.Transport, selected map[string]bool, opts Options) *writer {
+	return &writer{
+		store:       store,
+		session:     newSessionID(opts.SessionPrefix),
+		transport:   transport,
+		maintenance: opts.Maintenance,
+		selected:    selected,
+		paused:      map[string]bool{},
+		ready:       map[string]bool{},
+		pending:     make([]automation.Record, 0, BatchSize),
+		lastDurable: time.Now().UTC(),
+	}
+}
+
+// loop applies commands and timed work until ctx ends or a write fails.
+// Commands run without ctx's cancellation: a command cut short by Close
+// would be lost, while a cancelled flush keeps its records for the drain.
+func (w *writer) loop(ctx context.Context, queue <-chan command) error {
+	commands := context.WithoutCancel(ctx)
+	flush := time.NewTicker(FlushInterval)
+	defer flush.Stop()
+	heartbeat := time.NewTicker(history.HeartbeatInterval)
+	defer heartbeat.Stop()
+	var maintain <-chan time.Time
+	if w.maintenance != nil {
+		ticker := time.NewTicker(w.maintenance.Interval)
+		defer ticker.Stop()
+		maintain = ticker.C
+	}
+	for {
+		var err error
+		select {
+		case <-ctx.Done():
+			return nil
+		case cmd := <-queue:
+			err = cmd(commands, w)
+		case <-flush.C:
+			err = w.flush(ctx)
+		case <-heartbeat.C:
+			err = w.store.Heartbeat(ctx, w.session, time.Now().UTC())
+		case <-maintain:
+			_, err = w.maintenance.Store.Prune(ctx, w.maintenance.Retention, false)
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// drain applies the commands still queued, then flushes.
+func (w *writer) drain(ctx context.Context, queue <-chan command) error {
+	for {
+		select {
+		case cmd := <-queue:
+			if err := cmd(ctx, w); err != nil {
+				return err
+			}
+		default:
+			return w.flush(ctx)
+		}
+	}
+}
+
+func (w *writer) observe(ctx context.Context, e chatservice.Event) error {
+	switch e.Kind {
+	case chatservice.EventReady:
+		return w.markReady(ctx, e.Channel, e.At)
+	case chatservice.EventGap:
+		return w.gap(ctx, e)
+	case chatservice.EventFailed:
+		return w.end(ctx, e.At)
+	case chatservice.EventReceived:
+		return w.received(ctx, e)
+	}
+	return nil
+}
+
+// received batches the event's record, and treats a room state as ready: a
+// channel joined again at runtime gets no second EventReady.
+func (w *writer) received(ctx context.Context, e chatservice.Event) error {
+	if rec, ok := fromtwitch.Record(e.Twitch, e.At, w.transport); ok && w.captures(rec.Channel.Login) {
+		w.pending = append(w.pending, rec)
+		if len(w.pending) >= BatchSize {
+			if err := w.flush(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	if kind := e.Twitch.Kind; kind == twitch.EventRoomState || kind == twitch.EventChannelReady {
+		return w.markReady(ctx, e.Twitch.RoomState.Channel, e.At)
+	}
+	return nil
+}
+
+func (w *writer) captures(channel string) bool {
+	return w.selected[channel] && !w.paused[channel]
+}
+
+// markReady opens channel's coverage once the transport has joined it.
+func (w *writer) markReady(ctx context.Context, channel string, at time.Time) error {
+	channel = twitch.ChannelKey(channel)
+	if !w.captures(channel) || w.ready[channel] {
+		return nil
+	}
+	if err := w.store.BeginCapture(ctx, channel, w.session, w.transport, orNow(at)); err != nil {
+		return err
+	}
+	w.ready[channel] = true
+	return nil
+}
+
+// gap stores what came before it, then records the loss.
+func (w *writer) gap(ctx context.Context, e chatservice.Event) error {
+	if err := w.flush(ctx); err != nil {
+		return err
+	}
+	if e.Gap.InvalidatesReadiness() {
+		return w.transportLoss(ctx, e)
+	}
+	return w.overflow(ctx, e)
+}
+
+// overflow applies addendum rule 3: coverage continues, each ready channel
+// gets a gap, and the count is attached only when exactly one channel is
+// ready, because an aggregate count belongs to none of several channels.
+func (w *writer) overflow(ctx context.Context, e chatservice.Event) error {
+	if e.Since.IsZero() || e.At.IsZero() || e.At.Before(e.Since) || e.Lost > math.MaxInt64 {
+		return ErrInvalidLoss
+	}
+	for channel := range w.ready {
+		gap := history.Gap{Channel: channel, Start: e.Since, End: e.At.Add(time.Nanosecond), Cause: string(e.Gap)}
+		if len(w.ready) == 1 && e.Lost > 0 {
+			lost := int64(e.Lost)
+			gap.Lost = &lost
+		}
+		if err := w.store.AddGap(ctx, gap); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// transportLoss applies addendum rule 4: one gap with the reason per ready
+// channel, then coverage ends unclean until the next ready event.
+func (w *writer) transportLoss(ctx context.Context, e chatservice.Event) error {
+	at := orNow(e.At)
+	start := e.Since
+	if start.IsZero() {
+		start = at
+	}
+	for channel := range w.ready {
+		if err := w.store.AddGap(ctx, history.Gap{Channel: channel, Start: start, End: at.Add(time.Nanosecond), Cause: string(e.Gap)}); err != nil {
+			return err
+		}
+	}
+	return w.end(ctx, at)
+}
+
+// end closes every open interval unclean.
+func (w *writer) end(ctx context.Context, at time.Time) error {
+	if err := w.store.EndCapture(ctx, w.session, orNow(at), false); err != nil {
+		return err
+	}
+	clear(w.ready)
+	return nil
+}
+
+func (w *writer) part(ctx context.Context, channel string, at time.Time) error {
+	channel = twitch.ChannelKey(channel)
+	if !w.selected[channel] {
+		return nil
+	}
+	w.paused[channel] = true
+	if !w.ready[channel] {
+		return nil
+	}
+	if err := w.store.EndChannelCapture(ctx, channel, w.session, orNow(at), false); err != nil {
+		return err
+	}
+	delete(w.ready, channel)
+	return nil
+}
+
+func (w *writer) join(channel string) { delete(w.paused, twitch.ChannelKey(channel)) }
+
+func (w *writer) flush(ctx context.Context) error {
+	if len(w.pending) == 0 {
+		return nil
+	}
+	if _, err := w.store.AppendBatch(ctx, w.pending); err != nil {
+		return err
+	}
+	w.pending = w.pending[:0]
+	w.lastDurable = time.Now().UTC()
+	return nil
+}
+
+// failureGaps applies addendum rule 5: one gap per ready channel from the
+// earliest moment anything may have been lost to 1ns after ended.
+func (w *writer) failureGaps(ctx context.Context, cause string, failedAt, ended time.Time) error {
+	start := w.lastDurable
+	for _, rec := range w.pending {
+		if !rec.ReceivedAt.IsZero() && rec.ReceivedAt.Before(start) {
+			start = rec.ReceivedAt
+		}
+	}
+	if !failedAt.IsZero() && failedAt.Before(start) {
+		start = failedAt
+	}
+	for channel := range w.ready {
+		if err := w.store.AddGap(ctx, history.Gap{Channel: channel, Start: start, End: ended.Add(time.Nanosecond), Cause: cause}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func orNow(at time.Time) time.Time {
+	if at.IsZero() {
+		return time.Now().UTC()
+	}
+	return at
+}

@@ -1,0 +1,240 @@
+package capture
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/twitch"
+)
+
+const (
+	// BatchSize is how many records one durable write commits.
+	BatchSize = history.MaxBatch
+	// FlushInterval bounds how long a quiet partial batch waits.
+	FlushInterval = 100 * time.Millisecond
+	// ShutdownBudget bounds the final drain, flush and coverage end.
+	ShutdownBudget = 3 * time.Second
+	// queueSize is how many commands wait for the run goroutine: a full batch
+	// plus room for control commands.
+	queueSize = BatchSize + 28
+)
+
+var (
+	// ErrOverflow ends capture when the command queue is full.
+	ErrOverflow = errors.New("recorder attachment queue full")
+	// ErrStopped reports a hand-off to a recorder that no longer runs.
+	ErrStopped = errors.New("capture recorder stopped")
+	// ErrInvalidLoss rejects an overflow gap with a zero or inverted interval
+	// or a count above MaxInt64.
+	ErrInvalidLoss = errors.New("invalid recorder loss interval or count")
+	errChannels    = errors.New("recorder attachment requires explicit channels")
+)
+
+// Persisted gap causes for recorder failures (ADR 0008 addendum rule 5).
+const (
+	causeStorageFailure = "recorder_storage_failure"
+	causeOverflow       = "recorder_overflow"
+)
+
+// command is one unit of work for the run goroutine.
+type command func(ctx context.Context, w *writer) error
+
+// Recorder turns chatservice events into history writes.
+//
+// Ownership: the run goroutine, started by Open, owns the Store and every
+// writer field. Callers hand it commands through a bounded queue, so no
+// caller ever waits on store I/O except through Observe, which waits only
+// for queue room. The run goroutine closes errors and done when it exits;
+// Close is idempotent and waits for done. A terminal failure is reported
+// once on Errors and again by Close.
+type Recorder struct {
+	w       *writer
+	queue   chan command
+	errors  chan error
+	done    chan struct{}
+	cancel  context.CancelFunc
+	mu      sync.Mutex // guards the fields below
+	stopped bool
+	failure error
+	// failedAt is when a failure outside the run goroutine stopped capture;
+	// records were lost from then on.
+	failedAt time.Time
+}
+
+// Open starts a recorder over store for explicit channels. ctx bounds its
+// lifetime; Close ends it earlier. The caller keeps owning store and closes
+// it after Close returns.
+func Open(ctx context.Context, store Store, channels []string, transport automation.Transport, opts Options) (*Recorder, error) {
+	selected, err := selection(channels, transport)
+	if err != nil {
+		return nil, err
+	}
+	run, cancel := context.WithCancel(ctx)
+	r := &Recorder{
+		w:      newWriter(store, transport, selected, opts),
+		queue:  make(chan command, queueSize),
+		errors: make(chan error, 1),
+		done:   make(chan struct{}),
+		cancel: cancel,
+	}
+	go r.run(run)
+	return r, nil
+}
+
+func selection(channels []string, transport automation.Transport) (map[string]bool, error) {
+	if len(channels) == 0 || len(channels) > twitch.MaxJoinedChannels || (transport != automation.TransportIRC && transport != automation.TransportEventSub) {
+		return nil, errChannels
+	}
+	validated, err := twitch.ParseChannels(channels)
+	if err != nil {
+		return nil, err
+	}
+	selected := make(map[string]bool, len(validated))
+	for _, login := range twitch.ChannelLogins(validated) {
+		selected[login] = true
+	}
+	return selected, nil
+}
+
+func newSessionID(prefix string) string {
+	return fmt.Sprintf("%s%d", prefix, time.Now().UnixNano())
+}
+
+// Errors reports the terminal recording failure, then closes.
+func (r *Recorder) Errors() <-chan error { return r.errors }
+
+// Observe hands e to the run goroutine, waiting for queue room until ctx
+// ends. A headless reader counts what it cannot buffer as upstream
+// overflow, so waiting turns a slow disk into a gap instead of ending capture.
+func (r *Recorder) Observe(ctx context.Context, e chatservice.Event) error {
+	r.mu.Lock()
+	stopped := r.stopped
+	r.mu.Unlock()
+	if stopped {
+		return ErrStopped
+	}
+	select {
+	case r.queue <- observe(e):
+		return nil
+	case <-r.done:
+		return ErrStopped
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Offer hands e to the run goroutine without waiting, for an event loop that
+// also feeds the UI. A full queue ends capture with ErrOverflow.
+func (r *Recorder) Offer(e chatservice.Event) { r.enqueue(observe(e)) }
+
+// PartChannel ends channel's coverage at at and ignores the channel until
+// JoinChannel.
+func (r *Recorder) PartChannel(channel string, at time.Time) {
+	r.enqueue(func(ctx context.Context, w *writer) error { return w.part(ctx, channel, at) })
+}
+
+// JoinChannel captures a parted channel again from its next ready event.
+func (r *Recorder) JoinChannel(channel string) {
+	r.enqueue(func(_ context.Context, w *writer) error { w.join(channel); return nil })
+}
+
+// Stop ends every open coverage interval at at, unclean and without a gap:
+// the transport generation stopped. A later ready event starts a new one.
+func (r *Recorder) Stop(at time.Time) {
+	r.enqueue(func(ctx context.Context, w *writer) error { return w.end(ctx, at) })
+}
+
+// Close stops the recorder, stores what was queued, ends coverage (clean
+// unless capture failed) and returns the terminal failure.
+func (r *Recorder) Close() error {
+	r.mu.Lock()
+	r.stopped = true
+	r.mu.Unlock()
+	r.cancel()
+	<-r.done
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.failure
+}
+
+func observe(e chatservice.Event) command {
+	return func(ctx context.Context, w *writer) error { return w.observe(ctx, e) }
+}
+
+// enqueue never waits. Commands after a stop are dropped: the stop was
+// either Close or a failure already reported on Errors.
+func (r *Recorder) enqueue(cmd command) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.stopped {
+		return
+	}
+	select {
+	case r.queue <- cmd:
+	default:
+		r.stopped = true
+		r.failure = ErrOverflow
+		r.failedAt = time.Now().UTC()
+		r.report(ErrOverflow)
+		r.cancel()
+	}
+}
+
+// report never waits: errors holds one failure and nobody may be reading.
+func (r *Recorder) report(err error) {
+	select {
+	case r.errors <- err:
+	default:
+	}
+}
+
+func (r *Recorder) run(ctx context.Context) {
+	defer close(r.done)
+	defer close(r.errors)
+	failure := r.w.loop(ctx, r.queue)
+	if errors.Is(failure, context.Canceled) && ctx.Err() != nil {
+		failure = nil
+	}
+	r.finish(failure)
+}
+
+// finish runs once the loop ends. A storage failure skips the drain: the
+// store just refused a write. Otherwise queued commands still apply.
+func (r *Recorder) finish(failure error) {
+	end, cancel := context.WithTimeout(context.Background(), ShutdownBudget)
+	defer cancel()
+	r.mu.Lock()
+	r.stopped = true
+	external, failedAt := r.failure, r.failedAt
+	r.mu.Unlock()
+	if failure == nil {
+		failure = r.w.drain(end, r.queue)
+	}
+	cause := causeStorageFailure
+	if failure == nil && errors.Is(external, ErrOverflow) {
+		cause = causeOverflow
+	}
+	ended := time.Now().UTC()
+	finishErr := failure
+	if failure != nil || external != nil {
+		finishErr = errors.Join(failure, r.w.failureGaps(end, cause, failedAt, ended))
+	}
+	finishErr = errors.Join(finishErr, r.w.store.EndCapture(end, r.w.session, ended, failure == nil && external == nil))
+	if finishErr == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.failure != nil {
+		r.failure = errors.Join(r.failure, finishErr)
+		return
+	}
+	r.failure = finishErr
+	r.report(finishErr)
+}

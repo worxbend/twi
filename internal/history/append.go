@@ -26,13 +26,16 @@ func (s *Store) Append(ctx context.Context, r automation.Record) (StoredRecord, 
 	return results[0].StoredRecord, results[0].Inserted, nil
 }
 
-// AppendBatch atomically commits at most 100 observed records, in input order.
+// MaxBatch is the most records one AppendBatch commits.
+const MaxBatch = 100
+
+// AppendBatch atomically commits at most MaxBatch observed records, in input order.
 // Moderation in a batch affects earlier records and prevents later resurrection.
 func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([]AppendResult, error) {
 	if err := requireWriter(s); err != nil {
 		return nil, err
 	}
-	if len(records) == 0 || len(records) > 100 {
+	if len(records) == 0 || len(records) > MaxBatch {
 		return nil, errors.New("history batch requires 1 to 100 records")
 	}
 	s.mu.Lock()

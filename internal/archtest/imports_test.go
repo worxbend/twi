@@ -134,8 +134,13 @@ var productionRules = []rule{
 			"internal/chatservice", "internal/history", "internal/automation",
 			"internal/automation/fromtwitch", "internal/twitch",
 		},
-		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L2: capture turns chatservice events into history writes; no UI, cli or adapters",
+		// modernc.org/sqlite is reached through history until T-102 moves the
+		// SQL into history/sqlite; T-102 restores innerLayerDeny here.
+		denyExternal: slices.DeleteFunc(slices.Clone(innerLayerDeny), func(p string) bool {
+			return p == "modernc.org/..."
+		}),
+		transitive: true,
+		why:        "ADR 0011 L2: capture turns chatservice events into history writes; no UI, cli or adapters",
 	},
 	{
 		pkgs: []string{"internal/producer"}, allow: []string{"internal/twitch", "internal/automation", "internal/textsafe"},

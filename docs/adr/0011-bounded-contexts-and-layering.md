@@ -198,6 +198,12 @@ The history source reads local history through `livechat.HistoryFeed`,
 because `history` still links SQLite until T-102; `cli` injects the opener
 until T-101 makes `history.Reader` the port.
 
+T-097 added `capture`, the one recorder for `twi record` and
+`twi chat --record-history`. It imports `history` for its gap and batch
+types. `history` still links SQLite until T-102, so archtest lets `capture`
+reach `modernc.org/sqlite` through `history` only; `capture` never imports
+it, and T-102 restores the full deny list.
+
 ### Enforcement
 
 `internal/archtest` (test-only, run by plain `go test ./...`) enforces this
