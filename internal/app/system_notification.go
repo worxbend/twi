@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -35,40 +34,8 @@ type SystemNotification struct {
 	EventID string
 }
 
-type defaultSystemNotifier struct {
-	desktop desktopNotifier
-	bell    terminalBellNotifier
-}
-
-func newDefaultSystemNotifier(w io.Writer) SystemNotifier {
-	return defaultSystemNotifier{
-		desktop: desktopNotifier{},
-		bell:    terminalBellNotifier{w: w},
-	}
-}
-
-func (n defaultSystemNotifier) Notify(ctx context.Context, notification SystemNotification) error {
-	if err := n.desktop.Notify(ctx, notification); err == nil {
-		return nil
-	}
-	return n.bell.Notify(ctx, notification)
-}
-
-type terminalBellNotifier struct {
-	w io.Writer
-}
-
-func (n terminalBellNotifier) Notify(ctx context.Context, _ SystemNotification) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if n.w == nil {
-		return nil
-	}
-	_, err := io.WriteString(n.w, terminalBell)
-	return err
-}
-
+// desktopNotifier raises an OS desktop notification. When it fails, the shell
+// rings the terminal bell instead (maybeNotifyForSystemEvent).
 type desktopNotifier struct {
 	goos       string
 	timeout    time.Duration

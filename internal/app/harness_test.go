@@ -22,6 +22,9 @@ const maxRunSteps = 64
 type shellHarness struct {
 	t *testing.T
 	m shellModel
+	// delivered records every message run fed back to Update, in order,
+	// including ones the runtime acts on and the model ignores (tea.RawMsg).
+	delivered []tea.Msg
 }
 
 func newMockHarness(t *testing.T, channel string, cfg config.Config, clock reveal.Clock) *shellHarness {
@@ -32,6 +35,11 @@ func newMockHarness(t *testing.T, channel string, cfg config.Config, clock revea
 func newLiveHarness(t *testing.T, channel string, cfg config.Config, client ChatSource) *shellHarness {
 	t.Helper()
 	return &shellHarness{t: t, m: newLiveModelWithClock(channel, cfg, client, nil)}
+}
+
+func newLiveHarnessWithOptions(t *testing.T, channel string, cfg config.Config, clock reveal.Clock, opts ClientOptions) *shellHarness {
+	t.Helper()
+	return &shellHarness{t: t, m: newLiveModelWithClockAndOptions(channel, cfg, nil, clock, opts)}
 }
 
 // send delivers one message to Update and keeps the resulting model.
@@ -85,6 +93,7 @@ func (h *shellHarness) run(cmd tea.Cmd) {
 		case tea.BatchMsg:
 			pending = append(pending, msg...)
 		default:
+			h.delivered = append(h.delivered, msg)
 			pending = append(pending, h.send(msg))
 		}
 	}

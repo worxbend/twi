@@ -1,10 +1,10 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -107,33 +107,29 @@ func decodeWindowsToastScript(t *testing.T, encoded string) string {
 	return string(utf16.Decode(units))
 }
 
-func TestDefaultSystemNotifierUsesDesktopNotificationWhenAvailable(t *testing.T) {
-	var bell bytes.Buffer
+func TestDesktopNotifierRunsPlatformCommand(t *testing.T) {
 	var called bool
-	notifier := defaultSystemNotifier{
-		desktop: desktopNotifier{
-			goos: "linux",
-			lookPath: func(name string) (string, error) {
-				if name != "notify-send" {
-					t.Fatalf("lookPath name = %q, want notify-send", name)
-				}
-				return "/usr/bin/notify-send", nil
-			},
-			runCommand: func(ctx context.Context, path string, args ...string) error {
-				called = true
-				if path != "/usr/bin/notify-send" {
-					t.Fatalf("runCommand path = %q, want /usr/bin/notify-send", path)
-				}
-				if len(args) == 0 || args[len(args)-1] != "15 raiders" {
-					t.Fatalf("runCommand args = %#v, want notification body", args)
-				}
-				if _, ok := ctx.Deadline(); !ok {
-					t.Fatal("runCommand context has no deadline")
-				}
-				return nil
-			},
+	notifier := desktopNotifier{
+		goos: "linux",
+		lookPath: func(name string) (string, error) {
+			if name != "notify-send" {
+				t.Fatalf("lookPath name = %q, want notify-send", name)
+			}
+			return "/usr/bin/notify-send", nil
 		},
-		bell: terminalBellNotifier{w: &bell},
+		runCommand: func(ctx context.Context, path string, args ...string) error {
+			called = true
+			if path != "/usr/bin/notify-send" {
+				t.Fatalf("runCommand path = %q, want /usr/bin/notify-send", path)
+			}
+			if len(args) == 0 || args[len(args)-1] != "15 raiders" {
+				t.Fatalf("runCommand args = %#v, want notification body", args)
+			}
+			if _, ok := ctx.Deadline(); !ok {
+				t.Fatal("runCommand context has no deadline")
+			}
+			return nil
+		},
 	}
 
 	if err := notifier.Notify(context.Background(), SystemNotification{Title: "Raid in #example", Body: "15 raiders"}); err != nil {
@@ -142,28 +138,20 @@ func TestDefaultSystemNotifierUsesDesktopNotificationWhenAvailable(t *testing.T)
 	if !called {
 		t.Fatal("desktop command was not called")
 	}
-	if got := bell.String(); got != "" {
-		t.Fatalf("bell output = %q, want empty when desktop notification succeeds", got)
-	}
 }
 
-func TestDefaultSystemNotifierFallsBackToTerminalBell(t *testing.T) {
-	var bell bytes.Buffer
-	notifier := defaultSystemNotifier{
-		desktop: desktopNotifier{
-			goos: "linux",
-			lookPath: func(string) (string, error) {
-				return "", errors.New("notify-send missing")
-			},
+func TestDesktopNotifierReportsMissingCommand(t *testing.T) {
+	missing := errors.New("notify-send missing")
+	notifier := desktopNotifier{
+		goos: "linux",
+		lookPath: func(string) (string, error) {
+			return "", missing
 		},
-		bell: terminalBellNotifier{w: &bell},
 	}
 
-	if err := notifier.Notify(context.Background(), SystemNotification{Title: "Raid in #example", Body: "15 raiders"}); err != nil {
-		t.Fatalf("Notify returned error: %v", err)
-	}
-	if got, want := bell.String(), terminalBell; got != want {
-		t.Fatalf("bell output = %q, want %q", got, want)
+	err := notifier.Notify(context.Background(), SystemNotification{Title: "Raid in #example", Body: "15 raiders"})
+	if !errors.Is(err, missing) {
+		t.Fatalf("Notify error = %v, want %v so the shell rings the bell", err, missing)
 	}
 }
 
@@ -316,5 +304,40 @@ func TestLiveShellDoesNotNotifyPlainNoticeWhenComposerFocused(t *testing.T) {
 	}
 	if len(notifier.notifications) != 0 {
 		t.Fatalf("notifications = %#v, want none", notifier.notifications)
+	}
+}
+
+// The fallback bell goes through Bubble Tea's raw output, which the runtime
+// writes between frames; written straight to the terminal from a command
+// goroutine it could land inside a frame's escape sequence.
+func TestLiveShellRingsBellThroughProgramWhenNotifierFails(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	notifier := &appFakeSystemNotifier{err: errors.New("notify-send missing")}
+	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
+
+	h.run(h.send(mockIncomingMessageMsg{message: raidSystemEventMessage("beta")}))
+
+	if got, want := len(notifier.notifications), 1; got != want {
+		t.Fatalf("notifications = %d, want %d", got, want)
+	}
+	if !slices.Contains(h.delivered, tea.Msg(tea.RawMsg{Msg: terminalBell})) {
+		t.Fatalf("delivered = %#v, want a raw terminal bell", h.delivered)
+	}
+}
+
+func TestLiveShellDoesNotRingBellWhenNotifierSucceeds(t *testing.T) {
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	notifier := &appFakeSystemNotifier{}
+	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
+
+	h.run(h.send(mockIncomingMessageMsg{message: raidSystemEventMessage("beta")}))
+
+	if got, want := len(notifier.notifications), 1; got != want {
+		t.Fatalf("notifications = %d, want %d", got, want)
+	}
+	if slices.Contains(h.delivered, tea.Msg(tea.RawMsg{Msg: terminalBell})) {
+		t.Fatalf("delivered = %#v, want no bell after a desktop notification", h.delivered)
 	}
 }

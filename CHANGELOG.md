@@ -56,6 +56,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- When a desktop notification fails, `twi chat` rings the terminal bell
+  through the TUI renderer, between frames. Before, it wrote the bell to the
+  terminal from a background task, where it could land inside a frame.
 - **State directories reached through a symlink work again:** chat history,
   send quotas and token refresh no longer refuse their directory when an
   ancestor such as `/home -> var/home`, macOS `/var` or a dotfile-managed

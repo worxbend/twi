@@ -130,10 +130,17 @@ func (m *shellModel) maybeNotifyForSystemEvent(message twitch.ChatMessage) tea.C
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
-		if err := notifier.Notify(ctx, notification); err != nil {
-			logger.Log(ctx, "app.notify.failed", slog.String("error", err.Error()))
+		err := notifier.Notify(ctx, notification)
+		if err == nil {
+			return nil
 		}
-		return nil
+		logger.Log(ctx, "app.notify.failed", slog.String("error", err.Error()))
+		if ctx.Err() != nil {
+			return nil
+		}
+		// The bell goes out as raw output so the runtime writes it between
+		// frames, never inside one of the renderer's escape sequences.
+		return tea.RawMsg{Msg: terminalBell}
 	}
 }
 
