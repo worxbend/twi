@@ -52,7 +52,6 @@
     "func:internal/cli.runProfileSet": 79,
     "func:internal/cli.validateProducerInput": 63,
     "func:internal/doctor.TestDoctorReportsTokenValidationStates": 76,
-    "func:internal/history.(*Attachment).run": 107,
     "func:internal/history.TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery": 75,
     "func:internal/history.TestSlowConsumerWorkload": 92,
     "func:internal/paths.TestEnvResolvesTodaysPaths": 202,

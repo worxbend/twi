@@ -75,8 +75,10 @@ State when this addendum was written (T-096):
 | 5, failure gap start | meets | last durable write only |
 | 5, one gap per failure | writes it twice: the final flush retries the failed batch | meets |
 
-T-097 moves both paths onto one `capture.Recorder` that implements every
-rule, and enables the skipped `*Target` tests next to the pinning tests.
+T-097 moved both paths onto one `capture.Recorder` that implements every
+rule, and deleted `history.Attachment`. The rule tests now live in
+`internal/capture/recorder_history_test.go` and, for `twi record`, in
+`internal/cli/record_test.go`.
 
 Consequences: a `twi record` capture keeps one interval across an upstream
 overflow, and its overflow gap now carries the lost count when exactly one

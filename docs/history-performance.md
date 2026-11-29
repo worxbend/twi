@@ -83,12 +83,14 @@ starting a recorder or changing retention policy. Read-only schema-6 stores appl
 logical privacy protection immediately; an explicit writer persists repairs as
 schema 7. The schema-6 FTS index remains message-event-only.
 
-`history.OpenAttachment` supplies an explicit interactive recording port.
-`Ready` starts capture only after confirmed channel readiness; `Lost` ends
-coverage on disconnect. `Submit` has a bounded 100-record queue; `Errors` reports failures; `Close`
-flushes and records capture completion. Queue exhaustion stops capture and marks
-it unclean. `AddGap` lets the interactive transport report disconnected intervals.
-This API requires an explicit path and channel selection and creates no daemon.
+`capture.Open` starts the recorder that `twi record` and
+`twi chat --record-history` share. A ready event starts capture only after
+confirmed channel readiness; a transport loss writes a gap and ends coverage.
+One goroutine owns the store; callers hand it events through a bounded
+128-command queue. `Offer` (the chat UI) never waits, and a full queue stops
+capture and marks it unclean; `Observe` (`twi record`) waits for room.
+`Errors` reports failures; `Close` flushes and records capture completion.
+The recorder requires an explicit channel selection and creates no daemon.
 
 # Schema 7 legacy privacy repair
 
@@ -120,7 +122,7 @@ The slow-consumer workload above contains only plain messages. Reply and
 moderation writes look up rows by `message_id` and author. Until T-014 to
 T-017 those lookups scanned the whole channel (PERF-001, PERF-002, PERF-031),
 so their cost grew with store size, and a slow flush can overflow the
-100-record Attachment queue, which ends capture (PERF-015). PERF-002 supersedes
+128-command recorder queue, which ends capture (PERF-015). PERF-002 supersedes
 DATA-034.
 
 ```sh
