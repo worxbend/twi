@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"testing"
@@ -29,7 +30,7 @@ func TestAcknowledgementAndAmbiguousSendContract(t *testing.T) {
 		sent                   bool
 		wantStatus             string
 		wantFailure, wantCalls int
-	}{{"acknowledged", 200, true, "sent", 0, 1}, {"drop", 200, false, "rejected", 5, 1}, {"ambiguous server error", 503, false, "unknown", 4, 1}, {"definitive authorization failure", 401, false, "rejected", 3, 2}, {"rate rejection", 429, false, "rejected", 5, 1}} {
+	}{{"acknowledged", 200, true, "sent", 0, 1}, {"drop", 200, false, "rejected", 5, 1}, {"ambiguous server error", 503, false, "unknown", 4, 1}, {"definitive authorization failure", 401, false, "rejected", 3, 2}, {"forbidden sender is not refreshed", 403, false, "rejected", 3, 1}, {"bad request", 400, false, "rejected", 5, 1}, {"rate rejection", 429, false, "rejected", 5, 1}, {"transport failure", 0, false, "unknown", 4, 1}} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			auth := &authorization{}
@@ -53,6 +54,25 @@ func TestAcknowledgementAndAmbiguousSendContract(t *testing.T) {
 				t.Fatalf("receipt=%+v failure=%d calls=%d permits=%d", receipt, failure, calls, permits)
 			}
 		})
+	}
+}
+
+// A failed refresh after a definitive authorization failure ends the send with
+// the refresh error's class: it is not retried and the receipt is rejected.
+func TestFailedRefreshReportsTheRefreshError(t *testing.T) {
+	t.Parallel()
+	auth := &authorization{refreshErr: runtimeauth.ErrCredentialStore}
+	calls := 0
+	service, err := New(Config{Auth: auth, Resolve: func(context.Context, string) (string, error) { return "broadcaster", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, Request) (Acknowledgement, int, error) {
+		calls++
+		return Acknowledgement{}, 401, errors.New("safe upstream error")
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, failure := service.Deliver(context.Background(), "alpha", "hello", "")
+	if receipt.Status != "rejected" || failure != 7 || calls != 1 || auth.refreshes != 1 || receipt.DropReason == nil || receipt.DropReason.Code != "send_rejected" {
+		t.Fatalf("receipt=%+v failure=%d calls=%d refreshes=%d", receipt, failure, calls, auth.refreshes)
 	}
 }
 func TestDeniedQuotaCannotSend(t *testing.T) {

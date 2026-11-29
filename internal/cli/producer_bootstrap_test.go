@@ -216,3 +216,46 @@ func TestIRCJoinRefusalIsARejection(t *testing.T) {
 		t.Fatalf("code=%d receipt=%+v; want exit 5, rejected, drop reason msg_banned", code, receipt)
 	}
 }
+
+// refreshCountingAuth counts refreshes so a test can see whether an IRC send
+// failure earned the one refresh-and-retry Deliver allows.
+type refreshCountingAuth struct {
+	transportAuth
+	refreshes *int
+}
+
+func (a refreshCountingAuth) Refresh(context.Context) error { *a.refreshes++; return nil }
+
+// NET-021: an IRC send has no HTTP status. An auth failure still earns one
+// refresh and retry, and ends rejected with exit 3; any other IRC failure is
+// an unknown outcome with exit 4.
+func TestIRCSendFailureClassification(t *testing.T) {
+	for _, tt := range []struct {
+		name                               string
+		failures                           []error
+		wantStatus                         string
+		wantCode, wantSends, wantRefreshes int
+	}{
+		{"auth failure then success", []error{twitch.ErrAuthFailed, nil}, "unconfirmed", 0, 2, 1},
+		{"auth failure persists", []error{twitch.ErrAuthFailed, twitch.ErrAuthFailed}, "rejected", 3, 2, 1},
+		{"not connected", []error{twitch.ErrNotConnected}, "unknown", 4, 1, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sends, refreshes := 0, 0
+			service, err := producer.New(producer.Config{Auth: refreshCountingAuth{refreshes: &refreshes}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, int, error) {
+				failure := tt.failures[sends]
+				sends++
+				return ircAcknowledgement(failure)
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			receipt, code := service.Deliver(context.Background(), "alpha", "hi", "")
+
+			if receipt.Status != tt.wantStatus || code != tt.wantCode || sends != tt.wantSends || refreshes != tt.wantRefreshes {
+				t.Fatalf("receipt=%+v code=%d sends=%d refreshes=%d", receipt, code, sends, refreshes)
+			}
+		})
+	}
+}

@@ -50,6 +50,42 @@ func TestSendChatNeverRetriesServerFailure(t *testing.T) {
 	}
 }
 
+// NET-021: pins the response status each failed send reports; the producer
+// turns it into the receipt status and exit code.
+func TestSendChatFailureClassification(t *testing.T) {
+	for _, test := range []struct {
+		name, body string
+		status     int
+	}{{"bad request", "", 400}, {"unauthorized", "", 401}, {"forbidden", "", 403}, {"rate limited", "", 429}, {"server error", "", 500}, {"undecodable acknowledgement", "{", 200}} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(test.status)
+				_, _ = w.Write([]byte(test.body))
+			}))
+			defer server.Close()
+			client := NewSendChatClient(ClientConfig{Endpoint: server.URL, RetryPolicy: &RetryPolicy{Wait: false}})
+
+			_, status, err := client.Send(context.Background(), SendChatRequest{Message: "hello"})
+
+			if err == nil || status != test.status {
+				t.Fatalf("status %d err %v", status, err)
+			}
+		})
+	}
+}
+
+func TestSendChatTransportFailureHasNoStatus(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	endpoint := server.URL
+	server.Close()
+
+	_, status, err := NewSendChatClient(ClientConfig{Endpoint: endpoint}).Send(context.Background(), SendChatRequest{Message: "hello"})
+
+	if err == nil || status != 0 {
+		t.Fatalf("status %d err %v", status, err)
+	}
+}
+
 func TestSendDropReasonRedactsCredentials(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"data":[{"is_sent":false,"drop_reason":{"code":"blocked","message":"secret OAuth access-token"}}]}`))
