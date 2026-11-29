@@ -5,24 +5,24 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/auth"
 )
 
 func TestFakeTokenValidatorQueuesOutcomesAndRecordsRequests(t *testing.T) {
 	wantErr := errors.New("validator failed")
 	fake := NewFakeTokenValidator(
 		FakeTokenValidationOutcome{
-			Result: twitch.TokenValidationResult{Status: twitch.TokenValidationMissingScope, MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit}},
+			Result: auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, MissingScopes: []auth.Scope{auth.ScopeChatEdit}},
 		},
 		FakeTokenValidationOutcome{Err: wantErr},
 	)
 
-	credentials := twitch.TokenCredentials{Username: "viewer", OAuthToken: "oauth:secret"}
+	credentials := auth.TokenCredentials{Username: "viewer", OAuthToken: "oauth:secret"}
 	result, err := fake.ValidateToken(context.Background(), credentials)
 	if err != nil {
 		t.Fatalf("ValidateToken first error = %v", err)
 	}
-	if result.Status != twitch.TokenValidationMissingScope {
+	if result.Status != auth.TokenValidationMissingScope {
 		t.Fatalf("first status = %q, want missing_scope", result.Status)
 	}
 
@@ -42,12 +42,12 @@ func TestFakeTokenValidatorQueuesOutcomesAndRecordsRequests(t *testing.T) {
 
 func TestFakeTokenValidatorHonorsContextCancellation(t *testing.T) {
 	fake := NewFakeTokenValidator(FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{Status: twitch.TokenValidationValid},
+		Result: auth.TokenValidationResult{Status: auth.TokenValidationValid},
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := fake.ValidateToken(ctx, twitch.TokenCredentials{})
+	_, err := fake.ValidateToken(ctx, auth.TokenCredentials{})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("ValidateToken error = %v, want context.Canceled", err)
 	}
