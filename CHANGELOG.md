@@ -11,6 +11,13 @@ report their build revision and `development` unless an explicit version is supp
 
 ## [Unreleased]
 
+### Added
+
+- The status bar shows `malformed=N` once EventSub has skipped notifications
+  it could not decode, even when their `eventsub_malformed` notices were lost
+  to a full buffer. It is kept apart from `dropped=N` and records no capture
+  gap.
+
 ### Security
 
 - **Signed release provenance:** tagged releases now carry a GitHub build

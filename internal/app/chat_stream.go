@@ -147,6 +147,16 @@ func (m shellModel) droppedMessageCount() uint64 {
 	return counter.DroppedMessages()
 }
 
+// malformedNotificationCount reports notifications client's transport skipped
+// as malformed, or zero for a source that cannot report them.
+func malformedNotificationCount(client ChatSource) uint64 {
+	counter, ok := client.(MalformedNotificationCounter)
+	if !ok {
+		return 0
+	}
+	return counter.MalformedNotifications()
+}
+
 func (m shellModel) nextIncomingCommand() tea.Cmd {
 	if m.nextIncoming >= len(m.incoming) {
 		return nil

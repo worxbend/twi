@@ -97,6 +97,7 @@ func (s *Service) adopt(ctx context.Context, st *runState, replacement Reader, n
 	s.readerChanged(replacement)
 	st.upstream = next.Events
 	st.loss = newLossCounter()
+	st.malformed = malformedCounter{}
 	clear(st.ready)
 	if s.config.AllowPartial && !st.reportUnavailable(ctx) {
 		return false

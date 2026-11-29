@@ -24,6 +24,7 @@ type runState struct {
 	retries         int
 	deadline        *time.Timer
 	loss            lossCounter
+	malformed       malformedCounter
 }
 
 func newRunState(session *Session, upstream <-chan twitch.Event, output chan Event, channels []twitch.Channel) *runState {
@@ -114,6 +115,12 @@ func (st *runState) markReady(ctx context.Context, roomChannel string) bool {
 	return true
 }
 
+// reportCounters reports what the reader dropped, then what it skipped as
+// malformed, since the last check. False means the run must stop.
+func (st *runState) reportCounters(ctx context.Context) bool {
+	return st.reportLoss(ctx) && st.reportMalformed(ctx)
+}
+
 // reportLoss emits an overflow gap when the reader dropped events since the
 // last check.
 func (st *runState) reportLoss(ctx context.Context) bool {
@@ -146,4 +153,33 @@ func (l *lossCounter) check(client Reader) (Event, bool) {
 		}
 	}
 	return Event{}, false
+}
+
+// reportMalformed emits EventMalformed when the reader skipped notifications
+// since the last check.
+func (st *runState) reportMalformed(ctx context.Context) bool {
+	if skipped := st.malformed.check(st.client); skipped > 0 {
+		return st.emit(ctx, Event{Kind: EventMalformed, Skipped: skipped})
+	}
+	return true
+}
+
+// malformedCounter tracks a reader's cumulative skipped-notification count
+// between checks. A replacement reader counts from zero, so adopt resets it.
+type malformedCounter struct{ previous uint64 }
+
+// check returns how many notifications client skipped since the previous
+// check, or zero when client cannot report them.
+func (m *malformedCounter) check(client Reader) uint64 {
+	reporter, ok := client.(MalformedReporter)
+	if !ok {
+		return 0
+	}
+	total := reporter.MalformedNotifications()
+	if total <= m.previous {
+		return 0
+	}
+	skipped := total - m.previous
+	m.previous = total
+	return skipped
 }

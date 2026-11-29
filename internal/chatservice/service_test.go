@@ -16,15 +16,17 @@ import (
 )
 
 type fakeClient struct {
-	events chan twitch.Event
-	drops  atomic.Uint64
-	closed atomic.Bool
+	events    chan twitch.Event
+	drops     atomic.Uint64
+	malformed atomic.Uint64
+	closed    atomic.Bool
 }
 
 func (f *fakeClient) Connect(context.Context) (<-chan twitch.Event, error) { return f.events, nil }
 func (f *fakeClient) Send(context.Context, twitch.OutboundMessage) error   { return nil }
 func (f *fakeClient) Close() error                                         { f.closed.Store(true); return nil }
 func (f *fakeClient) DroppedEvents() uint64                                { return f.drops.Load() }
+func (f *fakeClient) MalformedNotifications() uint64                       { return f.malformed.Load() }
 func receive(t *testing.T, events <-chan Event) Event {
 	t.Helper()
 	select {
@@ -410,6 +412,9 @@ func describeEvent(e Event) string {
 	if e.Lost != 0 {
 		parts = append(parts, fmt.Sprintf("lost=%d", e.Lost))
 	}
+	if e.Skipped != 0 {
+		parts = append(parts, fmt.Sprintf("skipped=%d", e.Skipped))
+	}
 	if !e.Since.IsZero() {
 		parts = append(parts, "window="+e.At.Sub(e.Since).String())
 	}
@@ -429,6 +434,10 @@ func stepCloseUpstream(reader int) runStep {
 
 func stepDrops(reader int, total uint64) runStep {
 	return func(h *runHarness) { h.fakes[reader].drops.Store(total) }
+}
+
+func stepMalformed(reader int, total uint64) runStep {
+	return func(h *runHarness) { h.fakes[reader].malformed.Store(total) }
 }
 
 func stepAdvance(d time.Duration) runStep {
@@ -606,6 +615,28 @@ var runScenarios = []runScenario{
 		want: runTrace{Events: []string{
 			"gap upstream_overflow lost=5 window=100ms", "gap upstream_overflow lost=2 window=0s", "event message",
 		}, Readers: []string{"reader0"}},
+	},
+	{
+		// T-198: a skipped notification is not an overflow, so it must not
+		// become an upstream_overflow gap.
+		name:   "malformed notifications are counted on the loss tick, never as a gap",
+		config: Config{Channels: twitchtest.MustChannels("alpha")},
+		steps: []runStep{
+			stepMalformed(0, 5), stepAdvance(100 * time.Millisecond), stepMalformed(0, 7), stepSend(0, upMessage("alpha")),
+		},
+		want: runTrace{Events: []string{"malformed skipped=5", "malformed skipped=2", "event message"},
+			Readers: []string{"reader0"}},
+	},
+	{
+		name:    "a replacement reader's malformed count starts from zero",
+		config:  Config{Channels: twitchtest.MustChannels("alpha")},
+		readers: 2,
+		steps: []runStep{
+			stepMalformed(0, 3), stepSend(0, upRoomState("alpha")), stepCloseUpstream(0), stepAdvance(time.Second),
+			stepMalformed(1, 1), stepSend(1, upRoomState("alpha")),
+		},
+		want: runTrace{Events: pinEvents([]string{"malformed skipped=3"}, pinReady, []string{"gap disconnected", "malformed skipped=1"}, pinReady),
+			Readers: []string{"reader0", "nil", "reader1"}, Closed: []int{0}},
 	},
 	{
 		name:   "transport reconnect after an observed record is a gap",

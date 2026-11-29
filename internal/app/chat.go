@@ -67,6 +67,14 @@ type MessageDropCounter interface {
 	DroppedMessages() uint64
 }
 
+// MalformedNotificationCounter is an optional ChatClient capability reporting
+// how many Twitch notifications the transport skipped because their payload
+// did not parse. It is kept apart from MessageDropCounter: nothing overflowed,
+// so it is not a drop and records no capture gap.
+type MalformedNotificationCounter interface {
+	MalformedNotifications() uint64
+}
+
 // ModerationSource is an optional ChatClient capability exposing moderation
 // actions: deletions, timeouts, bans, and chat clears.
 //

@@ -26,7 +26,7 @@ type ServiceChatSource struct {
 	moderations     moderationOutbox
 	users           chan twitch.UserState
 	memberships     chan twitch.MembershipEvent
-	dropped         atomic.Uint64
+	counters        lossCounters
 	lifecycle       sync.Mutex
 	mu              sync.Mutex
 	cancel          context.CancelFunc
@@ -38,6 +38,12 @@ type ServiceChatSource struct {
 	captureChannels map[string]bool
 	disabledCapture map[string]bool
 	readyChannels   map[string]bool
+}
+
+// lossCounters count what a ServiceChatSource could not deliver to the UI.
+type lossCounters struct {
+	dropped   atomic.Uint64 // messages and moderations the UI streams could not take
+	malformed atomic.Uint64 // notifications the transport skipped as malformed
 }
 
 func NewServiceChatSource(ctx context.Context, factory func(context.Context) (*chatservice.Service, error), transport automation.Transport, recorder ChatRecorder) (*ServiceChatSource, error) {
@@ -58,7 +64,8 @@ func (c *ServiceChatSource) ConnectionStates() <-chan ConnectionState   { return
 func (c *ServiceChatSource) Moderations() <-chan twitch.ModerationEvent { return c.moderations.events }
 func (c *ServiceChatSource) UserStates() <-chan twitch.UserState        { return c.users }
 func (c *ServiceChatSource) Memberships() <-chan twitch.MembershipEvent { return c.memberships }
-func (c *ServiceChatSource) DroppedMessages() uint64                    { return c.dropped.Load() }
+func (c *ServiceChatSource) DroppedMessages() uint64                    { return c.counters.dropped.Load() }
+func (c *ServiceChatSource) MalformedNotifications() uint64             { return c.counters.malformed.Load() }
 func (c *ServiceChatSource) emitState(ctx context.Context, state ConnectionState) {
 	if criticalConnectionState(state.Status) && c.parent != nil {
 		ctx = c.parent
@@ -245,27 +252,9 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 		}
 		c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Channel: event.Channel, Detail: "joined Twitch " + string(c.transport), At: event.At})
 	case chatservice.EventGap:
-		coverageEnded := event.Gap.InvalidatesReadiness()
-		if coverageEnded {
-			c.mu.Lock()
-			clear(c.readyChannels)
-			c.mu.Unlock()
-		}
-		c.dropped.Add(event.Lost)
-		if c.recorder != nil {
-			if coverageEnded {
-				if err := c.recorder.Lost(ctx, event.At); err != nil {
-					c.recorder.Fail(err)
-				}
-			} else if err := c.recorder.Loss(ctx, event.Since, event.At, event.Lost); err != nil {
-				c.recorder.Fail(err)
-			}
-		}
-		status := ConnectionConnected
-		if coverageEnded {
-			status = ConnectionReconnecting
-		}
-		c.emitState(ctx, ConnectionState{Status: status, Detail: "capture gap: " + string(event.Gap), At: event.At})
+		c.handleGap(ctx, event)
+	case chatservice.EventMalformed:
+		c.counters.malformed.Add(event.Skipped)
 	case chatservice.EventFailed:
 		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: credentialSafeDetail(event.Err), Err: event.Err, At: event.At})
 	case chatservice.EventUnavailable:
@@ -307,7 +296,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 			message = &m
 		case twitch.EventModeration:
 			if c.moderations.deliver(ctx, e.Moderation) {
-				c.dropped.Add(1)
+				c.counters.dropped.Add(1)
 			}
 		case twitch.EventUserState:
 			offer(c.users, e.UserState)
@@ -315,9 +304,35 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 			offer(c.memberships, e.Membership)
 		}
 		if message != nil && !offer(c.messages, *message) && ctx.Err() == nil {
-			c.dropped.Add(1)
+			c.counters.dropped.Add(1)
 		}
 	}
+}
+
+// handleGap counts an EventGap's loss and records it. A gap that ends
+// coverage forgets readiness and reports the capture as reconnecting.
+func (c *ServiceChatSource) handleGap(ctx context.Context, event chatservice.Event) {
+	coverageEnded := event.Gap.InvalidatesReadiness()
+	if coverageEnded {
+		c.mu.Lock()
+		clear(c.readyChannels)
+		c.mu.Unlock()
+	}
+	c.counters.dropped.Add(event.Lost)
+	if c.recorder != nil {
+		if coverageEnded {
+			if err := c.recorder.Lost(ctx, event.At); err != nil {
+				c.recorder.Fail(err)
+			}
+		} else if err := c.recorder.Loss(ctx, event.Since, event.At, event.Lost); err != nil {
+			c.recorder.Fail(err)
+		}
+	}
+	status := ConnectionConnected
+	if coverageEnded {
+		status = ConnectionReconnecting
+	}
+	c.emitState(ctx, ConnectionState{Status: status, Detail: "capture gap: " + string(event.Gap), At: event.At})
 }
 
 func (c *ServiceChatSource) captureSelected(channel string) bool {

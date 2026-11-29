@@ -89,8 +89,8 @@ func (m shellModel) statusLine(width int) string {
 	// Chat quietly losing messages is exactly the thing a moderator must not
 	// have to discover for themselves, so this outranks the decorations above
 	// it in the same line.
-	if dropped := m.droppedMessageCount(); dropped > 0 {
-		appendSeparated(run{text: fmt.Sprintf("dropped=%d", dropped), foreground: tokens.OnError, background: tokens.Error, bold: true})
+	for _, segment := range lossSegments(m.droppedMessageCount(), malformedNotificationCount(m.services.client), tokens) {
+		appendSeparated(segment)
 	}
 	// The prompt is the whole point of the guard: an armed confirmation the
 	// user cannot see is worse than no guard at all.
@@ -115,6 +115,20 @@ func (m shellModel) statusLine(width int) string {
 	}
 
 	return renderRuns(width, tokens.Surface, runs...)
+}
+
+// lossSegments returns one badge per kind of chat twi could not show:
+// messages dropped by a full buffer, and notifications the transport skipped
+// as malformed. A badge appears once its count is above zero.
+func lossSegments(dropped, malformed uint64, tokens theme.Tokens) []run {
+	var segments []run
+	if dropped > 0 {
+		segments = append(segments, run{text: fmt.Sprintf("dropped=%d", dropped), foreground: tokens.OnError, background: tokens.Error, bold: true})
+	}
+	if malformed > 0 {
+		segments = append(segments, run{text: fmt.Sprintf("malformed=%d", malformed), foreground: tokens.Warning, bold: true})
+	}
+	return segments
 }
 
 // statusMetricRuns styles the telemetry segments: LIVE and REC are solid

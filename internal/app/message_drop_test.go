@@ -56,3 +56,38 @@ func TestStatusLineHandlesSourcesThatCannotDrop(t *testing.T) {
 		t.Fatalf("status line = %q, want no drop counter in mock mode", status)
 	}
 }
+
+// malformedCountingClient is a live client whose transport skipped malformed
+// notifications.
+type malformedCountingClient struct {
+	*FakeChatClient
+	malformed uint64
+}
+
+func (c *malformedCountingClient) MalformedNotifications() uint64 { return c.malformed }
+
+// TestStatusLineShowsMalformedNotifications (T-198): a Twitch schema change
+// that makes notifications unparseable must be visible even when the notice
+// for each one never reached the chat pane.
+func TestStatusLineShowsMalformedNotifications(t *testing.T) {
+	tests := []struct {
+		name        string
+		malformed   uint64
+		wantCounter string
+	}{
+		{name: "skipped notifications are shown", malformed: 4, wantCounter: "malformed=4"},
+		{name: "nothing skipped shows no counter", malformed: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &malformedCountingClient{FakeChatClient: NewFakeChatClient(1), malformed: tt.malformed}
+			h := newLiveHarness(t, "example", config.Default(), client)
+			h.resize(120, 24)
+
+			view := h.view()
+			if strings.Contains(view, "malformed=") != (tt.wantCounter != "") || !strings.Contains(view, tt.wantCounter) {
+				t.Fatalf("status bar want counter %q, got:\n%s", tt.wantCounter, view)
+			}
+		})
+	}
+}

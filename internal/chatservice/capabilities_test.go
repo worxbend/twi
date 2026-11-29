@@ -14,5 +14,6 @@ var (
 	_ chatservice.Reader                = (*eventsub.Client)(nil)
 	_ chatservice.UnavailableReporter   = (*eventsub.Client)(nil)
 	_ chatservice.TerminalErrorReporter = (*eventsub.Client)(nil)
+	_ chatservice.MalformedReporter     = (*eventsub.Client)(nil)
 	_ twitch.EventDropCounter           = (*eventsub.Client)(nil)
 )

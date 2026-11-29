@@ -18,6 +18,7 @@ const (
 	EventGap         Kind = "gap"
 	EventFailed      Kind = "error"
 	EventUnavailable Kind = "unavailable"
+	EventMalformed   Kind = "malformed"
 )
 
 type Event struct {
@@ -31,7 +32,10 @@ type Event struct {
 	// Gap is the cause of an EventGap.
 	Gap  GapReason
 	Lost uint64
-	Err  error
+	// Skipped is how many notifications an EventMalformed reports the reader
+	// skipped since the previous one.
+	Skipped uint64
+	Err     error
 }
 
 // Reader receives normalized events without any send capability.
@@ -187,7 +191,7 @@ func (s *Service) run(ctx context.Context, session *Session, upstream <-chan twi
 				return
 			}
 		case <-dropped.C:
-			if !st.reportLoss(ctx) {
+			if !st.reportCounters(ctx) {
 				return
 			}
 		case e, ok := <-st.upstream:
@@ -239,7 +243,7 @@ func (s *Service) onValidate(ctx context.Context, st *runState) bool {
 // handleUpstream handles one receive from the reader's event stream; ok is
 // false when the stream closed. False means the run must stop.
 func (s *Service) handleUpstream(ctx context.Context, st *runState, e twitch.Event, ok bool) bool {
-	if !st.reportLoss(ctx) {
+	if !st.reportCounters(ctx) {
 		return false
 	}
 	if !ok {

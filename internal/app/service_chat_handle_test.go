@@ -70,8 +70,13 @@ type handleObservation struct {
 	UserStates  int
 	Memberships int
 	Dropped     uint64
+	Malformed   uint64
 	Calls       []string
 }
+
+// The status line finds the malformed counter by type assertion, so a
+// renamed method would hide it silently. Fail the build instead.
+var _ MalformedNotificationCounter = (*ServiceChatSource)(nil)
 
 type serviceHandleCase struct {
 	name          string
@@ -157,6 +162,17 @@ var lifecycleHandleCases = []serviceHandleCase{
 		recorder: withRecorder,
 		events:   []chatservice.Event{{Kind: chatservice.EventGap, Gap: chatservice.GapUpstreamOverflow, Lost: 3}},
 		want:     handleObservation{States: []string{"connected||capture gap: upstream_overflow"}, Dropped: 3, Calls: []string{"loss:3"}},
+	},
+	{
+		// T-198: skipped notifications get their own counter. They are not
+		// drops and record no capture gap.
+		name:     "malformed notifications are counted apart from drops and gaps",
+		recorder: withRecorder,
+		events: []chatservice.Event{
+			{Kind: chatservice.EventMalformed, Skipped: 2},
+			{Kind: chatservice.EventMalformed, Skipped: 3},
+		},
+		want: handleObservation{Malformed: 5},
 	},
 	{
 		name:   "failure detail is credential safe",
@@ -296,6 +312,7 @@ func observeHandle(source *ServiceChatSource, recorder *callRecorder) handleObse
 		UserStates:  len(source.UserStates()),
 		Memberships: len(source.Memberships()),
 		Dropped:     source.DroppedMessages(),
+		Malformed:   source.MalformedNotifications(),
 		Calls:       recorder.recorded(),
 	}
 	for states := source.ConnectionStates(); len(states) > 0; {
