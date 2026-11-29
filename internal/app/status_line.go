@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -186,13 +187,13 @@ func badgeTextRun(label string, kind theme.Kind, solid bool, tokens theme.Tokens
 
 // connectionStatusColor maps a channel's connection state onto the semantic
 // token that should announce it.
-func connectionStatusColor(status ConnectionStatus, tokens theme.Tokens) string {
+func connectionStatusColor(status livechat.ConnectionStatus, tokens theme.Tokens) string {
 	switch status {
-	case ConnectionConnected:
+	case livechat.ConnectionConnected:
 		return tokens.Success
-	case ConnectionConnecting, ConnectionReconnecting:
+	case livechat.ConnectionConnecting, livechat.ConnectionReconnecting:
 		return tokens.Warning
-	case ConnectionDisconnected, ConnectionFailed:
+	case livechat.ConnectionDisconnected, livechat.ConnectionFailed:
 		return tokens.Error
 	default:
 		return tokens.Muted

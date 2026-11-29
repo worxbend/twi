@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -197,7 +198,7 @@ func (m shellModel) composerPlaceholder(suffix string) string {
 	if m.channels.empty() {
 		return "/channels to open a channel" + suffix
 	}
-	if _, canSend := m.services.client.(ChatSender); m.services.client != nil && !canSend {
+	if _, canSend := m.services.client.(livechat.Sender); m.services.client != nil && !canSend {
 		return "Read-only history #" + m.activeChannelName() + suffix
 	}
 	return "Message #" + m.activeChannelName() + suffix

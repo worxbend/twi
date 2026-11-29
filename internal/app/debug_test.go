@@ -9,6 +9,7 @@ import (
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/secret"
 )
@@ -23,8 +24,8 @@ func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
 	})
 	model := newLiveModelWithClockAndOptions("example", config.Default(), livechattest.NewFake(1), nil, ClientOptions{DebugLogger: logger})
 
-	state := ConnectionState{
-		Status:  ConnectionFailed,
+	state := livechat.ConnectionState{
+		Status:  livechat.ConnectionFailed,
 		Channel: "example",
 		Detail:  "failed with oauth:state-secret",
 		Err:     errors.New("connection failed client_secret=connection-secret"),
@@ -40,7 +41,7 @@ func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
 	}
 	model.completeComposerSend(composerSendCompletedMsg{
 		id:     1,
-		result: SendResult{MessageID: "message-1", Detail: "accepted access_token=result-secret"},
+		result: livechat.SendResult{MessageID: "message-1", Detail: "accepted access_token=result-secret"},
 		err:    errors.New("send failed refresh_token=explicit-send-secret"),
 	})
 

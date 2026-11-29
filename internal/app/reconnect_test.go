@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
@@ -15,24 +16,24 @@ func TestCompleteReconnectOutcomes(t *testing.T) {
 	const unavailable = "manual reconnect unavailable for this chat source"
 	for _, tt := range []struct {
 		name       string
-		previous   ConnectionStatus
+		previous   livechat.ConnectionStatus
 		err        error
-		wantStatus ConnectionStatus
+		wantStatus livechat.ConnectionStatus
 		wantDetail string
 	}{
-		{"success", ConnectionConnected, nil, ConnectionConnecting, "manual reconnect started; waiting for Twitch IRC"},
-		{"unavailable keeps the previous status", ConnectionConnected, ErrReconnectUnavailable, ConnectionConnected, unavailable},
-		{"unavailable without a previous status", "", ErrReconnectUnavailable, ConnectionDisconnected, unavailable},
-		{"already in progress", ConnectionConnected, ErrReconnectInProgress, ConnectionReconnecting, "manual reconnect already in progress"},
-		{"canceled", ConnectionConnected, context.Canceled, ConnectionDisconnected, "manual reconnect canceled; retry with ctrl+r"},
+		{"success", livechat.ConnectionConnected, nil, livechat.ConnectionConnecting, "manual reconnect started; waiting for Twitch IRC"},
+		{"unavailable keeps the previous status", livechat.ConnectionConnected, livechat.ErrReconnectUnavailable, livechat.ConnectionConnected, unavailable},
+		{"unavailable without a previous status", "", livechat.ErrReconnectUnavailable, livechat.ConnectionDisconnected, unavailable},
+		{"already in progress", livechat.ConnectionConnected, livechat.ErrReconnectInProgress, livechat.ConnectionReconnecting, "manual reconnect already in progress"},
+		{"canceled", livechat.ConnectionConnected, context.Canceled, livechat.ConnectionDisconnected, "manual reconnect canceled; retry with ctrl+r"},
 		{
-			"generic failure", ConnectionConnected, errors.New("dial tcp: connection refused"),
-			ConnectionFailed, "manual reconnect failed: dial tcp: connection refused; retry with ctrl+r",
+			"generic failure", livechat.ConnectionConnected, errors.New("dial tcp: connection refused"),
+			livechat.ConnectionFailed, "manual reconnect failed: dial tcp: connection refused; retry with ctrl+r",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
-			h.channel("example").status = ConnectionState{Status: tt.previous, Detail: "previous detail"}
+			h.channel("example").status = livechat.ConnectionState{Status: tt.previous, Detail: "previous detail"}
 
 			h.send(reconnectCompletedMsg{channel: "example", err: tt.err})
 
@@ -84,7 +85,7 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	if !h.m.reconnectInFlight {
 		t.Fatal("reconnectInFlight = false, want true")
 	}
-	if got, want := h.channel("alpha").status.Status, ConnectionReconnecting; got != want {
+	if got, want := h.channel("alpha").status.Status, livechat.ConnectionReconnecting; got != want {
 		t.Fatalf("status after first reconnect request = %q, want %q", got, want)
 	}
 
@@ -102,7 +103,7 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	if h.m.reconnectInFlight {
 		t.Fatal("reconnectInFlight after completion = true, want false")
 	}
-	if got, want := h.channel("alpha").status.Status, ConnectionFailed; got != want {
+	if got, want := h.channel("alpha").status.Status, livechat.ConnectionFailed; got != want {
 		t.Fatalf("status after failed reconnect = %q, want %q", got, want)
 	}
 	detail := h.channel("alpha").status.Detail
@@ -123,7 +124,7 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	if got, want := client.ReconnectCount(), 2; got != want {
 		t.Fatalf("reconnect count after retry = %d, want %d", got, want)
 	}
-	if got, want := h.channel("alpha").status.Status, ConnectionConnecting; got != want {
+	if got, want := h.channel("alpha").status.Status, livechat.ConnectionConnecting; got != want {
 		t.Fatalf("status after successful reconnect = %q, want %q", got, want)
 	}
 	if !strings.Contains(h.channel("alpha").status.Detail, "waiting for Twitch IRC") {

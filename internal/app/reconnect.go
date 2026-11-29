@@ -20,8 +20,8 @@ const debugEventReconnectCompleted = "app.reconnect.completed"
 func (m *shellModel) requestReconnect() tea.Cmd {
 	channel := m.activeChannelName()
 	if m.reconnectInFlight {
-		state := ConnectionState{
-			Status:  ConnectionReconnecting,
+		state := livechat.ConnectionState{
+			Status:  livechat.ConnectionReconnecting,
 			Channel: channel,
 			Detail:  "manual reconnect already in progress",
 			At:      time.Now(),
@@ -35,7 +35,7 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 		state := m.activeChannelState().status
 		state.Channel = channel
 		if state.Status == "" {
-			state.Status = ConnectionDisconnected
+			state.Status = livechat.ConnectionDisconnected
 		}
 		state.Detail = "manual reconnect unavailable for this chat source"
 		state.At = time.Now()
@@ -44,8 +44,8 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 		return nil
 	}
 	m.reconnectInFlight = true
-	state := ConnectionState{
-		Status:  ConnectionReconnecting,
+	state := livechat.ConnectionState{
+		Status:  livechat.ConnectionReconnecting,
 		Channel: channel,
 		Detail:  "manual reconnect requested",
 		At:      time.Now(),
@@ -71,7 +71,7 @@ func (m *shellModel) completeReconnect(msg reconnectCompletedMsg) {
 		channel = m.activeChannelName()
 	}
 	status, detail, keepPrevious := reconnectOutcome(msg.err)
-	state := ConnectionState{Status: status}
+	state := livechat.ConnectionState{Status: status}
 	if keepPrevious {
 		state = m.channels.statusOf(channel)
 		if state.Status == "" {
@@ -90,17 +90,17 @@ func (m *shellModel) completeReconnect(msg reconnectCompletedMsg) {
 // the channel shows. keepPrevious means the source cannot reconnect at all,
 // so the channel keeps its current status and status is only the fallback
 // for a channel that has none.
-func reconnectOutcome(err error) (status ConnectionStatus, detail string, keepPrevious bool) {
+func reconnectOutcome(err error) (status livechat.ConnectionStatus, detail string, keepPrevious bool) {
 	switch {
 	case err == nil:
-		return ConnectionConnecting, "manual reconnect started; waiting for Twitch IRC", false
-	case errors.Is(err, ErrReconnectUnavailable):
-		return ConnectionDisconnected, "manual reconnect unavailable for this chat source", true
-	case errors.Is(err, ErrReconnectInProgress):
-		return ConnectionReconnecting, "manual reconnect already in progress", false
+		return livechat.ConnectionConnecting, "manual reconnect started; waiting for Twitch IRC", false
+	case errors.Is(err, livechat.ErrReconnectUnavailable):
+		return livechat.ConnectionDisconnected, "manual reconnect unavailable for this chat source", true
+	case errors.Is(err, livechat.ErrReconnectInProgress):
+		return livechat.ConnectionReconnecting, "manual reconnect already in progress", false
 	case errors.Is(err, context.Canceled):
-		return ConnectionDisconnected, "manual reconnect canceled; retry with ctrl+r", false
+		return livechat.ConnectionDisconnected, "manual reconnect canceled; retry with ctrl+r", false
 	default:
-		return ConnectionFailed, "manual reconnect failed: " + livechat.SafeDetail(err) + "; retry with ctrl+r", false
+		return livechat.ConnectionFailed, "manual reconnect failed: " + livechat.SafeDetail(err) + "; retry with ctrl+r", false
 	}
 }

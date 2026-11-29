@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -52,7 +53,7 @@ func (s *streamingFakeSource) feedOneOfEach(t *testing.T, channel string) {
 	if err := s.FeedMessage(twitch.ChatMessage{ID: "m1", Channel: channel, Text: "hello"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.FeedConnectionState(ConnectionState{Status: ConnectionConnected, Channel: channel}); err != nil {
+	if err := s.FeedConnectionState(livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: channel}); err != nil {
 		t.Fatal(err)
 	}
 	s.memberships <- twitch.MembershipEvent{Channel: channel, Login: "viewer"}

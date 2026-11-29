@@ -58,7 +58,7 @@ func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 		}
 		return *m, nil
 	}
-	if _, canSend := m.services.client.(ChatSender); !canSend {
+	if _, canSend := m.services.client.(livechat.Sender); !canSend {
 		state.sendState = composerSendFailed
 		state.sendFeedback = "send unavailable for this chat source"
 		return *m, nil
@@ -109,13 +109,13 @@ func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
 		state.sendFeedback = "sending action to #" + next.Channel
 	}
 	m.debugSendStart(next)
-	client, canSend := m.services.client.(ChatSender)
+	client, canSend := m.services.client.(livechat.Sender)
 	if !canSend {
 		return func() tea.Msg {
 			return composerSendCompletedMsg{id: next.ID, err: fmt.Errorf("send unavailable for this chat source")}
 		}
 	}
-	req := SendRequest{
+	req := livechat.SendRequest{
 		Channel:          next.Channel,
 		Text:             next.Text,
 		ReplyToMessageID: next.ReplyToMessageID,
@@ -175,7 +175,7 @@ func (s *channelState) failWith(state composerSendState, feedback string, sent q
 // appendLocalEcho renders the user's own just-sent message into their chat.
 // Twitch does not send a client its own PRIVMSG back, so without this the
 // message the user typed would appear to vanish.
-func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result SendResult) {
+func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result livechat.SendResult) {
 	state := m.channels.ensure(sent.Channel) // the send's channel is open (channelStateForActiveSend found it)
 	if state == nil {
 		return
@@ -202,7 +202,7 @@ func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result SendResult)
 	m.appendStaticMessage(message, twitch.ChannelKey(state.name) == m.channels.active && state.scrollOffset > 0)
 }
 
-func (m shellModel) localEchoMessage(sent queuedComposerSend, result SendResult, channel string) twitch.ChatMessage {
+func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.SendResult, channel string) twitch.ChatMessage {
 	at := result.AcceptedAt
 	if at.IsZero() {
 		at = result.QueuedAt
@@ -267,7 +267,7 @@ func (m shellModel) channelStateForActiveSend(id int) *channelState {
 	return nil
 }
 
-func sendResultDetail(result SendResult) string {
+func sendResultDetail(result livechat.SendResult) string {
 	if result.Detail != "" {
 		return result.Detail
 	}
@@ -381,6 +381,6 @@ type queuedComposerSend struct {
 
 type composerSendCompletedMsg struct {
 	id     int
-	result SendResult
+	result livechat.SendResult
 	err    error
 }

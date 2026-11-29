@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -48,7 +49,7 @@ func buildWorkloadModel(workload tuiWorkload, clock reveal.Clock, at time.Time) 
 	model.frames.lastFrameAt = at
 	for _, channel := range cfg.DefaultChannels {
 		state := model.channels.ensure(channel)
-		state.status = ConnectionState{Status: ConnectionConnected, Channel: channel, At: at}
+		state.status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: channel, At: at}
 		state.messages = make([]twitch.ChatMessage, workload.backlog)
 		for index := range workload.backlog {
 			state.messages[index] = workloadMessage(channel, index, at.Add(-time.Duration(workload.backlog-index)*time.Second))

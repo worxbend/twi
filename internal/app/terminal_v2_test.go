@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -104,12 +105,12 @@ func TestRecorderFailureRemainsVisibleAtNarrowWidth(t *testing.T) {
 
 type readOnlyChatSource struct {
 	messages chan twitch.ChatMessage
-	states   chan ConnectionState
+	states   chan livechat.ConnectionState
 }
 
-func (r *readOnlyChatSource) Messages() <-chan twitch.ChatMessage      { return r.messages }
-func (r *readOnlyChatSource) ConnectionStates() <-chan ConnectionState { return r.states }
-func (r *readOnlyChatSource) Close() error                             { return nil }
+func (r *readOnlyChatSource) Messages() <-chan twitch.ChatMessage               { return r.messages }
+func (r *readOnlyChatSource) ConnectionStates() <-chan livechat.ConnectionState { return r.states }
+func (r *readOnlyChatSource) Close() error                                      { return nil }
 
 func TestReadOnlySourceCannotQueueSendAndKeepsDraft(t *testing.T) {
 	model := keymapModel(t)
@@ -131,13 +132,13 @@ func TestReadOnlySourceCannotQueueSendAndKeepsDraft(t *testing.T) {
 
 func TestClosedStreamsPreserveActionableFailure(t *testing.T) {
 	model := keymapModel(t)
-	failed := ConnectionState{Status: ConnectionFailed, Channel: model.activeChannelName(), Detail: "local history read failed", Err: errors.New("corrupt database")}
+	failed := livechat.ConnectionState{Status: livechat.ConnectionFailed, Channel: model.activeChannelName(), Detail: "local history read failed", Err: errors.New("corrupt database")}
 	updated, _ := model.Update(chatClientConnectionStateMsg{state: failed, ok: true})
 	model = updated.(shellModel)
 	for _, closed := range []tea.Msg{chatClientMessageMsg{ok: false}, chatClientConnectionStateMsg{ok: false}} {
 		updated, _ = model.Update(closed)
 		model = updated.(shellModel)
-		if got := model.activeChannelState().status; got.Status != ConnectionFailed || got.Detail != failed.Detail || got.Err != failed.Err {
+		if got := model.activeChannelState().status; got.Status != livechat.ConnectionFailed || got.Detail != failed.Detail || got.Err != failed.Err {
 			t.Fatalf("failure overwritten: %#v", got)
 		}
 	}

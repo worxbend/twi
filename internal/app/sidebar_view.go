@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -79,13 +80,13 @@ func (m shellModel) sidebarView(layout shellLayout) string {
 	})
 }
 
-func channelStatusIndicator(status ConnectionStatus) string {
+func channelStatusIndicator(status livechat.ConnectionStatus) string {
 	switch status {
-	case ConnectionConnected:
+	case livechat.ConnectionConnected:
 		return "*"
-	case ConnectionConnecting, ConnectionReconnecting:
+	case livechat.ConnectionConnecting, livechat.ConnectionReconnecting:
 		return "~"
-	case ConnectionFailed, ConnectionDisconnected, ConnectionClosed:
+	case livechat.ConnectionFailed, livechat.ConnectionDisconnected, livechat.ConnectionClosed:
 		return "!"
 	default:
 		return "-"
@@ -96,13 +97,13 @@ func channelStatusIndicator(status ConnectionStatus) string {
 // makes a channel's connection state readable at a glance in the sidebar:
 // green once connected, amber while that is still being negotiated, red once
 // it has failed outright.
-func channelStatusColor(status ConnectionStatus, palette theme.Palette) string {
+func channelStatusColor(status livechat.ConnectionStatus, palette theme.Palette) string {
 	switch status {
-	case ConnectionConnected:
+	case livechat.ConnectionConnected:
 		return palette.Success
-	case ConnectionConnecting, ConnectionReconnecting:
+	case livechat.ConnectionConnecting, livechat.ConnectionReconnecting:
 		return palette.Warning
-	case ConnectionFailed, ConnectionDisconnected, ConnectionClosed:
+	case livechat.ConnectionFailed, livechat.ConnectionDisconnected, livechat.ConnectionClosed:
 		return palette.Error
 	default:
 		return palette.Muted

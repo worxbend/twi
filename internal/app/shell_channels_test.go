@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -17,8 +18,8 @@ func TestLiveShellConsumesClientMessagesAndConnectionStates(t *testing.T) {
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", cfg, client, nil)
 
-	state := ConnectionState{
-		Status:  ConnectionReconnecting,
+	state := livechat.ConnectionState{
+		Status:  livechat.ConnectionReconnecting,
 		Channel: "example",
 		Detail:  "Twitch requested reconnect",
 		At:      time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC),
@@ -60,19 +61,19 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 
-	alphaState := ConnectionState{
-		Status:  ConnectionConnected,
+	alphaState := livechat.ConnectionState{
+		Status:  livechat.ConnectionConnected,
 		Channel: "alpha",
 		Detail:  "alpha connected",
 		At:      time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC),
 	}
-	betaState := ConnectionState{
-		Status:  ConnectionReconnecting,
+	betaState := livechat.ConnectionState{
+		Status:  livechat.ConnectionReconnecting,
 		Channel: "beta",
 		Detail:  "beta reconnecting",
 		At:      time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC),
 	}
-	for _, state := range []ConnectionState{alphaState, betaState} {
+	for _, state := range []livechat.ConnectionState{alphaState, betaState} {
 		updated, _ := model.Update(chatClientConnectionStateMsg{state: state, ok: true})
 		model = updated.(shellModel)
 	}
@@ -203,8 +204,8 @@ func TestLiveShellAppliesGlobalConnectionEventsToConfiguredChannels(t *testing.T
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 
 	updated, _ := model.Update(chatClientConnectionStateMsg{
-		state: ConnectionState{
-			Status: ConnectionConnected,
+		state: livechat.ConnectionState{
+			Status: livechat.ConnectionConnected,
 			Detail: "joined Twitch IRC",
 			At:     time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC),
 		},
@@ -217,7 +218,7 @@ func TestLiveShellAppliesGlobalConnectionEventsToConfiguredChannels(t *testing.T
 		if state == nil {
 			t.Fatalf("missing channel state %q", channel)
 		}
-		if state.status.Status != ConnectionConnected || state.status.Channel != channel {
+		if state.status.Status != livechat.ConnectionConnected || state.status.Channel != channel {
 			t.Fatalf("%s status = %#v, want connected channel-scoped copy", channel, state.status)
 		}
 	}

@@ -7,11 +7,12 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
 type fakeDropCounter struct {
-	ChatSource
+	livechat.Source
 	dropped uint64
 }
 

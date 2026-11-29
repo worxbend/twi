@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -21,7 +22,7 @@ func TestLocalEchoTrackingRemainsBounded(t *testing.T) {
 		t.Run(fmt.Sprintf("acknowledged=%v", acknowledged), func(t *testing.T) {
 			model := echoRetentionModel()
 			for index := range 1000 {
-				result := SendResult{QueuedAt: time.Now()}
+				result := livechat.SendResult{QueuedAt: time.Now()}
 				if acknowledged {
 					result.MessageID = fmt.Sprintf("accepted-%d", index)
 					result.AcceptedAt = result.QueuedAt
@@ -48,7 +49,7 @@ func TestObservedSelfMessageWinsRegardlessOfAcknowledgementOrder(t *testing.T) {
 		t.Run(fmt.Sprintf("observed-first=%v", observedFirst), func(t *testing.T) {
 			model := echoRetentionModel()
 			sent := queuedComposerSend{ID: 1, Channel: "alpha", Text: "hello"}
-			result := SendResult{MessageID: "accepted-id", AcceptedAt: time.Now()}
+			result := livechat.SendResult{MessageID: "accepted-id", AcceptedAt: time.Now()}
 			observed := twitch.ChatMessage{ID: "accepted-id", Channel: "alpha", AuthorLogin: "authenticated-user", Text: "hello", Timestamp: result.AcceptedAt, Type: twitch.MessageTypeChat, Provenance: twitch.Provenance{SourceChannelID: "source-id"}}
 			if observedFirst {
 				model.ingestMessage(observed)

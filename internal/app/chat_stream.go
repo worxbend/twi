@@ -4,6 +4,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -13,7 +14,7 @@ type chatClientMessageMsg struct {
 }
 
 type chatClientConnectionStateMsg struct {
-	state ConnectionState
+	state livechat.ConnectionState
 	ok    bool
 }
 
@@ -79,7 +80,7 @@ func (m *shellModel) updateChatStream(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 			// A stream that closes after a deliberate disconnect is
 			// expected, and the status already says so, so only an
 			// unexpected close is worth reporting.
-			if m.activeChannelState().status.Status != ConnectionClosed {
+			if m.activeChannelState().status.Status != livechat.ConnectionClosed {
 				m.markStreamClosed("app.connection_stream.closed", "connection state stream closed")
 			}
 			return *m, nil, true
@@ -124,12 +125,12 @@ func (m *shellModel) updateChatStream(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 func (m *shellModel) markStreamClosed(event, detail string) {
 	// Stream closures can arrive after their terminal failure through a separate
 	// command. Preserve the actionable failure instead of replacing it with EOF.
-	if state := m.activeChannelState().status; state.Status == ConnectionFailed || state.Status == ConnectionClosed {
+	if state := m.activeChannelState().status; state.Status == livechat.ConnectionFailed || state.Status == livechat.ConnectionClosed {
 		m.debugConnectionState(event, state)
 		return
 	}
-	m.channels.applyConnectionState(ConnectionState{
-		Status:  ConnectionDisconnected,
+	m.channels.applyConnectionState(livechat.ConnectionState{
+		Status:  livechat.ConnectionDisconnected,
 		Channel: m.activeChannelName(),
 		Detail:  detail,
 		At:      time.Now(),
@@ -149,7 +150,7 @@ func (m shellModel) droppedMessageCount() uint64 {
 
 // malformedNotificationCount reports notifications client's transport skipped
 // as malformed, or zero for a source that cannot report them.
-func malformedNotificationCount(client ChatSource) uint64 {
+func malformedNotificationCount(client livechat.Source) uint64 {
 	counter, ok := client.(MalformedNotificationCounter)
 	if !ok {
 		return 0
@@ -209,7 +210,7 @@ func (m shellModel) nextConnectionStateCommand() tea.Cmd {
 	if m.services.client == nil {
 		return nil
 	}
-	return receiveCommand(m.services.client.ConnectionStates(), func(state ConnectionState, ok bool) tea.Msg {
+	return receiveCommand(m.services.client.ConnectionStates(), func(state livechat.ConnectionState, ok bool) tea.Msg {
 		return chatClientConnectionStateMsg{state: state, ok: ok}
 	})
 }

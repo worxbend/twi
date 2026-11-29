@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -35,7 +36,7 @@ func (c *joiningChatClient) PartChannel(_ context.Context, channel string) error
 	return nil
 }
 
-func emptyChannelModel(t *testing.T, client ChatSource) shellModel {
+func emptyChannelModel(t *testing.T, client livechat.Source) shellModel {
 	t.Helper()
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
@@ -206,7 +207,7 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 }
 
 // twoChannelHarness is a live shell with #alpha active and #beta open.
-func twoChannelHarness(t *testing.T, client ChatSource) *shellHarness {
+func twoChannelHarness(t *testing.T, client livechat.Source) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
@@ -247,7 +248,7 @@ func TestReconnectCompletionAfterCloseDoesNotResurrectChannel(t *testing.T) {
 		err  error
 	}{
 		{name: "success", err: nil},
-		{name: "unavailable", err: ErrReconnectUnavailable},
+		{name: "unavailable", err: livechat.ErrReconnectUnavailable},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			client := livechattest.NewFake(1)
@@ -278,7 +279,7 @@ func TestReconnectWithNoChannelOpenReportsOnEmptyState(t *testing.T) {
 
 	h.run(h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}))
 
-	if got, want := h.status().Status, ConnectionConnecting; got != want {
+	if got, want := h.status().Status, livechat.ConnectionConnecting; got != want {
 		t.Fatalf("empty-state status after reconnect = %q, want %q", got, want)
 	}
 }
@@ -288,8 +289,8 @@ func TestTransportEventsAfterCloseDoNotResurrectChannel(t *testing.T) {
 		name string
 		msg  tea.Msg
 	}{
-		{name: "connection state", msg: chatClientConnectionStateMsg{ok: true, state: ConnectionState{
-			Status: ConnectionConnected, Channel: "alpha", Detail: "late notice",
+		{name: "connection state", msg: chatClientConnectionStateMsg{ok: true, state: livechat.ConnectionState{
+			Status: livechat.ConnectionConnected, Channel: "alpha", Detail: "late notice",
 		}}},
 		{name: "moderation", msg: chatClientModerationMsg{ok: true, event: twitch.ModerationEvent{
 			Type: twitch.ModerationChatCleared, Channel: "alpha",

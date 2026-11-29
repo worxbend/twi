@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -60,8 +61,8 @@ func newMockModelWithClock(channel string, cfg config.Config, clock reveal.Clock
 	channels := model.channels
 	for _, channelName := range channels.channelNames() {
 		state := channels.ensure(channelName)
-		state.status = ConnectionState{
-			Status:  ConnectionConnected,
+		state.status = livechat.ConnectionState{
+			Status:  livechat.ConnectionConnected,
 			Channel: channelName,
 			Detail:  "mock source ready: no network",
 			At:      connectedAt,

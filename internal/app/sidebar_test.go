@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
@@ -21,8 +22,8 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 
 	alpha := model.channels.ensure("alpha")
 	beta := model.channels.ensure("beta")
-	alpha.status = ConnectionState{Status: ConnectionConnected, Channel: "alpha"}
-	beta.status = ConnectionState{Status: ConnectionDisconnected, Channel: "beta"}
+	alpha.status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: "alpha"}
+	beta.status = livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: "beta"}
 	alpha.composerText = "alpha draft"
 	beta.composerText = "beta draft"
 	beta.unread = 2
@@ -74,9 +75,9 @@ func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	model := newMockModel("alpha", cfg)
-	model.channels.ensure("alpha").status = ConnectionState{Status: ConnectionConnected, Channel: "alpha"}
-	model.channels.ensure("beta").status = ConnectionState{Status: ConnectionDisconnected, Channel: "beta"}
-	model.channels.ensure("gamma").status = ConnectionState{Status: ConnectionReconnecting, Channel: "gamma"}
+	model.channels.ensure("alpha").status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: "alpha"}
+	model.channels.ensure("beta").status = livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: "beta"}
+	model.channels.ensure("gamma").status = livechat.ConnectionState{Status: livechat.ConnectionReconnecting, Channel: "gamma"}
 	model.channels.ensure("beta").unread = 3
 	model.channels.ensure("gamma").unread = 1
 

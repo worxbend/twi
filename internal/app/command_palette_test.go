@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
@@ -311,7 +312,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if model.palette.open {
 		t.Fatal("palette open after reconnect execute = true, want false")
 	}
-	if got, want := model.activeChannelState().status.Status, ConnectionReconnecting; got != want {
+	if got, want := model.activeChannelState().status.Status, livechat.ConnectionReconnecting; got != want {
 		t.Fatalf("status after reconnect request = %q, want %q", got, want)
 	}
 	updated, _ = model.Update(cmd().(reconnectCompletedMsg))
@@ -319,7 +320,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if got, want := client.ReconnectCount(), 1; got != want {
 		t.Fatalf("reconnect count = %d, want %d", got, want)
 	}
-	if got, want := model.activeChannelState().status.Status, ConnectionConnecting; got != want {
+	if got, want := model.activeChannelState().status.Status, livechat.ConnectionConnecting; got != want {
 		t.Fatalf("status after reconnect completion = %q, want %q", got, want)
 	}
 	if !strings.Contains(model.activeChannelState().status.Detail, "waiting for Twitch IRC") {
@@ -349,7 +350,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("unsupported ctrl+r returned command %#v, want nil", cmd)
 	}
-	if got, want := mockModel.activeChannelState().status.Status, ConnectionConnected; got != want {
+	if got, want := mockModel.activeChannelState().status.Status, livechat.ConnectionConnected; got != want {
 		t.Fatalf("unsupported reconnect status = %q, want preserved %q", got, want)
 	}
 	if !strings.Contains(mockModel.activeChannelState().status.Detail, "unavailable") {

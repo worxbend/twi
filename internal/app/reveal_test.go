@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/reveal"
@@ -139,7 +140,7 @@ func TestMockShellInputAndScrollRemainResponsiveDuringAnimation(t *testing.T) {
 func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	client := livechattest.NewFake(1)
-	if err := client.QueueSendResult(SendResult{AcceptedAt: clock.Now(), Detail: "accepted during burst"}, nil); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{AcceptedAt: clock.Now(), Detail: "accepted during burst"}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, clock)

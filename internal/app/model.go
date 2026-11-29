@@ -10,6 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
@@ -120,7 +121,7 @@ type shellModel struct {
 // The set mirrors ClientOptions, which is how they arrive.
 type twitchServices struct {
 	// client is the chat transport events are read from and sends go to.
-	client ChatSource
+	client livechat.Source
 	// notifier raises desktop notifications; nil disables them.
 	systemNotifier SystemNotifier
 	// streamStatusResolver backs the LIVE indicator.
@@ -195,11 +196,11 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 	}
 }
 
-func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client ChatSource, clock reveal.Clock, opts ClientOptions) shellModel {
+func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client livechat.Source, clock reveal.Clock, opts ClientOptions) shellModel {
 	model := newShellModel(channel, cfg, clock)
 	active := model.channels.activeState()
-	active.status = ConnectionState{
-		Status:  ConnectionConnecting,
+	active.status = livechat.ConnectionState{
+		Status:  livechat.ConnectionConnecting,
 		Channel: active.name,
 		Detail:  "connecting to Twitch IRC",
 		At:      time.Now(),

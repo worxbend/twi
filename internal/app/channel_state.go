@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -27,7 +28,7 @@ type channelStateSet struct {
 
 type channelState struct {
 	name           string
-	status         ConnectionState
+	status         livechat.ConnectionState
 	messages       []twitch.ChatMessage
 	headGroupSeq   int // chatGroupCounter number of messages[0]
 	scrollOffset   int
@@ -197,7 +198,7 @@ func (s *channelStateSet) ensure(channel string) *channelState {
 func (s *channelStateSet) newState(name string) *channelState {
 	return &channelState{
 		name:           name,
-		status:         ConnectionState{Status: ConnectionDisconnected, Channel: name},
+		status:         livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
 		revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 		roster:         newChatterRoster(),
 		activeMessages: make(map[string]twitch.ChatMessage),
@@ -316,34 +317,6 @@ func (s *channelStateSet) applyMembership(event twitch.MembershipEvent) *channel
 	}
 	state.roster.observeMembership(event)
 	return state
-}
-
-// applyConnectionState sets the status of the channel state.Channel names,
-// or of every open channel when it names none. The empty state takes an
-// unnamed status while nothing is open.
-func (s *channelStateSet) applyConnectionState(state ConnectionState) *channelState {
-	if state.Channel != "" {
-		return s.applyConnectionStateTo(state)
-	}
-	var first *channelState
-	for _, key := range s.order {
-		ch := s.states[key]
-		if ch == nil {
-			continue
-		}
-		next := state
-		next.Channel = ch.name
-		ch.status = next
-		if first == nil {
-			first = ch
-		}
-	}
-	if first != nil {
-		return first
-	}
-	placeholder := s.emptyState()
-	placeholder.status = state
-	return placeholder
 }
 
 func (s *channelStateSet) totalUnread() int {

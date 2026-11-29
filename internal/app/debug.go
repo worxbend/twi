@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -34,7 +35,7 @@ func (m shellModel) debugChatMessage(event string, msg twitch.ChatMessage) {
 	m.debugLogger.Log(context.Background(), event, chatMessageDebugAttrs(msg)...)
 }
 
-func (m shellModel) debugConnectionState(event string, state ConnectionState) {
+func (m shellModel) debugConnectionState(event string, state livechat.ConnectionState) {
 	m.debugLogger.Log(context.Background(), event, connectionStateDebugAttrs(state)...)
 }
 
@@ -46,7 +47,7 @@ func (m shellModel) debugSendStart(send queuedComposerSend) {
 	m.debugLogger.Log(context.Background(), "app.send.start", queuedSendDebugAttrs(send)...)
 }
 
-func (m shellModel) debugSendComplete(send queuedComposerSend, result SendResult, err error) {
+func (m shellModel) debugSendComplete(send queuedComposerSend, result livechat.SendResult, err error) {
 	attrs := queuedSendDebugAttrs(send)
 	attrs = append(attrs, sendResultDebugAttrs(result, err)...)
 	m.debugLogger.Log(context.Background(), "app.send.complete", attrs...)
@@ -80,7 +81,7 @@ func (m shellModel) debugChannelPartFailed(channel string, err error) {
 	)
 }
 
-func connectionStateDebugAttrs(state ConnectionState) []slog.Attr {
+func connectionStateDebugAttrs(state livechat.ConnectionState) []slog.Attr {
 	attrs := []slog.Attr{
 		slog.String("status", string(state.Status)),
 		slog.String(debugKeyChannel, state.Channel),
@@ -131,7 +132,7 @@ func queuedSendDebugAttrs(send queuedComposerSend) []slog.Attr {
 	}
 }
 
-func sendResultDebugAttrs(result SendResult, err error) []slog.Attr {
+func sendResultDebugAttrs(result livechat.SendResult, err error) []slog.Attr {
 	attrs := []slog.Attr{
 		slog.String(debugKeyMessageID, result.MessageID),
 		slog.Bool("accepted", err == nil && !result.RateLimited),

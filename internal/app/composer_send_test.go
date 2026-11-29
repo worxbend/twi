@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -89,7 +90,7 @@ func TestRestoreComposerTextJoinsFailedSends(t *testing.T) {
 func TestRateLimitedSendFailureShowsRateLimited(t *testing.T) {
 	client := livechattest.NewFake(1)
 	detail := twitch.ErrSendQueueFull.Error()
-	if err := client.QueueSendResult(SendResult{RateLimited: true, Detail: detail}, twitch.ErrSendQueueFull); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{RateLimited: true, Detail: detail}, twitch.ErrSendQueueFull); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
@@ -112,7 +113,7 @@ func TestRateLimitedSendFailureShowsRateLimited(t *testing.T) {
 func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testing.T) {
 	client := livechattest.NewFake(1)
 	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
-	if err := client.QueueSendResult(SendResult{MessageID: "sent-1", AcceptedAt: acceptedAt, Detail: "accepted by Twitch"}, nil); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{MessageID: "sent-1", AcceptedAt: acceptedAt, Detail: "accepted by Twitch"}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	cfg := config.Default()
@@ -178,7 +179,7 @@ func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 	cfg.Twitch.Username = "self_user"
 	client := livechattest.NewFake(1)
 	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
-	if err := client.QueueSendResult(SendResult{MessageID: "sent-echo", AcceptedAt: acceptedAt}, nil); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{MessageID: "sent-echo", AcceptedAt: acceptedAt}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	model := newLiveModelWithClock("example", cfg, client, nil)
@@ -235,7 +236,7 @@ func TestLiveShellEnterIgnoresEmptyComposer(t *testing.T) {
 
 func TestLiveShellFailedSendShowsReasonAndRestoresComposer(t *testing.T) {
 	client := livechattest.NewFake(1)
-	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
@@ -263,7 +264,7 @@ func TestLiveShellFailedSendShowsReasonAndRestoresComposer(t *testing.T) {
 
 func TestLiveShellSendFailureUsesSendScopeGuidance(t *testing.T) {
 	client := livechattest.NewFake(1)
-	if err := client.QueueSendResult(SendResult{}, errors.Join(twitch.ErrAuthFailed, errors.New("missing scope for oauth:secret-token"))); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{}, errors.Join(twitch.ErrAuthFailed, errors.New("missing scope for oauth:secret-token"))); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
@@ -291,7 +292,7 @@ func TestLiveShellSendFailureUsesSendScopeGuidance(t *testing.T) {
 
 func TestLiveShellFailedSendRestoresQueuedFollowupText(t *testing.T) {
 	client := livechattest.NewFake(2)
-	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
@@ -343,7 +344,7 @@ func TestLiveShellFailedSendRestoresQueuedFollowupText(t *testing.T) {
 
 func TestLiveShellRateLimitedSendShowsReasonAndRestoresComposer(t *testing.T) {
 	client := livechattest.NewFake(1)
-	if err := client.QueueSendResult(SendResult{
+	if err := client.QueueSendResult(livechat.SendResult{
 		RateLimited: true,
 		RetryAfter:  30 * time.Second,
 		Detail:      "sending messages too quickly",
@@ -379,11 +380,11 @@ func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 	cfg.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(3)
 	for _, queued := range []struct {
-		result SendResult
+		result livechat.SendResult
 		err    error
 	}{
-		{result: SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), Detail: "beta action accepted"}},
-		{result: SendResult{RateLimited: true, RetryAfter: 10 * time.Second, Detail: "alpha cooldown"}},
+		{result: livechat.SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), Detail: "beta action accepted"}},
+		{result: livechat.SendResult{RateLimited: true, RetryAfter: 10 * time.Second, Detail: "alpha cooldown"}},
 		{err: errNetworkUnavailable},
 	} {
 		if err := client.QueueSendResult(queued.result, queued.err); err != nil {
@@ -534,7 +535,7 @@ func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 
 func TestLiveShellMeInputQueuesActionSend(t *testing.T) {
 	client := livechattest.NewFake(1)
-	if err := client.QueueSendResult(SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)}, nil); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, nil)

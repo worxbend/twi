@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
@@ -33,7 +34,7 @@ func newMockHarness(t *testing.T, channel string, cfg config.Config, clock revea
 	return &shellHarness{t: t, m: newMockModelWithClock(channel, cfg, clock)}
 }
 
-func newLiveHarness(t *testing.T, channel string, cfg config.Config, client ChatSource) *shellHarness {
+func newLiveHarness(t *testing.T, channel string, cfg config.Config, client livechat.Source) *shellHarness {
 	t.Helper()
 	return &shellHarness{t: t, m: newLiveModelWithClock(channel, cfg, client, nil)}
 }
@@ -156,7 +157,7 @@ func (h *shellHarness) scroll() int {
 
 // status is the active channel's connection state, or the empty state's
 // while nothing is open.
-func (h *shellHarness) status() ConnectionState {
+func (h *shellHarness) status() livechat.ConnectionState {
 	return h.m.activeChannelState().status
 }
 

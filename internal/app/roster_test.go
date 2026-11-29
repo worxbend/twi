@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -265,7 +266,7 @@ func TestOwnBadgesFromUserStateAppearOnLocalEcho(t *testing.T) {
 	}})
 	model = updated.(shellModel)
 
-	echo := model.localEchoMessage(queuedComposerSend{ID: 1, Text: "hello"}, SendResult{}, "alpha")
+	echo := model.localEchoMessage(queuedComposerSend{ID: 1, Text: "hello"}, livechat.SendResult{}, "alpha")
 	if len(echo.Badges) != 1 || echo.Badges[0].SetID != "broadcaster" {
 		t.Fatalf("local echo badges = %+v, want the broadcaster badge from USERSTATE", echo.Badges)
 	}

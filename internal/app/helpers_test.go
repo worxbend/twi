@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
 )
 
@@ -13,7 +14,7 @@ import (
 // newMockModelWithClock and renders through View. shellModel.chatRows lives
 // in harness_test.go, beside the harness method that wraps it.
 
-func newLiveModelWithClock(channel string, cfg config.Config, client ChatSource, clock reveal.Clock) shellModel {
+func newLiveModelWithClock(channel string, cfg config.Config, client livechat.Source, clock reveal.Clock) shellModel {
 	return newLiveModelWithClockAndOptions(channel, cfg, client, clock, ClientOptions{})
 }
 
