@@ -95,8 +95,9 @@ func TestIRCClientJoinAndDepartTrackChannels(t *testing.T) {
 		Username:   "viewer",
 		OAuthToken: "oauth:secret-token",
 		Channels:   []string{"alpha"},
-		sessionFactory: func(username, token string, channels []string) chatSession {
+		sessionFactory: func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
 			session.username, session.token, session.channels = username, token, channels
+			session.bind(onConnect, onMessage)
 			return session
 		},
 	})
@@ -196,14 +197,10 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 		mu       sync.Mutex
 		sessions []*fakeIRCSession
 	)
-	factory := func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
 		mu.Lock()
 		defer mu.Unlock()
-		session := &fakeIRCSession{
-			username: username,
-			token:    token,
-			channels: append([]string(nil), channels...),
-		}
+		session := newFakeSession(username, token, channels, onConnect, onMessage)
 		if len(sessions) == 0 {
 			session.connectErr = gempir.ErrLoginAuthenticationFailed
 		}
@@ -329,14 +326,10 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 		mu       sync.Mutex
 		sessions []*fakeIRCSession
 	)
-	factory := func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
 		mu.Lock()
 		defer mu.Unlock()
-		session := &fakeIRCSession{
-			username: username,
-			token:    token,
-			channels: append([]string(nil), channels...),
-		}
+		session := newFakeSession(username, token, channels, onConnect, onMessage)
 		// The first two connects are rejected, so two refreshes are needed
 		// before the session establishes.
 		if len(sessions) < 2 {
@@ -396,16 +389,13 @@ func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	attempts := 0
-	factory := func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
 		mu.Lock()
 		defer mu.Unlock()
 		attempts++
-		return &fakeIRCSession{
-			username:   username,
-			token:      token,
-			channels:   append([]string(nil), channels...),
-			connectErr: gempir.ErrLoginAuthenticationFailed,
-		}
+		session := newFakeSession(username, token, channels, onConnect, onMessage)
+		session.connectErr = gempir.ErrLoginAuthenticationFailed
+		return session
 	}
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
@@ -471,10 +461,11 @@ func TestIRCClientSendSucceedsOnceConnected(t *testing.T) {
 		Username:   "viewer",
 		OAuthToken: "oauth:token",
 		Channels:   []string{"example"},
-		sessionFactory: func(username, token string, channels []string) chatSession {
+		sessionFactory: func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
 			session.username = username
 			session.token = token
 			session.channels = append([]string(nil), channels...)
+			session.bind(onConnect, onMessage)
 			return session
 		},
 	})

@@ -34,31 +34,31 @@ type managedSession struct {
 	dial                      func(context.Context) (net.Conn, error)
 	reserve                   func(context.Context, string, int) error
 	pingInterval, readTimeout time.Duration
-	onConnect                 func()
-	onPrivateMessage          func(gempir.PrivateMessage)
-	onNoticeMessage           func(gempir.NoticeMessage)
-	onUserNoticeMessage       func(gempir.UserNoticeMessage)
-	onRoomStateMessage        func(gempir.RoomStateMessage)
-	onClearChatMessage        func(gempir.ClearChatMessage)
-	onClearMessage            func(gempir.ClearMessage)
-	onUserStateMessage        func(gempir.UserStateMessage)
-	onUserJoinMessage         func(gempir.UserJoinMessage)
-	onUserPartMessage         func(gempir.UserPartMessage)
-	onReconnectMessage        func(gempir.ReconnectMessage)
-	onUnsetMessage            func(gempir.RawMessage)
+	// onConnect runs once, on the first 001. onMessage receives every parsed
+	// message except PING, PONG and 001, which the session answers itself.
+	// Both are fixed at construction and run on the read loop.
+	onConnect func()
+	onMessage func(gempir.Message)
 }
 
 var _ chatSession = (*managedSession)(nil)
 
-func newManagedSession(username, token string, channels []string) *managedSession {
-	session := &managedSession{username: username, token: token, channels: normalizeChannels(channels), outgoing: make(chan string, 128), controls: make(chan string, 16), joins: make(chan string, twitch.MaxJoinedChannels), Capabilities: []string{gempir.TagsCapability, gempir.CommandsCapability, gempir.MembershipCapability}, pingInterval: 30 * time.Second, readTimeout: 90 * time.Second}
+// newManagedSession builds a session that reports to onConnect and onMessage.
+// A nil callback ignores what it would have received.
+func newManagedSession(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) *managedSession {
+	if onConnect == nil {
+		onConnect = func() {}
+	}
+	if onMessage == nil {
+		onMessage = func(gempir.Message) {}
+	}
+	session := &managedSession{username: username, token: token, channels: normalizeChannels(channels), outgoing: make(chan string, 128), controls: make(chan string, 16), joins: make(chan string, twitch.MaxJoinedChannels), Capabilities: []string{gempir.TagsCapability, gempir.CommandsCapability, gempir.MembershipCapability}, pingInterval: 30 * time.Second, readTimeout: 90 * time.Second, onConnect: onConnect, onMessage: onMessage}
 	session.dial = dialTwitchIRC
 	session.reserve = func(ctx context.Context, kind string, count int) error {
 		return sendquota.AcquireConnection(ctx, strings.ToLower(username), kind, count)
 	}
 	return session
 }
-func (s *managedSession) Connect() error { return s.ConnectContext(context.Background()) }
 func (s *managedSession) ConnectContext(parent context.Context) error {
 	s.mu.Lock()
 	if s.started {
@@ -126,74 +126,58 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 			return s.result(ctx, err)
 		}
 		parsed := gempir.ParseMessage(scanner.Text())
-		switch message := parsed.(type) {
-		case *gempir.PingMessage:
-			s.enqueue(ctx, s.controls, "PONG :"+message.Message)
-		case *gempir.PongMessage:
-		case *gempir.RawMessage:
-			if message.RawType == "001" {
-				s.mu.Lock()
-				first := !s.registered
-				s.registered = true
-				channels := append([]string(nil), s.channels...)
-				s.mu.Unlock()
-				if first {
-					if s.onConnect != nil {
-						s.onConnect()
-					}
-					for _, channel := range channels {
-						s.enqueue(ctx, s.joins, channel)
-					}
-				}
-			} else if s.onUnsetMessage != nil {
-				s.onUnsetMessage(*message)
-			}
-		case *gempir.NoticeMessage:
-			if s.onNoticeMessage != nil {
-				s.onNoticeMessage(*message)
-			}
-			if NormalizeNoticeMessage(*message).Notice.AuthFailed {
-				return gempir.ErrLoginAuthenticationFailed
-			}
-		case *gempir.ReconnectMessage:
-			if s.onReconnectMessage != nil {
-				s.onReconnectMessage(*message)
-			}
-			return errors.New("twitch requested IRC reconnect")
-		case *gempir.PrivateMessage:
-			if s.onPrivateMessage != nil {
-				s.onPrivateMessage(*message)
-			}
-		case *gempir.UserNoticeMessage:
-			if s.onUserNoticeMessage != nil {
-				s.onUserNoticeMessage(*message)
-			}
-		case *gempir.RoomStateMessage:
-			if s.onRoomStateMessage != nil {
-				s.onRoomStateMessage(*message)
-			}
-		case *gempir.ClearChatMessage:
-			if s.onClearChatMessage != nil {
-				s.onClearChatMessage(*message)
-			}
-		case *gempir.ClearMessage:
-			if s.onClearMessage != nil {
-				s.onClearMessage(*message)
-			}
-		case *gempir.UserStateMessage:
-			if s.onUserStateMessage != nil {
-				s.onUserStateMessage(*message)
-			}
-		case *gempir.UserJoinMessage:
-			if s.onUserJoinMessage != nil {
-				s.onUserJoinMessage(*message)
-			}
-		case *gempir.UserPartMessage:
-			if s.onUserPartMessage != nil {
-				s.onUserPartMessage(*message)
-			}
+		if s.answerWire(ctx, parsed) {
+			continue
+		}
+		s.onMessage(parsed)
+		if err := sessionEnd(parsed); err != nil {
+			return err
 		}
 	}
+}
+
+// answerWire handles the messages that belong to the connection rather than
+// to chat: it answers PING, ignores PONG and registers on 001. It reports
+// whether it consumed the message, so the caller does not forward it.
+func (s *managedSession) answerWire(ctx context.Context, parsed gempir.Message) bool {
+	switch message := parsed.(type) {
+	case *gempir.PingMessage:
+		s.enqueue(ctx, s.controls, "PONG :"+message.Message)
+		return true
+	case *gempir.PongMessage:
+		return true
+	case *gempir.RawMessage:
+		if message.RawType != "001" {
+			return false
+		}
+		s.mu.Lock()
+		first := !s.registered
+		s.registered = true
+		channels := append([]string(nil), s.channels...)
+		s.mu.Unlock()
+		if first {
+			s.onConnect()
+			for _, channel := range channels {
+				s.enqueue(ctx, s.joins, channel)
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// sessionEnd is the error that ends the session after a forwarded message: a
+// login rejection or Twitch's RECONNECT. Any other message returns nil.
+func sessionEnd(parsed gempir.Message) error {
+	switch message := parsed.(type) {
+	case *gempir.NoticeMessage:
+		if isAuthNoticeText(message.Message) {
+			return gempir.ErrLoginAuthenticationFailed
+		}
+	case *gempir.ReconnectMessage:
+		return errors.New("twitch requested IRC reconnect")
+	}
+	return nil
 }
 func (s *managedSession) result(ctx context.Context, fallback error) error {
 	s.mu.Lock()

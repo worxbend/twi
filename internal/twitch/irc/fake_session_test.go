@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"context"
 	"sync"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
@@ -11,12 +12,12 @@ type fakeIRCSession struct {
 	token    string
 	channels []string
 
-	mu               sync.Mutex
-	connectErr       error
-	connects         int
-	disconnects      int
-	onConnect        func()
-	onPrivateMessage func(gempir.PrivateMessage)
+	mu          sync.Mutex
+	connectErr  error
+	connects    int
+	disconnects int
+	onConnect   func()
+	onMessage   func(gempir.Message)
 	// holdConnection, when set, makes Connect block until Disconnect is
 	// called, which is what the real session does: it returns only when the
 	// connection ends. A fake that returns immediately makes the client tear
@@ -35,8 +36,25 @@ type fakeIRCSession struct {
 var _ chatSession = (*fakeIRCSession)(nil)
 
 // fixedSession is a Config.sessionFactory that hands out one prebuilt session.
-func fixedSession(session chatSession) sessionFactory {
-	return func(string, string, []string) chatSession { return session }
+func fixedSession(session *fakeIRCSession) sessionFactory {
+	return func(_, _ string, _ []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+		session.bind(onConnect, onMessage)
+		return session
+	}
+}
+
+// newFakeSession is the fake twin of newManagedSession, with the sessionFactory
+// signature.
+func newFakeSession(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) *fakeIRCSession {
+	return &fakeIRCSession{username: username, token: token, channels: append([]string(nil), channels...), onConnect: onConnect, onMessage: onMessage}
+}
+
+// bind installs the callbacks the factory was given, as the real session's
+// constructor does.
+func (s *fakeIRCSession) bind(onConnect func(), onMessage func(gempir.Message)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onConnect, s.onMessage = onConnect, onMessage
 }
 
 func (s *fakeIRCSession) Join(channels ...string) {
@@ -52,7 +70,7 @@ func (s *fakeIRCSession) Depart(channel string) error {
 	return nil
 }
 
-func (s *fakeIRCSession) Connect() error {
+func (s *fakeIRCSession) ConnectContext(context.Context) error {
 	s.mu.Lock()
 	s.connects++
 	err := s.connectErr
@@ -106,38 +124,16 @@ func (s *fakeIRCSession) Reply(channel, parentMsgID, text string) error {
 	return nil
 }
 
-func (s *fakeIRCSession) OnConnect(callback func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.onConnect = callback
-}
-
-func (s *fakeIRCSession) OnPrivateMessage(callback func(gempir.PrivateMessage)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.onPrivateMessage = callback
-}
-
 // deliverPrivateMessage drives the handler the client registered, standing in
 // for the library delivering a line off the socket.
 func (s *fakeIRCSession) deliverPrivateMessage(message gempir.PrivateMessage) {
 	s.mu.Lock()
-	callback := s.onPrivateMessage
+	callback := s.onMessage
 	s.mu.Unlock()
 	if callback != nil {
-		callback(message)
+		callback(&message)
 	}
 }
-func (s *fakeIRCSession) OnNoticeMessage(func(gempir.NoticeMessage))         {}
-func (s *fakeIRCSession) OnUserNoticeMessage(func(gempir.UserNoticeMessage)) {}
-func (s *fakeIRCSession) OnRoomStateMessage(func(gempir.RoomStateMessage))   {}
-func (s *fakeIRCSession) OnClearChatMessage(func(gempir.ClearChatMessage))   {}
-func (s *fakeIRCSession) OnClearMessage(func(gempir.ClearMessage))           {}
-func (s *fakeIRCSession) OnUserStateMessage(func(gempir.UserStateMessage))   {}
-func (s *fakeIRCSession) OnUserJoinMessage(func(gempir.UserJoinMessage))     {}
-func (s *fakeIRCSession) OnUserPartMessage(func(gempir.UserPartMessage))     {}
-func (s *fakeIRCSession) OnReconnectMessage(func(gempir.ReconnectMessage))   {}
-func (s *fakeIRCSession) OnUnsetMessage(func(gempir.RawMessage))             {}
 
 func (s *fakeIRCSession) connectCalls() int {
 	s.mu.Lock()

@@ -20,7 +20,7 @@ func fillOutgoing(session *managedSession) {
 // regression: a PART that did not fit the outbound queue closed the session,
 // dropping every joined channel to leave one.
 func TestManagedSessionDepartOnFullQueueKeepsSessionAndChannel(t *testing.T) {
-	session := newManagedSession("viewer", "oauth:token", []string{"alpha", "beta"})
+	session := newManagedSession("viewer", "oauth:token", []string{"alpha", "beta"}, nil, nil)
 	session.registered = true
 	fillOutgoing(session)
 

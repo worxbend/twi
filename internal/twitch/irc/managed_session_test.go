@@ -28,7 +28,7 @@ func managedPipe(t *testing.T, channels []string) (*managedSession, net.Conn) {
 	t.Helper()
 	client, server := net.Pipe()
 	t.Cleanup(func() { client.Close(); server.Close() })
-	session := newManagedSession("viewer", "oauth:test-token", channels)
+	session := newManagedSession("viewer", "oauth:test-token", channels, nil, nil)
 	session.dial = func(context.Context) (net.Conn, error) { return client, nil }
 	session.reserve = func(context.Context, string, int) error { return nil }
 	return session, server
@@ -58,25 +58,43 @@ func sessionResult(t *testing.T, result <-chan error) error {
 		return nil
 	}
 }
-func TestManagedSessionDispatchAndReplies(t *testing.T) {
-	session, server := managedPipe(t, []string{"alpha"})
-	seen := make(chan string, 16)
-	session.OnConnect(func() { seen <- "connected" })
-	session.OnPrivateMessage(func(m gempir.PrivateMessage) {
+
+// dispatchedName names the message type the session forwarded.
+func dispatchedName(t *testing.T, message gempir.Message) string {
+	t.Helper()
+	switch m := message.(type) {
+	case *gempir.PrivateMessage:
 		if m.Message != "hello" || m.ID != "message-id" {
 			t.Errorf("message=%+v", m)
 		}
-		seen <- "private"
-	})
-	session.OnNoticeMessage(func(gempir.NoticeMessage) { seen <- "notice" })
-	session.OnUserNoticeMessage(func(gempir.UserNoticeMessage) { seen <- "usernotice" })
-	session.OnRoomStateMessage(func(gempir.RoomStateMessage) { seen <- "room" })
-	session.OnClearChatMessage(func(gempir.ClearChatMessage) { seen <- "clearchat" })
-	session.OnClearMessage(func(gempir.ClearMessage) { seen <- "clearmsg" })
-	session.OnUserStateMessage(func(gempir.UserStateMessage) { seen <- "userstate" })
-	session.OnUserJoinMessage(func(gempir.UserJoinMessage) { seen <- "join" })
-	session.OnUserPartMessage(func(gempir.UserPartMessage) { seen <- "part" })
-	session.OnUnsetMessage(func(gempir.RawMessage) { seen <- "raw" })
+		return "private"
+	case *gempir.NoticeMessage:
+		return "notice"
+	case *gempir.UserNoticeMessage:
+		return "usernotice"
+	case *gempir.RoomStateMessage:
+		return "room"
+	case *gempir.ClearChatMessage:
+		return "clearchat"
+	case *gempir.ClearMessage:
+		return "clearmsg"
+	case *gempir.UserStateMessage:
+		return "userstate"
+	case *gempir.UserJoinMessage:
+		return "join"
+	case *gempir.UserPartMessage:
+		return "part"
+	case *gempir.RawMessage:
+		return "raw"
+	}
+	return fmt.Sprintf("%T", message)
+}
+
+func TestManagedSessionDispatchAndReplies(t *testing.T) {
+	session, server := managedPipe(t, []string{"alpha"})
+	seen := make(chan string, 16)
+	session.onConnect = func() { seen <- "connected" }
+	session.onMessage = func(message gempir.Message) { seen <- dispatchedName(t, message) }
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	result := make(chan error, 1)
@@ -214,7 +232,7 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 	}()
 	var permits atomic.Int32
 	for i := 0; i < 2; i++ {
-		session := newManagedSession("viewer", "oauth:test-token", nil)
+		session := newManagedSession("viewer", "oauth:test-token", nil, nil, nil)
 		session.reserve = func(context.Context, string, int) error { permits.Add(1); return nil }
 		session.dial = func(ctx context.Context) (net.Conn, error) {
 			dialer := tls.Dialer{Config: fixture.Client().Transport.(*http.Transport).TLSClientConfig.Clone()}
@@ -237,10 +255,10 @@ func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 	t.Parallel()
 	var sessions, refreshes atomic.Int32
 	var servers sync.WaitGroup
-	factory := func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
 		session, server := managedPipe(t, channels)
-		session.username = username
-		session.token = token
+		session.username, session.token = username, token
+		session.onConnect, session.onMessage = onConnect, onMessage
 		generation := sessions.Add(1)
 		servers.Add(1)
 		go func() {

@@ -43,7 +43,7 @@ func TestJoinChannelLimitIsAtomic(t *testing.T) {
 func TestIRCAuthNoticeDefersToConfiguredRecovery(t *testing.T) {
 	for _, refreshAvailable := range []bool{false, true} {
 		t.Run(fmt.Sprint(refreshAvailable), func(t *testing.T) {
-			session := newManagedSession("reader", "oauth:old", nil)
+			session := newManagedSession("reader", "oauth:old", nil, nil, nil)
 			client := &Client{now: time.Now}
 			if refreshAvailable {
 				client.recovery = authRecovery{refresh: func(context.Context, time.Time) (auth.RefreshResult, error) {
@@ -51,8 +51,7 @@ func TestIRCAuthNoticeDefersToConfiguredRecovery(t *testing.T) {
 				}}
 			}
 			var events []twitch.Event
-			client.registerHandlers(session, func(event twitch.Event) { events = append(events, event) })
-			session.onNoticeMessage(gempir.NoticeMessage{Message: "Login authentication failed"})
+			client.dispatch(session, func(event twitch.Event) { events = append(events, event) }, &gempir.NoticeMessage{Message: "Login authentication failed"})
 			if refreshAvailable && len(events) != 0 {
 				t.Fatal("recoverable auth notice escaped adapter")
 			}
@@ -84,7 +83,7 @@ func TestChannelCapErrorsKeepTheirText(t *testing.T) {
 	if err := client.Join(context.Background(), "extra"); err == nil || err.Error() != tooMany {
 		t.Fatalf("Join over the cap: %v", err)
 	}
-	session := newManagedSession("reader", "oauth:token", channels[:100])
+	session := newManagedSession("reader", "oauth:token", channels[:100], nil, nil)
 	session.Join("extra")
 	if session.terminal == nil || session.terminal.Error() != "IRC channel limit exceeded" {
 		t.Fatalf("managed session over the cap: %v", session.terminal)

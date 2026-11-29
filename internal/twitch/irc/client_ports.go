@@ -3,12 +3,15 @@ package irc
 import (
 	"context"
 
+	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
 )
 
 // sessionFactory builds the IRC session a Client drives. NewClient calls it
-// once, and an auth refresh calls it again for the replacement session.
-type sessionFactory func(username, token string, channels []string) chatSession
+// once, and an auth refresh calls it again for the replacement session. The
+// session calls onConnect when it registers and onMessage for every message it
+// does not answer itself.
+type sessionFactory func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession
 
 // clientPorts are the side-effecting collaborators a Client reaches through.
 // Each Client gets its own, resolved once by NewClient, so tests inject fakes
@@ -30,6 +33,6 @@ func portsFrom(cfg Config) clientPorts {
 	return ports
 }
 
-func newManagedChatSession(username, token string, channels []string) chatSession {
-	return newManagedSession(username, token, channels)
+func newManagedChatSession(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+	return newManagedSession(username, token, channels, onConnect, onMessage)
 }

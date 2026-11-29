@@ -76,7 +76,7 @@ func TestSendRefusesWhenSessionEndsAfterConnectedCheck(t *testing.T) {
 func TestManagedSessionRefusesSayAfterConnectionEnds(t *testing.T) {
 	session, server := managedPipe(t, nil)
 	registered := make(chan struct{})
-	session.OnConnect(func() { close(registered) })
+	session.onConnect = func() { close(registered) }
 	result := make(chan error, 1)
 	go func() { result <- session.ConnectContext(context.Background()) }()
 	initialSetup(t, server)

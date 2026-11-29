@@ -58,28 +58,18 @@ type Config struct {
 	reserveChannels func(context.Context, string, []string) (*sendquota.ChannelLease, error)
 }
 
+// chatSession is one IRC connection. Its callbacks are fixed when the
+// sessionFactory builds it.
 type chatSession interface {
-	Connect() error
+	ConnectContext(ctx context.Context) error
 	Disconnect() error
 	Join(channels ...string)
 	Depart(channel string) error
 	Say(channel, text string) error
 	Reply(channel, parentMsgID, text string) error
-	OnConnect(func())
-	OnPrivateMessage(func(gempir.PrivateMessage))
-	OnNoticeMessage(func(gempir.NoticeMessage))
-	OnUserNoticeMessage(func(gempir.UserNoticeMessage))
-	OnRoomStateMessage(func(gempir.RoomStateMessage))
-	OnClearChatMessage(func(gempir.ClearChatMessage))
-	OnClearMessage(func(gempir.ClearMessage))
-	OnUserStateMessage(func(gempir.UserStateMessage))
-	OnUserJoinMessage(func(gempir.UserJoinMessage))
-	OnUserPartMessage(func(gempir.UserPartMessage))
-	OnReconnectMessage(func(gempir.ReconnectMessage))
-	OnUnsetMessage(func(gempir.RawMessage))
 }
 
-// Client adapts go-twitch-irc callbacks into twi's normalized event stream.
+// Client adapts parsed IRC messages into twi's normalized event stream.
 type Client struct {
 	channelLease       *sendquota.ChannelLease
 	validateOAuth      func(context.Context) error
@@ -99,10 +89,10 @@ type Client struct {
 	done      chan struct{}
 	closeOnce sync.Once
 
-	// connectStarted guards Connect: a second call would register a duplicate
-	// set of gempir handlers and spawn a second read goroutine on the same
-	// session.
-	connectStarted atomic.Bool
+	// emit is the event sink Connect installs before any session callback can
+	// run. Being set also guards Connect: a second call would spawn a second
+	// read goroutine on the same session.
+	emit atomic.Pointer[func(twitch.Event)]
 
 	duplicates *duplicateGuard
 
@@ -160,18 +150,15 @@ func NewClient(cfg Config) (*Client, error) {
 		now = time.Now
 	}
 
-	ports := portsFrom(cfg)
-	client := ports.makeSession(username, token, channels)
 	secrets := append([]secret.Secret{secret.NewSecret(token)}, cfg.Secrets...)
 	logger := cfg.DebugLogger.WithSecrets(secrets...)
 	done := make(chan struct{})
 
-	return &Client{
+	c := &Client{
 		validateOAuth:      cfg.ValidateOAuth,
 		validationInterval: cfg.ValidationInterval,
-		ports:              ports,
+		ports:              portsFrom(cfg),
 		roles:              make(map[string]sendquota.Role),
-		client:             client,
 		username:           username,
 		token:              token,
 		channels:           channels,
@@ -186,15 +173,18 @@ func NewClient(cfg Config) (*Client, error) {
 		duplicates: newDuplicateGuard(now),
 		done:       done,
 		events:     eventstream.New(buffer, done),
-	}, nil
+	}
+	c.client = c.newSession(token, channels)
+	return c, nil
 }
 
 func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
-	if !c.connectStarted.CompareAndSwap(false, true) {
-		return nil, errors.New("twitch IRC Connect called more than once")
-	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	emit := c.eventEmitter(ctx)
+	if !c.emit.CompareAndSwap(nil, &emit) {
+		return nil, errors.New("twitch IRC Connect called more than once")
 	}
 
 	c.mu.RLock()
@@ -222,36 +212,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 		slog.Int("channel_count", channelCount),
 		slog.Int("buffer", c.buffer),
 	)
-	// emit drops the oldest queued event rather than blocking when the
-	// consumer falls behind (see eventstream.Sink). This function runs on
-	// go-twitch-irc's parser goroutine, which is also the goroutine that
-	// answers PING: blocking here stops keepalives and Twitch closes the
-	// connection.
-	emit := func(event twitch.Event) {
-		if event.Kind != twitch.EventConnection {
-			c.lastEventAt.Store(c.now().UnixNano())
-		}
-		// Track registration state on the way past: Send has no other way to
-		// know whether the socket is live.
-		if event.Kind == twitch.EventConnection {
-			switch event.Connection.Type {
-			case twitch.ConnectionEventConnect:
-				c.resetRoles()
-				c.connected.Store(true)
-			case twitch.ConnectionEventReconnect, twitch.ConnectionEventDisconnect:
-				// A reconnect means the registered session is gone: until the
-				// replacement completes registration, Send must not report a
-				// queue into a buffer that may never flush as success.
-				c.connected.Store(false)
-				c.resetRoles()
-			}
-		}
-		c.events.Emit(ctx, event)
-	}
-
 	client := c.currentClient()
-
-	c.registerHandlers(client, emit)
 
 	go func() {
 		defer c.events.Close()
@@ -316,83 +277,36 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	return c.events.C(), nil
 }
 
-func (c *Client) registerHandlers(client chatSession, emit func(twitch.Event)) {
-	client.OnConnect(func() {
-		// Registration is the first moment Disconnect works on this session.
-		// A Close that landed while it was still dialing found nothing open to
-		// disconnect -- gempir reports "connection is not open" and Close
-		// treats that as success -- so honor that Close now. Without this, the
-		// session would stay connected with no reference able to close it.
-		select {
-		case <-c.done:
-			_ = client.Disconnect()
-			return
-		default:
+// eventEmitter returns the sink that session callbacks and the maintenance
+// goroutines emit through for one Connect.
+//
+// emit drops the oldest queued event rather than blocking when the
+// consumer falls behind (see eventstream.Sink). This function runs on
+// go-twitch-irc's parser goroutine, which is also the goroutine that
+// answers PING: blocking here stops keepalives and Twitch closes the
+// connection.
+func (c *Client) eventEmitter(ctx context.Context) func(twitch.Event) {
+	return func(event twitch.Event) {
+		if event.Kind != twitch.EventConnection {
+			c.lastEventAt.Store(c.now().UnixNano())
 		}
-		if c.registrations.Add(1) > 1 {
-			at := c.now()
-			if last := c.lastEventAt.Load(); last > 0 {
-				at = time.Unix(0, last)
-			}
-			emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect, At: at, Reason: "IRC connection replaced; disconnected interval cannot be replayed"}})
-		}
-		emit(NormalizeConnect(c.now()))
-	})
-	client.OnPrivateMessage(func(message gempir.PrivateMessage) {
-		emit(NormalizePrivateMessage(message))
-	})
-	client.OnNoticeMessage(func(message gempir.NoticeMessage) {
-		event := NormalizeNoticeMessage(message)
-		// The adapter owns configured auth recovery. Readers only see terminal
-		// authorization failure after refresh is unavailable or exhausted.
-		if event.Notice.AuthFailed && c.recovery.available() {
-			return
-		}
-		emit(event)
-	})
-	client.OnUserNoticeMessage(func(message gempir.UserNoticeMessage) {
-		emit(NormalizeUserNoticeMessage(message))
-	})
-	client.OnRoomStateMessage(func(message gempir.RoomStateMessage) {
-		emit(NormalizeRoomStateMessage(message))
-	})
-	client.OnClearChatMessage(func(message gempir.ClearChatMessage) {
-		emit(NormalizeClearChatMessage(message))
-	})
-	client.OnClearMessage(func(message gempir.ClearMessage) {
-		emit(NormalizeClearMessage(message))
-	})
-	client.OnUserStateMessage(func(message gempir.UserStateMessage) {
-		c.observeOwnRoleFrom(client, message)
-		emit(NormalizeUserStateMessage(message))
-	})
-	client.OnUserJoinMessage(func(message gempir.UserJoinMessage) {
-		emit(NormalizeUserJoinMessage(message, c.now()))
-	})
-	client.OnUserPartMessage(func(message gempir.UserPartMessage) {
-		if strings.EqualFold(message.User, c.username) {
-			c.mu.Lock()
-			delete(c.roles, twitch.ChannelKey(message.Channel))
-			lease := c.channelLease
-			c.mu.Unlock()
-			if lease != nil {
-				bounded, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				err := lease.Remove(bounded, normalizeChannel(message.Channel))
-				cancel()
-				if err != nil && !errors.Is(err, sendquota.ErrLeaseClosed) {
-					emit(twitch.Event{Kind: twitch.EventError, Err: err})
-					_ = c.Close()
-				}
+		// Track registration state on the way past: Send has no other way to
+		// know whether the socket is live.
+		if event.Kind == twitch.EventConnection {
+			switch event.Connection.Type {
+			case twitch.ConnectionEventConnect:
+				c.resetRoles()
+				c.connected.Store(true)
+			case twitch.ConnectionEventReconnect, twitch.ConnectionEventDisconnect:
+				// A reconnect means the registered session is gone: until the
+				// replacement completes registration, Send must not report a
+				// queue into a buffer that may never flush as success.
+				c.connected.Store(false)
+				c.resetRoles()
 			}
 		}
-		emit(NormalizeUserPartMessage(message, c.now()))
-	})
-	client.OnReconnectMessage(func(message gempir.ReconnectMessage) {
-		emit(NormalizeReconnectMessage(message, c.now()))
-	})
-	client.OnUnsetMessage(func(message gempir.RawMessage) {
-		emit(NormalizeRawMessage(message))
-	})
+		c.events.Emit(ctx, event)
+	}
 }
 
 // connectWithAuthRefresh connects, refreshing the access token and retrying
@@ -441,12 +355,7 @@ func (c *Client) connectWithAuthRefresh(ctx context.Context, emit func(twitch.Ev
 var errAuthRetryable = errors.New("twitch IRC auth refreshed; retry connect")
 
 func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitch.Event), client chatSession) error {
-	var err error
-	if contextual, ok := client.(interface{ ConnectContext(context.Context) error }); ok {
-		err = contextual.ConnectContext(ctx)
-	} else {
-		err = client.Connect()
-	}
+	err := client.ConnectContext(ctx)
 	if !errors.Is(err, gempir.ErrLoginAuthenticationFailed) || !c.recovery.available() {
 		return err
 	}
@@ -470,15 +379,13 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 	c.mu.Lock()
 	c.token = token
 	c.recovery.secrets = append(c.recovery.secrets, secret.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
-	next := c.ports.makeSession(c.username, token, c.channels)
-	c.client = next
+	c.client = c.newSession(token, c.channels)
 	c.mu.Unlock()
 
 	if err := c.persistOAuthRefresh(ctx, refreshed, emit); err != nil {
 		c.logger.Log(ctx, "twitch.irc.auth_refresh.persistence_failed", slog.String("error", err.Error()))
 	}
 
-	c.registerHandlers(next, emit)
 	// Hand the replacement session back to the loop rather than connecting it
 	// here, so a later expiry can refresh again instead of ending the session.
 	return errAuthRetryable
