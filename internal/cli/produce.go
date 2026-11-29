@@ -136,13 +136,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, ex
 	if o.reply != "" && len(o.channels) > 1 {
 		return invalid("reply-to cannot broadcast")
 	}
-	count := 0
-	for _, file := range o.files {
-		if file == "-" {
-			count++
-		}
-	}
-	if count > 1 {
+	if first := slices.Index(o.files, "-"); first >= 0 && slices.Contains(o.files[first+1:], "-") {
 		return invalid("stdin may appear only once")
 	}
 	return o, exitOK, true
@@ -221,7 +215,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 		defer cancel()
 	}
 	stdout, stderr = dataStreams(ctx, stdout, stderr)
-	if len(o.messages) == 0 && (len(o.files) == 0 || containsProducerStdin(o.files)) {
+	if len(o.messages) == 0 && (len(o.files) == 0 || slices.Contains(o.files, "-")) {
 		if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("provide --message, --file, or piped stdin"))
 			return exitUsage
@@ -421,14 +415,6 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 
 	}
 	return exit(exitOK)
-}
-func containsProducerStdin(files []string) bool {
-	for _, file := range files {
-		if file == "-" {
-			return true
-		}
-	}
-	return false
 }
 func splitProducerNUL(data []byte, atEOF bool) (int, []byte, error) {
 	if i := bytes.IndexByte(data, 0); i >= 0 {
