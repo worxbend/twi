@@ -41,7 +41,7 @@ func TestProducerWritesActionBeforeReturningAndClosing(t *testing.T) {
 			}
 		}
 	}()
-	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake-token" }, Dial: func(context.Context) (net.Conn, error) { return client, nil }, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, Lease: func(context.Context, string) (*sendquota.ChannelLease, error) { return nil, nil }})
+	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake-token" }, Dial: func(context.Context) (net.Conn, error) { return client, nil }, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, ReserveChannels: func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestProducerDoesNotTrustRoomstateInsideChatText(t *testing.T) {
 func TestProducerWireBoundaryRejectsInjectionBeforeDial(t *testing.T) {
 	t.Parallel()
 	dialed := false
-	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake" }, Dial: func(context.Context) (net.Conn, error) { dialed = true; return nil, nil }, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, Lease: func(context.Context, string) (*sendquota.ChannelLease, error) { return nil, nil }})
+	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake" }, Dial: func(context.Context) (net.Conn, error) { dialed = true; return nil, nil }, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, ReserveChannels: func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +139,8 @@ func serveProducerConn(t *testing.T, server net.Conn, joinReply string) <-chan s
 func newDialProducer(t *testing.T, dial func(context.Context) (net.Conn, error)) *Producer {
 	t.Helper()
 	allow := func(context.Context, string) error { return nil }
-	noLease := func(context.Context, string) (*sendquota.ChannelLease, error) { return nil, nil }
-	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake-token" }, Dial: dial, ReserveAuth: allow, ReserveJoin: allow, Lease: noLease})
+	noLease := func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil }
+	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return "fake-token" }, Dial: dial, ReserveAuth: allow, ReserveJoin: allow, ReserveChannels: noLease})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -37,15 +37,20 @@ type ProducerConfig struct {
 	Quota       *sendquota.Store
 	ReserveJoin func(context.Context, string) error
 	ReserveAuth func(context.Context, string) error
-	Lease       func(context.Context, string) (*sendquota.ChannelLease, error)
+	// ReserveChannels opens a session's one channel lease with its first
+	// room; later rooms grow it with Add.
+	ReserveChannels func(ctx context.Context, login string, channels []string) (*sendquota.ChannelLease, error)
 }
 type producerSession struct {
-	conn      net.Conn
-	token     string
-	done      chan struct{}
-	welcome   chan error
-	roomsMu   sync.Mutex
-	rooms     map[string]*producerRoom
+	conn    net.Conn
+	token   string
+	done    chan struct{}
+	welcome chan error
+	roomsMu sync.Mutex
+	rooms   map[string]*producerRoom
+	// lease holds every room of the session, under roomsMu. It is opened
+	// with the first room and closed with the session.
+	lease     *sendquota.ChannelLease
 	closeOnce sync.Once
 }
 
@@ -72,10 +77,8 @@ func NewProducer(ctx context.Context, config ProducerConfig) (*Producer, error) 
 			return quota.AcquireConnection(ctx, login, sendquota.ConnectionJoins, 1)
 		}
 	}
-	if config.Lease == nil {
-		config.Lease = func(ctx context.Context, channel string) (*sendquota.ChannelLease, error) {
-			return quota.ReserveChannels(ctx, config.Login, []string{channel})
-		}
+	if config.ReserveChannels == nil {
+		config.ReserveChannels = quota.ReserveChannels
 	}
 	lifetime, cancel := context.WithCancel(ctx)
 	return &Producer{ctx: lifetime, cancel: cancel, config: config}, nil
@@ -95,10 +98,9 @@ func (p *Producer) closeSession(s *producerSession) {
 	s.closeOnce.Do(func() {
 		_ = s.conn.Close()
 		s.roomsMu.Lock()
-		for _, room := range s.rooms {
-			closeLease(room.lease)
-		}
+		lease := s.lease
 		s.roomsMu.Unlock()
+		closeLease(lease)
 	})
 }
 func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) error {

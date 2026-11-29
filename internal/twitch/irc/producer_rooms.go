@@ -14,6 +14,10 @@ import (
 // ROOMSTATE fails one Send instead of every Send until the caller's deadline.
 const roomReadyTimeout = 10 * time.Second
 
+// leaseReleaseTimeout bounds releasing a forgotten room from the session
+// lease, so a slow journal cannot hold up the Send that gave up the room.
+const leaseReleaseTimeout = 3 * time.Second
+
 // JoinRefusedError reports that Twitch answered the producer's JOIN with a
 // NOTICE (msg_channel_suspended, msg_banned and the like) instead of
 // ROOMSTATE.
@@ -32,7 +36,6 @@ func (e *JoinRefusedError) Error() string {
 // producerSession.roomsMu.
 type producerRoom struct {
 	answered chan struct{}
-	lease    *sendquota.ChannelLease
 	err      error
 }
 
@@ -59,7 +62,7 @@ func (p *Producer) ensureRoom(ctx context.Context, s *producerSession, channel s
 //
 // The room is registered before the JOIN is written, so a fast ROOMSTATE
 // cannot arrive for a room the reader does not know yet. A failed write ends
-// the session, which releases every lease, this room's included: after a
+// the session, which closes its lease, this room's included: after a
 // timed-out write a TLS connection is unusable, and keeping the room would
 // leave the next Send waiting on a JOIN that never went out.
 func (p *Producer) joinRoom(ctx context.Context, s *producerSession, channel string) (*producerRoom, error) {
@@ -73,15 +76,14 @@ func (p *Producer) joinRoom(ctx context.Context, s *producerSession, channel str
 	if count >= twitch.MaxJoinedChannels {
 		return nil, fmt.Errorf("IRC producer channel selection exceeds %d", twitch.MaxJoinedChannels)
 	}
-	lease, err := p.config.Lease(ctx, channel)
-	if err != nil {
+	if err := p.leaseRoom(ctx, s, channel); err != nil {
 		return nil, err
 	}
 	if err := p.config.ReserveJoin(ctx, p.config.Login); err != nil {
-		closeLease(lease)
+		s.releaseRoom(channel)
 		return nil, err
 	}
-	room = &producerRoom{answered: make(chan struct{}), lease: lease}
+	room = &producerRoom{answered: make(chan struct{})}
 	s.roomsMu.Lock()
 	s.rooms[channel] = room
 	s.roomsMu.Unlock()
@@ -134,15 +136,48 @@ func (s *producerSession) answerRoom(channel string, err error) {
 	close(room.answered)
 }
 
-// forgetRoom drops channel's room and releases its lease.
+// forgetRoom drops channel's room and releases it from the session lease.
 func (s *producerSession) forgetRoom(channel string) {
 	s.roomsMu.Lock()
-	room := s.rooms[channel]
+	_, known := s.rooms[channel]
 	delete(s.rooms, channel)
 	s.roomsMu.Unlock()
-	if room != nil {
-		closeLease(room.lease)
+	if known {
+		s.releaseRoom(channel)
 	}
+}
+
+// leaseRoom adds channel to s's lease, opening the lease with the first room.
+func (p *Producer) leaseRoom(ctx context.Context, s *producerSession, channel string) error {
+	s.roomsMu.Lock()
+	lease := s.lease
+	s.roomsMu.Unlock()
+	if lease != nil {
+		return lease.Add(ctx, []string{channel})
+	}
+	lease, err := p.config.ReserveChannels(ctx, p.config.Login, []string{channel})
+	if err != nil {
+		return err
+	}
+	s.roomsMu.Lock()
+	s.lease = lease
+	s.roomsMu.Unlock()
+	return nil
+}
+
+// releaseRoom removes channel from s's lease. A failed removal is ignored:
+// the room then stays counted until the session closes its lease, which
+// errs toward the account cap, never past it.
+func (s *producerSession) releaseRoom(channel string) {
+	s.roomsMu.Lock()
+	lease := s.lease
+	s.roomsMu.Unlock()
+	if lease == nil {
+		return
+	}
+	bounded, cancel := context.WithTimeout(context.Background(), leaseReleaseTimeout)
+	defer cancel()
+	_ = lease.Remove(bounded, channel)
 }
 
 func closeLease(lease *sendquota.ChannelLease) {

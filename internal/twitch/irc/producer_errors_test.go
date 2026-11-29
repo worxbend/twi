@@ -23,7 +23,7 @@ func TestProducerDialErrorKeepsCauseWithoutToken(t *testing.T) {
 	dial := func(context.Context) (net.Conn, error) {
 		return nil, fmt.Errorf("dial oauth:%s: %w", token, errDialSentinel)
 	}
-	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return token }, Dial: dial, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, Lease: func(context.Context, string) (*sendquota.ChannelLease, error) { return nil, nil }})
+	producer, err := NewProducer(context.Background(), ProducerConfig{Login: "bot", Token: func() string { return token }, Dial: dial, ReserveAuth: func(context.Context, string) error { return nil }, ReserveJoin: func(context.Context, string) error { return nil }, ReserveChannels: func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
