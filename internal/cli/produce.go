@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -171,14 +172,14 @@ func validateProducerInput(raw []byte, o producerOptions) (producerInput, []stri
 	if input.Action && o.transport != automation.TransportIRC {
 		return input, nil, errors.New("action messages require explicit --transport irc")
 	}
-	if input.Action && utf8.RuneCountInString(input.Text) > 491 {
+	if input.Action && utf8.RuneCountInString(input.Text) > producer.MaxActionRunes {
 		return input, nil, errors.New("IRC action exceeds 491 characters including required framing")
 	}
 	if err := producer.ValidateText(input.Text); err != nil {
 		return input, nil, err
 	}
 	for _, value := range []string{input.Reply, input.ClientID} {
-		if len(value) > 512 || textsafe.NeedsSanitizing(value) {
+		if len(value) > producer.MaxIdentifierBytes || textsafe.NeedsSanitizing(value) {
 			return input, nil, errors.New("invalid record identifier")
 		}
 	}
@@ -190,21 +191,13 @@ func validateProducerInput(raw []byte, o producerOptions) (producerInput, []stri
 			}
 			input.Channel = channels[0]
 		}
-		selected := dataOptions{channels: stringList{input.Channel}, format: "jsonl", diagnosticFormat: "text", connectTimeout: time.Second}
-		if err := validateDataOptions(&selected); err != nil {
+		selected, err := twitch.ParseChannel(input.Channel)
+		if err != nil {
 			return input, nil, err
 		}
-		input.Channel = selected.channels[0]
-		if len(channels) > 0 {
-			found := false
-			for _, channel := range channels {
-				if channel == input.Channel {
-					found = true
-				}
-			}
-			if !found {
-				return input, nil, errors.New("record channel outside allowlist")
-			}
+		input.Channel = selected.String()
+		if len(channels) > 0 && !slices.Contains(channels, input.Channel) {
+			return input, nil, errors.New("record channel outside allowlist")
 		}
 		channels = []string{input.Channel}
 	}
