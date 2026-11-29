@@ -95,7 +95,7 @@ func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 // and did not wait for: a chat message finishing its trip to Twitch, a
 // reconnect completing, and the API lookups behind stream status, channel
 // metrics, emotes, clips, followed channels, and the stream-info and
-// category editors.
+// category editors, and preference saves.
 func (m *shellModel) updateAsyncResults(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case composerSendCompletedMsg:
@@ -145,6 +145,11 @@ func (m *shellModel) updateAsyncResults(msg tea.Msg) (shellModel, tea.Cmd, bool)
 		return m.applyStreamMarkerCreated(msg), nil, true
 	case clipCreatedMsg:
 		return m.applyClipCreated(msg), nil, true
+	case preferencesSavedMsg:
+		if feedback, failed := m.settings.saving.failureFeedback(msg); failed {
+			m.activeChannelState().sending.feedback = feedback
+		}
+		return *m, nil, true
 	}
 	return *m, nil, false
 }

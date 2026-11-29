@@ -39,6 +39,7 @@ func runMock(w io.Writer, cfg config.Config, opts ClientOptions, terminal shellT
 
 	model := newMockModelWithClock(channel, cfg, nil)
 	model.debugLogger = opts.DebugLogger
+	model.settings.saving = newPreferenceSaving(opts.Preferences)
 	model.debugAppStart("mock", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
 	source := newMockChatSource(incomingMockMessages(model.activeChannelName(), mockConnectedAt))
 	defer source.Close()

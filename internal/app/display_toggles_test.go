@@ -85,14 +85,13 @@ func TestInlineLayoutNamesAuthorOnEveryMessage(t *testing.T) {
 func TestCycleMessageLayoutRotatesAndPersists(t *testing.T) {
 	model := displayTestModel(t)
 	path := filepath.Join(t.TempDir(), "config.toml")
-	model.settings.prefsFile = config.Config{Path: path}.PreferencesFile()
+	model.settings.saving = newPreferenceSaving(config.Config{Path: path}.PreferencesFile())
 	if model.display.messageLayout != display.LayoutInline {
 		t.Fatalf("default layout = %q, want inline", model.display.messageLayout)
 	}
 
 	for _, want := range []display.LayoutMode{display.LayoutGrouped, display.LayoutCompact, display.LayoutInline} {
-		updated, _ := model.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-		model = updated.(shellModel)
+		model = pressAndSave(t, model, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 		if model.display.messageLayout != want {
 			t.Fatalf("layout after ctrl+g = %q, want %q", model.display.messageLayout, want)
 		}
@@ -176,8 +175,7 @@ func TestToggleEmoteHighlightFlipsRenderOption(t *testing.T) {
 	}
 }
 
-func TestDisplayTogglesSurviveAFailedConfigWrite(t *testing.T) {
-	model := displayTestModel(t)
+func TestDisplayToggleSaveErrorIsReportedAsync(t *testing.T) {
 	// Nest the config under a regular file so the write genuinely fails:
 	// a merely missing directory is created on demand. An unwritable path
 	// must not roll back the change the user just made.
@@ -185,15 +183,21 @@ func TestDisplayTogglesSurviveAFailedConfigWrite(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatalf("WriteFile(%q) error = %v", blocker, err)
 	}
-	model.settings.prefsFile = config.Config{Path: filepath.Join(blocker, "config.toml")}.PreferencesFile()
+	h := newPreferencesHarness(t, config.Config{Path: filepath.Join(blocker, "config.toml")}.PreferencesFile())
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	if model.display.messageLayout != display.LayoutGrouped {
-		t.Fatalf("layout = %q after a failed save, want the change applied anyway", model.display.messageLayout)
+	cmd := h.send(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
+	if cmd == nil {
+		t.Fatal("ctrl+g returned no command, want the preferences save")
 	}
-	if feedback := model.activeChannelState().sending.feedback; !strings.Contains(feedback, "not saved") {
-		t.Fatalf("send feedback = %q, want it to report the failed save", feedback)
+	if feedback := h.feedback(); strings.Contains(feedback, "not saved") {
+		t.Fatalf("feedback = %q before the save ran, want no outcome yet", feedback)
+	}
+	h.run(cmd)
+	if h.m.display.messageLayout != display.LayoutGrouped {
+		t.Fatalf("layout = %q after a failed save, want the change applied anyway", h.m.display.messageLayout)
+	}
+	if feedback := h.feedback(); !strings.Contains(feedback, "not saved") {
+		t.Fatalf("feedback = %q, want it to report the failed save", feedback)
 	}
 }
 

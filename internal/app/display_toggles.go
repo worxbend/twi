@@ -7,16 +7,17 @@ import (
 )
 
 // Display toggles let the chat surface be reshaped without leaving the app.
-// Each one applies immediately and is written back to the effective config
-// file, so a preference found by experimenting survives the next launch -
-// the same round-trip the theme picker uses on enter.
+// Each one applies immediately and is saved through the preferences store,
+// so a preference found by experimenting survives the next launch - the same
+// round-trip the theme picker uses on enter. The save runs as a command, off
+// the UI loop (preferences.go).
 //
 // Persisting is best-effort: a failed write leaves the runtime change in
 // place and reports the reason in the status bar rather than reverting a
 // change the user just asked for.
 
 // cycleMessageLayout advances the chat layout: inline → grouped → compact.
-func (m *shellModel) cycleMessageLayout() {
+func (m *shellModel) cycleMessageLayout() tea.Cmd {
 	switch m.display.messageLayout {
 	case display.LayoutInline:
 		m.display.messageLayout = display.LayoutGrouped
@@ -25,13 +26,13 @@ func (m *shellModel) cycleMessageLayout() {
 	default:
 		m.display.messageLayout = display.LayoutInline
 	}
-	m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(prefs *config.UIPreferences) {
+	return m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(prefs *config.UIPreferences) {
 		prefs.MessageLayout = string(m.display.messageLayout)
 	})
 }
 
 // cycleBadgeMode advances badge rendering: glyph → text → off.
-func (m *shellModel) cycleBadgeMode() {
+func (m *shellModel) cycleBadgeMode() tea.Cmd {
 	switch m.display.badgeMode {
 	case display.BadgeModeGlyph:
 		m.display.badgeMode = display.BadgeModeText
@@ -40,23 +41,23 @@ func (m *shellModel) cycleBadgeMode() {
 	default:
 		m.display.badgeMode = display.BadgeModeGlyph
 	}
-	m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(prefs *config.UIPreferences) {
+	return m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(prefs *config.UIPreferences) {
 		prefs.BadgeMode = string(m.display.badgeMode)
 	})
 }
 
 // toggleEmoteHighlight turns the emote/emoji chip background on and off.
-func (m *shellModel) toggleEmoteHighlight() {
+func (m *shellModel) toggleEmoteHighlight() tea.Cmd {
 	m.display.highlightEmotes = !m.display.highlightEmotes
-	m.persistDisplayPreference(onOffLabel("emote highlight", m.display.highlightEmotes), func(prefs *config.UIPreferences) {
+	return m.persistDisplayPreference(onOffLabel("emote highlight", m.display.highlightEmotes), func(prefs *config.UIPreferences) {
 		prefs.HighlightEmotes = m.display.highlightEmotes
 	})
 }
 
 // toggleFullUsername turns the "DisplayName (login)" form on and off.
-func (m *shellModel) toggleFullUsername() {
+func (m *shellModel) toggleFullUsername() tea.Cmd {
 	m.display.fullUsername = !m.display.fullUsername
-	m.persistDisplayPreference(onOffLabel("full usernames", m.display.fullUsername), func(prefs *config.UIPreferences) {
+	return m.persistDisplayPreference(onOffLabel("full usernames", m.display.fullUsername), func(prefs *config.UIPreferences) {
 		prefs.FullUsername = m.display.fullUsername
 	})
 }
@@ -68,43 +69,38 @@ func onOffLabel(name string, on bool) string {
 	return name + " off"
 }
 
-// persistDisplayPreference applies mutate to the UI preferences, saves them,
-// and reports the outcome through the composer's status feedback.
-func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.UIPreferences)) {
+// persistDisplayPreference applies mutate to the UI preferences, reports the
+// change through the composer's status feedback, and returns the command that
+// saves them. A failed save replaces the feedback when its result arrives.
+func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.UIPreferences)) tea.Cmd {
 	mutate(&m.settings.prefs)
-
-	state := m.activeChannelState()
-	if state == nil {
-		return
-	}
-	if err := m.settings.prefsFile.Save(m.settings.prefs); err != nil {
-		state.sending.feedback = label + " (not saved: " + config.RedactDisplayValue(err.Error()) + ")"
-		return
-	}
-	state.sending.feedback = label
+	m.activeChannelState().sending.feedback = label
+	return m.settings.saving.save(label, m.settings.prefs)
 }
 
-// handleDisplayToggleKey routes the display-toggle hotkeys. It returns false
-// when msg is not one of them so the caller can keep dispatching.
+// handleDisplayToggleKey routes the display-toggle hotkeys and returns the
+// preferences save. It returns false when msg is not one of them so the
+// caller can keep dispatching.
 //
 // The chosen keys avoid the control codes terminals reserve: ctrl+h is
 // backspace, ctrl+i is tab, and ctrl+m is enter, so none of those can carry
 // a binding here.
-func (m *shellModel) handleDisplayToggleKey(msg tea.KeyPressMsg) bool {
+func (m *shellModel) handleDisplayToggleKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	var save tea.Cmd
 	switch msg.String() {
 	case "ctrl+g":
-		m.cycleMessageLayout()
+		save = m.cycleMessageLayout()
 	case "ctrl+b":
-		m.cycleBadgeMode()
+		save = m.cycleBadgeMode()
 	case "ctrl+y":
-		m.toggleEmoteHighlight()
+		save = m.toggleEmoteHighlight()
 	case "ctrl+n":
-		m.toggleFullUsername()
+		save = m.toggleFullUsername()
 	default:
-		return false
+		return false, nil
 	}
 	m.clampScroll()
-	return true
+	return true, save
 }
 
 // displayState is the set of rendering choices the display-toggle keys flip.

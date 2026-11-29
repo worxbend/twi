@@ -151,6 +151,11 @@ func (h *shellHarness) messages() []twitch.ChatMessage {
 	return h.m.activeChannelState().timeline.messages
 }
 
+// feedback is the status text the composer line shows for the active channel.
+func (h *shellHarness) feedback() string {
+	return h.m.activeChannelState().sending.feedback
+}
+
 func (h *shellHarness) scroll() int {
 	return h.m.activeChannelState().timeline.scrollOffset
 }

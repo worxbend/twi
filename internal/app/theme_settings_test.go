@@ -17,6 +17,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	model := newMockModel("alpha", cfg)
+	model.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
 	model.width, model.height = 88, 18
 	originalTheme := model.theme
 
@@ -53,8 +54,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 		t.Fatal("settings.prefs.ThemeName changed before persisting, want unchanged until enter")
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+	model = pressAndSave(t, model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if model.themeSettings.open {
 		t.Fatal("themeSettings.open after enter = true, want false")
 	}
@@ -78,6 +78,7 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	model := newMockModel("alpha", cfg)
+	model.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
 	model.width, model.height = 88, 18
 	originalTheme := model.theme
 	originalThemeName := model.settings.prefs.ThemeName

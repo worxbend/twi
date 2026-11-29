@@ -165,8 +165,8 @@ func (m *shellModel) handleAlwaysOnKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd
 		m.toggleThemeSettings()
 		return *m, nil, true
 	}
-	if m.handleDisplayToggleKey(msg) {
-		return *m, nil, true
+	if handled, save := m.handleDisplayToggleKey(msg); handled {
+		return *m, save, true
 	}
 	return *m, nil, false
 }

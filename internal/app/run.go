@@ -26,6 +26,9 @@ type ClientOptions struct {
 	// Broadcast backs every Helix feature; nil (or a nil port inside it)
 	// switches those features off.
 	Broadcast *broadcast.Session
+	// Preferences saves the UI preferences the shell changes; nil keeps
+	// them for this session only.
+	Preferences PreferencesStore
 }
 
 type fdWriter interface {

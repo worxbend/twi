@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -19,7 +18,6 @@ type themeSettingsState struct {
 	selected        int
 	originalName    string
 	originalPalette theme.Palette
-	saveError       string
 }
 
 // themeSwatchCell is one swatch column. Every entry draws the same number of
@@ -106,25 +104,19 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 	m.theme = theme.Resolve(names[selected], theme.Palette(m.settings.prefs.ThemeCustom))
 }
 
-// persistSelectedTheme writes the previewed theme to the effective config
-// file, preserving every other setting already in effect (it round-trips
-// the full config, not just the theme fields, so nothing else is reset).
+// persistSelectedTheme keeps the previewed theme, closes the picker, and
+// returns the command that saves it with every other preference unchanged.
+// A failed save keeps the theme for this session and reports the reason in
+// the status feedback when the result arrives.
 func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
 	names := themeSettingsNames()
 	selected := m.themeSettings.selected
-	if selected < 0 || selected >= len(names) {
-		m.themeSettings = themeSettingsState{}
-		return m, nil
-	}
-	prefs := m.settings.prefs
-	prefs.ThemeName = names[selected]
-	if err := m.settings.prefsFile.Save(prefs); err != nil {
-		m.themeSettings.saveError = "save failed: " + config.RedactDisplayValue(err.Error())
-		return m, nil
-	}
-	m.settings.prefs = prefs
 	m.themeSettings = themeSettingsState{}
-	return m, nil
+	if selected < 0 || selected >= len(names) {
+		return m, nil
+	}
+	m.settings.prefs.ThemeName = names[selected]
+	return m, m.settings.saving.save("theme "+names[selected], m.settings.prefs)
 }
 
 // themeSettingsPageView renders the picker as its own full-screen page rather
@@ -167,11 +159,8 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 		selected = 0
 	}
 
-	header, headerColor := "Select a theme — the preview applies live", m.theme.Muted
-	if m.themeSettings.saveError != "" {
-		header, headerColor = m.themeSettings.saveError, m.theme.Error
-	}
-	lines := []string{styledText(termtext.Fit(header, width), headerColor, background, false)}
+	header := "Select a theme — the preview applies live"
+	lines := []string{styledText(termtext.Fit(header, width), m.theme.Muted, background, false)}
 	if height == 1 {
 		return lines
 	}

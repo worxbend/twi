@@ -129,9 +129,9 @@ var _ tea.Model = shellModel{}
 // applies and saves, and the signed-in login (whose mentions are highlighted)
 // and configured channels. Unlike config.Config it holds no credential.
 type shellSettings struct {
-	prefs     config.UIPreferences
-	identity  config.SessionIdentity
-	prefsFile config.PreferencesFile
+	prefs    config.UIPreferences
+	identity config.SessionIdentity
+	saving   preferenceSaving
 }
 
 // newShellModel builds the parts of the model that come from configuration,
@@ -169,7 +169,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			activityWidthOverride: cfg.UI.ActivityWidth,
 		},
 		debugRecording: cfg.Debug.Enabled,
-		settings:       shellSettings{prefs: cfg.UI, identity: cfg.Identity(), prefsFile: cfg.PreferencesFile()},
+		settings:       shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
 		activity: activityState{
 			// -1 means "no membership burst is being coalesced". Zero would
 			// name the first activity row as an open burst before one exists.
@@ -207,6 +207,7 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 	model.emotes.emoteEntriesRequested = make(map[string]bool)
 	model.debugLogger = opts.DebugLogger
 	model.recorder = opts.Recorder
+	model.settings.saving = newPreferenceSaving(opts.Preferences)
 	return model
 }
 

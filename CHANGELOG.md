@@ -103,6 +103,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- The chat UI saves display toggles (ctrl+g, ctrl+b, ctrl+y, ctrl+n) and the
+  theme picker's choice in the background, so a slow or hung config file
+  system no longer freezes input and drawing. Enter in the theme picker now
+  closes it at once; a failed save keeps the theme for the session and says
+  "not saved" in the status bar instead of keeping the picker open.
 - With `animation_mode = off`, chat timestamps and author ages ("now", "2m",
   "seen 5m") advance as the chat repaints. They used to keep the value a
   message was first drawn with.

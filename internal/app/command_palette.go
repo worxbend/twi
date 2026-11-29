@@ -186,13 +186,13 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 	case commandPaletteOpenTheme:
 		m.toggleThemeSettings()
 	case commandPaletteCycleLayout:
-		m.cycleMessageLayout()
+		return m, m.cycleMessageLayout()
 	case commandPaletteCycleBadges:
-		m.cycleBadgeMode()
+		return m, m.cycleBadgeMode()
 	case commandPaletteToggleHighlight:
-		m.toggleEmoteHighlight()
+		return m, m.toggleEmoteHighlight()
 	case commandPaletteToggleFullNames:
-		m.toggleFullUsername()
+		return m, m.toggleFullUsername()
 	case commandPaletteToggleActivity:
 		m.toggleActivity()
 		m.clampScroll()
