@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
@@ -370,4 +371,91 @@ func emojiRevealUnits(units []RevealUnit) []RevealUnit {
 		}
 	}
 	return out
+}
+
+// TestFrameMatchesPerUnitRebuild pins Frame to the original algorithm, which
+// appended every visible grapheme unit to fresh rows one at a time (UI-006).
+// The rows mix plain and colored text, atomic and styled fragments, a reserved
+// width on splittable text, mergeable neighbors, empty fragments, an empty
+// row, and a rendered chat message with chrome.
+func TestFrameMatchesPerUnitRebuild(t *testing.T) {
+	now := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+	cfg := DefaultConfig()
+	cfg.FastInterval = time.Millisecond
+	mixed := []render.Row{
+		{Fragments: []render.Fragment{
+			{Kind: render.FragmentTimestamp, Text: "20:00"},
+			{Kind: render.FragmentText, Text: " hi "},
+			{Kind: render.FragmentText, Text: "there"},
+			{Kind: render.FragmentMention, Text: "@viewer"},
+			{Kind: render.FragmentText, Text: ""},
+			{Kind: render.FragmentText, Text: "é👨‍👩‍👧 ok", Style: render.FragmentStyle{Foreground: "#ff0000"}},
+		}},
+		{},
+		{Fragments: []render.Fragment{
+			{Kind: render.FragmentText, Text: "wide", WidthCells: 9},
+			{Kind: render.FragmentText, Text: "tail"},
+			{Kind: render.FragmentText, Text: "VIP", Style: render.FragmentStyle{Bold: true}},
+			{Kind: render.FragmentText, Text: "end"},
+		}},
+	}
+	cases := map[string][]render.Row{"mixed": mixed, "chat": benchRows(120)}
+	for name, rows := range cases {
+		// Every visible count, which covers the pinned 0, 1, 7, half and all.
+		total := len(referenceUnits(rows))
+		for visible := 0; visible <= total; visible++ {
+			sequence := NewSequence(rows, cfg, now)
+			if visible > 0 {
+				sequence.Advance(now.Add(time.Duration(visible) * time.Millisecond))
+			}
+			if got, want := sequence.Frame(), referenceFrame(rows, visible); !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s frame at %d of %d units =\n%#v\nwant\n%#v", name, visible, total, got, want)
+			}
+		}
+	}
+}
+
+type referenceUnit struct {
+	row      int
+	fragment render.Fragment
+}
+
+// referenceUnits is the original unit split: one fragment per grapheme
+// cluster of splittable text, with its reserved width dropped, and one per
+// atomic fragment.
+func referenceUnits(rows []render.Row) []referenceUnit {
+	var units []referenceUnit
+	for rowIndex, row := range rows {
+		for _, fragment := range row.Fragments {
+			if fragment.Text == "" {
+				continue
+			}
+			if isAtomic(fragment) {
+				units = append(units, referenceUnit{rowIndex, fragment})
+				continue
+			}
+			graphemes := uniseg.NewGraphemes(fragment.Text)
+			for graphemes.Next() {
+				next := fragment
+				next.Text = graphemes.Str()
+				next.WidthCells = 0
+				units = append(units, referenceUnit{rowIndex, next})
+			}
+		}
+	}
+	return units
+}
+
+// referenceFrame is the original Frame: every visible unit appended to fresh
+// rows, and a clone of the rows once every unit is visible.
+func referenceFrame(rows []render.Row, visible int) []render.Row {
+	units := referenceUnits(rows)
+	if visible >= len(units) {
+		return cloneRows(rows)
+	}
+	frame := make([]render.Row, len(rows))
+	for _, unit := range units[:visible] {
+		frame[unit.row].Append(unit.fragment)
+	}
+	return frame
 }
