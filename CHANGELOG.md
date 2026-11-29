@@ -101,6 +101,13 @@ report their build revision and `development` unless an explicit version is supp
   each entry it skips: an invalid name, a symlink or non-file, a mode wider
   than 0600 (with the `chmod` that fixes it), or a file it cannot open. The
   exit code stays 0.
+- The project website meets WCAG 2.2 AA for keyboard and low-vision use: a
+  skip link, visible focus on every link, button, code block and screenshot
+  tab, section links that scroll sideways on phones instead of disappearing,
+  no sideways page scroll at 320px, text contrast of at least 4.5:1 (the
+  "Get started" button is now solid purple), decorative emoji hidden from
+  screen readers, install commands marked up as code, and no smooth scrolling
+  or hover lifts under reduced motion.
 - `twi setup` drops repeated default channels, ignoring case and `#`, in the
   wizard and in channels it takes from the config file or environment, so
   `a,A,a` is saved as `a`. The first spelling and the order are kept, as the

@@ -42,7 +42,11 @@
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
 
   function step(i) {
-    for (var k = 0; k < stepEls.length; k++) stepEls[k].classList.toggle('on', k === i);
+    for (var k = 0; k < stepEls.length; k++) {
+      stepEls[k].classList.toggle('on', k === i);
+      if (k === i) stepEls[k].setAttribute('aria-current', 'step');
+      else stepEls[k].removeAttribute('aria-current');
+    }
   }
   function keys(list) {
     clear(keycaps);
@@ -254,7 +258,7 @@
   step(0);
 
   if (reduced) {
-    // Respect the OS setting: show the finished state and let the user opt in.
+    // Respect the OS setting: show the starting state and let the user opt in.
     playing = false;
     toggle.textContent = 'Play';
     note.textContent = 'Animation off — reduced motion.';

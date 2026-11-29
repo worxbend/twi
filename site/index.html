@@ -30,11 +30,12 @@
 <script src="walkthrough.js" defer></script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
-<header class="nav">
+<header class="nav" id="top">
   <div class="wrap nav-inner">
     <a class="brand" href="#top"><span class="dot"></span>twi</a>
-    <nav class="nav-links">
+    <nav class="nav-links" aria-label="Sections">
       <a href="#demo">Walkthrough</a>
       <a href="#features">Features</a>
       <a href="#shots">Screenshots</a>
@@ -43,25 +44,25 @@
       <a href="#install">Install</a>
       <a href="#keys">Keys</a>
       <a href="#whatsnew">What's new</a>
-      <a class="nav-cta" href="https://github.com/worxbend/twi">GitHub ↗</a>
+      <a class="nav-cta" href="https://github.com/worxbend/twi">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </div>
 </header>
 
-<main id="top">
+<main id="main">
 
 <section class="hero">
   <div class="wrap">
-    <span class="eyebrow">⚡ Terminal-native Twitch chat</span>
+    <span class="eyebrow"><span aria-hidden="true">⚡</span> Terminal-native Twitch chat</span>
     <h1>Twitch chat that lives in <span class="grad">your terminal</span>.</h1>
     <p class="lede">
       twi is a keyboard-first Twitch chat client written in Go. Read and send chat, switch channels,
       and watch raids roll in — without a browser tab, and without your OAuth token ever showing up in a log.
     </p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="#install">🚀 Get started</a>
-      <a class="btn btn-ghost" href="https://github.com/worxbend/twi">⭐ Star on GitHub</a>
-      <a class="btn btn-ghost" href="https://github.com/worxbend/twi/blob/main/docs/quickstart.md">📖 Quickstart</a>
+      <a class="btn btn-primary" href="#install"><span aria-hidden="true">🚀</span> Get started</a>
+      <a class="btn btn-ghost" href="https://github.com/worxbend/twi"><span aria-hidden="true">⭐</span> Star on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/worxbend/twi/blob/main/docs/quickstart.md"><span aria-hidden="true">📖</span> Quickstart</a>
     </div>
 
     <div class="hero-shot">
@@ -140,47 +141,47 @@
     </div>
     <div class="grid">
       <article class="card">
-        <span class="ico">🎨</span>
+        <span class="ico" aria-hidden="true">🎨</span>
         <h3>57 built-in themes</h3>
         <p>Claude, Catppuccin, Dracula, Gruvbox, Nord, Tokyo Night, Kanagawa, Everforest, Ayu, Solarized and more, plus 24 vibrant near-black presets authored for twi (Neon Tokyo, Cyberpunk, Matrix, Hotline, Plasma, Ruby, Bullion, Obsidian and friends) — 52 dark, 5 light, plus a custom hex palette. Preview them live with a full-screen picker.</p>
       </article>
       <article class="card">
-        <span class="ico">🧩</span>
+        <span class="ico" aria-hidden="true">🧩</span>
         <h3>Three message layouts</h3>
         <p>Grouped blocks with an author header, dense inline rows, or a stripped-back compact view. Swap between them at runtime with <kbd>ctrl+g</kbd>.</p>
       </article>
       <article class="card">
-        <span class="ico">🌈</span>
+        <span class="ico" aria-hidden="true">🌈</span>
         <h3>Per-user color, everywhere</h3>
         <p>Each chatter gets a stable hash-derived color that carries into their name, the message surface, and the gutter rail — so you recognize regulars at a glance.</p>
       </article>
       <article class="card">
-        <span class="ico">💬</span>
+        <span class="ico" aria-hidden="true">💬</span>
         <h3>@mention autocomplete</h3>
         <p>Type <code>@</code> and a prefix to complete from people actually in chat, ranked by who spoke most recently. <kbd>tab</kbd> accepts.</p>
       </article>
       <article class="card">
-        <span class="ico">🏅</span>
+        <span class="ico" aria-hidden="true">🏅</span>
         <h3>Glyph badges &amp; user context</h3>
         <p>Broadcaster, mod, VIP and sub badges render as compact icons, alongside sub tenure, follow age, and how long you have seen someone in chat.</p>
       </article>
       <article class="card">
-        <span class="ico">⚡</span>
+        <span class="ico" aria-hidden="true">⚡</span>
         <h3>Live activity feed</h3>
         <p>Raids, subs, cheers, follows, and join/leave events land in a dedicated column with per-kind glyphs — noisy reconnect bursts collapse automatically.</p>
       </article>
       <article class="card">
-        <span class="ico">🔐</span>
+        <span class="ico" aria-hidden="true">🔐</span>
         <h3>Secrets stay redacted</h3>
         <p>OAuth tokens, refresh tokens, client secrets, and callback values are kept out of normal output, debug logs, and diagnostics by design.</p>
       </article>
       <article class="card">
-        <span class="ico">🧪</span>
+        <span class="ico" aria-hidden="true">🧪</span>
         <h3>Mock mode, zero setup</h3>
         <p>Run the whole UI with no credentials and no network. Great for trying twi, taking screenshots, or debugging your terminal setup.</p>
       </article>
       <article class="card">
-        <span class="ico">🩺</span>
+        <span class="ico" aria-hidden="true">🩺</span>
         <h3>A doctor that tells the truth</h3>
         <p><code>twi doctor</code> checks config, credentials, scopes, terminal capability, and API reachability — and reports what it could <em>not</em> verify.</p>
       </article>
@@ -196,16 +197,16 @@
       <p>Every image below is generated by rendering twi's actual view and converting the terminal output to SVG, so it cannot drift from what the app prints.</p>
     </div>
 
-    <div class="shots">
+    <div class="shots" role="radiogroup" aria-label="Screenshot">
       <input type="radio" name="shot" id="s1" checked>
       <input type="radio" name="shot" id="s2">
       <input type="radio" name="shot" id="s3">
       <input type="radio" name="shot" id="s4">
       <div class="tabs">
-        <label for="s1">🧩 Grouped layout</label>
-        <label for="s2">📜 Inline layout</label>
-        <label for="s3">💬 Autocomplete</label>
-        <label for="s4">🎨 Theme picker</label>
+        <label for="s1"><span aria-hidden="true">🧩</span> Grouped layout</label>
+        <label for="s2"><span aria-hidden="true">📜</span> Inline layout</label>
+        <label for="s3"><span aria-hidden="true">💬</span> Autocomplete</label>
+        <label for="s4"><span aria-hidden="true">🎨</span> Theme picker</label>
       </div>
       <div class="panelbox">
         <figure>
@@ -297,29 +298,29 @@
 
     <div class="steps">
       <div>
-        <h3>🧪 1. Try it (no credentials)</h3>
-        <div class="code"><span class="c"># run the full UI against mock chat</span>
-<span class="p">$</span> go run ./cmd/twi chat --mock --channel demo</div>
+        <h3><span aria-hidden="true">🧪</span> 1. Try it (no credentials)</h3>
+        <pre class="code" tabindex="0"><code><span class="c"># run the full UI against mock chat</span>
+<span class="p">$</span> go run ./cmd/twi chat --mock --channel demo</code></pre>
 
-        <h3>📦 2. Install a release binary</h3>
-        <div class="code"><span class="c"># Linux: downloads, verifies checksum, wires ~/.local/bin</span>
+        <h3><span aria-hidden="true">📦</span> 2. Install a release binary</h3>
+        <pre class="code" tabindex="0"><code><span class="c"># Linux: downloads, verifies checksum, wires ~/.local/bin</span>
 <span class="p">$</span> curl --proto '=https' --tlsv1.2 -sSf \
-    https://github.com/worxbend/twi/releases/latest/download/install.sh | sh</div>
+    https://github.com/worxbend/twi/releases/latest/download/install.sh | sh</code></pre>
 
-        <h3>🐳 Or use Docker</h3>
-        <div class="code"><span class="p">$</span> docker build -t twi:local .
-<span class="p">$</span> docker run --rm -it twi:local chat --mock --channel demo</div>
+        <h3><span aria-hidden="true">🐳</span> Or use Docker</h3>
+        <pre class="code" tabindex="0"><code><span class="p">$</span> docker build -t twi:local .
+<span class="p">$</span> docker run --rm -it twi:local chat --mock --channel demo</code></pre>
       </div>
 
       <div>
-        <h3>🔑 3. Connect to real Twitch chat</h3>
+        <h3><span aria-hidden="true">🔑</span> 3. Connect to real Twitch chat</h3>
         <p class="note note--spaced">
           <strong>Bring your own Twitch app.</strong> twi ships without a bundled Twitch application. Register a
           personal app in the <a href="https://dev.twitch.tv/console/apps">Twitch developer console</a> and give twi
           its client ID and secret — see the
           <a href="https://github.com/worxbend/twi/blob/main/docs/register-twitch-app.md">setup walkthrough</a>.
         </p>
-        <div class="code"><span class="p">$</span> export TWI_TWITCH_CLIENT_ID=<span class="c">"your_client_id"</span>
+        <pre class="code" tabindex="0"><code><span class="p">$</span> export TWI_TWITCH_CLIENT_ID=<span class="c">"your_client_id"</span>
 <span class="p">$</span> export TWI_TWITCH_CLIENT_SECRET=<span class="c">"your_secret"</span>
 
 <span class="c"># browser OAuth flow; tokens are never printed</span>
@@ -328,7 +329,7 @@
 <span class="c"># check everything before going live</span>
 <span class="p">$</span> twi doctor
 
-<span class="p">$</span> twi chat --channel yourchannel</div>
+<span class="p">$</span> twi chat --channel yourchannel</code></pre>
         <p class="note note--spaced">
           <strong>Scopes:</strong> reading chat needs <code>chat:read</code>; sending from the composer also needs
           <code>chat:edit</code>. twi validates token identity, expiry, and scopes before it connects.
@@ -377,7 +378,7 @@
 
     <div class="grid">
       <article class="card">
-        <span class="ico">🎨</span>
+        <span class="ico" aria-hidden="true">🎨</span>
         <h3>v0.14 · Twenty more themes</h3>
         <p>
           The built-in set went from 13 to 33: Catppuccin Macchiato and Frappé, Rosé Pine Moon,
@@ -387,7 +388,7 @@
         </p>
       </article>
       <article class="card">
-        <span class="ico">✨</span>
+        <span class="ico" aria-hidden="true">✨</span>
         <h3>v0.14 · Text that moves</h3>
         <p>
           A shared text-effect engine — typewriter, gradient wave, shimmer, and a bouncing marker
@@ -397,7 +398,7 @@
         </p>
       </article>
       <article class="card">
-        <span class="ico">📡</span>
+        <span class="ico" aria-hidden="true">📡</span>
         <h3>v0.13 · Open any channel, any time</h3>
         <p>
           <code>/channels</code> (or <kbd>space</kbd> <kbd>c</kbd>) opens a picker that autocompletes
@@ -407,7 +408,7 @@
         </p>
       </article>
       <article class="card">
-        <span class="ico">⌨️</span>
+        <span class="ico" aria-hidden="true">⌨️</span>
         <h3>v0.13 · Vim keys and a leader chord</h3>
         <p>
           <kbd>i</kbd>/<kbd>o</kbd>/<kbd>a</kbd> start typing, <kbd>esc</kbd> returns to chat,
@@ -417,7 +418,7 @@
         </p>
       </article>
       <article class="card">
-        <span class="ico">🔑</span>
+        <span class="ico" aria-hidden="true">🔑</span>
         <h3>v0.12 · Sign in once, chat anywhere</h3>
         <p>
           The IRC login is now derived from your OAuth token instead of config, so
@@ -426,7 +427,7 @@
         </p>
       </article>
       <article class="card">
-        <span class="ico">👥</span>
+        <span class="ico" aria-hidden="true">👥</span>
         <h3>v0.11 · Chat roster</h3>
         <p>
           Membership tracking powers <code>@mention</code> autocomplete, per-author context
@@ -442,14 +443,14 @@
 
 <footer>
   <div class="wrap foot">
-    <div>
+    <nav aria-label="Project">
       <a href="https://github.com/worxbend/twi">GitHub</a>
       <a href="https://github.com/worxbend/twi/blob/main/docs/index.md">Docs</a>
       <a href="https://github.com/worxbend/twi/blob/main/docs/quickstart.md">Quickstart</a>
       <a href="https://github.com/worxbend/twi/blob/main/docs/troubleshooting.md">Troubleshooting</a>
       <a href="https://github.com/worxbend/twi/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/worxbend/twi/releases">Releases</a>
-    </div>
+    </nav>
     <div>MIT licensed · built with Go and Bubble Tea</div>
   </div>
 </footer>
