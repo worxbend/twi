@@ -80,8 +80,9 @@ func (w *writer) loop(ctx context.Context, queue <-chan command) error {
 				err = w.startCommit(commands)
 			}
 		case <-heartbeat.C:
-			if err = w.settle(); err == nil {
-				err = w.store.Heartbeat(ctx, w.session, time.Now().UTC())
+			var at time.Time
+			if at, err = w.storeHandedOver(commands, queue); err == nil {
+				err = w.store.Heartbeat(ctx, w.session, at)
 			}
 		case <-maintain:
 			if err = w.settle(); err == nil {
@@ -206,9 +207,9 @@ func (w *writer) transportLoss(ctx context.Context, e chatservice.Event) error {
 	return w.end(ctx, at)
 }
 
-// end closes every open interval unclean.
+// end stores what it holds, then closes every open interval unclean.
 func (w *writer) end(ctx context.Context, at time.Time) error {
-	if err := w.settle(); err != nil {
+	if err := w.flush(ctx); err != nil {
 		return err
 	}
 	if err := w.store.EndCapture(ctx, w.session, orNow(at), false); err != nil {
@@ -227,7 +228,7 @@ func (w *writer) part(ctx context.Context, channel string, at time.Time) error {
 	if !w.ready[channel] {
 		return nil
 	}
-	if err := w.settle(); err != nil {
+	if err := w.flush(ctx); err != nil {
 		return err
 	}
 	if err := w.store.EndChannelCapture(ctx, channel, w.session, orNow(at), false); err != nil {
@@ -238,6 +239,22 @@ func (w *writer) part(ctx context.Context, channel string, at time.Time) error {
 }
 
 func (w *writer) join(channel string) { delete(w.paused, twitch.ChannelKey(channel)) }
+
+// storeHandedOver makes every record handed over before it started durable:
+// it applies the commands already queued, then flushes. It returns when it
+// started, the time a heartbeat may claim (ADR 0008): a follow that waits
+// for a heartbeat past its until relies on it to miss no record received
+// before the until. It applies only what was queued, so a busy queue cannot
+// hold the heartbeat back.
+func (w *writer) storeHandedOver(ctx context.Context, queue <-chan command) (time.Time, error) {
+	at := time.Now().UTC()
+	for range len(queue) {
+		if err := (<-queue)(ctx, w); err != nil {
+			return at, err
+		}
+	}
+	return at, w.flush(ctx)
+}
 
 // flush makes every batched record durable before it returns.
 func (w *writer) flush(ctx context.Context) error {

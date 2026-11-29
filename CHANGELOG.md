@@ -110,6 +110,11 @@ report their build revision and `development` unless an explicit version is supp
   now shows in the terminal's default color on the status line, help overlay,
   pickers and forms, as its warning says. It used to take the row's
   background color, which hid that text.
+- History recorders (`twi record`, `twi chat --record-history`) store every
+  record they hold before a heartbeat, before parting a channel and before a
+  stop ends coverage. A heartbeat now proves that every record handed to the
+  recorder before it is on disk; before, a batch still waiting for its flush
+  could land after a heartbeat or after the channel's coverage had ended.
 - `twi account list` no longer fails on one stray `*.json` entry in the
   accounts directory. It prints the usable accounts and warns on stderr about
   each entry it skips: an invalid name, a symlink or non-file, a mode wider

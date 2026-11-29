@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/history"
 )
 
 func openFake(t *testing.T, store *fakeStore, channels ...string) *Recorder {
@@ -78,7 +80,18 @@ var recorderScripts = []struct {
 			r.Offer(messageEvent("alpha", "a1", scriptAt))
 			r.Offer(chatserviceFailed(scriptAt))
 		},
-		want: []string{"begin:alpha", "end:clean=false", "append:1", "end:clean=true"},
+		// T-209 flipped this: the record received first is now stored before
+		// coverage ends, not after.
+		want: []string{"begin:alpha", "append:1", "end:clean=false", "end:clean=true"},
+	},
+	{
+		name: "a part stores what was received before ending the channel's coverage",
+		script: func(r *Recorder) {
+			r.Offer(readyEvent("alpha", scriptAt))
+			r.Offer(messageEvent("alpha", "a1", scriptAt))
+			r.PartChannel("alpha", scriptAt)
+		},
+		want: []string{"begin:alpha", "append:1", "end_channel:alpha", "end:clean=true"},
 	},
 	{
 		name: "stop ends coverage without a gap",
@@ -343,4 +356,34 @@ func TestRecorderChannelCapKeepsItsText(t *testing.T) {
 	if _, err := Open(context.Background(), &fakeStore{}, nil, automation.TransportIRC, Options{}); err == nil || err.Error() != want {
 		t.Fatalf("recorder without channels: %v", err)
 	}
+}
+
+// TestRecorderHeartbeatFollowsDurableRecords pins the heartbeat ADR 0008
+// relies on (T-209): a heartbeat comes only after every record handed over
+// before it is durable, so a follow that waits for a heartbeat past its
+// until cannot miss a record received before the until. On the fake clock
+// the first batch's commit is still blocked when the 2 s heartbeat is due,
+// with a second record batched behind it.
+func TestRecorderHeartbeatFollowsDurableRecords(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{gateCall: "append:1", gate: make(chan struct{}), entered: make(chan struct{}, 1), beats: true}
+		r := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		r.Offer(readyEvent("alpha", at))
+		r.Offer(messageEvent("alpha", "m1", at))
+		<-store.entered // the 100 ms flush commits m1 and blocks
+		r.Offer(messageEvent("alpha", "m2", time.Now().UTC()))
+		time.Sleep(history.HeartbeatInterval)
+		synctest.Wait()
+		close(store.gate)
+		synctest.Wait()
+
+		got := store.recorded()
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"begin:alpha", "append:1", "append:1", "heartbeat"}; !slices.Equal(got, want) {
+			t.Fatalf("store calls = %q, want %q", got, want)
+		}
+	})
 }

@@ -15,7 +15,7 @@ import (
 
 // fakeStore logs every store call. A non-nil gate blocks the named call
 // until the gate is closed, and entered (buffered) signals the first such
-// call; appendErr fails every AppendBatch.
+// call; appendErr fails every AppendBatch; beats logs every Heartbeat.
 type fakeStore struct {
 	mu        sync.Mutex
 	calls     []string
@@ -24,6 +24,7 @@ type fakeStore struct {
 	gate      chan struct{}
 	entered   chan struct{}
 	appendErr error
+	beats     bool
 }
 
 func (s *fakeStore) log(call string) {
@@ -81,7 +82,12 @@ func (s *fakeStore) AppendBatch(_ context.Context, records []automation.Record) 
 	return nil, s.appendErr
 }
 
-func (s *fakeStore) Heartbeat(context.Context, string, time.Time) error { return nil }
+func (s *fakeStore) Heartbeat(context.Context, string, time.Time) error {
+	if s.beats {
+		s.log("heartbeat")
+	}
+	return nil
+}
 
 func readyEvent(channel string, at time.Time) chatservice.Event {
 	return chatservice.Event{Kind: chatservice.EventReady, Channel: channel, At: at}
