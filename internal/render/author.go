@@ -108,12 +108,9 @@ func authorMetaFragments(opts Options) []Fragment {
 		return nil
 	}
 	return []Fragment{{
-		Kind: FragmentText,
-		Text: " · " + strings.Join(parts, " · "),
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Muted,
-			Italic:     true,
-		},
+		Kind:  FragmentText,
+		Text:  " · " + strings.Join(parts, " · "),
+		Style: opts.styles.meta,
 	}}
 }
 
@@ -141,16 +138,14 @@ func avatarFallbackFragment(msg twitch.ChatMessage, opts Options, author string)
 // avatarFallbackFragmentWithColor renders the avatar chip using an
 // already-computed identity color. See usernameFragmentWithColor.
 func avatarFallbackFragmentWithColor(msg twitch.ChatMessage, opts Options, author string, color string) Fragment {
+	style := opts.styles.avatar
+	style.Background = color
 	return Fragment{
 		Kind:       FragmentAvatar,
 		Text:       avatarFallbackText(msg, author),
 		WidthCells: opts.Assets.AvatarWidthCells,
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Background,
-			Background: color,
-			Bold:       true,
-		},
-		Ref: avatarAssetRef(msg, author),
+		Style:      style,
+		Ref:        avatarAssetRef(msg, author),
 	}
 }
 

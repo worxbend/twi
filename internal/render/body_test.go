@@ -105,7 +105,7 @@ func TestRowsKeepAdjacentFixedWidthFallbacksSeparate(t *testing.T) {
 }
 
 func TestSplitTextFragmentsRequiresMentionLeftBoundary(t *testing.T) {
-	opts := DefaultOptions(80)
+	opts := DefaultOptions(80).normalized()
 	tests := []struct {
 		name        string
 		text        string

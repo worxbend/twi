@@ -93,10 +93,6 @@ func (d prefixDecorations) width(msg twitch.ChatMessage, opts Options) int {
 }
 
 func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
-	foreground := opts.Palette.Foreground
-	muted := opts.Palette.Muted
-	accent := opts.Palette.Accent
-
 	author := displayAuthor(msg)
 	decorations := chooseDecorations(msg, opts, author)
 	// The avatar chip and the username fragment both color themselves by the
@@ -110,11 +106,9 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 	}
 	if decorations.timestamp {
 		fragments = append(fragments, Fragment{
-			Kind: FragmentTimestamp,
-			Text: timestampText(msg.Timestamp, opts.Meta.now()) + " ",
-			Style: FragmentStyle{
-				Foreground: muted,
-			},
+			Kind:  FragmentTimestamp,
+			Text:  timestampText(msg.Timestamp, opts.Meta.now()) + " ",
+			Style: opts.styles.timestamp,
 		})
 	}
 	if decorations.badges {
@@ -125,12 +119,9 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 	}
 	if msg.Type == twitch.MessageTypeAction {
 		fragments = append(fragments, Fragment{
-			Kind: FragmentAction,
-			Text: actionMark,
-			Style: FragmentStyle{
-				Foreground: accent,
-				Bold:       true,
-			},
+			Kind:  FragmentAction,
+			Text:  actionMark,
+			Style: opts.styles.action,
 		})
 	}
 
@@ -141,11 +132,9 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 		separator = actionSeparator
 	}
 	fragments = append(fragments, Fragment{
-		Kind: FragmentText,
-		Text: separator,
-		Style: FragmentStyle{
-			Foreground: foreground,
-		},
+		Kind:  FragmentText,
+		Text:  separator,
+		Style: opts.styles.separator,
 	})
 	return fragments
 }
@@ -157,11 +146,8 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 // reliable source: a local roster cannot know about a viewer's first visit.
 func firstMessageFragment(opts Options) Fragment {
 	return Fragment{
-		Kind: FragmentFirstMessage,
-		Text: firstMessageMark,
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Success,
-			Bold:       true,
-		},
+		Kind:  FragmentFirstMessage,
+		Text:  firstMessageMark,
+		Style: opts.styles.firstMessage,
 	}
 }

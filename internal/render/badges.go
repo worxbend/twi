@@ -15,7 +15,7 @@ const BadgeGlyphWidth = 2
 
 // badgeStyle is everything the renderer knows about drawing one Twitch badge
 // set. The three ways a badge can appear -- as a glyph, as a short bracketed
-// label, and in whichever palette color both use -- live in one record so that
+// label, and in whichever theme color both use -- live in one record so that
 // adding a badge set means filling in one row rather than remembering to touch
 // three lookups scattered across the package.
 type badgeStyle struct {
@@ -25,18 +25,10 @@ type badgeStyle struct {
 	// as "mod" for "moderator". An empty shortLabel means the set has no
 	// accepted abbreviation, and its raw set ID is drawn instead.
 	shortLabel string
-	// color picks the badge's foreground out of the active theme, so the
-	// badge follows the user's palette instead of a hard-coded color.
-	color func(theme.Palette) string
+	// kind is the semantic state whose token colors the badge's foreground,
+	// so the badge follows the user's theme instead of a hard-coded color.
+	kind theme.Kind
 }
-
-// The palette accessors the badge table selects colors with. They exist so the
-// table reads as data rather than as a column of identical closures.
-func paletteError(p theme.Palette) string   { return p.Error }
-func paletteSuccess(p theme.Palette) string { return p.Success }
-func paletteAccent(p theme.Palette) string  { return p.Accent }
-func paletteWarning(p theme.Palette) string { return p.Warning }
-func paletteMuted(p theme.Palette) string   { return p.Muted }
 
 // unknownBadgeGlyph stands in for a badge set twi has never heard of, so an
 // unrecognized badge still occupies its column instead of silently vanishing.
@@ -54,23 +46,23 @@ const unknownBadgeGlyph = "•"
 // The colors separate authority (broadcaster, moderator) from status
 // (subscriber, VIP) while keeping the icons readable as a group.
 var badgeStyles = map[string]badgeStyle{
-	"broadcaster": {glyph: "◉", shortLabel: "cast", color: paletteError},
-	"moderator":   {glyph: "⚔", shortLabel: "mod", color: paletteSuccess},
-	"vip":         {glyph: "◆", shortLabel: "vip", color: paletteAccent},
-	"subscriber":  {glyph: "★", shortLabel: "sub", color: paletteWarning},
-	"founder":     {glyph: "♦", shortLabel: "found", color: paletteWarning},
-	"staff":       {glyph: "⚙", color: paletteSuccess},
-	"admin":       {glyph: "⚙", color: paletteSuccess},
-	"global_mod":  {glyph: "⚙", color: paletteSuccess},
-	"partner":     {glyph: "✓", color: paletteMuted},
-	"turbo":       {glyph: "↯", color: paletteMuted},
-	"premium":     {glyph: "♛", color: paletteWarning},
-	"bits":        {glyph: "◈", color: paletteMuted},
-	"bits-leader": {glyph: "◈", color: paletteMuted},
-	"sub-gifter":  {glyph: "♥", color: paletteWarning},
-	"artist":      {glyph: "✎", color: paletteAccent},
-	"no_audio":    {glyph: "♪", color: paletteMuted},
-	"no_video":    {glyph: "▣", color: paletteMuted},
+	"broadcaster": {glyph: "◉", shortLabel: "cast", kind: theme.KindError},
+	"moderator":   {glyph: "⚔", shortLabel: "mod", kind: theme.KindSuccess},
+	"vip":         {glyph: "◆", shortLabel: "vip", kind: theme.KindAccent},
+	"subscriber":  {glyph: "★", shortLabel: "sub", kind: theme.KindWarning},
+	"founder":     {glyph: "♦", shortLabel: "found", kind: theme.KindWarning},
+	"staff":       {glyph: "⚙", kind: theme.KindSuccess},
+	"admin":       {glyph: "⚙", kind: theme.KindSuccess},
+	"global_mod":  {glyph: "⚙", kind: theme.KindSuccess},
+	"partner":     {glyph: "✓", kind: theme.KindNeutral},
+	"turbo":       {glyph: "↯", kind: theme.KindNeutral},
+	"premium":     {glyph: "♛", kind: theme.KindWarning},
+	"bits":        {glyph: "◈", kind: theme.KindNeutral},
+	"bits-leader": {glyph: "◈", kind: theme.KindNeutral},
+	"sub-gifter":  {glyph: "♥", kind: theme.KindWarning},
+	"artist":      {glyph: "✎", kind: theme.KindAccent},
+	"no_audio":    {glyph: "♪", kind: theme.KindNeutral},
+	"no_video":    {glyph: "▣", kind: theme.KindNeutral},
 }
 
 // lookupBadgeStyle finds how a badge set is drawn, reporting whether twi knows
@@ -92,14 +84,14 @@ func BadgeGlyph(setID string) (string, bool) {
 	return style.glyph, true
 }
 
-// badgeGlyphColor picks the palette color for a badge set. Unknown sets render
+// badgeGlyphColor picks the theme color for a badge set. Unknown sets render
 // muted, which keeps them legible without implying they carry any authority.
-func badgeGlyphColor(setID string, palette theme.Palette) string {
-	style, ok := lookupBadgeStyle(setID)
-	if !ok || style.color == nil {
-		return palette.Muted
+func badgeGlyphColor(setID string, tokens theme.Tokens) string {
+	kind := theme.KindNeutral
+	if style, ok := lookupBadgeStyle(setID); ok {
+		kind = style.kind
 	}
-	return style.color(palette)
+	return tokens.Color(kind)
 }
 
 // badgeFragments renders a message's badges according to the active badge
@@ -133,7 +125,7 @@ func badgeGlyphFragment(badge twitch.Badge, opts Options) Fragment {
 		Text:       glyph,
 		WidthCells: BadgeGlyphWidth,
 		Style: FragmentStyle{
-			Foreground: badgeGlyphColor(badge.SetID, opts.Palette),
+			Foreground: badgeGlyphColor(badge.SetID, opts.Tokens),
 			Bold:       true,
 		},
 		Ref: badgeAssetRef(badge),
@@ -158,11 +150,8 @@ func badgeFallbackFragment(badge twitch.Badge, opts Options) Fragment {
 		Kind:       FragmentBadge,
 		Text:       text,
 		WidthCells: width,
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Accent,
-			Bold:       true,
-		},
-		Ref: badgeAssetRef(badge),
+		Style:      opts.styles.badge,
+		Ref:        badgeAssetRef(badge),
 	}
 }
 

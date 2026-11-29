@@ -9,7 +9,7 @@ import (
 )
 
 // badgeStyles is the single source for three different views of a badge: the
-// glyph, the palette color, and the compact text label. This test walks the
+// glyph, the theme color, and the compact text label. This test walks the
 // table and checks each view reports what the table says, so a badge set added
 // with a missing field cannot render half-styled.
 //
@@ -17,23 +17,19 @@ import (
 // emoji-presentation codepoint) would silently push message text out of
 // alignment on every row that carries that badge.
 func TestBadgeStylesStayInSync(t *testing.T) {
-	palette := theme.DefaultPalette()
+	tokens := theme.For(theme.DefaultPalette())
 	for setID, style := range badgeStyles {
 		if style.glyph == "" {
 			t.Errorf("badge %q has no glyph", setID)
 		} else if got := uniseg.StringWidth(style.glyph); got != 1 {
 			t.Errorf("badge %q glyph %q width = %d cells, want 1", setID, style.glyph, got)
 		}
-		if style.color == nil {
-			t.Errorf("badge %q has no color", setID)
-			continue
-		}
 
 		glyph, ok := BadgeGlyph(setID)
 		if !ok || glyph != style.glyph {
 			t.Errorf("BadgeGlyph(%q) = %q, %t; want %q, true", setID, glyph, ok, style.glyph)
 		}
-		if got, want := badgeGlyphColor(setID, palette), style.color(palette); got != want {
+		if got, want := badgeGlyphColor(setID, tokens), tokens.Color(style.kind); got != want {
 			t.Errorf("badgeGlyphColor(%q) = %q, want %q", setID, got, want)
 		}
 
@@ -53,7 +49,7 @@ func TestBadgeStylesStayInSync(t *testing.T) {
 // single-cell marker, the muted color, and its raw set ID as the label.
 func TestUnknownBadgeSetFallsBack(t *testing.T) {
 	const setID = "not-a-real-badge-set"
-	palette := theme.DefaultPalette()
+	tokens := theme.For(theme.DefaultPalette())
 
 	fallback, ok := BadgeGlyph(setID)
 	if ok {
@@ -62,8 +58,8 @@ func TestUnknownBadgeSetFallsBack(t *testing.T) {
 	if uniseg.StringWidth(fallback) != 1 {
 		t.Errorf("unknown-badge fallback %q width = %d cells, want 1", fallback, uniseg.StringWidth(fallback))
 	}
-	if got := badgeGlyphColor(setID, palette); got != palette.Muted {
-		t.Errorf("badgeGlyphColor(%q) = %q, want the muted color %q", setID, got, palette.Muted)
+	if got := badgeGlyphColor(setID, tokens); got != tokens.Muted {
+		t.Errorf("badgeGlyphColor(%q) = %q, want the muted color %q", setID, got, tokens.Muted)
 	}
 	if got, want := compactBadgeLabel(twitch.Badge{SetID: setID}), "["+setID+"]"; got != want {
 		t.Errorf("compactBadgeLabel(%q) = %q, want %q", setID, got, want)

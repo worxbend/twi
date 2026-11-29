@@ -28,13 +28,9 @@ func messageContent(msg twitch.ChatMessage, opts Options) []Fragment {
 // saw the original needs to know that what they read was taken down.
 func deletedFragment(opts Options) Fragment {
 	return Fragment{
-		Kind: FragmentDeleted,
-		Text: "[message deleted]",
-		Style: FragmentStyle{
-			Foreground:    opts.Palette.Muted,
-			Italic:        true,
-			Strikethrough: true,
-		},
+		Kind:  FragmentDeleted,
+		Text:  "[message deleted]",
+		Style: opts.styles.deleted,
 	}
 }
 
@@ -49,12 +45,9 @@ func replyFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 		reply += ": " + compactWhitespace(msg.Reply.ParentText)
 	}
 	return []Fragment{{
-		Kind: FragmentReply,
-		Text: reply + " ",
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Muted,
-			Italic:     true,
-		},
+		Kind:  FragmentReply,
+		Text:  reply + " ",
+		Style: opts.styles.reply,
 	}}
 }
 
@@ -65,12 +58,9 @@ func noticeFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 		return nil
 	}
 	return []Fragment{{
-		Kind: FragmentNotice,
-		Text: "[notice] ",
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Warning,
-			Bold:       true,
-		},
+		Kind:  FragmentNotice,
+		Text:  "[notice] ",
+		Style: opts.styles.notice,
 	}}
 }
 
@@ -102,13 +92,10 @@ func normalizedFragments(in []twitch.MessageFragment, opts Options) []Fragment {
 		switch fragment.Type {
 		case twitch.FragmentMention:
 			out = append(out, Fragment{
-				Kind: FragmentMention,
-				Text: text,
-				Style: FragmentStyle{
-					Foreground: opts.Palette.Accent,
-					Bold:       true,
-				},
-				Ref: fragment.Ref,
+				Kind:  FragmentMention,
+				Text:  text,
+				Style: opts.styles.mention,
+				Ref:   fragment.Ref,
 			})
 		case twitch.FragmentEmote:
 			out = append(out, emoteFragment(text, emoteFragmentRef(fragment), opts))
@@ -116,13 +103,10 @@ func normalizedFragments(in []twitch.MessageFragment, opts Options) []Fragment {
 			out = append(out, emojiFragment(text, emojiAssetRef(text, fragment.Ref), opts))
 		case twitch.FragmentBits:
 			out = append(out, Fragment{
-				Kind: FragmentText,
-				Text: text,
-				Style: FragmentStyle{
-					Foreground: opts.Palette.Warning,
-					Bold:       true,
-				},
-				Ref: fragment.Ref,
+				Kind:  FragmentText,
+				Text:  text,
+				Style: opts.styles.bits,
+				Ref:   fragment.Ref,
 			})
 		default:
 			out = append(out, splitTextFragments(text, opts)...)
@@ -143,12 +127,8 @@ func emoteFragment(text string, ref twitch.AssetRef, opts Options) Fragment {
 		Kind:       FragmentEmoteFallback,
 		Text:       text,
 		WidthCells: opts.Assets.EmoteWidthCells,
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Success,
-			Background: opts.emoteHighlight(),
-			Bold:       true,
-		},
-		Ref: ref,
+		Style:      opts.styles.emote,
+		Ref:        ref,
 	}
 }
 
@@ -161,11 +141,8 @@ func emojiFragment(cluster string, ref twitch.AssetRef, opts Options) Fragment {
 		Kind:       FragmentEmojiFallback,
 		Text:       cluster,
 		WidthCells: opts.Assets.EmojiWidthCells,
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Foreground,
-			Background: opts.emojiHighlight(),
-		},
-		Ref: ref,
+		Style:      opts.styles.emoji,
+		Ref:        ref,
 	}
 }
 
@@ -258,22 +235,17 @@ func appendPlainText(fragments []Fragment, text string, opts Options) []Fragment
 		return fragments
 	}
 	return append(fragments, Fragment{
-		Kind: FragmentText,
-		Text: text,
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Foreground,
-		},
+		Kind:  FragmentText,
+		Text:  text,
+		Style: opts.styles.text,
 	})
 }
 
 // mentionFragment highlights an "@login" found in plain text.
 func mentionFragment(text string, opts Options) Fragment {
 	return Fragment{
-		Kind: FragmentMention,
-		Text: text,
-		Style: FragmentStyle{
-			Foreground: opts.Palette.Accent,
-			Bold:       true,
-		},
+		Kind:  FragmentMention,
+		Text:  text,
+		Style: opts.styles.mention,
 	}
 }

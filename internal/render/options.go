@@ -9,6 +9,9 @@ import (
 type Options struct {
 	Settings
 	MessageContext
+	// styles is the resolved stylesheet; normalized fills it in, so every
+	// builder below Rows can rely on it.
+	styles *styleSheet
 }
 
 // Settings are the inputs to Rows that hold for a whole chat pane rather than
@@ -27,6 +30,9 @@ type Settings struct {
 	// HighlightEmotes draws emotes and emoji on a tinted background so they
 	// separate visually from surrounding text.
 	HighlightEmotes bool
+	// Tokens are the design tokens fragments are styled from. Zero means
+	// theme.For(Palette).
+	Tokens theme.Tokens
 }
 
 // MessageContext is what Rows needs to know about one message that the
@@ -54,32 +60,6 @@ func (o Options) layout() display.LayoutMode {
 
 func (o Options) badgeMode() display.BadgeMode {
 	return display.NormalizeBadgeMode(string(o.Badges))
-}
-
-// emoteHighlightBlend is how far the emote/emoji chip background is pulled
-// from the message surface toward the accent color. It is deliberately small:
-// the chip must read as a raised surface behind the token, not as a block of
-// solid color that overwhelms the text drawn on it.
-const emoteHighlightBlend = 0.22
-
-// emoteHighlight returns the background for emote tokens, or "" when
-// highlighting is off. Blending from the theme's own surface keeps the chip
-// legible in every preset instead of hard-coding a color that only works on
-// dark themes.
-func (o Options) emoteHighlight() string {
-	if !o.HighlightEmotes {
-		return ""
-	}
-	return theme.Mix(o.Palette.Surface, o.Palette.Accent, emoteHighlightBlend)
-}
-
-// emojiHighlight mirrors emoteHighlight for emoji, tinted toward the warning
-// hue so emoji and channel emotes stay distinguishable from each other.
-func (o Options) emojiHighlight() string {
-	if !o.HighlightEmotes {
-		return ""
-	}
-	return theme.Mix(o.Palette.Surface, o.Palette.Warning, emoteHighlightBlend)
 }
 
 // AssetOptions controls fixed placeholder widths for the text fallbacks
@@ -122,8 +102,8 @@ func (o AssetOptions) withFallbackWidths() AssetOptions {
 }
 
 // normalized fills in what Rows needs but a caller may leave unset: a width
-// clamped to the renderable range, the default palette, and fallback asset
-// widths.
+// clamped to the renderable range, the default palette, fallback asset
+// widths, the design tokens and the stylesheet resolved from them.
 func (o Options) normalized() Options {
 	if o.Width <= 0 {
 		o.Width = defaultWidth
@@ -135,5 +115,8 @@ func (o Options) normalized() Options {
 		o.Palette = theme.DefaultPalette()
 	}
 	o.Assets = o.Assets.withFallbackWidths()
+	resolved := resolveStyles(styleInputs{tokens: o.Tokens, palette: o.Palette, highlight: o.HighlightEmotes})
+	o.Tokens = resolved.tokens
+	o.styles = &resolved.sheet
 	return o
 }
