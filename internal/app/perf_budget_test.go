@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/render"
 )
 
@@ -107,7 +106,7 @@ func newWorkloadHarness(t *testing.T, workload tuiWorkload) (*shellHarness, *app
 func advanceFrame(h *shellHarness, clock *appFakeClock, step time.Duration) {
 	h.t.Helper()
 	clock.now = clock.now.Add(step)
-	h.send(animation.FrameMsg{At: clock.now})
+	h.send(frameMsg{At: clock.now})
 	_ = h.m.View()
 }
 

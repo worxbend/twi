@@ -78,12 +78,12 @@ func TestInitReturnsSubscriptionBatchForLiveSource(t *testing.T) {
 		source.Close()
 
 		want := []string{
-			"animation.FrameMsg",
 			"app.chatClientConnectionStateMsg",
 			"app.chatClientMembershipMsg",
 			"app.chatClientMessageMsg",
 			"app.chatClientModerationMsg",
 			"app.chatClientUserStateMsg",
+			"app.frameMsg",
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("Init message types = %v, want %v", got, want)

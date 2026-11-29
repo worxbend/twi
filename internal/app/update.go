@@ -2,7 +2,6 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/animation"
 )
 
 // Update is Bubble Tea's single entry point for everything that happens to
@@ -40,7 +39,7 @@ func (m shellModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // only ever one timer of each kind is in flight.
 func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 	switch msg := msg.(type) {
-	case animation.FrameMsg:
+	case frameMsg:
 		m.frames.frameTickScheduled = false
 		m.advanceFrame(msg.At)
 		cmd := m.scheduleFrameTick()

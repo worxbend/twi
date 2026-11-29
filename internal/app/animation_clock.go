@@ -4,7 +4,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/reveal"
 )
@@ -37,7 +36,7 @@ func (m *shellModel) scheduleFrameTick() tea.Cmd {
 		return nil
 	}
 	m.frames.frameTickScheduled = true
-	return animation.ScheduleFrame(animation.DefaultFrameInterval)
+	return scheduleFrame(defaultFrameInterval)
 }
 
 // advanceFrame runs once per animation-clock tick. It records the frame for

@@ -300,7 +300,6 @@ var productionRules = []rule{
 // Remove an entry in the commit that removes its edge. Never add one to land
 // a new edge: amend ADR 0011 and productionRules instead.
 var knownViolations = map[string]string{
-	"internal/animation -> charm.land/bubbletea/v2":    "T-123",
 	"internal/app -> internal/automation":              "T-095",
 	"internal/app -> internal/chatservice":             "T-095",
 	"internal/app -> internal/history":                 "T-095",

@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -377,7 +376,7 @@ func TestCommandPaletteRevealProgressesThenSettles(t *testing.T) {
 	now := time.Now()
 	for i := 0; i < 200 && !model.frames.paletteRevealSeq.Done(); i++ {
 		now = now.Add(50 * time.Millisecond)
-		updated, _ = model.Update(animation.FrameMsg{At: now})
+		updated, _ = model.Update(frameMsg{At: now})
 		model = updated.(shellModel)
 	}
 	settled := ansi.Strip(model.View().Content)

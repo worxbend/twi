@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -42,7 +41,7 @@ func TestUpdateFrameMsgAdvancesAndReschedules(t *testing.T) {
 	model.frames.frameTickScheduled = true
 
 	now := time.Now()
-	updated, cmd := model.Update(animation.FrameMsg{At: now})
+	updated, cmd := model.Update(frameMsg{At: now})
 	model = updated.(shellModel)
 
 	if model.frames.lastFrameAt != now {

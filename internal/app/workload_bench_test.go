@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
@@ -78,8 +77,8 @@ func BenchmarkTUIWorkload(b *testing.B) {
 					model = applyWorkloadMsg(model, chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
 					next++
 				}
-				clock.now = clock.now.Add(animation.DefaultFrameInterval)
-				model = applyWorkloadMsg(model, animation.FrameMsg{At: clock.now})
+				clock.now = clock.now.Add(defaultFrameInterval)
+				model = applyWorkloadMsg(model, frameMsg{At: clock.now})
 				if workload.animation != "off" {
 					for range 5 {
 						model = applyWorkloadMsg(model, revealTickMsg{})
