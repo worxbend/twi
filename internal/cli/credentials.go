@@ -115,7 +115,11 @@ func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) 
 // record holds no client secret (`twi login` never saves one), so the caller
 // supplies the configured secret.
 func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret secret.Secret) twitch.TokenCredentials {
-	return twitch.TokenCredentials{Username: r.Login, OAuthToken: twitch.NormalizeIRCOAuthToken(r.AccessToken.Reveal()), RefreshToken: r.RefreshToken.Reveal(), ClientID: r.ClientID, ClientSecret: clientSecret.Reveal()}
+	saved := r.ToAuth()
+	saved.Client.Secret = clientSecret
+	credentials := twitch.TokenCredentialsFor(saved)
+	credentials.OAuthToken = twitch.NormalizeIRCOAuthToken(credentials.OAuthToken)
+	return credentials
 }
 
 // refreshCapabilityWarning names the gap that ends a long session.

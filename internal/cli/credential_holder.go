@@ -4,7 +4,6 @@ import (
 	"sync"
 
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 )
 
@@ -22,26 +21,23 @@ import (
 // irrelevant; correctness across the refresh is the whole point.
 type credentialHolder struct {
 	mu    sync.RWMutex
-	creds config.TwitchConfig
+	creds auth.Credential
 	// debugLog learns each refreshed token before it is stored (SEC-005).
 	debugLog debuglog.Logger
 }
 
 // current returns a snapshot of the live credentials.
-func (h *credentialHolder) current() config.TwitchConfig {
+func (h *credentialHolder) current() auth.Credential {
 	if h == nil {
-		return config.TwitchConfig{}
+		return auth.Credential{}
 	}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.creds
 }
 
-// applyRefresh records freshly minted tokens.
-//
-// Twitch may or may not rotate the refresh token; when it does not, the
-// response carries an empty one and the existing value stays valid, so an
-// empty field must never overwrite what is held.
+// applyRefresh records freshly minted tokens; see
+// auth.Credential.WithRotatedTokens for why an empty token is ignored.
 func (h *credentialHolder) applyRefresh(refreshed auth.RefreshResult) {
 	if h == nil {
 		return
@@ -49,12 +45,7 @@ func (h *credentialHolder) applyRefresh(refreshed auth.RefreshResult) {
 	h.debugLog.AddSecrets(refreshed.AccessToken, refreshed.RefreshToken)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if refreshed.AccessToken != "" {
-		h.creds.OAuthToken = refreshed.AccessToken
-	}
-	if refreshed.RefreshToken != "" {
-		h.creds.RefreshToken = refreshed.RefreshToken
-	}
+	h.creds = h.creds.WithRotatedTokens(refreshed)
 }
 
 // tokenSource returns an accessor for the current access token, suitable for
@@ -64,5 +55,5 @@ func (h *credentialHolder) tokenSource() func() string {
 	if h == nil {
 		return nil
 	}
-	return func() string { return h.current().OAuthToken.Reveal() }
+	return func() string { return h.current().Access.Reveal() }
 }

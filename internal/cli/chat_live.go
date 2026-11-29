@@ -43,7 +43,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	// One holder is shared by the IRC transport and every Helix client, so a
 	// refresh reaches all of them rather than only the connection that
 	// performed it. The logger learns each rotated token through it.
-	holder := &credentialHolder{creds: cfg.Twitch, debugLog: logger}
+	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential(), debugLog: logger}
 	var recorder *history.Attachment
 	var opts chatOptions
 	if len(settings) > 0 {

@@ -46,6 +46,20 @@ func (r LoginResult) Credential(clientID string) Credential {
 	}
 }
 
+// WithRotatedTokens returns the credential holding the tokens a refresh
+// minted. Twitch does not always rotate the refresh token; when it does not,
+// the response carries an empty one and the held token stays valid, so an
+// empty token never replaces a held one.
+func (c Credential) WithRotatedTokens(refreshed RefreshResult) Credential {
+	if refreshed.AccessToken != "" {
+		c.Access = refreshed.AccessToken
+	}
+	if refreshed.RefreshToken != "" {
+		c.Refresh = refreshed.RefreshToken
+	}
+	return c
+}
+
 // Redactor returns a redactor for every secret the credential carries.
 func (c Credential) Redactor() secret.Redactor {
 	return secret.NewRedactor(c.Access, c.Refresh, c.Client.Secret)

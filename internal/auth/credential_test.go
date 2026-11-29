@@ -101,6 +101,29 @@ func TestLoginResultCredential(t *testing.T) {
 	}
 }
 
+func TestCredentialWithRotatedTokens(t *testing.T) {
+	held := credentialFixture()
+
+	rotated := held.WithRotatedTokens(RefreshResult{AccessToken: "oauth:new", RefreshToken: "refresh-new"})
+	if rotated.Access != "oauth:new" || rotated.Refresh != "refresh-new" {
+		t.Error("WithRotatedTokens did not take both rotated tokens")
+	}
+	if rotated.Client != held.Client || rotated.Login != held.Login {
+		t.Errorf("WithRotatedTokens changed the identity: %#v", rotated)
+	}
+	if held.Access.Reveal() != credentialAccessFixture {
+		t.Error("WithRotatedTokens mutated the receiver")
+	}
+
+	kept := held.WithRotatedTokens(RefreshResult{AccessToken: "oauth:new"})
+	if kept.Refresh.Reveal() != credentialRefreshFixture {
+		t.Error("an unrotated (empty) refresh token replaced the held one")
+	}
+	if unchanged := held.WithRotatedTokens(RefreshResult{}); unchanged.Access != held.Access || unchanged.Refresh != held.Refresh {
+		t.Error("an empty refresh result replaced held tokens")
+	}
+}
+
 func TestCredentialCanRefresh(t *testing.T) {
 	tests := []struct {
 		name   string

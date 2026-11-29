@@ -32,7 +32,7 @@ func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger
 // liveIRCConfig assembles the transport config from the credentials that are
 // current right now, which is the whole point of the holder.
 func liveIRCConfig(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) irc.Config {
-	creds := holder.current().TokenCredentials()
+	creds := twitch.TokenCredentialsFor(holder.current())
 	refresh, sharedCallback, validate := sharedIRCRefresh(cfg, holder, credentialStatus)
 	ircCfg := irc.Config{
 		ValidateOAuth:  validate,
@@ -95,7 +95,7 @@ func ircSecrets(c twitch.TokenCredentials) []secret.Secret {
 
 // sharedIRCRefresh keeps token rotation and persistence inside the account lock.
 func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status credentialLoadStatus) (func(context.Context, time.Time) (auth.RefreshResult, error), func(context.Context, auth.RefreshResult) error, func(context.Context) error) {
-	authConfig := newRuntimeAuthConfig(holder.current().TokenCredentials(), cfg, status, auth.RequiredChatScopes()...)
+	authConfig := newRuntimeAuthConfig(twitch.TokenCredentialsFor(holder.current()), cfg, status, auth.RequiredChatScopes()...)
 	var persistenceErr error
 	var persistenceMu sync.Mutex
 	persist := authConfig.Persist
