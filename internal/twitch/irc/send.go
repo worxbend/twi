@@ -111,6 +111,15 @@ func (c *Client) reserveSend(ctx context.Context, channel string) error {
 	} else {
 		err = c.ports.quota.AcquireForRole(ctx, sendquota.Permit{Account: strings.ToLower(c.username), Channel: channel, Role: c.roleForChannel(channel), Policy: sendquota.FailFast})
 	}
+	return rateLimitError(err)
+}
+
+// rateLimitError maps a refused permit to twitch.ErrRateLimited, naming the
+// limit that bound when the permit says which. Other errors pass through.
+func rateLimitError(err error) error {
+	if limit, ok := errors.AsType[*sendquota.LimitError](err); ok {
+		return twitch.NewSafeError("sending too fast for the "+limit.Detail(), twitch.ErrRateLimited)
+	}
 	if errors.Is(err, sendquota.ErrLimited) {
 		return twitch.ErrRateLimited
 	}

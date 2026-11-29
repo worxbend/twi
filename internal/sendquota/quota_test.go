@@ -20,6 +20,15 @@ func fixedClock() time.Time { return fixedNow }
 // testStore is a Store under root on the fixed clock.
 func testStore(root string) *Store { return NewStore(root, fixedClock) }
 
+// retryAfter is the wait limit asks for; a nil limit, a recorded permit,
+// asks for none.
+func retryAfter(limit *LimitError) time.Duration {
+	if limit == nil {
+		return 0
+	}
+	return limit.RetryAfter
+}
+
 // failFast is a normal-role permit request that does not wait.
 func failFast(account, channel string) Permit {
 	return Permit{Account: account, Channel: channel, Role: RoleNormal, Policy: FailFast}
@@ -107,21 +116,21 @@ func TestQuotaDeterministicWindowBoundaries(t *testing.T) {
 	path := accountJournalPath(t.TempDir(), "account")
 	start := fixedNow
 	for i := range 20 {
-		if delay, err := reserveRoleAt(path, fmt.Sprintf("channel%d", i), RoleNormal, time.Second, start); err != nil || delay != 0 {
-			t.Fatalf("reserve %d delay %s err %v", i, delay, err)
+		if limit, err := reserveRoleAt(path, fmt.Sprintf("channel%d", i), RoleNormal, time.Second, start); err != nil || retryAfter(limit) != 0 {
+			t.Fatalf("reserve %d delay %s err %v", i, retryAfter(limit), err)
 		}
 	}
-	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
-		t.Fatalf("window before boundary delay %s err %v", delay, err)
+	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
+		t.Fatalf("window before boundary delay %s err %v", retryAfter(limit), err)
 	}
-	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second)); err != nil || delay != 0 {
-		t.Fatalf("window boundary delay %s err %v", delay, err)
+	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second)); err != nil || retryAfter(limit) != 0 {
+		t.Fatalf("window boundary delay %s err %v", retryAfter(limit), err)
 	}
-	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
-		t.Fatalf("channel before boundary delay %s err %v", delay, err)
+	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
+		t.Fatalf("channel before boundary delay %s err %v", retryAfter(limit), err)
 	}
-	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second)); err != nil || delay != 0 {
-		t.Fatalf("channel boundary delay %s err %v", delay, err)
+	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second)); err != nil || retryAfter(limit) != 0 {
+		t.Fatalf("channel boundary delay %s err %v", retryAfter(limit), err)
 	}
 }
 

@@ -63,6 +63,12 @@ report their build revision and `development` unless an explicit version is supp
   measured in terminal cells (96 for the title, 320 for the body). Before,
   the cut counted code points and could split an emoji or drop the accent
   from a letter.
+- A chat send that twi holds back for going too fast now says which limit
+  applied and when to retry, for example "sending too fast for the
+  per-channel pace; retry in 1s" or "... for the account 30-second window;
+  retry in 30s". Before, every such refusal claimed Twitch's 20 messages per
+  30 seconds limit, even for the one-second gap between messages to one
+  channel or the 100-message allowance of a moderator, VIP or broadcaster.
 - **State directories reached through a symlink work again:** chat history,
   send quotas and token refresh no longer refuse their directory when an
   ancestor such as `/home -> var/home`, macOS `/var` or a dotfile-managed

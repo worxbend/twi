@@ -78,3 +78,13 @@ func TestZeroChannelAPIErrorIsPrintable(t *testing.T) {
 		t.Error("Error() on a nil *ChannelAPIError returned an empty string")
 	}
 }
+
+// TestErrRateLimitedTextIsNeutral is the NET-027 regression: the sentinel
+// named the 20-per-30s account limit, though it also stands for the
+// privileged 100-per-30s bucket and the per-channel pace. Transports add the
+// limit that bound through NewSafeError.
+func TestErrRateLimitedTextIsNeutral(t *testing.T) {
+	if got, want := ErrRateLimited.Error(), "sending too fast for Twitch's chat limits"; got != want {
+		t.Fatalf("ErrRateLimited = %q, want %q", got, want)
+	}
+}

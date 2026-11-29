@@ -77,7 +77,10 @@ var ErrNotConnected = errors.New("not connected to Twitch IRC; the message was n
 // ErrRateLimited reports a send refused locally because it would exceed
 // Twitch's chat allowance. Exceeding it gets the connection closed, not just
 // the message rejected, so twi declines rather than finding out from Twitch.
-var ErrRateLimited = errors.New("sending too fast; Twitch limits chat to 20 messages per 30 seconds")
+// Its text names no single limit: it stands for the account window (20 or
+// 100 messages per 30 seconds) and the per-channel pace alike, and a
+// transport that knows which one bound wraps it with NewSafeError.
+var ErrRateLimited = errors.New("sending too fast for Twitch's chat limits")
 
 // ErrSendQueueFull reports a send refused because the IRC session's outbound
 // queue is full. The message was not queued and the session stays up, so the

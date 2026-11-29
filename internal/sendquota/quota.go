@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-var ErrLimited = errors.New("local Twitch send quota exhausted")
-
 // Role is a destination-specific privilege proven by Twitch identity or own
 // USERSTATE. Callers must never derive it from a message author or user flag.
 type Role string
@@ -50,7 +48,7 @@ type WaitPolicy int
 const (
 	// Wait blocks until the permit frees up or the context ends.
 	Wait WaitPolicy = iota
-	// FailFast returns ErrLimited at once.
+	// FailFast returns a *LimitError, which matches ErrLimited, at once.
 	FailFast
 )
 
@@ -103,29 +101,32 @@ func (s *Store) AcquireForRole(ctx context.Context, permit Permit) error {
 		if err != nil {
 			return err
 		}
-		wait, err := reserveRoleAt(path, permit.Channel, permit.Role, permit.Interval, s.clock())
+		limit, err := reserveRoleAt(path, permit.Channel, permit.Role, permit.Interval, s.clock())
 		release()
 		if err != nil {
 			return err
 		}
-		if wait <= 0 {
+		if limit == nil {
 			return nil
 		}
 		if permit.Policy == FailFast {
-			return ErrLimited
+			return limit
 		}
-		if err := sleepCtx(ctx, wait); err != nil {
+		if err := sleepCtx(ctx, limit.RetryAfter); err != nil {
 			return err
 		}
 	}
 }
 
-func reserveRoleAt(path, channel string, role Role, interval time.Duration, now time.Time) (time.Duration, error) {
+// reserveRoleAt records a permit for channel in the journal at path, or
+// returns the limit that refuses it. A nil *LimitError and nil error mean
+// the permit was recorded.
+func reserveRoleAt(path, channel string, role Role, interval time.Duration, now time.Time) (*LimitError, error) {
 	if !role.valid() {
-		return 0, errors.New("invalid Twitch send role")
+		return nil, errors.New("invalid Twitch send role")
 	}
 	if interval < 0 {
-		return 0, errors.New("send interval must not be negative")
+		return nil, errors.New("send interval must not be negative")
 	}
 	effectiveInterval := interval
 	if !role.Privileged() && effectiveInterval < time.Second {
@@ -133,10 +134,10 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 	}
 	var data journal
 	if err := quotaJournal.read(path, &data); err != nil {
-		return 0, err
+		return nil, err
 	}
 	retained := data.Permits[:0]
-	var wait time.Duration
+	var pace time.Duration
 	global := make([]time.Time, 0, 100)
 	for _, p := range data.Permits {
 		age := now.Sub(p.At)
@@ -147,22 +148,23 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 			retained = append(retained, p)
 		}
 		if p.Channel == channel {
-			wait = max(wait, p.channelDelay(role, effectiveInterval, now))
+			pace = max(pace, p.channelDelay(role, effectiveInterval, now))
 		}
 	}
 	data.Permits = retained
-	if delay := accountWindowDelay(global, role, now); delay > wait {
-		wait = delay
+	// The window binds only when it outlasts the pace.
+	if window := accountWindowDelay(global, role, now); window > pace {
+		return &LimitError{Reason: AccountWindow, RetryAfter: window}, nil
 	}
-	if wait > 0 {
-		return wait, nil
+	if pace > 0 {
+		return &LimitError{Reason: ChannelPace, RetryAfter: pace}, nil
 	}
 	explicitUntil := time.Time{}
 	if interval > 0 {
 		explicitUntil = now.Add(interval)
 	}
 	data.Permits = append(data.Permits, permitRecord{At: now, Channel: channel, Until: now.Add(effectiveInterval), Role: role, ExplicitUntil: explicitUntil})
-	return 0, data.write(path)
+	return nil, data.write(path)
 }
 
 // channelDelay is how long p, an earlier permit for the same channel, holds

@@ -3,6 +3,7 @@ package irc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -236,5 +237,48 @@ func TestSendTakesPermitsFromConfiguredQuota(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "send-quota")); err != nil {
 		t.Fatalf("permit journal not under the configured root: %v", err)
+	}
+}
+
+// TestRateLimitedSendNamesTheBindingLimit is the NET-027 regression: a send
+// refused by the one-second per-channel pace was reported as the 20 messages
+// per 30 seconds account limit. The refusal still matches ErrRateLimited.
+func TestRateLimitedSendNamesTheBindingLimit(t *testing.T) {
+	now := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	for _, tc := range []struct {
+		name    string
+		earlier int // permits the account already used on other channels
+		want    string
+	}{
+		{"channel pace", 0, "sending too fast for the per-channel pace; retry in 1s"},
+		{"account window", 19, "sending too fast for the account 30-second window; retry in 30s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			quota := sendquota.NewStore(t.TempDir(), clock)
+			for i := range tc.earlier {
+				permit := sendquota.Permit{Account: "viewer", Channel: fmt.Sprintf("other%d", i), Role: sendquota.RoleNormal, Policy: sendquota.FailFast}
+				if err := quota.AcquireForRole(context.Background(), permit); err != nil {
+					t.Fatal(err)
+				}
+			}
+			client, err := NewClient(Config{Quota: quota, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}})
+			if err != nil {
+				t.Fatalf("NewClient returned error: %v", err)
+			}
+			markLive(t, client)
+			if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "first"}); err != nil {
+				t.Fatalf("first Send = %v, want nil", err)
+			}
+
+			err = client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "second"})
+
+			if !errors.Is(err, twitch.ErrRateLimited) {
+				t.Fatalf("second Send = %v, want ErrRateLimited", err)
+			}
+			if err.Error() != tc.want {
+				t.Fatalf("second Send text = %q, want %q", err.Error(), tc.want)
+			}
+		})
 	}
 }
