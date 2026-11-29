@@ -76,10 +76,10 @@ func (c *Client) dispatch(session chatSession, emit func(twitch.Event), message 
 // observeOwnPart forgets the role and releases the lease for a channel this
 // account left. A lease that cannot be released ends the client.
 func (c *Client) observeOwnPart(channel string, emit func(twitch.Event)) {
-	c.mu.Lock()
-	delete(c.roles, twitch.ChannelKey(channel))
+	c.roles.forget(twitch.ChannelKey(channel))
+	c.mu.RLock()
 	lease := c.channelLease
-	c.mu.Unlock()
+	c.mu.RUnlock()
 	if lease == nil {
 		return
 	}

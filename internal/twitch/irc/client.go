@@ -37,7 +37,7 @@ type Client struct {
 	validateOAuth      func(context.Context) error
 	validationInterval time.Duration
 	ports              clientPorts
-	roles              map[string]sendquota.Role
+	roles              roleTracker
 	client             chatSession
 	username           string
 	token              string
@@ -117,7 +117,6 @@ func NewClient(cfg Config) (*Client, error) {
 		validateOAuth:      cfg.ValidateOAuth,
 		validationInterval: cfg.ValidationInterval,
 		ports:              portsFrom(cfg),
-		roles:              make(map[string]sendquota.Role),
 		username:           username,
 		token:              token,
 		channels:           channels,

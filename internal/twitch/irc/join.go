@@ -56,7 +56,7 @@ func (c *Client) Depart(ctx context.Context, channel string) error {
 		return fmt.Errorf("leave #%s: %w", target, err)
 	}
 	c.channels = slices.DeleteFunc(slices.Clone(c.channels), func(existing string) bool { return existing == target })
-	delete(c.roles, target)
+	c.roles.forget(target)
 	c.mu.Unlock()
 	c.logger.Log(ctx, "twitch.irc.depart", slog.String("channel", target))
 	return nil

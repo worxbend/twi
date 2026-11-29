@@ -24,14 +24,14 @@ func (c *Client) eventEmitter(ctx context.Context) func(twitch.Event) {
 		if event.Kind == twitch.EventConnection {
 			switch event.Connection.Type {
 			case twitch.ConnectionEventConnect:
-				c.resetRoles()
+				c.roles.reset()
 				c.connected.Store(true)
 			case twitch.ConnectionEventReconnect, twitch.ConnectionEventDisconnect:
 				// A reconnect means the registered session is gone: until the
 				// replacement completes registration, Send must not report a
 				// queue into a buffer that may never flush as success.
 				c.connected.Store(false)
-				c.resetRoles()
+				c.roles.reset()
 			}
 		}
 		c.events.Emit(ctx, event)

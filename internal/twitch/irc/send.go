@@ -109,7 +109,7 @@ func (c *Client) reserveSend(ctx context.Context, channel string) error {
 	if c.ports.reservePermit != nil {
 		err = c.ports.reservePermit(ctx, strings.ToLower(c.username), channel)
 	} else {
-		err = c.ports.quota.AcquireForRole(ctx, sendquota.Permit{Account: strings.ToLower(c.username), Channel: channel, Role: c.roleForChannel(channel), Policy: sendquota.FailFast})
+		err = c.ports.quota.AcquireForRole(ctx, sendquota.Permit{Account: strings.ToLower(c.username), Channel: channel, Role: c.roles.forChannel(channel), Policy: sendquota.FailFast})
 	}
 	return rateLimitError(err)
 }
