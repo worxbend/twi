@@ -28,4 +28,27 @@
 // Twitch rejected the credentials joins ErrAuthFailed onto the error, so
 // callers ask IsAuthError rather than matching on message text or on an HTTP
 // status code this package never sees.
+//
+// # Files by subdomain
+//
+// Each root file holds one subdomain, so a file name answers where a rule
+// lives:
+//
+//   - chat_session.go: the chat ports, ChatClient and ChannelJoiner, and the
+//     OutboundMessage a session sends.
+//   - chat_event.go: Event, EventKind and every payload a session reports
+//     (notices, room and user state, moderation, membership, connection).
+//   - chat_message.go: ChatMessage and its author identity, Provenance,
+//     fragments, badges, emotes, replies, AssetRef and AssetKind,
+//     IsMentionRune and MaxChatMessageRunes.
+//   - chat_asset.go: emote and badge metadata and their image URL choice.
+//   - emote_cdn.go: the Twitch static emote CDN URL, built and parsed.
+//   - channel_name.go: channel login rules, Channel and the joined-channel cap.
+//   - role.go: a chatter's Role, derived from badge sets.
+//   - send_receipt.go: SendReceipt and the send outcome errors.
+//   - credentials.go: the "oauth:" token-form rules shared by the adapters.
+//   - errors.go: ErrAuthFailed and IsAuthError, the safe error wrapper, the
+//     errors for a send twi refuses locally, and EventDropCounter.
+//
+// Promote a subdomain to a subpackage only when it passes about 600 lines.
 package twitch
