@@ -18,13 +18,12 @@ type Config struct {
 	AllowAction          bool
 	AuthorizeDestination func(context.Context, string) error
 	Close                func() error
-	// ModeratorProof must query current server role state; errors retain normal pacing.
-	ModeratorProof                func(context.Context, string) (bool, error)
-	Auth                          Authorization
-	Resolve                       func(context.Context, string) (string, error)
-	Send                          func(context.Context, Request) (Acknowledgement, error)
-	Permit                        func(context.Context, string, string) error
-	PermitRole                    func(context.Context, string, string, sendquota.Role) error
+	Auth                 Authorization
+	Resolver             Resolver
+	Sender               Sender
+	Quota                Quota
+	// RoleProof is optional; without it, or when it errors, sends keep normal pacing.
+	RoleProof                     RoleProof
 	LookupTimeout, RefreshTimeout time.Duration
 }
 
@@ -35,7 +34,7 @@ type Service struct {
 }
 
 func New(config Config) (*Service, error) {
-	if config.Auth == nil || config.Resolve == nil || config.Send == nil || config.Permit == nil && config.PermitRole == nil {
+	if config.Auth == nil || config.Resolver == nil || config.Sender == nil || config.Quota == nil {
 		return nil, errors.New("producer requires authorization, resolver, sender, and quota ports")
 	}
 	if config.LookupTimeout <= 0 {
@@ -48,7 +47,7 @@ func New(config Config) (*Service, error) {
 }
 
 // Deliver returns one acknowledgement and its Outcome.
-// Config.Send failures carry a twitch send class (ErrSendRejected,
+// Sender failures carry a twitch send class (ErrSendRejected,
 // ErrSendForbidden, ErrAuthFailed); an unclassified failure is an unknown
 // outcome. Only twitch.ErrAuthFailed permits one refresh and retry. Ambiguous
 // writes never retry here; an adapter may wait and retry definitive
@@ -81,7 +80,7 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 	id := s.channels[channel]
 	if id == "" {
 		lookup, cancel := context.WithTimeout(ctx, s.config.LookupTimeout)
-		id, err = s.config.Resolve(lookup, channel)
+		id, err = s.config.Resolver.Resolve(lookup, channel)
 		cancel()
 		if err != nil || id == "" {
 			return fail(OutcomeUnavailable, "channel_unavailable", "cannot resolve channel")
@@ -104,21 +103,15 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 	role := sendquota.RoleNormal
 	if id == identity.UserID && id != "" {
 		role = sendquota.RoleBroadcaster
-	} else if s.config.ModeratorProof != nil {
+	} else if s.config.RoleProof != nil {
 		bounded, cancel := context.WithTimeout(ctx, s.config.LookupTimeout)
-		verified, proofErr := s.config.ModeratorProof(bounded, id)
+		verified, proofErr := s.config.RoleProof.ModeratorProof(bounded, id)
 		cancel()
 		if proofErr == nil && verified {
 			role = sendquota.RoleModerator
 		}
 	}
-	var permitErr error
-	if s.config.PermitRole != nil {
-		permitErr = s.config.PermitRole(ctx, strings.ToLower(identity.Login), channel, role)
-	} else {
-		permitErr = s.config.Permit(ctx, strings.ToLower(identity.Login), channel)
-	}
-	if err := permitErr; err != nil {
+	if err := s.config.Quota.PermitRole(ctx, strings.ToLower(identity.Login), channel, role); err != nil {
 		outcome, reason := OutcomeLocalFailure, "quota_error"
 		if errors.Is(err, sendquota.ErrLimited) {
 			outcome, reason = OutcomeRejected, "rate_limited"
@@ -129,7 +122,7 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 		return fail(outcome, reason, "send permit unavailable")
 	}
 	request := Request{BroadcasterID: id, SenderID: s.config.Auth.Identity().UserID, Text: text, Reply: reply, Channel: selected, Action: action}
-	result, sendErr := s.config.Send(ctx, request)
+	result, sendErr := s.config.Sender.Send(ctx, request)
 	var refreshFailure Outcome
 	if errors.Is(sendErr, twitch.ErrAuthFailed) {
 		refresh, cancel := context.WithTimeout(ctx, s.config.RefreshTimeout)
@@ -137,7 +130,7 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 		cancel()
 		if refreshErr == nil {
 			request.SenderID = s.config.Auth.Identity().UserID
-			result, sendErr = s.config.Send(ctx, request)
+			result, sendErr = s.config.Sender.Send(ctx, request)
 		} else {
 			sendErr = refreshErr
 			refreshFailure = ClassifyAuthError(refreshErr)

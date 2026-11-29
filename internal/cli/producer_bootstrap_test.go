@@ -18,6 +18,7 @@ import (
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/irc"
@@ -196,9 +197,9 @@ func TestIRCJoinRefusalIsARejection(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "fake-token")
 	runner := newRunner()
 	runner.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
-		return producer.New(producer.Config{Auth: transportAuth{}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, error) {
+		return producer.New(producer.Config{Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 			return ircAcknowledgement(&irc.JoinRefusedError{Channel: "alpha", Notice: "msg_banned"})
-		}})
+		})})
 	}
 	var stdout, stderr bytes.Buffer
 
@@ -244,11 +245,11 @@ func TestIRCSendFailureClassification(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sends, refreshes := 0, 0
-			service, err := producer.New(producer.Config{Auth: refreshCountingAuth{refreshes: &refreshes}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, error) {
+			service, err := producer.New(producer.Config{Auth: refreshCountingAuth{refreshes: &refreshes}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 				failure := tt.failures[sends]
 				sends++
 				return ircAcknowledgement(failure)
-			}})
+			})})
 			if err != nil {
 				t.Fatal(err)
 			}

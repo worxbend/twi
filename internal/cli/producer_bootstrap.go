@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
@@ -29,60 +30,25 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 	}
 	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...))
 	setup, cancel := context.WithTimeout(ctx, o.connectTimeout)
-	err := manager.Validate(setup)
-	cancel()
-	if err != nil {
+	defer cancel()
+	if err := manager.Validate(setup); err != nil {
 		return nil, err
 	}
 	hc := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token, RequestTimeout: o.timeout}
 	if o.rate == "fail" {
 		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
 	}
-	sender, users := helix.NewSendChatClient(hc), helix.NewUsersClient(hc)
-	roles, quota := helix.NewModeratedChannelsClient(hc), sendquota.Default()
-	var ircSender *irc.Producer
+	quota := sendquota.Default()
+	config := producer.Config{Auth: manager, RoleProof: moderatorProof{manager, helix.NewModeratedChannelsClient(hc)}, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
+		Resolver: channelResolver{helix.NewUsersClient(hc)}, Quota: sendPermits{quota, o}, Sender: helixSender{client: helix.NewSendChatClient(hc)}}
 	if o.transport == automation.TransportIRC {
-		var err error
-		ircSender, err = irc.NewProducer(ctx, irc.ProducerConfig{Login: manager.Identity().Login, Token: manager.Token, Quota: quota})
+		session, err := irc.NewProducer(ctx, irc.ProducerConfig{Login: manager.Identity().Login, Token: manager.Token, Quota: quota})
 		if err != nil {
 			return nil, err
 		}
+		config.AllowAction, config.Close, config.Sender = true, session.Close, ircSender{session, o.timeout}
 	}
-	return producer.New(producer.Config{AllowAction: o.transport == automation.TransportIRC, Close: func() error {
-		if ircSender != nil {
-			return ircSender.Close()
-		}
-		return nil
-	}, ModeratorProof: func(ctx context.Context, broadcasterID string) (bool, error) {
-		if !slices.Contains(manager.Scopes(), auth.ScopeUserReadModeratedChannels) {
-			return false, nil
-		}
-		proof, err := roles.GetModeratedChannels(ctx, manager.Identity().UserID, []string{broadcasterID})
-		return len(proof) == 1 && proof[0].BroadcasterID == broadcasterID, err
-	}, Auth: manager, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
-		Resolve: func(ctx context.Context, channel string) (string, error) {
-			resolved, err := users.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{channel}})
-			if err != nil {
-				return "", err
-			}
-			if len(resolved) != 1 {
-				return "", errors.New("channel unavailable")
-			}
-			return resolved[0].UserID, nil
-		},
-		PermitRole: func(ctx context.Context, account, channel string, role sendquota.Role) error {
-			return quota.AcquireForRole(ctx, sendquota.Permit{Account: account, Channel: channel, Role: role, Policy: sendquota.FailFastIf(o.rate == "fail"), Interval: o.interval})
-		},
-		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
-			if ircSender != nil {
-				bounded, cancel := context.WithTimeout(ctx, o.timeout)
-				defer cancel()
-				return ircAcknowledgement(ircSender.Send(bounded, twitch.OutboundMessage{Channel: request.Channel.String(), Text: request.Text, ReplyToMessageID: request.Reply, Action: request.Action}))
-			}
-			receipt, err := sender.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply})
-			return helixAcknowledgement(receipt), err
-		},
-	})
+	return producer.New(config)
 }
 
 // ircAcknowledgement maps an IRC send error onto the acknowledgement that
@@ -132,27 +98,9 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 	}
 	manager.SetSender(auth.TokenIdentity{UserID: sender[0].UserID, Login: sender[0].Login})
 	manager.SetAuthority(helix.NewAuthorizationClient(hc), helix.NewModeratedChannelsClient(hc))
-	sendClient, quota := helix.NewSendChatClient(hc), sendquota.Default()
 	sourceOnly := o.sharedChat != "all"
-	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, ModeratorProof: manager.ModeratorProof, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
-		Resolve: func(ctx context.Context, login string) (string, error) {
-			items, err := users.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{login}})
-			if err != nil {
-				return "", err
-			}
-			if len(items) != 1 {
-				return "", errors.New("channel unavailable")
-			}
-			return items[0].UserID, nil
-		},
-		PermitRole: func(ctx context.Context, account, channel string, role sendquota.Role) error {
-			return quota.AcquireForRole(ctx, sendquota.Permit{Account: account, Channel: channel, Role: role, Policy: sendquota.FailFastIf(o.rate == "fail"), Interval: o.interval})
-		},
-		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
-			receipt, err := sendClient.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply, ForSourceOnly: &sourceOnly})
-			return helixAcknowledgement(receipt), err
-		},
-	})
+	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, RoleProof: manager, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
+		Resolver: channelResolver{users}, Quota: sendPermits{sendquota.Default(), o}, Sender: helixSender{helix.NewSendChatClient(hc), &sourceOnly}})
 }
 
 // deliverProducerInput sends one validated record and returns its receipt
@@ -160,4 +108,66 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 func deliverProducerInput(ctx context.Context, delivery *producer.Service, channel string, input producerInput) (automation.SendResult, exitCode) {
 	receipt, outcome := delivery.DeliverAction(ctx, channel, input.Text, input.Reply, input.Action)
 	return receipt, outcomeExit(outcome)
+}
+
+// channelResolver is the producer Resolver over Helix user lookup.
+type channelResolver struct{ users *helix.UsersClient }
+
+func (r channelResolver) Resolve(ctx context.Context, login string) (string, error) {
+	resolved, err := r.users.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{login}})
+	if err != nil {
+		return "", err
+	}
+	if len(resolved) != 1 {
+		return "", errors.New("channel unavailable")
+	}
+	return resolved[0].UserID, nil
+}
+
+// sendPermits is the producer Quota over the local send quota, paced by o.
+type sendPermits struct {
+	store *sendquota.Store
+	o     producerOptions
+}
+
+func (q sendPermits) PermitRole(ctx context.Context, account, channel string, role sendquota.Role) error {
+	return q.store.AcquireForRole(ctx, sendquota.Permit{Account: account, Channel: channel, Role: role, Policy: sendquota.FailFastIf(q.o.rate == "fail"), Interval: q.o.interval})
+}
+
+// moderatorProof is the producer RoleProof over Helix moderated channels for
+// a user token. It proves nothing without the moderated-channels scope.
+type moderatorProof struct {
+	manager *runtimeauth.Manager
+	roles   *helix.ModeratedChannelsClient
+}
+
+func (p moderatorProof) ModeratorProof(ctx context.Context, broadcasterID string) (bool, error) {
+	if !slices.Contains(p.manager.Scopes(), auth.ScopeUserReadModeratedChannels) {
+		return false, nil
+	}
+	proof, err := p.roles.GetModeratedChannels(ctx, p.manager.Identity().UserID, []string{broadcasterID})
+	return len(proof) == 1 && proof[0].BroadcasterID == broadcasterID, err
+}
+
+// helixSender is the producer Sender over Helix; sourceOnly is app-token only.
+type helixSender struct {
+	client     *helix.SendChatClient
+	sourceOnly *bool
+}
+
+func (s helixSender) Send(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
+	receipt, err := s.client.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply, ForSourceOnly: s.sourceOnly})
+	return helixAcknowledgement(receipt), err
+}
+
+// ircSender is the producer Sender over an IRC session, timeout per send.
+type ircSender struct {
+	session *irc.Producer
+	timeout time.Duration
+}
+
+func (s ircSender) Send(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
+	bounded, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	return ircAcknowledgement(s.session.Send(bounded, twitch.OutboundMessage{Channel: request.Channel.String(), Text: request.Text, ReplyToMessageID: request.Reply, Action: request.Action}))
 }
