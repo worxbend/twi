@@ -32,7 +32,7 @@ type chatSession interface {
 
 // Client adapts parsed IRC messages into twi's normalized event stream.
 type Client struct {
-	channelLease leaseStore
+	channelLease *heldLease
 	validation   tokenValidation
 	ports        clientPorts
 	roles        roleTracker

@@ -2,9 +2,11 @@ package irc
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
+	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -16,10 +18,37 @@ type tokenValidation struct {
 	interval time.Duration
 }
 
+// leaseRemoveTimeout bounds one own-PART lease release.
+const leaseRemoveTimeout = 3 * time.Second
+
+// heldLease is the channel lease of one Connect. Own-PART releases queue on
+// removals for the maintenance goroutine, so the read loop never waits on the
+// lease's file lock and fsync (NET-012).
+type heldLease struct {
+	leaseStore
+	removals chan string
+}
+
+func newHeldLease(store leaseStore) *heldLease {
+	return &heldLease{leaseStore: store, removals: make(chan string, twitch.MaxJoinedChannels)}
+}
+
+// queueRemove hands channel to the maintenance goroutine without waiting. It
+// reports false when the queue is full: releases are stuck behind the lease.
+func (l *heldLease) queueRemove(channel string) bool {
+	select {
+	case l.removals <- channel:
+		return true
+	default:
+		return false
+	}
+}
+
 // startMaintenance runs the goroutines that watch a session from the side:
-// one ends the client when the channel lease fails, the other validates the
-// token periodically. stop cancels both and waits for them to return.
-func (c *Client) startMaintenance(ctx context.Context, lease leaseStore, emit func(twitch.Event)) (stop func()) {
+// one applies queued lease releases and ends the client when the channel
+// lease fails, the other validates the token periodically. stop cancels both
+// and waits for them to return.
+func (c *Client) startMaintenance(ctx context.Context, lease *heldLease, emit func(twitch.Event)) (stop func()) {
 	maintenance, cancel := context.WithCancel(ctx)
 	fail := func(err error) {
 		emit(twitch.Event{Kind: twitch.EventError, Err: err})
@@ -33,16 +62,37 @@ func (c *Client) startMaintenance(ctx context.Context, lease leaseStore, emit fu
 	return func() { cancel(); checking.Wait() }
 }
 
-// watchLease calls fail with the first error the channel lease reports.
-func watchLease(ctx context.Context, done <-chan struct{}, lease leaseStore, fail func(error)) {
-	select {
-	case <-ctx.Done():
-		return
-	case <-done:
-		return
-	case err := <-lease.Errors():
-		fail(err)
+// watchLease applies queued releases and calls fail with the first error the
+// lease reports or a release returns.
+func watchLease(ctx context.Context, done <-chan struct{}, lease *heldLease, fail func(error)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-done:
+			return
+		case err := <-lease.Errors():
+			fail(err)
+			return
+		case channel := <-lease.removals:
+			if err := removeLeased(lease, channel); err != nil {
+				fail(err)
+				return
+			}
+		}
 	}
+}
+
+// removeLeased releases one channel. A lease already closed has released
+// every channel, so that is not an error.
+func removeLeased(lease leaseStore, channel string) error {
+	bounded, cancel := context.WithTimeout(context.Background(), leaseRemoveTimeout)
+	defer cancel()
+	err := lease.Remove(bounded, channel)
+	if errors.Is(err, sendquota.ErrLeaseClosed) {
+		return nil
+	}
+	return err
 }
 
 // run checks the token every interval and calls fail with the first error,

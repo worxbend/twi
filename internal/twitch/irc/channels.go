@@ -18,6 +18,17 @@ func normalizeChannels(values []string) []string {
 	return channels
 }
 
+// union returns channels followed by each of more that it lacks, in order.
+func union(channels, more []string) []string {
+	merged := slices.Clone(channels)
+	for _, channel := range more {
+		if !slices.Contains(merged, channel) {
+			merged = append(merged, channel)
+		}
+	}
+	return merged
+}
+
 // normalizeChannel turns a channel name into the form Twitch IRC expects.
 // The rule itself lives in internal/twitch, shared with the config loader and
 // the UI; see twitch.ChannelKey for why the lower-casing is a wire requirement

@@ -1,8 +1,10 @@
 package irc
 
 import (
+	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
@@ -37,4 +39,62 @@ func TestDispatchEmitsOnlyMessagesTwiModels(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestOwnPartReleasesLeaseOffTheReadLoop is the NET-012 regression for PART:
+// releasing the channel takes the lease's file lock and fsyncs, and it ran
+// inline on the read loop, so a slow lease held every message and PING
+// behind it for up to 3s, then closed the client.
+func TestOwnPartReleasesLeaseOffTheReadLoop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lease := newBlockingLease()
+		_, session, events := leasedClient(t, lease, "alpha")
+		synctest.Wait()
+
+		start := time.Now()
+		session.deliver(&gempir.UserPartMessage{User: "viewer", Channel: "alpha"})
+		if waited := time.Since(start); waited != 0 {
+			t.Fatalf("own PART held the read loop for %v while the lease released the channel", waited)
+		}
+		synctest.Wait()
+		if got := lease.removals(); !slices.Equal(got, []string{"alpha"}) {
+			t.Fatalf("lease removals = %v, want [alpha]", got)
+		}
+
+		lease.unblock()
+		synctest.Wait()
+		for len(events) > 0 {
+			if event := <-events; event.Kind == twitch.EventError {
+				t.Fatalf("unexpected error event: %v", event.Err)
+			}
+		}
+	})
+}
+
+// TestOwnPartEndsClientWhenLeaseReleasesBackUp covers the queue's limit: with
+// one release stuck and the queue full, the next own PART ends the client
+// rather than drop a release and hold a channel slot nobody uses.
+func TestOwnPartEndsClientWhenLeaseReleasesBackUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lease := newBlockingLease()
+		client, session, events := leasedClient(t, lease, "alpha")
+		synctest.Wait()
+		part := &gempir.UserPartMessage{User: "viewer", Channel: "alpha"}
+		session.deliver(part)
+		synctest.Wait() // maintenance now waits in Remove
+		for range twitch.MaxJoinedChannels {
+			session.deliver(part)
+		}
+
+		// Called directly: the fake delivers outside the session's read loop,
+		// so dispatch's PART emit after Close would race the stream closing.
+		var got []twitch.Event
+		client.observeOwnPart("alpha", func(event twitch.Event) { got = append(got, event) })
+
+		if len(got) != 1 || !errors.Is(got[0].Err, errLeaseReleaseStuck) {
+			t.Fatalf("emitted %+v, want one errLeaseReleaseStuck error", got)
+		}
+		for range events {
+		} // the stream closes: the client ended
+	})
 }

@@ -68,6 +68,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- Joining a channel in `twi chat` no longer pauses incoming chat while the
+  shared channel lease waits for another twi process or a slow disk, and
+  leaving a channel releases its lease in the background instead of holding
+  up chat for up to 3 seconds.
 - When a desktop notification fails, `twi chat` rings the terminal bell
   through the TUI renderer, between frames. Before, it wrote the bell to the
   terminal from a background task, where it could land inside a frame.

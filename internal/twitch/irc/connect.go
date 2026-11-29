@@ -34,14 +34,15 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 // reserveInitialLease leases the configured channels for this account and
 // installs the lease on the client. It reports how many channels it leased.
 // A client closed while the lease was being taken gets no lease.
-func (c *Client) reserveInitialLease(ctx context.Context) (leaseStore, int, error) {
+func (c *Client) reserveInitialLease(ctx context.Context) (*heldLease, int, error) {
 	c.mu.RLock()
 	initialChannels := append([]string(nil), c.channels...)
 	c.mu.RUnlock()
-	lease, err := c.ports.reserveChannels(ctx, strings.ToLower(c.username), initialChannels)
+	store, err := c.ports.reserveChannels(ctx, strings.ToLower(c.username), initialChannels)
 	if err != nil {
 		return nil, 0, err
 	}
+	lease := newHeldLease(store)
 	c.mu.Lock()
 	select {
 	case <-c.done:
@@ -60,7 +61,7 @@ func (c *Client) reserveInitialLease(ctx context.Context) (leaseStore, int, erro
 
 // startSession owns one Connect: it runs the session until it ends, with
 // maintenance beside it, then releases the lease and closes the event stream.
-func (c *Client) startSession(ctx context.Context, lease leaseStore, emit func(twitch.Event), client chatSession) {
+func (c *Client) startSession(ctx context.Context, lease *heldLease, emit func(twitch.Event), client chatSession) {
 	defer c.events.Close()
 	defer lease.Close()
 	stopMaintenance := c.startMaintenance(ctx, lease, emit)

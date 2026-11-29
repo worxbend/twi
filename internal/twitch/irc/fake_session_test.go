@@ -135,6 +135,24 @@ func (s *fakeIRCSession) deliverPrivateMessage(message gempir.PrivateMessage) {
 	}
 }
 
+// deliver drives the message handler the client registered with any parsed
+// message, as the real session does for each line it reads.
+func (s *fakeIRCSession) deliver(message gempir.Message) {
+	s.mu.Lock()
+	callback := s.onMessage
+	s.mu.Unlock()
+	if callback != nil {
+		callback(message)
+	}
+}
+
+// joinedChannels is every channel Join queued on this session.
+func (s *fakeIRCSession) joinedChannels() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.joined...)
+}
+
 func (s *fakeIRCSession) connectCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

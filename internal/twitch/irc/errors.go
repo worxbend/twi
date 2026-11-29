@@ -40,3 +40,7 @@ var errMissingChannel = errors.New("missing Twitch channel")
 // errAuthRetryable signals connectWithAuthRefresh that a refresh succeeded and
 // the replacement session is ready to be connected.
 var errAuthRetryable = errors.New("twitch IRC auth refreshed; retry connect")
+
+// errLeaseReleaseStuck ends a client whose own-PART lease releases no longer
+// fit their queue because the lease stopped answering.
+var errLeaseReleaseStuck = errors.New("twitch IRC channel lease releases are stuck")

@@ -1,13 +1,10 @@
 package irc
 
 import (
-	"context"
-	"errors"
 	"strings"
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -73,21 +70,18 @@ func (c *Client) dispatch(session chatSession, emit func(twitch.Event), message 
 	emit(normalizeMessage(message, c.now()))
 }
 
-// observeOwnPart forgets the role and releases the lease for a channel this
-// account left. A lease that cannot be released ends the client.
+// observeOwnPart forgets the role for a channel this account left and queues
+// its lease release for the maintenance goroutine, which ends the client if
+// the release fails. A full queue means releases are stuck behind the lease,
+// which ends the client the same way.
 func (c *Client) observeOwnPart(channel string, emit func(twitch.Event)) {
 	c.roles.forget(twitch.ChannelKey(channel))
 	c.mu.RLock()
 	lease := c.channelLease
 	c.mu.RUnlock()
-	if lease == nil {
+	if lease == nil || lease.queueRemove(normalizeChannel(channel)) {
 		return
 	}
-	bounded, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	err := lease.Remove(bounded, normalizeChannel(channel))
-	cancel()
-	if err != nil && !errors.Is(err, sendquota.ErrLeaseClosed) {
-		emit(twitch.Event{Kind: twitch.EventError, Err: err})
-		_ = c.Close()
-	}
+	emit(twitch.Event{Kind: twitch.EventError, Err: errLeaseReleaseStuck})
+	_ = c.Close()
 }
