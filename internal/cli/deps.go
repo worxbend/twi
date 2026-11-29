@@ -28,10 +28,12 @@ type dataDeps struct {
 	openReader   func(context.Context, ReaderRequest) (*chatservice.Service, error)
 }
 
-// credentialDeps opens the default and the named credential stores.
+// credentialDeps opens the default and the named credential stores, and
+// revokes saved tokens through tokenEndpoint (zero: Twitch production).
 type credentialDeps struct {
 	newCredentialStore      func() (storage.CredentialStore, error)
 	newNamedCredentialStore func(string) (storage.CredentialStore, error)
+	tokenEndpoint           auth.TokenEndpoint
 }
 
 // chatDeps builds the live IRC chat source and runs the TUI over a source.

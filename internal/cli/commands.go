@@ -51,6 +51,7 @@ func commands() []command {
 			run: func(r *runner, ctx context.Context, in invocation) exitCode {
 				return r.runLoginContext(ctx, in.args, in.stdout, in.stderr)
 			}},
+		{names: []string{"logout"}, synopsis: "logout [--account NAME] [--local-only]", trackedStreams: true, run: (*runner).runLogout},
 		{names: []string{"profile"}, synopsis: "profile list|show|set <name>", trackedStreams: true, run: (*runner).runProfile},
 		{names: []string{"setup"}, synopsis: "setup", trackedStreams: true, run: (*runner).runSetupContext},
 	}

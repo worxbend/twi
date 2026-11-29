@@ -36,7 +36,7 @@ func TestHelp(t *testing.T) {
 // table, so dropping a row fails these tests.
 var dispatchableCommands = []string{
 	"chat", "produce", "-P", "consume", "-C", "record", "history", "version",
-	"completion", "account", "config", "doctor", "login", "profile", "setup",
+	"completion", "account", "config", "doctor", "login", "logout", "profile", "setup",
 }
 
 // CLI-016: usage names every command, and each completion script offers
@@ -135,6 +135,7 @@ var helpGoldenPins = []struct {
 	{"config-path", []string{"config", "path", "--help"}},
 	{"doctor", []string{"doctor", "--help"}},
 	{"login", []string{"login", "--help"}},
+	{"logout", []string{"logout", "--help"}},
 	{"profile", []string{"profile", "--help"}},
 	{"profile-list", []string{"profile", "list", "--help"}},
 	{"profile-show", []string{"profile", "show", "--help"}},

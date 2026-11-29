@@ -281,8 +281,9 @@ fallback implementation:
   write on the directory and loading needs owner read on the file;
 - checks the directory mode whenever it reads, writes, deletes or lists
   credential files, and the file mode only when it reads one: a too-open file does not block `twi login`,
-  which installs a new `0600` file over it, or `twi account remove NAME`, which
-  deletes it;
+  which installs a new `0600` file over it, or `twi logout` and
+  `twi account remove NAME`, which cannot read it to revoke the token but still
+  delete it;
 - puts a `chmod 700` or `chmod 600` hint for the rejected path in the error;
   GNU `chmod 700 DIR` keeps a directory's set-group-ID bit (one inherited from a
   setgid parent, for example), so if the hint does not clear the error, run
@@ -328,6 +329,48 @@ duplicate secrets from shell profiles, `.env`, or `config.toml` if you no
 longer want those sources to take precedence.
 
 Refresh tokens should be used when available and appropriate for the selected OAuth flow.
+
+## Logout and revocation
+
+`twi logout [--account NAME] [--local-only] [--config path]` signs out one
+saved account: the default store, or the named account. `twi account remove
+NAME` is the same as `twi logout --account NAME`.
+
+1. twi loads the config, only for the client secret (and for the client ID
+   when the saved record has none).
+2. It posts the saved access token and the record's client ID to Twitch's
+   [revoke endpoint](https://dev.twitch.tv/docs/authentication/revoke-tokens/)
+   (`https://id.twitch.tv/oauth2/revoke`). Twitch takes no client secret there.
+3. If Twitch answers HTTP 400 "Invalid token" (an expired token does), the
+   access token proves nothing about the refresh token, which a copy could
+   still redeem. twi redeems the refresh token once, with the configured client
+   secret if any, and revokes the fresh access token. A refresh token Twitch
+   calls invalid means the grant is already dead.
+4. It deletes the saved credentials, after revocation, so a failed delete
+   leaves a dead token behind rather than a live one.
+
+Revocation is best effort. The saved credentials are deleted whether or not
+Twitch confirms it, and these cases exit 4 with a warning:
+
+- Twitch cannot be reached, times out, or refuses with any other answer;
+- the record has no client ID and none is configured;
+- the record cannot be read (a too-open file, for example).
+
+The warning says the token stays usable until it expires. Disconnect the app at
+<https://www.twitch.tv/settings/connections> to end every grant at once.
+`--local-only` deletes without loading the config or contacting Twitch, and
+exits 0.
+
+Other exits: 0 when revoked, already invalid or nothing was saved; 7 when the
+store cannot be opened or the delete fails; 1 when the config cannot be loaded;
+2 for usage. Tokens set in the environment or `config.toml` are not touched;
+remove them yourself. No token, refreshed token or client secret is printed:
+errors name HTTP statuses and transport failures only, and pass through the
+redactor.
+
+Twitch documents revocation for access tokens only, and does not say whether
+revoking one also invalidates its refresh token. Disconnecting the app is the
+documented way to be sure.
 
 ## Startup And Doctor Checks
 

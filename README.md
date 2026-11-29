@@ -280,6 +280,17 @@ already have.
 
 The file fallback is Unix-only. It stores a separate private `credentials.json` under a `0700` platform config directory, creates the file with `0600` permissions, rejects symlinked credential paths, and opens existing files with no-follow protection. An existing directory must be `0700` or stricter and an existing file `0600` or stricter; looser modes and special mode bits are rejected instead of reused. Non-Unix builds keep saved credentials disabled. If you keep duplicate credentials in environment variables or `config.toml`, those sources still win until you remove them.
 
+### 🚪 Logout
+
+`twi logout` revokes the saved token at Twitch, then deletes the saved credentials. `--account NAME` signs out a named account; `twi account remove NAME` does the same. If the access token has expired, twi redeems the refresh token once and revokes the fresh access token instead.
+
+```sh
+go run ./cmd/twi logout                 # revoke, then delete
+go run ./cmd/twi logout --local-only    # delete without contacting Twitch
+```
+
+If Twitch cannot be reached or refuses, the credentials are still deleted, twi warns that the token stays usable until it expires, and it exits 4. Disconnect the app at <https://www.twitch.tv/settings/connections> to end it at once. Tokens in environment variables or `config.toml` are not touched. See [auth](docs/auth.md#logout-and-revocation).
+
 Docker version:
 
 ```sh

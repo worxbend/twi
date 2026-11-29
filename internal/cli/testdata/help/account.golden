@@ -2,4 +2,5 @@ exit 0
 -- stdout --
 Usage: twi account list | show NAME | remove NAME
 Save credentials with: twi login --account NAME
+remove NAME is twi logout --account NAME: it revokes the token at Twitch, then deletes it
 -- stderr --

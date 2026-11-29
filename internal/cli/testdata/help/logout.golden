@@ -1,0 +1,32 @@
+exit 0
+-- stdout --
+Usage:
+  twi logout [--account NAME] [--local-only] [--config path]
+
+Revokes the saved Twitch token at Twitch, then deletes the saved credentials
+of the default account, or of --account NAME. An expired access token says
+nothing about the refresh token, so twi then redeems the refresh token once
+(with the configured client secret, if any) and revokes the fresh token.
+
+If Twitch cannot be reached or refuses, the saved credentials are still
+deleted, twi exits 4, and a warning says the token stays usable until it
+expires or you disconnect the app at
+https://www.twitch.tv/settings/connections.
+Saved credentials that cannot be read are deleted the same way.
+
+--local-only deletes without reading the config or contacting Twitch. Tokens
+set in the environment or in config.toml are not touched. No token is ever
+printed.
+
+Exit status: 0 revoked (or already invalid, or nothing saved) and deleted;
+4 deleted, but the revocation was not confirmed; 7 the credential store could
+not be opened or deleted from; 1 the config cannot be loaded; 2 usage.
+
+Flags:
+  -account string
+    	sign out this named account instead of the default one
+  -config string
+    	config file path
+  -local-only
+    	delete the saved credentials without revoking them at Twitch
+-- stderr --

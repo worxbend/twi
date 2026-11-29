@@ -119,7 +119,8 @@ rejects any permission bit beyond those, any set-user-ID, set-group-ID or sticky
 bit, and symlinks at the credential directory or file path, and it opens
 existing credential files with no-follow protection. A too-open file blocks
 loading, but `twi login` can still replace it with a `0600` file and
-`twi account remove NAME` can still delete a named account's file. A too-open
+`twi logout` (or `twi account remove NAME`) can still delete it, though it
+cannot revoke the unreadable token. A too-open
 directory blocks every credential operation. See
 [the credential storage rule](auth.md#credential-storage-boundary). These
 guarantees are Unix file-mode and no-follow guarantees.

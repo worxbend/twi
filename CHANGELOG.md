@@ -13,6 +13,12 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- `twi logout [--account NAME] [--local-only]` revokes the saved Twitch token
+  at Twitch, then deletes the saved credentials; when the access token has
+  expired, the refresh token is redeemed once and the fresh access token is
+  revoked. When Twitch does not confirm the revocation, the credentials are
+  still deleted, a warning names the cause, and it exits 4. `twi account
+  remove NAME` now does the same instead of only deleting the local file.
 - `twi chat` and `twi login` warn on stderr about setting values twi cannot
   use as written, and `twi doctor` reports them on its config file line. A
   value its setting cannot parse (`enable_mouse = ture`, `sidebar_width =

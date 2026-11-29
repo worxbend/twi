@@ -17,6 +17,7 @@ Usage:
   twi config show|path
   twi doctor
   twi login [--dry-run]
+  twi logout [--account NAME] [--local-only]
   twi profile list|show|set <name>
   twi setup
 

@@ -128,12 +128,19 @@ Interactive commands use the same codes:
 - `twi doctor`, `twi config`, `twi profile`: 2 for flags; 1 when the config
   cannot be loaded or saved. `doctor` exits 0 whatever its checks report.
 - `twi account`: 2 for usage or an invalid account; 7 for credential store
-  failures.
+  failures. `account remove NAME` exits as `logout --account NAME`.
+- `twi logout`: 0 when the saved token was revoked or already invalid, or
+  nothing was saved; 4 when the saved credentials were deleted but Twitch did
+  not confirm the revocation (network failure, refusal, no client ID, or an
+  unreadable record), so the token may still work until it expires; 7 when
+  the credential store cannot be opened or the delete fails; 1 when the config
+  cannot be loaded; 2 for flags or an invalid account. `--local-only` never
+  contacts Twitch.
 - `twi version`, `twi completion`: 2 for unexpected arguments.
 - A config load failure exits 1 in these interactive commands and 7 in
   `produce`, `consume` and `record`.
-- `account`, `config`, `doctor`, `login`, `profile`, `setup`, `version` and
-  `completion` exit 7 when stdout or stderr cannot be written.
+- `account`, `config`, `doctor`, `login`, `logout`, `profile`, `setup`,
+  `version` and `completion` exit 7 when stdout or stderr cannot be written.
 
 Discover commands with `twi --help`, command `--help`, `twi version`, and
 `twi completion bash|zsh|fish`. Credentials use the existing private store or
@@ -170,7 +177,8 @@ moderation and retention; it never searches a remote provider.
 
 `login --account NAME` stores a separate private account. `account list`,
 `account show NAME`, and `account remove NAME` inspect/manage those records
-without printing tokens. Explicit `--account NAME` selects that store and never
+without printing tokens; `account remove NAME`, like `logout --account NAME`,
+revokes the token at Twitch before it deletes the record. Explicit `--account NAME` selects that store and never
 falls back to a default account's token. `profile` continues to mean a theme.
 
 TUI options: `chat --history PATH` replays/follows an existing local store and is

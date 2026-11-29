@@ -181,6 +181,33 @@ var exitPins = []exitPin{
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 
+	// T-106: logout deletes the saved credentials even when Twitch cannot
+	// confirm the revocation, and then exits 4 so a script can tell.
+	{name: "logout with an unknown flag is usage", want: 2, args: fixedArgs("logout", "--nope")},
+	{name: "logout with an invalid account is usage", want: 2, args: fixedArgs("logout", "--account", "-bad")},
+	{name: "logout with an unparsable config fails internally", want: 1, args: func(t *testing.T, r *runner) []string {
+		installSavedDefault(r)
+		return []string{"logout", "--config", unparsableConfig(t)}
+	}},
+	{name: "logout credential store failure is local storage", want: 7, stderr: "open credential store: store broken", args: func(t *testing.T, r *runner) []string {
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		return []string{"logout", "--config", missingConfig(t)}
+	}},
+	{name: "logout without a credential store is local storage", want: 7, stderr: "open credential store: credential store unavailable", args: func(t *testing.T, r *runner) []string {
+		withoutCredentialStore(r)
+		return []string{"logout", "--config", missingConfig(t)}
+	}},
+	{name: "logout revoke failure is unavailable", want: 4, stderr: "warning: could not revoke", args: func(t *testing.T, r *runner) []string {
+		installSavedDefault(r)
+		installFakeTwitchID(t, r, idAnswer{}, idDown)
+		return []string{"logout", "--config", missingConfig(t)}
+	}},
+	{name: "account remove revoke failure is unavailable", want: 4, stderr: "warning: could not revoke", args: func(t *testing.T, r *runner) []string {
+		installSavedNamed(t, r)
+		installFakeTwitchID(t, r, idAnswer{}, idDown)
+		return []string{"account", "remove", "work"}
+	}},
+
 	{name: "consume with an unknown flag is usage", want: 2, args: fixedArgs("consume", "--nope")},
 	{name: "consume with an unparsable config is local storage", want: 7, stderr: "expected key = value", args: func(t *testing.T, r *runner) []string {
 		withoutCredentialStore(r)

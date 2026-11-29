@@ -18,7 +18,7 @@ func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
 		return exitLocalIO
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(stdout, "Usage: twi account list | show NAME | remove NAME\nSave credentials with: twi login --account NAME")
+		fmt.Fprintln(stdout, "Usage: twi account list | show NAME | remove NAME\nSave credentials with: twi login --account NAME\nremove NAME is twi logout --account NAME: it revokes the token at Twitch, then deletes it")
 		return exitOK
 	}
 	if len(args) == 1 && args[0] == "list" {
@@ -42,15 +42,12 @@ func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
+	if args[0] == "remove" {
+		return r.logout(ctx, logoutOptions{account: account}, in)
+	}
 	store, err := r.credentialStore(account)
 	if err != nil {
 		return fail(err)
-	}
-	if args[0] == "remove" {
-		if err := store.DeleteCredentials(ctx); err != nil {
-			return fail(err)
-		}
-		return exitOK
 	}
 	record, present, err := store.LoadCredentials(ctx)
 	if err != nil {
