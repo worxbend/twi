@@ -49,7 +49,7 @@ func TestObservedSelfMessageWinsRegardlessOfAcknowledgementOrder(t *testing.T) {
 			model := echoRetentionModel()
 			sent := queuedComposerSend{ID: 1, Channel: "alpha", Text: "hello"}
 			result := SendResult{MessageID: "accepted-id", AcceptedAt: time.Now()}
-			observed := twitch.ChatMessage{ID: "accepted-id", Channel: "alpha", AuthorLogin: "authenticated-user", Text: "hello", Timestamp: result.AcceptedAt, Type: twitch.MessageTypeChat, SourceChannelID: "source-id"}
+			observed := twitch.ChatMessage{ID: "accepted-id", Channel: "alpha", AuthorLogin: "authenticated-user", Text: "hello", Timestamp: result.AcceptedAt, Type: twitch.MessageTypeChat, Provenance: twitch.Provenance{SourceChannelID: "source-id"}}
 			if observedFirst {
 				model.ingestMessage(observed)
 				model.appendLocalEcho(sent, result)

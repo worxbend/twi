@@ -51,7 +51,7 @@ func normalizeControl(frame envelope) (twitch.Event, bool, error) {
 		if data.BroadcasterLogin == "" || data.NoticeType == "" {
 			return twitch.Event{}, true, malformed("EventSub notification missing channel or type")
 		}
-		notice := twitch.UserNotice{DeliveryID: frame.Metadata.ID, SourceChannelID: data.SourceID, SourceChannelLogin: data.SourceLogin, SourceMessageID: data.SourceMessageID, ID: data.MessageID, MessageID: data.NoticeType, Channel: data.BroadcasterLogin, RoomID: data.BroadcasterID, Timestamp: frame.Metadata.At, AuthorID: data.ChatterID, AuthorLogin: data.ChatterLogin, DisplayName: data.ChatterName, AuthorColor: data.Color, Text: data.Message.Text, SystemText: data.System, Params: map[string]string{}}
+		notice := twitch.UserNotice{Provenance: twitch.Provenance{DeliveryID: frame.Metadata.ID, SourceChannelID: data.SourceID, SourceChannelLogin: data.SourceLogin, SourceMessageID: data.SourceMessageID}, ID: data.MessageID, MessageID: data.NoticeType, Channel: data.BroadcasterLogin, RoomID: data.BroadcasterID, Timestamp: frame.Metadata.At, AuthorID: data.ChatterID, AuthorLogin: data.ChatterLogin, DisplayName: data.ChatterName, AuthorColor: data.Color, Text: data.Message.Text, SystemText: data.System, Params: map[string]string{}}
 		notice.Fragments = normalizeFragments(data.Message.Fragments)
 		notice.Badges = normalizeBadges(data.Badges)
 		notice.SourceBadges = normalizeBadges(data.SourceBadges)

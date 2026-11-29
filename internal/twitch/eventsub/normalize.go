@@ -66,7 +66,7 @@ func normalize(frame envelope) (twitch.Event, error) {
 	if data.ID == "" || data.BroadcasterLogin == "" {
 		return twitch.Event{}, malformed("EventSub chat notification missing identity")
 	}
-	message := twitch.ChatMessage{ID: data.ID, Channel: data.BroadcasterLogin, ChannelID: data.BroadcasterID, Timestamp: frame.Metadata.At, AuthorID: data.ChatterID, AuthorLogin: data.ChatterLogin, DisplayName: data.ChatterName, AuthorColor: data.Color, Text: data.Message.Text, Type: twitch.MessageTypeChat, DeliveryID: frame.Metadata.ID, SourceChannelID: data.SourceID, SourceChannelLogin: data.SourceLogin, SourceMessageID: data.SourceMessageID}
+	message := twitch.ChatMessage{ID: data.ID, Channel: data.BroadcasterLogin, ChannelID: data.BroadcasterID, Timestamp: frame.Metadata.At, AuthorID: data.ChatterID, AuthorLogin: data.ChatterLogin, DisplayName: data.ChatterName, AuthorColor: data.Color, Text: data.Message.Text, Type: twitch.MessageTypeChat, Provenance: twitch.Provenance{DeliveryID: frame.Metadata.ID, SourceChannelID: data.SourceID, SourceChannelLogin: data.SourceLogin, SourceMessageID: data.SourceMessageID}}
 	if data.Reply != nil {
 		message.Reply = &twitch.Reply{ParentMessageID: data.Reply.ID, ParentAuthorID: data.Reply.UserID, ParentLogin: data.Reply.Login, ParentAuthor: data.Reply.Name, ParentText: data.Reply.Body}
 	}

@@ -178,7 +178,7 @@ func historyChatMessage(record automation.Record) twitch.ChatMessage {
 			record.Text = strings.TrimSpace(strings.Join(nonEmptyStrings(record.SystemText, record.Text), " "))
 		}
 	}
-	message := twitch.ChatMessage{AuthorColor: record.AuthorColor, Bits: record.Bits, FirstMessage: record.FirstMessage, PlatformMessageType: record.PlatformMessageType, ID: record.ID, Channel: record.Channel.Login, ChannelID: record.Channel.ID, Timestamp: record.EventAt, AuthorID: record.Author.ID, AuthorLogin: record.Author.Login, DisplayName: record.Author.DisplayName, Text: record.Text, Type: kind, DeliveryID: record.DeliveryID, SourceMessageID: record.SourceMessageID, SystemEventID: record.Reason}
+	message := twitch.ChatMessage{AuthorColor: record.AuthorColor, Bits: record.Bits, FirstMessage: record.FirstMessage, PlatformMessageType: record.PlatformMessageType, ID: record.ID, Channel: record.Channel.Login, ChannelID: record.Channel.ID, Timestamp: record.EventAt, AuthorID: record.Author.ID, AuthorLogin: record.Author.Login, DisplayName: record.Author.DisplayName, Text: record.Text, Type: kind, Provenance: twitch.Provenance{DeliveryID: record.DeliveryID, SourceMessageID: record.SourceMessageID}, SystemEventID: record.Reason}
 	for _, badge := range record.Badges {
 		message.Badges = append(message.Badges, twitch.Badge{SetID: badge.SetID, ID: badge.ID, Info: badge.Info})
 	}

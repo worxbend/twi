@@ -62,30 +62,45 @@ func IsMentionRune(r rune) bool {
 // knows will be dropped, and the composer counts down to it as you type.
 const MaxChatMessageRunes = 500
 
+// Provenance says how a chat payload reached twi: the transport delivery that
+// carried it, and, for a shared-chat message, the channel and message it came
+// from in the source room. It is shared by ChatMessage and UserNotice so the
+// two cannot drift apart; the fields are promoted, so readers use
+// message.DeliveryID as before.
+type Provenance struct {
+	// DeliveryID is the EventSub envelope's message ID, which history uses to
+	// drop a redelivered notification. IRC leaves it blank.
+	DeliveryID string
+	// SourceChannelID and SourceChannelLogin name the channel a shared-chat
+	// payload originated in; both are blank for ordinary chat.
+	SourceChannelID    string
+	SourceChannelLogin string
+	// SourceMessageID is the payload's message ID in the source channel.
+	SourceMessageID string
+	// SourceBadges are the author's badges in the source channel.
+	SourceBadges []Badge
+}
+
 type ChatMessage struct {
 	// PlatformMessageType retains Twitch documented message categories without changing UI kinds.
 	PlatformMessageType string
-	SourceBadges        []Badge
-	DeliveryID          string
-	SourceChannelID     string
-	SourceChannelLogin  string
-	SourceMessageID     string
-	ID                  string
-	Channel             string
-	ChannelID           string
-	Timestamp           time.Time
-	AuthorLogin         string
-	AuthorID            string
-	DisplayName         string
-	AuthorColor         string
-	AvatarURL           string
-	Badges              []Badge
-	Text                string
-	Fragments           []MessageFragment
-	Emotes              []Emote
-	Reply               *Reply
-	Type                MessageType
-	Deleted             bool
+	Provenance
+	ID          string
+	Channel     string
+	ChannelID   string
+	Timestamp   time.Time
+	AuthorLogin string
+	AuthorID    string
+	DisplayName string
+	AuthorColor string
+	AvatarURL   string
+	Badges      []Badge
+	Text        string
+	Fragments   []MessageFragment
+	Emotes      []Emote
+	Reply       *Reply
+	Type        MessageType
+	Deleted     bool
 	// Bits is the cheer amount from a Twitch PRIVMSG's "bits" tag, or 0 for a
 	// message with no cheer. Cheers arrive as ordinary chat messages (not a
 	// USERNOTICE), so this is the only signal that a message is a cheer.

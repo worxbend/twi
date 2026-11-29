@@ -92,26 +92,22 @@ type Notice struct {
 }
 
 type UserNotice struct {
-	SourceBadges       []Badge
-	DeliveryID         string
-	SourceChannelID    string
-	SourceChannelLogin string
-	SourceMessageID    string
-	ID                 string
-	Channel            string
-	RoomID             string
-	Timestamp          time.Time
-	AuthorLogin        string
-	AuthorID           string
-	DisplayName        string
-	AuthorColor        string
-	Badges             []Badge
-	Text               string
-	SystemText         string
-	MessageID          string
-	Params             map[string]string
-	Emotes             []Emote
-	Fragments          []MessageFragment
+	Provenance
+	ID          string
+	Channel     string
+	RoomID      string
+	Timestamp   time.Time
+	AuthorLogin string
+	AuthorID    string
+	DisplayName string
+	AuthorColor string
+	Badges      []Badge
+	Text        string
+	SystemText  string
+	MessageID   string
+	Params      map[string]string
+	Emotes      []Emote
+	Fragments   []MessageFragment
 	// RawTags is retained only for diagnostics/debug views.
 	RawTags map[string]string
 }
@@ -124,6 +120,16 @@ type RoomState struct {
 	RawTags map[string]string
 }
 
+// ModerationEvent is a moderation action or chat clear.
+//
+// It does not embed Provenance. A moderation event has no message of its own
+// in a source room and carries no author badges, so SourceMessageID and
+// SourceBadges would always be blank; it keeps only the delivery ID and the
+// source channel of a shared-chat action.
+//
+// Identity follows ChatMessage: ModeratorLogin and TargetLogin are the keys
+// (compare and look up by them), while ModeratorName and TargetName are the
+// display names, matching ChatMessage.AuthorLogin and DisplayName.
 type ModerationEvent struct {
 	// Parameters contains only curated action-specific settings, never raw payloads or deleted bodies.
 	Parameters         map[string]string

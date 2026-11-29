@@ -79,7 +79,7 @@ func messageFromUserNotice(notice twitch.UserNotice) twitch.ChatMessage {
 		DisplayName:   notice.DisplayName,
 		AuthorColor:   notice.AuthorColor,
 		Badges:        notice.Badges,
-		SourceBadges:  notice.SourceBadges,
+		Provenance:    twitch.Provenance{SourceBadges: notice.SourceBadges},
 		Text:          text,
 		Fragments:     noticeDisplayFragments(notice.SystemText, notice.Text, notice.Fragments),
 		Emotes:        notice.Emotes,
