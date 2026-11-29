@@ -59,6 +59,10 @@ report their build revision and `development` unless an explicit version is supp
 - When a desktop notification fails, `twi chat` rings the terminal bell
   through the TUI renderer, between frames. Before, it wrote the bell to the
   terminal from a background task, where it could land inside a frame.
+- Long desktop notification titles and bodies are cut at a whole character,
+  measured in terminal cells (96 for the title, 320 for the body). Before,
+  the cut counted code points and could split an emoji or drop the accent
+  from a letter.
 - **State directories reached through a symlink work again:** chat history,
   send quotas and token refresh no longer refuse their directory when an
   ancestor such as `/home -> var/home`, macOS `/var` or a dotfile-managed

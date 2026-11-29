@@ -179,3 +179,26 @@ func TestDesktopNotifierSanitizesNotificationText(t *testing.T) {
 		t.Fatalf("notification args not redacted: %#v", gotArgs)
 	}
 }
+
+func TestSanitizeSystemNotificationTextCutsWholeGraphemeClusters(t *testing.T) {
+	const family = "\U0001F468\u200D\U0001F469\u200D\U0001F467" // one cluster, two cells
+	const accented = "e\u0301"                                  // one cluster, one cell
+	lead := strings.Repeat("a", 92)
+	tests := []struct {
+		name  string
+		value string
+		cells int
+		want  string
+	}{
+		{name: "fits", value: "Raid in #example", cells: 96, want: "Raid in #example"},
+		{name: "drops a wide cluster that would cross the limit", value: lead + family + "tail", cells: 96, want: lead + "..."},
+		{name: "keeps a combining accent with its letter", value: lead + accented + "tail", cells: 96, want: lead + accented + "..."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sanitizeSystemNotificationText(tt.value, tt.cells); got != tt.want {
+				t.Fatalf("sanitizeSystemNotificationText(%q, %d) = %q, want %q", tt.value, tt.cells, got, tt.want)
+			}
+		})
+	}
+}

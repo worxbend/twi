@@ -13,9 +13,16 @@ import (
 	"unicode/utf16"
 
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
-const desktopNotificationTimeout = 3 * time.Second
+const (
+	desktopNotificationTimeout = 3 * time.Second
+	// titleCells and bodyCells bound the notification text, measured in
+	// terminal cells as the rest of twi measures text.
+	titleCells = 96
+	bodyCells  = 320
+)
 
 var (
 	errDesktopNotificationUnsupported = errors.New("desktop notifications unsupported")
@@ -35,8 +42,8 @@ type Desktop struct {
 }
 
 func (n Desktop) Notify(ctx context.Context, notification Notification) error {
-	title := sanitizeSystemNotificationText(notification.Title, 96)
-	body := sanitizeSystemNotificationText(notification.Body, 320)
+	title := sanitizeSystemNotificationText(notification.Title, titleCells)
+	body := sanitizeSystemNotificationText(notification.Body, bodyCells)
 	if title == "" {
 		title = "twi"
 	}
@@ -156,7 +163,10 @@ func escapeNotificationXML(value string) string {
 	return builder.String()
 }
 
-func sanitizeSystemNotificationText(value string, limit int) string {
+// sanitizeSystemNotificationText redacts credentials, flattens control
+// characters and whitespace runs to single spaces, and shortens value to
+// cells terminal cells without splitting a grapheme cluster.
+func sanitizeSystemNotificationText(value string, cells int) string {
 	value = credentialRedactor.Redact(value)
 	value = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -165,15 +175,5 @@ func sanitizeSystemNotificationText(value string, limit int) string {
 		return r
 	}, value)
 	value = strings.Join(strings.Fields(value), " ")
-	if limit <= 0 {
-		return value
-	}
-	runes := []rune(value)
-	if len(runes) <= limit {
-		return value
-	}
-	if limit <= 3 {
-		return string(runes[:limit])
-	}
-	return string(runes[:limit-3]) + "..."
+	return termtext.Truncate(value, cells)
 }
