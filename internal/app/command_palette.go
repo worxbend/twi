@@ -70,7 +70,7 @@ type commandPaletteCommand struct {
 
 func (m *shellModel) toggleCommandPalette() {
 	if m.palette.open {
-		m.palette = commandPaletteState{}
+		m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
 		return
 	}
 	m.closeOtherOverlays(overlayPalette)
@@ -140,7 +140,7 @@ func (m shellModel) paletteRevealedLines(lines []string, width int) []string {
 func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.palette = commandPaletteState{}
+		m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
 		return m, nil
 	case "enter":
 		return m.executeCommandPaletteSelection()
@@ -160,12 +160,12 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 func (m shellModel) executeCommandPaletteSelection() (shellModel, tea.Cmd) {
 	commands := m.visibleCommandPaletteCommands()
 	if len(commands) == 0 {
-		m.palette = commandPaletteState{}
+		m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
 		return m, nil
 	}
 	m.palette.clamp(len(commands))
 	command := commands[m.palette.selected]
-	m.palette = commandPaletteState{}
+	m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
 	return m.executeCommandPaletteCommand(command)
 }
 
@@ -179,8 +179,7 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 		m.helpExpanded = !m.helpExpanded
 		m.clampScroll()
 	case commandPaletteToggleInspect:
-		m.inspectOpen = !m.inspectOpen
-		m.clampScroll()
+		m.toggleInspect()
 	case commandPaletteOpenEmotes:
 		m.toggleEmotePicker()
 	case commandPaletteOpenTheme:

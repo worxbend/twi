@@ -60,7 +60,7 @@ func (m *shellModel) openCategoryPicker() tea.Cmd {
 // debounce tick or search response from the closing session is discarded
 // when it lands instead of mutating a reopened picker.
 func (m *shellModel) closeCategoryPicker() {
-	m.categoryPicker = categoryPickerState{generation: m.categoryPicker.generation + 1}
+	m.categoryPicker, m.activeOverlay = categoryPickerState{generation: m.categoryPicker.generation + 1}, overlayNone
 }
 
 func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {

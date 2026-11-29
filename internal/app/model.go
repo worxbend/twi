@@ -81,7 +81,8 @@ type shellModel struct {
 	streamInfo          streamInfoState
 	markers             streamMarkersState
 	helpExpanded        bool
-	inspectOpen         bool
+	// activeOverlay names the one open overlay, or overlayNone.
+	activeOverlay overlayKind
 	// leaderPending marks an armed space-leader chord.
 	leaderPending bool
 	// pendingClearChat marks a ctrl+L awaiting confirmation.

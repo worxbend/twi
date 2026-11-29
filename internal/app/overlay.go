@@ -11,8 +11,7 @@ import (
 // currently covers the chat/composer view. Widgets use this instead of checking each overlay
 // flag individually.
 func (m shellModel) anyOverlayOpen() bool {
-	return m.palette.open || m.inspectOpen || m.themeSettings.open || m.emotePicker.open ||
-		m.channelPicker.open || m.categoryPicker.open
+	return m.activeOverlay != overlayNone
 }
 
 // overlayKind names one of the mutually exclusive overlays that can cover the
@@ -43,9 +42,6 @@ func (m *shellModel) closeOtherOverlays(keep overlayKind) {
 	if keep != overlayPalette {
 		m.palette = commandPaletteState{}
 	}
-	if keep != overlayInspect {
-		m.inspectOpen = false
-	}
 	if keep != overlayTheme {
 		if m.themeSettings.open {
 			// Abandoning the picker without Enter reverts the live preview,
@@ -63,6 +59,7 @@ func (m *shellModel) closeOtherOverlays(keep overlayKind) {
 	if keep != overlayCategory {
 		m.categoryPicker = categoryPickerState{}
 	}
+	m.activeOverlay = keep
 }
 
 // padPaneLines fits lines to a pane exactly height rows tall and width cells

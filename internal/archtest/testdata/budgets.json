@@ -23,7 +23,7 @@
     "func:internal/app.ansiToSVG": 84,
     "func:internal/app.profileRuntimeWorkload": 125,
     "func:internal/app.shellModel.commandPaletteCommands": 64,
-    "func:internal/app.shellModel.executeCommandPaletteCommand": 68,
+    "func:internal/app.shellModel.executeCommandPaletteCommand": 67,
     "func:internal/app.shellModel.handleKey": 101,
     "func:internal/app.shellModel.layout": 104,
     "func:internal/app.shellModel.statusLine": 90,

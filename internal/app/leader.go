@@ -50,8 +50,9 @@ func isInsertRune(r rune) bool {
 }
 
 func (m *shellModel) toggleInspect() {
-	m.inspectOpen = !m.inspectOpen
-	if m.inspectOpen {
+	if m.activeOverlay == overlayInspect {
+		m.activeOverlay = overlayNone
+	} else {
 		m.closeOtherOverlays(overlayInspect)
 	}
 	m.clampScroll()

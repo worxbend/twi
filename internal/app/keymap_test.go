@@ -80,8 +80,8 @@ func TestVimSelectionAndInspectKeys(t *testing.T) {
 	}
 
 	model, _ = pressRune(model, 'K')
-	if !model.inspectOpen {
-		t.Fatal("inspectOpen after K = false, want true")
+	if model.activeOverlay != overlayInspect {
+		t.Fatal("inspect closed after K, want open")
 	}
 }
 

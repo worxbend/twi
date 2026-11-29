@@ -104,7 +104,7 @@ func (m shellModel) layout() shellLayout {
 		switch {
 		case m.palette.open:
 			kind = overlayPalette
-		case m.inspectOpen:
+		case m.activeOverlay == overlayInspect:
 			kind = overlayInspect
 		case m.emotePicker.open:
 			kind = overlayEmotes

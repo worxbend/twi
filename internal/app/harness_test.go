@@ -173,7 +173,7 @@ func (h *shellHarness) openOverlays() []overlayKind {
 		open bool
 	}{
 		{overlayPalette, h.m.palette.open},
-		{overlayInspect, h.m.inspectOpen},
+		{overlayInspect, h.m.activeOverlay == overlayInspect},
 		{overlayTheme, h.m.themeSettings.open},
 		{overlayEmotes, h.m.emotePicker.open},
 		{overlayChannels, h.m.channelPicker.open},

@@ -126,8 +126,8 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 	if cmd != nil {
 		t.Fatalf("inspect toggle returned command %#v, want nil", cmd)
 	}
-	if !model.inspectOpen {
-		t.Fatal("inspectOpen = false, want true")
+	if model.activeOverlay != overlayInspect {
+		t.Fatal("inspect closed, want open")
 	}
 
 	view := ansi.Strip(model.View().Content)
@@ -174,8 +174,8 @@ func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testin
 	if cmd != nil {
 		t.Fatalf("open inspect returned command %#v, want nil", cmd)
 	}
-	if !model.inspectOpen {
-		t.Fatal("inspectOpen after open = false, want true")
+	if model.activeOverlay != overlayInspect {
+		t.Fatal("inspect closed after open, want open")
 	}
 	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composerText after open = %q, want %q", got, want)
@@ -192,8 +192,8 @@ func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testin
 	if cmd != nil {
 		t.Fatalf("close inspect returned command %#v, want nil", cmd)
 	}
-	if model.inspectOpen {
-		t.Fatal("inspectOpen after esc = true, want false")
+	if model.activeOverlay == overlayInspect {
+		t.Fatal("inspect open after esc, want closed")
 	}
 	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composerText after close = %q, want %q", got, want)
