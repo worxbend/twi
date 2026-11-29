@@ -213,8 +213,9 @@ The internal login boundary now lives in `internal/auth`. It defines:
   configured client ID, and returns token material only through typed `Secret`
   fields.
 
-The CLI converts completed login results into `storage.CredentialRecord` and
-saves them through `CredentialStore`. Token values remain typed secrets until
+A completed login becomes an `auth.SavedCredential`
+(`LoginResult.SavedCredential`), which `credentials.LoginService` saves
+through the `credentials.Store` port. Token values remain typed secrets until
 the storage-owned marshal path deliberately reveals them for the private Unix
 credential file.
 
@@ -237,11 +238,11 @@ actionable errors.
 
 ## Credential Storage Boundary
 
-`internal/storage` defines and implements the credential persistence boundary
-for login/setup work:
+`internal/credentials` defines the credential persistence port, and
+`internal/storage` implements it for login/setup work:
 
-- `CredentialStore` with load, save, and delete methods.
-- `CredentialRecord`, the storage-owned DTO for Twitch identity, client ID,
+- `credentials.Store` with load, save, and delete methods.
+- `auth.SavedCredential`, the saved record of Twitch identity, client ID,
   access token, refresh token, token type, scopes, expiry, and update time.
 - `MemoryCredentialStore` and `FailingCredentialStore` fakes for unit tests,
   and `RunCredentialStoreContract`, the test every store passes, in the
@@ -249,7 +250,7 @@ for login/setup work:
 - `CredentialFileStore`, the restrictive Unix-only local fallback implementation.
 - A versioned fallback JSON record format for Twitch credentials.
 
-`CredentialRecord` stores token values as `secret.Secret`, so ordinary formatting
+`auth.SavedCredential` stores token values as `secret.Secret`, so ordinary formatting
 and ordinary JSON encoding remain redacted. The Unix file implementation must
 use `MarshalCredentialFile` and `ParseCredentialFile`; that marshal helper is
 the explicit storage-owned reveal path for access and refresh tokens. Do not

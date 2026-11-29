@@ -11,10 +11,6 @@ import (
 	"github.com/worxbend/twi/internal/paths"
 )
 
-// ValidateAccountName forwards to auth.ValidateAccountName while callers
-// migrate (T-205).
-func ValidateAccountName(name string) error { return auth.ValidateAccountName(name) }
-
 // NewNamedCredentialStore uses the existing private-file persistence contract,
 // under env's accounts directory. Explicit selection never falls back to the
 // default store or environment token.

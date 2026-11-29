@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 )
@@ -18,7 +19,7 @@ func TestNamedAccountPrivateStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveCredentials(context.Background(), CredentialRecord{Login: "viewer", AccessToken: secret.NewSecret("fake-account-token")}); err != nil {
+	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "viewer", AccessToken: secret.NewSecret("fake-account-token")}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(store.Path())

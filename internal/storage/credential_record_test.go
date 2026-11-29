@@ -41,11 +41,11 @@ func TestCredentialFileBytesArePinned(t *testing.T) {
 	}
 }
 
-func TestFromAuthNeverPersistsClientSecret(t *testing.T) {
+func TestNewSavedCredentialNeverPersistsClientSecret(t *testing.T) {
 	credential := credentialFixture().Credential()
 	credential.Client.Secret = secret.NewSecret("client-secret-fixture")
 
-	data, err := MarshalCredentialFile(FromAuth(credential, "Viewer", credentialFixture().UpdatedAt))
+	data, err := MarshalCredentialFile(auth.NewSavedCredential(credential, "Viewer", credentialFixture().UpdatedAt))
 	if err != nil {
 		t.Fatalf("MarshalCredentialFile returned error: %v", err)
 	}
@@ -54,9 +54,9 @@ func TestFromAuthNeverPersistsClientSecret(t *testing.T) {
 	}
 }
 
-func TestCredentialRecordFromLoginResultFileBytesArePinned(t *testing.T) {
+func TestLoginSavedCredentialFileBytesArePinned(t *testing.T) {
 	updatedAt := time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC)
-	record := CredentialRecordFromLoginResult(auth.LoginResult{
+	record := auth.LoginResult{
 		Identity: auth.Identity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
 		Tokens: auth.TokenSet{
 			AccessToken:  secret.NewSecret("oauth:access-secret"),
@@ -65,7 +65,7 @@ func TestCredentialRecordFromLoginResultFileBytesArePinned(t *testing.T) {
 			Scopes:       []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 			ExpiresAt:    updatedAt.Add(time.Hour),
 		},
-	}, "client-id", updatedAt)
+	}.SavedCredential("client-id", updatedAt)
 
 	data, err := MarshalCredentialFile(record)
 	if err != nil {

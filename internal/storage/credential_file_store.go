@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/privatefs"
 	"github.com/worxbend/twi/internal/secret"
@@ -17,10 +18,7 @@ type CredentialFileStore struct {
 	plan CredentialFilePlan
 }
 
-var (
-	_ CredentialStore = (*CredentialFileStore)(nil)
-	_ Describer       = (*CredentialFileStore)(nil)
-)
+var _ CredentialStore = (*CredentialFileStore)(nil)
 
 // NewDefaultCredentialFileStore creates the fallback store at env's platform
 // config-directory credential path.
@@ -79,15 +77,15 @@ func (s *CredentialFileStore) Location() string {
 
 // LoadCredentials reads and parses the fallback credential file. A missing
 // directory or file is reported as an empty store.
-func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (CredentialRecord, bool, error) {
+func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (auth.SavedCredential, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return CredentialRecord{}, false, err
+		return auth.SavedCredential{}, false, err
 	}
 	if s == nil {
-		return CredentialRecord{}, false, nil
+		return auth.SavedCredential{}, false, nil
 	}
 	if err := s.plan.Validate(); err != nil {
-		return CredentialRecord{}, false, s.plan.validateError(err, secret.Redactor{})
+		return auth.SavedCredential{}, false, s.plan.validateError(err, secret.Redactor{})
 	}
 	loadErr := func(err error) error {
 		return credentialOperationError("load credential file", s.plan.Path, err, secret.Redactor{})
@@ -95,35 +93,35 @@ func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (CredentialRe
 
 	exists, err := s.checkCredentialFile(loadErr)
 	if err != nil {
-		return CredentialRecord{}, false, err
+		return auth.SavedCredential{}, false, err
 	}
 	if !exists {
-		return CredentialRecord{}, false, nil
+		return auth.SavedCredential{}, false, nil
 	}
 
 	file, err := openCredentialFileNoFollow(s.plan.Path)
 	if err != nil {
-		return CredentialRecord{}, false, loadErr(err)
+		return auth.SavedCredential{}, false, loadErr(err)
 	}
 	defer file.Close()
 
 	data, err := credentialPolicy().ReadOpenFile(s.plan.Path, file, maxCredentialFileBytes)
 	if errors.Is(err, privatefs.ErrTooLarge) {
-		return CredentialRecord{}, false, credentialMalformedPayloadError("load credential file", s.plan.Path, errors.New("credential file is too large"))
+		return auth.SavedCredential{}, false, credentialMalformedPayloadError("load credential file", s.plan.Path, errors.New("credential file is too large"))
 	}
 	if err != nil {
-		return CredentialRecord{}, false, loadErr(err)
+		return auth.SavedCredential{}, false, loadErr(err)
 	}
 
 	record, err := ParseCredentialFile(data)
 	if err != nil {
-		return CredentialRecord{}, false, credentialMalformedPayloadError("load credential file", s.plan.Path, err)
+		return auth.SavedCredential{}, false, credentialMalformedPayloadError("load credential file", s.plan.Path, err)
 	}
 	return record, true, nil
 }
 
 // SaveCredentials atomically replaces the fallback credential file with record.
-func (s *CredentialFileStore) SaveCredentials(ctx context.Context, record CredentialRecord) error {
+func (s *CredentialFileStore) SaveCredentials(ctx context.Context, record auth.SavedCredential) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

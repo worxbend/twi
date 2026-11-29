@@ -68,7 +68,7 @@ not as a sweep.
 | Credential | Login, user ID, client app, access and refresh tokens, scopes, expiry. | `auth.Credential` (T-104) |
 | Client app | Twitch application identity (ID plus optional secret). | `auth.ClientApp` (T-104) |
 | Rotation | Replacement of access and refresh tokens after a refresh. | `auth.RefreshResult` (T-050) |
-| Account | A named credential slot ([ADR 0010](adr/0010-explicit-accounts-and-shared-live-runtime.md)). `default` when unnamed. | `storage` accounts |
+| Account | A named credential slot ([ADR 0010](adr/0010-explicit-accounts-and-shared-live-runtime.md)). `default` when unnamed. | `credentials.Store` per account, `auth.ValidateAccountName`; `storage` files |
 | Resolution | Which source supplied the effective credential (env > config > store) and whether the store was shadowed. | `credentials.Resolution` (T-107) |
 | Profile | **A theme preset**, not an account (PLAN A25). The CLI command `twi profile` keeps its name; internal identifiers become `runThemeCommand*`. | |
 

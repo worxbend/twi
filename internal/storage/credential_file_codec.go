@@ -17,7 +17,7 @@ const maxCredentialFileBytes = 1 << 20
 // MarshalCredentialFile encodes the raw fallback credential file. This is the
 // storage-owned reveal path for secret.Secret values; callers must not use it for
 // diagnostics, logs, or user-facing output.
-func MarshalCredentialFile(record CredentialRecord) ([]byte, error) {
+func MarshalCredentialFile(record auth.SavedCredential) ([]byte, error) {
 	data, err := json.MarshalIndent(credentialFileFromRecord(record), "", "  ")
 	if err != nil {
 		return nil, err
@@ -27,19 +27,19 @@ func MarshalCredentialFile(record CredentialRecord) ([]byte, error) {
 
 // ParseCredentialFile decodes the fallback credential file format without
 // exposing token values in errors.
-func ParseCredentialFile(data []byte) (CredentialRecord, error) {
+func ParseCredentialFile(data []byte) (auth.SavedCredential, error) {
 	var file credentialFileRecord
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&file); err != nil {
-		return CredentialRecord{}, fmt.Errorf("decode credential file: %w", err)
+		return auth.SavedCredential{}, fmt.Errorf("decode credential file: %w", err)
 	}
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return CredentialRecord{}, fmt.Errorf("%w: trailing data", ErrMalformedCredentialFile)
+		return auth.SavedCredential{}, fmt.Errorf("%w: trailing data", ErrMalformedCredentialFile)
 	}
 	if file.Version != CredentialFileRecordVersion {
-		return CredentialRecord{}, fmt.Errorf("%w: %d", ErrUnsupportedCredentialFileFormat, file.Version)
+		return auth.SavedCredential{}, fmt.Errorf("%w: %d", ErrUnsupportedCredentialFileFormat, file.Version)
 	}
 	return file.toRecord()
 }
@@ -62,7 +62,7 @@ type credentialFileTwitch struct {
 	UpdatedAt    string   `json:"updated_at,omitempty"`
 }
 
-func credentialFileFromRecord(record CredentialRecord) credentialFileRecord {
+func credentialFileFromRecord(record auth.SavedCredential) credentialFileRecord {
 	return credentialFileRecord{
 		Version: CredentialFileRecordVersion,
 		Twitch: credentialFileTwitch{
@@ -80,16 +80,16 @@ func credentialFileFromRecord(record CredentialRecord) credentialFileRecord {
 	}
 }
 
-func (f credentialFileRecord) toRecord() (CredentialRecord, error) {
+func (f credentialFileRecord) toRecord() (auth.SavedCredential, error) {
 	expiresAt, err := parseCredentialTime("expires_at", f.Twitch.ExpiresAt)
 	if err != nil {
-		return CredentialRecord{}, err
+		return auth.SavedCredential{}, err
 	}
 	updatedAt, err := parseCredentialTime("updated_at", f.Twitch.UpdatedAt)
 	if err != nil {
-		return CredentialRecord{}, err
+		return auth.SavedCredential{}, err
 	}
-	return CredentialRecord{
+	return auth.SavedCredential{
 		UserID:       f.Twitch.UserID,
 		Login:        f.Twitch.Login,
 		DisplayName:  f.Twitch.DisplayName,

@@ -29,10 +29,10 @@ func skipIfNotUnix(t *testing.T, reason string) {
 	}
 }
 
-func TestCredentialRecordFromLoginResultAndRedaction(t *testing.T) {
+func TestLoginSavedCredentialAndRedaction(t *testing.T) {
 	updatedAt := time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC)
 	expiresAt := updatedAt.Add(time.Hour)
-	record := CredentialRecordFromLoginResult(auth.LoginResult{
+	record := auth.LoginResult{
 		Identity: auth.Identity{
 			UserID:      "42",
 			Login:       "viewer",
@@ -45,7 +45,7 @@ func TestCredentialRecordFromLoginResultAndRedaction(t *testing.T) {
 			Scopes:       auth.RequiredChatScopes(),
 			ExpiresAt:    expiresAt,
 		},
-	}, "client-id", updatedAt)
+	}.SavedCredential("client-id", updatedAt)
 
 	if record.UserID != "42" || record.Login != "viewer" || record.ClientID != "client-id" {
 		t.Fatalf("record identity = %#v, want login result fields", record)
@@ -562,9 +562,9 @@ func TestCredentialFileStoreRejectsSymlinkDirectoryWithoutFollowing(t *testing.T
 	}
 }
 
-func credentialFixture() CredentialRecord {
+func credentialFixture() auth.SavedCredential {
 	now := time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC)
-	return CredentialRecord{
+	return auth.SavedCredential{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",
