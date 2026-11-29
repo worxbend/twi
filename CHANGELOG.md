@@ -388,6 +388,8 @@ report their build revision and `development` unless an explicit version is supp
   start, heartbeat, end and gap records, with "history opened read-only".
   Before, capture writes failed with a raw SQLite error and a non-dry-run
   prune said "prune requires writer lock".
+- `twi chat --mock` now cancels the work the shell started, such as a
+  pending desktop notification, when it exits, as live chat already did.
 
 ### Changed
 

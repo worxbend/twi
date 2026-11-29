@@ -32,6 +32,23 @@ type fdWriter interface {
 	Fd() uintptr
 }
 
+// shellTerminal is what a built shell runs on: interactive reports whether w
+// is a terminal the shell can take over, and run drives the Bubble Tea
+// program until it quits. Tests pass their own to run a shell without a TTY.
+type shellTerminal struct {
+	interactive func(w io.Writer) bool
+	run         func(model tea.Model, options ...tea.ProgramOption) error
+}
+
+func processTerminal() shellTerminal {
+	return shellTerminal{interactive: isInteractiveTerminal, run: runProgram}
+}
+
+func runProgram(model tea.Model, options ...tea.ProgramOption) error {
+	_, err := tea.NewProgram(model, options...).Run()
+	return err
+}
+
 // RunClient starts the Bubble Tea chat shell against a real app-facing chat
 // client. The client is closed when the shell exits.
 func RunClient(w io.Writer, cfg config.Config, client livechat.Source) error {
@@ -55,14 +72,14 @@ func RunClientWithOptions(w io.Writer, cfg config.Config, client livechat.Source
 
 	model := newLiveModelWithClockAndOptions(channel, cfg, client, nil, opts)
 	model.debugAppStart("live", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
-	return runShell(w, model, opts)
+	return runShell(w, model, opts, processTerminal())
 }
 
-// runShell runs a built shell. Without an interactive terminal it prints one
-// frame and returns, so tests and redirected commands do not block waiting
-// for keyboard input.
-func runShell(w io.Writer, model shellModel, opts ClientOptions) error {
-	if !isInteractiveTerminal(w) {
+// runShell runs a built shell on terminal. Without an interactive terminal it
+// prints one frame and returns, so tests and redirected commands do not block
+// waiting for keyboard input.
+func runShell(w io.Writer, model shellModel, opts ClientOptions, terminal shellTerminal) error {
+	if !terminal.interactive(w) {
 		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
 		return err
 	}
@@ -80,8 +97,7 @@ func runShell(w io.Writer, model shellModel, opts ClientOptions) error {
 	defer stop()
 	model.lifetime = lifetime
 
-	_, err := tea.NewProgram(model, tea.WithOutput(w), tea.WithContext(lifetime)).Run()
-	return err
+	return terminal.run(model, tea.WithOutput(w), tea.WithContext(lifetime))
 }
 
 func isInteractiveTerminal(w io.Writer) bool {

@@ -1,13 +1,10 @@
 package app
 
 import (
-	"fmt"
 	"io"
 	"sync"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
@@ -31,6 +28,10 @@ func RunMock(w io.Writer, cfg config.Config) error {
 // optional app services and diagnostics. Non-interactive behavior matches
 // RunMock.
 func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) error {
+	return runMock(w, cfg, opts, processTerminal())
+}
+
+func runMock(w io.Writer, cfg config.Config, opts ClientOptions, terminal shellTerminal) error {
 	channel := "mock"
 	if len(cfg.Chat.DefaultChannels) > 0 {
 		channel = cfg.Chat.DefaultChannels[0]
@@ -39,24 +40,11 @@ func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) erro
 	model := newMockModelWithClock(channel, cfg, nil)
 	model.debugLogger = opts.DebugLogger
 	model.debugAppStart("mock", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
-	if !isInteractiveTerminal(w) {
-		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
-		return err
-	}
 	source := newMockChatSource(incomingMockMessages(model.activeChannelName(), mockConnectedAt))
 	defer source.Close()
 	model.services.client = source
 	model.services.systemNotifier = opts.SystemNotifier
-	model.frames.splashUntil = splashDeadline(model.animationMode)
-	model.terminalOutput = w
-
-	options := []tea.ProgramOption{tea.WithOutput(w)}
-	if opts.Context != nil {
-		options = append(options, tea.WithContext(opts.Context))
-	}
-	program := tea.NewProgram(model, options...)
-	_, err := program.Run()
-	return err
+	return runShell(w, model, opts, terminal)
 }
 
 // mockConnectedAt is when the mock session claims to have connected.
