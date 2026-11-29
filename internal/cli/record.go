@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
+	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 )
 
@@ -55,7 +56,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		return exitUsage
 	}
 	maxBytes, err := parseByteBudget(*budget)
-	if err != nil || *retention <= 0 || len(o.channels) == 0 || len(o.channels) > 100 || (*transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels) || fs.NArg() > 0 || (*transport != automation.TransportIRC && *transport != automation.TransportEventSub) {
+	if err != nil || *retention <= 0 || len(o.channels) == 0 || len(o.channels) > twitch.MaxJoinedChannels || (*transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels) || fs.NArg() > 0 || (*transport != automation.TransportIRC && *transport != automation.TransportEventSub) {
 		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("explicit channels, valid transport, positive retention and byte budget required"))
 		return exitUsage
 	}

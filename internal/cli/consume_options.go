@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"io"
 	"strconv"
@@ -139,7 +140,7 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) 
 	if o.transport != automation.TransportIRC && o.transport != automation.TransportEventSub {
 		return fail("invalid transport")
 	}
-	if !o.historical && (len(o.channels) > 100 || (o.transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels)) {
+	if !o.historical && (len(o.channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels)) {
 		return fail("too many selected channels for reader transport")
 	}
 	return o, 0, nil
