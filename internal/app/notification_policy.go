@@ -66,8 +66,6 @@ func systemEventLabel(eventID string) string {
 		return "Charity donation"
 	case "ritual":
 		return "Ritual"
-	case "chat_cleared", "user_banned", "user_timed_out", "message_deleted":
-		return "Moderation"
 	case "system":
 		return "System"
 	default:
