@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -128,26 +129,29 @@ func (w *appendDuringReplay) Write(p []byte) (int, error) {
 }
 func TestHistoryReplayFollowNoHandoverLoss(t *testing.T) {
 	t.Parallel()
-	path, s, at := historyFixture(t, 2)
-	o := historyOptions(path)
-	o.follow = true
-	o.count = 3
-	out := &appendDuringReplay{store: s}
-	var diagnostics bytes.Buffer
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if code := sqliteHistory.consumeHistory(ctx, o, at, out, &diagnostics); code != 0 {
-		t.Fatal(code, diagnostics.String())
-	}
-	if out.err != nil {
-		t.Fatal(out.err)
-	}
-	if got := strings.Count(out.String(), "\n"); got != 3 {
-		t.Fatalf("expected three records, got %d: %s diagnostics %s", got, out.String(), diagnostics.String())
-	}
-	if strings.Count(out.String(), "follow-message") != 1 {
-		t.Fatal("follow duplicated or lost appended message", out.String())
-	}
+	// The fake clock keeps the 2 s guard from expiring on a slow machine.
+	synctest.Test(t, func(t *testing.T) {
+		path, s, at := historyFixture(t, 2)
+		o := historyOptions(path)
+		o.follow = true
+		o.count = 3
+		out := &appendDuringReplay{store: s}
+		var diagnostics bytes.Buffer
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if code := sqliteHistory.consumeHistory(ctx, o, at, out, &diagnostics); code != 0 {
+			t.Fatal(code, diagnostics.String())
+		}
+		if out.err != nil {
+			t.Fatal(out.err)
+		}
+		if got := strings.Count(out.String(), "\n"); got != 3 {
+			t.Fatalf("expected three records, got %d: %s diagnostics %s", got, out.String(), diagnostics.String())
+		}
+		if strings.Count(out.String(), "follow-message") != 1 {
+			t.Fatal("follow duplicated or lost appended message", out.String())
+		}
+	})
 }
 
 func TestHistoryTailAllEventsUsesPerChannelBoundaries(t *testing.T) {
@@ -204,44 +208,60 @@ func TestFutureUntilRequiresFollowBeforeOpeningStore(t *testing.T) {
 	}
 }
 func TestFutureUntilFollowDrainsFinalInterval(t *testing.T) {
-	path, s, at := historyFixture(t, 1)
-	o := historyOptions(path)
-	o.follow = true
-	o.until = at.Add(60 * time.Millisecond).Format(time.RFC3339Nano)
-	out := &appendDuringReplay{store: s}
-	var diagnostics bytes.Buffer
-	if code := sqliteHistory.consumeHistory(context.Background(), o, at, out, &diagnostics); code != 0 {
-		t.Fatal(code, diagnostics.String())
-	}
-	if got := strings.Count(out.String(), "\n"); got != 2 {
-		t.Fatal(got, out.String(), diagnostics.String())
-	}
+	t.Parallel()
+	// On the wall clock a snapshot slower than 60 ms stamped the appended
+	// record past the exclusive until, so the replay rightly dropped it. The
+	// fake clock stands still while the replay works and moves only on its
+	// poll ticker, so the record always falls inside the interval.
+	synctest.Test(t, func(t *testing.T) {
+		path, s, at := historyFixture(t, 1)
+		o := historyOptions(path)
+		o.follow = true
+		o.until = at.Add(60 * time.Millisecond).Format(time.RFC3339Nano)
+		out := &appendDuringReplay{store: s}
+		var diagnostics bytes.Buffer
+		if code := sqliteHistory.consumeHistory(context.Background(), o, at, out, &diagnostics); code != 0 {
+			t.Fatal(code, diagnostics.String())
+		}
+		if out.err != nil {
+			t.Fatal(out.err)
+		}
+		if got := strings.Count(out.String(), "\n"); got != 2 {
+			t.Fatal(got, out.String(), diagnostics.String())
+		}
+	})
 }
 
 func TestHistoryFollowUntilChecksFinalCoverage(t *testing.T) {
+	t.Parallel()
 	for _, partial := range []bool{false, true} {
 		t.Run(fmt.Sprint(partial), func(t *testing.T) {
-			path, s, start := historyFixture(t, 1)
-			o := historyOptions(path)
-			o.offset = "end"
-			o.follow = true
-			o.allowPartial = partial
-			o.until = start.Add(150 * time.Millisecond).Format(time.RFC3339Nano)
-			// Completion runs on the 200 ms tick. Recording stops between the last
-			// ordinary health check and the requested end, so final coverage is required.
-			timer := time.AfterFunc(120*time.Millisecond, func() { s.EndCapture(context.Background(), "session", start.Add(120*time.Millisecond), false) })
-			defer timer.Stop()
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			var out, diagnostics bytes.Buffer
-			code := sqliteHistory.consumeHistory(ctx, o, start, &out, &diagnostics)
-			expected := exitCode(6)
-			if partial {
-				expected = 0
-			}
-			if code != expected || !strings.Contains(diagnostics.String(), "capture_gap") {
-				t.Fatal(code, diagnostics.String())
-			}
+			t.Parallel()
+			// The fake clock fires the capture end at exactly 120 ms, after the
+			// 100 ms poll and before the requested end.
+			synctest.Test(t, func(t *testing.T) {
+				path, s, start := historyFixture(t, 1)
+				o := historyOptions(path)
+				o.offset = "end"
+				o.follow = true
+				o.allowPartial = partial
+				o.until = start.Add(150 * time.Millisecond).Format(time.RFC3339Nano)
+				// Completion runs on the 200 ms tick. Recording stops between the last
+				// ordinary health check and the requested end, so final coverage is required.
+				timer := time.AfterFunc(120*time.Millisecond, func() { s.EndCapture(context.Background(), "session", start.Add(120*time.Millisecond), false) })
+				defer timer.Stop()
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				defer cancel()
+				var out, diagnostics bytes.Buffer
+				code := sqliteHistory.consumeHistory(ctx, o, start, &out, &diagnostics)
+				expected := exitCode(6)
+				if partial {
+					expected = 0
+				}
+				if code != expected || !strings.Contains(diagnostics.String(), "capture_gap") {
+					t.Fatal(code, diagnostics.String())
+				}
+			})
 		})
 	}
 }
