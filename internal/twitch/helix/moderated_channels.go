@@ -3,6 +3,7 @@ package helix
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -58,8 +59,8 @@ func (c *ModeratedChannelsClient) GetModeratedChannels(ctx context.Context, user
 	if userID == "" {
 		return nil, errors.New("moderated channel lookup requires token user ID")
 	}
-	if len(selected) == 0 || len(selected) > 100 {
-		return nil, errors.New("moderated channel lookup requires 1 to 100 selected IDs")
+	if len(selected) == 0 || len(selected) > twitch.MaxJoinedChannels {
+		return nil, fmt.Errorf("moderated channel lookup requires 1 to %d selected IDs", twitch.MaxJoinedChannels)
 	}
 	wanted := map[string]bool{}
 	for _, id := range selected {
