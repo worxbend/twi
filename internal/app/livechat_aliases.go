@@ -9,6 +9,7 @@ type (
 	ChatSource           = livechat.Source
 	ChatSender           = livechat.Sender
 	ChatTransportFactory = livechat.ChatTransportFactory
+	ChatRecorder         = livechat.Recorder
 	ConnectionState      = livechat.ConnectionState
 	ConnectionStatus     = livechat.ConnectionStatus
 	SendRequest          = livechat.SendRequest

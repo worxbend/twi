@@ -1,31 +1,11 @@
 package app
 
-import (
-	"context"
-	"time"
+import tea "charm.land/bubbletea/v2"
 
-	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/automation"
-)
-
-// ChatRecorder receives observed events only. The caller owns its lifetime and
-// final durable flush. Ready and Lost keep coverage aligned with transport health.
-// Recorder health never reaches ConnectionState: the shell reads Errors.
-type ChatRecorder interface {
-	Submit(automation.Record) error
-	// Errors reports terminal recording failures, including those passed to Fail.
+// RecordingFailures is the part of a recorder the shell reads: terminal
+// recording failures, shown in the status line. livechat.Recorder satisfies it.
+type RecordingFailures interface {
 	Errors() <-chan error
-	// Ready begins coverage for one channel once the transport has joined it.
-	Ready(ctx context.Context, channel string, at time.Time) error
-	// Lost ends coverage for every channel.
-	Lost(ctx context.Context, at time.Time) error
-	// Loss records lost events between since and at while coverage stays open.
-	Loss(ctx context.Context, since, at time.Time, lost uint64) error
-	// ChannelLost ends coverage for one channel and leaves the others open.
-	ChannelLost(ctx context.Context, channel string, at time.Time) error
-	// Fail stops capture after an integration error. The error must surface
-	// on Errors.
-	Fail(err error)
 }
 
 type recorderErrorMsg struct{ err error }

@@ -17,7 +17,7 @@ import (
 
 type ClientOptions struct {
 	SourceDetail         string
-	Recorder             ChatRecorder
+	Recorder             RecordingFailures
 	Context              context.Context
 	SystemNotifier       SystemNotifier
 	StreamStatusResolver twitch.StreamLookup

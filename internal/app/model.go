@@ -40,7 +40,7 @@ type shellModel struct {
 	avatarMode     string
 	mouseEnabled   bool
 	debugRecording bool
-	recorder       ChatRecorder
+	recorder       RecordingFailures
 	recorderError  error
 	// sourceDetail names where chat is coming from ("live IRC", "mock") for
 	// the status line.
