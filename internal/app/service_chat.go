@@ -15,6 +15,13 @@ import (
 // ServiceChatSource adapts the common live service into terminal channels.
 // Automatic readiness/retries/gaps stay in chatservice; manual reconnect replaces
 // the entire service generation after stopping its predecessor.
+//
+// Channel ownership: the source owns its five output streams. Senders are the
+// current generation's event goroutine; start and Reconnect, under the
+// lifecycle lock or before the constructor returns; and a wrapping
+// ServiceIRCClient's rejoin goroutines, which it waits for before Close. Only
+// Close closes the streams, once it holds the lifecycle lock and the event
+// goroutine has exited.
 type ServiceChatSource struct {
 	factory         func(context.Context) (*chatservice.Service, error)
 	parent          context.Context
@@ -45,9 +52,31 @@ type lossCounters struct {
 	malformed atomic.Uint64 // notifications the transport skipped as malformed
 }
 
+const (
+	// chatSourceBuffer is the capacity of each output stream.
+	chatSourceBuffer = 128
+	// recorderFlushTimeout bounds the coverage-end call made after an event
+	// goroutine's run context is already done.
+	recorderFlushTimeout = 3 * time.Second
+)
+
+// NewServiceChatSource starts the first service generation. ctx bounds
+// startup and the source's lifetime; Close ends it earlier.
 func NewServiceChatSource(ctx context.Context, factory func(context.Context) (*chatservice.Service, error), transport automation.Transport, recorder ChatRecorder) (*ServiceChatSource, error) {
 	lifetime, lifetimeCancel := context.WithCancel(ctx)
-	c := &ServiceChatSource{lifetimeCancel: lifetimeCancel, factory: factory, parent: lifetime, recorder: recorder, transport: transport, messages: make(chan twitch.ChatMessage, 128), states: make(chan ConnectionState, 128), moderations: moderationOutbox{events: make(chan twitch.ModerationEvent, 128)}, users: make(chan twitch.UserState, 128), memberships: make(chan twitch.MembershipEvent, 128), disabledCapture: map[string]bool{}}
+	c := &ServiceChatSource{
+		lifetimeCancel:  lifetimeCancel,
+		factory:         factory,
+		parent:          lifetime,
+		recorder:        recorder,
+		transport:       transport,
+		messages:        make(chan twitch.ChatMessage, chatSourceBuffer),
+		states:          make(chan ConnectionState, chatSourceBuffer),
+		moderations:     moderationOutbox{events: make(chan twitch.ModerationEvent, chatSourceBuffer)},
+		users:           make(chan twitch.UserState, chatSourceBuffer),
+		memberships:     make(chan twitch.MembershipEvent, chatSourceBuffer),
+		disabledCapture: map[string]bool{},
+	}
 	if factory == nil {
 		lifetimeCancel()
 		return nil, errors.New("live service factory required")
@@ -102,32 +131,11 @@ func emitConnectionState(ctx context.Context, states chan ConnectionState, state
 	}
 }
 
+// start opens a service generation and hands its events to a new event
+// goroutine. It fails with ErrLiveChatClientClosed once Close has begun.
 func (c *ServiceChatSource) start(startup context.Context) error {
 	run, cancel := context.WithCancel(c.parent)
-	bounded, cancelBounded := context.WithCancel(startup)
-	stopLifetime := context.AfterFunc(run, cancelBounded)
-	defer stopLifetime()
-	defer cancelBounded()
-	service, err := c.factory(bounded)
-	if err != nil {
-		cancel()
-		return err
-	}
-	if err := startup.Err(); err != nil {
-		cancel()
-		return err
-	}
-	stop := context.AfterFunc(bounded, cancel)
-	events, err := service.Run(run)
-	stop()
-	if bounded.Err() != nil {
-		cancel()
-		if err == nil {
-			for range events {
-			}
-		}
-		return bounded.Err()
-	}
+	service, events, err := c.openService(startup, run, cancel)
 	if err != nil {
 		cancel()
 		return err
@@ -141,8 +149,7 @@ func (c *ServiceChatSource) start(startup context.Context) error {
 	if c.closed {
 		c.mu.Unlock()
 		cancel()
-		for range events {
-		}
+		drain(events)
 		return ErrLiveChatClientClosed
 	}
 	c.captureChannels = selected
@@ -152,33 +159,78 @@ func (c *ServiceChatSource) start(startup context.Context) error {
 	c.stopped = done
 	c.mu.Unlock()
 	c.emitState(run, ConnectionState{Status: ConnectionConnecting, Detail: "connecting to Twitch " + string(c.transport), At: time.Now()})
-	go func() {
-		defer close(done)
-		defer func() {
-			if c.recorder != nil {
-				end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				defer cancel()
-				if err := c.recorder.Lost(end, time.Now().UTC()); err != nil {
-					c.recorder.Fail(err)
-				}
-			}
-		}()
-		for {
-			select {
-			case <-run.Done():
-				for range events {
-				}
-				return
-			case event, ok := <-events:
-				if !ok {
-					return
-				}
-				c.handle(run, event)
-			}
-		}
-	}()
+	go c.runLoop(run, events, done)
 	return nil
 }
+
+// openService builds the service under startup and runs it under run. The
+// caller cancels run when it fails. If startup ends while Run succeeds,
+// openService stops the service and drains its stream itself.
+func (c *ServiceChatSource) openService(startup, run context.Context, cancel context.CancelFunc) (*chatservice.Service, <-chan chatservice.Event, error) {
+	bounded, cancelBounded := context.WithCancel(startup)
+	stopLifetime := context.AfterFunc(run, cancelBounded)
+	defer stopLifetime()
+	defer cancelBounded()
+	service, err := c.factory(bounded)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := startup.Err(); err != nil {
+		return nil, nil, err
+	}
+	stop := context.AfterFunc(bounded, cancel)
+	events, err := service.Run(run)
+	stop()
+	if bounded.Err() != nil {
+		if err == nil {
+			cancel()
+			drain(events)
+		}
+		return nil, nil, bounded.Err()
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return service, events, nil
+}
+
+// runLoop is one generation's event goroutine. It ends when run ends or the
+// stream closes, then ends recorder coverage and closes done. run is done by
+// then, so the coverage-end call gets its own deadline.
+func (c *ServiceChatSource) runLoop(run context.Context, events <-chan chatservice.Event, done chan<- struct{}) {
+	defer close(done)
+	defer func() {
+		if c.recorder == nil {
+			return
+		}
+		end, cancel := context.WithTimeout(context.Background(), recorderFlushTimeout)
+		defer cancel()
+		if err := c.recorder.Lost(end, time.Now().UTC()); err != nil {
+			c.recorder.Fail(err)
+		}
+	}()
+	for {
+		select {
+		case <-run.Done():
+			drain(events)
+			return
+		case event, ok := <-events:
+			if !ok {
+				return
+			}
+			c.handle(run, event)
+		}
+	}
+}
+
+// drain discards ch until its sender closes it.
+func drain[T any](ch <-chan T) {
+	for range ch {
+	}
+}
+
+// Reconnect stops the current generation and starts a new one. It returns
+// ErrReconnectInProgress while another reconnect runs.
 func (c *ServiceChatSource) Reconnect(ctx context.Context) error {
 	// A dead request must not tear down the session it can never replace.
 	if err := ctx.Err(); err != nil {
@@ -209,6 +261,9 @@ func (c *ServiceChatSource) Reconnect(ctx context.Context) error {
 	}
 	return nil
 }
+
+// Close stops the current generation, waits for its event goroutine and
+// closes every output stream. It is idempotent and always returns nil.
 func (c *ServiceChatSource) Close() error {
 	c.once.Do(func() {
 		// Cancel before taking the lifecycle lock: an in-flight reconnect may be
@@ -223,7 +278,6 @@ func (c *ServiceChatSource) Close() error {
 		c.lifecycle.Lock()
 		defer c.lifecycle.Unlock()
 		c.mu.Lock()
-		c.closed = true
 		cancel, done := c.cancel, c.stopped
 		c.mu.Unlock()
 		if cancel != nil {
