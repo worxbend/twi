@@ -63,7 +63,6 @@
     "func:internal/history.(*Store).read": 78,
     "func:internal/history.TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery": 75,
     "func:internal/history.TestSlowConsumerWorkload": 92,
-    "func:internal/output.FromEvent": 107,
     "func:internal/paths.TestEnvResolvesTodaysPaths": 202,
     "func:internal/producer.(*Service).DeliverAction": 115,
     "func:internal/render.TestRowsSnapshotNormalWidth": 82,
