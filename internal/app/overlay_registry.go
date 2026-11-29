@@ -112,7 +112,7 @@ func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 			rows: func(m *shellModel) overlayList {
 				picker := &m.overlays.channelPicker
 				return overlayList{filterList: &picker.filterList, count: len(m.channelPickerEntries()),
-					headerRows: filterListHeaderRows(picker.status())}
+					headerRows: filterListHeaderRows(picker.status(m.followedChannels))}
 			},
 			handlePaste: pasteIntoChannelPicker, view: shellModel.channelPickerView}, true
 	case overlayCategory:

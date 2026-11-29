@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -115,7 +116,7 @@ func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea
 	// them here: display names can contain spaces even though logins cannot,
 	// so it types rather than acting as the leader key.
 	picker := &m.overlays.channelPicker
-	page := filterListPage(m.layout().overlay, filterListHeaderRows(picker.status()))
+	page := filterListPage(m.layout().overlay, filterListHeaderRows(picker.status(m.followedChannels)))
 	handleFilterListKey(msg, &picker.filterList, func() int { return len(m.channelPickerEntries()) }, page)
 	return m, nil
 }
@@ -231,7 +232,7 @@ func (m shellModel) channelPickerRows(width, height int) filterListRows {
 	}
 	view := filterListView{
 		header:   header,
-		status:   picker.status(),
+		status:   picker.status(m.followedChannels),
 		labels:   labels,
 		selected: picker.selected,
 		// Any typed name gets a row of its own, so the list is empty only
@@ -242,12 +243,19 @@ func (m shellModel) channelPickerRows(width, height int) filterListRows {
 }
 
 // status is the note the picker draws under its header while the follow list
-// loads or after it failed, so the typed query stays in the header.
-func (s channelPickerState) status() string {
-	if s.loading {
+// loads, after it failed, or when follows holds only part of the list, so the
+// typed query stays in the header. follows lives on the model, not here: the
+// list is cached for the session while this state resets on every open.
+func (s channelPickerState) status(follows broadcast.FollowedChannelList) string {
+	switch {
+	case s.loading:
 		return "loading follows..."
+	case s.err != "":
+		return s.err
+	case follows.Partial:
+		return fmt.Sprintf("showing first %d followed channels", len(follows.Channels))
 	}
-	return s.err
+	return ""
 }
 
 func channelPickerEntryLabel(entry channelPickerEntry) string {

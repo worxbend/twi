@@ -182,6 +182,21 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				"  #eta · followed",
 			},
 		},
+		{
+			// T-215: a partial follow list says so in the muted status row,
+			// which takes one row from the list.
+			name:   "partial follow list",
+			height: 4,
+			setup: func(h *shellHarness) {
+				h.m.followedChannels = broadcast.FollowedChannelList{Channels: follows[:2], Partial: true}
+			},
+			want: []string{
+				" Open channel (enter=open, esc=cancel)",
+				"  showing first 2 followed channels",
+				"> #alpha · open",
+				"  #gamma (GammaTV) · followed",
+			},
+		},
 	}, pickerRowLines(shellModel.channelPickerRows))
 }
 

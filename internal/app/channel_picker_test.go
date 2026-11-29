@@ -210,17 +210,56 @@ func TestChannelPickerPageKeysMoveAWindow(t *testing.T) {
 	}
 }
 
-// countingFollowLookup answers Get Followed Channels with channels and err,
-// and counts the requests.
+// countingFollowLookup answers Get Followed Channels with channels (marked
+// partial) and err, and counts the requests.
 type countingFollowLookup struct {
 	channels []broadcast.FollowedChannel
+	partial  bool
 	err      error
 	calls    int
 }
 
 func (f *countingFollowLookup) GetFollowedChannels(context.Context, string) (broadcast.FollowedChannelList, error) {
 	f.calls++
-	return broadcast.FollowedChannelList{Channels: f.channels}, f.err
+	return broadcast.FollowedChannelList{Channels: f.channels, Partial: f.partial}, f.err
+}
+
+// TestChannelPickerSaysWhenTheFollowListIsPartial covers T-215: a follow
+// list cut short by the page cap, a timeout or a pagination guard used to
+// read as the whole list. The note survives a reopen, since the cached list
+// is still the short one.
+func TestChannelPickerSaysWhenTheFollowListIsPartial(t *testing.T) {
+	h := pickerPinHarness(t)
+	follows := &countingFollowLookup{
+		channels: []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}, {BroadcasterLogin: "delta"}},
+		partial:  true,
+	}
+	useBroadcast(&h.m, "1", broadcast.Ports{FollowedChannels: follows})
+	openPicker := []tea.KeyPressMsg{{Code: tea.KeySpace}, {Text: "c"}}
+
+	h.run(h.press(openPicker...))
+	if view := h.view(); !strings.Contains(view, "showing first 2 followed channels") {
+		t.Fatalf("picker over a partial follow list lacks the partial note:\n%s", view)
+	}
+	h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
+	h.run(h.press(openPicker...))
+
+	if view := h.view(); !strings.Contains(view, "showing first 2 followed channels") {
+		t.Fatalf("reopened picker lost the partial note:\n%s", view)
+	}
+}
+
+// A complete follow list needs no note.
+func TestChannelPickerShowsNoNoteForACompleteFollowList(t *testing.T) {
+	h := pickerPinHarness(t)
+	follows := &countingFollowLookup{channels: []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}}
+	useBroadcast(&h.m, "1", broadcast.Ports{FollowedChannels: follows})
+
+	h.run(h.press(tea.KeyPressMsg{Code: tea.KeySpace}, tea.KeyPressMsg{Text: "c"}))
+
+	if view := h.view(); strings.Contains(view, "showing first") {
+		t.Fatalf("picker over a complete follow list shows a partial note:\n%s", view)
+	}
 }
 
 // TestChannelPickerRetriesTheFollowListAfterAFailure covers FEAT-005: a
