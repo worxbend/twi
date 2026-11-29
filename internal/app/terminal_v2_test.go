@@ -81,7 +81,6 @@ func TestNativeFocusAndResizePreserveDraft(t *testing.T) {
 }
 
 type testChatRecorder struct {
-	callRecorder
 	failures chan error
 }
 

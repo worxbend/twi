@@ -529,3 +529,17 @@ func filterTestMessages(channel string) []twitch.ChatMessage {
 		},
 	}
 }
+
+// TestErrorFilterMatchesNoticeMsgIDRawTag is the filter half of livechat's
+// TestMessageFromNoticeMatchesErrorFilterByRawTagAndLeavesIDEmpty: a notice
+// keeps Twitch's msg-id only in RawTags, with no failure word in its text.
+func TestErrorFilterMatchesNoticeMsgIDRawTag(t *testing.T) {
+	message := twitch.ChatMessage{
+		Type:    twitch.MessageTypeNotice,
+		Text:    "Twitch notice",
+		RawTags: map[string]string{"msg-id": "login_failed"},
+	}
+	if !messageMatchesFilter(message, messageFilterErrors, "") {
+		t.Fatalf("notice did not match the error filter from its msg-id raw tag: %#v", message)
+	}
+}

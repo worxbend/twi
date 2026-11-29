@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func TestSharedIRCServiceReconnectReplaysRuntimeChannels(t *testing.T) {
 			}
 			return second, nil
 		}
-		client, err := NewServiceIRCClient(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 	t.Parallel()
 	reader := newFakeTwitchTransport(8)
 	recorder := &nativeRecorder{records: make(chan automation.Record, 8), ready: make(chan string, 8), lost: make(chan struct{}, 8)}
-	source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+	source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return reader, nil }})
 	}, "eventsub", recorder)
 	if err != nil {
@@ -117,7 +117,7 @@ func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 func TestSharedIRCServiceStartsWithChannelPicker(t *testing.T) {
 	t.Parallel()
 	reader := newFakeTwitchTransport(8)
-	client, err := NewServiceIRCClient(context.Background(), func(context.Context) (twitch.ChatClient, error) { return reader, nil }, nil, nil, debuglog.Logger{})
+	client, err := NewIRCSource(context.Background(), func(context.Context) (twitch.ChatClient, error) { return reader, nil }, nil, nil, debuglog.Logger{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestSharedSourceCloseCancelsBlockedManualReconnect(t *testing.T) {
 		}
 		return blocked, nil
 	}
-	source, err := NewServiceIRCClient(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+	source, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestServiceChatSourceReconnectWithCancelledContextKeepsSession(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		first := newFakeTwitchTransport(4)
 		var dials atomic.Int32
-		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+		source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 			return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) {
 				if dials.Add(1) > 1 {
 					return newFakeTwitchTransport(4), nil
@@ -250,7 +250,7 @@ func TestServiceChatSourceReconnectReturnsCredentialSafeDialError(t *testing.T) 
 		const token = "oauth:abcdefghijklmnopqrstuvwxyz0123"
 		dialErr := errors.New("dial failed " + token)
 		var dials atomic.Int32
-		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+		source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 			return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) {
 				if dials.Add(1) > 1 {
 					return nil, dialErr
@@ -283,8 +283,8 @@ func TestServiceChatSourceReconnectReturnsCredentialSafeDialError(t *testing.T) 
 		if failed.Err == nil || strings.Contains(failed.Err.Error(), token) || !errors.Is(failed.Err, dialErr) {
 			t.Errorf("failed state Err = %v, want a redacted error wrapping the dial error", failed.Err)
 		}
-		// completeReconnect labels the failure with credentialSafeDetail.
-		if got, want := credentialSafeDetail(reconnectErr), credentialSafeDetail(dialErr); got != want {
+		// completeReconnect labels the failure with SafeDetail.
+		if got, want := SafeDetail(reconnectErr), SafeDetail(dialErr); got != want {
 			t.Errorf("reconnect label detail = %q, want unchanged %q", got, want)
 		}
 	})
@@ -298,12 +298,12 @@ func TestNewServiceChatSourceReturnsCredentialSafeStartError(t *testing.T) {
 	const token = "oauth:abcdefghijklmnopqrstuvwxyz0123"
 	dialErr := errors.New("dial failed " + token)
 
-	_, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+	_, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 		return nil, dialErr
 	}, "irc", nil)
 
 	if !errors.Is(err, dialErr) {
-		t.Fatalf("NewServiceChatSource = %v, want it to wrap the dial error", err)
+		t.Fatalf("NewServiceSource = %v, want it to wrap the dial error", err)
 	}
 	for _, text := range []string{err.Error(), fmt.Sprintf("%v", err), fmt.Sprintf("%+v", err)} {
 		if strings.Contains(text, token) {
@@ -319,18 +319,18 @@ func TestNewServiceChatSourceKeepsAuthStartErrorHint(t *testing.T) {
 	t.Parallel()
 	authErr := fmt.Errorf("auth_scope_missing: requires [user:read:chat]; run twi login --capability eventsub-read: %w", twitch.ErrAuthFailed)
 
-	_, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+	_, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 		return nil, authErr
 	}, "eventsub", nil)
 
 	if err == nil || err.Error() != authErr.Error() || !twitch.IsAuthError(err) {
-		t.Fatalf("NewServiceChatSource = %v, want %q kept as an auth error", err, authErr)
+		t.Fatalf("NewServiceSource = %v, want %q kept as an auth error", err, authErr)
 	}
 }
 
 func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {
 	t.Parallel()
-	source := &ServiceChatSource{parent: context.Background(), states: make(chan ConnectionState, 128)}
+	source := &ServiceSource{parent: context.Background(), states: make(chan ConnectionState, 128)}
 	for range cap(source.states) {
 		source.emitState(context.Background(), ConnectionState{Status: ConnectionConnected, Detail: "old readiness"})
 	}
@@ -351,7 +351,7 @@ func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {
 }
 func TestServiceReadinessStatesAreNotDuplicated(t *testing.T) {
 	t.Parallel()
-	source := &ServiceChatSource{parent: context.Background(), states: make(chan ConnectionState, 128), readyChannels: map[string]bool{}}
+	source := &ServiceSource{parent: context.Background(), states: make(chan ConnectionState, 128), readyChannels: map[string]bool{}}
 	for i := range 100 {
 		channel := fmt.Sprintf("channel_%d", i)
 		source.handle(context.Background(), chatservice.Event{Kind: chatservice.EventReady, Channel: channel})

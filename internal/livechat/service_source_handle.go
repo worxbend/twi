@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 )
 
 // handle applies one service event. Only the event goroutine calls it.
-func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event) {
+func (c *ServiceSource) handle(ctx context.Context, event chatservice.Event) {
 	switch event.Kind {
 	case chatservice.EventReady:
 		c.handleReady(ctx, event)
@@ -19,7 +19,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 	case chatservice.EventMalformed:
 		c.counters.malformed.Add(event.Skipped)
 	case chatservice.EventFailed:
-		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: credentialSafeDetail(event.Err), Err: event.Err, At: event.At})
+		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: SafeDetail(event.Err), Err: event.Err, At: event.At})
 	case chatservice.EventUnavailable:
 		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Channel: event.Channel, Detail: event.Reason, At: event.At})
 	case chatservice.EventReceived:
@@ -29,7 +29,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 
 // handleReady marks a channel ready, opens its recorder coverage when it is
 // captured and reports it joined.
-func (c *ServiceChatSource) handleReady(ctx context.Context, event chatservice.Event) {
+func (c *ServiceSource) handleReady(ctx context.Context, event chatservice.Event) {
 	c.mu.Lock()
 	c.readyChannels[twitch.ChannelKey(event.Channel)] = true
 	c.mu.Unlock()
@@ -41,7 +41,7 @@ func (c *ServiceChatSource) handleReady(ctx context.Context, event chatservice.E
 	c.emitState(ctx, c.joinedState(event.Channel, event.At))
 }
 
-func (c *ServiceChatSource) handleReceived(ctx context.Context, event chatservice.Event) {
+func (c *ServiceSource) handleReceived(ctx context.Context, event chatservice.Event) {
 	c.recordReceived(event)
 	switch e := event.Twitch; e.Kind {
 	case twitch.EventConnection:
@@ -55,7 +55,7 @@ func (c *ServiceChatSource) handleReceived(ctx context.Context, event chatservic
 
 // recordReceived submits the event when it maps to a record on a captured
 // channel.
-func (c *ServiceChatSource) recordReceived(event chatservice.Event) {
+func (c *ServiceSource) recordReceived(event chatservice.Event) {
 	if c.recorder == nil {
 		return
 	}
@@ -70,7 +70,7 @@ func (c *ServiceChatSource) recordReceived(event chatservice.Event) {
 
 // markRoomReady records readiness on every room state of a captured channel,
 // but reports the channel joined only the first time.
-func (c *ServiceChatSource) markRoomReady(ctx context.Context, room string, at time.Time) {
+func (c *ServiceSource) markRoomReady(ctx context.Context, room string, at time.Time) {
 	channel := twitch.ChannelKey(room)
 	if c.recorder != nil && c.captureSelected(room) {
 		if err := c.recorder.Ready(ctx, channel, at); err != nil {
@@ -86,13 +86,13 @@ func (c *ServiceChatSource) markRoomReady(ctx context.Context, room string, at t
 	}
 }
 
-func (c *ServiceChatSource) joinedState(channel string, at time.Time) ConnectionState {
+func (c *ServiceSource) joinedState(channel string, at time.Time) ConnectionState {
 	return ConnectionState{Status: ConnectionConnected, Channel: channel, Detail: "joined Twitch " + string(c.transport), At: at}
 }
 
 // deliverTwitchEvent offers e to its UI stream. A full message or moderation
 // stream counts a drop; user states and memberships drop silently.
-func (c *ServiceChatSource) deliverTwitchEvent(ctx context.Context, e twitch.Event) {
+func (c *ServiceSource) deliverTwitchEvent(ctx context.Context, e twitch.Event) {
 	switch e.Kind {
 	case twitch.EventMessage:
 		c.deliverMessage(ctx, e.Message)
@@ -113,7 +113,7 @@ func (c *ServiceChatSource) deliverTwitchEvent(ctx context.Context, e twitch.Eve
 
 // deliverMessage counts a message the full stream refused. Cancellation is
 // shutdown, not a drop.
-func (c *ServiceChatSource) deliverMessage(ctx context.Context, message twitch.ChatMessage) {
+func (c *ServiceSource) deliverMessage(ctx context.Context, message twitch.ChatMessage) {
 	if !offer(c.messages, message) && ctx.Err() == nil {
 		c.counters.dropped.Add(1)
 	}
@@ -121,7 +121,7 @@ func (c *ServiceChatSource) deliverMessage(ctx context.Context, message twitch.C
 
 // handleGap counts an EventGap's loss and records it. A gap that ends
 // coverage forgets readiness and reports the capture as reconnecting.
-func (c *ServiceChatSource) handleGap(ctx context.Context, event chatservice.Event) {
+func (c *ServiceSource) handleGap(ctx context.Context, event chatservice.Event) {
 	coverageEnded := event.Gap.InvalidatesReadiness()
 	if coverageEnded {
 		c.mu.Lock()

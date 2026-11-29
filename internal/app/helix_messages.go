@@ -1,9 +1,14 @@
 package app
 
-import "github.com/worxbend/twi/internal/twitch"
+import (
+	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/twitch"
+)
 
-// helixAuthFailedDetail is the Helix counterpart of authFailedDetail, whose
-// IRC wording and chat:read scope do not fit a Helix call.
+var credentialRedactor = secret.NewRedactor()
+
+// helixAuthFailedDetail is the Helix counterpart of livechat's IRC auth
+// failure detail, whose IRC wording and chat:read scope do not fit a Helix call.
 const helixAuthFailedDetail = "Twitch rejected your login (or the token expired); run `twi login` to re-authenticate"
 
 type helixErrorCase struct {
@@ -34,4 +39,8 @@ func helixSafeDetail(err error) string {
 		return helixAuthFailedDetail
 	}
 	return redactCredentialText(err.Error())
+}
+
+func redactCredentialText(value string) string {
+	return credentialRedactor.Redact(value)
 }

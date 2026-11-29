@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -149,7 +150,7 @@ func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellMod
 		return m, nil
 	}
 	if msg.err != nil {
-		state.failWith(composerSendFailed, "failed: "+credentialSafeSendDetail(msg.err), sent)
+		state.failWith(composerSendFailed, "failed: "+livechat.SafeSendDetail(msg.err), sent)
 		return m, nil
 	}
 

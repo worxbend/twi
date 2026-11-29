@@ -117,10 +117,11 @@ var productionRules = []rule{
 		pkgs: []string{"internal/livechat"},
 		allow: []string{
 			"internal/twitch", "internal/chatservice", "internal/history", "internal/capture",
-			"internal/automation", "internal/secret",
+			"internal/automation", "internal/automation/fromtwitch", "internal/secret", "internal/debuglog",
 		},
 		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L2: livechat feeds the TUI but never imports UI packages, history/sqlite or Twitch adapters",
+		why: "ADR 0011 L2: livechat feeds the TUI but never imports UI packages, history/sqlite or Twitch adapters; " +
+			"fromtwitch until T-097 moves the recorder hand-off behind capture",
 	},
 	{
 		pkgs: []string{"internal/capture"},
@@ -300,24 +301,21 @@ var productionRules = []rule{
 // Remove an entry in the commit that removes its edge. Never add one to land
 // a new edge: amend ADR 0011 and productionRules instead.
 var knownViolations = map[string]string{
-	"internal/app -> internal/automation":            "T-095",
-	"internal/app -> internal/automation/fromtwitch": "T-095",
-	"internal/app -> internal/chatservice":           "T-095",
-	"internal/cli -> internal/assets":                "T-132",
-	"internal/cli -> internal/sendquota":             "T-132",
-	"internal/cli -> internal/storage":               "T-132",
-	"internal/cli -> internal/twitch/eventsub":       "T-132",
-	"internal/cli -> internal/twitch/helix":          "T-132",
-	"internal/cli -> internal/twitch/irc":            "T-132",
-	"internal/config -> internal/theme":              "T-121",
-	"internal/config -> internal/twitch":             "T-121",
-	"internal/history -> database/sql":               "T-102",
-	"internal/history -> internal/paths":             "T-102",
-	"internal/history -> modernc.org/sqlite":         "T-102",
-	"internal/producer -> internal/runtimeauth":      "T-110",
-	"internal/producer -> internal/sendquota":        "T-110",
-	"internal/runtimeauth -> internal/twitch/helix":  "T-108",
-	"internal/twitch -> internal/auth":               "T-120",
+	"internal/cli -> internal/assets":               "T-132",
+	"internal/cli -> internal/sendquota":            "T-132",
+	"internal/cli -> internal/storage":              "T-132",
+	"internal/cli -> internal/twitch/eventsub":      "T-132",
+	"internal/cli -> internal/twitch/helix":         "T-132",
+	"internal/cli -> internal/twitch/irc":           "T-132",
+	"internal/config -> internal/theme":             "T-121",
+	"internal/config -> internal/twitch":            "T-121",
+	"internal/history -> database/sql":              "T-102",
+	"internal/history -> internal/paths":            "T-102",
+	"internal/history -> modernc.org/sqlite":        "T-102",
+	"internal/producer -> internal/runtimeauth":     "T-110",
+	"internal/producer -> internal/sendquota":       "T-110",
+	"internal/runtimeauth -> internal/twitch/helix": "T-108",
+	"internal/twitch -> internal/auth":              "T-120",
 }
 
 // testFileRules keep test fixtures inside their layer (ARCH-028).

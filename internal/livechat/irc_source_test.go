@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"bytes"
@@ -17,28 +17,28 @@ import (
 )
 
 // These tests port the behaviour of the old live chat client (deleted by
-// T-048) that ServiceIRCClient must also guarantee. Most run in a synctest
+// T-048) that IRCSource must also guarantee. Most run in a synctest
 // bubble: chatservice's goroutines and timers run on fake time and
 // synctest.Wait replaces sleeps and polling.
 //
-// Not ported, because ServiceIRCClient differs or offers no seam:
-//   - A failed ServiceChatSource.Reconnect reports only
-//     credentialSafeDetail(err); it does not say whether the reconnect was
+// Not ported, because IRCSource differs or offers no seam:
+//   - A failed ServiceSource.Reconnect reports only
+//     SafeDetail(err); it does not say whether the reconnect was
 //     manual or automatic.
 //   - Automatic reconnect lives inside chatservice; a manual Reconnect
 //     replaces the whole generation, so the stale-goroutine race has no
-//     ServiceIRCClient seam.
-//   - ServiceIRCClient does not log transport events; it logs only failed
+//     IRCSource seam.
+//   - IRCSource does not log transport events; it logs only failed
 //     rejoins and re-parts (SHELL-008).
 //   - Reconnect with an already-cancelled context stops the running session
 //     before it fails; the old client left that session running.
 //   - Intentional divergences, pinned elsewhere: the old client dropped a new
-//     state when its buffer was full, ServiceChatSource evicts the oldest for
+//     state when its buffer was full, ServiceSource evicts the oldest for
 //     critical states (TestServiceCriticalStateSurvivesSaturatedQueue); it
-//     dropped moderations at once, ServiceChatSource waits
+//     dropped moderations at once, ServiceSource waits
 //     moderationDeliveryTimeout first
 //     (TestServiceChatSourceModerationWaitIsBounded, SHELL-007); it dropped
-//     the oldest queued message on overflow, ServiceChatSource drops the
+//     the oldest queued message on overflow, ServiceSource drops the
 //     newest (TestServiceChatSourceHandle).
 
 // transportQueue hands out transports in order, then fails.
@@ -60,18 +60,18 @@ func (q *transportQueue) next(context.Context) (twitch.ChatClient, error) {
 	return next, nil
 }
 
-func startServiceIRCClient(t *testing.T, recorder ChatRecorder, transports ...twitch.ChatClient) *ServiceIRCClient {
+func startServiceIRCClient(t *testing.T, recorder Recorder, transports ...twitch.ChatClient) *IRCSource {
 	t.Helper()
 	queue := &transportQueue{transports: transports}
-	client, err := NewServiceIRCClient(context.Background(), queue.next, []string{"alpha"}, recorder, debuglog.Logger{})
+	client, err := NewIRCSource(context.Background(), queue.next, []string{"alpha"}, recorder, debuglog.Logger{})
 	if err != nil {
-		t.Fatalf("NewServiceIRCClient error = %v", err)
+		t.Fatalf("NewIRCSource error = %v", err)
 	}
 	return client
 }
 
 // drainStates returns the queued states as status|channel|detail.
-func drainStates(client *ServiceIRCClient) []string {
+func drainStates(client *IRCSource) []string {
 	var states []string
 	for len(client.ConnectionStates()) > 0 {
 		state := <-client.ConnectionStates()
@@ -225,14 +225,14 @@ func TestServiceIRCClientNothingEmitsAfterClose(t *testing.T) {
 		if _, ok := <-client.Moderations(); ok {
 			t.Error("moderation stream still open after Close")
 		}
-		if err := client.Reconnect(context.Background()); !errors.Is(err, ErrLiveChatClientClosed) {
-			t.Errorf("Reconnect after Close = %v, want %v", err, ErrLiveChatClientClosed)
+		if err := client.Reconnect(context.Background()); !errors.Is(err, ErrClosed) {
+			t.Errorf("Reconnect after Close = %v, want %v", err, ErrClosed)
 		}
-		if _, err := client.Send(context.Background(), SendRequest{Channel: "alpha", Text: "late"}); !errors.Is(err, ErrLiveChatDisconnected) {
-			t.Errorf("Send after Close = %v, want %v", err, ErrLiveChatDisconnected)
+		if _, err := client.Send(context.Background(), SendRequest{Channel: "alpha", Text: "late"}); !errors.Is(err, ErrDisconnected) {
+			t.Errorf("Send after Close = %v, want %v", err, ErrDisconnected)
 		}
-		if err := client.JoinChannel(context.Background(), "beta"); !errors.Is(err, ErrLiveChatDisconnected) {
-			t.Errorf("JoinChannel after Close = %v, want %v", err, ErrLiveChatDisconnected)
+		if err := client.JoinChannel(context.Background(), "beta"); !errors.Is(err, ErrDisconnected) {
+			t.Errorf("JoinChannel after Close = %v, want %v", err, ErrDisconnected)
 		}
 	})
 }
@@ -420,7 +420,7 @@ func TestServiceIRCClientRejectsReconnectWhileOneIsInFlight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		factory := &blockingFactory{blockAt: 2, entered: make(chan struct{}), release: make(chan struct{})}
 		factory.transports = []twitch.ChatClient{newFakeTwitchTransport(4), newFakeTwitchTransport(4)}
-		client, err := NewServiceIRCClient(context.Background(), factory.next, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(context.Background(), factory.next, []string{"alpha"}, nil, debuglog.Logger{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -538,7 +538,7 @@ func TestServiceIRCClientReportsAndLogsAFailedRejoin(t *testing.T) {
 		var logs bytes.Buffer
 		logger := debuglog.New(&logs, debuglog.Options{Enabled: true})
 		queue := &transportQueue{transports: []twitch.ChatClient{newFakeTwitchTransport(4), refusingJoinTransport{newFakeTwitchTransport(4)}}}
-		client, err := NewServiceIRCClient(context.Background(), queue.next, []string{"alpha"}, nil, logger)
+		client, err := NewIRCSource(context.Background(), queue.next, []string{"alpha"}, nil, logger)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -607,7 +607,7 @@ func TestServiceIRCClientReconnectClosesOldTransportFirstAndCanRetry(t *testing.
 		first := factory.queueTransport(newFakeTwitchTransport(4))
 		factory.queueError(errors.New("dial failed access_token=secret-token&client_secret=super-secret"))
 		second := factory.queueTransport(newFakeTwitchTransport(4))
-		client, err := NewServiceIRCClient(context.Background(), factory.newTransport, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(context.Background(), factory.newTransport, []string{"alpha"}, nil, debuglog.Logger{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -627,8 +627,8 @@ func TestServiceIRCClientReconnectClosesOldTransportFirstAndCanRetry(t *testing.
 		if !strings.HasPrefix(last, string(ConnectionFailed)+"|") || strings.Contains(last, "secret-token") || strings.Contains(last, "super-secret") {
 			t.Errorf("last state = %q, want a redacted failure", last)
 		}
-		if !errors.Is(sendErr, ErrLiveChatDisconnected) {
-			t.Errorf("Send after failed Reconnect = %v, want %v", sendErr, ErrLiveChatDisconnected)
+		if !errors.Is(sendErr, ErrDisconnected) {
+			t.Errorf("Send after failed Reconnect = %v, want %v", sendErr, ErrDisconnected)
 		}
 		if retried != nil || !second.connectCalled() {
 			t.Errorf("second Reconnect = %v, replacement connected %v; want nil and connected", retried, second.connectCalled())

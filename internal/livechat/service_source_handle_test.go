@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
-// callRecorder logs each recorder call ServiceChatSource makes and returns
+// callRecorder logs each recorder call ServiceSource makes and returns
 // err from every call.
 type callRecorder struct {
 	mu    sync.Mutex
@@ -74,10 +74,6 @@ type handleObservation struct {
 	Calls       []string
 }
 
-// The status line finds the malformed counter by type assertion, so a
-// renamed method would hide it silently. Fail the build instead.
-var _ MalformedNotificationCounter = (*ServiceChatSource)(nil)
-
 type serviceHandleCase struct {
 	name          string
 	recorder      recorderKind
@@ -118,7 +114,7 @@ var lifecycleHandleCases = []serviceHandleCase{
 	},
 	{
 		// SHELL-005: this pinned the bug that a recorder without Fail dropped
-		// the error silently. Fail is now part of ChatRecorder, so every
+		// the error silently. Fail is now part of Recorder, so every
 		// recorder receives it.
 		name:        "recorder failure always reaches Fail",
 		recorder:    withRecorder,
@@ -156,7 +152,7 @@ var lifecycleHandleCases = []serviceHandleCase{
 	},
 	{
 		// SHELL-005: this pinned the bug that a recorder without Loss recorded
-		// no overflow gap. Loss is now part of ChatRecorder, so every
+		// no overflow gap. Loss is now part of Recorder, so every
 		// recorder receives it.
 		name:     "overflow gap always records Loss",
 		recorder: withRecorder,
@@ -182,7 +178,7 @@ var lifecycleHandleCases = []serviceHandleCase{
 	{
 		name:   "auth failure detail is actionable",
 		events: []chatservice.Event{{Kind: chatservice.EventFailed, Err: twitch.ErrAuthFailed}},
-		want:   handleObservation{States: []string{"failed||" + credentialSafeDetail(twitch.ErrAuthFailed)}},
+		want:   handleObservation{States: []string{"failed||" + SafeDetail(twitch.ErrAuthFailed)}},
 	},
 	{
 		name:   "unavailable channel fails that channel with the reason",
@@ -286,8 +282,8 @@ func TestServiceChatSourceHandle(t *testing.T) {
 
 // newSource builds a source whose capture selection is #alpha. The user-state
 // and membership streams hold one value so a second one is dropped.
-func (c serviceHandleCase) newSource() (*ServiceChatSource, *callRecorder) {
-	source := &ServiceChatSource{
+func (c serviceHandleCase) newSource() (*ServiceSource, *callRecorder) {
+	source := &ServiceSource{
 		parent:          context.Background(),
 		transport:       "irc",
 		messages:        make(chan twitch.ChatMessage, c.messageBuffer),
@@ -306,7 +302,7 @@ func (c serviceHandleCase) newSource() (*ServiceChatSource, *callRecorder) {
 	return source, recorder
 }
 
-func observeHandle(source *ServiceChatSource, recorder *callRecorder) handleObservation {
+func observeHandle(source *ServiceSource, recorder *callRecorder) handleObservation {
 	got := handleObservation{
 		Moderations: len(source.Moderations()),
 		UserStates:  len(source.UserStates()),
@@ -331,7 +327,7 @@ func moderation(channel string) chatservice.Event {
 }
 
 // fillModerations leaves the moderation stream full, as a stalled UI would.
-func fillModerations(source *ServiceChatSource) {
+func fillModerations(source *ServiceSource) {
 	for range cap(source.moderations.events) {
 		source.moderations.events <- twitch.ModerationEvent{}
 	}
@@ -470,7 +466,7 @@ func TestServiceChatSourceReportsServiceIdentity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		reader := newFakeTwitchTransport(4)
 		identity := twitch.TokenIdentity{UserID: "42", Login: "reader"}
-		source, err := NewServiceChatSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+		source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 			return chatservice.New(chatservice.Config{
 				Channels: twitchtest.MustChannels("alpha"),
 				Identity: func() twitch.TokenIdentity { return identity },

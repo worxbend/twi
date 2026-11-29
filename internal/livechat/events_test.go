@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// These tests pin the event mappers ServiceChatSource uses. They port the
+// These tests pin the event mappers ServiceSource uses. They port the
 // mapping assertions of the old live chat client's bridge tests, which
 // reached the mappers only through that client.
 
@@ -41,8 +41,8 @@ func TestStateFromConnectionEvent(t *testing.T) {
 
 // TestMessageFromNoticeMatchesErrorFilterByRawTagAndLeavesIDEmpty: the
 // msg-id travels in RawTags, so the error filter matches without a failure
-// word in the text, and ID stays empty so Twitch's reused msg-id never keys
-// the row cache.
+// word in the text (app's TestErrorFilterMatchesNoticeMsgIDRawTag),
+// and ID stays empty so Twitch's reused msg-id never keys the row cache.
 func TestMessageFromNoticeMatchesErrorFilterByRawTagAndLeavesIDEmpty(t *testing.T) {
 	got := messageFromNotice(twitch.Notice{
 		Channel: "example",
@@ -54,8 +54,8 @@ func TestMessageFromNoticeMatchesErrorFilterByRawTagAndLeavesIDEmpty(t *testing.
 	if got.ID != "" || got.Type != twitch.MessageTypeNotice || got.Channel != "example" {
 		t.Fatalf("notice message = %#v, want an id-less notice in #example", got)
 	}
-	if !messageMatchesFilter(got, messageFilterErrors, "") {
-		t.Fatalf("notice message did not match the error filter from raw tags: %#v", got)
+	if got.RawTags["msg-id"] != "login_failed" {
+		t.Fatalf("notice message lost the msg-id raw tag the error filter matches: %#v", got)
 	}
 	if strings.Contains(strings.ToLower(got.Text), "failed") {
 		t.Fatalf("notice text %q contains a failure word; want a raw-tag-only match", got.Text)

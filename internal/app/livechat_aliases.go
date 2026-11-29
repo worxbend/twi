@@ -14,6 +14,9 @@ type (
 	ConnectionStatus     = livechat.ConnectionStatus
 	SendRequest          = livechat.SendRequest
 	SendResult           = livechat.SendResult
+	ServiceChatSource    = livechat.ServiceSource
+	ServiceIRCClient     = livechat.IRCSource
+	HistoryChatSource    = livechat.HistorySource
 )
 
 const (
@@ -30,4 +33,8 @@ var (
 	ErrReconnectInProgress  = livechat.ErrReconnectInProgress
 	ErrLiveChatClientClosed = livechat.ErrClosed
 	ErrLiveChatDisconnected = livechat.ErrDisconnected
+
+	NewServiceChatSource = livechat.NewServiceSource
+	NewServiceIRCClient  = livechat.NewIRCSource
+	NewHistoryChatSource = livechat.NewHistorySource
 )

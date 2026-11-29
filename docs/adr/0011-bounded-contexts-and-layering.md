@@ -133,7 +133,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `twitch` | `secret` | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json`, gempir |
 | `auth` | `secret`, `textsafe`, `twitch/jsonbody` | none | UI, L2, L5 |
 | `chatservice` | `twitch` | none | UI, `livechat`, `capture`, `history`, adapters |
-| `livechat` | `twitch`, `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret` | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
+| `livechat` | `twitch`, `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `automation/fromtwitch` (recorder hand-off until T-097 moves it behind `capture`), `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
 | `producer` | `twitch`, `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
 | `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
@@ -188,6 +188,15 @@ imports `automation/fromtwitch` instead of `output`, so the known violation
 `livechat` (amend its row) or behind `capture`. `output` keeps `textsafe`:
 its text format must escape and sanitise record fields for the terminal, so
 T-099 allowed the edge instead of moving the sanitiser out (plan 9.3 #4).
+
+T-095 moved the chat sources from `app` to `livechat`, and the translation
+went with them: `livechat` may import `automation/fromtwitch` until T-097's
+`capture.Recorder` observes `chatservice.Event` directly and the import
+leaves `livechat`. The IRC source logs failed rejoins, so `livechat` may also
+import `debuglog` for its `Logger`, the same declared exception `app` has.
+The history source reads local history through `livechat.HistoryFeed`,
+because `history` still links SQLite until T-102; `cli` injects the opener
+until T-101 makes `history.Reader` the port.
 
 ### Enforcement
 

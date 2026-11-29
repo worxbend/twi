@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"context"
@@ -22,7 +22,7 @@ type fakeTwitchTransport struct {
 }
 
 // Join and Depart make the fake a twitch.ChannelJoiner, which is what
-// ServiceIRCClient replays runtime channel changes through after a reconnect.
+// IRCSource replays runtime channel changes through after a reconnect.
 func (t *fakeTwitchTransport) Join(_ context.Context, channels ...string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -139,7 +139,7 @@ func (t *blockingConnectTransport) Connect(ctx context.Context) (<-chan twitch.E
 	close(t.connectEntered)
 	select {
 	case <-t.closedCh:
-		return nil, ErrLiveChatClientClosed
+		return nil, ErrClosed
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

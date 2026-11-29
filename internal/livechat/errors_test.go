@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"context"
@@ -24,19 +24,19 @@ func TestCredentialSafeDetailDoesNotMisreadTLSErrors(t *testing.T) {
 		errors.New("read tcp: connection reset by peer"),
 		errors.New("i/o timeout"),
 	} {
-		detail := credentialSafeDetail(err)
+		detail := SafeDetail(err)
 		if strings.Contains(detail, "verify username, OAuth token") {
-			t.Errorf("credentialSafeDetail(%v) = %q, want the real error, not credential guidance", err, detail)
+			t.Errorf("SafeDetail(%v) = %q, want the real error, not credential guidance", err, detail)
 		}
 	}
 }
 
 func TestCredentialSafeDetailReportsRealAuthFailures(t *testing.T) {
 	err := errors.Join(twitch.ErrAuthFailed, errors.New("login authentication failed"))
-	detail := credentialSafeDetail(err)
+	detail := SafeDetail(err)
 	for _, want := range []string{"OAuth token", "chat:read"} {
 		if !strings.Contains(detail, want) {
-			t.Errorf("credentialSafeDetail = %q, want it to mention %q", detail, want)
+			t.Errorf("SafeDetail = %q, want it to mention %q", detail, want)
 		}
 	}
 }

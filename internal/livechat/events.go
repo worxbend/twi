@@ -1,4 +1,4 @@
-package app
+package livechat
 
 import (
 	"maps"
@@ -35,7 +35,7 @@ func stateFromConnectionEvent(event twitch.ConnectionEvent) ConnectionState {
 		}
 		if event.Err != nil {
 			state.Status = ConnectionFailed
-			state.Detail = credentialSafeDetail(event.Err)
+			state.Detail = SafeDetail(event.Err)
 		}
 		return state
 	default:
@@ -136,4 +136,16 @@ func noticeDisplayFragments(systemText, userText string, fragments []twitch.Mess
 		prefix += " "
 	}
 	return append([]twitch.MessageFragment{{Type: twitch.FragmentText, Text: prefix}}, observed...)
+}
+
+// nonEmptyStrings returns the values that are not blank, trimmed.
+func nonEmptyStrings(values ...string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
 }

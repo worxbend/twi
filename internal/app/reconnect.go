@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/livechat"
 )
 
 type reconnectingChatClient interface {
@@ -100,6 +101,6 @@ func reconnectOutcome(err error) (status ConnectionStatus, detail string, keepPr
 	case errors.Is(err, context.Canceled):
 		return ConnectionDisconnected, "manual reconnect canceled; retry with ctrl+r", false
 	default:
-		return ConnectionFailed, "manual reconnect failed: " + credentialSafeDetail(err) + "; retry with ctrl+r", false
+		return ConnectionFailed, "manual reconnect failed: " + livechat.SafeDetail(err) + "; retry with ctrl+r", false
 	}
 }
