@@ -7,15 +7,19 @@ import (
 
 // Options controls message rendering and wrapping.
 type Options struct {
+	Settings
+	MessageContext
+}
+
+// Settings are the inputs to Rows that hold for a whole chat pane rather than
+// for one message. A change to any of them changes how every message renders,
+// so a cache of rendered rows must be dropped whenever Settings differ.
+type Settings struct {
 	Width   int
 	Palette theme.Palette
 	Assets  AssetOptions
 	Layout  display.LayoutMode
 	Badges  display.BadgeMode
-	// ContinuesGroup marks a message as following another from the same
-	// author. [display.LayoutGrouped] uses it to suppress the repeated
-	// author header.
-	ContinuesGroup bool
 	// FullUsername renders "DisplayName (login)" when Twitch's display name
 	// differs from the login by more than capitalization, so localized or
 	// stylized display names stay traceable to a real account.
@@ -23,16 +27,25 @@ type Options struct {
 	// HighlightEmotes draws emotes and emoji on a tinted background so they
 	// separate visually from surrounding text.
 	HighlightEmotes bool
+}
+
+// MessageContext is what Rows needs to know about one message that the
+// message cannot say about itself.
+type MessageContext struct {
+	// ContinuesGroup marks a message as following another from the same
+	// author. [display.LayoutGrouped] uses it to suppress the repeated
+	// author header.
+	ContinuesGroup bool
 	// Meta is optional author context rendered beside the username.
 	Meta AuthorMeta
 }
 
 // DefaultOptions returns renderer options using the default theme palette.
 func DefaultOptions(width int) Options {
-	return Options{
+	return Options{Settings: Settings{
 		Width:   width,
 		Palette: theme.DefaultPalette(),
-	}
+	}}
 }
 
 func (o Options) layout() display.LayoutMode {

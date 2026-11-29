@@ -2,12 +2,15 @@ package app
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -110,6 +113,72 @@ func TestChatRowCacheInvalidatesOnResize(t *testing.T) {
 
 	if before == after {
 		t.Fatal("resizing did not change the rendered rows; the row cache ignored the width change")
+	}
+}
+
+// TestChatRowCacheClearsWhenAnySettingChanges guards the whole-cache key
+// against drifting from what render reads: changing any leaf of
+// render.Settings, including the ones the app holds constant today, must
+// re-render a cached message.
+func TestChatRowCacheClearsWhenAnySettingChanges(t *testing.T) {
+	message := twitch.ChatMessage{ID: "m-1", Text: "hello"}
+	base := render.DefaultOptions(80)
+	for _, leaf := range settingsLeaves(reflect.TypeFor[render.Settings](), nil, "") {
+		t.Run(leaf.name, func(t *testing.T) {
+			cache := newChatRowCache()
+			renders := 0
+			countRender := func() []render.Row { renders++; return nil }
+			cache.rows(message, base, countRender)
+			cache.rows(message, base, countRender)
+			if renders != 1 {
+				t.Fatalf("unchanged settings rendered %d times, want 1", renders)
+			}
+
+			changed := base
+			changeLeaf(t, reflect.ValueOf(&changed.Settings).Elem().FieldByIndex(leaf.index))
+			cache.rows(message, changed, countRender)
+			if renders != 2 {
+				t.Fatalf("changing %s served cached rows; the cache key misses it", leaf.name)
+			}
+		})
+	}
+}
+
+type settingsLeaf struct {
+	name  string
+	index []int
+}
+
+// settingsLeaves lists every non-struct field reachable from typ, so a field
+// added to a nested settings struct is covered without editing the test.
+func settingsLeaves(typ reflect.Type, index []int, prefix string) []settingsLeaf {
+	var leaves []settingsLeaf
+	for i := range typ.NumField() {
+		field := typ.Field(i)
+		fieldIndex := append(slices.Clone(index), i)
+		name := prefix + field.Name
+		if field.Type.Kind() == reflect.Struct {
+			leaves = append(leaves, settingsLeaves(field.Type, fieldIndex, name+".")...)
+			continue
+		}
+		leaves = append(leaves, settingsLeaf{name: name, index: fieldIndex})
+	}
+	return leaves
+}
+
+// changeLeaf gives a settings field a different value. A field kind it does
+// not know fails the test, so a new kind of setting gets a deliberate rule.
+func changeLeaf(t *testing.T, field reflect.Value) {
+	t.Helper()
+	switch field.Kind() {
+	case reflect.String:
+		field.SetString(field.String() + "x")
+	case reflect.Bool:
+		field.SetBool(!field.Bool())
+	case reflect.Int:
+		field.SetInt(field.Int() + 1)
+	default:
+		t.Fatalf("no rule to change a %s setting", field.Kind())
 	}
 }
 

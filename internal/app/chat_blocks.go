@@ -92,37 +92,20 @@ func (m shellModel) visibleChatRowBlocks(layout shellLayout) []chatRowBlock {
 	// Rendering happens after grouping because LayoutGrouped needs to know
 	// whether a message continues the previous author's block. Reveal frames
 	// are already-rendered partial rows, so they are left as-is.
-	params := m.chatRenderParams(rowWidth)
+	paneOpts := m.renderOptions(rowWidth)
 	for index := range blocks {
 		if blocks[index].revealed {
 			continue
 		}
 		message := blocks[index].message
-		continuesGroup := blocks[index].continuesGroup
-		meta := m.authorMeta(message)
-		blocks[index].rows = m.rowCache.rows(message, continuesGroup, meta, params, func() []render.Row {
-			opts := m.renderOptions(rowWidth)
-			opts.ContinuesGroup = continuesGroup
-			opts.Meta = meta
+		opts := paneOpts
+		opts.ContinuesGroup = blocks[index].continuesGroup
+		opts.Meta = m.authorMeta(message)
+		blocks[index].rows = m.rowCache.rows(message, opts, func() []render.Row {
 			return render.Rows(message, opts)
 		})
 	}
 	return blocks
-}
-
-// chatRenderParams mirrors the non-message inputs of renderOptions so the row
-// cache can detect a change that invalidates every cached message.
-func (m shellModel) chatRenderParams(width int) chatRenderParams {
-	opts := m.renderOptions(width)
-	return chatRenderParams{
-		width:        opts.Width,
-		layout:       opts.Layout,
-		badges:       opts.Badges,
-		highlight:    opts.HighlightEmotes,
-		fullUsername: opts.FullUsername,
-		showAvatars:  opts.Assets.ShowAvatars,
-		palette:      opts.Palette,
-	}
 }
 
 func (m shellModel) messageVisibleForState(state *channelState, message twitch.ChatMessage) bool {
