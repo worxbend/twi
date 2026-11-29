@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/sendquota"
@@ -219,7 +220,7 @@ func ValidateText(text string) error {
 }
 
 // Identity returns the validated sender identity without credential material.
-func (s *Service) Identity() twitch.TokenIdentity { return s.config.Auth.Identity() }
+func (s *Service) Identity() auth.TokenIdentity { return s.config.Auth.Identity() }
 
 func (s *Service) Close() error {
 	if s.config.Close != nil {

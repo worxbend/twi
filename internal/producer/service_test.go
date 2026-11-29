@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"testing"
+
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
-	"testing"
 )
 
 type authorization struct {
@@ -18,8 +20,8 @@ type authorization struct {
 
 func (a *authorization) ValidateIfDue(context.Context) error { return a.validateErr }
 func (a *authorization) Refresh(context.Context) error       { a.refreshes++; return a.refreshErr }
-func (a *authorization) Identity() twitch.TokenIdentity {
-	return twitch.TokenIdentity{Login: "account", UserID: "sender"}
+func (a *authorization) Identity() auth.TokenIdentity {
+	return auth.TokenIdentity{Login: "account", UserID: "sender"}
 }
 
 func TestAcknowledgementAndAmbiguousSendContract(t *testing.T) {

@@ -3,6 +3,7 @@ package producer
 import (
 	"context"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -10,7 +11,7 @@ import (
 type Authorization interface {
 	ValidateIfDue(context.Context) error
 	Refresh(context.Context) error
-	Identity() twitch.TokenIdentity
+	Identity() auth.TokenIdentity
 }
 type Request struct {
 	BroadcasterID, SenderID, Text, Reply string
