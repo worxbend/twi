@@ -1,5 +1,5 @@
 # Upper bounds for direct shell-internal access in internal/app/*_test.go
 # outside harness_test.go, checked by scripts/check-test-coupling.sh.
 # Lower a number in the change that brings its count down; never raise one.
-updated_shellmodel_casts=240
+updated_shellmodel_casts=238
 active_channel_state_calls=316

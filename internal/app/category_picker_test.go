@@ -20,7 +20,7 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 			"Fortnite": {ID: "33214", Name: "Fortnite"},
 		}},
 	})
-	model.streamInfo.category = "Old Game"
+	loadStreamInfo(&model, broadcast.ChannelInfo{GameName: "Old Game", GameID: "1"})
 
 	stale := model.openCategoryPicker()().(categoryPickerResultsMsg)
 
@@ -28,7 +28,7 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 	// flight and must not overwrite the new session's results.
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
-	model.streamInfo.category = "Fortnite"
+	setStreamInfoCategory(&model, "Fortnite", "33214")
 	fresh := model.openCategoryPicker()().(categoryPickerResultsMsg)
 
 	model.onCategoryPickerResults(stale)
@@ -70,13 +70,13 @@ func TestCategoryPickerSearchesOnlyWhenTheQueryChanges(t *testing.T) {
 // and clear the category.
 func TestCategoryPickerEnterCommitsTheDrawnRow(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
-	h.m.streamInfo.category = "Art"
+	loadStreamInfo(&h.m, broadcast.ChannelInfo{GameName: "Art", GameID: "1"})
 	h.m.openOverlay(overlayCategory)
 	h.m.overlays.categoryPicker.results = []broadcast.Game{{ID: "1", Name: "Art"}, {ID: "2", Name: "Chess"}}
 	h.m.overlays.categoryPicker.selected = 9
 
 	h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if got, want := h.m.streamInfo.category, "Chess"; got != want {
+	if got, want := streamInfoValue(h.m, streamInfoFieldCategory), "Chess"; got != want {
 		t.Fatalf("category after enter = %q, want %q (the drawn row)", got, want)
 	}
 }
@@ -91,7 +91,7 @@ func TestCategoryPickerEscInvalidatesInFlightWork(t *testing.T) {
 			"Fortnite": {ID: "33214", Name: "Fortnite"},
 		}},
 	})
-	model.streamInfo.category = "Fortnite"
+	loadStreamInfo(&model, broadcast.ChannelInfo{GameName: "Fortnite", GameID: "33214"})
 
 	inFlight := model.openCategoryPicker()().(categoryPickerResultsMsg)
 

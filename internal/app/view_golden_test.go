@@ -133,7 +133,7 @@ func sceneCategoryPicker(t *testing.T) string {
 			"Just Chatting":                 {ID: "509658", Name: "Just Chatting"},
 		}},
 	})
-	h.m.streamInfo.category = "Software"
+	loadStreamInfo(&h.m, broadcast.ChannelInfo{GameName: "Software"})
 	h.run(h.m.openCategoryPicker())
 	return h.view()
 }

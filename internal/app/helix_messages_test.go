@@ -27,7 +27,7 @@ func helixScreenCases() []helixScreenCase {
 			name:   "stream info",
 			open:   func(h *shellHarness) { h.m.activeTab = tabStreamInfo },
 			result: func(_ *shellHarness, err error) tea.Msg { return streamInfoLoadedMsg{err: err} },
-			stored: func(h *shellHarness) string { return h.m.streamInfo.loadErr },
+			stored: func(h *shellHarness) string { return streamInfoLoadError(h.m) },
 		},
 		{
 			name: "stream markers",

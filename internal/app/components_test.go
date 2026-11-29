@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -188,8 +189,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 			name: "stream title containing failed",
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				m.streamInfo.loaded = true
-				m.streamInfo.title = "run failed"
+				loadStreamInfo(&m, broadcast.ChannelInfo{Title: "run failed"})
 				m.streamInfo.selected = streamInfoFieldLanguage
 				return m.styleFormLines(m.streamInfoLines(width, 10), width)
 			},
@@ -200,8 +200,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 			name: "stream tags containing saved",
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				m.streamInfo.loaded = true
-				m.streamInfo.tags = "saved, chill"
+				loadStreamInfo(&m, broadcast.ChannelInfo{Tags: []string{"saved", "chill"}})
 				m.streamInfo.selected = streamInfoFieldTitle
 				return m.styleFormLines(m.streamInfoLines(width, 10), width)
 			},
@@ -246,7 +245,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 			name: "stream info load failure",
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				m.streamInfo.loadErr = reason
+				m.onStreamInfoLoaded(streamInfoLoadedMsg{err: errors.New(reason)})
 				return m.styleFormLines(m.streamInfoLines(width, 12), width)
 			},
 			first:   1,
@@ -256,8 +255,8 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 			name: "stream info save failure",
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				m.streamInfo.loaded = true
-				m.streamInfo.saveErr = reason
+				loadStreamInfo(&m, broadcast.ChannelInfo{})
+				m.onStreamInfoSaved(streamInfoSavedMsg{err: errors.New(reason)})
 				return m.styleFormLines(m.streamInfoLines(width, 12), width)
 			},
 			first:   0,
@@ -305,8 +304,8 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 			name: "stream info saved",
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				m.streamInfo.loaded = true
-				m.streamInfo.saveOK = true
+				loadStreamInfo(&m, broadcast.ChannelInfo{})
+				m.onStreamInfoSaved(streamInfoSavedMsg{})
 				return m.styleFormLines(m.streamInfoLines(width, 10), width)
 			},
 			text: " Stream Info: saved",

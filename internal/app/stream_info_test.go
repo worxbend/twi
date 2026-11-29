@@ -15,22 +15,21 @@ import (
 )
 
 func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	model.width, model.height = 88, 20
+	h := newMockHarness(t, "example", config.Default(), nil)
+	h.m.width, h.m.height = 88, 20
 
-	if model.activeTab != tabChat {
-		t.Fatalf("default activeTab = %v, want tabChat", model.activeTab)
+	if h.m.activeTab != tabChat {
+		t.Fatalf("default activeTab = %v, want tabChat", h.m.activeTab)
 	}
-	if !strings.Contains(model.View().Content, "*1:Chat") {
-		t.Fatalf("view missing active chat tab marker:\n%s", model.View().Content)
+	if view := h.view(); !strings.Contains(view, "*1:Chat") {
+		t.Fatalf("view missing active chat tab marker:\n%s", view)
 	}
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt})
-	model = updated.(shellModel)
-	if model.activeTab != tabStreamInfo {
-		t.Fatalf("activeTab after alt+2 = %v, want tabStreamInfo", model.activeTab)
+	h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt})
+	if h.m.activeTab != tabStreamInfo {
+		t.Fatalf("activeTab after alt+2 = %v, want tabStreamInfo", h.m.activeTab)
 	}
-	view := model.View().Content
+	view := h.view()
 	if !strings.Contains(view, "*2:Stream Info") {
 		t.Fatalf("view missing active stream-info tab marker:\n%s", view)
 	}
@@ -38,13 +37,12 @@ func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
 		t.Fatalf("view with no channelManager should show unavailable message:\n%s", view)
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: '1', Mod: tea.ModAlt})
-	model = updated.(shellModel)
-	if model.activeTab != tabChat {
-		t.Fatalf("activeTab after alt+1 = %v, want tabChat", model.activeTab)
+	h.press(tea.KeyPressMsg{Code: '1', Mod: tea.ModAlt})
+	if h.m.activeTab != tabChat {
+		t.Fatalf("activeTab after alt+1 = %v, want tabChat", h.m.activeTab)
 	}
-	if !strings.Contains(model.View().Content, "Message #example") {
-		t.Fatalf("view after switching back to chat missing composer:\n%s", model.View().Content)
+	if view := h.view(); !strings.Contains(view, "Message #example") {
+		t.Fatalf("view after switching back to chat missing composer:\n%s", view)
 	}
 }
 
@@ -146,8 +144,8 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	if model.streamInfo.editing {
 		t.Fatal("editing = true after commit, want false")
 	}
-	if model.streamInfo.title != "New title" {
-		t.Fatalf("title = %q, want %q", model.streamInfo.title, "New title")
+	if got := streamInfoValue(model, streamInfoFieldTitle); got != "New title" {
+		t.Fatalf("title = %q, want %q", got, "New title")
 	}
 
 	updated, cmd := model.handleStreamInfoKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
@@ -160,7 +158,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 		t.Fatalf("streamInfoSavedMsg.err = %v, want nil", saved.err)
 	}
 	model.onStreamInfoSaved(saved)
-	if !model.streamInfo.saveOK {
+	if !streamInfoSaved(model) {
 		t.Fatal("saveOK = false after successful save")
 	}
 	if !channelManager.modified {
@@ -191,8 +189,7 @@ func TestStreamInfoCategoryChangeSendsPickedGameID(t *testing.T) {
 	// The category picker is the only way to change category, and it always
 	// sets the name and ID together (see commitCategoryPickerSelection), so
 	// save should send the already-known ID without any lookup.
-	model.streamInfo.category = "New Game"
-	model.streamInfo.categoryGameID = "999"
+	setStreamInfoCategory(&model, "New Game", "999")
 	cmd := model.scheduleStreamInfoSave()
 	saved := cmd().(streamInfoSavedMsg)
 	if saved.err != nil {
@@ -268,8 +265,8 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	if model.overlays.active == overlayCategory {
 		t.Fatal("categoryPicker.open = true after enter, want closed")
 	}
-	if model.streamInfo.category != "Fortnite" || model.streamInfo.categoryGameID != "33214" {
-		t.Fatalf("category = %q id = %q, want Fortnite/33214", model.streamInfo.category, model.streamInfo.categoryGameID)
+	if name, id := streamInfoValue(model, streamInfoFieldCategory), streamInfoCategoryGameID(model); name != "Fortnite" || id != "33214" {
+		t.Fatalf("category = %q id = %q, want Fortnite/33214", name, id)
 	}
 }
 
@@ -277,22 +274,20 @@ func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
 	useBroadcast(&model, "", broadcast.Ports{Games: &appFakeGameLookup{games: map[string]broadcast.Game{}}})
-	model.streamInfo.category = "Old Game"
-	model.streamInfo.categoryGameID = "1"
+	setStreamInfoCategory(&model, "Old Game", "1")
 	model.overlays.active = overlayCategory
 
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
-	if model.streamInfo.category != "" || model.streamInfo.categoryGameID != "" {
-		t.Fatalf("category = %q id = %q, want cleared", model.streamInfo.category, model.streamInfo.categoryGameID)
+	if name, id := streamInfoValue(model, streamInfoFieldCategory), streamInfoCategoryGameID(model); name != "" || id != "" {
+		t.Fatalf("category = %q id = %q, want cleared", name, id)
 	}
 }
 
 func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.streamInfo.category = "Old Game"
-	model.streamInfo.categoryGameID = "1"
+	setStreamInfoCategory(&model, "Old Game", "1")
 	model.overlays.categoryPicker = categoryPickerState{filterList: filterList{query: "fort"}}
 	model.overlays.active = overlayCategory
 
@@ -301,8 +296,8 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 	if model.overlays.active == overlayCategory {
 		t.Fatal("categoryPicker.open = true after esc, want closed")
 	}
-	if model.streamInfo.category != "Old Game" || model.streamInfo.categoryGameID != "1" {
-		t.Fatalf("category = %q id = %q, want unchanged", model.streamInfo.category, model.streamInfo.categoryGameID)
+	if name, id := streamInfoValue(model, streamInfoFieldCategory), streamInfoCategoryGameID(model); name != "Old Game" || id != "1" {
+		t.Fatalf("category = %q id = %q, want unchanged", name, id)
 	}
 }
 
@@ -356,8 +351,8 @@ func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {
 		t.Fatalf("loaded.err = %v, want a missing-scope error", loaded.err)
 	}
 	model.onStreamInfoLoaded(loaded)
-	if !strings.Contains(model.streamInfo.loadErr, "twi login") {
-		t.Fatalf("loadErr = %q, want a re-login hint instead of the raw Twitch response", model.streamInfo.loadErr)
+	if loadErr := streamInfoLoadError(model); !strings.Contains(loadErr, "twi login") {
+		t.Fatalf("loadErr = %q, want a re-login hint instead of the raw Twitch response", loadErr)
 	}
 	view := model.streamInfoView(model.layout())
 	if !strings.Contains(view, "twi login") {
@@ -385,7 +380,7 @@ func TestStreamInfoTitleEditorKeys(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			h.m.activeTab = tabStreamInfo
-			h.m.streamInfo.loaded = true
+			loadStreamInfo(&h.m, broadcast.ChannelInfo{})
 			h.m.streamInfo.selected = streamInfoFieldTitle
 
 			h.press(tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Text: tt.typed}, tt.key)

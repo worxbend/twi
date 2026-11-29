@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -198,6 +199,41 @@ func (h *shellHarness) openOverlays() []overlayKind {
 // channel returns the named channel's state, or nil when the shell has none.
 func (h *shellHarness) channel(name string) *channelState {
 	return h.m.channels.states[twitch.ChannelKey(name)]
+}
+
+// The Stream Info helpers below are the only test code that knows how
+// streamInfoState stores its fields, so a change to that layout stops here.
+
+// loadStreamInfo delivers a successful channel-info load, as Helix would.
+func loadStreamInfo(m *shellModel, info broadcast.ChannelInfo) {
+	m.onStreamInfoLoaded(streamInfoLoadedMsg{info: info})
+}
+
+// setStreamInfoCategory sets the Category field's name and Twitch game ID,
+// which the category picker always sets together.
+func setStreamInfoCategory(m *shellModel, name, gameID string) {
+	m.streamInfo.category = name
+	m.streamInfo.categoryGameID = gameID
+}
+
+// streamInfoValue is a Stream Info field's working (possibly unsaved) value.
+func streamInfoValue(m shellModel, field streamInfoField) string {
+	return m.streamInfoFieldValue(field)
+}
+
+// streamInfoCategoryGameID is the Twitch game ID behind the Category field.
+func streamInfoCategoryGameID(m shellModel) string {
+	return m.streamInfo.categoryGameID
+}
+
+// streamInfoLoadError is the user-facing text of the last failed load.
+func streamInfoLoadError(m shellModel) string {
+	return m.streamInfo.loadErr
+}
+
+// streamInfoSaved reports whether the last save sent changes and succeeded.
+func streamInfoSaved(m shellModel) bool {
+	return m.streamInfo.saveOK
 }
 
 func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {
