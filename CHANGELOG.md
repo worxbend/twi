@@ -303,6 +303,14 @@ report their build revision and `development` unless an explicit version is supp
   exactly one channel has joined. `twi history status` shows one capture
   across the overflow, and fewer gap rows when some channels never joined.
   Coverage checks give the same answers as before.
+- `twi record` writes a `disconnected`, `reconnecting` or
+  `authorization_failed` gap only for channels that had joined. A selected
+  channel that never joined has no coverage to interrupt and gets no row.
+- `twi record` writes one `recorder_storage_failure` gap per joined channel
+  when a write fails. Before, the final flush retried the failed batch and
+  wrote the same gap twice. An `upstream_overflow` gap with a missing or
+  inverted interval, or a count above 2^63-1, now stops capture with exit 7
+  instead of being stored.
 - When the reader falls behind, EventSub chat now drops the oldest unread
   event, as IRC does, instead of the newest, so the latest messages and
   moderation events survive a burst. Dropped events still count toward the

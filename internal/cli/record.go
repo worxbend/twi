@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/automation/fromtwitch"
+	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
@@ -37,7 +36,7 @@ func parseByteBudget(s string) (int64, error) {
 	}
 	return n, nil
 }
-func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) (result exitCode) {
+func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	o := dataOptions{}
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -79,176 +78,76 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		return exitLocalIO
 	}
 	defer store.Close()
-	if _, err = store.Prune(ctx, history.Retention{Age: *retention, MaxBytes: maxBytes, Now: time.Now().UTC()}, false); err != nil {
+	policy := history.Retention{Age: *retention, MaxBytes: maxBytes}
+	if _, err = store.Prune(ctx, policy, false); err != nil {
 		dataDiagnostic(stderr, o, "storage_failed", err)
 		return exitLocalIO
 	}
-	session := fmt.Sprintf("%d", time.Now().UnixNano())
-	ready := map[string]bool{}
-	selected := map[string]bool{}
-	for _, channel := range o.channels {
-		selected[channel] = true
+	rec, err := capture.Open(ctx, store, o.channels, *transport, capture.Options{
+		Maintenance: &capture.Maintenance{Store: store, Retention: policy, Interval: recordMaintenanceInterval},
+	})
+	if err != nil {
+		dataDiagnostic(stderr, o, "invalid_arguments", err)
+		return exitUsage
 	}
-	defer func() {
-		end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		if err := store.EndCapture(end, session, time.Now().UTC(), result == exitOK); err != nil && result == exitOK {
-			dataDiagnostic(stderr, o, "storage_failed", err)
-			result = exitLocalIO
-		}
-	}()
-	heartbeat := time.NewTicker(history.HeartbeatInterval)
-	defer heartbeat.Stop()
-	maintenance := time.NewTicker(5 * time.Second)
-	defer maintenance.Stop()
-	pending := make([]automation.Record, 0, 100)
-	lastDurable := time.Now().UTC()
-	captureFailure := func(failure error) {
-		bounded, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		since := lastDurable
-		for _, rec := range pending {
-			if !rec.ReceivedAt.IsZero() && rec.ReceivedAt.Before(since) {
-				since = rec.ReceivedAt
-			}
-		}
-		ended := time.Now().UTC().Add(time.Nanosecond)
-		for channel := range ready {
-			if gapErr := store.AddGap(bounded, history.Gap{Channel: channel, Start: since, End: ended, Cause: "recorder_storage_failure"}); gapErr != nil {
-				dataDiagnostic(stderr, o, "capture_gap_failed", gapErr)
-			}
-		}
-		dataDiagnostic(stderr, o, "storage_failed", failure)
-	}
-	flush := func(flushCtx context.Context) error {
-		if len(pending) == 0 {
-			return nil
-		}
-		if _, err := store.AppendBatch(flushCtx, pending); err != nil {
-			return err
-		}
-		pending = pending[:0]
-		lastDurable = time.Now().UTC()
-		return nil
-	}
-	batchTimer := time.NewTicker(100 * time.Millisecond)
-	defer batchTimer.Stop()
-	defer func() {
-		end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		if err := flush(end); err != nil {
-			captureFailure(err)
-			result = exitLocalIO
-		}
-	}()
-	storageFail := func(err error) exitCode {
-		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-			return exitOK
-		}
-		captureFailure(err)
+	code := recordEvents(ctx, rec, events, o, stderr)
+	if err := rec.Close(); err != nil {
+		dataDiagnostic(stderr, o, "storage_failed", err)
 		return exitLocalIO
 	}
+	return code
+}
+
+// recordMaintenanceInterval is how often `twi record` applies retention.
+const recordMaintenanceInterval = 5 * time.Second
+
+// recordEvents hands the reader's events to rec until capture ends, and
+// returns the exit code for how it ended. The caller reports a recorder
+// failure from Close.
+func recordEvents(ctx context.Context, rec *capture.Recorder, events <-chan chatservice.Event, o dataOptions, stderr io.Writer) exitCode {
 	for {
 		select {
 		case <-ctx.Done():
 			return exitOK
-		case <-batchTimer.C:
-			if err = flush(ctx); err != nil {
-				return storageFail(err)
+		case _, failed := <-rec.Errors():
+			if !failed {
+				return exitOK // the recorder stopped with ctx
 			}
-		case <-heartbeat.C:
-			if err = store.Heartbeat(ctx, session, time.Now().UTC()); err != nil {
-				return storageFail(err)
-			}
-		case <-maintenance.C:
-			if _, err = store.Prune(ctx, history.Retention{Age: *retention, MaxBytes: maxBytes, Now: time.Now().UTC()}, false); err != nil {
-				return storageFail(err)
-			}
+			return exitLocalIO
 		case e, ok := <-events:
 			if !ok {
 				if ctx.Err() != nil {
 					return exitOK
 				}
+				rec.Stop(time.Now().UTC())
 				dataDiagnostic(stderr, o, "connection_failed", errors.New("reader stopped"))
 				return exitUnavailable
 			}
-			switch e.Kind {
-			case chatservice.EventReady:
-				if !ready[e.Channel] {
-					if err = store.BeginCapture(ctx, e.Channel, session, *transport, e.At); err != nil {
-						return storageFail(err)
-					}
-					ready[e.Channel] = true
+			if err := rec.Observe(ctx, e); err != nil {
+				if ctx.Err() != nil {
+					return exitOK
 				}
-			case chatservice.EventFailed:
-				if err = flush(ctx); err != nil {
-					return storageFail(err)
-				}
-				dataDiagnostic(stderr, o, "connection_failed", e.Err)
-				if isAuthDataError(e.Err) {
-					return exitAuth
-				}
-				return exitUnavailable
-			case chatservice.EventGap:
-				if err = flush(ctx); err != nil {
-					return storageFail(err)
-				}
-				if !e.Gap.InvalidatesReadiness() {
-					if err = recordOverflow(ctx, store, e, ready); err != nil {
-						return storageFail(err)
-					}
-					dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
-					continue
-				}
-				if err = store.EndCapture(ctx, session, e.At, false); err != nil {
-					return storageFail(err)
-				}
-				for _, ch := range o.channels {
-					start := e.Since
-					if start.IsZero() {
-						start = e.At
-					}
-					g := history.Gap{Channel: ch, Start: start, End: e.At.Add(time.Nanosecond), Cause: string(e.Gap)}
-					if err = store.AddGap(ctx, g); err != nil {
-						return storageFail(err)
-					}
-				}
-				clear(ready)
-				dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
-			case chatservice.EventReceived:
-				rec, ok := fromtwitch.Record(e.Twitch, e.At, *transport)
-				if !ok || !selected[rec.Channel.Login] {
-					continue
-				}
-				pending = append(pending, rec)
-				if len(pending) == cap(pending) {
-					if err = flush(ctx); err != nil {
-						return storageFail(err)
-					}
-				}
+				return exitLocalIO
+			}
+			if code, done := reportRecordEvent(e, o, stderr); done {
+				return code
 			}
 		}
 	}
 }
 
-// recordOverflow records counted upstream loss inside coverage, per the ADR
-// 0008 addendum: coverage continues, each ready channel gets a gap, and the
-// lost count is attached only when exactly one channel is ready, because an
-// aggregate count over several channels belongs to none of them.
-func recordOverflow(ctx context.Context, store *history.Store, e chatservice.Event, ready map[string]bool) error {
-	start := e.Since
-	if start.IsZero() {
-		start = e.At
-	}
-	for channel := range ready {
-		gap := history.Gap{Channel: channel, Start: start, End: e.At.Add(time.Nanosecond), Cause: string(e.Gap)}
-		if len(ready) == 1 && e.Lost > 0 {
-			lost := int64(e.Lost)
-			gap.Lost = &lost
+// reportRecordEvent prints what the user must see about e, and reports
+// whether e ends the command.
+func reportRecordEvent(e chatservice.Event, o dataOptions, stderr io.Writer) (exitCode, bool) {
+	switch e.Kind {
+	case chatservice.EventFailed:
+		dataDiagnostic(stderr, o, "connection_failed", e.Err)
+		if isAuthDataError(e.Err) {
+			return exitAuth, true
 		}
-		if err := store.AddGap(ctx, gap); err != nil {
-			return err
-		}
+		return exitUnavailable, true
+	case chatservice.EventGap:
+		dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
 	}
-	return nil
+	return exitOK, false
 }

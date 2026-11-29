@@ -78,9 +78,9 @@ type recordOverflowCase struct {
 	name     string
 	selected []string
 	ready    []string
-	// today pins what `twi record` writes now; target is the ADR 0008
-	// addendum rule that T-097's shared recorder must meet.
-	today, target recordedCoverage
+	// target is the ADR 0008 addendum rule (T-096); `twi record` meets it
+	// through capture.Recorder since T-097.
+	target recordedCoverage
 }
 
 var recordOverflowCases = []recordOverflowCase{
@@ -88,14 +88,6 @@ var recordOverflowCases = []recordOverflowCase{
 		name:     "two ready, one selected channel never ready",
 		selected: []string{"alpha", "beta", "gamma"},
 		ready:    []string{"alpha", "beta"},
-		today: recordedCoverage{
-			captures: []string{"alpha join-disconnect", "beta join-disconnect"},
-			gaps: []string{
-				"alpha disconnected lost=-", "alpha upstream_overflow lost=-",
-				"beta disconnected lost=-", "beta upstream_overflow lost=-",
-				"gamma disconnected lost=-",
-			},
-		},
 		target: recordedCoverage{
 			captures: []string{"alpha join-disconnect", "beta join-disconnect"},
 			gaps: []string{
@@ -108,10 +100,6 @@ var recordOverflowCases = []recordOverflowCase{
 		name:     "one ready of two selected channels",
 		selected: []string{"alpha", "beta"},
 		ready:    []string{"alpha"},
-		today: recordedCoverage{
-			captures: []string{"alpha join-disconnect"},
-			gaps:     []string{"alpha disconnected lost=-", "alpha upstream_overflow lost=5", "beta disconnected lost=-"},
-		},
 		target: recordedCoverage{
 			captures: []string{"alpha join-disconnect"},
 			gaps:     []string{"alpha disconnected lost=-", "alpha upstream_overflow lost=5"},
@@ -119,23 +107,11 @@ var recordOverflowCases = []recordOverflowCase{
 	},
 }
 
-// TestRecordCommandOverflowCoverage pins the coverage and gap rows `twi
-// record` writes for ready, overflow(lost=5), message, disconnect.
-func TestRecordCommandOverflowCoverage(t *testing.T) {
-	for _, tt := range recordOverflowCases {
-		t.Run(tt.name, func(t *testing.T) {
-			path := runRecordOverflowScript(t, tt.selected, tt.ready)
-
-			assertRecordedCoverage(t, path, tt.today)
-		})
-	}
-}
-
 // TestRecordCommandOverflowCoverageTarget holds the ADR 0008 addendum rule
-// for the whole script. T-097 enables it when `twi record` drives the shared
-// capture recorder.
+// for ready, overflow(lost=5), message, disconnect. It replaced the T-096 pin
+// of the old rows (gaps for never-ready channels) when T-097 moved `twi
+// record` onto capture.Recorder.
 func TestRecordCommandOverflowCoverageTarget(t *testing.T) {
-	t.Skip("T-097: enable when twi record drives capture.Recorder (ADR 0008 addendum)")
 	for _, tt := range recordOverflowCases {
 		t.Run(tt.name, func(t *testing.T) {
 			path := runRecordOverflowScript(t, tt.selected, tt.ready)
@@ -300,38 +276,25 @@ func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 	return out
 }
 
-// TestRecordCommandStorageFailureGap pins the gap `twi record` writes when a
-// batch cannot be stored: cause recorder_storage_failure, ready channels only
-// (beta never joins), from the earlier of the last durable write and the
-// oldest pending record to 1ns after the failure. The deferred final flush
-// retries the failed batch, fails again and writes the same gap twice.
-func TestRecordCommandStorageFailureGap(t *testing.T) {
+// TestRecordCommandStorageFailureGapTarget holds the ADR 0008 addendum rule
+// 5: one recorder_storage_failure gap per ready channel per failure (beta
+// never joins), inside the run, and an unclean capture end. The T-096 pin
+// it replaced showed the deferred final flush writing the gap twice.
+func TestRecordCommandStorageFailureGapTarget(t *testing.T) {
 	got := runRecordStorageFailure(t)
 
-	if len(got.status.Gaps) != 2 {
-		t.Fatalf("gaps = %+v, want the failure gap written twice", got.status.Gaps)
+	if len(got.status.Gaps) != 1 {
+		t.Fatalf("gaps = %+v, want one gap for ready alpha", got.status.Gaps)
 	}
-	for _, gap := range got.status.Gaps {
-		if gap.Channel != "alpha" || gap.Cause != "recorder_storage_failure" || gap.Lost != nil {
-			t.Errorf("gap = %+v, want an alpha recorder_storage_failure gap without a count", gap)
-		}
-		if gap.Start.Before(got.before) || !gap.End.After(gap.Start) || gap.End.After(got.after.Add(time.Nanosecond)) {
-			t.Errorf("gap interval %s..%s outside the run %s..%s", gap.Start, gap.End, got.before, got.after)
-		}
+	gap := got.status.Gaps[0]
+	if gap.Channel != "alpha" || gap.Cause != "recorder_storage_failure" || gap.Lost != nil {
+		t.Errorf("gap = %+v, want an alpha recorder_storage_failure gap without a count", gap)
+	}
+	if gap.Start.Before(got.before) || !gap.End.After(gap.Start) || gap.End.After(got.after.Add(time.Nanosecond)) {
+		t.Errorf("gap interval %s..%s outside the run %s..%s", gap.Start, gap.End, got.before, got.after)
 	}
 	captures := got.status.Captures
 	if len(captures) != 1 || captures[0].Channel != "alpha" || captures[0].Clean || captures[0].Ended == nil {
 		t.Fatalf("captures = %+v, want one ended unclean alpha capture", captures)
-	}
-}
-
-// TestRecordCommandStorageFailureGapTarget holds the ADR 0008 addendum rule:
-// one storage-failure gap per ready channel per failure. T-097 enables it.
-func TestRecordCommandStorageFailureGapTarget(t *testing.T) {
-	t.Skip("T-097: enable when capture.Recorder owns the storage-failure gap (ADR 0008 addendum)")
-	got := runRecordStorageFailure(t)
-
-	if len(got.status.Gaps) != 1 || got.status.Gaps[0].Channel != "alpha" {
-		t.Fatalf("gaps = %+v, want one gap for ready alpha", got.status.Gaps)
 	}
 }
