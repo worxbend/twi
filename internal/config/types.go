@@ -6,15 +6,6 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
-// The legal values for the settings whose meaning lives here rather than in a
-// package of their own. The ones that do belong elsewhere are published by
-// their owner: display.LayoutModes, display.BadgeModes, display.MotionModes
-// and theme.Names, which callers pass in. Config.Validate checks every one
-// of them.
-func AvatarModes() []string            { return []string{"off", "initials"} }
-func StreamStatusModes() []string      { return []string{"auto", "off"} }
-func EmoteAutocompleteModes() []string { return []string{"auto", "off"} }
-
 // Config is the effective application configuration after merging defaults,
 // config file values, environment variables, and CLI overrides.
 type Config struct {
@@ -91,13 +82,13 @@ func Default() Config {
 		Chat: ChatSettings{ScrollbackLimit: DefaultScrollbackLimit},
 		UI: UIPreferences{
 			EnableMouse:           true,
-			AvatarMode:            "initials",
-			AnimationMode:         string(display.DefaultMotionMode),
+			AvatarMode:            AvatarModeInitials,
+			AnimationMode:         display.DefaultMotionMode,
 			ThemeName:             DefaultThemeName,
-			StreamStatusMode:      "auto",
-			EmoteAutocompleteMode: "auto",
-			MessageLayout:         string(display.DefaultLayoutMode),
-			BadgeMode:             string(display.DefaultBadgeMode),
+			StreamStatusMode:      StreamStatusModeAuto,
+			EmoteAutocompleteMode: EmoteAutocompleteModeAuto,
+			MessageLayout:         display.DefaultLayoutMode,
+			BadgeMode:             display.DefaultBadgeMode,
 			HighlightEmotes:       true,
 			FullUsername:          false,
 		},

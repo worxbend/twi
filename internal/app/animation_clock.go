@@ -71,10 +71,10 @@ func (s motionSetting) reduced() bool            { return s.config.Mode == displ
 
 // animationConfigFor reads the configured animation_mode at the config
 // boundary. Any value but off or reduced keeps the default, fast motion.
-func animationConfigFor(mode string) reveal.Config {
+func animationConfigFor(mode display.MotionMode) reveal.Config {
 	cfg := reveal.DefaultConfig()
-	if motion := display.MotionMode(mode); motion == display.MotionOff || motion == display.MotionReduced {
-		cfg.Mode = motion
+	if mode == display.MotionOff || mode == display.MotionReduced {
+		cfg.Mode = mode
 	}
 	return cfg
 }

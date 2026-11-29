@@ -158,10 +158,10 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		theme:        theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
 		motion:       motionSetting{config: animationConfig},
 		mouseEnabled: cfg.UI.EnableMouse,
-		showAvatars:  cfg.UI.AvatarMode != "off",
+		showAvatars:  cfg.UI.AvatarMode.ShowsAvatars(),
 		display: displayState{
-			messageLayout:   display.NormalizeLayoutMode(cfg.UI.MessageLayout),
-			badgeMode:       display.NormalizeBadgeMode(cfg.UI.BadgeMode),
+			messageLayout:   display.NormalizeLayoutMode(string(cfg.UI.MessageLayout)),
+			badgeMode:       display.NormalizeBadgeMode(string(cfg.UI.BadgeMode)),
 			highlightEmotes: cfg.UI.HighlightEmotes,
 			fullUsername:    cfg.UI.FullUsername,
 		},

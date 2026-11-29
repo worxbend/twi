@@ -39,7 +39,7 @@ func TestScheduleFrameTickDisabledWhenAnimationOff(t *testing.T) {
 // The configured animation_mode is converted once, at the config boundary;
 // anything but off or reduced keeps fast motion and the default timing.
 func TestAnimationConfigForKeepsFastMotionForOtherValues(t *testing.T) {
-	cases := map[string]display.MotionMode{
+	cases := map[display.MotionMode]display.MotionMode{
 		"off":     display.MotionOff,
 		"reduced": display.MotionReduced,
 		"fast":    display.MotionFast,

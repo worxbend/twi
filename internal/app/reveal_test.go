@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/render"
@@ -89,7 +90,7 @@ func TestRevealTickFollowsTheMotionModeStep(t *testing.T) {
 		"reduced": reveal.DefaultConfig().ReducedInterval,
 	} {
 		cfg := config.Default()
-		cfg.UI.AnimationMode = mode
+		cfg.UI.AnimationMode = display.MotionMode(mode)
 		h := newMockHarness(t, "example", cfg, &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)})
 		if _, pending := revealTickStep(h.m.revealQueueStates()); pending {
 			t.Fatalf("%s: tick step pending before any message", mode)
@@ -489,7 +490,7 @@ func changedRevealFrames(t *testing.T, mode, text string) int {
 	t.Helper()
 
 	cfg := config.Default()
-	cfg.UI.AnimationMode = mode
+	cfg.UI.AnimationMode = display.MotionMode(mode)
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
 	updated, _ := model.Update(chatArrived(mockIncomingMessage("example", "animated-"+mode, text)))

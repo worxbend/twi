@@ -27,7 +27,7 @@ func (m *shellModel) cycleMessageLayout() tea.Cmd {
 		m.display.messageLayout = display.LayoutInline
 	}
 	return m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(prefs *config.UIPreferences) {
-		prefs.MessageLayout = string(m.display.messageLayout)
+		prefs.MessageLayout = m.display.messageLayout
 	})
 }
 
@@ -42,7 +42,7 @@ func (m *shellModel) cycleBadgeMode() tea.Cmd {
 		m.display.badgeMode = display.BadgeModeGlyph
 	}
 	return m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(prefs *config.UIPreferences) {
-		prefs.BadgeMode = string(m.display.badgeMode)
+		prefs.BadgeMode = m.display.badgeMode
 	})
 }
 

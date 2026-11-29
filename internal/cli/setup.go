@@ -184,10 +184,10 @@ func applySetupFlagOptions(cfg *config.Config, opts setupFlagOptions) {
 		cfg.UI.EnableMouse = opts.enableMouse.value
 	}
 	if opts.avatarMode.set {
-		cfg.UI.AvatarMode = opts.avatarMode.value
+		cfg.UI.AvatarMode = config.AvatarMode(opts.avatarMode.value)
 	}
 	if opts.animationMode.set {
-		cfg.UI.AnimationMode = opts.animationMode.value
+		cfg.UI.AnimationMode = display.MotionMode(opts.animationMode.value)
 	}
 }
 
@@ -205,9 +205,9 @@ func validateAndNormalizeSetupConfig(cfg *config.Config) error {
 	return nil
 }
 
-func normalizeSetupEnum(name, value string, allowed []string) (string, error) {
-	value = strings.ToLower(strings.TrimSpace(value))
-	if slices.Contains(allowed, value) {
+func normalizeSetupEnum[M ~string](name string, value M, allowed []string) (M, error) {
+	value = M(strings.ToLower(strings.TrimSpace(string(value))))
+	if slices.Contains(allowed, string(value)) {
 		return value, nil
 	}
 	return "", fmt.Errorf("%s must be one of: %s", name, strings.Join(allowed, ", "))
@@ -241,17 +241,17 @@ func (w setupWizard) Run(cfg *config.Config, defaultAction setupCredentialAction
 	}
 	cfg.Chat.DefaultChannels = channels
 
-	avatarMode, err := w.promptEnum("Avatar mode", cfg.UI.AvatarMode, setupAvatarModes)
+	avatarMode, err := w.promptEnum("Avatar mode", string(cfg.UI.AvatarMode), setupAvatarModes)
 	if err != nil {
 		return "", err
 	}
-	cfg.UI.AvatarMode = avatarMode
+	cfg.UI.AvatarMode = config.AvatarMode(avatarMode)
 
-	animationMode, err := w.promptEnum("Animation mode", cfg.UI.AnimationMode, setupAnimationModes)
+	animationMode, err := w.promptEnum("Animation mode", string(cfg.UI.AnimationMode), setupAnimationModes)
 	if err != nil {
 		return "", err
 	}
-	cfg.UI.AnimationMode = animationMode
+	cfg.UI.AnimationMode = display.MotionMode(animationMode)
 
 	enableMouse, err := w.promptBool("Enable mouse", cfg.UI.EnableMouse)
 	if err != nil {

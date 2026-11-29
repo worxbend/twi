@@ -68,3 +68,22 @@ func TestIdentityIsTheLoginAndAnIndependentChannelList(t *testing.T) {
 		t.Fatal("changing Identity().Channels changed the Config")
 	}
 }
+
+// The mode readers keep the rule each consumer applied before the modes were
+// typed: an on/off mode is off for "off" in any case and spacing, while
+// avatars hide only for exactly "off".
+func TestModeReadersKeepTheirConsumersMatchingRule(t *testing.T) {
+	for value, wantOff := range map[string]bool{"off": true, " OFF ": true, "auto": false, "": false, "bogus": false} {
+		if got := StreamStatusMode(value).Off(); got != wantOff {
+			t.Errorf("StreamStatusMode(%q).Off() = %t, want %t", value, got, wantOff)
+		}
+		if got := EmoteAutocompleteMode(value).Off(); got != wantOff {
+			t.Errorf("EmoteAutocompleteMode(%q).Off() = %t, want %t", value, got, wantOff)
+		}
+	}
+	for value, wantShown := range map[AvatarMode]bool{"off": false, " OFF ": true, "initials": true, "": true, "bogus": true} {
+		if got := value.ShowsAvatars(); got != wantShown {
+			t.Errorf("AvatarMode(%q).ShowsAvatars() = %t, want %t", value, got, wantShown)
+		}
+	}
+}

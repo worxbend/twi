@@ -159,7 +159,7 @@ func featureModeLabel(key string) string {
 // needs stream_status_mode enabled plus a Client ID and OAuth token.
 func streamStatusCheck(cfg config.Config) Check {
 	const name = "stream status polling"
-	if strings.EqualFold(strings.TrimSpace(cfg.UI.StreamStatusMode), "off") {
+	if cfg.UI.StreamStatusMode.Off() {
 		return warnCheck(name, "disabled by stream_status_mode=off; the LIVE indicator will show OFFLINE")
 	}
 	var missing []string

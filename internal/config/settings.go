@@ -79,9 +79,9 @@ var settings = []setting{
 		func(c Config) string { return quote(strings.Join(normalizeChannels(c.Chat.DefaultChannels), ",")) },
 		persisted()),
 	boolSetting("enable_mouse", func(c *Config) *bool { return &c.UI.EnableMouse }, persisted()),
-	modeSetting("avatar_mode", func(c *Config) *string { return &c.UI.AvatarMode },
+	modeSetting("avatar_mode", func(c *Config) *AvatarMode { return &c.UI.AvatarMode },
 		choices{allowed: fixedChoices(AvatarModes)}),
-	modeSetting("animation_mode", func(c *Config) *string { return &c.UI.AnimationMode },
+	modeSetting("animation_mode", func(c *Config) *display.MotionMode { return &c.UI.AnimationMode },
 		choices{allowed: fixedChoices(display.MotionModes)}),
 	modeSetting("theme_name", func(c *Config) *string { return &c.UI.ThemeName },
 		choices{allowed: passedThemeNames, blankOK: true}),
@@ -94,13 +94,13 @@ var settings = []setting{
 	stringSetting("theme_warning", func(c *Config) *string { return &c.UI.ThemeCustom.Warning }, persisted()),
 	stringSetting("theme_error", func(c *Config) *string { return &c.UI.ThemeCustom.Error }, persisted()),
 	stringSetting("theme_success", func(c *Config) *string { return &c.UI.ThemeCustom.Success }, persisted()),
-	modeSetting("stream_status_mode", func(c *Config) *string { return &c.UI.StreamStatusMode },
+	modeSetting("stream_status_mode", func(c *Config) *StreamStatusMode { return &c.UI.StreamStatusMode },
 		choices{allowed: fixedChoices(StreamStatusModes)}),
-	modeSetting("emote_autocomplete_mode", func(c *Config) *string { return &c.UI.EmoteAutocompleteMode },
+	modeSetting("emote_autocomplete_mode", func(c *Config) *EmoteAutocompleteMode { return &c.UI.EmoteAutocompleteMode },
 		choices{allowed: fixedChoices(EmoteAutocompleteModes)}),
-	modeSetting("message_layout", func(c *Config) *string { return &c.UI.MessageLayout },
+	modeSetting("message_layout", func(c *Config) *display.LayoutMode { return &c.UI.MessageLayout },
 		choices{allowed: fixedChoices(display.LayoutModes)}),
-	modeSetting("badge_mode", func(c *Config) *string { return &c.UI.BadgeMode },
+	modeSetting("badge_mode", func(c *Config) *display.BadgeMode { return &c.UI.BadgeMode },
 		choices{allowed: fixedChoices(display.BadgeModes)}),
 	boolSetting("highlight_emotes", func(c *Config) *bool { return &c.UI.HighlightEmotes }, persisted()),
 	boolSetting("full_username", func(c *Config) *bool { return &c.UI.FullUsername }, persisted()),
@@ -142,19 +142,20 @@ func newSetting(key string, apply func(*Config, string) error, format func(Confi
 	return s
 }
 
-// stringSetting is a free-form text setting, written back trimmed.
-func stringSetting(key string, field func(*Config) *string, opts ...settingOption) setting {
+// stringSetting is a text setting, written back trimmed. T is string for
+// free-form text, or a mode type over string for modeSetting.
+func stringSetting[T ~string](key string, field func(*Config) *T, opts ...settingOption) setting {
 	return newSetting(key,
-		func(cfg *Config, v string) error { *field(cfg) = v; return nil },
-		func(cfg Config) string { return quoteTrimmed(*field(&cfg)) },
+		func(cfg *Config, v string) error { *field(cfg) = T(v); return nil },
+		func(cfg Config) string { return quoteTrimmed(string(*field(&cfg))) },
 		opts...)
 }
 
 // modeSetting is a persisted text setting limited to vocabulary. Load keeps
 // a value outside it, and Validate reports one.
-func modeSetting(key string, field func(*Config) *string, vocabulary choices, opts ...settingOption) setting {
+func modeSetting[M ~string](key string, field func(*Config) *M, vocabulary choices, opts ...settingOption) setting {
 	s := stringSetting(key, field, append([]settingOption{persisted()}, opts...)...)
-	vocabulary.value = func(cfg Config) string { return *field(&cfg) }
+	vocabulary.value = func(cfg Config) string { return string(*field(&cfg)) }
 	s.oneOf = &vocabulary
 	return s
 }

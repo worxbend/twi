@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -53,7 +54,7 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 	for _, layoutMode := range []string{"inline", "grouped", "compact"} {
 		t.Run(layoutMode, func(t *testing.T) {
 			model := chatModelWithMessages(t, 60, func(cfg *config.Config) {
-				cfg.UI.MessageLayout = layoutMode
+				cfg.UI.MessageLayout = display.LayoutMode(layoutMode)
 			})
 			layout := model.layout()
 			state := model.activeChannelState()

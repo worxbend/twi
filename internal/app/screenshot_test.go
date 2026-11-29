@@ -8,6 +8,7 @@ import (
 
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -64,7 +65,7 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.UI.ThemeName = theme
-	cfg.UI.MessageLayout = layout
+	cfg.UI.MessageLayout = display.LayoutMode(layout)
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	cfg.Chat.DefaultChannels = []string{"pixelforge", "synthwave", "codegolf"}
 

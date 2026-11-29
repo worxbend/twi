@@ -34,10 +34,10 @@ func (s *recordingPreferencesStore) Save(prefs config.UIPreferences) error {
 	return nil
 }
 
-func (s *recordingPreferencesStore) savedLayouts() []string {
+func (s *recordingPreferencesStore) savedLayouts() []display.LayoutMode {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	layouts := make([]string, 0, len(s.saved))
+	layouts := make([]display.LayoutMode, 0, len(s.saved))
 	for _, prefs := range s.saved {
 		layouts = append(layouts, prefs.MessageLayout)
 	}
@@ -78,7 +78,7 @@ func TestDisplayToggleSavesFromACommandNotFromUpdate(t *testing.T) {
 		t.Fatal("ctrl+g returned no command, want the preferences save")
 	}
 	h.run(cmd)
-	if got := store.savedLayouts(); len(got) != 1 || got[0] != string(display.LayoutGrouped) {
+	if got := store.savedLayouts(); len(got) != 1 || got[0] != display.LayoutGrouped {
 		t.Fatalf("saved layouts = %v, want [grouped]", got)
 	}
 	if got := h.feedback(); got != "layout grouped" {
@@ -96,14 +96,14 @@ func TestOlderPreferenceSaveNeverOverwritesANewerOne(t *testing.T) {
 	h.run(second)
 	h.run(first)
 
-	if got := store.savedLayouts(); len(got) != 1 || got[0] != string(display.LayoutCompact) {
+	if got := store.savedLayouts(); len(got) != 1 || got[0] != display.LayoutCompact {
 		t.Fatalf("saved layouts = %v, want only the newest [compact]", got)
 	}
 }
 
 func TestStalePreferenceSaveFailureIsIgnored(t *testing.T) {
 	store := &recordingPreferencesStore{fail: func(prefs config.UIPreferences) error {
-		if prefs.MessageLayout == string(display.LayoutGrouped) {
+		if prefs.MessageLayout == display.LayoutGrouped {
 			return errors.New("disk full")
 		}
 		return nil
@@ -186,7 +186,7 @@ func TestQuitRightAfterAToggleStillSavesTheFinalPreferences(t *testing.T) {
 		t.Fatalf("runShell error = %v", err)
 	}
 
-	if got := store.savedLayouts(); len(got) != 1 || got[0] != string(display.LayoutCompact) {
+	if got := store.savedLayouts(); len(got) != 1 || got[0] != display.LayoutCompact {
 		t.Fatalf("saved layouts = %v, want the final [compact] exactly once", got)
 	}
 	if quit.stderr.Len() != 0 {
@@ -203,7 +203,7 @@ func TestQuitDoesNotSaveAgainWhatTheShellAlreadySaved(t *testing.T) {
 		t.Fatalf("runShell error = %v", err)
 	}
 
-	if got := store.savedLayouts(); len(got) != 1 || got[0] != string(display.LayoutGrouped) {
+	if got := store.savedLayouts(); len(got) != 1 || got[0] != display.LayoutGrouped {
 		t.Fatalf("saved layouts = %v, want [grouped] once", got)
 	}
 }

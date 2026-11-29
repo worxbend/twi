@@ -160,7 +160,7 @@ func newSubscriptionLookup(cfg config.Config, tokenSource func() string) broadca
 // newEmoteIndex wires Ctrl+E emote search to real Twitch Helix emote data. EmoteIndex is in-memory only and needs no cache,
 // just Client ID/OAuth token.
 func newEmoteIndex(cfg config.Config, tokenSource func() string) *assets.EmoteIndex {
-	if strings.EqualFold(strings.TrimSpace(cfg.UI.EmoteAutocompleteMode), "off") {
+	if cfg.UI.EmoteAutocompleteMode.Off() {
 		return nil
 	}
 	return newHelixAdapter(cfg, tokenSource, helixInteractiveTimeout,
@@ -172,7 +172,7 @@ func newEmoteIndex(cfg config.Config, tokenSource func() string) *assets.EmoteIn
 // newStreamStatusResolver wires the real Twitch Helix "Get Streams" LIVE
 // indicator, gated only on stream_status_mode and Twitch API credentials.
 func newStreamStatusResolver(cfg config.Config, tokenSource func() string) broadcast.StreamLookup {
-	if strings.EqualFold(strings.TrimSpace(cfg.UI.StreamStatusMode), "off") {
+	if cfg.UI.StreamStatusMode.Off() {
 		return nil
 	}
 	return newHelixAdapter(cfg, tokenSource, helixInteractiveTimeout,

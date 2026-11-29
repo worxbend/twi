@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -495,8 +496,8 @@ func TestDoctorAcceptsEveryValidLayoutAndBadgeMode(t *testing.T) {
 	for _, layout := range []string{"inline", "grouped", "compact"} {
 		for _, badges := range []string{"glyph", "text", "off"} {
 			cfg := config.Default()
-			cfg.UI.MessageLayout = layout
-			cfg.UI.BadgeMode = badges
+			cfg.UI.MessageLayout = display.LayoutMode(layout)
+			cfg.UI.BadgeMode = display.BadgeMode(badges)
 			if check := featureModesCheck(cfg, theme.Names()); check.Status != StatusOK {
 				t.Errorf("layout=%s badges=%s reported %v: %s", layout, badges, check.Status, check.Detail)
 			}
