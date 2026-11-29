@@ -72,7 +72,7 @@ func roleFromBadges(badges map[string]int) sendquota.Role {
 	return role
 }
 
-// observeOwnRoleFrom accepts only Twitch's authenticated USERSTATE callback. A
+// observeOwnRoleFrom accepts only Twitch's authenticated USERSTATE message. A
 // PRIVMSG author's badges never grant the sender privileges. Empty badges revoke
 // prior privilege; departed channels and replacement sessions retain no role.
 //

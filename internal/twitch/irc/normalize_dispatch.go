@@ -10,8 +10,8 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// normalizeMessage converts a go-twitch-irc callback payload into the
-// internal event model used by the rest of twi.
+// normalizeMessage converts one message go-twitch-irc parsed off the wire
+// into the internal event model used by the rest of twi.
 //
 // now stamps the events whose wire form carries no time of its own (JOIN,
 // PART, RECONNECT). The caller passes its clock in, so the dispatcher reads
