@@ -12,7 +12,6 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 type TokenProvider interface {
@@ -20,7 +19,7 @@ type TokenProvider interface {
 	Validate(context.Context, secret.Secret) error
 }
 type GrantLookup interface {
-	GetGrants(context.Context, []string) ([]helix.AuthorizationGrant, error)
+	GetGrants(context.Context, []string) ([]twitch.AuthorizationGrant, error)
 }
 type Config struct {
 	Tokens     TokenProvider
@@ -101,7 +100,7 @@ func (m *Manager) AuthorizeDestination(ctx context.Context, broadcasterID string
 	if err != nil {
 		return err
 	}
-	byID := map[string]helix.AuthorizationGrant{}
+	byID := map[string]twitch.AuthorizationGrant{}
 	for _, grant := range grants {
 		byID[grant.UserID] = grant
 	}

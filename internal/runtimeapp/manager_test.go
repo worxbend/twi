@@ -9,7 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 type appTokens struct{ calls int }
@@ -26,9 +25,9 @@ type grants struct {
 	calls        int
 }
 
-func (g *grants) GetGrants(_ context.Context, ids []string) ([]helix.AuthorizationGrant, error) {
+func (g *grants) GetGrants(_ context.Context, ids []string) ([]twitch.AuthorizationGrant, error) {
 	g.calls++
-	result := []helix.AuthorizationGrant{}
+	result := []twitch.AuthorizationGrant{}
 	for _, id := range ids {
 		scopes := []auth.Scope{}
 		if id == "sender" {
@@ -37,7 +36,7 @@ func (g *grants) GetGrants(_ context.Context, ids []string) ([]helix.Authorizati
 		if id == "broadcaster" && g.channelBot {
 			scopes = []auth.Scope{"channel:bot"}
 		}
-		result = append(result, helix.AuthorizationGrant{UserID: id, Authorized: true, Scopes: scopes})
+		result = append(result, twitch.AuthorizationGrant{UserID: id, Authorized: true, Scopes: scopes})
 	}
 	return result, nil
 }

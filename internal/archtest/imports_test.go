@@ -319,7 +319,6 @@ var knownViolations = map[string]string{
 	"internal/output -> internal/twitch":               "T-099",
 	"internal/producer -> internal/runtimeauth":        "T-110",
 	"internal/producer -> internal/sendquota":          "T-110",
-	"internal/runtimeapp -> internal/twitch/helix":     "T-109",
 	"internal/runtimeauth -> internal/twitch/helix":    "T-108",
 	"internal/runtimeauth -> internal/twitch/jsonbody": "T-108",
 	"internal/twitch -> internal/auth":                 "T-120",
