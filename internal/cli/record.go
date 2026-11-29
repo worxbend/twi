@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
-	"github.com/worxbend/twi/internal/output"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 )
@@ -216,7 +216,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 				clear(ready)
 				dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
 			case chatservice.EventReceived:
-				rec, ok := output.FromEvent(e.Twitch, e.At, *transport)
+				rec, ok := fromtwitch.Record(e.Twitch, e.At, *transport)
 				if !ok || !selected[rec.Channel.Login] {
 					continue
 				}

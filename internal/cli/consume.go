@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/output"
 	"io"
@@ -171,7 +172,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 					return code
 				}
 			case chatservice.EventReceived:
-				r, ok := output.FromEvent(e.Twitch, e.At, o.transport)
+				r, ok := fromtwitch.Record(e.Twitch, e.At, o.transport)
 				if !ok {
 					continue
 				}
