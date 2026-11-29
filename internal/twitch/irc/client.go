@@ -53,9 +53,9 @@ type Config struct {
 	// replacement IRC session connects. Callback errors are reported as
 	// redacted warnings and do not prevent reconnect with the refreshed token.
 	OnOAuthRefresh func(context.Context, auth.RefreshResult) error
-	// sessionFactory replaces the managed IRC session; nil uses the real one.
-	// Unexported, so only this package's tests can set it.
-	sessionFactory sessionFactory
+	// Test-only seams; nil uses the managed session and sendquota.ReserveChannels.
+	sessionFactory  sessionFactory
+	reserveChannels func(context.Context, string, []string) (*sendquota.ChannelLease, error)
 }
 
 type chatSession interface {
@@ -200,7 +200,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	c.mu.RLock()
 	initialChannels := append([]string(nil), c.channels...)
 	c.mu.RUnlock()
-	lease, err := sendquota.ReserveChannels(ctx, strings.ToLower(c.username), initialChannels)
+	lease, err := c.ports.reserveChannels(ctx, strings.ToLower(c.username), initialChannels)
 	if err != nil {
 		return nil, err
 	}

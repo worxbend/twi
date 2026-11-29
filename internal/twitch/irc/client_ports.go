@@ -1,6 +1,10 @@
 package irc
 
-import "context"
+import (
+	"context"
+
+	"github.com/worxbend/twi/internal/sendquota"
+)
 
 // sessionFactory builds the IRC session a Client drives. NewClient calls it
 // once, and an auth refresh calls it again for the replacement session.
@@ -10,14 +14,18 @@ type sessionFactory func(username, token string, channels []string) chatSession
 // Each Client gets its own, resolved once by NewClient, so tests inject fakes
 // per client instead of swapping package globals.
 type clientPorts struct {
-	makeSession   sessionFactory
-	reservePermit func(context.Context, string, string) error
+	makeSession     sessionFactory
+	reserveChannels func(context.Context, string, []string) (*sendquota.ChannelLease, error)
+	reservePermit   func(context.Context, string, string) error
 }
 
 func portsFrom(cfg Config) clientPorts {
-	ports := clientPorts{makeSession: cfg.sessionFactory, reservePermit: cfg.ReservePermit}
+	ports := clientPorts{makeSession: cfg.sessionFactory, reserveChannels: cfg.reserveChannels, reservePermit: cfg.ReservePermit}
 	if ports.makeSession == nil {
 		ports.makeSession = newManagedChatSession
+	}
+	if ports.reserveChannels == nil {
+		ports.reserveChannels = sendquota.ReserveChannels
 	}
 	return ports
 }

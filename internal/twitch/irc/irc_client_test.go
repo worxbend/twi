@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -15,8 +16,21 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+// tempChannelLeases reserves channel leases under a per-test directory, so
+// Connect never writes lease files into the real XDG state directory.
+func tempChannelLeases(t *testing.T) func(context.Context, string, []string) (*sendquota.ChannelLease, error) {
+	t.Helper()
+	// ReserveChannelsAt creates the leaf itself, mode 0700, as its private-dir
+	// check requires; t.TempDir is not private enough.
+	dir := filepath.Join(t.TempDir(), "channel-leases")
+	return func(ctx context.Context, account string, channels []string) (*sendquota.ChannelLease, error) {
+		return sendquota.ReserveChannelsAt(ctx, dir, account, channels)
+	}
+}
 
 func TestNewIRCClientValidatesRequiredConfigWithoutLeakingToken(t *testing.T) {
 	for _, tt := range []struct {
@@ -215,7 +229,8 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 			persisted = append(persisted, refreshed)
 			return errors.New("cannot write oauth:new-access-token refresh_token=new-refresh-token client_secret=client-secret")
 		},
-		sessionFactory: factory,
+		sessionFactory:  factory,
+		reserveChannels: tempChannelLeases(t),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -340,12 +355,13 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 	}
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:       "viewer",
-		OAuthToken:     "oauth:old-access-token",
-		RefreshOAuth:   refresh,
-		Channels:       []string{"example"},
-		Now:            func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
-		sessionFactory: factory,
+		Username:        "viewer",
+		OAuthToken:      "oauth:old-access-token",
+		RefreshOAuth:    refresh,
+		Channels:        []string{"example"},
+		Now:             func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		sessionFactory:  factory,
+		reserveChannels: tempChannelLeases(t),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -398,9 +414,10 @@ func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 		RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
 			return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:still-rejected"), RefreshToken: secret.NewSecret("r")}, nil
 		},
-		Channels:       []string{"example"},
-		Now:            func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
-		sessionFactory: factory,
+		Channels:        []string{"example"},
+		Now:             func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		sessionFactory:  factory,
+		reserveChannels: tempChannelLeases(t),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -569,11 +586,12 @@ func TestEmitDropsOldestEventWhenTheConsumerFallsBehind(t *testing.T) {
 	session.holdOpen()
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:       "viewer",
-		OAuthToken:     "oauth:token",
-		Channels:       []string{"example"},
-		Buffer:         2,
-		sessionFactory: fixedSession(session),
+		Username:        "viewer",
+		OAuthToken:      "oauth:token",
+		Channels:        []string{"example"},
+		Buffer:          2,
+		sessionFactory:  fixedSession(session),
+		reserveChannels: tempChannelLeases(t),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -641,11 +659,12 @@ func TestEmitDoesNotDropWhenTheConsumerKeepsUp(t *testing.T) {
 	session.holdOpen()
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:       "viewer",
-		OAuthToken:     "oauth:token",
-		Channels:       []string{"example"},
-		Buffer:         8,
-		sessionFactory: fixedSession(session),
+		Username:        "viewer",
+		OAuthToken:      "oauth:token",
+		Channels:        []string{"example"},
+		Buffer:          8,
+		sessionFactory:  fixedSession(session),
+		reserveChannels: tempChannelLeases(t),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -745,7 +764,7 @@ func (s *fakeIRCSession) disconnectCalls() int {
 func TestConnectDisconnectsSessionThatRegistersAfterClose(t *testing.T) {
 	t.Parallel()
 	session := &fakeIRCSession{onConnectGate: make(chan struct{})}
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session), reserveChannels: tempChannelLeases(t)})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
@@ -855,7 +874,7 @@ func TestIRCPeriodicAuthFailureClosesSession(t *testing.T) {
 	t.Parallel()
 	session := &fakeIRCSession{}
 	session.holdOpen()
-	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:secret", ValidationInterval: time.Millisecond, ValidateOAuth: func(context.Context) error { return errors.New("revoked token") }, sessionFactory: fixedSession(session)})
+	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:secret", ValidationInterval: time.Millisecond, ValidateOAuth: func(context.Context) error { return errors.New("revoked token") }, sessionFactory: fixedSession(session), reserveChannels: tempChannelLeases(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
