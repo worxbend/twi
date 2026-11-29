@@ -47,7 +47,8 @@ type setting struct {
 
 // choices is the vocabulary of a setting that accepts only named values.
 type choices struct {
-	// value returns the setting's value exactly as loaded.
+	// value returns the setting's value exactly as loaded. modeSetting fills
+	// it in from the setting's field.
 	value func(cfg Config) string
 	// allowed lists the legal values, from the package that owns them.
 	// Validate passes the theme names in, because config does not import
@@ -65,179 +66,135 @@ type choices struct {
 // but debug_logging, which predates that convention and stayed TWI_DEBUG_LOG
 // so existing setups keep working.
 var settings = []setting{
-	{
-		key: "twitch_username", env: "TWI_TWITCH_USERNAME", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Twitch.Username = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Twitch.Username) },
-	},
-	{
-		key: "twitch_oauth_token", env: "TWI_TWITCH_OAUTH_TOKEN",
-		apply:   func(cfg *Config, v string) { cfg.Twitch.OAuthToken = secret.NewSecret(v) },
-		display: func(cfg Config) string { return quote(redact(cfg.Twitch.OAuthToken)) },
-	},
-	{
-		key: "twitch_refresh_token", env: "TWI_TWITCH_REFRESH_TOKEN",
-		apply:   func(cfg *Config, v string) { cfg.Twitch.RefreshToken = secret.NewSecret(v) },
-		display: func(cfg Config) string { return quote(redact(cfg.Twitch.RefreshToken)) },
-	},
-	{
-		key: "twitch_client_id", env: "TWI_TWITCH_CLIENT_ID", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Twitch.ClientID = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Twitch.ClientID) },
-	},
-	{
-		key: "twitch_client_secret", env: "TWI_TWITCH_CLIENT_SECRET",
-		apply:   func(cfg *Config, v string) { cfg.Twitch.ClientSecret = secret.NewSecret(v) },
-		display: func(cfg Config) string { return quote(redact(cfg.Twitch.ClientSecret)) },
-	},
-	{
-		key: "twitch_redirect_url", env: "TWI_TWITCH_REDIRECT_URL", persisted: true,
-		apply:   func(cfg *Config, v string) { cfg.Twitch.RedirectURL = v },
-		format:  func(cfg Config) string { return quoteTrimmed(cfg.Twitch.RedirectURL) },
-		display: func(cfg Config) string { return quote(redactUnsafe(cfg.Twitch.RedirectURL)) },
-	},
-	{
-		key: "default_channels", env: "TWI_DEFAULT_CHANNELS", persisted: true,
-		apply: func(cfg *Config, v string) { cfg.Chat.DefaultChannels = splitList(v) },
-		format: func(cfg Config) string {
-			return quote(strings.Join(normalizeChannels(cfg.Chat.DefaultChannels), ","))
-		},
-	},
-	{
-		key: "enable_mouse", env: "TWI_ENABLE_MOUSE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.EnableMouse = parseBool(v, cfg.UI.EnableMouse) },
-		format: func(cfg Config) string { return strconv.FormatBool(cfg.UI.EnableMouse) },
-	},
-	{
-		key: "avatar_mode", env: "TWI_AVATAR_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.AvatarMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.AvatarMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.AvatarMode }, allowed: fixedChoices(AvatarModes)},
-	},
-	{
-		key: "animation_mode", env: "TWI_ANIMATION_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.AnimationMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.AnimationMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.AnimationMode }, allowed: fixedChoices(display.MotionModes)},
-	},
-	{
-		key: "theme_name", env: "TWI_THEME_NAME", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeName = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeName) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.ThemeName }, allowed: passedThemeNames, blankOK: true},
-	},
-	{
-		key: "theme_background", env: "TWI_THEME_BACKGROUND", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Background = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Background) },
-	},
-	{
-		key: "theme_foreground", env: "TWI_THEME_FOREGROUND", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Foreground = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Foreground) },
-	},
-	{
-		key: "theme_accent", env: "TWI_THEME_ACCENT", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Accent = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Accent) },
-	},
-	{
-		key: "theme_muted", env: "TWI_THEME_MUTED", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Muted = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Muted) },
-	},
-	{
-		key: "theme_border", env: "TWI_THEME_BORDER", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Border = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Border) },
-	},
-	{
-		key: "theme_surface", env: "TWI_THEME_SURFACE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Surface = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Surface) },
-	},
-	{
-		key: "theme_warning", env: "TWI_THEME_WARNING", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Warning = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Warning) },
-	},
-	{
-		key: "theme_error", env: "TWI_THEME_ERROR", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Error = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Error) },
-	},
-	{
-		key: "theme_success", env: "TWI_THEME_SUCCESS", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Success = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Success) },
-	},
-	{
-		key: "stream_status_mode", env: "TWI_STREAM_STATUS_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.StreamStatusMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.StreamStatusMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.StreamStatusMode }, allowed: fixedChoices(StreamStatusModes)},
-	},
-	{
-		key: "emote_autocomplete_mode", env: "TWI_EMOTE_AUTOCOMPLETE_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.EmoteAutocompleteMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.EmoteAutocompleteMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.EmoteAutocompleteMode }, allowed: fixedChoices(EmoteAutocompleteModes)},
-	},
-	{
-		key: "message_layout", env: "TWI_MESSAGE_LAYOUT", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.MessageLayout = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.MessageLayout) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.MessageLayout }, allowed: fixedChoices(display.LayoutModes)},
-	},
-	{
-		key: "badge_mode", env: "TWI_BADGE_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.BadgeMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.BadgeMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.BadgeMode }, allowed: fixedChoices(display.BadgeModes)},
-	},
-	{
-		key: "highlight_emotes", env: "TWI_HIGHLIGHT_EMOTES", persisted: true,
-		apply: func(cfg *Config, v string) {
-			cfg.UI.HighlightEmotes = parseBool(v, cfg.UI.HighlightEmotes)
-		},
-		format: func(cfg Config) string { return strconv.FormatBool(cfg.UI.HighlightEmotes) },
-	},
-	{
-		key: "full_username", env: "TWI_FULL_USERNAME", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.UI.FullUsername = parseBool(v, cfg.UI.FullUsername) },
-		format: func(cfg Config) string { return strconv.FormatBool(cfg.UI.FullUsername) },
-	},
-	{
-		key: "sidebar_width", env: "TWI_SIDEBAR_WIDTH",
-		apply:  func(cfg *Config, v string) { cfg.UI.SidebarWidth = parseInt(v, cfg.UI.SidebarWidth) },
-		format: func(cfg Config) string { return strconv.Itoa(cfg.UI.SidebarWidth) },
-	},
-	{
-		key: "activity_width", env: "TWI_ACTIVITY_WIDTH",
-		apply:  func(cfg *Config, v string) { cfg.UI.ActivityWidth = parseInt(v, cfg.UI.ActivityWidth) },
-		format: func(cfg Config) string { return strconv.Itoa(cfg.UI.ActivityWidth) },
-	},
-	{
-		key: "scrollback_limit", env: "TWI_SCROLLBACK_LIMIT",
-		apply: func(cfg *Config, v string) {
-			cfg.Chat.ScrollbackLimit = parseInt(v, cfg.Chat.ScrollbackLimit)
-			if cfg.Chat.ScrollbackLimit <= 0 {
-				cfg.Chat.ScrollbackLimit = DefaultScrollbackLimit
-			}
-		},
-		format: func(cfg Config) string { return strconv.Itoa(cfg.Chat.ScrollbackLimit) },
-	},
-	{
-		key: "debug_logging", env: "TWI_DEBUG_LOG",
-		apply:  func(cfg *Config, v string) { cfg.Debug.Enabled = parseBool(v, cfg.Debug.Enabled) },
-		format: func(cfg Config) string { return strconv.FormatBool(cfg.Debug.Enabled) },
-	},
-	{
-		key: "debug_log_path", env: "TWI_DEBUG_LOG_PATH",
-		apply:   func(cfg *Config, v string) { cfg.Debug.LogPath = v },
-		format:  func(cfg Config) string { return quoteTrimmed(cfg.Debug.LogPath) },
-		display: func(cfg Config) string { return quote(RedactDisplayValue(cfg.Debug.LogPath)) },
-	},
+	stringSetting("twitch_username", func(c *Config) *string { return &c.Twitch.Username }, persisted()),
+	secretSetting("twitch_oauth_token", func(c *Config) *secret.Secret { return &c.Twitch.OAuthToken }),
+	secretSetting("twitch_refresh_token", func(c *Config) *secret.Secret { return &c.Twitch.RefreshToken }),
+	stringSetting("twitch_client_id", func(c *Config) *string { return &c.Twitch.ClientID }, persisted()),
+	secretSetting("twitch_client_secret", func(c *Config) *secret.Secret { return &c.Twitch.ClientSecret }),
+	stringSetting("twitch_redirect_url", func(c *Config) *string { return &c.Twitch.RedirectURL }, persisted(),
+		displayedAs(func(c Config) string { return quote(redactUnsafe(c.Twitch.RedirectURL)) })),
+	newSetting("default_channels",
+		func(c *Config, v string) { c.Chat.DefaultChannels = splitList(v) },
+		func(c Config) string { return quote(strings.Join(normalizeChannels(c.Chat.DefaultChannels), ",")) },
+		persisted()),
+	boolSetting("enable_mouse", func(c *Config) *bool { return &c.UI.EnableMouse }, persisted()),
+	modeSetting("avatar_mode", func(c *Config) *string { return &c.UI.AvatarMode },
+		choices{allowed: fixedChoices(AvatarModes)}),
+	modeSetting("animation_mode", func(c *Config) *string { return &c.UI.AnimationMode },
+		choices{allowed: fixedChoices(display.MotionModes)}),
+	modeSetting("theme_name", func(c *Config) *string { return &c.UI.ThemeName },
+		choices{allowed: passedThemeNames, blankOK: true}),
+	stringSetting("theme_background", func(c *Config) *string { return &c.UI.ThemeCustom.Background }, persisted()),
+	stringSetting("theme_foreground", func(c *Config) *string { return &c.UI.ThemeCustom.Foreground }, persisted()),
+	stringSetting("theme_accent", func(c *Config) *string { return &c.UI.ThemeCustom.Accent }, persisted()),
+	stringSetting("theme_muted", func(c *Config) *string { return &c.UI.ThemeCustom.Muted }, persisted()),
+	stringSetting("theme_border", func(c *Config) *string { return &c.UI.ThemeCustom.Border }, persisted()),
+	stringSetting("theme_surface", func(c *Config) *string { return &c.UI.ThemeCustom.Surface }, persisted()),
+	stringSetting("theme_warning", func(c *Config) *string { return &c.UI.ThemeCustom.Warning }, persisted()),
+	stringSetting("theme_error", func(c *Config) *string { return &c.UI.ThemeCustom.Error }, persisted()),
+	stringSetting("theme_success", func(c *Config) *string { return &c.UI.ThemeCustom.Success }, persisted()),
+	modeSetting("stream_status_mode", func(c *Config) *string { return &c.UI.StreamStatusMode },
+		choices{allowed: fixedChoices(StreamStatusModes)}),
+	modeSetting("emote_autocomplete_mode", func(c *Config) *string { return &c.UI.EmoteAutocompleteMode },
+		choices{allowed: fixedChoices(EmoteAutocompleteModes)}),
+	modeSetting("message_layout", func(c *Config) *string { return &c.UI.MessageLayout },
+		choices{allowed: fixedChoices(display.LayoutModes)}),
+	modeSetting("badge_mode", func(c *Config) *string { return &c.UI.BadgeMode },
+		choices{allowed: fixedChoices(display.BadgeModes)}),
+	boolSetting("highlight_emotes", func(c *Config) *bool { return &c.UI.HighlightEmotes }, persisted()),
+	boolSetting("full_username", func(c *Config) *bool { return &c.UI.FullUsername }, persisted()),
+	intSetting("sidebar_width", func(c *Config) *int { return &c.UI.SidebarWidth }, asWritten),
+	intSetting("activity_width", func(c *Config) *int { return &c.UI.ActivityWidth }, asWritten),
+	intSetting("scrollback_limit", func(c *Config) *int { return &c.Chat.ScrollbackLimit }, scrollbackOrDefault),
+	boolSetting("debug_logging", func(c *Config) *bool { return &c.Debug.Enabled }, envName("TWI_DEBUG_LOG")),
+	stringSetting("debug_log_path", func(c *Config) *string { return &c.Debug.LogPath },
+		displayedAs(func(c Config) string { return quote(RedactDisplayValue(c.Debug.LogPath)) })),
+}
+
+// settingOption adjusts a setting a constructor built.
+type settingOption func(*setting)
+
+// envName names the environment variable of a setting that does not follow
+// the TWI_<KEY> convention.
+func envName(name string) settingOption {
+	return func(s *setting) { s.env = name }
+}
+
+// persisted marks a setting the config writer keeps in config.toml.
+func persisted() settingOption {
+	return func(s *setting) { s.persisted = true }
+}
+
+// displayedAs replaces format in `twi config show`, for a value that can
+// carry a credential.
+func displayedAs(show func(cfg Config) string) settingOption {
+	return func(s *setting) { s.display = show }
+}
+
+// newSetting builds a setting whose environment variable is its key
+// uppercased behind a TWI_ prefix, unless an option names another.
+func newSetting(key string, apply func(*Config, string), format func(Config) string, opts ...settingOption) setting {
+	s := setting{key: key, env: "TWI_" + strings.ToUpper(key), apply: apply, format: format}
+	for _, opt := range opts {
+		opt(&s)
+	}
+	return s
+}
+
+// stringSetting is a free-form text setting, written back trimmed.
+func stringSetting(key string, field func(*Config) *string, opts ...settingOption) setting {
+	return newSetting(key,
+		func(cfg *Config, v string) { *field(cfg) = v },
+		func(cfg Config) string { return quoteTrimmed(*field(&cfg)) },
+		opts...)
+}
+
+// modeSetting is a persisted text setting limited to vocabulary. Load keeps
+// a value outside it, and Validate reports one.
+func modeSetting(key string, field func(*Config) *string, vocabulary choices, opts ...settingOption) setting {
+	s := stringSetting(key, field, append([]settingOption{persisted()}, opts...)...)
+	vocabulary.value = func(cfg Config) string { return *field(&cfg) }
+	s.oneOf = &vocabulary
+	return s
+}
+
+// secretSetting is a credential: never written to a file, and redacted in
+// `twi config show`.
+func secretSetting(key string, field func(*Config) *secret.Secret) setting {
+	s := newSetting(key, func(cfg *Config, v string) { *field(cfg) = secret.NewSecret(v) }, nil)
+	s.display = func(cfg Config) string { return quote(redact(*field(&cfg))) }
+	return s
+}
+
+// boolSetting is a true/false setting. A value that does not parse keeps the
+// field as it was.
+func boolSetting(key string, field func(*Config) *bool, opts ...settingOption) setting {
+	return newSetting(key,
+		func(cfg *Config, v string) { *field(cfg) = parseBool(v, *field(cfg)) },
+		func(cfg Config) string { return strconv.FormatBool(*field(&cfg)) },
+		opts...)
+}
+
+// intSetting is a whole-number setting. A value that does not parse keeps
+// the field as it was; normalize then runs on the result either way.
+func intSetting(key string, field func(*Config) *int, normalize func(int) int, opts ...settingOption) setting {
+	return newSetting(key,
+		func(cfg *Config, v string) { *field(cfg) = normalize(parseInt(v, *field(cfg))) },
+		func(cfg Config) string { return strconv.Itoa(*field(&cfg)) },
+		opts...)
+}
+
+// asWritten keeps a width as configured; the UI clamps it to what the
+// terminal can afford.
+func asWritten(n int) int { return n }
+
+// scrollbackOrDefault keeps memory bounded: a nonpositive scrollback_limit
+// means DefaultScrollbackLimit.
+func scrollbackOrDefault(n int) int {
+	if n <= 0 {
+		return DefaultScrollbackLimit
+	}
+	return n
 }
 
 // settingsByKey and settingsByEnv index settings for lookup while reading a
