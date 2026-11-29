@@ -45,10 +45,7 @@ func OpenAttachment(ctx context.Context, path string, channels []string, transpo
 	if err != nil {
 		return nil, err
 	}
-	channels = make([]string, len(validated))
-	for i, channel := range validated {
-		channels[i] = channel.String()
-	}
+	channels = twitch.ChannelLogins(validated)
 	store, err := OpenWriter(path)
 	if err != nil {
 		return nil, err
