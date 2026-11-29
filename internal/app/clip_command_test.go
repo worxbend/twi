@@ -49,3 +49,20 @@ func TestParseClipCommandRecognizesVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatClipOffsetsNamesTheRequestedRange(t *testing.T) {
+	cases := map[string]string{
+		"/clip":           "",
+		"/clip T-5m":      "requested 5m ago -> now",
+		"/clip T-4m T-2m": "requested 4m ago -> 2m ago",
+	}
+	for draft, want := range cases {
+		offsets, _, err := parseClipCommand(draft)
+		if err != nil {
+			t.Fatalf("parseClipCommand(%q) err = %v", draft, err)
+		}
+		if got := formatClipOffsets(offsets); got != want {
+			t.Fatalf("formatClipOffsets(%q) = %q, want %q", draft, got, want)
+		}
+	}
+}

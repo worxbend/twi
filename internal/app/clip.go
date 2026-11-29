@@ -56,15 +56,12 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 	}
 
 	created := "clip created: " + msg.clip.EditURL
-	if rangeLabel := formatClipOffsets(msg.offsets); rangeLabel != "" {
-		created = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
-	}
-	state.notice = statusNotice{kind: noticeSuccess, text: created, at: m.frames.lastFrameAt}
-
 	activityText := "Clip created: " + msg.clip.EditURL
 	if rangeLabel := formatClipOffsets(msg.offsets); rangeLabel != "" {
+		created = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
 		activityText = "Clip created (" + rangeLabel + "): " + msg.clip.EditURL
 	}
+	state.notice = statusNotice{kind: noticeSuccess, text: created, at: m.frames.lastFrameAt}
 	m.appendActivity(activityEntry{
 		Kind:    activityClip,
 		Channel: msg.channel,
