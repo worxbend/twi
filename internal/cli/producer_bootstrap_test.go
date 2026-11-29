@@ -254,7 +254,7 @@ func TestIRCSendFailureClassification(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			receipt, outcome := service.Deliver(context.Background(), "alpha", "hi", "")
+			receipt, outcome := service.Deliver(context.Background(), producer.Message{Channel: "alpha", Text: "hi"})
 
 			code := int(outcomeExit(outcome))
 			if receipt.Status != tt.wantStatus || code != tt.wantCode || sends != tt.wantSends || refreshes != tt.wantRefreshes {

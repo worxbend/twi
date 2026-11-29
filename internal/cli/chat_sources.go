@@ -107,7 +107,7 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	receipt, outcome := s.delivery.Deliver(ctx, request.Channel, request.Text, request.ReplyToMessageID)
+	receipt, outcome := s.delivery.Deliver(ctx, producer.Message{Channel: request.Channel, Text: request.Text, Reply: request.ReplyToMessageID})
 	result := livechat.SendResult{MessageID: receipt.MessageID, Detail: receipt.Status}
 	if !outcome.Failed() {
 		result.AcceptedAt = receipt.ObservedAt

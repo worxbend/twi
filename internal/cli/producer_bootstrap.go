@@ -106,7 +106,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 // deliverProducerInput sends one validated record and returns its receipt
 // with the exit status of its outcome.
 func deliverProducerInput(ctx context.Context, delivery *producer.Service, channel string, input producerInput) (automation.SendResult, exitCode) {
-	receipt, outcome := delivery.DeliverAction(ctx, channel, input.Text, input.Reply, input.Action)
+	receipt, outcome := delivery.Deliver(ctx, producer.Message{Channel: channel, Text: input.Text, Reply: input.Reply, Action: input.Action})
 	return receipt, outcomeExit(outcome)
 }
 

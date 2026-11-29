@@ -72,7 +72,7 @@ func TestAcknowledgementAndAmbiguousSendContract(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			receipt, failure := service.Deliver(context.Background(), "#Alpha", "hello", "parent")
+			receipt, failure := service.Deliver(context.Background(), Message{Channel: "#Alpha", Text: "hello", Reply: "parent"})
 			if receipt.Status != test.wantStatus || failure != test.wantFailure || calls != test.wantCalls || permits != 1 {
 				t.Fatalf("receipt=%+v failure=%d calls=%d permits=%d", receipt, failure, calls, permits)
 			}
@@ -98,7 +98,7 @@ func TestFailedRefreshReportsTheRefreshError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, failure := service.Deliver(context.Background(), "alpha", "hello", "")
+	receipt, failure := service.Deliver(context.Background(), Message{Channel: "alpha", Text: "hello"})
 	if receipt.Status != "rejected" || failure != OutcomeLocalFailure || calls != 1 || auth.refreshes != 1 || receipt.DropReason == nil || receipt.DropReason.Code != "send_rejected" {
 		t.Fatalf("receipt=%+v failure=%d calls=%d refreshes=%d", receipt, failure, calls, auth.refreshes)
 	}
@@ -112,7 +112,7 @@ func TestDeniedQuotaCannotSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, code := service.Deliver(context.Background(), "alpha", "hello", "")
+	receipt, code := service.Deliver(context.Background(), Message{Channel: "alpha", Text: "hello"})
 	if code != OutcomeRejected || receipt.DropReason.Code != "rate_limited" {
 		t.Fatalf("receipt=%+v code=%d", receipt, code)
 	}
@@ -132,7 +132,7 @@ func TestAuthorizationFailureCannotResolveOrSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, code := service.Deliver(context.Background(), "alpha", "hello", "")
+	_, code := service.Deliver(context.Background(), Message{Channel: "alpha", Text: "hello"})
 	if code != OutcomeAuthFailed {
 		t.Fatalf("code=%d", code)
 	}
@@ -159,7 +159,7 @@ func TestQuotaRoleRequiresResolvedBroadcasterIdentity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, code := service.Deliver(context.Background(), "selected", "hello", "")
+			_, code := service.Deliver(context.Background(), Message{Channel: "selected", Text: "hello"})
 			if code != OutcomeSent || calls != 1 {
 				t.Fatalf("code=%d permits=%d", code, calls)
 			}
@@ -196,7 +196,7 @@ func TestModeratorQuotaRequiresFreshPositiveProof(t *testing.T) {
 				t.Fatal(err)
 			}
 			for range 2 {
-				if _, code := service.Deliver(context.Background(), "alpha", "hello", ""); code != OutcomeSent {
+				if _, code := service.Deliver(context.Background(), Message{Channel: "alpha", Text: "hello"}); code != OutcomeSent {
 					t.Fatal(code)
 				}
 			}
@@ -220,11 +220,11 @@ func TestDeliverChannelValidationKeepsItsContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, failure := service.Deliver(context.Background(), "bad name!", "hello", "")
+	receipt, failure := service.Deliver(context.Background(), Message{Channel: "bad name!", Text: "hello"})
 	if failure != OutcomeInvalid || receipt.DropReason == nil || receipt.DropReason.Code != "invalid_channel" || receipt.DropReason.Message != "invalid channel login" {
 		t.Fatalf("invalid channel: failure=%d receipt=%+v", failure, receipt)
 	}
-	receipt, failure = service.Deliver(context.Background(), " #Alpha ", "hello", "")
+	receipt, failure = service.Deliver(context.Background(), Message{Channel: " #Alpha ", Text: "hello"})
 	if failure != OutcomeSent || receipt.Channel.Login != "alpha" || len(sentTo) != 1 || sentTo[0] != "alpha" {
 		t.Fatalf("valid channel: failure=%d receipt=%+v sent=%v", failure, receipt, sentTo)
 	}
@@ -259,11 +259,41 @@ func TestDeliverValidationKeepsItsMessages(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			receipt, code := service.DeliverAction(context.Background(), "alpha", tt.text, tt.reply, tt.action)
+			receipt, code := service.Deliver(context.Background(), Message{Channel: "alpha", Text: tt.text, Reply: tt.reply, Action: tt.action})
 
 			if code != OutcomeInvalid || receipt.DropReason == nil || receipt.DropReason.Code != "invalid_input" || receipt.DropReason.Message != tt.want {
 				t.Fatalf("code=%d receipt=%+v; want 2 invalid_input %q", code, receipt, tt.want)
 			}
 		})
+	}
+}
+
+// The receipt names the broadcaster only once it is resolved: a failed
+// lookup leaves the ID empty, a refused destination keeps it.
+func TestReceiptChannelIDFollowsResolution(t *testing.T) {
+	t.Parallel()
+	never := sendFunc(func(context.Context, Request) (Acknowledgement, error) {
+		t.Fatal("send after a refusal")
+		return Acknowledgement{}, nil
+	})
+	allow := permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil })
+	unresolved, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "", errors.New("down") }), Quota: allow, Sender: never})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: allow, Sender: never,
+		AuthorizeDestination: func(context.Context, string) error { return twitch.ErrAuthFailed }})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lookup, lookupOutcome := unresolved.Deliver(context.Background(), Message{Channel: "#Alpha", Text: "hi"})
+	denied, deniedOutcome := refused.Deliver(context.Background(), Message{Channel: "#Alpha", Text: "hi"})
+
+	if lookupOutcome != OutcomeUnavailable || lookup.Channel != (automation.Channel{Login: "alpha"}) || lookup.DropReason.Code != "channel_unavailable" {
+		t.Fatalf("failed lookup: outcome=%d receipt=%+v", lookupOutcome, lookup)
+	}
+	if deniedOutcome != OutcomeAuthFailed || denied.Channel != (automation.Channel{Login: "alpha", ID: "room"}) || denied.DropReason.Code != "app_authorization_failed" {
+		t.Fatalf("refused destination: outcome=%d receipt=%+v", deniedOutcome, denied)
 	}
 }
