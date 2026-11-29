@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/secret"
@@ -25,44 +27,74 @@ type GrantLookup interface {
 }
 
 // Tokens holds the in-memory app token. Build it first, so the sender can be
-// resolved with Token before the Manager exists.
+// resolved with Token before the Manager exists. Readers never wait for the
+// network: validation and acquisition run unlocked, and mu guards only the
+// swap of their results. Concurrent refreshes share one grant through
+// refreshes.
 type Tokens struct {
+	provider  TokenProvider
+	refreshes singleflight.Group
+
 	mu                 sync.RWMutex
-	provider           TokenProvider
 	token              secret.Secret
 	expires, validated time.Time
 }
 
 func NewTokens(provider TokenProvider) *Tokens { return &Tokens{provider: provider} }
-func (t *Tokens) Token() string                { t.mu.RLock(); defer t.mu.RUnlock(); return t.token.Reveal() }
+func (t *Tokens) Token() string                { return t.current().Reveal() }
+
+// ValidateIfDue replaces a missing or expiring token, and revalidates the
+// current one hourly, replacing it when the provider rejects it.
 func (t *Tokens) ValidateIfDue(ctx context.Context) error {
+	t.mu.RLock()
+	token, expires, validated := t.token, t.expires, t.validated
+	t.mu.RUnlock()
+	if !token.Present() || time.Until(expires) < time.Minute {
+		return t.refreshFrom(ctx, token)
+	}
+	if time.Since(validated) < time.Hour {
+		return nil
+	}
+	if err := t.provider.Validate(ctx, token); err != nil {
+		return t.refreshFrom(ctx, token)
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if !t.token.Present() || time.Until(t.expires) < time.Minute {
-		return t.refreshLocked(ctx)
-	}
-	if time.Since(t.validated) >= time.Hour {
-		if err := t.provider.Validate(ctx, t.token); err != nil {
-			return t.refreshLocked(ctx)
-		}
+	if t.token == token {
 		t.validated = time.Now()
 	}
 	return nil
 }
+
+// Refresh replaces the current token.
 func (t *Tokens) Refresh(ctx context.Context) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.refreshLocked(ctx)
+	return t.refreshFrom(ctx, t.current())
 }
-func (t *Tokens) refreshLocked(ctx context.Context) error {
-	token, expires, err := t.provider.Acquire(ctx)
-	if err != nil {
-		return err
-	}
-	t.token = token
-	t.expires = expires
-	t.validated = time.Now()
-	return nil
+
+// refreshFrom replaces stale with a new grant. Concurrent callers share one
+// grant, and a caller whose stale token was already replaced does not ask
+// for another.
+func (t *Tokens) refreshFrom(ctx context.Context, stale secret.Secret) error {
+	_, err, _ := t.refreshes.Do("refresh", func() (any, error) {
+		if t.current() != stale {
+			return nil, nil
+		}
+		token, expires, err := t.provider.Acquire(ctx)
+		if err != nil {
+			return nil, err
+		}
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.token, t.expires, t.validated = token, expires, time.Now()
+		return nil, nil
+	})
+	return err
+}
+
+func (t *Tokens) current() secret.Secret {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.token
 }
 
 // Config is a finished app sender: Tokens, Grants and Sender.UserID are

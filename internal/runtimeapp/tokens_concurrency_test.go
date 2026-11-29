@@ -1,0 +1,175 @@
+package runtimeapp
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/secret"
+)
+
+// readerWait bounds how long a token reader may take while a network call is
+// stuck. Readers never wait for I/O, so any bound well above zero works; this
+// one is loose enough for -race on a loaded host.
+const readerWait = 2 * time.Second
+
+// stuckCall is a network stand-in that blocks until released, so a test can
+// hold a validation or acquisition in flight for as long as it needs.
+type stuckCall struct {
+	entered chan struct{}
+	release chan struct{}
+	enter   sync.Once
+	free    sync.Once
+}
+
+// newStuckCall returns a blocked call that t's cleanup frees, so a failed
+// test leaves no goroutine stuck.
+func newStuckCall(t *testing.T) *stuckCall {
+	c := &stuckCall{entered: make(chan struct{}), release: make(chan struct{})}
+	t.Cleanup(c.unblock)
+	return c
+}
+
+func (c *stuckCall) block() {
+	c.enter.Do(func() { close(c.entered) })
+	<-c.release
+}
+
+func (c *stuckCall) unblock() { c.free.Do(func() { close(c.release) }) }
+
+// providerFuncs is a TokenProvider built from two funcs.
+type providerFuncs struct {
+	acquire  func(context.Context) (secret.Secret, time.Time, error)
+	validate func(context.Context, secret.Secret) error
+}
+
+func (p providerFuncs) Acquire(ctx context.Context) (secret.Secret, time.Time, error) {
+	return p.acquire(ctx)
+}
+func (p providerFuncs) Validate(ctx context.Context, token secret.Secret) error {
+	return p.validate(ctx, token)
+}
+
+// acquireAs returns an Acquire that hands out token, valid for an hour.
+func acquireAs(token string) func(context.Context) (secret.Secret, time.Time, error) {
+	return func(context.Context) (secret.Secret, time.Time, error) {
+		return secret.NewSecret(token), time.Now().Add(time.Hour), nil
+	}
+}
+
+// validationDue makes the next ValidateIfDue validate the token over the network.
+func validationDue(tokens *Tokens) {
+	tokens.mu.Lock()
+	defer tokens.mu.Unlock()
+	tokens.validated = time.Now().Add(-2 * time.Hour)
+}
+
+// assertTokenReturns fails when Token waits for the call stuck in flight.
+func assertTokenReturns(t *testing.T, tokens *Tokens) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = tokens.Token()
+	}()
+	select {
+	case <-done:
+	case <-time.After(readerWait):
+		t.Fatal("Token waits for a network call in flight")
+	}
+}
+
+func TestAppTokenReaderDoesNotWaitForValidation(t *testing.T) {
+	stuck := newStuckCall(t)
+	tokens := NewTokens(providerFuncs{acquire: acquireAs("app"), validate: func(context.Context, secret.Secret) error {
+		stuck.block()
+		return nil
+	}})
+	if err := tokens.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	validationDue(tokens)
+	validated := make(chan error, 1)
+	go func() { validated <- tokens.ValidateIfDue(context.Background()) }()
+	<-stuck.entered
+
+	assertTokenReturns(t, tokens)
+
+	stuck.unblock()
+	if err := <-validated; err != nil {
+		t.Fatalf("ValidateIfDue error = %v", err)
+	}
+}
+
+func TestAppTokenReaderDoesNotWaitForRefresh(t *testing.T) {
+	stuck := newStuckCall(t)
+	next := "old"
+	tokens := NewTokens(providerFuncs{acquire: func(context.Context) (secret.Secret, time.Time, error) {
+		if next == "new" {
+			stuck.block()
+		}
+		return secret.NewSecret(next), time.Now().Add(time.Hour), nil
+	}})
+	if err := tokens.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	next = "new"
+	refreshed := make(chan error, 1)
+	go func() { refreshed <- tokens.Refresh(context.Background()) }()
+	<-stuck.entered
+
+	assertTokenReturns(t, tokens)
+	if got := tokens.Token(); got != "old" {
+		t.Fatalf("token = %q mid-refresh, want the old one until the grant returns", got)
+	}
+
+	stuck.unblock()
+	if err := <-refreshed; err != nil || tokens.Token() != "new" {
+		t.Fatalf("Refresh error = %v token = %q, want the new token", err, tokens.Token())
+	}
+}
+
+// Every caller here sees the same rejected token. They validate at once, and
+// one client-credentials grant serves them all.
+func TestConcurrentRejectedValidationsShareOneGrant(t *testing.T) {
+	const callers = 4
+	var arrived sync.WaitGroup
+	arrived.Add(callers)
+	allArrived := make(chan struct{})
+	go func() { arrived.Wait(); close(allArrived) }()
+	var grants atomic.Int32
+	tokens := NewTokens(providerFuncs{
+		acquire: func(context.Context) (secret.Secret, time.Time, error) {
+			grants.Add(1)
+			return secret.NewSecret("new"), time.Now().Add(time.Hour), nil
+		},
+		validate: func(_ context.Context, token secret.Secret) error {
+			arrived.Done()
+			select {
+			case <-allArrived:
+			case <-time.After(readerWait):
+				t.Error("validations ran one at a time; each held the token lock across the network call")
+			}
+			return errors.New("token rejected")
+		},
+	})
+	tokens.token, tokens.expires = secret.NewSecret("old"), time.Now().Add(time.Hour)
+	validationDue(tokens)
+
+	var wg sync.WaitGroup
+	for range callers {
+		wg.Go(func() {
+			if err := tokens.ValidateIfDue(context.Background()); err != nil {
+				t.Errorf("ValidateIfDue error = %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if grants.Load() != 1 || tokens.Token() != "new" {
+		t.Fatalf("grants = %d token = %q, want one grant and the new token", grants.Load(), tokens.Token())
+	}
+}

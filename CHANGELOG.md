@@ -76,6 +76,10 @@ report their build revision and `development` unless an explicit version is supp
   token without waiting for it. Concurrent refreshes of one account in a
   process share one refresh request, so a refresh token Twitch has already
   rotated is not spent twice.
+- A slow app-token validation or grant no longer stalls `produce` and
+  `twi chat` app-token sends: they read the current app token without
+  waiting for it. Concurrent replacements of a rejected app token share one
+  client-credentials grant.
 - `twi chat` keeps one token manager for the whole IRC session instead of
   one per reconnect. After ctrl+r a token that now belongs to another Twitch
   account is refused, as it already was within one connection.
