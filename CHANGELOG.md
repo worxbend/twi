@@ -78,6 +78,13 @@ report their build revision and `development` unless an explicit version is supp
 - `twi chat --transport eventsub --allow-send` exits 7 (local storage), not
   4, when the sender's saved credentials cannot be loaded, like the other
   chat paths.
+- `twi produce` validates a record's action length, reply ID and text with
+  the send rules, so the `invalid_input` message matches the one a send
+  reports: `IRC action exceeds 491-character framed limit` and `invalid reply
+  identifier` (was `IRC action exceeds 491 characters including required
+  framing` and `invalid record identifier`). A bad reply ID is now reported
+  before a bad text. A bad `client_id` still reads `invalid record
+  identifier`.
 - `twi chat --record-history` no longer pauses incoming chat while a history
   write is in flight: joins, parts, gaps and messages reach the recorder
   without waiting on the disk.

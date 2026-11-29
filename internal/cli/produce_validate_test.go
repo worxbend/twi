@@ -11,7 +11,10 @@ import (
 // TestValidateProducerInputPinsItsMessages pins the record rules of
 // validateProducerInput and their wording (CLI-012): each invalid record
 // fails with the message receipts and diagnostics show, and a valid JSONL
-// channel comes back canonical.
+// channel comes back canonical. The action, reply and text rules are
+// producer.ValidateMessage's, with its wording and order (was the CLI's own
+// "IRC action exceeds 491 characters including required framing" and
+// "invalid record identifier" for a reply, checked after the text).
 func TestValidateProducerInputPinsItsMessages(t *testing.T) {
 	irc := producerOptions{transport: automation.TransportIRC, inputFormat: "lines", action: true}
 	jsonl := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl", dataOptions: dataOptions{channels: stringList{"alpha"}}}
@@ -21,13 +24,13 @@ func TestValidateProducerInputPinsItsMessages(t *testing.T) {
 		wantErr      string
 		wantChannels []string
 	}{
-		{name: "action over the framed limit", raw: strings.Repeat("a", 492), o: irc, wantErr: "IRC action exceeds 491 characters including required framing"},
+		{name: "action over the framed limit", raw: strings.Repeat("a", 492), o: irc, wantErr: "IRC action exceeds 491-character framed limit"},
 		{name: "action at the framed limit", raw: strings.Repeat("a", 491), o: irc},
 		{name: "action without IRC", raw: `{"text":"hi","action":true}`, o: jsonl, wantErr: "action messages require explicit --transport irc"},
-		{name: "oversized reply", raw: `{"text":"hi","reply_to_message_id":"` + strings.Repeat("r", 513) + `"}`, o: jsonl, wantErr: "invalid record identifier"},
+		{name: "oversized reply", raw: `{"text":"hi","reply_to_message_id":"` + strings.Repeat("r", 513) + `"}`, o: jsonl, wantErr: "invalid reply identifier"},
 		{name: "control in client ID", raw: `{"text":"hi","client_id":"a\u0007b"}`, o: jsonl, wantErr: "invalid record identifier"},
 		{name: "control in text", raw: `{"text":"a\u0007b"}`, o: jsonl, wantErr: "message contains forbidden control"},
-		{name: "empty text before bad reply", raw: `{"text":" ","reply_to_message_id":"a\u0007b"}`, o: jsonl, wantErr: "message text cannot be empty"},
+		{name: "bad reply before empty text", raw: `{"text":" ","reply_to_message_id":"a\u0007b"}`, o: jsonl, wantErr: "invalid reply identifier"},
 		{name: "invalid channel", raw: `{"channel":"bad name!","text":"hi"}`, o: jsonl, wantErr: "invalid channel login"},
 		{name: "channel outside the allowlist", raw: `{"channel":"#Beta","text":"hi"}`, o: jsonl, wantErr: "record channel outside allowlist"},
 		{name: "allowed channel is canonical", raw: `{"channel":" #Alpha ","text":"hi"}`, o: jsonl, wantChannels: []string{"alpha"}},

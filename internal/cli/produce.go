@@ -166,16 +166,11 @@ func validateProducerInput(raw []byte, o producerOptions) (producerInput, []stri
 	if input.Action && o.transport != automation.TransportIRC {
 		return input, nil, errors.New("action messages require explicit --transport irc")
 	}
-	if input.Action && utf8.RuneCountInString(input.Text) > producer.MaxActionRunes {
-		return input, nil, errors.New("IRC action exceeds 491 characters including required framing")
-	}
-	if err := producer.ValidateText(input.Text); err != nil {
+	if err := producer.ValidateMessage(input.Text, input.Reply, input.Action); err != nil {
 		return input, nil, err
 	}
-	for _, value := range []string{input.Reply, input.ClientID} {
-		if len(value) > producer.MaxIdentifierBytes || textsafe.NeedsSanitizing(value) {
-			return input, nil, errors.New("invalid record identifier")
-		}
+	if len(input.ClientID) > producer.MaxIdentifierBytes || textsafe.NeedsSanitizing(input.ClientID) {
+		return input, nil, errors.New("invalid record identifier")
 	}
 	channels := []string(o.channels)
 	if o.inputFormat == "jsonl" {
