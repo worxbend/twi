@@ -56,7 +56,7 @@ const (
 // so.
 func twitchAPIConfigured(cfg config.Config) bool {
 	return strings.TrimSpace(cfg.Twitch.ClientID) != "" &&
-		strings.TrimSpace(cfg.Twitch.OAuthToken) != ""
+		cfg.Twitch.OAuthToken.Present()
 }
 
 // newHelixAdapter builds one Helix-backed adapter, or returns a nil T when
@@ -79,7 +79,7 @@ func newHelixAdapter[T any](cfg config.Config, tokenSource func() string, timeou
 	return build(helix.ClientConfig{
 		HTTPClient:       &http.Client{Timeout: timeout},
 		ClientID:         cfg.Twitch.ClientID,
-		OAuthToken:       cfg.Twitch.OAuthToken,
+		OAuthToken:       cfg.Twitch.OAuthToken.Reveal(),
 		OAuthTokenSource: tokenSource,
 	})
 }
@@ -167,7 +167,7 @@ func newEmoteIndex(cfg config.Config, tokenSource func() string) *assets.EmoteIn
 	return assets.NewEmoteIndex(helix.NewChatAssetsClient(helix.ChatAssetsClientConfig{ClientConfig: helix.ClientConfig{
 		HTTPClient:       &http.Client{Timeout: helixInteractiveTimeout},
 		ClientID:         cfg.Twitch.ClientID,
-		OAuthToken:       cfg.Twitch.OAuthToken,
+		OAuthToken:       cfg.Twitch.OAuthToken.Reveal(),
 		OAuthTokenSource: tokenSource,
 	}}))
 }

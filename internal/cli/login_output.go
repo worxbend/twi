@@ -20,15 +20,15 @@ func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, t
 	fmt.Fprintf(stdout, "Requested scopes: %s\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(capability)), ", "))
 	fmt.Fprintf(stdout, "Redirect URI: %s\n", redactor.Redact(redirectURI))
 	fmt.Fprintf(stdout, "Timeout: %s\n", timeout)
-	fmt.Fprintf(stdout, "Client ID: %s\n", presentMissing(cfg.Twitch.ClientID))
-	fmt.Fprintf(stdout, "Client secret: %s\n", presentMissing(cfg.Twitch.ClientSecret))
+	fmt.Fprintf(stdout, "Client ID: %s\n", presentMissing(strings.TrimSpace(cfg.Twitch.ClientID) != ""))
+	fmt.Fprintf(stdout, "Client secret: %s\n", presentMissing(cfg.Twitch.ClientSecret.Present()))
 	fmt.Fprintln(stdout, "Real login opens a browser and waits for a localhost callback.")
 	fmt.Fprintln(stdout, "On supported Unix platforms, tokens are validated, saved privately, and never printed.")
 	fmt.Fprintln(stdout, "For live chat, saved credentials are used when environment variables or flat config credentials are empty.")
 }
 
-func presentMissing(value string) string {
-	if strings.TrimSpace(value) == "" {
+func presentMissing(present bool) string {
+	if !present {
 		return "missing"
 	}
 	return "present"

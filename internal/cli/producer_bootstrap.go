@@ -12,7 +12,6 @@ import (
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeapp"
 	"github.com/worxbend/twi/internal/runtimeauth"
-	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
@@ -111,7 +110,7 @@ func helixAcknowledgement(receipt twitch.SendReceipt) producer.Acknowledgement {
 }
 
 func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOptions) (*producer.Service, error) {
-	tokens := helix.NewAppTokenClient(helix.AppTokenConfig{ClientID: cfg.Twitch.ClientID, ClientSecret: secret.NewSecret(cfg.Twitch.ClientSecret)})
+	tokens := helix.NewAppTokenClient(helix.AppTokenConfig{ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret})
 	manager := runtimeapp.New(runtimeapp.Config{Tokens: tokens})
 	setup, cancel := context.WithTimeout(ctx, o.connectTimeout)
 	defer cancel()

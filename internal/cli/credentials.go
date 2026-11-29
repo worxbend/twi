@@ -88,9 +88,9 @@ func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config)
 // savedTokenShadowed reports whether a configured token other than the saved
 // one takes precedence. The saved token itself, applied to cfg by an earlier
 // resolution, does not shadow the record it came from (CLI-005).
-func savedTokenShadowed(configured string, saved secret.Secret) bool {
-	configured = twitch.NormalizeIRCOAuthToken(configured)
-	return saved.Present() && configured != "" && configured != twitch.NormalizeIRCOAuthToken(saved.Reveal())
+func savedTokenShadowed(configured, saved secret.Secret) bool {
+	token := twitch.NormalizeIRCOAuthToken(configured.Reveal())
+	return saved.Present() && token != "" && token != twitch.NormalizeIRCOAuthToken(saved.Reveal())
 }
 
 func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) {
@@ -100,11 +100,11 @@ func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) 
 	if strings.TrimSpace(cfg.Twitch.Username) == "" {
 		cfg.Twitch.Username = strings.TrimSpace(record.Login)
 	}
-	if strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
-		cfg.Twitch.OAuthToken = twitch.NormalizeIRCOAuthToken(record.AccessToken.Reveal())
+	if !cfg.Twitch.OAuthToken.Present() {
+		cfg.Twitch.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(record.AccessToken.Reveal()))
 	}
-	if strings.TrimSpace(cfg.Twitch.RefreshToken) == "" {
-		cfg.Twitch.RefreshToken = record.RefreshToken.Reveal()
+	if !cfg.Twitch.RefreshToken.Present() {
+		cfg.Twitch.RefreshToken = record.RefreshToken
 	}
 	if strings.TrimSpace(cfg.Twitch.ClientID) == "" {
 		cfg.Twitch.ClientID = strings.TrimSpace(record.ClientID)
@@ -114,8 +114,8 @@ func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) 
 // tokenCredentialsFromRecord is the runtime auth view of a saved record. The
 // record holds no client secret (`twi login` never saves one), so the caller
 // supplies the configured secret.
-func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret string) twitch.TokenCredentials {
-	return twitch.TokenCredentials{Username: r.Login, OAuthToken: twitch.NormalizeIRCOAuthToken(r.AccessToken.Reveal()), RefreshToken: r.RefreshToken.Reveal(), ClientID: r.ClientID, ClientSecret: clientSecret}
+func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret secret.Secret) twitch.TokenCredentials {
+	return twitch.TokenCredentials{Username: r.Login, OAuthToken: twitch.NormalizeIRCOAuthToken(r.AccessToken.Reveal()), RefreshToken: r.RefreshToken.Reveal(), ClientID: r.ClientID, ClientSecret: clientSecret.Reveal()}
 }
 
 // refreshCapabilityWarning names the gap that ends a long session.
@@ -127,7 +127,7 @@ func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret string)
 // partway through a stream, having warned about nothing. Saying so at startup
 // costs one line and turns a mystery disconnect into a known limitation.
 func refreshCapabilityWarning(cfg config.TwitchConfig) string {
-	if strings.TrimSpace(cfg.RefreshToken) == "" || strings.TrimSpace(cfg.ClientSecret) != "" {
+	if !cfg.RefreshToken.Present() || cfg.ClientSecret.Present() {
 		return ""
 	}
 	if strings.TrimSpace(cfg.ClientID) == "" {

@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"context"
+	"strings"
 
 	"github.com/worxbend/twi/internal/config"
 )
@@ -25,13 +26,13 @@ var checks = []checker{
 	},
 	func(_ context.Context, e checkEnv) Check { return usernameCheck(e.cfg.Twitch.Username) },
 	func(_ context.Context, e checkEnv) Check {
-		return credentialCheck("oauth token", e.cfg.Twitch.OAuthToken, "live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set")
+		return credentialCheck("oauth token", e.cfg.Twitch.OAuthToken.Present(), "live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set")
 	},
 	func(_ context.Context, e checkEnv) Check {
-		return credentialCheck("refresh token", e.cfg.Twitch.RefreshToken, "auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set")
+		return credentialCheck("refresh token", e.cfg.Twitch.RefreshToken.Present(), "auth refresh unavailable until TWI_TWITCH_REFRESH_TOKEN or TWITCH_REFRESH_TOKEN is set")
 	},
 	func(_ context.Context, e checkEnv) Check {
-		return credentialCheck("client id", e.cfg.Twitch.ClientID, "optional Helix/API features unavailable")
+		return credentialCheck("client id", strings.TrimSpace(e.cfg.Twitch.ClientID) != "", "optional Helix/API features unavailable")
 	},
 	func(_ context.Context, e checkEnv) Check { return clientSecretCheck(e.cfg.Twitch) },
 	func(_ context.Context, e checkEnv) Check { return channelsCheck(e.cfg.DefaultChannels) },

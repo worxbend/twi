@@ -2,6 +2,7 @@ package config
 
 import (
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -28,12 +29,15 @@ type Config struct {
 	Warnings []string
 }
 
+// TwitchConfig is the configured Twitch account and application. The tokens
+// and the client secret are secret.Secret values, so printing a Config never
+// prints them.
 type TwitchConfig struct {
 	Username     string
-	OAuthToken   string
-	RefreshToken string
+	OAuthToken   secret.Secret
+	RefreshToken secret.Secret
 	ClientID     string
-	ClientSecret string
+	ClientSecret secret.Secret
 	RedirectURL  string
 }
 
@@ -44,10 +48,10 @@ type TwitchConfig struct {
 func (c TwitchConfig) TokenCredentials() twitch.TokenCredentials {
 	return twitch.TokenCredentials{
 		Username:     c.Username,
-		OAuthToken:   c.OAuthToken,
-		RefreshToken: c.RefreshToken,
+		OAuthToken:   c.OAuthToken.Reveal(),
+		RefreshToken: c.RefreshToken.Reveal(),
 		ClientID:     c.ClientID,
-		ClientSecret: c.ClientSecret,
+		ClientSecret: c.ClientSecret.Reveal(),
 	}
 }
 

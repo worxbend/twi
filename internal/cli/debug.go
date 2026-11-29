@@ -48,11 +48,7 @@ func openDebugLogger(cfg config.Config) (debuglog.Logger, func(), error) {
 		}
 		path = filepath.Join(cacheDir, "debug.log")
 	}
-	secrets := []secret.Secret{
-		secret.NewSecret(cfg.Twitch.OAuthToken),
-		secret.NewSecret(cfg.Twitch.RefreshToken),
-		secret.NewSecret(cfg.Twitch.ClientSecret),
-	}
+	secrets := []secret.Secret{cfg.Twitch.OAuthToken, cfg.Twitch.RefreshToken, cfg.Twitch.ClientSecret}
 	logger, closeLog, err := debuglog.Open(path, secrets, config.RedactDisplayValue)
 	if err != nil {
 		return logger, closeLog, err

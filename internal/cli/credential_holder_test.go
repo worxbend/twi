@@ -159,8 +159,8 @@ func TestRotatedTokensAreRedactedFromDebugLog(t *testing.T) {
 	cfg.Twitch = config.TwitchConfig{OAuthToken: "oauth:startupaccessfixture", RefreshToken: "startuprefreshfixture"}
 	var buf bytes.Buffer
 	logger := debuglog.New(&buf, debuglog.Options{Enabled: true, Secrets: []secret.Secret{
-		secret.NewSecret(cfg.Twitch.OAuthToken),
-		secret.NewSecret(cfg.Twitch.RefreshToken),
+		cfg.Twitch.OAuthToken,
+		cfg.Twitch.RefreshToken,
 	}})
 	holder := &credentialHolder{creds: cfg.Twitch, debugLog: logger}
 	ircCfg := liveIRCConfig(cfg, holder, logger, credentialLoadStatus{})

@@ -25,7 +25,7 @@ func (c Config) RedactedString() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func redact(value string) string {
+func redact(value secret.Secret) string {
 	if value == "" {
 		return ""
 	}

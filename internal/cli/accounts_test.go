@@ -37,7 +37,7 @@ func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Twitch.Username != "named" || cfg.Twitch.ClientID != "named-client" || !strings.Contains(cfg.Twitch.OAuthToken, "named-access") || cfg.Twitch.RefreshToken != "named-refresh" || status.AccessTokenShadowed {
+	if cfg.Twitch.Username != "named" || cfg.Twitch.ClientID != "named-client" || !strings.Contains(cfg.Twitch.OAuthToken.Reveal(), "named-access") || cfg.Twitch.RefreshToken != "named-refresh" || status.AccessTokenShadowed {
 		t.Fatalf("explicit account did not determine credentials: %s", cfg.RedactedString())
 	}
 }
@@ -94,7 +94,7 @@ func TestApplyStoredCredentialsShadowsOnlyADifferentConfiguredToken(t *testing.T
 				t.Fatal(err)
 			}
 			cfg := config.Default()
-			cfg.Twitch.OAuthToken = tt.configured
+			cfg.Twitch.OAuthToken = secret.NewSecret(tt.configured)
 			if tt.resolveFirst {
 				if _, err := r.applyStoredCredentials(context.Background(), &cfg); err != nil {
 					t.Fatal(err)

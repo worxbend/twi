@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // setting describes one configuration setting: what a config file calls it,
@@ -69,12 +70,12 @@ var settings = []setting{
 	},
 	{
 		key: "twitch_oauth_token", env: "TWI_TWITCH_OAUTH_TOKEN",
-		apply:   func(cfg *Config, v string) { cfg.Twitch.OAuthToken = v },
+		apply:   func(cfg *Config, v string) { cfg.Twitch.OAuthToken = secret.NewSecret(v) },
 		display: func(cfg Config) string { return quote(redact(cfg.Twitch.OAuthToken)) },
 	},
 	{
 		key: "twitch_refresh_token", env: "TWI_TWITCH_REFRESH_TOKEN",
-		apply:   func(cfg *Config, v string) { cfg.Twitch.RefreshToken = v },
+		apply:   func(cfg *Config, v string) { cfg.Twitch.RefreshToken = secret.NewSecret(v) },
 		display: func(cfg Config) string { return quote(redact(cfg.Twitch.RefreshToken)) },
 	},
 	{
@@ -84,7 +85,7 @@ var settings = []setting{
 	},
 	{
 		key: "twitch_client_secret", env: "TWI_TWITCH_CLIENT_SECRET",
-		apply:   func(cfg *Config, v string) { cfg.Twitch.ClientSecret = v },
+		apply:   func(cfg *Config, v string) { cfg.Twitch.ClientSecret = secret.NewSecret(v) },
 		display: func(cfg Config) string { return quote(redact(cfg.Twitch.ClientSecret)) },
 	},
 	{

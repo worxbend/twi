@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // TestSensitiveRedactorRedactsConfiguredCredentials pins which configured
@@ -33,7 +34,7 @@ func TestSensitiveRedactorRedactsConfiguredCredentials(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.Default()
-			cfg.Twitch.OAuthToken = tc.token
+			cfg.Twitch.OAuthToken = secret.NewSecret(tc.token)
 			cfg.Twitch.RefreshToken = "refreshval"
 			cfg.Twitch.ClientSecret = "clientval"
 			if got := sensitiveRedactor(cfg).Redact(tc.input); got != tc.want {

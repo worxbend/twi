@@ -24,9 +24,6 @@ const redactedMarker = "[redacted]"
 // The OAuth token needs no "oauth:" split here: NewRedactor already redacts
 // a prefixed token both with and without its prefix.
 func sensitiveRedactor(cfg config.Config) secret.Redactor {
-	return secret.NewRedactor(
-		secret.NewSecret(cfg.Twitch.OAuthToken),
-		secret.NewSecret(cfg.Twitch.RefreshToken),
-		secret.NewSecret(cfg.Twitch.ClientSecret),
-	).WithPlaceholder(redactedMarker)
+	return secret.NewRedactor(cfg.Twitch.OAuthToken, cfg.Twitch.RefreshToken, cfg.Twitch.ClientSecret).
+		WithPlaceholder(redactedMarker)
 }

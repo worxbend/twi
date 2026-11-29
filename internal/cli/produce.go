@@ -253,7 +253,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			dataDiagnostic(stderr, o.dataOptions, "credentials_error", err)
 			return exitLocalIO
 		}
-		if strings.TrimSpace(cfg.Twitch.ClientID) == "" || o.authMode == "app" && strings.TrimSpace(cfg.Twitch.ClientSecret) == "" || o.authMode != "app" && strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
+		if strings.TrimSpace(cfg.Twitch.ClientID) == "" || o.authMode == "app" && !cfg.Twitch.ClientSecret.Present() || o.authMode != "app" && !cfg.Twitch.OAuthToken.Present() {
 			dataDiagnostic(stderr, o.dataOptions, "credentials_missing", errors.New("producer requires OAuth token and Twitch client ID; run twi login --capability chat-send"))
 			return exitAuth
 		}

@@ -52,8 +52,8 @@ func usernameCheck(username string) Check {
 	return okCheck("twitch username", "set; used only as a fallback if token validation is unreachable")
 }
 
-func credentialCheck(name, value, missingDetail string) Check {
-	if strings.TrimSpace(value) == "" {
+func credentialCheck(name string, present bool, missingDetail string) Check {
+	if !present {
 		return warnCheck(name, "missing; "+missingDetail)
 	}
 	return okCheck(name, "present")
@@ -85,10 +85,10 @@ func channelsCheck(channels []string) Check {
 // the old "optional OAuth client-secret flow unavailable".
 func clientSecretCheck(cfg config.TwitchConfig) Check {
 	const name = "client secret"
-	if strings.TrimSpace(cfg.ClientSecret) != "" {
+	if cfg.ClientSecret.Present() {
 		return okCheck(name, "set; unattended token refresh can run")
 	}
-	if strings.TrimSpace(cfg.RefreshToken) == "" {
+	if !cfg.RefreshToken.Present() {
 		return warnCheck(name, "not set; optional OAuth client-secret flow unavailable")
 	}
 	return warnCheck(name, "not set, so the saved refresh token cannot be redeemed: "+
@@ -160,7 +160,7 @@ func streamStatusCheck(cfg config.Config) Check {
 	if strings.TrimSpace(cfg.Twitch.ClientID) == "" {
 		missing = append(missing, "twitch_client_id")
 	}
-	if strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
+	if !cfg.Twitch.OAuthToken.Present() {
 		missing = append(missing, "twitch_oauth_token")
 	}
 	if len(missing) > 0 {

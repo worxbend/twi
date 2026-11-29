@@ -16,7 +16,7 @@ import (
 const tokenCheckName = "token validation"
 
 func tokenValidationCheck(ctx context.Context, cfg config.Config, validator twitch.TokenValidator) Check {
-	if strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
+	if !cfg.Twitch.OAuthToken.Present() {
 		return tokenWarn("skipped; OAuth token missing")
 	}
 	if validator == nil {
@@ -150,13 +150,13 @@ func refreshAvailabilityDetail(available bool, cfg config.TwitchConfig) string {
 		return "refresh credentials are available"
 	}
 	var missing []string
-	if strings.TrimSpace(cfg.RefreshToken) == "" {
+	if !cfg.RefreshToken.Present() {
 		missing = append(missing, "refresh token")
 	}
 	if strings.TrimSpace(cfg.ClientID) == "" {
 		missing = append(missing, "client id")
 	}
-	if strings.TrimSpace(cfg.ClientSecret) == "" {
+	if !cfg.ClientSecret.Present() {
 		missing = append(missing, "client secret")
 	}
 	if len(missing) == 0 {

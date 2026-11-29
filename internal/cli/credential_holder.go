@@ -49,11 +49,11 @@ func (h *credentialHolder) applyRefresh(refreshed auth.RefreshResult) {
 	h.debugLog.AddSecrets(refreshed.AccessToken, refreshed.RefreshToken)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if token := refreshed.AccessToken.Reveal(); token != "" {
-		h.creds.OAuthToken = token
+	if refreshed.AccessToken != "" {
+		h.creds.OAuthToken = refreshed.AccessToken
 	}
-	if refresh := refreshed.RefreshToken.Reveal(); refresh != "" {
-		h.creds.RefreshToken = refresh
+	if refreshed.RefreshToken != "" {
+		h.creds.RefreshToken = refreshed.RefreshToken
 	}
 }
 
@@ -64,5 +64,5 @@ func (h *credentialHolder) tokenSource() func() string {
 	if h == nil {
 		return nil
 	}
-	return func() string { return h.current().OAuthToken }
+	return func() string { return h.current().OAuthToken.Reveal() }
 }

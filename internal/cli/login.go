@@ -103,7 +103,7 @@ func printFlowDryRun(stdout io.Writer, cfg config.Config, opts loginOptions, red
 func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, report *loginReporter) exitCode {
 	request := auth.LoginRequest{
 		ClientID:     strings.TrimSpace(cfg.Twitch.ClientID),
-		ClientSecret: secret.NewSecret(cfg.Twitch.ClientSecret),
+		ClientSecret: cfg.Twitch.ClientSecret,
 		RedirectURI:  strings.TrimSpace(redirectURI),
 		Scopes:       loginCapabilityScopes(opts.capability),
 	}

@@ -61,7 +61,7 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := config.Default()
-			cfg.Twitch.ClientID, cfg.Twitch.ClientSecret = tt.clientID, tt.secret
+			cfg.Twitch.ClientID, cfg.Twitch.ClientSecret = tt.clientID, secret.NewSecret(tt.secret)
 			opts := producerOptions{authMode: "app", senderLogin: "bot", dataOptions: dataOptions{connectTimeout: tt.connectTimeout}, timeout: time.Second}
 
 			delivery, err := newProducerDelivery(context.Background(), cfg, credentialLoadStatus{}, opts)

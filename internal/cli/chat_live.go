@@ -148,7 +148,7 @@ func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config
 // so configuring it is optional and only ever used as a fallback when token
 // validation is unreachable.
 func validateLiveChatConfig(cfg config.Config) error {
-	if strings.TrimSpace(cfg.Twitch.OAuthToken) == "" {
+	if !cfg.Twitch.OAuthToken.Present() {
 		return errors.New("missing Twitch credentials: set TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN for live chat, or run `twi chat --mock`; OAuth token must include chat:read and chat:edit")
 	}
 	return nil
@@ -219,11 +219,7 @@ func staleUsernameWarning(configured, resolved string) string {
 // already carry. Login flows extend the result with With as the OAuth
 // handshake teaches them new secrets.
 func newTwitchSecretRedactor(cfg config.Config) secret.Redactor {
-	return secret.NewRedactor(
-		secret.NewSecret(cfg.Twitch.OAuthToken),
-		secret.NewSecret(cfg.Twitch.RefreshToken),
-		secret.NewSecret(cfg.Twitch.ClientSecret),
-	)
+	return secret.NewRedactor(cfg.Twitch.OAuthToken, cfg.Twitch.RefreshToken, cfg.Twitch.ClientSecret)
 }
 
 func liveTokenValidationError(redactor secret.Redactor, detail string) error {

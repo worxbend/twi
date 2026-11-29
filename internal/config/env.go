@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -12,11 +13,13 @@ import (
 // because TWITCH_ACCESS_TOKEN accepts a token without the "oauth:" prefix
 // that Twitch IRC requires, and adds it.
 var legacyEnvAliases = map[string]func(cfg *Config, value string){
-	"TWITCH_USERNAME":      func(cfg *Config, v string) { cfg.Twitch.Username = v },
-	"TWITCH_ACCESS_TOKEN":  func(cfg *Config, v string) { cfg.Twitch.OAuthToken = twitch.NormalizeIRCOAuthToken(v) },
-	"TWITCH_REFRESH_TOKEN": func(cfg *Config, v string) { cfg.Twitch.RefreshToken = v },
+	"TWITCH_USERNAME": func(cfg *Config, v string) { cfg.Twitch.Username = v },
+	"TWITCH_ACCESS_TOKEN": func(cfg *Config, v string) {
+		cfg.Twitch.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(v))
+	},
+	"TWITCH_REFRESH_TOKEN": func(cfg *Config, v string) { cfg.Twitch.RefreshToken = secret.NewSecret(v) },
 	"TWITCH_CLIENT_ID":     func(cfg *Config, v string) { cfg.Twitch.ClientID = v },
-	"TWITCH_CLIENT_SECRET": func(cfg *Config, v string) { cfg.Twitch.ClientSecret = v },
+	"TWITCH_CLIENT_SECRET": func(cfg *Config, v string) { cfg.Twitch.ClientSecret = secret.NewSecret(v) },
 	"TWITCH_REDIRECT_URL":  func(cfg *Config, v string) { cfg.Twitch.RedirectURL = v },
 }
 
