@@ -30,7 +30,7 @@ func TestIRCAutomationActionUsesUnconfirmedOutcome(t *testing.T) {
 		}
 		return producer.New(producer.Config{Auth: transportAuth{}, AllowAction: true, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(_ context.Context, request producer.Request) (producer.Acknowledgement, int, error) {
 			requests++
-			if request.Text != " waves " || !request.Action || request.Channel != "alpha" {
+			if request.Text != " waves " || !request.Action || request.Channel.String() != "alpha" {
 				t.Fatalf("changed action=%+v", request)
 			}
 			return producer.Acknowledgement{Unconfirmed: true}, 0, nil

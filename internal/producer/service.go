@@ -24,7 +24,7 @@ type Authorization interface {
 }
 type Request struct {
 	BroadcasterID, SenderID, Text, Reply string
-	Channel                              string
+	Channel                              twitch.Channel
 	Action                               bool
 }
 type Acknowledgement struct {
@@ -150,7 +150,7 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 		}
 		return fail(code, reason, "send permit unavailable")
 	}
-	request := Request{BroadcasterID: id, SenderID: s.config.Auth.Identity().UserID, Text: text, Reply: reply, Channel: channel, Action: action}
+	request := Request{BroadcasterID: id, SenderID: s.config.Auth.Identity().UserID, Text: text, Reply: reply, Channel: selected, Action: action}
 	result, status, sendErr := s.config.Send(ctx, request)
 	refreshFailure := 0
 	if status == 401 && sendErr != nil {

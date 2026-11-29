@@ -77,7 +77,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 			if ircSender != nil {
 				bounded, cancel := context.WithTimeout(ctx, o.timeout)
 				defer cancel()
-				return ircAcknowledgement(ircSender.Send(bounded, twitch.OutboundMessage{Channel: request.Channel, Text: request.Text, ReplyToMessageID: request.Reply, Action: request.Action}))
+				return ircAcknowledgement(ircSender.Send(bounded, twitch.OutboundMessage{Channel: request.Channel.String(), Text: request.Text, ReplyToMessageID: request.Reply, Action: request.Action}))
 			}
 			result, status, err := sender.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply})
 			ack := producer.Acknowledgement{MessageID: result.MessageID, Sent: result.IsSent}
