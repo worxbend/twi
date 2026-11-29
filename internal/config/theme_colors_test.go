@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/theme"
 )
 
 // T-188: hand-edited custom colors render as the hex color they spell, and a
@@ -22,9 +24,9 @@ func TestLoadNormalizesHandEditedCustomThemeColors(t *testing.T) {
 		t.Fatalf("Load returned error: %v", err)
 	}
 
-	palette := cfg.ResolveTheme()
+	palette := theme.Resolve(cfg.Features.ThemeName, cfg.Features.ThemeCustom)
 	if palette.Accent != "#ffffff" || palette.Background != "#123456" {
-		t.Fatalf("ResolveTheme() accent, background = %q, %q; want %q, %q", palette.Accent, palette.Background, "#ffffff", "#123456")
+		t.Fatalf("theme.Resolve() accent, background = %q, %q; want %q, %q", palette.Accent, palette.Background, "#ffffff", "#123456")
 	}
 	if len(cfg.Warnings) != 0 {
 		t.Fatalf("Warnings = %q, want none", cfg.Warnings)

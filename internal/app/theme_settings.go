@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"strings"
 	"sync"
 
@@ -34,9 +33,7 @@ const (
 // stable order, plus a trailing "custom" entry that previews whatever
 // cfg.Features.ThemeCustom currently holds. The preset list is static, so it
 // is computed once instead of being re-copied on every render.
-var themeSettingsNames = sync.OnceValue(func() []string {
-	return slices.Concat(theme.PresetNames(), []string{theme.ThemeCustom})
-})
+var themeSettingsNames = sync.OnceValue(theme.Names)
 
 func (m *shellModel) toggleThemeSettings() {
 	if m.themeSettings.open {

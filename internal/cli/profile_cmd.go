@@ -46,7 +46,7 @@ func runProfileList(environ, args []string, stdout, stderr io.Writer) exitCode {
 		return exitInternal
 	}
 	active := strings.ToLower(strings.TrimSpace(cfg.Features.ThemeName))
-	for _, name := range append(theme.PresetNames(), theme.ThemeCustom) {
+	for _, name := range theme.Names() {
 		marker := "  "
 		if name == active {
 			marker = "> "
@@ -65,7 +65,7 @@ func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
 	if !ok {
 		return exitInternal
 	}
-	palette := cfg.ResolveTheme()
+	palette := theme.Resolve(cfg.Features.ThemeName, cfg.Features.ThemeCustom)
 	fmt.Fprintf(stdout, "theme_name = %s\n", cfg.Features.ThemeName)
 	fmt.Fprintf(stdout, "background = %s\n", palette.Background)
 	fmt.Fprintf(stdout, "foreground = %s\n", palette.Foreground)

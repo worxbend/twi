@@ -152,7 +152,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 	return shellModel{
 		channels:      channels,
 		rowCache:      newChatRowCache(),
-		theme:         cfg.ResolveTheme(),
+		theme:         theme.Resolve(cfg.Features.ThemeName, cfg.Features.ThemeCustom),
 		mentionLogin:  cfg.Twitch.Username,
 		animationMode: string(animationConfig.Mode),
 		mouseEnabled:  cfg.Features.EnableMouse,

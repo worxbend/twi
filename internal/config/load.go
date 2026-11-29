@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/paths"
+	"github.com/worxbend/twi/internal/theme"
 )
 
 // Load returns the effective config. Precedence is flags/overrides > env >
@@ -56,7 +57,7 @@ func load(environ []string, overrides Overrides, fileStep func(*Config, string) 
 		cfg.DefaultChannels = normalizeChannels(overrides.Channels)
 	}
 	applyOverrides(&cfg, overrides)
-	cfg.Warnings = append(cfg.Warnings, customThemeColorWarnings(cfg.Features.ThemeCustom)...)
+	cfg.Warnings = append(cfg.Warnings, theme.CustomColorWarnings(cfg.Features.ThemeCustom)...)
 	return cfg, nil
 }
 

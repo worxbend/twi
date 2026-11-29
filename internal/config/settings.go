@@ -6,6 +6,7 @@ import (
 
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/theme"
 )
 
 // setting describes one configuration setting: what a config file calls it,
@@ -122,7 +123,7 @@ var settings = []setting{
 		key: "theme_name", env: "TWI_THEME_NAME", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.ThemeName = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeName) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.ThemeName }, allowed: themeNames, blankOK: true},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.ThemeName }, allowed: theme.Names, blankOK: true},
 	},
 	{
 		key: "theme_background", env: "TWI_THEME_BACKGROUND", persisted: true,

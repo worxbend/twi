@@ -89,13 +89,6 @@ type FeatureConfig struct {
 	ScrollbackLimit int
 }
 
-// ResolveTheme returns the effective palette for cfg: the named preset, or
-// the custom palette when theme_name is "custom".
-func (c Config) ResolveTheme() theme.Palette {
-	palette, _ := theme.ResolvePalette(c.Features.ThemeName, c.Features.ThemeCustom)
-	return palette
-}
-
 type DebugConfig struct {
 	Enabled bool
 	LogPath string

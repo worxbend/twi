@@ -3,8 +3,6 @@ package config
 import (
 	"slices"
 	"strings"
-
-	"github.com/worxbend/twi/internal/theme"
 )
 
 // Problem is a setting whose value is not one the program understands.
@@ -41,10 +39,4 @@ func (c choices) accepts(value string) bool {
 		return true
 	}
 	return slices.Contains(c.allowed(), value)
-}
-
-// themeNames lists every theme_name value: the presets, then the custom
-// palette.
-func themeNames() []string {
-	return append(theme.PresetNames(), theme.ThemeCustom)
 }
