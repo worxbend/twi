@@ -113,6 +113,9 @@ report their build revision and `development` unless an explicit version is supp
   card in link previews (regenerate it with `scripts/make-site-card.sh`). It
   also names its canonical URL, and says that the theme swatches need
   JavaScript when it is off.
+- The website walkthrough's Pause button pauses when pressed while the demo
+  is scrolled out of view, instead of starting it, and the note beside it
+  says "Paused while off-screen." when scrolling away stopped it.
 - `twi setup` drops repeated default channels, ignoring case and `#`, in the
   wizard and in channels it takes from the config file or environment, so
   `a,A,a` is saved as `a`. The first spelling and the order are kept, as the

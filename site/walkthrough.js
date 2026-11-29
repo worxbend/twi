@@ -21,10 +21,15 @@
       keycaps = $('twKeys'), sideCount = $('twSideCount'),
       stepEls = $('twSteps').children, toggle = $('twToggle'), note = $('twNote');
 
+  /* Under reduced motion the walkthrough does not start by itself. Play is an
+     explicit opt-in, and then every wait is capped at 80 ms, so the sequence
+     jumps between its states instead of lingering on them. */
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var FOLLOWS = ['pixelforge', 'kbdgremlin', 'nightbuild', 'lofi_dev'];
   var STOP = {};
-  var run = 0, playing = false, visible = true;
+  /* playing: a sequence is running now. userPaused: the reader chose Play or
+     Pause with the button; scrolling away only stops playing. */
+  var run = 0, playing = false, visible = true, userPaused = reduced;
 
   function guard(id) { if (id !== run || !playing) throw STOP; }
   function wait(ms, id) {
@@ -40,6 +45,7 @@
     return n;
   }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function clock(minute) { return '13:' + String(minute % 60).padStart(2, '0'); }
 
   function step(i) {
     for (var k = 0; k < stepEls.length; k++) {
@@ -73,7 +79,7 @@
 
   function chatRow(cls, who, text) {
     var r = el('div', 'tw-row ' + cls);
-    r.appendChild(el('span', 't', '13:0' + (rows.children.length % 9) + ' '));
+    r.appendChild(el('span', 't', clock(rows.children.length) + ' '));
     r.appendChild(el('span', 'who', who + ': '));
     r.appendChild(document.createTextNode(text));
     rows.appendChild(r);
@@ -136,11 +142,9 @@
 
     // 3 — choose one
     step(2);
-    for (var i = 1; i <= 1; i++) {
-      keys(['j']);
-      showOpts(i);
-      await wait(560, id);
-    }
+    keys(['j']);
+    showOpts(1);
+    await wait(560, id);
     keysOff();
     keys(['enter']);
     await wait(420, id);
@@ -151,7 +155,7 @@
     chatName.textContent = ' · #kbdgremlin · 👥 6';
     status.textContent = 'LIVE 0:42 viewers=118 followers=2.4k | #kbdgremlin connected | channels=1';
     placeholder('Message #kbdgremlin…');
-    actRow('13:02 · opened #kbdgremlin');
+    actRow(clock(2) + ' · opened #kbdgremlin');
     var script = [
       ['a', 'rowan', 'ok that build actually compiles now'],
       ['b', 'juno', 'first try? in this economy'],
@@ -160,7 +164,7 @@
     ];
     for (var s = 0; s < script.length; s++) {
       chatRow(script[s][0], script[s][1], script[s][2]);
-      actRow('13:0' + (s + 3) + ' ⇄ ' + script[s][1] + ' joined');
+      actRow(clock(s + 3) + ' ⇄ ' + script[s][1] + ' joined');
       await wait(620, id);
     }
 
@@ -193,7 +197,7 @@
     chatName.textContent = ' · #lofi_dev · 👥 3';
     status.textContent = 'LIVE 0:44 viewers=118 | #lofi_dev connected | channels=2';
     placeholder('Message #lofi_dev…');
-    actRow('13:07 · opened #lofi_dev');
+    actRow(clock(7) + ' · opened #lofi_dev');
     clear(rows);
     chatRow('a', 'mira', 'anyone else running this in a tiling wm');
     await wait(700, id);
@@ -239,28 +243,34 @@
     if (playing) return;
     playing = true;
     run++;
-    toggle.textContent = 'Pause';
+    note.textContent = 'Loops automatically.';
     loop();
   }
-  function pause() {
+  function stop(why) {
     playing = false;
     run++;
     keysOff();
-    toggle.textContent = 'Play';
+    note.textContent = why;
+  }
+
+  /* The label names the action the button takes, so it follows userPaused,
+     not playing: while the demo is off-screen it still offers Pause. */
+  function setUserPaused(paused) {
+    userPaused = paused;
+    toggle.textContent = paused ? 'Play' : 'Pause';
   }
 
   toggle.addEventListener('click', function () {
-    if (playing) { pause(); note.textContent = 'Paused.'; }
-    else { note.textContent = 'Loops automatically.'; play(); }
+    setUserPaused(!userPaused);
+    if (userPaused) stop('Paused.');
+    else play();
   });
 
   reset();
   step(0);
+  setUserPaused(userPaused);
 
   if (reduced) {
-    // Respect the OS setting: show the starting state and let the user opt in.
-    playing = false;
-    toggle.textContent = 'Play';
     note.textContent = 'Animation off — reduced motion.';
     return;
   }
@@ -269,8 +279,9 @@
     new IntersectionObserver(function (entries) {
       var wasVisible = visible;
       visible = entries[0].isIntersecting;
-      if (visible && !wasVisible && toggle.textContent === 'Pause') play();
-      else if (!visible && playing) { playing = false; run++; keysOff(); }
+      if (userPaused) return;
+      if (visible && !wasVisible) play();
+      else if (!visible && playing) stop('Paused while off-screen.');
     }, { threshold: 0.25 }).observe(tw);
   }
   play();
