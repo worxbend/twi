@@ -208,26 +208,22 @@ func TestCommandPaletteReachesEveryDisplayKey(t *testing.T) {
 	}
 }
 
-// TestCommandPaletteShortcutsAreDocumentedKeys keeps the palette's shortcut
-// column from naming a binding the keymap no longer has.
-func TestCommandPaletteShortcutsAreDocumentedKeys(t *testing.T) {
+// TestPaletteShortcutsAreDocumented keeps the palette's shortcut column from
+// naming a binding the keymap does not have. Every command row must show a
+// shortcut, and each key of a composite label ("q / ctrl+c") must be in
+// keyBindings. Channel rows are the only exemption: their column shows the
+// channel ("#name", or "active"), not a key.
+func TestPaletteShortcutsAreDocumented(t *testing.T) {
 	model := chatModelWithMessages(t, 1, nil)
 	documented := documentedKeys()
-	// Shortcuts that are not keymap bindings: filter states, channel names,
-	// and the palette's own composite labels.
-	skip := func(shortcut string) bool {
-		return shortcut == "" ||
-			strings.HasPrefix(shortcut, "#") ||
-			shortcut == "active" ||
-			strings.Contains(shortcut, " active") ||
-			strings.Contains(shortcut, " / ")
-	}
 	for _, command := range model.commandPaletteCommands() {
-		if skip(command.shortcut) {
+		if command.channel != "" {
 			continue
 		}
-		if !documented[command.shortcut] {
-			t.Errorf("palette entry %q advertises %q, which is not in keyBindings", command.title, command.shortcut)
+		for _, key := range strings.Split(command.shortcut, " / ") {
+			if !documented[key] {
+				t.Errorf("palette entry %q advertises %q, which is not in keyBindings", command.title, key)
+			}
 		}
 	}
 }
