@@ -5,13 +5,13 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/auth"
 )
 
 type authorizationGrantWire struct {
-	UserID     string              `json:"user_id"`
-	Scopes     []twitch.TokenScope `json:"scopes"`
-	Authorized bool                `json:"has_authorized"`
+	UserID     string       `json:"user_id"`
+	Scopes     []auth.Scope `json:"scopes"`
+	Authorized bool         `json:"has_authorized"`
 }
 type AuthorizationClient struct {
 	transport
@@ -21,7 +21,7 @@ type AuthorizationClient struct {
 func NewAuthorizationClient(config ClientConfig) *AuthorizationClient {
 	return &AuthorizationClient{transport: newTransport(config), endpoint: endpointOrDefault(config.Endpoint, defaultHelixAuthorizationURL)}
 }
-func (c *AuthorizationClient) GetGrants(ctx context.Context, ids []string) ([]twitch.AuthorizationGrant, error) {
+func (c *AuthorizationClient) GetGrants(ctx context.Context, ids []string) ([]auth.AuthorizationGrant, error) {
 	if len(ids) < 1 || len(ids) > 10 {
 		return nil, errors.New("authorization lookup requires 1 to 10 user IDs")
 	}
@@ -45,14 +45,14 @@ func (c *AuthorizationClient) GetGrants(ctx context.Context, ids []string) ([]tw
 	if err != nil {
 		return nil, err
 	}
-	grants := make([]twitch.AuthorizationGrant, 0, len(result.Data))
+	grants := make([]auth.AuthorizationGrant, 0, len(result.Data))
 	seen := map[string]bool{}
 	for _, grant := range result.Data {
 		if !wanted[grant.UserID] || seen[grant.UserID] {
 			return nil, errors.New("invalid application grant identities")
 		}
 		seen[grant.UserID] = true
-		grants = append(grants, twitch.AuthorizationGrant{UserID: grant.UserID, Scopes: grant.Scopes, Authorized: grant.Authorized})
+		grants = append(grants, auth.AuthorizationGrant{UserID: grant.UserID, Scopes: grant.Scopes, Authorized: grant.Authorized})
 	}
 	if len(seen) != len(wanted) {
 		return nil, errors.New("application grant response incomplete")

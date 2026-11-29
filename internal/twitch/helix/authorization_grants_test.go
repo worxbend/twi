@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/auth"
 )
 
 func TestAppGrantLookupIsExplicitAndBounded(t *testing.T) {
@@ -24,7 +24,7 @@ func TestAppGrantLookupIsExplicitAndBounded(t *testing.T) {
 	if err != nil || len(grants) != 2 || grants[1].Authorized {
 		t.Fatal(grants, err)
 	}
-	if grants[0].UserID != "sender" || !grants[0].Authorized || !slices.Equal(grants[0].Scopes, twitch.TokenScopes("user:write:chat", "user:bot")) {
+	if grants[0].UserID != "sender" || !grants[0].Authorized || !slices.Equal(grants[0].Scopes, auth.Scopes("user:write:chat", "user:bot")) {
 		t.Fatalf("grant fields lost: %+v", grants[0])
 	}
 	if _, err := client.GetGrants(context.Background(), make([]string, 11)); err == nil {

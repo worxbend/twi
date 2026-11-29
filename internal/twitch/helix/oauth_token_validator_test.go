@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/auth"
 )
 
 func TestOAuthTokenValidatorSuccess(t *testing.T) {
@@ -32,7 +32,7 @@ func TestOAuthTokenValidatorSuccess(t *testing.T) {
 		Now:      func() time.Time { return now },
 	})
 
-	result, err := validator.ValidateToken(context.Background(), twitch.TokenCredentials{
+	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
 		Username:     "Viewer",
 		OAuthToken:   "oauth:access-token",
 		RefreshToken: "refresh-secret",
@@ -42,13 +42,13 @@ func TestOAuthTokenValidatorSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidateToken error = %v", err)
 	}
-	if result.Status != twitch.TokenValidationValid {
+	if result.Status != auth.TokenValidationValid {
 		t.Fatalf("status = %q, want valid; detail=%q", result.Status, result.Detail)
 	}
-	if result.Identity != (twitch.TokenIdentity{UserID: "42", Login: "viewer"}) {
+	if result.Identity != (auth.TokenIdentity{UserID: "42", Login: "viewer"}) {
 		t.Fatalf("identity = %#v, want viewer identity", result.Identity)
 	}
-	if !reflect.DeepEqual(result.Scopes, []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit}) {
+	if !reflect.DeepEqual(result.Scopes, []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}) {
 		t.Fatalf("scopes = %#v, want IRC scopes", result.Scopes)
 	}
 	if len(result.MissingScopes) != 0 {
@@ -67,25 +67,25 @@ func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 		name         string
 		username     string
 		body         string
-		wantStatus   twitch.TokenValidationStatus
-		wantMissing  []twitch.TokenScope
+		wantStatus   auth.TokenValidationStatus
+		wantMissing  []auth.Scope
 		wantDetail   string
-		wantIdentity twitch.TokenIdentity
+		wantIdentity auth.TokenIdentity
 	}{
 		{
 			name:        "missing scopes",
 			username:    "viewer",
 			body:        `{"client_id":"client-id","login":"viewer","scopes":["chat:read"],"user_id":"42","expires_in":3600}`,
-			wantStatus:  twitch.TokenValidationMissingScope,
-			wantMissing: []twitch.TokenScope{twitch.ScopeChatEdit},
+			wantStatus:  auth.TokenValidationMissingScope,
+			wantMissing: []auth.Scope{auth.ScopeChatEdit},
 		},
 		{
 			name:       "username mismatch",
 			username:   "viewer",
 			body:       `{"client_id":"client-id","login":"other_viewer","scopes":["chat:read","chat:edit"],"user_id":"43","expires_in":3600}`,
-			wantStatus: twitch.TokenValidationWrongUser,
+			wantStatus: auth.TokenValidationWrongUser,
 			wantDetail: "other_viewer",
-			wantIdentity: twitch.TokenIdentity{
+			wantIdentity: auth.TokenIdentity{
 				UserID: "43",
 				Login:  "other_viewer",
 			},
@@ -94,14 +94,14 @@ func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 			name:       "expired",
 			username:   "viewer",
 			body:       `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":0}`,
-			wantStatus: twitch.TokenValidationExpired,
+			wantStatus: auth.TokenValidationExpired,
 			wantDetail: "expired",
 		},
 		{
 			name:       "missing identity is malformed",
 			username:   "viewer",
 			body:       `{"client_id":"client-id","scopes":["chat:read","chat:edit"],"expires_in":3600}`,
-			wantStatus: twitch.TokenValidationMalformed,
+			wantStatus: auth.TokenValidationMalformed,
 			wantDetail: "identity",
 		},
 	} {
@@ -112,7 +112,7 @@ func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 			defer server.Close()
 
 			validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-			result, err := validator.ValidateToken(context.Background(), twitch.TokenCredentials{
+			result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
 				Username:   tt.username,
 				OAuthToken: "oauth:access-token",
 			})
@@ -128,7 +128,7 @@ func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 			if tt.wantDetail != "" && !strings.Contains(result.Detail, tt.wantDetail) {
 				t.Fatalf("detail = %q, want it to contain %q", result.Detail, tt.wantDetail)
 			}
-			if tt.wantIdentity != (twitch.TokenIdentity{}) && result.Identity != tt.wantIdentity {
+			if tt.wantIdentity != (auth.TokenIdentity{}) && result.Identity != tt.wantIdentity {
 				t.Fatalf("identity = %#v, want %#v", result.Identity, tt.wantIdentity)
 			}
 		})
@@ -143,13 +143,13 @@ func TestOAuthTokenValidatorMapsTwitchUnauthorizedErrors(t *testing.T) {
 	defer server.Close()
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-	result, err := validator.ValidateToken(context.Background(), twitch.TokenCredentials{
+	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
 		OAuthToken: "oauth:access-token",
 	})
 	if err != nil {
 		t.Fatalf("ValidateToken error = %v", err)
 	}
-	if result.Status != twitch.TokenValidationMalformed {
+	if result.Status != auth.TokenValidationMalformed {
 		t.Fatalf("status = %q, want malformed", result.Status)
 	}
 	if !strings.Contains(result.Detail, "invalid access token") {
@@ -158,7 +158,7 @@ func TestOAuthTokenValidatorMapsTwitchUnauthorizedErrors(t *testing.T) {
 }
 
 func TestOAuthTokenValidatorRedactsAdapterErrors(t *testing.T) {
-	credentials := twitch.TokenCredentials{
+	credentials := auth.TokenCredentials{
 		OAuthToken:   "oauth:access-token",
 		RefreshToken: "refresh-secret",
 		ClientSecret: "client-secret",
@@ -195,7 +195,7 @@ func TestOAuthTokenValidatorMalformedResponseIsCredentialSafe(t *testing.T) {
 	defer server.Close()
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-	_, err := validator.ValidateToken(context.Background(), twitch.TokenCredentials{
+	_, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
 		OAuthToken:   "oauth:access-token",
 		RefreshToken: "refresh-secret",
 		ClientSecret: "client-secret",
@@ -222,7 +222,7 @@ func TestOAuthTokenValidatorHonorsContextCancellation(t *testing.T) {
 	}()
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-	_, err := validator.ValidateToken(ctx, twitch.TokenCredentials{OAuthToken: "oauth:access-token"})
+	_, err := validator.ValidateToken(ctx, auth.TokenCredentials{OAuthToken: "oauth:access-token"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("ValidateToken error = %v, want context.Canceled", err)
 	}
@@ -240,7 +240,7 @@ func TestOAuthTokenValidatorPreservesCancellationWhileReadingErrorBody(t *testin
 		})},
 	})
 
-	_, err := validator.ValidateToken(context.Background(), twitch.TokenCredentials{OAuthToken: "oauth:access-token"})
+	_, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{OAuthToken: "oauth:access-token"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("ValidateToken error = %v, want context.Canceled", err)
 	}
@@ -248,11 +248,11 @@ func TestOAuthTokenValidatorPreservesCancellationWhileReadingErrorBody(t *testin
 
 func TestOAuthTokenValidatorDoesNotRequireLiveCredentials(t *testing.T) {
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{})
-	result, err := validator.ValidateToken(context.Background(), twitch.TokenCredentials{})
+	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{})
 	if err != nil {
 		t.Fatalf("ValidateToken error = %v", err)
 	}
-	if result.Status != twitch.TokenValidationMalformed {
+	if result.Status != auth.TokenValidationMalformed {
 		t.Fatalf("status = %q, want malformed for missing token", result.Status)
 	}
 }

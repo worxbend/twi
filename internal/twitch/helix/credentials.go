@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -21,7 +22,7 @@ import (
 // for. Every other error keeps its text with the credential values in
 // credentials replaced by a placeholder, and keeps err reachable through
 // errors.Is and errors.As.
-func credentialSafeError(action string, err error, credentials twitch.TokenCredentials) error {
+func credentialSafeError(action string, err error, credentials auth.TokenCredentials) error {
 	if err == nil {
 		return nil
 	}
@@ -38,7 +39,7 @@ func credentialSafeError(action string, err error, credentials twitch.TokenCrede
 // call site differs, so the shorter one is now an adapter over the other and
 // the redaction rules have a single implementation.
 func credentialSafeUserError(action string, err error, oauthToken string) error {
-	return credentialSafeError(action, err, twitch.TokenCredentials{OAuthToken: secret.NewSecret(oauthToken)})
+	return credentialSafeError(action, err, auth.TokenCredentials{OAuthToken: secret.NewSecret(oauthToken)})
 }
 
 // redactCredentials makes a Helix response or error safe to show and to log.
@@ -48,7 +49,7 @@ func credentialSafeUserError(action string, err error, oauthToken string) error 
 // drifted: it never matched access_token, oauth_token, code_verifier,
 // code_challenge or state, so a Helix error body echoing any of those printed
 // the value.
-func redactCredentials(value string, credentials twitch.TokenCredentials) string {
+func redactCredentials(value string, credentials auth.TokenCredentials) string {
 	secrets := credentialSecrets(credentials)
 	values := make([]secret.Secret, 0, len(secrets))
 	for _, raw := range secrets {
@@ -59,7 +60,7 @@ func redactCredentials(value string, credentials twitch.TokenCredentials) string
 
 // credentialSecrets lists the distinct, non-empty secret values in
 // credentials, so each of them can be redacted out of a message.
-func credentialSecrets(credentials twitch.TokenCredentials) []string {
+func credentialSecrets(credentials auth.TokenCredentials) []string {
 	values := []string{
 		strings.TrimSpace(credentials.OAuthToken.Reveal()),
 		strings.TrimSpace(twitch.BareAccessToken(credentials.OAuthToken.Reveal())),

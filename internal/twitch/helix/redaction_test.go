@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/auth"
 )
 
 // TestRedactCredentialsCoversEveryCredentialKey pins the set of key names that
@@ -28,7 +28,7 @@ func TestRedactCredentialsCoversEveryCredentialKey(t *testing.T) {
 	for _, key := range keys {
 		t.Run(key, func(t *testing.T) {
 			body := "twitch returned HTTP 400: {" + key + "=" + secret + "}"
-			got := redactCredentials(body, twitch.TokenCredentials{})
+			got := redactCredentials(body, auth.TokenCredentials{})
 			if strings.Contains(got, secret) {
 				t.Errorf("redactCredentials leaked the value of %s: %q", key, got)
 			}
@@ -43,7 +43,7 @@ func TestRedactCredentialsCoversBareTokens(t *testing.T) {
 		"oauth prefix":  "connect failed for oauth:s3cr3t-token-value",
 		"bearer header": "Authorization: Bearer s3cr3t-token-value",
 	} {
-		if got := redactCredentials(body, twitch.TokenCredentials{}); strings.Contains(got, "s3cr3t-token-value") {
+		if got := redactCredentials(body, auth.TokenCredentials{}); strings.Contains(got, "s3cr3t-token-value") {
 			t.Errorf("redactCredentials leaked a %s: %q", name, got)
 		}
 	}
