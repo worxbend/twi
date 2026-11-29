@@ -53,6 +53,9 @@ type Config struct {
 	// replacement IRC session connects. Callback errors are reported as
 	// redacted warnings and do not prevent reconnect with the refreshed token.
 	OnOAuthRefresh func(context.Context, auth.RefreshResult) error
+	// sessionFactory replaces the managed IRC session; nil uses the real one.
+	// Unexported, so only this package's tests can set it.
+	sessionFactory sessionFactory
 }
 
 type chatSession interface {
@@ -81,7 +84,7 @@ type Client struct {
 	channelLease       *sendquota.ChannelLease
 	validateOAuth      func(context.Context) error
 	validationInterval time.Duration
-	reservePermit      func(context.Context, string, string) error
+	ports              clientPorts
 	roles              map[string]sendquota.Role
 	client             chatSession
 	username           string
@@ -157,8 +160,8 @@ func NewClient(cfg Config) (*Client, error) {
 		now = time.Now
 	}
 
-	permit := cfg.ReservePermit
-	client := newSession(username, token, channels)
+	ports := portsFrom(cfg)
+	client := ports.makeSession(username, token, channels)
 	secrets := append([]secret.Secret{secret.NewSecret(token)}, cfg.Secrets...)
 	logger := cfg.DebugLogger.WithSecrets(secrets...)
 	done := make(chan struct{})
@@ -166,7 +169,7 @@ func NewClient(cfg Config) (*Client, error) {
 	return &Client{
 		validateOAuth:      cfg.ValidateOAuth,
 		validationInterval: cfg.ValidationInterval,
-		reservePermit:      permit,
+		ports:              ports,
 		roles:              make(map[string]sendquota.Role),
 		client:             client,
 		username:           username,
@@ -467,7 +470,7 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 	c.mu.Lock()
 	c.token = token
 	c.recovery.secrets = append(c.recovery.secrets, secret.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
-	next := newSession(c.username, token, c.channels)
+	next := c.ports.makeSession(c.username, token, c.channels)
 	c.client = next
 	c.mu.Unlock()
 
@@ -569,10 +572,6 @@ func (c *Client) currentClient() chatSession {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.client
-}
-
-var newSession = func(username, token string, channels []string) chatSession {
-	return newManagedSession(username, token, channels)
 }
 
 func (c *Client) persistOAuthRefresh(ctx context.Context, refreshed auth.RefreshResult, emit func(twitch.Event)) error {

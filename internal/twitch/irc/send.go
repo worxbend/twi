@@ -106,8 +106,8 @@ func (c *Client) requireConnected() error {
 
 func (c *Client) reserveSend(ctx context.Context, channel string) error {
 	var err error
-	if c.reservePermit != nil {
-		err = c.reservePermit(ctx, strings.ToLower(c.username), channel)
+	if c.ports.reservePermit != nil {
+		err = c.ports.reservePermit(ctx, strings.ToLower(c.username), channel)
 	} else {
 		err = sendquota.AcquireForRole(ctx, strings.ToLower(c.username), channel, c.roleForChannel(channel), true, 0)
 	}

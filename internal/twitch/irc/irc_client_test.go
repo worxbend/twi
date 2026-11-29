@@ -75,18 +75,16 @@ func TestNewIRCClientAllowsNoChannels(t *testing.T) {
 // Join and Depart also maintain the reconnect channel list, so a reconnect
 // rejoins what is open now rather than what was configured at startup.
 func TestIRCClientJoinAndDepartTrackChannels(t *testing.T) {
+	t.Parallel()
 	session := &fakeIRCSession{}
-	restore := newSession
-	newSession = func(username, token string, channels []string) chatSession {
-		session.username, session.token, session.channels = username, token, channels
-		return session
-	}
-	defer func() { newSession = restore }()
-
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:   "viewer",
 		OAuthToken: "oauth:secret-token",
 		Channels:   []string{"alpha"},
+		sessionFactory: func(username, token string, channels []string) chatSession {
+			session.username, session.token, session.channels = username, token, channels
+			return session
+		},
 	})
 	if err != nil {
 		t.Fatalf("NewClient error = %v", err)
@@ -179,16 +177,12 @@ func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.
 }
 
 func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedToken(t *testing.T) {
-	oldNewIRCClient := newSession
-	t.Cleanup(func() {
-		newSession = oldNewIRCClient
-	})
-
+	t.Parallel()
 	var (
 		mu       sync.Mutex
 		sessions []*fakeIRCSession
 	)
-	newSession = func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string) chatSession {
 		mu.Lock()
 		defer mu.Unlock()
 		session := &fakeIRCSession{
@@ -221,6 +215,7 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 			persisted = append(persisted, refreshed)
 			return errors.New("cannot write oauth:new-access-token refresh_token=new-refresh-token client_secret=client-secret")
 		},
+		sessionFactory: factory,
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -281,10 +276,14 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 // Capabilities explicitly, so an override that drops membership would
 // silently disable chat presence.
 func TestIRCClientRequestsMembershipCapability(t *testing.T) {
-	session := newSession("user", "oauth:token", []string{"alpha"})
-	real, ok := session.(*managedSession)
+	t.Parallel()
+	client, err := NewClient(Config{Username: "user", OAuthToken: "oauth:token", Channels: []string{"alpha"}})
+	if err != nil {
+		t.Fatalf("NewClient returned error: %v", err)
+	}
+	real, ok := client.currentClient().(*managedSession)
 	if !ok {
-		t.Fatalf("newSession returned %T, want *managedSession", session)
+		t.Fatalf("default session is %T, want *managedSession", client.currentClient())
 	}
 
 	want := map[string]bool{
@@ -310,14 +309,12 @@ func TestIRCClientRequestsMembershipCapability(t *testing.T) {
 // process: the second expiry disconnected chat with no way back except
 // restarting twi.
 func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
-	oldNewIRCClient := newSession
-	t.Cleanup(func() { newSession = oldNewIRCClient })
-
+	t.Parallel()
 	var (
 		mu       sync.Mutex
 		sessions []*fakeIRCSession
 	)
-	newSession = func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string) chatSession {
 		mu.Lock()
 		defer mu.Unlock()
 		session := &fakeIRCSession{
@@ -343,11 +340,12 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 	}
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:     "viewer",
-		OAuthToken:   "oauth:old-access-token",
-		RefreshOAuth: refresh,
-		Channels:     []string{"example"},
-		Now:          func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		Username:       "viewer",
+		OAuthToken:     "oauth:old-access-token",
+		RefreshOAuth:   refresh,
+		Channels:       []string{"example"},
+		Now:            func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		sessionFactory: factory,
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -379,12 +377,10 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 // TestIRCClientStopsRefreshingAfterRepeatedRejection bounds the loop: a server
 // that keeps rejecting freshly minted tokens must not spin forever.
 func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
-	oldNewIRCClient := newSession
-	t.Cleanup(func() { newSession = oldNewIRCClient })
-
+	t.Parallel()
 	var mu sync.Mutex
 	attempts := 0
-	newSession = func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string) chatSession {
 		mu.Lock()
 		defer mu.Unlock()
 		attempts++
@@ -402,8 +398,9 @@ func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 		RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
 			return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:still-rejected"), RefreshToken: secret.NewSecret("r")}, nil
 		},
-		Channels: []string{"example"},
-		Now:      func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		Channels:       []string{"example"},
+		Now:            func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		sessionFactory: factory,
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -451,20 +448,18 @@ func TestIRCClientSendRefusesWhenNotConnected(t *testing.T) {
 }
 
 func TestIRCClientSendSucceedsOnceConnected(t *testing.T) {
-	oldNewIRCClient := newSession
-	t.Cleanup(func() { newSession = oldNewIRCClient })
+	t.Parallel()
 	session := &fakeIRCSession{}
-	newSession = func(username, token string, channels []string) chatSession {
-		session.username = username
-		session.token = token
-		session.channels = append([]string(nil), channels...)
-		return session
-	}
-
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
 		Username:   "viewer",
 		OAuthToken: "oauth:token",
 		Channels:   []string{"example"},
+		sessionFactory: func(username, token string, channels []string) chatSession {
+			session.username = username
+			session.token = token
+			session.channels = append([]string(nil), channels...)
+			return session
+		},
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -566,20 +561,19 @@ func TestConnectLoopStopsOnceClosed(t *testing.T) {
 //
 // Neither half of that was covered: the drop, nor the counter.
 func TestEmitDropsOldestEventWhenTheConsumerFallsBehind(t *testing.T) {
-	oldNewSession := newSession
-	t.Cleanup(func() { newSession = oldNewSession })
+	t.Parallel()
 	session := &fakeIRCSession{}
 	// Hold the connection open for the test: a session whose Connect
 	// returns immediately makes the client close the event channel while
 	// this test is still delivering into it.
 	session.holdOpen()
-	newSession = func(string, string, []string) chatSession { return session }
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:   "viewer",
-		OAuthToken: "oauth:token",
-		Channels:   []string{"example"},
-		Buffer:     2,
+		Username:       "viewer",
+		OAuthToken:     "oauth:token",
+		Channels:       []string{"example"},
+		Buffer:         2,
+		sessionFactory: fixedSession(session),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -639,20 +633,19 @@ func TestEmitDropsOldestEventWhenTheConsumerFallsBehind(t *testing.T) {
 // TestEmitDoesNotDropWhenTheConsumerKeepsUp is the negative case: a counter
 // that always incremented would pass the test above.
 func TestEmitDoesNotDropWhenTheConsumerKeepsUp(t *testing.T) {
-	oldNewSession := newSession
-	t.Cleanup(func() { newSession = oldNewSession })
+	t.Parallel()
 	session := &fakeIRCSession{}
 	// Hold the connection open for the test: a session whose Connect
 	// returns immediately makes the client close the event channel while
 	// this test is still delivering into it.
 	session.holdOpen()
-	newSession = func(string, string, []string) chatSession { return session }
 
 	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:   "viewer",
-		OAuthToken: "oauth:token",
-		Channels:   []string{"example"},
-		Buffer:     8,
+		Username:       "viewer",
+		OAuthToken:     "oauth:token",
+		Channels:       []string{"example"},
+		Buffer:         8,
+		sessionFactory: fixedSession(session),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
@@ -700,12 +693,9 @@ func TestEmitDoesNotDropWhenTheConsumerKeepsUp(t *testing.T) {
 // delimiter afterwards so it would not cut the closing one off. The transport
 // now owns both ends of that.
 func TestSendFramesAnActionAsCTCP(t *testing.T) {
-	oldNewSession := newSession
-	t.Cleanup(func() { newSession = oldNewSession })
+	t.Parallel()
 	session := &fakeIRCSession{}
-	newSession = func(string, string, []string) chatSession { return session }
-
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}})
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
@@ -753,12 +743,9 @@ func (s *fakeIRCSession) disconnectCalls() int {
 // guard the session would finish connecting and stay open with no reference
 // able to close it.
 func TestConnectDisconnectsSessionThatRegistersAfterClose(t *testing.T) {
-	oldNewSession := newSession
-	t.Cleanup(func() { newSession = oldNewSession })
+	t.Parallel()
 	session := &fakeIRCSession{onConnectGate: make(chan struct{})}
-	newSession = func(string, string, []string) chatSession { return session }
-
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}})
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
@@ -809,12 +796,9 @@ func TestConnectDisconnectsSessionThatRegistersAfterClose(t *testing.T) {
 // character like any other. A pasted "\x01VERSION\x01" must not reach the
 // channel as a raw CTCP command.
 func TestSendDropsPastedCTCPFromPlainMessage(t *testing.T) {
-	oldNewSession := newSession
-	t.Cleanup(func() { newSession = oldNewSession })
+	t.Parallel()
 	session := &fakeIRCSession{}
-	newSession = func(string, string, []string) chatSession { return session }
-
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}})
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
@@ -839,12 +823,9 @@ func TestSendDropsPastedCTCPFromPlainMessage(t *testing.T) {
 // truncation: dropping the closing CTCP delimiter makes every client render
 // the raw wrapper as text.
 func TestSendTruncatesActionKeepingClosingDelimiter(t *testing.T) {
-	oldNewSession := newSession
-	t.Cleanup(func() { newSession = oldNewSession })
+	t.Parallel()
 	session := &fakeIRCSession{}
-	newSession = func(string, string, []string) chatSession { return session }
-
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}})
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
@@ -871,12 +852,10 @@ func TestSendTruncatesActionKeepingClosingDelimiter(t *testing.T) {
 }
 
 func TestIRCPeriodicAuthFailureClosesSession(t *testing.T) {
-	original := newSession
-	t.Cleanup(func() { newSession = original })
+	t.Parallel()
 	session := &fakeIRCSession{}
 	session.holdOpen()
-	newSession = func(string, string, []string) chatSession { return session }
-	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:secret", ValidationInterval: time.Millisecond, ValidateOAuth: func(context.Context) error { return errors.New("revoked token") }})
+	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:secret", ValidationInterval: time.Millisecond, ValidateOAuth: func(context.Context) error { return errors.New("revoked token") }, sessionFactory: fixedSession(session)})
 	if err != nil {
 		t.Fatal(err)
 	}

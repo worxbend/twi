@@ -11,15 +11,13 @@ import (
 )
 
 func TestJoinChannelLimitIsAtomic(t *testing.T) {
-	original := newSession
-	t.Cleanup(func() { newSession = original })
+	t.Parallel()
 	session := &fakeIRCSession{}
-	newSession = func(string, string, []string) chatSession { return session }
 	channels := make([]string, 100)
 	for i := range channels {
 		channels[i] = fmt.Sprintf("channel%d", i)
 	}
-	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels})
+	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels, sessionFactory: fixedSession(session)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,14 +27,14 @@ func TestJoinChannelLimitIsAtomic(t *testing.T) {
 	if len(client.channels) != 100 || len(session.joined) != 0 {
 		t.Fatal("failed join changed membership")
 	}
-	if _, err = NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: append(channels, "another")}); err == nil {
+	if _, err = NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: append(channels, "another"), sessionFactory: fixedSession(session)}); err == nil {
 		t.Fatal("oversized initial subscription accepted")
 	}
 	duplicates := make([]string, 101)
 	for i := range duplicates {
 		duplicates[i] = "channel0"
 	}
-	if duplicateClient, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: duplicates}); err != nil || len(duplicateClient.channels) != 1 {
+	if duplicateClient, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: duplicates, sessionFactory: fixedSession(session)}); err != nil || len(duplicateClient.channels) != 1 {
 		t.Fatalf("duplicate joins count as distinct: %v", err)
 	}
 
@@ -69,18 +67,17 @@ func TestIRCAuthNoticeDefersToConfiguredRecovery(t *testing.T) {
 // selection passes the 100-channel cap (NET-017), so moving the cap into the
 // domain cannot change what the user reads.
 func TestChannelCapErrorsKeepTheirText(t *testing.T) {
-	original := newSession
-	t.Cleanup(func() { newSession = original })
-	newSession = func(string, string, []string) chatSession { return &fakeIRCSession{} }
+	t.Parallel()
+	fake := fixedSession(&fakeIRCSession{})
 	channels := make([]string, 101)
 	for i := range channels {
 		channels[i] = fmt.Sprintf("channel%d", i)
 	}
 	const tooMany = "normal Twitch accounts support at most 100 joined channels"
-	if _, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels}); err == nil || err.Error() != tooMany {
+	if _, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels, sessionFactory: fake}); err == nil || err.Error() != tooMany {
 		t.Fatalf("NewClient over the cap: %v", err)
 	}
-	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels[:100]})
+	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels[:100], sessionFactory: fake})
 	if err != nil {
 		t.Fatal(err)
 	}

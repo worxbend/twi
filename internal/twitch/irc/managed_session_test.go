@@ -235,11 +235,9 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 
 func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	previousFactory := newSession
-	t.Cleanup(func() { newSession = previousFactory })
 	var sessions, refreshes atomic.Int32
 	var servers sync.WaitGroup
-	newSession = func(username, token string, channels []string) chatSession {
+	factory := func(username, token string, channels []string) chatSession {
 		session, server := managedPipe(t, channels)
 		session.username = username
 		session.token = token
@@ -280,7 +278,7 @@ func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 	client, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:first", Channels: []string{"alpha"}, RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
 		refreshes.Add(1)
 		return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:second"), RefreshToken: secret.NewSecret("refresh")}, nil
-	}})
+	}, sessionFactory: factory})
 	if err != nil {
 		t.Fatal(err)
 	}

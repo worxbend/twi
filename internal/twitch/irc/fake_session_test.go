@@ -34,6 +34,11 @@ type fakeIRCSession struct {
 
 var _ chatSession = (*fakeIRCSession)(nil)
 
+// fixedSession is a Config.sessionFactory that hands out one prebuilt session.
+func fixedSession(session chatSession) sessionFactory {
+	return func(string, string, []string) chatSession { return session }
+}
+
 func (s *fakeIRCSession) Join(channels ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
