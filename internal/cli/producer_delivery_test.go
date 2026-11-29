@@ -161,3 +161,22 @@ func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
 		t.Fatalf("second OnOAuthRefresh = %v, want nil: the failure is reported once", err)
 	}
 }
+
+// CLI-007: user and app producers share one Helix config rule. It keeps the
+// caller's endpoint and client ID, takes the token and request timeout, and
+// turns off the retry wait only for --rate-limit fail.
+func TestHelixSendConfigAppliesTheRateLimitPolicy(t *testing.T) {
+	t.Parallel()
+	token := func() string { return "oauth:token" }
+	base := helix.ClientConfig{Endpoint: "http://127.0.0.1:1", ClientID: "client"}
+
+	wait := helixSendConfig(base, token, producerOptions{rate: "wait", timeout: 3 * time.Second})
+	fail := helixSendConfig(base, token, producerOptions{rate: "fail", timeout: time.Second})
+
+	if wait.Endpoint != base.Endpoint || wait.ClientID != "client" || wait.OAuthTokenSource() != "oauth:token" || wait.RequestTimeout != 3*time.Second || wait.RetryPolicy != nil {
+		t.Fatalf("wait config %+v", wait)
+	}
+	if fail.RetryPolicy == nil || fail.RetryPolicy.Wait || fail.RequestTimeout != time.Second {
+		t.Fatalf("fail config %+v", fail)
+	}
+}

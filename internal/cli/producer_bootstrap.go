@@ -39,10 +39,7 @@ func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, 
 	if err := manager.Validate(setup); err != nil {
 		return nil, err
 	}
-	hc.OAuthTokenSource, hc.RequestTimeout = manager.Token, o.timeout
-	if o.rate == "fail" {
-		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
-	}
+	hc = helixSendConfig(hc, manager.Token, o)
 	config := producer.Config{Auth: manager, RoleProof: moderatorProof{manager, helix.NewModeratedChannelsClient(hc)}, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
 		Resolver: channelResolver{helix.NewUsersClient(hc)}, Quota: sendPermits{ic.Quota, o}, Sender: helixSender{client: helix.NewSendChatClient(hc)}}
 	if o.transport == automation.TransportIRC {
@@ -54,6 +51,16 @@ func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, 
 		config.AllowAction, config.Close, config.Sender = true, session.Close, ircSender{session, o.timeout}
 	}
 	return producer.New(config)
+}
+
+// helixSendConfig is hc with the producer's token and request timeout. With
+// --rate-limit fail a rejected Helix request fails at once, without a retry.
+func helixSendConfig(hc helix.ClientConfig, token func() string, o producerOptions) helix.ClientConfig {
+	hc.OAuthTokenSource, hc.RequestTimeout = token, o.timeout
+	if o.rate == "fail" {
+		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
+	}
+	return hc
 }
 
 // ircAcknowledgement maps an IRC send error onto the acknowledgement that
@@ -88,10 +95,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 	if err := tokens.ValidateIfDue(setup); err != nil {
 		return nil, err
 	}
-	hc := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: tokens.Token, RequestTimeout: o.timeout}
-	if o.rate == "fail" {
-		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
-	}
+	hc := helixSendConfig(helix.ClientConfig{ClientID: cfg.Twitch.ClientID}, tokens.Token, o)
 	users := helix.NewUsersClient(hc)
 	sender, err := users.GetUsers(setup, broadcast.UserLookupRequest{UserLogins: []string{o.senderLogin}})
 	if err != nil {
