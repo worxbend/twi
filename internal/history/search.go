@@ -3,7 +3,6 @@ package history
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 
@@ -32,12 +31,9 @@ func (s *Store) Search(ctx context.Context, phrase string, channels []string, li
 	query := `SELECT ` + s.protectedPayloadColumns() + ` FROM event_search f JOIN events e ON e.seq=f.rowid WHERE event_search MATCH ? AND ` + s.visibleMessageSQL()
 	args := []any{match}
 	if len(channels) > 0 {
-		marks := make([]string, len(channels))
-		for i, c := range channels {
-			marks[i] = "?"
-			args = append(args, c)
-		}
-		query += " AND e.channel IN (" + strings.Join(marks, ",") + ")"
+		inChannels, channelArgs := inList("e.channel", channels)
+		query += " AND " + inChannels
+		args = append(args, channelArgs...)
 	}
 	query += " ORDER BY e.seq DESC LIMIT ?"
 	args = append(args, limit)
@@ -46,24 +42,5 @@ func (s *Store) Search(ctx context.Context, phrase string, channels []string, li
 		return nil, err
 	}
 	defer rows.Close()
-	var out []automation.Record
-	for rows.Next() {
-		var seq int64
-		var data []byte
-		var deleted, replyDeleted bool
-		if err = rows.Scan(&seq, &data, &deleted, &replyDeleted); err != nil {
-			return nil, err
-		}
-		var r automation.Record
-		if err = json.Unmarshal(data, &r); err != nil {
-			return nil, err
-		}
-		protectDecoded(&r, deleted, replyDeleted)
-		r.Sequence = seq
-		r.Source = automation.SourceHistory
-		c := s.Cursor(seq)
-		r.Cursor = &c
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return decodeEvents(rows, s.uuid)
 }

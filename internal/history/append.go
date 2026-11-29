@@ -67,16 +67,13 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 				continue
 			}
 			seq := results[i].Record.Sequence
-			var payload []byte
-			if err := tx.QueryRowContext(ctx, "SELECT payload FROM events WHERE seq=?", seq).Scan(&payload); err != nil {
+			stored := storedEvent{seq: seq}
+			if err := tx.QueryRowContext(ctx, "SELECT payload,deleted FROM events WHERE seq=?", seq).Scan(&stored.payload, &stored.deleted); err != nil {
 				return nil, storageError(err)
 			}
-			if err := json.Unmarshal(payload, &results[i].Record); err != nil {
+			if results[i].Record, err = stored.decode(s.uuid); err != nil {
 				return nil, err
 			}
-			results[i].Record.Sequence = seq
-			cursor := s.Cursor(seq)
-			results[i].Record.Cursor = &cursor
 		}
 	}
 	if err := tx.Commit(); err != nil {

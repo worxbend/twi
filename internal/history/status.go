@@ -54,8 +54,7 @@ func (s *Store) Status(ctx context.Context) (StoreStatus, error) {
 	if out.Bytes, e = s.storeBytes(); e != nil {
 		return out, e
 	}
-	e = s.db.QueryRowContext(ctx, "SELECT low_water,COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0) FROM store_metadata").Scan(&out.LowWater, &out.HighWater)
-	if e != nil {
+	if out.LowWater, out.HighWater, e = waterMarks(ctx, s.db); e != nil {
 		return out, e
 	}
 	if out.Captures, out.CapturesTruncated, e = listCaptures(ctx, s.db, statusListLimit); e != nil {

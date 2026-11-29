@@ -55,7 +55,7 @@ func (s *Store) Close() error {
 }
 func (s *Store) UUID() string { return s.uuid }
 func (s *Store) Cursor(seq int64) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(s.uuid + ":" + strconv.FormatInt(seq, 10)))
+	return encodeCursor(s.uuid, seq)
 }
 func (s *Store) ParseCursor(ctx context.Context, cursor string) (int64, error) {
 	b, e := base64.RawURLEncoding.DecodeString(cursor)
@@ -70,8 +70,8 @@ func (s *Store) ParseCursor(ctx context.Context, cursor string) (int64, error) {
 	if e != nil || seq < 0 {
 		return 0, ErrCursorExpired
 	}
-	var low, high int64
-	if e = s.db.QueryRowContext(ctx, "SELECT low_water,COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0) FROM store_metadata").Scan(&low, &high); e != nil {
+	low, high, e := waterMarks(ctx, s.db)
+	if e != nil {
 		return 0, e
 	}
 	if (low > 0 && seq <= low) || seq > high {
@@ -81,6 +81,6 @@ func (s *Store) ParseCursor(ctx context.Context, cursor string) (int64, error) {
 }
 func (s *Store) HighWater(ctx context.Context) (int64, error) {
 	var n int64
-	e := s.db.QueryRowContext(ctx, "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0)").Scan(&n)
+	e := s.db.QueryRowContext(ctx, "SELECT "+highWaterExpr).Scan(&n)
 	return n, e
 }

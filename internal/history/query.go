@@ -3,7 +3,6 @@ package history
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
 	"strings"
@@ -27,12 +26,9 @@ func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int)
 	where := []string{"seq>?", "seq<=?"}
 	args := []any{after, high}
 	if len(q.Channels) > 0 {
-		marks := make([]string, len(q.Channels))
-		for i, c := range q.Channels {
-			marks[i] = "?"
-			args = append(args, c)
-		}
-		where = append(where, "channel IN ("+strings.Join(marks, ",")+")")
+		channels, channelArgs := inList("channel", q.Channels)
+		where = append(where, channels)
+		args = append(args, channelArgs...)
 	}
 	if len(q.ChannelStarts) > 0 {
 		var ranges []string
@@ -68,29 +64,11 @@ func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int)
 		return nil, after, e
 	}
 	defer rows.Close()
-	var result []automation.Record
-	scan := high
-	for rows.Next() {
-		var r automation.Record
-		var data []byte
-		var deleted, replyDeleted bool
-		if e = rows.Scan(&r.Sequence, &data, &deleted, &replyDeleted); e != nil {
-			return nil, after, e
-		}
-		seq := r.Sequence
-		if e = json.Unmarshal(data, &r); e != nil {
-			return nil, after, e
-		}
-		r.Sequence = seq
-		r.Source = automation.SourceHistory
-		protectDecoded(&r, deleted, replyDeleted)
-		c := s.Cursor(seq)
-		r.Cursor = &c
-		result = append(result, r)
-	}
-	if e = rows.Err(); e != nil {
+	result, e := decodeEvents(rows, s.uuid)
+	if e != nil {
 		return nil, after, e
 	}
+	scan := high
 	if limit > 0 && len(result) == limit {
 		scan = result[len(result)-1].Sequence
 	}
@@ -108,32 +86,23 @@ func (s *Store) ReadThrough(ctx context.Context, q Query, after, high int64, lim
 
 // Refresh enforces current moderation state before a buffered record is emitted.
 func (s *Store) Refresh(ctx context.Context, r automation.Record, all bool) (automation.Record, bool, error) {
-	var data []byte
-	var deleted, replyDeleted bool
+	stored := storedEvent{seq: r.Sequence}
 	columns := "e.payload,e.deleted,0"
 	if s.schema < schemaRedactionPersisted {
 		columns = "e.payload," + effectiveDeletedSQL() + "," + replyRedactionSQL()
 	}
-	e := s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Sequence).Scan(&data, &deleted, &replyDeleted)
+	e := s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Sequence).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
 	if e == sql.ErrNoRows {
 		return r, false, ErrCursorExpired
 	}
 	if e != nil {
 		return r, false, e
 	}
-	seq := r.Sequence
-	if e = json.Unmarshal(data, &r); e != nil {
+	current, e := stored.decode(s.uuid)
+	if e != nil {
 		return r, false, e
 	}
-	r.Sequence = seq
-	protectDecoded(&r, deleted, replyDeleted)
-	r.Source = automation.SourceHistory
-	cursor := s.Cursor(seq)
-	r.Cursor = &cursor
-	if deleted {
-		redact(&r)
-	}
-	return r, all || !deleted, nil
+	return current, all || !stored.deleted, nil
 }
 
 // TailSelection describes a fixed snapshot's per-channel message boundary without
