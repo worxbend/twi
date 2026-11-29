@@ -217,6 +217,10 @@ var productionRules = []rule{
 		why: "ADR 0011: auth and twitch test doubles over their package's types; only tests import them (ARCH-021)",
 	},
 	{
+		pkgs: []string{"internal/broadcast/broadcasttest"}, allow: []string{"internal/broadcast"},
+		why: "ADR 0011: broadcast port fakes for the Session tests; only tests import them",
+	},
+	{
 		pkgs: []string{"internal/sendquota"}, allow: []string{"internal/twitch", "internal/privatefs", "internal/paths"},
 		why: "ADR 0011 L3: cross-process send permits; no auth, UI or application packages",
 	},
