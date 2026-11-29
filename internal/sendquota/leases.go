@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 var ErrChannelLimit = errors.New("account concurrent channel limit exceeded")
@@ -192,7 +194,7 @@ func (l *ChannelLease) update(ctx context.Context, channels []string, remove boo
 	canonical := make([]string, 0, len(channels))
 	seen := map[string]bool{}
 	for _, channel := range channels {
-		channel = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(channel), "#"))
+		channel = twitch.ChannelKey(channel)
 		if channel != "" && !seen[channel] {
 			seen[channel] = true
 			canonical = append(canonical, channel)
@@ -207,7 +209,7 @@ func (l *ChannelLease) update(ctx context.Context, channels []string, remove boo
 			rooms[channel] = true
 		}
 	}
-	if len(rooms) > 100 {
+	if len(rooms) > twitch.MaxJoinedChannels {
 		return ErrChannelLimit
 	}
 	if len(kept) > 1000 {
@@ -228,7 +230,7 @@ func readLeaseJournal(path string) (channelLeaseJournal, error) {
 		return journal, errors.New("channel lease journal capacity exceeded")
 	}
 	for _, record := range journal.Leases {
-		if len(record.ID) != 32 || len(record.Channels) > 100 {
+		if len(record.ID) != 32 || len(record.Channels) > twitch.MaxJoinedChannels {
 			return journal, errors.New("invalid channel lease record")
 		}
 		if _, err := hex.DecodeString(record.ID); err != nil {
