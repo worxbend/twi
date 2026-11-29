@@ -14,16 +14,17 @@ import (
 
 // Dependencies are the production adapters.
 func Dependencies() cli.Dependencies {
-	deps := cli.LegacyDependencies()
-	deps.NewReader = newDataReader
-	deps.OpenDelivery = newProducerDelivery
-	deps.NewChatTransport = liveIRCTransportFactory
-	deps.NewLiveClientOptions = newLiveClientOptions
-	deps.NewTokenValidator = newTokenValidator
-	deps.OpenHistoryReader = openSQLiteHistoryReader
-	deps.OpenHistoryWriter = openSQLiteHistoryWriter
-	deps.OpenExistingHistoryWriter = openExistingSQLiteHistoryWriter
-	return deps
+	return cli.Dependencies{
+		NewReader:                 newDataReader,
+		OpenDelivery:              newProducerDelivery,
+		NewChatTransport:          liveIRCTransportFactory,
+		NewLiveClientOptions:      newLiveClientOptions,
+		NewTokenValidator:         newTokenValidator,
+		Notifier:                  desktopSystemNotifier{},
+		OpenHistoryReader:         openSQLiteHistoryReader,
+		OpenHistoryWriter:         openSQLiteHistoryWriter,
+		OpenExistingHistoryWriter: openExistingSQLiteHistoryWriter,
+	}
 }
 
 // newTokenValidator checks a token against Twitch for doctor and live chat.

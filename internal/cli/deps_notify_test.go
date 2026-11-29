@@ -25,16 +25,9 @@ func TestWithNotifierFillsTheShellNotifier(t *testing.T) {
 
 func TestWithNotifierKeepsAChosenNotifier(t *testing.T) {
 	t.Parallel()
-	opts := chatDeps{notifier: desktopSystemNotifier{}}.withNotifier(app.ClientOptions{SystemNotifier: stubSystemNotifier{}})
+	opts := chatDeps{notifier: &stubSystemNotifier{}}.withNotifier(app.ClientOptions{SystemNotifier: stubSystemNotifier{}})
 
 	if _, ok := opts.SystemNotifier.(stubSystemNotifier); !ok {
 		t.Fatalf("SystemNotifier = %T, want the caller's stubSystemNotifier", opts.SystemNotifier)
-	}
-}
-
-func TestLegacyDependenciesNotifyOnTheDesktop(t *testing.T) {
-	t.Parallel()
-	if _, ok := LegacyDependencies().Notifier.(desktopSystemNotifier); !ok {
-		t.Fatalf("Notifier = %T, want desktopSystemNotifier", LegacyDependencies().Notifier)
 	}
 }

@@ -126,3 +126,12 @@ type loginDeps struct {
 	// browser itself, and twi leaves it running.
 	browserExitGracePeriod time.Duration
 }
+
+// withNotifier gives the chat shell the dependencies' system notifier unless
+// the caller already chose one.
+func (d chatDeps) withNotifier(opts app.ClientOptions) app.ClientOptions {
+	if opts.SystemNotifier == nil {
+		opts.SystemNotifier = d.notifier
+	}
+	return opts
+}

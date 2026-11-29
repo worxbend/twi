@@ -41,7 +41,7 @@ var (
 	}
 	cliAllow = slices.Concat(kernel, []string{"internal/twitch", "internal/auth"}, application, []string{
 		"internal/app", "internal/theme", "internal/config", "internal/output",
-		"internal/debuglog", "internal/doctor", "internal/notify",
+		"internal/debuglog", "internal/doctor",
 	})
 )
 
