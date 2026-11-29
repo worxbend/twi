@@ -270,8 +270,8 @@ var productionRules = []rule{
 	},
 	{
 		pkgs: []string{"internal/cli"}, allow: cliAllow,
-		why: "ADR 0011 L5: cli maps flags to application entry points; adapters are wired by bootstrap " +
-			"(T-132), and cli never imports bootstrap",
+		why: "ADR 0011 L5: cli maps flags to application entry points and takes adapters from bootstrap " +
+			"through cli.Dependencies (T-132); cli never imports bootstrap",
 	},
 	{
 		pkgs: []string{"internal/bootstrap"}, allow: []string{"internal/..."},

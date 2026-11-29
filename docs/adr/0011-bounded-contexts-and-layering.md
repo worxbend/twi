@@ -94,7 +94,7 @@ history storage change and must respect ADR 0007 and ADR 0008.
 | L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `storage` record types). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
 | L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits) and `debuglog` (logger); `doctor` may import `config` and `storage` (read-only checks). |
 | L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`, `capture` interfaces). Never imports L3 or L5, with four declared exceptions for `app` only: `config` (UI preference types), `debuglog` (Logger), `assets` (`EmoteIndex`), `notify` (`Throttle` only, a pure rate limit; delivery goes through app's `SystemNotifier` port, T-125). `app/<sub>` never imports `app`. |
-| L5 Composition | `bootstrap`, `cli`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClient`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog`, `doctor` and `notify` (enforced once T-132 lands; `notify` fills the chat shell's desktop notifier port until `bootstrap` exists, T-125). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
+| L5 Composition | `bootstrap`, `cli`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClient`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` remains a known violation, see Composition root). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
 
 Known compromises:
 
@@ -117,13 +117,42 @@ Known compromises:
 
 ### Composition root
 
-`internal/bootstrap` becomes the composition root (T-132). It builds adapters
+`internal/bootstrap` is the composition root (T-132). It builds adapters
 and application services and hands them to `cli` through cli-owned port types.
 This supersedes the part of ADR 0010 that made the cli runner construct
 concrete adapters. The runner stays: it is the per-invocation command adapter
 that tests override, and ADR 0010's rule against shared mutable globals still
-holds. Until T-132, composition code is gathered in `internal/cli/compose_*.go`
-(T-060) so it can move as a unit.
+holds.
+
+Amendment 2026-11-29 (T-132), as built:
+
+- `cli.Dependencies` is the port: the headless reader (`NewReader`), the
+  producer delivery (`OpenDelivery`), the live IRC transport
+  (`NewChatTransport`), the chat UI's Helix features
+  (`NewLiveClientOptions`), the token validator, the system notifier and
+  the history store openers. `HistoryReadStore` and `HistoryWriteStore` are
+  cli-owned interfaces over the `history` ports. `cmd/twi` runs
+  `cli.New(bootstrap.Dependencies(environ)).RunContext(ctx, process)` with
+  one `os.Environ()` for both.
+- The runner keeps its seams. `newRunner(deps, environ)` fills their
+  defaults from `Dependencies`, and cli tests replace a seam or wire
+  `testDependencies`, which fail on any network adapter.
+- `cli` still resolves config and saved credentials; bootstrap builds
+  transports, token managers and stores over what cli resolved.
+- bootstrap injects the runner's environment: refresh locks
+  (`runtimeauth.Config.Env`), one `sendquota` Store for every client, and
+  the default history path. No adapter it builds reads the process
+  environment.
+- Only `internal/bootstrap` may import `twitch/irc`, `twitch/helix`,
+  `twitch/eventsub` and `history/sqlite` (archtest
+  `TestOnlyBootstrapImportsTransportAdapters`). Nothing imports bootstrap
+  except `cmd/twi`; bootstrap imports cli, so cli can never import it.
+- `cli -> storage` stays a known violation. cli's login, logout, account
+  and credential-lock code uses `storage.CredentialStore`,
+  `storage.CredentialRecord` and `storage.Describer`, and
+  `credentials.Opener` returns `storage.CredentialStore`. Removing the edge
+  needs the `credentials.Store` port over `auth.Credential` that the
+  `credentials` compromise above defers; a type alias would only hide it.
 
 ### Allowed import edges
 
@@ -166,8 +195,8 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
 | `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` (`Throttle` only; delivery goes through the `SystemNotifier` port, T-125) | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
 | `app/<sub>` | same as `app` minus `app` itself | same | `app` |
-| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor`, `notify` (fills `app.SystemNotifier` until T-132 moves the wiring to `bootstrap`; T-125), `history/sqlite` (opens the stores until T-132; T-102) | none | `bootstrap` (cycle), `animation` (after T-078), `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage`, `sendquota`, `assets` (all after T-132) |
-| `bootstrap` | everything except `app` internals and `cmd/twi` | all | `cmd/twi` |
+| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor` | none | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (known violation, see Composition root), `sendquota`, `assets`, `notify` |
+| `bootstrap` | everything except `app` internals and `cmd/twi`; the only importer of `twitch/irc\|helix\|eventsub` and `history/sqlite` | all | `cmd/twi` |
 | `cmd/twi` | `cli`, `bootstrap` | none | everything else |
 | any production file | | | any `*test` support package (`twitchtest`, `authtest`, `storagetest`, `livechattest`, `historytest`, `broadcasttest`, `adaptertest`, `archtest`) |
 
@@ -177,7 +206,7 @@ each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `animation -> render`, `animation -> charm.land/bubbletea` (T-123),
 `cli -> animation` (T-078),
 `cli -> assets|sendquota|storage|twitch/irc|twitch/helix|twitch/eventsub`
-(T-132), `config -> theme` (T-121), `debuglog -> auth`
+(T-132; all but `storage` removed, see Composition root), `config -> theme` (T-121), `debuglog -> auth`
 (T-079), `doctor -> render|animation|theme` (T-078),
 `history -> database/sql`, `history -> modernc.org/sqlite`,
 `history -> paths` (T-102),
@@ -240,10 +269,9 @@ left `twitch` importing no internal package, its root became the L1 value
 kernel, and config uses it to normalize channel names and the IRC OAuth
 token form the same way the chat adapters do. Copying those rules into
 config would let them drift; the adapters `twitch/irc|helix|eventsub` stay
-denied. Until T-132 creates `bootstrap`, `cli` opens the stores in
-`compose_history.go`, its only file that names the adapter, so the `cli`
-row allows `history/sqlite` as a declared temporary edge; T-132 moves the
-file and removes the edge.
+denied. Until T-132 created `bootstrap`, `cli` opened the stores in
+`compose_history.go` under a declared temporary `cli -> history/sqlite`
+edge; T-132 moved the file to `bootstrap/history.go` and removed the edge.
 
 T-120 moved the token-validation identity types (`TokenValidator`,
 `TokenCredentials`, `TokenIdentity`, `TokenValidationResult`,
