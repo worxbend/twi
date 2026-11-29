@@ -97,6 +97,13 @@ report their build revision and `development` unless an explicit version is supp
   saved nothing; it now goes to the debug log as
   `cli.irc.validate_refresh.persistence_failed`, and the refreshed token
   stays in use either way.
+- After a refreshed token could not be saved, the next refresh no longer
+  swaps it for the stale saved token. It used to take the old token for
+  another process's rotation, install an expired access token and drop the
+  only live refresh token, so a public client had to log in again. It now
+  refreshes again and saves over the stale token. The refresh grant and its
+  save also run on their own 30-second budget, so a caller's deadline can no
+  longer leave a rotation redeemed at Twitch but unsaved.
 - `--help` prints to stdout and exits 0 in every command, so
   `twi consume --help | less` shows it. `chat`, `consume`, `record`,
   `doctor`, `history search`, `config show|path` and `profile list|show|set`

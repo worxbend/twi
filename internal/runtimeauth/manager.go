@@ -50,12 +50,23 @@ type Config struct {
 	Persist     func(context.Context, auth.RefreshResult) error
 }
 
+// rotationTimeout bounds a refresh_token grant and the save of its rotation.
+// They run on their own time, not the caller's: Twitch redeems the refresh
+// token as soon as it answers, so a grant cut short by the caller's deadline
+// can leave a rotation that is live at Twitch but never saved.
+const rotationTimeout = 30 * time.Second
+
 // Manager owns one account's token for a process. Readers never wait for the
 // network: validation and refresh run unlocked, and mu guards only the swap
 // of their results. Concurrent refreshes share one grant through refreshes.
 type Manager struct {
 	config    Config
 	refreshes singleflight.Group
+	// saved is the access token, in IRC form, this manager last loaded from
+	// or saved to the private store. A saved token that differs from it was
+	// written by another process. Only replace touches it, and refreshes
+	// runs one replace at a time.
+	saved secret.Secret
 
 	mu          sync.RWMutex
 	creds       auth.TokenCredentials
@@ -81,7 +92,7 @@ func (e *ScopeMissingError) Error() string {
 func (e *ScopeMissingError) Unwrap() error { return twitch.ErrAuthFailed }
 
 func New(cfg Config) *Manager {
-	return &Manager{config: cfg, creds: cfg.Credentials}
+	return &Manager{config: cfg, creds: cfg.Credentials, saved: ircForm(cfg.Credentials.OAuthToken)}
 }
 func (m *Manager) Token() string {
 	m.mu.RLock()
@@ -215,22 +226,36 @@ func (m *Manager) replace(ctx context.Context, stale secret.Secret) error {
 		if adopted, err := m.adoptSaved(ctx, current); adopted || err != nil {
 			return err
 		}
-		rotation, err := m.grant(ctx, current)
-		if err != nil {
-			return err
-		}
-		m.install(withRotation(current, rotation))
-		if m.config.Persist != nil {
-			if err = m.config.Persist(ctx, rotation); err != nil {
-				return credentialStoreError("refreshed token active but private credential persistence failed", err)
-			}
-		}
-		return nil
+		return m.rotate(ctx, current)
 	})
 }
 
-// adoptSaved installs the saved credentials when another process has
-// already replaced current's token, and reports whether it did.
+// rotate redeems current's refresh token, installs the rotation and saves
+// it. A failed save leaves the rotation installed: it is the newest token,
+// and saved still names the stale one, so the next refresh rotates again
+// and saves over it instead of adopting it.
+func (m *Manager) rotate(ctx context.Context, current auth.TokenCredentials) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rotationTimeout)
+	defer cancel()
+	rotation, err := m.grant(ctx, current)
+	if err != nil {
+		return err
+	}
+	m.install(withRotation(current, rotation))
+	if m.config.Persist == nil {
+		return nil
+	}
+	if err = m.config.Persist(ctx, rotation); err != nil {
+		return credentialStoreError("refreshed token active but private credential persistence failed", err)
+	}
+	m.saved = ircForm(rotation.AccessToken)
+	return nil
+}
+
+// adoptSaved installs the saved credentials when another process saved a
+// token since this manager last loaded or saved one, and reports whether it
+// did. A saved token this manager already knows is older than current when
+// current's save failed, so it is never adopted.
 func (m *Manager) adoptSaved(ctx context.Context, current auth.TokenCredentials) (bool, error) {
 	if m.config.Reload == nil {
 		return false, nil
@@ -239,11 +264,21 @@ func (m *Manager) adoptSaved(ctx context.Context, current auth.TokenCredentials)
 	if err != nil {
 		return false, credentialStoreError("cannot reload private credentials", err)
 	}
-	if latest.OAuthToken == "" || latest.OAuthToken == current.OAuthToken {
+	saved := ircForm(latest.OAuthToken)
+	if saved == "" || saved == m.saved {
+		return false, nil
+	}
+	m.saved = saved
+	if saved == ircForm(current.OAuthToken) {
 		return false, nil
 	}
 	m.install(latest)
 	return true, nil
+}
+
+// ircForm is token as the store and the IRC transport spell it.
+func ircForm(token secret.Secret) secret.Secret {
+	return secret.NewSecret(twitch.NormalizeIRCOAuthToken(token.Reveal()))
 }
 
 // grant runs the refresh_token grant for current and returns the rotation:
