@@ -39,6 +39,13 @@ func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.C
 	return m, nil
 }
 
+// pasteIntoEmotePicker adds pasted text to the emote search.
+func pasteIntoEmotePicker(m shellModel, text string) (shellModel, tea.Cmd) {
+	m.overlays.emotePicker.insert([]rune(text))
+	m.overlays.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
+	return m, nil
+}
+
 // visibleEmotePickerEntries filters the active channel's resolved emote set
 // by substring match on name (case-insensitive), same filtering style as
 // the command palette.

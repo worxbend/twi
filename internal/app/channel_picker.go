@@ -16,6 +16,10 @@ const (
 	// the empty state, the help strip, and the picker's own header, so the
 	// three can never drift apart.
 	channelPickerKeyHint = "space c"
+	// channelPickerTallHeight is two rows taller than the other strips: the
+	// picker lists channels rather than a few commands, so it takes the extra
+	// rows where the terminal can spare them.
+	channelPickerTallHeight = overlayTallHeight + 2
 )
 
 // channelPickerState drives the /channels overlay: a searchable list of
@@ -115,6 +119,12 @@ func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea
 	// would change what the user sees; see
 	// TestChannelPickerLeavesAnOutOfRangeSelectionAlone.
 	handleFilterListKey(msg, &m.overlays.channelPicker.filterList, len(m.channelPickerEntries()))
+	return m, nil
+}
+
+// pasteIntoChannelPicker adds pasted text to the typed channel name.
+func pasteIntoChannelPicker(m shellModel, text string) (shellModel, tea.Cmd) {
+	m.overlays.channelPicker.insert([]rune(text))
 	return m, nil
 }
 

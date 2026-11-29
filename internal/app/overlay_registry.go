@@ -1,5 +1,7 @@
 package app
 
+import tea "charm.land/bubbletea/v2"
+
 // overlayKind names one of the mutually exclusive overlays that can cover the
 // chat view.
 //
@@ -48,23 +50,69 @@ func (m *shellModel) closeOverlay(kind overlayKind) {
 	if m.overlays.active != kind {
 		return
 	}
-	switch kind {
-	case overlayPalette:
-		m.overlays.palette = commandPaletteState{}
-	case overlayTheme:
-		// Abandoning the picker without Enter reverts the live preview, the
-		// same as Esc; otherwise the unsaved theme would stick.
-		m.theme = m.overlays.themeSettings.originalPalette
-		m.overlays.themeSettings = themeSettingsState{}
-	case overlayEmotes:
-		m.overlays.emotePicker = emotePickerState{}
-	case overlayChannels:
-		m.overlays.channelPicker = channelPickerState{}
-	case overlayCategory:
-		// Bumping the generation discards a debounce tick or search response
-		// from the closing session when it lands, instead of letting it
-		// mutate a reopened picker.
-		m.overlays.categoryPicker = categoryPickerState{generation: m.overlays.categoryPicker.generation + 1}
+	if panel, ok := overlayPanelFor(kind); ok && panel.reset != nil {
+		panel.reset(m)
 	}
 	m.overlays.active = overlayNone
+}
+
+// overlayPanel is one overlay's entry in the registry: how the layout sizes
+// it and what the keyboard, mouse, paste and view routing call while it is
+// open. A nil handler leaves that input to the rest of the shell.
+type overlayPanel struct {
+	// fullScreen marks a page that replaces the dashboard, rather than a
+	// strip docked above the composer.
+	fullScreen bool
+	// tallHeight is the strip's height on a terminal tall enough to afford it.
+	tallHeight int
+	// reset returns the overlay's state to closed.
+	reset     func(m *shellModel)
+	handleKey func(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd)
+	// rows is the list a click selects from and its entry count; choose runs
+	// the selection, as enter does.
+	rows        func(m *shellModel) (*filterList, int)
+	choose      func(m shellModel) (shellModel, tea.Cmd)
+	handlePaste func(m shellModel, text string) (shellModel, tea.Cmd)
+	view        func(m shellModel, layout shellLayout) string
+}
+
+// overlayTallHeight is the height a strip overlay grows to on a terminal tall
+// enough to afford it.
+const overlayTallHeight = 7
+
+// overlayPanelFor is the overlay registry. Adding an overlay means its own
+// file plus one case here.
+func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
+	switch kind {
+	case overlayPalette:
+		return overlayPanel{tallHeight: overlayTallHeight, reset: func(m *shellModel) { m.overlays.palette = commandPaletteState{} },
+			handleKey: shellModel.handleCommandPaletteKey, choose: shellModel.executeCommandPaletteSelection,
+			rows: func(m *shellModel) (*filterList, int) {
+				return &m.overlays.palette.filterList, len(m.visibleCommandPaletteCommands())
+			},
+			handlePaste: pasteIntoCommandPalette, view: shellModel.commandPaletteView}, true
+	case overlayInspect:
+		return overlayPanel{tallHeight: overlayTallHeight, view: shellModel.inspectView}, true
+	case overlayTheme:
+		return overlayPanel{fullScreen: true, reset: resetThemeSettings, handleKey: shellModel.handleThemeSettingsKey,
+			view: func(m shellModel, _ shellLayout) string { return m.themeSettingsPageView() }}, true
+	case overlayEmotes:
+		return overlayPanel{tallHeight: overlayTallHeight, reset: func(m *shellModel) { m.overlays.emotePicker = emotePickerState{} },
+			handleKey: shellModel.handleEmotePickerKey, choose: shellModel.executeEmotePickerSelection,
+			rows: func(m *shellModel) (*filterList, int) {
+				return &m.overlays.emotePicker.filterList, len(m.visibleEmotePickerEntries())
+			},
+			handlePaste: pasteIntoEmotePicker, view: shellModel.emotePickerView}, true
+	case overlayChannels:
+		return overlayPanel{tallHeight: channelPickerTallHeight, reset: func(m *shellModel) { m.overlays.channelPicker = channelPickerState{} },
+			handleKey: shellModel.handleChannelPickerKey, choose: shellModel.commitChannelPickerSelection,
+			rows: func(m *shellModel) (*filterList, int) {
+				return &m.overlays.channelPicker.filterList, len(m.channelPickerEntries())
+			},
+			handlePaste: pasteIntoChannelPicker, view: shellModel.channelPickerView}, true
+	case overlayCategory:
+		return overlayPanel{tallHeight: overlayTallHeight, reset: resetCategoryPicker, handleKey: shellModel.handleCategoryPickerKey,
+			handlePaste: pasteIntoCategoryPicker, view: shellModel.categoryPickerView}, true
+	}
+	return overlayPanel{}, false
 }

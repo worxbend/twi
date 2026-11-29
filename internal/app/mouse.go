@@ -278,38 +278,20 @@ func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, selected, co
 	return index, true, index >= 0 && index < count
 }
 
-// clickHandled marks a click that ran an overlay selection as handled.
-func clickHandled(model shellModel, cmd tea.Cmd) (shellModel, tea.Cmd, bool) {
-	return model, cmd, true
-}
-
 // handleOverlayMouse routes a click inside an open bottom overlay to that
 // overlay's selection, then runs it - matching the keyboard flow where
 // moving the selection and pressing enter are one gesture with a mouse.
 func (m shellModel) handleOverlayMouse(event tea.Mouse, layout shellLayout) (shellModel, tea.Cmd, bool) {
-	top := m.overlayTop(layout)
-	switch layout.overlayKind {
-	case overlayPalette:
-		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.overlays.palette.selected, len(m.visibleCommandPaletteCommands()))
-		if !valid {
-			return m, nil, inside
-		}
-		m.overlays.palette.selected = index
-		return clickHandled(m.executeCommandPaletteSelection())
-	case overlayEmotes:
-		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.overlays.emotePicker.selected, len(m.visibleEmotePickerEntries()))
-		if !valid {
-			return m, nil, inside
-		}
-		m.overlays.emotePicker.selected = index
-		return clickHandled(m.executeEmotePickerSelection())
-	case overlayChannels:
-		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.overlays.channelPicker.selected, len(m.channelPickerEntries()))
-		if !valid {
-			return m, nil, inside
-		}
-		m.overlays.channelPicker.selected = index
-		return clickHandled(m.commitChannelPickerSelection())
+	panel, open := overlayPanelFor(layout.overlayKind)
+	if !open || panel.rows == nil {
+		return m, nil, false
 	}
-	return m, nil, false
+	list, count := panel.rows(&m)
+	index, inside, valid := overlayClickIndex(event, m.overlayTop(layout), layout.overlay, list.selected, count)
+	if !valid {
+		return m, nil, inside
+	}
+	list.selected = index
+	model, cmd := panel.choose(m)
+	return model, cmd, true
 }

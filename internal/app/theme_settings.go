@@ -53,6 +53,14 @@ func (m *shellModel) toggleThemeSettings() {
 	}
 }
 
+// resetThemeSettings closes the picker's state. Abandoning the picker
+// without Enter reverts the live preview, the same as Esc; otherwise the
+// unsaved theme would stick.
+func resetThemeSettings(m *shellModel) {
+	m.theme = m.overlays.themeSettings.originalPalette
+	m.overlays.themeSettings = themeSettingsState{}
+}
+
 // handleThemeSettingsKey needs no explicit terminal-background side effect:
 // View() re-derives the OSC 11 background sequence from m.theme on every
 // render (see themeBackgroundSequence), so changing m.theme here is enough

@@ -156,6 +156,14 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 	return m, nil
 }
 
+// pasteIntoCommandPalette adds pasted text to the palette's query.
+func pasteIntoCommandPalette(m shellModel, text string) (shellModel, tea.Cmd) {
+	m.overlays.palette.insert([]rune(text))
+	m.overlays.palette.clamp(len(m.visibleCommandPaletteCommands()))
+	m.refreshPaletteReveal(time.Now())
+	return m, nil
+}
+
 func (m shellModel) executeCommandPaletteSelection() (shellModel, tea.Cmd) {
 	commands := m.visibleCommandPaletteCommands()
 	if len(commands) == 0 {

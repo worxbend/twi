@@ -54,6 +54,20 @@ func (m *shellModel) openCategoryPicker() tea.Cmd {
 	return m.scheduleCategorySearch()
 }
 
+// resetCategoryPicker closes the picker's state. Bumping the generation
+// discards a debounce tick or search response from the closing session when
+// it lands, instead of letting it mutate a reopened picker.
+func resetCategoryPicker(m *shellModel) {
+	m.overlays.categoryPicker = categoryPickerState{generation: m.overlays.categoryPicker.generation + 1}
+}
+
+// pasteIntoCategoryPicker adds pasted text to the query and debounces the
+// search, as typing does.
+func pasteIntoCategoryPicker(m shellModel, text string) (shellModel, tea.Cmd) {
+	m.overlays.categoryPicker.insert([]rune(text))
+	return m, m.debounceCategorySearch()
+}
+
 func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":

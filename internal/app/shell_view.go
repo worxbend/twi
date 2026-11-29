@@ -22,12 +22,13 @@ func (m shellModel) viewContent() string {
 	if m.splashActive() {
 		return m.splashView()
 	}
-	// The theme picker is a full-screen page, not a docked strip: it replaces
-	// the dashboard the same way the splash does.
-	if m.overlays.active == overlayTheme {
-		return m.themeSettingsPageView()
-	}
 	layout := m.layout()
+	// A full-screen overlay such as the theme picker is a page, not a docked
+	// strip: it replaces the dashboard the same way the splash does.
+	panel, overlayOpen := overlayPanelFor(m.overlays.active)
+	if overlayOpen && panel.fullScreen {
+		return panel.view(m, layout)
+	}
 
 	regions := make([]string, 0, 4)
 	if layout.tabBarHeight > 0 {
@@ -52,17 +53,8 @@ func (m shellModel) viewContent() string {
 	case tabMarkers:
 		regions = append(regions, m.streamMarkersView(layout))
 	}
-	switch layout.overlayKind {
-	case overlayPalette:
-		regions = append(regions, m.commandPaletteView(layout))
-	case overlayInspect:
-		regions = append(regions, m.inspectView(layout))
-	case overlayEmotes:
-		regions = append(regions, m.emotePickerView(layout))
-	case overlayChannels:
-		regions = append(regions, m.channelPickerView(layout))
-	case overlayCategory:
-		regions = append(regions, m.categoryPickerView(layout))
+	if layout.overlayKind != overlayNone {
+		regions = append(regions, panel.view(m, layout))
 	}
 	if layout.composerHeight > 0 {
 		regions = append(regions, m.composerView(layout))

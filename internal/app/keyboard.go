@@ -172,24 +172,17 @@ func (m *shellModel) handleAlwaysOnKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd
 }
 
 // routeKeyToOpenPanel hands the key to whichever overlay or full-screen tab
-// currently owns the keyboard. At most one of them is ever active, and the
-// case order decides which wins if that were somehow not true.
+// currently owns the keyboard. An open overlay that takes keys comes first;
+// the inspect panel takes none, so its keys reach the tab below it.
 func (m shellModel) routeKeyToOpenPanel(msg tea.KeyPressMsg) (shellModel, tea.Cmd, bool) {
 	var (
 		model shellModel
 		cmd   tea.Cmd
 	)
+	panel, overlayOpen := overlayPanelFor(m.overlays.active)
 	switch {
-	case m.overlays.active == overlayPalette:
-		model, cmd = m.handleCommandPaletteKey(msg)
-	case m.overlays.active == overlayEmotes:
-		model, cmd = m.handleEmotePickerKey(msg)
-	case m.overlays.active == overlayTheme:
-		model, cmd = m.handleThemeSettingsKey(msg)
-	case m.overlays.active == overlayChannels:
-		model, cmd = m.handleChannelPickerKey(msg)
-	case m.overlays.active == overlayCategory:
-		model, cmd = m.handleCategoryPickerKey(msg)
+	case overlayOpen && panel.handleKey != nil:
+		model, cmd = panel.handleKey(m, msg)
 	case m.activeTab == tabStreamInfo:
 		model, cmd = m.handleStreamInfoKey(msg)
 	case m.activeTab == tabMarkers:
