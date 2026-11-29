@@ -17,7 +17,10 @@ type CredentialFileStore struct {
 	plan CredentialFilePlan
 }
 
-var _ CredentialStore = (*CredentialFileStore)(nil)
+var (
+	_ CredentialStore = (*CredentialFileStore)(nil)
+	_ Describer       = (*CredentialFileStore)(nil)
+)
 
 // NewDefaultCredentialFileStore creates the fallback store at env's platform
 // config-directory credential path.
@@ -64,13 +67,13 @@ func (s *CredentialFileStore) Path() string {
 	return s.plan.Path
 }
 
-// StoreLabel returns the user-facing name for diagnostics.
-func (s *CredentialFileStore) StoreLabel() string {
+// Label returns the user-facing name for diagnostics.
+func (s *CredentialFileStore) Label() string {
 	return "credential file"
 }
 
-// StoreLocation returns the user-facing storage location for diagnostics.
-func (s *CredentialFileStore) StoreLocation() string {
+// Location returns the user-facing storage location for diagnostics.
+func (s *CredentialFileStore) Location() string {
 	return s.Path()
 }
 

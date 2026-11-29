@@ -17,6 +17,13 @@ type CredentialStore interface {
 	DeleteCredentials(context.Context) error
 }
 
+// Describer is the optional contract a CredentialStore implements to name
+// itself, and where it keeps credentials, in status and doctor output.
+type Describer interface {
+	Label() string
+	Location() string
+}
+
 // CredentialRecord is the storage-owned auth DTO. Tokens remain secret.Secret
 // values so default fmt and JSON encoding redact them; fallback file storage
 // must use MarshalCredentialFile to deliberately reveal token values.

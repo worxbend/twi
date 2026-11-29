@@ -81,7 +81,7 @@ func printDoctorCheck(stdout io.Writer, check doctor.Check) {
 // reportable reports whether the credential load produced anything worth its
 // own doctor check line: a store identity, a found record, or a load error.
 func (s credentialLoadStatus) reportable() bool {
-	return s.Path != "" || s.Label != "" || s.Location != "" || s.Present || s.Err != nil
+	return s.Label != "" || s.Location != "" || s.Present || s.Err != nil
 }
 
 func credentialFileDoctorCheck(status credentialLoadStatus) doctor.Check {
@@ -90,9 +90,6 @@ func credentialFileDoctorCheck(status credentialLoadStatus) doctor.Check {
 		label = "credential store"
 	}
 	location := strings.TrimSpace(status.Location)
-	if location == "" {
-		location = strings.TrimSpace(status.Path)
-	}
 	if location == "" {
 		location = label
 	}

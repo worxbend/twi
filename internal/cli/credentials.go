@@ -13,7 +13,6 @@ import (
 )
 
 type credentialLoadStatus struct {
-	Path                string
 	Label               string
 	Location            string
 	Present             bool
@@ -151,31 +150,20 @@ func credentialPrecedenceHint(status credentialLoadStatus) string {
 	return "Saved login credentials are present but were not used because environment or flat-config token credentials take precedence; unset TWI_TWITCH_OAUTH_TOKEN/TWITCH_ACCESS_TOKEN or remove twitch_oauth_token from config.toml, then retry."
 }
 
-// credentialStoreDescriber is the optional contract a credential store
-// implements to name itself and where it lives in status and doctor output.
-type credentialStoreDescriber interface {
-	Path() string
-	StoreLabel() string
-	StoreLocation() string
-}
-
-var _ credentialStoreDescriber = (*storage.CredentialFileStore)(nil)
-
 // genericCredentialStoreLabel names a store that does not describe itself.
 const genericCredentialStoreLabel = "credential store"
 
 // describeCredentialStore fills the store fields of status from store.
 func describeCredentialStore(status *credentialLoadStatus, store storage.CredentialStore) {
 	status.Store = store
-	describer, ok := store.(credentialStoreDescriber)
+	describer, ok := store.(storage.Describer)
 	if !ok {
 		status.Label = genericCredentialStoreLabel
 		status.Location = genericCredentialStoreLabel
 		return
 	}
-	status.Path = describer.Path()
-	status.Label = strings.TrimSpace(describer.StoreLabel())
-	status.Location = strings.TrimSpace(describer.StoreLocation())
+	status.Label = strings.TrimSpace(describer.Label())
+	status.Location = strings.TrimSpace(describer.Location())
 }
 
 // credentialStoreUnavailableMsg is the shared detail for the cases where no
