@@ -2,22 +2,48 @@ package cli
 
 import (
 	"context"
+	"errors"
 
 	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/history/sqlite"
+	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
-// testDependencies are the Dependencies newTestRunner wires. The chat UI
-// gets no Twitch API features.
+// errNotWired is what a network adapter returns when a test reaches it
+// without replacing it: cli tests never dial Twitch.
+var errNotWired = errors.New("test: adapter not wired")
+
+// testDependencies are the Dependencies newTestRunner wires: real SQLite
+// history, no Twitch API features in the chat UI, and network adapters that
+// fail with errNotWired.
 func testDependencies() Dependencies {
-	deps := LegacyDependencies()
-	deps.NewLiveClientOptions = func(config.Config, *credentials.Holder) app.ClientOptions { return app.ClientOptions{} }
-	deps.OpenHistoryReader = sqliteHistory.openHistoryReader
-	deps.OpenHistoryWriter = sqliteHistory.openHistoryWriter
-	deps.OpenExistingHistoryWriter = sqliteHistory.openExistingHistoryWriter
-	return deps
+	return Dependencies{
+		NewReader: func(config.Config, credentials.Resolution, ReaderRequest) (*chatservice.Service, error) {
+			return nil, errNotWired
+		},
+		OpenDelivery: func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
+			return nil, errNotWired
+		},
+		NewChatTransport: func(config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution) livechat.ChatTransportFactory {
+			return func(context.Context) (twitch.ChatClient, error) { return nil, errNotWired }
+		},
+		NewLiveClientOptions: func(config.Config, *credentials.Holder) app.ClientOptions { return app.ClientOptions{} },
+		NewTokenValidator: func() auth.TokenValidator {
+			return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Err: errNotWired})
+		},
+		Notifier:                  stubSystemNotifier{},
+		OpenHistoryReader:         sqliteHistory.openHistoryReader,
+		OpenHistoryWriter:         sqliteHistory.openHistoryWriter,
+		OpenExistingHistoryWriter: sqliteHistory.openExistingHistoryWriter,
+	}
 }
 
 // sqliteHistory opens real SQLite history stores, as bootstrap does. Each

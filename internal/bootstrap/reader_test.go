@@ -1,0 +1,132 @@
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/cli"
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/runtimeauth"
+	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/twitch/eventsub"
+	"github.com/worxbend/twi/internal/twitch/helix"
+)
+
+// The reader builds over the transport the request selects without reaching
+// the network: chatservice.New only validates its config. IRC is not held
+// to the EventSub cap.
+func TestNewDataReaderSelectsTransport(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		transport automation.Transport
+		channels  int
+	}{{automation.TransportIRC, 43}, {automation.TransportEventSub, 1}} {
+		t.Run(string(tt.transport), func(t *testing.T) {
+			channels := make([]string, tt.channels)
+			for i := range channels {
+				channels[i] = fmt.Sprintf("chan%02d", i)
+			}
+			cfg := config.Default()
+			cfg.Twitch.OAuthToken = "tok"
+
+			service, err := newDataReader(cfg, credentials.Resolution{}, cli.ReaderRequest{Channels: channels, Transport: tt.transport, ConnectTimeout: time.Second})
+
+			if err != nil || len(service.SelectedChannels()) != tt.channels {
+				t.Fatalf("newDataReader = %v, %v; want %d selected channels", service, err, tt.channels)
+			}
+		})
+	}
+}
+
+func TestEventSubPartialIdentityResolution(t *testing.T) {
+	t.Parallel()
+	selected := []string{"alpha", "missing", "beta"}
+	users := []broadcast.UserIdentity{{Login: "BETA", UserID: "2"}, {Login: "alpha", UserID: "1"}}
+	if _, _, err := resolveEventSubChannels(selected, users, false); err == nil {
+		t.Fatal("strict resolution accepted missing channel")
+	}
+	resolved, excluded, err := resolveEventSubChannels(selected, users, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved) != 2 || resolved[0].Login != "alpha" || resolved[0].ID != "1" || resolved[1].Login != "beta" || resolved[1].ID != "2" || len(excluded) != 1 || excluded[0] != "missing" {
+		t.Fatalf("resolution=%+v exclusions=%v", resolved, excluded)
+	}
+	if _, _, err := resolveEventSubChannels([]string{"missing"}, users, true); err == nil {
+		t.Fatal("partial selection without healthy channels succeeded")
+	}
+}
+
+// TestEventSubSubscriberAdaptsHelix pins NET-010: the cli adapter hands the
+// eventsub port Helix's cost and its typed rate-limit error unchanged.
+func TestEventSubSubscriberAdaptsHelix(t *testing.T) {
+	t.Parallel()
+	var status atomic.Int32
+	status.Store(http.StatusAccepted)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(int(status.Load()))
+		fmt.Fprint(w, `{"total_cost":2,"max_total_cost":10}`)
+	}))
+	defer server.Close()
+	subscriber := eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helix.ClientConfig{Endpoint: server.URL, HTTPClient: server.Client(), ClientID: "client", OAuthToken: "token"})}
+	sub := eventsub.Subscription{Type: "channel.chat.message", Version: "1", Condition: map[string]string{"broadcaster_user_id": "1", "user_id": "2"}, SessionID: "session"}
+	cost, err := subscriber.Create(context.Background(), sub)
+	if err != nil || cost != (eventsub.Cost{Total: 2, Max: 10}) {
+		t.Fatalf("Create = %+v, %v; want {2 10}, nil", cost, err)
+	}
+	status.Store(http.StatusTooManyRequests)
+	_, err = subscriber.Create(context.Background(), sub)
+	var httpErr *helix.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusTooManyRequests || httpErr.RetryAfter == 0 {
+		t.Fatalf("Create error = %v, want *helix.HTTPError 429 with Retry-After", err)
+	}
+}
+
+func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	var refreshCalls, persistCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		refreshCalls.Add(1)
+		if err := r.ParseForm(); err != nil {
+			t.Error(err)
+		}
+		if r.Form.Get("refresh_token") != "refresh" {
+			t.Error("wrong refresh token")
+		}
+		fmt.Fprint(w, `{"access_token":"replacement","refresh_token":"rotated","expires_in":3600,"scope":["chat:read"]}`)
+	}))
+	defer server.Close()
+	creds := auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
+	manager := runtimeauth.New(runtimeauth.Config{Credentials: creds, Required: []auth.Scope{auth.ScopeChatRead}, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{UserID: "1", Login: "reader"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+	}), Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { persistCalls.Add(1); return nil }})
+	if err := manager.Validate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	config := headlessIRCConfig(manager, []string{"alpha"})
+	refreshed, err := config.RefreshOAuth(context.Background(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refreshed.AccessToken.Reveal() != "oauth:replacement" || refreshed.RefreshToken.Reveal() != "rotated" || manager.Token() != "oauth:replacement" {
+		t.Fatal("refreshed credentials not shared")
+	}
+	if config.OnOAuthRefresh != nil || refreshCalls.Load() != 1 || persistCalls.Load() != 1 {
+		t.Fatalf("duplicate persistence refresh=%d persist=%d", refreshCalls.Load(), persistCalls.Load())
+	}
+	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || !slices.Contains(next.Secrets, secret.NewSecret("rotated")) {
+		t.Fatal("reconnect factory retained stale credentials")
+	}
+}

@@ -1,4 +1,4 @@
-package cli
+package bootstrap
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/cli"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
@@ -21,7 +22,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
-func newProducerDelivery(ctx context.Context, cfg config.Config, status credentials.Resolution, s DeliverySettings) (*producer.Service, error) {
+func newProducerDelivery(ctx context.Context, cfg config.Config, status credentials.Resolution, s cli.DeliverySettings) (*producer.Service, error) {
 	if s.Auth == "app" {
 		return newAppProducerDelivery(ctx, cfg, s)
 	}
@@ -34,7 +35,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 }
 
 // newUserProducerDelivery builds a user-token delivery on hc and ic, which a test points at fakes.
-func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, hc helix.ClientConfig, ic irc.ProducerConfig, s DeliverySettings) (*producer.Service, error) {
+func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, hc helix.ClientConfig, ic irc.ProducerConfig, s cli.DeliverySettings) (*producer.Service, error) {
 	setup, cancel := context.WithTimeout(ctx, s.ConnectTimeout)
 	defer cancel()
 	if err := manager.Validate(setup); err != nil {
@@ -56,7 +57,7 @@ func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, 
 
 // helixSendConfig is hc with the producer's token and request timeout. With
 // --rate-limit fail a rejected Helix request fails at once, without a retry.
-func helixSendConfig(hc helix.ClientConfig, token func() string, s DeliverySettings) helix.ClientConfig {
+func helixSendConfig(hc helix.ClientConfig, token func() string, s cli.DeliverySettings) helix.ClientConfig {
 	hc.OAuthTokenSource, hc.RequestTimeout = token, s.RequestTimeout
 	if s.Rate == "fail" {
 		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
@@ -89,7 +90,7 @@ func helixAcknowledgement(receipt twitch.SendReceipt) producer.Acknowledgement {
 	return ack
 }
 
-func newAppProducerDelivery(ctx context.Context, cfg config.Config, s DeliverySettings) (*producer.Service, error) {
+func newAppProducerDelivery(ctx context.Context, cfg config.Config, s cli.DeliverySettings) (*producer.Service, error) {
 	tokens := runtimeapp.NewTokens(helix.NewAppTokenClient(helix.AppTokenConfig{ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret}))
 	setup, cancel := context.WithTimeout(ctx, s.ConnectTimeout)
 	defer cancel()
@@ -111,7 +112,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, s DeliverySe
 		return nil, err
 	}
 	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, RoleProof: manager, LookupTimeout: s.ConnectTimeout, RefreshTimeout: s.RequestTimeout,
-		Resolver: channelResolver{users}, Quota: sendPermits{sendquota.Default(), s}, Sender: helixSender{helix.NewSendChatClient(hc), s.forSourceOnly()}})
+		Resolver: channelResolver{users}, Quota: sendPermits{sendquota.Default(), s}, Sender: helixSender{helix.NewSendChatClient(hc), s.ForSourceOnly()}})
 }
 
 // channelResolver is the producer Resolver over Helix user lookup.
@@ -131,7 +132,7 @@ func (r channelResolver) Resolve(ctx context.Context, login string) (string, err
 // sendPermits is the producer Quota over the local send quota, paced by settings.
 type sendPermits struct {
 	store    *sendquota.Store
-	settings DeliverySettings
+	settings cli.DeliverySettings
 }
 
 func (q sendPermits) PermitRole(ctx context.Context, account, channel string, role sendquota.Role) error {

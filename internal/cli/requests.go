@@ -36,8 +36,8 @@ func (o producerOptions) deliverySettings() DeliverySettings {
 	return DeliverySettings{Transport: o.transport, Auth: o.authMode, SenderLogin: o.senderLogin, SharedChat: o.sharedChat, Rate: o.rate, MinInterval: o.interval, RequestTimeout: o.timeout, ConnectTimeout: o.connectTimeout}
 }
 
-// forSourceOnly is an app-token send's Helix for_source_only: true unless --shared-chat all.
-func (s DeliverySettings) forSourceOnly() *bool {
+// ForSourceOnly is an app-token send's Helix for_source_only: true unless --shared-chat all.
+func (s DeliverySettings) ForSourceOnly() *bool {
 	if s.Auth != "app" {
 		return nil
 	}

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -32,20 +31,6 @@ func TestCredentialLockKeyNamesTheStoreLocation(t *testing.T) {
 	}
 	if got := credentials.LockKey(storagetest.NewMemoryCredentialStore()); got != "" {
 		t.Fatalf("credentials.LockKey(unnamed) = %q, want none", got)
-	}
-}
-
-// A session on the saved token refreshes under its store's lock, the one
-// login and logout take.
-func TestStoredRuntimeAuthLocksTheStore(t *testing.T) {
-	t.Parallel()
-	described := describedStore{storagetest.NewMemoryCredentialStore(), "/saved/credentials.toml"}
-	var authConfig runtimeauth.Config
-
-	configureStoredRuntimeAuth(&authConfig, config.Default(), credentials.Resolution{Source: credentials.SourceStore, Store: described})
-
-	if authConfig.LockKey != "store:/saved/credentials.toml" {
-		t.Fatalf("LockKey = %q, want the store's lock", authConfig.LockKey)
 	}
 }
 

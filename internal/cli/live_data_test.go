@@ -4,65 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/runtimeauth"
-	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-type readOnlyValidator func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error)
-
-func (f readOnlyValidator) ValidateToken(ctx context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
-	return f(ctx, c)
-}
-func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	var refreshCalls, persistCalls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		refreshCalls.Add(1)
-		if err := r.ParseForm(); err != nil {
-			t.Error(err)
-		}
-		if r.Form.Get("refresh_token") != "refresh" {
-			t.Error("wrong refresh token")
-		}
-		fmt.Fprint(w, `{"access_token":"replacement","refresh_token":"rotated","expires_in":3600,"scope":["chat:read"]}`)
-	}))
-	defer server.Close()
-	creds := auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
-	manager := runtimeauth.New(runtimeauth.Config{Credentials: creds, Required: []auth.Scope{auth.ScopeChatRead}, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
-		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{UserID: "1", Login: "reader"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
-	}), Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { persistCalls.Add(1); return nil }})
-	if err := manager.Validate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	config := headlessIRCConfig(manager, []string{"alpha"})
-	refreshed, err := config.RefreshOAuth(context.Background(), time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if refreshed.AccessToken.Reveal() != "oauth:replacement" || refreshed.RefreshToken.Reveal() != "rotated" || manager.Token() != "oauth:replacement" {
-		t.Fatal("refreshed credentials not shared")
-	}
-	if config.OnOAuthRefresh != nil || refreshCalls.Load() != 1 || persistCalls.Load() != 1 {
-		t.Fatalf("duplicate persistence refresh=%d persist=%d", refreshCalls.Load(), persistCalls.Load())
-	}
-	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || !slices.Contains(next.Secrets, secret.NewSecret("rotated")) {
-		t.Fatal("reconnect factory retained stale credentials")
-	}
-}
 
 func TestDataErrorCodeClassifiesFailures(t *testing.T) {
 	t.Parallel()
@@ -90,9 +44,9 @@ func TestDataErrorCodeClassifiesFailures(t *testing.T) {
 	}
 }
 
-// makeDataReaderCase drives makeDataReader up to the point it returns a
-// service; nothing here reaches the network, because chatservice.New only
-// validates its config.
+// makeDataReaderCase drives makeDataReader up to the point it hands the
+// request to Dependencies.NewReader; bootstrap's reader tests cover what
+// that builds.
 type makeDataReaderCase struct {
 	name         string
 	transport    automation.Transport
@@ -121,6 +75,11 @@ func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newTestRunner(t, "TWI_TWITCH_OAUTH_TOKEN="+tt.token)
 			r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+			var built ReaderRequest
+			r.newReader = func(_ config.Config, _ credentials.Resolution, req ReaderRequest) (*chatservice.Service, error) {
+				built = req
+				return &chatservice.Service{}, nil
+			}
 
 			service, err := r.makeDataReader(context.Background(), tt.options(t).readerRequest(tt.transport, false))
 
@@ -133,8 +92,8 @@ func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
 			if err != nil {
 				t.Fatalf("makeDataReader error = %v", err)
 			}
-			if got := len(service.SelectedChannels()); got != tt.wantChannels {
-				t.Fatalf("selected channels = %d, want %d", got, tt.wantChannels)
+			if got := len(built.Channels); got != tt.wantChannels || built.Transport != tt.transport {
+				t.Fatalf("reader built for %d %s channels, want %d %s", got, built.Transport, tt.wantChannels, tt.transport)
 			}
 		})
 	}

@@ -1,4 +1,4 @@
-package cli
+package bootstrap
 
 import (
 	"context"
@@ -13,14 +13,13 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/sendquota"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
@@ -78,7 +77,7 @@ func TestNewUserProducerDeliverySelectsTheTransport(t *testing.T) {
 				dials.Add(1)
 				return nil, errDial
 			}}
-			settings := DeliverySettings{Transport: tt.transport, ConnectTimeout: time.Second, RequestTimeout: time.Second, Rate: "wait"}
+			settings := cli.DeliverySettings{Transport: tt.transport, ConnectTimeout: time.Second, RequestTimeout: time.Second, Rate: "wait"}
 
 			delivery, err := newUserProducerDelivery(context.Background(), validUserManager(tt.scopes...), fakeHelixChat(t, &sends), ic, settings)
 			if err != nil {
@@ -89,46 +88,6 @@ func TestNewUserProducerDeliverySelectsTheTransport(t *testing.T) {
 
 			if outcome != tt.want || sends.Load() != tt.wantSends || dials.Load() < tt.wantDialsMin || tt.wantDialsMin == 0 && dials.Load() != 0 {
 				t.Fatalf("outcome=%d receipt=%+v helix sends=%d irc dials=%d; want outcome %d, %d sends, at least %d dials", outcome, receipt, sends.Load(), dials.Load(), tt.want, tt.wantSends, tt.wantDialsMin)
-			}
-		})
-	}
-}
-
-// The TUI sender reports a delivery by its Outcome: accepted with a time, a
-// local rate refusal as twitch.ErrRateLimited, anything else as a redacted
-// send error carrying the drop message.
-func TestAcknowledgedSenderMapsOutcomes(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		name        string
-		quota       error
-		wantErr     error
-		wantText    string
-		wantLimited bool
-	}{
-		{name: "accepted"},
-		{name: "rate limited", quota: sendquota.ErrLimited, wantErr: twitch.ErrRateLimited, wantLimited: true},
-		{name: "quota failure", quota: errors.New("journal unreadable"), wantText: "Twitch send rejected: send permit unavailable"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			delivery, err := producer.New(producer.Config{Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
-				Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return tt.quota }),
-				Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
-					return producer.Acknowledgement{MessageID: "m1", Sent: true}, nil
-				})})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			result, err := (&acknowledgedSender{delivery: delivery}).Send(context.Background(), livechat.SendRequest{Channel: "alpha", Text: "hi"})
-
-			switch {
-			case tt.quota == nil && (err != nil || result.MessageID != "m1" || result.AcceptedAt.IsZero()):
-				t.Fatalf("accepted send = %+v, %v", result, err)
-			case tt.wantErr != nil && (!errors.Is(err, tt.wantErr) || !result.RateLimited || result.Detail != "send permit unavailable"):
-				t.Fatalf("rate-limited send = %+v, %v", result, err)
-			case tt.wantText != "" && (err == nil || err.Error() != tt.wantText || result.RateLimited):
-				t.Fatalf("failed send = %+v, %v; want error %q", result, err, tt.wantText)
 			}
 		})
 	}
@@ -172,8 +131,8 @@ func TestHelixSendConfigAppliesTheRateLimitPolicy(t *testing.T) {
 	token := func() string { return "oauth:token" }
 	base := helix.ClientConfig{Endpoint: "http://127.0.0.1:1", ClientID: "client"}
 
-	wait := helixSendConfig(base, token, DeliverySettings{Rate: "wait", RequestTimeout: 3 * time.Second})
-	fail := helixSendConfig(base, token, DeliverySettings{Rate: "fail", RequestTimeout: time.Second})
+	wait := helixSendConfig(base, token, cli.DeliverySettings{Rate: "wait", RequestTimeout: 3 * time.Second})
+	fail := helixSendConfig(base, token, cli.DeliverySettings{Rate: "fail", RequestTimeout: time.Second})
 
 	if wait.Endpoint != base.Endpoint || wait.ClientID != "client" || wait.OAuthTokenSource() != "oauth:token" || wait.RequestTimeout != 3*time.Second || wait.RetryPolicy != nil {
 		t.Fatalf("wait config %+v", wait)

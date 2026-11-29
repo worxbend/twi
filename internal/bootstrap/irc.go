@@ -1,9 +1,8 @@
-package cli
+package bootstrap
 
 import (
 	"context"
 	"errors"
-	"net/http"
 	"sync"
 	"time"
 
@@ -15,7 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
@@ -59,32 +57,6 @@ func liveIRCConfig(cfg config.Config, holder *credentials.Holder, account ircAut
 		ircCfg.RefreshOAuth = account.refresh
 	}
 	return ircCfg
-}
-
-// newRuntimeAuthConfig is the runtimeauth setup every authenticated command
-// shares: the given credentials and scopes, plus saved-token reload and
-// persistence when the active token is the saved one.
-func newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status credentials.Resolution, required ...auth.Scope) runtimeauth.Config {
-	client := &http.Client{Timeout: 15 * time.Second}
-	authConfig := runtimeauth.Config{Credentials: creds, Required: required, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{Client: client}),
-		Validator: helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{HTTPClient: client})}
-	configureStoredRuntimeAuth(&authConfig, cfg, status)
-	return authConfig
-}
-
-// configureStoredRuntimeAuth enables coordinated refresh only for the active
-// saved token, under the store's lock that login and logout also take.
-func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentials.Resolution) {
-	if status.Source != credentials.SourceStore {
-		return
-	}
-	authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {
-		return credentials.ReloadSaved(ctx, status.Store, cfg.Twitch.ClientSecret)
-	}
-	authConfig.Persist = func(ctx context.Context, replaced secret.Secret, refreshed auth.RefreshResult) error {
-		return credentials.PersistRotation(ctx, status.Store, replaced, refreshed)
-	}
-	authConfig.LockKey = credentials.LockKey(status.Store)
 }
 
 // ircSecrets lists the credentials the IRC transport never sends but must

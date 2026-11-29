@@ -5,12 +5,8 @@ package archtest
 // Remove an entry in the commit that removes its edge. Never add one to land
 // a new edge: amend ADR 0011 and productionRules instead.
 var knownViolations = map[string]string{
-	"internal/cli -> internal/sendquota":       "T-132",
-	"internal/cli -> internal/storage":         "T-132",
-	"internal/cli -> internal/twitch/eventsub": "T-132",
-	"internal/cli -> internal/twitch/helix":    "T-132",
-	"internal/cli -> internal/twitch/irc":      "T-132",
-	"internal/producer -> internal/sendquota":  "T-110",
+	"internal/cli -> internal/storage":        "T-132",
+	"internal/producer -> internal/sendquota": "T-110",
 }
 
 // knownTestViolations lists test-file edges that break testFileRules today.
