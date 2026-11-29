@@ -38,7 +38,6 @@ func TestEveryHandledCtrlKeyIsDocumented(t *testing.T) {
 	exempt := map[string]bool{
 		"ctrl+h": true, // category picker: backspace alias
 		"ctrl+u": true, // input: clear line
-		"ctrl+s": true, // stream info: save, labeled on the tab itself
 	}
 
 	documented := documentedKeys()
@@ -97,10 +96,84 @@ func TestExpandedHelpCoversEveryBinding(t *testing.T) {
 	}, "\n")
 
 	for _, binding := range keyBindings {
-		if !strings.Contains(rendered, binding.Keys) {
-			t.Errorf("binding %q is in the table but reaches no help group", binding.Keys)
+		// A surface's own bindings reach the footer shown while it has the
+		// keys instead (FEAT-024).
+		surface := rendered
+		if binding.Context != keyContextGlobal {
+			surface = contextHelpLine(binding.Context)
+		}
+		if !strings.Contains(surface, binding.Keys) {
+			t.Errorf("binding %q is in the table but reaches no help surface", binding.Keys)
 		}
 	}
+}
+
+// caseLinePattern finds the case clauses of a key switch, and casedKeyPattern
+// the key names ("pgup") and runes ('x') a clause lists.
+var (
+	caseLinePattern = regexp.MustCompile(`(?m)^\s*case (.+):\s*$`)
+	casedKeyPattern = regexp.MustCompile(`"([^"]+)"|'(.)'`)
+)
+
+// TestEveryContextualKeyIsDocumented extends the ctrl-key guard to the
+// surfaces with keys of their own (FEAT-024). The sidebar's j/k/l/h/x/d and
+// the Stream Info tab's ctrl+s were handled but named by no help surface.
+// Every key a surface's handler switches on must now be in keyBindings under
+// that surface's context, so its footer names it.
+func TestEveryContextualKeyIsDocumented(t *testing.T) {
+	// The arrows move in every list and the editing keys work in every input,
+	// so neither needs a footer entry.
+	exempt := map[string]bool{
+		"up": true, "down": true, "left": true, "right": true,
+		"backspace": true, "ctrl+h": true, "ctrl+u": true, "space": true,
+	}
+	// Bubble Tea names the page-down key "pgdown"; the help writes "pgdn".
+	labels := map[string]string{"pgdown": "pgdn"}
+	surfaces := []struct {
+		file    string
+		context keyContext
+	}{
+		{file: "sidebar.go", context: keyContextSidebar},
+		{file: "stream_info_state.go", context: keyContextStreamInfo},
+		{file: "filter_list.go", context: keyContextPicker},
+	}
+	for _, surface := range surfaces {
+		source, err := os.ReadFile(surface.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		documented := documentedKeysIn(surface.context)
+		found := 0
+		for _, clause := range caseLinePattern.FindAllStringSubmatch(string(source), -1) {
+			for _, match := range casedKeyPattern.FindAllStringSubmatch(clause[1], -1) {
+				found++
+				key := match[1] + match[2]
+				if label, ok := labels[key]; ok {
+					key = label
+				}
+				if !exempt[key] && !documented[key] {
+					t.Errorf("%s handles %q, but keyBindings has no such key in its context", surface.file, key)
+				}
+			}
+		}
+		if found == 0 {
+			t.Errorf("found no handled keys in %s; the scan is broken, not the keymap", surface.file)
+		}
+	}
+}
+
+// documentedKeysIn reports every key named by the bindings of one context.
+func documentedKeysIn(context keyContext) map[string]bool {
+	keys := map[string]bool{}
+	for _, binding := range keyBindings {
+		if binding.Context != context {
+			continue
+		}
+		for _, key := range strings.Split(binding.Keys, "/") {
+			keys[strings.TrimSpace(key)] = true
+		}
+	}
+	return keys
 }
 
 // TestEmotePickerKeyIsDiscoverable pins the specific regression by name.

@@ -18,6 +18,10 @@ report their build revision and `development` unless an explicit version is supp
   pgdn move a page. That covers the command palette, the emote, channel and
   category pickers, the theme page and the Stream Info fields; before, none
   had shift+tab and only the theme page had home and end.
+- The one-line help footer lists the keys of the surface that has them: the
+  focused channel sidebar (j/k, l/enter, x/d/delete, h/esc), the Stream Info
+  tab (tab/shift+tab, enter, ctrl+s, esc) and an open picker (enter, esc,
+  tab/shift+tab, home/end, pgup/pgdn). These keys were in no help surface.
 - `twi logout [--account NAME] [--local-only]` revokes the saved Twitch token
   at Twitch, then deletes the saved credentials; when the access token has
   expired, the refresh token is redeemed once and the fresh access token is

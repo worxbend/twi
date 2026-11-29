@@ -59,6 +59,11 @@ func (m shellModel) helpLines(width, height int) []string {
 		if width < 38 {
 			return []string{" ctrl+p palette | tab focus"}
 		}
+		// A surface with keys of its own names them while it has the keys;
+		// they appear on no other help surface.
+		if context := keyContextFor(m.overlays.active, m.activeTab, m.focus); context != keyContextGlobal {
+			return []string{contextHelpLine(context)}
+		}
 		line := compactHelpLine()
 		if width >= 112 {
 			line += " | " + source

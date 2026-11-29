@@ -192,3 +192,34 @@ func TestTabCycleIncludesTheSidebarOnlyWhenVisible(t *testing.T) {
 		t.Fatalf("focus after tab with a hidden sidebar = %v, want chat", model.focus)
 	}
 }
+
+// TestFooterFollowsTheFocusedSurface covers FEAT-024: the sidebar, the
+// Stream Info tab and the pickers had keys that no help surface named. The
+// one-line footer now lists the keys of the surface that has them.
+func TestFooterFollowsTheFocusedSurface(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(h *shellHarness)
+		want  string
+	}{
+		{name: "chat view", setup: func(*shellHarness) {}, want: "ctrl+p"},
+		{name: "focused sidebar", setup: func(h *shellHarness) { h.m.focus = focusSidebar }, want: "x/d/delete: close"},
+		{name: "stream info tab", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt}) }, want: "ctrl+s: save"},
+		{name: "open picker", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) }, want: "pgup/pgdn: page"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := config.Default()
+			cfg.UI.AnimationMode = "off"
+			cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+			h := newMockHarness(t, "alpha", cfg, nil)
+			h.resize(140, 26)
+			tt.setup(h)
+
+			rows := strings.Split(h.view(), "\n")
+			if footer := rows[len(rows)-1]; !strings.Contains(footer, tt.want) {
+				t.Fatalf("footer = %q, want it to name %q", footer, tt.want)
+			}
+		})
+	}
+}

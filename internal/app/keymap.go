@@ -17,9 +17,22 @@ type keyBinding struct {
 	Description string
 	// Group orders bindings within the expanded help.
 	Group keyGroup
+	// Context is the surface the binding works on. Global bindings fill the
+	// help; the others fill the footer while their surface has the keys.
+	Context keyContext
 }
 
 type keyGroup int
+
+// keyContext names a surface with keys of its own.
+type keyContext int
+
+const (
+	keyContextGlobal keyContext = iota
+	keyContextSidebar
+	keyContextStreamInfo
+	keyContextPicker
+)
 
 const (
 	keyGroupChat keyGroup = iota
@@ -66,12 +79,39 @@ var keyBindings = []keyBinding{
 	{Keys: "ctrl+l", Description: "clear (asks first)", Group: keyGroupSession},
 	{Keys: "q", Description: "quit", Group: keyGroupSession},
 	{Keys: "ctrl+c", Description: "quit", Group: keyGroupSession},
+
+	{Keys: "j/k", Description: "move", Context: keyContextSidebar},
+	{Keys: "l/enter", Description: "switch", Context: keyContextSidebar},
+	{Keys: "x/d/delete", Description: "close", Context: keyContextSidebar},
+	{Keys: "h/esc", Description: "back to chat", Context: keyContextSidebar},
+
+	{Keys: "tab/shift+tab", Description: "field", Context: keyContextStreamInfo},
+	{Keys: "enter", Description: "edit/apply", Context: keyContextStreamInfo},
+	{Keys: "ctrl+s", Description: "save", Context: keyContextStreamInfo},
+	{Keys: "esc", Description: "cancel/clear", Context: keyContextStreamInfo},
+
+	{Keys: "enter", Description: "choose", Context: keyContextPicker},
+	{Keys: "esc", Description: "cancel", Context: keyContextPicker},
+	{Keys: "tab/shift+tab", Description: "next/prev", Context: keyContextPicker},
+	{Keys: "home/end", Description: "ends", Context: keyContextPicker},
+	{Keys: "pgup/pgdn", Description: "page", Context: keyContextPicker},
 }
 
-// keyBindingsInGroup returns the bindings for one help section.
-func keyBindingsInGroup(group keyGroup) []keyBinding {
+// keyBindingsIn returns the bindings of one context, in table order.
+func keyBindingsIn(context keyContext) []keyBinding {
 	var out []keyBinding
 	for _, binding := range keyBindings {
+		if binding.Context == context {
+			out = append(out, binding)
+		}
+	}
+	return out
+}
+
+// keyBindingsInGroup returns the global bindings for one help section.
+func keyBindingsInGroup(group keyGroup) []keyBinding {
+	var out []keyBinding
+	for _, binding := range keyBindingsIn(keyContextGlobal) {
 		if binding.Group == group {
 			out = append(out, binding)
 		}
@@ -81,12 +121,37 @@ func keyBindingsInGroup(group keyGroup) []keyBinding {
 
 // helpGroupLine renders one expanded-help row from the table.
 func helpGroupLine(group keyGroup) string {
-	bindings := keyBindingsInGroup(group)
+	return keysHelpLine(keyBindingsInGroup(group))
+}
+
+// contextHelpLine renders the footer shown while a surface has the keys.
+func contextHelpLine(context keyContext) string {
+	return keysHelpLine(keyBindingsIn(context))
+}
+
+// keysHelpLine renders bindings as one "keys: description" help row.
+func keysHelpLine(bindings []keyBinding) string {
 	parts := make([]string, 0, len(bindings))
 	for _, binding := range bindings {
 		parts = append(parts, binding.Keys+": "+binding.Description)
 	}
 	return " " + strings.Join(parts, " | ")
+}
+
+// keyContextFor is the surface that has the keys: an open overlay with keys
+// of its own first, then the Stream Info tab, then a focused sidebar;
+// otherwise the chat view.
+func keyContextFor(overlay overlayKind, tab shellTab, focus shellFocus) keyContext {
+	panel, open := overlayPanelFor(overlay)
+	switch {
+	case open && panel.keys != keyContextGlobal:
+		return panel.keys
+	case tab == tabStreamInfo:
+		return keyContextStreamInfo
+	case focus == focusSidebar:
+		return keyContextSidebar
+	}
+	return keyContextGlobal
 }
 
 // compactFooter is the one-line footer, in the order it reads best rather
