@@ -193,6 +193,7 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	model := emptyChannelModel(t, client)
 	model.followedChannelList = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
 	model.channelPicker = channelPickerState{open: true}
+	model.activeOverlay = overlayChannels
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
@@ -316,6 +317,7 @@ func TestTransportEventsAfterCloseDoNotResurrectChannel(t *testing.T) {
 func TestFollowedChannelsMissingScopeReportsRecoveryHint(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
 	model.channelPicker = channelPickerState{open: true, loading: true}
+	model.activeOverlay = overlayChannels
 
 	model.applyFollowedChannels(followedChannelsResolvedMsg{
 		err: broadcast.NewChannelAPIError(

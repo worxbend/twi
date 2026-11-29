@@ -52,6 +52,7 @@ func TestClickSidebarCloseAffordanceClosesChannel(t *testing.T) {
 func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	model := keymapModel(t)
 	model.channelPicker = channelPickerState{open: true}
+	model.activeOverlay = overlayChannels
 	layout := model.layout()
 	if layout.overlay.height <= 0 {
 		t.Fatal("test setup: channel picker not laid out")

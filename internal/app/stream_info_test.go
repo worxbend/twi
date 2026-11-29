@@ -281,6 +281,7 @@ func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
 	model.categoryPicker = categoryPickerState{open: true}
+	model.activeOverlay = overlayCategory
 
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
@@ -295,6 +296,7 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
 	model.categoryPicker = categoryPickerState{open: true, filterList: filterList{query: "fort"}}
+	model.activeOverlay = overlayCategory
 
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
@@ -315,6 +317,7 @@ func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 		}},
 	})
 	model.categoryPicker = categoryPickerState{open: true}
+	model.activeOverlay = overlayCategory
 
 	updated, cmd1 := model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{'f'})})
 	model = updated

@@ -55,10 +55,10 @@ type followedChannelsResolvedMsg struct {
 // make the picker feel slow for no benefit.
 func (m *shellModel) openChannelPicker() tea.Cmd {
 	if m.channelPicker.open {
-		m.channelPicker, m.activeOverlay = channelPickerState{}, overlayNone
+		m.closeOverlay(overlayChannels)
 		return nil
 	}
-	m.closeOtherOverlays(overlayChannels)
+	m.openOverlay(overlayChannels)
 	m.channelPicker = channelPickerState{open: true}
 	return m.scheduleFollowedChannelsLookup()
 }
@@ -102,7 +102,7 @@ func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
 func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.channelPicker, m.activeOverlay = channelPickerState{}, overlayNone
+		m.closeOverlay(overlayChannels)
 		return m, nil
 	case "enter":
 		return m.commitChannelPickerSelection()
@@ -133,11 +133,11 @@ func (m shellModel) commitChannelPickerSelection() (shellModel, tea.Cmd) {
 	entries := m.channelPickerEntries()
 	index := m.channelPicker.selected
 	if index < 0 || index >= len(entries) {
-		m.channelPicker, m.activeOverlay = channelPickerState{}, overlayNone
+		m.closeOverlay(overlayChannels)
 		return m, nil
 	}
 	login := entries[index].login
-	m.channelPicker, m.activeOverlay = channelPickerState{}, overlayNone
+	m.closeOverlay(overlayChannels)
 	return m.openChannel(login)
 }
 

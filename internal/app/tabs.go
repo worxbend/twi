@@ -17,7 +17,7 @@ func (m shellModel) switchToTab(tab shellTab) (shellModel, tea.Cmd) {
 	if m.activeTab == tab {
 		return m, nil
 	}
-	m.closeOtherOverlays(overlayNone)
+	m.closeOverlay(m.activeOverlay)
 	m.activeTab = tab
 	m.clampScroll()
 	switch tab {

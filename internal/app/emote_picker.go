@@ -20,17 +20,17 @@ type emotePickerState struct {
 
 func (m *shellModel) toggleEmotePicker() {
 	if m.emotePicker.open {
-		m.emotePicker, m.activeOverlay = emotePickerState{}, overlayNone
+		m.closeOverlay(overlayEmotes)
 		return
 	}
-	m.closeOtherOverlays(overlayEmotes)
+	m.openOverlay(overlayEmotes)
 	m.emotePicker = emotePickerState{open: true}
 }
 
 func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.emotePicker, m.activeOverlay = emotePickerState{}, overlayNone
+		m.closeOverlay(overlayEmotes)
 		return m, nil
 	case "enter":
 		return m.executeEmotePickerSelection()
@@ -64,12 +64,12 @@ func (m shellModel) visibleEmotePickerEntries() []assets.EmoteEntry {
 func (m shellModel) executeEmotePickerSelection() (shellModel, tea.Cmd) {
 	entries := m.visibleEmotePickerEntries()
 	if len(entries) == 0 {
-		m.emotePicker, m.activeOverlay = emotePickerState{}, overlayNone
+		m.closeOverlay(overlayEmotes)
 		return m, nil
 	}
 	m.emotePicker.clamp(len(entries))
 	m.insertComposerText(entries[m.emotePicker.selected].Name + " ")
-	m.emotePicker, m.activeOverlay = emotePickerState{}, overlayNone
+	m.closeOverlay(overlayEmotes)
 	return m, nil
 }
 

@@ -259,7 +259,7 @@ func overlayRowAtMouse(event tea.Mouse, top int, pane paneGeometry) (int, bool) 
 }
 
 // overlayTop returns the first screen row of the bottom overlay stack. Only
-// one overlay is ever open at a time (closeOtherOverlays enforces it), so
+// one overlay is ever open at a time (openOverlay enforces it), so
 // they all start directly below the chat pane.
 func (m shellModel) overlayTop(layout shellLayout) int {
 	return layout.tabBarHeight + layout.statusHeight + layout.chat.height

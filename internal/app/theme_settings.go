@@ -35,11 +35,10 @@ var themeSettingsNames = sync.OnceValue(theme.Names)
 
 func (m *shellModel) toggleThemeSettings() {
 	if m.themeSettings.open {
-		m.theme = m.themeSettings.originalPalette
-		m.themeSettings, m.activeOverlay = themeSettingsState{}, overlayNone
+		m.closeOverlay(overlayTheme)
 		return
 	}
-	m.closeOtherOverlays(overlayTheme)
+	m.openOverlay(overlayTheme)
 	names := themeSettingsNames()
 	selected := 0
 	for i, name := range names {
@@ -63,8 +62,7 @@ func (m *shellModel) toggleThemeSettings() {
 func (m shellModel) handleThemeSettingsKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.theme = m.themeSettings.originalPalette
-		m.themeSettings, m.activeOverlay = themeSettingsState{}, overlayNone
+		m.closeOverlay(overlayTheme)
 		return m, nil
 	case "enter":
 		return m.persistSelectedTheme()
@@ -111,7 +109,9 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
 	names := themeSettingsNames()
 	selected := m.themeSettings.selected
-	m.themeSettings, m.activeOverlay = themeSettingsState{}, overlayNone
+	// Enter keeps the preview, so it becomes the palette closing returns to.
+	m.themeSettings.originalPalette = m.theme
+	m.closeOverlay(overlayTheme)
 	if selected < 0 || selected >= len(names) {
 		return m, nil
 	}

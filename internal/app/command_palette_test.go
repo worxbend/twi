@@ -22,6 +22,7 @@ func openPaletteModel(t *testing.T) shellModel {
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 96, 24
 	model.palette = commandPaletteState{open: true}
+	model.activeOverlay = overlayPalette
 	return model
 }
 

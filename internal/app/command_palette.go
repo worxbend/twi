@@ -70,10 +70,10 @@ type commandPaletteCommand struct {
 
 func (m *shellModel) toggleCommandPalette() {
 	if m.palette.open {
-		m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
+		m.closeOverlay(overlayPalette)
 		return
 	}
-	m.closeOtherOverlays(overlayPalette)
+	m.openOverlay(overlayPalette)
 	m.palette = commandPaletteState{open: true}
 	m.refreshPaletteReveal(time.Now())
 }
@@ -140,7 +140,7 @@ func (m shellModel) paletteRevealedLines(lines []string, width int) []string {
 func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
+		m.closeOverlay(overlayPalette)
 		return m, nil
 	case "enter":
 		return m.executeCommandPaletteSelection()
@@ -160,12 +160,12 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 func (m shellModel) executeCommandPaletteSelection() (shellModel, tea.Cmd) {
 	commands := m.visibleCommandPaletteCommands()
 	if len(commands) == 0 {
-		m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
+		m.closeOverlay(overlayPalette)
 		return m, nil
 	}
 	m.palette.clamp(len(commands))
 	command := commands[m.palette.selected]
-	m.palette, m.activeOverlay = commandPaletteState{}, overlayNone
+	m.closeOverlay(overlayPalette)
 	return m.executeCommandPaletteCommand(command)
 }
 

@@ -297,7 +297,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 			return m, nil
 		}
 		if m.activeOverlay == overlayInspect {
-			m.activeOverlay = overlayNone
+			m.closeOverlay(overlayInspect)
 			m.clampScroll()
 			return m, nil
 		}

@@ -44,7 +44,7 @@ type categoryPickerResultsMsg struct {
 // kicks off that initial search without debouncing (unlike per-keystroke
 // typing, opening the picker is one deliberate action).
 func (m *shellModel) openCategoryPicker() tea.Cmd {
-	m.closeOtherOverlays(overlayCategory)
+	m.openOverlay(overlayCategory)
 	query := strings.TrimSpace(m.streamInfo.category)
 	// The generation carries over (bumped) rather than resetting to zero: a
 	// search still in flight from a previous open must stay stale.
@@ -56,17 +56,10 @@ func (m *shellModel) openCategoryPicker() tea.Cmd {
 	return m.scheduleCategorySearch()
 }
 
-// closeCategoryPicker dismisses the overlay and bumps the generation, so a
-// debounce tick or search response from the closing session is discarded
-// when it lands instead of mutating a reopened picker.
-func (m *shellModel) closeCategoryPicker() {
-	m.categoryPicker, m.activeOverlay = categoryPickerState{generation: m.categoryPicker.generation + 1}, overlayNone
-}
-
 func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.closeCategoryPicker()
+		m.closeOverlay(overlayCategory)
 		return m, nil
 	case "enter":
 		return m.commitCategoryPickerSelection()
@@ -112,7 +105,7 @@ func (m shellModel) commitCategoryPickerSelection() (shellModel, tea.Cmd) {
 	} else {
 		m.streamInfo.category = selected.Name
 	}
-	m.closeCategoryPicker()
+	m.closeOverlay(overlayCategory)
 	return m, nil
 }
 

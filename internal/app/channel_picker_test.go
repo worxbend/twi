@@ -25,6 +25,7 @@ func openChannelPickerModel(t *testing.T) shellModel {
 		{BroadcasterLogin: "delta", BroadcasterName: "Delta Streams"},
 	}
 	model.channelPicker = channelPickerState{open: true}
+	model.activeOverlay = overlayChannels
 	return model
 }
 
@@ -187,6 +188,7 @@ func TestChannelPickerViewGolden(t *testing.T) {
 			h.resize(96, 24)
 			h.m.followedChannelList = follows[:count]
 			h.m.channelPicker = channelPickerState{open: true}
+			h.m.activeOverlay = overlayChannels
 
 			assertViewGolden(t, filepath.Join("testdata", "views", name+".txt"), h.view())
 		})
