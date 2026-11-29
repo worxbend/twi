@@ -33,8 +33,12 @@ func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.C
 	case "enter":
 		return m.executeEmotePickerSelection()
 	}
-	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, len(m.visibleEmotePickerEntries()))
-	m.overlays.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
+	list := &m.overlays.emotePicker.filterList
+	count := len(m.visibleEmotePickerEntries())
+	if handleFilterListKey(msg, list, count).queryChanged {
+		count = len(m.visibleEmotePickerEntries())
+	}
+	list.clamp(count)
 	return m, nil
 }
 

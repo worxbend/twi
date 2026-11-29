@@ -91,10 +91,11 @@ func (l *filterList) clearQuery() {
 // count is how many rows the overlay is showing, which the highlight needs in
 // order to wrap around the ends of the list.
 //
-// The return value reports whether the key was one of the shared ones, leaving
-// each overlay's own handler to deal with the keys that are specific to it:
-// escape, enter, and any command it has to run after the query changed.
-func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, count int) (handled bool) {
+// The returned effect leaves each overlay's own handler the keys that are
+// specific to it (escape, enter) and tells it whether the query text changed,
+// which is when it has to re-filter its rows or start a new search.
+func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, count int) filterListEffect {
+	before := list.query
 	switch msg.String() {
 	case "up":
 		list.move(-1, count)
@@ -108,9 +109,19 @@ func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, count int) (hand
 		list.insert([]rune{' '})
 	default:
 		if msg.Text == "" {
-			return false
+			return filterListEffect{}
 		}
 		list.insert([]rune(msg.Text))
 	}
-	return true
+	return filterListEffect{handled: true, queryChanged: list.query != before}
+}
+
+// filterListEffect is what handleFilterListKey did with a key.
+type filterListEffect struct {
+	// handled is true when the key was one of the shared ones.
+	handled bool
+	// queryChanged is true when the key changed the query text. A backspace
+	// on an empty query, or text the line editor drops entirely, is handled
+	// without changing it.
+	queryChanged bool
 }

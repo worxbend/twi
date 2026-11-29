@@ -195,7 +195,7 @@ func TestHandleFilterListKeyCoversTheSharedKeys(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			list := test.start
-			if !handleFilterListKey(test.msg, &list, test.count) {
+			if !handleFilterListKey(test.msg, &list, test.count).handled {
 				t.Fatalf("handleFilterListKey(%v) reported the key as unhandled", test.msg.Code)
 			}
 			if list.query != test.wantQuery {
@@ -213,11 +213,37 @@ func TestHandleFilterListKeyLeavesOtherKeysAlone(t *testing.T) {
 	// shared helper must report them as unhandled and touch nothing.
 	for _, keyType := range []rune{tea.KeyEsc, tea.KeyEnter, tea.KeyLeft, tea.KeyHome} {
 		list := filterList{query: "pog", selected: 2}
-		if handleFilterListKey(tea.KeyPressMsg{Code: keyType}, &list, 4) {
+		if handleFilterListKey(tea.KeyPressMsg{Code: keyType}, &list, 4).handled {
 			t.Fatalf("handleFilterListKey(%v) reported the key as handled, want unhandled", keyType)
 		}
 		if list.query != "pog" || list.selected != 2 {
 			t.Fatalf("unhandled key changed the list to %q/%d", list.query, list.selected)
 		}
+	}
+}
+
+func TestHandleFilterListKeyReportsQueryChanges(t *testing.T) {
+	tests := []struct {
+		name  string
+		msg   tea.KeyPressMsg
+		query string
+		want  bool
+	}{
+		{name: "typed text", msg: tea.KeyPressMsg{Text: "a"}, query: "po", want: true},
+		{name: "space", msg: tea.KeyPressMsg{Code: tea.KeySpace}, query: "po", want: true},
+		{name: "backspace", msg: tea.KeyPressMsg{Code: tea.KeyBackspace}, query: "po", want: true},
+		{name: "ctrl+u", msg: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, query: "po", want: true},
+		{name: "backspace on an empty query", msg: tea.KeyPressMsg{Code: tea.KeyBackspace}},
+		{name: "ctrl+u on an empty query", msg: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}},
+		{name: "text the line editor drops", msg: tea.KeyPressMsg{Text: "\x07"}, query: "po"},
+		{name: "moving the highlight", msg: tea.KeyPressMsg{Code: tea.KeyDown}, query: "po"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			list := filterList{query: test.query, selected: 1}
+			if got := handleFilterListKey(test.msg, &list, 4).queryChanged; got != test.want {
+				t.Fatalf("queryChanged = %v, want %v (query now %q)", got, test.want, list.query)
+			}
+		})
 	}
 }

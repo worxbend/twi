@@ -74,26 +74,8 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 		return m, nil
 	case "enter":
 		return m.commitCategoryPickerSelection()
-	case "up":
-		m.overlays.categoryPicker.move(-1, len(m.categoryPickerEntries()))
-		return m, nil
-	case "down", "tab":
-		m.overlays.categoryPicker.move(1, len(m.categoryPickerEntries()))
-		return m, nil
-	case "backspace", "ctrl+h":
-		m.overlays.categoryPicker.deleteGrapheme()
-		return m, m.debounceCategorySearch()
-	case "ctrl+u":
-		m.overlays.categoryPicker.clearQuery()
-		return m, m.debounceCategorySearch()
-	case "space":
-		m.overlays.categoryPicker.insert([]rune{' '})
-		return m, m.debounceCategorySearch()
-	default:
-		if msg.Text == "" {
-			break
-		}
-		m.overlays.categoryPicker.insert([]rune(msg.Text))
+	}
+	if handleFilterListKey(msg, &m.overlays.categoryPicker.filterList, len(m.categoryPickerEntries())).queryChanged {
 		return m, m.debounceCategorySearch()
 	}
 	return m, nil

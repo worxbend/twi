@@ -41,6 +41,29 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 	}
 }
 
+// TestCategoryPickerSearchesOnlyWhenTheQueryChanges covers the shared key
+// handling the picker now uses: moving the highlight, or a backspace with
+// nothing left to delete, schedules no search.
+func TestCategoryPickerSearchesOnlyWhenTheQueryChanges(t *testing.T) {
+	h := newMockHarness(t, "example", config.Default(), nil)
+	useBroadcast(&h.m, "", broadcast.Ports{Games: &appFakeGameLookup{}})
+	h.run(h.m.openCategoryPicker())
+
+	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyDown}); cmd != nil {
+		t.Fatal("down scheduled a command, want none")
+	}
+	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyBackspace}); cmd != nil {
+		t.Fatal("backspace on an empty query scheduled a command, want none")
+	}
+	cmd := h.press(tea.KeyPressMsg{Text: "a"})
+	if cmd == nil {
+		t.Fatal("typing scheduled no search, want a debounce")
+	}
+	if _, ok := cmd().(categoryPickerDebounceMsg); !ok {
+		t.Fatal("typing did not schedule the debounce tick")
+	}
+}
+
 // TestCategoryPickerEscInvalidatesInFlightWork covers the same bump on the
 // close path alone: a debounce tick and a search response scheduled while the
 // picker was open must both be discarded once esc closes it.

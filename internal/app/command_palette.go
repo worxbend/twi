@@ -148,10 +148,14 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 	// the palette ignores. The command table is built once and only the cheap
 	// filter runs per count check.
 	commands := m.commandPaletteCommands()
-	handleFilterListKey(msg, &m.overlays.palette.filterList, len(filterCommandPaletteCommands(commands, m.overlays.palette.query)))
-	// The list is re-filtered here because the key may have edited the query,
-	// which can leave the highlight past the end of a now shorter list.
-	m.overlays.palette.clamp(len(filterCommandPaletteCommands(commands, m.overlays.palette.query)))
+	list := &m.overlays.palette.filterList
+	count := len(filterCommandPaletteCommands(commands, list.query))
+	// A query edit can leave the highlight past the end of a now shorter
+	// list, so the rows are counted again before clamping.
+	if handleFilterListKey(msg, list, count).queryChanged {
+		count = len(filterCommandPaletteCommands(commands, list.query))
+	}
+	list.clamp(count)
 	m.refreshPaletteReveal(time.Now())
 	return m, nil
 }
