@@ -393,3 +393,44 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 		t.Fatalf("run channels = %q, want %q", got, want)
 	}
 }
+
+// TestLiveChatStartAndRunErrorsAreRedacted pins T-199: the IRC chat prints the
+// source-start and terminal UI errors through config.RedactDisplayValue, so a
+// credential pair in any error text never reaches stderr.
+func TestLiveChatStartAndRunErrorsAreRedacted(t *testing.T) {
+	leak := errors.New("dial failed; access_token=leaked-value")
+	cases := []struct {
+		name   string
+		prefix string
+		wire   func(r *runner)
+	}{
+		{name: "chat source start", prefix: "start Twitch IRC chat: ", wire: func(r *runner) {
+			r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
+				return nil, leak
+			}
+		}},
+		{name: "terminal UI", prefix: "live chat: ", wire: func(r *runner) {
+			r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
+				return livechattest.NewFake(1), nil
+			}
+			r.runLiveChat = func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error { return leak }
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRunner()
+			withLiveToken(t, r, twitch.TokenValidationValid)
+			tc.wire(r)
+
+			run := runCLI(t, r, liveChatArgs(t)...)
+
+			if run.code != 1 {
+				t.Fatalf("Run returned %d, want 1; stderr=%q", run.code, run.stderr)
+			}
+			if !strings.Contains(run.stderr, tc.prefix+"[redacted]") {
+				t.Fatalf("stderr = %q, want %q", run.stderr, tc.prefix+"[redacted]")
+			}
+			assertOutputDoesNotContain(t, run.stderr, "leaked-value")
+		})
+	}
+}
