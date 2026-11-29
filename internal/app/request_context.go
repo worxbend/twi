@@ -15,14 +15,7 @@ import (
 const twitchRequestTimeout = 5 * time.Second
 
 // lifetimeContext returns the context that is cancelled when the shell exits.
-//
-// It falls back to context.Background() because most tests build a shellModel
-// directly rather than going through RunClientWithOptions, and those models
-// have no lifetime to inherit. Returning a usable context keeps every such test
-// working without having to thread a context through their constructors.
+// newShellModel sets it, so it is never nil.
 func (m shellModel) lifetimeContext() context.Context {
-	if m.lifetime == nil {
-		return context.Background()
-	}
 	return m.lifetime
 }

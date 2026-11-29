@@ -152,9 +152,6 @@ func (m shellModel) messageTargetsActiveChannel(message twitch.ChatMessage) bool
 	if channel == "" {
 		channel = m.activeChannelName()
 	}
-	if m.channels == nil {
-		return twitch.ChannelKey(channel) == twitch.ChannelKey(m.activeChannelName())
-	}
 	return twitch.ChannelKey(channel) == m.channels.active
 }
 

@@ -173,9 +173,6 @@ func (m shellModel) authorMeta(message twitch.ChatMessage) render.AuthorMeta {
 	}
 	now = now.Truncate(time.Minute)
 	state := m.activeChannelState()
-	if state == nil {
-		return render.AuthorMeta{Now: now}
-	}
 	login := message.AuthorLogin
 	if strings.TrimSpace(login) == "" {
 		login = message.DisplayName

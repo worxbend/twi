@@ -30,8 +30,8 @@ type shellModel struct {
 	debugLogger    debuglog.Logger
 	terminalOutput io.Writer
 	// lifetime is cancelled when the shell exits, so an in-flight Twitch call
-	// is abandoned on quit instead of holding the process open. Nil in tests
-	// that build a model directly; see lifetimeContext.
+	// is abandoned on quit instead of holding the process open. newShellModel
+	// starts it at context.Background(); runShell replaces it.
 	lifetime       context.Context
 	theme          theme.Palette
 	motion         motionSetting
@@ -152,6 +152,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		cfg.Chat.ScrollbackLimit,
 	)
 	return shellModel{
+		lifetime:     context.Background(),
 		channels:     channels,
 		rowCache:     newChatRowCache(),
 		theme:        theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
@@ -227,21 +228,14 @@ func (m shellModel) Init() tea.Cmd {
 	)
 }
 
-// activeChannelState returns the state of the active channel. Tests that
-// build a shellModel directly may leave channels nil; the fallback set is
-// stored on the model so mutations through the returned state persist rather
-// than landing in a throwaway set that is rebuilt on every call.
-func (m *shellModel) activeChannelState() *channelState {
-	if m.channels == nil {
-		m.channels = newChannelStateSet([]string{"chat"}, m.motion.config, nil, config.DefaultScrollbackLimit)
-	}
+// activeChannelState returns the state of the active channel. It is never
+// nil: newShellModel always builds the channel set, and an empty set yields
+// its placeholder state.
+func (m shellModel) activeChannelState() *channelState {
 	return m.channels.activeState()
 }
 
 func (m shellModel) activeChannelName() string {
-	if m.channels == nil {
-		return "chat"
-	}
 	return m.channels.activeName()
 }
 

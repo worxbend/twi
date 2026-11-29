@@ -146,9 +146,6 @@ func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets
 }
 
 func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
-	if m.channels == nil {
-		return m
-	}
 	// The channel may have been closed while the clip was being created;
 	// look it up rather than ensure so a late completion does not resurrect
 	// a ghost channel the transport never joined.

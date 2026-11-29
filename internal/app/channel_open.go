@@ -57,9 +57,6 @@ func (m shellModel) closeChannel(channel string) (shellModel, tea.Cmd) {
 }
 
 func (m shellModel) channelIsOpen(channel string) bool {
-	if m.channels == nil {
-		return false
-	}
 	_, ok := m.channels.states[twitch.ChannelKey(channel)]
 	return ok
 }

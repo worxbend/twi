@@ -51,9 +51,6 @@ func (m *shellModel) completeReveals(state *channelState, completed []reveal.Com
 // reveal tick walks all of them so a reveal queued just before a channel
 // switch still completes instead of stalling until the channel is revisited.
 func (m shellModel) revealQueueStates() []*channelState {
-	if m.channels == nil {
-		return nil
-	}
 	states := make([]*channelState, 0, len(m.channels.states)+1)
 	if m.channels.placeholder != nil {
 		states = append(states, m.channels.placeholder)

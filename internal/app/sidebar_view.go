@@ -25,9 +25,6 @@ const (
 // viewer count.
 func (m shellModel) activeChatterLabel() string {
 	state := m.activeChannelState()
-	if state == nil {
-		return "👥 0"
-	}
 	count := 0
 	membershipSeen := false
 	if state.roster != nil {

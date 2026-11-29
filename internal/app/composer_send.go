@@ -188,7 +188,7 @@ func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.Se
 	if at.IsZero() {
 		at = result.QueuedAt
 	}
-	if at.IsZero() && m.channels != nil && m.channels.clock != nil {
+	if at.IsZero() && m.channels.clock != nil {
 		at = m.channels.clock.Now()
 	}
 	if at.IsZero() {
@@ -237,9 +237,6 @@ func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.Se
 }
 
 func (m shellModel) channelStateForActiveSend(id int) *channelState {
-	if m.channels == nil {
-		return nil
-	}
 	for _, state := range m.channels.states {
 		if state != nil && state.sending.active != nil && state.sending.active.ID == id {
 			return state

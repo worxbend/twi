@@ -67,9 +67,6 @@ func chatGroupIdentityEqual(a, b chatGroupIdentity) bool {
 // here or an animating message would draw a duplicate author header.
 func (m shellModel) continuesActiveGroup(message twitch.ChatMessage) bool {
 	state := m.activeChannelState()
-	if state == nil {
-		return false
-	}
 	previous, ok := state.timeline.last(func(message twitch.ChatMessage) bool {
 		return m.messageVisibleForState(state, message)
 	})

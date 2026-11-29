@@ -79,11 +79,12 @@ func TestQuittingCancelsAnInFlightTwitchCall(t *testing.T) {
 	}
 }
 
-func TestModelWithNoLifetimeStillMakesCalls(t *testing.T) {
-	// Most tests build a shellModel directly and never set a lifetime. Those
-	// models must still produce a usable context rather than a nil one.
-	var model shellModel
+func TestModelBuiltOutsideRunShellStillMakesCalls(t *testing.T) {
+	// Tests and the constructors build a model before runShell gives it a
+	// lifetime. Such a model must still produce a usable context rather than
+	// a nil one.
+	model := newTestShellModel()
 	if got := model.lifetimeContext(); got == nil {
-		t.Fatal("lifetimeContext returned nil for a model with no lifetime")
+		t.Fatal("lifetimeContext returned nil for a model built outside runShell")
 	}
 }

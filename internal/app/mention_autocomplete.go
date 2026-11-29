@@ -75,9 +75,6 @@ func (m shellModel) mentionSuggestions() []*chatterEntry {
 		return nil
 	}
 	state := m.activeChannelState()
-	if state == nil {
-		return nil
-	}
 	prefix, ok := composerMentionPrefix(state.composer.text)
 	if !ok {
 		return nil

@@ -60,7 +60,7 @@
     "func:internal/twitch/irc.TestManagedAdapterRefreshesBeforeReportingAuthFailure": 82,
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
-    "package-lines:internal/app": 12867,
+    "package-lines:internal/app": 12827,
     "package-lines:internal/cli": 5060,
     "params:internal/app.gradientForegroundText": 6,
     "params:internal/app.paneWidthOrDefault": 6,
