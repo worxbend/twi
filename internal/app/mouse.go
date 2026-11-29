@@ -265,51 +265,51 @@ func (m shellModel) overlayTop(layout shellLayout) int {
 	return layout.tabBarHeight + layout.statusHeight + layout.chat.height
 }
 
+// overlayClickIndex maps a click to the overlay list entry drawn under it,
+// replaying the window the pane renders. inside reports whether the click
+// landed on the pane's entry rows; valid reports whether an entry is drawn
+// there.
+func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, selected, count int) (index int, inside, valid bool) {
+	row, inside := overlayRowAtMouse(event, top, pane)
+	if !inside {
+		return 0, false, false
+	}
+	index = paletteWindowStart(selected, count, pane.contentHeight-1) + row
+	return index, true, index >= 0 && index < count
+}
+
+// clickHandled marks a click that ran an overlay selection as handled.
+func clickHandled(model shellModel, cmd tea.Cmd) (shellModel, tea.Cmd, bool) {
+	return model, cmd, true
+}
+
 // handleOverlayMouse routes a click inside an open bottom overlay to that
 // overlay's selection, then runs it - matching the keyboard flow where
 // moving the selection and pressing enter are one gesture with a mouse.
 func (m shellModel) handleOverlayMouse(event tea.Mouse, layout shellLayout) (shellModel, tea.Cmd, bool) {
 	top := m.overlayTop(layout)
-	switch {
-	case layout.overlayKind == overlayPalette:
-		row, ok := overlayRowAtMouse(event, top, layout.overlay)
-		if !ok {
-			return m, nil, false
-		}
-		commands := m.visibleCommandPaletteCommands()
-		index := paletteWindowStart(m.palette.selected, len(commands), layout.overlay.contentHeight-1) + row
-		if index < 0 || index >= len(commands) {
-			return m, nil, true
+	switch layout.overlayKind {
+	case overlayPalette:
+		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.palette.selected, len(m.visibleCommandPaletteCommands()))
+		if !valid {
+			return m, nil, inside
 		}
 		m.palette.selected = index
-		model, cmd := m.executeCommandPaletteSelection()
-		return model, cmd, true
-	case layout.overlayKind == overlayEmotes:
-		row, ok := overlayRowAtMouse(event, top, layout.overlay)
-		if !ok {
-			return m, nil, false
-		}
-		entries := m.visibleEmotePickerEntries()
-		index := paletteWindowStart(m.emotePicker.selected, len(entries), layout.overlay.contentHeight-1) + row
-		if index < 0 || index >= len(entries) {
-			return m, nil, true
+		return clickHandled(m.executeCommandPaletteSelection())
+	case overlayEmotes:
+		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.emotePicker.selected, len(m.visibleEmotePickerEntries()))
+		if !valid {
+			return m, nil, inside
 		}
 		m.emotePicker.selected = index
-		model, cmd := m.executeEmotePickerSelection()
-		return model, cmd, true
-	case layout.overlayKind == overlayChannels:
-		row, ok := overlayRowAtMouse(event, top, layout.overlay)
-		if !ok {
-			return m, nil, false
-		}
-		entries := m.channelPickerEntries()
-		index := paletteWindowStart(m.channelPicker.selected, len(entries), layout.overlay.contentHeight-1) + row
-		if index < 0 || index >= len(entries) {
-			return m, nil, true
+		return clickHandled(m.executeEmotePickerSelection())
+	case overlayChannels:
+		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.channelPicker.selected, len(m.channelPickerEntries()))
+		if !valid {
+			return m, nil, inside
 		}
 		m.channelPicker.selected = index
-		model, cmd := m.commitChannelPickerSelection()
-		return model, cmd, true
+		return clickHandled(m.commitChannelPickerSelection())
 	}
 	return m, nil, false
 }

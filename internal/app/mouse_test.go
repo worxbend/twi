@@ -236,3 +236,27 @@ func TestClickTabBarWithCompactFallback(t *testing.T) {
 		t.Fatalf("tab after clicking compact tab 3 = %v, want misc", model.activeTab)
 	}
 }
+
+func TestOverlayClickIndexReplaysTheRenderedWindow(t *testing.T) {
+	framed := paneGeometry{height: 7, framed: true, contentHeight: 5}
+	tests := []struct {
+		name               string
+		pane               paneGeometry
+		y, selected, count int
+		index              int
+		inside, valid      bool
+	}{
+		{name: "above the pane", pane: framed, y: 9, count: 10},
+		{name: "header row", pane: framed, y: 11, count: 10},
+		{name: "first entry", pane: framed, y: 12, count: 10, inside: true, valid: true},
+		{name: "scrolled window", pane: framed, y: 14, selected: 8, count: 10, index: 8, inside: true, valid: true},
+		{name: "blank row below the entries", pane: framed, y: 15, count: 2, index: 3, inside: true},
+		{name: "unframed pane", pane: paneGeometry{height: 5, contentHeight: 5}, y: 11, count: 10, inside: true, valid: true},
+	}
+	for _, test := range tests {
+		index, inside, valid := overlayClickIndex(tea.Mouse{Y: test.y}, 10, test.pane, test.selected, test.count)
+		if inside != test.inside || valid != test.valid || (valid && index != test.index) {
+			t.Errorf("%s: got (%d, %v, %v), want (%d, %v, %v)", test.name, index, inside, valid, test.index, test.inside, test.valid)
+		}
+	}
+}
