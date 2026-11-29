@@ -124,18 +124,18 @@ func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
 	model.activeChannelState().composer.text = "/channels"
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	if !model.channelPicker.open {
+	if model.activeOverlay != overlayChannels {
 		t.Fatal("channelPicker.open after /channels = false, want true")
 	}
 	if got := model.activeChannelState().composer.text; got != "" {
 		t.Fatalf("composer text after /channels = %q, want empty", got)
 	}
 
-	model.channelPicker = channelPickerState{}
+	model.closeOverlay(overlayChannels)
 	model.activeChannelState().composer.text = "/channels #alpha"
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	if model.channelPicker.open {
+	if model.activeOverlay == overlayChannels {
 		t.Fatal("channelPicker.open after /channels <name> = true, want false")
 	}
 	if got, want := model.activeChannelName(), "alpha"; got != want {
@@ -192,12 +192,11 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	client := newJoiningChatClient()
 	model := emptyChannelModel(t, client)
 	model.followedChannelList = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
-	model.channelPicker = channelPickerState{open: true}
 	model.activeOverlay = overlayChannels
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	if model.channelPicker.open {
+	if model.activeOverlay == overlayChannels {
 		t.Fatal("channelPicker.open after enter = true, want false")
 	}
 	if got, want := model.activeChannelName(), "gamma"; got != want {
@@ -316,7 +315,7 @@ func TestTransportEventsAfterCloseDoNotResurrectChannel(t *testing.T) {
 
 func TestFollowedChannelsMissingScopeReportsRecoveryHint(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
-	model.channelPicker = channelPickerState{open: true, loading: true}
+	model.channelPicker = channelPickerState{loading: true}
 	model.activeOverlay = overlayChannels
 
 	model.applyFollowedChannels(followedChannelsResolvedMsg{

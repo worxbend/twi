@@ -12,19 +12,18 @@ import (
 // keyboard-navigable overlay list, opened with Ctrl+E for finding and
 // inserting an emote without leaving the composer.
 type emotePickerState struct {
-	open bool
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
 	filterList
 }
 
 func (m *shellModel) toggleEmotePicker() {
-	if m.emotePicker.open {
+	if m.activeOverlay == overlayEmotes {
 		m.closeOverlay(overlayEmotes)
 		return
 	}
 	m.openOverlay(overlayEmotes)
-	m.emotePicker = emotePickerState{open: true}
+	m.emotePicker = emotePickerState{}
 }
 
 func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {

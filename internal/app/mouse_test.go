@@ -51,7 +51,6 @@ func TestClickSidebarCloseAffordanceClosesChannel(t *testing.T) {
 
 func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	model := keymapModel(t)
-	model.channelPicker = channelPickerState{open: true}
 	model.activeOverlay = overlayChannels
 	layout := model.layout()
 	if layout.overlay.height <= 0 {
@@ -66,7 +65,7 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	// two rows below the pane's top border.
 	top := layout.tabBarHeight + layout.statusHeight + layout.chat.height
 	model = leftClick(model, 4, top+3)
-	if model.channelPicker.open {
+	if model.activeOverlay == overlayChannels {
 		t.Fatal("channelPicker.open after clicking an entry = true, want false")
 	}
 	if got, want := model.activeChannelName(), entries[1].login; got != want {

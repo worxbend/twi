@@ -102,17 +102,17 @@ func (m shellModel) layout() shellLayout {
 	if remaining >= 4 {
 		kind, tallHeight := overlayNone, 7
 		switch {
-		case m.palette.open:
+		case m.activeOverlay == overlayPalette:
 			kind = overlayPalette
 		case m.activeOverlay == overlayInspect:
 			kind = overlayInspect
-		case m.emotePicker.open:
+		case m.activeOverlay == overlayEmotes:
 			kind = overlayEmotes
-		case m.channelPicker.open:
+		case m.activeOverlay == overlayChannels:
 			// The channel picker lists channels rather than a few commands,
 			// so it takes two extra rows where the terminal can spare them.
 			kind, tallHeight = overlayChannels, 9
-		case m.categoryPicker.open:
+		case m.activeOverlay == overlayCategory:
 			kind = overlayCategory
 		}
 		if pane := sizeOverlayPane(remaining, height, width, tallHeight); kind != overlayNone && pane.height > 0 {

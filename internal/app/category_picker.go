@@ -21,7 +21,6 @@ const (
 // selecting an entry commits both its display name and its Twitch game ID -
 // there is no free-text category value, only a real Twitch category.
 type categoryPickerState struct {
-	open bool
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
 	filterList
@@ -49,7 +48,6 @@ func (m *shellModel) openCategoryPicker() tea.Cmd {
 	// The generation carries over (bumped) rather than resetting to zero: a
 	// search still in flight from a previous open must stay stale.
 	m.categoryPicker = categoryPickerState{
-		open:       true,
 		filterList: filterList{query: query},
 		generation: m.categoryPicker.generation + 1,
 	}

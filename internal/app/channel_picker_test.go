@@ -24,7 +24,6 @@ func openChannelPickerModel(t *testing.T) shellModel {
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
 		{BroadcasterLogin: "delta", BroadcasterName: "Delta Streams"},
 	}
-	model.channelPicker = channelPickerState{open: true}
 	model.activeOverlay = overlayChannels
 	return model
 }
@@ -126,7 +125,7 @@ func TestChannelPickerLeavesAnOutOfRangeSelectionAlone(t *testing.T) {
 
 	before := model.activeChannelName()
 	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if model.channelPicker.open {
+	if model.activeOverlay == overlayChannels {
 		t.Fatal("channelPicker.open after enter = true, want closed")
 	}
 	if got := model.activeChannelName(); got != before {
@@ -139,7 +138,7 @@ func TestChannelPickerEscClosesAndClearsTheQuery(t *testing.T) {
 	model.channelPicker.query = "gam"
 
 	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if model.channelPicker.open || model.channelPicker.query != "" {
+	if model.activeOverlay == overlayChannels || model.channelPicker.query != "" {
 		t.Fatalf("picker after esc = %#v, want closed and empty", model.channelPicker)
 	}
 }
@@ -187,7 +186,6 @@ func TestChannelPickerViewGolden(t *testing.T) {
 			h := newMockHarness(t, "alpha", cfg, nil)
 			h.resize(96, 24)
 			h.m.followedChannelList = follows[:count]
-			h.m.channelPicker = channelPickerState{open: true}
 			h.m.activeOverlay = overlayChannels
 
 			assertViewGolden(t, filepath.Join("testdata", "views", name+".txt"), h.view())

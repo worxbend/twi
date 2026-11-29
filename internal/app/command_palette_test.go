@@ -21,7 +21,6 @@ func openPaletteModel(t *testing.T) shellModel {
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 96, 24
-	model.palette = commandPaletteState{open: true}
 	model.activeOverlay = overlayPalette
 	return model
 }
@@ -121,7 +120,7 @@ func TestCommandPaletteEscAndEnterStillEndTheOverlay(t *testing.T) {
 	model := openPaletteModel(t)
 	model.palette.query = "not a command that exists"
 	updated, _ := model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyEsc})
-	if updated.palette.open || updated.palette.query != "" {
+	if updated.activeOverlay == overlayPalette || updated.palette.query != "" {
 		t.Fatalf("palette after esc = %#v, want closed and empty", updated.palette)
 	}
 
@@ -135,7 +134,7 @@ func TestCommandPaletteEscAndEnterStillEndTheOverlay(t *testing.T) {
 		model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Text: string([]rune{r})})
 	}
 	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if model.palette.open {
+	if model.activeOverlay == overlayPalette {
 		t.Fatal("palette.open after enter = true, want closed")
 	}
 	if model.focus != focusComposer {
@@ -156,7 +155,7 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("open palette returned command %#v, want nil", cmd)
 	}
-	if !model.palette.open {
+	if model.activeOverlay != overlayPalette {
 		t.Fatal("palette open = false, want true")
 	}
 	view := ansi.Strip(model.View().Content)
@@ -187,7 +186,7 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("palette channel switch returned command %#v, want nil without visible assets", cmd)
 	}
-	if model.palette.open {
+	if model.activeOverlay == overlayPalette {
 		t.Fatal("palette open after execute = true, want false")
 	}
 	if got, want := model.activeChannelName(), "gamma"; got != want {
@@ -221,7 +220,7 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if cmd != nil {
 		t.Fatalf("palette escape returned command %#v, want nil", cmd)
 	}
-	if model.palette.open {
+	if model.activeOverlay == overlayPalette {
 		t.Fatal("palette open after esc = true, want false")
 	}
 	if got, want := model.focus, focusComposer; got != want {
@@ -310,7 +309,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("palette reconnect returned nil command, want reconnect command")
 	}
-	if model.palette.open {
+	if model.activeOverlay == overlayPalette {
 		t.Fatal("palette open after reconnect execute = true, want false")
 	}
 	if got, want := model.activeChannelState().status.Status, livechat.ConnectionReconnecting; got != want {
@@ -367,7 +366,7 @@ func TestCommandPaletteRevealProgressesThenSettles(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if !model.palette.open {
+	if model.activeOverlay != overlayPalette {
 		t.Fatal("palette open = false, want true")
 	}
 

@@ -53,7 +53,7 @@ func helixScreenCases() []helixScreenCase {
 		},
 		{
 			name:   "follow list",
-			open:   func(h *shellHarness) { h.m.channelPicker.open, h.m.activeOverlay = true, overlayChannels },
+			open:   func(h *shellHarness) { h.m.activeOverlay = overlayChannels },
 			result: func(_ *shellHarness, err error) tea.Msg { return followedChannelsResolvedMsg{err: err} },
 			stored: func(h *shellHarness) string { return h.m.channelPicker.err },
 		},

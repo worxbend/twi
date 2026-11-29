@@ -13,7 +13,6 @@ import (
 )
 
 type commandPaletteState struct {
-	open bool
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
 	filterList
@@ -69,12 +68,12 @@ type commandPaletteCommand struct {
 }
 
 func (m *shellModel) toggleCommandPalette() {
-	if m.palette.open {
+	if m.activeOverlay == overlayPalette {
 		m.closeOverlay(overlayPalette)
 		return
 	}
 	m.openOverlay(overlayPalette)
-	m.palette = commandPaletteState{open: true}
+	m.palette = commandPaletteState{}
 	m.refreshPaletteReveal(time.Now())
 }
 
@@ -83,7 +82,7 @@ func (m *shellModel) toggleCommandPalette() {
 // resize) and advances it when the content is unchanged. Reuses the same
 // internal/animation Sequence machinery that reveals chat rows.
 func (m *shellModel) refreshPaletteReveal(now time.Time) {
-	if !m.palette.open || m.motion.off() {
+	if m.activeOverlay != overlayPalette || m.motion.off() {
 		m.frames.paletteRevealSeq = reveal.Sequence{}
 		m.frames.paletteRevealKey = ""
 		return

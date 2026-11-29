@@ -226,7 +226,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	model.streamInfo.selected = streamInfoFieldCategory
 	updated, cmd := model.handleStreamInfoKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
-	if !model.categoryPicker.open {
+	if model.activeOverlay != overlayCategory {
 		t.Fatal("categoryPicker.open = false after enter on category field, want true")
 	}
 	if cmd == nil {
@@ -266,7 +266,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	model.categoryPicker.move(1, len(model.categoryPickerEntries()))
 	updated, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
-	if model.categoryPicker.open {
+	if model.activeOverlay == overlayCategory {
 		t.Fatal("categoryPicker.open = true after enter, want closed")
 	}
 	if model.streamInfo.category != "Fortnite" || model.streamInfo.categoryGameID != "33214" {
@@ -280,7 +280,6 @@ func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
 	useBroadcast(&model, "", broadcast.Ports{Games: &appFakeGameLookup{games: map[string]broadcast.Game{}}})
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
-	model.categoryPicker = categoryPickerState{open: true}
 	model.activeOverlay = overlayCategory
 
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -295,12 +294,12 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
-	model.categoryPicker = categoryPickerState{open: true, filterList: filterList{query: "fort"}}
+	model.categoryPicker = categoryPickerState{filterList: filterList{query: "fort"}}
 	model.activeOverlay = overlayCategory
 
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
-	if model.categoryPicker.open {
+	if model.activeOverlay == overlayCategory {
 		t.Fatal("categoryPicker.open = true after esc, want closed")
 	}
 	if model.streamInfo.category != "Old Game" || model.streamInfo.categoryGameID != "1" {
@@ -316,7 +315,6 @@ func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 			"Fortnite": {ID: "33214", Name: "Fortnite"},
 		}},
 	})
-	model.categoryPicker = categoryPickerState{open: true}
 	model.activeOverlay = overlayCategory
 
 	updated, cmd1 := model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{'f'})})

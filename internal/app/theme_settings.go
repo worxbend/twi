@@ -14,7 +14,6 @@ import (
 // widget re-renders under it); Enter persists the choice to the effective
 // config file; Esc reverts to the palette active before the view opened.
 type themeSettingsState struct {
-	open            bool
 	selected        int
 	originalName    string
 	originalPalette theme.Palette
@@ -34,7 +33,7 @@ const (
 var themeSettingsNames = sync.OnceValue(theme.Names)
 
 func (m *shellModel) toggleThemeSettings() {
-	if m.themeSettings.open {
+	if m.activeOverlay == overlayTheme {
 		m.closeOverlay(overlayTheme)
 		return
 	}
@@ -48,7 +47,6 @@ func (m *shellModel) toggleThemeSettings() {
 		}
 	}
 	m.themeSettings = themeSettingsState{
-		open:            true,
 		selected:        selected,
 		originalName:    m.settings.prefs.ThemeName,
 		originalPalette: m.theme,

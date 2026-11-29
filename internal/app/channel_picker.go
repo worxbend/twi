@@ -23,7 +23,6 @@ const (
 // Twitch search - the follow list is fetched once per session and filtered
 // locally, and any name can be typed even if it is not followed.
 type channelPickerState struct {
-	open bool
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
 	filterList
@@ -54,12 +53,12 @@ type followedChannelsResolvedMsg struct {
 // of the session: follows change rarely, and re-fetching on every open would
 // make the picker feel slow for no benefit.
 func (m *shellModel) openChannelPicker() tea.Cmd {
-	if m.channelPicker.open {
+	if m.activeOverlay == overlayChannels {
 		m.closeOverlay(overlayChannels)
 		return nil
 	}
 	m.openOverlay(overlayChannels)
-	m.channelPicker = channelPickerState{open: true}
+	m.channelPicker = channelPickerState{}
 	return m.scheduleFollowedChannelsLookup()
 }
 

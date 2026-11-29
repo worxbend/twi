@@ -112,7 +112,7 @@ func TestSpaceLeaderTogglesSidebarOpensPickerAndClosesChannel(t *testing.T) {
 
 	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
 	model, _ = pressRune(model, 'c')
-	if !model.channelPicker.open {
+	if model.activeOverlay != overlayChannels {
 		t.Fatal("channelPicker.open after space+c = false, want true")
 	}
 	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeyEsc})

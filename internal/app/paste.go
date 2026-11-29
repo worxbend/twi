@@ -13,19 +13,19 @@ func (m shellModel) handlePaste(content string) (shellModel, tea.Cmd) {
 	switch {
 	case m.splashActive():
 		m.frames.splashSkipped = true
-	case m.palette.open:
+	case m.activeOverlay == overlayPalette:
 		m.palette.insert([]rune(content))
 		m.palette.clamp(len(m.visibleCommandPaletteCommands()))
 		m.refreshPaletteReveal(time.Now())
-	case m.emotePicker.open:
+	case m.activeOverlay == overlayEmotes:
 		m.emotePicker.insert([]rune(content))
 		m.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
-	case m.channelPicker.open:
+	case m.activeOverlay == overlayChannels:
 		m.channelPicker.insert([]rune(content))
-	case m.categoryPicker.open:
+	case m.activeOverlay == overlayCategory:
 		m.categoryPicker.insert([]rune(content))
 		return m, m.debounceCategorySearch()
-	case m.themeSettings.open:
+	case m.activeOverlay == overlayTheme:
 	case m.activeTab == tabStreamInfo && m.streamInfo.editing:
 		m.streamInfo.editor.insert(content)
 	case m.activeTab == tabMarkers && m.markers.editing:
