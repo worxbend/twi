@@ -90,7 +90,7 @@ func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store unreadable") }
 	var stderr bytes.Buffer
 
-	sender, code := r.chatSender(context.Background(), config.Default(), &stderr)
+	sender, code := r.chatSender(context.Background(), config.Default(), "", &stderr)
 
 	if sender != nil || code != exitLocalIO || stderr.String() != "load credentials: store unreadable\n" {
 		t.Fatalf("chatSender = %v, %d, stderr %q; want nil, exit 7 and the store error", sender, code, stderr.String())

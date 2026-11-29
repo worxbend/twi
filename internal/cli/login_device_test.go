@@ -35,7 +35,6 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 	t.Parallel()
 	r := newTestRunner(t)
 	store := &storagetest.MemoryCredentialStore{}
-	r.account = "validation"
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
 		if name != "validation" {
 			t.Fatal(name)
@@ -48,7 +47,7 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 	cfg := config.Config{}
 	cfg.Twitch.ClientID = "client"
 	cfg.Twitch.ClientSecret = "private-client"
-	if code := r.deviceLoginAndSave(context.Background(), cfg, loginOptions{timeout: time.Second, capability: "chat-read"}, &loginReporter{stdout: &stdout, stderr: &stderr, flow: "device", account: r.account}); code != 0 {
+	if code := r.deviceLoginAndSave(context.Background(), cfg, loginOptions{timeout: time.Second, capability: "chat-read", account: "validation"}, &loginReporter{stdout: &stdout, stderr: &stderr, flow: "device", account: "validation"}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	if len(store.SavedRecords()) != 1 || !strings.Contains(stdout.String(), "USERCODE") {

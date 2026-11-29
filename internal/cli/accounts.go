@@ -37,11 +37,12 @@ func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr i
 		fmt.Fprintln(stderr, "Usage: twi account list | show NAME | remove NAME")
 		return exitUsage
 	}
-	if err := r.selectAccount(args[1]); err != nil {
+	account := args[1]
+	if err := validateAccount(account); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
-	store, err := r.credentialStore()
+	store, err := r.credentialStore(account)
 	if err != nil {
 		return fail(err)
 	}
@@ -62,7 +63,7 @@ func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr i
 	if err := json.NewEncoder(stdout).Encode(struct {
 		Name, Login, UserID, ClientID string
 		Scopes                        []string
-	}{Name: r.account, Login: record.Login, UserID: record.UserID, ClientID: record.ClientID, Scopes: accountScopes(record)}); err != nil {
+	}{Name: account, Login: record.Login, UserID: record.UserID, ClientID: record.ClientID, Scopes: accountScopes(record)}); err != nil {
 		return exitLocalIO
 	}
 	return exitOK

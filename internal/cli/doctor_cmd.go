@@ -33,7 +33,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 		fmt.Fprintln(stderr, "unexpected doctor positional arguments")
 		return exitUsage
 	}
-	if err := r.selectAccount(account); err != nil {
+	if err := validateAccount(account); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
@@ -48,9 +48,9 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 		}
 		cfg = fallback
 	}
-	// applyStoredCredentials already records any load error on the status it
+	// applyAccountCredentials already records any load error on the status it
 	// returns, so the error result itself is only a signal to skip ahead.
-	credentialStatus, _ := r.applyStoredCredentials(ctx, &cfg)
+	credentialStatus, _ := r.applyAccountCredentials(ctx, &cfg, account)
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal

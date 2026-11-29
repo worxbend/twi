@@ -17,16 +17,18 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) exitCode {
-	source, err := livechat.NewHistorySource(ctx, historySourceOpener(path), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
+// runHistoryChat runs the TUI over the recorded history at opts.historyPath;
+// opts.allowSend adds the acknowledged sender of opts.account.
+func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) exitCode {
+	source, err := livechat.NewHistorySource(ctx, historySourceOpener(opts.historyPath), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
 	if err != nil {
 		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
 	}
 	defer source.Close()
 	var display livechat.Source = source
-	if len(allowSend) > 0 && allowSend[0] {
-		sender, code := r.chatSender(ctx, cfg, stderr)
+	if opts.allowSend {
+		sender, code := r.chatSender(ctx, cfg, opts.account, stderr)
 		if sender == nil {
 			return code
 		}
@@ -65,7 +67,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	var display livechat.Source = source
 	if opts.allowSend {
-		sender, code := r.chatSender(ctx, cfg, stderr)
+		sender, code := r.chatSender(ctx, cfg, opts.account, stderr)
 		if sender == nil {
 			return code
 		}
@@ -122,11 +124,12 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 	return result, errors.New("Twitch send " + receipt.Status + ": " + config.RedactDisplayValue(result.Detail))
 }
 
-// chatSender loads saved credentials into a copy of cfg and builds the
-// acknowledged sender. It reports failures on stderr: a credential load is
-// local storage on every chat path; sender setup keeps the producer class.
-func (r *runner) chatSender(ctx context.Context, cfg config.Config, stderr io.Writer) (*acknowledgedSender, exitCode) {
-	status, err := r.applyStoredCredentials(ctx, &cfg)
+// chatSender loads the saved credentials of account into a copy of cfg and
+// builds the acknowledged sender. It reports failures on stderr: a credential
+// load is local storage on every chat path; sender setup keeps the producer
+// class.
+func (r *runner) chatSender(ctx context.Context, cfg config.Config, account string, stderr io.Writer) (*acknowledgedSender, exitCode) {
+	status, err := r.applyAccountCredentials(ctx, &cfg, account)
 	if err != nil {
 		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
 		return nil, exitLocalIO

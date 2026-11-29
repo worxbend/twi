@@ -75,7 +75,7 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 	if !ok {
 		return code
 	}
-	if err := r.selectAccount(opts.account); err != nil {
+	if err := validateAccount(opts.account); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
@@ -96,7 +96,7 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 		return exitInternal
 	}
 	if opts.historyPath != "" {
-		return r.runHistoryChat(ctx, cfg, opts.historyPath, stdout, stderr, opts.allowSend)
+		return r.runHistoryChat(ctx, cfg, opts, stdout, stderr)
 	}
 	if opts.mock {
 		return runMockChatContext(ctx, cfg, r.environ, stdout, stderr)
@@ -104,7 +104,7 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 	if opts.transport == automation.TransportEventSub {
 		return r.runServiceChat(ctx, cfg, opts, stdout, stderr)
 	}
-	return r.runLiveChatSessionContext(ctx, cfg, stdout, stderr, opts)
+	return r.runLiveChatSessionContext(ctx, cfg, opts, stdout, stderr)
 }
 
 // runMockChatContext drives the shell against the built-in mock chat source,

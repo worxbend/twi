@@ -24,7 +24,8 @@ import (
 type runner struct {
 	environ    []string // KEY=value process environment; commands read no other
 	setupInput io.Reader
-	account    string
+	// produceAccount is the --account runProduce selected (see selectAccount).
+	produceAccount string
 	dataDeps
 	credentialDeps
 	chatDeps

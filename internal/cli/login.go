@@ -27,7 +27,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 	if !ok {
 		return code
 	}
-	if err := r.selectAccount(opts.account); err != nil {
+	if err := validateAccount(opts.account); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
@@ -63,7 +63,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 		return exitInternal
 	}
 	defer closeLog()
-	report := &loginReporter{stdout: stdout, stderr: stderr, logger: logger, redactor: newTwitchSecretRedactor(cfg), flow: opts.flow(), account: r.account}
+	report := &loginReporter{stdout: stdout, stderr: stderr, logger: logger, redactor: newTwitchSecretRedactor(cfg), flow: opts.flow(), account: opts.account}
 	report.event(ctx, "start",
 		slog.Bool("dry_run", opts.dryRun),
 		slog.String("redirect_uri", redirectURI),
@@ -112,7 +112,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		return exitUsage
 	}
 
-	store, err := prepareLoginStore(r.credentialStore)
+	store, err := r.prepareLoginStore(opts.account)
 	if err != nil {
 		report.failure(parent, "storage_failed", "prepare credential storage", err)
 		return exitLocalIO
@@ -168,11 +168,11 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	return saveLoginResult(ctx, store, result, request.ClientID, report)
 }
 
-// prepareLoginStore opens the credential store a login saves to. Both flows
-// call it before any network step, so a broken store stops the login before
-// the user authorizes anything.
-func prepareLoginStore(open func() (storage.CredentialStore, error)) (storage.CredentialStore, error) {
-	store, err := open()
+// prepareLoginStore opens the credential store a login of account saves to.
+// Both flows call it before any network step, so a broken store stops the
+// login before the user authorizes anything.
+func (d credentialDeps) prepareLoginStore(account string) (storage.CredentialStore, error) {
+	store, err := d.credentialStore(account)
 	if err == nil && store == nil {
 		err = errors.New(credentialStoreUnavailableMsg)
 	}

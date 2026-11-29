@@ -20,7 +20,7 @@ func (r *runner) deviceLoginAndSave(parent context.Context, cfg config.Config, o
 		report.failure(parent, "config_invalid", "validate login config", errors.New("device login requires TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID"))
 		return exitUsage
 	}
-	store, err := prepareLoginStore(r.credentialStore)
+	store, err := r.prepareLoginStore(opts.account)
 	if err != nil {
 		report.failure(parent, "storage_failed", "prepare credential storage", err)
 		return exitLocalIO

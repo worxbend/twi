@@ -28,12 +28,9 @@ func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 		t.Fatal("explicit account fell back to default credentials")
 		return nil, nil
 	}
-	if err := r.selectAccount("work"); err != nil {
-		t.Fatal(err)
-	}
 	cfg := config.Default()
 	cfg.Twitch = config.TwitchConfig{Username: "default", ClientID: "default-client", OAuthToken: "default-access", RefreshToken: "default-refresh", ClientSecret: "secret"}
-	status, err := r.applyStoredCredentials(context.Background(), &cfg)
+	status, err := r.applyAccountCredentials(context.Background(), &cfg, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,12 +42,9 @@ func TestMissingExplicitAccountCannotUseEnvironmentToken(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return storagetest.NewMemoryCredentialStore(), nil }
-	if err := r.selectAccount("missing"); err != nil {
-		t.Fatal(err)
-	}
 	cfg := config.Default()
 	cfg.Twitch.OAuthToken = "environment-access"
-	if _, err := r.applyStoredCredentials(context.Background(), &cfg); err == nil {
+	if _, err := r.applyAccountCredentials(context.Background(), &cfg, "missing"); err == nil {
 		t.Fatal("missing account silently fell back")
 	}
 }
@@ -60,12 +54,9 @@ func TestExplicitAccountCannotIgnoreUnavailableStore(t *testing.T) {
 	for _, storeErr := range []error{nil, storage.ErrUnsupportedCredentialFilePlatform} {
 		r := newTestRunner(t)
 		r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return nil, storeErr }
-		if err := r.selectAccount("work"); err != nil {
-			t.Fatal(err)
-		}
 		cfg := config.Default()
 		cfg.Twitch.OAuthToken = "environment-access"
-		if _, err := r.applyStoredCredentials(context.Background(), &cfg); err == nil {
+		if _, err := r.applyAccountCredentials(context.Background(), &cfg, "work"); err == nil {
 			t.Fatal("explicit account ignored unavailable store")
 		}
 	}
@@ -96,15 +87,15 @@ func TestApplyStoredCredentialsShadowsOnlyADifferentConfiguredToken(t *testing.T
 			cfg := config.Default()
 			cfg.Twitch.OAuthToken = secret.NewSecret(tt.configured)
 			if tt.resolveFirst {
-				if _, err := r.applyStoredCredentials(context.Background(), &cfg); err != nil {
+				if _, err := r.applyAccountCredentials(context.Background(), &cfg, ""); err != nil {
 					t.Fatal(err)
 				}
 			}
 
-			status, err := r.applyStoredCredentials(context.Background(), &cfg)
+			status, err := r.applyAccountCredentials(context.Background(), &cfg, "")
 
 			if err != nil || status.AccessTokenShadowed != tt.wantShadowed {
-				t.Fatalf("applyStoredCredentials = shadowed %t, %v; want shadowed %t", status.AccessTokenShadowed, err, tt.wantShadowed)
+				t.Fatalf("applyAccountCredentials = shadowed %t, %v; want shadowed %t", status.AccessTokenShadowed, err, tt.wantShadowed)
 			}
 		})
 	}

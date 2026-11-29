@@ -20,8 +20,8 @@ import (
 // runLiveChatSessionContext connects the shell to real Twitch chat: it loads
 // stored credentials, validates the token and resolves the login it belongs
 // to, then wires the transports and runs the UI.
-func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer, settings ...chatOptions) (result exitCode) {
-	status, err := r.applyStoredCredentials(ctx, &cfg)
+func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
+	status, err := r.applyAccountCredentials(ctx, &cfg, opts.account)
 	if err != nil {
 		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -43,10 +43,6 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	// refresh reaches all of them rather than only the connection that
 	// performed it. The logger learns each rotated token through it.
 	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential(), debugLog: logger}
-	var opts chatOptions
-	if len(settings) > 0 {
-		opts = settings[0]
-	}
 	capture, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), automation.TransportIRC)
 	if err != nil {
 		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))

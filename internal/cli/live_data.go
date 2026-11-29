@@ -21,14 +21,14 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport au
 		return nil, fmt.Errorf("EventSub supports up to %d selected channels", eventsub.MaxReadChannels)
 	}
 	allowPartial := len(partial) > 0 && partial[0]
-	if err := r.selectAccount(o.account); err != nil {
+	if err := validateAccount(o.account); err != nil {
 		return nil, err
 	}
 	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: o.configPath})
 	if err != nil {
 		return nil, dataLocalError{err}
 	}
-	credentialStatus, err := r.applyStoredCredentials(ctx, &cfg)
+	credentialStatus, err := r.applyAccountCredentials(ctx, &cfg, o.account)
 	if err != nil {
 		return nil, dataLocalError{err}
 	}

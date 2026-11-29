@@ -23,38 +23,58 @@ type credentialLoadStatus struct {
 	Record              storage.CredentialRecord
 }
 
-func (r *runner) credentialStore() (storage.CredentialStore, error) {
-	if r.account != "" {
-		return r.newNamedCredentialStore(r.account)
+// credentialStore opens the store of the named account, or the default store
+// when account is empty.
+func (d credentialDeps) credentialStore(account string) (storage.CredentialStore, error) {
+	if account != "" {
+		return d.newNamedCredentialStore(account)
 	}
-	return r.newCredentialStore()
+	return d.newCredentialStore()
 }
 
-func (r *runner) selectAccount(name string) error {
-	if name != "" {
-		if err := storage.ValidateAccountName(name); err != nil {
-			return err
-		}
+// validateAccount rejects an invalid --account name; empty selects the
+// default store.
+func validateAccount(name string) error {
+	if name == "" {
+		return nil
 	}
-	r.account = name
+	return storage.ValidateAccountName(name)
+}
+
+// selectAccount and applyStoredCredentials keep runProduce's stateful account
+// selection working while T-111 owns produce.go; every other command passes
+// its account to applyAccountCredentials. Delete both, and produceAccount,
+// once runProduce calls validateAccount and applyAccountCredentials.
+func (r *runner) selectAccount(name string) error {
+	if err := validateAccount(name); err != nil {
+		return err
+	}
+	r.produceAccount = name
 	return nil
 }
 
 func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config) (credentialLoadStatus, error) {
-	store, err := r.credentialStore()
+	return r.applyAccountCredentials(ctx, cfg, r.produceAccount)
+}
+
+// applyAccountCredentials loads the saved credentials of account (the default
+// store when empty) into cfg. A named account's record replaces every
+// configured credential; the default record only fills what is unset.
+func (d credentialDeps) applyAccountCredentials(ctx context.Context, cfg *config.Config, account string) (credentialLoadStatus, error) {
+	store, err := d.credentialStore(account)
 	status := credentialLoadStatus{}
 	if store != nil {
 		describeCredentialStore(&status, store)
 	}
 	if err != nil {
 		status.Err = err
-		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && r.account == "" {
+		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && account == "" {
 			return status, nil
 		}
 		return status, err
 	}
 	if store == nil {
-		if r.account != "" {
+		if account != "" {
 			return status, errors.New("named account credential store unavailable")
 		}
 		return status, nil
@@ -63,17 +83,17 @@ func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config)
 	record, ok, err := store.LoadCredentials(ctx)
 	if err != nil {
 		status.Err = err
-		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && r.account == "" {
+		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && account == "" {
 			return status, nil
 		}
 		return status, err
 	}
 	status.Present = ok
-	if r.account != "" && !ok {
+	if account != "" && !ok {
 		return status, errors.New("named account has no saved credentials; run twi login --account NAME")
 	}
 	if ok {
-		if r.account != "" {
+		if account != "" {
 			cfg.Twitch.Username = ""
 			cfg.Twitch.OAuthToken = ""
 			cfg.Twitch.RefreshToken = ""
