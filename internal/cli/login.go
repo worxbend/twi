@@ -121,51 +121,87 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	ctx, cancel := r.newLoginContext(parent, opts.timeout)
 	defer cancel()
 
-	flow := r.newLoginFlow()
-	challenge, err := flow.BeginLogin(ctx, request)
-	if err != nil {
-		report.failure(ctx, "begin_failed", "start login", err)
-		return exitInternal
-	}
-	waiter, err := r.newLoginCallbackWaiter(request.RedirectURI, challenge.State)
-	if err != nil {
-		report.failure(ctx, "callback_unavailable", "prepare login callback", err)
-		return exitUsage
+	login := browserLogin{loginDeps: r.loginDeps, flow: r.newLoginFlow(), request: request, report: report}
+	challenge, waiter, code := login.begin(ctx)
+	if code != exitOK {
+		return code
 	}
 	defer waiter.Close()
-	report.learn(challenge.AuthorizationURL, challenge.State)
-	report.event(ctx, "begin_succeeded",
+	callback, code := login.awaitCallback(ctx, challenge, waiter)
+	if code != exitOK {
+		return code
+	}
+	result, code := login.complete(ctx, callback)
+	if code != exitOK {
+		return code
+	}
+	return saveLoginResult(ctx, store, result, request.ClientID, report)
+}
+
+// browserLogin is the OAuth handshake of one browser login. Each step
+// reports its own failure and returns the exit code; exitOK means go on.
+type browserLogin struct {
+	loginDeps
+	flow    auth.LoginFlow
+	request auth.LoginRequest
+	report  *loginReporter
+}
+
+// begin starts the login and the localhost callback listener. The caller
+// closes the returned waiter.
+func (l browserLogin) begin(ctx context.Context) (auth.LoginChallenge, loginCallbackWaiter, exitCode) {
+	challenge, err := l.flow.BeginLogin(ctx, l.request)
+	if err != nil {
+		l.report.failure(ctx, "begin_failed", "start login", err)
+		return challenge, nil, exitInternal
+	}
+	waiter, err := l.newLoginCallbackWaiter(l.request.RedirectURI, challenge.State)
+	if err != nil {
+		l.report.failure(ctx, "callback_unavailable", "prepare login callback", err)
+		return challenge, nil, exitUsage
+	}
+	l.report.learn(challenge.AuthorizationURL, challenge.State)
+	l.report.event(ctx, "begin_succeeded",
 		slog.Int("scope_count", len(challenge.Scopes)),
 		slog.Time("expires_at", challenge.ExpiresAt),
 	)
+	return challenge, waiter, exitOK
+}
 
-	fmt.Fprintf(report.stdout, "Starting Twitch OAuth login for scopes: %s\n", strings.Join(auth.ScopeValues(challenge.Scopes), ", "))
-	fmt.Fprintln(report.stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
-	fmt.Fprintln(report.stdout, "Tokens will be validated, saved privately, and never printed.")
+// awaitCallback opens the browser on the authorization URL and waits for
+// Twitch to redirect back to the callback listener.
+func (l browserLogin) awaitCallback(ctx context.Context, challenge auth.LoginChallenge, waiter loginCallbackWaiter) (auth.LoginCallback, exitCode) {
+	fmt.Fprintf(l.report.stdout, "Starting Twitch OAuth login for scopes: %s\n", strings.Join(auth.ScopeValues(challenge.Scopes), ", "))
+	fmt.Fprintln(l.report.stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
+	fmt.Fprintln(l.report.stdout, "Tokens will be validated, saved privately, and never printed.")
 
-	if err := r.openLoginBrowser(ctx, challenge.AuthorizationURL.Reveal()); err != nil {
-		report.failure(ctx, "browser_failed", "open browser", err)
-		return exitInternal
+	if err := l.openLoginBrowser(ctx, challenge.AuthorizationURL.Reveal()); err != nil {
+		l.report.failure(ctx, "browser_failed", "open browser", err)
+		return auth.LoginCallback{}, exitInternal
 	}
-	report.event(ctx, "browser_opened")
+	l.report.event(ctx, "browser_opened")
 
 	callback, err := waiter.Wait(ctx)
 	if err != nil {
-		report.failure(ctx, "callback_failed", "wait for OAuth callback", err)
-		return exitInternal
+		l.report.failure(ctx, "callback_failed", "wait for OAuth callback", err)
+		return callback, exitInternal
 	}
-	report.learn(callback.Code, callback.State, callback.ExpectedState)
-	report.event(ctx, "callback_received",
+	l.report.learn(callback.Code, callback.State, callback.ExpectedState)
+	l.report.event(ctx, "callback_received",
 		slog.Bool("has_code", callback.Code.Present()),
 		slog.Bool("state_present", callback.State.Present()),
 	)
+	return callback, exitOK
+}
 
-	result, err := flow.CompleteLogin(ctx, callback)
+// complete exchanges the callback's code for tokens.
+func (l browserLogin) complete(ctx context.Context, callback auth.LoginCallback) (auth.LoginResult, exitCode) {
+	result, err := l.flow.CompleteLogin(ctx, callback)
 	if err != nil {
-		report.failure(ctx, "complete_failed", "complete login", err)
-		return exitInternal
+		l.report.failure(ctx, "complete_failed", "complete login", err)
+		return result, exitInternal
 	}
-	return saveLoginResult(ctx, store, result, request.ClientID, report)
+	return result, exitOK
 }
 
 // prepareLoginStore opens the credential store a login of account saves to.
