@@ -158,7 +158,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	// keeps the saved identity.
 	refreshedAt := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	rotation := auth.RefreshResult{AccessToken: "oauth:rotated-access", RefreshToken: "rotated-refresh", ExpiresAt: refreshedAt.Add(4 * time.Hour), RefreshedAt: refreshedAt}
-	if err := senderAuth.Persist(context.Background(), rotation); err != nil {
+	if err := senderAuth.Persist(context.Background(), "oauth:saved-access", rotation); err != nil {
 		t.Fatalf("Persist returned error: %v", err)
 	}
 	saved, ok, err := store.LoadCredentials(context.Background())

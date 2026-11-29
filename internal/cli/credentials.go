@@ -2,9 +2,12 @@ package cli
 
 import (
 	"context"
+	"strings"
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/paths"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/storage"
 )
 
@@ -15,6 +18,30 @@ func (d credentialDeps) credentialStore(account string) (storage.CredentialStore
 		return d.newNamedCredentialStore(account)
 	}
 	return d.newCredentialStore()
+}
+
+// credentialLockKey names the cross-process lock of store: refreshes of its
+// saved token, logins saving to it and logouts deleting it share one lock.
+// A store that does not name its location has none.
+func credentialLockKey(store storage.CredentialStore) string {
+	describer, ok := store.(storage.Describer)
+	if !ok {
+		return ""
+	}
+	if location := strings.TrimSpace(describer.Location()); location != "" {
+		return "store:" + location
+	}
+	return ""
+}
+
+// lockCredentialStore runs action holding store's credential lock under
+// env's state directory; a store without a lock runs it unlocked.
+func lockCredentialStore(ctx context.Context, env paths.Env, store storage.CredentialStore, action func() error) error {
+	key := credentialLockKey(store)
+	if key == "" {
+		return action()
+	}
+	return runtimeauth.WithCredentialLock(ctx, env, key, action)
 }
 
 // validateAccount rejects an invalid --account name; empty selects the

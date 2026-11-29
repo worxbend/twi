@@ -84,6 +84,15 @@ report their build revision and `development` unless an explicit version is supp
   After any refresh the saved token carries the IRC `oauth:` prefix, which
   Twitch called invalid, so logout redeemed the refresh token and revoked only
   the fresh token, leaving the saved one live until it expired.
+- A token refresh saves its rotation only over the token it replaced. If the
+  saved credentials changed meanwhile, it keeps them and the session adopts
+  them, so a `twi login` of another account during a refresh can no longer
+  end up holding the first account's tokens under the new identity. `twi
+  login` (when saving) and `twi logout` (read, revoke, delete) now take the
+  same per-store lock as the refresh, so logout can no longer revoke an old
+  token, call the grant "already invalid" and delete the record while a
+  session's fresh tokens stay live. `twi logout` exits 7 when it cannot take
+  that lock.
 
 ### Fixed
 

@@ -30,10 +30,13 @@ type dataDeps struct {
 
 // credentialDeps opens the default and the named credential stores, and
 // revokes saved tokens through tokenEndpoint (zero: Twitch production).
+// lockCredentials runs an action holding a store's credential lock, the one
+// token refreshes of that store hold.
 type credentialDeps struct {
 	newCredentialStore      func() (storage.CredentialStore, error)
 	newNamedCredentialStore func(string) (storage.CredentialStore, error)
 	tokenEndpoint           auth.TokenEndpoint
+	lockCredentials         func(ctx context.Context, store storage.CredentialStore, action func() error) error
 }
 
 // chatDeps builds the live IRC chat source and runs the TUI over a source.

@@ -188,6 +188,48 @@ func TestDeviceLoginServiceSavesTheGrant(t *testing.T) {
 	}
 }
 
+// The save runs inside the session's credential lock, the one token
+// refreshes hold, so a login never interleaves with a refresh's
+// read-grant-write of the same store.
+func TestLoginSavesInsideTheCredentialLock(t *testing.T) {
+	t.Parallel()
+	events, store := &recordedEvents{}, storagetest.NewMemoryCredentialStore()
+	savedInside := 0
+	session := loginSession(events, store)
+	session.Lock = func(_ context.Context, action func() error) error {
+		events.log = append(events.log, "lock")
+		err := action()
+		savedInside = len(store.SavedRecords())
+		events.log = append(events.log, "unlock")
+		return err
+	}
+	service := DeviceLoginService{LoginSession: session, Flow: &stubDeviceFlow{}}
+
+	if _, err := service.Run(context.Background(), auth.LoginRequest{ClientID: "client"}); err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+	if want := []string{"learn", "begin", "prompt", "learn", "complete", "lock", "unlock", "save"}; !slices.Equal(events.log, want) || savedInside != 1 {
+		t.Fatalf("events %q saved inside the lock %d; want %q and 1", events.log, savedInside, want)
+	}
+}
+
+// A lock that cannot be taken fails the save step and saves nothing.
+func TestLoginLockFailureFailsTheSave(t *testing.T) {
+	t.Parallel()
+	events, store := &recordedEvents{}, storagetest.NewMemoryCredentialStore()
+	lockErr := errors.New("lock held")
+	session := loginSession(events, store)
+	session.Lock = func(context.Context, func() error) error { return lockErr }
+	service := DeviceLoginService{LoginSession: session, Flow: &stubDeviceFlow{}}
+
+	_, err := service.Run(context.Background(), auth.LoginRequest{ClientID: "client"})
+
+	var failed *LoginError
+	if !errors.As(err, &failed) || failed.Step != StepSave || !errors.Is(err, lockErr) || len(store.SavedRecords()) != 0 {
+		t.Fatalf("Run error = %v saved %d, want a failed save step wrapping the lock error", err, len(store.SavedRecords()))
+	}
+}
+
 type stubDeviceFlow struct{ waited bool }
 
 func (*stubDeviceFlow) BeginDevice(context.Context, auth.LoginRequest) (auth.DeviceChallenge, error) {

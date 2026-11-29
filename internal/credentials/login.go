@@ -84,6 +84,10 @@ type LoginSession struct {
 	Events      LoginEvents
 	// Now stamps the saved record; nil means time.Now.
 	Now func() time.Time
+	// Lock runs the save while holding Store's credential lock, the one
+	// token refreshes hold, so a save never lands inside a refresh's
+	// read-grant-write. nil saves unlocked.
+	Lock func(ctx context.Context, action func() error) error
 }
 
 // finish is the shared last step of both flows: it registers the new tokens
@@ -92,11 +96,19 @@ func (s LoginSession) finish(ctx context.Context, result auth.LoginResult, clien
 	s.Events.Learn(result.Tokens.AccessToken, result.Tokens.RefreshToken)
 	s.Events.Reached(ctx, LoginEvent{Step: StepComplete, Result: result})
 	record := storage.CredentialRecordFromLoginResult(result, clientID, s.now().UTC())
-	if err := s.Store.SaveCredentials(ctx, record); err != nil {
+	save := func() error { return s.Store.SaveCredentials(ctx, record) }
+	if err := s.locked(ctx, save); err != nil {
 		return &LoginError{Step: StepSave, Err: err}
 	}
 	s.Events.Reached(ctx, LoginEvent{Step: StepSave})
 	return nil
+}
+
+func (s LoginSession) locked(ctx context.Context, action func() error) error {
+	if s.Lock == nil {
+		return action()
+	}
+	return s.Lock(ctx, action)
 }
 
 func (s LoginSession) now() time.Time {

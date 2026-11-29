@@ -148,7 +148,7 @@ func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
 		}),
-		Persist: func(context.Context, auth.RefreshResult) error { return diskFull }}
+		Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { return diskFull }}
 	account := sharedIRCRefresh(authConfig, holder, debuglog.Logger{})
 
 	refreshed, err := account.refresh(context.Background(), time.Now())

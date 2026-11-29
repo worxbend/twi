@@ -137,7 +137,8 @@ func (d credentialDeps) loginSession(ctx context.Context, opts loginOptions, rep
 		report.failure(ctx, "storage_failed", "prepare credential storage", err)
 		return credentials.LoginSession{}, false
 	}
-	return credentials.LoginSession{Store: store, Timeout: opts.timeout, WithTimeout: withTimeout, Events: report}, true
+	lock := func(ctx context.Context, action func() error) error { return d.lockCredentials(ctx, store, action) }
+	return credentials.LoginSession{Store: store, Timeout: opts.timeout, WithTimeout: withTimeout, Events: report, Lock: lock}, true
 }
 
 // prepareLoginStore opens the credential store a login of account saves to.

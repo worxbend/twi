@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -19,6 +20,11 @@ func (credentialStoreFailure) Error() string { return "private credential store 
 
 // LocalFailure reports that the failure is on this machine, not at Twitch.
 func (credentialStoreFailure) LocalFailure() bool { return true }
+
+// ErrSavedCredentialsChanged means a refreshed token was not saved because
+// the saved record no longer holds the token the refresh replaced: another
+// writer changed it since. The token manager adopts that record.
+var ErrSavedCredentialsChanged = errors.New("saved credentials changed since they were loaded")
 
 // ClientApp is the Twitch application a credential was issued to. Secret is
 // empty when the application is a public client or when no secret was

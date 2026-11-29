@@ -29,10 +29,18 @@ func ReloadSaved(ctx context.Context, store storage.CredentialStore, clientSecre
 // PersistRotation writes refreshed to the saved record of store, keeping the
 // saved identity; see storage.CredentialRecord.WithRefreshedTokens. It is the
 // one rule that saves a refreshed token.
-func PersistRotation(ctx context.Context, store storage.CredentialStore, refreshed auth.RefreshResult) error {
+//
+// It saves only over replaced, the access token (either spelling) the
+// refresh replaced. A record holding another token was written by someone
+// else since, a login of another account perhaps; it is kept, and the error
+// is auth.ErrSavedCredentialsChanged.
+func PersistRotation(ctx context.Context, store storage.CredentialStore, replaced secret.Secret, refreshed auth.RefreshResult) error {
 	record, err := loadSaved(ctx, store)
 	if err != nil {
 		return err
+	}
+	if twitch.NormalizeIRCOAuthToken(record.AccessToken.Reveal()) != twitch.NormalizeIRCOAuthToken(replaced.Reveal()) {
+		return auth.ErrSavedCredentialsChanged
 	}
 	return store.SaveCredentials(ctx, record.WithRefreshedTokens(refreshed))
 }

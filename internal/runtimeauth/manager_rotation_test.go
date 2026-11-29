@@ -5,9 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 )
 
@@ -27,12 +30,17 @@ func (s *savedStore) reload(context.Context) (auth.TokenCredentials, error) {
 	return s.creds, nil
 }
 
-func (s *savedStore) persist(_ context.Context, rotation auth.RefreshResult) error {
+// persist saves rotation over replaced, as credentials.PersistRotation does:
+// a store holding another token reports the conflict and keeps it.
+func (s *savedStore) persist(_ context.Context, replaced secret.Secret, rotation auth.RefreshResult) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failSaves > 0 {
 		s.failSaves--
 		return errors.New("disk full")
+	}
+	if ircForm(s.creds.OAuthToken) != ircForm(replaced) {
+		return auth.ErrSavedCredentialsChanged
 	}
 	s.creds = withRotation(s.creds, rotation)
 	return nil
@@ -135,10 +143,10 @@ func TestRotationOutlivesTheCallerContext(t *testing.T) {
 			return auth.RefreshResult{AccessToken: "t1", RefreshToken: "r1"}, nil
 		},
 		Reload: store.reload,
-		Persist: func(persistCtx context.Context, rotation auth.RefreshResult) error {
+		Persist: func(persistCtx context.Context, replaced secret.Secret, rotation auth.RefreshResult) error {
 			err := persistCtx.Err()
 			if err == nil {
-				err = store.persist(persistCtx, rotation)
+				err = store.persist(persistCtx, replaced, rotation)
 			}
 			persisted <- err
 			return err
@@ -151,5 +159,64 @@ func TestRotationOutlivesTheCallerContext(t *testing.T) {
 	}
 	if access, _ := store.tokens(); access != "oauth:t1" {
 		t.Fatalf("saved access %q, want the redeemed rotation saved", access)
+	}
+}
+
+// A save that finds another writer's record (a login that did not take the
+// lock, say) leaves it in place, and the manager adopts it as it would any
+// rotation another process saved.
+func TestRefreshAdoptsTheRecordAConflictingSaveFound(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	store := newSavedStore(refreshCredentials())
+	manager := New(Config{Credentials: refreshCredentials(), Required: []auth.Scope{auth.ScopeChatRead}, Validator: expiredOld(),
+		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+			store.write("oauth:other", "other-refresh")
+			return auth.RefreshResult{AccessToken: "t1", RefreshToken: "r1"}, nil
+		}, Reload: store.reload, Persist: store.persist})
+
+	err := manager.Refresh(context.Background())
+
+	if err != nil || manager.Token() != "oauth:other" || manager.Credentials().RefreshToken != "other-refresh" {
+		t.Fatalf("Refresh error = %v token %q, want the other writer's record adopted", err, manager.Token())
+	}
+	if access, _ := store.tokens(); access != "oauth:other" {
+		t.Fatalf("saved access %q, want the other writer's record kept", access)
+	}
+}
+
+// A manager given a LockKey refreshes under WithCredentialLock(key), the lock
+// `twi login` and `twi logout` take, so none of them interleave.
+func TestRefreshHoldsTheCredentialLockOfItsKey(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	held, release := make(chan struct{}), make(chan struct{})
+	lockDone := make(chan error, 1)
+	go func() {
+		lockDone <- WithCredentialLock(context.Background(), paths.System(), "store:/saved/credentials.toml", func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	var grants atomic.Int32
+	manager := New(Config{Credentials: refreshCredentials(), LockKey: "store:/saved/credentials.toml", Validator: expiredOld(),
+		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+			grants.Add(1)
+			return auth.RefreshResult{AccessToken: "t1", RefreshToken: "r1"}, nil
+		}})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	err := manager.Refresh(ctx)
+
+	if !errors.Is(err, context.DeadlineExceeded) || grants.Load() != 0 {
+		t.Fatalf("Refresh error = %v grants = %d while the lock is held; want it waiting and no grant", err, grants.Load())
+	}
+	close(release)
+	if err := <-lockDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.refreshFrom(context.Background(), "old"); err != nil || grants.Load() != 1 {
+		t.Fatalf("Refresh after release error = %v grants = %d, want one grant", err, grants.Load())
 	}
 }

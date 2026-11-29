@@ -61,7 +61,7 @@ func TestExpiredTokenRefreshAndPersistence(t *testing.T) {
 		}
 		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}, ExpiresAt: time.Now().Add(time.Hour)}, nil
 	})
-	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Reload: func(context.Context) (auth.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, c auth.RefreshResult) error {
+	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Reload: func(context.Context) (auth.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, _ secret.Secret, c auth.RefreshResult) error {
 		persisted = true
 		if c.RefreshToken != "new-refresh" {
 			t.Error("rotated refresh missing")
@@ -229,7 +229,7 @@ func TestPersistReceivesTheRefreshResponse(t *testing.T) {
 		return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
 	})
 	manager := New(Config{Credentials: refreshCredentials(), Validator: valid, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
-		Persist: func(_ context.Context, r auth.RefreshResult) error { persisted = r; return nil }})
+		Persist: func(_ context.Context, _ secret.Secret, r auth.RefreshResult) error { persisted = r; return nil }})
 	before := time.Now()
 
 	if err := manager.Refresh(context.Background()); err != nil {

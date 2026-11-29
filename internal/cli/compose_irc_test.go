@@ -94,7 +94,7 @@ func TestSharedIRCRefreshReportsOnlyItsOwnPersistFailure(t *testing.T) {
 		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
 			return auth.RefreshResult{AccessToken: "oauth:rotated", RefreshToken: "refresh-rotated"}, nil
 		},
-		Persist: func(context.Context, auth.RefreshResult) error { return errors.New("disk full") }}, holder, logger)
+		Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { return errors.New("disk full") }}, holder, logger)
 
 	if err := account.validate(context.Background()); err != nil {
 		t.Fatalf("validate = %v, want the unsaved rotation kept for this session", err)

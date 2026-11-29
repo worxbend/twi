@@ -72,7 +72,8 @@ func newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status
 	return authConfig
 }
 
-// configureStoredRuntimeAuth enables coordinated refresh only for the active saved token.
+// configureStoredRuntimeAuth enables coordinated refresh only for the active
+// saved token, under the store's lock that login and logout also take.
 func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentials.Resolution) {
 	if status.Source != credentials.SourceStore {
 		return
@@ -80,9 +81,10 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 	authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {
 		return credentials.ReloadSaved(ctx, status.Store, cfg.Twitch.ClientSecret)
 	}
-	authConfig.Persist = func(ctx context.Context, refreshed auth.RefreshResult) error {
-		return credentials.PersistRotation(ctx, status.Store, refreshed)
+	authConfig.Persist = func(ctx context.Context, replaced secret.Secret, refreshed auth.RefreshResult) error {
+		return credentials.PersistRotation(ctx, status.Store, replaced, refreshed)
 	}
+	authConfig.LockKey = credentialLockKey(status.Store)
 }
 
 // ircSecrets lists the credentials the IRC transport never sends but must
@@ -105,12 +107,12 @@ type ircAuth struct {
 // has no such hook and logs it.
 func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder, logger debuglog.Logger) ircAuth {
 	persist := authConfig.Persist
-	authConfig.Persist = func(ctx context.Context, refreshed auth.RefreshResult) error {
+	authConfig.Persist = func(ctx context.Context, replaced secret.Secret, refreshed auth.RefreshResult) error {
 		holder.ApplyRefresh(refreshed)
 		if persist == nil {
 			return nil
 		}
-		if err := persist(ctx, refreshed); err != nil {
+		if err := persist(ctx, replaced, refreshed); err != nil {
 			return &unsavedRotation{err: err}
 		}
 		return nil

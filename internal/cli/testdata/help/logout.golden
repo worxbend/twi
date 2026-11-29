@@ -20,7 +20,7 @@ printed.
 
 Exit status: 0 revoked (or already invalid, or nothing saved) and deleted;
 4 deleted, but the revocation was not confirmed; 7 the credential store could
-not be opened or deleted from; 1 the config cannot be loaded; 2 usage.
+not be opened, locked or deleted from; 1 the config cannot be loaded; 2 usage.
 
 Flags:
   -account string

@@ -45,6 +45,9 @@ func newRunner(environ []string) *runner {
 		newNamedCredentialStore: func(name string) (storage.CredentialStore, error) {
 			return storage.NewNamedCredentialStore(paths.FromEnviron(r.environ), name)
 		},
+		lockCredentials: func(ctx context.Context, store storage.CredentialStore, action func() error) error {
+			return lockCredentialStore(ctx, paths.FromEnviron(r.environ), store, action)
+		},
 	}
 	r.chatDeps = chatDeps{
 		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error) {

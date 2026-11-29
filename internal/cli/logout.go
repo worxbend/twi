@@ -37,7 +37,7 @@ printed.
 
 Exit status: 0 revoked (or already invalid, or nothing saved) and deleted;
 4 deleted, but the revocation was not confirmed; 7 the credential store could
-not be opened or deleted from; 1 the config cannot be loaded; 2 usage.
+not be opened, locked or deleted from; 1 the config cannot be loaded; 2 usage.
 
 Flags:
 `
@@ -100,8 +100,9 @@ var localOnlyOutcome = logoutOutcome{code: exitOK, notice: "Did not revoke the t
 
 // logout revokes the saved credentials of opts.account, then deletes them.
 // Revocation runs first so a failed delete leaves a dead token behind, not a
-// live one; a failed revocation still deletes. A config load, store open or
-// record load failure changes nothing.
+// live one; a failed revocation still deletes. Both run inside the store's
+// credential lock. A config load, store open, lock or record load failure
+// changes nothing.
 func (r *runner) logout(ctx context.Context, opts logoutOptions, in invocation) exitCode {
 	var configured config.TwitchConfig
 	if !opts.localOnly {
@@ -119,10 +120,26 @@ func (r *runner) logout(ctx context.Context, opts logoutOptions, in invocation) 
 		fmt.Fprintf(in.stderr, "open credential store: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
 	}
+	var code exitCode
+	err = r.lockCredentials(ctx, store, func() error {
+		code = r.revokeAndDelete(ctx, store, opts, configured, in)
+		return nil
+	})
+	if err != nil {
+		fmt.Fprintf(in.stderr, "lock credential store: %s\n", config.RedactDisplayValue(err.Error()))
+		return exitLocalIO
+	}
+	return code
+}
+
+// revokeAndDelete revokes the saved credentials, unless opts.localOnly, then
+// deletes them. It runs inside the store's credential lock, so a refresh
+// cannot rotate the tokens between the read and the delete.
+func (d credentialDeps) revokeAndDelete(ctx context.Context, store storage.CredentialStore, opts logoutOptions, configured config.TwitchConfig, in invocation) exitCode {
 	outcome := localOnlyOutcome
 	if !opts.localOnly {
 		var proceed bool
-		if outcome, proceed = r.revokeSaved(ctx, store, opts, configured, in); !proceed {
+		if outcome, proceed = d.revokeSaved(ctx, store, opts, configured, in); !proceed {
 			return outcome.code
 		}
 	}

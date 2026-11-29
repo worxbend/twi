@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
+	"strings"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/privatefs"
 )
@@ -21,10 +23,28 @@ var refreshLockFiles = func() privatefs.Policy {
 	return policy
 }()
 
-// withRefreshLock runs action while holding account's cross-process refresh
-// lock, so local processes sharing saved credentials refresh one at a time.
-func withRefreshLock(ctx context.Context, account string, action func() error) error {
-	base, err := paths.System().StateDir()
+// lockKey names the cross-process lock of current's refreshes: the store's
+// when configured, else one per client and login.
+func (m *Manager) lockKey(current auth.TokenCredentials) string {
+	if m.config.LockKey != "" {
+		return m.config.LockKey
+	}
+	return current.ClientID + ":" + strings.ToLower(current.Username)
+}
+
+// withRefreshLock runs action while holding the cross-process refresh lock
+// named key, so local processes sharing saved credentials refresh one at a
+// time.
+func withRefreshLock(ctx context.Context, key string, action func() error) error {
+	return WithCredentialLock(ctx, paths.System(), key, action)
+}
+
+// WithCredentialLock runs action while holding the cross-process lock named
+// key under env's state directory, waiting for it until ctx is done. A
+// manager whose Config.LockKey is key refreshes under it; `twi login` and
+// `twi logout` hold it around reading and writing that store.
+func WithCredentialLock(ctx context.Context, env paths.Env, key string, action func() error) error {
+	base, err := env.StateDir()
 	if err != nil {
 		return err
 	}
@@ -32,6 +52,6 @@ func withRefreshLock(ctx context.Context, account string, action func() error) e
 	if err := refreshLockFiles.EnsureDir(dir); err != nil {
 		return err
 	}
-	hash := sha256.Sum256([]byte(account))
+	hash := sha256.Sum256([]byte(key))
 	return privatefs.WithLock(ctx, dir, hex.EncodeToString(hash[:])+".lock", action)
 }

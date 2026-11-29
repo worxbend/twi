@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -41,13 +40,21 @@ func EndpointRefresh(endpoint auth.TokenEndpoint) RefreshFunc {
 // Persist receives each rotation the manager installs: the new access token,
 // the refresh token now in effect (the old one when Twitch did not rotate
 // it), the response's token type, scopes and expiry, and when it happened.
+// It also gets replaced, the saved access token the rotation replaces, and
+// must save only over it; auth.ErrSavedCredentialsChanged reports a record
+// someone else changed, which the manager then adopts.
+//
+// LockKey names the cross-process lock refreshes hold (WithCredentialLock).
+// Set it to the key of the store Reload and Persist use, so `twi login` and
+// `twi logout` exclude refreshes; empty means a lock per client and login.
 type Config struct {
 	Credentials auth.TokenCredentials
 	Required    []auth.Scope
 	Validator   auth.TokenValidator
 	Refresh     RefreshFunc
 	Reload      func(context.Context) (auth.TokenCredentials, error)
-	Persist     func(context.Context, auth.RefreshResult) error
+	Persist     func(ctx context.Context, replaced secret.Secret, rotation auth.RefreshResult) error
+	LockKey     string
 }
 
 // rotationTimeout bounds a refresh_token grant and the save of its rotation.
@@ -241,7 +248,7 @@ func (m *Manager) replace(ctx context.Context, stale secret.Secret) error {
 	if !current.RefreshAvailable() {
 		return fmt.Errorf("OAuth refresh unavailable; run twi login for required capability: %w", twitch.ErrAuthFailed)
 	}
-	return withRefreshLock(ctx, current.ClientID+":"+strings.ToLower(current.Username), func() error {
+	return withRefreshLock(ctx, m.lockKey(current), func() error {
 		if adopted, err := m.adoptSaved(ctx, current); adopted || err != nil {
 			return err
 		}
@@ -250,9 +257,10 @@ func (m *Manager) replace(ctx context.Context, stale secret.Secret) error {
 }
 
 // rotate redeems current's refresh token, installs the rotation and saves
-// it. A failed save leaves the rotation installed: it is the newest token,
-// and saved still names the stale one, so the next refresh rotates again
-// and saves over it instead of adopting it.
+// it over the saved token. A failed save leaves the rotation installed: it
+// is the newest token, and saved still names the stale one, so the next
+// refresh rotates again and saves over it instead of adopting it. A save
+// that finds someone else's record adopts that record instead.
 func (m *Manager) rotate(ctx context.Context, current auth.TokenCredentials) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rotationTimeout)
 	defer cancel()
@@ -260,11 +268,18 @@ func (m *Manager) rotate(ctx context.Context, current auth.TokenCredentials) err
 	if err != nil {
 		return err
 	}
-	m.install(withRotation(current, rotation))
+	rotated := withRotation(current, rotation)
+	m.install(rotated)
 	if m.config.Persist == nil {
 		return nil
 	}
-	if err = m.config.Persist(ctx, rotation); err != nil {
+	err = m.config.Persist(ctx, m.saved, rotation)
+	if errors.Is(err, auth.ErrSavedCredentialsChanged) {
+		if adopted, adoptErr := m.adoptSaved(ctx, rotated); adopted || adoptErr != nil {
+			return adoptErr
+		}
+	}
+	if err != nil {
 		return credentialStoreError("refreshed token active but private credential persistence failed", err)
 	}
 	m.saved = ircForm(rotation.AccessToken)
