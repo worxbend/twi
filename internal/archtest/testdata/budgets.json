@@ -68,8 +68,6 @@
     "params:internal/app.paneWidthOrDefault": 6,
     "params:internal/app.shellModel.paneTitleLine": 7,
     "params:internal/app.splashLinesForHeight": 8,
-    "params:internal/render.appendWrappedClusters": 7,
-    "params:internal/render.appendWrappedFragments": 6,
     "params:internal/twitch/helix.send": 6,
     "params:internal/twitch/helix.sendJSON": 6,
     "type-fields:internal/app.channelState": 27,

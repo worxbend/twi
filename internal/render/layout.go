@@ -15,20 +15,23 @@ func groupedRows(msg twitch.ChatMessage, opts Options) []Row {
 	var rows []Row
 	if !opts.ContinuesGroup {
 		header := groupedHeaderFragments(msg, opts)
-		headerRows, current, _ := appendWrappedFragments(nil, Row{}, 0, header, opts.Width, indent)
-		rows = append(headerRows, current)
+		headerRows := rowBuilder{width: opts.Width, indentWidth: indent}
+		headerRows.place(header)
+		rows = append(headerRows.rows, headerRows.current)
 	}
 
 	content := messageContent(msg, opts)
 	indentFragment := []Fragment{{Kind: FragmentText, Text: strings.Repeat(" ", indent)}}
-	bodyRows, current, _ := appendWrappedFragments(nil, Row{}, 0, indentFragment, opts.Width, 0)
-	bodyRows, current, _ = appendWrappedFragments(bodyRows, current, indent, content, opts.Width, indent)
+	body := rowBuilder{width: opts.Width}
+	body.place(indentFragment)
+	body.used, body.indentWidth = indent, indent
+	body.place(content)
 	// A message with no body leaves current holding only indent padding;
 	// emitting it would draw a stray blank row in chat.
-	if rowHasContent(current) {
-		bodyRows = append(bodyRows, current)
+	if rowHasContent(body.current) {
+		body.rows = append(body.rows, body.current)
 	}
-	rows = append(rows, bodyRows...)
+	rows = append(rows, body.rows...)
 	return rows
 }
 
