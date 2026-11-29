@@ -52,7 +52,7 @@ type TwitchOAuthLoginFlowConfig struct {
 // authorization-code flow and token validation endpoint.
 type TwitchOAuthLoginFlow struct {
 	authorizeEndpoint string
-	tokenEndpoint     string
+	tokens            TokenEndpoint
 	validateEndpoint  string
 	httpClient        *http.Client
 	now               func() time.Time
@@ -72,10 +72,6 @@ func NewTwitchOAuthLoginFlow(cfg TwitchOAuthLoginFlowConfig) *TwitchOAuthLoginFl
 	authorizeEndpoint := strings.TrimSpace(cfg.AuthorizeEndpoint)
 	if authorizeEndpoint == "" {
 		authorizeEndpoint = DefaultTwitchOAuthAuthorizeURL
-	}
-	tokenEndpoint := strings.TrimSpace(cfg.TokenEndpoint)
-	if tokenEndpoint == "" {
-		tokenEndpoint = DefaultTwitchOAuthTokenURL
 	}
 	validateEndpoint := strings.TrimSpace(cfg.ValidateEndpoint)
 	if validateEndpoint == "" {
@@ -104,7 +100,7 @@ func NewTwitchOAuthLoginFlow(cfg TwitchOAuthLoginFlowConfig) *TwitchOAuthLoginFl
 
 	return &TwitchOAuthLoginFlow{
 		authorizeEndpoint: authorizeEndpoint,
-		tokenEndpoint:     tokenEndpoint,
+		tokens:            TokenEndpoint{URL: cfg.TokenEndpoint, Client: httpClient, Timeout: requestTimeout, Now: now},
 		validateEndpoint:  validateEndpoint,
 		httpClient:        httpClient,
 		now:               now,
@@ -385,7 +381,7 @@ func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLo
 	form.Set("code", code.Reveal())
 	form.Set("redirect_uri", attempt.RedirectURI)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.tokenEndpoint, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.tokens.url(), strings.NewReader(form.Encode()))
 	if err != nil {
 		return oauthExchangedToken{}, oauthSafeError("create Twitch OAuth token request", err, redactor)
 	}
@@ -523,20 +519,7 @@ func oauthResponseDetail(body io.Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text := strings.TrimSpace(string(data))
-	if text == "" {
-		return "", nil
-	}
-
-	var decoded oauthErrorResponse
-	if err := json.Unmarshal(data, &decoded); err == nil {
-		for _, value := range []string{decoded.ErrorDescription, decoded.Message, decoded.Error} {
-			if strings.TrimSpace(value) != "" {
-				return strings.TrimSpace(value), nil
-			}
-		}
-	}
-	return text, nil
+	return oauthErrorDetail(data), nil
 }
 
 func randomOAuthState() (secret.Secret, error) {

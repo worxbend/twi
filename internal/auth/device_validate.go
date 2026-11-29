@@ -1,11 +1,9 @@
 package auth
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -145,29 +143,23 @@ func validateVerificationQuery(rawQuery, userCode string) error {
 
 // validateDeviceToken requires the full token pair a device login saves: an
 // access and a refresh token, bearer type, and a lifetime of at most a day.
-func validateDeviceToken(decoded oauthTokenResponse) error {
+// A zero ExpiresAt means the answer carried no positive lifetime.
+func validateDeviceToken(tokens TokenSet, now time.Time) error {
 	switch {
-	case decoded.AccessToken == "", decoded.RefreshToken == "":
+	case !tokens.AccessToken.Present(), !tokens.RefreshToken.Present():
 		return errDeviceTokenResponse
-	case !strings.EqualFold(decoded.TokenType, "bearer"):
+	case !strings.EqualFold(tokens.TokenType, "bearer"):
 		return errDeviceTokenResponse
-	case decoded.ExpiresIn <= 0, decoded.ExpiresIn > maxDeviceLifetimeSeconds:
+	case tokens.ExpiresAt.IsZero(), tokens.ExpiresAt.After(now.Add(maxDeviceLifetimeSeconds * time.Second)):
 		return errDeviceTokenResponse
 	}
 	return nil
 }
 
-// classifyDevicePollError maps a refused token poll to the next step. Twitch
-// reports the poll state in `error` or, on some answers, in `message`.
-func classifyDevicePollError(status int, data []byte) (devicePollAction, error) {
-	var failure oauthErrorResponse
-	_ = json.Unmarshal(data, &failure) // a non-JSON body leaves code empty: the status error below
-	code := failure.Error
-	if code == "" {
-		code = failure.Message
-	}
-	if status == http.StatusBadRequest {
-		switch code {
+// classifyDevicePollError maps a refused token poll to the next step.
+func classifyDevicePollError(refusal *TokenStatusError) (devicePollAction, error) {
+	if refusal.Status == http.StatusBadRequest {
+		switch refusal.Code {
 		case "authorization_pending":
 			return devicePollRetry, nil
 		case "slow_down":
@@ -178,7 +170,7 @@ func classifyDevicePollError(status int, data []byte) (devicePollAction, error) 
 			return devicePollStop, errDeviceExpired
 		}
 	}
-	return devicePollStop, errors.New("device token exchange: Twitch returned HTTP " + strconv.Itoa(status))
+	return devicePollStop, errors.New("device token exchange: " + refusal.Error())
 }
 
 // slowerDeviceInterval is the poll interval after a slow_down answer: five

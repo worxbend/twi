@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func validDeviceAuthorization() deviceAuthorizationResponse {
@@ -87,24 +88,26 @@ func TestValidateVerificationURLRejectsUserCodeEqualToDeviceCode(t *testing.T) {
 }
 
 func TestValidateDeviceTokenRules(t *testing.T) {
-	valid := oauthTokenResponse{AccessToken: "access", RefreshToken: "refresh", TokenType: "bearer", ExpiresIn: 3600}
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	valid := TokenSet{AccessToken: "access", RefreshToken: "refresh", TokenType: "bearer", ExpiresAt: now.Add(time.Hour)}
 	for _, tt := range []struct {
 		name   string
-		mutate func(*oauthTokenResponse)
+		mutate func(*TokenSet)
 		want   error
 	}{
-		{name: "valid", mutate: func(*oauthTokenResponse) {}},
-		{name: "token type case-insensitive", mutate: func(d *oauthTokenResponse) { d.TokenType = "Bearer" }},
-		{name: "missing access token", mutate: func(d *oauthTokenResponse) { d.AccessToken = "" }, want: errDeviceTokenResponse},
-		{name: "missing refresh token", mutate: func(d *oauthTokenResponse) { d.RefreshToken = "" }, want: errDeviceTokenResponse},
-		{name: "not a bearer token", mutate: func(d *oauthTokenResponse) { d.TokenType = "mac" }, want: errDeviceTokenResponse},
-		{name: "zero lifetime", mutate: func(d *oauthTokenResponse) { d.ExpiresIn = 0 }, want: errDeviceTokenResponse},
-		{name: "lifetime over a day", mutate: func(d *oauthTokenResponse) { d.ExpiresIn = 86401 }, want: errDeviceTokenResponse},
+		{name: "valid", mutate: func(*TokenSet) {}},
+		{name: "token type case-insensitive", mutate: func(d *TokenSet) { d.TokenType = "Bearer" }},
+		{name: "lifetime of exactly a day", mutate: func(d *TokenSet) { d.ExpiresAt = now.Add(24 * time.Hour) }},
+		{name: "missing access token", mutate: func(d *TokenSet) { d.AccessToken = "" }, want: errDeviceTokenResponse},
+		{name: "missing refresh token", mutate: func(d *TokenSet) { d.RefreshToken = "" }, want: errDeviceTokenResponse},
+		{name: "not a bearer token", mutate: func(d *TokenSet) { d.TokenType = "mac" }, want: errDeviceTokenResponse},
+		{name: "no lifetime", mutate: func(d *TokenSet) { d.ExpiresAt = time.Time{} }, want: errDeviceTokenResponse},
+		{name: "lifetime over a day", mutate: func(d *TokenSet) { d.ExpiresAt = now.Add(24*time.Hour + time.Second) }, want: errDeviceTokenResponse},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			decoded := valid
-			tt.mutate(&decoded)
-			if err := validateDeviceToken(decoded); !errors.Is(err, tt.want) || (tt.want == nil) != (err == nil) {
+			tokens := valid
+			tt.mutate(&tokens)
+			if err := validateDeviceToken(tokens, now); !errors.Is(err, tt.want) || (tt.want == nil) != (err == nil) {
 				t.Fatalf("validateDeviceToken = %v, want %v", err, tt.want)
 			}
 		})
@@ -130,7 +133,7 @@ func TestClassifyDevicePollError(t *testing.T) {
 		{name: "not json", status: http.StatusBadGateway, body: `<html>`, wantAction: devicePollStop, wantText: "device token exchange: Twitch returned HTTP 502"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			action, err := classifyDevicePollError(tt.status, []byte(tt.body))
+			action, err := classifyDevicePollError(newTokenStatusError(tt.status, []byte(tt.body)))
 			if action != tt.wantAction {
 				t.Fatalf("action = %v, want %v", action, tt.wantAction)
 			}

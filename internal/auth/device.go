@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/worxbend/twi/internal/secret"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -66,29 +65,20 @@ func NewTwitchDeviceLogin(cfg DeviceLoginConfig) *TwitchDeviceLogin {
 	return &TwitchDeviceLogin{oauth: NewTwitchOAuthLoginFlow(cfg.OAuth), endpoint: endpoint, wait: wait}
 }
 
-func (f *TwitchDeviceLogin) post(ctx context.Context, endpoint string, form url.Values) (int, []byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, f.oauth.requestTimeout)
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return 0, nil, errors.New("invalid device authorization endpoint")
+// devicePostError is what the device flow reports for a failed post. Only a
+// context error keeps its cause; transport text can name hosts and is
+// replaced.
+func devicePostError(err error) error {
+	switch {
+	case errors.Is(err, ErrTokenResponseUnreadable):
+		return errors.New("invalid device authorization response")
+	case errors.Is(err, errOAuthEndpoint):
+		return errors.New("invalid device authorization endpoint")
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	default:
+		return errors.New("device authorization request failed")
 	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	client := *f.oauth.httpClient
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	response, err := client.Do(request)
-	if err != nil {
-		if ctx.Err() != nil {
-			return 0, nil, ctx.Err()
-		}
-		return 0, nil, errors.New("device authorization request failed")
-	}
-	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxOAuthResponseBodySize+1))
-	if err != nil || len(data) > maxOAuthResponseBodySize {
-		return 0, nil, errors.New("invalid device authorization response")
-	}
-	return response.StatusCode, data, nil
 }
 
 // BeginDevice asks Twitch for a device challenge and validates every field
@@ -101,9 +91,9 @@ func (f *TwitchDeviceLogin) BeginDevice(ctx context.Context, request LoginReques
 		"client_id": {request.ClientID},
 		"scopes":    {strings.Join(ScopeValues(request.RequiredScopes()), " ")},
 	}
-	status, data, err := f.post(ctx, f.endpoint, form)
+	status, data, err := postForm(ctx, f.oauth.httpClient, f.oauth.requestTimeout, f.endpoint, form)
 	if err != nil {
-		return DeviceChallenge{}, err
+		return DeviceChallenge{}, devicePostError(err)
 	}
 	if status != http.StatusOK {
 		return DeviceChallenge{}, errors.New("start device login: Twitch returned HTTP " + strconv.Itoa(status))
@@ -137,25 +127,16 @@ func (f *TwitchDeviceLogin) WaitDevice(parent context.Context, request LoginRequ
 	ctx, cancel := context.WithDeadline(parent, challenge.ExpiresAt)
 	defer cancel()
 	interval := challenge.Interval
-	form := url.Values{
-		"client_id":   {request.ClientID},
-		"device_code": {challenge.DeviceCode.Reveal()},
-		"scopes":      {strings.Join(ScopeValues(request.RequiredScopes()), " ")},
-		"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
-	}
-	if request.ClientSecret.Present() {
-		form.Set("client_secret", request.ClientSecret.Reveal())
-	}
+	app := ClientApp{ID: request.ClientID, Secret: request.ClientSecret}
 	for {
 		if err := f.wait(ctx, interval); err != nil {
 			return LoginResult{}, err
 		}
-		status, data, err := f.post(ctx, f.oauth.tokenEndpoint, form)
-		if err != nil {
-			return LoginResult{}, err
-		}
-		if status != http.StatusOK {
-			action, err := classifyDevicePollError(status, data)
+		tokens, err := f.oauth.tokens.PollDevice(ctx, app, challenge.DeviceCode, request.RequiredScopes())
+		var refusal *TokenStatusError
+		switch {
+		case errors.As(err, &refusal):
+			action, stop := classifyDevicePollError(refusal)
 			switch action {
 			case devicePollRetry:
 				continue
@@ -163,23 +144,23 @@ func (f *TwitchDeviceLogin) WaitDevice(parent context.Context, request LoginRequ
 				interval = slowerDeviceInterval(interval)
 				continue
 			}
-			return LoginResult{}, err
-		}
-		var decoded oauthTokenResponse
-		if json.Unmarshal(data, &decoded) != nil {
+			return LoginResult{}, stop
+		case errors.Is(err, ErrTokenResponseInvalid):
 			return LoginResult{}, errDeviceTokenResponse
+		case err != nil:
+			return LoginResult{}, devicePostError(err)
 		}
-		if err := validateDeviceToken(decoded); err != nil {
+		if err := validateDeviceToken(tokens, f.oauth.now()); err != nil {
 			return LoginResult{}, err
 		}
-		return f.validatedDeviceLogin(ctx, request, challenge, decoded)
+		return f.validatedDeviceLogin(ctx, request, challenge, tokens)
 	}
 }
 
 // validatedDeviceLogin checks the polled token against Twitch's validate
 // endpoint: same client, every required scope, and the shorter expiry.
-func (f *TwitchDeviceLogin) validatedDeviceLogin(ctx context.Context, request LoginRequest, challenge DeviceChallenge, decoded oauthTokenResponse) (LoginResult, error) {
-	access, refresh := secret.NewSecret(decoded.AccessToken), secret.NewSecret(decoded.RefreshToken)
+func (f *TwitchDeviceLogin) validatedDeviceLogin(ctx context.Context, request LoginRequest, challenge DeviceChallenge, polled TokenSet) (LoginResult, error) {
+	access, refresh := polled.AccessToken, polled.RefreshToken
 	validationCtx, stop := context.WithTimeout(ctx, f.oauth.requestTimeout)
 	defer stop()
 	redactor := secret.NewRedactor(request.ClientSecret, challenge.DeviceCode, challenge.UserCode, access, refresh)
@@ -193,9 +174,14 @@ func (f *TwitchDeviceLogin) validatedDeviceLogin(ctx context.Context, request Lo
 	if missing := MissingScopes(validated.Scopes, request.RequiredScopes()); len(missing) > 0 {
 		return LoginResult{}, missingScopesError("device token", missing, request.RequiredScopes())
 	}
-	expires := minTime(validated.ExpiresAt, f.oauth.now().Add(time.Duration(decoded.ExpiresIn)*time.Second))
 	scopes := cloneScopes(validated.Scopes)
-	tokens := TokenSet{AccessToken: access, RefreshToken: refresh, TokenType: decoded.TokenType, ExpiresAt: expires, Scopes: cloneScopes(scopes)}
+	tokens := TokenSet{
+		AccessToken:  access,
+		RefreshToken: refresh,
+		TokenType:    polled.TokenType,
+		ExpiresAt:    minTime(validated.ExpiresAt, polled.ExpiresAt),
+		Scopes:       cloneScopes(scopes),
+	}
 	return LoginResult{Identity: validated.Identity, Scopes: scopes, Tokens: tokens}, nil
 }
 
