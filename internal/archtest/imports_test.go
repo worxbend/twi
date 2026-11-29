@@ -78,7 +78,7 @@ var (
 	}
 	cliAllow = slices.Concat(kernel, []string{"internal/twitch", "internal/auth"}, application, []string{
 		"internal/app", "internal/theme", "internal/config", "internal/output",
-		"internal/debuglog", "internal/doctor",
+		"internal/debuglog", "internal/doctor", "internal/notify",
 	})
 )
 
@@ -240,8 +240,8 @@ var productionRules = []rule{
 		why: "ADR 0011 L3: the debug logger redacts through secret, not the OAuth package",
 	},
 	{
-		pkgs: []string{"internal/notify"}, allow: []string{"internal/termtext"},
-		why: "ADR 0011 L3: notifiers use termtext only; no UI or application packages",
+		pkgs: []string{"internal/notify"}, allow: []string{"internal/termtext", "internal/secret"},
+		why: "ADR 0011 L3: notifiers use termtext and secret (redaction) only; no UI or application packages",
 	},
 	{
 		pkgs: []string{"internal/assets"}, allow: []string{"internal/twitch"},

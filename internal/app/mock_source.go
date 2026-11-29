@@ -41,9 +41,6 @@ func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) erro
 		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
 		return err
 	}
-	if opts.SystemNotifier == nil {
-		opts.SystemNotifier = desktopNotifier{}
-	}
 	model.services.systemNotifier = opts.SystemNotifier
 	model.frames.splashUntil = splashDeadline(model.animationMode)
 	model.terminalOutput = w

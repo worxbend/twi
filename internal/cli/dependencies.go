@@ -61,7 +61,7 @@ func newRunner() *runner {
 		return app.NewServiceIRCClient(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
 	}
 	r.newLiveClientOptionsWithHolder = newLiveClientOptions
-	r.runLiveChat = app.RunClientWithOptions
+	r.runLiveChat = runClientWithDesktopNotifier
 	r.newDoctorTokenValidator = func() twitch.TokenValidator {
 		return helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{
 			HTTPClient: &http.Client{Timeout: 2 * time.Second},

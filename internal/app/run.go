@@ -59,9 +59,6 @@ func RunClientWithOptions(w io.Writer, cfg config.Config, client ChatSource, opt
 	}
 
 	interactive := isInteractiveTerminal(w)
-	if interactive && opts.SystemNotifier == nil {
-		opts.SystemNotifier = desktopNotifier{}
-	}
 	model := newLiveModelWithClockAndOptions(channel, cfg, client, nil, opts)
 	model.debugAppStart("live", len(configuredChannels(channel, cfg.DefaultChannels)))
 	if !interactive {

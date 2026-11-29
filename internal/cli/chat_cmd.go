@@ -120,7 +120,7 @@ func runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr i
 		slog.Bool("mock", true),
 		slog.Int("channel_count", len(cfg.DefaultChannels)),
 	)
-	if err := app.RunMockWithOptions(stdout, cfg, app.ClientOptions{DebugLogger: logger, Context: ctx}); err != nil {
+	if err := app.RunMockWithOptions(stdout, cfg, withDesktopNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx})); err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
 		fmt.Fprintf(stderr, "mock chat: %v\n", err)
 		return exitInternal
