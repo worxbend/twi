@@ -109,22 +109,64 @@ func TestAppendBatchReturnsStoredRecords(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, result := range results {
-				var payload []byte
-				if err := s.db.QueryRow("SELECT payload FROM events WHERE seq=?", result.Record.Sequence).Scan(&payload); err != nil {
-					t.Fatal(err)
-				}
-				var stored automation.Record
-				if err := json.Unmarshal(payload, &stored); err != nil {
-					t.Fatal(err)
-				}
-				returned := result.Record
-				returned.Sequence, returned.Cursor = 0, nil
-				if !result.Inserted || canonicalJSON(t, returned) != canonicalJSON(t, stored) || result.Record.Cursor == nil || *result.Record.Cursor != s.Cursor(result.Record.Sequence) {
-					t.Fatalf("returned %s (inserted %v), stored %s", canonicalJSON(t, returned), result.Inserted, payload)
-				}
-			}
+			assertReturnedAsStored(t, s, results)
 		})
+	}
+}
+
+// assertReturnedAsStored fails unless every result was inserted and matches
+// its stored payload, with its own sequence and cursor.
+func assertReturnedAsStored(t *testing.T, s *Store, results []AppendResult) {
+	t.Helper()
+	for _, result := range results {
+		var payload []byte
+		if err := s.db.QueryRow("SELECT payload FROM events WHERE seq=?", result.Record.Sequence).Scan(&payload); err != nil {
+			t.Fatal(err)
+		}
+		var stored automation.Record
+		if err := json.Unmarshal(payload, &stored); err != nil {
+			t.Fatal(err)
+		}
+		returned := result.Record
+		returned.Sequence, returned.Cursor = 0, nil
+		if !result.Inserted || canonicalJSON(t, returned) != canonicalJSON(t, stored) || result.Record.Cursor == nil || *result.Record.Cursor != s.Cursor(result.Record.Sequence) {
+			t.Fatalf("returned %s (inserted %v), stored %s", canonicalJSON(t, returned), result.Inserted, payload)
+		}
+	}
+}
+
+// TestAppendBatchResultsReflectInBatchModeration pins PERF-017: results match
+// what the batch stored when later moderation in the batch redacts a record
+// or blanks a reply preview, and when it leaves another channel's record or
+// a later record alone.
+func TestAppendBatchResultsReflectInBatchModeration(t *testing.T) {
+	s := fixture(t)
+	at := time.Now().UTC()
+	target := message("alpha", "target", at)
+	reply := message("alpha", "reply", at)
+	reply.Author.ID = "replier"
+	reply.Reply = &automation.Reply{ParentID: "target", Text: "parent body"}
+	otherChannel := message("beta", "target", at)
+	deletion := automation.Record{Type: "message_deleted", Channel: target.Channel, TargetMessageID: "target", EventAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}
+	later := message("alpha", "later", at.Add(2*time.Second))
+	results, err := s.AppendBatch(context.Background(), []automation.Record{target, reply, otherChannel, deletion, later})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertReturnedAsStored(t, s, results)
+	want := []struct {
+		deleted     bool
+		text, reply string
+	}{{true, "", ""}, {false, "body", ""}, {false, "body", ""}, {false, "", ""}, {false, "body", ""}}
+	for i, w := range want {
+		r := results[i].Record
+		gotReply := ""
+		if r.Reply != nil {
+			gotReply = r.Reply.Text
+		}
+		if r.Deleted != w.deleted || r.Text != w.text || gotReply != w.reply {
+			t.Errorf("result %d: deleted=%v text=%q reply=%q, want %v %q %q", i, r.Deleted, r.Text, gotReply, w.deleted, w.text, w.reply)
+		}
 	}
 }
 

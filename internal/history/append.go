@@ -45,40 +45,54 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 	}
 	defer tx.Rollback()
 	results := make([]AppendResult, 0, len(records))
-	// Only moderate changes rows stored earlier, so only a batch with a
-	// moderation record must re-read what it inserted.
-	needsRefresh := false
+	moderation := batchModeration{}
 	facts := batchFacts{}
-	for _, record := range records {
-		if isModerationKind(kindOf(record)) {
-			needsRefresh = true
-		}
+	for i, record := range records {
 		r, inserted, err := s.appendRecord(ctx, tx, facts, record)
 		if err != nil {
 			return nil, storageError(err)
 		}
+		moderation.observe(i, r)
 		facts.observe(r)
 		results = append(results, AppendResult{r, inserted})
 	}
-	if needsRefresh {
-		for i := range results {
-			if !results[i].Inserted {
-				continue
-			}
-			seq := results[i].Record.Sequence
-			stored := storedEvent{seq: seq}
-			if err := tx.QueryRowContext(ctx, "SELECT payload,deleted FROM events WHERE seq=?", seq).Scan(&stored.payload, &stored.deleted); err != nil {
-				return nil, storageError(err)
-			}
-			if results[i].Record, err = stored.decode(s.uuid); err != nil {
-				return nil, err
-			}
+	for i := range results {
+		if !moderation.changed(i, results[i]) {
+			continue
+		}
+		seq := results[i].Record.Sequence
+		stored := storedEvent{seq: seq}
+		if err := tx.QueryRowContext(ctx, "SELECT payload,deleted FROM events WHERE seq=?", seq).Scan(&stored.payload, &stored.deleted); err != nil {
+			return nil, storageError(err)
+		}
+		if results[i].Record, err = stored.decode(s.uuid); err != nil {
+			return nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, storageError(err)
 	}
 	return results, nil
+}
+
+// batchModeration maps each channel to the batch index of its last
+// moderation record.
+type batchModeration map[string]int
+
+// observe notes r, appended at batch index i, when it is moderation.
+func (m batchModeration) observe(i int, r automation.Record) {
+	if isModerationKind(kindOf(r)) {
+		m[r.Channel.Login] = i
+	}
+}
+
+// changed reports whether moderation later in the batch may have changed the
+// row of result i after it was inserted. moderate only changes message and
+// user notice rows of its own channel; a record appended after the channel's
+// last moderation was already redacted by appendRecord's lookups.
+func (m batchModeration) changed(i int, result AppendResult) bool {
+	last, moderated := m[result.Record.Channel.Login]
+	return result.Inserted && moderated && i < last && isRedactableKind(kindOf(result.Record))
 }
 
 func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, r automation.Record) (automation.Record, bool, error) {

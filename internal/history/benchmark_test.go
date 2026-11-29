@@ -172,6 +172,20 @@ func BenchmarkAppendBatch100Replies(b *testing.B) {
 	})
 }
 
+// BenchmarkAppendBatch100AfterDeletion measures PERF-017: a batch that opens
+// with one message deletion, then 99 messages the deletion cannot reach.
+func BenchmarkAppendBatch100AfterDeletion(b *testing.B) {
+	benchmarkAppendBatch(b, func(next int, at time.Time) []automation.Record {
+		channel := automation.Channel{ID: perfChannel, Login: perfChannel}
+		batch := make([]automation.Record, perfBatch)
+		batch[0] = automation.Record{Type: "message_deleted", ID: fmt.Sprintf("del-%d", next), Channel: channel, TargetMessageID: perfMessageID(next - perfBatch), EventAt: at, ReceivedAt: at}
+		for offset := 1; offset < perfBatch; offset++ {
+			batch[offset] = perfMessage(next+offset, at)
+		}
+		return batch
+	})
+}
+
 // BenchmarkModerationOnLargeChannel measures DATA-034: 100 bans and 100
 // message deletions in batches of 10 against 200k messages, half of them
 // replies. It reports the p99 AppendBatch latency next to ns/op.
