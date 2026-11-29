@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -64,7 +65,7 @@ func (c *IRCSource) Moderations() <-chan twitch.ModerationEvent { return c.sourc
 func (c *IRCSource) UserStates() <-chan twitch.UserState        { return c.source.UserStates() }
 func (c *IRCSource) Memberships() <-chan twitch.MembershipEvent { return c.source.Memberships() }
 func (c *IRCSource) DroppedMessages() uint64                    { return c.source.DroppedMessages() }
-func (c *IRCSource) Identity() twitch.TokenIdentity             { return c.source.Identity() }
+func (c *IRCSource) Identity() auth.TokenIdentity               { return c.source.Identity() }
 func (c *IRCSource) Reconnect(ctx context.Context) error        { return c.source.Reconnect(ctx) }
 
 // Close ends the lifetime first, so a hanging replay returns, then waits for
