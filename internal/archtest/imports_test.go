@@ -178,8 +178,7 @@ var productionRules = []rule{
 	},
 	{
 		pkgs: []string{"internal/history/historytest"}, allow: []string{"internal/history", "internal/automation"},
-		denyExternal: uiLibs, transitive: true,
-		why: "ADR 0011: the in-memory history store and reader contract; only tests import it",
+		denyExternal: uiLibs, transitive: true, why: "ADR 0011: the in-memory history store and reader contract; only tests import it",
 	},
 	{
 		pkgs:         []string{"internal/automation/fromtwitch"},
@@ -331,6 +330,9 @@ var knownViolations = map[string]string{
 	"internal/producer -> internal/sendquota":       "T-110",
 	"internal/runtimeauth -> internal/twitch/helix": "T-108",
 	"internal/twitch -> internal/auth":              "T-120",
+
+	// Allowed edges reaching SQLite only through history's T-102 entries (ADR 0011).
+	"internal/history/replay -> internal/history": "T-102",
 }
 
 // testFileRules keep test fixtures inside their layer (ARCH-028).

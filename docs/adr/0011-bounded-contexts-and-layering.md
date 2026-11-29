@@ -208,6 +208,13 @@ onto it: `livechat` offers every `chatservice.Event` to its consumer-owned
 to `automation.Record` happens in `capture` and the `livechat ->
 automation/fromtwitch` edge is gone. `livechat` does not import `capture`.
 
+T-101 moved the snapshot-then-follow replay from `cli` into `history/replay`
+over the `history.Reader` and `history.CoverageReader` ports. The edge
+`history/replay -> history` is allowed, but until T-102 moves the SQLite
+adapter out of the `history` root it reaches `modernc.org/sqlite` through
+`history`'s own known violation. It is recorded as a known violation owned by
+T-102, so the ratchet fails as a stale entry once T-102 lands.
+
 ### Enforcement
 
 `internal/archtest` (test-only, run by plain `go test ./...`) enforces this

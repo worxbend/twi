@@ -4,289 +4,187 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/history"
-	"github.com/worxbend/twi/internal/output"
 	"io"
 	"os"
 	"syscall"
 	"time"
+
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/replay"
+	"github.com/worxbend/twi/internal/output"
 )
 
+// historyCodes are the diagnostic codes of replay warnings and failures.
+var historyCodes = map[replay.Cause]string{
+	replay.CauseIncomplete: "history_incomplete",
+	replay.CauseCaptureGap: "capture_gap",
+	replay.CauseEventTime:  "event_time_coverage",
+	replay.CauseRead:       "history_failed",
+	replay.CauseCursor:     "cursor_expired",
+	replay.CauseCheckpoint: "checkpoint_failed",
+	replay.CauseDeliver:    "output_failed",
+}
+
 func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdout, stderr io.Writer) exitCode {
-	fail := func(code string, err error) exitCode {
-		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-			return exitOK
-		}
-		dataDiagnostic(stderr, o.dataOptions, code, err)
-		return classifyHistoryError(err)
+	q, err := historyQuery(o, start)
+	if err != nil {
+		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
+		return exitUsage
 	}
+	store, err := history.Open(o.historyPath)
+	if err != nil {
+		return historyFailure(ctx, stderr, o.dataOptions, "history_unavailable", err)
+	}
+	defer store.Close()
+	run := &historyRun{o: o, stdout: stdout, stderr: stderr, store: store,
+		fingerprint: history.SelectionFingerprint(q.Channels, o.timeField, o.events),
+		selector:    history.SelectorKey(o.since, o.until, o.offset, o.last)}
+	req := replay.Request{Query: q, FromEnd: o.offset == "end", Follow: o.follow, Start: start, Idle: o.idle, Count: o.count}
+	if code, ok := run.resume(ctx, &req); !ok {
+		return code
+	}
+	run.since, run.until = req.Query.Since, req.Query.Until
+	return run.exit(ctx, replay.New(store, store).Run(ctx, req, run))
+}
+
+// historyQuery is the selection o names, with its time bounds resolved
+// against start.
+func historyQuery(o consumeOptions, start time.Time) (history.Query, error) {
 	q := history.Query{Channels: []string(o.channels), Last: o.last, AllEvents: o.eventsAll(), AllowPartial: o.allowPartial}
 	var err error
 	if q.TimeField, err = history.ParseTimeField(o.timeField); err == nil && o.since != "" {
 		q.Since, err = parseDataTime(o.since, start)
 	}
 	if err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
-		return exitUsage
+		return q, err
 	}
 	if o.until != "" {
-		q.Until, err = parseDataTime(o.until, start)
-		if err != nil || (!q.Since.IsZero() && !q.Until.After(q.Since)) {
-			if err == nil {
-				err = fmt.Errorf("until must be after since")
-			}
-			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
-			return exitUsage
+		if q.Until, err = parseDataTime(o.until, start); err != nil {
+			return q, err
+		}
+		if !q.Since.IsZero() && !q.Until.After(q.Since) {
+			return q, fmt.Errorf("until must be after since")
 		}
 	}
 	if q.Until.After(start) && !o.follow {
-		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", fmt.Errorf("future until requires follow"))
-		return exitUsage
+		return q, fmt.Errorf("future until requires follow")
 	}
-	store, err := history.Open(o.historyPath)
-	if err != nil {
-		return fail("history_unavailable", err)
-	}
-	defer store.Close()
-	fingerprint := history.SelectionFingerprint(q.Channels, o.timeField, o.events)
-	selector := history.SelectorKey(o.since, o.until, o.offset, o.last)
-	position := int64(0)
-	resumed := false
-	if o.after != "" {
-		position, err = store.ParseCursor(ctx, o.after)
-		if err != nil {
-			return fail("cursor_expired", err)
-		}
-		resumed = true
-	}
-	if o.cursorFile != "" {
-		cp, e := history.ReadCheckpoint(o.cursorFile)
-		if e == nil {
-			if cp.UUID != store.UUID() || cp.Fingerprint != fingerprint {
-				return fail("cursor_expired", history.ErrCursorExpired)
-			}
-			position, err = cp.Position, store.ValidatePosition(ctx, cp.Position)
-			if err != nil {
-				return fail("cursor_expired", err)
-			}
-			if (o.since != "" || o.until != "" || o.offset != "" || o.last > 0) && cp.Selection != "" && cp.Selection != selector {
-				return fail("cursor_expired", history.ErrCursorExpired)
-			}
-			selector = cp.Selection
-			q.Since = cp.Since
-			q.Until = cp.Until
-			resumed = true
-		} else if !errors.Is(e, os.ErrNotExist) {
-			return fail("checkpoint_failed", e)
-		} else if o.offset == "" && o.last == 0 && o.since == "" {
-			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("first cursor-file use requires initial selector"))
-			return exitUsage
-		}
-	}
-	checkpoint := func(pos int64) error {
-		if o.cursorFile == "" {
-			return nil
-		}
-		return history.WriteCheckpoint(o.cursorFile, history.Checkpoint{SchemaVersion: 1, UUID: store.UUID(), Position: pos, Fingerprint: fingerprint, Selection: selector, Since: q.Since, Until: q.Until})
-	}
-	if o.follow {
-		if err = store.Healthy(ctx, q.Channels, start); err != nil {
-			return fail("history_incomplete", err)
-		}
-	}
-	if e := store.CheckRetention(ctx, q); e != nil {
-		if !o.allowPartial {
-			return fail("history_incomplete", e)
-		}
-		dataDiagnostic(stderr, o.dataOptions, "history_incomplete", e)
-	}
-	snapshotEnd, err := store.HighWater(ctx)
-	if err != nil {
-		return fail("history_failed", err)
-	}
-	var records []history.StoredRecord
-	tailReceived := map[string]time.Time{}
-	if !resumed && o.offset == "end" {
-		position = snapshotEnd
-	}
-	if q.Last > 0 && !resumed {
-		selection, e := store.TailBoundary(ctx, q)
-		if e != nil {
-			return fail("history_incomplete", e)
-		}
-		snapshotEnd = selection.HighWater
-		q.ChannelStarts = selection.Starts
-		tailReceived = selection.Received
-		for _, warning := range selection.Warnings {
-			dataDiagnostic(stderr, o.dataOptions, "history_incomplete", warning)
-		}
-	}
-	if o.offset != "end" || resumed {
-		starts, e := store.CoverageStarts(ctx, q.Channels, position)
-		if e != nil {
-			if !o.allowPartial {
-				return fail("history_incomplete", e)
-			}
-			dataDiagnostic(stderr, o.dataOptions, "history_incomplete", e)
-		}
-		for channel, bound := range starts {
-			if !q.Since.IsZero() {
-				bound = q.Since
-			}
-			if received, ok := tailReceived[channel]; ok {
-				bound = received
-			}
-			end := q.Until
-			if end.IsZero() || (o.follow && end.After(start)) {
-				end = start
-			}
-			if o.follow && bound.After(start) {
-				bound = start
-			}
-			if e = store.CheckCoverage(ctx, []string{channel}, bound, end); e != nil {
-				if !o.allowPartial {
-					return fail("history_incomplete", e)
-				}
-				dataDiagnostic(stderr, o.dataOptions, "history_incomplete", e)
-			}
-		}
-	}
-	if q.TimeField == history.TimeEvent && !q.Since.IsZero() && !o.quiet {
-		dataDiagnostic(stderr, o.dataOptions, "event_time_coverage", errors.New("capture coverage describes observation time; late events may arrive later"))
-	}
-	emitted := 0
-	lastOutput := time.Now()
-	emit := func(rows []history.StoredRecord) (exitCode, bool) {
-		for _, r := range rows {
-			if ctx.Err() != nil {
-				return exitOK, true
-			}
-			fresh, visible, e := store.Refresh(ctx, r, q.AllEvents)
-			if e != nil {
-				return fail("history_failed", e), true
-			}
-			if !visible {
-				if e = checkpoint(r.Seq); e != nil {
-					return fail("checkpoint_failed", e), true
-				}
-				continue
-			}
-			r = fresh
-			if err = output.Write(stdout, r.Record, o.format, o.textOnly); err != nil {
-				if ctx.Err() != nil {
-					return exitOK, true
-				}
-				if errors.Is(err, syscall.EPIPE) {
-					return exitOK, true
-				}
-				return fail("output_failed", err), true
-			}
-			emitted++
-			lastOutput = time.Now()
-			if err = checkpoint(r.Seq); err != nil {
-				return fail("checkpoint_failed", err), true
-			}
-			if o.count > 0 && emitted >= o.count {
-				return exitOK, true
-			}
-		}
-		return exitOK, false
-	}
-	q.Last = 0
-	for position < snapshotEnd {
-		if ctx.Err() != nil {
-			return exitOK
-		}
-		records, next, e := store.ReadThrough(ctx, q, position, snapshotEnd, 256)
-		if e != nil {
-			return fail("history_failed", e)
-		}
-		if code, done := emit(records); done {
-			return code
-		}
-		position = next
-		if e = checkpoint(position); e != nil {
-			return fail("checkpoint_failed", e)
-		}
-	}
-	if err = checkpoint(position); err != nil {
-		return fail("checkpoint_failed", err)
-	}
-	if !o.follow {
+	return q, nil
+}
+
+// historyFailure reports err under code and maps it to an exit code. A
+// failure caused by the run's own cancellation is a clean exit.
+func historyFailure(ctx context.Context, stderr io.Writer, o dataOptions, code string, err error) exitCode {
+	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 		return exitOK
 	}
-	q.Last = 0
-	q.ChannelStarts = nil
-	lastWarning := ""
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return exitOK
-		case <-ticker.C:
-			if o.idle > 0 && time.Since(lastOutput) >= o.idle {
-				return exitOK
-			}
-			if !q.Until.IsZero() && !time.Now().Before(q.Until) {
-				if e := store.CheckCoverage(ctx, q.Channels, start, q.Until); e != nil {
-					if !errors.Is(e, history.ErrIncomplete) {
-						return fail("history_failed", e)
-					}
-					dataDiagnostic(stderr, o.dataOptions, "capture_gap", e)
-					if !o.allowPartial {
-						return exitCoverage
-					}
-				}
-				high, e := store.HighWater(ctx)
-				if e != nil {
-					return fail("history_failed", e)
-				}
-				for position < high {
-					rows, next, e := store.ReadThrough(ctx, q, position, high, 256)
-					if e != nil {
-						return fail("history_failed", e)
-					}
-					if code, done := emit(rows); done {
-						return code
-					}
-					position = next
-					if e = checkpoint(position); e != nil {
-						return fail("checkpoint_failed", e)
-					}
-				}
-				return exitOK
-			}
-			if err = store.ValidatePosition(ctx, position); err != nil {
-				return fail("cursor_expired", err)
-			}
-			healthErr := store.Healthy(ctx, q.Channels, time.Now())
-			coverageErr := store.CheckCoverage(ctx, q.Channels, start, time.Now())
-			for _, issue := range []error{healthErr, coverageErr} {
-				if issue == nil {
-					continue
-				}
-				if !errors.Is(issue, history.ErrIncomplete) {
-					return fail("history_failed", issue)
-				}
-				if issue.Error() != lastWarning {
-					dataDiagnostic(stderr, o.dataOptions, "capture_gap", issue)
-					lastWarning = issue.Error()
-				}
-				if !o.allowPartial {
-					return exitCoverage
-				}
-			}
-			records, position, err = store.ReadAfter(ctx, q, position, 256)
-			if err != nil {
-				return fail("history_failed", err)
-			}
-			if code, done := emit(records); done {
-				return code
-			}
-			if err = checkpoint(position); err != nil {
-				return fail("checkpoint_failed", err)
-			}
+	dataDiagnostic(stderr, o, code, err)
+	return classifyHistoryError(err)
+}
+
+// historyRun is the cli side of one consume --history replay: cursor
+// resume, cursor-file checkpoints, output and diagnostics.
+type historyRun struct {
+	o                     consumeOptions
+	stdout, stderr        io.Writer
+	store                 *history.Store
+	fingerprint, selector string
+	since, until          time.Time
+}
+
+// resume points req at the --after cursor or the cursor file's position.
+// ok is false when the run must end with code.
+func (h *historyRun) resume(ctx context.Context, req *replay.Request) (code exitCode, ok bool) {
+	if h.o.after != "" {
+		position, err := history.DecodeCursor(h.o.after, h.store.UUID())
+		if err == nil {
+			err = h.store.ValidatePosition(ctx, position.Seq)
 		}
+		if err != nil {
+			return h.fail(ctx, "cursor_expired", err), false
+		}
+		req.From, req.Resumed = position.Seq, true
 	}
+	if h.o.cursorFile == "" {
+		return exitOK, true
+	}
+	cp, err := history.ReadCheckpoint(h.o.cursorFile)
+	switch {
+	case err == nil:
+		return h.resumeCheckpoint(ctx, cp, req)
+	case !errors.Is(err, os.ErrNotExist):
+		return h.fail(ctx, "checkpoint_failed", err), false
+	case h.o.offset == "" && h.o.last == 0 && h.o.since == "":
+		dataDiagnostic(h.stderr, h.o.dataOptions, "invalid_arguments", errors.New("first cursor-file use requires initial selector"))
+		return exitUsage, false
+	}
+	return exitOK, true
+}
+
+// resumeCheckpoint resumes from cp when it was written for this store and
+// selection; a resumed run keeps cp's selector and time bounds.
+func (h *historyRun) resumeCheckpoint(ctx context.Context, cp history.Checkpoint, req *replay.Request) (exitCode, bool) {
+	if cp.UUID != h.store.UUID() || cp.Fingerprint != h.fingerprint {
+		return h.fail(ctx, "cursor_expired", history.ErrCursorExpired), false
+	}
+	if err := h.store.ValidatePosition(ctx, cp.Position); err != nil {
+		return h.fail(ctx, "cursor_expired", err), false
+	}
+	named := h.o.since != "" || h.o.until != "" || h.o.offset != "" || h.o.last > 0
+	if named && cp.Selection != "" && cp.Selection != h.selector {
+		return h.fail(ctx, "cursor_expired", history.ErrCursorExpired), false
+	}
+	h.selector = cp.Selection
+	req.Query.Since, req.Query.Until = cp.Since, cp.Until
+	req.From, req.Resumed = cp.Position, true
+	return exitOK, true
+}
+
+// Deliver writes r. A closed pipe or the run's cancellation stops the replay
+// quietly.
+func (h *historyRun) Deliver(ctx context.Context, r history.StoredRecord) (bool, error) {
+	err := output.Write(h.stdout, r.Record, h.o.format, h.o.textOnly)
+	if err != nil && (ctx.Err() != nil || errors.Is(err, syscall.EPIPE)) {
+		return true, nil
+	}
+	return false, err
+}
+
+// Checkpoint replaces the cursor file, when there is one, with seq.
+func (h *historyRun) Checkpoint(seq int64) error {
+	if h.o.cursorFile == "" {
+		return nil
+	}
+	return history.WriteCheckpoint(h.o.cursorFile, history.Checkpoint{SchemaVersion: 1, UUID: h.store.UUID(), Position: seq,
+		Fingerprint: h.fingerprint, Selection: h.selector, Since: h.since, Until: h.until})
+}
+
+// Warn reports a replay warning; --quiet drops the informational event-time
+// note.
+func (h *historyRun) Warn(cause replay.Cause, err error) {
+	if cause == replay.CauseEventTime && h.o.quiet {
+		return
+	}
+	dataDiagnostic(h.stderr, h.o.dataOptions, historyCodes[cause], err)
+}
+
+func (h *historyRun) fail(ctx context.Context, code string, err error) exitCode {
+	return historyFailure(ctx, h.stderr, h.o.dataOptions, code, err)
+}
+
+// exit maps the replay's result to an exit code. A capture gap was already
+// reported as a warning when it stopped the follow.
+func (h *historyRun) exit(ctx context.Context, err error) exitCode {
+	if err == nil {
+		return exitOK
+	}
+	code := "history_failed"
+	var failure *replay.Error
+	if errors.As(err, &failure) {
+		if failure.Cause == replay.CauseCaptureGap {
+			return exitCoverage
+		}
+		code = historyCodes[failure.Cause]
+	}
+	return h.fail(ctx, code, err)
 }

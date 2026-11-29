@@ -1,0 +1,195 @@
+package replay
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/historytest"
+)
+
+// coverage is a scripted history.CoverageReader. healthy sees its call
+// number, starting at 1.
+type coverage struct {
+	retention error
+	healthy   func(call int) error
+	calls     int
+}
+
+func (c *coverage) CheckCoverage(context.Context, []string, time.Time, time.Time) error { return nil }
+func (c *coverage) CoverageStarts(context.Context, []string, int64) (map[string]time.Time, error) {
+	return nil, nil
+}
+func (c *coverage) CheckRetention(context.Context, history.Query) error { return c.retention }
+func (c *coverage) Healthy(context.Context, []string, time.Time) error {
+	c.calls++
+	if c.healthy == nil {
+		return nil
+	}
+	return c.healthy(c.calls)
+}
+
+type warning struct {
+	cause Cause
+	err   error
+}
+
+// sink records what a replay hands it; stopAt stops at that sequence.
+type sink struct {
+	delivered   []int64
+	checkpoints []int64
+	warnings    []warning
+	stopAt      int64
+}
+
+func (s *sink) Deliver(_ context.Context, r history.StoredRecord) (bool, error) {
+	if r.Seq == s.stopAt {
+		return true, nil
+	}
+	s.delivered = append(s.delivered, r.Seq)
+	return false, nil
+}
+func (s *sink) Checkpoint(seq int64) error  { s.checkpoints = append(s.checkpoints, seq); return nil }
+func (s *sink) Warn(cause Cause, err error) { s.warnings = append(s.warnings, warning{cause, err}) }
+
+func memoryWith(t *testing.T, n int) *historytest.Memory {
+	t.Helper()
+	m := historytest.NewMemory()
+	at := time.Now().UTC()
+	records := make([]automation.Record, n)
+	for i := range records {
+		records[i] = automation.Record{Type: "message", ID: fmt.Sprint(i), Channel: automation.Channel{Login: "alpha"}, EventAt: at, ReceivedAt: at}
+	}
+	if _, err := m.AppendBatch(context.Background(), records); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func request() Request {
+	return Request{Query: history.Query{Channels: []string{"alpha"}}, Start: time.Now()}
+}
+
+func TestSnapshotDeliversAndCheckpointsInOrder(t *testing.T) {
+	m := memoryWith(t, 3)
+	out := &sink{}
+	if err := New(m, &coverage{}).Run(context.Background(), request(), out); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out.delivered, []int64{1, 2, 3}) {
+		t.Fatalf("delivered %v", out.delivered)
+	}
+	if !slices.Equal(out.checkpoints, []int64{1, 2, 3, 3, 3}) {
+		t.Fatalf("checkpoints %v, want each record, the page end and the snapshot end", out.checkpoints)
+	}
+}
+
+func TestCountEndsReplayAfterItsLastCheckpoint(t *testing.T) {
+	m := memoryWith(t, 3)
+	out := &sink{}
+	req := request()
+	req.Count = 2
+	if err := New(m, &coverage{}).Run(context.Background(), req, out); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out.delivered, []int64{1, 2}) || !slices.Equal(out.checkpoints, []int64{1, 2}) {
+		t.Fatalf("delivered %v checkpoints %v", out.delivered, out.checkpoints)
+	}
+}
+
+func TestStoppedSinkGetsNoCheckpointForTheRefusedRecord(t *testing.T) {
+	m := memoryWith(t, 3)
+	out := &sink{stopAt: 2}
+	if err := New(m, &coverage{}).Run(context.Background(), request(), out); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out.checkpoints, []int64{1}) {
+		t.Fatalf("checkpoints %v", out.checkpoints)
+	}
+}
+
+func TestOffsetEndStartsAtTheSnapshotEnd(t *testing.T) {
+	m := memoryWith(t, 3)
+	out := &sink{}
+	req := request()
+	req.FromEnd = true
+	if err := New(m, &coverage{}).Run(context.Background(), req, out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.delivered) != 0 || !slices.Equal(out.checkpoints, []int64{3}) {
+		t.Fatalf("delivered %v checkpoints %v", out.delivered, out.checkpoints)
+	}
+}
+
+func TestIncompleteRetentionFailsUnlessPartialAllowed(t *testing.T) {
+	m := memoryWith(t, 1)
+	pruned := fmt.Errorf("%w: pruned", history.ErrIncomplete)
+	err := New(m, &coverage{retention: pruned}).Run(context.Background(), request(), &sink{})
+	var failure *Error
+	if !errors.As(err, &failure) || failure.Cause != CauseIncomplete || err.Error() != pruned.Error() || !errors.Is(err, history.ErrIncomplete) {
+		t.Fatalf("error = %#v, want the incomplete-history cause with the store's text", err)
+	}
+	req := request()
+	req.Query.AllowPartial = true
+	out := &sink{}
+	if err = New(m, &coverage{retention: pruned}).Run(context.Background(), req, out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.warnings) != 1 || out.warnings[0].cause != CauseIncomplete || len(out.delivered) != 1 {
+		t.Fatalf("warnings %v delivered %v", out.warnings, out.delivered)
+	}
+}
+
+func TestEventTimeSinceWarnsThatCoverageIsObservationTime(t *testing.T) {
+	m := memoryWith(t, 1)
+	req := request()
+	req.Query.Since = time.Now().Add(-time.Hour)
+	out := &sink{}
+	if err := New(m, &coverage{}).Run(context.Background(), req, out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.warnings) != 1 || out.warnings[0].cause != CauseEventTime {
+		t.Fatalf("warnings %v", out.warnings)
+	}
+}
+
+func TestFollowStopsOnACaptureGapAfterWarningOnce(t *testing.T) {
+	m := memoryWith(t, 1)
+	gap := fmt.Errorf("%w: no healthy recorder for #alpha", history.ErrIncomplete)
+	cov := &coverage{healthy: func(call int) error {
+		if call == 1 {
+			return nil
+		}
+		return gap
+	}}
+	req := request()
+	req.Follow = true
+	out := &sink{}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err := New(m, cov).Run(ctx, req, out)
+	var failure *Error
+	if !errors.As(err, &failure) || failure.Cause != CauseCaptureGap {
+		t.Fatalf("error = %v, want a capture gap", err)
+	}
+	if len(out.warnings) != 1 || out.warnings[0].cause != CauseCaptureGap {
+		t.Fatalf("warnings %v", out.warnings)
+	}
+}
+
+func TestFollowEndsAfterIdle(t *testing.T) {
+	m := memoryWith(t, 1)
+	req := request()
+	req.Follow = true
+	req.Idle = time.Nanosecond
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := New(m, &coverage{}).Run(ctx, req, &sink{}); err != nil || ctx.Err() != nil {
+		t.Fatalf("Run = %v, ctx %v; want a clean idle end", err, ctx.Err())
+	}
+}
