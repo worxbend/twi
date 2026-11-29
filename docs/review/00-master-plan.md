@@ -3675,6 +3675,7 @@ Behaviour fixes and features shipped in phase 5, each with a CHANGELOG line:
 | main `run(ctx, args, signals) int` with a no-subprocess signal test; `send_transports_test` passes the real `os.Environ()`. | T-174 |
 | Notify throttle per-key map never pruned (bounded by channels × kinds). | T-152 era |
 | Producer ignores `lease.Errors()`; lease leak window between opening and storing a lease. | T-174 |
+| Selection vs reply target (FEAT-026 step 4, §7.5): j/k selection sets `composer.replyTo`, so picking a message to inspect also arms reply mode. If selection should not imply reply, add `channelState.selectedMessageID`, have inspect read it, and have `r` copy it into `replyTo`. T-146 recorded it and changed nothing. | human decision, then a `feat(app)` task |
 
 #### Decisions recorded in phase 5
 
