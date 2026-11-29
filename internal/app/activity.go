@@ -58,21 +58,21 @@ type activityEntry struct {
 	At      time.Time
 }
 
-// recordActivityFromMessage appends an activity log entry for a Twitch
+// recordMessage appends an activity log entry for a Twitch
 // system event twi already classifies for desktop notifications (raid, sub,
 // resub, gift sub, etc. - see systemNotificationFromMessage/systemEventLabel
 // in system_notification.go), or for a cheer (a plain chat message carrying
 // a "bits" tag, which systemNotificationFromMessage never classifies since
 // it isn't a USERNOTICE). Any other plain chat message produces no activity
 // entry.
-func (m *shellModel) recordActivityFromMessage(message twitch.ChatMessage) {
+func (a *activityLog) recordMessage(message twitch.ChatMessage) {
 	at := message.Timestamp
 	if at.IsZero() {
 		at = time.Now()
 	}
 
 	if message.Bits > 0 {
-		m.appendActivity(activityEntry{
+		a.add(activityEntry{
 			Kind:    activityCheer,
 			Channel: twitch.NormalizeChannel(message.Channel),
 			Text:    cheerActivityText(message),
@@ -89,7 +89,7 @@ func (m *shellModel) recordActivityFromMessage(message twitch.ChatMessage) {
 	if strings.EqualFold(notification.EventID, "system") {
 		return
 	}
-	m.appendActivity(activityEntry{
+	a.add(activityEntry{
 		Kind:    activityIRCEvent,
 		Channel: notification.Channel,
 		Text:    systemNotificationSummary(notification),
@@ -111,16 +111,21 @@ func cheerActivityText(message twitch.ChatMessage) string {
 
 // applyMembershipEvent folds a JOIN/PART into the target channel's roster and
 // logs it in the activity column.
-//
-// Bursts are collapsed: Twitch sends membership for everyone already in the
-// channel immediately after connecting, so the first few are logged
-// individually and the remainder of the burst becomes one rolling
-// "N more joined" row that is rewritten in place.
 func (m *shellModel) applyMembershipEvent(event twitch.MembershipEvent) {
 	state := m.channels.applyMembership(event)
 	if state == nil {
 		return
 	}
+	m.activity.recordMembership(state.name, event)
+}
+
+// recordMembership logs a JOIN/PART in channel.
+//
+// Bursts are collapsed: Twitch sends membership for everyone already in the
+// channel immediately after connecting, so the first few are logged
+// individually and the remainder of the burst becomes one rolling
+// "N more joined" row that is rewritten in place.
+func (a *activityLog) recordMembership(channel string, event twitch.MembershipEvent) {
 	at := event.At
 	if at.IsZero() {
 		at = time.Now()
@@ -130,87 +135,87 @@ func (m *shellModel) applyMembershipEvent(event twitch.MembershipEvent) {
 		return
 	}
 
-	if at.Sub(m.activity.membershipBurstAt) > membershipBurstWindow {
-		m.activity.membershipBurstCount = 0
-		m.activity.membershipBurstIndex = -1
+	if at.Sub(a.membershipBurstAt) > membershipBurstWindow {
+		a.membershipBurstCount = 0
+		a.membershipBurstIndex = -1
 	}
-	m.activity.membershipBurstAt = at
-	m.activity.membershipBurstCount++
+	a.membershipBurstAt = at
+	a.membershipBurstCount++
 
-	if m.activity.membershipBurstCount <= membershipActivityBurst {
+	if a.membershipBurstCount <= membershipActivityBurst {
 		verb := "joined"
 		if event.Type == twitch.MembershipPart {
 			verb = "left"
 		}
-		m.appendActivity(activityEntry{
+		a.add(activityEntry{
 			Kind:    activityMembership,
-			Channel: state.name,
+			Channel: channel,
 			Text:    login + " " + verb,
 			At:      at,
 		})
 		return
 	}
 
-	collapsed := m.activity.membershipBurstCount - membershipActivityBurst
+	collapsed := a.membershipBurstCount - membershipActivityBurst
 	summary := activityEntry{
 		Kind:    activityMembership,
-		Channel: state.name,
+		Channel: channel,
 		Text:    fmt.Sprintf("+%d more joined/left", collapsed),
 		At:      at,
 	}
 	// Rewrite the existing summary row in place while the burst continues so
 	// one noisy reconnect costs the log a single line, not hundreds.
-	if m.activity.membershipBurstIndex >= 0 && m.activity.membershipBurstIndex < len(m.activity.activityLog) &&
-		m.activity.activityLog[m.activity.membershipBurstIndex].Kind == activityMembership {
-		m.activity.activityLog[m.activity.membershipBurstIndex] = summary
+	if a.membershipBurstIndex >= 0 && a.membershipBurstIndex < len(a.entries) &&
+		a.entries[a.membershipBurstIndex].Kind == activityMembership {
+		a.entries[a.membershipBurstIndex] = summary
 		return
 	}
-	m.appendActivity(summary)
-	m.activity.membershipBurstIndex = len(m.activity.activityLog) - 1
+	a.add(summary)
+	a.membershipBurstIndex = len(a.entries) - 1
 }
 
-func (m *shellModel) appendActivity(entry activityEntry) {
+func (a *activityLog) add(entry activityEntry) {
 	if entry.At.IsZero() {
 		entry.At = time.Now()
 	}
-	m.activity.activityLog = append(m.activity.activityLog, entry)
-	if len(m.activity.activityLog) > maxActivityEntries {
-		trimmed := len(m.activity.activityLog) - maxActivityEntries
-		m.activity.activityLog = m.activity.activityLog[trimmed:]
+	a.entries = append(a.entries, entry)
+	if len(a.entries) > maxActivityEntries {
+		trimmed := len(a.entries) - maxActivityEntries
+		a.entries = a.entries[trimmed:]
 		// Trimming shifts every index left; keep the in-place membership
 		// summary row pointing at the same entry, or drop it if it aged out.
-		m.activity.membershipBurstIndex -= trimmed
-		if m.activity.membershipBurstIndex < 0 {
-			m.activity.membershipBurstIndex = -1
+		a.membershipBurstIndex -= trimmed
+		if a.membershipBurstIndex < 0 {
+			a.membershipBurstIndex = -1
 		}
 	}
 }
 
-// applyNewFollowerActivity diffs the latest Get Channel Followers page
+// recordNewFollowers diffs the latest Get Channel Followers page
 // against the previously seen follower IDs and appends one activity entry
 // per newly seen follower, oldest first. The very first poll only
 // establishes the seen-set as a baseline; it never floods the log by
 // treating every existing follower as "new".
-func (m *shellModel) applyNewFollowerActivity(page []broadcast.Follower) {
-	hadBaseline := m.activity.seenFollowerIDs != nil
+func (a *activityLog) recordNewFollowers(page []broadcast.Follower) {
+	hadBaseline := a.seenFollowerIDs != nil
 	if !hadBaseline {
-		m.activity.seenFollowerIDs = make(map[string]bool, len(page))
+		a.seenFollowerIDs = make(map[string]bool, len(page))
 	}
-	if len(m.activity.seenFollowerIDs) > maxSeenFollowerIDs {
-		m.activity.seenFollowerIDs = make(map[string]bool, len(page))
+	if len(a.seenFollowerIDs) > maxSeenFollowerIDs {
+		a.seenFollowerIDs = make(map[string]bool, len(page))
 		for _, follower := range page {
 			if follower.UserID != "" {
-				m.activity.seenFollowerIDs[follower.UserID] = true
+				a.seenFollowerIDs[follower.UserID] = true
 			}
 		}
 		return
 	}
 	for i := len(page) - 1; i >= 0; i-- {
 		follower := page[i]
-		if follower.UserID == "" || m.activity.seenFollowerIDs[follower.UserID] {
+		if follower.UserID == "" || a.seenFollowerIDs[follower.UserID] {
 			continue
 		}
-		m.activity.seenFollowerIDs[follower.UserID] = true
+		a.seenFollowerIDs[follower.UserID] = true
 		if !hadBaseline {
 			continue
 		}
@@ -218,7 +223,7 @@ func (m *shellModel) applyNewFollowerActivity(page []broadcast.Follower) {
 		if name == "" {
 			name = follower.UserLogin
 		}
-		m.appendActivity(activityEntry{
+		a.add(activityEntry{
 			Kind: activityFollow,
 			Text: name + " followed",
 			At:   follower.FollowedAt,
@@ -226,17 +231,24 @@ func (m *shellModel) applyNewFollowerActivity(page []broadcast.Follower) {
 	}
 }
 
-// activityState backs the activity column: the entries it lists, and the
+// activityLog backs the activity column: the entries it lists, and the
 // bookkeeping that keeps them meaningful.
 //
 // seenFollowerIDs suppresses repeats, because the followers endpoint returns
 // the same recent followers on every poll. The membershipBurst fields collapse
 // the flood of JOIN/PART lines Twitch delivers in batches into a single
 // summarised entry instead of scrolling everything else away.
-type activityState struct {
-	activityLog          []activityEntry
+type activityLog struct {
+	entries              []activityEntry
 	seenFollowerIDs      map[string]bool
 	membershipBurstAt    time.Time
 	membershipBurstCount int
 	membershipBurstIndex int
+}
+
+// newActivityLog returns an empty log with no membership burst open.
+func newActivityLog() activityLog {
+	// -1 means "no membership burst is being coalesced". Zero would
+	// name the first activity row as an open burst before one exists.
+	return activityLog{membershipBurstIndex: -1}
 }

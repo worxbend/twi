@@ -238,8 +238,8 @@ func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 	if beta.stream.live || !beta.stream.since.IsZero() {
 		t.Fatalf("beta state = %+v, want offline with zero liveSince", beta)
 	}
-	if len(model.activity.activityLog) != 0 {
-		t.Fatalf("activityLog after first poll = %#v, want empty (baseline only)", model.activity.activityLog)
+	if len(model.activity.entries) != 0 {
+		t.Fatalf("activityLog after first poll = %#v, want empty (baseline only)", model.activity.entries)
 	}
 }
 
@@ -249,24 +249,24 @@ func TestApplyStreamStatusResultsLogsLiveOfflineTransitionsAfterBaseline(t *test
 	model := newUnpolledModel("alpha", cfg)
 
 	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
-	if len(model.activity.activityLog) != 0 {
-		t.Fatalf("activityLog after baseline poll = %#v, want empty", model.activity.activityLog)
+	if len(model.activity.entries) != 0 {
+		t.Fatalf("activityLog after baseline poll = %#v, want empty", model.activity.entries)
 	}
 
 	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
-	if len(model.activity.activityLog) != 1 || model.activity.activityLog[0].Kind != activityStreamStatus || model.activity.activityLog[0].Text != "stream went live" {
-		t.Fatalf("activityLog after going live = %#v, want one \"stream went live\" entry", model.activity.activityLog)
+	if len(model.activity.entries) != 1 || model.activity.entries[0].Kind != activityStreamStatus || model.activity.entries[0].Text != "stream went live" {
+		t.Fatalf("activityLog after going live = %#v, want one \"stream went live\" entry", model.activity.entries)
 	}
 
 	// Polling again with the same live status must not re-report it.
 	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
-	if len(model.activity.activityLog) != 1 {
-		t.Fatalf("activityLog after repeat poll = %#v, want still 1 entry", model.activity.activityLog)
+	if len(model.activity.entries) != 1 {
+		t.Fatalf("activityLog after repeat poll = %#v, want still 1 entry", model.activity.entries)
 	}
 
 	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
-	if len(model.activity.activityLog) != 2 || model.activity.activityLog[1].Text != "stream went offline" {
-		t.Fatalf("activityLog after going offline = %#v, want a second \"stream went offline\" entry", model.activity.activityLog)
+	if len(model.activity.entries) != 2 || model.activity.entries[1].Text != "stream went offline" {
+		t.Fatalf("activityLog after going offline = %#v, want a second \"stream went offline\" entry", model.activity.entries)
 	}
 }
 

@@ -97,9 +97,9 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 			Type: twitch.MembershipJoin, Channel: "pixelforge", Login: login, At: at,
 		})
 	}
-	model.appendActivity(activityEntry{Kind: activityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
-	model.appendActivity(activityEntry{Kind: activityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
-	model.appendActivity(activityEntry{Kind: activityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
+	model.activity.add(activityEntry{Kind: activityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
+	model.activity.add(activityEntry{Kind: activityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
+	model.activity.add(activityEntry{Kind: activityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
 	return model
 }
 

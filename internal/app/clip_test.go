@@ -53,11 +53,11 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	if got := model.activeChannelState().sending.state; got != "" {
 		t.Fatalf("send state = %q after a clip, want it untouched", got)
 	}
-	if len(model.activity.activityLog) != 1 || model.activity.activityLog[0].Kind != activityClip {
-		t.Fatalf("activityLog = %#v, want one activityClip entry", model.activity.activityLog)
+	if len(model.activity.entries) != 1 || model.activity.entries[0].Kind != activityClip {
+		t.Fatalf("activityLog = %#v, want one activityClip entry", model.activity.entries)
 	}
-	if !strings.Contains(model.activity.activityLog[0].Text, "https://clips.twitch.tv/abc/edit") {
-		t.Fatalf("activity entry text = %q, want edit URL", model.activity.activityLog[0].Text)
+	if !strings.Contains(model.activity.entries[0].Text, "https://clips.twitch.tv/abc/edit") {
+		t.Fatalf("activity entry text = %q, want edit URL", model.activity.entries[0].Text)
 	}
 }
 

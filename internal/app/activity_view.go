@@ -9,9 +9,9 @@ import (
 )
 
 // activityLogView renders the right-hand activity log column: raids,
-// subs/resubs/gift subs (from IRC, via recordActivityFromMessage), and new
+// subs/resubs/gift subs (from IRC, via activityLog.recordMessage), and new
 // followers (from polling and diffing Get Channel Followers, via
-// applyNewFollowerActivity) - most recent entries at the bottom, matching
+// activityLog.recordNewFollowers) - most recent entries at the bottom, matching
 // chat's own bottom-anchored scroll convention.
 func (m shellModel) activityLogView(layout shellLayout) string {
 	if layout.activityWidth <= 0 {
@@ -22,7 +22,7 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 	lines := make([]string, 0, rows)
 
 	maxRows := clampMin(rows, 0)
-	entries := m.activity.activityLog
+	entries := m.activity.entries
 	if len(entries) > maxRows {
 		entries = entries[len(entries)-maxRows:]
 	}
@@ -38,7 +38,7 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 
 	return m.renderPane(paneSpec{
 		icon:          "⚡",
-		title:         fmt.Sprintf("Activity · %02d", len(m.activity.activityLog)),
+		title:         fmt.Sprintf("Activity · %02d", len(m.activity.entries)),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.activityWidth,
 		contentHeight: rows,

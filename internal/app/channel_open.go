@@ -25,7 +25,7 @@ func (m shellModel) openChannel(channel string) (shellModel, tea.Cmd) {
 	m.clampScroll()
 	if !alreadyOpen {
 		m.joinChannelOnTransport(name)
-		m.appendActivity(activityEntry{
+		m.activity.add(activityEntry{
 			Kind: activityChannel,
 			Text: fmt.Sprintf("opened #%s", name),
 		})
@@ -46,7 +46,7 @@ func (m shellModel) closeChannel(channel string) (shellModel, tea.Cmd) {
 		return m, nil
 	}
 	m.partChannelOnTransport(name)
-	m.appendActivity(activityEntry{
+	m.activity.add(activityEntry{
 		Kind: activityChannel,
 		Text: fmt.Sprintf("closed #%s", name),
 	})

@@ -57,7 +57,7 @@ func (m shellModel) resolveStreamStatusCommand() tea.Cmd {
 // state from a Get Streams poll and, once a channel's status is known from a
 // prior poll, logs an activity entry for a live<->offline transition. The
 // very first poll for a channel only establishes that baseline silently, the
-// same convention applyNewFollowerActivity uses, so twi doesn't log a
+// same convention activityLog.recordNewFollowers uses, so twi doesn't log a
 // misleading "went live" for a stream that was already live before twi
 // started.
 func (m *shellModel) applyStreamStatusResults(results []broadcast.StreamInfo) {
@@ -80,7 +80,7 @@ func (m *shellModel) applyStreamStatusResults(results []broadcast.StreamInfo) {
 			if result.Live {
 				text = "stream went live"
 			}
-			m.appendActivity(activityEntry{
+			m.activity.add(activityEntry{
 				Kind:    activityStreamStatus,
 				Channel: state.name,
 				Text:    text,

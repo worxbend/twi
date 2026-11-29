@@ -68,7 +68,7 @@ type shellModel struct {
 	display  displayState
 	panes    paneState
 	frames   frameState
-	activity activityState
+	activity activityLog
 	metrics  channelMetricsState
 	runtime  runtimeMetricsState
 	emotes   emoteIndexState
@@ -170,13 +170,9 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			sidebarWidthOverride:  cfg.UI.SidebarWidth,
 			activityWidthOverride: cfg.UI.ActivityWidth,
 		},
-		debugRecording: cfg.Debug.Enabled,
-		settings:       shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
-		activity: activityState{
-			// -1 means "no membership burst is being coalesced". Zero would
-			// name the first activity row as an open burst before one exists.
-			membershipBurstIndex: -1,
-		},
+		debugRecording:  cfg.Debug.Enabled,
+		settings:        shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
+		activity:        newActivityLog(),
 		width:           defaultShellWidth,
 		height:          defaultShellHeight,
 		focus:           focusChat,

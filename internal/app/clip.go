@@ -62,7 +62,7 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 		activityText = "Clip created (" + rangeLabel + "): " + msg.clip.EditURL
 	}
 	state.notice = statusNotice{kind: noticeSuccess, text: created, at: m.frames.lastFrameAt}
-	m.appendActivity(activityEntry{
+	m.activity.add(activityEntry{
 		Kind:    activityClip,
 		Channel: msg.channel,
 		Text:    activityText,
