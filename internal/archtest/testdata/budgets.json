@@ -38,7 +38,6 @@
     "func:internal/app.shellModel.viewContent": 64,
     "func:internal/archtest.TestBudgetEngine": 127,
     "func:internal/archtest.TestImportsRuleEngine": 61,
-    "func:internal/auth.(*TwitchDeviceLogin).WaitDevice": 62,
     "func:internal/auth.(*TwitchOAuthLoginFlow).CompleteLogin": 67,
     "func:internal/auth.TestTwitchOAuthLoginFlowCallbackSuccessExchangesValidatesAndCapturesRefreshToken": 98,
     "func:internal/auth.TestTwitchOAuthLoginFlowRedactsBodyReadCancellation": 84,
