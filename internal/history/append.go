@@ -44,11 +44,12 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 		return nil, err
 	}
 	defer tx.Rollback()
+	lookup := moderationLookup{tx: tx, stmts: s.appendSQL.bind(ctx, tx)}
 	results := make([]AppendResult, 0, len(records))
 	moderation := batchModeration{}
 	facts := batchFacts{}
 	for i, record := range records {
-		r, inserted, err := s.appendRecord(ctx, tx, facts, record)
+		r, inserted, err := s.appendRecord(ctx, lookup, facts, record)
 		if err != nil {
 			return nil, storageError(err)
 		}
@@ -95,22 +96,24 @@ func (m batchModeration) changed(i int, result AppendResult) bool {
 	return result.Inserted && moderated && i < last && isRedactableKind(kindOf(result.Record))
 }
 
-func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, r automation.Record) (automation.Record, bool, error) {
+// appendRecord normalizes, redacts and stores r through lookup, the batch's
+// transaction and statements, and applies r when it is moderation.
+func (s *Store) appendRecord(ctx context.Context, lookup moderationLookup, facts batchFacts, r automation.Record) (automation.Record, bool, error) {
 	r, e := normalizeObserved(r, s.now())
 	if e != nil {
 		return r, false, e
 	}
 	if isRedactableKind(kindOf(r)) {
-		if r, e = (moderationLookup{tx: tx}).redactModerated(ctx, facts, r); e != nil {
+		if r, e = lookup.redactModerated(ctx, facts, r); e != nil {
 			return r, false, e
 		}
 	}
 	if isModerationKind(kindOf(r)) {
-		if e = s.moderate(ctx, tx, r); e != nil {
+		if e = s.moderate(ctx, lookup.tx, r); e != nil {
 			return r, false, e
 		}
 	}
-	seq, inserted, e := insertEvent(ctx, tx, r)
+	seq, inserted, e := insertEvent(ctx, lookup.stmts.insertEvent, r)
 	if e != nil || !inserted {
 		return r, false, e
 	}
@@ -128,9 +131,11 @@ const (
 
 // moderationLookup answers, inside one AppendBatch transaction, whether
 // moderation stored earlier removed a record or the parent it replies to.
-// A record observed after its moderation is born redacted.
+// A record observed after its moderation is born redacted. stmts are the
+// append statements bound to tx.
 type moderationLookup struct {
-	tx *sql.Tx
+	tx    *sql.Tx
+	stmts appendStatements
 }
 
 // redactModerated returns r redacted when earlier moderation removed it, and
@@ -165,10 +170,10 @@ func (l moderationLookup) redactModerated(ctx context.Context, facts batchFacts,
 // the driver forces to the heap, so a clean record costs one allocation.
 func (l moderationLookup) isErased(ctx context.Context, r automation.Record) (bool, error) {
 	var n int
-	if e := l.tx.QueryRowContext(ctx, tombstonedSQL, r.Channel.Login, r.ID).Scan(&n); e != nil || n > 0 {
+	if e := l.stmts.tombstoned.QueryRowContext(ctx, r.Channel.Login, r.ID).Scan(&n); e != nil || n > 0 {
 		return n > 0, e
 	}
-	if e := l.tx.QueryRowContext(ctx, behindBoundarySQL, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil || n > 0 {
+	if e := l.stmts.behindBoundary.QueryRowContext(ctx, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil || n > 0 {
 		return n > 0, e
 	}
 	if kindOf(r) != kindUserNotice {
@@ -182,9 +187,10 @@ const maxPayloadBytes = 1 << 20
 
 const insertEventSQL = "INSERT OR IGNORE INTO events(channel,channel_id,kind,message_id,delivery_id,event_at,received_at,deleted,payload,author_id,author_login,reply_parent_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
 
-// insertEvent stores normalized record r and returns its sequence. inserted
-// is false when INSERT OR IGNORE kept a row the store already holds.
-func insertEvent(ctx context.Context, tx *sql.Tx, r automation.Record) (seq int64, inserted bool, err error) {
+// insertEvent stores normalized record r with insert, the prepared
+// insertEventSQL, and returns its sequence. inserted is false when INSERT OR
+// IGNORE kept a row the store already holds.
+func insertEvent(ctx context.Context, insert *sql.Stmt, r automation.Record) (seq int64, inserted bool, err error) {
 	payload, err := json.Marshal(r)
 	if err != nil {
 		return 0, false, err
@@ -192,7 +198,7 @@ func insertEvent(ctx context.Context, tx *sql.Tx, r automation.Record) (seq int6
 	if len(payload) > maxPayloadBytes {
 		return 0, false, errors.New("normalized history record exceeds 1 MiB")
 	}
-	res, err := tx.ExecContext(ctx, insertEventSQL, r.Channel.Login, r.Channel.ID, r.Type, r.ID, r.DeliveryID, r.EventAt.UnixNano(), r.ReceivedAt.UnixNano(), r.Deleted, payload, r.Author.ID, r.Author.Login, replyParentID(r))
+	res, err := insert.ExecContext(ctx, r.Channel.Login, r.Channel.ID, r.Type, r.ID, r.DeliveryID, r.EventAt.UnixNano(), r.ReceivedAt.UnixNano(), r.Deleted, payload, r.Author.ID, r.Author.Login, replyParentID(r))
 	if err != nil {
 		return 0, false, err
 	}

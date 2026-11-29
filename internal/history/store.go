@@ -29,7 +29,8 @@ type Store struct {
 	lock       *privatefs.FileLock
 	mu         sync.Mutex
 	schema     int
-	now        func() time.Time // wallClock outside tests
+	now        func() time.Time  // wallClock outside tests
+	appendSQL  *appendStatements // prepared for writers only
 }
 type Query struct {
 	Channels                []string
@@ -55,9 +56,12 @@ func (s *Store) Close() error {
 	if s == nil {
 		return nil
 	}
-	var err error
+	err := s.appendSQL.close()
+	s.appendSQL = nil
 	if s.db != nil {
-		err = s.db.Close()
+		if e := s.db.Close(); err == nil {
+			err = e
+		}
 		s.db = nil
 	}
 	if s.lock != nil {

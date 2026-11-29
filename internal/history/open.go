@@ -190,6 +190,9 @@ func startStore(parent context.Context, s *Store, mode openMode) error {
 		if err = startWriter(ctx, s.db); err != nil {
 			return err
 		}
+		if s.appendSQL, err = prepareAppendStatements(ctx, s.db); err != nil {
+			return err
+		}
 	}
 	return loadIdentity(ctx, s)
 }

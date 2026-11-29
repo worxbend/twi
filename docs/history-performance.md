@@ -187,6 +187,26 @@ rows (200 replies) and their FTS entries: real writes, no channel scan. Each
 insert now maintains up to three more partial indexes, which the plain batch
 benchmark cannot separate from host noise.
 
+T-103 (2026-11-29, same CPU and Go, all 16 threads, load average 12-45).
+A CPU profile of the batch benchmarks put SQLite statement preparation
+(`sqlite3Prepare`) at about 34% of `AppendBatch` CPU, over PERF-016's 10%
+threshold. A writer now prepares the three statements every record runs (the
+tombstone and boundary lookups and the insert) once at open, and each batch
+binds them to its transaction with `tx.StmtContext`. Before (pre-T-103) and
+after binaries were interleaved, five samples each, medians:
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| `BenchmarkAppendBatch100` (plain), 20k rows | 16.3 ms, 7,913 allocs, 557 KB | 10.1 ms, 8,824 allocs, 619 KB |
+| `BenchmarkAppendBatch100Replies`, 20k rows | 22.3 ms, 13,130 allocs, 747 KB | 18.6 ms, 14,043 allocs, 809 KB |
+
+`database/sql` allocates about nine more objects per record on the prepared
+path (statement dependency tracking), so allocations rise 7-12% while time
+falls 17-38%. PERF-017 (same task) re-reads only the records a later in-batch
+moderation reached; `BenchmarkAppendBatch100AfterDeletion`, one deletion then
+99 messages, went from 11,400 to 7,900 allocations per batch before the
+prepared statements landed.
+
 # Schema 8 moderation columns
 
 Schema 8 copies `author.id`, `author.login` and `reply.parent_id` from each
