@@ -8,9 +8,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// AuthorizationGrant forwards to the domain type while callers migrate.
-type AuthorizationGrant = twitch.AuthorizationGrant
-
 type authorizationGrantWire struct {
 	UserID     string              `json:"user_id"`
 	Scopes     []twitch.TokenScope `json:"scopes"`
