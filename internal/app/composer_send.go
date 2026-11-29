@@ -20,49 +20,32 @@ const maxPendingComposerSends = 100
 // - hands the text back to the composer instead of dropping it.
 
 // queueComposerSend turns whatever is in the composer into a queued send. It
-// first gives the slash commands that never reach Twitch (/channels, /clip)
-// their chance to claim the draft, then appends the rest to this channel's
-// queue and starts it if nothing else is in flight.
-func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
+// first offers the draft to the composer's own slash commands
+// (composerCommands), which never reach Twitch, then appends the rest to
+// this channel's queue and starts it if nothing else is in flight.
+func (m shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 	state := m.activeChannelState()
 	draft := strings.TrimSpace(state.composer.text)
-	// /channels never reaches Twitch: bare, it opens the picker; with a name,
-	// it opens that channel directly.
-	if channel, isChannelCommand := composerChannelCommand(draft); isChannelCommand {
-		state.composer.clearDraft()
-		if channel == "" {
-			return *m, m.openChannelPicker()
+	for _, command := range composerCommands {
+		if next, cmd, handled := command(m, state, draft); handled {
+			return next, cmd
 		}
-		return m.openChannel(channel)
-	}
-	if m.channels.empty() {
-		state.notice = statusNotice{kind: noticeError, text: "no channel open: /channels or " + channelPickerKeyHint, at: m.frames.lastFrameAt}
-		return *m, nil
-	}
-	if offsets, isClip, parseErr := parseClipCommand(draft); isClip {
-		if parseErr != nil {
-			state.notice = statusNotice{kind: noticeError, text: "clip: " + parseErr.Error(), at: m.frames.lastFrameAt}
-			return *m, nil
-		}
-		state.composer.clearDraft()
-		state.composer.replyTo = nil
-		return *m, m.scheduleClipCreate(state, offsets)
 	}
 	text, action := composerSendText(draft)
 	if text == "" {
 		if action {
 			state.sending.report(composerSendFailed, "usage: /me <action>")
 		}
-		return *m, nil
+		return m, nil
 	}
 	if _, canSend := m.services.client.(livechat.Sender); !canSend {
 		state.sending.report(composerSendFailed, "send unavailable for this chat source")
-		return *m, nil
+		return m, nil
 	}
 
 	if len(state.sending.queue) >= maxPendingComposerSends {
 		state.sending.report(composerSendFailed, "send queue full; draft retained")
-		return *m, nil
+		return m, nil
 	}
 
 	m.nextSend++
@@ -80,7 +63,8 @@ func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 	state.composer.replyTo = nil
 	state.sending.report(composerSendQueued, fmt.Sprintf("queued for #%s", channel))
 	m.debugSendQueued(state.sending.queue[len(state.sending.queue)-1])
-	return *m, m.startNextComposerSend(state)
+	cmd := m.startNextComposerSend(state)
+	return m, cmd
 }
 
 // startNextComposerSend takes the head of the queue and asks the client to
