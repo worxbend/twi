@@ -66,7 +66,7 @@ func (b *produceBatch) finish(ctx context.Context, err error) exitCode {
 		return b.exitCode(exitLocalIO)
 	case errors.Is(err, bufio.ErrTooLong):
 		b.index++
-		b.recordInvalid(ctx, producerInput{}, errRecordTooLarge)
+		b.recordInvalid(ctx, automation.ProducerInput{}, errRecordTooLarge)
 		dataDiagnostic(b.stderr, b.o.dataOptions, "invalid_input", errRecordTooLarge)
 		return b.exitCode(exitUsage)
 	default:
@@ -118,7 +118,7 @@ func (b *produceBatch) process(ctx context.Context, raw []byte) bool {
 }
 
 // recordInvalid writes the invalid receipt of the current record.
-func (b *produceBatch) recordInvalid(ctx context.Context, input producerInput, err error) bool {
+func (b *produceBatch) recordInvalid(ctx context.Context, input automation.ProducerInput, err error) bool {
 	if b.cancelled(ctx) {
 		return false
 	}
@@ -138,7 +138,7 @@ func (b *produceBatch) cancelled(ctx context.Context) bool {
 	return true
 }
 
-func (b *produceBatch) newReceipt(channel string, input producerInput) automation.SendResult {
+func (b *produceBatch) newReceipt(channel string, input automation.ProducerInput) automation.SendResult {
 	return automation.SendResult{SchemaVersion: 1, Type: automation.RecordTypeSendResult, InputIndex: b.index, ClientID: input.ClientID, Channel: automation.Channel{Login: channel}, Status: "validated"}
 }
 

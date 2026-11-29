@@ -13,7 +13,6 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history/sqlite"
-	"github.com/worxbend/twi/internal/output"
 )
 
 func TestHistoryUpgradeRepairsLegacyNoticeWithoutRetentionChanges(t *testing.T) {
@@ -55,7 +54,7 @@ func TestHistoryUpgradeRepairsLegacyNoticeWithoutRetentionChanges(t *testing.T) 
 	if code := runHistory(ctx, sqliteHistory, invocation{args: []string{"upgrade", "--history", path}, stdout: &stdout, stderr: &stderr}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
-	var after output.HistoryStatusV1
+	var after automation.HistoryStatus
 	if err := json.Unmarshal(stdout.Bytes(), &after); err != nil {
 		t.Fatal(err)
 	}

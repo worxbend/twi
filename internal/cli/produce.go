@@ -35,7 +35,6 @@ type producerOptions struct {
 	action, skipEmpty, broadcast, dryRun         bool
 	interval, timeout, duration                  time.Duration
 }
-type producerInput = automation.ProducerInput
 
 // parseProducer parses the `twi produce` command line. A non-nil error has
 // already been reported: errHelp after help, any other after a usage error.
@@ -126,8 +125,8 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, er
 	}
 	return o, nil
 }
-func validateProducerInput(raw []byte, o producerOptions) (producerInput, []string, error) {
-	var input producerInput
+func validateProducerInput(raw []byte, o producerOptions) (automation.ProducerInput, []string, error) {
+	var input automation.ProducerInput
 	if len(raw) > maxProduceRecord {
 		return input, nil, errRecordTooLarge
 	}

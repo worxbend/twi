@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
@@ -66,12 +67,7 @@ func dataDiagnostic(w io.Writer, o dataOptions, code string, err error) {
 	}
 	message := config.RedactDisplayValue(err.Error())
 	if o.diagnosticFormat == "jsonl" {
-		_ = json.NewEncoder(w).Encode(struct {
-			SchemaVersion int    `json:"schema_version"`
-			Type          string `json:"type"`
-			Code          string `json:"code"`
-			Message       string `json:"message"`
-		}{1, "diagnostic", code, message})
+		_ = json.NewEncoder(w).Encode(automation.Diagnostic{SchemaVersion: 1, Type: automation.RecordTypeDiagnostic, Code: code, Message: message})
 	} else {
 		_, _ = fmt.Fprintf(w, "%s: %s\n", code, message)
 	}

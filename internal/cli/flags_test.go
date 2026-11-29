@@ -86,7 +86,7 @@ var channelListPaths = map[string]func(t *testing.T, value string) string{
 	},
 	"produce JSONL record": func(t *testing.T, value string) string {
 		o := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl"}
-		record, err := json.Marshal(producerInput{Channel: value, Text: "hi"})
+		record, err := json.Marshal(automation.ProducerInput{Channel: value, Text: "hi"})
 		if err != nil {
 			t.Fatal(err)
 		}

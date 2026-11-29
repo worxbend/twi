@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
 	"time"
@@ -97,19 +98,19 @@ func runHistory(ctx context.Context, d historyDeps, in invocation) exitCode {
 
 // historyStatusV1 publishes s as a history_status record. Empty lists stay
 // nil, so they still encode as null.
-func historyStatusV1(s history.StoreStatus) output.HistoryStatusV1 {
-	v := output.HistoryStatusV1{Type: "history_status", SchemaVersion: 1, DatabaseSchema: s.DatabaseSchema,
+func historyStatusV1(s history.StoreStatus) automation.HistoryStatus {
+	v := automation.HistoryStatus{Type: automation.RecordTypeHistoryStatus, SchemaVersion: 1, DatabaseSchema: s.DatabaseSchema,
 		Path: s.Path, PrivateFiles: s.PrivateFiles, Bytes: s.Bytes, RetentionAge: s.RetentionAge, MaxBytes: s.MaxBytes,
 		UUID: s.UUID, HighWater: s.HighWater, LowWater: s.LowWater,
 		CapturesTruncated: s.CapturesTruncated, GapsTruncated: s.GapsTruncated}
 	for _, c := range s.Captures {
-		v.Captures = append(v.Captures, output.HistoryCaptureV1(c))
+		v.Captures = append(v.Captures, automation.HistoryCapture(c))
 	}
 	for _, g := range s.Gaps {
-		v.Gaps = append(v.Gaps, output.HistoryGapV1(g))
+		v.Gaps = append(v.Gaps, automation.HistoryGap(g))
 	}
 	return v
 }
-func historyPruneV1(r history.PruneReport) output.HistoryPruneV1 {
-	return output.HistoryPruneV1{SchemaVersion: 1, Type: "history_prune", Records: r.Records, Through: r.Through, Bytes: r.Bytes, DryRun: r.DryRun}
+func historyPruneV1(r history.PruneReport) automation.HistoryPrune {
+	return automation.HistoryPrune{SchemaVersion: 1, Type: automation.RecordTypeHistoryPrune, Records: r.Records, Through: r.Through, Bytes: r.Bytes, DryRun: r.DryRun}
 }

@@ -16,20 +16,15 @@ import (
 	"time"
 )
 
-// The contract tests below pin producer input and diagnostic records,
-// published in docs/schemas. The automation and history packages pin the
-// other record types the same way.
+// The contract test below pins the diagnostic record that dataDiagnostic
+// emits. The automation package pins the tags and fixtures of every
+// published DTO.
 
 const contractSchemaDir = "../../docs/schemas"
 
 type contractSchema struct {
 	Required   []string                   `json:"required"`
 	Properties map[string]json.RawMessage `json:"properties"`
-}
-
-func TestContractProducerInputTagsMatchSchema(t *testing.T) {
-	t.Parallel()
-	assertNamesMatchSchema(t, "producer-input-v1.schema.json", "producerInput json tags", contractJSONNames(reflect.TypeFor[producerInput]()))
 }
 
 func TestContractDiagnosticMatchesSchemaAndFixture(t *testing.T) {
@@ -87,26 +82,6 @@ func loadContractSchema(t *testing.T, name string) contractSchema {
 		t.Fatalf("%s: %v", name, err)
 	}
 	return schema
-}
-
-// contractJSONNames lists the encoding/json field names of a flat struct.
-// Embedded structs are not flattened; the producer input DTO embeds none.
-func contractJSONNames(goType reflect.Type) []string {
-	var names []string
-	for field := range goType.Fields() {
-		if !field.IsExported() {
-			continue
-		}
-		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if name == "-" && options == "" {
-			continue
-		}
-		if name == "" {
-			name = field.Name
-		}
-		names = append(names, name)
-	}
-	return names
 }
 
 func contractFixture(t *testing.T, recordType string) []byte {
