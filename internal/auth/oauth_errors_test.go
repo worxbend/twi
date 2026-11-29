@@ -193,3 +193,28 @@ func TestTwitchOAuthLoginFlowDoesNotExposeRawWrappedErrors(t *testing.T) {
 	}
 	assertTextDoesNotLeak(t, formatted, "callback-code", "client-secret", "state-secret")
 }
+
+// A 307 or 308 makes Go replay the form, client secret and code included, to
+// the new host; the exchange must stop at the redirect instead.
+func TestTwitchOAuthLoginFlowDoesNotForwardCodeToRedirect(t *testing.T) {
+	forwarded := false
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded = true }))
+	defer target.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+
+	flow, challenge := beginTestOAuthLogin(t, server.URL)
+	_, err := flow.CompleteLogin(context.Background(), LoginCallback{
+		Code:          secret.NewSecret("callback-code"),
+		State:         secret.NewSecret("state-secret"),
+		ExpectedState: challenge.State,
+	})
+	if err == nil || forwarded {
+		t.Fatalf("CompleteLogin error = %v forwarded = %t, want the redirect refused", err, forwarded)
+	}
+	if !strings.Contains(err.Error(), "exchange Twitch OAuth code: Twitch returned HTTP 307") {
+		t.Fatalf("error = %q, want the redirect status", err.Error())
+	}
+}

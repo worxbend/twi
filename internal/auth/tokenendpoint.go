@@ -178,9 +178,10 @@ func (e TokenEndpoint) now() time.Time {
 
 // postForm posts form to an id.twitch.tv endpoint and returns the status and
 // body. It never follows a redirect: Go would replay the form, client secret
-// and refresh token included, to whatever host the redirect names. A body
-// over maxOAuthResponseBodySize is refused, and the request is bounded by
-// timeout. When ctx ends first its error is returned bare.
+// and refresh token included, to whatever host the redirect names. A 200
+// body over maxOAuthResponseBodySize is refused; a refusal's body is cut to
+// that size, since only its status and a capped detail are used. The request
+// is bounded by timeout. When ctx ends first its error is returned bare.
 func postForm(ctx context.Context, client *http.Client, timeout time.Duration, endpoint string, form url.Values) (int, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -205,7 +206,10 @@ func postForm(ctx context.Context, client *http.Client, timeout time.Duration, e
 		return 0, nil, fmt.Errorf("%w: %w", ErrTokenResponseUnreadable, err)
 	}
 	if len(body) > maxOAuthResponseBodySize {
-		return 0, nil, fmt.Errorf("%w: body exceeds %d bytes", ErrTokenResponseUnreadable, maxOAuthResponseBodySize)
+		if response.StatusCode == http.StatusOK {
+			return 0, nil, fmt.Errorf("%w: body exceeds %d bytes", ErrTokenResponseUnreadable, maxOAuthResponseBodySize)
+		}
+		body = body[:maxOAuthResponseBodySize]
 	}
 	return response.StatusCode, body, nil
 }

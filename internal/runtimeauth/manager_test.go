@@ -107,3 +107,41 @@ func TestRefreshHTTPFailuresKeepErrorClass(t *testing.T) {
 		})
 	}
 }
+
+// A 307 or 308 makes Go replay the form, refresh token and client secret
+// included, to the new host; the refresh must stop at the redirect instead.
+func TestRefreshDoesNotForwardSecretsToRedirect(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	forwarded := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		forwarded = true
+		_, _ = w.Write([]byte(`{"access_token":"stolen"}`))
+	}))
+	defer target.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), TokenURL: server.URL})
+
+	err := manager.Refresh(context.Background())
+	if err == nil || forwarded || !strings.Contains(err.Error(), "HTTP 307") {
+		t.Fatalf("Refresh error = %v forwarded = %t, want the redirect refused", err, forwarded)
+	}
+}
+
+// A token answer is a few hundred bytes; anything over the 4 KiB cap every
+// token endpoint call shares is refused rather than decoded.
+func TestRefreshRejectsOversizedResponse(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"access_token":"new-access","pad":"` + strings.Repeat("x", 8192) + `"}`))
+	}))
+	defer server.Close()
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), TokenURL: server.URL})
+
+	err := manager.Refresh(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "invalid OAuth refresh response") || manager.Token() != "old" {
+		t.Fatalf("Refresh error = %v token = %q, want the oversized answer refused", err, manager.Token())
+	}
+}

@@ -219,14 +219,6 @@ type oauthLoginAttempt struct {
 	ExpiresAt    time.Time
 }
 
-type oauthExchangedToken struct {
-	AccessToken  secret.Secret
-	RefreshToken secret.Secret
-	TokenType    string
-	ExpiresAt    time.Time
-	Scopes       []Scope
-}
-
 type oauthValidatedToken struct {
 	ClientID  string
 	Identity  Identity
@@ -373,55 +365,21 @@ func (f *TwitchOAuthLoginFlow) consumeAttempt(state string) (oauthLoginAttempt, 
 	return attempt, nil
 }
 
-func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLoginAttempt, code secret.Secret, redactor secret.Redactor) (oauthExchangedToken, error) {
-	form := url.Values{}
-	form.Set("grant_type", "authorization_code")
-	form.Set("client_id", attempt.ClientID)
-	form.Set("client_secret", attempt.ClientSecret.Reveal())
-	form.Set("code", code.Reveal())
-	form.Set("redirect_uri", attempt.RedirectURI)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.tokens.url(), strings.NewReader(form.Encode()))
-	if err != nil {
-		return oauthExchangedToken{}, oauthSafeError("create Twitch OAuth token request", err, redactor)
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	resp, err := f.httpClient.Do(req)
-	if err != nil {
-		return oauthExchangedToken{}, oauthSafeError("exchange Twitch OAuth code", err, redactor)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		detail, err := oauthResponseDetail(resp.Body)
-		if err != nil {
-			return oauthExchangedToken{}, oauthSafeError("read Twitch OAuth token response", err, redactor)
-		}
-		return oauthExchangedToken{}, oauthStatusError("exchange Twitch OAuth code", resp.StatusCode, detail, redactor)
-	}
-
-	var decoded oauthTokenResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOAuthResponseBodySize)).Decode(&decoded); err != nil {
-		return oauthExchangedToken{}, oauthSafeError("decode Twitch OAuth token response", err, redactor)
-	}
-
-	accessToken := strings.TrimSpace(decoded.AccessToken)
-	if accessToken == "" {
-		return oauthExchangedToken{}, errors.New("exchange Twitch OAuth code: token response did not include an access token")
-	}
-
-	scopes := Scopes(decoded.Scope...)
-
-	tokens := oauthExchangedToken{
-		AccessToken:  secret.NewSecret(accessToken),
-		RefreshToken: secret.NewSecret(strings.TrimSpace(decoded.RefreshToken)),
-		TokenType:    strings.TrimSpace(decoded.TokenType),
-		Scopes:       cloneScopes(scopes),
-	}
-	if decoded.ExpiresIn > 0 {
-		tokens.ExpiresAt = f.now().Add(time.Duration(decoded.ExpiresIn) * time.Second)
+func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLoginAttempt, code secret.Secret, redactor secret.Redactor) (TokenSet, error) {
+	app := ClientApp{ID: attempt.ClientID, Secret: attempt.ClientSecret}
+	tokens, err := f.tokens.ExchangeCode(ctx, app, code, attempt.RedirectURI)
+	var refusal *TokenStatusError
+	switch {
+	case errors.As(err, &refusal):
+		return TokenSet{}, oauthStatusError("exchange Twitch OAuth code", refusal.Status, refusal.Detail, redactor)
+	case errors.Is(err, ErrTokenResponseUnreadable):
+		return TokenSet{}, oauthSafeError("read Twitch OAuth token response", err, redactor)
+	case errors.Is(err, ErrTokenResponseInvalid):
+		return TokenSet{}, oauthSafeError("decode Twitch OAuth token response", err, redactor)
+	case err != nil:
+		return TokenSet{}, oauthSafeError("exchange Twitch OAuth code", err, redactor)
+	case !tokens.AccessToken.Present():
+		return TokenSet{}, errors.New("exchange Twitch OAuth code: token response did not include an access token")
 	}
 	return tokens, nil
 }

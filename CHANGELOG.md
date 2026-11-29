@@ -20,6 +20,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Security
 
+- The `twi login` code exchange and the token refresh no longer follow an
+  HTTP redirect from the Twitch token endpoint, which would have replayed the
+  client secret and refresh token to the new host. A token response over
+  4 KiB is refused (the refresh accepted up to 64 KiB).
 - **Signed release provenance:** tagged releases now carry a GitHub build
   provenance attestation for every asset; verify with `gh attestation verify`.
 - OAuth login errors strip terminal escape and bidi control characters from

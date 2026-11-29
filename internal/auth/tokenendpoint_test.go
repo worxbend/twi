@@ -124,6 +124,20 @@ func TestTokenEndpointRejectsOversizedBody(t *testing.T) {
 	}
 }
 
+func TestTokenEndpointKeepsStatusOfOversizedRefusal(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, strings.Repeat("x", 2*maxOAuthResponseBodySize))
+	}))
+	defer server.Close()
+
+	_, err := TokenEndpoint{URL: server.URL}.Refresh(context.Background(), ClientApp{ID: "client-id"}, secret.NewSecret("refresh"))
+	var status *TokenStatusError
+	if !errors.As(err, &status) || status.Status != http.StatusBadRequest || len(status.Detail) != maxOAuthResponseBodySize {
+		t.Fatalf("Refresh error = %v, want a 400 with the detail cut to %d bytes", err, maxOAuthResponseBodySize)
+	}
+}
+
 func TestTokenEndpointDoesNotFollowRedirects(t *testing.T) {
 	forwarded := false
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded = true }))

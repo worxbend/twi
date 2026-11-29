@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
-	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
 
 var ErrCredentialStore = errors.New("private credential store failure")
@@ -34,6 +32,7 @@ type Config struct {
 type Manager struct {
 	mu          sync.RWMutex
 	config      Config
+	tokens      auth.TokenEndpoint
 	identity    twitch.TokenIdentity
 	scopes      []auth.Scope
 	validatedAt time.Time
@@ -46,10 +45,7 @@ func New(cfg Config) *Manager {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 15 * time.Second}
 	}
-	if cfg.TokenURL == "" {
-		cfg.TokenURL = auth.DefaultTwitchOAuthTokenURL
-	}
-	return &Manager{config: cfg}
+	return &Manager{config: cfg, tokens: auth.TokenEndpoint{URL: cfg.TokenURL, Client: cfg.HTTPClient}}
 }
 func (m *Manager) Token() string {
 	m.mu.RLock()
@@ -142,38 +138,17 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 				return nil
 			}
 		}
-		values := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {previous.RefreshToken.Reveal()}, "client_id": {previous.ClientID}, "client_secret": {previous.ClientSecret.Reveal()}}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.config.TokenURL, strings.NewReader(values.Encode()))
+		tokens, err := m.tokens.Refresh(ctx, previous.Credential().Client, previous.RefreshToken)
 		if err != nil {
-			return twitch.NewSafeError("cannot create OAuth refresh request", err)
+			return refreshFailure(err)
 		}
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		resp, err := m.config.HTTPClient.Do(req)
-		if err != nil {
-			return twitch.NewSafeError("OAuth refresh request failed", err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusBadRequest {
-				return fmt.Errorf("OAuth refresh rejected (HTTP %d); run twi login: %w", resp.StatusCode, twitch.ErrAuthFailed)
-			}
-			return fmt.Errorf("OAuth refresh endpoint unavailable (HTTP %d)", resp.StatusCode)
-		}
-		var result struct {
-			AccessToken  string `json:"access_token"`
-			RefreshToken string `json:"refresh_token"`
-		}
-		err = jsonbody.Decode(resp.Body, 64*1024, &result)
-		if err == nil && result.AccessToken == "" {
-			err = errors.New("access_token missing")
-		}
-		if err != nil {
-			return twitch.NewSafeError("invalid OAuth refresh response", err)
+		if !tokens.AccessToken.Present() {
+			return twitch.NewSafeError("invalid OAuth refresh response", errors.New("access_token missing"))
 		}
 		refreshed := previous
-		refreshed.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(result.AccessToken))
-		if result.RefreshToken != "" {
-			refreshed.RefreshToken = secret.NewSecret(result.RefreshToken)
+		refreshed.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(tokens.AccessToken.Reveal()))
+		if tokens.RefreshToken.Present() {
+			refreshed.RefreshToken = tokens.RefreshToken
 		}
 		m.config.Credentials = refreshed
 		if m.config.Persist != nil {
@@ -183,6 +158,27 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// refreshFailure is the session error for a failed refresh_token grant. Only
+// a refusal of the grant itself (400, 401, 403) is an auth failure; the
+// cause's text can carry tokens, so it stays behind a safe message.
+func refreshFailure(err error) error {
+	var refusal *auth.TokenStatusError
+	switch {
+	case errors.As(err, &refusal) && isGrantRefusal(refusal.Status):
+		return fmt.Errorf("OAuth refresh rejected (HTTP %d); run twi login: %w", refusal.Status, twitch.ErrAuthFailed)
+	case errors.As(err, &refusal):
+		return fmt.Errorf("OAuth refresh endpoint unavailable (HTTP %d)", refusal.Status)
+	case errors.Is(err, auth.ErrTokenResponseInvalid), errors.Is(err, auth.ErrTokenResponseUnreadable):
+		return twitch.NewSafeError("invalid OAuth refresh response", err)
+	default:
+		return twitch.NewSafeError("OAuth refresh request failed", err)
+	}
+}
+
+func isGrantRefusal(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusUnauthorized || status == http.StatusForbidden
 }
 
 // credentialStoreError hides cause's text, which can carry tokens, while
