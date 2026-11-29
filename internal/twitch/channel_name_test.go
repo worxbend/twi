@@ -79,3 +79,11 @@ func TestValidatedChannelSelectors(t *testing.T) {
 		t.Fatal("empty selector silently dropped")
 	}
 }
+
+// The IRC client has always reported the cap in these words (NET-017).
+func TestErrTooManyChannelsKeepsItsText(t *testing.T) {
+	t.Parallel()
+	if got, want := twitch.ErrTooManyChannels.Error(), "normal Twitch accounts support at most 100 joined channels"; got != want {
+		t.Fatalf("ErrTooManyChannels = %q, want %q", got, want)
+	}
+}

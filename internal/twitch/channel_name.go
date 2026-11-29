@@ -2,8 +2,18 @@ package twitch
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
+
+// MaxJoinedChannels is how many channels a normal Twitch account may have
+// joined at once. Every channel selection twi accepts -- IRC joins, channel
+// leases, capture and history selections -- is bounded by it, so it is
+// written down once, here, with the rest of the channel model.
+const MaxJoinedChannels = 100
+
+// ErrTooManyChannels reports a selection larger than MaxJoinedChannels.
+var ErrTooManyChannels = fmt.Errorf("normal Twitch accounts support at most %d joined channels", MaxJoinedChannels)
 
 // NormalizeChannel turns a channel name in any of the forms a user, a config
 // file or a command-line flag might supply it into the plain name twi uses
