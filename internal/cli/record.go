@@ -67,7 +67,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		dataDiagnostic(stderr, o, "connection_failed", err)
 		return classifyDataError(err)
 	}
-	store, err := openHistoryWriter(o.historyPath)
+	store, err := r.openHistoryWriter(o.historyPath)
 	if err != nil {
 		dataDiagnostic(stderr, o, "storage_failed", err)
 		return exitLocalIO

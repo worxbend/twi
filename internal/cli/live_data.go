@@ -8,6 +8,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
@@ -35,6 +36,11 @@ func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatse
 	if cfg.Twitch.OAuthToken == "" {
 		return nil, fmt.Errorf("auth_scope_missing: missing credentials; run twi login --capability chat-read: %w", twitch.ErrAuthFailed)
 	}
+	return r.newReader(cfg, credentialStatus, req)
+}
+
+// newDataReader builds the reader req selects over cfg's credentials.
+func newDataReader(cfg config.Config, credentialStatus credentials.Resolution, req ReaderRequest) (*chatservice.Service, error) {
 	required := []auth.Scope{auth.ScopeChatRead}
 	if req.Transport == automation.TransportEventSub {
 		required = []auth.Scope{auth.ScopeUserReadChat}
@@ -44,6 +50,7 @@ func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatse
 		return irc.NewClient(headlessIRCConfig(manager, req.Channels))
 	}
 	if req.Transport == automation.TransportEventSub {
+		var err error
 		factory, err = eventSubFactory(cfg, manager, req.Channels, req.AllowPartial, req.ConnectTimeout)
 		if err != nil {
 			return nil, err

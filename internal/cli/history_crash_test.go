@@ -32,7 +32,7 @@ func TestHistoryOutputCrashHelper(t *testing.T) {
 	o := historyOptions(path)
 	o.cursorFile = os.Getenv("TWI_HISTORY_CRASH_CURSOR")
 	o.allowPartial = true
-	consumeHistory(context.Background(), o, time.Now().UTC(), crashAfterOutput{}, os.Stderr)
+	sqliteHistory.consumeHistory(context.Background(), o, time.Now().UTC(), crashAfterOutput{}, os.Stderr)
 	t.Fatal("consumer failed to emit")
 }
 
@@ -56,7 +56,7 @@ func TestOutputBeforeCheckpointCrashReplaysDuplicate(t *testing.T) {
 	o.cursorFile = cursor
 	o.allowPartial = true
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	var replay automation.Record

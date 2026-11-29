@@ -37,7 +37,7 @@ func TestHistoryCursorFileKeepsFingerprintAndSelector(t *testing.T) {
 	o := historyOptions(path)
 	o.cursorFile = filepath.Join(t.TempDir(), "cursor")
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK {
 		t.Fatal(code, diagnostics.String())
 	}
 	cp := readCursorFile(t, o.cursorFile)
@@ -55,7 +55,7 @@ func TestHistoryCursorFileRejectsAnotherSelection(t *testing.T) {
 	first := historyOptions(path)
 	first.cursorFile = cursor
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), first, at, &out, &diagnostics); code != exitOK {
+	if code := sqliteHistory.consumeHistory(context.Background(), first, at, &out, &diagnostics); code != exitOK {
 		t.Fatal(code, diagnostics.String())
 	}
 	otherEvents := first
@@ -66,7 +66,7 @@ func TestHistoryCursorFileRejectsAnotherSelection(t *testing.T) {
 	for name, o := range map[string]consumeOptions{"fingerprint": otherEvents, "selector": otherSelector} {
 		t.Run(name, func(t *testing.T) {
 			var out, diagnostics bytes.Buffer
-			if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
+			if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
 				t.Fatal(code, out.String(), diagnostics.String())
 			}
 			if !strings.Contains(diagnostics.String(), "cursor_expired") {
@@ -86,7 +86,7 @@ func TestHistoryCursorFileRejectsNegativePosition(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 }
@@ -98,7 +98,7 @@ func TestHistoryAfterRejectsForeignCursor(t *testing.T) {
 	o.offset = ""
 	o.after = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA6MQ"
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 	if !strings.Contains(diagnostics.String(), "cursor_expired") {
@@ -113,7 +113,7 @@ func TestHistoryOffsetEndCheckpointsHighWaterWithoutOutput(t *testing.T) {
 	o.offset = "end"
 	o.cursorFile = filepath.Join(t.TempDir(), "cursor")
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK || out.Len() != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 	if cp := readCursorFile(t, o.cursorFile); cp.Position != 5 {
@@ -128,12 +128,12 @@ func TestHistoryTailShortOfLastWarnsOnlyWhenPartial(t *testing.T) {
 	o.offset = ""
 	o.last = 5
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 	o.allowPartial = true
 	diagnostics.Reset()
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK {
 		t.Fatal(code, diagnostics.String())
 	}
 	if got := strings.Count(out.String(), "\n"); got != 2 {
@@ -153,7 +153,7 @@ func TestHistoryEventTimeSinceNotesCoverageUnlessQuiet(t *testing.T) {
 	for _, quiet := range []bool{false, true} {
 		o.quiet = quiet
 		var out, diagnostics bytes.Buffer
-		if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK {
+		if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK {
 			t.Fatal(code, diagnostics.String())
 		}
 		if got := strings.Contains(diagnostics.String(), "event_time_coverage"); got == quiet {

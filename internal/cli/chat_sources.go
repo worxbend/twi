@@ -21,7 +21,7 @@ import (
 // runHistoryChat runs the TUI over the recorded history at opts.historyPath;
 // opts.allowSend adds the acknowledged sender of opts.account.
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) exitCode {
-	source, err := livechat.NewHistorySource(ctx, historySourceOpener(opts.historyPath), cfg.Chat.DefaultChannels, cfg.Chat.ScrollbackLimit)
+	source, err := livechat.NewHistorySource(ctx, r.historySourceOpener(opts.historyPath), cfg.Chat.DefaultChannels, cfg.Chat.ScrollbackLimit)
 	if err != nil {
 		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -44,7 +44,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 }
 
 func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
-	recorder, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), opts.transport)
+	recorder, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), opts.transport)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -84,11 +84,11 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 // openChatRecorder opens the --record-history store at path and a capture
 // recorder over it. It returns a nil recorder and a no-op close when path is
 // empty. closeRecorder ends capture, then closes the store.
-func openChatRecorder(ctx context.Context, path string, channels []string, transport automation.Transport) (recorder livechat.Recorder, closeRecorder func() error, err error) {
+func (d historyDeps) openChatRecorder(ctx context.Context, path string, channels []string, transport automation.Transport) (recorder livechat.Recorder, closeRecorder func() error, err error) {
 	if path == "" {
 		return nil, func() error { return nil }, nil
 	}
-	store, err := openHistoryWriter(path)
+	store, err := d.openHistoryWriter(path)
 	if err != nil {
 		return nil, nil, err
 	}

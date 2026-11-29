@@ -17,7 +17,7 @@ type historyMaintainer interface {
 	Close() error
 }
 
-func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+func runHistory(ctx context.Context, d historyDeps, args []string, stdout, stderr io.Writer) exitCode {
 	stdout, stderr = dataStreams(ctx, stdout, stderr)
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "usage: twi history status|prune|search|upgrade [--history PATH]")
@@ -28,7 +28,7 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) ex
 		return exitOK
 	}
 	if args[0] == "search" {
-		return runHistorySearch(ctx, args[1:], stdout, stderr)
+		return d.runHistorySearch(ctx, args[1:], stdout, stderr)
 	}
 	if args[0] != "status" && args[0] != "prune" && args[0] != "upgrade" {
 		fmt.Fprintln(stderr, "unknown history command")
@@ -67,9 +67,9 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) ex
 	// Maintenance requires an existing database. Upgrade never changes retention
 	// policy or starts network recording; dry-run pruning remains read-only.
 	if args[0] == "upgrade" || args[0] == "prune" && !dry {
-		store, err = openExistingHistoryWriter(ctx, o.historyPath)
+		store, err = d.openExistingHistoryWriter(ctx, o.historyPath)
 	} else {
-		store, err = openHistoryReader(o.historyPath)
+		store, err = d.openHistoryReader(o.historyPath)
 	}
 	if err != nil {
 		dataDiagnostic(stderr, o, "history_unavailable", err)

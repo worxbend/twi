@@ -79,7 +79,7 @@ func TestAppSendIsolationAndActionConflictsBeforeNetwork(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	dryRun := Process{Args: []string{"produce", "-t", "alpha", "--auth", "app", "--sender", "bot", "--dry-run", "-m", "hello"}, Environ: os.Environ(), Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr}
-	if code := RunContext(context.Background(), dryRun); code != 0 {
+	if code := New(testDependencies()).RunContext(context.Background(), dryRun); code != 0 {
 		t.Fatalf("app dry-run=%d %s", code, stderr.String())
 	}
 	var receipt map[string]any

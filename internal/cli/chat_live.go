@@ -43,7 +43,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	// refresh reaches all of them rather than only the connection that
 	// performed it. The logger learns each rotated token through it.
 	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), logger)
-	capture, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), automation.TransportIRC)
+	capture, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), automation.TransportIRC)
 	if err != nil {
 		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO

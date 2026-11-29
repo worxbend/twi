@@ -2,11 +2,8 @@ package cli
 
 import (
 	"context"
-	"io"
 
 	"github.com/worxbend/twi/internal/app"
-	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/notify"
 )
 
@@ -20,15 +17,11 @@ func (n desktopSystemNotifier) Notify(ctx context.Context, notification app.Syst
 	return n.desktop.Notify(ctx, notify.Notification{Title: notification.Title, Body: notification.Body})
 }
 
-// withDesktopNotifier gives the chat shell desktop notifications unless the
-// caller already chose a notifier.
-func withDesktopNotifier(opts app.ClientOptions) app.ClientOptions {
+// withNotifier gives the chat shell the dependencies' system notifier unless
+// the caller already chose one.
+func (d chatDeps) withNotifier(opts app.ClientOptions) app.ClientOptions {
 	if opts.SystemNotifier == nil {
-		opts.SystemNotifier = desktopSystemNotifier{}
+		opts.SystemNotifier = d.notifier
 	}
 	return opts
-}
-
-func runClientWithDesktopNotifier(w io.Writer, cfg config.Config, source livechat.Source, opts app.ClientOptions) error {
-	return app.RunClientWithOptions(w, cfg, source, withDesktopNotifier(opts))
 }

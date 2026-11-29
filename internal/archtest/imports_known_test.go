@@ -5,7 +5,6 @@ package archtest
 // Remove an entry in the commit that removes its edge. Never add one to land
 // a new edge: amend ADR 0011 and productionRules instead.
 var knownViolations = map[string]string{
-	"internal/cli -> internal/assets":          "T-132",
 	"internal/cli -> internal/sendquota":       "T-132",
 	"internal/cli -> internal/storage":         "T-132",
 	"internal/cli -> internal/twitch/eventsub": "T-132",

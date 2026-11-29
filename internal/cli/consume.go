@@ -32,7 +32,7 @@ func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 	}
 	stdout, stderr = dataStreams(ctx, stdout, stderr)
 	if o.historical {
-		return consumeHistory(ctx, o, start, stdout, stderr)
+		return r.consumeHistory(ctx, o, start, stdout, stderr)
 	}
 	service, err := r.openReader(ctx, o.readerRequest(o.transport, o.allowPartial))
 	if err != nil {

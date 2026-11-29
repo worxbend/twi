@@ -34,7 +34,7 @@ type cliResult struct {
 func newTestRunner(t *testing.T, environ ...string) *runner {
 	t.Helper()
 	home := t.TempDir()
-	return newRunner(append([]string{
+	return newRunner(testDependencies(), append([]string{
 		"HOME=" + home,
 		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
 		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),

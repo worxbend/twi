@@ -38,8 +38,8 @@ func commands() []command {
 				return r.runRecord(ctx, in.args, in.stdout, in.stderr)
 			}},
 		{names: []string{"history"}, synopsis: "history status|prune|search|upgrade [--history PATH]",
-			run: func(_ *runner, ctx context.Context, in invocation) exitCode {
-				return runHistory(ctx, in.args, in.stdout, in.stderr)
+			run: func(r *runner, ctx context.Context, in invocation) exitCode {
+				return runHistory(ctx, r.historyDeps, in.args, in.stdout, in.stderr)
 			}},
 		{names: []string{"version"}, synopsis: "version", trackedStreams: true, run: runVersion},
 		{names: []string{"completion"}, synopsis: "completion bash|zsh|fish", trackedStreams: true, run: runCompletion},

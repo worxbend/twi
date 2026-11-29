@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"github.com/worxbend/twi/internal/bootstrap"
 	"github.com/worxbend/twi/internal/cli"
 )
 
@@ -38,7 +39,7 @@ func main() {
 		}
 		cancel()
 	}()
-	code := cli.RunContext(ctx, cli.Process{Args: os.Args[1:], Environ: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
+	code := cli.New(bootstrap.Dependencies()).RunContext(ctx, cli.Process{Args: os.Args[1:], Environ: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
 	signal.Stop(signals)
 	close(done)
 	<-signalDone

@@ -12,20 +12,76 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
 
+// Dependencies are the adapters the commands run on. internal/bootstrap
+// builds them; cli constructs no transport, Twitch API client or SQLite
+// store itself (ADR 0011).
+type Dependencies struct {
+	// NewReader builds the headless chat reader req selects, over cfg's
+	// credentials as status resolved them.
+	NewReader func(cfg config.Config, status credentials.Resolution, req ReaderRequest) (*chatservice.Service, error)
+	// OpenDelivery validates cfg's credentials and opens the producer
+	// delivery settings select.
+	OpenDelivery func(ctx context.Context, cfg config.Config, status credentials.Resolution, settings DeliverySettings) (*producer.Service, error)
+	// NewChatTransport builds the live chat's IRC transports from the
+	// credentials holder has when each one connects.
+	NewChatTransport func(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, status credentials.Resolution) livechat.ChatTransportFactory
+	// NewLiveClientOptions builds the chat UI's Twitch API features over
+	// holder's token.
+	NewLiveClientOptions func(cfg config.Config, holder *credentials.Holder) app.ClientOptions
+	// NewTokenValidator checks a token for doctor and live chat.
+	NewTokenValidator func() auth.TokenValidator
+	// Notifier shows the chat UI's system notifications.
+	Notifier app.SystemNotifier
+	// OpenHistoryReader opens the local history at path read-only;
+	// OpenHistoryWriter opens or creates it as its one writer, and
+	// OpenExistingHistoryWriter opens it as its writer without creating it.
+	// An empty path is the default store.
+	OpenHistoryReader         func(path string) (HistoryReadStore, error)
+	OpenHistoryWriter         func(path string) (HistoryWriteStore, error)
+	OpenExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
+}
+
+// HistoryReadStore is what the history readers use of a store opened
+// read-only: replay, search, status and a dry-run prune.
+type HistoryReadStore interface {
+	history.Reader
+	history.CoverageReader
+	historyMaintainer
+	Search(ctx context.Context, phrase string, channels []string, limit int) ([]history.StoredRecord, error)
+}
+
+// HistoryWriteStore is what capture and maintenance use of the store's one
+// writer.
+type HistoryWriteStore interface {
+	history.Writer
+	historyMaintainer
+}
+
 // The runner's seams, grouped by the commands that use them. runner embeds
 // every group, so r.x still names a seam and a test overrides only the group
 // it exercises.
 
 // dataDeps opens the headless chat reader and the producer delivery.
+// openReader resolves a request's config and credentials, then newReader
+// builds the reader over them.
 type dataDeps struct {
 	openDelivery func(ctx context.Context, cfg config.Config, status credentials.Resolution, settings DeliverySettings) (*producer.Service, error)
 	openReader   func(context.Context, ReaderRequest) (*chatservice.Service, error)
+	newReader    func(cfg config.Config, status credentials.Resolution, req ReaderRequest) (*chatservice.Service, error)
+}
+
+// historyDeps opens the local history store.
+type historyDeps struct {
+	openHistoryReader         func(path string) (HistoryReadStore, error)
+	openHistoryWriter         func(path string) (HistoryWriteStore, error)
+	openExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
 }
 
 // credentialDeps opens the default and the named credential stores, and
@@ -40,7 +96,9 @@ type credentialDeps struct {
 }
 
 // chatDeps builds the live IRC chat source and runs the TUI over a source.
+// notifier is the system notifier the TUI gets unless a caller chose one.
 type chatDeps struct {
+	notifier                       app.SystemNotifier
 	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error)
 	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentials.Holder) app.ClientOptions
 	runLiveChat                    func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error

@@ -3,9 +3,9 @@ package cli
 import (
 	"context"
 	"io"
-	"net/http"
 	"time"
 
+	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
@@ -16,27 +16,33 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/theme"
-	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 // runner owns dependency overrides for one invocation. No mutable command factories are shared.
 type runner struct {
 	environ []string // KEY=value process environment; commands read no other
 	dataDeps
+	historyDeps
 	credentialDeps
 	chatDeps
 	doctorDeps
 	loginDeps
 }
 
-// newRunner wires the production seams over environ. Each default reads r
+// newRunner wires deps into the seams over environ. Each default reads r
 // when called, not when built, so a test may replace r.environ or another
 // seam after newRunner returns.
-func newRunner(environ []string) *runner {
+func newRunner(deps Dependencies, environ []string) *runner {
 	r := &runner{environ: environ}
 	r.dataDeps = dataDeps{
-		openDelivery: newProducerDelivery,
+		openDelivery: deps.OpenDelivery,
 		openReader:   r.makeDataReader,
+		newReader:    deps.NewReader,
+	}
+	r.historyDeps = historyDeps{
+		openHistoryReader:         deps.OpenHistoryReader,
+		openHistoryWriter:         deps.OpenHistoryWriter,
+		openExistingHistoryWriter: deps.OpenExistingHistoryWriter,
 	}
 	r.credentialDeps = credentialDeps{
 		newCredentialStore: func() (storage.CredentialStore, error) {
@@ -50,14 +56,17 @@ func newRunner(environ []string) *runner {
 		},
 	}
 	r.chatDeps = chatDeps{
+		notifier: deps.Notifier,
 		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error) {
-			return livechat.NewIRCSource(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.Chat.DefaultChannels), recorder, logger)
+			return livechat.NewIRCSource(ctx, deps.NewChatTransport(cfg, holder, logger, credentialStatus), channelKeys(cfg.Chat.DefaultChannels), recorder, logger)
 		},
-		newLiveClientOptionsWithHolder: newLiveClientOptions,
-		runLiveChat:                    runClientWithDesktopNotifier,
-		newLiveTokenValidator:          func() auth.TokenValidator { return r.newDoctorTokenValidator() },
+		newLiveClientOptionsWithHolder: deps.NewLiveClientOptions,
+		runLiveChat: func(w io.Writer, cfg config.Config, source livechat.Source, opts app.ClientOptions) error {
+			return app.RunClientWithOptions(w, cfg, source, r.withNotifier(opts))
+		},
+		newLiveTokenValidator: func() auth.TokenValidator { return r.newDoctorTokenValidator() },
 	}
-	r.doctorDeps = newDoctorDeps(r)
+	r.doctorDeps = newDoctorDeps(r, deps.NewTokenValidator)
 	r.loginDeps = loginDeps{
 		newLoginFlow: func() auth.LoginFlow {
 			return auth.NewTwitchOAuthLoginFlow(auth.TwitchOAuthLoginFlowConfig{})
@@ -77,13 +86,9 @@ func newRunner(environ []string) *runner {
 
 // newDoctorDeps wires the doctor seams. The report reads r's environment,
 // probe and validator when it runs.
-func newDoctorDeps(r *runner) doctorDeps {
+func newDoctorDeps(r *runner, newTokenValidator func() auth.TokenValidator) doctorDeps {
 	return doctorDeps{
-		newDoctorTokenValidator: func() auth.TokenValidator {
-			return helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{
-				HTTPClient: &http.Client{Timeout: 2 * time.Second},
-			})
-		},
+		newDoctorTokenValidator: newTokenValidator,
 		doctorReachabilityProbe: doctor.ProbeTwitchIRCReachability,
 		buildDoctorReport: func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 			return doctor.RunWithOptions(ctx, cfg, doctor.Options{
@@ -106,7 +111,15 @@ type Process struct {
 	Stdout, Stderr io.Writer
 }
 
+// Program runs twi's commands over one set of dependencies.
+type Program struct {
+	deps Dependencies
+}
+
+// New returns the program that runs commands over deps.
+func New(deps Dependencies) Program { return Program{deps: deps} }
+
 // RunContext runs p's command line under ctx and returns its exit code.
-func RunContext(ctx context.Context, p Process) int {
-	return newRunner(p.Environ).RunContext(ctx, p.Args, p.Stdin, p.Stdout, p.Stderr)
+func (prog Program) RunContext(ctx context.Context, p Process) int {
+	return newRunner(prog.deps, p.Environ).RunContext(ctx, p.Args, p.Stdin, p.Stdout, p.Stderr)
 }

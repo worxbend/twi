@@ -47,7 +47,7 @@ func TestHistoryReplayPagesAndResume(t *testing.T) {
 	o.after = s.Cursor(1)
 	o.offset = ""
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	if got := strings.Count(out.String(), "\n"); got != 699 {
@@ -61,7 +61,7 @@ func TestHistoryCountCheckpointResume(t *testing.T) {
 	o.cursorFile = filepath.Join(t.TempDir(), "cursor")
 	o.count = 10
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	cp, e := history.ReadCheckpoint(o.cursorFile)
@@ -71,7 +71,7 @@ func TestHistoryCountCheckpointResume(t *testing.T) {
 	o.count = 0
 	o.offset = ""
 	out.Reset()
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	if got := strings.Count(out.String(), "\n"); got != 290 {
@@ -84,11 +84,11 @@ func TestHistoryCoverageFailsBeforeOutput(t *testing.T) {
 	o := historyOptions(path)
 	o.channels = []string{"missing"}
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 6 || out.Len() != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 6 || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 	o.allowPartial = true
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 }
@@ -99,7 +99,7 @@ func TestHistoryTailDoesNotReplayWholeStore(t *testing.T) {
 	o.last = 3
 	o.offset = ""
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	if strings.Count(out.String(), "\n") != 3 {
@@ -136,7 +136,7 @@ func TestHistoryReplayFollowNoHandoverLoss(t *testing.T) {
 	var diagnostics bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if code := consumeHistory(ctx, o, at, out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(ctx, o, at, out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	if out.err != nil {
@@ -179,7 +179,7 @@ func TestHistoryTailAllEventsUsesPerChannelBoundaries(t *testing.T) {
 	o.last = 1
 	o.events = "all"
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(ctx, o, time.Now().UTC(), &out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(ctx, o, time.Now().UTC(), &out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	var ids []string
@@ -199,7 +199,7 @@ func TestFutureUntilRequiresFollowBeforeOpeningStore(t *testing.T) {
 	o := historyOptions("/missing/database")
 	o.until = time.Now().Add(time.Hour).Format(time.RFC3339Nano)
 	var out, diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, time.Now(), &out, &diagnostics); code != 2 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, time.Now(), &out, &diagnostics); code != 2 {
 		t.Fatal(code, diagnostics.String())
 	}
 }
@@ -210,7 +210,7 @@ func TestFutureUntilFollowDrainsFinalInterval(t *testing.T) {
 	o.until = at.Add(60 * time.Millisecond).Format(time.RFC3339Nano)
 	out := &appendDuringReplay{store: s}
 	var diagnostics bytes.Buffer
-	if code := consumeHistory(context.Background(), o, at, out, &diagnostics); code != 0 {
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, out, &diagnostics); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	if got := strings.Count(out.String(), "\n"); got != 2 {
@@ -234,7 +234,7 @@ func TestHistoryFollowUntilChecksFinalCoverage(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
 			var out, diagnostics bytes.Buffer
-			code := consumeHistory(ctx, o, start, &out, &diagnostics)
+			code := sqliteHistory.consumeHistory(ctx, o, start, &out, &diagnostics)
 			expected := exitCode(6)
 			if partial {
 				expected = 0

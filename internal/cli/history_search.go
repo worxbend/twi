@@ -10,7 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/output"
 )
 
-func runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	var o dataOptions
 	fs := flag.NewFlagSet("history search", flag.ContinueOnError)
 	addDataFlags(fs, &o, true)
@@ -27,7 +27,7 @@ func runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writ
 		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("--query and limit between 1 and 1000 required"))
 		return exitUsage
 	}
-	store, err := openHistoryReader(o.historyPath)
+	store, err := d.openHistoryReader(o.historyPath)
 	if err != nil {
 		dataDiagnostic(stderr, o, "storage_failed", err)
 		return exitLocalIO

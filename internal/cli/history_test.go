@@ -20,7 +20,7 @@ import (
 func TestHistoryPruneDefaultsToSevenDayRetention(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	if code := runHistory(context.Background(), []string{"prune", "--help"}, &stdout, &stderr); code != 0 {
+	if code := runHistory(context.Background(), sqliteHistory, []string{"prune", "--help"}, &stdout, &stderr); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "retained age (default 168h0m0s)") {
@@ -54,7 +54,7 @@ func TestHistoryOutputBytesArePinned(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if code := runHistory(context.Background(), append(tt.args, "--history", path), &stdout, &stderr); code != 0 {
+			if code := runHistory(context.Background(), sqliteHistory, append(tt.args, "--history", path), &stdout, &stderr); code != 0 {
 				t.Fatal(code, stderr.String())
 			}
 			got := volatile.Replace(stdout.String())

@@ -95,7 +95,7 @@ func (r *runner) runChatContext(ctx context.Context, in invocation) exitCode {
 		return r.runHistoryChat(ctx, cfg, opts, stdout, stderr)
 	}
 	if opts.mock {
-		return runMockChatContext(ctx, cfg, r.environ, stdout, stderr)
+		return r.runMockChatContext(ctx, cfg, stdout, stderr)
 	}
 	if opts.transport == automation.TransportEventSub {
 		return r.runServiceChat(ctx, cfg, opts, stdout, stderr)
@@ -106,8 +106,8 @@ func (r *runner) runChatContext(ctx context.Context, in invocation) exitCode {
 // runMockChatContext drives the shell against the built-in mock chat source,
 // which needs no credentials and no network. It is how the UI is exercised
 // without a Twitch account.
-func runMockChatContext(ctx context.Context, cfg config.Config, environ []string, stdout, stderr io.Writer) exitCode {
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, environ, stderr)
+func (r *runner) runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) exitCode {
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -116,7 +116,7 @@ func runMockChatContext(ctx context.Context, cfg config.Config, environ []string
 		slog.Bool("mock", true),
 		slog.Int("channel_count", len(cfg.Chat.DefaultChannels)),
 	)
-	if err := app.RunMockWithOptions(stdout, cfg, withDesktopNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx})); err != nil {
+	if err := app.RunMockWithOptions(stdout, cfg, r.withNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx})); err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
 		fmt.Fprintf(stderr, "mock chat: %v\n", err)
 		return exitInternal

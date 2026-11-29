@@ -25,13 +25,13 @@ var historyCodes = map[replay.Cause]string{
 	replay.CauseDeliver:    "output_failed",
 }
 
-func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdout, stderr io.Writer) exitCode {
+func (d historyDeps) consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdout, stderr io.Writer) exitCode {
 	q, err := historyQuery(o, start)
 	if err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return exitUsage
 	}
-	store, err := openHistoryReader(o.historyPath)
+	store, err := d.openHistoryReader(o.historyPath)
 	if err != nil {
 		return historyFailure(ctx, stderr, o.dataOptions, "history_unavailable", err)
 	}

@@ -1,4 +1,4 @@
-package cli
+package bootstrap
 
 import (
 	"testing"
