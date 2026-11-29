@@ -68,7 +68,7 @@ func TestRefreshStoreFailuresKeepCauseBehindRedactedText(t *testing.T) {
 				t.Fatal("missing error")
 			}
 			assertRedactedText(t, err)
-			if !errors.Is(err, ErrCredentialStore) {
+			if !errors.Is(err, auth.ErrCredentialStore) {
 				t.Fatalf("lost ErrCredentialStore: %v", err)
 			}
 			var target *tokenBearingError

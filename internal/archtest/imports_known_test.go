@@ -13,7 +13,6 @@ var knownViolations = map[string]string{
 	"internal/cli -> internal/twitch/irc":           "T-132",
 	"internal/config -> internal/theme":             "T-121",
 	"internal/config -> internal/twitch":            "T-121",
-	"internal/producer -> internal/runtimeauth":     "T-110",
 	"internal/producer -> internal/sendquota":       "T-110",
 	"internal/runtimeauth -> internal/twitch/helix": "T-108",
 }

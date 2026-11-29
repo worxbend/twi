@@ -19,6 +19,7 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
+	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -212,13 +213,26 @@ var exitPins = []exitPin{
 }
 
 // The numbers are the published contract (PLAN.md §7, ADR 0007,
-// docs/automation.md); producer.Service returns them as plain ints, so a
-// renumbered constant would silently disagree with it.
+// docs/automation.md); a renumbered constant would silently break it.
 func TestExitCodeValuesMatchContract(t *testing.T) {
 	contract := []exitCode{exitOK, exitInternal, exitUsage, exitAuth, exitUnavailable, exitRejected, exitCoverage, exitLocalIO, exitPartialBatch}
 	for want, code := range contract {
 		if int(code) != want {
 			t.Errorf("exit code %d is %d, want %d", want, code, want)
+		}
+	}
+}
+
+// TestOutcomeExitPinsProducerCodes pins the exit status of every producer
+// outcome; produce, chat --allow-send and the TUI sender rely on it.
+func TestOutcomeExitPinsProducerCodes(t *testing.T) {
+	for outcome, want := range map[producer.Outcome]exitCode{
+		producer.OutcomeSent: 0, producer.OutcomeUnconfirmed: 0, producer.OutcomeInvalid: 2,
+		producer.OutcomeAuthFailed: 3, producer.OutcomeUnavailable: 4, producer.OutcomeRejected: 5,
+		producer.OutcomeLocalFailure: 7, producer.Outcome(0): 1,
+	} {
+		if got := outcomeExit(outcome); got != want {
+			t.Errorf("outcomeExit(%d) = %d, want %d", outcome, got, want)
 		}
 	}
 }

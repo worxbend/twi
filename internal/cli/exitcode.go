@@ -68,5 +68,21 @@ func classifyHistoryError(err error) exitCode {
 // credential store, then authorization, else network. It checks the store
 // before authorization, unlike classifyDataError.
 func classifyProducerError(err error) exitCode {
-	return exitCode(producer.AuthErrorCode(err))
+	return outcomeExit(producer.ClassifyAuthError(err))
+}
+
+// outcomeExits is the exit status of each producer outcome.
+var outcomeExits = map[producer.Outcome]exitCode{
+	producer.OutcomeSent: exitOK, producer.OutcomeUnconfirmed: exitOK, producer.OutcomeInvalid: exitUsage,
+	producer.OutcomeAuthFailed: exitAuth, producer.OutcomeUnavailable: exitUnavailable,
+	producer.OutcomeRejected: exitRejected, producer.OutcomeLocalFailure: exitLocalIO,
+}
+
+// outcomeExit maps a producer outcome to its exit status; an unknown one is
+// an internal failure, never success.
+func outcomeExit(outcome producer.Outcome) exitCode {
+	if code, ok := outcomeExits[outcome]; ok {
+		return code
+	}
+	return exitInternal
 }

@@ -16,8 +16,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
-var ErrCredentialStore = errors.New("private credential store failure")
-
 // Reload and Persist must be paired when credentials came from the private store.
 // Explicit environment credentials remain in memory and never overwrite saved credentials.
 type Config struct {
@@ -187,9 +185,9 @@ func isGrantRefusal(status int) bool {
 }
 
 // credentialStoreError hides cause's text, which can carry tokens, while
-// errors.Is and errors.As still reach both ErrCredentialStore and cause.
+// errors.Is and errors.As still reach both auth.ErrCredentialStore and cause.
 func credentialStoreError(detail string, cause error) error {
-	return twitch.NewSafeError(detail+": "+ErrCredentialStore.Error(), errors.Join(ErrCredentialStore, cause))
+	return twitch.NewSafeError(detail+": "+auth.ErrCredentialStore.Error(), errors.Join(auth.ErrCredentialStore, cause))
 }
 
 // Credentials returns a private snapshot for a transport adapter. Never print it.

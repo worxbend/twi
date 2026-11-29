@@ -7,6 +7,19 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
+// ErrCredentialStore marks a failure to read or write the private credential
+// store. Token managers wrap it; callers class it as local storage, not as an
+// authorization failure. It reports LocalFailure, so a caller (producer) can
+// class any local failure by behaviour, as net.Error's Timeout, not by name.
+var ErrCredentialStore error = credentialStoreFailure{}
+
+type credentialStoreFailure struct{}
+
+func (credentialStoreFailure) Error() string { return "private credential store failure" }
+
+// LocalFailure reports that the failure is on this machine, not at Twitch.
+func (credentialStoreFailure) LocalFailure() bool { return true }
+
 // ClientApp is the Twitch application a credential was issued to. Secret is
 // empty when the application is a public client or when no secret was
 // configured; `twi login` never saves one. twi cannot tell the two apart:
