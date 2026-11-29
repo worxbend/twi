@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/output"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
@@ -25,6 +23,8 @@ import (
 )
 
 const maxProduceRecord = 64 * 1024
+
+var errRecordTooLarge = errors.New("input record exceeds 64 KiB")
 
 type producerOptions struct {
 	transport                         automation.Transport
@@ -144,7 +144,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, ex
 func validateProducerInput(raw []byte, o producerOptions) (producerInput, []string, error) {
 	var input producerInput
 	if len(raw) > maxProduceRecord {
-		return input, nil, errors.New("input record exceeds 64 KiB")
+		return input, nil, errRecordTooLarge
 	}
 	if !utf8.Valid(raw) {
 		return input, nil, errors.New("invalid UTF-8")
@@ -223,15 +223,15 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			return exitUsage
 		}
 	}
-	var delivery *producer.Service
+	batch := &produceBatch{o: o, receipts: receiptWriter{out: stdout, format: o.format}, stderr: stderr}
 	if !o.dryRun {
 		cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: o.configPath})
 		if err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "config_error", err)
 			return exitLocalIO
 		}
-		credentialStatus, credentialErr := r.applyStoredCredentials(ctx, &cfg)
-		if err = credentialErr; err != nil {
+		credentialStatus, err := r.applyStoredCredentials(ctx, &cfg)
+		if err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "credentials_error", err)
 			return exitLocalIO
 		}
@@ -239,212 +239,11 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			dataDiagnostic(stderr, o.dataOptions, "credentials_missing", errors.New("producer requires OAuth token and Twitch client ID; run twi login --capability chat-send"))
 			return exitAuth
 		}
-		delivery, err = r.producerDelivery(ctx, cfg, credentialStatus, o)
-		if err != nil {
+		if batch.delivery, err = r.producerDelivery(ctx, cfg, credentialStatus, o); err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "auth_failed", err)
 			return classifyProducerError(err)
 		}
+		defer batch.delivery.Close()
 	}
-	if delivery != nil {
-		defer delivery.Close()
-	}
-	successes, firstFailure, index := 0, exitOK, 0
-	outputOrStorageFailure := false
-	exit := func(failure exitCode) exitCode {
-		if outputOrStorageFailure {
-			return exitLocalIO
-		}
-		if successes > 0 && failure != exitOK {
-			return exitPartialBatch
-		}
-		if firstFailure != exitOK {
-			if successes > 0 {
-				return exitPartialBatch
-			}
-			return firstFailure
-		}
-		return failure
-	}
-	process := func(raw []byte) bool {
-		index++
-		if len(raw) == 0 && o.skipEmpty {
-			return true
-		}
-		input, channels, err := validateProducerInput(raw, o)
-		if err != nil {
-			channels = []string{""}
-		}
-		for _, channel := range channels {
-			if ctx.Err() != nil {
-				if firstFailure == exitOK {
-					firstFailure = exitUnavailable
-				}
-				return false
-			}
-			receipt := automation.SendResult{SchemaVersion: 1, Type: automation.RecordTypeSendResult, InputIndex: index, ClientID: input.ClientID, Channel: automation.Channel{Login: channel}, Status: "validated", ObservedAt: time.Now().UTC()}
-			failure := exitOK
-			if err != nil {
-				receipt.Status = "invalid"
-				failure = exitUsage
-				receipt.DropReason = &automation.DropReason{Code: "invalid_input", Message: err.Error()}
-			}
-			if failure == exitOK && !o.dryRun {
-				receipt, failure = deliverProducerInput(ctx, delivery, channel, input)
-				receipt.InputIndex = index
-				receipt.ClientID = input.ClientID
-				if failure == exitLocalIO {
-					outputOrStorageFailure = true
-				}
-			}
-			receipt.Transport = o.transport
-			receipt.Authorization = o.authMode
-			if o.authMode == "app" {
-				sourceOnly := o.sharedChat != "all"
-				receipt.ForSourceOnly = &sourceOnly
-			}
-			receipt.ObservedAt = time.Now().UTC()
-			var outputErr error
-			if o.format == "jsonl" {
-				outputErr = json.NewEncoder(output.CheckedWriter{Writer: stdout}).Encode(receipt)
-			} else {
-				detail := receipt.MessageID
-				if receipt.DropReason != nil {
-					detail = receipt.DropReason.Code
-				}
-				_, outputErr = fmt.Fprintf(output.CheckedWriter{Writer: stdout}, "%d #%s %s %s\n", index, textsafe.Display(channel), receipt.Status, textsafe.Display(detail))
-			}
-			if outputErr != nil {
-				dataDiagnostic(stderr, o.dataOptions, "output_failed", errors.New("cannot write producer receipt"))
-				firstFailure = exitLocalIO
-				outputOrStorageFailure = true
-				return false
-			}
-			if failure != exitOK {
-				if firstFailure == exitOK {
-					firstFailure = failure
-				}
-				if o.onError == "stop" {
-					return false
-				}
-			} else {
-				successes++
-			}
-		}
-		return true
-	}
-	if len(o.messages) > 0 {
-		for _, message := range o.messages {
-			if ctx.Err() != nil {
-				return exit(exitUnavailable)
-			}
-			if !process([]byte(message)) {
-				return exit(firstFailure)
-			}
-		}
-		return exit(exitOK)
-	}
-	files := o.files
-	if len(files) == 0 {
-		files = stringList{"-"}
-	}
-	for _, path := range files {
-		reader := stdin
-		var file *os.File
-		if path != "-" {
-			var err error
-			file, err = os.Open(path)
-			if err != nil {
-				dataDiagnostic(stderr, o.dataOptions, "input_error", errors.New("cannot open producer input file"))
-				return exit(exitLocalIO)
-			}
-			reader = file
-		}
-
-		records := make(chan producerRead, 1)
-		go readProducerRecords(ctx, reader, o.delimiter, records)
-		var scanErr error
-		reading := true
-		for reading {
-			select {
-			case <-ctx.Done():
-				if file != nil {
-					_ = file.Close()
-				}
-				return exit(exitUnavailable)
-			case record, open := <-records:
-				if !open {
-					reading = false
-					break
-				}
-				if record.err != nil {
-					scanErr = record.err
-					reading = false
-					break
-				}
-				if !process(record.raw) {
-					if file != nil {
-						_ = file.Close()
-					}
-					return exit(firstFailure)
-				}
-			}
-		}
-		if file != nil {
-			closeErr := file.Close()
-			if scanErr == nil {
-				scanErr = closeErr
-			}
-		}
-		if scanErr != nil {
-			if errors.Is(scanErr, bufio.ErrTooLong) {
-				process(make([]byte, maxProduceRecord+1))
-				dataDiagnostic(stderr, o.dataOptions, "invalid_input", errors.New("input record exceeds 64 KiB"))
-				if firstFailure == exitLocalIO {
-					return exitLocalIO
-				}
-				return exit(exitUsage)
-			}
-			dataDiagnostic(stderr, o.dataOptions, "input_error", errors.New("producer input read failed"))
-			return exit(exitLocalIO)
-		}
-
-	}
-	return exit(exitOK)
-}
-func splitProducerNUL(data []byte, atEOF bool) (int, []byte, error) {
-	if i := bytes.IndexByte(data, 0); i >= 0 {
-		return i + 1, data[:i], nil
-	}
-	if atEOF && len(data) > 0 {
-		return len(data), data, nil
-	}
-	return 0, nil, nil
-}
-
-type producerRead struct {
-	raw []byte
-	err error
-}
-
-func readProducerRecords(ctx context.Context, reader io.Reader, delimiter string, out chan<- producerRead) {
-	defer close(out)
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 4096), maxProduceRecord+2)
-	if delimiter == "nul" {
-		scanner.Split(splitProducerNUL)
-	}
-	for scanner.Scan() {
-		record := producerRead{raw: append([]byte(nil), scanner.Bytes()...)}
-		select {
-		case out <- record:
-		case <-ctx.Done():
-			return
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		select {
-		case out <- producerRead{err: err}:
-		case <-ctx.Done():
-		}
-	}
+	return batch.finish(ctx, batch.run(ctx, stdin))
 }
