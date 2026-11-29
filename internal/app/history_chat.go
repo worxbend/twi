@@ -35,10 +35,7 @@ func NewHistoryChatSource(ctx context.Context, path string, channels []string, t
 	if len(selected) == 0 {
 		return nil, fmt.Errorf("history attachment requires explicit channels")
 	}
-	channels = make([]string, len(selected))
-	for i, c := range selected {
-		channels[i] = c.String()
-	}
+	channels = twitch.ChannelLogins(selected)
 	if tail <= 0 {
 		tail = 200
 	}
