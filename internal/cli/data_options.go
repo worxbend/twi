@@ -48,10 +48,7 @@ func validateDataOptions(o *dataOptions) error {
 	if err != nil {
 		return err
 	}
-	o.channels = make(stringList, 0, len(channels))
-	for _, channel := range channels {
-		o.channels = append(o.channels, channel.String())
-	}
+	o.channels = twitch.ChannelLogins(channels)
 	if o.format != "jsonl" && o.format != "text" {
 		return fmt.Errorf("format must be jsonl or text")
 	}
