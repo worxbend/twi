@@ -59,13 +59,7 @@ type Client struct {
 	duplicates *duplicateGuard
 
 	events *eventstream.Sink
-	// connected tracks whether the IRC session has completed registration.
-	// go-twitch-irc's Say/Reply queue a line and return nothing, so this is
-	// the only way to tell a send that reached Twitch from one written into a
-	// buffer on a dead socket.
-	connected     atomic.Bool
-	registrations atomic.Uint64
-	lastEventAt   atomic.Int64
+	connectionState
 }
 
 var (

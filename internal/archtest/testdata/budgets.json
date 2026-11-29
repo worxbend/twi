@@ -102,7 +102,7 @@
     "type-fields:internal/twitch.ModerationEvent": 21,
     "type-fields:internal/twitch.UserNotice": 17,
     "type-fields:internal/twitch/eventsub.actionPayload": 16,
-    "type-fields:internal/twitch/irc.Client": 22,
+    "type-fields:internal/twitch/irc.Client": 20,
     "type-fields:internal/twitch/irc.managedSession": 21,
     "type-methods:internal/app.shellModel": 299,
     "type-methods:internal/history.Store": 30
