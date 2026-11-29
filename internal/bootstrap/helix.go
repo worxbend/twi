@@ -68,10 +68,11 @@ func twitchAPIConfigured(cfg config.Config) bool {
 // steps live here and each factory now supplies only what differs: which
 // constructor to call and how long to let its requests run.
 //
-// Returning T's zero value matters: T is always an interface here, and its
-// zero value is a nil interface. Returning a nil *HelixSomethingClient
-// instead would produce an interface that is non-nil but unusable, and every
-// `if adapter == nil` guard in the app would stop working.
+// Returning T's zero value matters: T is an interface here (or, for the
+// emote index, a pointer), and its zero value is nil. Returning a nil
+// *HelixSomethingClient as an interface instead would produce a value that
+// is non-nil but unusable, and every `if adapter == nil` guard in the app
+// would stop working.
 func newHelixAdapter[T any](cfg config.Config, tokenSource func() string, timeout time.Duration, build func(helix.ClientConfig) T) T {
 	var unavailable T
 	if !twitchAPIConfigured(cfg) {
@@ -162,15 +163,10 @@ func newEmoteIndex(cfg config.Config, tokenSource func() string) *assets.EmoteIn
 	if strings.EqualFold(strings.TrimSpace(cfg.UI.EmoteAutocompleteMode), "off") {
 		return nil
 	}
-	if !twitchAPIConfigured(cfg) {
-		return nil
-	}
-	return assets.NewEmoteIndex(helix.NewChatAssetsClient(helix.ChatAssetsClientConfig{ClientConfig: helix.ClientConfig{
-		HTTPClient:       &http.Client{Timeout: helixInteractiveTimeout},
-		ClientID:         cfg.Twitch.ClientID,
-		OAuthToken:       cfg.Twitch.OAuthToken.Reveal(),
-		OAuthTokenSource: tokenSource,
-	}}))
+	return newHelixAdapter(cfg, tokenSource, helixInteractiveTimeout,
+		func(c helix.ClientConfig) *assets.EmoteIndex {
+			return assets.NewEmoteIndex(helix.NewChatAssetsClient(helix.ChatAssetsClientConfig{ClientConfig: c}))
+		})
 }
 
 // newStreamStatusResolver wires the real Twitch Helix "Get Streams" LIVE
