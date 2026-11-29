@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/worxbend/twi/internal/automation"
 	"modernc.org/sqlite"
@@ -83,7 +82,7 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 }
 
 func (s *Store) appendRecord(ctx context.Context, tx *sql.Tx, facts batchFacts, r automation.Record) (automation.Record, bool, error) {
-	r, e := normalizeObserved(r, time.Now().UTC())
+	r, e := normalizeObserved(r, s.now())
 	if e != nil {
 		return r, false, e
 	}

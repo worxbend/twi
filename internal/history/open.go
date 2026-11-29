@@ -79,7 +79,7 @@ func open(parent context.Context, path string, mode openMode) (_ *Store, err err
 	if err = prepareFiles(path, mode); err != nil {
 		return nil, err
 	}
-	s := &Store{path: path} // not the named result, which `return nil, err` nils before the defer
+	s := &Store{path: path, now: wallClock} // not the named result, which `return nil, err` nils before the defer
 	defer func() {
 		if err != nil {
 			_ = s.Close() // the open error wins; Close only frees resources
@@ -226,7 +226,7 @@ func checkSchema(ctx context.Context, db *sql.DB, mode openMode) (int, error) {
 // startWriter switches an upgraded store to WAL and ends the capture
 // intervals a crashed writer left open.
 func startWriter(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304;"); err != nil {
+	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=%d;", maintenanceReserveBytes)); err != nil {
 		return err
 	}
 	return recoverUncleanCaptures(ctx, db)

@@ -97,7 +97,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 			result = exitLocalIO
 		}
 	}()
-	heartbeat := time.NewTicker(2 * time.Second)
+	heartbeat := time.NewTicker(history.HeartbeatInterval)
 	defer heartbeat.Stop()
 	maintenance := time.NewTicker(5 * time.Second)
 	defer maintenance.Stop()

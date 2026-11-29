@@ -25,6 +25,7 @@ type Store struct {
 	lock       *privatefs.FileLock
 	mu         sync.Mutex
 	schema     int
+	now        func() time.Time // wallClock outside tests
 }
 type Query struct {
 	Channels                []string

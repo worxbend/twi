@@ -57,7 +57,7 @@ func (s *Store) Status(ctx context.Context) (StoreStatus, error) {
 	if out.LowWater, out.HighWater, e = waterMarks(ctx, s.db); e != nil {
 		return out, e
 	}
-	if out.Captures, out.CapturesTruncated, e = listCaptures(ctx, s.db, statusListLimit); e != nil {
+	if out.Captures, out.CapturesTruncated, e = listCaptures(ctx, s.db, statusListLimit, s.now()); e != nil {
 		return out, e
 	}
 	out.Gaps, out.GapsTruncated, e = listGaps(ctx, s.db, statusListLimit)
@@ -87,8 +87,8 @@ func policy(ctx context.Context, db *sql.DB) (string, int64, error) {
 }
 
 // listCaptures returns up to limit capture intervals, newest first, and
-// whether more exist.
-func listCaptures(ctx context.Context, db *sql.DB, limit int) ([]Capture, bool, error) {
+// whether more exist. Health is judged at now.
+func listCaptures(ctx context.Context, db *sql.DB, limit int, now time.Time) ([]Capture, bool, error) {
 	rows, e := db.QueryContext(ctx, "SELECT channel,session,transport,started,ended,heartbeat,clean FROM capture_intervals ORDER BY started DESC LIMIT ?", limit+1)
 	if e != nil {
 		return nil, false, e
@@ -102,13 +102,13 @@ func listCaptures(ctx context.Context, db *sql.DB, limit int) ([]Capture, bool, 
 		if e = rows.Scan(&c.Channel, &c.Session, &c.Transport, &start, &end, &heartbeat, &c.Clean); e != nil {
 			return captures, false, e
 		}
-		c.Started = time.Unix(0, start).UTC()
-		c.Heartbeat = time.Unix(0, heartbeat).UTC()
+		c.Started = fromNanos(start)
+		c.Heartbeat = fromNanos(heartbeat)
 		if end.Valid {
-			t := time.Unix(0, end.Int64).UTC()
+			t := fromNanos(end.Int64)
 			c.Ended = &t
 		}
-		c.Healthy = c.Ended == nil && nowUTC().Sub(c.Heartbeat) <= 15*time.Second
+		c.Healthy = c.Ended == nil && now.Sub(c.Heartbeat) <= heartbeatFreshness
 		captures = append(captures, c)
 	}
 	if e = rows.Err(); e != nil {
@@ -136,8 +136,8 @@ func listGaps(ctx context.Context, db *sql.DB, limit int) ([]Gap, bool, error) {
 		if e = rows.Scan(&g.Channel, &start, &end, &g.Cause, &lost); e != nil {
 			return gaps, false, e
 		}
-		g.Start = time.Unix(0, start).UTC()
-		g.End = time.Unix(0, end).UTC()
+		g.Start = fromNanos(start)
+		g.End = fromNanos(end)
 		if lost.Valid {
 			n := lost.Int64
 			g.Lost = &n

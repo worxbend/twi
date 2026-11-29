@@ -9,8 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 )
 
-func nowUTC() time.Time { return time.Now().UTC() }
-
 // Gap is a span of one channel's chat that a recorder knows it missed.
 type Gap struct {
 	Channel string
@@ -39,7 +37,7 @@ func (s *Store) AddGap(ctx context.Context, g Gap) error {
 func (s *Store) Healthy(ctx context.Context, channels []string, at time.Time) error {
 	for _, channel := range channels {
 		var n int
-		if e := s.db.QueryRowContext(ctx, "SELECT count(*) FROM capture_intervals WHERE channel=? AND ended IS NULL AND heartbeat>=?", channel, at.Add(-15*time.Second).UnixNano()).Scan(&n); e != nil {
+		if e := s.db.QueryRowContext(ctx, "SELECT count(*) FROM capture_intervals WHERE channel=? AND ended IS NULL AND heartbeat>=?", channel, at.Add(-heartbeatFreshness).UnixNano()).Scan(&n); e != nil {
 			return e
 		}
 		if n == 0 {
@@ -52,7 +50,7 @@ func (s *Store) CheckCoverage(ctx context.Context, channels []string, start, end
 	if end.Before(start) {
 		return fmt.Errorf("%w: invalid coverage interval", ErrIncomplete)
 	}
-	now := nowUTC()
+	now := s.now()
 	for _, channel := range channels {
 		rows, e := s.db.QueryContext(ctx, "SELECT started,ended,heartbeat FROM capture_intervals WHERE channel=? AND started<=? ORDER BY started", channel, end.UnixNano())
 		if e != nil {
@@ -66,13 +64,13 @@ func (s *Store) CheckCoverage(ctx context.Context, channels []string, start, end
 				rows.Close()
 				return e
 			}
-			last := time.Unix(0, beat)
+			last := fromNanos(beat)
 			if finish.Valid {
-				last = time.Unix(0, finish.Int64)
-			} else if now.Sub(last) <= 15*time.Second && now.After(last) {
+				last = fromNanos(finish.Int64)
+			} else if now.Sub(last) <= heartbeatFreshness && now.After(last) {
 				last = now
 			}
-			if time.Unix(0, begin).After(position) || last.Before(position) {
+			if fromNanos(begin).After(position) || last.Before(position) {
 				continue
 			}
 			if last.After(position) {
@@ -125,7 +123,7 @@ func (s *Store) CoverageStarts(ctx context.Context, channels []string, after int
 		if !n.Valid {
 			return nil, fmt.Errorf("%w: #%s was never recorded", ErrIncomplete, channel)
 		}
-		out[channel] = time.Unix(0, n.Int64).UTC()
+		out[channel] = fromNanos(n.Int64)
 	}
 	return out, nil
 }

@@ -131,8 +131,8 @@ func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int)
 // ReadThrough returns one bounded page within a previously captured high-water mark.
 // The completed scan position advances over filtered rows, including empty pages.
 func (s *Store) ReadThrough(ctx context.Context, q Query, after, high int64, limit int) ([]automation.Record, int64, error) {
-	if limit <= 0 || limit > 1024 {
-		return nil, after, fmt.Errorf("page size must be between 1 and 1024")
+	if limit <= 0 || limit > maxPageSize {
+		return nil, after, fmt.Errorf("page size must be between 1 and %d", maxPageSize)
 	}
 	return s.read(ctx, q, after, high, limit)
 }
@@ -214,10 +214,10 @@ func (s *Store) TailBoundary(ctx context.Context, q Query) (TailSelection, error
 		if e = s.db.QueryRowContext(ctx, "SELECT MIN(received_at) FROM events e WHERE channel=? AND seq>=? AND seq<=? AND "+s.visibleMessageSQL(), channel, seq, high).Scan(&received); e != nil {
 			return out, e
 		}
-		out.Received[channel] = time.Unix(0, received).UTC()
+		out.Received[channel] = fromNanos(received)
 		end := q.Until
 		if end.IsZero() {
-			end = nowUTC()
+			end = s.now()
 		}
 		if e = s.CheckCoverage(ctx, []string{channel}, out.Received[channel], end); e != nil {
 			if !q.AllowPartial {

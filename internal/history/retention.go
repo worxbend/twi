@@ -31,7 +31,7 @@ func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneReport, 
 		return out, errors.New("retention age and byte budget must be positive")
 	}
 	if r.Now.IsZero() {
-		r.Now = nowUTC()
+		r.Now = s.now()
 	}
 	bytes, e := s.storeBytes()
 	if e != nil {
@@ -120,7 +120,7 @@ func setPolicy(ctx context.Context, tx *sql.Tx, r Retention) error {
 // deleting the oldest 1024 events per pass while they do not.
 func (s *Store) reclaimSpace(ctx context.Context, maxBytes int64, out PruneReport) (PruneReport, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
-	for pass := 0; pass < 64; pass++ {
+	for pass := 0; pass < reclaimPassLimit; pass++ {
 		if _, e := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {
 			return out, e
 		}
@@ -129,11 +129,11 @@ func (s *Store) reclaimSpace(ctx context.Context, maxBytes int64, out PruneRepor
 			return out, e
 		}
 		out.Bytes = bytes
-		if bytes-maxBytes <= 4*1024*1024 {
+		if bytes-maxBytes <= maintenanceReserveBytes {
 			return out, nil
 		}
 		var high, count int64
-		if e = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0),COUNT(*) FROM (SELECT seq FROM events ORDER BY seq LIMIT 1024)").Scan(&high, &count); e != nil {
+		if e = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0),COUNT(*) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", reclaimPageRows).Scan(&high, &count); e != nil {
 			return out, e
 		}
 		if count == 0 {
