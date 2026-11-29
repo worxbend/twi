@@ -3,6 +3,7 @@ package producer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
@@ -152,5 +153,28 @@ func TestModeratorQuotaRequiresFreshPositiveProof(t *testing.T) {
 				t.Fatalf("cached stale role proof: calls=%d", proofCalls)
 			}
 		})
+	}
+}
+
+// TestDeliverChannelValidationKeepsItsContract pins the channel rules of
+// Deliver (ARCH-017): an invalid login is exit 2 with its wording and never
+// reaches the sender, and a valid one reaches it in canonical form.
+func TestDeliverChannelValidationKeepsItsContract(t *testing.T) {
+	t.Parallel()
+	var sentTo []string
+	service, err := New(Config{Auth: &authorization{}, Resolve: func(context.Context, string) (string, error) { return "broadcaster", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(_ context.Context, request Request) (Acknowledgement, int, error) {
+		sentTo = append(sentTo, fmt.Sprint(request.Channel))
+		return Acknowledgement{MessageID: "message", Sent: true}, 200, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, failure := service.Deliver(context.Background(), "bad name!", "hello", "")
+	if failure != 2 || receipt.DropReason == nil || receipt.DropReason.Code != "invalid_channel" || receipt.DropReason.Message != "invalid channel login" {
+		t.Fatalf("invalid channel: failure=%d receipt=%+v", failure, receipt)
+	}
+	receipt, failure = service.Deliver(context.Background(), " #Alpha ", "hello", "")
+	if failure != 0 || receipt.Channel.Login != "alpha" || len(sentTo) != 1 || sentTo[0] != "alpha" {
+		t.Fatalf("valid channel: failure=%d receipt=%+v sent=%v", failure, receipt, sentTo)
 	}
 }

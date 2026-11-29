@@ -3,6 +3,7 @@ package helix
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -96,5 +97,22 @@ func TestModeratorProofIncompleteWrapsPaginationIncomplete(t *testing.T) {
 	}
 	if got, want := ErrModeratorProofIncomplete.Error(), "moderated channel lookup exceeded pagination bound"; got != want {
 		t.Fatalf("message = %q, want %q", got, want)
+	}
+}
+
+// TestModeratedChannelSelectionCapKeepsItsText pins the selection bound and
+// its wording (NET-017). Both counts fail before any request is made.
+func TestModeratedChannelSelectionCapKeepsItsText(t *testing.T) {
+	t.Parallel()
+	client := NewModeratedChannelsClient(ClientConfig{Endpoint: "http://127.0.0.1:0", ClientID: "client", OAuthToken: "fake-token"})
+	const want = "moderated channel lookup requires 1 to 100 selected IDs"
+	for _, count := range []int{0, 101} {
+		selected := make([]string, count)
+		for i := range selected {
+			selected[i] = fmt.Sprintf("id%d", i)
+		}
+		if _, err := client.GetModeratedChannels(context.Background(), "actor", selected); err == nil || err.Error() != want {
+			t.Fatalf("%d selected IDs: %v", count, err)
+		}
 	}
 }

@@ -64,3 +64,39 @@ func TestIRCAuthNoticeDefersToConfiguredRecovery(t *testing.T) {
 		})
 	}
 }
+
+// TestChannelCapErrorsKeepTheirText pins the wording each IRC path uses when a
+// selection passes the 100-channel cap (NET-017), so moving the cap into the
+// domain cannot change what the user reads.
+func TestChannelCapErrorsKeepTheirText(t *testing.T) {
+	original := newSession
+	t.Cleanup(func() { newSession = original })
+	newSession = func(string, string, []string) chatSession { return &fakeIRCSession{} }
+	channels := make([]string, 101)
+	for i := range channels {
+		channels[i] = fmt.Sprintf("channel%d", i)
+	}
+	const tooMany = "normal Twitch accounts support at most 100 joined channels"
+	if _, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels}); err == nil || err.Error() != tooMany {
+		t.Fatalf("NewClient over the cap: %v", err)
+	}
+	client, err := NewClient(Config{Username: "reader", OAuthToken: "oauth:token", Channels: channels[:100]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Join(context.Background(), "extra"); err == nil || err.Error() != tooMany {
+		t.Fatalf("Join over the cap: %v", err)
+	}
+	session := newManagedSession("reader", "oauth:token", channels[:100])
+	session.Join("extra")
+	if session.terminal == nil || session.terminal.Error() != "IRC channel limit exceeded" {
+		t.Fatalf("managed session over the cap: %v", session.terminal)
+	}
+	rooms := make(map[string]*producerRoom, 100)
+	for _, channel := range channels[:100] {
+		rooms[channel] = &producerRoom{}
+	}
+	if _, err := (&Producer{}).joinRoom(context.Background(), &producerSession{rooms: rooms}, "extra"); err == nil || err.Error() != "IRC producer channel selection exceeds 100" {
+		t.Fatalf("producer over the cap: %v", err)
+	}
+}

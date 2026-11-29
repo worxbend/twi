@@ -136,3 +136,40 @@ func TestChannelLeasesSpanProcesses(t *testing.T) {
 		t.Fatalf("child %v: %s", err, output)
 	}
 }
+
+// TestChannelLeaseCanonicalizesLikeChannelKey pins the lease journal's
+// channel form (NET-017): " #ROOM0 " is the room "room0" already held, so it
+// does not count as a 101st room.
+func TestChannelLeaseCanonicalizesLikeChannelKey(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "leases")
+	lease, err := ReserveChannelsAt(context.Background(), dir, "account", leaseChannels("room", 100))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	if err := lease.Add(context.Background(), []string{" #ROOM0 "}); err != nil {
+		t.Fatalf("held room counted as new: %v", err)
+	}
+}
+
+// TestChannelLeaseRecordOverTheCapIsInvalid pins the journal check that no
+// single record holds more than 100 rooms (NET-017).
+func TestChannelLeaseRecordOverTheCapIsInvalid(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "leases")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256([]byte("account"))
+	path := filepath.Join(dir, hex.EncodeToString(hash[:]))
+	journal := channelLeaseJournal{Leases: []channelLeaseRecord{{ID: strings.Repeat("a", 32), PID: os.Getpid(), Channels: leaseChannels("room", 101), Heartbeat: time.Now()}}}
+	if err := writeLeaseJournal(path, journal); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := ReserveChannelsAt(context.Background(), dir, "account", []string{"extra"})
+	if lease != nil {
+		lease.Close()
+	}
+	if err == nil || err.Error() != "invalid channel lease record" {
+		t.Fatalf("oversized record: %v", err)
+	}
+}

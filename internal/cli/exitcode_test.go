@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -147,7 +148,8 @@ var exitPins = []exitPin{
 	{name: "consume from a missing history store is coverage", want: 6, stderr: "history_unavailable", args: func(t *testing.T, _ *runner) []string {
 		return []string{"consume", "--channel", "alpha", "--offset", "beginning", "--history", missingHistory(t)}
 	}},
-
+	{name: "consume with an invalid channel is usage", want: 2, stderr: "invalid channel login", args: fixedArgs("consume", "--channel", "bad name!")},
+	{name: "consume over the channel cap is usage", want: 2, stderr: "too many selected channels for reader transport", args: fixedArgs("consume", "--channels", pinChannelList(101))},
 	{name: "produce with an unknown flag is usage", want: 2, args: fixedArgs("produce", "--nope")},
 	{name: "produce with an invalid account is usage", want: 2, args: fixedArgs("produce", "-t", "alpha", "-m", "hi", "--account", "-bad")},
 	{name: "produce with an unparsable config is local storage", want: 7, args: func(t *testing.T, _ *runner) []string {
@@ -168,6 +170,8 @@ var exitPins = []exitPin{
 		withoutCredentialStore(r)
 		return []string{"record", "--channel", "alpha", "--history", filepath.Join(t.TempDir(), "h.db"), "--config", missingConfig(t)}
 	}},
+	{name: "record with an invalid channel is usage", want: 2, stderr: "invalid channel login", args: fixedArgs("record", "--channel", "bad name!")},
+	{name: "record over the channel cap is usage", want: 2, stderr: "explicit channels, valid transport, positive retention and byte budget required", args: fixedArgs("record", "--channels", pinChannelList(101))},
 
 	{name: "history without a subcommand is usage", want: 2, args: fixedArgs("history")},
 	{name: "history with an unknown subcommand is usage", want: 2, args: fixedArgs("history", "nope")},
@@ -211,6 +215,15 @@ func TestRunContextExitCodesPerFailureClass(t *testing.T) {
 
 func fixedArgs(args ...string) func(*testing.T, *runner) []string {
 	return func(*testing.T, *runner) []string { return args }
+}
+
+// pinChannelList is a --channels value naming count distinct valid channels.
+func pinChannelList(count int) string {
+	channels := make([]string, count)
+	for i := range channels {
+		channels[i] = fmt.Sprintf("channel%d", i)
+	}
+	return strings.Join(channels, ",")
 }
 
 func missingConfig(t *testing.T) string {

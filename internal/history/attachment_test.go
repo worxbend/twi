@@ -296,3 +296,19 @@ func TestAttachmentChannelLostLeavesOthersHealthy(t *testing.T) {
 		t.Fatal(status, err)
 	}
 }
+
+// TestAttachmentChannelCapKeepsItsText pins the 100-channel cap and its
+// wording (NET-017).
+func TestAttachmentChannelCapKeepsItsText(t *testing.T) {
+	channels := make([]string, 101)
+	for i := range channels {
+		channels[i] = fmt.Sprintf("channel%d", i)
+	}
+	path := filepath.Join(t.TempDir(), "private", "chat.db")
+	if _, err := OpenAttachment(context.Background(), path, channels, "irc"); err == nil || err.Error() != "recorder attachment requires explicit channels" {
+		t.Fatalf("attachment over the cap: %v", err)
+	}
+	if _, err := OpenAttachment(context.Background(), path, channels[:100], "smoke"); err == nil || err.Error() != "recorder attachment requires explicit channels" {
+		t.Fatalf("attachment with an unknown transport: %v", err)
+	}
+}
