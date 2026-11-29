@@ -15,6 +15,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -39,7 +40,7 @@ const (
 
 // Opener opens the credential store of account; an empty account names the
 // default store.
-type Opener func(account string) (storage.CredentialStore, error)
+type Opener func(account string) (Store, error)
 
 // genericStoreLabel names a store that does not describe itself.
 const genericStoreLabel = "credential store"
@@ -49,13 +50,13 @@ const genericStoreLabel = "credential store"
 type Resolution struct {
 	Source Source
 	// Store is the opened store, nil when none could be opened.
-	Store storage.CredentialStore
+	Store Store
 	// Label and Location name the store in status and doctor output.
 	Label, Location string
 	// Present reports that the store holds a saved record.
 	Present bool
 	// Record is a copy of the saved record, zero when none was found.
-	Record storage.CredentialRecord
+	Record auth.SavedCredential
 	// StoreErr is the open or load failure, kept even when Resolve tolerates it.
 	StoreErr error
 	// Shadowed reports that a configured token other than the saved one wins.
@@ -92,27 +93,27 @@ func Resolve(ctx context.Context, base config.TwitchConfig, open Opener, account
 
 // load opens account's store and reads its record, filling the store fields
 // of r. A failure the default store may have is recorded and tolerated.
-func (r *Resolution) load(ctx context.Context, open Opener, account string) (storage.CredentialRecord, error) {
+func (r *Resolution) load(ctx context.Context, open Opener, account string) (auth.SavedCredential, error) {
 	store, err := open(account)
 	if store != nil {
 		r.describe(store)
 	}
 	if err != nil {
-		return storage.CredentialRecord{}, r.storeFailure(err, account)
+		return auth.SavedCredential{}, r.storeFailure(err, account)
 	}
 	if store == nil {
 		if account != "" {
-			return storage.CredentialRecord{}, errors.New("named account credential store unavailable")
+			return auth.SavedCredential{}, errors.New("named account credential store unavailable")
 		}
-		return storage.CredentialRecord{}, nil
+		return auth.SavedCredential{}, nil
 	}
 	record, ok, err := store.LoadCredentials(ctx)
 	if err != nil {
-		return storage.CredentialRecord{}, r.storeFailure(err, account)
+		return auth.SavedCredential{}, r.storeFailure(err, account)
 	}
 	r.Present = ok
 	if account != "" && !ok {
-		return storage.CredentialRecord{}, errors.New("named account has no saved credentials; run twi login --account NAME")
+		return auth.SavedCredential{}, errors.New("named account has no saved credentials; run twi login --account NAME")
 	}
 	return record, nil
 }
@@ -128,9 +129,9 @@ func (r *Resolution) storeFailure(err error, account string) error {
 }
 
 // describe fills the store fields of r from store.
-func (r *Resolution) describe(store storage.CredentialStore) {
+func (r *Resolution) describe(store Store) {
 	r.Store = store
-	describer, ok := store.(storage.Describer)
+	describer, ok := store.(Describer)
 	if !ok {
 		r.Label = genericStoreLabel
 		r.Location = genericStoreLabel
@@ -166,7 +167,7 @@ func savedTokenShadowed(configured, saved secret.Secret) bool {
 }
 
 // withRecord fills each credential c leaves unset from record.
-func withRecord(c config.TwitchConfig, record storage.CredentialRecord) config.TwitchConfig {
+func withRecord(c config.TwitchConfig, record auth.SavedCredential) config.TwitchConfig {
 	if strings.TrimSpace(c.Username) == "" {
 		c.Username = strings.TrimSpace(record.Login)
 	}

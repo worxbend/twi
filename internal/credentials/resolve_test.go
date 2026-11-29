@@ -5,14 +5,15 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
-func savedRecord() storage.CredentialRecord {
-	return storage.CredentialRecord{
+func savedRecord() auth.SavedCredential {
+	return auth.SavedCredential{
 		Login: "saved", ClientID: "saved-client",
 		AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh"),
 	}
@@ -20,12 +21,12 @@ func savedRecord() storage.CredentialRecord {
 
 // openStore is the Opener for a store that holds record, or nothing when
 // record is nil.
-func openStore(record *storage.CredentialRecord) Opener {
+func openStore(record *auth.SavedCredential) Opener {
 	store := storagetest.NewMemoryCredentialStore()
 	if record != nil {
 		store.SetCredentials(*record)
 	}
-	return func(string) (storage.CredentialStore, error) { return store, nil }
+	return func(string) (Store, error) { return store, nil }
 }
 
 // Precedence: a configured token beats the saved record of the default store,
@@ -38,7 +39,7 @@ func TestResolvePrecedence(t *testing.T) {
 	tests := []struct {
 		name       string
 		base       config.TwitchConfig
-		record     *storage.CredentialRecord
+		record     *auth.SavedCredential
 		account    string
 		want       config.TwitchConfig
 		wantSource Source
@@ -110,20 +111,20 @@ func TestResolveStoreFailures(t *testing.T) {
 		wantStoreErr error
 	}{
 		{name: "default store unsupported on this platform",
-			open: func(string) (storage.CredentialStore, error) {
+			open: func(string) (Store, error) {
 				return nil, storage.ErrUnsupportedCredentialFilePlatform
 			},
 			wantStoreErr: storage.ErrUnsupportedCredentialFilePlatform},
-		{name: "default store unavailable", open: func(string) (storage.CredentialStore, error) { return nil, nil }},
-		{name: "default store fails to load", open: func(string) (storage.CredentialStore, error) {
+		{name: "default store unavailable", open: func(string) (Store, error) { return nil, nil }},
+		{name: "default store fails to load", open: func(string) (Store, error) {
 			return storagetest.FailingCredentialStore{Err: loadErr}, nil
 		}, wantErr: true, wantStoreErr: loadErr},
 		{name: "named store unsupported", account: "work",
-			open: func(string) (storage.CredentialStore, error) {
+			open: func(string) (Store, error) {
 				return nil, storage.ErrUnsupportedCredentialFilePlatform
 			},
 			wantErr: true, wantStoreErr: storage.ErrUnsupportedCredentialFilePlatform},
-		{name: "named store unavailable", account: "work", open: func(string) (storage.CredentialStore, error) { return nil, nil }, wantErr: true},
+		{name: "named store unavailable", account: "work", open: func(string) (Store, error) { return nil, nil }, wantErr: true},
 		{name: "named account without a saved record", account: "work", open: openStore(nil), wantErr: true},
 	}
 	base := config.TwitchConfig{OAuthToken: "env-access"}
@@ -157,7 +158,7 @@ func TestResolveDescribesTheStore(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name          string
-		store         storage.CredentialStore
+		store         Store
 		label, locate string
 	}{
 		{name: "described store", store: describedStore{storagetest.NewMemoryCredentialStore()},
@@ -168,7 +169,7 @@ func TestResolveDescribesTheStore(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			open := func(string) (storage.CredentialStore, error) { return tt.store, nil }
+			open := func(string) (Store, error) { return tt.store, nil }
 
 			_, res, err := Resolve(context.Background(), config.TwitchConfig{}, open, "")
 

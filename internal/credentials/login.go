@@ -6,7 +6,6 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 )
 
 // LoginStep names a step of a login: the one LoginEvents hears was reached,
@@ -77,7 +76,7 @@ type LoginEvents interface {
 // LoginSession is what both login flows share: the store the credentials
 // go to, the login's time limit, and who hears its progress.
 type LoginSession struct {
-	Store   storage.CredentialStore
+	Store   Store
 	Timeout time.Duration
 	// WithTimeout bounds the login by Timeout; context.WithTimeout does.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
@@ -95,7 +94,7 @@ type LoginSession struct {
 func (s LoginSession) finish(ctx context.Context, result auth.LoginResult, clientID string) error {
 	s.Events.Learn(result.Tokens.AccessToken, result.Tokens.RefreshToken)
 	s.Events.Reached(ctx, LoginEvent{Step: StepComplete, Result: result})
-	record := storage.CredentialRecordFromLoginResult(result, clientID, s.now().UTC())
+	record := result.SavedCredential(clientID, s.now().UTC())
 	save := func() error { return s.Store.SaveCredentials(ctx, record) }
 	if err := s.locked(ctx, save); err != nil {
 		return &LoginError{Step: StepSave, Err: err}

@@ -12,7 +12,7 @@ import (
 
 // credentialStore opens the store of the named account, or the default store
 // when account is empty.
-func (d credentialDeps) credentialStore(account string) (storage.CredentialStore, error) {
+func (d credentialDeps) credentialStore(account string) (credentials.Store, error) {
 	if account != "" {
 		return d.newNamedCredentialStore(account)
 	}
