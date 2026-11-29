@@ -2,16 +2,12 @@ package cli
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
 	"io"
 	"os"
-	"sort"
 	"syscall"
 	"time"
 )
@@ -52,20 +48,8 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 		return fail("history_unavailable", err)
 	}
 	defer store.Close()
-	channels := append([]string(nil), q.Channels...)
-	sort.Strings(channels)
-	selection := struct {
-		Channels          []string
-		TimeField, Events string
-	}{channels, o.timeField, o.events}
-	b, _ := json.Marshal(selection)
-	hash := sha256.Sum256(b)
-	fingerprint := hex.EncodeToString(hash[:])
-	selectorBytes, _ := json.Marshal(struct {
-		Since, Until, Offset string
-		Last                 int
-	}{o.since, o.until, o.offset, o.last})
-	selector := string(selectorBytes)
+	fingerprint := history.SelectionFingerprint(q.Channels, o.timeField, o.events)
+	selector := history.SelectorKey(o.since, o.until, o.offset, o.last)
 	position := int64(0)
 	resumed := false
 	if o.after != "" {
