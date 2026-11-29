@@ -83,8 +83,8 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 		model = updated.(shellModel)
 	}
 
-	alpha := model.channels.states[channelKey("alpha")]
-	beta := model.channels.states[channelKey("beta")]
+	alpha := model.channels.states[twitch.ChannelKey("alpha")]
+	beta := model.channels.states[twitch.ChannelKey("beta")]
 	if alpha == nil || beta == nil {
 		t.Fatalf("channel states = %#v, want alpha and beta", model.channels.channelNames())
 	}
@@ -212,7 +212,7 @@ func TestLiveShellAppliesGlobalConnectionEventsToConfiguredChannels(t *testing.T
 	model = updated.(shellModel)
 
 	for _, channel := range []string{"alpha", "beta"} {
-		state := model.channels.states[channelKey(channel)]
+		state := model.channels.states[twitch.ChannelKey(channel)]
 		if state == nil {
 			t.Fatalf("missing channel state %q", channel)
 		}

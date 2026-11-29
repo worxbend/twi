@@ -171,7 +171,7 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 	// The channel may have been closed while the clip was being created;
 	// look it up rather than ensure so a late completion does not resurrect
 	// a ghost channel the transport never joined.
-	state, ok := m.channels.states[channelKey(msg.channel)]
+	state, ok := m.channels.states[twitch.ChannelKey(msg.channel)]
 	if !ok || state == nil {
 		return m
 	}

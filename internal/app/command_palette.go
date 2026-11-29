@@ -10,6 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 type commandPaletteState struct {
@@ -327,7 +328,7 @@ func (m shellModel) commandPaletteCommands() []commandPaletteCommand {
 	for _, channel := range m.channels.channelNames() {
 		title := fmt.Sprintf("Switch to #%s", channel)
 		shortcut := "#" + channel
-		if channelKey(channel) == channelKey(m.activeChannelName()) {
+		if twitch.ChannelKey(channel) == twitch.ChannelKey(m.activeChannelName()) {
 			shortcut = "active"
 		}
 		commands = append(commands, commandPaletteCommand{

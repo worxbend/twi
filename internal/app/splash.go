@@ -8,6 +8,7 @@ import (
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -220,7 +221,7 @@ func splashPhaseLabel(fraction float64, channel string) string {
 	case fraction < 0.76:
 		return "◓ composing chat surfaces"
 	default:
-		return "● ready for #" + normalizeChannelName(channel)
+		return "● ready for #" + twitch.NormalizeChannel(channel)
 	}
 }
 

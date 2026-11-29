@@ -36,7 +36,7 @@ func (m *shellModel) scheduleBroadcasterIDLookup() tea.Cmd {
 	}
 	state.broadcasterIDRequested = true
 	lookup := m.services.userLookup
-	key := channelKey(channel)
+	key := twitch.ChannelKey(channel)
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
@@ -74,7 +74,7 @@ func (m *shellModel) scheduleEmoteIndexLookup() tea.Cmd {
 		return nil
 	}
 	channel := m.activeChannelName()
-	key := channelKey(channel)
+	key := twitch.ChannelKey(channel)
 	if _, ok := m.emotes.emoteEntries[key]; ok {
 		return nil
 	}
@@ -102,7 +102,7 @@ func (m *shellModel) applyEmoteIndexResult(msg emoteIndexResolvedMsg) {
 		delete(m.emotes.emoteEntriesRequested, msg.channel)
 		return
 	}
-	activeChannel := msg.channel == channelKey(m.activeChannelName())
+	activeChannel := msg.channel == twitch.ChannelKey(m.activeChannelName())
 	pickerSelection := ""
 	if activeChannel {
 		pickerSelection = selectedEmoteName(m.visibleEmotePickerEntries(), m.emotePicker.selected)
@@ -148,7 +148,7 @@ func emoteIndexByName(entries []assets.EmoteEntry, name string, fallback int) in
 // or when that lookup is disabled; resolved entries are merged without
 // duplicates and retain their provider ordering.
 func (m shellModel) activeEmoteEntries() []assets.EmoteEntry {
-	resolved := m.emotes.emoteEntries[channelKey(m.activeChannelName())]
+	resolved := m.emotes.emoteEntries[twitch.ChannelKey(m.activeChannelName())]
 	entries := make([]assets.EmoteEntry, 0, len(resolved)+10)
 	seen := make(map[string]bool, len(resolved)+10)
 	for _, entry := range resolved {

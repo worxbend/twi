@@ -152,7 +152,7 @@ func (h *shellHarness) status() ConnectionState {
 
 // channel returns the named channel's state, or nil when the shell has none.
 func (h *shellHarness) channel(name string) *channelState {
-	return h.m.channels.states[channelKey(name)]
+	return h.m.channels.states[twitch.ChannelKey(name)]
 }
 
 func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {

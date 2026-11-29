@@ -163,7 +163,7 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 	entries := make([]channelPickerEntry, 0, len(m.followedChannelList)+len(m.channels.channelNames())+1)
 	seen := make(map[string]bool)
 	add := func(entry channelPickerEntry) {
-		key := channelKey(entry.login)
+		key := twitch.ChannelKey(entry.login)
 		if key == "" || seen[key] {
 			return
 		}
@@ -180,11 +180,11 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 	// first (with its "open" label) instead of the lower-priority follow row.
 	displayNames := make(map[string]string, len(m.followedChannelList))
 	for _, channel := range m.followedChannelList {
-		displayNames[channelKey(channel.BroadcasterLogin)] = channel.BroadcasterName
+		displayNames[twitch.ChannelKey(channel.BroadcasterLogin)] = channel.BroadcasterName
 	}
 	for _, name := range m.channels.channelNames() {
 		display := name
-		if followed := displayNames[channelKey(name)]; followed != "" {
+		if followed := displayNames[twitch.ChannelKey(name)]; followed != "" {
 			display = followed
 		}
 		add(channelPickerEntry{login: name, display: display, open: true})
@@ -205,7 +205,7 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 	// The literal row goes last and only when the typed name is not already
 	// listed: enter should default to the best real match, not to a partial
 	// name that happens to be a prefix of one.
-	if query != "" && !seen[channelKey(query)] {
+	if query != "" && !seen[twitch.ChannelKey(query)] {
 		entries = append(entries, channelPickerEntry{login: query, display: query, literal: true})
 	}
 	return entries

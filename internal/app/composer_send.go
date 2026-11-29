@@ -198,7 +198,7 @@ func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result SendResult)
 		}
 		state.localEchoes[message.ID] = struct{}{}
 	}
-	m.appendStaticMessage(message, channelKey(state.name) == m.channels.active && state.scrollOffset > 0)
+	m.appendStaticMessage(message, twitch.ChannelKey(state.name) == m.channels.active && state.scrollOffset > 0)
 }
 
 func (m shellModel) localEchoMessage(sent queuedComposerSend, result SendResult, channel string) twitch.ChatMessage {

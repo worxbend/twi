@@ -115,7 +115,7 @@ func (s *channelStateSet) activeName() string {
 // already open and active. Reopening an already-open channel just switches
 // to it, so the picker never creates duplicates.
 func (s *channelStateSet) open(channel string) bool {
-	if s == nil || normalizeChannelName(channel) == "" {
+	if s == nil || twitch.NormalizeChannel(channel) == "" {
 		return false
 	}
 	state := s.ensure(channel)
@@ -124,7 +124,7 @@ func (s *channelStateSet) open(channel string) bool {
 	}
 	// ensure() already made it active if this was the first channel, in
 	// which case setActive reports no change but the set did change.
-	if s.active == channelKey(state.name) {
+	if s.active == twitch.ChannelKey(state.name) {
 		state.unread = 0
 		return true
 	}
@@ -138,7 +138,7 @@ func (s *channelStateSet) close(channel string) bool {
 	if s == nil {
 		return false
 	}
-	key := channelKey(channel)
+	key := twitch.ChannelKey(channel)
 	index := -1
 	for i, existing := range s.order {
 		if existing == key {
@@ -172,16 +172,16 @@ func (s *channelStateSet) ensure(channel string) *channelState {
 	if s == nil {
 		return nil
 	}
-	name := normalizeChannelName(channel)
+	name := twitch.NormalizeChannel(channel)
 	if name == "" {
-		name = normalizeChannelName(s.active)
+		name = twitch.NormalizeChannel(s.active)
 	}
 	// An unnamed channel with nothing active is the empty state, not a
 	// channel to invent a name for.
 	if name == "" {
 		return s.emptyState()
 	}
-	key := channelKey(name)
+	key := twitch.ChannelKey(name)
 	if state, ok := s.states[key]; ok {
 		return state
 	}
@@ -210,7 +210,7 @@ func (s *channelStateSet) setActive(channel string) bool {
 	if state == nil {
 		return false
 	}
-	key := channelKey(state.name)
+	key := twitch.ChannelKey(state.name)
 	if s.active == key {
 		state.unread = 0
 		return false
@@ -245,7 +245,7 @@ func (s *channelStateSet) applyMessage(message twitch.ChatMessage) (*channelStat
 	}
 	message.Channel = state.name
 	state.roster.observeMessage(message)
-	inactive := channelKey(state.name) != s.active
+	inactive := twitch.ChannelKey(state.name) != s.active
 	if inactive {
 		state.messages = append(state.messages, message)
 		state.trimScrollback(s.scrollbackLimit)
@@ -374,11 +374,11 @@ func configuredChannels(primary string, configured []string) []string {
 	channels := make([]string, 0, len(configured)+1)
 	seen := make(map[string]bool)
 	add := func(channel string) {
-		name := normalizeChannelName(channel)
+		name := twitch.NormalizeChannel(channel)
 		if name == "" {
 			return
 		}
-		key := channelKey(name)
+		key := twitch.ChannelKey(name)
 		if seen[key] {
 			return
 		}
@@ -493,16 +493,4 @@ func (s *channelState) restoreComposerText(texts ...string) {
 		text += " " + s.composerText
 	}
 	s.restoreDraft(text)
-}
-
-// normalizeChannelName and channelKey defer to internal/twitch so the UI, the
-// config loader and the IRC client all agree on what a channel name is.
-// normalizeChannelName keeps the user's capitals because it feeds what is shown
-// on screen; channelKey lower-cases because it decides identity.
-func normalizeChannelName(channel string) string {
-	return twitch.NormalizeChannel(channel)
-}
-
-func channelKey(channel string) string {
-	return twitch.ChannelKey(channel)
 }

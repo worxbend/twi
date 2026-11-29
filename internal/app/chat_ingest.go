@@ -151,14 +151,14 @@ func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
 }
 
 func (m shellModel) messageTargetsActiveChannel(message twitch.ChatMessage) bool {
-	channel := normalizeChannelName(message.Channel)
+	channel := twitch.NormalizeChannel(message.Channel)
 	if channel == "" {
 		channel = m.activeChannelName()
 	}
 	if m.channels == nil {
-		return channelKey(channel) == channelKey(m.activeChannelName())
+		return twitch.ChannelKey(channel) == twitch.ChannelKey(m.activeChannelName())
 	}
-	return channelKey(channel) == m.channels.active
+	return twitch.ChannelKey(channel) == m.channels.active
 }
 
 func (m *shellModel) appendStaticMessage(message twitch.ChatMessage, preserveScrolledView bool) {

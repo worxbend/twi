@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // sidebarVisibility is the user's standing choice for the channel sidebar.
@@ -163,7 +164,7 @@ func (m *shellModel) syncSidebarSelectionToActive() {
 	names := m.channels.channelNames()
 	active := m.channels.activeName()
 	for i, name := range names {
-		if channelKey(name) == channelKey(active) {
+		if twitch.ChannelKey(name) == twitch.ChannelKey(active) {
 			m.panes.sidebarSelected = i
 			return
 		}

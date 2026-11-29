@@ -1,5 +1,7 @@
 package app
 
+import "github.com/worxbend/twi/internal/twitch"
+
 // lookup returns the open channel named channel. Unlike ensure, it never
 // creates one: only the user opening a channel, or a chat message or
 // membership event arriving from the transport, may add a channel. Results of
@@ -10,7 +12,7 @@ func (s *channelStateSet) lookup(channel string) (*channelState, bool) {
 	if s == nil {
 		return nil, false
 	}
-	state, ok := s.states[channelKey(channel)]
+	state, ok := s.states[twitch.ChannelKey(channel)]
 	return state, ok
 }
 
@@ -31,7 +33,7 @@ func (s *channelStateSet) applyConnectionStateTo(state ConnectionState) *channel
 // An empty name reads the active channel, or the empty state while nothing is
 // open, as ensure does. A closed channel reads as the zero state.
 func (s *channelStateSet) statusOf(channel string) ConnectionState {
-	if normalizeChannelName(channel) == "" {
+	if twitch.NormalizeChannel(channel) == "" {
 		return s.activeState().status
 	}
 	state, ok := s.lookup(channel)

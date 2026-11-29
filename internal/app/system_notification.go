@@ -230,7 +230,7 @@ func systemNotificationFromMessage(message twitch.ChatMessage) (SystemNotificati
 		return SystemNotification{}, false
 	}
 
-	channel := normalizeChannelName(message.Channel)
+	channel := twitch.NormalizeChannel(message.Channel)
 	title := systemEventLabel(eventID)
 	if title == "" {
 		title = "Twitch event"

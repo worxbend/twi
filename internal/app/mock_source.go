@@ -77,7 +77,7 @@ func newMockModelWithClock(channel string, cfg config.Config, clock animation.Cl
 	}
 	emoteEntries := make(map[string][]assets.EmoteEntry, len(channels.channelNames()))
 	for _, channelName := range channels.channelNames() {
-		emoteEntries[channelKey(channelName)] = sampleEmoteEntries()
+		emoteEntries[twitch.ChannelKey(channelName)] = sampleEmoteEntries()
 	}
 	model.sourceDetail = "mock source: no network"
 	model.incoming = incomingMockMessages(channels.activeName(), connectedAt)

@@ -73,7 +73,7 @@ func (m *shellModel) recordActivityFromMessage(message twitch.ChatMessage) {
 	if message.Bits > 0 {
 		m.appendActivity(activityEntry{
 			Kind:    activityCheer,
-			Channel: normalizeChannelName(message.Channel),
+			Channel: twitch.NormalizeChannel(message.Channel),
 			Text:    cheerActivityText(message),
 			At:      at,
 		})

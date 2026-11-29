@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // openChannel adds a channel to the open set, makes it active, and asks the
@@ -13,7 +14,7 @@ import (
 // error: the channel is still tracked locally and the next reconnect picks
 // it up, so opening never fails in a way the user has to recover from.
 func (m shellModel) openChannel(channel string) (shellModel, tea.Cmd) {
-	name := normalizeChannelName(channel)
+	name := twitch.NormalizeChannel(channel)
 	if name == "" {
 		return m, nil
 	}
@@ -37,7 +38,7 @@ func (m shellModel) openChannel(channel string) (shellModel, tea.Cmd) {
 // last open channel is allowed and lands on the empty state rather than
 // quitting: the session still has a connection, a composer, and a picker.
 func (m shellModel) closeChannel(channel string) (shellModel, tea.Cmd) {
-	name := normalizeChannelName(channel)
+	name := twitch.NormalizeChannel(channel)
 	if name == "" || !m.channelIsOpen(name) {
 		return m, nil
 	}
@@ -59,7 +60,7 @@ func (m shellModel) channelIsOpen(channel string) bool {
 	if m.channels == nil {
 		return false
 	}
-	_, ok := m.channels.states[channelKey(channel)]
+	_, ok := m.channels.states[twitch.ChannelKey(channel)]
 	return ok
 }
 
@@ -98,7 +99,7 @@ func composerChannelCommand(text string) (channel string, ok bool) {
 	if len(fields) == 1 {
 		return "", true
 	}
-	return normalizeChannelName(fields[1]), true
+	return twitch.NormalizeChannel(fields[1]), true
 }
 
 func (m *shellModel) switchChannelBy(delta int) tea.Cmd {

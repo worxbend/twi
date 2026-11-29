@@ -157,7 +157,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 	// An already-open channel must not also appear as a follow suggestion.
 	seen := 0
 	for _, entry := range entries {
-		if channelKey(entry.login) == "alpha" {
+		if twitch.ChannelKey(entry.login) == "alpha" {
 			seen++
 		}
 	}

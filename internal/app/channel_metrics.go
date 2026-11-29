@@ -101,8 +101,8 @@ func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellMode
 // username. Follower and subscriber metrics are polled for that account
 // (resolveChannelMetricsCommand), so they describe only that channel.
 func isOwnChannel(channel, username string) bool {
-	own := channelKey(username)
-	return own != "" && channelKey(channel) == own
+	own := twitch.ChannelKey(username)
+	return own != "" && twitch.ChannelKey(channel) == own
 }
 
 func (m shellModel) debugChannelMetricsFailed(kind string, err error) {
