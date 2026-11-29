@@ -12,6 +12,7 @@ import (
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // managedSession uses the maintained upstream parser while giving twi sole
@@ -50,7 +51,7 @@ type managedSession struct {
 var _ chatSession = (*managedSession)(nil)
 
 func newManagedSession(username, token string, channels []string) *managedSession {
-	session := &managedSession{username: username, token: token, channels: normalizeChannels(channels), outgoing: make(chan string, 128), controls: make(chan string, 16), joins: make(chan string, 100), Capabilities: []string{gempir.TagsCapability, gempir.CommandsCapability, gempir.MembershipCapability}, pingInterval: 30 * time.Second, readTimeout: 90 * time.Second}
+	session := &managedSession{username: username, token: token, channels: normalizeChannels(channels), outgoing: make(chan string, 128), controls: make(chan string, 16), joins: make(chan string, twitch.MaxJoinedChannels), Capabilities: []string{gempir.TagsCapability, gempir.CommandsCapability, gempir.MembershipCapability}, pingInterval: 30 * time.Second, readTimeout: 90 * time.Second}
 	session.dial = dialTwitchIRC
 	session.reserve = func(ctx context.Context, kind string, count int) error {
 		return sendquota.AcquireConnection(ctx, strings.ToLower(username), kind, count)
@@ -331,7 +332,7 @@ func (s *managedSession) Join(channels ...string) {
 	var added []string
 	for _, channel := range normalizeChannels(channels) {
 		if !containsChannel(s.channels, channel) {
-			if len(s.channels) >= 100 {
+			if len(s.channels) >= twitch.MaxJoinedChannels {
 				s.mu.Unlock()
 				s.fail(errors.New("IRC channel limit exceeded"))
 				return

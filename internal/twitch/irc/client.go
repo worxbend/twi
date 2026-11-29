@@ -144,8 +144,8 @@ func NewClient(cfg Config) (*Client, error) {
 	// --channel/--channels connects to Twitch and waits for the /channels
 	// picker to join the first one.
 	channels := normalizeChannels(cfg.Channels)
-	if len(channels) > 100 {
-		return nil, errors.New("normal Twitch accounts support at most 100 joined channels")
+	if len(channels) > twitch.MaxJoinedChannels {
+		return nil, twitch.ErrTooManyChannels
 	}
 
 	buffer := cfg.Buffer
@@ -496,9 +496,9 @@ func (c *Client) Join(ctx context.Context, channels ...string) error {
 			pending = append(pending, channel)
 		}
 	}
-	if len(pending) > 100 {
+	if len(pending) > twitch.MaxJoinedChannels {
 		c.mu.Unlock()
-		return errors.New("normal Twitch accounts support at most 100 joined channels")
+		return twitch.ErrTooManyChannels
 	}
 	if c.channelLease != nil {
 		if err := c.channelLease.Add(ctx, normalized); err != nil {

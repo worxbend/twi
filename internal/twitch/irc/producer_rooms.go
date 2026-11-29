@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // roomReadyTimeout bounds the wait for Twitch to answer a JOIN, so a lost
@@ -69,8 +70,8 @@ func (p *Producer) joinRoom(ctx context.Context, s *producerSession, channel str
 	if joined {
 		return room, nil
 	}
-	if count >= 100 {
-		return nil, errors.New("IRC producer channel selection exceeds 100")
+	if count >= twitch.MaxJoinedChannels {
+		return nil, fmt.Errorf("IRC producer channel selection exceeds %d", twitch.MaxJoinedChannels)
 	}
 	lease, err := p.config.Lease(ctx, channel)
 	if err != nil {
