@@ -80,6 +80,10 @@ report their build revision and `development` unless an explicit version is supp
 - `twi login` errors, chat and Twitch API errors, and `twi doctor` now redact
   the token in an `Authorization: OAuth <token>` header, in any letter case
   and as a quoted JSON pair. Before, only the debug log did.
+- `twi logout` and `twi account remove` send Twitch the bare access token.
+  After any refresh the saved token carries the IRC `oauth:` prefix, which
+  Twitch called invalid, so logout redeemed the refresh token and revoked only
+  the fresh token, leaving the saved one live until it expired.
 
 ### Fixed
 

@@ -30,9 +30,11 @@ const (
 )
 
 // Revoke asks Twitch to revoke one access token issued to clientID. Twitch
-// takes no client secret here. A refusal is a *TokenStatusError.
+// takes no client secret here. access may be in its IRC form ("oauth:"
+// prefix, as a refreshed token is saved); Twitch gets the bare token. A
+// refusal is a *TokenStatusError.
 func (e TokenEndpoint) Revoke(ctx context.Context, clientID string, access secret.Secret) error {
-	form := url.Values{"client_id": {clientID}, "token": {access.Reveal()}}
+	form := url.Values{"client_id": {clientID}, "token": {bareAccessToken(access.Reveal())}}
 	status, body, err := postForm(ctx, e.client(), e.timeout(), e.revokeURL(), form)
 	if err != nil {
 		return err
@@ -95,6 +97,16 @@ func refusalSays(err error, phrase string) bool {
 	var refusal *TokenStatusError
 	return errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest &&
 		strings.Contains(strings.ToLower(refusal.Detail), phrase)
+}
+
+// bareAccessToken strips the "oauth:" prefix (any case) of an IRC-form token.
+// It mirrors twitch.BareAccessToken, which auth may not import (ADR 0011).
+func bareAccessToken(value string) string {
+	value = strings.TrimSpace(value)
+	if prefix, body, ok := strings.Cut(value, ":"); ok && strings.EqualFold(prefix, "oauth") {
+		return strings.TrimSpace(body)
+	}
+	return value
 }
 
 func (e TokenEndpoint) revokeURL() string {

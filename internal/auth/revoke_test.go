@@ -90,6 +90,24 @@ func TestRevokePostsClientIDAndToken(t *testing.T) {
 	}
 }
 
+// A token saved after a refresh is in its IRC form; Twitch's revoke endpoint
+// wants the bare token and calls the prefixed one invalid.
+func TestRevokeSendsTheBareAccessToken(t *testing.T) {
+	t.Parallel()
+	for _, token := range []string{"oauth:access-token", "OAuth:access-token", " oauth: access-token "} {
+		server, form := recordedForm(t, "")
+
+		err := TokenEndpoint{RevokeURL: server.URL}.Revoke(context.Background(), "client-id", secret.NewSecret(token))
+
+		if err != nil {
+			t.Fatalf("Revoke(%q) error = %v", token, err)
+		}
+		if got := form.Get("token"); got != "access-token" {
+			t.Fatalf("Revoke(%q) posted token %q, want the bare access-token", token, got)
+		}
+	}
+}
+
 func TestRevokeDefaultsToTwitchProduction(t *testing.T) {
 	t.Parallel()
 	if got := (TokenEndpoint{}).revokeURL(); got != "https://id.twitch.tv/oauth2/revoke" {
