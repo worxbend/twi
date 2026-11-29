@@ -82,14 +82,13 @@ func helixAcknowledgement(receipt twitch.SendReceipt) producer.Acknowledgement {
 }
 
 func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOptions) (*producer.Service, error) {
-	tokens := helix.NewAppTokenClient(helix.AppTokenConfig{ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret})
-	manager := runtimeapp.New(runtimeapp.Config{Tokens: tokens})
+	tokens := runtimeapp.NewTokens(helix.NewAppTokenClient(helix.AppTokenConfig{ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret}))
 	setup, cancel := context.WithTimeout(ctx, o.connectTimeout)
 	defer cancel()
-	if err := manager.ValidateIfDue(setup); err != nil {
+	if err := tokens.ValidateIfDue(setup); err != nil {
 		return nil, err
 	}
-	hc := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token, RequestTimeout: o.timeout}
+	hc := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: tokens.Token, RequestTimeout: o.timeout}
 	if o.rate == "fail" {
 		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
 	}
@@ -101,8 +100,11 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 	if len(sender) != 1 {
 		return nil, fmt.Errorf("explicit app sender login unavailable: %w", twitch.ErrAuthFailed)
 	}
-	manager.SetSender(auth.TokenIdentity{UserID: sender[0].UserID, Login: sender[0].Login})
-	manager.SetAuthority(helix.NewAuthorizationClient(hc), helix.NewModeratedChannelsClient(hc))
+	manager, err := runtimeapp.New(runtimeapp.Config{Tokens: tokens, Sender: auth.TokenIdentity{UserID: sender[0].UserID, Login: sender[0].Login},
+		Grants: helix.NewAuthorizationClient(hc), Moderators: helix.NewModeratedChannelsClient(hc)})
+	if err != nil {
+		return nil, err
+	}
 	sourceOnly := o.sharedChat != "all"
 	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, RoleProof: manager, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
 		Resolver: channelResolver{users}, Quota: sendPermits{sendquota.Default(), o}, Sender: helixSender{helix.NewSendChatClient(hc), &sourceOnly}})

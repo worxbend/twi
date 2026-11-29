@@ -54,11 +54,43 @@ func (m *moderatorProof) GetModeratedChannels(context.Context, string, []string)
 	}
 	return nil, nil
 }
+func mustNew(t *testing.T, config Config) *Manager {
+	t.Helper()
+	manager, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return manager
+}
+
+func TestNewRejectsAnUnfinishedSender(t *testing.T) {
+	t.Parallel()
+	tokens, sender := NewTokens(&appTokens{}), auth.TokenIdentity{UserID: "sender", Login: "bot"}
+	for name, tc := range map[string]struct {
+		config   Config
+		authFail bool
+	}{
+		"no tokens":    {config: Config{Grants: &grants{}, Sender: sender}},
+		"no grants":    {config: Config{Tokens: tokens, Sender: sender}},
+		"no sender id": {config: Config{Tokens: tokens, Grants: &grants{}, Sender: auth.TokenIdentity{Login: "bot"}}, authFail: true},
+	} {
+		manager, err := New(tc.config)
+		if err == nil || manager != nil {
+			t.Fatalf("%s: New = %v, %v; want an error", name, manager, err)
+		}
+		if got := errors.Is(err, twitch.ErrAuthFailed); got != tc.authFail {
+			t.Fatalf("%s: errors.Is(ErrAuthFailed) = %v, want %v: %v", name, got, tc.authFail, err)
+		}
+	}
+	if _, err := New(Config{Tokens: tokens, Grants: &grants{}, Sender: sender}); err != nil {
+		t.Fatalf("finished sender rejected: %v", err)
+	}
+}
 func TestAppAuthorizationRequiresFreshDelegatedSenderAndDestinationGrants(t *testing.T) {
 	t.Parallel()
 	tokens := &appTokens{}
 	authority := &grants{senderScopes: []auth.Scope{"user:write:chat", "user:bot"}, channelBot: true}
-	manager := New(Config{Tokens: tokens, Grants: authority, Sender: auth.TokenIdentity{UserID: "sender", Login: "bot"}})
+	manager := mustNew(t, Config{Tokens: NewTokens(tokens), Grants: authority, Sender: auth.TokenIdentity{UserID: "sender", Login: "bot"}})
 	if err := manager.ValidateIfDue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +114,7 @@ func TestAppModeratorAlternativeRequiresActualRoleProof(t *testing.T) {
 	t.Parallel()
 	authority := &grants{senderScopes: []auth.Scope{"user:write:chat", "user:bot", "user:read:moderated_channels"}}
 	roles := &moderatorProof{verified: true}
-	manager := New(Config{Tokens: &appTokens{}, Grants: authority, Moderators: roles, Sender: auth.TokenIdentity{UserID: "sender"}})
+	manager := mustNew(t, Config{Tokens: NewTokens(&appTokens{}), Grants: authority, Moderators: roles, Sender: auth.TokenIdentity{UserID: "sender"}})
 	if err := manager.AuthorizeDestination(context.Background(), "broadcaster"); err != nil {
 		t.Fatal(err)
 	}
