@@ -365,7 +365,7 @@ func (c *Client) Join(ctx context.Context, channels ...string) error {
 	c.mu.Lock()
 	pending := append([]string(nil), c.channels...)
 	for _, channel := range normalized {
-		if !containsChannel(pending, channel) {
+		if !slices.Contains(pending, channel) {
 			pending = append(pending, channel)
 		}
 	}

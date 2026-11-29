@@ -1,6 +1,8 @@
 package irc
 
 import (
+	"slices"
+
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
@@ -37,7 +39,7 @@ func (c *Client) observeOwnRoleFrom(expected chatSession, message gempir.UserSta
 	if expected != nil && c.client != expected {
 		return
 	}
-	if !containsChannel(c.channels, channel) {
+	if !slices.Contains(c.channels, channel) {
 		return
 	}
 	if c.roles == nil {

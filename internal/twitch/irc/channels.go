@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/worxbend/twi/internal/twitch"
@@ -10,7 +11,7 @@ func normalizeChannels(values []string) []string {
 	channels := make([]string, 0, len(values))
 	for _, value := range values {
 		channel := normalizeChannel(value)
-		if channel != "" && !containsChannel(channels, channel) {
+		if channel != "" && !slices.Contains(channels, channel) {
 			channels = append(channels, channel)
 		}
 	}
@@ -44,13 +45,4 @@ func stripControlChars(value string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-func containsChannel(channels []string, channel string) bool {
-	for _, existing := range channels {
-		if existing == channel {
-			return true
-		}
-	}
-	return false
 }

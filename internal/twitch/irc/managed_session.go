@@ -291,7 +291,7 @@ func (s *managedSession) joiner(ctx context.Context) {
 			}
 			s.writeMu.Lock()
 			s.mu.Lock()
-			wanted := containsChannel(s.channels, channel)
+			wanted := slices.Contains(s.channels, channel)
 			conn := s.conn
 			s.mu.Unlock()
 			var err error
@@ -322,7 +322,7 @@ func (s *managedSession) Join(channels ...string) {
 	s.mu.Lock()
 	var added []string
 	for _, channel := range normalizeChannels(channels) {
-		if !containsChannel(s.channels, channel) {
+		if !slices.Contains(s.channels, channel) {
 			if len(s.channels) >= twitch.MaxJoinedChannels {
 				s.mu.Unlock()
 				s.fail(errors.New("IRC channel limit exceeded"))
