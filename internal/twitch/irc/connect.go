@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -35,7 +34,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 // reserveInitialLease leases the configured channels for this account and
 // installs the lease on the client. It reports how many channels it leased.
 // A client closed while the lease was being taken gets no lease.
-func (c *Client) reserveInitialLease(ctx context.Context) (*sendquota.ChannelLease, int, error) {
+func (c *Client) reserveInitialLease(ctx context.Context) (leaseStore, int, error) {
 	c.mu.RLock()
 	initialChannels := append([]string(nil), c.channels...)
 	c.mu.RUnlock()
@@ -61,7 +60,7 @@ func (c *Client) reserveInitialLease(ctx context.Context) (*sendquota.ChannelLea
 
 // startSession owns one Connect: it runs the session until it ends, with
 // maintenance beside it, then releases the lease and closes the event stream.
-func (c *Client) startSession(ctx context.Context, lease *sendquota.ChannelLease, emit func(twitch.Event), client chatSession) {
+func (c *Client) startSession(ctx context.Context, lease leaseStore, emit func(twitch.Event), client chatSession) {
 	defer c.events.Close()
 	defer lease.Close()
 	stopMaintenance := c.startMaintenance(ctx, lease, emit)

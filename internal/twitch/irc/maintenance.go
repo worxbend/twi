@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -20,7 +19,7 @@ type tokenValidation struct {
 // startMaintenance runs the goroutines that watch a session from the side:
 // one ends the client when the channel lease fails, the other validates the
 // token periodically. stop cancels both and waits for them to return.
-func (c *Client) startMaintenance(ctx context.Context, lease *sendquota.ChannelLease, emit func(twitch.Event)) (stop func()) {
+func (c *Client) startMaintenance(ctx context.Context, lease leaseStore, emit func(twitch.Event)) (stop func()) {
 	maintenance, cancel := context.WithCancel(ctx)
 	fail := func(err error) {
 		emit(twitch.Event{Kind: twitch.EventError, Err: err})
@@ -35,7 +34,7 @@ func (c *Client) startMaintenance(ctx context.Context, lease *sendquota.ChannelL
 }
 
 // watchLease calls fail with the first error the channel lease reports.
-func watchLease(ctx context.Context, done <-chan struct{}, lease *sendquota.ChannelLease, fail func(error)) {
+func watchLease(ctx context.Context, done <-chan struct{}, lease leaseStore, fail func(error)) {
 	select {
 	case <-ctx.Done():
 		return

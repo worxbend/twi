@@ -21,11 +21,11 @@ import (
 
 // tempChannelLeases reserves channel leases under a per-test directory, so
 // Connect never writes lease files into the real XDG state directory.
-func tempChannelLeases(t *testing.T) func(context.Context, string, []string) (*sendquota.ChannelLease, error) {
+func tempChannelLeases(t *testing.T) channelReserver {
 	t.Helper()
 	// The Store creates its lease directory under the root itself, mode 0700,
 	// as its private-dir check requires; t.TempDir is not private enough.
-	return sendquota.NewStore(t.TempDir(), nil).ReserveChannels
+	return reserveLeases(sendquota.NewStore(t.TempDir(), nil).ReserveChannels)
 }
 
 func TestNewIRCClientValidatesRequiredConfigWithoutLeakingToken(t *testing.T) {

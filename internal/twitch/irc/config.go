@@ -40,5 +40,5 @@ type Config struct {
 	OnOAuthRefresh func(context.Context, auth.RefreshResult) error
 	// Test-only seams; nil uses the managed session and Quota.ReserveChannels.
 	sessionFactory  sessionFactory
-	reserveChannels func(context.Context, string, []string) (*sendquota.ChannelLease, error)
+	reserveChannels channelReserver
 }

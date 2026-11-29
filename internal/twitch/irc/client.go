@@ -11,7 +11,6 @@ import (
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventstream"
 )
@@ -33,7 +32,7 @@ type chatSession interface {
 
 // Client adapts parsed IRC messages into twi's normalized event stream.
 type Client struct {
-	channelLease *sendquota.ChannelLease
+	channelLease leaseStore
 	validation   tokenValidation
 	ports        clientPorts
 	roles        roleTracker
