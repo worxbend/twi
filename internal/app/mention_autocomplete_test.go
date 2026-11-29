@@ -85,7 +85,7 @@ func TestMentionAutocompleteSuggestsAndCompletesWithTab(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelState().composerText, "hey @StreamerGuy "; got != want {
+	if got, want := model.activeChannelState().composer.text, "hey @StreamerGuy "; got != want {
 		t.Fatalf("draft after tab = %q, want %q", got, want)
 	}
 	if got := model.mentionSuggestions(); len(got) != 0 {
@@ -100,7 +100,7 @@ func TestMentionAutocompleteArrowsMoveSelection(t *testing.T) {
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelState().composerText, "@StreamFan99 "; got != want {
+	if got, want := model.activeChannelState().composer.text, "@StreamFan99 "; got != want {
 		t.Fatalf("draft after down+tab = %q, want %q", got, want)
 	}
 
@@ -110,7 +110,7 @@ func TestMentionAutocompleteArrowsMoveSelection(t *testing.T) {
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelState().composerText, "@StreamFan99 "; got != want {
+	if got, want := model.activeChannelState().composer.text, "@StreamFan99 "; got != want {
 		t.Fatalf("draft after up+tab = %q, want %q (selection should wrap)", got, want)
 	}
 }
@@ -172,10 +172,10 @@ func TestMentionAutocompleteEnterStillSends(t *testing.T) {
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	state := model.activeChannelState()
-	if state.sendState != composerSendFailed {
-		t.Fatalf("send state after enter = %v, want the send path to have run", state.sendState)
+	if state.sending.state != composerSendFailed {
+		t.Fatalf("send state after enter = %v, want the send path to have run", state.sending.state)
 	}
-	if got := state.composerText; got != "@stream" {
+	if got := state.composer.text; got != "@stream" {
 		t.Fatalf("draft after enter = %q, want it untouched by the suggestion strip", got)
 	}
 }
@@ -237,7 +237,7 @@ func TestMentionAutocompleteRespectsTheDraftCap(t *testing.T) {
 	if got := utf8.RuneCountInString(h.composer()); got > twitch.MaxChatMessageRunes {
 		t.Fatalf("draft after tab holds %d runes, want at most %d", got, twitch.MaxChatMessageRunes)
 	}
-	if got := h.channel("alpha").sendFeedback; got != draftCappedFeedback {
+	if got := h.channel("alpha").sending.feedback; got != draftCappedFeedback {
 		t.Fatalf("feedback = %q, want %q", got, draftCappedFeedback)
 	}
 }

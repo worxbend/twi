@@ -104,8 +104,8 @@ func (m shellModel) statusLine(width int) string {
 	if summary := active.messageFilters.summary(); summary != "" && width >= statusWidthFilterSummary {
 		appendSeparated(run{text: "filter=" + summary, foreground: tokens.Info})
 	}
-	if width >= statusWidthSendFeedback && active.sendFeedback != "" {
-		appendSeparated(run{text: "send: " + active.sendFeedback, foreground: tokens.Muted})
+	if width >= statusWidthSendFeedback && active.sending.feedback != "" {
+		appendSeparated(run{text: "send: " + active.sending.feedback, foreground: tokens.Muted})
 	} else if width >= statusWidthChannelDetail && active.status.Detail != "" && (channelCount == 1 || width >= statusWidthDetailMultiChannel) {
 		appendSegments(run{text: " - " + active.status.Detail, foreground: tokens.Faint})
 	}
@@ -146,7 +146,7 @@ func (m shellModel) statusMetricRuns(parts []statusMetric, tokens theme.Tokens) 
 		}
 		switch part.kind {
 		case metricLive:
-			runs = append(runs, liveBadgeRuns(part.text, m.activeChannelState().live, tokens)...)
+			runs = append(runs, liveBadgeRuns(part.text, m.activeChannelState().stream.live, tokens)...)
 		case metricRecording:
 			solid := !strings.HasPrefix(part.text, "·")
 			runs = append(runs, badgeTextRun(part.text, theme.KindError, solid, tokens))

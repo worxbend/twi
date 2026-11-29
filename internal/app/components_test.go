@@ -141,14 +141,14 @@ func TestStatusLineSemanticStates(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 120, 24
 
-	model.channels.ensure("alpha").live = true
-	model.channels.ensure("alpha").liveSince = time.Time{}
+	model.channels.ensure("alpha").stream.live = true
+	model.channels.ensure("alpha").stream.since = time.Time{}
 	live := model.statusLine(120)
 	if !strings.Contains(live, "LIVE") {
 		t.Fatalf("live status line missing the LIVE badge:\n%s", live)
 	}
 
-	model.channels.ensure("alpha").live = false
+	model.channels.ensure("alpha").stream.live = false
 	offline := model.statusLine(120)
 	if !strings.Contains(offline, "OFFLINE") {
 		t.Fatalf("offline status line missing the OFFLINE badge:\n%s", offline)

@@ -34,15 +34,15 @@ func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.
 			Type:        twitch.MessageTypeChat,
 		},
 	}
-	model.activeChannelState().composerText = "draft reply"
+	model.activeChannelState().composer.text = "draft reply"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("select reply returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().replyTo == nil || model.activeChannelState().replyTo.MessageID != "parent-1" {
-		t.Fatalf("replyTo = %#v, want parent-1 context", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo == nil || model.activeChannelState().composer.replyTo.MessageID != "parent-1" {
+		t.Fatalf("replyTo = %#v, want parent-1 context", model.activeChannelState().composer.replyTo)
 	}
 	for _, want := range []string{"Replying to viewer", "question for chat"} {
 		if !strings.Contains(ansi.Strip(model.View().Content), want) {
@@ -55,10 +55,10 @@ func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.
 	if cmd != nil {
 		t.Fatalf("esc returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().replyTo != nil {
-		t.Fatalf("replyTo after esc = %#v, want nil", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo != nil {
+		t.Fatalf("replyTo after esc = %#v, want nil", model.activeChannelState().composer.replyTo)
 	}
-	if got, want := model.activeChannelState().composerText, "draft reply"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft reply"; got != want {
 		t.Fatalf("composerText after esc = %q, want %q", got, want)
 	}
 	if strings.Contains(ansi.Strip(model.View().Content), "Replying to viewer") {
@@ -96,11 +96,11 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("r returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().replyTo == nil || model.activeChannelState().replyTo.MessageID != "parent-2" || model.focus != focusComposer {
-		t.Fatalf("reply mode = replyTo %#v focus %v, want latest parent and composer focus", model.activeChannelState().replyTo, model.focus)
+	if model.activeChannelState().composer.replyTo == nil || model.activeChannelState().composer.replyTo.MessageID != "parent-2" || model.focus != focusComposer {
+		t.Fatalf("reply mode = replyTo %#v focus %v, want latest parent and composer focus", model.activeChannelState().composer.replyTo, model.focus)
 	}
 
-	model.activeChannelState().composerText = " thanks "
+	model.activeChannelState().composer.text = " thanks "
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if cmd == nil {
@@ -131,8 +131,8 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 	if local.Text != "thanks" || local.Reply == nil || local.Reply.ParentMessageID != "parent-2" {
 		t.Fatalf("local reply message = %#v, want reply row targeting parent-2", local)
 	}
-	if model.activeChannelState().replyTo != nil {
-		t.Fatalf("replyTo after successful reply send = %#v, want nil", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo != nil {
+		t.Fatalf("replyTo after successful reply send = %#v, want nil", model.activeChannelState().composer.replyTo)
 	}
 }
 
@@ -143,8 +143,8 @@ func TestLiveShellFailedReplyRestoresReplyContext(t *testing.T) {
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	model.focus = focusComposer
-	model.activeChannelState().replyTo = &composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"}
-	model.activeChannelState().composerText = "reply body"
+	model.activeChannelState().composer.replyTo = &composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"}
+	model.activeChannelState().composer.text = "reply body"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
@@ -152,11 +152,11 @@ func TestLiveShellFailedReplyRestoresReplyContext(t *testing.T) {
 	updated, _ = model.Update(completed)
 	model = updated.(shellModel)
 
-	if got, want := model.activeChannelState().composerText, "reply body"; got != want {
+	if got, want := model.activeChannelState().composer.text, "reply body"; got != want {
 		t.Fatalf("composerText after failed reply = %q, want %q", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || model.activeChannelState().replyTo.MessageID != "parent-1" {
-		t.Fatalf("replyTo after failed reply = %#v, want parent-1", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo == nil || model.activeChannelState().composer.replyTo.MessageID != "parent-1" {
+		t.Fatalf("replyTo after failed reply = %#v, want parent-1", model.activeChannelState().composer.replyTo)
 	}
 }
 
@@ -167,8 +167,8 @@ func TestLiveShellFailedMixedQueueDoesNotMisapplyReplyContext(t *testing.T) {
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	model.focus = focusComposer
-	model.activeChannelState().replyTo = &composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"}
-	model.activeChannelState().composerText = "reply body"
+	model.activeChannelState().composer.replyTo = &composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"}
+	model.activeChannelState().composer.text = "reply body"
 
 	updated, firstCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
@@ -176,7 +176,7 @@ func TestLiveShellFailedMixedQueueDoesNotMisapplyReplyContext(t *testing.T) {
 		t.Fatal("first reply Enter returned nil command, want send command")
 	}
 
-	model.activeChannelState().composerText = "plain followup"
+	model.activeChannelState().composer.text = "plain followup"
 	updated, secondCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if secondCmd != nil {
@@ -188,11 +188,11 @@ func TestLiveShellFailedMixedQueueDoesNotMisapplyReplyContext(t *testing.T) {
 	model = updated.(shellModel)
 
 	for _, want := range []string{"reply body", "plain followup"} {
-		if !strings.Contains(model.activeChannelState().composerText, want) {
-			t.Fatalf("composerText after failed mixed queue = %q, want it to contain %q", model.activeChannelState().composerText, want)
+		if !strings.Contains(model.activeChannelState().composer.text, want) {
+			t.Fatalf("composerText after failed mixed queue = %q, want it to contain %q", model.activeChannelState().composer.text, want)
 		}
 	}
-	if model.activeChannelState().replyTo != nil {
-		t.Fatalf("replyTo after failed mixed queue = %#v, want nil to avoid wrong parent", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo != nil {
+		t.Fatalf("replyTo after failed mixed queue = %#v, want nil to avoid wrong parent", model.activeChannelState().composer.replyTo)
 	}
 }

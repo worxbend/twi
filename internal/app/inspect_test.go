@@ -119,7 +119,7 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 		},
 	}
 	model.activeChannelState().messages = []twitch.ChatMessage{message}
-	model.activeChannelState().replyTo = replyContextFromMessage(message)
+	model.activeChannelState().composer.replyTo = replyContextFromMessage(message)
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'K'})})
 	model = updated.(shellModel)
@@ -163,12 +163,12 @@ func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testin
 	model.width = 88
 	model.height = 18
 	state := model.activeChannelState()
-	state.composerText = "draft text"
-	state.replyTo = replyContextFromMessage(state.messages[12])
+	state.composer.text = "draft text"
+	state.composer.replyTo = replyContextFromMessage(state.messages[12])
 	state.scrollOffset = 3
 	model.focus = focusChat
 
-	beforeReply := *state.replyTo
+	beforeReply := *state.composer.replyTo
 	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'K'})})
 	model = updated.(shellModel)
 	if cmd != nil {
@@ -177,14 +177,14 @@ func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testin
 	if !model.inspectOpen {
 		t.Fatal("inspectOpen after open = false, want true")
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composerText after open = %q, want %q", got, want)
 	}
 	if got, want := model.activeChannelState().scrollOffset, 3; got != want {
 		t.Fatalf("scrollOffset after open = %d, want %d", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("replyTo after open = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after open = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -195,14 +195,14 @@ func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testin
 	if model.inspectOpen {
 		t.Fatal("inspectOpen after esc = true, want false")
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composerText after close = %q, want %q", got, want)
 	}
 	if got, want := model.activeChannelState().scrollOffset, 3; got != want {
 		t.Fatalf("scrollOffset after close = %d, want %d", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("replyTo after close = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after close = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 	if got, want := model.focus, focusChat; got != want {
 		t.Fatalf("focus after close = %v, want %v", got, want)

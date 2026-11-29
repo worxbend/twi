@@ -31,10 +31,10 @@ func (m *shellModel) scheduleBroadcasterIDLookup() tea.Cmd {
 	}
 	channel := m.activeChannelName()
 	state := m.channels.ensure(channel)
-	if state == nil || state.broadcasterID != "" || state.broadcasterIDRequested {
+	if state == nil || state.broadcaster.id != "" || state.broadcaster.requested {
 		return nil
 	}
-	state.broadcasterIDRequested = true
+	state.broadcaster.requested = true
 	key := twitch.ChannelKey(channel)
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		// An unresolved channel leaves userID empty, which the apply step
@@ -49,7 +49,7 @@ func (m *shellModel) applyBroadcasterIDResult(msg broadcasterIDResolvedMsg) {
 		return
 	}
 	if state, ok := m.channels.states[msg.channel]; ok && state != nil {
-		state.broadcasterID = msg.userID
+		state.broadcaster.id = msg.userID
 	}
 }
 
@@ -73,7 +73,7 @@ func (m *shellModel) scheduleEmoteIndexLookup() tea.Cmd {
 		return nil
 	}
 	m.emotes.emoteEntriesRequested[key] = true
-	broadcasterID := m.activeChannelState().broadcasterID
+	broadcasterID := m.activeChannelState().broadcaster.id
 	index := m.emotes.emoteIndex
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {

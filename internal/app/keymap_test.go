@@ -35,13 +35,13 @@ func TestInsertKeysFocusComposerAndEscReturnsToChat(t *testing.T) {
 		if model.focus != focusComposer {
 			t.Fatalf("focus after %q = %v, want composer", string(key), model.focus)
 		}
-		if got := model.activeChannelState().composerText; got != "" {
+		if got := model.activeChannelState().composer.text; got != "" {
 			t.Fatalf("%q leaked into the draft: %q", string(key), got)
 		}
 
 		// Once in the composer the same rune is ordinary text again.
 		model, _ = pressRune(model, key)
-		if got, want := model.activeChannelState().composerText, string(key); got != want {
+		if got, want := model.activeChannelState().composer.text, string(key); got != want {
 			t.Fatalf("composer text = %q, want %q", got, want)
 		}
 
@@ -50,7 +50,7 @@ func TestInsertKeysFocusComposerAndEscReturnsToChat(t *testing.T) {
 			t.Fatalf("focus after esc = %v, want chat", model.focus)
 		}
 		// esc leaves insert mode without discarding the draft.
-		if got, want := model.activeChannelState().composerText, string(key); got != want {
+		if got, want := model.activeChannelState().composer.text, string(key); got != want {
 			t.Fatalf("draft after esc = %q, want %q", got, want)
 		}
 	}
@@ -65,17 +65,17 @@ func TestVimSelectionAndInspectKeys(t *testing.T) {
 
 	// The first k selects the newest message; the second moves up from it.
 	model, _ = pressRune(model, 'k')
-	if model.activeChannelState().replyTo == nil {
+	if model.activeChannelState().composer.replyTo == nil {
 		t.Fatal("replyTo after k = nil, want a selected message")
 	}
-	newest := *model.activeChannelState().replyTo
+	newest := *model.activeChannelState().composer.replyTo
 	model, _ = pressRune(model, 'k')
-	older := model.activeChannelState().replyTo
+	older := model.activeChannelState().composer.replyTo
 	if older == nil || *older == newest {
 		t.Fatalf("replyTo after a second k = %#v, want an older message than %#v", older, newest)
 	}
 	model, _ = pressRune(model, 'j')
-	if got := model.activeChannelState().replyTo; got == nil || *got != newest {
+	if got := model.activeChannelState().composer.replyTo; got == nil || *got != newest {
 		t.Fatalf("replyTo after j = %#v, want back to %#v", got, newest)
 	}
 
@@ -131,7 +131,7 @@ func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
 	if model.leaderPending {
 		t.Fatal("space armed the leader from the composer, want a literal space")
 	}
-	if got, want := model.activeChannelState().composerText, " "; got != want {
+	if got, want := model.activeChannelState().composer.text, " "; got != want {
 		t.Fatalf("composer text = %q, want %q", got, want)
 	}
 

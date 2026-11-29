@@ -68,7 +68,7 @@ func (m shellModel) layout() shellLayout {
 
 	if !onStreamInfo && !onMarkers {
 		layout.composerHeight = 4
-		if m.activeChannelState().replyTo != nil {
+		if m.activeChannelState().composer.replyTo != nil {
 			layout.composerHeight++
 		}
 		layout.composerFramed = width >= 8

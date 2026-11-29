@@ -62,15 +62,15 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 
 	// Sending with nothing open must fail locally rather than reaching a
 	// transport with an empty channel name.
-	model.activeChannelState().composerText = "hello"
+	model.activeChannelState().composer.text = "hello"
 	model.focus = focusComposer
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("send with no channel returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().sendState != composerSendFailed {
-		t.Fatalf("sendState = %q, want failed", model.activeChannelState().sendState)
+	if model.activeChannelState().sending.state != composerSendFailed {
+		t.Fatalf("sendState = %q, want failed", model.activeChannelState().sending.state)
 	}
 }
 
@@ -121,18 +121,18 @@ func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
 	model.focus = focusComposer
 
-	model.activeChannelState().composerText = "/channels"
+	model.activeChannelState().composer.text = "/channels"
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if !model.channelPicker.open {
 		t.Fatal("channelPicker.open after /channels = false, want true")
 	}
-	if got := model.activeChannelState().composerText; got != "" {
+	if got := model.activeChannelState().composer.text; got != "" {
 		t.Fatalf("composer text after /channels = %q, want empty", got)
 	}
 
 	model.channelPicker = channelPickerState{}
-	model.activeChannelState().composerText = "/channels #alpha"
+	model.activeChannelState().composer.text = "/channels #alpha"
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if model.channelPicker.open {
@@ -237,8 +237,8 @@ func TestStreamStatusResultAfterCloseDoesNotResurrectChannel(t *testing.T) {
 	if h.channel("alpha") != nil {
 		t.Fatal("stream-status poll answering after close resurrected #alpha")
 	}
-	if beta := h.channel("beta"); !beta.live || !beta.liveStatusKnown {
-		t.Fatalf("#beta live=%v known=%v, want the poll applied to the open channel", beta.live, beta.liveStatusKnown)
+	if beta := h.channel("beta"); !beta.stream.live || !beta.stream.known {
+		t.Fatalf("#beta live=%v known=%v, want the poll applied to the open channel", beta.stream.live, beta.stream.known)
 	}
 }
 

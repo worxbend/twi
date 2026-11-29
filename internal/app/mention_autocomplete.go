@@ -78,7 +78,7 @@ func (m shellModel) mentionSuggestions() []*chatterEntry {
 	if state == nil {
 		return nil
 	}
-	prefix, ok := composerMentionPrefix(state.composerText)
+	prefix, ok := composerMentionPrefix(state.composer.text)
 	if !ok {
 		return nil
 	}
@@ -125,12 +125,12 @@ func (m *shellModel) acceptMentionSuggestion() bool {
 	}
 	entry := matches[m.mentionSelectedIndex(matches)]
 	state := m.activeChannelState()
-	index := strings.LastIndex(state.composerText, "@")
+	index := strings.LastIndex(state.composer.text, "@")
 	if index < 0 {
 		return false
 	}
-	if state.setDraft(state.composerText[:index] + "@" + entry.mentionName() + " ") {
-		state.sendFeedback = draftCappedFeedback
+	if state.composer.setDraft(state.composer.text[:index] + "@" + entry.mentionName() + " ") {
+		state.sending.feedback = draftCappedFeedback
 	}
 	m.mentionAutocomplete = mentionAutocompleteState{}
 	return true
@@ -138,7 +138,7 @@ func (m *shellModel) acceptMentionSuggestion() bool {
 
 // dismissMentionSuggestions hides the strip for the current word only.
 func (m *shellModel) dismissMentionSuggestions() bool {
-	prefix, ok := composerMentionPrefix(m.activeChannelState().composerText)
+	prefix, ok := composerMentionPrefix(m.activeChannelState().composer.text)
 	if !ok {
 		return false
 	}

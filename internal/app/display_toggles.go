@@ -78,10 +78,10 @@ func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.
 		return
 	}
 	if err := m.settings.prefsFile.Save(m.settings.prefs); err != nil {
-		state.sendFeedback = label + " (not saved: " + config.RedactDisplayValue(err.Error()) + ")"
+		state.sending.feedback = label + " (not saved: " + config.RedactDisplayValue(err.Error()) + ")"
 		return
 	}
-	state.sendFeedback = label
+	state.sending.feedback = label
 }
 
 // handleDisplayToggleKey routes the display-toggle hotkeys. It returns false

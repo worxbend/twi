@@ -39,8 +39,8 @@ func TestFormatStatusMetrics(t *testing.T) {
 			name: "offline without optional metrics",
 			setup: func(model *shellModel, _ time.Time) {
 				state := model.channels.activeState()
-				state.live = false
-				state.viewerCount = 0
+				state.stream.live = false
+				state.stream.viewerCount = 0
 			},
 			now:         func(time.Time) time.Time { return time.Time{} },
 			contains:    []string{"OFFLINE", "mem=0MB", "fps=0", "chat=0.0KB/s"},
@@ -72,7 +72,7 @@ func TestFormatStatusMetrics(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			model := newMockModel("example", configLoggedInAs("example"))
-			liveSince := model.channels.activeState().liveSince
+			liveSince := model.channels.activeState().stream.since
 			now := tt.now(liveSince)
 			if tt.setup != nil {
 				tt.setup(&model, now)
@@ -231,11 +231,11 @@ func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 	})
 
 	alpha := model.channels.ensure("alpha")
-	if !alpha.live || alpha.viewerCount != 99 || !alpha.liveSince.Equal(startedAt) {
+	if !alpha.stream.live || alpha.stream.viewerCount != 99 || !alpha.stream.since.Equal(startedAt) {
 		t.Fatalf("alpha state = %+v, want live with viewer_count 99 and matching liveSince", alpha)
 	}
 	beta := model.channels.ensure("beta")
-	if beta.live || !beta.liveSince.IsZero() {
+	if beta.stream.live || !beta.stream.since.IsZero() {
 		t.Fatalf("beta state = %+v, want offline with zero liveSince", beta)
 	}
 	if len(model.activity.activityLog) != 0 {
@@ -273,15 +273,15 @@ func TestApplyStreamStatusResultsLogsLiveOfflineTransitionsAfterBaseline(t *test
 func TestStatusLineShowsLiveOrOfflineAtSufficientWidth(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("alpha", cfg)
-	model.channels.ensure("alpha").live = false
+	model.channels.ensure("alpha").stream.live = false
 
 	offline := model.statusLine(100)
 	if !strings.Contains(offline, "OFFLINE") {
 		t.Fatalf("status line missing OFFLINE badge:\n%s", offline)
 	}
 
-	model.channels.ensure("alpha").live = true
-	model.channels.ensure("alpha").liveSince = time.Time{}
+	model.channels.ensure("alpha").stream.live = true
+	model.channels.ensure("alpha").stream.since = time.Time{}
 	live := model.statusLine(100)
 	if !strings.Contains(live, "LIVE") {
 		t.Fatalf("status line missing LIVE badge:\n%s", live)

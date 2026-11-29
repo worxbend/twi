@@ -179,9 +179,9 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	state := model.activeChannelState()
 	state.messages = filterTestMessages("example")
 	state.unread = 4
-	state.composerText = "draft text"
-	state.replyTo = replyContextFromMessage(state.messages[0])
-	beforeReply := *state.replyTo
+	state.composer.text = "draft text"
+	state.composer.replyTo = replyContextFromMessage(state.messages[0])
+	beforeReply := *state.composer.replyTo
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'1'})})
 	model = updated.(shellModel)
@@ -197,11 +197,11 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	if got, want := model.activeChannelState().unread, 4; got != want {
 		t.Fatalf("unread count = %d, want preserved %d", got, want)
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composer draft = %q, want %q", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("reply selection = %#v, want preserved %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("reply selection = %#v, want preserved %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 	if selected, ok := model.selectedInspectMessage(); !ok || selected.ID != "ordinary-1" {
 		t.Fatalf("selected inspect message = %#v, %v; want hidden ordinary selection preserved", selected, ok)
@@ -242,7 +242,7 @@ func TestMockShellComposerFocusedNumbersDoNotToggleMessageFilters(t *testing.T) 
 		}
 	}
 
-	if got, want := model.activeChannelState().composerText, "12340"; got != want {
+	if got, want := model.activeChannelState().composer.text, "12340"; got != want {
 		t.Fatalf("composer text after numeric input = %q, want %q", got, want)
 	}
 	if model.activeChannelState().messageFilters.active() {
@@ -253,9 +253,9 @@ func TestMockShellComposerFocusedNumbersDoNotToggleMessageFilters(t *testing.T) 
 func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	model := newMockModel("example", config.Default())
 	model.activeChannelState().messages = filterTestMessages("example")
-	model.activeChannelState().composerText = "draft"
-	model.activeChannelState().replyTo = replyContextFromMessage(model.activeChannelState().messages[0])
-	beforeReply := *model.activeChannelState().replyTo
+	model.activeChannelState().composer.text = "draft"
+	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().messages[0])
+	beforeReply := *model.activeChannelState().composer.replyTo
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
@@ -291,11 +291,11 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	if model.activeChannelState().messageFilters.active() {
 		t.Fatalf("filters after reset = %q, want none", model.activeChannelState().messageFilters.summary())
 	}
-	if got, want := model.activeChannelState().composerText, "draft"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft"; got != want {
 		t.Fatalf("composer draft after reset = %q, want %q", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("reply selection after reset = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("reply selection after reset = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 	chatRows = strings.Join(model.chatRows(model.layout()), "\n")
 	for _, want := range []string{"ordinary viewer chatter", "vip update", "slow mode enabled", "connection failed"} {
@@ -310,14 +310,14 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	model.activeChannelState().messages = filterTestMessages("example")
 	model.focus = focusComposer
-	model.activeChannelState().composerText = "first message"
+	model.activeChannelState().composer.text = "first message"
 
 	updated, firstCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if firstCmd == nil {
 		t.Fatal("first Enter returned nil command, want active send command")
 	}
-	model.activeChannelState().composerText = "second message"
+	model.activeChannelState().composer.text = "second message"
 	updated, secondCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if secondCmd != nil {
@@ -325,15 +325,15 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 	}
 
 	before := model.activeChannelState()
-	if before.activeSend == nil || len(before.sendQueue) != 1 {
-		t.Fatalf("send setup active=%#v queue=%#v, want one active and one queued", before.activeSend, before.sendQueue)
+	if before.sending.active == nil || len(before.sending.queue) != 1 {
+		t.Fatalf("send setup active=%#v queue=%#v, want one active and one queued", before.sending.active, before.sending.queue)
 	}
-	activeID := before.activeSend.ID
-	activeText := before.activeSend.Text
-	queuedID := before.sendQueue[0].ID
-	queuedText := before.sendQueue[0].Text
-	sendState := before.sendState
-	sendFeedback := before.sendFeedback
+	activeID := before.sending.active.ID
+	activeText := before.sending.active.Text
+	queuedID := before.sending.queue[0].ID
+	queuedText := before.sending.queue[0].Text
+	sendState := before.sending.state
+	sendFeedback := before.sending.feedback
 
 	model.focus = focusChat
 	for _, r := range []rune{'1', '1'} {
@@ -343,14 +343,14 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 			t.Fatalf("filter toggle %q returned command %#v without asset services, want nil", r, cmd)
 		}
 		after := model.activeChannelState()
-		if after.activeSend == nil || after.activeSend.ID != activeID || after.activeSend.Text != activeText {
-			t.Fatalf("activeSend after filter toggle %q = %#v, want id=%d text=%q", r, after.activeSend, activeID, activeText)
+		if after.sending.active == nil || after.sending.active.ID != activeID || after.sending.active.Text != activeText {
+			t.Fatalf("activeSend after filter toggle %q = %#v, want id=%d text=%q", r, after.sending.active, activeID, activeText)
 		}
-		if len(after.sendQueue) != 1 || after.sendQueue[0].ID != queuedID || after.sendQueue[0].Text != queuedText {
-			t.Fatalf("sendQueue after filter toggle %q = %#v, want id=%d text=%q", r, after.sendQueue, queuedID, queuedText)
+		if len(after.sending.queue) != 1 || after.sending.queue[0].ID != queuedID || after.sending.queue[0].Text != queuedText {
+			t.Fatalf("sendQueue after filter toggle %q = %#v, want id=%d text=%q", r, after.sending.queue, queuedID, queuedText)
 		}
-		if after.sendState != sendState || after.sendFeedback != sendFeedback {
-			t.Fatalf("send status after filter toggle %q = %q/%q, want %q/%q", r, after.sendState, after.sendFeedback, sendState, sendFeedback)
+		if after.sending.state != sendState || after.sending.feedback != sendFeedback {
+			t.Fatalf("send status after filter toggle %q = %q/%q, want %q/%q", r, after.sending.state, after.sending.feedback, sendState, sendFeedback)
 		}
 	}
 }
@@ -448,8 +448,8 @@ func TestMessageFiltersAllowKeyboardSelectionOfActiveReveal(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("reply shortcut returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().replyTo == nil || model.activeChannelState().replyTo.MessageID != "active-mention" {
-		t.Fatalf("replyTo after selecting active reveal = %#v, want active-mention", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo == nil || model.activeChannelState().composer.replyTo.MessageID != "active-mention" {
+		t.Fatalf("replyTo after selecting active reveal = %#v, want active-mention", model.activeChannelState().composer.replyTo)
 	}
 	if got, want := model.focus, focusComposer; got != want {
 		t.Fatalf("focus after reply shortcut = %v, want %v", got, want)

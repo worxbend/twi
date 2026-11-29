@@ -198,9 +198,9 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	model := newMockModel("example", config.Default())
 	model.activeChannelState().messages = numberedMockMessages("example", 4)
 	model.focus = focusComposer
-	model.activeChannelState().composerText = "draft text"
-	model.activeChannelState().replyTo = replyContextFromMessage(model.activeChannelState().messages[2])
-	beforeReply := *model.activeChannelState().replyTo
+	model.activeChannelState().composer.text = "draft text"
+	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().messages[2])
+	beforeReply := *model.activeChannelState().composer.replyTo
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
@@ -209,7 +209,7 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if cmd != nil {
 		t.Fatalf("palette filter returned command %#v, want nil", cmd)
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after palette filter = %q, want %q", got, want)
 	}
 	if got, want := model.palette.query, "help"; got != want {
@@ -226,11 +226,11 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if got, want := model.focus, focusComposer; got != want {
 		t.Fatalf("focus after palette esc = %v, want %v", got, want)
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after palette esc = %q, want %q", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("replyTo after palette esc = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after palette esc = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
@@ -245,11 +245,11 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if got, want := model.focus, focusChat; got != want {
 		t.Fatalf("focus after palette focus command = %v, want %v", got, want)
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after focus command = %q, want %q", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("replyTo after focus command = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after focus command = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 }
 
@@ -258,9 +258,9 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	state := model.activeChannelState()
 	state.messages = numberedMockMessages("example", 3)
-	state.composerText = "draft text"
-	state.replyTo = replyContextFromMessage(state.messages[1])
-	beforeReply := *state.replyTo
+	state.composer.text = "draft text"
+	state.composer.replyTo = replyContextFromMessage(state.messages[1])
+	beforeReply := *state.composer.replyTo
 	model.focus = focusComposer
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
@@ -275,11 +275,11 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if got := len(model.activeChannelState().messages); got != 0 {
 		t.Fatalf("messages after palette clear = %d, want 0", got)
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after palette clear = %q, want %q", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("replyTo after palette clear = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after palette clear = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 
 	// ctrl+l asks before discarding the backlog; see
@@ -337,11 +337,11 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if got, want := client.ReconnectCount(), 2; got != want {
 		t.Fatalf("reconnect count after ctrl+r = %d, want %d", got, want)
 	}
-	if got, want := model.activeChannelState().composerText, "draft text"; got != want {
+	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after reconnect = %q, want %q", got, want)
 	}
-	if model.activeChannelState().replyTo == nil || *model.activeChannelState().replyTo != beforeReply {
-		t.Fatalf("replyTo after reconnect = %#v, want %#v", model.activeChannelState().replyTo, beforeReply)
+	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after reconnect = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
 	}
 
 	mockModel := newMockModel("example", config.Default())

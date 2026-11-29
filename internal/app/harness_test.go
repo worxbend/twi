@@ -140,11 +140,11 @@ func (h *shellHarness) focus() shellFocus {
 }
 
 func (h *shellHarness) composer() string {
-	return h.m.activeChannelState().composerText
+	return h.m.activeChannelState().composer.text
 }
 
 func (h *shellHarness) reply() *composerReplyContext {
-	return h.m.activeChannelState().replyTo
+	return h.m.activeChannelState().composer.replyTo
 }
 
 func (h *shellHarness) messages() []twitch.ChatMessage {

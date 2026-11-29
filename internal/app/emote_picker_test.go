@@ -17,14 +17,14 @@ func TestEmotePickerSelectionAtTheDraftCap(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
 	draft := strings.Repeat("x", twitch.MaxChatMessageRunes-2)
-	h.channel("alpha").composerText = draft
+	h.channel("alpha").composer.text = draft
 
 	h.press(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, tea.KeyPressMsg{Text: "pogchamp"}, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if got, want := h.composer(), draft+"Po"; got != want {
 		t.Fatalf("composer = %q, want %q (FEAT-030)", got, want)
 	}
-	if got := h.channel("alpha").sendFeedback; got != draftCappedFeedback {
+	if got := h.channel("alpha").sending.feedback; got != draftCappedFeedback {
 		t.Fatalf("feedback = %q, want %q", got, draftCappedFeedback)
 	}
 }
@@ -65,7 +65,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 	if model.emotePicker.open {
 		t.Fatal("emotePicker.open after enter = true, want false")
 	}
-	if got, want := model.activeChannelState().composerText, "PogChamp "; got != want {
+	if got, want := model.activeChannelState().composer.text, "PogChamp "; got != want {
 		t.Fatalf("composer text after emote picker selection = %q, want %q", got, want)
 	}
 }
@@ -83,8 +83,8 @@ func TestEmotePickerEscCancelsWithoutInserting(t *testing.T) {
 	if model.emotePicker.open {
 		t.Fatal("emotePicker.open after esc = true, want false")
 	}
-	if model.activeChannelState().composerText != "" {
-		t.Fatalf("composerText after esc = %q, want empty", model.activeChannelState().composerText)
+	if model.activeChannelState().composer.text != "" {
+		t.Fatalf("composerText after esc = %q, want empty", model.activeChannelState().composer.text)
 	}
 }
 

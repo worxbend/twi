@@ -61,9 +61,9 @@ func (m *shellModel) applyUserState(state twitch.UserState) {
 	if !open {
 		return
 	}
-	target.selfBadges = state.Badges
-	target.selfDisplayName = state.DisplayName
-	target.selfColor = state.AuthorColor
+	target.self.badges = state.Badges
+	target.self.displayName = state.DisplayName
+	target.self.color = state.AuthorColor
 
 	// Feed the roster too, so the user's own role shows up in @mention
 	// completion and author metadata like anyone else's.

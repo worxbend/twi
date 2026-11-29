@@ -286,7 +286,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		return m, m.requestReconnect()
 	case "backspace", "ctrl+h":
 		if m.focus == focusComposer {
-			m.activeChannelState().backspaceDraft()
+			m.activeChannelState().composer.backspaceDraft()
 			m.resetMentionSelection()
 		}
 	case "esc":
@@ -301,7 +301,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 			m.clampScroll()
 			return m, nil
 		}
-		m.activeChannelState().replyTo = nil
+		m.activeChannelState().composer.replyTo = nil
 	case "up":
 		if m.focus == focusChat {
 			m.selectReplyMessage(-1)
@@ -312,7 +312,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		}
 	case "ctrl+u":
 		if m.focus == focusComposer {
-			m.activeChannelState().clearDraft()
+			m.activeChannelState().composer.clearDraft()
 		}
 	case "enter":
 		if m.focus == focusComposer {

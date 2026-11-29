@@ -70,14 +70,14 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 		Clips: fake,
 		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "456", Login: "example"}}},
 	})
-	model.activeChannelState().composerText = "/clip T-5m"
+	model.activeChannelState().composer.text = "/clip T-5m"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if cmd == nil {
 		t.Fatal("/clip Enter returned nil command, want clip-create command")
 	}
-	if got := model.activeChannelState().composerText; got != "" {
+	if got := model.activeChannelState().composer.text; got != "" {
 		t.Fatalf("composerText after /clip = %q, want cleared", got)
 	}
 
@@ -94,7 +94,7 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	if got := model.services.broadcast.KnownSelfID(); got != "123" {
 		t.Fatalf("selfBroadcasterID = %q, want unchanged 123 (clipped channel is not the logged-in user)", got)
 	}
-	feedback := model.activeChannelState().sendFeedback
+	feedback := model.activeChannelState().sending.feedback
 	if !strings.Contains(feedback, "https://clips.twitch.tv/abc/edit") || !strings.Contains(feedback, "5m ago") {
 		t.Fatalf("sendFeedback = %q, want edit URL and requested range", feedback)
 	}
@@ -110,14 +110,14 @@ func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
 	useBroadcast(&model, "", broadcast.Ports{Clips: &appFakeClipManager{}})
-	model.activeChannelState().composerText = "/clip T-2m T-4m"
+	model.activeChannelState().composer.text = "/clip T-2m T-4m"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatal("/clip with invalid offsets returned a command, want nil (no network call)")
 	}
-	if got := model.activeChannelState().sendFeedback; !strings.Contains(got, "further in the past") {
+	if got := model.activeChannelState().sending.feedback; !strings.Contains(got, "further in the past") {
 		t.Fatalf("sendFeedback = %q, want offset-order error", got)
 	}
 }
@@ -125,14 +125,14 @@ func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 func TestLiveShellClipInputUnavailableWithoutClipManager(t *testing.T) {
 	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
-	model.activeChannelState().composerText = "/clip"
+	model.activeChannelState().composer.text = "/clip"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatal("/clip with no clipManager returned a command, want nil")
 	}
-	if got := model.activeChannelState().sendFeedback; !strings.Contains(got, "twi login") {
+	if got := model.activeChannelState().sending.feedback; !strings.Contains(got, "twi login") {
 		t.Fatalf("sendFeedback = %q, want login hint", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 	model := newMockModel("example", cfg)
 	useBroadcast(&model, "", broadcast.Ports{Clips: helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})})
 	state := model.channels.ensure("example")
-	state.broadcasterID = "123"
+	state.broadcaster.id = "123"
 	model.channels.active = "example"
 
 	cmd := model.scheduleClipCreate(state, clipOffsets{})
@@ -157,8 +157,8 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
 	model = model.applyClipCreated(msg)
-	if !strings.Contains(state.sendFeedback, "twi login") {
-		t.Fatalf("sendFeedback = %q, want re-login hint", state.sendFeedback)
+	if !strings.Contains(state.sending.feedback, "twi login") {
+		t.Fatalf("sendFeedback = %q, want re-login hint", state.sending.feedback)
 	}
 }
 
@@ -173,7 +173,7 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 	model := newMockModel("example", cfg)
 	useBroadcast(&model, "", broadcast.Ports{Clips: helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})})
 	state := model.channels.ensure("example")
-	state.broadcasterID = "123"
+	state.broadcaster.id = "123"
 	model.channels.active = "example"
 
 	cmd := model.scheduleClipCreate(state, clipOffsets{})
@@ -182,8 +182,8 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 		t.Fatalf("err = %v, want a not-live error", msg.err)
 	}
 	model = model.applyClipCreated(msg)
-	if !strings.Contains(state.sendFeedback, "not currently live") {
-		t.Fatalf("sendFeedback = %q, want not-live hint", state.sendFeedback)
+	if !strings.Contains(state.sending.feedback, "not currently live") {
+		t.Fatalf("sendFeedback = %q, want not-live hint", state.sending.feedback)
 	}
 }
 

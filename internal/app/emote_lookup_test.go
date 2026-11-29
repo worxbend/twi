@@ -22,12 +22,12 @@ func TestScheduleBroadcasterIDLookupResolvesAndCaches(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("scheduleBroadcasterIDLookup() = nil, want a command")
 	}
-	if !model.channels.ensure("alpha").broadcasterIDRequested {
+	if !model.channels.ensure("alpha").broadcaster.requested {
 		t.Fatal("broadcasterIDRequested = false after scheduling, want true")
 	}
 	msg := cmd().(broadcasterIDResolvedMsg)
 	model.applyBroadcasterIDResult(msg)
-	if got := model.channels.ensure("alpha").broadcasterID; got != "100" {
+	if got := model.channels.ensure("alpha").broadcaster.id; got != "100" {
 		t.Fatalf("broadcasterID = %q, want 100", got)
 	}
 

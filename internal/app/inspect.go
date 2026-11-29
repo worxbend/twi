@@ -83,7 +83,7 @@ func fitInspectLines(lines []string, width, height int) []string {
 }
 
 func (m shellModel) selectedInspectMessage() (twitch.ChatMessage, bool) {
-	selectedID := replyMessageID(m.activeChannelState().replyTo)
+	selectedID := replyMessageID(m.activeChannelState().composer.replyTo)
 	if strings.TrimSpace(selectedID) == "" {
 		return twitch.ChatMessage{}, false
 	}

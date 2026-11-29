@@ -193,7 +193,7 @@ func TestDisplayTogglesSurviveAFailedConfigWrite(t *testing.T) {
 	if model.display.messageLayout != display.LayoutGrouped {
 		t.Fatalf("layout = %q after a failed save, want the change applied anyway", model.display.messageLayout)
 	}
-	if feedback := model.activeChannelState().sendFeedback; !strings.Contains(feedback, "not saved") {
+	if feedback := model.activeChannelState().sending.feedback; !strings.Contains(feedback, "not saved") {
 		t.Fatalf("send feedback = %q, want it to report the failed save", feedback)
 	}
 }

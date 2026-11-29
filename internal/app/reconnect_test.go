@@ -70,12 +70,12 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	beta := h.channel("beta")
 
 	alpha.messages = numberedMockMessages("alpha", 3)
-	alpha.composerText = "alpha draft"
-	alpha.replyTo = replyContextFromMessage(alpha.messages[1])
+	alpha.composer.text = "alpha draft"
+	alpha.composer.replyTo = replyContextFromMessage(alpha.messages[1])
 	alpha.scrollOffset = 1
-	beforeReply := *alpha.replyTo
+	beforeReply := *alpha.composer.replyTo
 	beta.messages = numberedMockMessages("beta", 2)
-	beta.composerText = "beta draft"
+	beta.composer.text = "beta draft"
 	beta.unread = 2
 
 	cmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
@@ -147,16 +147,16 @@ func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeR
 	if got, want := len(beta.messages), 2; got != want {
 		t.Fatalf("beta history length = %d, want %d", got, want)
 	}
-	if got, want := alpha.composerText, "alpha draft"; got != want {
+	if got, want := alpha.composer.text, "alpha draft"; got != want {
 		t.Fatalf("alpha composerText = %q, want %q", got, want)
 	}
-	if alpha.replyTo == nil || *alpha.replyTo != beforeReply {
-		t.Fatalf("alpha replyTo = %#v, want %#v", alpha.replyTo, beforeReply)
+	if alpha.composer.replyTo == nil || *alpha.composer.replyTo != beforeReply {
+		t.Fatalf("alpha replyTo = %#v, want %#v", alpha.composer.replyTo, beforeReply)
 	}
 	if got, want := alpha.scrollOffset, 1; got != want {
 		t.Fatalf("alpha scrollOffset = %d, want %d", got, want)
 	}
-	if got, want := beta.composerText, "beta draft"; got != want {
+	if got, want := beta.composer.text, "beta draft"; got != want {
 		t.Fatalf("beta composerText = %q, want %q", got, want)
 	}
 	if got, want := beta.unread, 2; got != want {

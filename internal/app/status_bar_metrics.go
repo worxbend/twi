@@ -38,16 +38,16 @@ func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []stat
 
 	parts := make([]statusMetric, 0, 8)
 	switch {
-	case !active.liveStatusKnown:
+	case !active.stream.known:
 		// No Get Streams result yet (no resolver, or the first poll is still
 		// in flight): claiming OFFLINE would be a false signal.
-	case active.live:
+	case active.stream.live:
 		parts = append(parts, statusMetric{
-			text: pulseLabel("LIVE", pulse) + " " + formatElapsed(liveElapsed(now, active.liveSince)),
+			text: pulseLabel("LIVE", pulse) + " " + formatElapsed(liveElapsed(now, active.stream.since)),
 			kind: metricLive,
 		})
-		if active.viewerCount > 0 {
-			parts = append(parts, statusMetric{text: fmt.Sprintf("viewers=%d", active.viewerCount), kind: metricCount})
+		if active.stream.viewerCount > 0 {
+			parts = append(parts, statusMetric{text: fmt.Sprintf("viewers=%d", active.stream.viewerCount), kind: metricCount})
 		}
 	default:
 		parts = append(parts, statusMetric{text: "OFFLINE", kind: metricLive})

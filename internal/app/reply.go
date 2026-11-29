@@ -21,7 +21,7 @@ func (m *shellModel) selectReplyMessage(delta int) {
 
 	index := -1
 	state := m.activeChannelState()
-	currentID := replyMessageID(state.replyTo)
+	currentID := replyMessageID(state.composer.replyTo)
 	for i, message := range messages {
 		if message.ID == currentID {
 			index = i
@@ -44,15 +44,15 @@ func (m *shellModel) selectReplyMessage(delta int) {
 		}
 	}
 
-	state.replyTo = replyContextFromMessage(messages[index])
+	state.composer.replyTo = replyContextFromMessage(messages[index])
 }
 
 func (m *shellModel) startReplyMode() {
 	state := m.activeChannelState()
-	if state.replyTo == nil {
+	if state.composer.replyTo == nil {
 		m.selectReplyMessage(-1)
 	}
-	if state.replyTo != nil {
+	if state.composer.replyTo != nil {
 		m.focus = focusComposer
 	}
 }
@@ -107,7 +107,7 @@ func compactReplyText(text string) string {
 }
 
 func (m shellModel) replyContextLine(width int) string {
-	reply := m.activeChannelState().replyTo
+	reply := m.activeChannelState().composer.replyTo
 	if reply == nil {
 		return ""
 	}

@@ -127,7 +127,7 @@ func TestMockShellInputAndScrollRemainResponsiveDuringAnimation(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("composer input during animation returned command %#v, want nil", cmd)
 	}
-	if got, want := model.activeChannelState().composerText, "ok"; got != want {
+	if got, want := model.activeChannelState().composer.text, "ok"; got != want {
 		t.Fatalf("composer text during animation = %q, want %q", got, want)
 	}
 	if got := model.activeChannelState().revealQueue.Len(); got != 1 {
@@ -199,7 +199,7 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("composer input during burst returned command %#v, want nil", cmd)
 	}
-	if got, want := model.activeChannelState().composerText, "still responsive"; got != want {
+	if got, want := model.activeChannelState().composer.text, "still responsive"; got != want {
 		t.Fatalf("composer text during burst = %q, want %q", got, want)
 	}
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -210,11 +210,11 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 	completed := cmd().(composerSendCompletedMsg)
 	updated, _ = model.Update(completed)
 	model = updated.(shellModel)
-	if got, want := model.activeChannelState().sendState, composerSendSucceeded; got != want {
+	if got, want := model.activeChannelState().sending.state, composerSendSucceeded; got != want {
 		t.Fatalf("sendState after burst send = %q, want %q", got, want)
 	}
-	if !strings.Contains(model.activeChannelState().sendFeedback, "accepted during burst") {
-		t.Fatalf("sendFeedback after burst = %q, want accepted detail", model.activeChannelState().sendFeedback)
+	if !strings.Contains(model.activeChannelState().sending.feedback, "accepted during burst") {
+		t.Fatalf("sendFeedback after burst = %q, want accepted detail", model.activeChannelState().sending.feedback)
 	}
 }
 

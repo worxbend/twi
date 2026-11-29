@@ -19,8 +19,8 @@ func TestNativePasteDoesNotInvokeShortcutsOrSend(t *testing.T) {
 		if cmd != nil {
 			t.Fatalf("paste %q returned command", content)
 		}
-		if want := strings.ReplaceAll(content, "\n", " "); got.activeChannelState().composerText != want {
-			t.Fatalf("paste %q draft = %q, want %q", content, got.activeChannelState().composerText, want)
+		if want := strings.ReplaceAll(content, "\n", " "); got.activeChannelState().composer.text != want {
+			t.Fatalf("paste %q draft = %q, want %q", content, got.activeChannelState().composer.text, want)
 		}
 	}
 	model := keymapModel(t)
@@ -68,11 +68,11 @@ func TestNativeMouseReleaseAndDragDoNotChangeFocus(t *testing.T) {
 
 func TestNativeFocusAndResizePreserveDraft(t *testing.T) {
 	model := composerTestModel(t)
-	model.activeChannelState().composerText = "視聴者 😀"
+	model.activeChannelState().composer.text = "視聴者 😀"
 	for _, msg := range []tea.Msg{tea.BlurMsg{}, tea.FocusMsg{}, tea.WindowSizeMsg{Width: 32, Height: 12}, tea.WindowSizeMsg{Width: 120, Height: 30}} {
 		updated, _ := model.Update(msg)
 		model = updated.(shellModel)
-		if model.activeChannelState().composerText != "視聴者 😀" {
+		if model.activeChannelState().composer.text != "視聴者 😀" {
 			t.Fatal("terminal event changed draft")
 		}
 	}
@@ -116,14 +116,14 @@ func TestReadOnlySourceCannotQueueSendAndKeepsDraft(t *testing.T) {
 	model := keymapModel(t)
 	model.services.client = &readOnlyChatSource{}
 	model.focus = focusComposer
-	model.activeChannelState().composerText = "draft stays"
+	model.activeChannelState().composer.text = "draft stays"
 	updated, cmd := model.queueComposerSend()
 	state := updated.activeChannelState()
-	if cmd != nil || state.composerText != "draft stays" || len(state.sendQueue) != 0 || state.activeSend != nil {
+	if cmd != nil || state.composer.text != "draft stays" || len(state.sending.queue) != 0 || state.sending.active != nil {
 		t.Fatal("read-only source queued send or lost draft")
 	}
-	if state.sendFeedback != "send unavailable for this chat source" {
-		t.Fatalf("feedback = %q", state.sendFeedback)
+	if state.sending.feedback != "send unavailable for this chat source" {
+		t.Fatalf("feedback = %q", state.sending.feedback)
 	}
 	if !strings.Contains(model.composerPlaceholder(""), "Read-only history") {
 		t.Fatal("read-only source not labeled")

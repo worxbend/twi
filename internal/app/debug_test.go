@@ -33,7 +33,7 @@ func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
 	}
 	updated, _ := model.Update(chatClientConnectionStateMsg{state: state, ok: true})
 	model = updated.(shellModel)
-	model.activeChannelState().activeSend = &queuedComposerSend{
+	model.activeChannelState().sending.active = &queuedComposerSend{
 		ID:      1,
 		Channel: "example",
 		Text:    "hello oauth:text-secret",

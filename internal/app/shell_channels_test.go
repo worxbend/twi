@@ -157,7 +157,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 	alpha.messages = numberedMockMessages("alpha", 40)
 	alpha.scrollOffset = 3
 	model.focus = focusComposer
-	alpha.composerText = "active draft"
+	alpha.composer.text = "active draft"
 
 	updated, cmd := model.Update(chatClientMessageMsg{
 		message: mockIncomingMessage("#beta", "beta-live-1", "beta stays inactive"),
@@ -176,7 +176,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 	if got, want := alpha.scrollOffset, 3; got != want {
 		t.Fatalf("alpha scrollOffset = %d, want %d", got, want)
 	}
-	if got, want := alpha.composerText, "active draft"; got != want {
+	if got, want := alpha.composer.text, "active draft"; got != want {
 		t.Fatalf("alpha composerText = %q, want %q", got, want)
 	}
 	if got, want := beta.unread, 1; got != want {

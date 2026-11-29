@@ -125,21 +125,19 @@ type clipCreatedMsg struct {
 }
 
 // scheduleClipCreate creates a clip of the active channel's current stream.
-// state.sendState/sendFeedback (the same composer-feedback fields the chat
+// state.sending's state and feedback (the composer-feedback fields the chat
 // send flow uses) carry progress and the result back to the status line,
 // since a clip isn't itself a chat message.
 func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureClips) {
-		state.sendState = composerSendFailed
-		state.sendFeedback = "clip: unavailable (requires Twitch API credentials; run `twi login`)"
+		state.sending.report(composerSendFailed, "clip: unavailable (requires Twitch API credentials; run `twi login`)")
 		return nil
 	}
 
 	channel := state.name
-	target := broadcast.ClipTarget{Login: channel, ID: state.broadcasterID}
+	target := broadcast.ClipTarget{Login: channel, ID: state.broadcaster.id}
 
-	state.sendState = composerSendSending
-	state.sendFeedback = "clip: creating..."
+	state.sending.report(composerSendSending, "clip: creating...")
 
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		result, err := session.CreateClip(ctx, target)
@@ -159,20 +157,19 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 		return m
 	}
 	if msg.broadcasterID != "" {
-		state.broadcasterID = msg.broadcasterID
+		state.broadcaster.id = msg.broadcasterID
 	}
 	if msg.err != nil {
-		state.sendState = composerSendFailed
-		state.sendFeedback = "clip: " + clipErrorMessage(msg.err)
+		state.sending.report(composerSendFailed, "clip: "+clipErrorMessage(msg.err))
 		return m
 	}
 
-	state.sendState = composerSendSucceeded
+	state.sending.state = composerSendSucceeded
 	feedback := "clip created: " + msg.clip.EditURL
 	if rangeLabel := formatClipOffsets(msg.offsets); rangeLabel != "" {
 		feedback = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
 	}
-	state.sendFeedback = feedback
+	state.sending.feedback = feedback
 
 	activityText := "Clip created: " + msg.clip.EditURL
 	if rangeLabel := formatClipOffsets(msg.offsets); rangeLabel != "" {

@@ -66,14 +66,14 @@ func (m *shellModel) applyStreamStatusResults(results []broadcast.StreamInfo) {
 		if !open {
 			continue
 		}
-		wasLive, hadKnownStatus := state.live, state.liveStatusKnown
-		state.live = result.Live
-		state.liveStatusKnown = true
-		state.viewerCount = result.ViewerCount
+		wasLive, hadKnownStatus := state.stream.live, state.stream.known
+		state.stream.live = result.Live
+		state.stream.known = true
+		state.stream.viewerCount = result.ViewerCount
 		if result.Live {
-			state.liveSince = result.StartedAt
+			state.stream.since = result.StartedAt
 		} else {
-			state.liveSince = time.Time{}
+			state.stream.since = time.Time{}
 		}
 		if hadKnownStatus && wasLive != result.Live {
 			text := "stream went offline"

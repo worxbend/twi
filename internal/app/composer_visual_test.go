@@ -16,7 +16,7 @@ func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 88, 20
 	model.focus = focusComposer
-	model.activeChannelState().composerText = "hello chat"
+	model.activeChannelState().composer.text = "hello chat"
 	layout := model.layout()
 
 	view := ansi.Strip(model.composerView(layout))
@@ -75,7 +75,7 @@ func TestComposerKeepsLongUnicodeDraftTailBesideCursor(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 32, 18
 	model.focus = focusComposer
-	model.activeChannelState().composerText = strings.Repeat("old-", 12) + "latest 😀"
+	model.activeChannelState().composer.text = strings.Repeat("old-", 12) + "latest 😀"
 
 	view := ansi.Strip(model.composerView(model.layout()))
 	if !strings.Contains(view, "latest 😀█") {
@@ -98,9 +98,9 @@ func TestComposerShowsReplyAndSendStateInSurface(t *testing.T) {
 	model.width, model.height = 88, 20
 	model.focus = focusComposer
 	state := model.activeChannelState()
-	state.composerText = "thanks!"
-	state.replyTo = &composerReplyContext{MessageID: "parent", Author: "viewer", Text: "question for chat"}
-	state.sendState = composerSendRateLimited
+	state.composer.text = "thanks!"
+	state.composer.replyTo = &composerReplyContext{MessageID: "parent", Author: "viewer", Text: "question for chat"}
+	state.sending.state = composerSendRateLimited
 
 	view := ansi.Strip(model.composerView(model.layout()))
 	for _, want := range []string{"Replying to viewer", "question for chat", "thanks!", "rate limited"} {
@@ -118,7 +118,7 @@ func TestComposerCompactsWithoutOverflow(t *testing.T) {
 		model := newMockModel("alpha", config.Default())
 		model.width, model.height = width, 8
 		model.focus = focusComposer
-		model.activeChannelState().composerText = "hello 😀 表"
+		model.activeChannelState().composer.text = "hello 😀 表"
 		layout := model.layout()
 		view := ansi.Strip(model.composerView(layout))
 
@@ -134,7 +134,7 @@ func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 		model := newMockModel("alpha", config.Default())
 		model.width, model.height = width, 8
 		model.focus = focusComposer
-		model.activeChannelState().composerText = "hello"
+		model.activeChannelState().composer.text = "hello"
 		layout := model.layout()
 		if layout.composerFramed {
 			t.Fatalf("width %d composerFramed = true, want readable plain fallback", width)
@@ -147,7 +147,7 @@ func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 8, 8
 	model.focus = focusComposer
-	model.activeChannelState().composerText = "hello"
+	model.activeChannelState().composer.text = "hello"
 	if layout := model.layout(); !layout.composerFramed || !strings.Contains(model.composerView(layout), "█") {
 		t.Fatalf("width 8 should use the compact surface with a cursor:\n%s", model.composerView(layout))
 	}
@@ -158,7 +158,7 @@ func TestPlainComposerKeepsLongDraftTailVisible(t *testing.T) {
 		model := newMockModel("alpha", config.Default())
 		model.width, model.height = width, 8
 		model.focus = focusComposer
-		model.activeChannelState().composerText = "old-old-newest"
+		model.activeChannelState().composer.text = "old-old-newest"
 		view := ansi.Strip(model.composerView(model.layout()))
 		if !strings.Contains(view, "est█") || strings.Contains(view, "old-") {
 			t.Fatalf("width %d plain fallback did not keep the draft tail visible:\n%s", width, view)
@@ -171,8 +171,8 @@ func TestCompactComposerKeepsReplyContextVisible(t *testing.T) {
 	model.width, model.height = 48, 8
 	model.focus = focusComposer
 	state := model.activeChannelState()
-	state.composerText = "reply draft"
-	state.replyTo = &composerReplyContext{MessageID: "parent", Author: "viewer", Text: "original message"}
+	state.composer.text = "reply draft"
+	state.composer.replyTo = &composerReplyContext{MessageID: "parent", Author: "viewer", Text: "original message"}
 	layout := model.layout()
 	if layout.composerHeight != 3 {
 		t.Fatalf("compact composer height = %d, want 3", layout.composerHeight)
@@ -203,7 +203,7 @@ func TestComposerBackspaceRemovesTheLastGrapheme(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "alpha", config.Default(), nil)
 			h.press(tea.KeyPressMsg{Code: tea.KeyTab})
-			h.channel("alpha").composerText = tt.draft
+			h.channel("alpha").composer.text = tt.draft
 
 			h.press(tea.KeyPressMsg{Code: tea.KeyBackspace})
 
@@ -216,7 +216,7 @@ func TestComposerBackspaceRemovesTheLastGrapheme(t *testing.T) {
 
 func TestComposerBackspaceOutsideComposerKeepsTheDraft(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.channel("alpha").composerText = "draft"
+	h.channel("alpha").composer.text = "draft"
 
 	h.press(tea.KeyPressMsg{Code: tea.KeyBackspace})
 
@@ -242,7 +242,7 @@ func TestReplyContextLineNamesAuthorAndRedactsText(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "alpha", config.Default(), nil)
-			h.channel("alpha").replyTo = tt.reply
+			h.channel("alpha").composer.replyTo = tt.reply
 
 			if got := h.m.replyContextLine(tt.width); got != tt.want {
 				t.Fatalf("replyContextLine(%d) = %q, want %q", tt.width, got, tt.want)

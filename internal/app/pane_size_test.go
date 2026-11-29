@@ -304,7 +304,7 @@ func TestResizeKeysReachTheComposerAsText(t *testing.T) {
 	for _, r := range "a < b > c = d" {
 		model = paneKey(model, r)
 	}
-	if got, want := model.activeChannelState().composerText, "a < b > c = d"; got != want {
+	if got, want := model.activeChannelState().composer.text, "a < b > c = d"; got != want {
 		t.Fatalf("composerText = %q, want %q; resize keys must not be swallowed while composing", got, want)
 	}
 }

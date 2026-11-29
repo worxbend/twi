@@ -35,28 +35,40 @@ type channelState struct {
 	messageFilters messageFilterSet
 	revealQueue    *reveal.Queue
 	roster         *chatterRoster
-	// selfBadges/selfDisplayName/selfColor mirror the latest USERSTATE for
-	// this channel: the authenticated user's own identity, which their local
-	// echo has no other source for.
-	selfBadges             []twitch.Badge
-	selfDisplayName        string
-	selfColor              string
-	activeOrder            []string
-	activeMessages         map[string]twitch.ChatMessage
-	localEchoes            map[string]struct{}
-	unread                 int
-	composerText           string
-	replyTo                *composerReplyContext
-	activeSend             *queuedComposerSend
-	sendQueue              []queuedComposerSend
-	sendState              composerSendState
-	sendFeedback           string
-	broadcasterID          string
-	broadcasterIDRequested bool
-	live                   bool
-	liveStatusKnown        bool
-	liveSince              time.Time
-	viewerCount            int
+	self           selfIdentity
+	activeOrder    []string
+	activeMessages map[string]twitch.ChatMessage
+	localEchoes    map[string]struct{}
+	unread         int
+	composer       composerDraft
+	sending        sendPipeline
+	broadcaster    broadcasterRef
+	stream         liveStatus
+}
+
+// selfIdentity mirrors the latest USERSTATE for one channel: the
+// authenticated user's own identity, which their local echo has no other
+// source for.
+type selfIdentity struct {
+	badges      []twitch.Badge
+	displayName string
+	color       string
+}
+
+// broadcasterRef is the channel owner's Twitch user id, once looked up, and
+// whether that lookup was already started.
+type broadcasterRef struct {
+	id        string
+	requested bool
+}
+
+// liveStatus is the channel's stream state from the latest status poll.
+// known stays false until the first poll answers.
+type liveStatus struct {
+	live        bool
+	known       bool
+	since       time.Time
+	viewerCount int
 }
 
 func newChannelStateSet(channels []string, animationConfig reveal.Config, clock reveal.Clock, scrollbackLimit int) *channelStateSet {
@@ -433,24 +445,6 @@ func (s *channelState) removeLocalEcho(id string) bool {
 	return false
 }
 
-// drainUnsentComposerSends empties the queue of messages waiting to be sent and
-// returns their text, newest last, together with the reply context they shared
-// (nil when they did not all share one). Callers use it to put a failed batch
-// back in front of the user instead of losing what they typed.
-func (s *channelState) drainUnsentComposerSends(active queuedComposerSend) ([]string, *composerReplyContext) {
-	if s == nil {
-		return nil, nil
-	}
-	texts := make([]string, 0, len(s.sendQueue)+1)
-	texts = append(texts, active.restoreText())
-	for _, queued := range s.sendQueue {
-		texts = append(texts, queued.restoreText())
-	}
-	reply := commonReplyContext(active, s.sendQueue)
-	s.sendQueue = nil
-	return texts, reply
-}
-
 // restoreComposerText puts recovered text back into the composer, ahead of
 // anything the user has typed since. Empty pieces are dropped, and a single
 // space joins what is left, so a restored draft reads as one line.
@@ -462,8 +456,8 @@ func (s *channelState) restoreComposerText(texts ...string) {
 	if text == "" {
 		return
 	}
-	if strings.TrimSpace(s.composerText) != "" {
-		text += " " + s.composerText
+	if strings.TrimSpace(s.composer.text) != "" {
+		text += " " + s.composer.text
 	}
 	s.restoreDraft(text)
 }

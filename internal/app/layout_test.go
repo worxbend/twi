@@ -14,7 +14,7 @@ import (
 
 func TestMockShellNarrowLayoutStaysWithinBounds(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().composerText = "hello 😀 表"
+	model.activeChannelState().composer.text = "hello 😀 表"
 	model.activeChannelState().messages = append(model.activeChannelState().messages, twitch.ChatMessage{
 		ID:          "wide",
 		Channel:     "example",
@@ -45,7 +45,7 @@ func TestMockShellTinyWidthsDoNotExceedWindowWidth(t *testing.T) {
 	for width := 1; width <= 5; width++ {
 		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
 			model := newMockModel("example", config.Default())
-			model.activeChannelState().composerText = "😀表"
+			model.activeChannelState().composer.text = "😀表"
 
 			updated, _ := model.Update(tea.WindowSizeMsg{Width: width, Height: 8})
 			view := ansi.Strip(updated.View().Content)

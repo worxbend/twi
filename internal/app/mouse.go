@@ -66,7 +66,7 @@ func (m *shellModel) handleMouse(msg tea.MouseMsg) (shellModel, tea.Cmd) {
 	}
 	if message, ok := m.messageAtMouse(event, layout); ok {
 		m.focus = focusChat
-		m.activeChannelState().replyTo = replyContextFromMessage(message)
+		m.activeChannelState().composer.replyTo = replyContextFromMessage(message)
 		return *m, nil
 	}
 	if m.mouseInChatRegion(event, layout) {

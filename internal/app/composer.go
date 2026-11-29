@@ -74,7 +74,7 @@ func (m shellModel) composerView(layout shellLayout) string {
 
 func (m shellModel) plainComposerView(layout shellLayout) string {
 	active := m.activeChannelState()
-	input := active.composerText
+	input := active.composer.text
 	if input == "" && !m.composerFocused() {
 		input = m.composerPlaceholder("")
 	} else if m.composerFocused() {
@@ -91,7 +91,7 @@ func (m shellModel) plainComposerView(layout shellLayout) string {
 			input += cursor
 		}
 	}
-	if active.replyTo != nil && layout.composerHeight >= 2 {
+	if active.composer.replyTo != nil && layout.composerHeight >= 2 {
 		input = m.replyContextLine(layout.width) + "\n" + input
 	}
 	return fitBlock(input, layout.width, layout.composerHeight)
@@ -102,7 +102,7 @@ func (m shellModel) composerPanelLines(height, width int) [][]composerSegment {
 		return nil
 	}
 	lines := make([][]composerSegment, 0, height)
-	if m.activeChannelState().replyTo != nil && height >= 3 {
+	if m.activeChannelState().composer.replyTo != nil && height >= 3 {
 		lines = append(lines, m.composerReplySegments())
 	}
 	// The @mention strip sits directly above the draft so the candidate list
@@ -132,7 +132,7 @@ func (m shellModel) composerInputSegments(width int) []composerSegment {
 		cursorWidth = 1
 	}
 	available := clampMin(width-cursorWidth, 0)
-	input := m.activeChannelState().composerText
+	input := m.activeChannelState().composer.text
 	placeholder := false
 	if input == "" && !focused {
 		input = m.composerPlaceholder("…")
@@ -161,7 +161,7 @@ func (m shellModel) composerInputSegments(width int) []composerSegment {
 }
 
 func (m shellModel) composerReplySegments() []composerSegment {
-	reply := m.activeChannelState().replyTo
+	reply := m.activeChannelState().composer.replyTo
 	if reply == nil {
 		return nil
 	}
@@ -213,7 +213,7 @@ func (m shellModel) composerChannelLabel() string {
 }
 
 func (m shellModel) composerStateLabel() (string, string) {
-	switch m.activeChannelState().sendState {
+	switch m.activeChannelState().sending.state {
 	case composerSendQueued:
 		return "queued", m.theme.Warning
 	case composerSendSending:

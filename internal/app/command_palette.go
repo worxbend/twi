@@ -208,7 +208,7 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 	case commandPaletteStartReply:
 		m.startReplyMode()
 	case commandPaletteCancelReply:
-		m.activeChannelState().replyTo = nil
+		m.activeChannelState().composer.replyTo = nil
 	case commandPalettePageUp:
 		m.scrollBy(m.layout().chat.contentHeight)
 	case commandPalettePageDown:

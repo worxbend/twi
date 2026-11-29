@@ -24,8 +24,8 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	beta := model.channels.ensure("beta")
 	alpha.status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: "alpha"}
 	beta.status = livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: "beta"}
-	alpha.composerText = "alpha draft"
-	beta.composerText = "beta draft"
+	alpha.composer.text = "alpha draft"
+	beta.composer.text = "beta draft"
 	beta.unread = 2
 	model.focus = focusChat
 
@@ -44,10 +44,10 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	if got, want := model.activeChannelName(), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
-	if got, want := alpha.composerText, "alpha draft"; got != want {
+	if got, want := alpha.composer.text, "alpha draft"; got != want {
 		t.Fatalf("alpha draft after switch = %q, want %q", got, want)
 	}
-	if got, want := model.activeChannelState().composerText, "beta draft"; got != want {
+	if got, want := model.activeChannelState().composer.text, "beta draft"; got != want {
 		t.Fatalf("active beta draft = %q, want %q", got, want)
 	}
 	if got := beta.unread; got != 0 {
@@ -65,7 +65,7 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	if got, want := model.activeChannelName(), "alpha"; got != want {
 		t.Fatalf("active channel after switch back = %q, want %q", got, want)
 	}
-	if got, want := model.activeChannelState().composerText, "alpha draft"; got != want {
+	if got, want := model.activeChannelState().composer.text, "alpha draft"; got != want {
 		t.Fatalf("restored alpha draft = %q, want %q", got, want)
 	}
 }

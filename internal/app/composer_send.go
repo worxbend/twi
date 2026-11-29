@@ -25,67 +25,61 @@ const maxPendingComposerSends = 100
 // queue and starts it if nothing else is in flight.
 func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 	state := m.activeChannelState()
-	draft := strings.TrimSpace(state.composerText)
+	draft := strings.TrimSpace(state.composer.text)
 	// /channels never reaches Twitch: bare, it opens the picker; with a name,
 	// it opens that channel directly.
 	if channel, isChannelCommand := composerChannelCommand(draft); isChannelCommand {
-		state.clearDraft()
+		state.composer.clearDraft()
 		if channel == "" {
 			return *m, m.openChannelPicker()
 		}
 		return m.openChannel(channel)
 	}
 	if m.channels.empty() {
-		state.sendState = composerSendFailed
-		state.sendFeedback = "no channel open: /channels or " + channelPickerKeyHint
+		state.sending.report(composerSendFailed, "no channel open: /channels or "+channelPickerKeyHint)
 		return *m, nil
 	}
 	if offsets, isClip, parseErr := parseClipCommand(draft); isClip {
 		if parseErr != nil {
-			state.sendState = composerSendFailed
-			state.sendFeedback = "clip: " + parseErr.Error()
+			state.sending.report(composerSendFailed, "clip: "+parseErr.Error())
 			return *m, nil
 		}
-		state.clearDraft()
-		state.replyTo = nil
+		state.composer.clearDraft()
+		state.composer.replyTo = nil
 		return *m, m.scheduleClipCreate(state, offsets)
 	}
 	text, action := composerSendText(draft)
 	if text == "" {
 		if action {
-			state.sendState = composerSendFailed
-			state.sendFeedback = "usage: /me <action>"
+			state.sending.report(composerSendFailed, "usage: /me <action>")
 		}
 		return *m, nil
 	}
 	if _, canSend := m.services.client.(livechat.Sender); !canSend {
-		state.sendState = composerSendFailed
-		state.sendFeedback = "send unavailable for this chat source"
+		state.sending.report(composerSendFailed, "send unavailable for this chat source")
 		return *m, nil
 	}
 
-	if len(state.sendQueue) >= maxPendingComposerSends {
-		state.sendState = composerSendFailed
-		state.sendFeedback = "send queue full; draft retained"
+	if len(state.sending.queue) >= maxPendingComposerSends {
+		state.sending.report(composerSendFailed, "send queue full; draft retained")
 		return *m, nil
 	}
 
 	m.nextSend++
 	channel := state.name
-	state.sendQueue = append(state.sendQueue, queuedComposerSend{
+	state.sending.queue = append(state.sending.queue, queuedComposerSend{
 		ID:               m.nextSend,
 		Channel:          channel,
 		Text:             text,
 		Draft:            draft,
-		ReplyToMessageID: replyMessageID(state.replyTo),
+		ReplyToMessageID: replyMessageID(state.composer.replyTo),
 		Action:           action,
-		Reply:            cloneComposerReply(state.replyTo),
+		Reply:            cloneComposerReply(state.composer.replyTo),
 	})
-	state.clearDraft()
-	state.replyTo = nil
-	state.sendState = composerSendQueued
-	state.sendFeedback = fmt.Sprintf("queued for #%s", channel)
-	m.debugSendQueued(state.sendQueue[len(state.sendQueue)-1])
+	state.composer.clearDraft()
+	state.composer.replyTo = nil
+	state.sending.report(composerSendQueued, fmt.Sprintf("queued for #%s", channel))
+	m.debugSendQueued(state.sending.queue[len(state.sending.queue)-1])
 	return *m, m.startNextComposerSend(state)
 }
 
@@ -94,19 +88,18 @@ func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 // when a send is already in flight, so one channel never has two requests
 // outstanding and replies keep their order.
 func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
-	if state == nil || state.activeSend != nil || len(state.sendQueue) == 0 {
+	if state == nil || state.sending.active != nil || len(state.sending.queue) == 0 {
 		return nil
 	}
-	next := state.sendQueue[0]
-	state.sendQueue = state.sendQueue[1:]
-	state.activeSend = &next
-	state.sendState = composerSendSending
-	state.sendFeedback = fmt.Sprintf("sending to #%s", next.Channel)
+	next := state.sending.queue[0]
+	state.sending.queue = state.sending.queue[1:]
+	state.sending.active = &next
+	state.sending.report(composerSendSending, fmt.Sprintf("sending to #%s", next.Channel))
 	if next.ReplyToMessageID != "" {
-		state.sendFeedback = "sending reply to " + replyAuthor(next.Reply)
+		state.sending.feedback = "sending reply to " + replyAuthor(next.Reply)
 	}
 	if next.Action {
-		state.sendFeedback = "sending action to #" + next.Channel
+		state.sending.feedback = "sending action to #" + next.Channel
 	}
 	m.debugSendStart(next)
 	client, canSend := m.services.client.(livechat.Sender)
@@ -137,12 +130,12 @@ func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
 // nothing the user typed is lost.
 func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellModel, tea.Cmd) {
 	state := m.channelStateForActiveSend(msg.id)
-	if state == nil || state.activeSend == nil {
+	if state == nil || state.sending.active == nil {
 		return m, nil
 	}
 
-	sent := *state.activeSend
-	state.activeSend = nil
+	sent := *state.sending.active
+	state.sending.active = nil
 	m.debugSendComplete(sent, msg.result, msg.err)
 	// Rate limiting first: the IRC client reports it with an error as well.
 	if msg.result.RateLimited {
@@ -154,8 +147,7 @@ func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellMod
 		return m, nil
 	}
 
-	state.sendState = composerSendSucceeded
-	state.sendFeedback = sendResultDetail(msg.result)
+	state.sending.report(composerSendSucceeded, sendResultDetail(msg.result))
 	m.appendLocalEcho(sent, msg.result)
 	return m, m.startNextComposerSend(state)
 }
@@ -165,11 +157,10 @@ func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellMod
 // composer, along with the reply they were aimed at, so the user can fix the
 // problem and press enter again rather than retyping.
 func (s *channelState) failWith(state composerSendState, feedback string, sent queuedComposerSend) {
-	s.sendState = state
-	s.sendFeedback = feedback
-	texts, reply := s.drainUnsentComposerSends(sent)
+	s.sending.report(state, feedback)
+	texts, reply := s.sending.drainUnsentComposerSends(sent)
 	s.restoreComposerText(texts...)
-	s.replyTo = reply
+	s.composer.replyTo = reply
 }
 
 // appendLocalEcho renders the user's own just-sent message into their chat.
@@ -233,11 +224,11 @@ func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.Se
 	color := "#9146ff"
 	var badges []twitch.Badge
 	if state := m.channels.ensure(channel); state != nil { // channel is the open echo target's name
-		badges = state.selfBadges
-		if name := strings.TrimSpace(state.selfDisplayName); name != "" {
+		badges = state.self.badges
+		if name := strings.TrimSpace(state.self.displayName); name != "" {
 			display = name
 		}
-		if value := strings.TrimSpace(state.selfColor); value != "" {
+		if value := strings.TrimSpace(state.self.color); value != "" {
 			color = value
 		}
 	}
@@ -260,7 +251,7 @@ func (m shellModel) channelStateForActiveSend(id int) *channelState {
 		return nil
 	}
 	for _, state := range m.channels.states {
-		if state != nil && state.activeSend != nil && state.activeSend.ID == id {
+		if state != nil && state.sending.active != nil && state.sending.active.ID == id {
 			return state
 		}
 	}

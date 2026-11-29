@@ -167,8 +167,8 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 		Button: tea.MouseLeft,
 	})
 	model = updated.(shellModel)
-	if model.activeChannelState().replyTo == nil || model.activeChannelState().replyTo.MessageID != "mock-11" {
-		t.Fatalf("replyTo after message click = %#v, want mock-11", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo == nil || model.activeChannelState().composer.replyTo.MessageID != "mock-11" {
+		t.Fatalf("replyTo after message click = %#v, want mock-11", model.activeChannelState().composer.replyTo)
 	}
 	if got, want := model.focus, focusChat; got != want {
 		t.Fatalf("focus after message click = %v, want %v", got, want)
@@ -209,8 +209,8 @@ func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 	if got, want := model.focus, focusChat; got != want {
 		t.Fatalf("focus after disabled mouse events = %v, want %v", got, want)
 	}
-	if model.activeChannelState().replyTo != nil {
-		t.Fatalf("replyTo after disabled mouse events = %#v, want nil", model.activeChannelState().replyTo)
+	if model.activeChannelState().composer.replyTo != nil {
+		t.Fatalf("replyTo after disabled mouse events = %#v, want nil", model.activeChannelState().composer.replyTo)
 	}
 }
 

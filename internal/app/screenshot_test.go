@@ -82,9 +82,9 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 	state.messages = messages
 	state.activeOrder = nil
 	state.activeMessages = map[string]twitch.ChatMessage{}
-	state.live = true
-	state.liveSince = at.Add(-97 * time.Minute)
-	state.viewerCount = 1284
+	state.stream.live = true
+	state.stream.since = at.Add(-97 * time.Minute)
+	state.stream.viewerCount = 1284
 	for _, message := range messages {
 		state.roster.observeMessage(message)
 	}
@@ -146,7 +146,7 @@ func sceneInline(t *testing.T) string {
 func sceneMentions(t *testing.T) string {
 	model := screenshotModel(t, "catppuccin-mocha", "grouped", 132, 30)
 	model.focus = focusComposer
-	model.activeChannelState().composerText = "great point @nov"
+	model.activeChannelState().composer.text = "great point @nov"
 	return model.View().Content
 }
 
