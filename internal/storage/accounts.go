@@ -2,6 +2,8 @@ package storage
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -29,41 +31,62 @@ func NewNamedCredentialStore(env paths.Env, name string) (*CredentialFileStore, 
 	return NewCredentialFileStore(plan)
 }
 
-// ListNamedAccounts lists only regular account records under env's validated
-// private accounts directory. It never reads or emits token material and
-// rejects symlink entries.
-func ListNamedAccounts(env paths.Env) ([]string, error) {
+// ListNamedAccounts lists the account records under env's validated private
+// accounts directory. It never reads or emits token material. Only *.json
+// entries are account records; other entries are ignored. A record twi
+// cannot use (an invalid name, a symlink or non-regular file, a mode beyond
+// CredentialFileMode, or a file it cannot open) is left out of names and
+// reported in skipped, naming the entry, so one stray entry never hides the
+// valid accounts (SEC-025). err reports a directory that cannot be checked
+// or read.
+func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err error) {
 	dir, err := env.AccountsDir()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err = credentialPolicy().CheckDir(dir); errors.Is(err, os.ErrNotExist) {
-		return []string{}, nil
+		return []string{}, nil, nil
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	names := []string{}
+	names = []string{}
 	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".json") {
+		name, isRecord := strings.CutSuffix(entry.Name(), ".json")
+		if !isRecord {
 			continue
 		}
-		name := strings.TrimSuffix(entry.Name(), ".json")
-		if auth.ValidateAccountName(name) != nil {
+		if err := checkAccountEntry(dir, name, entry); err != nil {
+			skipped = append(skipped, fmt.Errorf("account entry %q: %w", entry.Name(), err))
 			continue
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return nil, err
-		}
-		if !info.Mode().IsRegular() || entry.Type()&os.ModeSymlink != 0 {
-			return nil, ErrInsecureCredentialPermissions
 		}
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	return names, nil
+	return names, skipped, nil
+}
+
+// checkAccountEntry reports why entry, the record of account name in dir,
+// cannot be listed: its name, its type and mode (privatefs.CheckFileInfo,
+// with the chmod that fixes a mode), then whether it opens for reading.
+func checkAccountEntry(dir, name string, entry fs.DirEntry) error {
+	if err := auth.ValidateAccountName(name); err != nil {
+		return err
+	}
+	info, err := entry.Info()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, entry.Name())
+	if err := credentialPolicy().CheckFileInfo(path, info); err != nil {
+		return err
+	}
+	file, err := openCredentialFileNoFollow(path)
+	if err != nil {
+		return err
+	}
+	return file.Close()
 }

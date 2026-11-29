@@ -22,9 +22,12 @@ func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
 		return exitOK
 	}
 	if len(args) == 1 && args[0] == "list" {
-		names, err := r.listAccounts(paths.FromEnviron(r.environ))
+		names, skipped, err := r.listAccounts(paths.FromEnviron(r.environ))
 		if err != nil {
 			return fail(err)
+		}
+		for _, entry := range skipped {
+			fmt.Fprintln(stderr, "warning: skipped "+config.RedactDisplayValue(entry.Error()))
 		}
 		for _, name := range names {
 			if _, err := fmt.Fprintln(stdout, name); err != nil {

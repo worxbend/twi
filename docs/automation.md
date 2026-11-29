@@ -178,7 +178,10 @@ moderation and retention; it never searches a remote provider.
 `login --account NAME` stores a separate private account. `account list`,
 `account show NAME`, and `account remove NAME` inspect/manage those records
 without printing tokens; `account remove NAME`, like `logout --account NAME`,
-revokes the token at Twitch before it deletes the record. Explicit `--account NAME` selects that store and never
+revokes the token at Twitch before it deletes the record. `account list` prints
+one name per line on stdout and skips an entry it cannot use with a
+`warning: skipped account entry ...` line on stderr; it still exits 0.
+Explicit `--account NAME` selects that store and never
 falls back to a default account's token. `profile` continues to mean a theme.
 
 TUI options: `chat --history PATH` replays/follows an existing local store and is

@@ -2,9 +2,12 @@ package storage
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -36,9 +39,9 @@ func TestNamedAccountPrivateStore(t *testing.T) {
 	if parent.Mode().Perm() != 0700 {
 		t.Fatalf("directory mode=%v", parent.Mode())
 	}
-	names, err := ListNamedAccounts(env)
-	if err != nil {
-		t.Fatal(err)
+	names, skipped, err := ListNamedAccounts(env)
+	if err != nil || len(skipped) != 0 {
+		t.Fatalf("err=%v skipped=%v", err, skipped)
 	}
 	if !slices.Equal(names, []string{"work"}) {
 		t.Fatalf("names=%v", names)
@@ -46,7 +49,101 @@ func TestNamedAccountPrivateStore(t *testing.T) {
 	if err := os.Symlink(store.Path(), filepath.Join(filepath.Dir(store.Path()), "symlink.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ListNamedAccounts(env); err == nil {
-		t.Fatal("symlink account accepted")
+	// SEC-025 (T-173): a symlink entry is skipped and reported; it no longer
+	// fails the whole listing.
+	names, skipped, err = ListNamedAccounts(env)
+	if err != nil {
+		t.Fatalf("symlink entry failed the listing: %v", err)
 	}
+	if !slices.Equal(names, []string{"work"}) || len(skipped) != 1 || !errors.Is(skipped[0], ErrInsecureCredentialPermissions) {
+		t.Fatalf("symlink account accepted or unreported: names=%v skipped=%v", names, skipped)
+	}
+}
+
+// SEC-025 (T-173): one stray entry never hides the valid accounts. Each bad
+// *.json entry is left out and reported by name, with no token material;
+// entries without the .json suffix are not account records and stay silent.
+func TestListNamedAccountsSkipsAndReportsBadEntries(t *testing.T) {
+	t.Parallel()
+	skipIfNotUnix(t, "symlink and mode checks are Unix-specific")
+	env := paths.FromEnviron([]string{"XDG_CONFIG_HOME=" + t.TempDir(), "HOME=" + t.TempDir()})
+	store, err := NewNamedCredentialStore(env, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "viewer", AccessToken: secret.NewSecret("fake-account-token")}); err != nil {
+		t.Fatal(err)
+	}
+	want := writeBadAccountEntries(t, store.Path())
+
+	names, skipped, err := ListNamedAccounts(env)
+
+	if err != nil {
+		t.Fatalf("a stray entry failed the listing: %v", err)
+	}
+	if !slices.Equal(names, []string{"work"}) {
+		t.Fatalf("names=%v", names)
+	}
+	if len(skipped) != len(want) {
+		t.Fatalf("skipped=%v, want one report per bad entry %v", skipped, want)
+	}
+	for entry, sentinel := range want {
+		i := slices.IndexFunc(skipped, func(report error) bool {
+			return strings.HasPrefix(report.Error(), "account entry "+entry+": ")
+		})
+		if i < 0 {
+			t.Fatalf("no skip report for %s in %v", entry, skipped)
+		}
+		if sentinel != nil && !errors.Is(skipped[i], sentinel) {
+			t.Fatalf("skip report %q does not match %v", skipped[i], sentinel)
+		}
+	}
+	for _, report := range skipped {
+		if strings.Contains(report.Error(), "fake-") {
+			t.Fatalf("skip report leaks token material: %v", report)
+		}
+		if strings.Contains(report.Error(), `"open.json"`) && !strings.Contains(report.Error(), "run: chmod 600") {
+			t.Fatalf("too-open report lacks remediation: %v", report)
+		}
+	}
+}
+
+// writeBadAccountEntries fills the accounts directory holding the valid
+// record at validPath with one entry of each bad kind, plus a non-record
+// notes.txt. It returns each bad entry's quoted name with the sentinel its
+// skip report must match (nil: any reason).
+func writeBadAccountEntries(t *testing.T, validPath string) map[string]error {
+	t.Helper()
+	dir := filepath.Dir(validPath)
+	writeEntry := func(name string, mode fs.FileMode) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(`{"access_token":"fake-stray-token"}`), mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeEntry("bad name.json", 0o600)
+	writeEntry("open.json", 0o644)
+	writeEntry("notes.txt", 0o644)
+	if err := os.Symlink(validPath, filepath.Join(dir, "link.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "folder.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]error{
+		`"bad name.json"`: nil,
+		`"folder.json"`:   ErrInsecureCredentialPermissions,
+		`"link.json"`:     ErrInsecureCredentialPermissions,
+		`"open.json"`:     ErrInsecureCredentialPermissions,
+	}
+	// Root opens a 0000 file, so the unreadable case needs a non-root user.
+	if os.Geteuid() != 0 {
+		writeEntry("locked.json", 0o000)
+		want[`"locked.json"`] = fs.ErrPermission
+	}
+	return want
 }

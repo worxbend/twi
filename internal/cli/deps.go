@@ -47,9 +47,10 @@ type Dependencies struct {
 	OpenHistoryWriter         func(path string) (HistoryWriteStore, error)
 	OpenExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
 	// OpenCredentialStore opens account's credential store under env, the
-	// default store when empty; ListAccounts lists env's named accounts.
+	// default store when empty; ListAccounts lists env's named accounts and
+	// reports each entry it left out, naming the entry, in skipped.
 	OpenCredentialStore func(env paths.Env, account string) (credentials.Store, error)
-	ListAccounts        func(env paths.Env) ([]string, error)
+	ListAccounts        func(env paths.Env) (names []string, skipped []error, err error)
 }
 
 // HistoryReadStore is what the history readers use of a store opened
@@ -95,7 +96,7 @@ type historyDeps struct {
 type credentialDeps struct {
 	newCredentialStore      func() (credentials.Store, error)
 	newNamedCredentialStore func(string) (credentials.Store, error)
-	listAccounts            func(paths.Env) ([]string, error)
+	listAccounts            func(paths.Env) ([]string, []error, error)
 	tokenEndpoint           auth.TokenEndpoint
 	lockCredentials         func(ctx context.Context, store credentials.Store, action func() error) error
 }

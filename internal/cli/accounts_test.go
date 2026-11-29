@@ -2,12 +2,16 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
@@ -100,5 +104,34 @@ func TestApplyStoredCredentialsShadowsOnlyADifferentConfiguredToken(t *testing.T
 				t.Fatalf("applyAccountCredentials = shadowed %t, %v; want shadowed %t", status.Shadowed, err, tt.wantShadowed)
 			}
 		})
+	}
+}
+
+// SEC-025 (T-173): account list prints the valid accounts and warns about a
+// stray entry on stderr instead of failing; the exit code stays 0.
+func TestAccountListWarnsAboutStrayEntries(t *testing.T) {
+	t.Parallel()
+	r := newTestRunner(t)
+	store, err := storage.NewNamedCredentialStore(paths.FromEnviron(r.environ), "work")
+	if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {
+		t.Skipf("credential-file fallback unsupported on this platform: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "viewer", AccessToken: secret.NewSecret("named-access")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(store.Path()), "open.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result := runCLI(t, r, "account", "list")
+
+	if result.code != int(exitOK) || result.stdout != "work\n" {
+		t.Fatalf("account list = %d %q, stderr %q; want 0 \"work\\n\"", result.code, result.stdout, result.stderr)
+	}
+	if !strings.Contains(result.stderr, `warning: skipped account entry "open.json": `) || strings.Contains(result.stderr, "named-access") {
+		t.Fatalf("stderr=%q", result.stderr)
 	}
 }

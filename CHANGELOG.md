@@ -96,6 +96,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- `twi account list` no longer fails on one stray `*.json` entry in the
+  accounts directory. It prints the usable accounts and warns on stderr about
+  each entry it skips: an invalid name, a symlink or non-file, a mode wider
+  than 0600 (with the `chmod` that fixes it), or a file it cannot open. The
+  exit code stays 0.
 - `twi setup` drops repeated default channels, ignoring case and `#`, in the
   wizard and in channels it takes from the config file or environment, so
   `a,A,a` is saved as `a`. The first spelling and the order are kept, as the
