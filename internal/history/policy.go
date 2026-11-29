@@ -22,8 +22,24 @@ const (
 	maxPageSize = 1024
 )
 
-// wallClock is the default Store clock: the current time in UTC.
-func wallClock() time.Time { return time.Now().UTC() }
+// MaxBatch is the most records one AppendBatch commits.
+const MaxBatch = 100
 
-// fromNanos is the UTC time of a stored Unix nanosecond timestamp.
-func fromNanos(n int64) time.Time { return time.Unix(0, n).UTC() }
+type Retention struct {
+	Age      time.Duration
+	MaxBytes int64
+	Now      time.Time
+}
+
+// PruneReport is what Prune removed, or would remove when DryRun is set:
+// Records events through sequence Through, leaving Bytes on disk.
+// output.HistoryPruneV1 publishes it.
+type PruneReport struct {
+	Records int64
+	Through int64
+	Bytes   int64
+	DryRun  bool
+}
+
+// cutoff is the receive time, in Unix nanoseconds, before which events expire.
+func (r Retention) cutoff() int64 { return r.Now.Add(-r.Age).UnixNano() }

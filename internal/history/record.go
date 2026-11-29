@@ -51,3 +51,10 @@ func redact(r *automation.Record) {
 		r.Reply.Text = ""
 	}
 }
+
+// AppendResult describes one input record after its entire batch commits.
+// Seq is 0 when the record was not inserted.
+type AppendResult struct {
+	StoredRecord
+	Inserted bool
+}

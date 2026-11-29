@@ -5,18 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/worxbend/twi/internal/automation"
-	"modernc.org/sqlite"
 )
-
-// AppendResult describes one input record after its entire batch commits.
-// Seq is 0 when the record was not inserted.
-type AppendResult struct {
-	StoredRecord
-	Inserted bool
-}
 
 func (s *Store) Append(ctx context.Context, r automation.Record) (StoredRecord, bool, error) {
 	results, err := s.AppendBatch(ctx, []automation.Record{r})
@@ -25,9 +16,6 @@ func (s *Store) Append(ctx context.Context, r automation.Record) (StoredRecord, 
 	}
 	return results[0].StoredRecord, results[0].Inserted, nil
 }
-
-// MaxBatch is the most records one AppendBatch commits.
-const MaxBatch = 100
 
 // AppendBatch atomically commits at most MaxBatch observed records, in input order.
 // Moderation in a batch affects earlier records and prevents later resurrection.
@@ -214,12 +202,4 @@ func insertEvent(ctx context.Context, insert *sql.Stmt, r automation.Record) (se
 		return 0, false, err
 	}
 	return seq, true, nil
-}
-
-func storageError(err error) error {
-	var databaseError *sqlite.Error
-	if errors.As(err, &databaseError) && databaseError.Code()&255 == 13 {
-		return fmt.Errorf("%w: SQLite write exhausted capacity", ErrStorageFull)
-	}
-	return err
 }

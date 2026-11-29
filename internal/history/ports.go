@@ -60,9 +60,3 @@ type Writer interface {
 	Prune(ctx context.Context, r Retention, dry bool) (PruneReport, error)
 	Close() error
 }
-
-var (
-	_ Reader         = (*Store)(nil)
-	_ CoverageReader = (*Store)(nil)
-	_ Writer         = (*Store)(nil)
-)

@@ -4,21 +4,11 @@ package history
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"sync"
 	"time"
 
 	"github.com/worxbend/twi/internal/privatefs"
 )
-
-var ErrStorageFull = errors.New("storage_full")
-var ErrIncomplete = errors.New("history_incomplete")
-var ErrCursorExpired = errors.New("cursor_expired")
-var ErrWriterBusy = errors.New("history writer already active")
-
-// ErrReadOnly is the error of every write to a store opened without the
-// writer lock (Open).
-var ErrReadOnly = errors.New("history opened read-only")
 
 type Store struct {
 	db         *sql.DB
@@ -28,14 +18,6 @@ type Store struct {
 	schema     int
 	now        func() time.Time  // wallClock outside tests
 	appendSQL  *appendStatements // prepared for writers only
-}
-type Query struct {
-	Channels                []string
-	Last                    int
-	Since, Until            time.Time
-	TimeField               TimeField
-	AllEvents, AllowPartial bool
-	ChannelStarts           map[string]int64
 }
 
 // requireWriter refuses a write to a store that does not hold the writer lock.
@@ -106,3 +88,15 @@ func (s *Store) HighWater(ctx context.Context) (int64, error) {
 	e := s.db.QueryRowContext(ctx, "SELECT "+highWaterExpr).Scan(&n)
 	return n, e
 }
+
+// wallClock is the default Store clock: the current time in UTC.
+func wallClock() time.Time { return time.Now().UTC() }
+
+// fromNanos is the UTC time of a stored Unix nanosecond timestamp.
+func fromNanos(n int64) time.Time { return time.Unix(0, n).UTC() }
+
+var (
+	_ Reader         = (*Store)(nil)
+	_ CoverageReader = (*Store)(nil)
+	_ Writer         = (*Store)(nil)
+)
