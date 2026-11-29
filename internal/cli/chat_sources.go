@@ -16,7 +16,7 @@ import (
 )
 
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) exitCode {
-	source, err := app.NewHistoryChatSource(ctx, path, cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
+	source, err := app.NewHistoryChatSource(ctx, openHistoryFeed(path), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
 	if err != nil {
 		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO

@@ -303,7 +303,6 @@ var knownViolations = map[string]string{
 	"internal/app -> internal/automation":            "T-095",
 	"internal/app -> internal/automation/fromtwitch": "T-095",
 	"internal/app -> internal/chatservice":           "T-095",
-	"internal/app -> internal/history":               "T-095",
 	"internal/cli -> internal/assets":                "T-132",
 	"internal/cli -> internal/sendquota":             "T-132",
 	"internal/cli -> internal/storage":               "T-132",

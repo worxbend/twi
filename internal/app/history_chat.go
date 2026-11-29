@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -27,7 +27,7 @@ type HistoryChatSource struct {
 var _ ChatSource = (*HistoryChatSource)(nil)
 var _ ModerationSource = (*HistoryChatSource)(nil)
 
-func NewHistoryChatSource(ctx context.Context, path string, channels []string, tail int) (*HistoryChatSource, error) {
+func NewHistoryChatSource(ctx context.Context, open livechat.HistoryOpener, channels []string, tail int) (*HistoryChatSource, error) {
 	selected, err := twitch.ParseChannels(channels)
 	if err != nil {
 		return nil, err
@@ -40,39 +40,31 @@ func NewHistoryChatSource(ctx context.Context, path string, channels []string, t
 		tail = 200
 	}
 	tail = min(tail, 10000)
-	store, err := history.Open(path)
+	feed, boundary, err := open(ctx, channels, tail)
 	if err != nil {
 		return nil, err
 	}
-	query := history.Query{Channels: channels, Last: tail, AllEvents: true, AllowPartial: true, TimeField: history.TimeReceived}
-	selection, err := store.TailBoundary(ctx, query)
-	if err != nil {
-		_ = store.Close()
-		return nil, err
-	}
-	query.Last = 0
-	query.ChannelStarts = selection.Starts
 	run, cancel := context.WithCancel(ctx)
 	source := &HistoryChatSource{messages: make(chan twitch.ChatMessage, 128), states: make(chan ConnectionState, 128), moderations: make(chan twitch.ModerationEvent, 128), cancel: cancel, done: make(chan struct{})}
-	go source.run(run, store, query, selection.HighWater)
+	go source.run(run, feed, channels, boundary)
 	return source, nil
 }
 func (c *HistoryChatSource) Messages() <-chan twitch.ChatMessage        { return c.messages }
 func (c *HistoryChatSource) ConnectionStates() <-chan ConnectionState   { return c.states }
 func (c *HistoryChatSource) Moderations() <-chan twitch.ModerationEvent { return c.moderations }
 func (c *HistoryChatSource) Close() error                               { c.once.Do(c.cancel); <-c.done; return nil }
-func (c *HistoryChatSource) run(ctx context.Context, store *history.Store, query history.Query, boundary int64) {
+func (c *HistoryChatSource) run(ctx context.Context, feed livechat.HistoryFeed, channels []string, boundary int64) {
 	defer close(c.done)
 	defer close(c.messages)
 	defer close(c.states)
 	defer close(c.moderations)
-	defer store.Close()
+	defer feed.Close()
 	state := func(value ConnectionState) { emitConnectionState(ctx, c.states, value) }
 	fail := func(err error) {
 		state(ConnectionState{Status: ConnectionFailed, Detail: "local history read failed", Err: err, At: time.Now()})
 	}
-	emit := func(stored history.StoredRecord) bool {
-		current, visible, err := store.Refresh(ctx, stored, true)
+	emit := func(stored livechat.HistoryRecord) bool {
+		current, visible, err := feed.Refresh(ctx, stored)
 		if err != nil {
 			fail(err)
 			return false
@@ -104,7 +96,7 @@ func (c *HistoryChatSource) run(ctx context.Context, store *history.Store, query
 	}
 	after := int64(0)
 	for after < boundary {
-		records, next, err := store.ReadThrough(ctx, query, after, boundary, 128)
+		records, next, err := feed.ReadThrough(ctx, after, boundary, 128)
 		if err != nil {
 			fail(err)
 			return
@@ -127,7 +119,7 @@ func (c *HistoryChatSource) run(ctx context.Context, store *history.Store, query
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			records, next, err := store.ReadAfter(ctx, query, after, 128)
+			records, next, err := feed.ReadAfter(ctx, after, 128)
 			if err != nil {
 				fail(err)
 				return
@@ -139,14 +131,14 @@ func (c *HistoryChatSource) run(ctx context.Context, store *history.Store, query
 			}
 			after = next
 		case <-health.C:
-			status, err := store.Status(ctx)
+			captures, err := feed.Captures(ctx)
 			if err != nil {
 				fail(err)
 				return
 			}
-			for _, channel := range query.Channels {
+			for _, channel := range channels {
 				healthy := false
-				for _, capture := range status.Captures {
+				for _, capture := range captures {
 					if capture.Channel == channel && capture.Healthy {
 						healthy = true
 						break
