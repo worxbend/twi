@@ -1,0 +1,5 @@
+exit 0
+-- stdout --
+Usage: twi account list | show NAME | remove NAME
+Save credentials with: twi login --account NAME
+-- stderr --

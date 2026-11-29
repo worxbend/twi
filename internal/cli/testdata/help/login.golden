@@ -1,0 +1,65 @@
+exit 0
+-- stdout --
+Usage:
+  twi login [--config path] [--redirect-uri url] [--timeout duration] [--dry-run] [--write-default-config]
+
+Starts Twitch OAuth login for:
+  chat:read                    read Twitch IRC chat
+  chat:edit                    send Twitch IRC chat
+  channel:manage:broadcast     view/edit your stream's title, category,
+                                language, and tags (Stream Info tab), and
+                                create/list stream markers (Misc tab)
+  moderator:read:followers     show your follower count in the status line
+  channel:read:subscriptions   show your subscriber count in the status line
+  clips:edit                   create clips of your active stream (/clip)
+
+Required for authorization-code login:
+  TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID
+  TWI_TWITCH_CLIENT_SECRET or TWITCH_CLIENT_SECRET
+
+Behavior:
+  twi opens a browser, listens for the localhost OAuth callback, validates the
+  returned token with Twitch, and prints only identity/scope status. Access
+  tokens, refresh tokens, callback codes, OAuth state, authorization URLs, and
+  client secrets are not printed. Successful logins save tokens through the
+  private credential store on supported Unix platforms. Non-Unix builds keep
+  saved credentials disabled, so use environment variables or a private flat
+  config file there. Environment variables and flat config credentials still
+  take precedence when present.
+
+  --device uses Twitch's device grant flow and displays the activation URL and
+  user code for consent in another browser. It does not open a local browser or
+  listen for a callback. The private device code and tokens are never printed.
+  Device login requires a client ID; confidential clients use their configured
+  client secret. An explicitly selected --account never falls back to another
+  account's environment credentials.
+
+  The redirect URI defaults to --redirect-uri's flag default unless
+  twitch_redirect_url (or TWI_TWITCH_REDIRECT_URL / TWITCH_REDIRECT_URL) is
+  set in config, in which case that value is used instead; an explicit
+  --redirect-uri flag always wins over both. --write-default-config writes a
+  starter config.toml (with no secrets) at the effective config path first,
+  but only if that file does not already exist, and never during --dry-run.
+
+Flags:
+  -account string
+    	save credentials to an explicit named account
+  -capability string
+    	authorization capability: tui, chat-read, chat-send, eventsub-read, moderation-read, validation (default "tui")
+  -config string
+    	config file path
+  -debug-log
+    	enable redacted structured debug logging
+  -debug-log-path string
+    	debug log file path; defaults to the twi cache directory
+  -device
+    	authorize on another browser using Twitch's device code flow; no localhost callback
+  -dry-run
+    	explain login requirements without opening a browser, listening for a callback, or contacting Twitch
+  -redirect-uri string
+    	localhost OAuth callback URL registered for the Twitch app (default "http://localhost:1337/api/connect/twitch/callback")
+  -timeout duration
+    	maximum time to wait for browser authorization and callback (default 5m0s)
+  -write-default-config
+    	write a starter config.toml at the effective config path first, only if it does not already exist (skipped during --dry-run)
+-- stderr --

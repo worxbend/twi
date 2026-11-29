@@ -1,0 +1,62 @@
+exit 0
+-- stdout --
+Usage: twi produce -t CHANNEL [-m TEXT | --file PATH] [--dry-run]
+  -J	JSONL output
+  -account string
+    	explicit named credential account
+  -action
+    	IRC action message; requires --transport irc
+  -auth string
+    	authorization: user or app (default "user")
+  -broadcast
+    	explicit multi-channel fan-out
+  -channel value
+    	channel login; repeatable
+  -channels value
+    	comma-separated channels
+  -config string
+    	config path
+  -connect-timeout duration
+    	initial readiness timeout (default 30s)
+  -delimiter string
+    	newline or nul (default "newline")
+  -diagnostic-format string
+    	text or jsonl diagnostics (default "text")
+  -dry-run
+    	validate without authentication or sending
+  -duration duration
+    	maximum total producer duration
+  -file value
+    	input file; repeatable; - for stdin
+  -format string
+    	jsonl or text (default "jsonl")
+  -input-format string
+    	lines or jsonl (default "lines")
+  -m value
+    	explicit message; repeatable
+  -message value
+    	explicit message; repeatable
+  -min-interval duration
+    	additional per-channel send interval
+  -on-error string
+    	stop or continue (default "stop")
+  -q	suppress informational diagnostics
+  -quiet
+    	suppress informational diagnostics
+  -rate-limit string
+    	wait or fail (default "wait")
+  -reply-to string
+    	reply parent ID
+  -request-timeout duration
+    	timeout for each Twitch API call and chat send (default 15s)
+  -sender string
+    	explicit app-token sender login
+  -shared-chat string
+    	app-token delivery: source or all (default source)
+  -skip-empty
+    	skip empty lines
+  -t value
+    	channel login; repeatable
+  -transport string
+    	send transport: helix or explicit unconfirmed irc (default "helix")
+-- stderr --

@@ -1,0 +1,51 @@
+exit 0
+-- stdout --
+twi is a terminal Twitch chat client.
+
+Usage:
+  twi chat [--channel name] [--channels a,b] [--mock] [--debug-log]
+  twi produce (-P) --channel name [--message TEXT] [--dry-run]
+  twi consume (-C) --channel name [--last N | --since TIME] [--follow]
+  twi record --channel name [--history PATH]
+  twi history status|prune|search|upgrade [--history PATH]
+  twi version
+  twi completion bash|zsh|fish
+  twi config show
+  twi config path
+  twi doctor
+  twi login [--dry-run]
+  twi profile list|show|set <name>
+  twi setup
+
+Environment:
+  TWI_TWITCH_USERNAME
+  TWI_TWITCH_OAUTH_TOKEN
+  TWI_TWITCH_REFRESH_TOKEN
+  TWI_TWITCH_CLIENT_ID
+  TWI_TWITCH_CLIENT_SECRET
+  TWI_TWITCH_REDIRECT_URL
+  TWITCH_USERNAME
+  TWITCH_ACCESS_TOKEN
+  TWITCH_REFRESH_TOKEN
+  TWITCH_CLIENT_ID
+  TWITCH_CLIENT_SECRET
+  TWITCH_REDIRECT_URL
+  TWI_DEFAULT_CHANNELS
+  TWI_ENABLE_MOUSE
+  TWI_AVATAR_MODE
+  TWI_ANIMATION_MODE
+  TWI_THEME_NAME
+  TWI_THEME_BACKGROUND
+  TWI_THEME_FOREGROUND
+  TWI_THEME_ACCENT
+  TWI_THEME_MUTED
+  TWI_THEME_BORDER
+  TWI_THEME_SURFACE
+  TWI_THEME_WARNING
+  TWI_THEME_ERROR
+  TWI_THEME_SUCCESS
+  TWI_STREAM_STATUS_MODE
+  TWI_EMOTE_AUTOCOMPLETE_MODE
+  TWI_DEBUG_LOG
+  TWI_DEBUG_LOG_PATH
+-- stderr --

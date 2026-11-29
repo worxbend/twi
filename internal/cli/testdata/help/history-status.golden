@@ -1,0 +1,10 @@
+exit 0
+-- stdout --
+Usage: twi history status [--history PATH]
+  -diagnostic-format string
+    	text or jsonl (default "text")
+  -format string
+    	jsonl or text (default "jsonl")
+  -history string
+    	history database path
+-- stderr --

@@ -1,0 +1,66 @@
+exit 0
+-- stdout --
+-- stderr --
+Usage of consume:
+  -J	JSONL output
+  -account string
+    	explicit named credential account
+  -after string
+    	opaque history cursor
+  -allow-partial
+    	accept known capture gaps
+  -c int
+    	maximum total emitted records
+  -channel value
+    	channel login; repeatable
+  -channels value
+    	comma-separated channels
+  -config string
+    	config path
+  -connect-timeout duration
+    	initial readiness timeout (default 30s)
+  -count int
+    	maximum total emitted records
+  -cursor-file string
+    	resume/checkpoint file
+  -diagnostic-format string
+    	text or jsonl diagnostics (default "text")
+  -duration duration
+    	maximum command lifetime
+  -e	exit at snapshot EOF
+  -events string
+    	messages or all (default "messages")
+  -exit
+    	exit at snapshot EOF
+  -f	follow recorded messages
+  -follow
+    	follow recorded messages
+  -format string
+    	jsonl or text (default "jsonl")
+  -history string
+    	history database path
+  -idle-timeout duration
+    	stop after no emitted records
+  -last int
+    	last N messages per channel
+  -o string
+    	beginning, end, or -N
+  -offset string
+    	beginning, end, or -N
+  -q	suppress informational diagnostics
+  -quiet
+    	suppress informational diagnostics
+  -since string
+    	inclusive RFC3339 or relative time
+  -source string
+    	auto, live, or history (default "auto")
+  -t value
+    	channel login; repeatable
+  -text-only
+    	text bodies only
+  -time-field string
+    	event or received (default "event")
+  -transport string
+    	irc or eventsub (default "irc")
+  -until string
+    	exclusive upper time bound

@@ -1,0 +1,16 @@
+exit 0
+-- stdout --
+Usage: twi history prune [--history PATH]
+  -diagnostic-format string
+    	text or jsonl (default "text")
+  -dry-run
+    	preview pruning
+  -format string
+    	jsonl or text (default "jsonl")
+  -history string
+    	history database path
+  -max-bytes string
+    	target store budget (default "1GiB")
+  -retention duration
+    	retained age (default 168h0m0s)
+-- stderr --

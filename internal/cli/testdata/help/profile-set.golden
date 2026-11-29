@@ -1,0 +1,24 @@
+exit 0
+-- stdout --
+-- stderr --
+Usage of profile set:
+  -accent string
+    	custom theme accent hex
+  -background string
+    	custom theme background hex (only used with the 'custom' profile)
+  -border string
+    	custom theme border hex
+  -config string
+    	config file path
+  -error string
+    	custom theme error hex
+  -foreground string
+    	custom theme foreground hex
+  -muted string
+    	custom theme muted hex
+  -success string
+    	custom theme success hex
+  -surface string
+    	custom theme surface hex
+  -warning string
+    	custom theme warning hex

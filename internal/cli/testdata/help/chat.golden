@@ -1,0 +1,26 @@
+exit 0
+-- stdout --
+-- stderr --
+Usage of chat:
+  -account string
+    	explicit named credential account
+  -allow-send
+    	enable separately authenticated acknowledged Helix sends
+  -channel value
+    	Twitch channel to join; repeat for multiple channels
+  -channels value
+    	comma-separated Twitch channels to join (adds to --channel)
+  -config string
+    	config file path
+  -debug-log
+    	enable redacted structured debug logging
+  -debug-log-path string
+    	debug log file path; defaults to the twi cache directory
+  -history string
+    	attach read-only to recorded history; does not start a recorder
+  -mock
+    	run against the built-in mock chat source
+  -record-history string
+    	record observed TUI chat to a private history database
+  -transport string
+    	live reader transport: irc or eventsub (default "irc")

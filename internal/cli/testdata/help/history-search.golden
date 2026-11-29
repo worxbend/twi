@@ -1,0 +1,30 @@
+exit 0
+-- stdout --
+-- stderr --
+Usage of history search:
+  -J	JSONL output
+  -account string
+    	explicit named credential account
+  -channel value
+    	channel login; repeatable
+  -channels value
+    	comma-separated channels
+  -config string
+    	config path
+  -connect-timeout duration
+    	initial readiness timeout (default 30s)
+  -diagnostic-format string
+    	text or jsonl diagnostics (default "text")
+  -format string
+    	jsonl or text (default "jsonl")
+  -history string
+    	history database path
+  -limit int
+    	maximum results, 1 to 1000 (default 100)
+  -q	suppress informational diagnostics
+  -query string
+    	literal phrase to search in captured messages
+  -quiet
+    	suppress informational diagnostics
+  -t value
+    	channel login; repeatable

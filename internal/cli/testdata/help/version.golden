@@ -1,0 +1,4 @@
+exit 0
+-- stdout --
+Usage: twi version
+-- stderr --

@@ -1,0 +1,4 @@
+exit 0
+-- stdout --
+complete -W 'chat produce consume record history account config doctor login profile setup version completion' twi
+-- stderr --

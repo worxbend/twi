@@ -1,0 +1,38 @@
+exit 0
+-- stdout --
+Usage:
+  twi setup [--config path] [--non-interactive] [--username login] [--client-id id] [--channel name]...
+            [--enable-mouse bool] [--avatar-mode mode] [--animation-mode mode]
+            [--login | --login-dry-run]
+
+Creates or updates the flat config file with non-secret settings: username,
+client ID, default channels, avatar mode, mouse mode, and animation mode.
+
+Setup does not ask for or write OAuth tokens, refresh tokens, callback codes,
+OAuth state, authorization URLs, or client secrets. Use the login handoff to
+save tokens through the private credential store on supported Unix platforms.
+
+Flags:
+  -animation-mode value
+    	animation mode: off, reduced, or fast
+  -avatar-mode value
+    	avatar mode: off or initials
+  -channel value
+    	default Twitch channel; repeat for multiple channels
+  -channels value
+    	comma-separated default Twitch channels (adds to --channel)
+  -client-id value
+    	Twitch app client ID to write to config
+  -config string
+    	config file path
+  -enable-mouse
+    	enable terminal mouse support
+  -login
+    	run twi login after writing non-secret config
+  -login-dry-run
+    	run twi login --dry-run after writing non-secret config
+  -non-interactive
+    	write config from flags and current defaults without prompts
+  -username value
+    	Twitch login name to write to config
+-- stderr --

@@ -1,0 +1,4 @@
+exit 0
+-- stdout --
+usage: twi profile list|show|set <name>
+-- stderr --

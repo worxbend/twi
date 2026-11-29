@@ -1,0 +1,32 @@
+exit 0
+-- stdout --
+-- stderr --
+Usage of record:
+  -J	JSONL output
+  -account string
+    	explicit named credential account
+  -channel value
+    	channel login; repeatable
+  -channels value
+    	comma-separated channels
+  -config string
+    	config path
+  -connect-timeout duration
+    	initial readiness timeout (default 30s)
+  -diagnostic-format string
+    	text or jsonl diagnostics (default "text")
+  -format string
+    	jsonl or text (default "jsonl")
+  -history string
+    	history database path
+  -max-bytes string
+    	target total store budget including WAL (default "1GiB")
+  -q	suppress informational diagnostics
+  -quiet
+    	suppress informational diagnostics
+  -retention duration
+    	retained age (default 168h0m0s)
+  -t value
+    	channel login; repeatable
+  -transport string
+    	irc or eventsub (default "irc")
