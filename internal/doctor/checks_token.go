@@ -7,20 +7,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // tokenCheckName is the name every result of the token check is reported
 // under.
 const tokenCheckName = "token validation"
 
-func tokenValidationCheck(ctx context.Context, cfg config.Config, validator twitch.TokenValidator) Check {
+func tokenValidationCheck(ctx context.Context, cfg config.Config, validator auth.TokenValidator) Check {
 	if !cfg.Twitch.OAuthToken.Present() {
 		return tokenWarn("skipped; OAuth token missing")
 	}
 	if validator == nil {
-		return tokenWarn("not available; required scopes " + tokenScopesCSV(twitch.RequiredIRCScopes()) + " were not verified")
+		return tokenWarn("not available; required scopes " + tokenScopesCSV(auth.RequiredChatScopes()) + " were not verified")
 	}
 
 	validation, err := validator.ValidateToken(ctx, cfg.Twitch.TokenCredentials())
@@ -42,7 +42,7 @@ func tokenWarn(parts ...string) Check {
 
 // tokenReport turns a validator's answer into the token check's line.
 type tokenReport struct {
-	v   twitch.TokenValidationResult
+	v   auth.TokenValidationResult
 	cfg config.TwitchConfig
 }
 
@@ -50,29 +50,29 @@ type tokenReport struct {
 func (r tokenReport) check() Check {
 	missing := r.v.MissingRequiredIRCScopes()
 
-	if r.v.Status == twitch.TokenValidationValid && twitch.LoginMismatch(r.cfg.Username, r.v.Identity.Login) {
+	if r.v.Status == auth.TokenValidationValid && auth.LoginMismatch(r.cfg.Username, r.v.Identity.Login) {
 		return tokenWarn(staleUsernameDetail(r.cfg.Username, r.v.Identity.Login))
 	}
 
 	switch r.v.Status {
-	case twitch.TokenValidationValid:
-	case twitch.TokenValidationMalformed:
+	case auth.TokenValidationValid:
+	case auth.TokenValidationMalformed:
 		return tokenWarn(
 			tokenValidationDetail(r.v, "malformed OAuth token"),
 			refreshAvailabilityDetail(r.v.RefreshAvailable, r.cfg),
 		)
-	case twitch.TokenValidationExpired:
+	case auth.TokenValidationExpired:
 		return tokenWarn(
 			tokenValidationDetail(r.v, "OAuth token expired"),
 			tokenExpiryDetail(r.v.ExpiresAt),
 			refreshAvailabilityDetail(r.v.RefreshAvailable, r.cfg),
 		)
-	case twitch.TokenValidationWrongUser:
+	case auth.TokenValidationWrongUser:
 		// Not a blocker: live chat authenticates as the token's own account
 		// and ignores a stale twitch_username, so this only flags config that
 		// no longer matches reality.
 		return tokenWarn(r.detailed(staleUsernameDetail(r.cfg.Username, r.v.Identity.Login))...)
-	case twitch.TokenValidationMissingScope:
+	case auth.TokenValidationMissingScope:
 		lead := tokenValidationDetail(r.v, "missing required IRC scope")
 		if len(missing) > 0 {
 			lead = "missing required scopes: " + tokenScopesCSV(missing)
@@ -90,7 +90,7 @@ func (r tokenReport) check() Check {
 	return okCheck(tokenCheckName, joinTokenValidationDetails(append(
 		[]string{
 			tokenIdentityDetail(r.v.Identity),
-			"required scopes present: " + tokenScopesCSV(twitch.RequiredIRCScopes()),
+			"required scopes present: " + tokenScopesCSV(auth.RequiredChatScopes()),
 		},
 		r.capabilities()...)...))
 }
@@ -132,7 +132,7 @@ func staleUsernameDetail(configured, actual string) string {
 	)
 }
 
-func tokenValidationDetail(validation twitch.TokenValidationResult, fallback string) string {
+func tokenValidationDetail(validation auth.TokenValidationResult, fallback string) string {
 	if detail := strings.TrimSpace(validation.Detail); detail != "" {
 		return detail
 	}
@@ -163,7 +163,7 @@ func refreshAvailabilityDetail(available bool, cfg config.TwitchConfig) string {
 	return "refresh credentials are unavailable (missing " + strings.Join(missing, ", ") + ")"
 }
 
-func tokenIdentityDetail(identity twitch.TokenIdentity) string {
+func tokenIdentityDetail(identity auth.TokenIdentity) string {
 	login := strings.TrimSpace(identity.Login)
 	userID := strings.TrimSpace(identity.UserID)
 	displayName := strings.TrimSpace(identity.DisplayName)
@@ -181,7 +181,7 @@ func tokenIdentityDetail(identity twitch.TokenIdentity) string {
 	}
 }
 
-func tokenScopeDetail(label string, scopes []twitch.TokenScope) string {
+func tokenScopeDetail(label string, scopes []auth.Scope) string {
 	if len(scopes) == 0 {
 		return label + " unavailable"
 	}
@@ -206,7 +206,7 @@ func joinTokenValidationDetails(parts ...string) string {
 	return strings.Join(kept, "; ")
 }
 
-func tokenScopesCSV(scopes []twitch.TokenScope) string {
+func tokenScopesCSV(scopes []auth.Scope) string {
 	values := make([]string, 0, len(scopes))
 	for _, scope := range scopes {
 		values = append(values, string(scope))

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -161,23 +161,23 @@ func fullSetup(t *testing.T, root string, cfg *config.Config, opts *Options) {
 	cfg.DefaultChannels = []string{"alpha", "beta"}
 	writeFixture(t, filepath.Join(root, "cache", "assets", "emote.png"), "12345")
 	opts.Environ = []string{"TERM=xterm-256color", "COLORTERM=truecolor"}
-	opts.TokenValidator = fakeValidator(twitch.TokenValidationResult{
-		Status:           twitch.TokenValidationValid,
-		Identity:         twitch.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
-		Scopes:           twitch.RequiredIRCScopes(),
+	opts.TokenValidator = fakeValidator(auth.TokenValidationResult{
+		Status:           auth.TokenValidationValid,
+		Identity:         auth.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
+		Scopes:           auth.RequiredChatScopes(),
 		ExpiresAt:        goldenExpiry,
 		RefreshAvailable: true,
 	}, nil)
 }
 
 func tokenScenarios() []goldenScenario {
-	valid := twitch.TokenValidationResult{
-		Status:    twitch.TokenValidationValid,
-		Identity:  twitch.TokenIdentity{Login: "viewer"},
-		Scopes:    twitch.RequiredIRCScopes(),
+	valid := auth.TokenValidationResult{
+		Status:    auth.TokenValidationValid,
+		Identity:  auth.TokenIdentity{Login: "viewer"},
+		Scopes:    auth.RequiredChatScopes(),
 		ExpiresAt: goldenExpiry,
 	}
-	withStatus := func(status twitch.TokenValidationStatus) twitch.TokenValidationResult {
+	withStatus := func(status auth.TokenValidationStatus) auth.TokenValidationResult {
 		result := valid
 		result.Status = status
 		return result
@@ -186,21 +186,21 @@ func tokenScenarios() []goldenScenario {
 		tokenScenario("token: validator unavailable", nil, nil),
 		tokenScenario("token: validator error", nil, errors.New("HTTP 500 oauth:secret-token")),
 		tokenScenario("token: validator canceled", nil, context.Canceled),
-		tokenScenario("token: malformed", &twitch.TokenValidationResult{Status: twitch.TokenValidationMalformed}, nil),
-		tokenScenario("token: malformed with detail", &twitch.TokenValidationResult{Status: twitch.TokenValidationMalformed, Detail: "token is not hex"}, nil),
-		tokenScenario("token: expired", &twitch.TokenValidationResult{Status: twitch.TokenValidationExpired, ExpiresAt: goldenExpiry}, nil),
-		tokenScenario("token: expired with refresh", &twitch.TokenValidationResult{Status: twitch.TokenValidationExpired, RefreshAvailable: true}, nil),
-		tokenScenario("token: wrong user", ptr(withStatus(twitch.TokenValidationWrongUser)), nil),
-		tokenScenario("token: missing scope listed", &twitch.TokenValidationResult{Status: twitch.TokenValidationMissingScope, Scopes: []twitch.TokenScope{twitch.ScopeChatRead}}, nil),
-		tokenScenario("token: missing scope unlisted", ptr(withStatus(twitch.TokenValidationMissingScope)), nil),
-		tokenScenario("token: unknown state", ptr(withStatus(twitch.TokenValidationStatus("mystery"))), nil),
+		tokenScenario("token: malformed", &auth.TokenValidationResult{Status: auth.TokenValidationMalformed}, nil),
+		tokenScenario("token: malformed with detail", &auth.TokenValidationResult{Status: auth.TokenValidationMalformed, Detail: "token is not hex"}, nil),
+		tokenScenario("token: expired", &auth.TokenValidationResult{Status: auth.TokenValidationExpired, ExpiresAt: goldenExpiry}, nil),
+		tokenScenario("token: expired with refresh", &auth.TokenValidationResult{Status: auth.TokenValidationExpired, RefreshAvailable: true}, nil),
+		tokenScenario("token: wrong user", ptr(withStatus(auth.TokenValidationWrongUser)), nil),
+		tokenScenario("token: missing scope listed", &auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil),
+		tokenScenario("token: missing scope unlisted", ptr(withStatus(auth.TokenValidationMissingScope)), nil),
+		tokenScenario("token: unknown state", ptr(withStatus(auth.TokenValidationStatus("mystery"))), nil),
 		tokenScenario("token: valid", &valid, nil),
-		tokenScenario("token: valid without scopes", &twitch.TokenValidationResult{Status: twitch.TokenValidationValid, Identity: twitch.TokenIdentity{UserID: "42"}}, nil),
-		tokenScenario("token: valid display name only", &twitch.TokenValidationResult{Status: twitch.TokenValidationValid, Identity: twitch.TokenIdentity{DisplayName: "Viewer"}, Scopes: twitch.RequiredIRCScopes()}, nil),
+		tokenScenario("token: valid without scopes", &auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{UserID: "42"}}, nil),
+		tokenScenario("token: valid display name only", &auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{DisplayName: "Viewer"}, Scopes: auth.RequiredChatScopes()}, nil),
 	}
 	stale := tokenScenario("token: valid but username stale", &valid, nil)
 	stale.setup = withUsername(stale.setup, "old_name")
-	wrongUser := tokenScenario("token: wrong user with stale username", ptr(withStatus(twitch.TokenValidationWrongUser)), nil)
+	wrongUser := tokenScenario("token: wrong user with stale username", ptr(withStatus(auth.TokenValidationWrongUser)), nil)
 	wrongUser.setup = withUsername(wrongUser.setup, "old_name")
 	return append(scenarios, stale, wrongUser)
 }
@@ -208,14 +208,14 @@ func tokenScenarios() []goldenScenario {
 // tokenScenario runs the token check with an OAuth token configured and the
 // validator answering result or err. A nil result and nil err means no
 // validator at all.
-func tokenScenario(name string, result *twitch.TokenValidationResult, err error) goldenScenario {
+func tokenScenario(name string, result *auth.TokenValidationResult, err error) goldenScenario {
 	return goldenScenario{name: name, tokenOnly: true, setup: func(_ *testing.T, _ string, cfg *config.Config, opts *Options) {
 		cfg.Twitch.OAuthToken = "oauth:secret-token"
 		cfg.Twitch.ClientID = "client-id"
 		if result == nil && err == nil {
 			return
 		}
-		var answer twitch.TokenValidationResult
+		var answer auth.TokenValidationResult
 		if result != nil {
 			answer = *result
 		}
@@ -230,7 +230,7 @@ func withUsername(setup func(*testing.T, string, *config.Config, *Options), user
 	}
 }
 
-func fakeValidator(result twitch.TokenValidationResult, err error) twitch.TokenValidator {
+func fakeValidator(result auth.TokenValidationResult, err error) auth.TokenValidator {
 	return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Result: result, Err: err})
 }
 

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -56,11 +56,11 @@ func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T
 	cfg.Twitch.ClientSecret = "client-secret"
 
 	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:        twitch.TokenValidationMissingScope,
-			Identity:      twitch.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
-			Scopes:        []twitch.TokenScope{twitch.ScopeChatRead},
-			MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit},
+		Result: auth.TokenValidationResult{
+			Status:        auth.TokenValidationMissingScope,
+			Identity:      auth.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
+			Scopes:        []auth.Scope{auth.ScopeChatRead},
+			MissingScopes: []auth.Scope{auth.ScopeChatEdit},
 		},
 	})
 
@@ -126,18 +126,18 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 	expiresAt := time.Date(2026, 7, 2, 12, 30, 0, 0, time.UTC)
 	for _, tt := range []struct {
 		name       string
-		result     twitch.TokenValidationResult
+		result     auth.TokenValidationResult
 		wantDetail string
 	}{
 		{
 			name:       "malformed",
-			result:     twitch.TokenValidationResult{Status: twitch.TokenValidationMalformed},
+			result:     auth.TokenValidationResult{Status: auth.TokenValidationMalformed},
 			wantDetail: "malformed",
 		},
 		{
 			name: "expired with refresh",
-			result: twitch.TokenValidationResult{
-				Status:           twitch.TokenValidationExpired,
+			result: auth.TokenValidationResult{
+				Status:           auth.TokenValidationExpired,
 				RefreshAvailable: true,
 				ExpiresAt:        expiresAt,
 			},
@@ -145,20 +145,20 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 		},
 		{
 			name: "wrong user",
-			result: twitch.TokenValidationResult{
-				Status:    twitch.TokenValidationWrongUser,
-				Identity:  twitch.TokenIdentity{UserID: "42", Login: "other_viewer"},
-				Scopes:    twitch.RequiredIRCScopes(),
+			result: auth.TokenValidationResult{
+				Status:    auth.TokenValidationWrongUser,
+				Identity:  auth.TokenIdentity{UserID: "42", Login: "other_viewer"},
+				Scopes:    auth.RequiredChatScopes(),
 				ExpiresAt: expiresAt,
 			},
 			wantDetail: "other_viewer",
 		},
 		{
 			name: "valid but username is stale",
-			result: twitch.TokenValidationResult{
-				Status:    twitch.TokenValidationValid,
-				Identity:  twitch.TokenIdentity{Login: "other_viewer"},
-				Scopes:    twitch.RequiredIRCScopes(),
+			result: auth.TokenValidationResult{
+				Status:    auth.TokenValidationValid,
+				Identity:  auth.TokenIdentity{Login: "other_viewer"},
+				Scopes:    auth.RequiredChatScopes(),
 				ExpiresAt: expiresAt,
 			},
 			// The token owns the identity, so a disagreeing twitch_username is
@@ -167,10 +167,10 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 		},
 		{
 			name: "valid",
-			result: twitch.TokenValidationResult{
-				Status:           twitch.TokenValidationValid,
-				Identity:         twitch.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
-				Scopes:           twitch.RequiredIRCScopes(),
+			result: auth.TokenValidationResult{
+				Status:           auth.TokenValidationValid,
+				Identity:         auth.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
+				Scopes:           auth.RequiredChatScopes(),
 				ExpiresAt:        expiresAt,
 				RefreshAvailable: true,
 			},
@@ -215,11 +215,11 @@ func TestDoctorReportsTokenValidationContext(t *testing.T) {
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
 		TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-			Result: twitch.TokenValidationResult{
-				Status:           twitch.TokenValidationMissingScope,
-				Identity:         twitch.TokenIdentity{UserID: "42", Login: "viewer"},
-				Scopes:           []twitch.TokenScope{twitch.ScopeChatRead},
-				MissingScopes:    []twitch.TokenScope{twitch.ScopeChatEdit},
+			Result: auth.TokenValidationResult{
+				Status:           auth.TokenValidationMissingScope,
+				Identity:         auth.TokenIdentity{UserID: "42", Login: "viewer"},
+				Scopes:           []auth.Scope{auth.ScopeChatRead},
+				MissingScopes:    []auth.Scope{auth.ScopeChatEdit},
 				ExpiresAt:        expiresAt,
 				RefreshAvailable: true,
 			},
@@ -310,7 +310,7 @@ func TestDoctorContinuesWhenValidationCanceled(t *testing.T) {
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
 		TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-			Result: twitch.TokenValidationResult{Status: twitch.TokenValidationValid},
+			Result: auth.TokenValidationResult{Status: auth.TokenValidationValid},
 		}),
 	})
 
@@ -549,8 +549,8 @@ func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
 	cfg.Twitch.RefreshToken = "refresh-secret"
 
 	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:           twitch.TokenValidationExpired,
+		Result: auth.TokenValidationResult{
+			Status:           auth.TokenValidationExpired,
 			RefreshAvailable: false,
 		},
 	})

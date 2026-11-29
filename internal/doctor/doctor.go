@@ -14,8 +14,8 @@ import (
 	"context"
 	"os"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -40,7 +40,7 @@ type Options struct {
 	CacheDir          string
 	ConfigLoadError   error
 	ReachabilityProbe ReachabilityProbe
-	TokenValidator    twitch.TokenValidator
+	TokenValidator    auth.TokenValidator
 }
 
 type ReachabilityProbe func(context.Context) error
