@@ -38,11 +38,11 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
 	}
 	sender, users := helix.NewSendChatClient(hc), helix.NewUsersClient(hc)
-	roles := helix.NewModeratedChannelsClient(hc)
+	roles, quota := helix.NewModeratedChannelsClient(hc), sendquota.Default()
 	var ircSender *irc.Producer
 	if o.transport == automation.TransportIRC {
 		var err error
-		ircSender, err = irc.NewProducer(ctx, irc.ProducerConfig{Login: manager.Identity().Login, Token: manager.Token})
+		ircSender, err = irc.NewProducer(ctx, irc.ProducerConfig{Login: manager.Identity().Login, Token: manager.Token, Quota: quota})
 		if err != nil {
 			return nil, err
 		}
@@ -70,7 +70,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 			return resolved[0].UserID, nil
 		},
 		PermitRole: func(ctx context.Context, account, channel string, role sendquota.Role) error {
-			return sendquota.AcquireForRole(ctx, account, channel, role, o.rate == "fail", o.interval)
+			return quota.AcquireForRole(ctx, sendquota.Permit{Account: account, Channel: channel, Role: role, Policy: sendquota.FailFastIf(o.rate == "fail"), Interval: o.interval})
 		},
 		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
 			if ircSender != nil {
@@ -131,7 +131,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 	}
 	manager.SetSender(twitch.TokenIdentity{UserID: sender[0].UserID, Login: sender[0].Login})
 	manager.SetAuthority(helix.NewAuthorizationClient(hc), helix.NewModeratedChannelsClient(hc))
-	sendClient := helix.NewSendChatClient(hc)
+	sendClient, quota := helix.NewSendChatClient(hc), sendquota.Default()
 	sourceOnly := o.sharedChat != "all"
 	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, ModeratorProof: manager.ModeratorProof, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
 		Resolve: func(ctx context.Context, login string) (string, error) {
@@ -145,7 +145,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 			return items[0].UserID, nil
 		},
 		PermitRole: func(ctx context.Context, account, channel string, role sendquota.Role) error {
-			return sendquota.AcquireForRole(ctx, account, channel, role, o.rate == "fail", o.interval)
+			return quota.AcquireForRole(ctx, sendquota.Permit{Account: account, Channel: channel, Role: role, Policy: sendquota.FailFastIf(o.rate == "fail"), Interval: o.interval})
 		},
 		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
 			receipt, err := sendClient.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply, ForSourceOnly: &sourceOnly})
