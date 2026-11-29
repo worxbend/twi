@@ -38,7 +38,7 @@ type Attachment struct {
 }
 
 func OpenAttachment(ctx context.Context, path string, channels []string, transport automation.Transport) (*Attachment, error) {
-	if len(channels) == 0 || len(channels) > 100 || (transport != automation.TransportIRC && transport != automation.TransportEventSub) {
+	if len(channels) == 0 || len(channels) > twitch.MaxJoinedChannels || (transport != automation.TransportIRC && transport != automation.TransportEventSub) {
 		return nil, errors.New("recorder attachment requires explicit channels")
 	}
 	validated, err := twitch.ParseChannels(channels)
