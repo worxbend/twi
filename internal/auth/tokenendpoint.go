@@ -32,18 +32,19 @@ var (
 	errOAuthEndpoint = errors.New("invalid OAuth endpoint")
 )
 
-// TokenEndpoint is twi's one client for Twitch's OAuth token endpoint. Every
-// grant shares one post, so they share one redirect policy, one body cap and
-// one timeout. Zero fields use Twitch production, http.DefaultClient, a 15s
-// timeout and time.Now.
+// TokenEndpoint is twi's one client for Twitch's OAuth token endpoint and
+// its revocation endpoint. Every grant and revocation shares one post, so
+// they share one redirect policy, one body cap and one timeout. Zero fields
+// use Twitch production, http.DefaultClient, a 15s timeout and time.Now.
 //
 // The client secret is sent only when present: Twitch public clients redeem
 // device codes and refresh tokens without one.
 type TokenEndpoint struct {
-	URL     string
-	Client  *http.Client
-	Timeout time.Duration
-	Now     func() time.Time
+	URL       string
+	RevokeURL string
+	Client    *http.Client
+	Timeout   time.Duration
+	Now       func() time.Time
 }
 
 // TokenStatusError is a token endpoint answer other than 200. Error names
