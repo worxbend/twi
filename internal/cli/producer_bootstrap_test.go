@@ -81,15 +81,15 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 	}
 }
 
-func TestNewStoredAcknowledgedSenderPropagatesCredentialStoreFailure(t *testing.T) {
-	storeErr := errors.New("store unreadable")
+func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
 	r := newRunner()
-	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, storeErr }
+	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store unreadable") }
+	var stderr bytes.Buffer
 
-	sender, err := r.newStoredAcknowledgedSender(context.Background(), config.Default())
+	sender, code := r.chatSender(context.Background(), config.Default(), &stderr)
 
-	if sender != nil || !errors.Is(err, storeErr) {
-		t.Fatalf("newStoredAcknowledgedSender = %v, %v; want nil and the store error", sender, err)
+	if sender != nil || code != exitLocalIO || stderr.String() != "load credentials: store unreadable\n" {
+		t.Fatalf("chatSender = %v, %d, stderr %q; want nil, exit 7 and the store error", sender, code, stderr.String())
 	}
 }
 

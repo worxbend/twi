@@ -27,16 +27,9 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path str
 	defer source.Close()
 	var display livechat.Source = source
 	if len(allowSend) > 0 && allowSend[0] {
-		sendCfg := cfg
-		status, err := r.applyStoredCredentials(ctx, &sendCfg)
-		if err != nil {
-			fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
-			return exitLocalIO
-		}
-		sender, err := r.newAcknowledgedSender(ctx, sendCfg, status)
-		if err != nil {
-			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return classifyProducerError(err)
+		sender, code := r.chatSender(ctx, cfg, stderr)
+		if sender == nil {
+			return code
 		}
 		display = &historySendingSource{HistorySource: source, acknowledgedSender: sender}
 		cfg.Twitch.Username = sender.delivery.Identity().Login
@@ -73,10 +66,9 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	var display livechat.Source = source
 	if opts.allowSend {
-		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
-		if err != nil {
-			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return classifyProducerError(err)
+		sender, code := r.chatSender(ctx, cfg, stderr)
+		if sender == nil {
+			return code
 		}
 		display = &serviceSendingSource{ServiceSource: source, acknowledgedSender: sender}
 	}
@@ -132,14 +124,22 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 	return result, errors.New("Twitch send " + receipt.Status + ": " + config.RedactDisplayValue(result.Detail))
 }
 
-// newStoredAcknowledgedSender resolves saved credentials into a copy of cfg
-// for callers that have not resolved them yet.
-func (r *runner) newStoredAcknowledgedSender(ctx context.Context, cfg config.Config) (*acknowledgedSender, error) {
+// chatSender resolves saved credentials into a copy of cfg and builds the
+// acknowledged sender for chat paths that have not resolved them yet. It
+// reports the failure on stderr: a credential load failure is local storage
+// on every chat path, a sender setup failure keeps the producer class.
+func (r *runner) chatSender(ctx context.Context, cfg config.Config, stderr io.Writer) (*acknowledgedSender, exitCode) {
 	status, err := r.applyStoredCredentials(ctx, &cfg)
 	if err != nil {
-		return nil, err
+		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
+		return nil, exitLocalIO
 	}
-	return r.newAcknowledgedSender(ctx, cfg, status)
+	sender, err := r.newAcknowledgedSender(ctx, cfg, status)
+	if err != nil {
+		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		return nil, classifyProducerError(err)
+	}
+	return sender, exitOK
 }
 
 // newAcknowledgedSender takes cfg and status from one credential resolution;

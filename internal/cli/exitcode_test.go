@@ -13,6 +13,8 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
@@ -93,6 +95,15 @@ var exitPins = []exitPin{
 		path, _, _ := historyFixture(t, 1)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}
+	}},
+	// T-110: the EventSub reader is up; only the sender's credential load
+	// fails (was 4).
+	{name: "chat eventsub send credential store failure is local storage", want: 7, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
+		r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
+		}
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--transport", "eventsub", "--allow-send"}
 	}},
 
 	{name: "login with an unknown flag is usage", want: 2, args: fixedArgs("login", "--nope")},
