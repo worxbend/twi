@@ -41,22 +41,6 @@ func validateAccount(name string) error {
 	return storage.ValidateAccountName(name)
 }
 
-// selectAccount and applyStoredCredentials keep runProduce's stateful account
-// selection working while T-111 owns produce.go; every other command passes
-// its account to applyAccountCredentials. Delete both, and produceAccount,
-// once runProduce calls validateAccount and applyAccountCredentials.
-func (r *runner) selectAccount(name string) error {
-	if err := validateAccount(name); err != nil {
-		return err
-	}
-	r.produceAccount = name
-	return nil
-}
-
-func (r *runner) applyStoredCredentials(ctx context.Context, cfg *config.Config) (credentialLoadStatus, error) {
-	return r.applyAccountCredentials(ctx, cfg, r.produceAccount)
-}
-
 // applyAccountCredentials loads the saved credentials of account (the default
 // store when empty) into cfg. A named account's record replaces every
 // configured credential; the default record only fills what is unset.

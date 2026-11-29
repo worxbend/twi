@@ -146,7 +146,7 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 // resolving again would mark the applied saved token as shadowed and drop the
 // sender's Reload and Persist (CLI-005).
 func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
-	delivery, err := d.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: defaultConnectTimeout}, timeout: defaultRequestTimeout, rate: "wait"})
+	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: "user", Rate: "wait", RequestTimeout: defaultRequestTimeout, ConnectTimeout: defaultConnectTimeout})
 	if err != nil {
 		return nil, err
 	}

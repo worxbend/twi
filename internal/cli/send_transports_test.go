@@ -37,9 +37,9 @@ func TestIRCAutomationActionUsesUnconfirmedOutcome(t *testing.T) {
 	t.Parallel()
 	runner := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
 	requests := 0
-	runner.producerDelivery = func(_ context.Context, _ config.Config, _ credentialLoadStatus, options producerOptions) (*producer.Service, error) {
-		if options.transport != "irc" || !options.action || options.authMode != "user" {
-			t.Fatalf("wrong transport options=%+v", options)
+	runner.openDelivery = func(_ context.Context, _ config.Config, _ credentialLoadStatus, settings DeliverySettings) (*producer.Service, error) {
+		if settings.Transport != "irc" || settings.Auth != "user" {
+			t.Fatalf("wrong transport settings=%+v", settings)
 		}
 		return producer.New(producer.Config{Auth: transportAuth{}, AllowAction: true, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: sendFunc(func(_ context.Context, request producer.Request) (producer.Acknowledgement, error) {
 			requests++
@@ -67,7 +67,7 @@ func TestAppSendIsolationAndActionConflictsBeforeNetwork(t *testing.T) {
 	for _, args := range [][]string{{"produce", "-t", "alpha", "--auth", "app", "-m", "hi"}, {"produce", "-t", "alpha", "--sender", "bot", "-m", "hi"}, {"produce", "-t", "alpha", "--shared-chat", "source", "-m", "hi"}, {"produce", "-t", "alpha", "--auth", "app", "--sender", "bot", "--transport", "irc", "-m", "hi"}, {"produce", "-t", "alpha", "--action", "-m", "hi"}} {
 		var stdout, stderr bytes.Buffer
 		runner := newTestRunner(t)
-		runner.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
+		runner.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
 			t.Fatal("network factory reached on usage error")
 			return nil, nil
 		}

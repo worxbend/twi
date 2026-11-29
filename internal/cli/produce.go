@@ -200,7 +200,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 	if !ok {
 		return code
 	}
-	if err := r.selectAccount(o.account); err != nil {
+	if err := validateAccount(o.account); err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return exitUsage
 	}
@@ -230,7 +230,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			dataDiagnostic(stderr, o.dataOptions, "config_error", err)
 			return exitLocalIO
 		}
-		credentialStatus, err := r.applyStoredCredentials(ctx, &cfg)
+		credentialStatus, err := r.applyAccountCredentials(ctx, &cfg, o.account)
 		if err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "credentials_error", err)
 			return exitLocalIO
@@ -239,7 +239,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 			dataDiagnostic(stderr, o.dataOptions, "credentials_missing", errors.New("producer requires OAuth token and Twitch client ID; run twi login --capability chat-send"))
 			return exitAuth
 		}
-		if batch.delivery, err = r.producerDelivery(ctx, cfg, credentialStatus, o); err != nil {
+		if batch.delivery, err = r.openDelivery(ctx, cfg, credentialStatus, o.deliverySettings()); err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "auth_failed", err)
 			return classifyProducerError(err)
 		}

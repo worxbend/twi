@@ -35,9 +35,9 @@ func TestNewProducerDeliveryRejectsMissingTokenBeforeNetwork(t *testing.T) {
 	for _, transport := range []automation.Transport{automation.TransportHelix, automation.TransportIRC} {
 		t.Run(string(transport), func(t *testing.T) {
 			cfg := config.Default()
-			opts := producerOptions{transport: transport, dataOptions: dataOptions{connectTimeout: time.Second}, timeout: time.Second}
+			settings := DeliverySettings{Transport: transport, ConnectTimeout: time.Second, RequestTimeout: time.Second}
 
-			delivery, err := newProducerDelivery(context.Background(), cfg, credentialLoadStatus{}, opts)
+			delivery, err := newProducerDelivery(context.Background(), cfg, credentialLoadStatus{}, settings)
 
 			if delivery != nil || !errors.Is(err, twitch.ErrAuthFailed) || !strings.Contains(err.Error(), "OAuth token invalid") {
 				t.Fatalf("newProducerDelivery = %v, %v; want nil and an invalid-token auth failure", delivery, err)
@@ -67,9 +67,9 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := config.Default()
 			cfg.Twitch.ClientID, cfg.Twitch.ClientSecret = tt.clientID, secret.NewSecret(tt.secret)
-			opts := producerOptions{authMode: "app", senderLogin: "bot", dataOptions: dataOptions{connectTimeout: tt.connectTimeout}, timeout: time.Second}
+			settings := DeliverySettings{Auth: "app", SenderLogin: "bot", ConnectTimeout: tt.connectTimeout, RequestTimeout: time.Second}
 
-			delivery, err := newProducerDelivery(context.Background(), cfg, credentialLoadStatus{}, opts)
+			delivery, err := newProducerDelivery(context.Background(), cfg, credentialLoadStatus{}, settings)
 
 			if delivery != nil || err == nil {
 				t.Fatalf("newProducerDelivery(app) = %v, %v; want nil and an error", delivery, err)
@@ -98,7 +98,7 @@ func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
 }
 
 // CLI-003 (flipped by T-023): newAcknowledgedSender goes through the
-// r.producerDelivery seam with the caller's credential status, so a fake
+// r.openDelivery seam with the caller's credential status, so a fake
 // delivery observes it without any network call.
 func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
 	t.Parallel()
@@ -106,7 +106,7 @@ func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
 	status := credentialLoadStatus{Present: true, Label: "saved login"}
 	var gotStatus credentialLoadStatus
 	r := newTestRunner(t)
-	r.producerDelivery = func(_ context.Context, _ config.Config, got credentialLoadStatus, _ producerOptions) (*producer.Service, error) {
+	r.openDelivery = func(_ context.Context, _ config.Config, got credentialLoadStatus, _ DeliverySettings) (*producer.Service, error) {
 		gotStatus = got
 		return nil, deliveryErr
 	}
@@ -142,7 +142,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 		return livechattest.NewFake(1), nil
 	}
 	var senderAuth runtimeauth.Config
-	r.producerDelivery = func(_ context.Context, cfg config.Config, status credentialLoadStatus, _ producerOptions) (*producer.Service, error) {
+	r.openDelivery = func(_ context.Context, cfg config.Config, status credentialLoadStatus, _ DeliverySettings) (*producer.Service, error) {
 		configureStoredRuntimeAuth(&senderAuth, cfg, status)
 		return nil, errors.New("delivery stopped by test")
 	}
@@ -198,7 +198,7 @@ func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 func TestIRCJoinRefusalIsARejection(t *testing.T) {
 	t.Parallel()
 	runner := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
-	runner.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
+	runner.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
 		return producer.New(producer.Config{Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 			return ircAcknowledgement(&irc.JoinRefusedError{Channel: "alpha", Notice: "msg_banned"})
 		})})

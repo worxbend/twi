@@ -96,11 +96,11 @@ var exitPins = []exitPin{
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}
 	}},
-	// CLI-003: the history sender opens delivery through the producer seam.
+	// CLI-003: the history sender opens delivery through the openDelivery seam.
 	{name: "chat history send delivery failure is unavailable", want: 4, stderr: "delivery stopped by test", args: func(t *testing.T, r *runner) []string {
 		path, _, _ := historyFixture(t, 1)
 		installMemoryCredentialStore(r)
-		r.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
+		r.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
 			return nil, errors.New("delivery stopped by test")
 		}
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}

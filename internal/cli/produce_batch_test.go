@@ -22,7 +22,7 @@ import (
 func fakeProduceRunner(t *testing.T, quota error, atSetup func()) *runner {
 	t.Helper()
 	r := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
-	r.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
+	r.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
 		atSetup()
 		return producer.New(producer.Config{Auth: transportAuth{},
 			Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),

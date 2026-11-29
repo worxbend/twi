@@ -147,10 +147,7 @@ func (b *produceBatch) newReceipt(channel string, input producerInput) automatio
 func (b *produceBatch) record(receipt automation.SendResult, channel string, outcome exitCode) bool {
 	b.localIOFailure = b.localIOFailure || outcome == exitLocalIO
 	receipt.Transport, receipt.Authorization, receipt.ObservedAt = b.o.transport, b.o.authMode, time.Now().UTC()
-	if b.o.authMode == "app" {
-		sourceOnly := b.o.sharedChat != "all"
-		receipt.ForSourceOnly = &sourceOnly
-	}
+	receipt.ForSourceOnly = b.o.deliverySettings().forSourceOnly()
 	if err := b.receipts.write(b.index, channel, receipt); err != nil {
 		dataDiagnostic(b.stderr, b.o.dataOptions, "output_failed", errors.New("cannot write producer receipt"))
 		b.firstFailure, b.localIOFailure = exitLocalIO, true

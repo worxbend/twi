@@ -22,8 +22,6 @@ import (
 type runner struct {
 	environ    []string // KEY=value process environment; commands read no other
 	setupInput io.Reader
-	// produceAccount is the --account runProduce selected (see selectAccount).
-	produceAccount string
 	dataDeps
 	credentialDeps
 	chatDeps
@@ -37,8 +35,8 @@ type runner struct {
 func newRunner() *runner {
 	r := &runner{environ: os.Environ(), setupInput: os.Stdin}
 	r.dataDeps = dataDeps{
-		producerDelivery: newProducerDelivery,
-		openReader:       r.makeDataReader,
+		openDelivery: newProducerDelivery,
+		openReader:   r.makeDataReader,
 	}
 	r.credentialDeps = credentialDeps{
 		newCredentialStore: func() (storage.CredentialStore, error) {

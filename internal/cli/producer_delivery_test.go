@@ -76,9 +76,9 @@ func TestNewUserProducerDeliverySelectsTheTransport(t *testing.T) {
 				dials.Add(1)
 				return nil, errDial
 			}}
-			o := producerOptions{transport: tt.transport, dataOptions: dataOptions{connectTimeout: time.Second}, timeout: time.Second, rate: "wait"}
+			settings := DeliverySettings{Transport: tt.transport, ConnectTimeout: time.Second, RequestTimeout: time.Second, Rate: "wait"}
 
-			delivery, err := newUserProducerDelivery(context.Background(), validUserManager(tt.scopes...), fakeHelixChat(t, &sends), ic, o)
+			delivery, err := newUserProducerDelivery(context.Background(), validUserManager(tt.scopes...), fakeHelixChat(t, &sends), ic, settings)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -170,8 +170,8 @@ func TestHelixSendConfigAppliesTheRateLimitPolicy(t *testing.T) {
 	token := func() string { return "oauth:token" }
 	base := helix.ClientConfig{Endpoint: "http://127.0.0.1:1", ClientID: "client"}
 
-	wait := helixSendConfig(base, token, producerOptions{rate: "wait", timeout: 3 * time.Second})
-	fail := helixSendConfig(base, token, producerOptions{rate: "fail", timeout: time.Second})
+	wait := helixSendConfig(base, token, DeliverySettings{Rate: "wait", RequestTimeout: 3 * time.Second})
+	fail := helixSendConfig(base, token, DeliverySettings{Rate: "fail", RequestTimeout: time.Second})
 
 	if wait.Endpoint != base.Endpoint || wait.ClientID != "client" || wait.OAuthTokenSource() != "oauth:token" || wait.RequestTimeout != 3*time.Second || wait.RetryPolicy != nil {
 		t.Fatalf("wait config %+v", wait)
