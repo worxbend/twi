@@ -13,7 +13,6 @@ import (
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const setupUsage = `Usage:
@@ -51,7 +50,7 @@ type setupFlagOptions struct {
 	nonInteractive bool
 	username       optionalTextFlag
 	clientID       optionalTextFlag
-	channels       channelFlags
+	channels       []string
 	enableMouse    optionalBoolFlag
 	avatarMode     enumFlag
 	animationMode  enumFlag
@@ -71,8 +70,8 @@ func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOpt
 	fs.BoolVar(&opts.nonInteractive, "non-interactive", false, "write config from flags and current defaults without prompts")
 	fs.Var(&opts.username, "username", "Twitch login name to write to config")
 	fs.Var(&opts.clientID, "client-id", "Twitch app client ID to write to config")
-	fs.Var(&opts.channels, "channel", "default Twitch channel; repeat for multiple channels")
-	fs.Var(&opts.channels, "channels", "comma-separated default Twitch channels (adds to --channel)")
+	fs.Var(channelListFlag{&opts.channels}, "channel", "default Twitch channel; repeat for multiple channels")
+	fs.Var(channelListFlag{&opts.channels}, "channels", "comma-separated default Twitch channels (adds to --channel)")
 	fs.Var(&opts.enableMouse, "enable-mouse", "enable terminal mouse support")
 	fs.Var(&opts.avatarMode, "avatar-mode", "avatar mode: off or initials")
 	fs.Var(&opts.animationMode, "animation-mode", "animation mode: off, reduced, or fast")
@@ -179,7 +178,7 @@ func applySetupFlagOptions(cfg *config.Config, opts setupFlagOptions) {
 		cfg.Twitch.ClientID = strings.TrimSpace(opts.clientID.value)
 	}
 	if len(opts.channels) > 0 {
-		cfg.Chat.DefaultChannels = slices.Clone([]string(opts.channels))
+		cfg.Chat.DefaultChannels = slices.Clone(opts.channels)
 	}
 	if opts.enableMouse.set {
 		cfg.UI.EnableMouse = opts.enableMouse.value
@@ -287,12 +286,12 @@ func (w setupWizard) promptChannels(label string, current []string) ([]string, e
 		if err != nil {
 			return nil, err
 		}
-		channels := twitch.NormalizeChannels(strings.Split(cmp.Or(value, defaultValue), ","))
-		invalid, found := firstInvalidChannel(channels)
-		if !found {
-			return channels, nil
+		channels, err := parseChannelList(strings.Split(cmp.Or(value, defaultValue), ","))
+		var invalid invalidChannelError
+		if !errors.As(err, &invalid) {
+			return channels, err
 		}
-		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", config.RedactDisplayValue(invalid))
+		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", config.RedactDisplayValue(invalid.channel))
 	}
 }
 

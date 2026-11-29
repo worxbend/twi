@@ -90,41 +90,54 @@ func reportLoadConfigError(stderr io.Writer, err error) {
 	fmt.Fprintf(stderr, "load config: %s\n", config.RedactDisplayValue(err.Error()))
 }
 
-type channelFlags []string
-
-func (f *channelFlags) String() string {
-	return strings.Join(*f, ",")
+// parseChannelList is the channel-list rule of chat and setup: trim each value
+// and drop its "#", skip blank entries, and require a Twitch login for the
+// rest, which keep their spelling and order. The error is invalidChannelError.
+func parseChannelList(values []string) ([]string, error) {
+	channels := twitch.NormalizeChannels(values)
+	for _, channel := range channels {
+		if _, err := twitch.ParseChannel(channel); err != nil {
+			return nil, invalidChannelError{channel: channel}
+		}
+	}
+	return channels, nil
 }
 
-// Set accepts either a single channel or a comma-separated list, so
-// --channel and --channels can share one accumulating flag value. Both may
-// be repeated, and both append rather than replace.
-func (f *channelFlags) Set(value string) error {
-	pending := channelFlags{}
-	supplied := false
-	seen := map[string]bool{}
-	for _, existing := range *f {
-		seen[twitch.ChannelKey(existing)] = true
+// invalidChannelError reports the first entry of a channel list that is not
+// a Twitch login. It reads as twitch.ErrInvalidChannel, so a flag error keeps
+// its text, and carries the entry for the setup messages that name it.
+type invalidChannelError struct{ channel string }
+
+func (e invalidChannelError) Error() string { return twitch.ErrInvalidChannel.Error() }
+func (e invalidChannelError) Unwrap() error { return twitch.ErrInvalidChannel }
+
+// channelListFlag is the --channel and --channels value of chat and setup.
+// Set accepts one channel or a comma-separated list, so both flags can share
+// one destination. Both may be repeated, and both append rather than replace.
+type channelListFlag struct{ dst *[]string }
+
+func (f channelListFlag) String() string {
+	if f.dst == nil {
+		return ""
 	}
-	for _, part := range strings.Split(value, ",") {
-		part = twitch.NormalizeChannel(part)
-		if part == "" {
-			continue
-		}
-		parsed, err := twitch.ParseChannel(part)
-		supplied = true
-		if err != nil {
-			return err
-		}
-		if !seen[parsed.String()] {
-			seen[parsed.String()] = true
-			pending = append(pending, part)
-		}
+	return strings.Join(*f.dst, ",")
+}
+
+// Set appends the channels of value dst lacks by twitch.ChannelKey; the first spelling wins.
+func (f channelListFlag) Set(value string) error {
+	channels, err := parseChannelList(strings.Split(value, ","))
+	if err != nil {
+		return err
 	}
-	if !supplied {
+	if len(channels) == 0 {
 		return errors.New("channel cannot be empty")
 	}
-	*f = append(*f, pending...)
+	for _, channel := range channels {
+		key := twitch.ChannelKey(channel)
+		if !slices.ContainsFunc(*f.dst, func(held string) bool { return twitch.ChannelKey(held) == key }) {
+			*f.dst = append(*f.dst, channel)
+		}
+	}
 	return nil
 }
 

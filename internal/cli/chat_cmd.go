@@ -19,7 +19,7 @@ type chatOptions struct {
 	recordHistory string
 	historyPath   string
 	transport     automation.Transport
-	channels      channelFlags
+	channels      []string
 	configPath    string
 	mock          bool
 	debugFlags    debugFlagOptions
@@ -29,8 +29,8 @@ type chatOptions struct {
 // already been reported: errHelp after help, any other after a usage error.
 func parseChatFlags(args []string, stdout, stderr io.Writer) (opts chatOptions, err error) {
 	fs := flag.NewFlagSet("chat", flag.ContinueOnError)
-	fs.Var(&opts.channels, "channel", "Twitch channel to join; repeat for multiple channels")
-	fs.Var(&opts.channels, "channels", "comma-separated Twitch channels to join (adds to --channel)")
+	fs.Var(channelListFlag{&opts.channels}, "channel", "Twitch channel to join; repeat for multiple channels")
+	fs.Var(channelListFlag{&opts.channels}, "channels", "comma-separated Twitch channels to join (adds to --channel)")
 	addConfigFlag(fs, &opts.configPath)
 	fs.StringVar(&opts.account, "account", "", "explicit named credential account")
 	fs.BoolVar(&opts.allowSend, "allow-send", false, "enable separately authenticated acknowledged Helix sends")
@@ -59,7 +59,7 @@ func parseChatFlags(args []string, stdout, stderr io.Writer) (opts chatOptions, 
 func chatConfig(environ []string, opts chatOptions, stderr io.Writer) (config.Config, bool) {
 	overrides := config.Overrides{
 		ConfigPath: opts.configPath,
-		Channels:   []string(opts.channels),
+		Channels:   opts.channels,
 	}
 	applyDebugFlagOverrides(&overrides, opts.debugFlags)
 	return loadSessionConfigOrReport(environ, overrides, stderr)

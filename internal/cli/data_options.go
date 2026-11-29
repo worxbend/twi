@@ -10,7 +10,6 @@ import (
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/history"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -39,10 +38,8 @@ func addDataFlags(fs *flag.FlagSet, o *dataOptions, history bool) {
 	}
 }
 func validateDataOptions(o *dataOptions) error {
-	if o.account != "" {
-		if err := storage.ValidateAccountName(o.account); err != nil {
-			return err
-		}
+	if err := validateAccount(o.account); err != nil {
+		return err
 	}
 	channels, err := twitch.ParseChannels([]string(o.channels))
 	if err != nil {
