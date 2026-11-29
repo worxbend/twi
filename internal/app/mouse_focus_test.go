@@ -32,7 +32,7 @@ func leftClick(model shellModel, x, y int) shellModel {
 // that silently drifts when the layout changes.
 func composerRow(model shellModel) int {
 	layout := model.layout()
-	return layout.tabBarHeight + layout.statusHeight + layout.chatHeight
+	return layout.tabBarHeight + layout.statusHeight + layout.chat.height
 }
 
 func TestClickFocusesComposerAndChat(t *testing.T) {

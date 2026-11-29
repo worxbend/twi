@@ -266,9 +266,9 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	case "tab":
 		m.cycleFocus()
 	case "pgup":
-		m.scrollBy(m.layout().chatContentHeight)
+		m.scrollBy(m.layout().chat.contentHeight)
 	case "pgdown":
-		m.scrollBy(-m.layout().chatContentHeight)
+		m.scrollBy(-m.layout().chat.contentHeight)
 	case "ctrl+l":
 		// Clearing discards the whole retained backlog for the channel
 		// and cannot be undone. It is one keystroke, next to keys used

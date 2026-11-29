@@ -14,41 +14,24 @@ package app
 // A "content" height excludes the pane's own border rows; a "framed" flag says
 // whether that border is drawn at all, which the narrowest terminals turn off.
 type shellLayout struct {
-	width                       int
-	tabBarHeight                int
-	statusHeight                int
-	chatHeight                  int
-	chatContentHeight           int
-	chatFramed                  bool
-	chatWidth                   int
-	sidebarWidth                int
-	sidebarContentHeight        int
-	activityWidth               int
-	activityContentHeight       int
-	inspectHeight               int
-	inspectContentHeight        int
-	inspectFramed               bool
-	paletteHeight               int
-	paletteContentHeight        int
-	paletteFramed               bool
-	emotePickerHeight           int
-	emotePickerContentHeight    int
-	emotePickerFramed           bool
-	channelPickerHeight         int
-	channelPickerContentHeight  int
-	channelPickerFramed         bool
-	categoryPickerHeight        int
-	categoryPickerContentHeight int
-	categoryPickerFramed        bool
-	streamInfoHeight            int
-	streamInfoContentHeight     int
-	streamInfoFramed            bool
-	miscHeight                  int
-	miscContentHeight           int
-	miscFramed                  bool
-	composerHeight              int
-	composerFramed              bool
-	helpHeight                  int
+	width         int
+	tabBarHeight  int
+	statusHeight  int
+	chat          paneGeometry
+	chatWidth     int
+	sidebarWidth  int
+	activityWidth int
+	// overlay is the one overlay pane sized this frame, and overlayKind names
+	// it; overlayKind is overlayNone when no overlay got any rows.
+	overlay     paneGeometry
+	overlayKind overlayKind
+	// body is the chat pane's geometry once a full-width tab took it over,
+	// and bodyTab names that tab; bodyTab is tabChat when none did.
+	body           paneGeometry
+	bodyTab        shellTab
+	composerHeight int
+	composerFramed bool
+	helpHeight     int
 }
 
 func (m shellModel) layout() shellLayout {
@@ -117,113 +100,85 @@ func (m shellModel) layout() shellLayout {
 	// the negation of every pane above it, where adding a sixth overlay meant
 	// correctly editing all five conditions before it.
 	if remaining >= 4 {
+		kind, tallHeight := overlayNone, 7
 		switch {
 		case m.palette.open:
-			pane := sizeOverlayPane(remaining, height, width, 7)
-			layout.paletteHeight = pane.height
-			layout.paletteFramed = pane.framed
-			layout.paletteContentHeight = pane.contentHeight
-			remaining -= pane.height
+			kind = overlayPalette
 		case m.inspectOpen:
-			pane := sizeOverlayPane(remaining, height, width, 7)
-			layout.inspectHeight = pane.height
-			layout.inspectFramed = pane.framed
-			layout.inspectContentHeight = pane.contentHeight
-			remaining -= pane.height
+			kind = overlayInspect
 		case m.emotePicker.open:
-			pane := sizeOverlayPane(remaining, height, width, 7)
-			layout.emotePickerHeight = pane.height
-			layout.emotePickerFramed = pane.framed
-			layout.emotePickerContentHeight = pane.contentHeight
-			remaining -= pane.height
+			kind = overlayEmotes
 		case m.channelPicker.open:
 			// The channel picker lists channels rather than a few commands,
 			// so it takes two extra rows where the terminal can spare them.
-			pane := sizeOverlayPane(remaining, height, width, 9)
-			layout.channelPickerHeight = pane.height
-			layout.channelPickerFramed = pane.framed
-			layout.channelPickerContentHeight = pane.contentHeight
-			remaining -= pane.height
+			kind, tallHeight = overlayChannels, 9
 		case m.categoryPicker.open:
-			pane := sizeOverlayPane(remaining, height, width, 7)
-			layout.categoryPickerHeight = pane.height
-			layout.categoryPickerFramed = pane.framed
-			layout.categoryPickerContentHeight = pane.contentHeight
+			kind = overlayCategory
+		}
+		if pane := sizeOverlayPane(remaining, height, width, tallHeight); kind != overlayNone && pane.height > 0 {
+			layout.overlay, layout.overlayKind = pane, kind
 			remaining -= pane.height
 		}
 	}
 
-	layout.chatHeight = clampMin(remaining, 0)
-	layout.sidebarWidth = m.sidebarWidth(width, layout.chatHeight)
-	layout.activityWidth = m.activityWidthFor(width, layout.chatHeight)
+	chatHeight := clampMin(remaining, 0)
+	layout.sidebarWidth = m.sidebarWidth(width, chatHeight)
+	layout.activityWidth = m.activityWidthFor(width, chatHeight)
 	layout.chatWidth = clampMin(width-layout.sidebarWidth-layout.activityWidth, 1)
-	layout.chatFramed = layout.chatHeight >= 3 && width >= 5
-	layout.applyChatContentHeights()
-
-	used := layout.tabBarHeight + layout.statusHeight + layout.chatHeight + layout.paletteHeight + layout.inspectHeight + layout.emotePickerHeight + layout.channelPickerHeight + layout.categoryPickerHeight + layout.composerHeight + layout.helpHeight
+	// The border is decided at the measured height; leftover rows only grow
+	// the pane below.
+	chatFramed := chatHeight >= 3 && width >= 5
+	used := layout.tabBarHeight + layout.statusHeight + chatHeight + layout.overlay.height + layout.composerHeight + layout.helpHeight
 	if used < height {
-		layout.chatHeight += height - used
-		layout.applyChatContentHeights()
+		chatHeight += height - used
 	}
+	layout.chat = newPaneGeometry(chatHeight, chatFramed)
 
-	switch {
-	case onStreamInfo:
-		body := layout.takeBodyFromChat(width)
-		layout.streamInfoHeight = body.height
-		layout.streamInfoContentHeight = body.contentHeight
-		layout.streamInfoFramed = body.framed
-	case onMarkers:
-		body := layout.takeBodyFromChat(width)
-		layout.miscHeight = body.height
-		layout.miscContentHeight = body.contentHeight
-		layout.miscFramed = body.framed
+	if onStreamInfo || onMarkers {
+		layout.takeBodyFromChat(width, m.activeTab)
 	}
-
 	return layout
 }
 
-// applyChatContentHeights recomputes every row count that follows from
-// chatHeight: the chat pane's own content rows, and the sidebar and activity
-// columns standing beside it. Call it again whenever chatHeight changes.
-func (l *shellLayout) applyChatContentHeights() {
-	l.chatContentHeight = l.chatHeight
-	if l.chatFramed {
-		l.chatContentHeight = l.chatHeight - 2
-	}
-	l.chatContentHeight = clampMin(l.chatContentHeight, 0)
-	l.sidebarContentHeight = clampMin(l.chatHeight-2, 0)
-	l.activityContentHeight = l.sidebarContentHeight
+// columnContentHeight is the content row count of the sidebar and activity
+// columns, which stand beside the chat pane and share its rows.
+func (l shellLayout) columnContentHeight() int {
+	return clampMin(l.chat.height-2, 0)
 }
 
 // takeBodyFromChat hands the chat pane's geometry to a tab that draws across
 // the full width of the body -- Stream Info and Misc -- and clears the chat
 // pane along with the sidebar and activity columns, none of which those tabs
-// show. It returns the geometry the calling tab has just taken over.
-func (l *shellLayout) takeBodyFromChat(width int) overlayPaneSize {
-	body := overlayPaneSize{
-		height:        l.chatHeight,
-		contentHeight: l.chatContentHeight,
-		framed:        l.chatFramed,
+// show.
+func (l *shellLayout) takeBodyFromChat(width int, tab shellTab) {
+	if l.chat.height > 0 {
+		l.body, l.bodyTab = l.chat, tab
 	}
 	l.sidebarWidth = 0
 	l.activityWidth = 0
 	l.chatWidth = width
-	l.sidebarContentHeight = 0
-	l.activityContentHeight = 0
-	l.chatHeight = 0
-	l.chatContentHeight = 0
-	l.chatFramed = false
-	return body
+	l.chat = paneGeometry{}
 }
 
-// overlayPaneSize is the vertical geometry of one pane: how many rows it
+// paneGeometry is the vertical geometry of one pane: how many rows it
 // occupies, whether it is drawn with a border, and how many rows are left
 // for its contents once that border is accounted for. It is shared by the
-// overlay panes and by the body tabs that take over the chat pane's rows.
-type overlayPaneSize struct {
+// chat pane, the overlay panes and the body tabs that take over the chat
+// pane's rows.
+type paneGeometry struct {
 	height        int
 	framed        bool
 	contentHeight int
+}
+
+// newPaneGeometry derives the content rows from a pane's height: a framed
+// pane loses two rows to its border.
+func newPaneGeometry(height int, framed bool) paneGeometry {
+	contentHeight := height
+	if framed {
+		contentHeight = height - 2
+	}
+	return paneGeometry{height: height, framed: framed, contentHeight: clampMin(contentHeight, 0)}
 }
 
 // sizeOverlayPane sizes one of the overlay panes that share the strip above
@@ -234,7 +189,7 @@ type overlayPaneSize struct {
 // the terminal is tall enough to afford it. The pane always leaves at least
 // one row for the chat behind it, and collapses to nothing rather than
 // rendering shorter than the three rows a bordered pane needs.
-func sizeOverlayPane(remaining, height, width, tallHeight int) overlayPaneSize {
+func sizeOverlayPane(remaining, height, width, tallHeight int) paneGeometry {
 	paneHeight := 5
 	if height >= 18 {
 		paneHeight = tallHeight
@@ -245,15 +200,7 @@ func sizeOverlayPane(remaining, height, width, tallHeight int) overlayPaneSize {
 	if paneHeight < 3 {
 		paneHeight = 0
 	}
-	pane := overlayPaneSize{
-		height:        paneHeight,
-		framed:        paneHeight >= 3 && width >= 5,
-		contentHeight: paneHeight,
-	}
-	if pane.framed {
-		pane.contentHeight = paneHeight - 2
-	}
-	return pane
+	return newPaneGeometry(paneHeight, paneHeight >= 3 && width >= 5)
 }
 
 func (m shellModel) sidebarWidth(width, chatHeight int) int {
@@ -294,7 +241,7 @@ func (m shellModel) activityWidthFor(width, chatHeight int) int {
 
 func (m shellModel) chatRowWidth(layout shellLayout) int {
 	rowWidth := layout.chatWidth
-	if layout.chatFramed {
+	if layout.chat.framed {
 		rowWidth = layout.chatWidth - 4
 	}
 	return clampMin(rowWidth, 1)

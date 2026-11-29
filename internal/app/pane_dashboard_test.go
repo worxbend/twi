@@ -34,25 +34,9 @@ func TestModalAndTabPanesExposeIconTitles(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 100, 24
 	layout := shellLayout{
-		width:                       100,
-		paletteHeight:               8,
-		paletteContentHeight:        6,
-		paletteFramed:               true,
-		inspectHeight:               8,
-		inspectContentHeight:        6,
-		inspectFramed:               true,
-		emotePickerHeight:           8,
-		emotePickerContentHeight:    6,
-		emotePickerFramed:           true,
-		categoryPickerHeight:        8,
-		categoryPickerContentHeight: 6,
-		categoryPickerFramed:        true,
-		streamInfoHeight:            8,
-		streamInfoContentHeight:     6,
-		streamInfoFramed:            true,
-		miscHeight:                  8,
-		miscContentHeight:           6,
-		miscFramed:                  true,
+		width:   100,
+		overlay: paneGeometry{height: 8, contentHeight: 6, framed: true},
+		body:    paneGeometry{height: 8, contentHeight: 6, framed: true},
 	}
 
 	views := []struct {

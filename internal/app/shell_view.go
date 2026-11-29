@@ -36,7 +36,7 @@ func (m shellModel) viewContent() string {
 	if layout.statusHeight > 0 {
 		regions = append(regions, m.statusLine(layout.width))
 	}
-	if layout.chatHeight > 0 {
+	if layout.chat.height > 0 {
 		chat := m.chatView(layout)
 		if layout.sidebarWidth > 0 {
 			chat = lipgloss.JoinHorizontal(lipgloss.Top, m.sidebarView(layout), chat)
@@ -46,25 +46,22 @@ func (m shellModel) viewContent() string {
 		}
 		regions = append(regions, chat)
 	}
-	if layout.streamInfoHeight > 0 {
+	switch layout.bodyTab {
+	case tabStreamInfo:
 		regions = append(regions, m.streamInfoView(layout))
-	}
-	if layout.miscHeight > 0 {
+	case tabMarkers:
 		regions = append(regions, m.streamMarkersView(layout))
 	}
-	if layout.paletteHeight > 0 {
+	switch layout.overlayKind {
+	case overlayPalette:
 		regions = append(regions, m.commandPaletteView(layout))
-	}
-	if layout.inspectHeight > 0 {
+	case overlayInspect:
 		regions = append(regions, m.inspectView(layout))
-	}
-	if layout.emotePickerHeight > 0 {
+	case overlayEmotes:
 		regions = append(regions, m.emotePickerView(layout))
-	}
-	if layout.channelPickerHeight > 0 {
+	case overlayChannels:
 		regions = append(regions, m.channelPickerView(layout))
-	}
-	if layout.categoryPickerHeight > 0 {
+	case overlayCategory:
 		regions = append(regions, m.categoryPickerView(layout))
 	}
 	if layout.composerHeight > 0 {

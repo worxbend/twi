@@ -114,10 +114,8 @@ type overlayPaneSpec struct {
 	title string
 	// accent colors the border and title.
 	accent string
-	// height, contentHeight and framed come from the layout for this pane.
-	height        int
-	contentHeight int
-	framed        bool
+	// pane is the geometry the layout gave this pane.
+	pane paneGeometry
 	// lines produces the pane's contents for the width and height actually
 	// available, which differ from the pane's own once a border is drawn.
 	lines func(width, height int) []string
@@ -135,19 +133,19 @@ type overlayPaneSpec struct {
 func (m shellModel) renderOverlayPane(spec overlayPaneSpec) string {
 	// A framed pane spends two columns per side on border and padding.
 	contentWidth := m.width
-	if spec.framed {
+	if spec.pane.framed {
 		contentWidth = clampMin(m.width-4, 1)
 	}
-	content := strings.Join(spec.lines(contentWidth, spec.contentHeight), "\n")
-	if !spec.framed {
-		return fitBlock(content, m.width, spec.height)
+	content := strings.Join(spec.lines(contentWidth, spec.pane.contentHeight), "\n")
+	if !spec.pane.framed {
+		return fitBlock(content, m.width, spec.pane.height)
 	}
 	return m.renderPane(paneSpec{
 		icon:          spec.icon,
 		title:         spec.title,
 		content:       content,
 		width:         m.width,
-		contentHeight: spec.contentHeight,
+		contentHeight: spec.pane.contentHeight,
 		padding:       1,
 		accent:        spec.accent,
 		focused:       true,

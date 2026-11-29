@@ -18,9 +18,10 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 		return ""
 	}
 	contentWidth := clampMin(layout.activityWidth-2, 1)
-	lines := make([]string, 0, layout.activityContentHeight)
+	rows := layout.columnContentHeight()
+	lines := make([]string, 0, rows)
 
-	maxRows := clampMin(layout.activityContentHeight, 0)
+	maxRows := clampMin(rows, 0)
 	entries := m.activity.activityLog
 	if len(entries) > maxRows {
 		entries = entries[len(entries)-maxRows:]
@@ -28,11 +29,11 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 	for _, entry := range entries {
 		lines = append(lines, m.activityLogLine(entry, contentWidth))
 	}
-	for len(lines) < layout.activityContentHeight {
+	for len(lines) < rows {
 		lines = append(lines, termtext.Fit("", contentWidth))
 	}
-	if len(lines) > layout.activityContentHeight {
-		lines = lines[:layout.activityContentHeight]
+	if len(lines) > rows {
+		lines = lines[:rows]
 	}
 
 	return m.renderPane(paneSpec{
@@ -40,7 +41,7 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 		title:         fmt.Sprintf("Activity · %02d", len(m.activity.activityLog)),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.activityWidth,
-		contentHeight: layout.activityContentHeight,
+		contentHeight: rows,
 		accent:        m.theme.Warning,
 	})
 }

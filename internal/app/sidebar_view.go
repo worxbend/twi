@@ -45,9 +45,10 @@ func (m shellModel) sidebarView(layout shellLayout) string {
 		return ""
 	}
 	contentWidth := clampMin(layout.sidebarWidth-2, 1)
+	rows := layout.columnContentHeight()
 	focused := m.focus == focusSidebar && !m.anyOverlayOpen()
 	selected := m.panes.sidebarSelected
-	lines := make([]string, 0, layout.sidebarContentHeight)
+	lines := make([]string, 0, rows)
 	for index, key := range m.channels.order {
 		state := m.channels.states[key]
 		if state == nil {
@@ -62,11 +63,11 @@ func (m shellModel) sidebarView(layout shellLayout) string {
 	if len(m.channels.order) == 0 {
 		lines = append(lines, termtext.Fit(" (none open)", contentWidth))
 	}
-	for len(lines) < layout.sidebarContentHeight {
+	for len(lines) < rows {
 		lines = append(lines, termtext.Fit("", contentWidth))
 	}
-	if len(lines) > layout.sidebarContentHeight {
-		lines = lines[:layout.sidebarContentHeight]
+	if len(lines) > rows {
+		lines = lines[:rows]
 	}
 
 	return m.renderPane(paneSpec{
@@ -74,7 +75,7 @@ func (m shellModel) sidebarView(layout shellLayout) string {
 		title:         fmt.Sprintf("Channels · %02d", len(m.channels.channelNames())),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.sidebarWidth,
-		contentHeight: layout.sidebarContentHeight,
+		contentHeight: rows,
 		accent:        m.theme.Success,
 		focused:       focused,
 	})

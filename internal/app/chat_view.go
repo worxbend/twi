@@ -10,15 +10,15 @@ import (
 func (m shellModel) chatView(layout shellLayout) string {
 	rows := m.visibleChatRows(layout)
 
-	if len(rows) < layout.chatContentHeight {
-		for len(rows) < layout.chatContentHeight {
+	if len(rows) < layout.chat.contentHeight {
+		for len(rows) < layout.chat.contentHeight {
 			rows = append(rows, "")
 		}
 	}
 
 	content := strings.Join(rows, "\n")
-	if !layout.chatFramed {
-		return fitBlock(content, layout.chatWidth, layout.chatHeight)
+	if !layout.chat.framed {
+		return fitBlock(content, layout.chatWidth, layout.chat.height)
 	}
 
 	title := "Chat · #" + m.activeChannelName() + " · " + m.activeChatterLabel()
@@ -30,7 +30,7 @@ func (m shellModel) chatView(layout shellLayout) string {
 		title:         title,
 		content:       content,
 		width:         layout.chatWidth,
-		contentHeight: layout.chatContentHeight,
+		contentHeight: layout.chat.contentHeight,
 		padding:       1,
 		accent:        m.theme.Accent,
 		focused:       m.focus == focusChat && !m.anyOverlayOpen(),

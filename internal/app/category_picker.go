@@ -185,12 +185,10 @@ func (m shellModel) applyCategoryPickerResults(msg categoryPickerResultsMsg) she
 
 func (m shellModel) categoryPickerView(layout shellLayout) string {
 	return m.renderOverlayPane(overlayPaneSpec{
-		icon:          "🎮",
-		title:         "Category Search",
-		accent:        m.theme.Warning,
-		height:        layout.categoryPickerHeight,
-		contentHeight: layout.categoryPickerContentHeight,
-		framed:        layout.categoryPickerFramed,
+		icon:   "🎮",
+		title:  "Category Search",
+		accent: m.theme.Warning,
+		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.categoryPickerLines(width, height)
 			selectedLine := pickerSelectedLine(m.categoryPicker.selected, len(m.categoryPickerEntries()), height)

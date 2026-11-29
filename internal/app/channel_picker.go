@@ -201,12 +201,10 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 
 func (m shellModel) channelPickerView(layout shellLayout) string {
 	return m.renderOverlayPane(overlayPaneSpec{
-		icon:          "📡",
-		title:         "Open Channel",
-		accent:        m.theme.Success,
-		height:        layout.channelPickerHeight,
-		contentHeight: layout.channelPickerContentHeight,
-		framed:        layout.channelPickerFramed,
+		icon:   "📡",
+		title:  "Open Channel",
+		accent: m.theme.Success,
+		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.channelPickerLines(width, height)
 			selectedLine := pickerSelectedLine(m.channelPicker.selected, len(m.channelPickerEntries()), height)

@@ -137,9 +137,9 @@ func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 
 	layout := model.layout()
 	rows := model.chatRows(layout)
-	want := len(rows) - layout.chatContentHeight
+	want := len(rows) - layout.chat.contentHeight
 	if want <= 0 {
-		t.Fatalf("test setup produced max scroll %d from %d rows and %d visible rows", want, len(rows), layout.chatContentHeight)
+		t.Fatalf("test setup produced max scroll %d from %d rows and %d visible rows", want, len(rows), layout.chat.contentHeight)
 	}
 	if got := model.maxScrollOffset(); got != want {
 		t.Fatalf("max scroll offset = %d, want %d including author separators", got, want)

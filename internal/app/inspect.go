@@ -24,12 +24,10 @@ const (
 
 func (m shellModel) inspectView(layout shellLayout) string {
 	return m.renderOverlayPane(overlayPaneSpec{
-		icon:          "🔎",
-		title:         "Inspect",
-		accent:        m.theme.Warning,
-		height:        layout.inspectHeight,
-		contentHeight: layout.inspectContentHeight,
-		framed:        layout.inspectFramed,
+		icon:   "🔎",
+		title:  "Inspect",
+		accent: m.theme.Warning,
+		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.inspectLines(width, height)
 			for len(lines) < height {

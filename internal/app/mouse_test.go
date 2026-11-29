@@ -53,7 +53,7 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	model := keymapModel(t)
 	model.channelPicker = channelPickerState{open: true}
 	layout := model.layout()
-	if layout.channelPickerHeight <= 0 {
+	if layout.overlay.height <= 0 {
 		t.Fatal("test setup: channel picker not laid out")
 	}
 
@@ -63,7 +63,7 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	}
 	// Row 0 of the overlay content is the header, so the second entry sits
 	// two rows below the pane's top border.
-	top := layout.tabBarHeight + layout.statusHeight + layout.chatHeight
+	top := layout.tabBarHeight + layout.statusHeight + layout.chat.height
 	model = leftClick(model, 4, top+3)
 	if model.channelPicker.open {
 		t.Fatal("channelPicker.open after clicking an entry = true, want false")
@@ -144,7 +144,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 		t.Fatalf("sidebar selection after click = %d, want %d", got, want)
 	}
 
-	composerY := layout.tabBarHeight + layout.statusHeight + layout.chatHeight + 1
+	composerY := layout.tabBarHeight + layout.statusHeight + layout.chat.height + 1
 	updated, _ = model.Update(tea.MouseClickMsg{
 		X:      10,
 		Y:      composerY,
@@ -160,7 +160,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	}
 	model.activeChannelState().scrollOffset = 0
 	layout = model.layout()
-	latestY := layout.tabBarHeight + layout.statusHeight + 1 + layout.chatContentHeight - 1
+	latestY := layout.tabBarHeight + layout.statusHeight + 1 + layout.chat.contentHeight - 1
 	updated, _ = model.Update(tea.MouseClickMsg{
 		X:      layout.sidebarWidth + 4,
 		Y:      latestY,
@@ -189,7 +189,7 @@ func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 	events := []tea.MouseWheelMsg{
 		{X: layout.sidebarWidth + 2, Y: layout.tabBarHeight + layout.statusHeight + 1, Button: tea.MouseWheelUp},
 		{X: 2, Y: layout.tabBarHeight + layout.statusHeight + 3, Button: tea.MouseLeft},
-		{X: 10, Y: layout.tabBarHeight + layout.statusHeight + layout.chatHeight + 1, Button: tea.MouseLeft},
+		{X: 10, Y: layout.tabBarHeight + layout.statusHeight + layout.chat.height + 1, Button: tea.MouseLeft},
 		{X: layout.sidebarWidth + 4, Y: layout.tabBarHeight + layout.statusHeight + 1, Button: tea.MouseLeft},
 	}
 	for _, event := range events {

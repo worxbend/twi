@@ -30,7 +30,7 @@ type chatRowBlock struct {
 // visibleRows(chatRows(layout), height, scrollOffset) but does not pay to
 // style rows that are scrolled off screen.
 func (m shellModel) visibleChatRows(layout shellLayout) []string {
-	height := layout.chatContentHeight
+	height := layout.chat.contentHeight
 	if height <= 0 {
 		return nil
 	}

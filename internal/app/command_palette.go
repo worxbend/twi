@@ -89,14 +89,14 @@ func (m *shellModel) refreshPaletteReveal(now time.Time) {
 		return
 	}
 	layout := m.layout()
-	if layout.paletteContentHeight <= 0 {
+	if layout.overlayKind != overlayPalette || layout.overlay.contentHeight <= 0 {
 		return
 	}
 	contentWidth := layout.width
-	if layout.paletteFramed {
+	if layout.overlay.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.commandPaletteLines(contentWidth, layout.paletteContentHeight)
+	lines := m.commandPaletteLines(contentWidth, layout.overlay.contentHeight)
 	key := strings.Join(lines, "\x00")
 	if key == m.frames.paletteRevealKey {
 		m.frames.paletteRevealSeq.Advance(now)
@@ -210,9 +210,9 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 	case commandPaletteCancelReply:
 		m.activeChannelState().replyTo = nil
 	case commandPalettePageUp:
-		m.scrollBy(m.layout().chatContentHeight)
+		m.scrollBy(m.layout().chat.contentHeight)
 	case commandPalettePageDown:
-		m.scrollBy(-m.layout().chatContentHeight)
+		m.scrollBy(-m.layout().chat.contentHeight)
 	case commandPalettePrevious:
 		return m, m.switchChannelBy(-1)
 	case commandPaletteNext:
@@ -343,12 +343,10 @@ func (m shellModel) commandPaletteCommands() []commandPaletteCommand {
 
 func (m shellModel) commandPaletteView(layout shellLayout) string {
 	return m.renderOverlayPane(overlayPaneSpec{
-		icon:          "⌘",
-		title:         "Command Palette",
-		accent:        m.theme.Accent,
-		height:        layout.paletteHeight,
-		contentHeight: layout.paletteContentHeight,
-		framed:        layout.paletteFramed,
+		icon:   "⌘",
+		title:  "Command Palette",
+		accent: m.theme.Accent,
+		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.commandPaletteLines(width, height)
 			lines = m.paletteRevealedLines(lines, width)

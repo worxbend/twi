@@ -96,14 +96,14 @@ func (m shellModel) mouseInChatRegion(event tea.Mouse, layout shellLayout) bool 
 	return event.X >= chatLeft &&
 		event.X < chatRight &&
 		event.Y >= chatTop &&
-		event.Y < chatTop+layout.chatHeight
+		event.Y < chatTop+layout.chat.height
 }
 
 // mouseInComposer reports whether the cursor is inside the composer strip at
 // the bottom of the window. The composer spans the full width, so only the
 // row really decides.
 func (m shellModel) mouseInComposer(event tea.Mouse, layout shellLayout) bool {
-	composerTop := layout.tabBarHeight + layout.statusHeight + layout.chatHeight
+	composerTop := layout.tabBarHeight + layout.statusHeight + layout.chat.height
 	return event.X >= 0 &&
 		event.X < layout.width &&
 		event.Y >= composerTop &&
@@ -114,16 +114,16 @@ func (m shellModel) mouseInComposer(event tea.Mouse, layout shellLayout) bool {
 // Clicks on the pane border, on a group separator, or below the last message
 // resolve to nothing.
 func (m shellModel) messageAtMouse(event tea.Mouse, layout shellLayout) (twitch.ChatMessage, bool) {
-	if !m.mouseInChatRegion(event, layout) || layout.chatContentHeight <= 0 {
+	if !m.mouseInChatRegion(event, layout) || layout.chat.contentHeight <= 0 {
 		return twitch.ChatMessage{}, false
 	}
 	chatTop := layout.tabBarHeight + layout.statusHeight
 	contentTop := chatTop
-	if layout.chatFramed {
+	if layout.chat.framed {
 		contentTop++
 	}
 	contentRow := event.Y - contentTop
-	if contentRow < 0 || contentRow >= layout.chatContentHeight {
+	if contentRow < 0 || contentRow >= layout.chat.contentHeight {
 		return twitch.ChatMessage{}, false
 	}
 	return m.messageAtVisibleChatRow(layout, contentRow)
@@ -138,7 +138,7 @@ func (m shellModel) messageAtVisibleChatRow(layout shellLayout, contentRow int) 
 	blocks := m.visibleChatRowBlocks(layout)
 	totalRows := chatRowBlockCount(blocks)
 
-	start := chatWindowStart(totalRows, layout.chatContentHeight, active.scrollOffset)
+	start := chatWindowStart(totalRows, layout.chat.contentHeight, active.scrollOffset)
 	target := start + contentRow
 	if target < 0 || target >= totalRows {
 		return twitch.ChatMessage{}, false
@@ -223,7 +223,7 @@ func (m shellModel) sidebarRowAtMouse(event tea.Mouse, layout shellLayout) (inde
 		return 0, false, false
 	}
 	chatTop := layout.tabBarHeight + layout.statusHeight
-	if event.Y < chatTop+1 || event.Y >= chatTop+layout.chatHeight-1 {
+	if event.Y < chatTop+1 || event.Y >= chatTop+layout.chat.height-1 {
 		return 0, false, false
 	}
 	index = event.Y - chatTop - 1
@@ -242,17 +242,17 @@ func (m shellModel) sidebarRowAtMouse(event tea.Mouse, layout shellLayout) (inde
 // palette, emote picker, or channel picker) sits under the cursor. All three
 // render a one-line header followed by their entries, so one hit test covers
 // them.
-func overlayRowAtMouse(event tea.Mouse, top, height, contentHeight int, framed bool) (int, bool) {
-	if height <= 0 || contentHeight <= 1 {
+func overlayRowAtMouse(event tea.Mouse, top int, pane paneGeometry) (int, bool) {
+	if pane.height <= 0 || pane.contentHeight <= 1 {
 		return 0, false
 	}
 	contentTop := top
-	if framed {
+	if pane.framed {
 		contentTop++
 	}
 	// Row 0 of the content is the header; entries start below it.
 	row := event.Y - contentTop - 1
-	if row < 0 || row >= contentHeight-1 {
+	if row < 0 || row >= pane.contentHeight-1 {
 		return 0, false
 	}
 	return row, true
@@ -262,7 +262,7 @@ func overlayRowAtMouse(event tea.Mouse, top, height, contentHeight int, framed b
 // one overlay is ever open at a time (closeOtherOverlays enforces it), so
 // they all start directly below the chat pane.
 func (m shellModel) overlayTop(layout shellLayout) int {
-	return layout.tabBarHeight + layout.statusHeight + layout.chatHeight
+	return layout.tabBarHeight + layout.statusHeight + layout.chat.height
 }
 
 // handleOverlayMouse routes a click inside an open bottom overlay to that
@@ -271,39 +271,39 @@ func (m shellModel) overlayTop(layout shellLayout) int {
 func (m shellModel) handleOverlayMouse(event tea.Mouse, layout shellLayout) (shellModel, tea.Cmd, bool) {
 	top := m.overlayTop(layout)
 	switch {
-	case m.palette.open && layout.paletteHeight > 0:
-		row, ok := overlayRowAtMouse(event, top, layout.paletteHeight, layout.paletteContentHeight, layout.paletteFramed)
+	case layout.overlayKind == overlayPalette:
+		row, ok := overlayRowAtMouse(event, top, layout.overlay)
 		if !ok {
 			return m, nil, false
 		}
 		commands := m.visibleCommandPaletteCommands()
-		index := paletteWindowStart(m.palette.selected, len(commands), layout.paletteContentHeight-1) + row
+		index := paletteWindowStart(m.palette.selected, len(commands), layout.overlay.contentHeight-1) + row
 		if index < 0 || index >= len(commands) {
 			return m, nil, true
 		}
 		m.palette.selected = index
 		model, cmd := m.executeCommandPaletteSelection()
 		return model, cmd, true
-	case m.emotePicker.open && layout.emotePickerHeight > 0:
-		row, ok := overlayRowAtMouse(event, top, layout.emotePickerHeight, layout.emotePickerContentHeight, layout.emotePickerFramed)
+	case layout.overlayKind == overlayEmotes:
+		row, ok := overlayRowAtMouse(event, top, layout.overlay)
 		if !ok {
 			return m, nil, false
 		}
 		entries := m.visibleEmotePickerEntries()
-		index := paletteWindowStart(m.emotePicker.selected, len(entries), layout.emotePickerContentHeight-1) + row
+		index := paletteWindowStart(m.emotePicker.selected, len(entries), layout.overlay.contentHeight-1) + row
 		if index < 0 || index >= len(entries) {
 			return m, nil, true
 		}
 		m.emotePicker.selected = index
 		model, cmd := m.executeEmotePickerSelection()
 		return model, cmd, true
-	case m.channelPicker.open && layout.channelPickerHeight > 0:
-		row, ok := overlayRowAtMouse(event, top, layout.channelPickerHeight, layout.channelPickerContentHeight, layout.channelPickerFramed)
+	case layout.overlayKind == overlayChannels:
+		row, ok := overlayRowAtMouse(event, top, layout.overlay)
 		if !ok {
 			return m, nil, false
 		}
 		entries := m.channelPickerEntries()
-		index := paletteWindowStart(m.channelPicker.selected, len(entries), layout.channelPickerContentHeight-1) + row
+		index := paletteWindowStart(m.channelPicker.selected, len(entries), layout.overlay.contentHeight-1) + row
 		if index < 0 || index >= len(entries) {
 			return m, nil, true
 		}

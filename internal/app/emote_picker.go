@@ -75,12 +75,10 @@ func (m shellModel) executeEmotePickerSelection() (shellModel, tea.Cmd) {
 
 func (m shellModel) emotePickerView(layout shellLayout) string {
 	return m.renderOverlayPane(overlayPaneSpec{
-		icon:          "😀",
-		title:         "Emote Search",
-		accent:        m.theme.Error,
-		height:        layout.emotePickerHeight,
-		contentHeight: layout.emotePickerContentHeight,
-		framed:        layout.emotePickerFramed,
+		icon:   "😀",
+		title:  "Emote Search",
+		accent: m.theme.Error,
+		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.emotePickerLines(width, height)
 			selectedLine := pickerSelectedLine(m.emotePicker.selected, len(m.visibleEmotePickerEntries()), height)

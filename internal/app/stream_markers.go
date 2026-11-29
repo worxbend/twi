@@ -180,20 +180,20 @@ func (m *shellModel) moveMarkerSelection(delta int) {
 
 func (m shellModel) streamMarkersView(layout shellLayout) string {
 	contentWidth := layout.width
-	if layout.miscFramed {
+	if layout.body.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.streamMarkersLines(contentWidth, layout.miscContentHeight)
+	lines := m.streamMarkersLines(contentWidth, layout.body.contentHeight)
 	content := strings.Join(m.styleFormLines(lines, contentWidth), "\n")
-	if !layout.miscFramed {
-		return fitBlock(content, layout.width, layout.miscHeight)
+	if !layout.body.framed {
+		return fitBlock(content, layout.width, layout.body.height)
 	}
 	return m.renderPane(paneSpec{
 		icon:          "⏺",
 		title:         "Stream Markers",
 		content:       content,
 		width:         layout.width,
-		contentHeight: layout.miscContentHeight,
+		contentHeight: layout.body.contentHeight,
 		padding:       1,
 		accent:        m.theme.Warning,
 		focused:       true,

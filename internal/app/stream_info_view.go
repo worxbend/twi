@@ -14,20 +14,20 @@ const streamInfoTitleRow = " Stream Info"
 
 func (m shellModel) streamInfoView(layout shellLayout) string {
 	contentWidth := layout.width
-	if layout.streamInfoFramed {
+	if layout.body.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.streamInfoLines(contentWidth, layout.streamInfoContentHeight)
+	lines := m.streamInfoLines(contentWidth, layout.body.contentHeight)
 	content := strings.Join(m.styleFormLines(lines, contentWidth), "\n")
-	if !layout.streamInfoFramed {
-		return fitBlock(content, layout.width, layout.streamInfoHeight)
+	if !layout.body.framed {
+		return fitBlock(content, layout.width, layout.body.height)
 	}
 	return m.renderPane(paneSpec{
 		icon:          "📺",
 		title:         "Stream Info",
 		content:       content,
 		width:         layout.width,
-		contentHeight: layout.streamInfoContentHeight,
+		contentHeight: layout.body.contentHeight,
 		padding:       1,
 		accent:        m.theme.Success,
 		focused:       true,

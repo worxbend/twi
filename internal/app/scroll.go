@@ -21,7 +21,7 @@ func (m *shellModel) clampScroll() {
 
 func (m shellModel) maxScrollOffset() int {
 	layout := m.layout()
-	visible := layout.chatContentHeight
+	visible := layout.chat.contentHeight
 	total := m.chatRowCount(layout)
 	if visible <= 0 || total <= visible {
 		return 0
