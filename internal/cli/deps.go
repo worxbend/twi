@@ -36,8 +36,8 @@ type credentialDeps struct {
 
 // chatDeps builds the live IRC chat source and runs the TUI over a source.
 type chatDeps struct {
-	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error)
-	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentialHolder) app.ClientOptions
+	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error)
+	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentials.Holder) app.ClientOptions
 	runLiveChat                    func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error
 	newLiveTokenValidator          func() auth.TokenValidator
 }

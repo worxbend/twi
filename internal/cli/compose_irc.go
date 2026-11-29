@@ -29,7 +29,7 @@ import (
 //
 // One token manager serves every reconnect, so the account's validation and
 // refresh state outlives each connection.
-func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentials.Resolution) livechat.ChatTransportFactory {
+func liveIRCTransportFactory(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) livechat.ChatTransportFactory {
 	account := liveIRCAuth(cfg, holder, credentialStatus)
 	return func(context.Context) (twitch.ChatClient, error) {
 		return irc.NewClient(liveIRCConfig(cfg, holder, account, logger))
@@ -37,15 +37,15 @@ func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger
 }
 
 // liveIRCAuth is the chat session's token upkeep over one runtimeauth manager.
-func liveIRCAuth(cfg config.Config, holder *credentialHolder, credentialStatus credentials.Resolution) ircAuth {
-	creds := auth.TokenCredentialsFor(holder.current())
+func liveIRCAuth(cfg config.Config, holder *credentials.Holder, credentialStatus credentials.Resolution) ircAuth {
+	creds := auth.TokenCredentialsFor(holder.Current())
 	return sharedIRCRefresh(newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder)
 }
 
 // liveIRCConfig assembles the transport config from the credentials that are
 // current right now, which is the whole point of the holder.
-func liveIRCConfig(cfg config.Config, holder *credentialHolder, account ircAuth, logger debuglog.Logger) irc.Config {
-	creds := auth.TokenCredentialsFor(holder.current())
+func liveIRCConfig(cfg config.Config, holder *credentials.Holder, account ircAuth, logger debuglog.Logger) irc.Config {
+	creds := auth.TokenCredentialsFor(holder.Current())
 	ircCfg := irc.Config{
 		ValidateOAuth:  account.validate,
 		Username:       creds.Username,
@@ -115,13 +115,13 @@ type ircAuth struct {
 }
 
 // sharedIRCRefresh keeps token rotation and persistence inside the account lock.
-func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentialHolder) ircAuth {
+func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder) ircAuth {
 	var persistenceErr error
 	var persistenceMu sync.Mutex
 	persist := authConfig.Persist
 	authConfig.Persist = func(ctx context.Context, credentials auth.TokenCredentials) error {
 		refreshed := auth.RefreshResult{AccessToken: credentials.OAuthToken, RefreshToken: credentials.RefreshToken}
-		holder.applyRefresh(refreshed)
+		holder.ApplyRefresh(refreshed)
 		if persist != nil {
 			err := persist(ctx, credentials)
 			persistenceMu.Lock()
@@ -138,11 +138,11 @@ func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentialHolder) i
 		}
 		credentials := manager.Credentials()
 		refreshed := auth.RefreshResult{AccessToken: credentials.OAuthToken, RefreshToken: credentials.RefreshToken, RefreshedAt: at, RefreshTokenUpdated: true}
-		holder.applyRefresh(refreshed)
+		holder.ApplyRefresh(refreshed)
 		return refreshed, nil
 	}
 	callback := func(_ context.Context, refreshed auth.RefreshResult) error {
-		holder.applyRefresh(refreshed)
+		holder.ApplyRefresh(refreshed)
 		persistenceMu.Lock()
 		err := persistenceErr
 		persistenceErr = nil

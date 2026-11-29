@@ -8,6 +8,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
@@ -19,9 +20,9 @@ import (
 // out to belong to another Twitch account is refused, as it is within one
 // connection. A manager per reconnect forgot the account each time.
 func TestLiveIRCReconnectsShareOneTokenManager(t *testing.T) {
-	holder := &credentialHolder{creds: auth.Credential{Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:token")}}
+	holder := credentials.NewHolder(auth.Credential{Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:token")}, nil)
 	var validations atomic.Int32
-	account := sharedIRCRefresh(runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.current()), Required: auth.RequiredChatScopes(),
+	account := sharedIRCRefresh(runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(),
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			userID := map[int32]string{1: "first-account", 2: "other-account"}[validations.Add(1)]
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{UserID: userID}, Scopes: auth.RequiredChatScopes()}, nil

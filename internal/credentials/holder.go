@@ -1,13 +1,19 @@
-package cli
+package credentials
 
 import (
 	"sync"
 
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/secret"
 )
 
-// credentialHolder is the current Twitch credentials for the process.
+// SecretSink learns secrets it must redact from then on. debuglog.Logger is
+// one.
+type SecretSink interface {
+	AddSecrets(...secret.Secret)
+}
+
+// Holder is the current Twitch credentials for the process.
 //
 // It exists because a refresh rotates both tokens, and everything that had
 // copied the old ones is then holding credentials Twitch has invalidated. The
@@ -19,15 +25,21 @@ import (
 //
 // Reads take an RLock and happen once per connection attempt, so contention is
 // irrelevant; correctness across the refresh is the whole point.
-type credentialHolder struct {
+type Holder struct {
 	mu    sync.RWMutex
 	creds auth.Credential
-	// debugLog learns each refreshed token before it is stored (SEC-005).
-	debugLog debuglog.Logger
+	// secrets learns each refreshed token before it is stored (SEC-005).
+	secrets SecretSink
 }
 
-// current returns a snapshot of the live credentials.
-func (h *credentialHolder) current() auth.Credential {
+// NewHolder returns a holder of creds. secrets, when not nil, learns every
+// token a refresh installs.
+func NewHolder(creds auth.Credential, secrets SecretSink) *Holder {
+	return &Holder{creds: creds, secrets: secrets}
+}
+
+// Current returns a snapshot of the live credentials.
+func (h *Holder) Current() auth.Credential {
 	if h == nil {
 		return auth.Credential{}
 	}
@@ -36,24 +48,26 @@ func (h *credentialHolder) current() auth.Credential {
 	return h.creds
 }
 
-// applyRefresh records freshly minted tokens; see
+// ApplyRefresh records freshly minted tokens; see
 // auth.Credential.WithRotatedTokens for why an empty token is ignored.
-func (h *credentialHolder) applyRefresh(refreshed auth.RefreshResult) {
+func (h *Holder) ApplyRefresh(refreshed auth.RefreshResult) {
 	if h == nil {
 		return
 	}
-	h.debugLog.AddSecrets(refreshed.AccessToken, refreshed.RefreshToken)
+	if h.secrets != nil {
+		h.secrets.AddSecrets(refreshed.AccessToken, refreshed.RefreshToken)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.creds = h.creds.WithRotatedTokens(refreshed)
 }
 
-// tokenSource returns an accessor for the current access token, suitable for
+// TokenSource returns an accessor for the current access token, suitable for
 // a Helix client's OAuthTokenSource. A nil holder yields nil, which leaves
 // those clients on their static configured token.
-func (h *credentialHolder) tokenSource() func() string {
+func (h *Holder) TokenSource() func() string {
 	if h == nil {
 		return nil
 	}
-	return func() string { return h.current().Access.Reveal() }
+	return func() string { return h.Current().Access.Reveal() }
 }

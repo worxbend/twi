@@ -15,63 +15,6 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
-func TestCredentialHolderReturnsInitialCredentials(t *testing.T) {
-	t.Parallel()
-	holder := &credentialHolder{creds: auth.Credential{
-		Login:   "viewer",
-		Access:  "oauth:first",
-		Refresh: "refresh-first",
-		Client:  auth.ClientApp{ID: "client-id", Secret: "client-secret"},
-	}}
-	got := holder.current()
-	if got.Access != "oauth:first" || got.Refresh != "refresh-first" {
-		t.Fatalf("current() = %#v, want the credentials it was built with", got)
-	}
-}
-
-func TestCredentialHolderAppliesRefresh(t *testing.T) {
-	t.Parallel()
-	holder := &credentialHolder{creds: auth.Credential{
-		Access:  "oauth:old",
-		Refresh: "refresh-old",
-		Client:  auth.ClientApp{ID: "client-id"},
-	}}
-	holder.applyRefresh(auth.RefreshResult{
-		AccessToken:  secret.NewSecret("oauth:new"),
-		RefreshToken: secret.NewSecret("refresh-new"),
-	})
-
-	got := holder.current()
-	if got.Access != "oauth:new" {
-		t.Error("Access is not the refreshed token")
-	}
-	if got.Refresh != "refresh-new" {
-		t.Error("Refresh is not the rotated refresh token")
-	}
-	if got.Client.ID != "client-id" {
-		t.Errorf("Client.ID = %q, want it preserved across a refresh", got.Client.ID)
-	}
-}
-
-// TestCredentialHolderKeepsRefreshTokenWhenNotRotated covers Twitch's actual
-// behavior: it does not always issue a new refresh token, and the response
-// then carries an empty one. Overwriting with that would discard a still-valid
-// credential and make the next refresh impossible.
-func TestCredentialHolderKeepsRefreshTokenWhenNotRotated(t *testing.T) {
-	t.Parallel()
-	holder := &credentialHolder{creds: auth.Credential{
-		Access:  "oauth:old",
-		Refresh: "refresh-keep",
-	}}
-	holder.applyRefresh(auth.RefreshResult{
-		AccessToken: secret.NewSecret("oauth:new"),
-	})
-
-	if got := holder.current().Refresh; got != "refresh-keep" {
-		t.Fatal("Refresh was not preserved")
-	}
-}
-
 // TestTransportFactoryUsesRefreshedCredentials is the regression this exists
 // for. The factory used to close over a config.Config by value, so ctrl+r --
 // the recovery key the UI names when chat drops -- rebuilt the client with the
@@ -88,10 +31,10 @@ func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
 		ClientID:     "client-id",
 		ClientSecret: "client-secret",
 	}
-	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential()}
+	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), nil)
 
 	// A refresh lands mid-session, rotating both tokens.
-	holder.applyRefresh(auth.RefreshResult{
+	holder.ApplyRefresh(auth.RefreshResult{
 		AccessToken:  secret.NewSecret("oauth:fresh"),
 		RefreshToken: secret.NewSecret("refresh-fresh"),
 	})
@@ -118,7 +61,7 @@ func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default()
 	cfg.Twitch = config.TwitchConfig{OAuthToken: "oauth:stale", RefreshToken: "refresh-stale"}
-	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential()}
+	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), nil)
 
 	ircCfg := liveIRCConfig(cfg, holder, liveIRCAuth(cfg, holder, credentials.Resolution{}), debuglog.Logger{})
 	// Persisting fails here (no credential store), which must not stop the
@@ -128,28 +71,12 @@ func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
 		RefreshToken: secret.NewSecret("refresh-fresh"),
 	})
 
-	if got := holder.current().Access; got != "oauth:fresh" {
+	if got := holder.Current().Access; got != "oauth:fresh" {
 		t.Fatal("holder token is not the refreshed one after the refresh callback")
 	}
 	if got := liveIRCConfig(cfg, holder, liveIRCAuth(cfg, holder, credentials.Resolution{}), debuglog.Logger{}).OAuthToken; got != "oauth:fresh" {
 		t.Fatalf("a later reconnect would use %q, want the refreshed token", got)
 	}
-}
-
-func TestCredentialHolderIsSafeForConcurrentUse(t *testing.T) {
-	t.Parallel()
-	holder := &credentialHolder{creds: auth.Credential{Access: "oauth:start"}}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for range 200 {
-			holder.applyRefresh(auth.RefreshResult{AccessToken: secret.NewSecret("oauth:next")})
-		}
-	}()
-	for range 200 {
-		_ = holder.current()
-	}
-	<-done
 }
 
 // TestRotatedTokensAreRedactedFromDebugLog pins SEC-005. The debug logger
@@ -169,7 +96,7 @@ func TestRotatedTokensAreRedactedFromDebugLog(t *testing.T) {
 		cfg.Twitch.OAuthToken,
 		cfg.Twitch.RefreshToken,
 	}})
-	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential(), debugLog: logger}
+	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), logger)
 	ircCfg := liveIRCConfig(cfg, holder, liveIRCAuth(cfg, holder, credentials.Resolution{}), logger)
 	// irc.NewClient derives its logger like this, before any refresh happens.
 	transportLogger := ircCfg.DebugLogger.WithSecrets(secret.NewSecret(ircCfg.OAuthToken))

@@ -9,6 +9,7 @@ import (
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
@@ -20,8 +21,8 @@ import (
 // follower and subscriber counts, /clip, stream markers, Stream Info and the
 // emote index all began returning 401 -- a failure mode that looks like
 // several unrelated features breaking at once.
-func newLiveClientOptions(cfg config.Config, holder *credentialHolder) app.ClientOptions {
-	tokenSource := holder.tokenSource()
+func newLiveClientOptions(cfg config.Config, holder *credentials.Holder) app.ClientOptions {
+	tokenSource := holder.TokenSource()
 	session := broadcast.NewSession(broadcast.Self{Login: cfg.Twitch.Username}, broadcast.Ports{
 		Streams:          newStreamStatusResolver(cfg, tokenSource),
 		Channels:         newChannelManager(cfg, tokenSource),

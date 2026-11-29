@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -140,9 +141,9 @@ func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
 		fmt.Fprint(w, `{"access_token":"replacement","refresh_token":"rotated","expires_in":3600,"scope":["chat:read","chat:edit"]}`)
 	}))
 	defer server.Close()
-	holder := &credentialHolder{creds: auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:old"), Refresh: secret.NewSecret("refresh")}}
+	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:old"), Refresh: secret.NewSecret("refresh")}, nil)
 	diskFull := errors.New("disk full")
-	authConfig := runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.current()), Required: auth.RequiredChatScopes(), Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
+	authConfig := runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(), Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
 		}),
@@ -151,8 +152,8 @@ func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
 
 	refreshed, err := account.refresh(context.Background(), time.Now())
 
-	if err != nil || holder.current().Access.Reveal() != "oauth:replacement" || holder.current().Refresh.Reveal() != "rotated" {
-		t.Fatalf("refresh = %v; holder keeps the rotated tokens: %t", err, holder.current().Access.Reveal() == "oauth:replacement")
+	if err != nil || holder.Current().Access.Reveal() != "oauth:replacement" || holder.Current().Refresh.Reveal() != "rotated" {
+		t.Fatalf("refresh = %v; holder keeps the rotated tokens: %t", err, holder.Current().Access.Reveal() == "oauth:replacement")
 	}
 	if err := account.onRefresh(context.Background(), refreshed); !errors.Is(err, diskFull) {
 		t.Fatalf("first OnOAuthRefresh = %v, want the persist failure", err)
