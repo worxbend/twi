@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // resolvedTempDir returns a temp dir with its symlinks resolved, so the
@@ -181,3 +183,17 @@ func chmodOrSkip(t *testing.T, path string, mode fs.FileMode) {
 		t.Skipf("platform did not keep special bits %s on %s", mode&special, path)
 	}
 }
+
+// infoOwnedBy describes a file with mode and owner uid, so a test can judge a
+// file another user owns without root to chown a fixture.
+type infoOwnedBy struct {
+	mode fs.FileMode
+	uid  uint32
+}
+
+func (i infoOwnedBy) Name() string       { return "fixture" }
+func (i infoOwnedBy) Size() int64        { return 0 }
+func (i infoOwnedBy) Mode() fs.FileMode  { return i.mode }
+func (i infoOwnedBy) ModTime() time.Time { return time.Time{} }
+func (i infoOwnedBy) IsDir() bool        { return i.mode.IsDir() }
+func (i infoOwnedBy) Sys() any           { return &syscall.Stat_t{Uid: i.uid} }

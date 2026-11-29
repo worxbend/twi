@@ -4,6 +4,7 @@ package privatefs_test
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -182,7 +183,47 @@ func TestCheckFileRejectsForeignOwnerWhenRequired(t *testing.T) {
 		t.Fatalf("chown fixture: %v", err)
 	}
 	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckFile(path, true), reject)
-	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckFile(path, true), accept)
+	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckFile(path, true), reject)
+}
+
+// TestCredentialPolicyRequiresTheCurrentUser judges a credential file and its
+// directory owned by another user, root included unless the test runs as
+// root: the leaf must belong to the effective user (T-207, ADR 0013). Root is
+// trusted only as the owner of a directory or symlink above the leaf.
+func TestCredentialPolicyRequiresTheCurrentUser(t *testing.T) {
+	t.Parallel()
+	type ownerCase struct {
+		owner string
+		uid   uint32
+		want  verdict
+	}
+	euid := uint32(os.Geteuid())
+	cases := []ownerCase{
+		{"current user", euid, accept},
+		{"another user", euid + 1, reject},
+	}
+	if euid != 0 {
+		cases = append(cases, ownerCase{"root", 0, reject})
+	}
+	policy := privatefs.CredentialPolicy()
+	for _, tc := range cases {
+		file := infoOwnedBy{mode: 0o600, uid: tc.uid}
+		dir := infoOwnedBy{mode: fs.ModeDir | 0o700, uid: tc.uid}
+		assertVerdict(t, "file owned by "+tc.owner, policy.CheckFileInfo("/home/u/twi/credentials.json", file), tc.want)
+		assertVerdict(t, "directory owned by "+tc.owner, policy.CheckDirInfo("/home/u/twi", dir), tc.want)
+	}
+}
+
+func TestOwnerErrorsNameTheChownFix(t *testing.T) {
+	t.Parallel()
+	euid := os.Geteuid()
+	foreign := infoOwnedBy{mode: 0o600, uid: uint32(euid) + 1}
+	path := "/home/u/twi/credentials.json"
+	err := privatefs.CredentialPolicy().CheckFileInfo(path, foreign)
+	want := fmt.Sprintf("insecure private file permissions: credential file must belong to the current user; run: sudo chown %d %q", euid, path)
+	if !errors.Is(err, privatefs.ErrInsecure) || err.Error() != want {
+		t.Fatalf("CheckFileInfo(foreign) = %v, want %q", err, want)
+	}
 }
 
 func TestPolicyErrorsWrapTheConfiguredSentinel(t *testing.T) {

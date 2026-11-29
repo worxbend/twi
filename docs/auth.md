@@ -283,12 +283,16 @@ fallback implementation:
   non-regular file at those paths; a stricter mode passes the check, but each
   operation still needs the access it uses, so saving or deleting needs owner
   write on the directory and loading needs owner read on the file;
-- checks the directory mode whenever it reads, writes, deletes or lists
-  credential files, and the file mode only when it reads one: a too-open file does not block `twi login`,
-  which installs a new `0600` file over it, or `twi logout` and
+- requires the credential directory and file to belong to the user twi runs
+  as; a root-owned file is refused too, unless twi runs as root;
+- checks the directory mode and owner whenever it reads, writes, deletes or
+  lists credential files, and the file mode and owner only when it reads one:
+  a too-open file, or one another user owns, does not block `twi login`,
+  which installs a new `0600` file you own over it, or `twi logout` and
   `twi account remove NAME`, which cannot read it to revoke the token but still
-  delete it;
-- puts a `chmod 700` or `chmod 600` hint for the rejected path in the error;
+  delete it; `twi account list` reports it as a skipped entry;
+- puts a `chmod 700` or `chmod 600` hint for the rejected path in the error,
+  and a `sudo chown UID PATH` hint for a path another user owns;
   GNU `chmod 700 DIR` keeps a directory's set-group-ID bit (one inherited from a
   setgid parent, for example), so if the hint does not clear the error, run
   `chmod g-s DIR` or `chmod 00700 DIR`;

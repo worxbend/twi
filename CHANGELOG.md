@@ -40,6 +40,13 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Security
 
+- Saved credentials are refused when the credential file or its directory
+  belongs to another user, root included (unless twi runs as root): loading
+  fails before reading, and the error prints the `sudo chown` fix. `twi
+  login` still installs a new file you own over such a file, `twi logout`
+  and `twi account remove NAME` still delete it, and `twi account list`
+  reports it as a skipped entry. A container that runs as a different uid
+  than the file's owner must chown the file or log in again.
 - The `twi login` code exchange and the token refresh no longer follow an
   HTTP redirect from the Twitch token endpoint, which would have replayed the
   client secret and refresh token to the new host. A token response over

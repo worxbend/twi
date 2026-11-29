@@ -183,8 +183,8 @@ func (s *CredentialFileStore) DeleteCredentials(ctx context.Context) error {
 }
 
 // checkCredentialFile stats the credential file and validates its directory
-// and file type, wrapping failures with wrapErr; load checks the file mode after
-// open. It reports false without an error when the file does not exist.
+// and file type, wrapping failures with wrapErr; load checks the file owner
+// and mode after open. It reports false without an error when the file does not exist.
 func (s *CredentialFileStore) checkCredentialFile(wrapErr func(error) error) (bool, error) {
 	info, err := os.Lstat(s.plan.Path)
 	if errors.Is(err, os.ErrNotExist) {

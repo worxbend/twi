@@ -41,11 +41,12 @@ type Policy struct {
 	Err error
 }
 
-// CredentialPolicy returns the credential store's rules (SEC-006, T-020): a
-// file 0600 or stricter, a directory 0700 or stricter, no special bits. Only
-// the leaf directory is checked, and the owner is not.
+// CredentialPolicy returns the credential store's rules (SEC-006, T-020,
+// T-207): a file 0600 or stricter, a directory 0700 or stricter, no special
+// bits, both owned by the effective user (root only when twi runs as root).
+// Only the leaf directory is checked, not its ancestors.
 func CredentialPolicy() Policy {
-	return Policy{MaxFileMode: 0o600, MaxDirMode: 0o700, RejectSpecialBits: true, Label: "credential"}
+	return Policy{MaxFileMode: 0o600, MaxDirMode: 0o700, RejectSpecialBits: true, RequireOwner: true, Label: "credential"}
 }
 
 // HistoryPolicy returns the history store's rules: owned by the effective
@@ -86,13 +87,13 @@ func (p Policy) CheckFileType(info fs.FileInfo) error {
 	return nil
 }
 
-// CheckFileInfo applies every file rule to info, which describes path. A mode
-// error names the chmod that fixes it.
+// CheckFileInfo applies every file rule to info, which describes path. An
+// owner or mode error names the chown or chmod that fixes it.
 func (p Policy) CheckFileInfo(path string, info fs.FileInfo) error {
 	if err := p.CheckFileType(info); err != nil {
 		return err
 	}
-	if err := p.checkOwner("file", info); err != nil {
+	if err := p.checkOwner(path, "file", info); err != nil {
 		return err
 	}
 	return withChmodHint(p.CheckFileMode(info.Mode()), path, p.MaxFileMode)
@@ -170,15 +171,18 @@ func (p Policy) CheckDirInfo(path string, info fs.FileInfo) error {
 	if !info.IsDir() {
 		return p.violation("%s directory is not a directory", p.Label)
 	}
-	if err := p.checkOwner("directory", info); err != nil {
+	if err := p.checkOwner(path, "directory", info); err != nil {
 		return err
 	}
 	return withChmodHint(p.CheckDirMode(info.Mode()), path, p.MaxDirMode)
 }
 
-func (p Policy) checkOwner(kind string, info fs.FileInfo) error {
+// checkOwner rejects info, which describes path, when the policy requires an
+// owner and the effective user does not own it. The error names the chown
+// that fixes it.
+func (p Policy) checkOwner(path, kind string, info fs.FileInfo) error {
 	if p.RequireOwner && !Owned(info) {
-		return p.violation("%s %s must belong to the current user", p.Label, kind)
+		return withChownHint(p.violation("%s %s must belong to the current user", p.Label, kind), path)
 	}
 	return nil
 }

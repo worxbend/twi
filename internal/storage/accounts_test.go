@@ -140,10 +140,17 @@ func writeBadAccountEntries(t *testing.T, validPath string) map[string]error {
 		`"link.json"`:     ErrInsecureCredentialPermissions,
 		`"open.json"`:     ErrInsecureCredentialPermissions,
 	}
-	// Root opens a 0000 file, so the unreadable case needs a non-root user.
+	// Root opens a 0000 file, so the unreadable case needs a non-root user,
+	// and only root can give a fixture to another user (T-207).
 	if os.Geteuid() != 0 {
 		writeEntry("locked.json", 0o000)
 		want[`"locked.json"`] = fs.ErrPermission
+	} else {
+		writeEntry("foreign.json", 0o600)
+		if err := os.Lchown(filepath.Join(dir, "foreign.json"), 65534, 65534); err != nil {
+			t.Fatal(err)
+		}
+		want[`"foreign.json"`] = ErrInsecureCredentialPermissions
 	}
 	return want
 }

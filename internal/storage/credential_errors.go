@@ -9,8 +9,8 @@ import (
 )
 
 var (
-	// ErrInsecureCredentialPermissions reports a file or directory mode that is
-	// unsuitable for credential storage.
+	// ErrInsecureCredentialPermissions reports a file or directory mode, type
+	// or owner that is unsuitable for credential storage.
 	ErrInsecureCredentialPermissions = errors.New("insecure credential permissions")
 	// ErrUnsupportedCredentialFilePlatform reports that the restrictive local
 	// credential-file fallback is unavailable for the current platform.

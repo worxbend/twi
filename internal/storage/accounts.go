@@ -34,11 +34,11 @@ func NewNamedCredentialStore(env paths.Env, name string) (*CredentialFileStore, 
 // ListNamedAccounts lists the account records under env's validated private
 // accounts directory. It never reads or emits token material. Only *.json
 // entries are account records; other entries are ignored. A record twi
-// cannot use (an invalid name, a symlink or non-regular file, a mode beyond
-// CredentialFileMode, or a file it cannot open) is left out of names and
-// reported in skipped, naming the entry, so one stray entry never hides the
-// valid accounts (SEC-025). err reports a directory that cannot be checked
-// or read.
+// cannot use (an invalid name, a symlink or non-regular file, another
+// owner, a mode beyond CredentialFileMode, or a file it cannot open) is left
+// out of names and reported in skipped, naming the entry, so one stray entry
+// never hides the valid accounts (SEC-025). err reports a directory that
+// cannot be checked or read.
 func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err error) {
 	dir, err := env.AccountsDir()
 	if err != nil {
@@ -70,8 +70,9 @@ func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err erro
 }
 
 // checkAccountEntry reports why entry, the record of account name in dir,
-// cannot be listed: its name, its type and mode (privatefs.CheckFileInfo,
-// with the chmod that fixes a mode), then whether it opens for reading.
+// cannot be listed: its name, its type, owner and mode
+// (privatefs.CheckFileInfo, with the chown or chmod that fixes them), then
+// whether it opens for reading.
 func checkAccountEntry(dir, name string, entry fs.DirEntry) error {
 	if err := auth.ValidateAccountName(name); err != nil {
 		return err

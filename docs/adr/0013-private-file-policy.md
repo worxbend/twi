@@ -1,6 +1,7 @@
 # ADR 0013: one private-file policy
 
 Status: accepted 2026-11-29. Ancestor rule decided 2026-11-29 (T-075).
+Credential owner check added 2026-11-29 (T-207).
 
 Task ids (`T-nnn`) and finding ids (`SEC-nnn`, `ARCH-nnn`, `DATA-nnn`) refer
 to the restructuring plan from the 2026-11-28 architecture review
@@ -62,7 +63,7 @@ Each migration must be behaviour-identical, so the differences in the table
 above are encoded, not resolved:
 
 - `CredentialPolicy()`: 0600/0700 or stricter, special bits rejected, leaf
-  directory only, no owner check.
+  directory only, owned by the effective user (T-207; no owner check before).
 - `HistoryPolicy()`: no group or other bit (`MaxFileMode` and `MaxDirMode`
   0700), owner required, every ancestor checked, special bits not checked.
 
@@ -73,10 +74,25 @@ sendquota's rules match `HistoryPolicy()` and its lock checks match
 
 The leaf (the file, and the directory that holds it) must not be a symlink,
 must be owned by the effective user, and must carry no permission beyond
-0600 for a file or 0700 for a directory. `CredentialPolicy` does not check
-the owner yet. Adding the check changes behaviour (a container that runs
-under a different uid than the file owner would stop loading credentials),
-so it needs its own `fix` task with a CHANGELOG line.
+0600 for a file or 0700 for a directory. Both policies apply it; T-207 turned
+on `RequireOwner` in `CredentialPolicy`.
+
+Root is not an exception for the leaf: a root-owned credential file or
+directory is refused unless twi runs as root. Root is trusted only as the
+owner of a directory or symlink above the leaf (the ancestor rule), where it
+cannot be avoided; a leaf twi writes is always its own, so a root-owned one
+was put there by someone else. An owner error names the fix:
+`run: sudo chown UID PATH`. The hint comes from the shared owner check, so
+the `runtimeauth` refresh lock's owner errors carry it too.
+
+The owner is judged where the mode is: the directory on every load, save,
+delete and listing, the file only when it is read or listed. `SaveCredentials`
+still replaces a file another user owns, and `DeleteCredentials` still
+removes it (SEC-006): the rename installs a new 0600 file the user owns, and
+removing the file is the safe outcome. Both need the user-owned directory.
+`ListNamedAccounts` reports such a record as a skipped entry. A container
+that runs under a different uid than the file owner stops loading saved
+credentials until the file is chowned or the user logs in again.
 
 ### Ancestor rule (decided in T-075)
 
@@ -116,7 +132,7 @@ new directory behind. `/home`, `/var/home`, `/private/var` and `/tmp/...`
 pass (`TestCheckAncestryAcceptsSystemLayouts`).
 
 The rule covers `HistoryPolicy` users: history, sendquota and the
-`runtimeauth` refresh lock. `CredentialPolicy` still checks only the leaf.
+`runtimeauth` refresh lock. `CredentialPolicy` checks only the leaf.
 `TestOpenWriterThroughSymlinkedAncestor` and
 `TestOpenWriterRejectsSymlinkInWritableDirectory` (history),
 `TestStateThroughSymlinkedAncestor` (sendquota) and the contract table pin
@@ -140,6 +156,10 @@ any policy with `RequireOwner` rejects every file. This keeps history's
 behaviour and drops sendquota's `owned() == true`, which only let a quota
 directory pass before its lock failed anyway. Saved credentials stay
 disabled on non-unix builds (`storage` checks that before any file access).
+Since T-207 that includes `CredentialPolicy`, so `config`'s writer, which
+checks its temp file with `CredentialPolicy().WriteAtomic`, fails there too;
+Windows already failed that check on the mode, since Go reports a writable
+file as 0666. Owner errors carry no chown hint on non-unix builds.
 
 ## Consequences
 
@@ -161,8 +181,5 @@ disabled on non-unix builds (`storage` checks that before any file access).
 
 ## Open changes
 
-- Credential owner check: `CredentialPolicy()` still has `RequireOwner`
-  off, so the credential store does not check who owns the credential file
-  or its directory (see Target rule for a leaf). Turning it on is a
-  behaviour change and needs its own `fix` task with a CHANGELOG line. No
-  plan task owns it yet.
+None. The credential owner check, the last one, landed in T-207 (see Target
+rule for a leaf).
