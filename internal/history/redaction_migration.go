@@ -36,7 +36,7 @@ var (
 func protectDecoded(r *automation.Record, deleted, replyDeleted bool) {
 	r.Deleted = deleted
 	if deleted {
-		redact(r)
+		Redact(r)
 	}
 	if replyDeleted && r.Reply != nil {
 		r.Reply.Text = ""

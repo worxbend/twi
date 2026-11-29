@@ -129,11 +129,11 @@ func prepareFiles(path string, mode openMode) error {
 	if err != nil {
 		return err
 	}
-	if err = checkFile(path, !mode.mayCreate()); err != nil {
+	if err = CheckFile(path, !mode.mayCreate()); err != nil {
 		return err
 	}
 	for _, suffix := range []string{"-wal", "-shm", ".lock"} {
-		if err = checkFile(path+suffix, false); err != nil {
+		if err = CheckFile(path+suffix, false); err != nil {
 			return err
 		}
 	}
@@ -229,7 +229,7 @@ func checkSchema(ctx context.Context, db *sql.DB, mode openMode) (int, error) {
 // startWriter switches an upgraded store to WAL and ends the capture
 // intervals a crashed writer left open.
 func startWriter(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=%d;", maintenanceReserveBytes)); err != nil {
+	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=%d;", MaintenanceReserveBytes)); err != nil {
 		return err
 	}
 	return recoverUncleanCaptures(ctx, db)

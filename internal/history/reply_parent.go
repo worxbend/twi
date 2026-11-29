@@ -70,7 +70,7 @@ func (f batchFacts) legacyNoticeErased(ctx context.Context, tx *sql.Tx, channel 
 // notice may itself be a deleted legacy notice. Only message records are
 // known to leave the fact alone.
 func (f batchFacts) observe(r automation.Record) {
-	if kindOf(r) != kindMessage {
+	if KindOf(r) != KindMessage {
 		delete(f, r.Channel.Login)
 	}
 }

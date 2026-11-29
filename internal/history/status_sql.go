@@ -38,7 +38,7 @@ func (s *Store) Status(ctx context.Context) (StoreStatus, error) {
 func privateFilesOK(path string) bool {
 	private := validateDirectory(filepath.Dir(path)) == nil
 	for _, suffix := range []string{"", "-wal", "-shm", ".lock"} {
-		if checkFile(path+suffix, suffix == "") != nil {
+		if CheckFile(path+suffix, suffix == "") != nil {
 			private = false
 		}
 	}
@@ -77,7 +77,7 @@ func listCaptures(ctx context.Context, db *sql.DB, limit int, now time.Time) ([]
 			t := fromNanos(end.Int64)
 			c.Ended = &t
 		}
-		c.Healthy = c.Ended == nil && now.Sub(c.Heartbeat) <= heartbeatFreshness
+		c.Healthy = c.Ended == nil && now.Sub(c.Heartbeat) <= HeartbeatFreshness
 		captures = append(captures, c)
 	}
 	if e = rows.Err(); e != nil {

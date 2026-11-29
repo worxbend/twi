@@ -34,23 +34,23 @@ func TestPersistedRecordKinds(t *testing.T) {
 // TestRecordKindValues pins each typed kind to its persisted string, and the
 // SQL kind filters to the same strings.
 func TestRecordKindValues(t *testing.T) {
-	kinds := map[recordKind]string{
-		kindMessage: "message", kindUserNotice: "user_notice", kindSendResult: "send_result",
-		kindMessageDeleted: "message_deleted", kindChatCleared: "chat_cleared", kindUserBanned: "user_banned",
-		kindUserTimedOut: "user_timed_out", kindUserMessagesCleared: "user_messages_cleared",
+	kinds := map[RecordKind]string{
+		KindMessage: "message", KindUserNotice: "user_notice", KindSendResult: "send_result",
+		KindMessageDeleted: "message_deleted", KindChatCleared: "chat_cleared", KindUserBanned: "user_banned",
+		KindUserTimedOut: "user_timed_out", KindUserMessagesCleared: "user_messages_cleared",
 	}
 	for kind, want := range kinds {
 		if string(kind) != want {
 			t.Errorf("kind %q, want %q", kind, want)
 		}
 	}
-	redactable := "kind IN ('" + string(kindMessage) + "','" + string(kindUserNotice) + "')"
+	redactable := "kind IN ('" + string(KindMessage) + "','" + string(KindUserNotice) + "')"
 	for name, sql := range map[string]string{"moderated rows": moderatedKindsSQL, "reply previews": replyPreviewsSQL("?")} {
 		if !strings.Contains(sql, redactable) {
 			t.Errorf("%s SQL %q lacks %q", name, sql, redactable)
 		}
 	}
-	notice := "kind='" + string(kindUserNotice) + "'"
+	notice := "kind='" + string(KindUserNotice) + "'"
 	for name, sql := range map[string]string{"erased notice": erasedNoticeSQL, "legacy notice": legacyNoticeErasedSQL} {
 		if !strings.Contains(sql, notice) {
 			t.Errorf("%s SQL %q lacks %q", name, sql, notice)
@@ -72,8 +72,8 @@ func TestRecordKindPredicates(t *testing.T) {
 		"user_messages_cleared": {false, true, false, true},
 	}
 	for _, kind := range persistedKinds {
-		k := recordKind(kind)
-		got := [4]bool{isRedactableKind(k), isModerationKind(k), isMessageDeletion(k), isUserScopedModeration(k)}
+		k := RecordKind(kind)
+		got := [4]bool{IsRedactableKind(k), IsModerationKind(k), IsMessageDeletion(k), IsUserScopedModeration(k)}
 		if got != want[kind] {
 			t.Errorf("%s predicates = %v, want %v", kind, got, want[kind])
 		}

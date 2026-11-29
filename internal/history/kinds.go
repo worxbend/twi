@@ -5,46 +5,47 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// recordKind is a record's type as history persists it, in events.kind and
+// RecordKind is a record's type as history persists it, in events.kind and
 // in the payload's "type". Stores on disk hold these strings and SQL filters
 // on them, so a kind's value never changes.
-type recordKind string
+type RecordKind string
 
 const (
-	kindMessage    recordKind = "message"
-	kindUserNotice recordKind = "user_notice"
-	kindSendResult recordKind = automation.RecordTypeSendResult
+	KindMessage    RecordKind = "message"
+	KindUserNotice RecordKind = "user_notice"
+	KindSendResult RecordKind = automation.RecordTypeSendResult
 )
 
 // The moderation kinds history applies. fromtwitch.Record copies a record's
 // type from the twitch moderation type, so these are the same strings.
 const (
-	kindMessageDeleted      = recordKind(twitch.ModerationMessageDeleted)
-	kindChatCleared         = recordKind(twitch.ModerationChatCleared)
-	kindUserBanned          = recordKind(twitch.ModerationUserBanned)
-	kindUserTimedOut        = recordKind(twitch.ModerationUserTimedOut)
-	kindUserMessagesCleared = recordKind(twitch.ModerationUserMessagesCleared)
+	KindMessageDeleted      = RecordKind(twitch.ModerationMessageDeleted)
+	KindChatCleared         = RecordKind(twitch.ModerationChatCleared)
+	KindUserBanned          = RecordKind(twitch.ModerationUserBanned)
+	KindUserTimedOut        = RecordKind(twitch.ModerationUserTimedOut)
+	KindUserMessagesCleared = RecordKind(twitch.ModerationUserMessagesCleared)
 )
 
-func kindOf(r automation.Record) recordKind { return recordKind(r.Type) }
+// KindOf is the persisted kind of r.
+func KindOf(r automation.Record) RecordKind { return RecordKind(r.Type) }
 
-// isRedactableKind reports whether records of kind k carry chat text that
+// IsRedactableKind reports whether records of kind k carry chat text that
 // moderation redacts.
-func isRedactableKind(k recordKind) bool {
-	return k == kindMessage || k == kindUserNotice
+func IsRedactableKind(k RecordKind) bool {
+	return k == KindMessage || k == KindUserNotice
 }
 
-// isModerationKind reports whether a record of kind k redacts stored rows.
-func isModerationKind(k recordKind) bool {
-	return isMessageDeletion(k) || k == kindChatCleared || isUserScopedModeration(k)
+// IsModerationKind reports whether a record of kind k redacts stored rows.
+func IsModerationKind(k RecordKind) bool {
+	return IsMessageDeletion(k) || k == KindChatCleared || IsUserScopedModeration(k)
 }
 
-// isMessageDeletion reports whether kind k removes one message by its id.
-func isMessageDeletion(k recordKind) bool {
-	return k == kindMessageDeleted
+// IsMessageDeletion reports whether kind k removes one message by its id.
+func IsMessageDeletion(k RecordKind) bool {
+	return k == KindMessageDeleted
 }
 
-// isUserScopedModeration reports whether kind k removes one user's messages.
-func isUserScopedModeration(k recordKind) bool {
-	return k == kindUserBanned || k == kindUserTimedOut || k == kindUserMessagesCleared
+// IsUserScopedModeration reports whether kind k removes one user's messages.
+func IsUserScopedModeration(k RecordKind) bool {
+	return k == KindUserBanned || k == KindUserTimedOut || k == KindUserMessagesCleared
 }

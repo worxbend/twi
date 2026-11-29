@@ -20,7 +20,7 @@ func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int)
 	if e := q.Validate(); e != nil {
 		return nil, after, e
 	}
-	field, e := q.TimeField.column()
+	field, e := q.TimeField.Column()
 	if e != nil {
 		return nil, after, e
 	}
@@ -79,8 +79,8 @@ func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int)
 // ReadThrough returns one bounded page within a previously captured high-water mark.
 // The completed scan position advances over filtered rows, including empty pages.
 func (s *Store) ReadThrough(ctx context.Context, q Query, after, high int64, limit int) ([]StoredRecord, int64, error) {
-	if limit <= 0 || limit > maxPageSize {
-		return nil, after, fmt.Errorf("page size must be between 1 and %d", maxPageSize)
+	if limit <= 0 || limit > MaxPageSize {
+		return nil, after, fmt.Errorf("page size must be between 1 and %d", MaxPageSize)
 	}
 	return s.read(ctx, q, after, high, limit)
 }

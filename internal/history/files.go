@@ -7,29 +7,6 @@ import (
 	"github.com/worxbend/twi/internal/privatefs"
 )
 
-// historyFiles is the store's private-file rule (ADR 0013). history keeps its
-// own user-facing messages, so it composes the policy's single-rule checks.
-var historyFiles = privatefs.HistoryPolicy()
-
-func checkFile(path string, required bool) error {
-	info, e := os.Lstat(path)
-	if os.IsNotExist(e) && !required {
-		return nil
-	}
-	if e != nil {
-		return e
-	}
-	switch {
-	case historyFiles.CheckFileType(info) != nil:
-		return errors.New("history path must be a regular file, not a symlink")
-	case !privatefs.Owned(info):
-		return errors.New("history file must belong to current user")
-	case historyFiles.CheckFileMode(info.Mode()) != nil:
-		return errors.New("history file permissions must be private (0600)")
-	}
-	return nil
-}
-
 // restrictStoreFiles makes the store and its WAL files owner-only.
 func restrictStoreFiles(path string) error {
 	for _, suffix := range []string{"", "-wal", "-shm"} {

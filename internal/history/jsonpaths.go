@@ -43,7 +43,7 @@ var (
 )
 
 // redactedFields are the payload fields a removed record loses, with the SQL
-// value each is blanked to. redact clears the same fields in Go;
+// value each is blanked to. Redact clears the same fields in Go;
 // TestRedactionJSONSetMatchesRedact keeps the two in step.
 var redactedFields = []struct{ path, sqlValue string }{
 	{pathText, "''"},

@@ -33,10 +33,10 @@ func TestNormalizeObserved(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := normalizeObserved(tc.in, now)
+			got, err := NormalizeObserved(tc.in, now)
 			if tc.wantErr {
 				if err == nil {
-					t.Fatalf("normalizeObserved accepted %+v", tc.in)
+					t.Fatalf("NormalizeObserved accepted %+v", tc.in)
 				}
 				return
 			}
@@ -45,7 +45,7 @@ func TestNormalizeObserved(t *testing.T) {
 			}
 			if got.SchemaVersion != tc.want.SchemaVersion || got.Source != tc.want.Source || got.Channel != tc.want.Channel ||
 				!got.ReceivedAt.Equal(tc.want.ReceivedAt) || !got.EventAt.Equal(tc.want.EventAt) || got.TimeSource != tc.want.TimeSource || got.Cursor != nil {
-				t.Fatalf("normalizeObserved = %+v, want %+v", got, tc.want)
+				t.Fatalf("NormalizeObserved = %+v, want %+v", got, tc.want)
 			}
 		})
 	}

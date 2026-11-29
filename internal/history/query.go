@@ -26,8 +26,8 @@ func ParseTimeField(name string) (TimeField, error) {
 	return TimeEvent, errors.New("time field must be event or received")
 }
 
-// column is the events and retention_state column that holds the field.
-func (f TimeField) column() (string, error) {
+// Column is the events and retention_state column that holds the field.
+func (f TimeField) Column() (string, error) {
 	switch f {
 	case TimeEvent:
 		return "event_at", nil
@@ -41,7 +41,7 @@ func (f TimeField) column() (string, error) {
 // ChannelStarts without the Channels they start, a negative Last, or Until
 // before Since. read, TailBoundary and CheckRetention call it first.
 func (q Query) Validate() error {
-	if _, err := q.TimeField.column(); err != nil {
+	if _, err := q.TimeField.Column(); err != nil {
 		return err
 	}
 	if len(q.ChannelStarts) > 0 && len(q.Channels) == 0 {

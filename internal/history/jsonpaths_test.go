@@ -102,7 +102,7 @@ func TestPayloadPathsAreNamed(t *testing.T) {
 
 // TestRedactionJSONSetMatchesRedact links the two copies of the redaction
 // rule (DATA-008): the SQL that marks a stored row deleted and blanks its
-// reply preview clears exactly the fields redact clears in Go.
+// reply preview clears exactly the fields Redact clears in Go.
 func TestRedactionJSONSetMatchesRedact(t *testing.T) {
 	record := populatedRecord()
 	payload, err := json.Marshal(record)
@@ -118,9 +118,9 @@ func TestRedactionJSONSetMatchesRedact(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := record
-	redact(&want)
+	Redact(&want)
 	want.Deleted = true
 	if canonicalJSON(t, got) != canonicalJSON(t, want) {
-		t.Fatalf("SQL redaction and redact differ\nsql:  %s\ngo:   %s", canonicalJSON(t, got), canonicalJSON(t, want))
+		t.Fatalf("SQL redaction and Redact differ\nsql:  %s\ngo:   %s", canonicalJSON(t, got), canonicalJSON(t, want))
 	}
 }

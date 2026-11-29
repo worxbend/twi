@@ -8,18 +8,18 @@ import "time"
 const (
 	// HeartbeatInterval is how often a recorder marks its capture live.
 	HeartbeatInterval = 2 * time.Second
-	// heartbeatFreshness is the oldest heartbeat that still counts an open
+	// HeartbeatFreshness is the oldest heartbeat that still counts an open
 	// capture interval as live. It spans at least three heartbeats.
-	heartbeatFreshness = 15 * time.Second
-	// maintenanceReserveBytes is the free disk an append requires, the WAL
+	HeartbeatFreshness = 15 * time.Second
+	// MaintenanceReserveBytes is the free disk an append requires, the WAL
 	// size limit, and the slack over the byte budget a prune accepts.
-	maintenanceReserveBytes = 4 << 20
-	// reclaimPassLimit bounds the checkpoint and vacuum passes of one prune.
-	reclaimPassLimit = 64
-	// reclaimPageRows is how many of the oldest events one reclaim pass deletes.
-	reclaimPageRows = 1024
-	// maxPageSize is the largest page ReadThrough returns.
-	maxPageSize = 1024
+	MaintenanceReserveBytes = 4 << 20
+	// ReclaimPassLimit bounds the checkpoint and vacuum passes of one prune.
+	ReclaimPassLimit = 64
+	// ReclaimPageRows is how many of the oldest events one reclaim pass deletes.
+	ReclaimPageRows = 1024
+	// MaxPageSize is the largest page ReadThrough returns.
+	MaxPageSize = 1024
 )
 
 // MaxBatch is the most records one AppendBatch commits.
@@ -41,5 +41,5 @@ type PruneReport struct {
 	DryRun  bool
 }
 
-// cutoff is the receive time, in Unix nanoseconds, before which events expire.
-func (r Retention) cutoff() int64 { return r.Now.Add(-r.Age).UnixNano() }
+// Cutoff is the receive time, in Unix nanoseconds, before which events expire.
+func (r Retention) Cutoff() int64 { return r.Now.Add(-r.Age).UnixNano() }

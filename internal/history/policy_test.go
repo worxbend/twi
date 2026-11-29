@@ -10,8 +10,8 @@ import (
 // TestHeartbeatFreshnessSpansThreeHeartbeats pins the DATA-013 coupling: a
 // live recorder may miss two heartbeats before its capture stops counting.
 func TestHeartbeatFreshnessSpansThreeHeartbeats(t *testing.T) {
-	if heartbeatFreshness < 3*HeartbeatInterval {
-		t.Fatalf("heartbeatFreshness %v < 3 * HeartbeatInterval %v", heartbeatFreshness, HeartbeatInterval)
+	if HeartbeatFreshness < 3*HeartbeatInterval {
+		t.Fatalf("HeartbeatFreshness %v < 3 * HeartbeatInterval %v", HeartbeatFreshness, HeartbeatInterval)
 	}
 }
 
@@ -28,12 +28,12 @@ func TestCoverageJudgesOpenCaptureByStoreClock(t *testing.T) {
 	if err := s.Heartbeat(ctx, "session", beat); err != nil {
 		t.Fatal(err)
 	}
-	now := beat.Add(heartbeatFreshness)
+	now := beat.Add(HeartbeatFreshness)
 	s.now = func() time.Time { return now }
 	if err := s.CheckCoverage(ctx, []string{"alpha"}, start, now); err != nil {
 		t.Fatalf("fresh heartbeat: %v", err)
 	}
-	now = beat.Add(heartbeatFreshness + time.Second)
+	now = beat.Add(HeartbeatFreshness + time.Second)
 	if err := s.CheckCoverage(ctx, []string{"alpha"}, start, now); !errors.Is(err, ErrIncomplete) {
 		t.Fatalf("stale heartbeat: %v, want ErrIncomplete", err)
 	}

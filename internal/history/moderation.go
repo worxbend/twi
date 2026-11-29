@@ -25,7 +25,7 @@ const tombstoneRowsSQL = "INSERT OR IGNORE INTO tombstones(channel,message_id,de
 func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
 	predicate := moderatedKindsSQL
 	args := []any{r.Channel.Login}
-	if isMessageDeletion(kindOf(r)) {
+	if IsMessageDeletion(KindOf(r)) {
 		if r.TargetMessageID == "" {
 			return errors.New("message deletion lacks target identity")
 		}
@@ -37,16 +37,16 @@ func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) e
 	} else if r.TargetUserID != "" {
 		predicate += authorIDPredicate
 		args = append(args, r.TargetUserID)
-	} else if isUserScopedModeration(kindOf(r)) {
+	} else if IsUserScopedModeration(KindOf(r)) {
 		if r.Author.Login == "" {
 			return errors.New("user moderation lacks target identity")
 		}
 		predicate += authorLoginPredicate
 		args = append(args, r.Author.Login)
 	}
-	if !isMessageDeletion(kindOf(r)) {
+	if !IsMessageDeletion(KindOf(r)) {
 		userID, userLogin := r.TargetUserID, ""
-		if userID == "" && isUserScopedModeration(kindOf(r)) {
+		if userID == "" && IsUserScopedModeration(KindOf(r)) {
 			userLogin = r.Author.Login
 		}
 		if _, e := tx.ExecContext(ctx, "INSERT INTO moderation_boundaries VALUES(?,?,?,?) ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)", r.Channel.Login, userID, userLogin, r.EventAt.UnixNano()); e != nil {
@@ -71,7 +71,7 @@ func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) e
 // preview once r removes the rows predicate selects. A channel clear selects
 // none: it deletes, and so already redacts, every reply it could reach.
 func replyParents(r automation.Record, predicate string, args []any) (string, []any) {
-	if isMessageDeletion(kindOf(r)) {
+	if IsMessageDeletion(KindOf(r)) {
 		return "?", []any{r.TargetMessageID}
 	}
 	if predicate == moderatedKindsSQL {

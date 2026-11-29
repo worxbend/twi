@@ -40,7 +40,7 @@ func (s *Store) AddGap(ctx context.Context, g Gap) error {
 func (s *Store) Healthy(ctx context.Context, channels []string, at time.Time) error {
 	for _, channel := range channels {
 		var n int
-		if e := s.db.QueryRowContext(ctx, "SELECT count(*) FROM capture_intervals WHERE channel=? AND ended IS NULL AND heartbeat>=?", channel, at.Add(-heartbeatFreshness).UnixNano()).Scan(&n); e != nil {
+		if e := s.db.QueryRowContext(ctx, "SELECT count(*) FROM capture_intervals WHERE channel=? AND ended IS NULL AND heartbeat>=?", channel, at.Add(-HeartbeatFreshness).UnixNano()).Scan(&n); e != nil {
 			return e
 		}
 		if n == 0 {
@@ -70,7 +70,7 @@ func (s *Store) CheckCoverage(ctx context.Context, channels []string, start, end
 			last := fromNanos(beat)
 			if finish.Valid {
 				last = fromNanos(finish.Int64)
-			} else if now.Sub(last) <= heartbeatFreshness && now.After(last) {
+			} else if now.Sub(last) <= HeartbeatFreshness && now.After(last) {
 				last = now
 			}
 			if fromNanos(begin).After(position) || last.Before(position) {
@@ -136,7 +136,7 @@ func (s *Store) CheckRetention(ctx context.Context, q Query) error {
 	if e := q.Validate(); e != nil || q.Since.IsZero() {
 		return e
 	}
-	field, e := q.TimeField.column()
+	field, e := q.TimeField.Column()
 	if e != nil {
 		return e
 	}

@@ -16,12 +16,12 @@ type StoredRecord struct {
 	Record automation.Record
 }
 
-// normalizeObserved rejects a record history must not store and fills the
+// NormalizeObserved rejects a record history must not store and fills the
 // fields history owns: schema version, canonical channel login, receive and
 // event times, and the history source. now is the receive time of a record
 // that lacks one.
-func normalizeObserved(r automation.Record, now time.Time) (automation.Record, error) {
-	if kindOf(r) == kindSendResult || r.Source == automation.SourceLocal {
+func NormalizeObserved(r automation.Record, now time.Time) (automation.Record, error) {
+	if KindOf(r) == KindSendResult || r.Source == automation.SourceLocal {
 		return r, errors.New("only observed records may enter history")
 	}
 	r.SchemaVersion = 1
@@ -42,7 +42,9 @@ func normalizeObserved(r automation.Record, now time.Time) (automation.Record, e
 	return r, nil
 }
 
-func redact(r *automation.Record) {
+// Redact clears the chat text moderation removes from r: text, fragments,
+// system text, notice parameters and the reply preview.
+func Redact(r *automation.Record) {
 	r.Text = ""
 	r.Fragments = nil
 	r.SystemText = ""

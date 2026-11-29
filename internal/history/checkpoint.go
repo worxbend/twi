@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/worxbend/twi/internal/privatefs"
@@ -27,7 +28,7 @@ const cursorFileLimit = 64 << 10
 // is the file judged.
 func ReadCheckpoint(path string) (Checkpoint, error) {
 	var c Checkpoint
-	if e := checkFile(path, true); e != nil {
+	if e := CheckFile(path, true); e != nil {
 		return c, e
 	}
 	b, e := historyFiles.ReadFileNoFollow(path, cursorFileLimit)
@@ -47,7 +48,7 @@ func ReadCheckpoint(path string) (Checkpoint, error) {
 // WriteCheckpoint atomically replaces the cursor file at path with c, mode
 // 0600. It takes no context, so the short write runs to completion.
 func WriteCheckpoint(path string, c Checkpoint) error {
-	if e := checkFile(path, false); e != nil {
+	if e := CheckFile(path, false); e != nil {
 		return e
 	}
 	b, e := json.Marshal(c)
@@ -55,4 +56,29 @@ func WriteCheckpoint(path string, c Checkpoint) error {
 		return e
 	}
 	return historyFiles.WriteAtomic(context.Background(), path, append(b, '\n'), 0o600)
+}
+
+// historyFiles is the store's private-file rule (ADR 0013). history keeps its
+// own user-facing messages, so it composes the policy's single-rule checks.
+var historyFiles = privatefs.HistoryPolicy()
+
+// CheckFile reports, with history's messages, whether path is a private
+// regular file the user owns. A missing file passes unless required.
+func CheckFile(path string, required bool) error {
+	info, e := os.Lstat(path)
+	if os.IsNotExist(e) && !required {
+		return nil
+	}
+	if e != nil {
+		return e
+	}
+	switch {
+	case historyFiles.CheckFileType(info) != nil:
+		return errors.New("history path must be a regular file, not a symlink")
+	case !privatefs.Owned(info):
+		return errors.New("history file must belong to current user")
+	case historyFiles.CheckFileMode(info.Mode()) != nil:
+		return errors.New("history file permissions must be private (0600)")
+	}
+	return nil
 }

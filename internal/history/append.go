@@ -74,7 +74,7 @@ type batchModeration map[string]int
 
 // observe notes r, appended at batch index i, when it is moderation.
 func (m batchModeration) observe(i int, r automation.Record) {
-	if isModerationKind(kindOf(r)) {
+	if IsModerationKind(KindOf(r)) {
 		m[r.Channel.Login] = i
 	}
 }
@@ -85,22 +85,22 @@ func (m batchModeration) observe(i int, r automation.Record) {
 // last moderation was already redacted by appendRecord's lookups.
 func (m batchModeration) changed(i int, result AppendResult) bool {
 	last, moderated := m[result.Record.Channel.Login]
-	return result.Inserted && moderated && i < last && isRedactableKind(kindOf(result.Record))
+	return result.Inserted && moderated && i < last && IsRedactableKind(KindOf(result.Record))
 }
 
 // appendRecord normalizes, redacts and stores r through lookup, the batch's
 // transaction and statements, and applies r when it is moderation.
 func (s *Store) appendRecord(ctx context.Context, lookup moderationLookup, facts batchFacts, r automation.Record) (StoredRecord, bool, error) {
-	r, e := normalizeObserved(r, s.now())
+	r, e := NormalizeObserved(r, s.now())
 	if e != nil {
 		return StoredRecord{Record: r}, false, e
 	}
-	if isRedactableKind(kindOf(r)) {
+	if IsRedactableKind(KindOf(r)) {
 		if r, e = lookup.redactModerated(ctx, facts, r); e != nil {
 			return StoredRecord{Record: r}, false, e
 		}
 	}
-	if isModerationKind(kindOf(r)) {
+	if IsModerationKind(KindOf(r)) {
 		if e = s.moderate(ctx, lookup.tx, r); e != nil {
 			return StoredRecord{Record: r}, false, e
 		}
@@ -149,7 +149,7 @@ func (l moderationLookup) redactModerated(ctx context.Context, facts batchFacts,
 		}
 	}
 	if r.Deleted {
-		redact(&r)
+		Redact(&r)
 	}
 	return r, nil
 }
@@ -167,7 +167,7 @@ func (l moderationLookup) isErased(ctx context.Context, r automation.Record) (bo
 	if e := l.stmts.behindBoundary.QueryRowContext(ctx, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil || n > 0 {
 		return n > 0, e
 	}
-	if kindOf(r) != kindUserNotice {
+	if KindOf(r) != KindUserNotice {
 		return false, nil
 	}
 	return l.noticeErased(ctx, r)

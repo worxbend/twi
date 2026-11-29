@@ -40,7 +40,7 @@ func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneReport, 
 // the store exceeds its byte budget. It only reads.
 func planPrune(ctx context.Context, db *sql.DB, r Retention, bytes int64) (int64, int64, error) {
 	var through, records int64
-	if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?", r.cutoff()).Scan(&through); e != nil {
+	if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?", r.Cutoff()).Scan(&through); e != nil {
 		return through, records, e
 	}
 	if bytes > r.MaxBytes {
@@ -71,7 +71,7 @@ func applyRetention(ctx context.Context, db *sql.DB, r Retention, through int64)
 	if e = setPolicy(ctx, tx, r); e != nil {
 		return e
 	}
-	cutoff := r.cutoff()
+	cutoff := r.Cutoff()
 	// Persist compact channel watermarks before retiring detailed deletion identities.
 	if _, e = tx.ExecContext(ctx, `INSERT INTO moderation_boundaries(channel,user_id,user_login,before_at) SELECT channel,'','',? FROM tombstones WHERE deleted_at<? GROUP BY channel ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)`, cutoff, cutoff); e != nil {
 		return e
@@ -101,7 +101,7 @@ func setPolicy(ctx context.Context, tx *sql.Tx, r Retention) error {
 // function, not a method, to keep Store within its method budget.
 func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out PruneReport) (PruneReport, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
-	for pass := 0; pass < reclaimPassLimit; pass++ {
+	for pass := 0; pass < ReclaimPassLimit; pass++ {
 		if _, e := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {
 			return out, e
 		}
@@ -110,11 +110,11 @@ func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out PruneReport
 			return out, e
 		}
 		out.Bytes = bytes
-		if bytes-maxBytes <= maintenanceReserveBytes {
+		if bytes-maxBytes <= MaintenanceReserveBytes {
 			return out, nil
 		}
 		var high, count int64
-		if e = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0),COUNT(*) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", reclaimPageRows).Scan(&high, &count); e != nil {
+		if e = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0),COUNT(*) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", ReclaimPageRows).Scan(&high, &count); e != nil {
 			return out, e
 		}
 		if count == 0 {
