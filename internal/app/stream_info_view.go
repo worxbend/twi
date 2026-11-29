@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
 )
 
@@ -40,7 +41,7 @@ func (m shellModel) streamInfoLines(width, height int) []formLine {
 
 	var lines []formLine
 	switch {
-	case m.services.channelManager == nil:
+	case !m.services.broadcast.Has(broadcast.FeatureChannelInfo):
 		lines = []formLine{
 			{text: streamInfoTitleRow, kind: formHeader},
 			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},

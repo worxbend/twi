@@ -33,7 +33,7 @@ type streamStatusResolvedMsg struct {
 // (the stream status resolver is nil) without live credentials or when
 // stream_status_mode is "off".
 func (m *shellModel) scheduleStreamStatusTick() tea.Cmd {
-	if m.services.streamStatusResolver == nil || m.streamStatusTickScheduled {
+	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) || m.streamStatusTickScheduled {
 		return nil
 	}
 	m.streamStatusTickScheduled = true
@@ -43,19 +43,14 @@ func (m *shellModel) scheduleStreamStatusTick() tea.Cmd {
 }
 
 func (m shellModel) resolveStreamStatusCommand() tea.Cmd {
-	resolver := m.services.streamStatusResolver
-	if resolver == nil {
+	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) {
 		return nil
 	}
 	logins := m.channels.channelNames()
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		results, err := resolver.GetStreams(ctx, logins)
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		results, err := session.StreamStatus(ctx, logins)
 		return streamStatusResolvedMsg{results: results, err: err}
-	}
+	})
 }
 
 // applyStreamStatusResults updates each open channel's live/offline

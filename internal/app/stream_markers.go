@@ -37,9 +37,8 @@ type streamMarkersState struct {
 }
 
 type streamMarkersLoadedMsg struct {
-	broadcasterID string
-	markers       []broadcast.StreamMarker
-	err           error
+	markers []broadcast.StreamMarker
+	err     error
 }
 
 type streamMarkerCreatedMsg struct {
@@ -48,11 +47,10 @@ type streamMarkerCreatedMsg struct {
 }
 
 // scheduleMarkersLoad fetches the logged-in broadcaster's stream markers the
-// first time the Misc tab opens (or after a failed load), reusing the
-// already-resolved broadcaster ID from shellModel.selfBroadcasterID
-// when Stream Info already resolved it.
+// first time the Misc tab opens (or after a failed load). The broadcast
+// session reuses the broadcaster ID when Stream Info already resolved it.
 func (m *shellModel) scheduleMarkersLoad() tea.Cmd {
-	if m.services.markerManager == nil {
+	if !m.services.broadcast.Has(broadcast.FeatureMarkers) {
 		m.markers.loadErr = "Misc requires Twitch API credentials (client ID + OAuth token); run `twi login`."
 		return nil
 	}
@@ -62,34 +60,14 @@ func (m *shellModel) scheduleMarkersLoad() tea.Cmd {
 	m.markers.loading = true
 	m.markers.loadErr = ""
 
-	markerManager := m.services.markerManager
-	userLookup := m.services.userLookup
-	username := m.effectiveConfig.Twitch.Username
-	knownID := m.selfBroadcasterID
-
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
-		if err != nil {
-			return streamMarkersLoadedMsg{err: err}
-		}
-
-		markers, err := markerManager.GetStreamMarkers(ctx, id, 0)
-		if err != nil {
-			return streamMarkersLoadedMsg{broadcasterID: id, err: err}
-		}
-		return streamMarkersLoadedMsg{broadcasterID: id, markers: markers}
-	}
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		markers, err := session.Markers(ctx, 0)
+		return streamMarkersLoadedMsg{markers: markers, err: err}
+	})
 }
 
 func (m shellModel) applyStreamMarkersLoaded(msg streamMarkersLoadedMsg) shellModel {
 	m.markers.loading = false
-	if msg.broadcasterID != "" {
-		m.selfBroadcasterID = msg.broadcasterID
-	}
 	if msg.err != nil {
 		m.markers.loadErr = streamMarkersErrorMessage(msg.err)
 		return m
@@ -107,33 +85,21 @@ func (m shellModel) applyStreamMarkersLoaded(msg streamMarkersLoadedMsg) shellMo
 // stream with an optional description. Twitch rejects this when the
 // broadcaster isn't currently live; that error surfaces as-is in createErr.
 func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
-	if m.services.markerManager == nil || m.markers.creating {
+	if !m.services.broadcast.Has(broadcast.FeatureMarkers) || m.markers.creating {
 		return nil
 	}
-	markerManager := m.services.markerManager
-	userLookup := m.services.userLookup
-	username := m.effectiveConfig.Twitch.Username
-	knownID := m.selfBroadcasterID
 
 	m.markers.creating = true
 	m.markers.createErr = ""
 	m.markers.createOK = false
 
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
-		if err != nil {
-			return streamMarkerCreatedMsg{err: err}
-		}
-		marker, err := markerManager.CreateStreamMarker(ctx, id, description)
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		marker, err := session.CreateMarker(ctx, description)
 		if err != nil {
 			return streamMarkerCreatedMsg{err: err}
 		}
 		return streamMarkerCreatedMsg{marker: marker}
-	}
+	})
 }
 
 func (m shellModel) applyStreamMarkerCreated(msg streamMarkerCreatedMsg) shellModel {
@@ -241,7 +207,7 @@ func (m shellModel) streamMarkersLines(width, height int) []formLine {
 
 	var lines []formLine
 	switch {
-	case m.services.markerManager == nil:
+	case !m.services.broadcast.Has(broadcast.FeatureMarkers):
 		lines = []formLine{
 			{text: streamMarkersPaneHeader, kind: formHeader},
 			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},

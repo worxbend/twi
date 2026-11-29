@@ -195,7 +195,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 		{
 			name: "stream title containing failed",
 			lines: func(m shellModel) []string {
-				m.services.channelManager = &appFakeChannelManager{}
+				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				m.streamInfo.loaded = true
 				m.streamInfo.title = "run failed"
 				m.streamInfo.selected = streamInfoFieldLanguage
@@ -207,7 +207,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 		{
 			name: "stream tags containing saved",
 			lines: func(m shellModel) []string {
-				m.services.channelManager = &appFakeChannelManager{}
+				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				m.streamInfo.loaded = true
 				m.streamInfo.tags = "saved, chill"
 				m.streamInfo.selected = streamInfoFieldTitle
@@ -219,7 +219,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 		{
 			name: "marker description containing failed",
 			lines: func(m shellModel) []string {
-				m.services.markerManager = &appFakeMarkerManager{}
+				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
 				m.markers.loaded = true
 				m.markers.markers = []broadcast.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
 				m.markers.selected = 1
@@ -253,7 +253,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 		{
 			name: "stream info load failure",
 			lines: func(m shellModel) []string {
-				m.services.channelManager = &appFakeChannelManager{}
+				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				m.streamInfo.loadErr = reason
 				return m.styleFormLines(m.streamInfoLines(width, 12), width)
 			},
@@ -263,7 +263,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 		{
 			name: "stream info save failure",
 			lines: func(m shellModel) []string {
-				m.services.channelManager = &appFakeChannelManager{}
+				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				m.streamInfo.loaded = true
 				m.streamInfo.saveErr = reason
 				return m.styleFormLines(m.streamInfoLines(width, 12), width)
@@ -274,7 +274,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 		{
 			name: "marker create failure",
 			lines: func(m shellModel) []string {
-				m.services.markerManager = &appFakeMarkerManager{}
+				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
 				m.markers.loaded = true
 				m.markers.createErr = reason
 				return m.styleFormLines(m.streamMarkersLines(width, 12), width)
@@ -312,7 +312,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 		{
 			name: "stream info saved",
 			lines: func(m shellModel) []string {
-				m.services.channelManager = &appFakeChannelManager{}
+				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				m.streamInfo.loaded = true
 				m.streamInfo.saveOK = true
 				return m.styleFormLines(m.streamInfoLines(width, 10), width)
@@ -322,7 +322,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 		{
 			name: "marker created",
 			lines: func(m shellModel) []string {
-				m.services.markerManager = &appFakeMarkerManager{}
+				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
 				m.markers.loaded = true
 				m.markers.createOK = true
 				return m.styleFormLines(m.streamMarkersLines(width, 10), width)

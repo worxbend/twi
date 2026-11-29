@@ -53,14 +53,16 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 	cfg.Twitch.Username = "streamer"
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
-	model.services.channelManager = &appFakeChannelManager{info: broadcast.ChannelInfo{
-		BroadcasterID: "123",
-		Title:         "Hello world",
-		GameName:      "Just Chatting",
-		Language:      "en",
-		Tags:          []string{"English", "Chill"},
-	}}
-	model.services.userLookup = &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}}
+	useBroadcast(&model, "", broadcast.Ports{
+		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{
+			BroadcasterID: "123",
+			Title:         "Hello world",
+			GameName:      "Just Chatting",
+			Language:      "en",
+			Tags:          []string{"English", "Chill"},
+		}},
+		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}},
+	})
 
 	updated, cmd := model.switchToTab(tabStreamInfo)
 	model = updated
@@ -75,8 +77,8 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 	if loaded.err != nil {
 		t.Fatalf("streamInfoLoadedMsg.err = %v, want nil", loaded.err)
 	}
-	if loaded.broadcasterID != "123" {
-		t.Fatalf("broadcasterID = %q, want 123", loaded.broadcasterID)
+	if got := model.services.broadcast.KnownSelfID(); got != "123" {
+		t.Fatalf("broadcasterID = %q, want 123", got)
 	}
 
 	model = model.applyStreamInfoLoaded(loaded)
@@ -93,8 +95,7 @@ func TestStreamInfoLoadFailureSurfacesError(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabStreamInfo
-	model.services.channelManager = &appFakeChannelManager{getErr: errors.New("twitch says no")}
-	model.selfBroadcasterID = "123" // skip user lookup
+	useBroadcast(&model, "123", broadcast.Ports{Channels: &appFakeChannelManager{getErr: errors.New("twitch says no")}})
 
 	cmd := model.scheduleStreamInfoLoad()
 	if cmd == nil {
@@ -122,8 +123,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 		Language:      "en",
 		Tags:          []string{"Chill"},
 	}}
-	model.services.channelManager = channelManager
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{Channels: channelManager})
 
 	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
 	model = model.applyStreamInfoLoaded(loaded)
@@ -184,8 +184,7 @@ func TestStreamInfoCategoryChangeSendsPickedGameID(t *testing.T) {
 		BroadcasterID: "123",
 		GameName:      "Old Game",
 	}}
-	model.services.channelManager = channelManager
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{Channels: channelManager})
 	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
 	model = model.applyStreamInfoLoaded(loaded)
 
@@ -212,18 +211,15 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabStreamInfo
-	model.services.channelManager = &appFakeChannelManager{info: broadcast.ChannelInfo{
-		BroadcasterID: "123",
-		GameName:      "Old Game",
-		GameID:        "1",
-	}}
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
-		"Old Game":          {ID: "1", Name: "Old Game"},
-		"Fortnite":          {ID: "33214", Name: "Fortnite"},
-		"Fortnite Creative": {ID: "509670", Name: "Fortnite Creative"},
-		"Just Chatting":     {ID: "509658", Name: "Just Chatting"},
-	}}
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{
+		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{BroadcasterID: "123", GameName: "Old Game", GameID: "1"}},
+		Games: &appFakeGameLookup{games: map[string]broadcast.Game{
+			"Old Game":          {ID: "1", Name: "Old Game"},
+			"Fortnite":          {ID: "33214", Name: "Fortnite"},
+			"Fortnite Creative": {ID: "509670", Name: "Fortnite Creative"},
+			"Just Chatting":     {ID: "509658", Name: "Just Chatting"},
+		}},
+	})
 	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
 	model = model.applyStreamInfoLoaded(loaded)
 
@@ -281,7 +277,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{}}
+	useBroadcast(&model, "", broadcast.Ports{Games: &appFakeGameLookup{games: map[string]broadcast.Game{}}})
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
 	model.categoryPicker = categoryPickerState{open: true}
@@ -313,9 +309,11 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
-		"Fortnite": {ID: "33214", Name: "Fortnite"},
-	}}
+	useBroadcast(&model, "", broadcast.Ports{
+		Games: &appFakeGameLookup{games: map[string]broadcast.Game{
+			"Fortnite": {ID: "33214", Name: "Fortnite"},
+		}},
+	})
 	model.categoryPicker = categoryPickerState{open: true}
 
 	updated, cmd1 := model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{'f'})})
@@ -352,8 +350,7 @@ func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabStreamInfo
-	model.services.channelManager = helix.NewChannelsClient(helix.ChannelsClientConfig{Endpoint: server.URL})
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{Channels: helix.NewChannelsClient(helix.ChannelsClientConfig{Endpoint: server.URL})})
 
 	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
 	if !broadcast.IsMissingScope(loaded.err) {

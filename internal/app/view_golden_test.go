@@ -126,11 +126,13 @@ func sceneChannelPicker(t *testing.T) string {
 // tab, enter on the category field) needs a loaded channel from Helix.
 func sceneCategoryPicker(t *testing.T) string {
 	h := screenshotHarness(t)
-	h.m.services.gameLookup = &appFakeGameLookup{games: map[string]broadcast.Game{
-		"Software and Game Development": {ID: "1469308723", Name: "Software and Game Development"},
-		"Science & Technology":          {ID: "509670", Name: "Science & Technology"},
-		"Just Chatting":                 {ID: "509658", Name: "Just Chatting"},
-	}}
+	useBroadcast(&h.m, "", broadcast.Ports{
+		Games: &appFakeGameLookup{games: map[string]broadcast.Game{
+			"Software and Game Development": {ID: "1469308723", Name: "Software and Game Development"},
+			"Science & Technology":          {ID: "509670", Name: "Science & Technology"},
+			"Just Chatting":                 {ID: "509658", Name: "Just Chatting"},
+		}},
+	})
 	h.m.streamInfo.category = "Software"
 	h.run(h.m.openCategoryPicker())
 	return h.view()

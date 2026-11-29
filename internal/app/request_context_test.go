@@ -27,7 +27,7 @@ func newRecordingModel(t *testing.T) (shellModel, *recordingStreamLookup) {
 	t.Helper()
 	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	resolver := &recordingStreamLookup{got: make(chan context.Context, 1)}
-	model.services.streamStatusResolver = resolver
+	useBroadcast(&model, "", broadcast.Ports{Streams: resolver})
 	return model, resolver
 }
 

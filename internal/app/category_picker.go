@@ -146,7 +146,7 @@ func (m *shellModel) debounceCategorySearch() tea.Cmd {
 func (m *shellModel) scheduleCategorySearch() tea.Cmd {
 	query := strings.TrimSpace(m.categoryPicker.query)
 	generation := m.categoryPicker.generation
-	if m.services.gameLookup == nil || query == "" {
+	if !m.services.broadcast.Has(broadcast.FeatureCategories) || query == "" {
 		m.categoryPicker.loading = false
 		m.categoryPicker.err = ""
 		m.categoryPicker.results = nil
@@ -154,14 +154,10 @@ func (m *shellModel) scheduleCategorySearch() tea.Cmd {
 	}
 	m.categoryPicker.loading = true
 	m.categoryPicker.err = ""
-	lookup := m.services.gameLookup
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-		results, err := lookup.SearchCategories(ctx, query, categoryPickerResultLimit)
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		results, err := session.SearchCategories(ctx, query, categoryPickerResultLimit)
 		return categoryPickerResultsMsg{generation: generation, results: results, err: err}
-	}
+	})
 }
 
 func (m shellModel) applyCategoryPickerDebounce(msg categoryPickerDebounceMsg) (shellModel, tea.Cmd) {
@@ -209,7 +205,7 @@ func (m shellModel) categoryPickerLines(width, height int) []string {
 	}
 	header := " Category search (enter=select, esc=cancel)"
 	switch {
-	case m.services.gameLookup == nil:
+	case !m.services.broadcast.Has(broadcast.FeatureCategories):
 		header = " Category search: unavailable (missing Twitch API credentials)"
 	case m.categoryPicker.loading:
 		header = " Category search: searching..."

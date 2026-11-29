@@ -37,11 +37,13 @@ func TestStreamMarkersLoadsAndDisplaysMarkers(t *testing.T) {
 	cfg.Twitch.Username = "streamer"
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
-	model.services.markerManager = &appFakeMarkerManager{markers: []broadcast.StreamMarker{
-		{ID: "1", Description: "hype moment", PositionSeconds: 65},
-		{ID: "2", Description: "", PositionSeconds: 3725},
-	}}
-	model.services.userLookup = &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}}
+	useBroadcast(&model, "", broadcast.Ports{
+		Markers: &appFakeMarkerManager{markers: []broadcast.StreamMarker{
+			{ID: "1", Description: "hype moment", PositionSeconds: 65},
+			{ID: "2", Description: "", PositionSeconds: 3725},
+		}},
+		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}},
+	})
 
 	updated, cmd := model.switchToTab(tabMarkers)
 	model = updated
@@ -56,13 +58,10 @@ func TestStreamMarkersLoadsAndDisplaysMarkers(t *testing.T) {
 	if loaded.err != nil {
 		t.Fatalf("streamMarkersLoadedMsg.err = %v, want nil", loaded.err)
 	}
-	if loaded.broadcasterID != "123" {
-		t.Fatalf("broadcasterID = %q, want 123", loaded.broadcasterID)
-	}
 
 	model = model.applyStreamMarkersLoaded(loaded)
-	if model.selfBroadcasterID != "123" {
-		t.Fatalf("selfBroadcasterID = %q, want 123 (shared with Stream Info)", model.selfBroadcasterID)
+	if got := model.services.broadcast.KnownSelfID(); got != "123" {
+		t.Fatalf("selfBroadcasterID = %q, want 123 (shared with Stream Info)", got)
 	}
 	view := model.streamMarkersView(model.layout())
 	for _, want := range []string{"1:05", "hype moment", "1:02:05", "(no description)"} {
@@ -77,8 +76,7 @@ func TestStreamMarkersLoadFailureSurfacesError(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabMarkers
-	model.services.markerManager = &appFakeMarkerManager{getErr: errors.New("twitch says no")}
-	model.selfBroadcasterID = "123" // skip user lookup
+	useBroadcast(&model, "123", broadcast.Ports{Markers: &appFakeMarkerManager{getErr: errors.New("twitch says no")}})
 
 	cmd := model.scheduleMarkersLoad()
 	if cmd == nil {
@@ -101,8 +99,7 @@ func TestStreamMarkersCreateMarkerFlow(t *testing.T) {
 	model.width, model.height = 88, 20
 	model.activeTab = tabMarkers
 	fake := &appFakeMarkerManager{created: broadcast.StreamMarker{ID: "99", Description: "big play", PositionSeconds: 42}}
-	model.services.markerManager = fake
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{Markers: fake})
 	model.markers.loaded = true
 
 	updated, _ := model.handleStreamMarkersKey(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -150,8 +147,7 @@ func TestStreamMarkersCreateMarkerFailureIsUserFriendlyOnMissingScope(t *testing
 
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.services.markerManager = helix.NewMarkersClient(helix.MarkersClientConfig{Endpoint: server.URL})
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{Markers: helix.NewMarkersClient(helix.MarkersClientConfig{Endpoint: server.URL})})
 
 	cmd := model.scheduleCreateMarker("")
 	msg := cmd().(streamMarkerCreatedMsg)
@@ -175,8 +171,7 @@ func TestStreamMarkersLoadFailureShowsNotLiveHintOnNoVideoFound(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabMarkers
-	model.services.markerManager = helix.NewMarkersClient(helix.MarkersClientConfig{Endpoint: server.URL})
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{Markers: helix.NewMarkersClient(helix.MarkersClientConfig{Endpoint: server.URL})})
 
 	loaded := model.scheduleMarkersLoad()().(streamMarkersLoadedMsg)
 	if !broadcast.IsNoVideoFound(loaded.err) {
