@@ -43,8 +43,10 @@ var checks = []checker{
 	func(_ context.Context, e checkEnv) Check { return terminalCheck(e.vars) },
 	func(_ context.Context, e checkEnv) Check { return colorCheck(e.vars) },
 	func(_ context.Context, e checkEnv) Check { return mouseCheck(e.vars) },
-	func(_ context.Context, e checkEnv) Check { return cacheCheck(e.opts.CacheDir) },
-	func(_ context.Context, e checkEnv) Check { return legacyAssetCacheCheck(e.opts.CacheDir) },
+	func(_ context.Context, e checkEnv) Check { return cacheCheck(e.opts.CacheDir, e.opts.Environ) },
+	func(_ context.Context, e checkEnv) Check {
+		return legacyAssetCacheCheck(e.opts.CacheDir, e.opts.Environ)
+	},
 	func(_ context.Context, e checkEnv) Check { return featureModesCheck(e.cfg) },
 	func(_ context.Context, e checkEnv) Check { return streamStatusCheck(e.cfg) },
 }

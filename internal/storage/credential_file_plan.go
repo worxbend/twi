@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/privatefs"
 	"github.com/worxbend/twi/internal/secret"
 )
@@ -30,20 +29,9 @@ type CredentialFilePlan struct {
 	Path string
 }
 
-// DefaultCredentialFilePath returns the platform config-directory path for the
-// fallback credential file.
-func DefaultCredentialFilePath() (string, error) { return paths.System().CredentialFile() }
-
-// NewCredentialFilePlan returns the default fallback file plan for path. When
-// path is empty, the platform config-directory credential path is used.
+// NewCredentialFilePlan returns the fallback file plan for path. The platform
+// config-directory path comes from paths.Env.CredentialFile.
 func NewCredentialFilePlan(path string) (CredentialFilePlan, error) {
-	if path == "" {
-		defaultPath, err := DefaultCredentialFilePath()
-		if err != nil {
-			return CredentialFilePlan{}, err
-		}
-		path = defaultPath
-	}
 	plan := CredentialFilePlan{Path: path}
 	return plan, plan.Validate()
 }

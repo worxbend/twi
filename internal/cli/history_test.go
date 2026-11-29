@@ -18,6 +18,7 @@ import (
 )
 
 func TestHistoryPruneDefaultsToSevenDayRetention(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := runHistory(context.Background(), []string{"prune", "--help"}, &stdout, &stderr); code != 0 {
 		t.Fatal(code, stderr.String())
@@ -31,6 +32,7 @@ func TestHistoryPruneDefaultsToSevenDayRetention(t *testing.T) {
 // prune in both formats (T-072, DATA-015), so moving the published
 // history_status and history_prune DTOs cannot reorder or rename a field.
 func TestHistoryOutputBytesArePinned(t *testing.T) {
+	t.Parallel()
 	path, uuid := pinnedHistoryStore(t)
 	quotedPath, err := json.Marshal(path)
 	if err != nil {
@@ -104,6 +106,7 @@ func pinnedHistoryStore(t *testing.T) (string, string) {
 // The --max-bytes default is spelled for flag help; it must still be the
 // budget a new store records.
 func TestDefaultHistoryBudgetIsStoreDefault(t *testing.T) {
+	t.Parallel()
 	if budget, err := parseByteBudget(defaultHistoryBudget); err != nil || budget != history.DefaultMaxBytes {
 		t.Fatal(budget, err)
 	}

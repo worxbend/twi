@@ -17,6 +17,7 @@ func (w blockedWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func TestCancellationReleasesBlockedOutput(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	sink := blockedWriter{make(chan struct{}), make(chan struct{})}
 	done := make(chan error, 1)
@@ -35,6 +36,7 @@ func TestCancellationReleasesBlockedOutput(t *testing.T) {
 }
 
 func TestContextWriterReportsShortWrite(t *testing.T) {
+	t.Parallel()
 	n, err := (contextWriter{context.Background(), halfCLIWriter{}}).Write([]byte("record"))
 	if n != 3 || !errors.Is(err, io.ErrShortWrite) {
 		t.Fatal(n, err)

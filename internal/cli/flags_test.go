@@ -7,6 +7,7 @@ import (
 // --channel and --channels accumulate into one list, so a comma-separated
 // batch and repeated single flags can be mixed freely.
 func TestChatChannelFlagsAccumulateAndSplitCommas(t *testing.T) {
+	t.Parallel()
 	var flags channelFlags
 	for _, value := range []string{"one", "#two,three", " four "} {
 		if err := flags.Set(value); err != nil {

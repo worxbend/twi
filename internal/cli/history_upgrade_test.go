@@ -17,6 +17,7 @@ import (
 )
 
 func TestHistoryUpgradeRepairsLegacyNoticeWithoutRetentionChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	directory := t.TempDir()
 	if err := os.Chmod(directory, 0o700); err != nil {
@@ -74,6 +75,7 @@ func TestHistoryUpgradeRepairsLegacyNoticeWithoutRetentionChanges(t *testing.T) 
 }
 
 func TestHistoryUpgradeAndPruneNeverCreateMissingStore(t *testing.T) {
+	t.Parallel()
 	for _, command := range [][]string{{"upgrade"}, {"prune"}, {"prune", "--dry-run"}} {
 		t.Run(strings.Join(command, "-"), func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "missing-parent", "history.sqlite3")
@@ -90,6 +92,7 @@ func TestHistoryUpgradeAndPruneNeverCreateMissingStore(t *testing.T) {
 }
 
 func TestHistoryUpgradeCanceledBeforeFilesystemAccess(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	path := filepath.Join(t.TempDir(), "missing-parent", "history.sqlite3")

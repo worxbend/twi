@@ -11,6 +11,7 @@ import (
 // quote remote or store error text, and the printer is the last point before
 // the terminal.
 func TestPrintDoctorCheckStripsTerminalControls(t *testing.T) {
+	t.Parallel()
 	var stdout bytes.Buffer
 
 	printDoctorCheck(&stdout, doctor.Check{

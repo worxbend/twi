@@ -299,12 +299,49 @@ func TestSystemMatchesStdlibOnHost(t *testing.T) {
 				"CredentialFile": joinOutcome(os.UserConfigDir, "twi", "credentials.json"),
 				"AccountsDir":    joinOutcome(os.UserConfigDir, "twi", "accounts"),
 			}
-			env := System()
-			for _, r := range resolvers {
-				if got := outcome(r.resolve(env)); got != want[r.name] {
-					t.Errorf("%s() = %q, want %q", r.name, got, want[r.name])
+			for name, env := range map[string]Env{"System": System(), "FromEnviron": FromEnviron(os.Environ())} {
+				for _, r := range resolvers {
+					if got := outcome(r.resolve(env)); got != want[r.name] {
+						t.Errorf("%s: %s() = %q, want %q", name, r.name, got, want[r.name])
+					}
 				}
 			}
 		})
+	}
+}
+
+func TestFromEnvironLaterEntryWins(t *testing.T) {
+	t.Parallel()
+	env := FromEnviron([]string{"XDG_CONFIG_HOME=/first", "XDG_CONFIG_HOME=/xc", "NOT_AN_ENTRY"})
+	env.GOOS = "linux"
+	if got := outcome(env.ConfigFile()); got != "/xc/twi/config.toml" {
+		t.Errorf("ConfigFile() = %q, want the later XDG_CONFIG_HOME", got)
+	}
+	if _, ok := env.LookupEnv("NOT_AN_ENTRY"); ok {
+		t.Error(`LookupEnv found an entry without "="`)
+	}
+}
+
+func TestFromEnvironHomeDirMirrorsUserHomeDir(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		goos    string
+		environ []string
+		want    string
+	}{
+		{"linux", []string{"HOME=/home/u"}, "/home/u"},
+		{"linux", []string{"HOME="}, "error: $HOME is not defined"},
+		{"windows", []string{`USERPROFILE=C:\Users\u`, "HOME=/ignored"}, `C:\Users\u`},
+		{"windows", nil, "error: %userprofile% is not defined"},
+		{"plan9", []string{"home=/usr/u"}, "/usr/u"},
+		{"android", nil, "/sdcard"},
+		{"ios", nil, "/"},
+	}
+	for _, tt := range tests {
+		env := FromEnviron(tt.environ)
+		env.GOOS = tt.goos
+		if got := outcome(env.homeDir()); got != tt.want {
+			t.Errorf("%s homeDir(%q) = %q, want %q", tt.goos, tt.environ, got, tt.want)
+		}
 	}
 }

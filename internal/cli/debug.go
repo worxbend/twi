@@ -10,6 +10,7 @@ import (
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 )
 
@@ -36,13 +37,13 @@ func applyDebugFlagOverrides(overrides *config.Overrides, opts debugFlagOptions)
 // openDebugLogger maps config onto debuglog.Open: it picks the default path
 // in the cache directory and the configured secrets to redact. The file
 // policy itself lives in debuglog.OpenFile.
-func openDebugLogger(cfg config.Config) (debuglog.Logger, func(), error) {
+func openDebugLogger(cfg config.Config, environ []string) (debuglog.Logger, func(), error) {
 	if !cfg.Debug.Enabled {
 		return debuglog.Logger{}, func() {}, nil
 	}
 	path := strings.TrimSpace(cfg.Debug.LogPath)
 	if path == "" {
-		cacheDir, err := config.DefaultCacheDir()
+		cacheDir, err := paths.FromEnviron(environ).CacheDir()
 		if err != nil {
 			return debuglog.Logger{}, func() {}, err
 		}
@@ -63,8 +64,8 @@ func openDebugLogger(cfg config.Config) (debuglog.Logger, func(), error) {
 // The close function is returned for the caller to defer rather than deferred
 // here: a defer runs when this function returns, which would close the log
 // before the command had written anything to it.
-func openDebugLoggerOrReport(cfg config.Config, stderr io.Writer) (logger debuglog.Logger, closeLog func(), ok bool) {
-	logger, closeLog, err := openDebugLogger(cfg)
+func openDebugLoggerOrReport(cfg config.Config, environ []string, stderr io.Writer) (logger debuglog.Logger, closeLog func(), ok bool) {
+	logger, closeLog, err := openDebugLogger(cfg, environ)
 	if err != nil {
 		fmt.Fprintf(stderr, "open debug log: %s\n", config.RedactDisplayValue(err.Error()))
 		return logger, closeLog, false

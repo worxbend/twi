@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
 
 	"github.com/worxbend/twi/internal/config"
@@ -38,12 +37,11 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
-	environ := os.Environ()
 	overrides := config.Overrides{ConfigPath: cfgPath}
 	applyDebugFlagOverrides(&overrides, debugFlags)
-	cfg, loadErr := config.Load(environ, overrides)
+	cfg, loadErr := config.Load(r.environ, overrides)
 	if loadErr != nil {
-		fallback, err := config.LoadEnvOnly(environ, overrides)
+		fallback, err := config.LoadEnvOnly(r.environ, overrides)
 		if err != nil {
 			reportLoadConfigError(stderr, err)
 			return exitInternal
@@ -53,7 +51,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 	// applyStoredCredentials already records any load error on the status it
 	// returns, so the error result itself is only a signal to skip ahead.
 	credentialStatus, _ := r.applyStoredCredentials(ctx, &cfg)
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -72,7 +70,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 }
 
 // printDoctorCheck is the last stop before the terminal for every doctor
-// line, including checks built outside doctor.Run, so it strips terminal
+// line, including checks built outside doctor.RunWithOptions, so it strips terminal
 // controls from the text a check may quote from a store or a remote error.
 // Redaction already happened where each check was built.
 func printDoctorCheck(stdout io.Writer, check doctor.Check) {

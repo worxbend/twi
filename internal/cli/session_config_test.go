@@ -12,6 +12,7 @@ import (
 // once when config.toml holds credentials but is readable by group/other, and
 // stay quiet when the file is private.
 func TestSessionCommandsWarnOnceAboutExposedConfigCredentials(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix permission bits")
 	}
@@ -34,8 +35,6 @@ func TestSessionCommandsWarnOnceAboutExposedConfigCredentials(t *testing.T) {
 	for _, command := range commands {
 		for _, mode := range modes {
 			t.Run(command.name+"/"+mode.name, func(t *testing.T) {
-				clearTwitchCredentialEnv(t)
-				t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 				path := filepath.Join(t.TempDir(), "config.toml")
 				if err := os.WriteFile(path, []byte(`twitch_client_secret = "file-secret"`+"\n"), 0o600); err != nil {
 					t.Fatal(err)
@@ -44,7 +43,7 @@ func TestSessionCommandsWarnOnceAboutExposedConfigCredentials(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				run := runCLI(t, newRunner(), append(command.args, "--config", path)...)
+				run := runCLI(t, newTestRunner(t), append(command.args, "--config", path)...)
 
 				if run.code != 0 {
 					t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)

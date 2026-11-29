@@ -31,6 +31,7 @@ import (
 // (producer_delivery_test.go).
 
 func TestNewProducerDeliveryRejectsMissingTokenBeforeNetwork(t *testing.T) {
+	t.Parallel()
 	for _, transport := range []automation.Transport{automation.TransportHelix, automation.TransportIRC} {
 		t.Run(string(transport), func(t *testing.T) {
 			cfg := config.Default()
@@ -49,6 +50,7 @@ func TestNewProducerDeliveryRejectsMissingTokenBeforeNetwork(t *testing.T) {
 // before any request is sent when credentials or the setup deadline are
 // missing.
 func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name               string
 		clientID, secret   string
@@ -83,7 +85,8 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 }
 
 func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store unreadable") }
 	var stderr bytes.Buffer
 
@@ -98,10 +101,11 @@ func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
 // r.producerDelivery seam with the caller's credential status, so a fake
 // delivery observes it without any network call.
 func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
+	t.Parallel()
 	deliveryErr := errors.New("delivery unavailable")
 	status := credentialLoadStatus{Present: true, Label: "saved login"}
 	var gotStatus credentialLoadStatus
-	r := newRunner()
+	r := newTestRunner(t)
 	r.producerDelivery = func(_ context.Context, _ config.Config, got credentialLoadStatus, _ producerOptions) (*producer.Service, error) {
 		gotStatus = got
 		return nil, deliveryErr
@@ -121,10 +125,8 @@ func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
 // the acknowledged sender, so the sender's runtimeauth manager can reload and
 // persist rotated tokens.
 func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
-	for _, name := range []string{"TWI_TWITCH_USERNAME", "TWI_TWITCH_OAUTH_TOKEN", "TWI_TWITCH_REFRESH_TOKEN", "TWI_TWITCH_CLIENT_ID", "TWITCH_USERNAME", "TWITCH_ACCESS_TOKEN", "TWITCH_REFRESH_TOKEN", "TWITCH_CLIENT_ID"} {
-		t.Setenv(name, "")
-	}
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 	store := installMemoryCredentialStore(r)
 	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 		t.Fatal(err)
@@ -170,6 +172,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 // The acknowledged Helix sender refuses /me before reaching the delivery
 // service, and ircSendingSource routes every send through it.
 func TestAcknowledgedSenderRefusesActions(t *testing.T) {
+	t.Parallel()
 	sender := &acknowledgedSender{}
 	tests := []struct {
 		name   string
@@ -193,9 +196,8 @@ func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 // definitive rejection. The receipt reports rejected with the NOTICE msg-id
 // and produce exits 5, not the unknown/4 of an ambiguous transport failure.
 func TestIRCJoinRefusalIsARejection(t *testing.T) {
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "fake-client")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "fake-token")
-	runner := newRunner()
+	t.Parallel()
+	runner := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
 	runner.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
 		return producer.New(producer.Config{Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 			return ircAcknowledgement(&irc.JoinRefusedError{Channel: "alpha", Notice: "msg_banned"})
@@ -233,6 +235,7 @@ func (a refreshCountingAuth) Refresh(context.Context) error { *a.refreshes++; re
 // refresh and retry, and ends rejected with exit 3; any other IRC failure is
 // an unknown outcome with exit 4.
 func TestIRCSendFailureClassification(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name                               string
 		failures                           []error
@@ -267,6 +270,7 @@ func TestIRCSendFailureClassification(t *testing.T) {
 // NET-021: a Helix receipt maps onto the acknowledgement field by field, and
 // a drop reason appears only when Twitch gave one.
 func TestHelixAcknowledgementMapsTheReceipt(t *testing.T) {
+	t.Parallel()
 	sent := helixAcknowledgement(twitch.SendReceipt{MessageID: "42", Sent: true})
 	if sent.MessageID != "42" || !sent.Sent || sent.DropReason != nil || sent.Unconfirmed {
 		t.Fatalf("sent receipt mapped to %+v", sent)

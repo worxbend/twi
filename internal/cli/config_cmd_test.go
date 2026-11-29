@@ -14,10 +14,11 @@ import (
 )
 
 func TestConfigShowRedactsSecrets(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	cfgPath := filepath.Join(t.TempDir(), "missing.toml?state=config-path-secret&code=config-code-secret")
 	run := runCLI(t, r, "config", "show", "--config", cfgPath)
@@ -33,11 +34,10 @@ func TestConfigShowRedactsSecrets(t *testing.T) {
 }
 
 func TestConfigShowLoadsStoredCredentialsAndRedactsTokens(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	writeStoredCredentialFixture(t, storage.CredentialRecord{
+	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",
@@ -68,10 +68,11 @@ func TestConfigShowLoadsStoredCredentialsAndRedactsTokens(t *testing.T) {
 }
 
 func TestConfigShowIgnoresUnsupportedCredentialFileFallback(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 
 	for _, tc := range []struct {
 		name string
@@ -107,9 +108,10 @@ func TestConfigShowIgnoresUnsupportedCredentialFileFallback(t *testing.T) {
 }
 
 func TestConfigShowWarnsAndContinuesWhenCredentialStoreFails(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
 
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, errors.New("keyring unavailable")

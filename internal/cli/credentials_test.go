@@ -11,6 +11,7 @@ import (
 )
 
 func TestRefreshCapabilityWarning(t *testing.T) {
+	t.Parallel()
 
 	for _, tt := range []struct {
 		name string
@@ -59,6 +60,7 @@ func TestRefreshCapabilityWarning(t *testing.T) {
 // The saved record never holds a client secret, so the configured one rides
 // along; the saved access token is normalized to the IRC form.
 func TestTokenCredentialsFromRecord(t *testing.T) {
+	t.Parallel()
 	record := storage.CredentialRecord{
 		Login:        "saved",
 		ClientID:     "saved-client",
@@ -83,6 +85,7 @@ func TestTokenCredentialsFromRecord(t *testing.T) {
 // TestRefreshCapabilityWarningKeepsSecretsOut guards the obvious hazard: this
 // string is printed to a terminal that is often on stream.
 func TestRefreshCapabilityWarningKeepsSecretsOut(t *testing.T) {
+	t.Parallel()
 	got := refreshCapabilityWarning(config.TwitchConfig{
 		RefreshToken: "super-secret-refresh",
 		ClientID:     "client-id-value",
@@ -97,6 +100,7 @@ func TestRefreshCapabilityWarningKeepsSecretsOut(t *testing.T) {
 // The warning still printed (no client ID) must not echo the refresh token
 // or secret either.
 func TestUnredeemableRefreshWarningKeepsSecretsOut(t *testing.T) {
+	t.Parallel()
 	got := refreshCapabilityWarning(config.TwitchConfig{
 		RefreshToken: "super-secret-refresh",
 		ClientSecret: "client-secret-value",

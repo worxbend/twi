@@ -6,10 +6,12 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/paths"
 )
 
 func TestNewDefaultCredentialStoreUnsupportedOnOtherNonUnixBuilds(t *testing.T) {
-	store, err := NewDefaultCredentialStore()
+	store, err := NewDefaultCredentialStore(paths.FromEnviron(nil))
 	if store != nil {
 		t.Fatalf("NewDefaultCredentialStore returned store %T, want nil", store)
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -33,7 +34,7 @@ type runner struct {
 	newDoctorTokenValidator        func() auth.TokenValidator
 	newLiveTokenValidator          func() auth.TokenValidator
 	doctorReachabilityProbe        func(context.Context) error
-	doctorCacheDir                 func() string
+	environ                        []string // KEY=value process environment; commands read no other
 	buildDoctorReport              func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report
 	newCredentialStore             func() (storage.CredentialStore, error)
 	newLoginFlow                   func() auth.LoginFlow
@@ -56,7 +57,9 @@ func newRunner() *runner {
 	r.dataReader = func(ctx context.Context, o dataOptions, transport automation.Transport) (*chatservice.Service, error) {
 		return r.makeDataReader(ctx, o, transport)
 	}
-	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) { return storage.NewNamedCredentialStore(name) }
+	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
+		return storage.NewNamedCredentialStore(paths.FromEnviron(r.environ), name)
+	}
 	r.newChatSource = func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder livechat.Recorder) (livechat.Source, error) {
 		return livechat.NewIRCSource(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
 	}
@@ -71,19 +74,17 @@ func newRunner() *runner {
 		return r.newDoctorTokenValidator()
 	}
 	r.doctorReachabilityProbe = doctor.ProbeTwitchIRCReachability
-	r.doctorCacheDir = func() string {
-		return ""
-	}
+	r.environ = os.Environ()
 	r.buildDoctorReport = func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 		return doctor.RunWithOptions(ctx, cfg, doctor.Options{
-			CacheDir:          r.doctorCacheDir(),
+			Environ:           r.environ,
 			ConfigLoadError:   cfgErr,
 			ReachabilityProbe: r.doctorReachabilityProbe,
 			TokenValidator:    r.newDoctorTokenValidator(),
 		})
 	}
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
-		return storage.NewDefaultCredentialStore()
+		return storage.NewDefaultCredentialStore(paths.FromEnviron(r.environ))
 	}
 	r.newLoginFlow = func() auth.LoginFlow {
 		return auth.NewTwitchOAuthLoginFlow(auth.TwitchOAuthLoginFlowConfig{})

@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/auth/authtest"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
@@ -21,12 +22,13 @@ import (
 // not loginCapabilityScopes, rejects an unknown --capability: exit 2 with a
 // clear message, before any config, browser or network work.
 func TestLoginRejectsUnknownCapabilityWithUsageExit(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"--capability", "bogus", "--dry-run"},
 		{"--device", "--capability", "bogus", "--dry-run"},
 	} {
 		var stdout, stderr bytes.Buffer
-		code := newRunner().runLoginContext(context.Background(), args, &stdout, &stderr)
+		code := newTestRunner(t).runLoginContext(context.Background(), args, &stdout, &stderr)
 		if code != 2 {
 			t.Fatalf("args %q: code = %d, want 2", args, code)
 		}
@@ -44,6 +46,7 @@ func TestLoginRejectsUnknownCapabilityWithUsageExit(t *testing.T) {
 // printer strips terminal controls before redacting, keeps the prose around
 // "code:" readable, and still redacts a secret an escape byte tried to split.
 func TestPrintLoginErrorSanitisesRemoteText(t *testing.T) {
+	t.Parallel()
 	var stderr bytes.Buffer
 	err := errors.New("exchange Twitch OAuth code: Twitch returned HTTP 400: \x1b]0;pwned\x07 split\x1bsecret")
 
@@ -62,7 +65,8 @@ func TestPrintLoginErrorSanitisesRemoteText(t *testing.T) {
 }
 
 func TestLoginHelp(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	run := runCLI(t, r, "login", "--help")
 
@@ -80,12 +84,13 @@ func TestLoginHelp(t *testing.T) {
 }
 
 func TestLoginDryRunExplainsFlowAndRedactsSecrets(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:access-secret")
-	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "refresh-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:access-secret")
+	setEnv(r, "TWI_TWITCH_REFRESH_TOKEN=refresh-secret")
 
 	run := runCLI(t, r,
 		"login",
@@ -115,10 +120,9 @@ func TestLoginDryRunExplainsFlowAndRedactsSecrets(t *testing.T) {
 }
 
 func TestLoginUsesConfiguredRedirectURLWhenFlagNotExplicit(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(cfgPath, []byte(`twitch_redirect_url = "http://127.0.0.1:9999/custom/callback"`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -134,10 +138,9 @@ func TestLoginUsesConfiguredRedirectURLWhenFlagNotExplicit(t *testing.T) {
 }
 
 func TestLoginExplicitRedirectURIFlagOverridesConfig(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(cfgPath, []byte(`twitch_redirect_url = "http://127.0.0.1:9999/custom/callback"`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -156,10 +159,9 @@ func TestLoginExplicitRedirectURIFlagOverridesConfig(t *testing.T) {
 }
 
 func TestLoginWriteDefaultConfigCreatesFileOnlyWhenMissing(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 
 	run := runCLI(t, r, "login", "--config", cfgPath, "--dry-run", "--write-default-config")
@@ -202,11 +204,10 @@ func TestLoginWriteDefaultConfigCreatesFileOnlyWhenMissing(t *testing.T) {
 }
 
 func TestLoginDryRunIgnoresMalformedStoredCredentials(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	writeRawStoredCredentialFile(t, `{"version":1,"twitch":{"access_token":"oauth:stored-secret","expires_at":"oauth:bad-time"}}`)
+	writeRawStoredCredentialFile(t, r, `{"version":1,"twitch":{"access_token":"oauth:stored-secret","expires_at":"oauth:bad-time"}}`)
 
 	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml", "--dry-run")
 
@@ -220,10 +221,11 @@ func TestLoginDryRunIgnoresMalformedStoredCredentials(t *testing.T) {
 }
 
 func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	credentialStore := installMemoryCredentialStore(r)
 	login := installFakeLogin(t, r,
@@ -276,10 +278,11 @@ func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.
 }
 
 func TestLoginDebugLogRedactsOAuthFlowSecrets(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
 	installMemoryCredentialStore(r)
@@ -321,13 +324,12 @@ func TestLoginDebugLogRedactsOAuthFlowSecrets(t *testing.T) {
 }
 
 func TestLoginOverwritesMalformedStoredCredentialsWithoutPrintingTokens(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
-	writeRawStoredCredentialFile(t, `{"version":1,"twitch":{"access_token":"oauth:old-stored-secret","expires_at":"oauth:bad-time"}}`)
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
+	writeRawStoredCredentialFile(t, r, `{"version":1,"twitch":{"access_token":"oauth:old-stored-secret","expires_at":"oauth:bad-time"}}`)
 
 	login := installFakeLogin(t, r)
 	login.flow.QueueComplete(fakeLoginSuccess("new-access-secret", "new-refresh-secret"), nil)
@@ -337,7 +339,7 @@ func TestLoginOverwritesMalformedStoredCredentialsWithoutPrintingTokens(t *testi
 	if run.code != 0 {
 		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	store, err := storage.NewDefaultCredentialFileStore()
+	store, err := storage.NewDefaultCredentialFileStore(paths.FromEnviron(r.environ))
 	if err != nil {
 		t.Fatalf("NewDefaultCredentialFileStore returned error: %v", err)
 	}
@@ -356,10 +358,11 @@ func TestLoginOverwritesMalformedStoredCredentialsWithoutPrintingTokens(t *testi
 }
 
 func TestLoginCredentialSaveFailureIsRedacted(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	installMemoryCredentialStore(r).SetErrors(nil, errors.New("cannot write oauth:access-secret refresh_token=refresh-secret client_secret=client-secret"), nil)
 	login := installFakeLogin(t, r)
@@ -377,10 +380,11 @@ func TestLoginCredentialSaveFailureIsRedacted(t *testing.T) {
 }
 
 func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use environment variables or a private flat config file; oauth:storage-secret state=state-secret client_secret=client-secret", storage.ErrUnsupportedCredentialFilePlatform)
@@ -413,10 +417,11 @@ func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) 
 }
 
 func TestLoginCancellationIsClearAndRedacted(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	installFakeLogin(t, r)
 	r.newLoginContext = func(context.Context, time.Duration) (context.Context, context.CancelFunc) {
@@ -439,9 +444,10 @@ func TestLoginCancellationIsClearAndRedacted(t *testing.T) {
 // CLI-021: the login deadline derives from the command context, so an
 // interrupted command stops the OAuth flow before it starts.
 func TestLoginCanceledParentNeverStartsFlow(t *testing.T) {
-	r := newRunner()
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	t.Parallel()
+	r := newTestRunner(t)
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 	store := installMemoryCredentialStore(r)
 	login := installFakeLogin(t, r)
 	login.flow.QueueComplete(fakeLoginSuccess("access", "refresh"), nil)
@@ -460,10 +466,11 @@ func TestLoginCanceledParentNeverStartsFlow(t *testing.T) {
 }
 
 func TestLoginUnsupportedCallbackFailsClearly(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	run := runCLI(t, r, "login", "--config", t.TempDir()+"/missing.toml", "--redirect-uri", "https://example.com/callback")
 
@@ -479,10 +486,11 @@ func TestLoginUnsupportedCallbackFailsClearly(t *testing.T) {
 }
 
 func TestLoginBrowserFailureRedactsAuthorizationURLAndState(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	installFakeLogin(t, r, withAuthorizationURL("https://auth.example/authorize?state=state-secret&client_secret=client-secret"))
 	r.openLoginBrowser = func(context.Context, string) error {
@@ -501,10 +509,11 @@ func TestLoginBrowserFailureRedactsAuthorizationURLAndState(t *testing.T) {
 }
 
 func TestLoginOAuthFailureIsRedacted(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	login := installFakeLogin(t, r)
 	login.flow.QueueComplete(auth.LoginResult{}, errors.New("provider rejected authorization_code=callback-code state=state-secret access_token=oauth:access-secret refresh_token=refresh-secret client_secret=client-secret"))

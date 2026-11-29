@@ -32,6 +32,7 @@ func readCursorFile(t *testing.T, path string) history.Checkpoint {
 }
 
 func TestHistoryCursorFileKeepsFingerprintAndSelector(t *testing.T) {
+	t.Parallel()
 	path, s, at := historyFixture(t, 3)
 	o := historyOptions(path)
 	o.cursorFile = filepath.Join(t.TempDir(), "cursor")
@@ -48,6 +49,7 @@ func TestHistoryCursorFileKeepsFingerprintAndSelector(t *testing.T) {
 }
 
 func TestHistoryCursorFileRejectsAnotherSelection(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 3)
 	cursor := filepath.Join(t.TempDir(), "cursor")
 	first := historyOptions(path)
@@ -75,6 +77,7 @@ func TestHistoryCursorFileRejectsAnotherSelection(t *testing.T) {
 }
 
 func TestHistoryCursorFileRejectsNegativePosition(t *testing.T) {
+	t.Parallel()
 	path, s, at := historyFixture(t, 3)
 	o := historyOptions(path)
 	o.cursorFile = filepath.Join(t.TempDir(), "cursor")
@@ -89,6 +92,7 @@ func TestHistoryCursorFileRejectsNegativePosition(t *testing.T) {
 }
 
 func TestHistoryAfterRejectsForeignCursor(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 3)
 	o := historyOptions(path)
 	o.offset = ""
@@ -103,6 +107,7 @@ func TestHistoryAfterRejectsForeignCursor(t *testing.T) {
 }
 
 func TestHistoryOffsetEndCheckpointsHighWaterWithoutOutput(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 5)
 	o := historyOptions(path)
 	o.offset = "end"
@@ -117,6 +122,7 @@ func TestHistoryOffsetEndCheckpointsHighWaterWithoutOutput(t *testing.T) {
 }
 
 func TestHistoryTailShortOfLastWarnsOnlyWhenPartial(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 2)
 	o := historyOptions(path)
 	o.offset = ""
@@ -139,6 +145,7 @@ func TestHistoryTailShortOfLastWarnsOnlyWhenPartial(t *testing.T) {
 }
 
 func TestHistoryEventTimeSinceNotesCoverageUnlessQuiet(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 1)
 	o := historyOptions(path)
 	o.since = at.Add(-time.Hour).Format(time.RFC3339Nano)

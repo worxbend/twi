@@ -13,7 +13,7 @@ import (
 
 // runProfile implements `twi profile list|show|set <name>`, the theme
 // management surface documented alongside the Ctrl+T settings view.
-func runProfile(args []string, stdout, stderr io.Writer) exitCode {
+func runProfile(environ, args []string, stdout, stderr io.Writer) exitCode {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, "usage: twi profile list|show|set <name>")
 		return exitOK
@@ -25,23 +25,23 @@ func runProfile(args []string, stdout, stderr io.Writer) exitCode {
 
 	switch args[0] {
 	case "list":
-		return runProfileList(args[1:], stdout, stderr)
+		return runProfileList(environ, args[1:], stdout, stderr)
 	case "show":
-		return runProfileShow(args[1:], stdout, stderr)
+		return runProfileShow(environ, args[1:], stdout, stderr)
 	case "set":
-		return runProfileSet(args[1:], stdout, stderr)
+		return runProfileSet(environ, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown profile command %q\n", args[0])
 		return exitUsage
 	}
 }
 
-func runProfileList(args []string, stdout, stderr io.Writer) exitCode {
+func runProfileList(environ, args []string, stdout, stderr io.Writer) exitCode {
 	cfgPath, code, ok := parseConfigPathFlag("profile list", args, stderr)
 	if !ok {
 		return code
 	}
-	cfg, ok := loadConfigOrReport(cfgPath, stderr)
+	cfg, ok := loadConfigOrReport(environ, cfgPath, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -56,12 +56,12 @@ func runProfileList(args []string, stdout, stderr io.Writer) exitCode {
 	return exitOK
 }
 
-func runProfileShow(args []string, stdout, stderr io.Writer) exitCode {
+func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
 	cfgPath, code, ok := parseConfigPathFlag("profile show", args, stderr)
 	if !ok {
 		return code
 	}
-	cfg, ok := loadConfigOrReport(cfgPath, stderr)
+	cfg, ok := loadConfigOrReport(environ, cfgPath, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -79,7 +79,7 @@ func runProfileShow(args []string, stdout, stderr io.Writer) exitCode {
 	return exitOK
 }
 
-func runProfileSet(args []string, stdout, stderr io.Writer) exitCode {
+func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
 	fs := flag.NewFlagSet("profile set", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var cfgPath string
@@ -128,7 +128,7 @@ func runProfileSet(args []string, stdout, stderr io.Writer) exitCode {
 	// profile set edits the config file, so it loads the file alone: loading
 	// the env-merged config and writing it back would snapshot unrelated
 	// env-only values into config.toml.
-	cfg, err := config.Load(nil, config.Overrides{ConfigPath: cfgPath})
+	cfg, err := config.LoadFileOnly(environ, config.Overrides{ConfigPath: cfgPath})
 	if err != nil {
 		reportLoadConfigError(stderr, err)
 		return exitInternal

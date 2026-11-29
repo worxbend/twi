@@ -71,7 +71,7 @@ var exitPins = []exitPin{
 	}},
 	{name: "chat with an invalid channel is usage", want: 2, stderr: "invalid channel login", args: func(t *testing.T, r *runner) []string {
 		withLiveToken(t, r, auth.TokenValidationValid)
-		t.Setenv("TWI_DEFAULT_CHANNELS", "bad channel!")
+		setEnv(r, "TWI_DEFAULT_CHANNELS=bad channel!")
 		return []string{"chat", "--config", missingConfig(t)}
 	}},
 	{name: "chat IRC TUI failure fails internally", want: 1, stderr: "live chat: terminal gone", args: func(t *testing.T, r *runner) []string {
@@ -117,23 +117,23 @@ var exitPins = []exitPin{
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login without a credential store is local storage", want: 7, stderr: "prepare credential storage: credential store unavailable", args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login credential save failure is local storage", want: 7, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		installMemoryCredentialStore(r).SetErrors(nil, errors.New("disk full"), nil)
 		installFakeLogin(t, r).flow.QueueComplete(fakeLoginSuccess("access", "refresh"), nil)
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login OAuth failure fails internally", want: 1, args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		installMemoryCredentialStore(r)
 		installFakeLogin(t, r).flow.QueueComplete(auth.LoginResult{}, errors.New("provider rejected"))
 		return []string{"login", "--config", missingConfig(t)}
@@ -142,23 +142,23 @@ var exitPins = []exitPin{
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 	{name: "device login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 	{name: "device login without a credential store is local storage", want: 7, stderr: "prepare credential storage: credential store unavailable", args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 	{name: "device login credential save failure is local storage", want: 7, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		installMemoryCredentialStore(r).SetErrors(nil, errors.New("disk full"), nil)
 		r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{} }
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 	{name: "device login flow failure fails internally", want: 1, stderr: "complete device login", args: func(t *testing.T, r *runner) []string {
-		withLoginClient(t)
+		withLoginClient(r)
 		installMemoryCredentialStore(r)
 		r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceWaitFailure{} }
 		return []string{"login", "--device", "--config", missingConfig(t)}
@@ -215,6 +215,7 @@ var exitPins = []exitPin{
 // The numbers are the published contract (PLAN.md §7, ADR 0007,
 // docs/automation.md); a renumbered constant would silently break it.
 func TestExitCodeValuesMatchContract(t *testing.T) {
+	t.Parallel()
 	contract := []exitCode{exitOK, exitInternal, exitUsage, exitAuth, exitUnavailable, exitRejected, exitCoverage, exitLocalIO, exitPartialBatch}
 	for want, code := range contract {
 		if int(code) != want {
@@ -226,6 +227,7 @@ func TestExitCodeValuesMatchContract(t *testing.T) {
 // TestOutcomeExitPinsProducerCodes pins the exit status of every producer
 // outcome; produce, chat --allow-send and the TUI sender rely on it.
 func TestOutcomeExitPinsProducerCodes(t *testing.T) {
+	t.Parallel()
 	for outcome, want := range map[producer.Outcome]exitCode{
 		producer.OutcomeSent: 0, producer.OutcomeUnconfirmed: 0, producer.OutcomeInvalid: 2,
 		producer.OutcomeAuthFailed: 3, producer.OutcomeUnavailable: 4, producer.OutcomeRejected: 5,
@@ -238,11 +240,10 @@ func TestOutcomeExitPinsProducerCodes(t *testing.T) {
 }
 
 func TestRunContextExitCodesPerFailureClass(t *testing.T) {
+	t.Parallel()
 	for _, pin := range exitPins {
 		t.Run(pin.name, func(t *testing.T) {
-			clearTWIEnv(t)
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			r := newRunner()
+			r := newTestRunner(t)
 			args := pin.args(t, r)
 			var stdout, stderr bytes.Buffer
 
@@ -307,7 +308,7 @@ func withoutCredentialStore(r *runner) {
 func withLiveToken(t *testing.T, r *runner, status auth.TokenValidationStatus) {
 	t.Helper()
 	withoutCredentialStore(r)
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:pin-token")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:pin-token")
 	fake := twitchtest.NewFakeTokenValidator()
 	fake.SetDefault(auth.TokenValidationResult{Status: status, Identity: auth.TokenIdentity{Login: "viewer"}, Scopes: auth.RequiredChatScopes()}, nil)
 	r.newLiveTokenValidator = func() auth.TokenValidator { return fake }
@@ -319,10 +320,8 @@ func withFailingTUI(r *runner) {
 	}
 }
 
-func withLoginClient(t *testing.T) {
-	t.Helper()
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+func withLoginClient(r *runner) {
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id", "TWI_TWITCH_CLIENT_SECRET=client-secret")
 }
 
 // deviceWaitFailure is a device flow whose consent wait fails.

@@ -34,9 +34,8 @@ func (transportAuth) Identity() auth.TokenIdentity {
 	return auth.TokenIdentity{UserID: "sender", Login: "bot"}
 }
 func TestIRCAutomationActionUsesUnconfirmedOutcome(t *testing.T) {
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "fake-client")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "fake-token")
-	runner := newRunner()
+	t.Parallel()
+	runner := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
 	requests := 0
 	runner.producerDelivery = func(_ context.Context, _ config.Config, _ credentialLoadStatus, options producerOptions) (*producer.Service, error) {
 		if options.transport != "irc" || !options.action || options.authMode != "user" {
@@ -67,7 +66,7 @@ func TestAppSendIsolationAndActionConflictsBeforeNetwork(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"produce", "-t", "alpha", "--auth", "app", "-m", "hi"}, {"produce", "-t", "alpha", "--sender", "bot", "-m", "hi"}, {"produce", "-t", "alpha", "--shared-chat", "source", "-m", "hi"}, {"produce", "-t", "alpha", "--auth", "app", "--sender", "bot", "--transport", "irc", "-m", "hi"}, {"produce", "-t", "alpha", "--action", "-m", "hi"}} {
 		var stdout, stderr bytes.Buffer
-		runner := newRunner()
+		runner := newTestRunner(t)
 		runner.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
 			t.Fatal("network factory reached on usage error")
 			return nil, nil

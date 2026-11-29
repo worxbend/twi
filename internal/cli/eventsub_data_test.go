@@ -15,6 +15,7 @@ import (
 )
 
 func TestEventSubPartialIdentityResolution(t *testing.T) {
+	t.Parallel()
 	selected := []string{"alpha", "missing", "beta"}
 	users := []broadcast.UserIdentity{{Login: "BETA", UserID: "2"}, {Login: "alpha", UserID: "1"}}
 	if _, _, err := resolveEventSubChannels(selected, users, false); err == nil {
@@ -35,6 +36,7 @@ func TestEventSubPartialIdentityResolution(t *testing.T) {
 // TestEventSubSubscriberAdaptsHelix pins NET-010: the cli adapter hands the
 // eventsub port Helix's cost and its typed rate-limit error unchanged.
 func TestEventSubSubscriberAdaptsHelix(t *testing.T) {
+	t.Parallel()
 	var status atomic.Int32
 	status.Store(http.StatusAccepted)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

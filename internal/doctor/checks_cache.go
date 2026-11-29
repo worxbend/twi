@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/paths"
 )
 
 // cacheCheck reports whether twi can write to its cache directory without
@@ -18,10 +18,10 @@ import (
 // it (today, for the default debug log). Doctor used to create it here, through
 // a write probe, which broke the package's read-only promise and left a
 // directory behind on machines that would never use it.
-func cacheCheck(cacheDir string) Check {
+func cacheCheck(cacheDir string, environ []string) Check {
 	const name = "cache directory"
 	if strings.TrimSpace(cacheDir) == "" {
-		defaultDir, err := config.DefaultCacheDir()
+		defaultDir, err := paths.FromEnviron(environ).CacheDir()
 		if err != nil {
 			return warnCheck(name, fmt.Sprintf("path unavailable: %v", err))
 		}
@@ -54,12 +54,12 @@ func cacheCheck(cacheDir string) Check {
 // This only reports. `twi doctor` is a diagnostic command, and deleting a
 // user's files as a side effect of asking for a report would be a surprise;
 // the check says what to remove and leaves the choice to the reader.
-func legacyAssetCacheCheck(cacheDir string) Check {
+func legacyAssetCacheCheck(cacheDir string, environ []string) Check {
 	const (
 		name        = "legacy asset cache"
 		nonePresent = "none present"
 	)
-	assetDir, err := legacyAssetCacheDir(cacheDir)
+	assetDir, err := legacyAssetCacheDir(cacheDir, environ)
 	if err != nil {
 		return okCheck(name, "no cache directory to check")
 	}
@@ -102,11 +102,11 @@ func directorySize(root string) (bytes int64, files int) {
 	return bytes, files
 }
 
-func legacyAssetCacheDir(cacheDir string) (string, error) {
+func legacyAssetCacheDir(cacheDir string, environ []string) (string, error) {
 	if strings.TrimSpace(cacheDir) != "" {
 		return filepath.Join(cacheDir, "assets"), nil
 	}
-	dir, err := config.DefaultCacheDir()
+	dir, err := paths.FromEnviron(environ).CacheDir()
 	if err != nil {
 		return "", err
 	}

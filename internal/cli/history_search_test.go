@@ -14,6 +14,7 @@ import (
 )
 
 func TestHistorySearchBoundedAndModerated(t *testing.T) {
+	t.Parallel()
 	path, s, _ := historyFixture(t, 3)
 	ctx := context.Background()
 	var out, diagnostics bytes.Buffer
@@ -39,6 +40,7 @@ func TestHistorySearchBoundedAndModerated(t *testing.T) {
 }
 
 func TestHistorySearchRejectsBeforeOpeningStore(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "missing", "chat.db")
 	for _, args := range [][]string{{"--history", path, "--query", "hello", "--limit", "1001"}, {"--history", path}, {"--history", path, "--query", "hello", "extra"}} {
 		var out, diagnostics bytes.Buffer
@@ -53,6 +55,7 @@ type searchErrorSink struct{ err error }
 func (s searchErrorSink) Write([]byte) (int, error) { return 0, s.err }
 
 func TestHistorySearchOutputExitContract(t *testing.T) {
+	t.Parallel()
 	path, _, _ := historyFixture(t, 1)
 	for _, test := range []struct {
 		err  error

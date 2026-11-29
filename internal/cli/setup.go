@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -129,7 +128,7 @@ func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Re
 		return code
 	}
 
-	cfg, err := config.Load(os.Environ(), config.Overrides{ConfigPath: opts.cfgPath})
+	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: opts.cfgPath})
 	if err != nil {
 		reportLoadConfigError(stderr, err)
 		return exitInternal

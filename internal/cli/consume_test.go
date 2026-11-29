@@ -49,6 +49,7 @@ var consumeLiveCases = []consumeLiveCase{
 // TestConsumeLiveExitCodesAndOutput pins consumeLive's readiness buffering,
 // filtering and exit codes over a closed, pre-filled event stream.
 func TestConsumeLiveExitCodesAndOutput(t *testing.T) {
+	t.Parallel()
 	for _, tt := range consumeLiveCases {
 		t.Run(tt.name, func(t *testing.T) {
 			events := make(chan chatservice.Event, len(tt.events))
@@ -100,6 +101,7 @@ func messageIDsInOrder(output string, events []chatservice.Event) []string {
 }
 
 func TestConsumeLiveReturnsZeroWhenContextEnds(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var stdout, stderr bytes.Buffer

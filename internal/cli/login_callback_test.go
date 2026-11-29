@@ -174,9 +174,10 @@ func TestNewLocalLoginCallbackWaiterRequiresExpectedState(t *testing.T) {
 // Twitch may redirect at once for an app the user already authorized, so the
 // waiter must know the state before the browser opens.
 func TestLoginGivesCallbackWaiterTheStateBeforeOpeningBrowser(t *testing.T) {
-	r := newRunner()
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	t.Parallel()
+	r := newTestRunner(t)
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 	installMemoryCredentialStore(r)
 	login := installFakeLogin(t, r)
 	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)

@@ -6,7 +6,8 @@ import (
 )
 
 func TestMockChat(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	run := runCLI(t, r, "chat", "--mock", "--channel", "example")
 
@@ -19,11 +20,10 @@ func TestMockChat(t *testing.T) {
 }
 
 func TestMockChatIgnoresMalformedStoredCredentials(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	writeRawStoredCredentialFile(t, `{"version":1,"twitch":{"access_token":"oauth:stored-secret","expires_at":"oauth:bad-time"}}`)
+	writeRawStoredCredentialFile(t, r, `{"version":1,"twitch":{"access_token":"oauth:stored-secret","expires_at":"oauth:bad-time"}}`)
 
 	run := runCLI(t, r, "chat", "--mock", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
@@ -39,9 +39,9 @@ func TestMockChatIgnoresMalformedStoredCredentials(t *testing.T) {
 // `twi chat` with no configured channel now launches into the empty state
 // instead of exiting; only missing credentials still stop it.
 func TestChatWithoutChannelsDoesNotExitEarly(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
 	run := runCLI(t, r, "chat", "--mock", "--config", t.TempDir()+"/missing.toml")
 	if run.code != 0 {
 		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)

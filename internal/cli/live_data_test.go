@@ -65,6 +65,7 @@ func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testin
 }
 
 func TestDataErrorCodeClassifiesFailures(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		err      error
@@ -115,10 +116,10 @@ var makeDataReaderCases = []makeDataReaderCase{
 }
 
 func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
+	t.Parallel()
 	for _, tt := range makeDataReaderCases {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("TWI_TWITCH_OAUTH_TOKEN", tt.token)
-			r := newRunner()
+			r := newTestRunner(t, "TWI_TWITCH_OAUTH_TOKEN="+tt.token)
 			r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
 
 			service, err := r.makeDataReader(context.Background(), tt.options(t), tt.transport)

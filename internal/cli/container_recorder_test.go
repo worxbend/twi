@@ -42,7 +42,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	r := newRunner()
+	r := newTestRunner(t)
 	r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return containerRecorderReader{}, nil }})
 	}

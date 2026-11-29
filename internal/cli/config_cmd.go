@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/paths"
 )
 
 func (r *runner) runConfig(args []string, stdout, stderr io.Writer) exitCode {
@@ -40,7 +41,7 @@ func (r *runner) runConfig(args []string, stdout, stderr io.Writer) exitCode {
 		path := strings.TrimSpace(cfgPath)
 		if path == "" {
 			var err error
-			path, err = config.DefaultPath()
+			path, err = paths.FromEnviron(r.environ).ConfigFile()
 			if err != nil {
 				fmt.Fprintf(stderr, "config path: %s\n", config.RedactDisplayValue(err.Error()))
 				return exitInternal
@@ -53,7 +54,7 @@ func (r *runner) runConfig(args []string, stdout, stderr io.Writer) exitCode {
 		if !ok {
 			return code
 		}
-		cfg, ok := loadConfigOrReport(cfgPath, stderr)
+		cfg, ok := loadConfigOrReport(r.environ, cfgPath, stderr)
 		if !ok {
 			return exitInternal
 		}

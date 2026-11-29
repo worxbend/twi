@@ -112,7 +112,7 @@ func (r *runner) RunContext(ctx context.Context, args []string, stdin io.Reader,
 	case "login":
 		return int(r.runLoginContext(ctx, args[1:], stdout, stderr))
 	case "profile":
-		return int(runProfile(args[1:], stdout, stderr))
+		return int(runProfile(r.environ, args[1:], stdout, stderr))
 	case "setup":
 		return int(r.runSetupContext(ctx, args[1:], stdin, stdout, stderr))
 	default:

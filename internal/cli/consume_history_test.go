@@ -41,6 +41,7 @@ func historyOptions(path string) consumeOptions {
 	return consumeOptions{dataOptions: dataOptions{channels: []string{"alpha"}, historyPath: path, format: "jsonl"}, offset: "beginning", historical: true, timeField: "event", events: "messages"}
 }
 func TestHistoryReplayPagesAndResume(t *testing.T) {
+	t.Parallel()
 	path, s, at := historyFixture(t, 700)
 	o := historyOptions(path)
 	o.after = s.Cursor(1)
@@ -54,6 +55,7 @@ func TestHistoryReplayPagesAndResume(t *testing.T) {
 	}
 }
 func TestHistoryCountCheckpointResume(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 300)
 	o := historyOptions(path)
 	o.cursorFile = filepath.Join(t.TempDir(), "cursor")
@@ -77,6 +79,7 @@ func TestHistoryCountCheckpointResume(t *testing.T) {
 	}
 }
 func TestHistoryCoverageFailsBeforeOutput(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 1)
 	o := historyOptions(path)
 	o.channels = []string{"missing"}
@@ -90,6 +93,7 @@ func TestHistoryCoverageFailsBeforeOutput(t *testing.T) {
 	}
 }
 func TestHistoryTailDoesNotReplayWholeStore(t *testing.T) {
+	t.Parallel()
 	path, _, at := historyFixture(t, 700)
 	o := historyOptions(path)
 	o.last = 3
@@ -123,6 +127,7 @@ func (w *appendDuringReplay) Write(p []byte) (int, error) {
 	return n, e
 }
 func TestHistoryReplayFollowNoHandoverLoss(t *testing.T) {
+	t.Parallel()
 	path, s, at := historyFixture(t, 2)
 	o := historyOptions(path)
 	o.follow = true
@@ -146,6 +151,7 @@ func TestHistoryReplayFollowNoHandoverLoss(t *testing.T) {
 }
 
 func TestHistoryTailAllEventsUsesPerChannelBoundaries(t *testing.T) {
+	t.Parallel()
 	path, s, at := historyFixture(t, 1)
 	ctx := context.Background()
 	if e := s.BeginCapture(ctx, "beta", "beta-session", "irc", at.Add(-time.Minute)); e != nil {
@@ -189,6 +195,7 @@ func TestHistoryTailAllEventsUsesPerChannelBoundaries(t *testing.T) {
 	}
 }
 func TestFutureUntilRequiresFollowBeforeOpeningStore(t *testing.T) {
+	t.Parallel()
 	o := historyOptions("/missing/database")
 	o.until = time.Now().Add(time.Hour).Format(time.RFC3339Nano)
 	var out, diagnostics bytes.Buffer

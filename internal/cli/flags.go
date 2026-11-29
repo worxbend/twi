@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,8 +43,8 @@ func parseConfigPathFlag(name string, args []string, stderr io.Writer) (string, 
 
 // loadConfigOrReport loads the env-merged config for a read-only subcommand,
 // reporting a load failure to stderr.
-func loadConfigOrReport(cfgPath string, stderr io.Writer) (config.Config, bool) {
-	cfg, err := config.Load(os.Environ(), config.Overrides{ConfigPath: cfgPath})
+func loadConfigOrReport(environ []string, cfgPath string, stderr io.Writer) (config.Config, bool) {
+	cfg, err := config.Load(environ, config.Overrides{ConfigPath: cfgPath})
 	if err != nil {
 		reportLoadConfigError(stderr, err)
 		return config.Config{}, false

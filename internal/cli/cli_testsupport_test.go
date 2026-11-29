@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/auth/authtest"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
@@ -25,6 +26,26 @@ type cliResult struct {
 	code   int
 	stdout string
 	stderr string
+}
+
+// newTestRunner is newRunner with a private environment: a fresh HOME with
+// its config and cache directories, plus environ. Tests never read the
+// developer's shell, config or saved credentials, so they can run in parallel.
+func newTestRunner(t *testing.T, environ ...string) *runner {
+	t.Helper()
+	home := t.TempDir()
+	r := newRunner()
+	r.environ = append([]string{
+		"HOME=" + home,
+		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
+		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
+	}, environ...)
+	return r
+}
+
+// setEnv adds KEY=value entries to r's environment; a later entry wins.
+func setEnv(r *runner, entries ...string) {
+	r.environ = append(r.environ, entries...)
 }
 
 func runCLI(t *testing.T, r *runner, args ...string) cliResult {
@@ -158,30 +179,6 @@ func (r *runner) installValidLiveTokenValidator(t *testing.T, login string) *twi
 	return fake
 }
 
-func TestMain(m *testing.M) {
-
-	dir, err := os.MkdirTemp("", "twi-cli-test-config-")
-	if err != nil {
-		panic(err)
-	}
-	cacheDir, err := os.MkdirTemp("", "twi-cli-test-cache-")
-	if err != nil {
-		panic(err)
-	}
-	if err := os.Setenv("XDG_CONFIG_HOME", dir); err != nil {
-		panic(err)
-	}
-	if err := os.Setenv("XDG_CACHE_HOME", cacheDir); err != nil {
-		panic(err)
-	}
-	_ = os.Setenv("TWI_DEBUG_LOG", "")
-	_ = os.Setenv("TWI_DEBUG_LOG_PATH", "")
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	_ = os.RemoveAll(cacheDir)
-	os.Exit(code)
-}
-
 func doctorCheck(t *testing.T, report doctor.Report, name string) doctor.Check {
 	t.Helper()
 	for _, check := range report.Checks {
@@ -218,44 +215,11 @@ func assertOutputDoesNotContain(t *testing.T, output string, values ...string) {
 	}
 }
 
-func clearTwitchCredentialEnv(t *testing.T) {
+// writeStoredCredentialFixture saves record in the default credential file
+// of r's environment.
+func writeStoredCredentialFixture(t *testing.T, r *runner, record storage.CredentialRecord) {
 	t.Helper()
-	for _, key := range []string{
-		"TWI_TWITCH_USERNAME",
-		"TWI_TWITCH_OAUTH_TOKEN",
-		"TWI_TWITCH_REFRESH_TOKEN",
-		"TWI_TWITCH_CLIENT_ID",
-		"TWI_TWITCH_CLIENT_SECRET",
-		"TWITCH_USERNAME",
-		"TWITCH_ACCESS_TOKEN",
-		"TWITCH_REFRESH_TOKEN",
-		"TWITCH_CLIENT_ID",
-		"TWITCH_CLIENT_SECRET",
-	} {
-		t.Setenv(key, "")
-	}
-}
-
-// clearTWIEnv blanks every TWI_/TWITCH_ variable present in the environment,
-// so tests that assert on config-file values are not affected by whatever a
-// developer shell happens to export. Blank values are enough: config.Load
-// skips empty env entries exactly as if they were unset.
-func clearTWIEnv(t *testing.T) {
-	t.Helper()
-	for _, entry := range os.Environ() {
-		key, _, ok := strings.Cut(entry, "=")
-		if !ok {
-			continue
-		}
-		if strings.HasPrefix(key, "TWI_") || strings.HasPrefix(key, "TWITCH_") {
-			t.Setenv(key, "")
-		}
-	}
-}
-
-func writeStoredCredentialFixture(t *testing.T, record storage.CredentialRecord) {
-	t.Helper()
-	store, err := storage.NewDefaultCredentialFileStore()
+	store, err := storage.NewDefaultCredentialFileStore(paths.FromEnviron(r.environ))
 	if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {
 		t.Skipf("credential-file fallback unsupported on this platform: %v", err)
 	}
@@ -267,16 +231,17 @@ func writeStoredCredentialFixture(t *testing.T, record storage.CredentialRecord)
 	}
 }
 
-func writeRawStoredCredentialFile(t *testing.T, content string) {
+func writeRawStoredCredentialFile(t *testing.T, r *runner, content string) {
 	t.Helper()
-	if _, err := storage.NewDefaultCredentialFileStore(); errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {
+	env := paths.FromEnviron(r.environ)
+	if _, err := storage.NewDefaultCredentialFileStore(env); errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {
 		t.Skipf("credential-file fallback unsupported on this platform: %v", err)
 	} else if err != nil {
 		t.Fatalf("NewDefaultCredentialFileStore returned error: %v", err)
 	}
-	path, err := storage.DefaultCredentialFilePath()
+	path, err := env.CredentialFile()
 	if err != nil {
-		t.Fatalf("DefaultCredentialFilePath returned error: %v", err)
+		t.Fatalf("CredentialFile returned error: %v", err)
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, storage.CredentialDirectoryMode); err != nil {

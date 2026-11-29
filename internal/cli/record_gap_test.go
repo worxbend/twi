@@ -112,10 +112,11 @@ var recordGapCases = []recordGapCase{
 // writes to history and prints in JSONL diagnostics. Both are persisted or
 // published contracts, so the wire values must never change.
 func TestRecordPersistsGapReasonsVerbatim(t *testing.T) {
+	t.Parallel()
 	for _, tt := range recordGapCases {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "private", "history.db")
-			r := newRunner()
+			r := newTestRunner(t)
 			r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 				cfg := tt.config()
 				cfg.Channels = twitchtest.MustChannels("alpha")

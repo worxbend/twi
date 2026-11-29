@@ -6,7 +6,8 @@ import (
 )
 
 func TestHelp(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	run := runCLI(t, r, "--help")
 

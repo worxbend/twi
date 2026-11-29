@@ -15,6 +15,7 @@ import (
 // to nil, so broadcast.Session.Has would report the feature wired and the
 // feature would panic instead of staying switched off.
 func TestHelixFactoriesReturnNilWithoutCredentials(t *testing.T) {
+	t.Parallel()
 	var empty config.Config
 	tokenSource := func() string { return "" }
 
@@ -53,6 +54,7 @@ func TestHelixFactoriesReturnNilWithoutCredentials(t *testing.T) {
 // TestHelixFactoriesBuildWithCredentials is the other half: with credentials
 // present, each factory actually returns an adapter.
 func TestHelixFactoriesBuildWithCredentials(t *testing.T) {
+	t.Parallel()
 	var cfg config.Config
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.OAuthToken = "oauth:token"

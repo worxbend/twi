@@ -15,6 +15,7 @@ import (
 )
 
 func TestCredentialHolderReturnsInitialCredentials(t *testing.T) {
+	t.Parallel()
 	holder := &credentialHolder{creds: auth.Credential{
 		Login:   "viewer",
 		Access:  "oauth:first",
@@ -28,6 +29,7 @@ func TestCredentialHolderReturnsInitialCredentials(t *testing.T) {
 }
 
 func TestCredentialHolderAppliesRefresh(t *testing.T) {
+	t.Parallel()
 	holder := &credentialHolder{creds: auth.Credential{
 		Access:  "oauth:old",
 		Refresh: "refresh-old",
@@ -55,6 +57,7 @@ func TestCredentialHolderAppliesRefresh(t *testing.T) {
 // then carries an empty one. Overwriting with that would discard a still-valid
 // credential and make the next refresh impossible.
 func TestCredentialHolderKeepsRefreshTokenWhenNotRotated(t *testing.T) {
+	t.Parallel()
 	holder := &credentialHolder{creds: auth.Credential{
 		Access:  "oauth:old",
 		Refresh: "refresh-keep",
@@ -75,6 +78,7 @@ func TestCredentialHolderKeepsRefreshTokenWhenNotRotated(t *testing.T) {
 // had invalidated. The documented way out was the thing that made the session
 // unrecoverable.
 func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Twitch = config.TwitchConfig{
 		Username:     "viewer",
@@ -110,6 +114,7 @@ func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
 // TestTransportRefreshCallbackUpdatesHolder closes the loop: the callback the
 // transport invokes on a successful refresh is what makes the holder current.
 func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Twitch = config.TwitchConfig{OAuthToken: "oauth:stale", RefreshToken: "refresh-stale"}
 	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential()}
@@ -131,6 +136,7 @@ func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
 }
 
 func TestCredentialHolderIsSafeForConcurrentUse(t *testing.T) {
+	t.Parallel()
 	holder := &credentialHolder{creds: auth.Credential{Access: "oauth:start"}}
 	done := make(chan struct{})
 	go func() {
@@ -152,6 +158,7 @@ func TestCredentialHolderIsSafeForConcurrentUse(t *testing.T) {
 // Failure messages name the leak but never print the log, which would hold the
 // token.
 func TestRotatedTokensAreRedactedFromDebugLog(t *testing.T) {
+	t.Parallel()
 	const rotatedAccess = "rotatedaccesstokenfixture"
 	const rotatedRefresh = "rotatedrefreshtokenfixture"
 	cfg := config.Default()

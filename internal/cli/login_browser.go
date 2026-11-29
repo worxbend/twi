@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/worxbend/twi/internal/paths"
 )
 
 // openBrowser hands targetURL to $BROWSER, open or xdg-open.
@@ -27,7 +28,8 @@ func (r *runner) openBrowser(ctx context.Context, targetURL string) error {
 	}
 
 	var candidates [][]string
-	if browser := strings.TrimSpace(os.Getenv("BROWSER")); browser != "" {
+	browser, _ := paths.FromEnviron(r.environ).LookupEnv("BROWSER")
+	if browser = strings.TrimSpace(browser); browser != "" {
 		candidates = append(candidates, append(strings.Fields(browser), targetURL))
 	}
 

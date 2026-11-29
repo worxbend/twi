@@ -2,10 +2,17 @@
 
 package storage
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/worxbend/twi/internal/paths"
+)
 
 func TestNewDefaultCredentialStoreUsesUnixFileFallback(t *testing.T) {
-	store, err := NewDefaultCredentialStore()
+	t.Parallel()
+	home := t.TempDir()
+	store, err := NewDefaultCredentialStore(paths.FromEnviron([]string{"HOME=" + home}))
 	if err != nil {
 		t.Fatalf("NewDefaultCredentialStore returned error: %v", err)
 	}
@@ -13,7 +20,7 @@ func TestNewDefaultCredentialStoreUsesUnixFileFallback(t *testing.T) {
 	if !ok {
 		t.Fatalf("default credential store = %T, want *CredentialFileStore", store)
 	}
-	if fileStore.Path() == "" {
-		t.Fatal("default credential file store path is empty")
+	if dir, err := filepath.Rel(home, fileStore.Path()); err != nil || !filepath.IsLocal(dir) {
+		t.Fatalf("default credential file store path = %q, want under HOME %q", fileStore.Path(), home)
 	}
 }

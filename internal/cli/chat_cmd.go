@@ -61,13 +61,13 @@ func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code exi
 
 // chatConfig loads the effective configuration for `twi chat`; config.Load
 // applies any channels named on the command line over the configured defaults.
-func chatConfig(opts chatOptions, stderr io.Writer) (config.Config, bool) {
+func chatConfig(environ []string, opts chatOptions, stderr io.Writer) (config.Config, bool) {
 	overrides := config.Overrides{
 		ConfigPath: opts.configPath,
 		Channels:   []string(opts.channels),
 	}
 	applyDebugFlagOverrides(&overrides, opts.debugFlags)
-	return loadSessionConfigOrReport(overrides, stderr)
+	return loadSessionConfigOrReport(environ, overrides, stderr)
 }
 
 func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
@@ -91,7 +91,7 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 		fmt.Fprintln(stderr, "--history conflicts with --mock and --record-history")
 		return exitUsage
 	}
-	cfg, ok := chatConfig(opts, stderr)
+	cfg, ok := chatConfig(r.environ, opts, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -99,7 +99,7 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 		return r.runHistoryChat(ctx, cfg, opts.historyPath, stdout, stderr, opts.allowSend)
 	}
 	if opts.mock {
-		return runMockChatContext(ctx, cfg, stdout, stderr)
+		return runMockChatContext(ctx, cfg, r.environ, stdout, stderr)
 	}
 	if opts.transport == automation.TransportEventSub {
 		return r.runServiceChat(ctx, cfg, opts, stdout, stderr)
@@ -110,8 +110,8 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 // runMockChatContext drives the shell against the built-in mock chat source,
 // which needs no credentials and no network. It is how the UI is exercised
 // without a Twitch account.
-func runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) exitCode {
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
+func runMockChatContext(ctx context.Context, cfg config.Config, environ []string, stdout, stderr io.Writer) exitCode {
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, environ, stderr)
 	if !ok {
 		return exitInternal
 	}

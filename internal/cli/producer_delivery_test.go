@@ -96,6 +96,7 @@ func TestNewUserProducerDeliverySelectsTheTransport(t *testing.T) {
 // local rate refusal as twitch.ErrRateLimited, anything else as a redacted
 // send error carrying the drop message.
 func TestAcknowledgedSenderMapsOutcomes(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name        string
 		quota       error

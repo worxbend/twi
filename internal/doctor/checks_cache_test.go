@@ -17,14 +17,13 @@ import (
 // write probe, although the package promises a read-only check. It must now
 // report the directory as not created yet and leave HOME untouched.
 func TestDoctorCacheCheckWithMissingDefaultCacheDir(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CACHE_HOME", "")
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 
 	report := RunWithOptions(context.Background(), cfg, Options{
-		Environ:           []string{"TERM=xterm-256color"},
+		Environ:           []string{"TERM=xterm-256color", "HOME=" + home},
 		ReachabilityProbe: func(context.Context) error { return nil },
 	})
 
@@ -84,7 +83,7 @@ func TestCacheCheck(t *testing.T) {
 			tt.setup(t, cacheDir)
 			before := dirSnapshot(t, cacheDir)
 
-			check := cacheCheck(cacheDir)
+			check := cacheCheck(cacheDir, nil)
 
 			if check.Status != tt.wantStatus || !strings.Contains(check.Detail, tt.wantDetail) {
 				t.Fatalf("cacheCheck = (%q, %q), want %q containing %q", check.Status, check.Detail, tt.wantStatus, tt.wantDetail)

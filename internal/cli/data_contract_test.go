@@ -28,10 +28,12 @@ type contractSchema struct {
 }
 
 func TestContractProducerInputTagsMatchSchema(t *testing.T) {
+	t.Parallel()
 	assertNamesMatchSchema(t, "producer-input-v1.schema.json", "producerInput json tags", contractJSONNames(reflect.TypeFor[producerInput]()))
 }
 
 func TestContractDiagnosticMatchesSchemaAndFixture(t *testing.T) {
+	t.Parallel()
 	line := contractFixture(t, "diagnostic")
 	var fixture struct {
 		Code    string `json:"code"`
@@ -141,7 +143,8 @@ func contractJSONEqual(t *testing.T, left, right []byte) bool {
 }
 
 func TestDataUsageBeforeCredentials(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	for _, args := range [][]string{{"produce", "--help"}, {"consume", "--help"}, {"record", "--help"}, {"history", "--help"}, {"chat", "--help"}, {"config", "--help"}, {"config", "show", "--help"}, {"doctor", "--help"}, {"login", "--help"}, {"setup", "--help"}, {"profile", "--help"}, {"version", "--help"}, {"completion", "--help"}} {
 		var out, err bytes.Buffer
@@ -154,6 +157,7 @@ func TestDataUsageBeforeCredentials(t *testing.T) {
 	}
 }
 func TestConsumeInvalid(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"-t", "alpha", "--last", "0"}, {"-t", "alpha", "--source", "live", "--last", "1"}, {"-t", "alpha", "--follow", "--exit"}, {"-t", "alpha", "--since", "10m", "--last", "2"}, {"-t", "alpha", "--text-only"}, {"-t", "alpha", "--channels", "beta,"}, {"-t", "alpha", "extra"}, {"-t", "alpha", "--duration", "0"}} {
 		_, code, e := parseConsume(args, &bytes.Buffer{})
 		if code != 2 || e == nil {
@@ -162,6 +166,7 @@ func TestConsumeInvalid(t *testing.T) {
 	}
 }
 func TestRelativeTimeFixed(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
 	got, err := parseDataTime("10m", start)
 	if err != nil || !got.Equal(start.Add(-10*time.Minute)) {
@@ -169,7 +174,8 @@ func TestRelativeTimeFixed(t *testing.T) {
 	}
 }
 func TestRootAliasesConflict(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var out, err bytes.Buffer
 	if code := r.RunContext(context.Background(), []string{"-P", "-C"}, &bytes.Buffer{}, &out, &err); code != 2 {
@@ -177,7 +183,8 @@ func TestRootAliasesConflict(t *testing.T) {
 	}
 }
 func TestAliasTextIsPayload(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var out, err bytes.Buffer
 	if code := r.RunContext(context.Background(), []string{"produce", "-t", "alpha", "-m", "-C", "--dry-run"}, &bytes.Buffer{}, &out, &err); code != 0 {
@@ -185,7 +192,8 @@ func TestAliasTextIsPayload(t *testing.T) {
 	}
 }
 func TestChannelOccurrenceOrder(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var out, diagnostics bytes.Buffer
 	if code := r.runProduce(context.Background(), []string{"--channels", "alpha,beta", "-t", "gamma", "-t", "alpha", "--broadcast", "--dry-run", "-m", "hello"}, &bytes.Buffer{}, &out, &diagnostics); code != 0 {
@@ -197,7 +205,8 @@ func TestChannelOccurrenceOrder(t *testing.T) {
 	}
 }
 func TestLegacyCommandOutputFailure(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var diagnostics bytes.Buffer
 	if code := r.RunContext(context.Background(), []string{"version"}, &bytes.Buffer{}, shortCLIWriter{}, &diagnostics); code != 7 {
@@ -216,6 +225,7 @@ type halfCLIWriter struct{}
 func (halfCLIWriter) Write(p []byte) (int, error) { return len(p) / 2, nil }
 
 func TestShortWriteFailsCommandOutput(t *testing.T) {
+	t.Parallel()
 	historyPath, _ := pinnedHistoryStore(t)
 	for _, args := range [][]string{
 		{"version"},
@@ -225,11 +235,11 @@ func TestShortWriteFailsCommandOutput(t *testing.T) {
 		{"history", "status", "--history", historyPath, "--format", "text"},
 	} {
 		var out, diagnostics bytes.Buffer
-		if code := newRunner().RunContext(context.Background(), args, strings.NewReader(""), &out, &diagnostics); code != 0 || out.Len() == 0 {
+		if code := newTestRunner(t).RunContext(context.Background(), args, strings.NewReader(""), &out, &diagnostics); code != 0 || out.Len() == 0 {
 			t.Fatal("control run failed", args, code, diagnostics.String())
 		}
 		diagnostics.Reset()
-		if code := newRunner().RunContext(context.Background(), args, strings.NewReader(""), halfCLIWriter{}, &diagnostics); code != 7 {
+		if code := newTestRunner(t).RunContext(context.Background(), args, strings.NewReader(""), halfCLIWriter{}, &diagnostics); code != 7 {
 			t.Fatal(args, code, diagnostics.String())
 		}
 	}

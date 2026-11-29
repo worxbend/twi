@@ -1,9 +1,14 @@
 package config
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/worxbend/twi/internal/paths"
+)
 
 // Load returns the effective config. Precedence is flags/overrides > env >
-// config file > defaults.
+// config file > defaults. environ is the only environment it reads: without
+// overrides.ConfigPath, the default config path also comes from environ.
 func Load(environ []string, overrides Overrides) (Config, error) {
 	return load(environ, overrides, applyFile)
 }
@@ -14,16 +19,30 @@ func LoadEnvOnly(environ []string, overrides Overrides) (Config, error) {
 	return load(environ, overrides, nil)
 }
 
+// LoadFileOnly is Load without the environment's settings: defaults, the
+// config file and overrides. environ only locates the default config path.
+func LoadFileOnly(environ []string, overrides Overrides) (Config, error) {
+	path, err := configPath(environ, overrides)
+	if err != nil {
+		return Config{}, err
+	}
+	overrides.ConfigPath = path
+	return Load(nil, overrides)
+}
+
+func configPath(environ []string, overrides Overrides) (string, error) {
+	if overrides.ConfigPath != "" {
+		return overrides.ConfigPath, nil
+	}
+	return paths.FromEnviron(environ).ConfigFile()
+}
+
 func load(environ []string, overrides Overrides, fileStep func(*Config, string) error) (Config, error) {
 	cfg := Default()
 
-	path := overrides.ConfigPath
-	if path == "" {
-		defaultPath, err := DefaultPath()
-		if err != nil {
-			return Config{}, err
-		}
-		path = defaultPath
+	path, err := configPath(environ, overrides)
+	if err != nil {
+		return Config{}, err
 	}
 	cfg.Path = path
 

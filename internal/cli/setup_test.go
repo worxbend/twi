@@ -19,6 +19,7 @@ func newTestSetupWizard(input string, stdout io.Writer) setupWizard {
 }
 
 func TestSetupWizardRedactsConfigPath(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	wizard := newTestSetupWizard("", &out)
 	cfg := config.Config{Path: "/tmp/oauth:path-secret/config.toml"}
@@ -39,6 +40,7 @@ func TestSetupWizardRedactsConfigPath(t *testing.T) {
 // SEC-022: the wizard normalises channels like the rest of twi and re-prompts
 // on a name that is not a valid Twitch login instead of saving it.
 func TestSetupWizardPromptChannels(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		current     []string
@@ -77,6 +79,7 @@ func TestSetupWizardPromptChannels(t *testing.T) {
 }
 
 func TestSetupWizardPromptChannelsRedactsInvalidInput(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	wizard := newTestSetupWizard("oauth:echo-secret\nbeta\n", &out)
 
@@ -99,6 +102,7 @@ func TestSetupWizardPromptChannelsRedactsInvalidInput(t *testing.T) {
 // T-184: --non-interactive skips the wizard, so channels read from the config
 // file must pass the same twitch.ParseChannel check before they are saved.
 func TestSetupNonInteractiveRejectsInvalidConfigChannels(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		channels   string
@@ -110,14 +114,13 @@ func TestSetupNonInteractiveRejectsInvalidConfigChannels(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clearTWIEnv(t)
 			cfgPath := filepath.Join(t.TempDir(), "config.toml")
 			original := "default_channels = \"" + tt.channels + "\"\n"
 			if err := os.WriteFile(cfgPath, []byte(original), 0o600); err != nil {
 				t.Fatalf("WriteFile returned error: %v", err)
 			}
 
-			run := runCLI(t, newRunner(), "setup", "--config", cfgPath, "--non-interactive")
+			run := runCLI(t, newTestRunner(t), "setup", "--config", cfgPath, "--non-interactive")
 
 			if run.code != 2 {
 				t.Fatalf("Run returned %d, want 2; stderr=%q", run.code, run.stderr)
@@ -140,13 +143,13 @@ func TestSetupNonInteractiveRejectsInvalidConfigChannels(t *testing.T) {
 }
 
 func TestSetupNonInteractiveNormalizesConfigChannels(t *testing.T) {
-	clearTWIEnv(t)
+	t.Parallel()
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(cfgPath, []byte("default_channels = \" #beta, gamma,\"\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile returned error: %v", err)
 	}
 
-	run := runCLI(t, newRunner(), "setup", "--config", cfgPath, "--non-interactive")
+	run := runCLI(t, newTestRunner(t), "setup", "--config", cfgPath, "--non-interactive")
 
 	if run.code != 0 {
 		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
@@ -161,6 +164,7 @@ func TestSetupNonInteractiveNormalizesConfigChannels(t *testing.T) {
 }
 
 func TestSetupWizardPromptChannelsReturnsEOF(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	wizard := newTestSetupWizard("Bad Name!\n", &out)
 
@@ -172,7 +176,8 @@ func TestSetupWizardPromptChannelsReturnsEOF(t *testing.T) {
 }
 
 func TestSetupHelp(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	run := runCLI(t, r, "setup", "--help")
 
@@ -190,13 +195,12 @@ func TestSetupHelp(t *testing.T) {
 }
 
 func TestSetupNonInteractiveWritesConfigAndRunsLoginDryRunWithoutSecrets(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	clearTWIEnv(t)
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:setup-access-secret")
-	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "setup-refresh-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:setup-access-secret")
+	setEnv(r, "TWI_TWITCH_REFRESH_TOKEN=setup-refresh-secret")
 	path := filepath.Join(t.TempDir(), "config.toml?state=setup-path-secret")
 
 	run := runCLI(t, r,
@@ -241,9 +245,9 @@ func TestSetupNonInteractiveWritesConfigAndRunsLoginDryRunWithoutSecrets(t *test
 }
 
 func TestSetupRejectsUnsupportedAnimationMode(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
 	path := filepath.Join(t.TempDir(), "config.toml")
 
 	run := runCLI(t, r,
@@ -267,10 +271,9 @@ func TestSetupRejectsUnsupportedAnimationMode(t *testing.T) {
 }
 
 func TestSetupNonInteractiveRejectsUnsupportedExistingMode(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	clearTWIEnv(t)
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(path, []byte(strings.Join([]string{
 		`twitch_username = "viewer"`,
@@ -303,11 +306,10 @@ func TestSetupNonInteractiveRejectsUnsupportedExistingMode(t *testing.T) {
 }
 
 func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	clearTWIEnv(t)
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 	path := filepath.Join(t.TempDir(), "config.toml")
 
 	r.setupInput = strings.NewReader(strings.Join([]string{
@@ -365,9 +367,9 @@ func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
 // A bare "help" only asks for usage in leading position; as a flag value it
 // is ordinary data.
 func TestSetupUsernameHelpIsNotAHelpRequest(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	run := runCLI(t, r,
 		"setup", "--config", cfgPath, "--non-interactive", "--username", "help",

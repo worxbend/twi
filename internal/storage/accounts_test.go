@@ -7,12 +7,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 )
 
 func TestNamedAccountPrivateStore(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	store, err := NewNamedCredentialStore("work")
+	t.Parallel()
+	env := paths.FromEnviron([]string{"XDG_CONFIG_HOME=" + t.TempDir(), "HOME=" + t.TempDir()})
+	store, err := NewNamedCredentialStore(env, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +35,7 @@ func TestNamedAccountPrivateStore(t *testing.T) {
 	if parent.Mode().Perm() != 0700 {
 		t.Fatalf("directory mode=%v", parent.Mode())
 	}
-	names, err := ListNamedAccounts()
+	names, err := ListNamedAccounts(env)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +45,7 @@ func TestNamedAccountPrivateStore(t *testing.T) {
 	if err := os.Symlink(store.Path(), filepath.Join(filepath.Dir(store.Path()), "symlink.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ListNamedAccounts(); err == nil {
+	if _, err := ListNamedAccounts(env); err == nil {
 		t.Fatal("symlink account accepted")
 	}
 }

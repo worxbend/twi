@@ -12,7 +12,6 @@ package doctor
 
 import (
 	"context"
-	"os"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
@@ -36,6 +35,8 @@ type Check struct {
 }
 
 type Options struct {
+	// Environ is the only environment doctor reads, KEY=value as from
+	// os.Environ; the default cache directory is resolved from it too.
 	Environ           []string
 	CacheDir          string
 	ConfigLoadError   error
@@ -45,17 +46,7 @@ type Options struct {
 
 type ReachabilityProbe func(context.Context) error
 
-func Run(ctx context.Context, cfg config.Config) Report {
-	return RunWithOptions(ctx, cfg, Options{
-		Environ:           os.Environ(),
-		ReachabilityProbe: ProbeTwitchIRCReachability,
-	})
-}
-
 func RunWithOptions(ctx context.Context, cfg config.Config, opts Options) Report {
-	if opts.Environ == nil {
-		opts.Environ = os.Environ()
-	}
 	if opts.ReachabilityProbe == nil {
 		opts.ReachabilityProbe = ProbeTwitchIRCReachability
 	}

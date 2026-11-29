@@ -12,11 +12,11 @@ import (
 // them as #rrggbb, because lipgloss reads a bare "fff" as no colour and a bare
 // "123456" as an ANSI index.
 func TestProfileSetCustomSavesEveryThemeParserFormAsCanonicalHex(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"#fff", "fff", "#ffffff"} {
 		t.Run(input, func(t *testing.T) {
-			clearTWIEnv(t)
 			cfgPath := filepath.Join(t.TempDir(), "config.toml")
-			run := runCLI(t, newRunner(), "profile", "set", "custom", "--config", cfgPath, "--accent", input)
+			run := runCLI(t, newTestRunner(t), "profile", "set", "custom", "--config", cfgPath, "--accent", input)
 			if run.code != 0 {
 				t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 			}
@@ -32,9 +32,9 @@ func TestProfileSetCustomSavesEveryThemeParserFormAsCanonicalHex(t *testing.T) {
 }
 
 func TestProfileSetCustomRejectsColourTheThemeParserRejects(t *testing.T) {
-	clearTWIEnv(t)
+	t.Parallel()
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	run := runCLI(t, newRunner(), "profile", "set", "custom", "--config", cfgPath, "--accent", "#+fffff")
+	run := runCLI(t, newTestRunner(t), "profile", "set", "custom", "--config", cfgPath, "--accent", "#+fffff")
 	if run.code != 2 {
 		t.Fatalf("Run returned %d, want 2; stdout=%q", run.code, run.stdout)
 	}
@@ -47,9 +47,9 @@ func TestProfileSetCustomRejectsColourTheThemeParserRejects(t *testing.T) {
 }
 
 func TestProfileListMarksActiveTheme(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	run := runCLI(t, r, "profile", "list", "--config", cfgPath)
 	if run.code != 0 {
@@ -64,9 +64,9 @@ func TestProfileListMarksActiveTheme(t *testing.T) {
 }
 
 func TestProfileShowPrintsResolvedPalette(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	run := runCLI(t, r, "profile", "show", "--config", cfgPath)
 	if run.code != 0 {
@@ -80,9 +80,9 @@ func TestProfileShowPrintsResolvedPalette(t *testing.T) {
 }
 
 func TestProfileSetPersistsThemeAndPreservesOtherSettings(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(cfgPath, []byte("animation_mode = \"reduced\"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -109,9 +109,9 @@ func TestProfileSetPersistsThemeAndPreservesOtherSettings(t *testing.T) {
 }
 
 func TestProfileSetCustomAppliesHexFlags(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	run := runCLI(t, r,
 		"profile", "set", "custom", "--config", cfgPath,
@@ -137,7 +137,8 @@ func TestProfileSetCustomAppliesHexFlags(t *testing.T) {
 }
 
 func TestProfileSetUnknownThemeRejected(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	run := runCLI(t, r, "profile", "set", "not-a-theme", "--config", cfgPath)
@@ -150,9 +151,9 @@ func TestProfileSetUnknownThemeRejected(t *testing.T) {
 }
 
 func TestProfileSetAcceptsFlagsBeforeName(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	run := runCLI(t, r, "profile", "set", "--config", cfgPath, "nord")
 	if run.code != 0 {
@@ -168,9 +169,9 @@ func TestProfileSetAcceptsFlagsBeforeName(t *testing.T) {
 }
 
 func TestProfileSetRejectsMalformedHexColor(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTWIEnv(t)
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
 	run := runCLI(t, r,
 		"profile", "set", "custom", "--config", cfgPath,

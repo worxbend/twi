@@ -9,13 +9,14 @@ import (
 )
 
 func TestOpenBrowserReportsImmediateExitFailure(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	script := filepath.Join(t.TempDir(), "browser")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("BROWSER", script)
+	setEnv(r, "BROWSER="+script)
 
 	err := r.openBrowser(context.Background(), "https://example.test/auth")
 	if err == nil {
@@ -27,13 +28,14 @@ func TestOpenBrowserReportsImmediateExitFailure(t *testing.T) {
 }
 
 func TestOpenBrowserSucceedsWhenCommandExitsZero(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	script := filepath.Join(t.TempDir(), "browser")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("BROWSER", script)
+	setEnv(r, "BROWSER="+script)
 
 	if err := r.openBrowser(context.Background(), "https://example.test/auth"); err != nil {
 		t.Fatalf("openBrowser returned error: %v", err)

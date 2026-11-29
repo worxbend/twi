@@ -13,7 +13,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/irc"
-	"os"
 	"time"
 )
 
@@ -25,7 +24,7 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport au
 	if err := r.selectAccount(o.account); err != nil {
 		return nil, err
 	}
-	cfg, err := loadDataConfig(o.configPath)
+	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: o.configPath})
 	if err != nil {
 		return nil, dataLocalError{err}
 	}
@@ -64,10 +63,6 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport au
 	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: allowPartial, Factory: factory, Channels: selected, ConnectTimeout: o.connectTimeout, Validate: manager.Validate})
 }
 func isAuthDataError(err error) bool { return errors.Is(err, twitch.ErrAuthFailed) }
-
-func loadDataConfig(path string) (config.Config, error) {
-	return config.Load(os.Environ(), config.Overrides{ConfigPath: path})
-}
 
 func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Config {
 	credentials := manager.Credentials()

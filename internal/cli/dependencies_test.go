@@ -12,10 +12,11 @@ import (
 )
 
 func TestIndependentCommandDependencies(t *testing.T) {
+	t.Parallel()
 	for i := range 16 {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
-			r := newRunner()
+			r := newTestRunner(t)
 			marker := fmt.Sprintf("invocation-%d", i)
 			r.buildDoctorReport = func(context.Context, config.Config, error) doctor.Report {
 				return doctor.Report{Checks: []doctor.Check{{Name: marker}}}

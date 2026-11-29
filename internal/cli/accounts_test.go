@@ -13,7 +13,7 @@ import (
 
 func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 	t.Parallel()
-	r := newRunner()
+	r := newTestRunner(t)
 	store := storagetest.NewMemoryCredentialStore()
 	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "named", ClientID: "named-client", AccessToken: secret.NewSecret("named-access"), RefreshToken: secret.NewSecret("named-refresh")}); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 }
 func TestMissingExplicitAccountCannotUseEnvironmentToken(t *testing.T) {
 	t.Parallel()
-	r := newRunner()
+	r := newTestRunner(t)
 	r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return storagetest.NewMemoryCredentialStore(), nil }
 	if err := r.selectAccount("missing"); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestMissingExplicitAccountCannotUseEnvironmentToken(t *testing.T) {
 func TestExplicitAccountCannotIgnoreUnavailableStore(t *testing.T) {
 	t.Parallel()
 	for _, storeErr := range []error{nil, storage.ErrUnsupportedCredentialFilePlatform} {
-		r := newRunner()
+		r := newTestRunner(t)
 		r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return nil, storeErr }
 		if err := r.selectAccount("work"); err != nil {
 			t.Fatal(err)
@@ -88,7 +88,7 @@ func TestApplyStoredCredentialsShadowsOnlyADifferentConfiguredToken(t *testing.T
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			r := newRunner()
+			r := newTestRunner(t)
 			store := installMemoryCredentialStore(r)
 			if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 				t.Fatal(err)

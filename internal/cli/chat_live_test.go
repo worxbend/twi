@@ -21,10 +21,11 @@ import (
 )
 
 func TestLiveChatMissingCredentialsAreActionableAndRedacted(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "")
+	setEnv(r, "TWI_TWITCH_USERNAME=")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=")
 
 	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
@@ -44,10 +45,11 @@ func TestLiveChatMissingCredentialsAreActionableAndRedacted(t *testing.T) {
 }
 
 func TestLiveChatConfiguredStartsClient(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 	r.installValidLiveTokenValidator(t, "viewer")
 
 	var gotChannels []string
@@ -81,10 +83,11 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 }
 
 func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: auth.TokenValidationResult{
@@ -119,13 +122,12 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 }
 
 func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:env-secret-token")
-	writeStoredCredentialFixture(t, storage.CredentialRecord{
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:env-secret-token")
+	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",
@@ -173,13 +175,14 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 }
 
 func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	// The account the token belongs to is the only login Twitch IRC will
 	// accept, so a stale twitch_username must not block the connection - twi
 	// connects as the token's owner and warns about the stale setting.
-	t.Setenv("TWI_TWITCH_USERNAME", "worxbend")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=worxbend")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: auth.TokenValidationResult{
@@ -215,11 +218,12 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 }
 
 func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	// With no twitch_username at all, the token alone is enough to start.
-	t.Setenv("TWI_TWITCH_USERNAME", "")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: auth.TokenValidationResult{
@@ -252,11 +256,12 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 }
 
 func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	// Scopes are a real blocker even though the username no longer is.
-	t.Setenv("TWI_TWITCH_USERNAME", "worxbend")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=worxbend")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: auth.TokenValidationResult{
@@ -284,11 +289,12 @@ func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
 }
 
 func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Err: errors.New("temporary validator failure for oauth:secret-token client_secret=client-secret"),
@@ -323,10 +329,11 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 }
 
 func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 	r.installValidLiveTokenValidator(t, "viewer")
 
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
@@ -356,10 +363,11 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 }
 
 func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 	r.installValidLiveTokenValidator(t, "viewer")
 
 	var gotFactoryChannels []string
@@ -397,6 +405,7 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 // source-start and terminal UI errors through config.RedactDisplayValue, so a
 // credential pair in any error text never reaches stderr.
 func TestLiveChatStartAndRunErrorsAreRedacted(t *testing.T) {
+	t.Parallel()
 	leak := errors.New("dial failed; access_token=leaked-value")
 	cases := []struct {
 		name   string
@@ -417,7 +426,7 @@ func TestLiveChatStartAndRunErrorsAreRedacted(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := newRunner()
+			r := newTestRunner(t)
 			withLiveToken(t, r, auth.TokenValidationValid)
 			tc.wire(r)
 

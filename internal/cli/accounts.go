@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/storage"
 )
 
@@ -21,7 +22,7 @@ func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr i
 		return exitOK
 	}
 	if len(args) == 1 && args[0] == "list" {
-		names, err := storage.ListNamedAccounts()
+		names, err := storage.ListNamedAccounts(paths.FromEnviron(r.environ))
 		if err != nil {
 			return fail(err)
 		}

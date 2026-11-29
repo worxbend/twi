@@ -33,7 +33,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 	}
 	overrides := config.Overrides{ConfigPath: opts.configPath}
 	applyDebugFlagOverrides(&overrides, opts.debugFlags)
-	cfg, ok := loadSessionConfigOrReport(overrides, stderr)
+	cfg, ok := loadSessionConfigOrReport(r.environ, overrides, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -58,7 +58,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 			fmt.Fprintf(stdout, "Config already exists at %s; left unchanged.\n", config.RedactDisplayValue(cfg.Path))
 		}
 	}
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal
 	}

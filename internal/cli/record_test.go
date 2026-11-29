@@ -113,6 +113,7 @@ var recordOverflowCases = []recordOverflowCase{
 // of the old rows (gaps for never-ready channels) when T-097 moved `twi
 // record` onto capture.Recorder.
 func TestRecordCommandOverflowCoverageTarget(t *testing.T) {
+	t.Parallel()
 	for _, tt := range recordOverflowCases {
 		t.Run(tt.name, func(t *testing.T) {
 			path := runRecordOverflowScript(t, tt.selected, tt.ready)
@@ -128,7 +129,7 @@ func TestRecordCommandOverflowCoverageTarget(t *testing.T) {
 func runRecordOverflowScript(t *testing.T, selected, ready []string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
-	r := newRunner()
+	r := newTestRunner(t)
 	r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 		dials := 0
 		return chatservice.New(chatservice.Config{
@@ -250,7 +251,7 @@ type recordStorageFailure struct {
 func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
-	r := newRunner()
+	r := newTestRunner(t)
 	r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{
 			Channels: twitchtest.MustChannels("alpha", "beta"),
@@ -282,6 +283,7 @@ func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 // never joins), inside the run, and an unclean capture end. The T-096 pin
 // it replaced showed the deferred final flush writing the gap twice.
 func TestRecordCommandStorageFailureGapTarget(t *testing.T) {
+	t.Parallel()
 	got := runRecordStorageFailure(t)
 
 	if len(got.status.Gaps) != 1 {

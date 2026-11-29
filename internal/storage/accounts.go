@@ -25,15 +25,14 @@ func ValidateAccountName(name string) error {
 	return nil
 }
 
-func namedAccountDirectory() (string, error) { return paths.System().AccountsDir() }
-
-// NewNamedCredentialStore uses the existing private-file persistence contract.
-// Explicit selection never falls back to the default store or environment token.
-func NewNamedCredentialStore(name string) (*CredentialFileStore, error) {
+// NewNamedCredentialStore uses the existing private-file persistence contract,
+// under env's accounts directory. Explicit selection never falls back to the
+// default store or environment token.
+func NewNamedCredentialStore(env paths.Env, name string) (*CredentialFileStore, error) {
 	if err := ValidateAccountName(name); err != nil {
 		return nil, err
 	}
-	dir, err := namedAccountDirectory()
+	dir, err := env.AccountsDir()
 	if err != nil {
 		return nil, err
 	}
@@ -44,10 +43,11 @@ func NewNamedCredentialStore(name string) (*CredentialFileStore, error) {
 	return NewCredentialFileStore(plan)
 }
 
-// ListNamedAccounts lists only regular account records under a validated private
-// directory. It never reads or emits token material and rejects symlink entries.
-func ListNamedAccounts() ([]string, error) {
-	dir, err := namedAccountDirectory()
+// ListNamedAccounts lists only regular account records under env's validated
+// private accounts directory. It never reads or emits token material and
+// rejects symlink entries.
+func ListNamedAccounts(env paths.Env) ([]string, error) {
+	dir, err := env.AccountsDir()
 	if err != nil {
 		return nil, err
 	}

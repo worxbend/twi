@@ -16,6 +16,7 @@ import (
 // "IRC action exceeds 491 characters including required framing" and
 // "invalid record identifier" for a reply, checked after the text).
 func TestValidateProducerInputPinsItsMessages(t *testing.T) {
+	t.Parallel()
 	irc := producerOptions{transport: automation.TransportIRC, inputFormat: "lines", action: true}
 	jsonl := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl", dataOptions: dataOptions{channels: stringList{"alpha"}}}
 	for _, tt := range []struct {

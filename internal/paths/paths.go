@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const appDir = "twi"
@@ -23,6 +24,28 @@ type Env struct {
 // System returns the environment of the running process.
 func System() Env {
 	return Env{GOOS: runtime.GOOS, LookupEnv: os.LookupEnv, UserHomeDir: os.UserHomeDir}
+}
+
+// FromEnviron is the environment that environ describes, a KEY=value list in
+// the form os.Environ returns, so a caller can resolve paths for an injected
+// environment instead of the running process. A later entry for the same key
+// wins, as it does in exec.Cmd.Env.
+//
+// shortcut: keys match case-sensitively, unlike os.Getenv on Windows; fold
+// case here if Windows becomes a release target.
+func FromEnviron(environ []string) Env {
+	vars := make(map[string]string, len(environ))
+	for _, entry := range environ {
+		if key, value, ok := strings.Cut(entry, "="); ok {
+			vars[key] = value
+		}
+	}
+	env := Env{GOOS: runtime.GOOS, LookupEnv: func(key string) (string, bool) {
+		value, ok := vars[key]
+		return value, ok
+	}}
+	env.UserHomeDir = env.homeDir
+	return env
 }
 
 // ConfigFile is the flat config file, <user config dir>/twi/config.toml.
@@ -124,6 +147,28 @@ func (e Env) xdgDir(key, homeSuffix string) (string, error) {
 		return "", fmt.Errorf("path in $%s is relative", key)
 	}
 	return dir, nil
+}
+
+// homeDir mirrors os.UserHomeDir branch for branch, error text included, but
+// reads e instead of the process environment.
+func (e Env) homeDir() (string, error) {
+	key, label := "HOME", "$HOME"
+	switch e.GOOS {
+	case "windows":
+		key, label = "USERPROFILE", "%userprofile%"
+	case "plan9":
+		key, label = "home", "$home"
+	}
+	if dir := e.getenv(key); dir != "" {
+		return dir, nil
+	}
+	switch e.GOOS {
+	case "android":
+		return "/sdcard", nil
+	case "ios":
+		return "/", nil
+	}
+	return "", errors.New(label + " is not defined")
 }
 
 // getenv treats a set-but-empty variable as unset, like os.Getenv callers do.

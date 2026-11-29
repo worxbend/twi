@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/worxbend/twi/internal/config"
 )
@@ -13,8 +12,8 @@ import (
 // failure, or any load warning, to stderr. The read-only subcommands use
 // loadConfigOrReport instead and stay quiet; `twi doctor` reports the
 // warnings as a check.
-func loadSessionConfigOrReport(overrides config.Overrides, stderr io.Writer) (config.Config, bool) {
-	cfg, err := config.Load(os.Environ(), overrides)
+func loadSessionConfigOrReport(environ []string, overrides config.Overrides, stderr io.Writer) (config.Config, bool) {
+	cfg, err := config.Load(environ, overrides)
 	if err != nil {
 		reportLoadConfigError(stderr, err)
 		return config.Config{}, false

@@ -15,7 +15,8 @@ import (
 )
 
 func TestProduceDryRunRoutesAndPreservesText(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var out, diagnostics bytes.Buffer
 	code := r.runProduce(context.Background(), []string{"--dry-run", "-t", "#ALPHA", "-t", "alpha", "-t", "beta", "--broadcast"}, strings.NewReader("  hello  \r\nworld"), &out, &diagnostics)
@@ -37,7 +38,8 @@ func TestProduceDryRunRoutesAndPreservesText(t *testing.T) {
 	}
 }
 func TestProduceStrictJSONRouting(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	for _, test := range []struct {
 		name, input string
@@ -60,7 +62,8 @@ func TestProduceStrictJSONRouting(t *testing.T) {
 	}
 }
 func TestProduceUnicodeAndNUL(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var out, err bytes.Buffer
 	got := r.runProduce(context.Background(), []string{"--dry-run", "-t", "alpha", "--delimiter", "nul", "--skip-empty"}, strings.NewReader("\x00"+strings.Repeat("界", 500)+"\x00"), &out, &err)
@@ -74,7 +77,8 @@ func TestProduceUnicodeAndNUL(t *testing.T) {
 	}
 }
 func TestProduceMixedAndOptionErrors(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var out, err bytes.Buffer
 	got := r.runProduce(context.Background(), []string{"--dry-run", "-t", "alpha", "--on-error", "continue"}, strings.NewReader("ok\n\nlast"), &out, &err)
@@ -93,7 +97,8 @@ type brokenProducerWriter struct{}
 
 func (brokenProducerWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 func TestProduceOutputFailureAndBlockedInputDeadline(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var err bytes.Buffer
 	if got := r.runProduce(context.Background(), []string{"--dry-run", "-t", "alpha", "-m", "hello"}, strings.NewReader(""), brokenProducerWriter{}, &err); got != 7 {
@@ -115,7 +120,8 @@ type shortProducerWriter struct{}
 
 func (shortProducerWriter) Write(p []byte) (int, error) { return len(p) / 2, nil }
 func TestProduceShortOutputFails(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	for _, format := range []string{"jsonl", "text"} {
 		if code := r.runProduce(context.Background(), []string{"--dry-run", "-t", "alpha", "-m", "hello", "--format", format}, strings.NewReader(""), shortProducerWriter{}, io.Discard); code != 7 {
@@ -124,7 +130,8 @@ func TestProduceShortOutputFails(t *testing.T) {
 	}
 }
 func TestProduceHelpOnlyStdout(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	var out, err bytes.Buffer
 	if code := r.runProduce(context.Background(), []string{"--help"}, strings.NewReader(""), &out, &err); code != 0 || out.Len() == 0 || err.Len() != 0 {
@@ -134,8 +141,9 @@ func TestProduceHelpOnlyStdout(t *testing.T) {
 
 // Since T-089 --request-timeout bounds every Twitch API call, not only the send.
 func TestProduceHelpDescribesRequestTimeout(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
-	if code := newRunner().runProduce(context.Background(), []string{"--help"}, strings.NewReader(""), &out, io.Discard); code != 0 {
+	if code := newTestRunner(t).runProduce(context.Background(), []string{"--help"}, strings.NewReader(""), &out, io.Discard); code != 0 {
 		t.Fatal(code)
 	}
 	if !strings.Contains(out.String(), "-request-timeout duration\n    \ttimeout for each Twitch API call and chat send (default 15s)\n") {
@@ -144,7 +152,8 @@ func TestProduceHelpDescribesRequestTimeout(t *testing.T) {
 }
 
 func TestProduceHelpFlagTextRemainsPayload(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	for _, value := range []string{"--help", "-h", "-help"} {
 		var out, err bytes.Buffer
@@ -155,7 +164,8 @@ func TestProduceHelpFlagTextRemainsPayload(t *testing.T) {
 }
 
 func TestProduceInputErrorUsesMixedExitAfterSuccess(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	dir := t.TempDir()
 	file := filepath.Join(dir, "input.txt")

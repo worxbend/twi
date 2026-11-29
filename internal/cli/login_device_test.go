@@ -32,7 +32,8 @@ func (f *deviceLoginStub) WaitDevice(ctx context.Context, request auth.LoginRequ
 }
 
 func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 	store := &storagetest.MemoryCredentialStore{}
 	r.account = "validation"
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
@@ -61,7 +62,8 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 }
 
 func TestDeviceLoginCanceledParentNeverSaves(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 	store := &storagetest.MemoryCredentialStore{}
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return store, nil }
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{canceled: true} }
@@ -78,9 +80,10 @@ func TestDeviceLoginCanceledParentNeverSaves(t *testing.T) {
 // SEC-019: the storage error names the fix (for example the insecure mode
 // and path); device login used to print a fixed line and drop it.
 func TestDeviceLoginReportsRedactedStorageCause(t *testing.T) {
-	r := newRunner()
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "private-client")
+	t.Parallel()
+	r := newTestRunner(t)
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=private-client")
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credentials.json mode 0644; secret private-client", storage.ErrInsecureCredentialPermissions)
 	}
@@ -102,9 +105,10 @@ func TestDeviceLoginReportsRedactedStorageCause(t *testing.T) {
 // with the device code, user code and tokens redacted. CLI-021: they carry
 // browser login's event names, tagged "flow":"device".
 func TestDeviceLoginLogsStepsWithoutSecrets(t *testing.T) {
-	r := newRunner()
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "client")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "private-client")
+	t.Parallel()
+	r := newTestRunner(t)
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=client")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=private-client")
 	installMemoryCredentialStore(r)
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{} }
 	logPath := filepath.Join(t.TempDir(), "debug.log")
@@ -134,7 +138,8 @@ func TestDeviceLoginLogsStepsWithoutSecrets(t *testing.T) {
 
 // CLI-021: a device dry run logs cli.login.complete, as a browser dry run does.
 func TestDeviceLoginDryRunLogsComplete(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
 	run := runCLI(t, r, "login", "--device", "--dry-run", "--config", t.TempDir()+"/missing.toml", "--debug-log", "--debug-log-path", logPath)
@@ -152,11 +157,12 @@ func TestDeviceLoginDryRunLogsComplete(t *testing.T) {
 }
 
 func TestDeviceFlagConflictAndDryRun(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if _, code, ok := parseLoginFlags([]string{"--device", "--redirect-uri", defaultLoginRedirectURI}, &stdout, &stderr); ok || code != 2 {
 		t.Fatal("callback and device flags accepted")
 	}
-	r := newRunner()
+	r := newTestRunner(t)
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { t.Fatal("dry-run attempted network"); return nil }
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("must not access store") }
 	stdout.Reset()
@@ -170,6 +176,7 @@ func TestDeviceFlagConflictAndDryRun(t *testing.T) {
 }
 
 func TestLoginSuccessRedactsReflectedSecretsInScopeMetadata(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	result := auth.LoginResult{Identity: auth.Identity{Login: "owner"}, Scopes: []auth.Scope{"chat:read", "private-access"}, Tokens: auth.TokenSet{AccessToken: secret.NewSecret("private-access")}}
 	printLoginSuccess(&output, result, result.Redactor(), "validation")

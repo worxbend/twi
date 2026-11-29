@@ -4,8 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/paths"
 )
 
 func TestLoadPrecedence(t *testing.T) {
@@ -51,7 +54,7 @@ func TestLoadPrecedence(t *testing.T) {
 }
 
 func TestLoadMouseFeatureFromEnvAndConfigShow(t *testing.T) {
-	cfg, err := LoadEnvOnly([]string{"TWI_ENABLE_MOUSE=false"}, Overrides{})
+	cfg, err := LoadEnvOnly([]string{"XDG_CONFIG_HOME=/xdg", "TWI_ENABLE_MOUSE=false"}, Overrides{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +64,51 @@ func TestLoadMouseFeatureFromEnvAndConfigShow(t *testing.T) {
 	}
 	if !strings.Contains(cfg.RedactedString(), "enable_mouse = false") {
 		t.Fatalf("redacted config missing mouse flag:\n%s", cfg.RedactedString())
+	}
+}
+
+// TestLoadFileOnlyIgnoresEnvSettings pins what `twi profile set` relies on:
+// environ locates the default file, but its settings are not merged.
+func TestLoadFileOnlyIgnoresEnvSettings(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	environ := []string{"XDG_CONFIG_HOME=" + dir, "HOME=" + dir, "TWI_TWITCH_USERNAME=env_user"}
+	path, err := paths.FromEnviron(environ).ConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`twitch_username = "file_user"`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFileOnly(environ, Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Path != path || cfg.Twitch.Username != "file_user" {
+		t.Fatalf("LoadFileOnly = (path %q, username %q), want (%q, file_user)", cfg.Path, cfg.Twitch.Username, path)
+	}
+}
+
+// TestLoadResolvesDefaultPathFromEnviron pins that the default config path
+// comes from the environ argument, not from the process environment.
+func TestLoadResolvesDefaultPathFromEnviron(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("XDG_CONFIG_HOME and HOME decide the config dir on Unix only")
+	}
+	dir := t.TempDir()
+	cfg, err := Load([]string{"XDG_CONFIG_HOME=" + dir, "HOME=" + dir}, Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(cfg.Path, dir+string(filepath.Separator)) || filepath.Base(cfg.Path) != "config.toml" {
+		t.Fatalf("path = %q, want config.toml under %q", cfg.Path, dir)
+	}
+	if _, err := LoadEnvOnly(nil, Overrides{}); err == nil {
+		t.Fatal("LoadEnvOnly(nil) resolved a default path without HOME or XDG_CONFIG_HOME")
 	}
 }
 

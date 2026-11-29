@@ -9,11 +9,12 @@ import (
 )
 
 func TestChatDebugLogFlagWritesRedactedMockLog(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:debug-access-secret")
-	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "debug-refresh-secret")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "debug-client-secret")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:debug-access-secret")
+	setEnv(r, "TWI_TWITCH_REFRESH_TOKEN=debug-refresh-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=debug-client-secret")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
 	run := runCLI(t, r,
@@ -41,9 +42,10 @@ func TestChatDebugLogFlagWritesRedactedMockLog(t *testing.T) {
 }
 
 func TestDebugLogFlagCanDisableEnvLogging(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_DEBUG_LOG", "true")
+	setEnv(r, "TWI_DEBUG_LOG=true")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
 	run := runCLI(t, r,
@@ -63,7 +65,8 @@ func TestDebugLogFlagCanDisableEnvLogging(t *testing.T) {
 }
 
 func TestDebugLogRejectsExistingGroupReadableFile(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 	if err := os.WriteFile(logPath, []byte("existing\n"), 0o644); err != nil {

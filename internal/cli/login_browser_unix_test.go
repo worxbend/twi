@@ -27,9 +27,7 @@ func startLongLivedBrowser(t *testing.T, ctx context.Context) int {
 	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("BROWSER", script)
-
-	r := newRunner()
+	r := newTestRunner(t, "BROWSER="+script)
 	r.browserExitGracePeriod = 50 * time.Millisecond
 	if err := r.openBrowser(ctx, "https://example.test/auth"); err != nil {
 		t.Fatalf("openBrowser returned error: %v", err)
@@ -75,6 +73,7 @@ func TestOpenBrowserLeavesBrowserRunningAfterLoginContextEnds(t *testing.T) {
 }
 
 func TestOpenBrowserStartsBrowserInItsOwnSession(t *testing.T) {
+	t.Parallel()
 	pid := startLongLivedBrowser(t, context.Background())
 
 	sid, err := unix.Getsid(pid)

@@ -225,7 +225,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 	}
 	var delivery *producer.Service
 	if !o.dryRun {
-		cfg, err := config.Load(os.Environ(), config.Overrides{ConfigPath: o.configPath})
+		cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: o.configPath})
 		if err != nil {
 			dataDiagnostic(stderr, o.dataOptions, "config_error", err)
 			return exitLocalIO

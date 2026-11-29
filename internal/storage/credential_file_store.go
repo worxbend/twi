@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/privatefs"
 	"github.com/worxbend/twi/internal/secret"
 )
@@ -18,10 +19,14 @@ type CredentialFileStore struct {
 
 var _ CredentialStore = (*CredentialFileStore)(nil)
 
-// NewDefaultCredentialFileStore creates the default platform config-directory
-// fallback store.
-func NewDefaultCredentialFileStore() (*CredentialFileStore, error) {
-	plan, err := NewCredentialFilePlan("")
+// NewDefaultCredentialFileStore creates the fallback store at env's platform
+// config-directory credential path.
+func NewDefaultCredentialFileStore(env paths.Env) (*CredentialFileStore, error) {
+	path, err := env.CredentialFile()
+	if err != nil {
+		return nil, err
+	}
+	plan, err := NewCredentialFilePlan(path)
 	if err != nil {
 		return nil, err
 	}

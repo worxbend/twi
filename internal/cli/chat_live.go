@@ -26,7 +26,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
 	}
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal
 	}

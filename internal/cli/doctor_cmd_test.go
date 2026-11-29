@@ -18,11 +18,12 @@ import (
 )
 
 func TestDoctorDoesNotPrintSecrets(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:access-token-private")
-	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "refresh-secret")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:access-token-private")
+	setEnv(r, "TWI_TWITCH_REFRESH_TOKEN=refresh-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
 	r.buildDoctorReport = func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 		validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
@@ -60,11 +61,12 @@ func TestDoctorDoesNotPrintSecrets(t *testing.T) {
 }
 
 func TestDoctorDebugLogWritesRedactedCommandEvents(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:doctor-access-secret")
-	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "doctor-refresh-secret")
-	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "doctor-client-secret")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:doctor-access-secret")
+	setEnv(r, "TWI_TWITCH_REFRESH_TOKEN=doctor-refresh-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=doctor-client-secret")
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 
 	r.buildDoctorReport = func(context.Context, config.Config, error) doctor.Report {
@@ -99,7 +101,8 @@ func TestDoctorDebugLogWritesRedactedCommandEvents(t *testing.T) {
 }
 
 func TestDoctorWarnsWhenCredentialFileFallbackUnsupported(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use environment variables or a private flat config file", storage.ErrUnsupportedCredentialFilePlatform)
@@ -121,11 +124,11 @@ func TestDoctorWarnsWhenCredentialFileFallbackUnsupported(t *testing.T) {
 }
 
 func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "state=credential-path-secret"))
-	writeStoredCredentialFixture(t, storage.CredentialRecord{
+	setEnv(r, "XDG_CONFIG_HOME="+filepath.Join(t.TempDir(), "state=credential-path-secret"))
+	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",
@@ -151,9 +154,6 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 	r.doctorReachabilityProbe = func(context.Context) error {
 		return nil
 	}
-	r.doctorCacheDir = func() string {
-		return t.TempDir()
-	}
 
 	run := runCLI(t, r, "doctor", "--config", t.TempDir()+"/missing.toml")
 
@@ -176,15 +176,14 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 }
 
 func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	clearTwitchCredentialEnv(t)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("TWI_TWITCH_USERNAME", "env_viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:env-access-token")
-	t.Setenv("TWI_TWITCH_REFRESH_TOKEN", "env-refresh-secret")
-	t.Setenv("TWI_TWITCH_CLIENT_ID", "env-client-id")
-	writeStoredCredentialFixture(t, storage.CredentialRecord{
+	setEnv(r, "TWI_TWITCH_USERNAME=env_viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:env-access-token")
+	setEnv(r, "TWI_TWITCH_REFRESH_TOKEN=env-refresh-secret")
+	setEnv(r, "TWI_TWITCH_CLIENT_ID=env-client-id")
+	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
 		UserID:       "42",
 		Login:        "stored_viewer",
 		DisplayName:  "StoredViewer",
@@ -210,9 +209,6 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 	r.doctorReachabilityProbe = func(context.Context) error {
 		return nil
 	}
-	r.doctorCacheDir = func() string {
-		return t.TempDir()
-	}
 
 	run := runCLI(t, r, "doctor", "--config", t.TempDir()+"/missing.toml")
 
@@ -231,7 +227,8 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 }
 
 func TestDefaultDoctorReportWiresTokenValidator(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
 	cfg := config.Default()
 	cfg.Path = t.TempDir() + "/missing.toml"
@@ -251,9 +248,6 @@ func TestDefaultDoctorReportWiresTokenValidator(t *testing.T) {
 	}
 	r.doctorReachabilityProbe = func(context.Context) error {
 		return nil
-	}
-	r.doctorCacheDir = func() string {
-		return t.TempDir()
 	}
 
 	report := r.buildDoctorReport(context.Background(), cfg, nil)
@@ -275,10 +269,11 @@ func TestDefaultDoctorReportWiresTokenValidator(t *testing.T) {
 }
 
 func TestDoctorReportsConfigLoadErrorAndUsesEnvFallback(t *testing.T) {
-	r := newRunner()
+	t.Parallel()
+	r := newTestRunner(t)
 
-	t.Setenv("TWI_TWITCH_USERNAME", "viewer")
-	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret")
+	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
+	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret")
 
 	dir := t.TempDir()
 	path := dir + "/bad.toml"
