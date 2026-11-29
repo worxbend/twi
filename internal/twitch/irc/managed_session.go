@@ -342,9 +342,9 @@ func (s *managedSession) Join(channels ...string) {
 	}
 }
 
-// Depart keeps the channel when its PART does not fit the queue: the server
+// Part keeps the channel when its PART does not fit the queue: the server
 // still has it joined, and the caller gets the error to retry.
-func (s *managedSession) Depart(channel string) error {
+func (s *managedSession) Part(channel string) error {
 	channel = normalizeChannel(channel)
 	s.mu.Lock()
 	defer s.mu.Unlock()

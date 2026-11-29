@@ -26,7 +26,7 @@ type chatSession interface {
 	ConnectContext(ctx context.Context) error
 	Disconnect() error
 	Join(channels ...string)
-	Depart(channel string) error
+	Part(channel string) error
 	Say(channel, text string) error
 	Reply(channel, parentMsgID, text string) error
 }

@@ -24,10 +24,10 @@ func TestManagedSessionDepartOnFullQueueKeepsSessionAndChannel(t *testing.T) {
 	session.registered = true
 	fillOutgoing(session)
 
-	err := session.Depart("alpha")
+	err := session.Part("alpha")
 
 	if !errors.Is(err, twitch.ErrSendQueueFull) {
-		t.Fatalf("Depart on a full queue = %v, want ErrSendQueueFull", err)
+		t.Fatalf("Part on a full queue = %v, want ErrSendQueueFull", err)
 	}
 	if session.terminal != nil {
 		t.Fatalf("full queue during PART closed the session: %v", session.terminal)

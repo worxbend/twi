@@ -63,7 +63,7 @@ func (s *fakeIRCSession) Join(channels ...string) {
 	s.joined = append(s.joined, channels...)
 }
 
-func (s *fakeIRCSession) Depart(channel string) error {
+func (s *fakeIRCSession) Part(channel string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.departed = append(s.departed, channel)

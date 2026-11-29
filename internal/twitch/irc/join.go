@@ -51,7 +51,7 @@ func (c *Client) Depart(ctx context.Context, channel string) error {
 	}
 	target := normalized[0]
 	c.mu.Lock()
-	if err := c.client.Depart(target); err != nil {
+	if err := c.client.Part(target); err != nil {
 		c.mu.Unlock()
 		return fmt.Errorf("leave #%s: %w", target, err)
 	}
