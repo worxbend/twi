@@ -44,8 +44,8 @@ func TestComposerPasteCapsAtTwitchLimit(t *testing.T) {
 	if runes := []rune(state.composer.text); len(runes) != twitch.MaxChatMessageRunes {
 		t.Fatalf("composer holds %d runes, want %d", len(runes), twitch.MaxChatMessageRunes)
 	}
-	if state.sending.feedback == "" {
-		t.Fatal("no feedback shown after the composer capped a paste")
+	if state.notice.text != draftCappedFeedback {
+		t.Fatalf("notice = %q after the composer capped a paste, want %q", state.notice.text, draftCappedFeedback)
 	}
 }
 

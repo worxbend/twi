@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,6 +17,9 @@ import (
 // messages after this many steps is rescheduling itself (a ticker or a
 // stream read), and following it further would hang the test.
 const maxRunSteps = 64
+
+// statusLineReadWidth is the width shellHarness.statusLine renders at.
+const statusLineReadWidth = 240
 
 // shellHarness drives a shellModel the way the Bubble Tea runtime does and
 // reads back what a user can observe. Tests written against it survive a
@@ -151,9 +155,21 @@ func (h *shellHarness) messages() []twitch.ChatMessage {
 	return h.m.activeChannelState().timeline.messages
 }
 
-// feedback is the status text the composer line shows for the active channel.
-func (h *shellHarness) feedback() string {
-	return h.m.activeChannelState().sending.feedback
+// notice is the notice text the status line shows for the active channel:
+// the channel's own notice, then the shell's, joined as the status line
+// joins them.
+func (h *shellHarness) notice() string {
+	var texts []string
+	for _, notice := range liveNotices(h.m.frames.lastFrameAt, h.m.channels.activeState().notice, h.m.settings.notice) {
+		texts = append(texts, notice.text)
+	}
+	return strings.Join(texts, " | ")
+}
+
+// statusLine is the status line without terminal styling, wide enough that
+// no optional segment is dropped.
+func (h *shellHarness) statusLine() string {
+	return ansi.Strip(h.m.statusLine(statusLineReadWidth))
 }
 
 func (h *shellHarness) scroll() int {

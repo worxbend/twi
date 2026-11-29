@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/theme"
@@ -21,7 +22,7 @@ const (
 	statusWidthFilterSummary      = 46
 	statusWidthFullFocusInfo      = 64
 	statusWidthFocusOnly          = 42
-	statusWidthSendFeedback       = 50
+	statusWidthFeedback           = 50
 	statusWidthChannelDetail      = 34
 	statusWidthDetailMultiChannel = 112
 )
@@ -104,8 +105,8 @@ func (m shellModel) statusLine(width int) string {
 	if summary := active.messageFilters.summary(); summary != "" && width >= statusWidthFilterSummary {
 		appendSeparated(run{text: "filter=" + summary, foreground: tokens.Info})
 	}
-	if width >= statusWidthSendFeedback && active.sending.feedback != "" {
-		appendSeparated(run{text: "send: " + active.sending.feedback, foreground: tokens.Muted})
+	if feedback := feedbackRuns(m.frames.lastFrameAt, active.sending.statusText(), separator, tokens, active.notice, m.settings.notice); width >= statusWidthFeedback && len(feedback) > 0 {
+		appendSeparated(feedback...)
 	} else if width >= statusWidthChannelDetail && active.status.Detail != "" && (channelCount == 1 || width >= statusWidthDetailMultiChannel) {
 		appendSegments(run{text: " - " + active.status.Detail, foreground: tokens.Faint})
 	}
@@ -116,6 +117,40 @@ func (m shellModel) statusLine(width int) string {
 	}
 
 	return renderRuns(width, tokens.Surface, runs...)
+}
+
+// feedbackRuns is the status line's feedback slot: each notice still visible
+// at now, then the channel's send status, joined by separator.
+func feedbackRuns(now time.Time, sendStatus, separator string, tokens theme.Tokens, notices ...statusNotice) []run {
+	var runs []run
+	appendSegment := func(segment run) {
+		if len(runs) > 0 {
+			runs = append(runs, separatorRun(separator, tokens))
+		}
+		runs = append(runs, segment)
+	}
+	for _, notice := range liveNotices(now, notices...) {
+		appendSegment(run{text: notice.text, foreground: noticeColor(notice.kind, tokens)})
+	}
+	if sendStatus != "" {
+		appendSegment(run{text: sendStatus, foreground: tokens.Muted})
+	}
+	return runs
+}
+
+// noticeColor is the token a notice of kind is drawn in. Plain information
+// stays quiet; progress, success and errors take their semantic colour.
+func noticeColor(kind noticeKind, tokens theme.Tokens) string {
+	switch kind {
+	case noticeProgress:
+		return tokens.Warning
+	case noticeSuccess:
+		return tokens.Success
+	case noticeError:
+		return tokens.Error
+	default:
+		return tokens.Muted
+	}
 }
 
 // lossSegments returns one badge per kind of chat twi could not show:

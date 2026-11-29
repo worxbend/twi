@@ -123,12 +123,16 @@ type twitchServices struct {
 var _ tea.Model = shellModel{}
 
 // shellSettings is what the shell keeps of its config: the UI preferences it
-// applies and saves, and the signed-in login (whose mentions are highlighted)
-// and configured channels. Unlike config.Config it holds no credential.
+// applies and saves, the notice reporting them, and the signed-in login (whose
+// mentions are highlighted) and configured channels. Unlike config.Config it
+// holds no credential.
 type shellSettings struct {
 	prefs    config.UIPreferences
 	identity config.SessionIdentity
 	saving   preferenceSaving
+	// notice is the shell's global status notice: preference changes and
+	// their saves, which belong to no one channel.
+	notice statusNotice
 }
 
 // newShellModel builds the parts of the model that come from configuration,

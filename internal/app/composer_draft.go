@@ -2,12 +2,19 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 // draftCappedFeedback tells the user the draft stopped at Twitch's limit.
 var draftCappedFeedback = fmt.Sprintf("message capped at %d characters", twitch.MaxChatMessageRunes)
+
+// draftCappedNotice is the notice raised at frame clock time at when typing,
+// a paste or a completion runs into Twitch's limit.
+func draftCappedNotice(at time.Time) statusNotice {
+	return statusNotice{kind: noticeInfo, text: draftCappedFeedback, at: at}
+}
 
 // composerDraft is one channel's unsent composer input: the text typed so
 // far and the message it replies to, if any.
@@ -39,15 +46,6 @@ func (d *composerDraft) setDraft(text string) (capped bool) {
 	return d.appendDraft(text)
 }
 
-// restoreDraft replaces the draft with text recovered from failed sends.
-// The feedback already names the failure, so a cap note joins it instead of
-// replacing it.
-func (s *channelState) restoreDraft(text string) {
-	if s.composer.setDraft(text) {
-		s.sending.feedback += "; " + draftCappedFeedback
-	}
-}
-
 func (d *composerDraft) clearDraft() {
 	d.text = ""
 }
@@ -70,6 +68,6 @@ func (d *composerDraft) backspaceDraft() {
 func (m *shellModel) insertComposerText(text string) {
 	state := m.activeChannelState()
 	if state.composer.appendDraft(text) {
-		state.sending.feedback = draftCappedFeedback
+		state.notice = draftCappedNotice(m.frames.lastFrameAt)
 	}
 }

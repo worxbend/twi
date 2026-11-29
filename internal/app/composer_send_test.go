@@ -71,10 +71,10 @@ func TestFullSendQueueRetainsDraft(t *testing.T) {
 // back as one joined draft capped at what Twitch takes, and the cap note joins
 // the failure feedback instead of replacing it.
 func TestRestoreComposerTextJoinsFailedSends(t *testing.T) {
-	state := &channelState{sending: sendPipeline{feedback: "rate limited"}}
 	part := strings.Repeat("x", 300)
+	state := &channelState{sending: sendPipeline{queue: []queuedComposerSend{{Text: part, Draft: part}}}}
 
-	state.restoreComposerText(part, part)
+	state.failWith(composerSendRateLimited, "rate limited", queuedComposerSend{Text: part, Draft: part})
 
 	if got := utf8.RuneCountInString(state.composer.text); got != twitch.MaxChatMessageRunes {
 		t.Fatalf("restored draft holds %d runes, want %d (FEAT-030)", got, twitch.MaxChatMessageRunes)

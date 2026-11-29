@@ -81,8 +81,8 @@ func TestDisplayToggleSavesFromACommandNotFromUpdate(t *testing.T) {
 	if got := store.savedLayouts(); len(got) != 1 || got[0] != display.LayoutGrouped {
 		t.Fatalf("saved layouts = %v, want [grouped]", got)
 	}
-	if got := h.feedback(); got != "layout grouped" {
-		t.Fatalf("feedback = %q, want %q", got, "layout grouped")
+	if got := h.notice(); got != "layout grouped" {
+		t.Fatalf("notice = %q, want %q", got, "layout grouped")
 	}
 }
 
@@ -115,8 +115,8 @@ func TestStalePreferenceSaveFailureIsIgnored(t *testing.T) {
 	h.run(first)
 	h.run(second)
 
-	if got := h.feedback(); got != "layout compact" {
-		t.Fatalf("feedback = %q, want %q: a superseded save must not report", got, "layout compact")
+	if got := h.notice(); got != "layout compact" {
+		t.Fatalf("notice = %q, want %q: a superseded save must not report", got, "layout compact")
 	}
 }
 
@@ -144,8 +144,8 @@ func TestThemePickerClosesOnEnterAndReportsAFailedSaveLater(t *testing.T) {
 	if h.m.theme != previewed {
 		t.Fatal("a failed save reverted the chosen theme")
 	}
-	if got := h.feedback(); !strings.Contains(got, "not saved: read-only file system") {
-		t.Fatalf("feedback = %q, want it to report the failed save", got)
+	if got := h.notice(); !strings.Contains(got, "not saved: read-only file system") {
+		t.Fatalf("notice = %q, want it to report the failed save", got)
 	}
 }
 

@@ -111,7 +111,7 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 // persistSelectedTheme keeps the previewed theme, closes the picker, and
 // returns the command that saves it with every other preference unchanged.
 // A failed save keeps the theme for this session and reports the reason in
-// the status feedback when the result arrives.
+// the global status notice when the result arrives.
 func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
 	names := themeSettingsNames()
 	selected := m.overlays.themeSettings.selected

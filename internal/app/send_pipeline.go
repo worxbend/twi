@@ -15,6 +15,15 @@ func (p *sendPipeline) report(state composerSendState, feedback string) {
 	p.feedback = feedback
 }
 
+// statusText is the send feedback as the status line labels it, or ""
+// before any send has reported.
+func (p sendPipeline) statusText() string {
+	if p.feedback == "" {
+		return ""
+	}
+	return "send: " + p.feedback
+}
+
 // drainUnsentComposerSends empties the queue of messages waiting to be sent and
 // returns their text, newest last, together with the reply context they shared
 // (nil when they did not all share one). Callers use it to put a failed batch

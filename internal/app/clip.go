@@ -125,19 +125,19 @@ type clipCreatedMsg struct {
 }
 
 // scheduleClipCreate creates a clip of the active channel's current stream.
-// state.sending's state and feedback (the composer-feedback fields the chat
-// send flow uses) carry progress and the result back to the status line,
-// since a clip isn't itself a chat message.
+// The channel's status notice carries progress and the result to the status
+// line; a clip is not a chat message, so the composer's send state stays out
+// of it.
 func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureClips) {
-		state.sending.report(composerSendFailed, "clip: unavailable (requires Twitch API credentials; run `twi login`)")
+		state.notice = statusNotice{kind: noticeError, text: "clip: unavailable (requires Twitch API credentials; run `twi login`)", at: m.frames.lastFrameAt}
 		return nil
 	}
 
 	channel := state.name
 	target := broadcast.ClipTarget{Login: channel, ID: state.broadcaster.id}
 
-	state.sending.report(composerSendSending, "clip: creating...")
+	state.notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: m.frames.lastFrameAt}
 
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		result, err := session.CreateClip(ctx, target)
@@ -157,16 +157,15 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 		state.broadcaster.id = msg.broadcasterID
 	}
 	if msg.err != nil {
-		state.sending.report(composerSendFailed, "clip: "+clipErrorMessage(msg.err))
+		state.notice = statusNotice{kind: noticeError, text: "clip: " + clipErrorMessage(msg.err), at: m.frames.lastFrameAt}
 		return m
 	}
 
-	state.sending.state = composerSendSucceeded
-	feedback := "clip created: " + msg.clip.EditURL
+	created := "clip created: " + msg.clip.EditURL
 	if rangeLabel := formatClipOffsets(msg.offsets); rangeLabel != "" {
-		feedback = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
+		created = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
 	}
-	state.sending.feedback = feedback
+	state.notice = statusNotice{kind: noticeSuccess, text: created, at: m.frames.lastFrameAt}
 
 	activityText := "Clip created: " + msg.clip.EditURL
 	if rangeLabel := formatClipOffsets(msg.offsets); rangeLabel != "" {

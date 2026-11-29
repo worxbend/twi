@@ -70,11 +70,11 @@ func onOffLabel(name string, on bool) string {
 }
 
 // persistDisplayPreference applies mutate to the UI preferences, reports the
-// change through the composer's status feedback, and returns the command that
-// saves them. A failed save replaces the feedback when its result arrives.
+// change as the global status notice, and returns the command that saves
+// them. A failed save replaces the notice when its result arrives.
 func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.UIPreferences)) tea.Cmd {
 	mutate(&m.settings.prefs)
-	m.activeChannelState().sending.feedback = label
+	m.settings.notice = statusNotice{kind: noticeInfo, text: label, at: m.frames.lastFrameAt}
 	return m.settings.saving.save(label, m.settings.prefs)
 }
 

@@ -135,7 +135,7 @@ func (m *shellModel) updateAsyncResults(msg tea.Msg) (shellModel, tea.Cmd, bool)
 		return m.applyClipCreated(msg), nil, true
 	case preferencesSavedMsg:
 		if feedback, failed := m.settings.saving.failureFeedback(msg); failed {
-			m.activeChannelState().sending.feedback = feedback
+			m.settings.notice = statusNotice{kind: noticeError, text: feedback, at: m.frames.lastFrameAt}
 		}
 		return *m, nil, true
 	}

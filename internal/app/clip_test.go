@@ -94,9 +94,12 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	if got := model.services.broadcast.KnownSelfID(); got != "123" {
 		t.Fatalf("selfBroadcasterID = %q, want unchanged 123 (clipped channel is not the logged-in user)", got)
 	}
-	feedback := model.activeChannelState().sending.feedback
-	if !strings.Contains(feedback, "https://clips.twitch.tv/abc/edit") || !strings.Contains(feedback, "5m ago") {
-		t.Fatalf("sendFeedback = %q, want edit URL and requested range", feedback)
+	notice := model.activeChannelState().notice
+	if notice.kind != noticeSuccess || !strings.Contains(notice.text, "https://clips.twitch.tv/abc/edit") || !strings.Contains(notice.text, "5m ago") {
+		t.Fatalf("notice = %+v, want a success with the edit URL and requested range", notice)
+	}
+	if got := model.activeChannelState().sending.state; got != "" {
+		t.Fatalf("send state = %q after a clip, want it untouched", got)
 	}
 	if len(model.activity.activityLog) != 1 || model.activity.activityLog[0].Kind != activityClip {
 		t.Fatalf("activityLog = %#v, want one activityClip entry", model.activity.activityLog)
@@ -117,8 +120,8 @@ func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("/clip with invalid offsets returned a command, want nil (no network call)")
 	}
-	if got := model.activeChannelState().sending.feedback; !strings.Contains(got, "further in the past") {
-		t.Fatalf("sendFeedback = %q, want offset-order error", got)
+	if got := model.activeChannelState().notice.text; !strings.Contains(got, "further in the past") {
+		t.Fatalf("notice = %q, want offset-order error", got)
 	}
 }
 
@@ -132,8 +135,8 @@ func TestLiveShellClipInputUnavailableWithoutClipManager(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("/clip with no clipManager returned a command, want nil")
 	}
-	if got := model.activeChannelState().sending.feedback; !strings.Contains(got, "twi login") {
-		t.Fatalf("sendFeedback = %q, want login hint", got)
+	if got := model.activeChannelState().notice.text; !strings.Contains(got, "twi login") {
+		t.Fatalf("notice = %q, want login hint", got)
 	}
 }
 
@@ -157,8 +160,8 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
 	model = model.applyClipCreated(msg)
-	if !strings.Contains(state.sending.feedback, "twi login") {
-		t.Fatalf("sendFeedback = %q, want re-login hint", state.sending.feedback)
+	if !strings.Contains(state.notice.text, "twi login") {
+		t.Fatalf("notice = %q, want re-login hint", state.notice.text)
 	}
 }
 
@@ -182,8 +185,8 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 		t.Fatalf("err = %v, want a not-live error", msg.err)
 	}
 	model = model.applyClipCreated(msg)
-	if !strings.Contains(state.sending.feedback, "not currently live") {
-		t.Fatalf("sendFeedback = %q, want not-live hint", state.sending.feedback)
+	if !strings.Contains(state.notice.text, "not currently live") {
+		t.Fatalf("notice = %q, want not-live hint", state.notice.text)
 	}
 }
 

@@ -237,8 +237,8 @@ func TestMentionAutocompleteRespectsTheDraftCap(t *testing.T) {
 	if got := utf8.RuneCountInString(h.composer()); got > twitch.MaxChatMessageRunes {
 		t.Fatalf("draft after tab holds %d runes, want at most %d", got, twitch.MaxChatMessageRunes)
 	}
-	if got := h.channel("alpha").sending.feedback; got != draftCappedFeedback {
-		t.Fatalf("feedback = %q, want %q", got, draftCappedFeedback)
+	if got := h.notice(); got != draftCappedFeedback {
+		t.Fatalf("notice = %q, want %q", got, draftCappedFeedback)
 	}
 }
 

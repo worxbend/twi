@@ -453,6 +453,14 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- Feedback that is not a chat send is now a status notice in the status bar,
+  apart from the `send:` text: clip progress and results, display toggles,
+  preference save failures, enter with no channel open, and a draft cut at
+  500 characters. The composer no longer reads "sending" while a clip is
+  created or "failed" with no channel open, a toggle no longer replaces send
+  feedback such as "rate limited", and toggle and theme notices stay when you
+  switch channels. Notices clear after 10 seconds while animation runs; a
+  clip in progress stays until its result.
 - Concurrent emote-list lookups for one channel (Ctrl+E autocomplete, the
   composer's quick-select row) share one Helix request instead of sending
   one each. A failed request is not cached; the next lookup retries it.

@@ -189,15 +189,15 @@ func TestDisplayToggleSaveErrorIsReportedAsync(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("ctrl+g returned no command, want the preferences save")
 	}
-	if feedback := h.feedback(); strings.Contains(feedback, "not saved") {
-		t.Fatalf("feedback = %q before the save ran, want no outcome yet", feedback)
+	if notice := h.notice(); strings.Contains(notice, "not saved") {
+		t.Fatalf("notice = %q before the save ran, want no outcome yet", notice)
 	}
 	h.run(cmd)
 	if h.m.display.messageLayout != display.LayoutGrouped {
 		t.Fatalf("layout = %q after a failed save, want the change applied anyway", h.m.display.messageLayout)
 	}
-	if feedback := h.feedback(); !strings.Contains(feedback, "not saved") {
-		t.Fatalf("feedback = %q, want it to report the failed save", feedback)
+	if notice := h.notice(); !strings.Contains(notice, "not saved") {
+		t.Fatalf("notice = %q, want it to report the failed save", notice)
 	}
 }
 

@@ -36,12 +36,12 @@ func (m *shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 		return m.openChannel(channel)
 	}
 	if m.channels.empty() {
-		state.sending.report(composerSendFailed, "no channel open: /channels or "+channelPickerKeyHint)
+		state.notice = statusNotice{kind: noticeError, text: "no channel open: /channels or " + channelPickerKeyHint, at: m.frames.lastFrameAt}
 		return *m, nil
 	}
 	if offsets, isClip, parseErr := parseClipCommand(draft); isClip {
 		if parseErr != nil {
-			state.sending.report(composerSendFailed, "clip: "+parseErr.Error())
+			state.notice = statusNotice{kind: noticeError, text: "clip: " + parseErr.Error(), at: m.frames.lastFrameAt}
 			return *m, nil
 		}
 		state.composer.clearDraft()
@@ -155,11 +155,14 @@ func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellMod
 // failWith records why a send did not go through and undoes the queue. The
 // message that failed and everything still waiting behind it go back into the
 // composer, along with the reply they were aimed at, so the user can fix the
-// problem and press enter again rather than retyping.
+// problem and press enter again rather than retyping. When the restored draft
+// runs into the cap, a cap note joins the failure instead of replacing it.
 func (s *channelState) failWith(state composerSendState, feedback string, sent queuedComposerSend) {
-	s.sending.report(state, feedback)
 	texts, reply := s.sending.drainUnsentComposerSends(sent)
-	s.restoreComposerText(texts...)
+	if s.restoreComposerText(texts...) {
+		feedback += "; " + draftCappedFeedback
+	}
+	s.sending.report(state, feedback)
 	s.composer.replyTo = reply
 }
 

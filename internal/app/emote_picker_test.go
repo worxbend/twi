@@ -24,8 +24,8 @@ func TestEmotePickerSelectionAtTheDraftCap(t *testing.T) {
 	if got, want := h.composer(), draft+"Po"; got != want {
 		t.Fatalf("composer = %q, want %q (FEAT-030)", got, want)
 	}
-	if got := h.channel("alpha").sending.feedback; got != draftCappedFeedback {
-		t.Fatalf("feedback = %q, want %q", got, draftCappedFeedback)
+	if got := h.notice(); got != draftCappedFeedback {
+		t.Fatalf("notice = %q, want %q", got, draftCappedFeedback)
 	}
 }
 
