@@ -41,7 +41,6 @@ type Client struct {
 	username     string
 	token        string
 	channels     []string
-	buffer       int
 	now          func() time.Time
 	recovery     authRecovery
 	logger       debuglog.Logger
@@ -112,7 +111,6 @@ func NewClient(cfg Config) (*Client, error) {
 		username:   username,
 		token:      token,
 		channels:   channels,
-		buffer:     buffer,
 		now:        now,
 		recovery: authRecovery{
 			refresh:   cfg.RefreshOAuth,

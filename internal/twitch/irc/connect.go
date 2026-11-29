@@ -26,7 +26,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	}
 	c.logger.Log(ctx, "twitch.irc.connect.start",
 		slog.Int("channel_count", channelCount),
-		slog.Int("buffer", c.buffer),
+		slog.Int("buffer", cap(c.events.C())),
 	)
 	go c.startSession(ctx, lease, emit, c.currentClient())
 	return c.events.C(), nil
