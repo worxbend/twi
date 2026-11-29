@@ -48,6 +48,12 @@ func emojiAssetRef(text string, ref twitch.AssetRef) twitch.AssetRef {
 	return ref
 }
 
+// emojiAssetRefWithID is emojiAssetRef for a bare cluster the caller has
+// already classified: id is its emoji.AssetID, so it is not computed again.
+func emojiAssetRefWithID(id string) twitch.AssetRef {
+	return twitch.AssetRef{Kind: twitch.AssetKindEmoji, ID: id}
+}
+
 // Every badge carries twitch.AssetKindBadge, mirroring channel emotes.
 
 func badgeAssetID(badge twitch.Badge) string {

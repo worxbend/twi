@@ -3,9 +3,9 @@ package render
 import (
 	"cmp"
 	"slices"
-	"strings"
 
 	"github.com/worxbend/twi/internal/emoji"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -208,59 +208,72 @@ func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 	return coalesceAdjacent(fragments)
 }
 
+// splitTextFragments scans plain text for mentions and emoji, and keeps the
+// rest as text.
+//
+// It walks the grapheme clusters once and slices every piece out of text
+// rather than copying it: a text run, a mention and an emoji are each a
+// contiguous span of the input. Each cluster is classified as emoji at most
+// once, and the classification's asset ID goes straight into the fragment.
 func splitTextFragments(text string, opts Options) []Fragment {
 	if text == "" {
 		return nil
 	}
 
 	var fragments []Fragment
-	var textBuffer strings.Builder
-	flushText := func() {
-		if textBuffer.Len() == 0 {
-			return
+	runStart := 0     // where the text not yet emitted begins
+	resume := 0       // clusters before this offset belong to an emitted mention
+	prevPart := false // whether the previous cluster can be part of a login
+	end := 0
+	for cluster := range termtext.Clusters(text) {
+		start := end
+		end += len(cluster)
+		if start < resume {
+			continue
 		}
-		fragments = append(fragments, Fragment{
-			Kind: FragmentText,
-			Text: textBuffer.String(),
-			Style: FragmentStyle{
-				Foreground: opts.Palette.Foreground,
-			},
-		})
-		textBuffer.Reset()
-	}
-
-	graphemes := graphemeStrings(text)
-	for i := 0; i < len(graphemes); {
-		cluster := graphemes[i]
 		// A mention starts at a word boundary: "@" directly after a login
 		// character is part of something else, like an email address.
-		atBoundary := i == 0 || !isMentionPart(graphemes[i-1])
-		if cluster == "@" && atBoundary && i+1 < len(graphemes) && isMentionPart(graphemes[i+1]) {
-			flushText()
-			start := i
-			i += 2
-			for i < len(graphemes) && isMentionPart(graphemes[i]) {
-				i++
+		if cluster == "@" && !prevPart {
+			if mentionStop := mentionEnd(text, end); mentionStop > end {
+				fragments = appendPlainText(fragments, text[runStart:start], opts)
+				fragments = append(fragments, mentionFragment(text[start:mentionStop], opts))
+				runStart, resume, prevPart = mentionStop, mentionStop, true
+				continue
 			}
-			fragments = append(fragments, Fragment{
-				Kind: FragmentMention,
-				Text: strings.Join(graphemes[start:i], ""),
-				Style: FragmentStyle{
-					Foreground: opts.Palette.Accent,
-					Bold:       true,
-				},
-			})
-			continue
 		}
-		if emoji.IsCluster(cluster) {
-			flushText()
-			fragments = append(fragments, emojiFragment(cluster, emojiAssetRef(cluster, twitch.AssetRef{}), opts))
-			i++
-			continue
+		prevPart = isMentionPart(cluster)
+		if id, ok := emoji.AssetID(cluster); ok {
+			fragments = appendPlainText(fragments, text[runStart:start], opts)
+			fragments = append(fragments, emojiFragment(cluster, emojiAssetRefWithID(id), opts))
+			runStart = end
 		}
-		textBuffer.WriteString(cluster)
-		i++
 	}
-	flushText()
+	fragments = appendPlainText(fragments, text[runStart:], opts)
 	return coalesceAdjacent(fragments)
+}
+
+// appendPlainText adds text as an ordinary body fragment, unless it is empty.
+func appendPlainText(fragments []Fragment, text string, opts Options) []Fragment {
+	if text == "" {
+		return fragments
+	}
+	return append(fragments, Fragment{
+		Kind: FragmentText,
+		Text: text,
+		Style: FragmentStyle{
+			Foreground: opts.Palette.Foreground,
+		},
+	})
+}
+
+// mentionFragment highlights an "@login" found in plain text.
+func mentionFragment(text string, opts Options) Fragment {
+	return Fragment{
+		Kind: FragmentMention,
+		Text: text,
+		Style: FragmentStyle{
+			Foreground: opts.Palette.Accent,
+			Bold:       true,
+		},
+	}
 }

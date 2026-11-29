@@ -2,6 +2,7 @@ package render
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
@@ -11,7 +12,9 @@ import (
 // perceives as single characters, which is what the renderer must not break
 // apart. A family emoji or a letter with a combining accent is one element.
 func graphemeStrings(value string) []string {
-	out := make([]string, 0, len(value))
+	// A cluster holds at least one rune, so the rune count bounds the cluster
+	// count; the byte length overshoots it up to four times for non-ASCII.
+	out := make([]string, 0, utf8.RuneCountInString(value))
 	for cluster := range termtext.Clusters(value) {
 		out = append(out, cluster)
 	}
@@ -34,6 +37,19 @@ func isMentionPart(cluster string) bool {
 		return twitch.IsMentionRune(r)
 	}
 	return false
+}
+
+// mentionEnd returns the offset where the run of login clusters starting at
+// from ends, or from itself when the cluster there cannot be part of a login.
+func mentionEnd(text string, from int) int {
+	end := from
+	for cluster := range termtext.Clusters(text[from:]) {
+		if !isMentionPart(cluster) {
+			break
+		}
+		end += len(cluster)
+	}
+	return end
 }
 
 // emptyFallback substitutes fallback for an empty value.
