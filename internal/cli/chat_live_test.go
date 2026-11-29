@@ -17,7 +17,6 @@ import (
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -88,14 +87,14 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:        twitch.TokenValidationMissingScope,
-			Identity:      twitch.TokenIdentity{Login: "viewer"},
-			Scopes:        []twitch.TokenScope{twitch.ScopeChatRead},
-			MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit},
+		Result: auth.TokenValidationResult{
+			Status:        auth.TokenValidationMissingScope,
+			Identity:      auth.TokenIdentity{Login: "viewer"},
+			Scopes:        []auth.Scope{auth.ScopeChatRead},
+			MissingScopes: []auth.Scope{auth.ScopeChatEdit},
 		},
 	})
-	r.newLiveTokenValidator = func() twitch.TokenValidator {
+	r.newLiveTokenValidator = func() auth.TokenValidator {
 		return fakeValidator
 	}
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
@@ -139,13 +138,13 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 	})
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:        twitch.TokenValidationMissingScope,
-			Identity:      twitch.TokenIdentity{Login: "viewer"},
-			MissingScopes: []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+		Result: auth.TokenValidationResult{
+			Status:        auth.TokenValidationMissingScope,
+			Identity:      auth.TokenIdentity{Login: "viewer"},
+			MissingScopes: []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 		},
 	})
-	r.newLiveTokenValidator = func() twitch.TokenValidator {
+	r.newLiveTokenValidator = func() auth.TokenValidator {
 		return fakeValidator
 	}
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
@@ -183,14 +182,14 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:   twitch.TokenValidationWrongUser,
-			Identity: twitch.TokenIdentity{Login: "recursive_escalator"},
-			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+		Result: auth.TokenValidationResult{
+			Status:   auth.TokenValidationWrongUser,
+			Identity: auth.TokenIdentity{Login: "recursive_escalator"},
+			Scopes:   []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 			Detail:   `OAuth token belongs to Twitch user "recursive_escalator", not configured username "worxbend"`,
 		},
 	})
-	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
+	r.newLiveTokenValidator = func() auth.TokenValidator { return fakeValidator }
 
 	var connectedAs string
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
@@ -223,13 +222,13 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:   twitch.TokenValidationValid,
-			Identity: twitch.TokenIdentity{Login: "recursive_escalator"},
-			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+		Result: auth.TokenValidationResult{
+			Status:   auth.TokenValidationValid,
+			Identity: auth.TokenIdentity{Login: "recursive_escalator"},
+			Scopes:   []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 		},
 	})
-	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
+	r.newLiveTokenValidator = func() auth.TokenValidator { return fakeValidator }
 
 	var connectedAs string
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
@@ -260,14 +259,14 @@ func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:secret-token")
 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:        twitch.TokenValidationWrongUser,
-			Identity:      twitch.TokenIdentity{Login: "other_viewer"},
-			Scopes:        []twitch.TokenScope{twitch.ScopeChatRead},
-			MissingScopes: []twitch.TokenScope{twitch.ScopeChatEdit},
+		Result: auth.TokenValidationResult{
+			Status:        auth.TokenValidationWrongUser,
+			Identity:      auth.TokenIdentity{Login: "other_viewer"},
+			Scopes:        []auth.Scope{auth.ScopeChatRead},
+			MissingScopes: []auth.Scope{auth.ScopeChatEdit},
 		},
 	})
-	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
+	r.newLiveTokenValidator = func() auth.TokenValidator { return fakeValidator }
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 		t.Fatal("newChatSource called despite missing required scopes")
 		return nil, nil
@@ -294,7 +293,7 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 	fakeValidator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Err: errors.New("temporary validator failure for oauth:secret-token client_secret=client-secret"),
 	})
-	r.newLiveTokenValidator = func() twitch.TokenValidator {
+	r.newLiveTokenValidator = func() auth.TokenValidator {
 		return fakeValidator
 	}
 	fakeClient := livechattest.NewFake(1)
@@ -419,7 +418,7 @@ func TestLiveChatStartAndRunErrorsAreRedacted(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRunner()
-			withLiveToken(t, r, twitch.TokenValidationValid)
+			withLiveToken(t, r, auth.TokenValidationValid)
 			tc.wire(r)
 
 			run := runCLI(t, r, liveChatArgs(t)...)

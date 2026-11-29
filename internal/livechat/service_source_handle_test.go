@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
@@ -457,11 +458,11 @@ func TestServiceChatSourceModerationGivesUpWhenContextEnds(t *testing.T) {
 func TestServiceChatSourceReportsServiceIdentity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		reader := newFakeTwitchTransport(4)
-		identity := twitch.TokenIdentity{UserID: "42", Login: "reader"}
+		identity := auth.TokenIdentity{UserID: "42", Login: "reader"}
 		source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 			return chatservice.New(chatservice.Config{
 				Channels: twitchtest.MustChannels("alpha"),
-				Identity: func() twitch.TokenIdentity { return identity },
+				Identity: func() auth.TokenIdentity { return identity },
 				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
 			})
 		}, "eventsub", nil)

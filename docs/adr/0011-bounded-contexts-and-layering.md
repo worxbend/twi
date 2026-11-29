@@ -222,10 +222,9 @@ T-120 moved the token-validation identity types (`TokenValidator`,
 `AuthorizationGrant`) from `twitch` to `auth`, which removed `twitch -> auth`.
 The packages that named them through `twitch` now import `auth` for those L1
 values: `chatservice`, `livechat` and `producer` (L2) and `config` (L3).
-Two files edited by parallel tasks (`cli/chat_live.go`, T-199, and
-`livechat/service_source.go`, T-097) still use forwarders in
-`twitch/token_validation.go`, so `twitch -> auth` stays a known violation
-until they switch to the `auth` names and the forwarder file is deleted.
+The last callers (`cli/chat_live.go` and `livechat/service_source.go`)
+switched once T-199 and T-097 landed, the forwarders were deleted, and
+`twitch` now imports no internal package.
 
 T-120 also moved the broadcast-metadata types and ports (`channel.go`,
 `marker.go`, `clip.go`, `follower.go`, `subscription.go`, `stream.go`,

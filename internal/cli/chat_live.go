@@ -157,7 +157,7 @@ func validateLiveChatConfig(cfg config.Config) error {
 //
 // The channel being joined is entirely separate: any account can read and
 // send in any channel it is not banned from.
-func validateLiveChatToken(ctx context.Context, cfg config.Config, validator twitch.TokenValidator) (login string, warning string, err error) {
+func validateLiveChatToken(ctx context.Context, cfg config.Config, validator auth.TokenValidator) (login string, warning string, err error) {
 	if validator == nil {
 		return "", "warning: Twitch OAuth token validation is unavailable; continuing to IRC authentication. Run `twi doctor` to verify token identity, expiry, and scopes.", nil
 	}
@@ -180,13 +180,13 @@ func validateLiveChatToken(ctx context.Context, cfg config.Config, validator twi
 	}
 
 	switch validation.Status {
-	case twitch.TokenValidationValid, twitch.TokenValidationWrongUser:
+	case auth.TokenValidationValid, auth.TokenValidationWrongUser:
 		// WrongUser only means the configured username disagrees with the
 		// token. The token is authoritative, so this is survivable.
 		return resolved, warning, nil
-	case twitch.TokenValidationMalformed:
+	case auth.TokenValidationMalformed:
 		return "", "", liveTokenValidationError(redactor, liveTokenValidationDetail(validation, "malformed OAuth token"))
-	case twitch.TokenValidationExpired:
+	case auth.TokenValidationExpired:
 		return "", "", liveTokenValidationError(redactor, liveTokenValidationDetail(validation, "OAuth token expired"))
 	default:
 		return "", "", liveTokenValidationError(redactor, liveTokenValidationDetail(validation, "token validation returned unknown state"))
@@ -197,7 +197,7 @@ func validateLiveChatToken(ctx context.Context, cfg config.Config, validator twi
 // with the token's owner. twi uses the token's login regardless; the warning
 // exists so the stale setting is visible rather than silently overridden.
 func staleUsernameWarning(configured, resolved string) string {
-	if !twitch.LoginMismatch(configured, resolved) {
+	if !auth.LoginMismatch(configured, resolved) {
 		return ""
 	}
 	return fmt.Sprintf(
@@ -222,7 +222,7 @@ func liveTokenValidationError(redactor secret.Redactor, detail string) error {
 	return fmt.Errorf("twitch OAuth token validation failed: %s. Run `twi doctor`; live chat requires chat:read and chat:edit scopes, matching username, and an unexpired token. Use `twi chat --mock` for credential-free mode", detail)
 }
 
-func liveTokenValidationDetail(validation twitch.TokenValidationResult, fallback string) string {
+func liveTokenValidationDetail(validation auth.TokenValidationResult, fallback string) string {
 	if detail := strings.TrimSpace(validation.Detail); detail != "" {
 		return detail
 	}

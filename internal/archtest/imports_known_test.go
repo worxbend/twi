@@ -19,7 +19,6 @@ var knownViolations = map[string]string{
 	"internal/producer -> internal/runtimeauth":     "T-110",
 	"internal/producer -> internal/sendquota":       "T-110",
 	"internal/runtimeauth -> internal/twitch/helix": "T-108",
-	"internal/twitch -> internal/auth":              "T-120",
 
 	// Allowed edges reaching SQLite only through history's T-102 entries (ADR 0011).
 	"internal/history/replay -> internal/history": "T-102",

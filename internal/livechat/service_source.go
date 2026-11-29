@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/twitch"
@@ -40,7 +41,7 @@ type ServiceSource struct {
 	closed         bool
 	once           sync.Once
 	transport      automation.Transport
-	identity       twitch.TokenIdentity
+	identity       auth.TokenIdentity
 	readyChannels  map[string]bool
 }
 
@@ -289,7 +290,7 @@ func (c *ServiceSource) channelParted(channel string) {
 	}
 }
 
-func (c *ServiceSource) Identity() twitch.TokenIdentity {
+func (c *ServiceSource) Identity() auth.TokenIdentity {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.identity
