@@ -88,7 +88,7 @@ docker compose run --rm live
 
 `compose.yaml` reads `TWITCH_*` variables from your shell or local `.env`. Keep real secrets out of tracked files. If `TWITCH_ACCESS_TOKEN` does not include the `oauth:` prefix, `twi` adds it before opening Twitch IRC.
 
-When `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, and `TWITCH_REFRESH_TOKEN` are set, live chat will try one token refresh if Twitch IRC rejects the access token during login. In Linux containers with a writable private config mount, refreshed tokens can be saved through the Unix credential file; if saving is unavailable or fails, the refreshed tokens stay in memory for the current chat process and a redacted warning is shown.
+When `TWITCH_CLIENT_ID` and `TWITCH_REFRESH_TOKEN` are set, live chat refreshes the token and retries if Twitch IRC rejects the access token during login. A confidential Twitch application also needs `TWITCH_CLIENT_SECRET`; a public client refreshes without one. In Linux containers with a writable private config mount, refreshed tokens can be saved through the Unix credential file; if saving is unavailable or fails, the refreshed tokens stay in memory for the current chat process and a redacted warning is shown.
 
 ## Run Doctor
 

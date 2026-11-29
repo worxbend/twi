@@ -170,11 +170,12 @@ twi chat --channel somechannel
 `twi chat` hard-requires only an **access token** (the login is derived from
 it). The **Client ID** additionally unlocks every
 Helix-API-backed feature (Stream Info, markers, `/clip`, follower/subscriber
-counts, category picker, emote autocomplete), and the **Client ID + Secret +
-refresh token** let `twi` silently refresh an expired token on an IRC auth
-failure instead of dropping you. Without the **secret**, the saved refresh
-token cannot be redeemed and chat will disconnect when the access token
-expires (about 4 hours); `twi chat` warns about this at startup.
+counts, category picker, emote autocomplete), and the **Client ID + refresh
+token** let `twi` silently refresh an expired token on an IRC auth failure
+instead of dropping you. A public client needs nothing more. A confidential
+client also needs the **secret**: without it Twitch refuses the refresh and
+chat disconnects when the access token expires (about 4 hours). `twi chat`
+warns at startup when a refresh token has no client ID.
 
 ## Redirect URL Rules
 

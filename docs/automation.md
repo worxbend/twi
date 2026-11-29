@@ -118,27 +118,29 @@ Interactive commands use the same codes:
   eventsub` startup failures and `--allow-send` sender setup failures use the
   data and producer classes above (3, 4 or 7).
 - `twi login`: 2 for flags, an unknown capability, an invalid account, a
-  missing client ID or secret, or an unusable callback URL; 7 when the private
-  credential store cannot be opened or written (browser and `--device`); 1
-  when the config or debug log cannot be loaded or written, or the OAuth flow
-  fails.
+  missing client ID (or, for browser login, client secret), or an unusable
+  callback URL; 7 when the private credential store cannot be opened or
+  written (browser and `--device`); 1 when the config or debug log cannot be
+  loaded or written, or the OAuth flow fails.
 - `twi setup`: 2 for flags, unanswered prompts or invalid values; 1 when the
   config cannot be loaded or written, or prompt input fails; then `twi login`'s
   codes when it hands off.
 - `twi doctor`, `twi config`, `twi profile`: 2 for flags; 1 when the config
-  cannot be loaded or saved. `doctor` exits 0 whatever its checks report.
+  cannot be loaded or saved. `doctor` exits 0 whatever its checks report: a
+  config file it cannot parse is a `config file` warning, and it falls back
+  to the environment.
 - `twi account`: 2 for usage or an invalid account; 7 for credential store
   failures. `account remove NAME` exits as `logout --account NAME`.
 - `twi logout`: 0 when the saved token was revoked or already invalid, or
   nothing was saved; 4 when the saved credentials were deleted but Twitch did
   not confirm the revocation (network failure, refusal, no client ID, or an
   unreadable record), so the token may still work until it expires; 7 when
-  the credential store cannot be opened or the delete fails; 1 when the config
-  cannot be loaded; 2 for flags or an invalid account. `--local-only` never
-  contacts Twitch.
+  the credential store cannot be opened or locked, or the delete fails; 1
+  when the config cannot be loaded; 2 for flags or an invalid account.
+  `--local-only` never contacts Twitch and does not load the config.
 - `twi version`, `twi completion`: 2 for unexpected arguments.
-- A config load failure exits 1 in these interactive commands and 7 in
-  `produce`, `consume` and `record`.
+- A config load failure exits 1 in these interactive commands (`doctor`
+  excepted, above) and 7 in `produce`, `consume` and `record`.
 - `account`, `config`, `doctor`, `login`, `logout`, `profile`, `setup`,
   `version` and `completion` exit 7 when stdout or stderr cannot be written.
 

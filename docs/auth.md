@@ -63,21 +63,24 @@ The shared session authorization manager validates identity and the selected ope
 - Current access token.
 - Refresh token.
 - Client ID.
-- Client secret.
+- Client secret, only for a confidential Twitch application.
 
 > **The client secret is the one `twi login` does not save.** The credential
-> store deliberately holds no secrets beyond the tokens themselves, so a
-> login-only setup has a refresh token it cannot redeem. Twitch access tokens
-> last roughly four hours, which means live chat will disconnect partway
-> through a long session and will not recover on its own.
+> store holds the tokens and the client ID, nothing more. Twitch lets a
+> public client refresh with just the refresh token and client ID, so a
+> login-only setup on a public application refreshes on its own. A
+> confidential application also needs its secret: Twitch refuses the
+> refresh without it, and the error names `TWI_TWITCH_CLIENT_SECRET`.
+> Twitch access tokens last roughly four hours, so without a working
+> refresh live chat disconnects partway through a long session.
 >
-> To get unattended refresh, set `TWI_TWITCH_CLIENT_SECRET` (or
+> For a confidential application, set `TWI_TWITCH_CLIENT_SECRET` (or
 > `twitch_client_secret` in the flat config) to the secret from your Twitch
 > application. Otherwise, re-run `twi login` when chat drops.
 >
 > `twi chat` prints a warning at startup when a refresh token is present
-> without a secret, and `twi doctor`'s **client secret** check reports the
-> same thing.
+> without a client ID. `twi doctor`'s **client secret** check says whether
+> refresh will run as a public client.
 
 Refresh uses Twitch’s OAuth endpoint. Saved-account refresh reloads credentials
 under the shared account lock and persists the rotated pair atomically, so a

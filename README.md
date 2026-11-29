@@ -231,7 +231,7 @@ export TWITCH_CLIENT_SECRET="<client secret from Twitch>"
 export TWITCH_REFRESH_TOKEN="<refresh token from Twitch>"
 ```
 
-If Twitch IRC rejects the access token during login, `twi` will try one OAuth refresh and reconnect when `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, and `TWITCH_REFRESH_TOKEN` are also configured. On supported Unix platforms, refreshed access and refresh tokens are saved through the private credential store. If saving is unsupported or fails, `twi` keeps the refreshed tokens in memory for the current chat session and reports a redacted warning.
+If Twitch IRC rejects the access token during login, `twi` refreshes the token and retries the login (at most three times per connection attempt) when `TWITCH_CLIENT_ID` and `TWITCH_REFRESH_TOKEN` are also configured. `TWITCH_CLIENT_SECRET` is needed only for a confidential Twitch application; a public client refreshes without one. On supported Unix platforms, refreshed access and refresh tokens are saved through the private credential store. If saving is unsupported or fails, `twi` keeps the refreshed tokens in memory for the current chat session and reports a redacted warning.
 
 ### 🔑 OAuth Login Command
 

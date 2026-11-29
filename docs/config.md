@@ -138,13 +138,13 @@ Supported variables:
 | --- | --- | --- |
 | `TWI_TWITCH_USERNAME` | No | Twitch login for IRC auth. Usually unnecessary: `twi chat` derives the login from whoever the OAuth token belongs to, and only falls back to this value when token validation cannot reach Twitch. A value naming a different account is reported as stale and ignored. |
 | `TWI_TWITCH_OAUTH_TOKEN` | Yes | Twitch IRC OAuth token with `chat:read` for live reads and `chat:edit` for composer sends. |
-| `TWI_TWITCH_REFRESH_TOKEN` | Yes | Refresh token used for one OAuth refresh after live IRC auth failure. Refreshed tokens are saved through the supported credential store when available; otherwise they stay in memory for the current process with a warning. |
+| `TWI_TWITCH_REFRESH_TOKEN` | Yes | Refresh token used, with the client ID, to refresh the access token after an auth failure. Refreshed tokens are saved through the supported credential store when available; otherwise they stay in memory for the current process with a warning. |
 | `TWI_TWITCH_CLIENT_ID` | Usually no | Twitch app client ID for Helix/API calls. |
-| `TWI_TWITCH_CLIENT_SECRET` | Yes | Client secret used by `twi login` and in-memory OAuth refresh. |
+| `TWI_TWITCH_CLIENT_SECRET` | Yes | Client secret used by browser `twi login`, and by token refresh for a confidential Twitch application. A public client refreshes without it. |
 | `TWI_TWITCH_REDIRECT_URL` | No | Default localhost OAuth callback URL for `twi login`, used when `--redirect-uri` is not passed explicitly. An explicit `--redirect-uri` flag still wins. |
 | `TWITCH_USERNAME` | No | Dotenv alias for Twitch login. Canonical `TWI_TWITCH_USERNAME` wins if both are set. |
 | `TWITCH_ACCESS_TOKEN` | Yes | Dotenv alias for OAuth token. A missing `oauth:` prefix is added for IRC use. Canonical `TWI_TWITCH_OAUTH_TOKEN` wins if both are set. |
-| `TWITCH_REFRESH_TOKEN` | Yes | Dotenv alias for refresh token. Used for one OAuth refresh after live IRC auth failure. Refreshed tokens are saved through the supported credential store when available; otherwise they stay in memory for the current process with a warning. |
+| `TWITCH_REFRESH_TOKEN` | Yes | Dotenv alias for refresh token. Used, with the client ID, to refresh the access token after an auth failure. Refreshed tokens are saved through the supported credential store when available; otherwise they stay in memory for the current process with a warning. |
 | `TWITCH_CLIENT_ID` | Usually no | Dotenv alias for client ID. |
 | `TWITCH_CLIENT_SECRET` | Yes | Dotenv alias for client secret. |
 | `TWITCH_REDIRECT_URL` | No | Dotenv alias for the OAuth callback URL. Canonical `TWI_TWITCH_REDIRECT_URL` wins if both are set. |
@@ -204,6 +204,26 @@ Stream status mode (`stream_status_mode`) and emote autocomplete mode
 - `off`: disabled regardless of credentials
 
 The current parser accepts mode values as strings. Animation mode currently supports `off`, `reduced`, and `fast`; `twi setup` rejects other animation modes, and `twi doctor` warns when a config file contains one. `avatar_mode` only accepts `off` or `initials`; `twi setup` rejects other values, and `twi doctor` warns when a config file contains one. Unknown `avatar_mode`, `theme_name`, `stream_status_mode`, or `emote_autocomplete_mode` values fall back to their defaults and are reported by `twi doctor`'s feature-modes check.
+
+### Setting-value warnings
+
+A setting value twi cannot use does not stop loading. A value its setting
+cannot parse (`enable_mouse = ture`, `TWI_SIDEBAR_WIDTH=abc`) keeps the
+previous value. An unknown mode keeps the value, and its consumer falls back
+to the default. A custom theme color that is not a hex color (`#rgb` or
+`#rrggbb`) is left unstyled.
+
+- `twi chat`, `twi login` and `twi logout` print one `warning:` line per
+  problem on stderr. A rejected value names its source (`<file>:<line>` or
+  `env:<NAME>`), the value as given and the value kept, for example
+  `warning: /path/config.toml:3: enable_mouse = "ture": not true or false; keeping true`.
+  An unknown mode reads `avatar_mode = "bogus": unknown value`. An invalid
+  custom color reads
+  `theme_accent is not a hex color (#rgb or #rrggbb); that color is left unstyled`.
+- `twi doctor` lists rejected values and invalid custom colors on its
+  `config file` line when the config file exists and loads, and unknown
+  modes on its `feature modes` line.
+- The other subcommands load the config without printing these warnings.
 
 ## Example Config
 
@@ -330,7 +350,10 @@ validation, or other degraded optional behavior.
 
 The current diagnostics include:
 
-- Config file path existence/readability.
+- Config file path existence/readability. When the file loads with warnings,
+  such as a setting value twi cannot use or an invalid custom theme color
+  (see [Setting-value warnings](#setting-value-warnings)), this line is a
+  warning that lists them, joined by `; `.
 - Saved credential-store presence, including the Unix credential-file path on
   supported builds.
 - Twitch username, OAuth token, client ID, and client secret presence.
@@ -341,9 +364,11 @@ The current diagnostics include:
 - Twitch IRC reachability to `irc.chat.twitch.tv:6697`.
 - Terminal, true-color/256-color, configured mouse support, and mouse
   capability hints from environment variables.
-- Cache directory writability using a single fixed-content probe file that is
-  removed immediately, plus asset-cache pruning status for expired entries and
-  the default size budget.
+- Cache directory writability, checked on Unix without writing anything. A
+  missing cache directory is fine: twi creates it when first needed.
+- A leftover `assets` directory under the cache from the removed image
+  renderer, with its file count and size. Doctor only reports it; delete it
+  yourself.
 - Selected avatar, animation, theme, stream-status, and
   emote-autocomplete modes, warning on unrecognized values.
 - Stream-status polling readiness (`stream_status_mode` plus Twitch API
