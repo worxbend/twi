@@ -7,17 +7,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/producer"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 type transportAuth struct{}
 
 func (transportAuth) ValidateIfDue(context.Context) error { return nil }
 func (transportAuth) Refresh(context.Context) error       { return nil }
-func (transportAuth) Identity() twitch.TokenIdentity {
-	return twitch.TokenIdentity{UserID: "sender", Login: "bot"}
+func (transportAuth) Identity() auth.TokenIdentity {
+	return auth.TokenIdentity{UserID: "sender", Login: "bot"}
 }
 func TestIRCAutomationActionUsesUnconfirmedOutcome(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "fake-client")

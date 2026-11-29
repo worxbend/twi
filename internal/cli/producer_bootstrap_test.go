@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -127,11 +128,11 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 		t.Fatal(err)
 	}
-	r.newLiveTokenValidator = func() twitch.TokenValidator {
-		return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Result: twitch.TokenValidationResult{
-			Status:   twitch.TokenValidationValid,
-			Identity: twitch.TokenIdentity{Login: "saved"},
-			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
+	r.newLiveTokenValidator = func() auth.TokenValidator {
+		return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Result: auth.TokenValidationResult{
+			Status:   auth.TokenValidationValid,
+			Identity: auth.TokenIdentity{Login: "saved"},
+			Scopes:   []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 		}})
 	}
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
@@ -150,7 +151,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	}
 	// Persist is the only rule that writes refreshed tokens (CLI-006): it
 	// rotates both tokens and keeps the saved identity.
-	if err := senderAuth.Persist(context.Background(), twitch.TokenCredentials{OAuthToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"}); err != nil {
+	if err := senderAuth.Persist(context.Background(), auth.TokenCredentials{OAuthToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"}); err != nil {
 		t.Fatalf("Persist returned error: %v", err)
 	}
 	saved, ok, err := store.LoadCredentials(context.Background())

@@ -129,7 +129,7 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 	if len(sender) != 1 {
 		return nil, fmt.Errorf("explicit app sender login unavailable: %w", twitch.ErrAuthFailed)
 	}
-	manager.SetSender(twitch.TokenIdentity{UserID: sender[0].UserID, Login: sender[0].Login})
+	manager.SetSender(auth.TokenIdentity{UserID: sender[0].UserID, Login: sender[0].Login})
 	manager.SetAuthority(helix.NewAuthorizationClient(hc), helix.NewModeratedChannelsClient(hc))
 	sendClient, quota := helix.NewSendChatClient(hc), sendquota.Default()
 	sourceOnly := o.sharedChat != "all"

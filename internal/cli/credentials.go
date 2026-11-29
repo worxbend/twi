@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -114,10 +115,10 @@ func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) 
 // tokenCredentialsFromRecord is the runtime auth view of a saved record. The
 // record holds no client secret (`twi login` never saves one), so the caller
 // supplies the configured secret.
-func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret secret.Secret) twitch.TokenCredentials {
+func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret secret.Secret) auth.TokenCredentials {
 	saved := r.ToAuth()
 	saved.Client.Secret = clientSecret
-	credentials := twitch.TokenCredentialsFor(saved)
+	credentials := auth.TokenCredentialsFor(saved)
 	credentials.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(credentials.OAuthToken.Reveal()))
 	return credentials
 }

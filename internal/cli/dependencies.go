@@ -18,7 +18,6 @@ import (
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
@@ -31,8 +30,8 @@ type runner struct {
 	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder livechat.Recorder) (livechat.Source, error)
 	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentialHolder) app.ClientOptions
 	runLiveChat                    func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error
-	newDoctorTokenValidator        func() twitch.TokenValidator
-	newLiveTokenValidator          func() twitch.TokenValidator
+	newDoctorTokenValidator        func() auth.TokenValidator
+	newLiveTokenValidator          func() auth.TokenValidator
 	doctorReachabilityProbe        func(context.Context) error
 	doctorCacheDir                 func() string
 	buildDoctorReport              func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report
@@ -63,12 +62,12 @@ func newRunner() *runner {
 	}
 	r.newLiveClientOptionsWithHolder = newLiveClientOptions
 	r.runLiveChat = runClientWithDesktopNotifier
-	r.newDoctorTokenValidator = func() twitch.TokenValidator {
+	r.newDoctorTokenValidator = func() auth.TokenValidator {
 		return helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{
 			HTTPClient: &http.Client{Timeout: 2 * time.Second},
 		})
 	}
-	r.newLiveTokenValidator = func() twitch.TokenValidator {
+	r.newLiveTokenValidator = func() auth.TokenValidator {
 		return r.newDoctorTokenValidator()
 	}
 	r.doctorReachabilityProbe = doctor.ProbeTwitchIRCReachability

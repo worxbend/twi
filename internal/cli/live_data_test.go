@@ -22,9 +22,9 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-type readOnlyValidator func(context.Context, twitch.TokenCredentials) (twitch.TokenValidationResult, error)
+type readOnlyValidator func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error)
 
-func (f readOnlyValidator) ValidateToken(ctx context.Context, c twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
+func (f readOnlyValidator) ValidateToken(ctx context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
 	return f(ctx, c)
 }
 func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testing.T) {
@@ -41,10 +41,10 @@ func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testin
 		fmt.Fprint(w, `{"access_token":"replacement","refresh_token":"rotated","expires_in":3600,"scope":["chat:read"]}`)
 	}))
 	defer server.Close()
-	creds := twitch.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
-	manager := runtimeauth.New(runtimeauth.Config{Credentials: creds, Required: []auth.Scope{auth.ScopeChatRead}, TokenURL: server.URL, Validator: readOnlyValidator(func(context.Context, twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
-		return twitch.TokenValidationResult{Status: twitch.TokenValidationMissingScope, Identity: twitch.TokenIdentity{UserID: "1", Login: "reader"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
-	}), Persist: func(context.Context, twitch.TokenCredentials) error { persistCalls.Add(1); return nil }})
+	creds := auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
+	manager := runtimeauth.New(runtimeauth.Config{Credentials: creds, Required: []auth.Scope{auth.ScopeChatRead}, TokenURL: server.URL, Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{UserID: "1", Login: "reader"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+	}), Persist: func(context.Context, auth.TokenCredentials) error { persistCalls.Add(1); return nil }})
 	if err := manager.Validate(context.Background()); err != nil {
 		t.Fatal(err)
 	}

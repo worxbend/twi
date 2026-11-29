@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestRefreshCapabilityWarning(t *testing.T) {
@@ -68,7 +68,7 @@ func TestTokenCredentialsFromRecord(t *testing.T) {
 
 	got := tokenCredentialsFromRecord(record, "configured-secret")
 
-	want := twitch.TokenCredentials{
+	want := auth.TokenCredentials{
 		Username:     "saved",
 		OAuthToken:   "oauth:saved-access",
 		RefreshToken: "saved-refresh",

@@ -18,7 +18,6 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/storage"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -64,16 +63,16 @@ var exitPins = []exitPin{
 		return liveChatArgs(t)
 	}},
 	{name: "chat with an expired token is a credential failure", want: 3, stderr: "OAuth token expired", args: func(t *testing.T, r *runner) []string {
-		withLiveToken(t, r, twitch.TokenValidationExpired)
+		withLiveToken(t, r, auth.TokenValidationExpired)
 		return liveChatArgs(t)
 	}},
 	{name: "chat with an invalid channel is usage", want: 2, stderr: "invalid channel login", args: func(t *testing.T, r *runner) []string {
-		withLiveToken(t, r, twitch.TokenValidationValid)
+		withLiveToken(t, r, auth.TokenValidationValid)
 		t.Setenv("TWI_DEFAULT_CHANNELS", "bad channel!")
 		return []string{"chat", "--config", missingConfig(t)}
 	}},
 	{name: "chat IRC TUI failure fails internally", want: 1, stderr: "live chat: terminal gone", args: func(t *testing.T, r *runner) []string {
-		withLiveToken(t, r, twitch.TokenValidationValid)
+		withLiveToken(t, r, auth.TokenValidationValid)
 		r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 			return livechattest.NewFake(1), nil
 		}
@@ -280,13 +279,13 @@ func withoutCredentialStore(r *runner) {
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
 }
 
-func withLiveToken(t *testing.T, r *runner, status twitch.TokenValidationStatus) {
+func withLiveToken(t *testing.T, r *runner, status auth.TokenValidationStatus) {
 	t.Helper()
 	withoutCredentialStore(r)
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "oauth:pin-token")
 	fake := twitchtest.NewFakeTokenValidator()
-	fake.SetDefault(twitch.TokenValidationResult{Status: status, Identity: twitch.TokenIdentity{Login: "viewer"}, Scopes: twitch.RequiredIRCScopes()}, nil)
-	r.newLiveTokenValidator = func() twitch.TokenValidator { return fake }
+	fake.SetDefault(auth.TokenValidationResult{Status: status, Identity: auth.TokenIdentity{Login: "viewer"}, Scopes: auth.RequiredChatScopes()}, nil)
+	r.newLiveTokenValidator = func() auth.TokenValidator { return fake }
 }
 
 func withFailingTUI(r *runner) {

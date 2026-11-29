@@ -17,7 +17,6 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -147,13 +146,13 @@ func failingCredentialStore(err error) storage.CredentialStore {
 func (r *runner) installValidLiveTokenValidator(t *testing.T, login string) *twitchtest.FakeTokenValidator {
 	t.Helper()
 	fake := twitchtest.NewFakeTokenValidator()
-	fake.SetDefault(twitch.TokenValidationResult{
-		Status:   twitch.TokenValidationValid,
-		Identity: twitch.TokenIdentity{Login: login},
-		Scopes:   twitch.RequiredIRCScopes(),
+	fake.SetDefault(auth.TokenValidationResult{
+		Status:   auth.TokenValidationValid,
+		Identity: auth.TokenIdentity{Login: login},
+		Scopes:   auth.RequiredChatScopes(),
 	}, nil)
 
-	r.newLiveTokenValidator = func() twitch.TokenValidator {
+	r.newLiveTokenValidator = func() auth.TokenValidator {
 		return fake
 	}
 	return fake

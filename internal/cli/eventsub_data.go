@@ -73,7 +73,7 @@ func resolveEventSubChannels(channels []string, users []twitch.UserIdentity, par
 
 // resolveModeratorChannels treats Twitch's current role list as the authority.
 // Scope grants permit lookup/subscription; they never establish a room role.
-func resolveModeratorChannels(ctx context.Context, lookup twitch.ModeratedChannelLookup, identity twitch.TokenIdentity, scopes []auth.Scope, channels []eventsub.Channel) ([]string, error) {
+func resolveModeratorChannels(ctx context.Context, lookup twitch.ModeratedChannelLookup, identity auth.TokenIdentity, scopes []auth.Scope, channels []eventsub.Channel) ([]string, error) {
 	if !eventsub.CanReadModeration(scopes) || !slices.Contains(scopes, auth.ScopeUserReadModeratedChannels) {
 		return nil, nil
 	}

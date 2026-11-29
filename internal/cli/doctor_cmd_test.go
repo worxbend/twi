@@ -14,7 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -27,8 +26,8 @@ func TestDoctorDoesNotPrintSecrets(t *testing.T) {
 
 	r.buildDoctorReport = func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 		validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-			Result: twitch.TokenValidationResult{
-				Status: twitch.TokenValidationMalformed,
+			Result: auth.TokenValidationResult{
+				Status: auth.TokenValidationMalformed,
 				Detail: "Twitch rejected oauth:access-token-private with Bearer bearer-secret, client_secret=client-secret, refresh_token=refresh-secret, authorization_code=auth-code-secret",
 			},
 		})
@@ -139,14 +138,14 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 	})
 
 	fake := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:   twitch.TokenValidationValid,
-			Identity: twitch.TokenIdentity{UserID: "42", Login: "viewer"},
-			Scopes:   twitch.RequiredIRCScopes(),
+		Result: auth.TokenValidationResult{
+			Status:   auth.TokenValidationValid,
+			Identity: auth.TokenIdentity{UserID: "42", Login: "viewer"},
+			Scopes:   auth.RequiredChatScopes(),
 		},
 	})
 
-	r.newDoctorTokenValidator = func() twitch.TokenValidator {
+	r.newDoctorTokenValidator = func() auth.TokenValidator {
 		return fake
 	}
 	r.doctorReachabilityProbe = func(context.Context) error {
@@ -198,14 +197,14 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 	})
 
 	fake := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:   twitch.TokenValidationValid,
-			Identity: twitch.TokenIdentity{UserID: "42", Login: "env_viewer"},
-			Scopes:   twitch.RequiredIRCScopes(),
+		Result: auth.TokenValidationResult{
+			Status:   auth.TokenValidationValid,
+			Identity: auth.TokenIdentity{UserID: "42", Login: "env_viewer"},
+			Scopes:   auth.RequiredChatScopes(),
 		},
 	})
 
-	r.newDoctorTokenValidator = func() twitch.TokenValidator {
+	r.newDoctorTokenValidator = func() auth.TokenValidator {
 		return fake
 	}
 	r.doctorReachabilityProbe = func(context.Context) error {
@@ -240,14 +239,14 @@ func TestDefaultDoctorReportWiresTokenValidator(t *testing.T) {
 	cfg.Twitch.OAuthToken = "oauth:access-token-private"
 
 	fake := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
-		Result: twitch.TokenValidationResult{
-			Status:   twitch.TokenValidationValid,
-			Identity: twitch.TokenIdentity{UserID: "42", Login: "viewer"},
-			Scopes:   twitch.RequiredIRCScopes(),
+		Result: auth.TokenValidationResult{
+			Status:   auth.TokenValidationValid,
+			Identity: auth.TokenIdentity{UserID: "42", Login: "viewer"},
+			Scopes:   auth.RequiredChatScopes(),
 		},
 	})
 
-	r.newDoctorTokenValidator = func() twitch.TokenValidator {
+	r.newDoctorTokenValidator = func() auth.TokenValidator {
 		return fake
 	}
 	r.doctorReachabilityProbe = func(context.Context) error {
