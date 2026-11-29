@@ -33,3 +33,10 @@ func credentialSafeError(err error) error {
 func redactError(value string) string {
 	return secret.NewRedactor().Redact(value)
 }
+
+// errMissingChannel rejects a send, join, or depart that names no channel.
+var errMissingChannel = errors.New("missing Twitch channel")
+
+// errAuthRetryable signals connectWithAuthRefresh that a refresh succeeded and
+// the replacement session is ready to be connected.
+var errAuthRetryable = errors.New("twitch IRC auth refreshed; retry connect")

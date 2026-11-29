@@ -82,9 +82,6 @@ var (
 	_ twitch.EventDropCounter = (*Client)(nil)
 )
 
-// errMissingChannel rejects a send, join, or depart that names no channel.
-var errMissingChannel = errors.New("missing Twitch channel")
-
 // DroppedEvents implements EventDropCounter: the number of events discarded
 // because the consumer could not keep up.
 func (c *Client) DroppedEvents() uint64 {
@@ -319,10 +316,6 @@ func (c *Client) connectWithAuthRefresh(ctx context.Context, emit func(twitch.Ev
 	// the app should say so rather than report a generic connection failure.
 	return fmt.Errorf("twitch IRC authentication kept failing after refreshing the access token: %w", twitch.ErrAuthFailed)
 }
-
-// errAuthRetryable signals connectWithAuthRefresh that a refresh succeeded and
-// the replacement session is ready to be connected.
-var errAuthRetryable = errors.New("twitch IRC auth refreshed; retry connect")
 
 func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitch.Event), client chatSession) error {
 	err := client.ConnectContext(ctx)
