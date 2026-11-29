@@ -24,6 +24,10 @@ func BenchmarkRowsEmoji(b *testing.B) {
 	benchmarkRows(b, display.LayoutInline, strings.Repeat("gg 😀 👍🏽 🇺🇸 ☕️ nice ", 6))
 }
 
+func BenchmarkRowsMention(b *testing.B) {
+	benchmarkRows(b, display.LayoutInline, strings.Repeat("@bench_streamer that clutch 😀 was unreal, gg @other_viewer ", 3))
+}
+
 func BenchmarkRowsGrouped(b *testing.B) {
 	benchmarkRows(b, display.LayoutGrouped, strings.Repeat("the quick brown fox jumps over the lazy dog ", 4))
 }
