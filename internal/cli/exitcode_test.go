@@ -53,7 +53,9 @@ var exitPins = []exitPin{
 	{name: "chat with an unparsable config fails internally", want: 1, args: func(t *testing.T, _ *runner) []string {
 		return []string{"chat", "--config", unparsableConfig(t), "--channel", "example"}
 	}},
-	{name: "chat credential store failure fails internally", want: 1, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
+	// T-199: saved credentials that fail to load are local storage, as in
+	// produce and consume (was 1).
+	{name: "chat credential store failure is local storage", want: 7, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return liveChatArgs(t)
 	}},

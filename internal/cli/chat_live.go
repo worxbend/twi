@@ -25,7 +25,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	status, err := r.applyStoredCredentials(ctx, &cfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
-		return exitInternal
+		return exitLocalIO
 	}
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, stderr)
 	if !ok {

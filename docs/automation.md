@@ -102,9 +102,10 @@ Interactive commands use the same codes:
 
 - `twi chat`: 2 for flags, conflicting options, an invalid account or an
   invalid channel; 3 when the OAuth token is missing, rejected or lacks a
-  scope; 7 when a history database cannot be attached or recorded; 1 when the
-  config, debug log or saved credentials cannot be loaded, the chat source
-  cannot start, or the terminal UI fails (every source). `--transport
+  scope; 7 when saved credentials cannot be loaded, or a history database
+  cannot be attached or recorded; 1 when the config or debug log cannot be
+  loaded, the chat source cannot start, or the terminal UI fails (every
+  source). `--transport
   eventsub` startup failures and `--allow-send` sender setup failures use the
   data and producer classes above (3, 4 or 7).
 - `twi login`: 2 for flags, an unknown capability, an invalid account, a

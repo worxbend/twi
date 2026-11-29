@@ -71,6 +71,8 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- `twi chat` exits 7 (local storage), not 1, when saved credentials cannot
+  be loaded, as `produce` and `consume` do.
 - Joining a channel in `twi chat` no longer pauses incoming chat while the
   shared channel lease waits for another twi process or a slow disk, and
   leaving a channel releases its lease in the background instead of holding
