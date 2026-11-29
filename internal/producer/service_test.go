@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -208,5 +209,43 @@ func TestDeliverChannelValidationKeepsItsContract(t *testing.T) {
 	receipt, failure = service.Deliver(context.Background(), " #Alpha ", "hello", "")
 	if failure != 0 || receipt.Channel.Login != "alpha" || len(sentTo) != 1 || sentTo[0] != "alpha" {
 		t.Fatalf("valid channel: failure=%d receipt=%+v sent=%v", failure, receipt, sentTo)
+	}
+}
+
+// TestDeliverValidationKeepsItsMessages pins the input rules Deliver applies
+// before any port (CLI-012): each is exit 2 invalid_input with its wording,
+// checked in this order.
+func TestDeliverValidationKeepsItsMessages(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, text, reply string
+		action, allow     bool
+		want              string
+	}{
+		{name: "action not allowed", text: "hi", action: true, want: "action unsupported by selected sender"},
+		{name: "action over the framed limit", text: strings.Repeat("a", 492), action: true, allow: true, want: "IRC action exceeds 491-character framed limit"},
+		{name: "oversized reply", text: "hi", reply: strings.Repeat("r", 513), want: "invalid reply identifier"},
+		{name: "reply before text", text: " ", reply: "a\u0007b", want: "invalid reply identifier"},
+		{name: "control in text", text: "a\u0007b", want: "message contains forbidden control"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			service, err := New(Config{AllowAction: tt.allow, Auth: &authorization{}, Resolve: func(context.Context, string) (string, error) {
+				t.Fatal("resolve before validation")
+				return "", nil
+			}, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, Request) (Acknowledgement, error) {
+				t.Fatal("send before validation")
+				return Acknowledgement{}, nil
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			receipt, code := service.DeliverAction(context.Background(), "alpha", tt.text, tt.reply, tt.action)
+
+			if code != 2 || receipt.DropReason == nil || receipt.DropReason.Code != "invalid_input" || receipt.DropReason.Message != tt.want {
+				t.Fatalf("code=%d receipt=%+v; want 2 invalid_input %q", code, receipt, tt.want)
+			}
+		})
 	}
 }
