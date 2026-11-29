@@ -11,70 +11,100 @@ source of truth for the context map, the layers, and the allowed import edges;
 [the glossary](glossary.md) defines each context's terms. The rules are
 enforced by the import and budget tests in `internal/archtest` (T-002, T-003).
 
-Context map at `b7702a9` (arrows are "depends on"; packages marked NEW come
-from ADR 0011's migration and do not exist yet):
+Context map (arrows are "depends on"). It names today's packages, not a
+migration target. [ADR 0011](adr/0011-bounded-contexts-and-layering.md) is the
+allowed-edge list.
 
 ```text
-                        cmd/twi -> internal/cli  (composition today;
-                                   |             internal/bootstrap NEW, T-132)
+                        cmd/twi
+                           |
+                    internal/bootstrap -> internal/cli
        +---------------+-----------+-------------+------------------+
        v               v                         v                  v
  Presentation     Chat                     Automation /       Recording /
- app, render,     chatservice,             Producer           History
- animation,       livechat NEW             producer,          history,
- theme, assets    (adapters still          sendquota,         capture NEW
-       |          in app today)            automation, output     |
+ app,             chatservice,             Producer           History
+ app/timeline,    livechat                 producer,          capture,
+ render, reveal,                           sendquota,         history,
+ animation, theme,                         automation,        history/replay,
+ assets, notify                            fromtwitch, output history/sqlite
        |               |                         |                |
        +-------+-------+-------------------------+----------------+
                v
          Chat domain: twitch  <----  Adapters (anti-corruption layer):
                |                     twitch/irc, twitch/eventsub,
-               v                     twitch/helix, twitch/jsonbody
- Identity & Access: auth, storage, runtimeauth, runtimeapp
- Broadcast metadata: Helix ports in twitch today; broadcast NEW (T-120)
+               v                     twitch/eventstream, twitch/helix,
+ Identity & Access:                  twitch/jsonbody
+ auth, credentials, storage, runtimeauth, runtimeapp
+ Broadcast metadata: broadcast (ports); twitch/helix implements them
  Configuration: config     Diagnostics: doctor, debuglog
- Platform kernel: textsafe, emoji; secret, privatefs, paths, termtext NEW
+ Platform kernel: secret, privatefs, paths, termtext, textsafe,
+                  emoji, display
 ```
 
 ## Packages
 
 Every package in `go list ./...`. Layers are ADR 0011's: L0 kernel, L1 domain,
-L2 application, L3 adapters, L4 presentation, L5 composition.
+L2 application, L3 adapters, L4 presentation, L5 composition. `test` is a
+support package; production code must not import it.
 
 | Package | Context | Layer | Owns today |
 | --- | --- | --- | --- |
 | `cmd/twi` | Composition | L5 | Process entrypoint, signals, exit code. |
-| `internal/cli` | Composition | L5 | Command parsing, dispatch, exit codes, and (until T-132) adapter wiring. |
-| `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state; also chat adapters, recording orchestration and a history reader that move to `livechat` and `capture` (T-095, T-097). |
+| `internal/bootstrap` | Composition | L5 | Composition root: builds transports, API clients and stores, and hands them to commands as `cli.Dependencies`. Only `cmd/twi` imports it. |
+| `internal/cli` | Composition | L5 | Command parsing, dispatch, and exit codes. It does not wire adapters. |
+| `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state. |
+| `internal/app/timeline` | Presentation | L4 | One channel's chat timeline: ingest, reveal settling, moderation redaction, the chatter roster, and filter predicates. No Bubble Tea types. |
 | `internal/render` | Presentation | L4 | Normalized messages to width-bounded terminal rows. |
 | `internal/reveal` | Presentation | L4 | Chat-row reveal sequences and the bounded reveal queue. |
 | `internal/animation` | Presentation | L4 | Chrome text effects. |
 | `internal/theme` | Presentation | L4 | Palettes, presets, derived tokens, contrast correction. |
 | `internal/assets` | Presentation | L3 | Emote metadata index for autocomplete. |
+| `internal/notify` | Presentation | L3 | Desktop notifications. The shell decides the text and reaches this package through its `SystemNotifier` port. |
 | `internal/chatservice` | Chat | L2 | Live transport sessions: readiness, bounded ingestion, reconnect, gap accounting. |
-| `internal/twitch` | Chat | L1 | Chat domain model and the ports through which twi reaches Twitch; Helix-shaped broadcast ports until T-120. |
+| `internal/livechat` | Chat | L2 | Source and Sender ports the UI reads and sends through, plus the adapters over chatservice and local history. |
+| `internal/twitch` | Chat | L1 | Chat domain model and the ports through which twi reaches Twitch. |
 | `internal/twitch/irc` | Chat | L3 | IRC adapter over go-twitch-irc. |
 | `internal/twitch/eventsub` | Chat | L3 | EventSub WebSocket chat reader. |
-| `internal/twitch/helix` | Chat, Broadcast metadata | L3 | Helix HTTP adapter: acknowledged send, identity, stream, metadata endpoints. |
+| `internal/twitch/eventstream` | Chat | L3 | Bounded event stream shared by the IRC and EventSub adapters. Drops the oldest unread event. |
+| `internal/twitch/helix` | Chat, Broadcast metadata | L3 | Helix HTTP adapter: acknowledged send, identity, stream, metadata endpoints, and the broadcast ports. |
 | `internal/twitch/jsonbody` | Chat | L3 | Size-bounded JSON response decoding shared by adapters. |
+| `internal/broadcast` | Broadcast metadata | L2 | Broadcaster-side metadata and its ports: channel info, markers, clips, followers, subscriptions, stream status, categories. No Helix client. |
 | `internal/producer` | Automation / Producer | L2 | Acknowledged send use case: authorization, routing, quota, outcome. |
 | `internal/sendquota` | Automation / Producer | L3 | Cross-process send permits, connection permits, channel leases. |
 | `internal/automation` | Automation / Producer | L0 | Published language: versioned JSONL records and constants. |
+| `internal/automation/fromtwitch` | Automation / Producer | L2 | Pure translation from the twitch chat model to the published automation record. |
 | `internal/output` | Automation / Producer | L3 | JSONL and text encoders for automation records. |
-| `internal/history` | Recording / History | L2 | Domain values, policy, cursors, checkpoints and the Reader, CoverageReader and Writer ports; `history/replay` is the replay use case. |
+| `internal/capture` | Recording / History | L2 | The one recorder for `twi record` and `twi chat --record-history`. |
+| `internal/history` | Recording / History | L2 | Domain values, policy, cursors, checkpoints and the Reader, CoverageReader and Writer ports. |
+| `internal/history/replay` | Recording / History | L2 | Snapshot-then-follow over the history ports. The caller owns flags, cursors, encoding and exit codes. |
 | `internal/history/sqlite` | Recording / History | L3 | The SQLite store behind the history ports: migrations, appends, moderation, reads, coverage, retention, search. |
-| `internal/auth` | Identity & Access | L1 + L3 | Credential value types and secrets (L1) plus OAuth protocol flows (L3); a declared compromise. |
+| `internal/auth` | Identity & Access | L1 + L3 | Credential value types (L1) plus OAuth protocol flows (L3); a declared compromise. |
+| `internal/credentials` | Identity & Access | L2 | Which credentials a command uses, what a token rotation writes, and the live credentials of a chat session. |
 | `internal/storage` | Identity & Access | L3 | Unix credential-file persistence and account records. |
 | `internal/runtimeauth` | Identity & Access | L2 | User-token capability validation and refresh coordination. |
 | `internal/runtimeapp` | Identity & Access | L2 | App-token sending authorization. |
 | `internal/config` | Configuration | L3 | Flat config from defaults, files, environment and CLI overrides. |
 | `internal/doctor` | Diagnostics | L3 | Read-only `twi doctor` checks. |
 | `internal/debuglog` | Diagnostics | L3 | Opt-in redacted JSON-line debug logs and hardened file opens. |
+| `internal/secret` | Platform kernel | L0 | Self-redacting `Secret` values, and the redactor for text bound for a terminal, a log or an error. |
+| `internal/privatefs` | Platform kernel | L0 | Private-file checks (mode, owner, symlink, ancestors) and the only `Flock` caller. |
+| `internal/paths` | Platform kernel | L0 | Config, cache and state locations from an injectable environment. |
+| `internal/termtext` | Platform kernel | L0 | Terminal-cell measurement and cuts that never split a grapheme. |
+| `internal/display` | Platform kernel | L0 | Display-preference vocabulary: message layouts, badge modes and motion modes. |
 | `internal/textsafe` | Platform kernel | L0 | Strips terminal control sequences from remote text. |
 | `internal/emoji` | Platform kernel | L0 | Emoji cluster classification. |
+| `internal/archtest` | — | test | Import-edge and size-budget tests. No production files. |
+| `internal/auth/authtest` | Identity & Access | test | Auth test doubles. |
+| `internal/broadcast/broadcasttest` | Broadcast metadata | test | Scripted fakes of the broadcast ports. |
+| `internal/history/historytest` | Recording / History | test | In-memory history store and the `history.Reader` contract test. |
+| `internal/livechat/livechattest` | Chat | test | Scripted livechat Source and Sender. |
+| `internal/storage/storagetest` | Identity & Access | test | Credential-store doubles and the `CredentialStore` contract test. |
+| `internal/twitch/adaptertest` | Chat | test | Display-safety helpers shared by the Twitch adapter tests. |
+| `internal/twitch/twitchtest` | Chat | test | Twitch test doubles. |
 
-`internal/storage` is imported by `internal/cli` (credentials) and
-`internal/doctor` (read-only checks); `internal/app` does not import it.
+`internal/storage` is opened by `internal/bootstrap` and imported by
+`internal/credentials` (the declared use-case edge). Production code in
+`internal/app`, `internal/cli` and `internal/doctor` does not import it.
 Edges that ADR 0011 denies today are listed there with the task that removes
 each. Verify any edge with `go list -deps ./internal/<pkg>` before relying on
 it.
