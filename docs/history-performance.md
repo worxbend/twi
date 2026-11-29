@@ -330,8 +330,8 @@ which reads ratio 2.16 and just fails the 2x limit;
 | `TestRecorderSurvivesBurst` | 2,000 records at about 2,000/s into a 50k-row store (10% replies, 1% deletions) without overflow; only with `TWI_PERF_BUDGETS=1` since T-212 | T-098 | queue full at record 200 |
 
 The CI `perf-evidence` job uploads the batch benchmarks with the TUI workload
-(see `docs/tui-performance.md`), and runs the two scaling tests with
-`TWI_PERF_BUDGETS=1`.
+(see `docs/tui-performance.md`), and runs the two scaling tests and
+`TestRecorderSurvivesBurst` with `TWI_PERF_BUDGETS=1`.
 
 ## Service-level objectives
 

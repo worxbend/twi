@@ -165,15 +165,16 @@ jobs:
             -benchmem -benchtime=1s -count=5 ./internal/app ./internal/history/sqlite \
             | tee "$RUNNER_TEMP/perf/bench.txt"
 
-      # The blocking go test run gates these on pages read; only this job
-      # checks their wall-clock budgets.
+      # The blocking go test run gates these on pages read and on a fake
+      # clock; only this job checks their wall-clock budgets.
       - name: Run history wall-clock budgets
         shell: bash
         env:
           TWI_PERF_BUDGETS: "1"
         run: |
-          go test -count=1 -v -run 'TestReplyIngestDoesNotScaleWithStoreSize|TestModerationCostIsIndexed' \
-            ./internal/history/sqlite | tee "$RUNNER_TEMP/perf/budgets.txt"
+          go test -count=1 -v \
+            -run 'TestReplyIngestDoesNotScaleWithStoreSize|TestModerationCostIsIndexed|TestRecorderSurvivesBurst' \
+            ./internal/history/sqlite ./internal/capture | tee "$RUNNER_TEMP/perf/budgets.txt"
 
       - name: Upload benchmark output
         if: always()
