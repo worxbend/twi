@@ -27,7 +27,7 @@ func TestRequestTimeoutBoundsEachAttempt(t *testing.T) {
 			return err
 		}},
 		{name: "chat send", call: func(ctx context.Context, cfg ClientConfig) error {
-			_, _, err := NewSendChatClient(cfg).Send(ctx, SendChatRequest{BroadcasterID: "1", SenderID: "2", Message: "hi"})
+			_, err := NewSendChatClient(cfg).Send(ctx, SendChatRequest{BroadcasterID: "1", SenderID: "2", Message: "hi"})
 			return err
 		}},
 	}

@@ -21,14 +21,22 @@ type SendChatRequest struct {
 	ReplyToMessageID string `json:"reply_parent_message_id,omitempty"`
 }
 
-type DropReason struct {
+type dropReasonWire struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
-type SendChatResult struct {
-	MessageID  string      `json:"message_id"`
-	IsSent     bool        `json:"is_sent"`
-	DropReason *DropReason `json:"drop_reason"`
+type sendChatResultWire struct {
+	MessageID  string          `json:"message_id"`
+	IsSent     bool            `json:"is_sent"`
+	DropReason *dropReasonWire `json:"drop_reason"`
+}
+
+func (w sendChatResultWire) receipt() twitch.SendReceipt {
+	receipt := twitch.SendReceipt{MessageID: w.MessageID, Sent: w.IsSent}
+	if w.DropReason != nil {
+		receipt.DropCode, receipt.DropMessage = w.DropReason.Code, w.DropReason.Message
+	}
+	return receipt
 }
 
 // SendChatClient sends once. Ambiguous responses are never retried.
@@ -40,65 +48,94 @@ type SendChatClient struct {
 func NewSendChatClient(cfg ClientConfig) *SendChatClient {
 	return &SendChatClient{transport: newTransport(cfg), endpoint: endpointOrDefault(cfg.Endpoint, defaultHelixChatMessagesURL)}
 }
-func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (SendChatResult, int, error) {
+
+// Send returns Twitch's receipt for one chat message. A failure once the
+// request was sent matches a send class from the twitch package through
+// errors.Is (ErrSendRejected, ErrSendForbidden, ErrAuthFailed or
+// ErrSendOutcomeUnknown) and keeps any *HTTPError reachable through errors.As
+// for diagnostics. A failure before sending (a done context, an unencodable
+// request) carries no class.
+func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (twitch.SendReceipt, error) {
 	for attempt := 0; ; attempt++ {
 		if err := ctx.Err(); err != nil {
-			return SendChatResult{}, 0, err
+			return twitch.SendReceipt{}, err
 		}
 		bounded, cancel := c.attemptContext(ctx)
-		result, status, err := c.sendOnce(bounded, input)
+		receipt, err := c.sendOnce(bounded, input)
 		cancel()
 		var failure *HTTPError
 		if err == nil || !errors.As(err, &failure) {
-			return result, status, err
+			return receipt, err
 		}
 		delay, retry := c.retry.next(ctx, failure, attempt, (*HTTPError).RetryableSend)
 		if !retry {
-			return result, status, err
+			return receipt, err
 		}
 		if waitErr := c.retry.WaitFunc(ctx, delay); waitErr != nil {
-			return result, status, waitFailure(err, waitErr)
+			return receipt, waitFailure(err, waitErr)
 		}
 	}
 }
-func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (SendChatResult, int, error) {
+func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (twitch.SendReceipt, error) {
 	req, err := c.newJSONRequest(ctx, http.MethodPost, c.endpoint, input, writeLabels{encodeAction: "encode chat send", createAction: "create chat send"})
 	if err != nil {
-		return SendChatResult{}, 0, err
+		return twitch.SendReceipt{}, err
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return SendChatResult{}, 0, &SendError{Cause: credentialSafeUserError("send chat", err, c.token()), Ambiguous: true}
+		return twitch.SendReceipt{}, classifiedSendError(credentialSafeUserError("send chat", err, c.token()), twitch.ErrSendOutcomeUnknown)
 	}
 	defer resp.Body.Close()
 	if !isSuccess(resp) {
-		return SendChatResult{}, resp.StatusCode, c.responseError(resp, errorLabels{action: "send chat", endpoint: "Send Chat Message"})
+		return twitch.SendReceipt{}, classifiedSendError(c.responseError(resp, errorLabels{action: "send chat", endpoint: "Send Chat Message"}), sendStatusClasses(resp.StatusCode)...)
 	}
 	var payload struct {
-		Data []SendChatResult `json:"data"`
+		Data []sendChatResultWire `json:"data"`
 	}
 	if err = jsonbody.Decode(resp.Body, maxResponseBodySize, &payload); err != nil {
-		return SendChatResult{}, resp.StatusCode, &SendError{Cause: credentialSafeUserError("decode send response", err, c.token()), Ambiguous: true}
+		return twitch.SendReceipt{}, classifiedSendError(credentialSafeUserError("decode send response", err, c.token()), twitch.ErrSendOutcomeUnknown)
 	}
 	if len(payload.Data) != 1 {
-		return SendChatResult{}, resp.StatusCode, &SendError{Cause: errInvalidSendResponse, Ambiguous: true}
+		return twitch.SendReceipt{}, classifiedSendError(errInvalidSendResponse, twitch.ErrSendOutcomeUnknown)
 	}
 	if payload.Data[0].IsSent && payload.Data[0].MessageID == "" {
-		return SendChatResult{}, resp.StatusCode, &SendError{Cause: errInvalidSendResponse, Ambiguous: true}
+		return twitch.SendReceipt{}, classifiedSendError(errInvalidSendResponse, twitch.ErrSendOutcomeUnknown)
 	}
 	if reason := payload.Data[0].DropReason; reason != nil {
 		credentials := twitch.TokenCredentials{OAuthToken: c.token()}
 		reason.Code = redactCredentials(reason.Code, credentials)
 		reason.Message = redactCredentials(reason.Message, credentials)
 	}
-	return payload.Data[0], resp.StatusCode, nil
+	return payload.Data[0].receipt(), nil
 }
 
-// SendError describes an acknowledged-send failure without weakening ambiguity semantics.
-type SendError struct {
-	Cause     error
-	Ambiguous bool
+// sendStatusClasses maps a non-2xx Send Chat Message status to its send
+// classes. Only 401 may be fixed by a token refresh; 403 means the sender may
+// not post in the room. Any other 4xx is a definitive rejection, and every
+// other status may hide an accepted message.
+func sendStatusClasses(status int) []error {
+	switch {
+	case status == http.StatusUnauthorized:
+		return []error{twitch.ErrSendRejected, twitch.ErrAuthFailed}
+	case status == http.StatusForbidden:
+		return []error{twitch.ErrSendRejected, twitch.ErrSendForbidden}
+	case status >= 400 && status < 500:
+		return []error{twitch.ErrSendRejected}
+	default:
+		return []error{twitch.ErrSendOutcomeUnknown}
+	}
 }
 
-func (e *SendError) Error() string { return e.Cause.Error() }
-func (e *SendError) Unwrap() error { return e.Cause }
+// classifiedSendError tags cause with its send classes. Its text stays the
+// cause's own, because the producer copies it verbatim into the send result.
+func classifiedSendError(cause error, classes ...error) error {
+	return &sendError{cause: cause, classes: classes}
+}
+
+type sendError struct {
+	cause   error
+	classes []error
+}
+
+func (e *sendError) Error() string   { return e.cause.Error() }
+func (e *sendError) Unwrap() []error { return append([]error{e.cause}, e.classes...) }

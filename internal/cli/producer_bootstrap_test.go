@@ -194,7 +194,7 @@ func TestIRCJoinRefusalIsARejection(t *testing.T) {
 	t.Setenv("TWI_TWITCH_OAUTH_TOKEN", "fake-token")
 	runner := newRunner()
 	runner.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
-		return producer.New(producer.Config{Auth: transportAuth{}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, int, error) {
+		return producer.New(producer.Config{Auth: transportAuth{}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 			return ircAcknowledgement(&irc.JoinRefusedError{Channel: "alpha", Notice: "msg_banned"})
 		}})
 	}
@@ -242,7 +242,7 @@ func TestIRCSendFailureClassification(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sends, refreshes := 0, 0
-			service, err := producer.New(producer.Config{Auth: refreshCountingAuth{refreshes: &refreshes}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, int, error) {
+			service, err := producer.New(producer.Config{Auth: refreshCountingAuth{refreshes: &refreshes}, Resolve: func(context.Context, string) (string, error) { return "room", nil }, Permit: func(context.Context, string, string) error { return nil }, Send: func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 				failure := tt.failures[sends]
 				sends++
 				return ircAcknowledgement(failure)
@@ -257,5 +257,20 @@ func TestIRCSendFailureClassification(t *testing.T) {
 				t.Fatalf("receipt=%+v code=%d sends=%d refreshes=%d", receipt, code, sends, refreshes)
 			}
 		})
+	}
+}
+
+// NET-021: a Helix receipt maps onto the acknowledgement field by field, and
+// a drop reason appears only when Twitch gave one.
+func TestHelixAcknowledgementMapsTheReceipt(t *testing.T) {
+	sent := helixAcknowledgement(twitch.SendReceipt{MessageID: "42", Sent: true})
+	if sent.MessageID != "42" || !sent.Sent || sent.DropReason != nil || sent.Unconfirmed {
+		t.Fatalf("sent receipt mapped to %+v", sent)
+	}
+
+	dropped := helixAcknowledgement(twitch.SendReceipt{DropCode: "msg_duplicate", DropMessage: "duplicate"})
+
+	if dropped.Sent || dropped.DropReason == nil || *dropped.DropReason != (automation.DropReason{Code: "msg_duplicate", Message: "duplicate"}) {
+		t.Fatalf("dropped receipt mapped to %+v", dropped)
 	}
 }

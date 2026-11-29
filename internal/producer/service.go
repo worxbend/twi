@@ -25,7 +25,7 @@ type Config struct {
 	ModeratorProof                func(context.Context, string) (bool, error)
 	Auth                          Authorization
 	Resolve                       func(context.Context, string) (string, error)
-	Send                          func(context.Context, Request) (Acknowledgement, int, error)
+	Send                          func(context.Context, Request) (Acknowledgement, error)
 	Permit                        func(context.Context, string, string) error
 	PermitRole                    func(context.Context, string, string, sendquota.Role) error
 	LookupTimeout, RefreshTimeout time.Duration
@@ -51,8 +51,11 @@ func New(config Config) (*Service, error) {
 }
 
 // Deliver returns one acknowledgement and a CLI-compatible outcome category.
-// Only a definitive HTTP 401 permits one refresh and retry. Ambiguous writes
-// never retry here; an adapter may wait and retry definitive HTTP 429 rejections.
+// Config.Send failures carry a twitch send class (ErrSendRejected,
+// ErrSendForbidden, ErrAuthFailed); an unclassified failure is an unknown
+// outcome. Only twitch.ErrAuthFailed permits one refresh and retry. Ambiguous
+// writes never retry here; an adapter may wait and retry definitive
+// rate-limit rejections.
 func (s *Service) Deliver(ctx context.Context, channel, text, reply string) (automation.SendResult, int) {
 	return s.DeliverAction(ctx, channel, text, reply, false)
 }
@@ -135,15 +138,15 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 		return fail(code, reason, "send permit unavailable")
 	}
 	request := Request{BroadcasterID: id, SenderID: s.config.Auth.Identity().UserID, Text: text, Reply: reply, Channel: selected, Action: action}
-	result, status, sendErr := s.config.Send(ctx, request)
+	result, sendErr := s.config.Send(ctx, request)
 	refreshFailure := 0
-	if status == 401 && sendErr != nil {
+	if errors.Is(sendErr, twitch.ErrAuthFailed) {
 		refresh, cancel := context.WithTimeout(ctx, s.config.RefreshTimeout)
 		refreshErr := s.config.Auth.Refresh(refresh)
 		cancel()
 		if refreshErr == nil {
 			request.SenderID = s.config.Auth.Identity().UserID
-			result, status, sendErr = s.config.Send(ctx, request)
+			result, sendErr = s.config.Send(ctx, request)
 		} else {
 			sendErr = refreshErr
 			refreshFailure = AuthErrorCode(refreshErr)
@@ -153,15 +156,8 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 	receipt.ObservedAt = time.Now().UTC()
 	receipt.Status = "sent"
 	if sendErr != nil {
-		failure := 4
-		receipt.Status = "unknown"
-		if status >= 400 && status < 500 {
-			failure = 5
-			receipt.Status = "rejected"
-			if status == 401 || status == 403 {
-				failure = 3
-			}
-		}
+		var failure int
+		failure, receipt.Status = sendFailureClass(sendErr)
 		if refreshFailure != 0 {
 			failure = refreshFailure
 			receipt.Status = "rejected"
@@ -178,6 +174,19 @@ func (s *Service) DeliverAction(ctx context.Context, channel, text, reply string
 		return receipt, 5
 	}
 	return receipt, 0
+}
+
+// sendFailureClass maps a send failure's twitch class to its exit code and
+// receipt status. A failure with no class may have reached Twitch: unknown.
+func sendFailureClass(err error) (int, string) {
+	switch {
+	case errors.Is(err, twitch.ErrAuthFailed), errors.Is(err, twitch.ErrSendForbidden):
+		return 3, "rejected"
+	case errors.Is(err, twitch.ErrSendRejected):
+		return 5, "rejected"
+	default:
+		return 4, "unknown"
+	}
 }
 func AuthErrorCode(err error) int {
 	if errors.Is(err, runtimeauth.ErrCredentialStore) {

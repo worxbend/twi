@@ -60,9 +60,9 @@ func TestExplicit429WaitsForHeadersAndRetriesAcceptedSend(t *testing.T) {
 		now = now.Add(d)
 		return nil
 	}}})
-	result, status, err := client.Send(context.Background(), SendChatRequest{Message: "hello"})
-	if err != nil || status != 200 || !result.IsSent || calls != 2 || len(waits) != 1 || waits[0] != 4*time.Second {
-		t.Fatal(result, status, err, calls, waits)
+	receipt, err := client.Send(context.Background(), SendChatRequest{Message: "hello"})
+	if err != nil || !receipt.Sent || calls != 2 || len(waits) != 1 || waits[0] != 4*time.Second {
+		t.Fatal(receipt, err, calls, waits)
 	}
 }
 func Test429FailPolicyDoesNotWaitOrRetry(t *testing.T) {
@@ -70,10 +70,10 @@ func Test429FailPolicyDoesNotWaitOrRetry(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; w.WriteHeader(429) }))
 	defer server.Close()
 	client := NewSendChatClient(ClientConfig{Endpoint: server.URL, RetryPolicy: &RetryPolicy{Wait: false, MaxRetries: 2}})
-	_, status, err := client.Send(context.Background(), SendChatRequest{})
+	_, err := client.Send(context.Background(), SendChatRequest{})
 	var failure *HTTPError
-	if !errors.As(err, &failure) || status != 429 || calls != 1 {
-		t.Fatal(status, err, calls)
+	if !errors.As(err, &failure) || failure.StatusCode != 429 || !errors.Is(err, twitch.ErrSendRejected) || calls != 1 {
+		t.Fatal(err, calls)
 	}
 }
 func Test429WaitCancellationCannotResend(t *testing.T) {
@@ -86,9 +86,9 @@ func Test429WaitCancellationCannotResend(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	client := NewSendChatClient(ClientConfig{Endpoint: server.URL, RetryPolicy: &RetryPolicy{Wait: true, MaxRetries: 2, WaitFunc: func(context.Context, time.Duration) error { cancel(); return ctx.Err() }}})
-	_, status, err := client.Send(ctx, SendChatRequest{})
-	if !errors.Is(err, context.Canceled) || status != 429 || calls != 1 {
-		t.Fatal(status, err, calls)
+	_, err := client.Send(ctx, SendChatRequest{})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, twitch.ErrSendRejected) || calls != 1 {
+		t.Fatal(err, calls)
 	}
 }
 func TestReadRetriesExplicit503ButWriteNeverDoes(t *testing.T) {
@@ -122,7 +122,7 @@ var rateLimitCalls = []rateLimitCall{
 		return err
 	}},
 	{"send", func(ctx context.Context, cfg ClientConfig) error {
-		_, _, err := NewSendChatClient(cfg).Send(ctx, SendChatRequest{Message: "hello"})
+		_, err := NewSendChatClient(cfg).Send(ctx, SendChatRequest{Message: "hello"})
 		return err
 	}},
 }

@@ -73,38 +73,41 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 		PermitRole: func(ctx context.Context, account, channel string, role sendquota.Role) error {
 			return sendquota.AcquireForRole(ctx, account, channel, role, o.rate == "fail", o.interval)
 		},
-		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, int, error) {
+		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
 			if ircSender != nil {
 				bounded, cancel := context.WithTimeout(ctx, o.timeout)
 				defer cancel()
 				return ircAcknowledgement(ircSender.Send(bounded, twitch.OutboundMessage{Channel: request.Channel.String(), Text: request.Text, ReplyToMessageID: request.Reply, Action: request.Action}))
 			}
-			result, status, err := sender.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply})
-			ack := producer.Acknowledgement{MessageID: result.MessageID, Sent: result.IsSent}
-			if result.DropReason != nil {
-				ack.DropReason = &automation.DropReason{Code: result.DropReason.Code, Message: result.DropReason.Message}
-			}
-			return ack, status, err
+			receipt, err := sender.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply})
+			return helixAcknowledgement(receipt), err
 		},
 	})
 }
 
-// ircAcknowledgement maps an IRC send error onto the acknowledgement and
-// HTTP-like status that Deliver turns into a receipt and exit code. A written
-// message is only unconfirmed: IRC returns no message ID. An auth failure
-// reports 401 so Deliver refreshes once. A refused JOIN means Twitch did not
-// take the message, so it is a drop like Helix is_sent=false (rejected,
-// exit 5), not an unknown outcome.
-func ircAcknowledgement(err error) (producer.Acknowledgement, int, error) {
+// ircAcknowledgement maps an IRC send error onto the acknowledgement that
+// Deliver turns into a receipt and exit code. A written message is only
+// unconfirmed: IRC returns no message ID. An auth failure keeps
+// twitch.ErrAuthFailed, so Deliver refreshes once. A refused JOIN means Twitch
+// did not take the message, so it is a drop like Helix is_sent=false
+// (rejected, exit 5), not an unknown outcome.
+func ircAcknowledgement(err error) (producer.Acknowledgement, error) {
 	var refused *irc.JoinRefusedError
 	if errors.As(err, &refused) {
-		return producer.Acknowledgement{DropReason: &automation.DropReason{Code: refused.Notice, Message: refused.Error()}}, 0, nil
+		return producer.Acknowledgement{DropReason: &automation.DropReason{Code: refused.Notice, Message: refused.Error()}}, nil
 	}
-	status := 0
-	if errors.Is(err, twitch.ErrAuthFailed) {
-		status = 401
+	return producer.Acknowledgement{Unconfirmed: err == nil}, err
+}
+
+// helixAcknowledgement maps a Helix send receipt onto the acknowledgement
+// Deliver turns into a send result. A drop reason is reported only when
+// Twitch gave one.
+func helixAcknowledgement(receipt twitch.SendReceipt) producer.Acknowledgement {
+	ack := producer.Acknowledgement{MessageID: receipt.MessageID, Sent: receipt.Sent}
+	if receipt.DropCode != "" || receipt.DropMessage != "" {
+		ack.DropReason = &automation.DropReason{Code: receipt.DropCode, Message: receipt.DropMessage}
 	}
-	return producer.Acknowledgement{Unconfirmed: err == nil}, status, err
+	return ack
 }
 
 func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOptions) (*producer.Service, error) {
@@ -145,13 +148,9 @@ func newAppProducerDelivery(ctx context.Context, cfg config.Config, o producerOp
 		PermitRole: func(ctx context.Context, account, channel string, role sendquota.Role) error {
 			return sendquota.AcquireForRole(ctx, account, channel, role, o.rate == "fail", o.interval)
 		},
-		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, int, error) {
-			result, status, err := sendClient.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply, ForSourceOnly: &sourceOnly})
-			ack := producer.Acknowledgement{MessageID: result.MessageID, Sent: result.IsSent}
-			if result.DropReason != nil {
-				ack.DropReason = &automation.DropReason{Code: result.DropReason.Code, Message: result.DropReason.Message}
-			}
-			return ack, status, err
+		Send: func(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
+			receipt, err := sendClient.Send(ctx, helix.SendChatRequest{BroadcasterID: request.BroadcasterID, SenderID: request.SenderID, Message: request.Text, ReplyToMessageID: request.Reply, ForSourceOnly: &sourceOnly})
+			return helixAcknowledgement(receipt), err
 		},
 	})
 }
