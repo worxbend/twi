@@ -635,3 +635,26 @@ func TestServiceIRCClientReconnectClosesOldTransportFirstAndCanRetry(t *testing.
 		}
 	})
 }
+
+// TestServiceIRCClientPartEndsOnlyThatChannelsCoverage pins SHELL-005 and
+// DATA-036: parting one channel ends its capture with ChannelLost, not Lost,
+// so the coverage of the other channels stays open.
+func TestServiceIRCClientPartEndsOnlyThatChannelsCoverage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		transport := newFakeTwitchTransport(4)
+		recorder := &callRecorder{}
+		client := startServiceIRCClient(t, fullRecorder{recorder}, transport)
+		defer client.Close()
+		transport.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		synctest.Wait()
+		before := len(recorder.recorded())
+
+		if err := client.PartChannel(context.Background(), "alpha"); err != nil {
+			t.Fatalf("PartChannel error = %v", err)
+		}
+
+		if got, want := recorder.recorded()[before:], []string{"channel_lost:alpha"}; !slices.Equal(got, want) {
+			t.Fatalf("recorder calls after PartChannel = %v, want %v", got, want)
+		}
+	})
+}
