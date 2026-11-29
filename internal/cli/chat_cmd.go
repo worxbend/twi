@@ -65,8 +65,9 @@ func chatConfig(environ []string, opts chatOptions, stderr io.Writer) (config.Co
 	return loadSessionConfigOrReport(environ, overrides, stderr)
 }
 
-func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
-	opts, err := parseChatFlags(args, stdout, stderr)
+func (r *runner) runChatContext(ctx context.Context, in invocation) exitCode {
+	stdout, stderr := in.stdout, in.stderr
+	opts, err := parseChatFlags(in.args, stdout, stderr)
 	if err != nil {
 		return parseExit(err)
 	}

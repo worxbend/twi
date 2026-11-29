@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -12,7 +13,8 @@ import (
 
 // runProfile implements `twi profile list|show|set <name>`, the theme
 // management surface documented alongside the Ctrl+T settings view.
-func runProfile(environ, args []string, stdout, stderr io.Writer) exitCode {
+func (r *runner) runProfile(_ context.Context, in invocation) exitCode {
+	environ, args, stdout, stderr := r.environ, in.args, in.stdout, in.stderr
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, "usage: twi profile list|show|set <name>")
 		return exitOK

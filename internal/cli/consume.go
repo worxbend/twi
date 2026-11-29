@@ -13,9 +13,10 @@ import (
 	"time"
 )
 
-func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 	start := time.Now()
-	o, err := parseConsume(args, stdout, stderr)
+	stdout, stderr := in.stdout, in.stderr
+	o, err := parseConsume(in.args, stdout, stderr)
 	if err != nil {
 		if !errors.Is(err, errHelp) {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)

@@ -109,8 +109,9 @@ func setupCredentialActionFor(opts setupFlagOptions) setupCredentialAction {
 	}
 }
 
-func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) exitCode {
-	opts, err := parseSetupFlags(args, stdout, stderr)
+func (r *runner) runSetupContext(ctx context.Context, in invocation) exitCode {
+	stdin, stdout, stderr := in.stdin, in.stdout, in.stderr
+	opts, err := parseSetupFlags(in.args, stdout, stderr)
 	if err != nil {
 		return parseExit(err)
 	}

@@ -3,14 +3,14 @@ package cli
 import (
 	"context"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/paths"
 )
 
-func (r *runner) runConfig(args []string, stdout, stderr io.Writer) exitCode {
+func (r *runner) runConfig(_ context.Context, in invocation) exitCode {
+	args, stdout, stderr := in.args, in.stdout, in.stderr
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, "usage: twi config show|path")
 		return exitOK

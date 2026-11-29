@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"strings"
 )
 
-func runCompletion(args []string, out, errout io.Writer) exitCode {
+func runCompletion(_ *runner, _ context.Context, in invocation) exitCode {
+	args, out, errout := in.args, in.stdout, in.stderr
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(out, "Usage: twi completion bash|zsh|fish")
 		return exitOK
@@ -14,15 +17,15 @@ func runCompletion(args []string, out, errout io.Writer) exitCode {
 		fmt.Fprintln(errout, "usage: twi completion bash|zsh|fish")
 		return exitUsage
 	}
-	commands := "chat produce consume record history version completion account config doctor login profile setup"
+	words := completionWords()
 	var script string
 	switch args[0] {
 	case "bash":
-		script = "complete -W '" + commands + "' twi\n"
+		script = "complete -W '" + words + "' twi\n"
 	case "zsh":
-		script = "#compdef twi\n_arguments '1:command:(" + commands + ")'\n"
+		script = "#compdef twi\n_arguments '1:command:(" + words + ")'\n"
 	case "fish":
-		script = "complete -c twi -f -a '" + commands + "'\n"
+		script = "complete -c twi -f -a '" + words + "'\n"
 	default:
 		fmt.Fprintln(errout, "unsupported completion shell")
 		return exitUsage
@@ -31,4 +34,14 @@ func runCompletion(args []string, out, errout io.Writer) exitCode {
 		return exitLocalIO
 	}
 	return exitOK
+}
+
+// completionWords is the first name of every command table row (no -P/-C).
+func completionWords() string {
+	table := commands()
+	words := make([]string, len(table))
+	for i, cmd := range table {
+		words[i] = cmd.names[0]
+	}
+	return strings.Join(words, " ")
 }

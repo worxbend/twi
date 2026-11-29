@@ -1,15 +1,16 @@
 package cli
 
 import (
+	"context"
 	"fmt"
-	"io"
 	"runtime/debug"
 )
 
 // buildVersion is set by release builds through -ldflags -X.
 var buildVersion = "development"
 
-func runVersion(args []string, out, errout io.Writer) exitCode {
+func runVersion(_ *runner, _ context.Context, in invocation) exitCode {
+	args, out, errout := in.args, in.stdout, in.stderr
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(out, "Usage: twi version")
 		return exitOK

@@ -14,14 +14,15 @@ import (
 	"github.com/worxbend/twi/internal/textsafe"
 )
 
-func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+func (r *runner) runDoctorContext(ctx context.Context, in invocation) exitCode {
+	stdout, stderr := in.stdout, in.stderr
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	var cfgPath, account string
 	fs.StringVar(&account, "account", "", "explicit named credential account")
 	var debugFlags debugFlagOptions
 	addConfigFlag(fs, &cfgPath)
 	addDebugFlags(fs, &debugFlags)
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+	if err := parseFlags(fs, in.args, stdout, stderr); err != nil {
 		return parseExit(err)
 	}
 

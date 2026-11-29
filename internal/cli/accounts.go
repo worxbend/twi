@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/storage"
 )
 
-func (r *runner) runAccount(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
+	args, stdout, stderr := in.args, in.stdout, in.stderr
 	fail := func(err error) exitCode {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
