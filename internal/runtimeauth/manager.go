@@ -25,7 +25,10 @@ type RefreshFunc func(ctx context.Context, creds auth.TokenCredentials) (auth.Re
 func EndpointRefresh(endpoint auth.TokenEndpoint) RefreshFunc {
 	return func(ctx context.Context, creds auth.TokenCredentials) (auth.RefreshResult, error) {
 		tokens, err := endpoint.Refresh(ctx, creds.Credential().Client, creds.RefreshToken)
-		return auth.RefreshResult{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken}, err
+		return auth.RefreshResult{
+			AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken,
+			TokenType: tokens.TokenType, Scopes: tokens.Scopes, ExpiresAt: tokens.ExpiresAt,
+		}, err
 	}
 }
 
@@ -34,13 +37,17 @@ func EndpointRefresh(endpoint auth.TokenEndpoint) RefreshFunc {
 //
 // Reload and Persist must be paired when credentials came from the private store.
 // Explicit environment credentials remain in memory and never overwrite saved credentials.
+//
+// Persist receives each rotation the manager installs: the new access token,
+// the refresh token now in effect (the old one when Twitch did not rotate
+// it), the response's token type, scopes and expiry, and when it happened.
 type Config struct {
 	Credentials auth.TokenCredentials
 	Required    []auth.Scope
 	Validator   auth.TokenValidator
 	Refresh     RefreshFunc
 	Reload      func(context.Context) (auth.TokenCredentials, error)
-	Persist     func(context.Context, auth.TokenCredentials) error
+	Persist     func(context.Context, auth.RefreshResult) error
 }
 
 // Manager owns one account's token for a process. Readers never wait for the
@@ -208,13 +215,13 @@ func (m *Manager) replace(ctx context.Context, stale secret.Secret) error {
 		if adopted, err := m.adoptSaved(ctx, current); adopted || err != nil {
 			return err
 		}
-		refreshed, err := m.grant(ctx, current)
+		rotation, err := m.grant(ctx, current)
 		if err != nil {
 			return err
 		}
-		m.install(refreshed)
+		m.install(withRotation(current, rotation))
 		if m.config.Persist != nil {
-			if err = m.config.Persist(ctx, refreshed); err != nil {
+			if err = m.config.Persist(ctx, rotation); err != nil {
 				return credentialStoreError("refreshed token active but private credential persistence failed", err)
 			}
 		}
@@ -239,24 +246,34 @@ func (m *Manager) adoptSaved(ctx context.Context, current auth.TokenCredentials)
 	return true, nil
 }
 
-// grant runs the refresh_token grant for current and returns the rotated credentials.
-func (m *Manager) grant(ctx context.Context, current auth.TokenCredentials) (auth.TokenCredentials, error) {
+// grant runs the refresh_token grant for current and returns the rotation:
+// the access token in its IRC form and the refresh token now in effect.
+func (m *Manager) grant(ctx context.Context, current auth.TokenCredentials) (auth.RefreshResult, error) {
 	if m.config.Refresh == nil {
-		return auth.TokenCredentials{}, errNotConfigured
+		return auth.RefreshResult{}, errNotConfigured
 	}
 	tokens, err := m.config.Refresh(ctx, current)
 	if err != nil {
-		return auth.TokenCredentials{}, refreshFailure(err, current.Credential().Client)
+		return auth.RefreshResult{}, refreshFailure(err, current.Credential().Client)
 	}
 	if !tokens.AccessToken.Present() {
-		return auth.TokenCredentials{}, twitch.NewSafeError("invalid OAuth refresh response", errors.New("access_token missing"))
+		return auth.RefreshResult{}, twitch.NewSafeError("invalid OAuth refresh response", errors.New("access_token missing"))
 	}
-	refreshed := current
-	refreshed.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(tokens.AccessToken.Reveal()))
-	if tokens.RefreshToken.Present() {
-		refreshed.RefreshToken = tokens.RefreshToken
+	rotation := tokens
+	rotation.AccessToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(tokens.AccessToken.Reveal()))
+	rotation.RefreshTokenUpdated = tokens.RefreshToken.Present()
+	if !rotation.RefreshTokenUpdated {
+		rotation.RefreshToken = current.RefreshToken
 	}
-	return refreshed, nil
+	rotation.RefreshedAt = time.Now()
+	return rotation, nil
+}
+
+// withRotation returns current holding the tokens of rotation.
+func withRotation(current auth.TokenCredentials, rotation auth.RefreshResult) auth.TokenCredentials {
+	current.OAuthToken = rotation.AccessToken
+	current.RefreshToken = rotation.RefreshToken
+	return current
 }
 
 func (m *Manager) install(creds auth.TokenCredentials) {

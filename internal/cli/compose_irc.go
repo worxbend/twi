@@ -79,7 +79,7 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 	authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {
 		return credentials.ReloadSaved(ctx, status.Store, cfg.Twitch.ClientSecret)
 	}
-	authConfig.Persist = func(ctx context.Context, refreshed auth.TokenCredentials) error {
+	authConfig.Persist = func(ctx context.Context, refreshed auth.RefreshResult) error {
 		return credentials.PersistRotation(ctx, status.Store, refreshed)
 	}
 }
@@ -102,11 +102,10 @@ func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder)
 	var persistenceErr error
 	var persistenceMu sync.Mutex
 	persist := authConfig.Persist
-	authConfig.Persist = func(ctx context.Context, credentials auth.TokenCredentials) error {
-		refreshed := auth.RefreshResult{AccessToken: credentials.OAuthToken, RefreshToken: credentials.RefreshToken}
+	authConfig.Persist = func(ctx context.Context, refreshed auth.RefreshResult) error {
 		holder.ApplyRefresh(refreshed)
 		if persist != nil {
-			err := persist(ctx, credentials)
+			err := persist(ctx, refreshed)
 			persistenceMu.Lock()
 			persistenceErr = err
 			persistenceMu.Unlock()

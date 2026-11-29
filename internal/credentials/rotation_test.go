@@ -36,7 +36,7 @@ func TestPersistRotationKeepsTheSavedIdentity(t *testing.T) {
 	store := storagetest.NewMemoryCredentialStore()
 	store.SetCredentials(savedRecord())
 
-	err := PersistRotation(context.Background(), store, auth.TokenCredentials{Username: "other", ClientID: "other-client", OAuthToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"})
+	err := PersistRotation(context.Background(), store, auth.RefreshResult{AccessToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"})
 
 	saved, ok, loadErr := store.LoadCredentials(context.Background())
 	if err != nil || loadErr != nil || !ok {
@@ -57,7 +57,7 @@ func TestRotationRefusesAMissingRecord(t *testing.T) {
 	store := storagetest.NewMemoryCredentialStore()
 
 	_, reloadErr := ReloadSaved(context.Background(), store, "")
-	persistErr := PersistRotation(context.Background(), store, auth.TokenCredentials{OAuthToken: "oauth:rotated"})
+	persistErr := PersistRotation(context.Background(), store, auth.RefreshResult{AccessToken: "oauth:rotated"})
 
 	if !errors.Is(reloadErr, errSavedCredentialsGone) || !errors.Is(persistErr, errSavedCredentialsGone) {
 		t.Fatalf("ReloadSaved = %v, PersistRotation = %v; want both %v", reloadErr, persistErr, errSavedCredentialsGone)

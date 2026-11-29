@@ -55,7 +55,7 @@ func TestRefreshStoreFailuresKeepCauseBehindRedactedText(t *testing.T) {
 	defer tokenServer.Close()
 	failingReload := func(context.Context) (auth.TokenCredentials, error) { return auth.TokenCredentials{}, cause }
 	unchangedReload := func(context.Context) (auth.TokenCredentials, error) { return refreshCredentials(), nil }
-	failingPersist := func(context.Context, auth.TokenCredentials) error { return cause }
+	failingPersist := func(context.Context, auth.RefreshResult) error { return cause }
 	cases := map[string]Config{
 		"reload":  {Reload: failingReload},
 		"persist": {Reload: unchangedReload, Persist: failingPersist, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: tokenServer.URL})},

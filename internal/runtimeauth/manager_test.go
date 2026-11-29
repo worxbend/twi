@@ -61,7 +61,7 @@ func TestExpiredTokenRefreshAndPersistence(t *testing.T) {
 		}
 		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}, ExpiresAt: time.Now().Add(time.Hour)}, nil
 	})
-	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Reload: func(context.Context) (auth.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, c auth.TokenCredentials) error {
+	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Reload: func(context.Context) (auth.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, c auth.RefreshResult) error {
 		persisted = true
 		if c.RefreshToken != "new-refresh" {
 			t.Error("rotated refresh missing")
@@ -212,5 +212,38 @@ func TestSecretlessRefreshRefusalNamesClientSecret(t *testing.T) {
 				t.Fatalf("Refresh error = %q, want client secret hint=%t", err.Error(), tt.wantHint)
 			}
 		})
+	}
+}
+
+// Persist receives the whole rotation (SEC-002 step 3): the refresh response's
+// token type, scopes and expiry, when it happened, and the refresh token in
+// effect, which is the old one when Twitch did not rotate it.
+func TestPersistReceivesTheRefreshResponse(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"access_token":"new-access","expires_in":3600,"scope":["chat:read"],"token_type":"bearer"}`))
+	}))
+	defer server.Close()
+	var persisted auth.RefreshResult
+	valid := validatorFunc(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+		return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+	})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: valid, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
+		Persist: func(_ context.Context, r auth.RefreshResult) error { persisted = r; return nil }})
+	before := time.Now()
+
+	if err := manager.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if persisted.AccessToken != "oauth:new-access" || persisted.RefreshToken != "refresh" || persisted.RefreshTokenUpdated {
+		t.Errorf("persisted tokens = access %t refresh kept %t updated %t; want the IRC-form access token and the kept refresh token",
+			persisted.AccessToken == "oauth:new-access", persisted.RefreshToken == "refresh", persisted.RefreshTokenUpdated)
+	}
+	if persisted.TokenType != "bearer" || !slices.Equal(persisted.Scopes, []auth.Scope{auth.ScopeChatRead}) {
+		t.Errorf("persisted token type %q scopes %v, want bearer [chat:read]", persisted.TokenType, persisted.Scopes)
+	}
+	if persisted.ExpiresAt.Before(before.Add(59*time.Minute)) || persisted.RefreshedAt.Before(before) {
+		t.Errorf("persisted expiry %v refreshed at %v, want an hour from %v", persisted.ExpiresAt, persisted.RefreshedAt, before)
 	}
 }

@@ -155,7 +155,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	}
 	// Persist is the only rule that writes refreshed tokens (CLI-006): it
 	// rotates both tokens and keeps the saved identity.
-	if err := senderAuth.Persist(context.Background(), auth.TokenCredentials{OAuthToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"}); err != nil {
+	if err := senderAuth.Persist(context.Background(), auth.RefreshResult{AccessToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"}); err != nil {
 		t.Fatalf("Persist returned error: %v", err)
 	}
 	saved, ok, err := store.LoadCredentials(context.Background())
