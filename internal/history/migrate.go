@@ -225,11 +225,7 @@ func eventColumns(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
 }
 
 func backfillModerationColumns(ctx context.Context, tx *sql.Tx) error {
-	assignments := make([]string, len(moderationColumns))
-	for i, column := range moderationColumns {
-		assignments[i] = column.name + "=COALESCE(json_extract(payload,'" + column.path + "'),'')"
-	}
-	update := "UPDATE events SET " + strings.Join(assignments, ",") + " WHERE seq>? AND seq<=?"
+	update := backfillModerationColumnsSQL()
 	var high int64
 	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events").Scan(&high); err != nil {
 		return err
@@ -242,10 +238,22 @@ func backfillModerationColumns(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
+// backfillModerationColumnsSQL copies every moderation column from its
+// payload path for the rows in one seq range.
+func backfillModerationColumnsSQL() string {
+	assignments := make([]string, len(moderationColumns))
+	for i, column := range moderationColumns {
+		assignments[i] = column.name + "=COALESCE(json_extract(payload,'" + column.path + "'),'')"
+	}
+	return "UPDATE events SET " + strings.Join(assignments, ",") + " WHERE seq>? AND seq<=?"
+}
+
 // blankDeletedReplyPreviews redacts the reply preview of rows that schema 7
 // marked deleted without blanking it. Until schema 8 every moderation swept
 // such rows; targeted moderation no longer does, so the upgrade does it once.
 func blankDeletedReplyPreviews(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, "UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE deleted=1 AND json_type(payload,'$.reply')='object' AND json_extract(payload,'$.reply.text')<>''")
+	_, err := tx.ExecContext(ctx, blankDeletedReplyPreviewsSQL)
 	return err
 }
+
+const blankDeletedReplyPreviewsSQL = "UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE deleted=1 AND json_type(payload,'$.reply')='object' AND json_extract(payload,'$.reply.text')<>''"

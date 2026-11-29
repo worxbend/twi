@@ -12,14 +12,18 @@ import (
 // createSearch adds an external-content FTS index (schema 6).
 // Triggers remove moderated and retained-away content in the same transaction.
 func createSearch(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, searchSchemaDDL)
+	return err
+}
+
+// searchSchemaDDL creates the schema 6 search index and its triggers. SQLite
+// stores the trigger text, so it must not change.
+const searchSchemaDDL = `
  CREATE VIRTUAL TABLE event_search USING fts5(text,channel UNINDEXED,tokenize='unicode61');
  INSERT INTO event_search(rowid,text,channel) SELECT seq,json_extract(payload,'$.text'),channel FROM events WHERE kind='message' AND deleted=0;
  CREATE TRIGGER event_search_insert AFTER INSERT ON events WHEN NEW.kind='message' AND NEW.deleted=0 BEGIN INSERT INTO event_search(rowid,text,channel) VALUES(NEW.seq,json_extract(NEW.payload,'$.text'),NEW.channel); END;
  CREATE TRIGGER event_search_delete AFTER DELETE ON events BEGIN DELETE FROM event_search WHERE rowid=OLD.seq; END;
- CREATE TRIGGER event_search_update AFTER UPDATE OF payload,deleted ON events BEGIN DELETE FROM event_search WHERE rowid=OLD.seq; INSERT INTO event_search(rowid,text,channel) SELECT NEW.seq,json_extract(NEW.payload,'$.text'),NEW.channel WHERE NEW.kind='message' AND NEW.deleted=0; END;`)
-	return err
-}
+ CREATE TRIGGER event_search_update AFTER UPDATE OF payload,deleted ON events BEGIN DELETE FROM event_search WHERE rowid=OLD.seq; INSERT INTO event_search(rowid,text,channel) SELECT NEW.seq,json_extract(NEW.payload,'$.text'),NEW.channel WHERE NEW.kind='message' AND NEW.deleted=0; END;`
 
 // Search matches a literal phrase. FTS operators and SQL are never evaluated
 // from user input. Results contain only retained, unmoderated messages.
