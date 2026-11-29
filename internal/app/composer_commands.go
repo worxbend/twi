@@ -29,8 +29,8 @@ func channelsCommand(m shellModel, state *channelState, draft string) (shellMode
 		cmd := m.openChannelPicker()
 		return m, cmd, true
 	}
-	next, cmd := m.openChannel(channel)
-	return next, cmd, true
+	m.openChannel(channel)
+	return m, nil, true
 }
 
 // requireOpenChannel claims every draft while no channel is open, keeping

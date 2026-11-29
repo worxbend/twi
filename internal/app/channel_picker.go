@@ -140,7 +140,8 @@ func (m shellModel) commitChannelPickerSelection() (shellModel, tea.Cmd) {
 	}
 	login := entries[drawnSelection(m.overlays.channelPicker.selected, len(entries))].login
 	m.closeOverlay(overlayChannels)
-	return m.openChannel(login)
+	m.openChannel(login)
+	return m, nil
 }
 
 // channelPickerEntries builds the filtered, ordered row list: open channels

@@ -31,11 +31,11 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 	model.streamInfo.category = "Fortnite"
 	fresh := model.openCategoryPicker()().(categoryPickerResultsMsg)
 
-	model = model.applyCategoryPickerResults(stale)
+	model.onCategoryPickerResults(stale)
 	if len(model.overlays.categoryPicker.results) != 0 {
 		t.Fatalf("results = %#v after stale response from a previous open, want empty", model.overlays.categoryPicker.results)
 	}
-	model = model.applyCategoryPickerResults(fresh)
+	model.onCategoryPickerResults(fresh)
 	if len(model.overlays.categoryPicker.results) != 1 || model.overlays.categoryPicker.results[0].Name != "Fortnite" {
 		t.Fatalf("results = %#v, want [Fortnite] from the current open", model.overlays.categoryPicker.results)
 	}
@@ -102,12 +102,11 @@ func TestCategoryPickerEscInvalidatesInFlightWork(t *testing.T) {
 	updated, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
 
-	updated, cmd := model.applyCategoryPickerDebounce(pendingDebounce)
-	model = updated
+	cmd := model.onCategoryPickerDebounce(pendingDebounce)
 	if cmd != nil {
 		t.Fatal("debounce from a closed picker triggered a search, want nil")
 	}
-	model = model.applyCategoryPickerResults(inFlight)
+	model.onCategoryPickerResults(inFlight)
 	if len(model.overlays.categoryPicker.results) != 0 {
 		t.Fatalf("results = %#v after response from a closed picker, want empty", model.overlays.categoryPicker.results)
 	}

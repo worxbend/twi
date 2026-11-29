@@ -66,11 +66,11 @@ func (m *shellModel) scheduleMarkersLoad() tea.Cmd {
 	})
 }
 
-func (m shellModel) applyStreamMarkersLoaded(msg streamMarkersLoadedMsg) shellModel {
+func (m *shellModel) onStreamMarkersLoaded(msg streamMarkersLoadedMsg) {
 	m.markers.loading = false
 	if msg.err != nil {
 		m.markers.loadErr = streamMarkersErrorMessage(msg.err)
-		return m
+		return
 	}
 	m.markers.loadErr = ""
 	m.markers.loaded = true
@@ -78,7 +78,6 @@ func (m shellModel) applyStreamMarkersLoaded(msg streamMarkersLoadedMsg) shellMo
 	if m.markers.selected >= len(m.markers.markers) {
 		m.markers.selected = 0
 	}
-	return m
 }
 
 // scheduleCreateMarker marks the current moment in the broadcaster's active
@@ -102,18 +101,17 @@ func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
 	})
 }
 
-func (m shellModel) applyStreamMarkerCreated(msg streamMarkerCreatedMsg) shellModel {
+func (m *shellModel) onStreamMarkerCreated(msg streamMarkerCreatedMsg) {
 	m.markers.creating = false
 	if msg.err != nil {
 		m.markers.createErr = streamMarkersErrorMessage(msg.err)
 		m.markers.createOK = false
-		return m
+		return
 	}
 	m.markers.createErr = ""
 	m.markers.createOK = true
 	m.markers.markers = append([]broadcast.StreamMarker{msg.marker}, m.markers.markers...)
 	m.markers.selected = 0
-	return m
 }
 
 // streamMarkersErrorMessage mirrors streamInfoErrorMessage: a 401 from either stream

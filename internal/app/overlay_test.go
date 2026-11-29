@@ -148,7 +148,7 @@ func TestCategoryPickerLeavesTheTabBarClickable(t *testing.T) {
 
 // TestWheelOverChatIsIgnoredWhileAnOverlayIsOpen pins that the wheel leaves
 // chat alone under every overlay, the category picker included, once it no
-// longer swallows the mouse: handleMouse ignores the wheel over chat while
+// longer swallows the mouse: onMouse ignores the wheel over chat while
 // any overlay is open.
 func TestWheelOverChatIsIgnoredWhileAnOverlayIsOpen(t *testing.T) {
 	for _, opener := range overlayOpeners {

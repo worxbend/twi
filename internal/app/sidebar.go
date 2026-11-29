@@ -106,11 +106,11 @@ func (m shellModel) handleSidebarKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd, 
 		m.focus = focusChat
 		return m, nil, true
 	case "enter", "right":
-		model, cmd := m.switchToSelectedSidebarChannel()
-		return model, cmd, true
+		m.switchToSelectedSidebarChannel()
+		return m, nil, true
 	case "delete":
-		model, cmd := m.closeChannel(m.selectedSidebarChannel())
-		return model, cmd, true
+		m.closeChannel(m.selectedSidebarChannel())
+		return m, nil, true
 	default:
 		if msg.Text == "" {
 			break
@@ -126,14 +126,14 @@ func (m shellModel) handleSidebarKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd, 
 			m.moveSidebarSelection(-1)
 			return m, nil, true
 		case 'l':
-			model, cmd := m.switchToSelectedSidebarChannel()
-			return model, cmd, true
+			m.switchToSelectedSidebarChannel()
+			return m, nil, true
 		case 'h':
 			m.focus = focusChat
 			return m, nil, true
 		case 'x', 'd':
-			model, cmd := m.closeChannel(m.selectedSidebarChannel())
-			return model, cmd, true
+			m.closeChannel(m.selectedSidebarChannel())
+			return m, nil, true
 		}
 		// i/o/a mean "start typing" everywhere outside the composer, the
 		// sidebar included.
@@ -145,16 +145,10 @@ func (m shellModel) handleSidebarKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd, 
 	return m, nil, false
 }
 
-func (m shellModel) switchToSelectedSidebarChannel() (shellModel, tea.Cmd) {
-	channel := m.selectedSidebarChannel()
-	if channel == "" {
-		return m, nil
+func (m *shellModel) switchToSelectedSidebarChannel() {
+	if channel := m.selectedSidebarChannel(); channel != "" {
+		m.switchChannel(channel)
 	}
-	if !m.channels.setActive(channel) {
-		return m, nil
-	}
-	m.clampScroll()
-	return m.withAsyncAssetCommands(nil)
 }
 
 // syncSidebarSelectionToActive lines the highlight up with the channel the

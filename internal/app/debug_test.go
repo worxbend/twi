@@ -39,7 +39,7 @@ func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
 		Text:    "hello oauth:text-secret",
 		Draft:   "hello oauth:draft-secret",
 	}
-	model.completeComposerSend(composerSendCompletedMsg{
+	model.onComposerSendCompleted(composerSendCompletedMsg{
 		id:     1,
 		result: livechat.SendResult{MessageID: "message-1", Detail: "accepted access_token=result-secret"},
 		err:    errors.New("send failed refresh_token=explicit-send-secret"),

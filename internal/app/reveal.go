@@ -9,6 +9,26 @@ import (
 
 type revealTickMsg struct{}
 
+// onRevealTick moves the per-character reveals one step. The tick clears the
+// "already scheduled" flag it was armed with and asks for the next one while
+// reveals are still in flight, so only one is ever in flight.
+func (m *shellModel) onRevealTick() tea.Cmd {
+	m.frames.revealTickScheduled = false
+	changed, completed := m.advanceReveals()
+	// A tick that revealed and completed nothing leaves the row count,
+	// and so the scroll bounds, as they were (PERF-008).
+	if changed || completed {
+		m.after.clampScroll = true
+	}
+	if m.hasPendingReveals() {
+		return m.scheduleRevealTick()
+	}
+	if changed {
+		m.after.assetLookups = true
+	}
+	return nil
+}
+
 // advanceReveals moves every channel's reveals one tick, not just the
 // active channel's: a reveal still in flight when the user switches channel
 // would otherwise never complete or reschedule its tick. Only the active

@@ -1,10 +1,6 @@
 package app
 
-import (
-	"strings"
-
-	tea "charm.land/bubbletea/v2"
-)
+import "strings"
 
 type messageFilterDefinition struct {
 	filter   messageFilter
@@ -62,18 +58,16 @@ func messageFilterForShortcutRune(r rune) (messageFilter, bool) {
 	return 0, false
 }
 
-func (m *shellModel) toggleActiveMessageFilter(filter messageFilter) tea.Cmd {
+func (m *shellModel) toggleActiveMessageFilter(filter messageFilter) {
 	m.activeChannelState().messageFilters.toggle(filter)
-	m.clampScroll()
-	return m.asyncAssetCommand()
+	m.after.refreshActiveChannel()
 }
 
-func (m *shellModel) resetActiveMessageFilters() tea.Cmd {
+func (m *shellModel) resetActiveMessageFilters() {
 	state := m.activeChannelState()
 	if !state.messageFilters.active() {
-		return nil
+		return
 	}
 	state.messageFilters.reset()
-	m.clampScroll()
-	return m.asyncAssetCommand()
+	m.after.refreshActiveChannel()
 }

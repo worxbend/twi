@@ -68,7 +68,7 @@ func TestDisplayToggleNoticeKeepsSendFeedback(t *testing.T) {
 		t.Fatalf("status line %q, want the toggle notice and the send feedback", status)
 	}
 
-	h.m, _ = h.m.openChannel("other")
+	h.m.openChannel("other")
 	if got := h.notice(); got != "layout grouped" {
 		t.Fatalf("notice on another channel = %q, want the global %q", got, "layout grouped")
 	}

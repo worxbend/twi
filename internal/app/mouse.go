@@ -9,82 +9,82 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// handleMouse is the entry point for every mouse event the terminal reports.
+// onMouse is the entry point for every mouse event the terminal reports.
 // It scrolls chat on a wheel event and otherwise routes a left-button press
 // through the regions of the screen in the order they are stacked, from the
 // overlay on top down to the chat pane behind it.
-func (m *shellModel) handleMouse(msg tea.MouseMsg) (shellModel, tea.Cmd) {
-	if !m.mouseEnabled {
-		return *m, nil
+func (m *shellModel) onMouse(msg tea.MouseMsg) (cmd tea.Cmd) {
+	// A full-screen overlay such as the theme page owns the whole screen, so
+	// a click has nothing to hit outside it, even with the mouse enabled. A
+	// strip overlay leaves the tab bar and sidebar on screen and clickable.
+	if panel, open := overlayPanelFor(m.overlays.active); (open && panel.fullScreen) || !m.mouseEnabled {
+		return nil
 	}
 
 	layout := m.layout()
 	event := msg.Mouse()
 	if _, wheel := msg.(tea.MouseWheelMsg); wheel && m.mouseInChatRegion(event, layout) && !m.anyOverlayOpen() {
-		switch {
-		case isMouseWheelUp(event):
-			m.scrollBy(3)
-			return *m, nil
-		case isMouseWheelDown(event):
-			m.scrollBy(-3)
-			return *m, nil
+		if rows := mouseWheelScrollRows(event); rows != 0 {
+			m.scrollBy(rows)
+			return nil
 		}
 	}
 
 	if _, click := msg.(tea.MouseClickMsg); !click || event.Button != tea.MouseLeft {
-		return *m, nil
+		return nil
 	}
 
 	// An open overlay covers the composer and part of chat, so it gets first
 	// refusal on every click; anything landing outside it dismisses nothing
 	// and falls through to the regions still visible above.
-	if model, cmd, handled := m.handleOverlayMouse(event, layout); handled {
-		return model, cmd
+	if model, overlayCmd, handled := m.handleOverlayMouse(event, layout); handled {
+		*m = model
+		return overlayCmd
 	}
 	if tab, ok := m.tabAtMouse(event, layout); ok {
-		return m.switchToTab(tab)
+		*m, cmd = m.switchToTab(tab)
+		return cmd
 	}
 	if index, closeHit, ok := m.sidebarRowAtMouse(event, layout); ok {
 		state := m.channels.states[m.channels.order[index]]
 		if state == nil {
-			return *m, nil
+			return nil
 		}
 		if closeHit {
-			return m.closeChannel(state.name)
+			m.closeChannel(state.name)
+			return nil
 		}
 		m.focus = focusSidebar
 		m.panes.sidebarSelected = index
-		if m.channels.setActive(state.name) {
-			m.clampScroll()
-			return m.withAsyncAssetCommands(nil)
-		}
-		return *m, nil
+		m.switchChannel(state.name)
+		return nil
 	}
 	if m.mouseInComposer(event, layout) {
 		m.focus = focusComposer
-		return *m, nil
+		return nil
 	}
 	if message, ok := m.messageAtMouse(event, layout); ok {
 		m.focus = focusChat
 		m.activeChannelState().composer.replyTo = replyContextFromMessage(message)
-		return *m, nil
+		return nil
 	}
 	if m.mouseInChatRegion(event, layout) {
 		m.focus = focusChat
 	}
-	return *m, nil
+	return nil
 }
 
-// isMouseWheelUp reports whether the event is one notch of the wheel away
-// from the newest message.
-func isMouseWheelUp(event tea.Mouse) bool {
-	return event.Button == tea.MouseWheelUp
-}
-
-// isMouseWheelDown reports whether the event is one notch of the wheel back
-// towards the newest message.
-func isMouseWheelDown(event tea.Mouse) bool {
-	return event.Button == tea.MouseWheelDown
+// mouseWheelScrollRows is how far one notch of the wheel scrolls chat:
+// positive away from the newest message (wheel up), negative back towards it
+// (wheel down), and zero for any other button.
+func mouseWheelScrollRows(event tea.Mouse) int {
+	switch event.Button {
+	case tea.MouseWheelUp:
+		return 3
+	case tea.MouseWheelDown:
+		return -3
+	}
+	return 0
 }
 
 // mouseInChatRegion reports whether the cursor is inside the chat pane,

@@ -39,11 +39,15 @@ func (m *shellModel) scheduleFrameTick() tea.Cmd {
 	return scheduleFrame(defaultFrameInterval)
 }
 
-// advanceFrame runs once per animation-clock tick. It records the frame for
+// onFrame runs once per animation-clock tick. It records the frame for
 // FPS measurement and advances the command-palette typewriter reveal. The
 // splash expires based on a wall-clock deadline checked at render time, so it
-// needs no per-tick bookkeeping here.
-func (m *shellModel) advanceFrame(now time.Time) {
+// needs no per-tick bookkeeping here. The tick clears the "already
+// scheduled" flag it was armed with and asks for the next one, so only one
+// is ever in flight.
+func (m *shellModel) onFrame(msg frameMsg) tea.Cmd {
+	m.frames.frameTickScheduled = false
+	now := msg.At
 	m.frames.lastFrameAt = now
 	m.frames.frameTimestamps = append(m.frames.frameTimestamps, now)
 	cutoff := now.Add(-time.Second)
@@ -59,6 +63,7 @@ func (m *shellModel) advanceFrame(now time.Time) {
 	if m.overlays.active == overlayPalette {
 		m.refreshPaletteReveal(now)
 	}
+	return m.scheduleFrameTick()
 }
 
 // motionSetting is the motion mode and reveal timing the shell was built with.

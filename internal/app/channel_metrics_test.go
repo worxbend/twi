@@ -25,7 +25,7 @@ func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 		t.Fatal("resolveChannelMetricsCommand returned nil, want a command")
 	}
 	msg := cmd().(channelMetricsResolvedMsg)
-	model = model.applyChannelMetrics(msg)
+	model.onChannelMetricsResolved(msg)
 
 	if !model.metrics.followerCountKnown || model.metrics.followerCount != 42 {
 		t.Fatalf("followerCount = %d known=%v, want 42/true", model.metrics.followerCount, model.metrics.followerCountKnown)
@@ -58,7 +58,7 @@ func TestChannelMetricsErrorLeavesCountsUnknown(t *testing.T) {
 	})
 
 	msg := model.resolveChannelMetricsCommand()().(channelMetricsResolvedMsg)
-	model = model.applyChannelMetrics(msg)
+	model.onChannelMetricsResolved(msg)
 	if model.metrics.followerCountKnown || model.metrics.subscriberCountKnown {
 		t.Fatalf("counts known after error = follower:%v sub:%v, want both false", model.metrics.followerCountKnown, model.metrics.subscriberCountKnown)
 	}
@@ -82,7 +82,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 	}}
 
 	watching := newModelWithFollowerPage("streamer")
-	watching = watching.applyChannelMetrics(channelMetricsResolvedMsg{followers: followerPage})
+	watching.onChannelMetricsResolved(channelMetricsResolvedMsg{followers: followerPage})
 	entry, ok := watching.activeChannelState().roster.Lookup("viewer")
 	if !ok {
 		t.Fatal("roster entry for viewer missing")
@@ -92,7 +92,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 	}
 
 	own := newModelWithFollowerPage("example")
-	own = own.applyChannelMetrics(channelMetricsResolvedMsg{followers: followerPage})
+	own.onChannelMetricsResolved(channelMetricsResolvedMsg{followers: followerPage})
 	entry, ok = own.activeChannelState().roster.Lookup("viewer")
 	if !ok || !entry.FollowKnown {
 		t.Fatal("roster not annotated while watching the logged-in user's own channel")

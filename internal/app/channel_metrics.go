@@ -61,7 +61,7 @@ func hasChannelMetrics(session *broadcast.Session) bool {
 	return session.Has(broadcast.FeatureFollowers) || session.Has(broadcast.FeatureSubscriptions)
 }
 
-func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellModel {
+func (m *shellModel) onChannelMetricsResolved(msg channelMetricsResolvedMsg) {
 	followers := m.services.broadcast.Has(broadcast.FeatureFollowers)
 	subscriptions := m.services.broadcast.Has(broadcast.FeatureSubscriptions)
 	if followers && msg.followersErr != nil {
@@ -85,7 +85,6 @@ func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellMode
 		m.metrics.subscriberCount = msg.subscriptions.Total
 		m.metrics.subscriberCountKnown = true
 	}
-	return m
 }
 
 // isOwnChannel reports whether channel belongs to the logged-in account

@@ -87,13 +87,14 @@ type shellModel struct {
 	// --- in-flight work and one-shot results
 	reconnectInFlight         bool
 	nextSend                  int
-	streamStatusTickScheduled bool
-	// streamStatusErrorStreak counts consecutive stream-status poll failures
-	// so only the first of a streak is logged (the poll repeats every tick).
-	streamStatusErrorStreak   int
+	streamStatus              streamStatusPoll
 	notifications             systemNotifications
 	followedChannelList       []broadcast.FollowedChannel
 	followedChannelsRequested bool
+
+	// after is the follow-up work the handler of the current message asked
+	// Update to run once it returns; zero between messages.
+	after afterRoute
 }
 
 // twitchServices are the collaborators the shell reaches Twitch through.

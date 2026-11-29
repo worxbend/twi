@@ -39,20 +39,20 @@ func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets
 	})
 }
 
-func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
+func (m *shellModel) onClipCreated(msg clipCreatedMsg) {
 	// The channel may have been closed while the clip was being created;
 	// look it up rather than ensure so a late completion does not resurrect
 	// a ghost channel the transport never joined.
 	state, ok := m.channels.states[twitch.ChannelKey(msg.channel)]
 	if !ok || state == nil {
-		return m
+		return
 	}
 	if msg.broadcasterID != "" {
 		state.broadcaster.id = msg.broadcasterID
 	}
 	if msg.err != nil {
 		state.notice = statusNotice{kind: noticeError, text: "clip: " + clipErrorMessage(msg.err), at: m.frames.lastFrameAt}
-		return m
+		return
 	}
 
 	created := "clip created: " + msg.clip.EditURL
@@ -67,7 +67,6 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 		Channel: msg.channel,
 		Text:    activityText,
 	})
-	return m
 }
 
 // clipErrorMessage mirrors streamMarkersErrorMessage/streamInfoErrorMessage: a 401

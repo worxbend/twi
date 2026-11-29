@@ -33,10 +33,10 @@ type streamStatusResolvedMsg struct {
 // (the stream status resolver is nil) without live credentials or when
 // stream_status_mode is "off".
 func (m *shellModel) scheduleStreamStatusTick() tea.Cmd {
-	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) || m.streamStatusTickScheduled {
+	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) || m.streamStatus.tickScheduled {
 		return nil
 	}
-	m.streamStatusTickScheduled = true
+	m.streamStatus.tickScheduled = true
 	return tea.Tick(streamStatusPollInterval, func(time.Time) tea.Msg {
 		return streamStatusTickMsg{}
 	})

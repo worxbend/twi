@@ -64,7 +64,7 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 	}
 }
 
-func (m *shellModel) completeReconnect(msg reconnectCompletedMsg) {
+func (m *shellModel) onReconnectCompleted(msg reconnectCompletedMsg) {
 	m.reconnectInFlight = false
 	channel := msg.channel
 	if channel == "" {

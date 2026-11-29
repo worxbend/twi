@@ -19,7 +19,7 @@ func (m shellModel) switchToTab(tab shellTab) (shellModel, tea.Cmd) {
 	}
 	m.closeOverlay(m.overlays.active)
 	m.activeTab = tab
-	m.clampScroll()
+	m.after.clampScroll = true
 	switch tab {
 	case tabStreamInfo:
 		return m, m.scheduleStreamInfoLoad()

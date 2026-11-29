@@ -38,67 +38,40 @@ type reconnectCompletedMsg struct {
 	err     error
 }
 
-// updateChatStream handles chat arriving from the connected source, together
-// with the connection, membership, user-state, and moderation events that
-// travel beside it.
+// onChatMessage folds one chat message from the connected source into the
+// shell and asks for the next one.
 //
-// Every one of these messages is delivered by a command that read a single
+// Every chat-stream message is delivered by a command that read a single
 // value off a channel, so each handler asks for the next read and the stream
 // keeps flowing. An ok of false means that channel closed and there is
 // nothing further to listen for.
-func (m *shellModel) updateChatStream(msg tea.Msg) (shellModel, tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case chatClientMessageMsg:
-		if !msg.ok {
-			m.markStreamClosed("app.message_stream.closed", "chat message stream closed")
-			return *m, nil, true
-		}
-		m.debugChatMessage("app.message.received", msg.message)
-		cmds := m.ingestMessage(msg.message)
-		cmds = append(cmds, m.nextClientMessageCommand())
-		m.clampScroll()
-		model, cmd := m.withAsyncAssetCommands(cmds...)
-		return model, cmd, true
-	case chatClientConnectionStateMsg:
-		if !msg.ok {
-			// A stream that closes after a deliberate disconnect is
-			// expected, and the status already says so, so only an
-			// unexpected close is worth reporting.
-			if m.activeChannelState().status.Status != livechat.ConnectionClosed {
-				m.markStreamClosed("app.connection_stream.closed", "connection state stream closed")
-			}
-			return *m, nil, true
-		}
-		m.channels.applyConnectionState(msg.state)
-		m.debugConnectionState("app.connection_state.received", msg.state)
-		cmd := m.nextConnectionStateCommand()
-		return *m, cmd, true
-	case chatClientMembershipMsg:
-		// A closed membership stream is not a chat failure: Twitch simply
-		// stops sending membership for busy channels. Stop listening and
-		// leave the roster on its message-recency fallback.
-		if !msg.ok {
-			return *m, nil, true
-		}
-		m.applyMembershipEvent(msg.membership)
-		cmd := m.nextClientMembershipCommand()
-		return *m, cmd, true
-	case chatClientUserStateMsg:
-		if !msg.ok {
-			return *m, nil, true
-		}
-		m.applyUserState(msg.state)
-		cmd := m.nextClientUserStateCommand()
-		return *m, cmd, true
-	case chatClientModerationMsg:
-		if !msg.ok {
-			return *m, nil, true
-		}
-		m.applyModeration(msg.event)
-		cmd := m.nextClientModerationCommand()
-		return *m, cmd, true
+func (m *shellModel) onChatMessage(msg chatClientMessageMsg) tea.Cmd {
+	if !msg.ok {
+		m.markStreamClosed("app.message_stream.closed", "chat message stream closed")
+		return nil
 	}
-	return *m, nil, false
+	m.debugChatMessage("app.message.received", msg.message)
+	cmds := m.ingestMessage(msg.message)
+	cmds = append(cmds, m.nextClientMessageCommand())
+	m.after.refreshActiveChannel()
+	return tea.Batch(cmds...)
+}
+
+// onConnectionState records the transport's report of whether it is
+// connected and asks for the next one.
+func (m *shellModel) onConnectionState(msg chatClientConnectionStateMsg) tea.Cmd {
+	if !msg.ok {
+		// A stream that closes after a deliberate disconnect is
+		// expected, and the status already says so, so only an
+		// unexpected close is worth reporting.
+		if m.activeChannelState().status.Status != livechat.ConnectionClosed {
+			m.markStreamClosed("app.connection_stream.closed", "connection state stream closed")
+		}
+		return nil
+	}
+	m.channels.applyConnectionState(msg.state)
+	m.debugConnectionState("app.connection_state.received", msg.state)
+	return m.nextConnectionStateCommand()
 }
 
 // markStreamClosed records that one of the background streams feeding the

@@ -145,27 +145,26 @@ func (m *shellModel) scheduleCategorySearch() tea.Cmd {
 	})
 }
 
-func (m shellModel) applyCategoryPickerDebounce(msg categoryPickerDebounceMsg) (shellModel, tea.Cmd) {
+func (m *shellModel) onCategoryPickerDebounce(msg categoryPickerDebounceMsg) tea.Cmd {
 	if msg.generation != m.overlays.categoryPicker.generation {
-		return m, nil
+		return nil
 	}
-	return m, m.scheduleCategorySearch()
+	return m.scheduleCategorySearch()
 }
 
-func (m shellModel) applyCategoryPickerResults(msg categoryPickerResultsMsg) shellModel {
+func (m *shellModel) onCategoryPickerResults(msg categoryPickerResultsMsg) {
 	if msg.generation != m.overlays.categoryPicker.generation {
-		return m
+		return
 	}
 	m.overlays.categoryPicker.loading = false
 	if msg.err != nil {
 		m.overlays.categoryPicker.err = helixUserMessage(msg.err, helixAuthFailedDetail)
 		m.overlays.categoryPicker.results = nil
-		return m
+		return
 	}
 	m.overlays.categoryPicker.err = ""
 	m.overlays.categoryPicker.results = msg.results
 	m.overlays.categoryPicker.selected = 0
-	return m
 }
 
 func (m shellModel) categoryPickerView(layout shellLayout) string {

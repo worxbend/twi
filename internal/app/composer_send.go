@@ -113,14 +113,14 @@ func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
 	}
 }
 
-// completeComposerSend applies the answer to a send that was in flight. On
+// onComposerSendCompleted applies the answer to a send that was in flight. On
 // success it shows the message locally, because Twitch does not echo a user's
 // own message back; on failure it restores the draft and reply context so
 // nothing the user typed is lost.
-func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellModel, tea.Cmd) {
+func (m *shellModel) onComposerSendCompleted(msg composerSendCompletedMsg) tea.Cmd {
 	state := m.channelStateForActiveSend(msg.id)
 	if state == nil || state.sending.active == nil {
-		return m, nil
+		return nil
 	}
 
 	sent := *state.sending.active
@@ -129,16 +129,16 @@ func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellMod
 	// Rate limiting first: the IRC client reports it with an error as well.
 	if msg.result.RateLimited {
 		state.failWith(composerSendRateLimited, "rate limited: "+sendResultDetail(msg.result), sent)
-		return m, nil
+		return nil
 	}
 	if msg.err != nil {
 		state.failWith(composerSendFailed, "failed: "+livechat.SafeSendDetail(msg.err), sent)
-		return m, nil
+		return nil
 	}
 
 	state.sending.report(composerSendSucceeded, sendResultDetail(msg.result))
 	m.appendLocalEcho(sent, msg.result)
-	return m, m.startNextComposerSend(state)
+	return m.startNextComposerSend(state)
 }
 
 // appendLocalEcho renders the user's own just-sent message into their chat.

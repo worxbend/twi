@@ -30,13 +30,14 @@ func (m shellModel) handleLeaderKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	case leaderChannelPickerRune:
 		return m, m.openChannelPicker()
 	case leaderCloseChannelRune:
-		return m.closeChannel(m.activeChannelName())
+		m.closeChannel(m.activeChannelName())
+		return m, nil
 	case leaderInspectRune:
 		m.toggleInspect()
 		return m, nil
 	case leaderActivityRune:
 		m.toggleActivity()
-		m.clampScroll()
+		m.after.clampScroll = true
 		return m, nil
 	}
 	return m, nil
@@ -55,5 +56,5 @@ func (m *shellModel) toggleInspect() {
 	} else {
 		m.openOverlay(overlayInspect)
 	}
-	m.clampScroll()
+	m.after.clampScroll = true
 }

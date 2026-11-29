@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -13,16 +12,16 @@ import (
 // (the mock source, or one that is momentarily disconnected) is not an
 // error: the channel is still tracked locally and the next reconnect picks
 // it up, so opening never fails in a way the user has to recover from.
-func (m shellModel) openChannel(channel string) (shellModel, tea.Cmd) {
+func (m *shellModel) openChannel(channel string) {
 	name := twitch.NormalizeChannel(channel)
 	if name == "" {
-		return m, nil
+		return
 	}
 	alreadyOpen := m.channelIsOpen(name)
 	if !m.channels.open(name) {
-		return m, nil
+		return
 	}
-	m.clampScroll()
+	m.after.refreshActiveChannel()
 	if !alreadyOpen {
 		m.joinChannelOnTransport(name)
 		m.activity.add(activityEntry{
@@ -31,19 +30,18 @@ func (m shellModel) openChannel(channel string) (shellModel, tea.Cmd) {
 		})
 	}
 	m.debugChannelOpened(name)
-	return m.withAsyncAssetCommands(nil)
 }
 
 // closeChannel leaves a channel and drops its buffered messages. Closing the
 // last open channel is allowed and lands on the empty state rather than
 // quitting: the session still has a connection, a composer, and a picker.
-func (m shellModel) closeChannel(channel string) (shellModel, tea.Cmd) {
+func (m *shellModel) closeChannel(channel string) {
 	name := twitch.NormalizeChannel(channel)
 	if name == "" || !m.channelIsOpen(name) {
-		return m, nil
+		return
 	}
 	if !m.channels.part(name) {
-		return m, nil
+		return
 	}
 	m.partChannelOnTransport(name)
 	m.activity.add(activityEntry{
@@ -51,9 +49,8 @@ func (m shellModel) closeChannel(channel string) (shellModel, tea.Cmd) {
 		Text: fmt.Sprintf("closed #%s", name),
 	})
 	m.clampSidebarSelection()
-	m.clampScroll()
+	m.after.refreshActiveChannel()
 	m.debugChannelClosed(name)
-	return m.withAsyncAssetCommands(nil)
 }
 
 func (m shellModel) channelIsOpen(channel string) bool {
@@ -99,23 +96,16 @@ func composerChannelCommand(text string) (channel string, ok bool) {
 	return twitch.NormalizeChannel(fields[1]), true
 }
 
-func (m *shellModel) switchChannelBy(delta int) tea.Cmd {
+// switchChannelBy moves the active channel delta places along the open set.
+func (m *shellModel) switchChannelBy(delta int) {
 	if m.channels.switchBy(delta) {
-		m.clampScroll()
-		return m.asyncAssetCommand()
+		m.after.refreshActiveChannel()
 	}
-	return nil
 }
 
-func (m *shellModel) switchChannel(channel string) tea.Cmd {
+// switchChannel makes channel the active one.
+func (m *shellModel) switchChannel(channel string) {
 	if m.channels.setActive(channel) {
-		m.clampScroll()
-		return m.asyncAssetCommand()
+		m.after.refreshActiveChannel()
 	}
-	return nil
-}
-
-func (m *shellModel) asyncAssetCommand() tea.Cmd {
-	_, cmd := m.withAsyncAssetCommands(nil)
-	return cmd
 }

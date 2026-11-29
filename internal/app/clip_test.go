@@ -111,7 +111,7 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 	if !broadcast.IsMissingScope(msg.err) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
-	model = model.applyClipCreated(msg)
+	model.onClipCreated(msg)
 	if !strings.Contains(state.notice.text, "twi login") {
 		t.Fatalf("notice = %q, want re-login hint", state.notice.text)
 	}
@@ -136,7 +136,7 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 	if !broadcast.IsClipCreationUnavailable(msg.err) {
 		t.Fatalf("err = %v, want a not-live error", msg.err)
 	}
-	model = model.applyClipCreated(msg)
+	model.onClipCreated(msg)
 	if !strings.Contains(state.notice.text, "not currently live") {
 		t.Fatalf("notice = %q, want not-live hint", state.notice.text)
 	}
@@ -144,12 +144,12 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 
 func TestClipCreatedAfterChannelCloseDoesNotResurrectChannel(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model, _ = model.closeChannel("example")
+	model.closeChannel("example")
 	if model.channelIsOpen("example") {
 		t.Fatal("test setup: channel still open after closeChannel")
 	}
 
-	model = model.applyClipCreated(clipCreatedMsg{
+	model.onClipCreated(clipCreatedMsg{
 		channel: "example",
 		clip:    broadcast.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"},
 	})

@@ -99,7 +99,7 @@ func (m *shellModel) handleDisplayToggleKey(msg tea.KeyPressMsg) (bool, tea.Cmd)
 	default:
 		return false, nil
 	}
-	m.clampScroll()
+	m.after.clampScroll = true
 	return true, save
 }
 

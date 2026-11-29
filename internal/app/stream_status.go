@@ -5,11 +5,29 @@ import (
 	"log/slog"
 )
 
-// debugStreamStatusResolveFailed records a failed stream-status poll. The
-// caller rate-limits it to the first failure of a consecutive streak (see the
-// streamStatusResolvedMsg handler).
-func (m shellModel) debugStreamStatusResolveFailed(err error) {
-	m.debugLogger.Log(context.Background(), "app.stream_status.resolve_failed",
-		slog.String("error", err.Error()),
-	)
+// streamStatusPoll is the bookkeeping of the repeating stream-status poll.
+type streamStatusPoll struct {
+	// tickScheduled marks a poll tick already in flight, so only one is.
+	tickScheduled bool
+	// errorStreak counts consecutive failed polls, so only the first of a
+	// streak is logged.
+	errorStreak int
+}
+
+// onStreamStatusResolved applies one stream-status poll. Only the first
+// failure of a consecutive streak is logged: the poll repeats every tick, so
+// logging each one would flood the debug log with the same error until
+// Twitch answers again.
+func (m *shellModel) onStreamStatusResolved(msg streamStatusResolvedMsg) {
+	if msg.err != nil {
+		if m.streamStatus.errorStreak == 0 {
+			m.debugLogger.Log(context.Background(), "app.stream_status.resolve_failed",
+				slog.String("error", msg.err.Error()),
+			)
+		}
+		m.streamStatus.errorStreak++
+		return
+	}
+	m.streamStatus.errorStreak = 0
+	m.applyStreamStatusResults(msg.results)
 }

@@ -38,16 +38,15 @@ func (m *shellModel) scheduleStreamInfoLoad() tea.Cmd {
 	})
 }
 
-func (m shellModel) applyStreamInfoLoaded(msg streamInfoLoadedMsg) shellModel {
+func (m *shellModel) onStreamInfoLoaded(msg streamInfoLoadedMsg) {
 	m.streamInfo.loading = false
 	if msg.err != nil {
 		m.streamInfo.loadErr = streamInfoErrorMessage(msg.err)
-		return m
+		return
 	}
 	m.streamInfo.loadErr = ""
 	m.streamInfo.loaded = true
 	m.seedStreamInfoFields(msg.info)
-	return m
 }
 
 // scheduleStreamInfoSave diffs the working field values against the last
@@ -82,18 +81,17 @@ func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
 	})
 }
 
-func (m shellModel) applyStreamInfoSaved(msg streamInfoSavedMsg) shellModel {
+func (m *shellModel) onStreamInfoSaved(msg streamInfoSavedMsg) {
 	m.streamInfo.saving = false
 	if msg.err != nil {
 		m.streamInfo.saveErr = streamInfoErrorMessage(msg.err)
 		m.streamInfo.saveOK = false
-		return m
+		return
 	}
 	m.streamInfo.saveErr = ""
 	m.streamInfo.saveOK = !msg.noChanges
 	m.streamInfo.saveNoChanges = msg.noChanges
 	m.seedStreamInfoFields(msg.info)
-	return m
 }
 
 // streamInfoErrorMessage turns a Twitch channel-info error into user-facing

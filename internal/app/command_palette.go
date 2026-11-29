@@ -180,7 +180,7 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 		m.focus = focusComposer
 	case commandPaletteToggleHelp:
 		m.helpExpanded = !m.helpExpanded
-		m.clampScroll()
+		m.after.clampScroll = true
 	case commandPaletteToggleInspect:
 		m.toggleInspect()
 	case commandPaletteOpenEmotes:
@@ -197,16 +197,16 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 		return m, m.toggleFullUsername()
 	case commandPaletteToggleActivity:
 		m.toggleActivity()
-		m.clampScroll()
+		m.after.clampScroll = true
 	case commandPaletteWidenChat:
 		m.resizeActivity(-paneResizeStep)
-		m.clampScroll()
+		m.after.clampScroll = true
 	case commandPaletteNarrowChat:
 		m.resizeActivity(paneResizeStep)
-		m.clampScroll()
+		m.after.clampScroll = true
 	case commandPaletteResetPanes:
 		m.resetPaneWidths()
-		m.clampScroll()
+		m.after.clampScroll = true
 	case commandPaletteStartReply:
 		m.startReplyMode()
 	case commandPaletteCancelReply:
@@ -216,23 +216,23 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 	case commandPalettePageDown:
 		m.scrollBy(-m.layout().chat.contentHeight)
 	case commandPalettePrevious:
-		return m, m.switchChannelBy(-1)
+		m.switchChannelBy(-1)
 	case commandPaletteNext:
-		return m, m.switchChannelBy(1)
+		m.switchChannelBy(1)
 	case commandPaletteSwitch:
-		return m, m.switchChannel(command.channel)
+		m.switchChannel(command.channel)
 	case commandPaletteOpenChannel:
 		return m, m.openChannelPicker()
 	case commandPaletteCloseChannel:
-		return m.closeChannel(m.activeChannelName())
+		m.closeChannel(m.activeChannelName())
 	case commandPaletteToggleSidebar:
 		m.toggleSidebar()
 	case commandPaletteReconnect:
 		return m, m.requestReconnect()
 	case commandPaletteToggleFilter:
-		return m, m.toggleActiveMessageFilter(command.filter)
+		m.toggleActiveMessageFilter(command.filter)
 	case commandPaletteResetFilters:
-		return m, m.resetActiveMessageFilters()
+		m.resetActiveMessageFilters()
 	case commandPaletteClearLocal:
 		m.clearLocalChat()
 	case commandPaletteQuit:

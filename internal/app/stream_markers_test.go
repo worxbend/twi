@@ -59,7 +59,7 @@ func TestStreamMarkersLoadsAndDisplaysMarkers(t *testing.T) {
 		t.Fatalf("streamMarkersLoadedMsg.err = %v, want nil", loaded.err)
 	}
 
-	model = model.applyStreamMarkersLoaded(loaded)
+	model.onStreamMarkersLoaded(loaded)
 	if got := model.services.broadcast.KnownSelfID(); got != "123" {
 		t.Fatalf("selfBroadcasterID = %q, want 123 (shared with Stream Info)", got)
 	}
@@ -86,7 +86,7 @@ func TestStreamMarkersLoadFailureSurfacesError(t *testing.T) {
 	if loaded.err == nil {
 		t.Fatal("streamMarkersLoadedMsg.err = nil, want error")
 	}
-	model = model.applyStreamMarkersLoaded(loaded)
+	model.onStreamMarkersLoaded(loaded)
 	view := model.streamMarkersView(model.layout())
 	if !strings.Contains(view, "Load failed") || !strings.Contains(view, "twitch says no") {
 		t.Fatalf("view missing load error:\n%s", view)
@@ -129,7 +129,7 @@ func TestStreamMarkersCreateMarkerFlow(t *testing.T) {
 		t.Fatalf("CreateStreamMarker description = %q, want %q", fake.lastCreateDescription, "big play")
 	}
 
-	model = model.applyStreamMarkerCreated(createdMsg)
+	model.onStreamMarkerCreated(createdMsg)
 	if !model.markers.createOK {
 		t.Fatal("createOK = false after successful create")
 	}
@@ -154,7 +154,7 @@ func TestStreamMarkersCreateMarkerFailureIsUserFriendlyOnMissingScope(t *testing
 	if !broadcast.IsMissingScope(msg.err) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
-	model = model.applyStreamMarkerCreated(msg)
+	model.onStreamMarkerCreated(msg)
 	if !strings.Contains(model.markers.createErr, "twi login") {
 		t.Fatalf("createErr = %q, want re-login hint", model.markers.createErr)
 	}
@@ -177,7 +177,7 @@ func TestStreamMarkersLoadFailureShowsNotLiveHintOnNoVideoFound(t *testing.T) {
 	if !broadcast.IsNoVideoFound(loaded.err) {
 		t.Fatalf("loaded.err = %v, want a no-video-found error", loaded.err)
 	}
-	model = model.applyStreamMarkersLoaded(loaded)
+	model.onStreamMarkersLoaded(loaded)
 	if !strings.Contains(model.markers.loadErr, "not currently live") {
 		t.Fatalf("loadErr = %q, want a not-live hint", model.markers.loadErr)
 	}
