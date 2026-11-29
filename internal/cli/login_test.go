@@ -28,7 +28,7 @@ func TestLoginRejectsUnknownCapabilityWithUsageExit(t *testing.T) {
 		{"--device", "--capability", "bogus", "--dry-run"},
 	} {
 		var stdout, stderr bytes.Buffer
-		code := newTestRunner(t).runLoginContext(context.Background(), args, &stdout, &stderr)
+		code := newTestRunner(t).runLoginContext(context.Background(), invocation{args: args, stdout: &stdout, stderr: &stderr})
 		if code != 2 {
 			t.Fatalf("args %q: code = %d, want 2", args, code)
 		}
@@ -455,7 +455,7 @@ func TestLoginCanceledParentNeverStartsFlow(t *testing.T) {
 	cancel()
 	var stdout, stderr bytes.Buffer
 
-	code := r.runLoginContext(ctx, []string{"--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+	code := r.runLoginContext(ctx, invocation{args: []string{"--config", t.TempDir() + "/missing.toml"}, stdout: &stdout, stderr: &stderr})
 
 	if code != 1 || len(store.SavedRecords()) != 0 {
 		t.Fatalf("Run returned %d with %d saved records, want 1 and none; stderr=%q", code, len(store.SavedRecords()), stderr.String())

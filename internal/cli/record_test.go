@@ -149,7 +149,7 @@ func runRecordOverflowScript(t *testing.T, selected, ready []string) string {
 	}
 	var stdout, stderr bytes.Buffer
 
-	if code := r.runRecord(context.Background(), args, &stdout, &stderr); code != exitUnavailable {
+	if code := r.runRecord(context.Background(), invocation{args: args, stdout: &stdout, stderr: &stderr}); code != exitUnavailable {
 		t.Fatalf("code = %d, want %d (stderr %q)", code, exitUnavailable, stderr.String())
 	}
 	return path
@@ -260,7 +260,7 @@ func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 	var stdout, stderr bytes.Buffer
 	out := recordStorageFailure{before: time.Now().UTC()}
 
-	code := r.runRecord(context.Background(), []string{"--channel", "alpha", "--channel", "beta", "--history", path}, &stdout, &stderr)
+	code := r.runRecord(context.Background(), invocation{args: []string{"--channel", "alpha", "--channel", "beta", "--history", path}, stdout: &stdout, stderr: &stderr})
 
 	out.after = time.Now().UTC()
 	if code != exitLocalIO {

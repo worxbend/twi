@@ -72,7 +72,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 			}
 		}()
 	}
-	code := r.runRecord(ctx, []string{"--channel", "alpha", "--history", path}, os.Stdout, os.Stderr)
+	code := r.runRecord(ctx, invocation{args: []string{"--channel", "alpha", "--history", path}, stdout: os.Stdout, stderr: os.Stderr})
 	if mode == "permissions" {
 		if code != 7 {
 			t.Fatalf("permission failure exit=%d", code)

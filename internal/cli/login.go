@@ -23,8 +23,9 @@ const (
 	defaultLoginTimeout     = 5 * time.Minute
 )
 
-func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
-	opts, err := parseLoginFlags(args, stdout, stderr)
+func (r *runner) runLoginContext(ctx context.Context, in invocation) exitCode {
+	stdout, stderr := in.stdout, in.stderr
+	opts, err := parseLoginFlags(in.args, stdout, stderr)
 	if err != nil {
 		return parseExit(err)
 	}

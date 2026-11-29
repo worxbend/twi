@@ -160,10 +160,10 @@ func (r *runner) runSetupContext(ctx context.Context, in invocation) exitCode {
 	switch action {
 	case setupCredentialLogin:
 		fmt.Fprintln(stdout, "Starting login handoff.")
-		return r.runLoginContext(ctx, []string{"--config", cfg.Path}, stdout, stderr)
+		return r.runLoginContext(ctx, invocation{args: []string{"--config", cfg.Path}, stdout: stdout, stderr: stderr})
 	case setupCredentialDryRun:
 		fmt.Fprintln(stdout, "Starting login dry run.")
-		return r.runLoginContext(ctx, []string{"--config", cfg.Path, "--dry-run"}, stdout, stderr)
+		return r.runLoginContext(ctx, invocation{args: []string{"--config", cfg.Path, "--dry-run"}, stdout: stdout, stderr: stderr})
 	default:
 		fmt.Fprintf(stdout, "Next: run `twi login --config %s` when your Twitch app client ID and client secret are ready.\n", displayPath)
 		return exitOK

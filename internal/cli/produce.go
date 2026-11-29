@@ -184,15 +184,15 @@ func validateProducerInput(raw []byte, o producerOptions) (producerInput, []stri
 	return input, channels, nil
 }
 
-func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) exitCode {
+func (r *runner) runProduce(ctx context.Context, in invocation) exitCode {
 	ctx, stopReading := context.WithCancel(ctx)
 	defer stopReading()
-	o, err := parseProducer(args, stdout, stderr)
+	o, err := parseProducer(in.args, in.stdout, in.stderr)
 	if err != nil {
 		return parseExit(err)
 	}
 	if err := validateAccount(o.account); err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
+		dataDiagnostic(in.stderr, o.dataOptions, "invalid_arguments", err)
 		return exitUsage
 	}
 	if o.duration > 0 {
@@ -200,9 +200,9 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 		ctx, cancel = context.WithTimeout(ctx, o.duration)
 		defer cancel()
 	}
-	stdout, stderr = dataStreams(ctx, stdout, stderr)
+	stdout, stderr := dataStreams(ctx, in.stdout, in.stderr)
 	if len(o.messages) == 0 && (len(o.files) == 0 || slices.Contains(o.files, "-")) {
-		if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		if f, ok := in.stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("provide --message, --file, or piped stdin"))
 			return exitUsage
 		}
@@ -236,5 +236,5 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 		}
 		defer batch.delivery.Close()
 	}
-	return batch.finish(ctx, batch.run(ctx, stdin))
+	return batch.finish(ctx, batch.run(ctx, in.stdin))
 }

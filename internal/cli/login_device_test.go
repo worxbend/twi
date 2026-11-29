@@ -166,7 +166,7 @@ func TestDeviceFlagConflictAndDryRun(t *testing.T) {
 	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("must not access store") }
 	stdout.Reset()
 	stderr.Reset()
-	if code := r.runLoginContext(context.Background(), []string{"--device", "--dry-run", "--capability", "chat-read", "--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr); code != 0 {
+	if code := r.runLoginContext(context.Background(), invocation{args: []string{"--device", "--dry-run", "--capability", "chat-read", "--config", t.TempDir() + "/missing.toml"}, stdout: &stdout, stderr: &stderr}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "Device login") {

@@ -52,7 +52,7 @@ func TestHistoryUpgradeRepairsLegacyNoticeWithoutRetentionChanges(t *testing.T) 
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	if code := runHistory(ctx, sqliteHistory, []string{"upgrade", "--history", path}, &stdout, &stderr); code != 0 {
+	if code := runHistory(ctx, sqliteHistory, invocation{args: []string{"upgrade", "--history", path}, stdout: &stdout, stderr: &stderr}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	var after output.HistoryStatusV1
@@ -81,7 +81,7 @@ func TestHistoryUpgradeAndPruneNeverCreateMissingStore(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "missing-parent", "history.sqlite3")
 			var stdout, stderr bytes.Buffer
 			arguments := append(append([]string{}, command...), "--history", path)
-			if code := runHistory(context.Background(), sqliteHistory, arguments, &stdout, &stderr); code == 0 {
+			if code := runHistory(context.Background(), sqliteHistory, invocation{args: arguments, stdout: &stdout, stderr: &stderr}); code == 0 {
 				t.Fatal("missing store accepted")
 			}
 			if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
@@ -97,7 +97,7 @@ func TestHistoryUpgradeCanceledBeforeFilesystemAccess(t *testing.T) {
 	cancel()
 	path := filepath.Join(t.TempDir(), "missing-parent", "history.sqlite3")
 	var stdout, stderr bytes.Buffer
-	if code := runHistory(ctx, sqliteHistory, []string{"upgrade", "--history", path}, &stdout, &stderr); code == 0 {
+	if code := runHistory(ctx, sqliteHistory, invocation{args: []string{"upgrade", "--history", path}, stdout: &stdout, stderr: &stderr}); code == 0 {
 		t.Fatal("canceled upgrade succeeded")
 	}
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {

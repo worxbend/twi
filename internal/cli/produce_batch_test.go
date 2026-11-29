@@ -93,7 +93,7 @@ func TestProduceExitPrecedence(t *testing.T) {
 			}
 			var stderr bytes.Buffer
 
-			code := fakeProduceRunner(t, tt.quota, atSetup).runProduce(ctx, append([]string{"-t", "alpha"}, tt.args...), strings.NewReader(tt.stdin), stdout, &stderr)
+			code := fakeProduceRunner(t, tt.quota, atSetup).runProduce(ctx, invocation{args: append([]string{"-t", "alpha"}, tt.args...), stdin: strings.NewReader(tt.stdin), stdout: stdout, stderr: &stderr})
 
 			if code != tt.wantCode {
 				t.Fatalf("code %d, want %d; stderr %s", code, tt.wantCode, stderr.String())
@@ -115,7 +115,7 @@ func TestProduceOversizedRecordReceipt(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 
-			code := newTestRunner(t).runProduce(context.Background(), []string{"--dry-run", "-t", "alpha", "--input-format", format, "--file", "-"}, strings.NewReader(first+"\n"+oversizedRecord+"\n"), &stdout, &stderr)
+			code := newTestRunner(t).runProduce(context.Background(), invocation{args: []string{"--dry-run", "-t", "alpha", "--input-format", format, "--file", "-"}, stdin: strings.NewReader(first + "\n" + oversizedRecord + "\n"), stdout: &stdout, stderr: &stderr})
 
 			if code != exitPartialBatch {
 				t.Fatalf("code %d, want %d; stderr %s", code, exitPartialBatch, stderr.String())

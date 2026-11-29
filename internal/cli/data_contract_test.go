@@ -196,7 +196,7 @@ func TestChannelOccurrenceOrder(t *testing.T) {
 	r := newTestRunner(t)
 
 	var out, diagnostics bytes.Buffer
-	if code := r.runProduce(context.Background(), []string{"--channels", "alpha,beta", "-t", "gamma", "-t", "alpha", "--broadcast", "--dry-run", "-m", "hello"}, &bytes.Buffer{}, &out, &diagnostics); code != 0 {
+	if code := r.runProduce(context.Background(), invocation{args: []string{"--channels", "alpha,beta", "-t", "gamma", "-t", "alpha", "--broadcast", "--dry-run", "-m", "hello"}, stdin: &bytes.Buffer{}, stdout: &out, stderr: &diagnostics}); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	value := out.String()

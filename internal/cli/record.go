@@ -35,7 +35,8 @@ func parseByteBudget(s string) (int64, error) {
 	}
 	return n, nil
 }
-func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
+	args, stdout, stderr := in.args, in.stdout, in.stderr
 	o := dataOptions{}
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
 	addDataFlags(fs, &o, true)

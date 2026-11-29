@@ -123,7 +123,7 @@ func TestRecordPersistsGapReasonsVerbatim(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 
-			code := r.runRecord(context.Background(), []string{"--channel", "alpha", "--history", path, "--diagnostic-format", "jsonl"}, &stdout, &stderr)
+			code := r.runRecord(context.Background(), invocation{args: []string{"--channel", "alpha", "--history", path, "--diagnostic-format", "jsonl"}, stdout: &stdout, stderr: &stderr})
 
 			if code != tt.wantCode {
 				t.Fatalf("code = %d, want %d (stderr %q)", code, tt.wantCode, stderr.String())

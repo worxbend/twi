@@ -28,28 +28,19 @@ type command struct {
 func commands() []command {
 	return []command{
 		{names: []string{"chat"}, synopsis: "chat [--channel name] [--channels a,b] [--mock] [--debug-log]", run: (*runner).runChatContext},
-		{names: []string{"produce", "-P"}, synopsis: "produce (-P) --channel name [--message TEXT] [--dry-run]",
-			run: func(r *runner, ctx context.Context, in invocation) exitCode {
-				return r.runProduce(ctx, in.args, in.stdin, in.stdout, in.stderr)
-			}},
+		{names: []string{"produce", "-P"}, synopsis: "produce (-P) --channel name [--message TEXT] [--dry-run]", run: (*runner).runProduce},
 		{names: []string{"consume", "-C"}, synopsis: "consume (-C) --channel name [--last N | --since TIME] [--follow]", run: (*runner).runConsume},
-		{names: []string{"record"}, synopsis: "record --channel name [--history PATH]",
-			run: func(r *runner, ctx context.Context, in invocation) exitCode {
-				return r.runRecord(ctx, in.args, in.stdout, in.stderr)
-			}},
+		{names: []string{"record"}, synopsis: "record --channel name [--history PATH]", run: (*runner).runRecord},
 		{names: []string{"history"}, synopsis: "history status|prune|search|upgrade [--history PATH]",
 			run: func(r *runner, ctx context.Context, in invocation) exitCode {
-				return runHistory(ctx, r.historyDeps, in.args, in.stdout, in.stderr)
+				return runHistory(ctx, r.historyDeps, in)
 			}},
 		{names: []string{"version"}, synopsis: "version", trackedStreams: true, run: runVersion},
 		{names: []string{"completion"}, synopsis: "completion bash|zsh|fish", trackedStreams: true, run: runCompletion},
 		{names: []string{"account"}, synopsis: "account list|show NAME|remove NAME", trackedStreams: true, run: (*runner).runAccount},
 		{names: []string{"config"}, synopsis: "config show|path", trackedStreams: true, run: (*runner).runConfig},
 		{names: []string{"doctor"}, synopsis: "doctor", trackedStreams: true, run: (*runner).runDoctorContext},
-		{names: []string{"login"}, synopsis: "login [--dry-run]", trackedStreams: true,
-			run: func(r *runner, ctx context.Context, in invocation) exitCode {
-				return r.runLoginContext(ctx, in.args, in.stdout, in.stderr)
-			}},
+		{names: []string{"login"}, synopsis: "login [--dry-run]", trackedStreams: true, run: (*runner).runLoginContext},
 		{names: []string{"logout"}, synopsis: "logout [--account NAME] [--local-only]", trackedStreams: true, run: (*runner).runLogout},
 		{names: []string{"profile"}, synopsis: "profile list|show|set <name>", trackedStreams: true, run: (*runner).runProfile},
 		{names: []string{"setup"}, synopsis: "setup", trackedStreams: true, run: (*runner).runSetupContext},
