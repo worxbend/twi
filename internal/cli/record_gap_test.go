@@ -116,7 +116,7 @@ func TestRecordPersistsGapReasonsVerbatim(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "private", "history.db")
 			r := newRunner()
-			r.recordReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+			r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 				cfg := tt.config()
 				cfg.Channels = twitchtest.MustChannels("alpha")
 				return chatservice.New(cfg)

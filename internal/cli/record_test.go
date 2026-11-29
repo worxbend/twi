@@ -128,7 +128,7 @@ func runRecordOverflowScript(t *testing.T, selected, ready []string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
 	r := newRunner()
-	r.recordReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+	r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 		dials := 0
 		return chatservice.New(chatservice.Config{
 			Channels:      twitchtest.MustChannels(selected...),
@@ -250,7 +250,7 @@ func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
 	r := newRunner()
-	r.recordReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+	r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{
 			Channels: twitchtest.MustChannels("alpha", "beta"),
 			Factory:  func(context.Context) (chatservice.Reader, error) { return storageFailureReader{}, nil },
