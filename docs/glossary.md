@@ -17,7 +17,7 @@ not as a sweep.
 | Channel | A Twitch chat room, identified by its canonical login (lowercase, no `#`). Validated by `twitch.ParseChannel`. | `twitch.Channel`, `twitch.ChannelKey` | bare `string` at application boundaries; "room" except for ROOMSTATE |
 | Login | The canonical lowercase account name. Used as key. | `ChatMessage.AuthorLogin` | using display name as key |
 | Display name | Presentation name; may be localized; never a key. | `ChatMessage.DisplayName` | |
-| Author key | Login, else user ID, else display name, trimmed and lowercased. | `ChatMessage.AuthorKey()` (T-084) | `chatAuthorGroupKey`, ad hoc `normalizeChannelName` copies |
+| Author key | Login, else user ID, else display name, trimmed. The case is kept; compare keys with `strings.EqualFold`. | `ChatMessage.AuthorKey()` (T-084) | `chatAuthorGroupKey`, ad hoc `normalizeChannelName` copies |
 | Event | A normalized inbound occurrence from any transport. | `twitch.Event` | "raw event" for normalized events |
 | Chat message | A user-authored PRIVMSG or notification body. | `twitch.ChatMessage` | |
 | User notice | A system-generated message (sub, raid, gift). | `twitch.UserNotice` | |
