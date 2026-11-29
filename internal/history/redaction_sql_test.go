@@ -19,8 +19,8 @@ func redactionSQLFragments() []struct{ name, sql string } {
 	legacy := &Store{schema: schemaRedactionPersisted - 1}
 	current := &Store{schema: schemaRedactionPersisted}
 	return []struct{ name, sql string }{
-		{"legacyNoticeIdentity", legacyNoticeIdentity},
-		{"effectiveDeletedSQL", effectiveDeletedSQL()},
+		{"legacyNoticeIdentity", legacyNoticeIdentitySQL(eventAlias)},
+		{"effectiveDeletedSQL", effectiveDeletedSQL(eventAlias)},
 		{"replyRedactionSQL", replyRedactionSQL()},
 		{"erasedNoticeSQL", erasedNoticeSQL},
 		{"legacyNoticeErasedSQL", legacyNoticeErasedSQL},

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strconv"
 
 	"github.com/worxbend/twi/internal/automation"
 )
@@ -17,6 +16,10 @@ const (
 	authorIDPredicate    = " AND author_id=? AND author_id<>''"
 	authorLoginPredicate = " AND author_login=? AND author_login<>''"
 )
+
+// tombstoneRowsSQL starts the statement that tombstones the ids of the rows a
+// moderation removes, deleted at the moderation's bound event time.
+const tombstoneRowsSQL = "INSERT OR IGNORE INTO tombstones(channel,message_id,deleted_at) SELECT channel,message_id,?"
 
 // moderate applies deletion and reply redaction entirely in SQLite, bounding Go memory.
 func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
@@ -50,7 +53,7 @@ func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) e
 			return e
 		}
 	}
-	if _, e := tx.ExecContext(ctx, "INSERT OR IGNORE INTO tombstones(channel,message_id,deleted_at) SELECT channel,message_id,"+strconv.FormatInt(r.EventAt.UnixNano(), 10)+" FROM events WHERE "+predicate+" AND message_id<>''", args...); e != nil {
+	if _, e := tx.ExecContext(ctx, tombstoneRowsSQL+" FROM events WHERE "+predicate+" AND message_id<>''", append([]any{r.EventAt.UnixNano()}, args...)...); e != nil {
 		return e
 	}
 	if _, e := tx.ExecContext(ctx, redactRowsSQL(predicate), args...); e != nil {

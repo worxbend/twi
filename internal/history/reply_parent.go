@@ -46,7 +46,7 @@ func (l moderationLookup) replyParentHidden(ctx context.Context, facts batchFact
 // legacyNoticeErasedSQL counts a channel's deleted user notices with a legacy
 // identity. Schema 8's event_deleted_notice index bounds it to the channel's
 // deleted notices instead of every row (PERF-001).
-const legacyNoticeErasedSQL = "SELECT count(*) FROM events e WHERE channel=? AND kind='user_notice' AND deleted=1 AND " + legacyNoticeIdentity
+var legacyNoticeErasedSQL = "SELECT count(*) FROM events e WHERE channel=? AND kind='user_notice' AND deleted=1 AND " + legacyNoticeIdentitySQL(eventAlias)
 
 // batchFacts caches, per channel, whether the channel holds a deleted user
 // notice with a legacy identity, so one AppendBatch transaction asks at most
