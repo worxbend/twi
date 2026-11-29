@@ -12,6 +12,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -92,14 +93,14 @@ func printFlowDryRun(stdout io.Writer, cfg config.Config, opts loginOptions, red
 	printLoginDryRun(stdout, cfg, redirectURI, opts.timeout, opts.capability)
 }
 
-// loginAndSaveCredentials performs the interactive half of `twi login`: it
-// opens the browser for authorization, waits for the localhost callback,
-// exchanges the code for tokens, and saves them. It returns the process exit
-// code, having already reported any failure to stderr and the debug log.
+// loginAndSaveCredentials performs the interactive half of `twi login`
+// through credentials.LoginService: it opens the browser for authorization,
+// waits for the localhost callback, exchanges the code for tokens, and saves
+// them. It returns the process exit code, having already reported any
+// failure to stderr and the debug log.
 //
 // It is separate from runLogin so the command's setup -- flags, config, the
-// debug log, --dry-run -- can be read without the OAuth handshake in the way,
-// and so the handshake itself reads as one sequence of steps.
+// debug log, --dry-run -- can be read without the OAuth handshake in the way.
 func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, report *loginReporter) exitCode {
 	request := auth.LoginRequest{
 		ClientID:     strings.TrimSpace(cfg.Twitch.ClientID),
@@ -112,128 +113,40 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		return exitUsage
 	}
 
-	store, err := r.prepareLoginStore(opts.account)
-	if err != nil {
-		report.failure(parent, "storage_failed", "prepare credential storage", err)
+	session, ok := r.loginSession(parent, opts, report, r.newLoginContext)
+	if !ok {
 		return exitLocalIO
 	}
-
-	ctx, cancel := r.newLoginContext(parent, opts.timeout)
-	defer cancel()
-
-	login := browserLogin{loginDeps: r.loginDeps, flow: r.newLoginFlow(), request: request, report: report}
-	challenge, waiter, code := login.begin(ctx)
-	if code != exitOK {
-		return code
-	}
-	defer waiter.Close()
-	callback, code := login.awaitCallback(ctx, challenge, waiter)
-	if code != exitOK {
-		return code
-	}
-	result, code := login.complete(ctx, callback)
-	if code != exitOK {
-		return code
-	}
-	return saveLoginResult(ctx, store, result, request.ClientID, report)
+	login := credentials.LoginService{LoginSession: session, Flow: r.newLoginFlow(), Callback: r.loginCallback, OpenBrowser: r.openLoginBrowser}
+	result, err := login.Run(parent, request)
+	return report.finish(parent, result, err)
 }
 
-// browserLogin is the OAuth handshake of one browser login. Each step
-// reports its own failure and returns the exit code; exitOK means go on.
-type browserLogin struct {
-	loginDeps
-	flow    auth.LoginFlow
-	request auth.LoginRequest
-	report  *loginReporter
+// loginCallback starts the localhost callback listener of one browser login.
+func (d loginDeps) loginCallback(redirectURI string, state secret.Secret) (credentials.CallbackWaiter, error) {
+	return d.newLoginCallbackWaiter(redirectURI, state)
 }
 
-// begin starts the login and the localhost callback listener. The caller
-// closes the returned waiter.
-func (l browserLogin) begin(ctx context.Context) (auth.LoginChallenge, loginCallbackWaiter, exitCode) {
-	challenge, err := l.flow.BeginLogin(ctx, l.request)
+// loginSession opens the store a login of opts.account saves to. Both flows
+// call it before any network step, so a broken store stops the login before
+// the user authorizes anything. withTimeout bounds the login by
+// opts.timeout. On failure it reports and returns false.
+func (d credentialDeps) loginSession(ctx context.Context, opts loginOptions, report *loginReporter, withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)) (credentials.LoginSession, bool) {
+	store, err := d.prepareLoginStore(opts.account)
 	if err != nil {
-		l.report.failure(ctx, "begin_failed", "start login", err)
-		return challenge, nil, exitInternal
+		report.failure(ctx, "storage_failed", "prepare credential storage", err)
+		return credentials.LoginSession{}, false
 	}
-	waiter, err := l.newLoginCallbackWaiter(l.request.RedirectURI, challenge.State)
-	if err != nil {
-		l.report.failure(ctx, "callback_unavailable", "prepare login callback", err)
-		return challenge, nil, exitUsage
-	}
-	l.report.learn(challenge.AuthorizationURL, challenge.State)
-	l.report.event(ctx, "begin_succeeded",
-		slog.Int("scope_count", len(challenge.Scopes)),
-		slog.Time("expires_at", challenge.ExpiresAt),
-	)
-	return challenge, waiter, exitOK
-}
-
-// awaitCallback opens the browser on the authorization URL and waits for
-// Twitch to redirect back to the callback listener.
-func (l browserLogin) awaitCallback(ctx context.Context, challenge auth.LoginChallenge, waiter loginCallbackWaiter) (auth.LoginCallback, exitCode) {
-	fmt.Fprintf(l.report.stdout, "Starting Twitch OAuth login for scopes: %s\n", strings.Join(auth.ScopeValues(challenge.Scopes), ", "))
-	fmt.Fprintln(l.report.stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
-	fmt.Fprintln(l.report.stdout, "Tokens will be validated, saved privately, and never printed.")
-
-	if err := l.openLoginBrowser(ctx, challenge.AuthorizationURL.Reveal()); err != nil {
-		l.report.failure(ctx, "browser_failed", "open browser", err)
-		return auth.LoginCallback{}, exitInternal
-	}
-	l.report.event(ctx, "browser_opened")
-
-	callback, err := waiter.Wait(ctx)
-	if err != nil {
-		l.report.failure(ctx, "callback_failed", "wait for OAuth callback", err)
-		return callback, exitInternal
-	}
-	l.report.learn(callback.Code, callback.State, callback.ExpectedState)
-	l.report.event(ctx, "callback_received",
-		slog.Bool("has_code", callback.Code.Present()),
-		slog.Bool("state_present", callback.State.Present()),
-	)
-	return callback, exitOK
-}
-
-// complete exchanges the callback's code for tokens.
-func (l browserLogin) complete(ctx context.Context, callback auth.LoginCallback) (auth.LoginResult, exitCode) {
-	result, err := l.flow.CompleteLogin(ctx, callback)
-	if err != nil {
-		l.report.failure(ctx, "complete_failed", "complete login", err)
-		return result, exitInternal
-	}
-	return result, exitOK
+	return credentials.LoginSession{Store: store, Timeout: opts.timeout, WithTimeout: withTimeout, Events: report}, true
 }
 
 // prepareLoginStore opens the credential store a login of account saves to.
-// Both flows call it before any network step, so a broken store stops the
-// login before the user authorizes anything.
 func (d credentialDeps) prepareLoginStore(account string) (storage.CredentialStore, error) {
 	store, err := d.credentialStore(account)
 	if err == nil && store == nil {
 		err = errors.New(credentialStoreUnavailableMsg)
 	}
 	return store, err
-}
-
-// saveLoginResult is the shared last step of both flows: it registers the new
-// tokens for redaction, logs the completed exchange, saves the credentials and
-// prints the success summary.
-func saveLoginResult(ctx context.Context, store storage.CredentialStore, result auth.LoginResult, clientID string, report *loginReporter) exitCode {
-	report.learn(result.Tokens.AccessToken, result.Tokens.RefreshToken)
-	report.event(ctx, "complete_succeeded",
-		slog.String("login", result.Identity.Login),
-		slog.Int("scope_count", len(result.Scopes)),
-		slog.Bool("refresh_available", result.Tokens.RefreshAvailable()),
-	)
-	record := storage.CredentialRecordFromLoginResult(result, clientID, time.Now().UTC())
-	if err := store.SaveCredentials(ctx, record); err != nil {
-		report.failure(ctx, "save_failed", "save credentials", err)
-		return exitLocalIO
-	}
-	report.event(ctx, "save_succeeded")
-	printLoginSuccess(report.stdout, result, report.redactor, report.account)
-	report.event(ctx, "complete", slog.Bool("dry_run", false))
-	return exitOK
 }
 
 // flow names the login flow in the "flow" attribute of every cli.login.*
@@ -243,40 +156,6 @@ func (o loginOptions) flow() string {
 		return "device"
 	}
 	return "browser"
-}
-
-// loginReporter writes one login's debug events and user-facing messages.
-// account is the selected --account, named in the success summary.
-//
-// The redactor starts with the secrets already in the config and is
-// extended as the login learns more of them, so every message printed or
-// logged from here on redacts everything known at that point.
-type loginReporter struct {
-	stdout, stderr io.Writer
-	logger         debuglog.Logger
-	redactor       secret.Redactor
-	flow           string
-	account        string
-}
-
-// learn registers secrets the login has just obtained with both the debug
-// logger and the redactor.
-func (l *loginReporter) learn(secrets ...secret.Secret) {
-	l.logger.AddSecrets(secrets...)
-	l.redactor = l.redactor.With(secrets...)
-}
-
-// event logs the login step as cli.login.<step>, tagged with the flow.
-func (l *loginReporter) event(ctx context.Context, step string, attrs ...slog.Attr) {
-	l.logger.Log(ctx, "cli.login."+step, append([]slog.Attr{slog.String("flow", l.flow)}, attrs...)...)
-}
-
-// failure performs the pair every failure path does -- log the failed step
-// to the debug log, then print the redacted error -- with the secrets known
-// at that point.
-func (l *loginReporter) failure(ctx context.Context, step, action string, err error) {
-	l.event(ctx, step, slog.String("error", l.redactor.Redact(err.Error())))
-	printLoginError(l.stderr, action, err, l.redactor)
 }
 
 // writeDefaultConfigIfMissing writes the effective non-secret config (built-in
@@ -322,4 +201,142 @@ func validateLoginConfig(request auth.LoginRequest) error {
 func loginCapabilityScopes(capability string) []auth.Scope {
 	scopes, _ := auth.CapabilityScopes(capability)
 	return scopes
+}
+
+// loginReporter writes one login's debug events and user-facing messages;
+// it is the credentials.LoginEvents of both flows. account is the selected
+// --account, named in the success summary.
+//
+// The redactor starts with the secrets already in the config and is
+// extended as the login learns more of them, so every message printed or
+// logged from here on redacts everything known at that point.
+type loginReporter struct {
+	stdout, stderr io.Writer
+	logger         debuglog.Logger
+	redactor       secret.Redactor
+	flow           string
+	account        string
+}
+
+// Learn registers secrets the login has just obtained with both the debug
+// logger and the redactor.
+func (l *loginReporter) Learn(secrets ...secret.Secret) {
+	l.logger.AddSecrets(secrets...)
+	l.redactor = l.redactor.With(secrets...)
+}
+
+// Reached logs a step that succeeded as its cli.login.* event.
+func (l *loginReporter) Reached(ctx context.Context, e credentials.LoginEvent) {
+	switch e.Step {
+	case credentials.StepBegin:
+		l.event(ctx, "begin_succeeded",
+			slog.Int("scope_count", len(e.Scopes)),
+			slog.Time("expires_at", e.ExpiresAt),
+		)
+	case credentials.StepOpenBrowser:
+		l.event(ctx, "browser_opened")
+	case credentials.StepAwaitCallback:
+		l.event(ctx, "callback_received",
+			slog.Bool("has_code", e.Callback.Code.Present()),
+			slog.Bool("state_present", e.Callback.State.Present()),
+		)
+	case credentials.StepComplete:
+		l.event(ctx, "complete_succeeded",
+			slog.String("login", e.Result.Identity.Login),
+			slog.Int("scope_count", len(e.Result.Scopes)),
+			slog.Bool("refresh_available", e.Result.Tokens.RefreshAvailable()),
+		)
+	case credentials.StepSave:
+		l.event(ctx, "save_succeeded")
+	}
+}
+
+// Prompt tells the user how to authorize. A browser prompt is advisory, so
+// its write errors are ignored; a device prompt carries the user code, so a
+// failed write stops the login.
+func (l *loginReporter) Prompt(p credentials.LoginPrompt) error {
+	scopes := strings.Join(auth.ScopeValues(p.Scopes), ", ")
+	if l.flow != "device" {
+		fmt.Fprintf(l.stdout, "Starting Twitch OAuth login for scopes: %s\n", scopes)
+		fmt.Fprintln(l.stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
+		fmt.Fprintln(l.stdout, "Tokens will be validated, saved privately, and never printed.")
+		return nil
+	}
+	// This challenge is intentionally shown to the authorizing user. The private
+	// device code and tokens never reach stdout or debug logging.
+	_, err := fmt.Fprintf(l.stdout, "Authorize Twitch at %s\nUser code: %s\nRequested scopes: %s\nWaiting for consent; tokens will be saved privately.\n", p.Device.VerificationURI, p.Device.UserCode.Reveal(), scopes)
+	return err
+}
+
+// finish reports how a login run ended: the success summary, or the failed
+// step's error. It returns the exit code.
+func (l *loginReporter) finish(ctx context.Context, result auth.LoginResult, err error) exitCode {
+	if err != nil {
+		return l.failed(ctx, err)
+	}
+	printLoginSuccess(l.stdout, result, l.redactor, l.account)
+	l.event(ctx, "complete", slog.Bool("dry_run", false))
+	return exitOK
+}
+
+// failed reports the step err names and returns its exit code.
+func (l *loginReporter) failed(ctx context.Context, err error) exitCode {
+	var failure *credentials.LoginError
+	if !errors.As(err, &failure) {
+		failure = &credentials.LoginError{Err: err}
+	}
+	if failure.Step == credentials.StepPrompt {
+		fmt.Fprintln(l.stderr, "device login: cannot write authorization challenge")
+		return exitLocalIO
+	}
+	mapped := loginFailureOf(failure.Step, l.flow == "device")
+	l.failure(ctx, mapped.event, mapped.action, failure.Err)
+	return mapped.code
+}
+
+// loginFailure is how the cli reports a failed login step: its debug event,
+// the action its stderr line names, and the exit code.
+type loginFailure struct {
+	event, action string
+	code          exitCode
+}
+
+func loginFailureOf(step credentials.LoginStep, device bool) loginFailure {
+	switch step {
+	case credentials.StepBegin:
+		return loginFailure{"begin_failed", flowAction("start", device), exitInternal}
+	case credentials.StepPrepareCallback:
+		return loginFailure{"callback_unavailable", "prepare login callback", exitUsage}
+	case credentials.StepOpenBrowser:
+		return loginFailure{"browser_failed", "open browser", exitInternal}
+	case credentials.StepAwaitCallback:
+		return loginFailure{"callback_failed", "wait for OAuth callback", exitInternal}
+	case credentials.StepComplete:
+		return loginFailure{"complete_failed", flowAction("complete", device), exitInternal}
+	case credentials.StepSave:
+		return loginFailure{"save_failed", "save credentials", exitLocalIO}
+	default:
+		return loginFailure{"failed", "login", exitInternal}
+	}
+}
+
+// flowAction names a flow step in stderr: "start login" or "start device login".
+func flowAction(verb string, device bool) string {
+	if device {
+		return verb + " device login"
+	}
+	return verb + " login"
+}
+
+// event logs the login step as cli.login.<step>, tagged with the flow.
+func (l *loginReporter) event(ctx context.Context, step string, attrs ...slog.Attr) {
+	l.logger.Log(ctx, "cli.login."+step, append([]slog.Attr{slog.String("flow", l.flow)}, attrs...)...)
+}
+
+// failure performs the pair every failure path does -- log the failed step
+// to the debug log, then print the redacted error -- with the secrets known
+// at that point.
+func (l *loginReporter) failure(ctx context.Context, step, action string, err error) {
+	l.event(ctx, step, slog.String("error", l.redactor.Redact(err.Error())))
+	printLoginError(l.stderr, action, err, l.redactor)
 }
