@@ -8,6 +8,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/worxbend/twi/internal/sendquota"
 )
 
 // slowSubscriber answers each create after latency and records the most
@@ -51,7 +53,7 @@ func TestSubscribeAllFitsConnectTimeoutAtMaxChannels(t *testing.T) {
 			t.Fatal(err)
 		}
 		var permits atomic.Int32
-		client.acquirePermit = func(context.Context, string, string, int) error {
+		client.acquirePermit = func(context.Context, string, sendquota.ConnectionKind, int) error {
 			permits.Add(1)
 			return nil
 		}
@@ -95,7 +97,7 @@ func TestSubscribeAllStopsOnFirstFailure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			client.acquirePermit = func(context.Context, string, string, int) error { return nil }
+			client.acquirePermit = func(context.Context, string, sendquota.ConnectionKind, int) error { return nil }
 			if err := client.subscribeAll(t.Context(), "session"); err != errTransportSentinel {
 				t.Fatalf("subscribeAll = %v, want the create failure", err)
 			}

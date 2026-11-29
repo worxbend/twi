@@ -362,12 +362,12 @@ func TestOverflowDropsOldestEvent(t *testing.T) {
 }
 
 func TestEventSubSharesAccountChannelLimitBeforeOpeningSocket(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	quota := sendquota.NewStore(t.TempDir(), nil)
 	ircChannels := make([]string, 75)
 	for i := range ircChannels {
 		ircChannels[i] = fmt.Sprintf("irc%d", i)
 	}
-	ircLease, err := sendquota.ReserveChannels(context.Background(), "fixture", ircChannels)
+	ircLease, err := quota.ReserveChannels(context.Background(), "fixture", ircChannels)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +376,7 @@ func TestEventSubSharesAccountChannelLimitBeforeOpeningSocket(t *testing.T) {
 	for i := range channels {
 		channels[i] = Channel{Login: fmt.Sprintf("eventsub%d", i), ID: fmt.Sprint(i + 1)}
 	}
-	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: channels, URL: "ws://127.0.0.1:1"})
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: channels, URL: "ws://127.0.0.1:1", Quota: quota})
 	if err != nil {
 		t.Fatal(err)
 	}

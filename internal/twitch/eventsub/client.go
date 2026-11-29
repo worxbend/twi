@@ -40,6 +40,9 @@ type Config struct {
 	ConnectTimeout time.Duration
 	// Now stamps connection events. Nil means time.Now.
 	Now func() time.Time
+	// Quota coordinates join permits and channel leases with other local
+	// processes. Nil means sendquota.Default().
+	Quota *sendquota.Store
 }
 type Client struct {
 	sockets   map[*websocket.Conn]struct{}
@@ -53,8 +56,8 @@ type Client struct {
 	events    *eventstream.Sink
 	malformed atomic.Uint64
 	// acquirePermit takes the account's IRC join permit before a chat message
-	// subscription; tests replace sendquota.AcquireConnection.
-	acquirePermit func(ctx context.Context, account, kind string, count int) error
+	// subscription; tests replace Quota.AcquireConnection.
+	acquirePermit func(ctx context.Context, account string, kind sendquota.ConnectionKind, count int) error
 }
 
 func NewClient(config Config) (*Client, error) {
@@ -81,12 +84,15 @@ func NewClient(config Config) (*Client, error) {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
+	if config.Quota == nil {
+		config.Quota = sendquota.Default()
+	}
 	config.Buffer = max(config.Buffer, len(config.Channels)+2)
 	config.Scopes = append([]auth.Scope(nil), config.Scopes...)
 	config.ModeratorChannels = append([]string(nil), config.ModeratorChannels...)
 	config.Channels = append([]Channel(nil), config.Channels...)
 	config.ExcludedChannels = append([]string(nil), config.ExcludedChannels...)
-	candidate := &Client{config: config, sockets: make(map[*websocket.Conn]struct{}), events: eventstream.New(config.Buffer, nil), acquirePermit: sendquota.AcquireConnection}
+	candidate := &Client{config: config, sockets: make(map[*websocket.Conn]struct{}), events: eventstream.New(config.Buffer, nil), acquirePermit: config.Quota.AcquireConnection}
 	count := 0
 	for _, channel := range config.Channels {
 		count += len(candidate.subscriptions(channel))
@@ -137,7 +143,7 @@ func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 	for _, channel := range c.config.Channels {
 		channels = append(channels, channel.Login)
 	}
-	lease, err := sendquota.ReserveChannels(ctx, strings.ToLower(c.config.AccountLogin), channels)
+	lease, err := c.config.Quota.ReserveChannels(ctx, strings.ToLower(c.config.AccountLogin), channels)
 	if err != nil {
 		cancel()
 		return nil, err

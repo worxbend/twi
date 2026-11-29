@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/worxbend/twi/internal/sendquota"
 )
 
 // Subscription is one EventSub subscription request for a WebSocket session.
@@ -90,7 +92,7 @@ feed:
 
 func (c *Client) subscribe(ctx context.Context, session string, channel Channel, kind string) error {
 	if kind == "channel.chat.message" {
-		if err := c.acquirePermit(ctx, strings.ToLower(c.config.AccountLogin), "joins", 1); err != nil {
+		if err := c.acquirePermit(ctx, strings.ToLower(c.config.AccountLogin), sendquota.ConnectionJoins, 1); err != nil {
 			return err
 		}
 	}
