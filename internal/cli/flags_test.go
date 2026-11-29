@@ -137,7 +137,7 @@ func TestChannelListPathsPinTheirRules(t *testing.T) {
 		"a,A,a": {
 			"chat --channel": `["a"]`, "setup --channels": `["a"]`,
 			"data --channel": invalid, "data --channels": `["a"]`,
-			"setup wizard": `["a" "A" "a"]`, "setup config": `["a" "A" "a"]`,
+			"setup wizard": `["a"]`, "setup config": `["a"]`,
 			"produce JSONL record": invalid,
 		},
 		"bad name!": {

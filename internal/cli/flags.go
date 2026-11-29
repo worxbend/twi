@@ -92,12 +92,19 @@ func reportLoadConfigError(stderr io.Writer, err error) {
 
 // parseChannelList is the channel-list rule of chat and setup: trim each value
 // and drop its "#", skip blank entries, and require a Twitch login for the
-// rest, which keep their spelling and order. The error is invalidChannelError.
+// rest, which keep their spelling and order. A repeat by twitch.ChannelKey is
+// dropped, so the first spelling wins. The error is invalidChannelError.
 func parseChannelList(values []string) ([]string, error) {
-	channels := twitch.NormalizeChannels(values)
-	for _, channel := range channels {
+	normalized := twitch.NormalizeChannels(values)
+	channels := make([]string, 0, len(normalized))
+	seen := make(map[string]bool, len(normalized))
+	for _, channel := range normalized {
 		if _, err := twitch.ParseChannel(channel); err != nil {
 			return nil, invalidChannelError{channel: channel}
+		}
+		if key := twitch.ChannelKey(channel); !seen[key] {
+			seen[key] = true
+			channels = append(channels, channel)
 		}
 	}
 	return channels, nil

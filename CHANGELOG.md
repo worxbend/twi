@@ -77,6 +77,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- `twi setup` drops repeated default channels, ignoring case and `#`, in the
+  wizard and in channels it takes from the config file or environment, so
+  `a,A,a` is saved as `a`. The first spelling and the order are kept, as the
+  `--channel` and `--channels` flags already did.
 - `--help` prints to stdout and exits 0 in every command, so
   `twi consume --help | less` shows it. `chat`, `consume`, `record`,
   `doctor`, `history search`, `config show|path` and `profile list|show|set`
