@@ -3,9 +3,7 @@ package history
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
-	"strconv"
 	"strings"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -19,11 +17,6 @@ const highWaterExpr = "COALESCE((SELECT seq FROM sqlite_sequence WHERE name='eve
 func waterMarks(ctx context.Context, db *sql.DB) (low, high int64, err error) {
 	err = db.QueryRowContext(ctx, "SELECT low_water,"+highWaterExpr+" FROM store_metadata").Scan(&low, &high)
 	return low, high, err
-}
-
-// encodeCursor is the opaque cursor of sequence seq in the store with uuid.
-func encodeCursor(uuid string, seq int64) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(uuid + ":" + strconv.FormatInt(seq, 10)))
 }
 
 // storedEvent is one events row as protectedPayloadColumns selects it.
@@ -44,7 +37,7 @@ func (e storedEvent) decode(uuid string) (StoredRecord, error) {
 	}
 	r.Source = automation.SourceHistory
 	protectDecoded(r, e.deleted, e.replyDeleted)
-	cursor := encodeCursor(uuid, e.seq)
+	cursor := Position{Store: uuid, Seq: e.seq}.String()
 	r.Cursor = &cursor
 	return stored, nil
 }

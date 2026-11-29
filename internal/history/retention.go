@@ -49,7 +49,7 @@ func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneReport, 
 	if e = applyRetention(ctx, s.db, r, out.Through); e != nil {
 		return out, e
 	}
-	return s.reclaimSpace(ctx, r.MaxBytes, out)
+	return reclaimSpace(ctx, s, r.MaxBytes, out)
 }
 
 // cutoff is the receive time, in Unix nanoseconds, before which events expire.
@@ -117,8 +117,9 @@ func setPolicy(ctx context.Context, tx *sql.Tx, r Retention) error {
 }
 
 // reclaimSpace checkpoints and vacuums until the files fit the byte budget,
-// deleting the oldest 1024 events per pass while they do not.
-func (s *Store) reclaimSpace(ctx context.Context, maxBytes int64, out PruneReport) (PruneReport, error) {
+// deleting the oldest 1024 events per pass while they do not. It is a
+// function, not a method, to keep Store within its method budget.
+func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out PruneReport) (PruneReport, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
 	for pass := 0; pass < reclaimPassLimit; pass++ {
 		if _, e := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {

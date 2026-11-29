@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 // zeroUUID is a store identity no real store has; the golden cursors below
@@ -34,5 +35,33 @@ func TestParseCursorRejectsMalformedAndForeignCursors(t *testing.T) {
 				t.Fatalf("ParseCursor(%q) error = %v, want ErrCursorExpired", cursor, err)
 			}
 		})
+	}
+}
+
+func TestPositionRoundTripsThroughItsCursor(t *testing.T) {
+	t.Parallel()
+	p := Position{Store: zeroUUID, Seq: 42}
+	if got := p.String(); got != (&Store{uuid: zeroUUID}).Cursor(42) {
+		t.Fatalf("Position.String() = %q, want the Store cursor", got)
+	}
+	decoded, err := DecodeCursor(p.String(), zeroUUID)
+	if err != nil || decoded != p {
+		t.Fatalf("DecodeCursor = %+v, %v; want %+v", decoded, err, p)
+	}
+	if _, err = DecodeCursor(p.String(), "11111111111111111111111111111111"); !errors.Is(err, ErrCursorExpired) {
+		t.Fatalf("foreign store error = %v, want ErrCursorExpired", err)
+	}
+}
+
+func TestValidatePositionAcceptsOnlyRetainedSequences(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	if _, _, err := s.Append(ctx, message("alpha", "1", time.Now().UTC())); err != nil {
+		t.Fatal(err)
+	}
+	for seq, want := range map[int64]error{-1: ErrCursorExpired, 0: nil, 1: nil, 2: ErrCursorExpired} {
+		if err := s.ValidatePosition(ctx, seq); !errors.Is(err, want) {
+			t.Errorf("ValidatePosition(%d) = %v, want %v", seq, err, want)
+		}
 	}
 }

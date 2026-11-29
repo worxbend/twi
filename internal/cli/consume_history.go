@@ -81,7 +81,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 			if cp.UUID != store.UUID() || cp.Fingerprint != fingerprint {
 				return fail("cursor_expired", history.ErrCursorExpired)
 			}
-			position, err = store.ParseCursor(ctx, store.Cursor(cp.Position))
+			position, err = cp.Position, store.ValidatePosition(ctx, cp.Position)
 			if err != nil {
 				return fail("cursor_expired", err)
 			}
@@ -273,7 +273,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 				}
 				return exitOK
 			}
-			if _, err = store.ParseCursor(ctx, store.Cursor(position)); err != nil {
+			if err = store.ValidatePosition(ctx, position); err != nil {
 				return fail("cursor_expired", err)
 			}
 			healthErr := store.Healthy(ctx, q.Channels, time.Now())

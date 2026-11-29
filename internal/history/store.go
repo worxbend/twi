@@ -4,10 +4,7 @@ package history
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -75,29 +72,34 @@ func (s *Store) Close() error {
 }
 func (s *Store) UUID() string { return s.uuid }
 func (s *Store) Cursor(seq int64) string {
-	return encodeCursor(s.uuid, seq)
+	return Position{Store: s.uuid, Seq: seq}.String()
 }
 func (s *Store) ParseCursor(ctx context.Context, cursor string) (int64, error) {
-	b, e := base64.RawURLEncoding.DecodeString(cursor)
-	if e != nil {
-		return 0, ErrCursorExpired
-	}
-	p := strings.Split(string(b), ":")
-	if len(p) != 2 || p[0] != s.uuid {
-		return 0, ErrCursorExpired
-	}
-	seq, e := strconv.ParseInt(p[1], 10, 64)
-	if e != nil || seq < 0 {
-		return 0, ErrCursorExpired
-	}
-	low, high, e := waterMarks(ctx, s.db)
+	p, e := DecodeCursor(cursor, s.uuid)
 	if e != nil {
 		return 0, e
 	}
-	if (low > 0 && seq <= low) || seq > high {
-		return 0, ErrCursorExpired
+	if e = s.ValidatePosition(ctx, p.Seq); e != nil {
+		return 0, e
 	}
-	return seq, nil
+	return p.Seq, nil
+}
+
+// ValidatePosition reports ErrCursorExpired unless the store still serves
+// seq: not negative, after the newest pruned sequence, and not past the
+// high-water mark.
+func (s *Store) ValidatePosition(ctx context.Context, seq int64) error {
+	if seq < 0 {
+		return ErrCursorExpired
+	}
+	low, high, e := waterMarks(ctx, s.db)
+	if e != nil {
+		return e
+	}
+	if (low > 0 && seq <= low) || seq > high {
+		return ErrCursorExpired
+	}
+	return nil
 }
 func (s *Store) HighWater(ctx context.Context) (int64, error) {
 	var n int64
