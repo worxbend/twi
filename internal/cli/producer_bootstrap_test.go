@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
@@ -134,7 +135,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 		}})
 	}
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
-		return newStubChatSource(), nil
+		return livechattest.NewFake(1), nil
 	}
 	var senderAuth runtimeauth.Config
 	r.producerDelivery = func(_ context.Context, cfg config.Config, status credentialLoadStatus, _ producerOptions) (*producer.Service, error) {

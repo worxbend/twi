@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
 func TestCompleteReconnectOutcomes(t *testing.T) {
@@ -59,7 +60,7 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = []string{"alpha", "beta"}
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	if err := client.QueueReconnectError(errors.New("dial failed for oauth:secret-token")); err != nil {
 		t.Fatalf("QueueReconnectError returned error: %v", err)
 	}

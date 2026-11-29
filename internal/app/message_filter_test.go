@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -305,7 +306,7 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 }
 
 func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
-	client := NewFakeChatClient(2)
+	client := livechattest.NewFake(2)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	model.activeChannelState().messages = filterTestMessages("example")
 	model.focus = focusComposer

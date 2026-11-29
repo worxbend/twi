@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
 type fakeDropCounter struct {
@@ -60,7 +61,7 @@ func TestStatusLineHandlesSourcesThatCannotDrop(t *testing.T) {
 // malformedCountingClient is a live client whose transport skipped malformed
 // notifications.
 type malformedCountingClient struct {
-	*FakeChatClient
+	*livechattest.Fake
 	malformed uint64
 }
 
@@ -80,7 +81,7 @@ func TestStatusLineShowsMalformedNotifications(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &malformedCountingClient{FakeChatClient: NewFakeChatClient(1), malformed: tt.malformed}
+			client := &malformedCountingClient{Fake: livechattest.NewFake(1), malformed: tt.malformed}
 			h := newLiveHarness(t, "example", config.Default(), client)
 			h.resize(120, 24)
 

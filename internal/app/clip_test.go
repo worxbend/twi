@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
@@ -63,7 +64,7 @@ func TestParseClipCommandRecognizesVariants(t *testing.T) {
 
 func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	fake := &appFakeClipManager{clip: twitch.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"}}
-	model := newLiveModelWithClock("example", config.Default(), NewFakeChatClient(1), nil)
+	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
 	model.services.clipManager = fake
 	model.services.userLookup = &appFakeUserLookup{users: []twitch.UserIdentity{{UserID: "456", Login: "example"}}}
@@ -105,7 +106,7 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 }
 
 func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
-	model := newLiveModelWithClock("example", config.Default(), NewFakeChatClient(1), nil)
+	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
 	model.services.clipManager = &appFakeClipManager{}
 	model.activeChannelState().composerText = "/clip T-2m T-4m"
@@ -121,7 +122,7 @@ func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 }
 
 func TestLiveShellClipInputUnavailableWithoutClipManager(t *testing.T) {
-	model := newLiveModelWithClock("example", config.Default(), NewFakeChatClient(1), nil)
+	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
 	model.activeChannelState().composerText = "/clip"
 

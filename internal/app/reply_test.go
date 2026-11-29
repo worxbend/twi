@@ -8,11 +8,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	model.activeChannelState().messages = []twitch.ChatMessage{
 		{
@@ -65,7 +66,7 @@ func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.
 }
 
 func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	if err := client.QueueSendResult(SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
@@ -135,7 +136,7 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 }
 
 func TestLiveShellFailedReplyRestoresReplyContext(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
@@ -159,7 +160,7 @@ func TestLiveShellFailedReplyRestoresReplyContext(t *testing.T) {
 }
 
 func TestLiveShellFailedMixedQueueDoesNotMisapplyReplyContext(t *testing.T) {
-	client := NewFakeChatClient(2)
+	client := livechattest.NewFake(2)
 	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}

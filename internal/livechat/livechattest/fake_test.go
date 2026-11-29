@@ -1,4 +1,4 @@
-package app
+package livechattest
 
 import (
 	"context"
@@ -7,14 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestFakeChatClientStreamsMessagesAndConnectionStates(t *testing.T) {
-	client := NewFakeChatClient(2)
+	client := NewFake(2)
 	connectedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
-	state := ConnectionState{
-		Status:  ConnectionConnected,
+	state := livechat.ConnectionState{
+		Status:  livechat.ConnectionConnected,
 		Channel: "example",
 		Detail:  "joined",
 		At:      connectedAt,
@@ -44,17 +45,17 @@ func TestFakeChatClientStreamsMessagesAndConnectionStates(t *testing.T) {
 }
 
 func TestFakeChatClientSendRecordsRequestsAndReturnsQueuedResults(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := NewFake(1)
 	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
-	if err := client.QueueSendResult(SendResult{MessageID: "out-1", AcceptedAt: acceptedAt}, nil); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{MessageID: "out-1", AcceptedAt: acceptedAt}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	sendErr := errors.New("rate limited")
-	if err := client.QueueSendResult(SendResult{}, sendErr); err != nil {
+	if err := client.QueueSendResult(livechat.SendResult{}, sendErr); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 
-	req := SendRequest{Channel: "example", Text: "hello", ReplyToMessageID: "parent-1"}
+	req := livechat.SendRequest{Channel: "example", Text: "hello", ReplyToMessageID: "parent-1"}
 	result, err := client.Send(context.Background(), req)
 	if err != nil {
 		t.Fatalf("Send returned error: %v", err)
@@ -63,7 +64,7 @@ func TestFakeChatClientSendRecordsRequestsAndReturnsQueuedResults(t *testing.T) 
 		t.Fatalf("Send result = %#v, want queued success", result)
 	}
 
-	failedReq := SendRequest{Channel: "example", Text: "/me waves", Action: true}
+	failedReq := livechat.SendRequest{Channel: "example", Text: "/me waves", Action: true}
 	_, err = client.Send(context.Background(), failedReq)
 	if !errors.Is(err, sendErr) {
 		t.Fatalf("Send error = %v, want %v", err, sendErr)
@@ -84,11 +85,11 @@ func TestFakeChatClientSendRecordsRequestsAndReturnsQueuedResults(t *testing.T) 
 }
 
 func TestFakeChatClientSendHonorsCanceledContext(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := NewFake(1)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := client.Send(ctx, SendRequest{Channel: "example", Text: "hello"})
+	_, err := client.Send(ctx, livechat.SendRequest{Channel: "example", Text: "hello"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Send error = %v, want %v", err, context.Canceled)
 	}
@@ -98,8 +99,8 @@ func TestFakeChatClientSendHonorsCanceledContext(t *testing.T) {
 }
 
 func TestFakeChatClientSendReturnsRateLimitLikeResult(t *testing.T) {
-	client := NewFakeChatClient(1)
-	result := SendResult{
+	client := NewFake(1)
+	result := livechat.SendResult{
 		RateLimited: true,
 		RetryAfter:  30 * time.Second,
 		Detail:      "sending messages too quickly",
@@ -108,7 +109,7 @@ func TestFakeChatClientSendReturnsRateLimitLikeResult(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 
-	got, err := client.Send(context.Background(), SendRequest{Channel: "example", Text: "hello"})
+	got, err := client.Send(context.Background(), livechat.SendRequest{Channel: "example", Text: "hello"})
 	if err != nil {
 		t.Fatalf("Send returned error: %v", err)
 	}
@@ -118,15 +119,15 @@ func TestFakeChatClientSendReturnsRateLimitLikeResult(t *testing.T) {
 }
 
 func TestFakeChatClientClose(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := NewFake(1)
 
 	if err := client.Close(); err != nil {
 		t.Fatalf("Close returned error: %v", err)
 	}
-	if err := client.FeedMessage(twitch.ChatMessage{}); !errors.Is(err, ErrFakeChatClientClosed) {
-		t.Fatalf("FeedMessage error = %v, want %v", err, ErrFakeChatClientClosed)
+	if err := client.FeedMessage(twitch.ChatMessage{}); !errors.Is(err, ErrClosed) {
+		t.Fatalf("FeedMessage error = %v, want %v", err, ErrClosed)
 	}
-	if _, err := client.Send(context.Background(), SendRequest{Channel: "example", Text: "hello"}); !errors.Is(err, ErrFakeChatClientClosed) {
-		t.Fatalf("Send error = %v, want %v", err, ErrFakeChatClientClosed)
+	if _, err := client.Send(context.Background(), livechat.SendRequest{Channel: "example", Text: "hello"}); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Send error = %v, want %v", err, ErrClosed)
 	}
 }

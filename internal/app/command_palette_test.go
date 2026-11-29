@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
 // openPaletteModel builds a shell with the command palette open and the
@@ -252,7 +253,7 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 }
 
 func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	state := model.activeChannelState()
 	state.messages = numberedMockMessages("example", 3)

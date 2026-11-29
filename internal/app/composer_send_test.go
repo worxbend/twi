@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -36,7 +37,7 @@ func TestQueueComposerSendBareMeKeepsDraftAndExplains(t *testing.T) {
 
 func TestQueueComposerSendMeActionStillQueues(t *testing.T) {
 	model := composerTestModel(t)
-	model.services.client = NewFakeChatClient(1)
+	model.services.client = livechattest.NewFake(1)
 	model.activeChannelState().composerText = "/me waves"
 
 	updated, cmd := model.queueComposerSend()
@@ -54,7 +55,7 @@ func TestQueueComposerSendMeActionStillQueues(t *testing.T) {
 }
 func TestFullSendQueueRetainsDraft(t *testing.T) {
 	model := composerTestModel(t)
-	model.services.client = NewFakeChatClient(1)
+	model.services.client = livechattest.NewFake(1)
 	state := model.activeChannelState()
 	state.sendQueue = make([]queuedComposerSend, maxPendingComposerSends)
 	state.composerText = "keep this draft"
@@ -86,7 +87,7 @@ func TestRestoreComposerTextJoinsFailedSends(t *testing.T) {
 // client returns RateLimited together with an error, and the composer checked
 // the error first, so a refused send read "failed" instead of "rate limited".
 func TestRateLimitedSendFailureShowsRateLimited(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	detail := twitch.ErrSendQueueFull.Error()
 	if err := client.QueueSendResult(SendResult{RateLimited: true, Detail: detail}, twitch.ErrSendQueueFull); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
@@ -109,7 +110,7 @@ func TestRateLimitedSendFailureShowsRateLimited(t *testing.T) {
 }
 
 func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
 	if err := client.QueueSendResult(SendResult{MessageID: "sent-1", AcceptedAt: acceptedAt, Detail: "accepted by Twitch"}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
@@ -175,7 +176,7 @@ func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
 	cfg.Twitch.Username = "self_user"
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
 	if err := client.QueueSendResult(SendResult{MessageID: "sent-echo", AcceptedAt: acceptedAt}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
@@ -214,7 +215,7 @@ func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 }
 
 func TestLiveShellEnterIgnoresEmptyComposer(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	model.focus = focusComposer
 	model.activeChannelState().composerText = "   "
@@ -233,7 +234,7 @@ func TestLiveShellEnterIgnoresEmptyComposer(t *testing.T) {
 }
 
 func TestLiveShellFailedSendShowsReasonAndRestoresComposer(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
@@ -261,7 +262,7 @@ func TestLiveShellFailedSendShowsReasonAndRestoresComposer(t *testing.T) {
 }
 
 func TestLiveShellSendFailureUsesSendScopeGuidance(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	if err := client.QueueSendResult(SendResult{}, errors.Join(twitch.ErrAuthFailed, errors.New("missing scope for oauth:secret-token"))); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
@@ -289,7 +290,7 @@ func TestLiveShellSendFailureUsesSendScopeGuidance(t *testing.T) {
 }
 
 func TestLiveShellFailedSendRestoresQueuedFollowupText(t *testing.T) {
-	client := NewFakeChatClient(2)
+	client := livechattest.NewFake(2)
 	if err := client.QueueSendResult(SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
@@ -341,7 +342,7 @@ func TestLiveShellFailedSendRestoresQueuedFollowupText(t *testing.T) {
 }
 
 func TestLiveShellRateLimitedSendShowsReasonAndRestoresComposer(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	if err := client.QueueSendResult(SendResult{
 		RateLimited: true,
 		RetryAfter:  30 * time.Second,
@@ -376,7 +377,7 @@ func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = []string{"alpha", "beta"}
-	client := NewFakeChatClient(3)
+	client := livechattest.NewFake(3)
 	for _, queued := range []struct {
 		result SendResult
 		err    error
@@ -532,7 +533,7 @@ func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 }
 
 func TestLiveShellMeInputQueuesActionSend(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	if err := client.QueueSendResult(SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}

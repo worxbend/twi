@@ -8,20 +8,21 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// joiningChatClient is a FakeChatClient that also implements ChannelJoiner,
+// joiningChatClient is a livechattest.Fake that also implements ChannelJoiner,
 // standing in for the live IRC transport so tests can assert that opening
 // and closing a channel reaches the wire.
 type joiningChatClient struct {
-	*FakeChatClient
+	*livechattest.Fake
 	joined   []string
 	departed []string
 }
 
 func newJoiningChatClient() *joiningChatClient {
-	return &joiningChatClient{FakeChatClient: NewFakeChatClient(1)}
+	return &joiningChatClient{Fake: livechattest.NewFake(1)}
 }
 
 func (c *joiningChatClient) JoinChannel(_ context.Context, channel string) error {
@@ -45,7 +46,7 @@ func emptyChannelModel(t *testing.T, client ChatSource) shellModel {
 }
 
 func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
-	model := emptyChannelModel(t, NewFakeChatClient(1))
+	model := emptyChannelModel(t, livechattest.NewFake(1))
 	if !model.channels.empty() {
 		t.Fatal("channels.empty() = false for a channel-less start, want true")
 	}
@@ -115,7 +116,7 @@ func TestOpenChannelJoinsTransportAndClosingParts(t *testing.T) {
 }
 
 func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
-	model := emptyChannelModel(t, NewFakeChatClient(1))
+	model := emptyChannelModel(t, livechattest.NewFake(1))
 	model.focus = focusComposer
 
 	model.activeChannelState().composerText = "/channels"
@@ -223,7 +224,7 @@ func closeActiveChannel(t *testing.T, h *shellHarness, name string) {
 }
 
 func TestStreamStatusResultAfterCloseDoesNotResurrectChannel(t *testing.T) {
-	h := twoChannelHarness(t, NewFakeChatClient(1))
+	h := twoChannelHarness(t, livechattest.NewFake(1))
 	closeActiveChannel(t, h, "alpha")
 
 	h.send(streamStatusResolvedMsg{results: []twitch.StreamInfo{
@@ -249,7 +250,7 @@ func TestReconnectCompletionAfterCloseDoesNotResurrectChannel(t *testing.T) {
 		{name: "unavailable", err: ErrReconnectUnavailable},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			client := NewFakeChatClient(1)
+			client := livechattest.NewFake(1)
 			if err := client.QueueReconnectError(tt.err); err != nil {
 				t.Fatalf("QueueReconnectError returned error: %v", err)
 			}
@@ -273,7 +274,7 @@ func TestReconnectWithNoChannelOpenReportsOnEmptyState(t *testing.T) {
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = nil
-	h := newLiveHarness(t, "", cfg, NewFakeChatClient(1))
+	h := newLiveHarness(t, "", cfg, livechattest.NewFake(1))
 
 	h.run(h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}))
 
@@ -298,7 +299,7 @@ func TestTransportEventsAfterCloseDoNotResurrectChannel(t *testing.T) {
 		}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h := twoChannelHarness(t, NewFakeChatClient(1))
+			h := twoChannelHarness(t, livechattest.NewFake(1))
 			closeActiveChannel(t, h, "alpha")
 
 			h.send(tt.msg)
@@ -311,7 +312,7 @@ func TestTransportEventsAfterCloseDoNotResurrectChannel(t *testing.T) {
 }
 
 func TestFollowedChannelsMissingScopeReportsRecoveryHint(t *testing.T) {
-	model := emptyChannelModel(t, NewFakeChatClient(1))
+	model := emptyChannelModel(t, livechattest.NewFake(1))
 	model.channelPicker = channelPickerState{open: true, loading: true}
 
 	model.applyFollowedChannels(followedChannelsResolvedMsg{

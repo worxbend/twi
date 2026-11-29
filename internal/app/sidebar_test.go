@@ -7,13 +7,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 )
 
 func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = []string{"alpha", "beta"}
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 	model.width = 88
 	model.height = 15

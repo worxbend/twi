@@ -124,6 +124,11 @@ var productionRules = []rule{
 			"fromtwitch until T-097 moves the recorder hand-off behind capture",
 	},
 	{
+		pkgs: []string{"internal/livechat/livechattest"}, allow: []string{"internal/livechat", "internal/twitch"},
+		denyExternal: innerLayerDeny, transitive: true,
+		why: "ADR 0011: the scripted livechat Source/Sender for app and cli tests; only tests import it",
+	},
+	{
 		pkgs: []string{"internal/capture"},
 		allow: []string{
 			"internal/chatservice", "internal/history", "internal/automation",

@@ -5,6 +5,7 @@ import (
 
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -12,7 +13,7 @@ func TestScheduleBroadcasterIDLookupResolvesAndCaches(t *testing.T) {
 	lookup := &appFakeUserLookup{users: []twitch.UserIdentity{
 		{UserID: "100", Login: "alpha"},
 	}}
-	model := newLiveModelWithClockAndOptions("alpha", config.Default(), NewFakeChatClient(1), nil, ClientOptions{
+	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{
 		UserLookup: lookup,
 	})
 
@@ -35,7 +36,7 @@ func TestScheduleBroadcasterIDLookupResolvesAndCaches(t *testing.T) {
 }
 
 func TestScheduleBroadcasterIDLookupNoAvatarResolver(t *testing.T) {
-	model := newLiveModelWithClockAndOptions("alpha", config.Default(), NewFakeChatClient(1), nil, ClientOptions{})
+	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{})
 	if cmd := model.scheduleBroadcasterIDLookup(); cmd != nil {
 		t.Fatal("scheduleBroadcasterIDLookup() without UserLookup returned non-nil, want nil")
 	}
@@ -43,7 +44,7 @@ func TestScheduleBroadcasterIDLookupNoAvatarResolver(t *testing.T) {
 
 func TestScheduleEmoteIndexLookupResolvesAndSkipsWhenCached(t *testing.T) {
 	lister := &fakeEmoteListerForApp{global: []twitch.EmoteMetadata{{ID: "1", Name: "Kappa"}}}
-	model := newLiveModelWithClockAndOptions("alpha", config.Default(), NewFakeChatClient(1), nil, ClientOptions{
+	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{
 		EmoteIndex: assets.NewEmoteIndex(lister),
 	})
 
@@ -64,7 +65,7 @@ func TestScheduleEmoteIndexLookupResolvesAndSkipsWhenCached(t *testing.T) {
 }
 
 func TestApplyEmoteIndexResultPreservesVisibleSelectionsByName(t *testing.T) {
-	model := newLiveModelWithClockAndOptions("alpha", config.Default(), NewFakeChatClient(1), nil, ClientOptions{})
+	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{})
 	model.emotePicker = emotePickerState{open: true, filterList: filterList{selected: 4}}
 
 	model.applyEmoteIndexResult(emoteIndexResolvedMsg{
@@ -82,7 +83,7 @@ func TestApplyEmoteIndexResultPreservesVisibleSelectionsByName(t *testing.T) {
 }
 
 func TestScheduleEmoteIndexLookupNoIndex(t *testing.T) {
-	model := newLiveModelWithClockAndOptions("alpha", config.Default(), NewFakeChatClient(1), nil, ClientOptions{})
+	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{})
 	if cmd := model.scheduleEmoteIndexLookup(); cmd != nil {
 		t.Fatal("scheduleEmoteIndexLookup() without EmoteIndex returned non-nil, want nil")
 	}

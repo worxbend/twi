@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
@@ -50,7 +51,7 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 	r.installValidLiveTokenValidator(t, "viewer")
 
 	var gotChannels []string
-	fake := newStubChatSource()
+	fake := livechattest.NewFake(1)
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		gotChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil
@@ -193,7 +194,7 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 	var connectedAs string
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		connectedAs = cfg.Twitch.Username
-		return newStubChatSource(), nil
+		return livechattest.NewFake(1), nil
 	}
 	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
 
@@ -232,7 +233,7 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 	var connectedAs string
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		connectedAs = cfg.Twitch.Username
-		return newStubChatSource(), nil
+		return livechattest.NewFake(1), nil
 	}
 	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
 
@@ -295,7 +296,7 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
-	fakeClient := newStubChatSource()
+	fakeClient := livechattest.NewFake(1)
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		return fakeClient, nil
 	}
@@ -331,7 +332,7 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 	r.newCredentialStore = func() (storage.CredentialStore, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use env/config; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
 	}
-	fake := newStubChatSource()
+	fake := livechattest.NewFake(1)
 	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
 		return fake, nil
 	}
@@ -363,7 +364,7 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 
 	var gotFactoryChannels []string
 	var gotRunChannels []string
-	fake := newStubChatSource()
+	fake := livechattest.NewFake(1)
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
 		gotFactoryChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil

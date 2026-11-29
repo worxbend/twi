@@ -7,13 +7,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestLiveShellConsumesClientMessagesAndConnectionStates(t *testing.T) {
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", cfg, client, nil)
 
 	state := ConnectionState{
@@ -56,7 +57,7 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = []string{"alpha", "beta"}
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 
 	alphaState := ConnectionState{
@@ -148,7 +149,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
 	cfg.DefaultChannels = []string{"alpha", "beta"}
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 	alpha := model.channels.ensure("alpha")
 	beta := model.channels.ensure("beta")
@@ -198,7 +199,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 func TestLiveShellAppliesGlobalConnectionEventsToConfiguredChannels(t *testing.T) {
 	cfg := config.Default()
 	cfg.DefaultChannels = []string{"alpha", "beta"}
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 
 	updated, _ := model.Update(chatClientConnectionStateMsg{

@@ -11,14 +11,15 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// streamingFakeSource is a FakeChatClient that also offers the optional
+// streamingFakeSource is a livechattest.Fake that also offers the optional
 // membership, user-state and moderation streams, so Init subscribes to every
 // stream the shell knows.
 type streamingFakeSource struct {
-	*FakeChatClient
+	*livechattest.Fake
 	memberships chan twitch.MembershipEvent
 	userStates  chan twitch.UserState
 	moderations chan twitch.ModerationEvent
@@ -26,10 +27,10 @@ type streamingFakeSource struct {
 
 func newStreamingFakeSource(buffer int) *streamingFakeSource {
 	return &streamingFakeSource{
-		FakeChatClient: NewFakeChatClient(buffer),
-		memberships:    make(chan twitch.MembershipEvent, buffer),
-		userStates:     make(chan twitch.UserState, buffer),
-		moderations:    make(chan twitch.ModerationEvent, buffer),
+		Fake:        livechattest.NewFake(buffer),
+		memberships: make(chan twitch.MembershipEvent, buffer),
+		userStates:  make(chan twitch.UserState, buffer),
+		moderations: make(chan twitch.ModerationEvent, buffer),
 	}
 }
 
@@ -38,7 +39,7 @@ func (s *streamingFakeSource) UserStates() <-chan twitch.UserState        { retu
 func (s *streamingFakeSource) Moderations() <-chan twitch.ModerationEvent { return s.moderations }
 
 func (s *streamingFakeSource) Close() error {
-	err := s.FakeChatClient.Close()
+	err := s.Fake.Close()
 	close(s.memberships)
 	close(s.userStates)
 	close(s.moderations)
@@ -140,7 +141,7 @@ func TestNextIncomingCommandIsNilWhenMockStreamIsExhausted(t *testing.T) {
 }
 
 func TestNextClientMessageCommandDeliversFedMessage(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	h := newLiveHarness(t, "example", config.Default(), client)
 	if err := client.FeedMessage(twitch.ChatMessage{ID: "fed", Channel: "example"}); err != nil {
 		t.Fatal(err)
@@ -154,7 +155,7 @@ func TestNextClientMessageCommandDeliversFedMessage(t *testing.T) {
 }
 
 func TestNextClientMessageCommandReportsClosedStream(t *testing.T) {
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	h := newLiveHarness(t, "example", config.Default(), client)
 	client.Close()
 
@@ -166,10 +167,10 @@ func TestNextClientMessageCommandReportsClosedStream(t *testing.T) {
 }
 
 func TestNextClientModerationCommandIsNilForSourcesWithoutModeration(t *testing.T) {
-	h := newLiveHarness(t, "example", config.Default(), NewFakeChatClient(1))
+	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
 
 	if cmd := h.m.nextClientModerationCommand(); cmd != nil {
-		t.Fatal("FakeChatClient has no moderation stream, want no command")
+		t.Fatal("livechattest.Fake has no moderation stream, want no command")
 	}
 }
 
@@ -178,7 +179,7 @@ func TestNextClientModerationCommandIsNilForSourcesWithoutModeration(t *testing.
 func TestRunClientWithoutTerminalPrintsOneFrameAndClosesClient(t *testing.T) {
 	cfg := config.Default()
 	cfg.DefaultChannels = []string{"example"}
-	client := NewFakeChatClient(1)
+	client := livechattest.NewFake(1)
 	var out bytes.Buffer
 
 	if err := RunClient(&out, cfg, client); err != nil {
@@ -188,7 +189,7 @@ func TestRunClientWithoutTerminalPrintsOneFrameAndClosesClient(t *testing.T) {
 	if !strings.Contains(out.String(), "example") {
 		t.Fatalf("frame does not name the channel:\n%s", out.String())
 	}
-	if err := client.FeedMessage(twitch.ChatMessage{}); err != ErrFakeChatClientClosed {
+	if err := client.FeedMessage(twitch.ChatMessage{}); err != livechattest.ErrClosed {
 		t.Fatalf("FeedMessage after RunClient = %v, want client closed", err)
 	}
 }

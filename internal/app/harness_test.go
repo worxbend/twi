@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -179,7 +180,7 @@ func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {
 }
 
 func TestShellHarnessReadersFollowTheActiveChannel(t *testing.T) {
-	h := newLiveHarness(t, "example", config.Default(), NewFakeChatClient(1))
+	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
 	h.channel("example").messages = numberedMockMessages("example", 12)
 	h.resize(72, 13)
 	h.assertFits()

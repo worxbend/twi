@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -21,7 +22,7 @@ func configLoggedInAs(login string) config.Config {
 // yet. The mock seeds a known demo LIVE status, so a first poll against it
 // would not be a baseline.
 func newUnpolledModel(channel string, cfg config.Config) shellModel {
-	return newLiveModelWithClock(channel, cfg, NewFakeChatClient(1), nil)
+	return newLiveModelWithClock(channel, cfg, livechattest.NewFake(1), nil)
 }
 
 func TestFormatStatusMetrics(t *testing.T) {
@@ -94,7 +95,7 @@ func TestFormatStatusMetrics(t *testing.T) {
 // or the first poll still in flight) twi cannot tell live from offline, so
 // the status bar claims neither until a poll answers.
 func TestStatusBarShowsNoLiveBadgeUntilStatusIsKnown(t *testing.T) {
-	h := newLiveHarness(t, "example", config.Default(), NewFakeChatClient(1))
+	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
 	h.resize(160, 24)
 
 	if view := h.view(); strings.Contains(view, "OFFLINE") {
@@ -122,7 +123,7 @@ func TestStatusBarShowsAccountCountsOnlyOnOwnChannel(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := newLiveHarness(t, "example", configLoggedInAs(tt.username), NewFakeChatClient(1))
+			h := newLiveHarness(t, "example", configLoggedInAs(tt.username), livechattest.NewFake(1))
 			h.m.services.followerLookup = &appFakeFollowerLookup{}
 			h.m.services.subscriptionLookup = &appFakeSubscriptionLookup{}
 			h.resize(160, 24)

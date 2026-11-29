@@ -9,6 +9,7 @@ import (
 
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/secret"
 )
 
@@ -20,7 +21,7 @@ func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
 			secret.NewSecret("explicit-send-secret"),
 		},
 	})
-	model := newLiveModelWithClockAndOptions("example", config.Default(), NewFakeChatClient(1), nil, ClientOptions{DebugLogger: logger})
+	model := newLiveModelWithClockAndOptions("example", config.Default(), livechattest.NewFake(1), nil, ClientOptions{DebugLogger: logger})
 
 	state := ConnectionState{
 		Status:  ConnectionFailed,

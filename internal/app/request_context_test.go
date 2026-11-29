@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -24,7 +25,7 @@ func (r *recordingStreamLookup) GetStreams(ctx context.Context, _ []string) ([]t
 
 func newRecordingModel(t *testing.T) (shellModel, *recordingStreamLookup) {
 	t.Helper()
-	model := newLiveModelWithClock("example", config.Default(), NewFakeChatClient(1), nil)
+	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	resolver := &recordingStreamLookup{got: make(chan context.Context, 1)}
 	model.services.streamStatusResolver = resolver
 	return model, resolver
