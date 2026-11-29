@@ -19,10 +19,11 @@ func TestRefreshCapabilityWarning(t *testing.T) {
 	}{
 		{
 			// The setup `twi login` produces: refresh token and client ID
-			// saved, no secret, so the refresh flow can never run.
+			// saved, no secret. A public client refreshes like this, and a
+			// confidential one names the secret when Twitch refuses.
 			name: "refresh token without secret",
 			cfg:  config.TwitchConfig{RefreshToken: "r", ClientID: "c"},
-			want: true,
+			want: false,
 		},
 		{
 			name: "secret present",
@@ -36,11 +37,11 @@ func TestRefreshCapabilityWarning(t *testing.T) {
 			want: false,
 		},
 		{
-			// Without a client ID the refresh flow is out of reach for a
-			// second reason; the client id doctor check already covers it.
+			// Without a client ID the refresh token cannot be redeemed at
+			// all, so the session ends when the access token expires.
 			name: "no client id",
 			cfg:  config.TwitchConfig{RefreshToken: "r"},
-			want: false,
+			want: true,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,6 +88,23 @@ func TestRefreshCapabilityWarningKeepsSecretsOut(t *testing.T) {
 		ClientID:     "client-id-value",
 	})
 	for _, secret := range []string{"super-secret-refresh", "client-id-value"} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("warning leaked %q: %q", secret, got)
+		}
+	}
+}
+
+// The warning still printed (no client ID) must not echo the refresh token
+// or secret either.
+func TestUnredeemableRefreshWarningKeepsSecretsOut(t *testing.T) {
+	got := refreshCapabilityWarning(config.TwitchConfig{
+		RefreshToken: "super-secret-refresh",
+		ClientSecret: "client-secret-value",
+	})
+	if got == "" {
+		t.Fatal("refreshCapabilityWarning = \"\", want a warning without a client ID")
+	}
+	for _, secret := range []string{"super-secret-refresh", "client-secret-value"} {
 		if strings.Contains(got, secret) {
 			t.Fatalf("warning leaked %q: %q", secret, got)
 		}

@@ -17,6 +17,14 @@ report their build revision and `development` unless an explicit version is supp
   it could not decode, even when their `eventsub_malformed` notices were lost
   to a full buffer. It is kept apart from `dropped=N` and records no capture
   gap.
+- Token refresh no longer needs a client secret. A `twi login --device`
+  credential on a public Twitch application now refreshes with its refresh
+  token and client ID, so chat keeps running past the 4-hour access token.
+  The secret is still sent when configured. If Twitch refuses a refresh sent
+  without one, the error says a confidential application also needs
+  `TWI_TWITCH_CLIENT_SECRET`. `twi chat` no longer warns at startup about a
+  missing secret; it warns only when no client ID is set. `twi doctor`
+  reports a missing secret with a refresh token as ok (public client).
 
 ### Security
 

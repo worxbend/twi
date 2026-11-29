@@ -84,9 +84,8 @@ func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T
 	if user := doctorCheck(t, report, "twitch username"); user.Status != StatusOK {
 		t.Fatalf("twitch username = (%q, %q), want ok", user.Status, user.Detail)
 	}
-	// The client secret check reports refresh capability rather than bare
-	// presence, because a saved refresh token without a secret cannot be
-	// redeemed. See TestDoctorWarnsWhenRefreshTokenCannotBeRedeemed.
+	// The client secret check reports what refresh will send rather than bare
+	// presence. See TestDoctorAcceptsSecretlessPublicClientRefresh.
 	if secret := doctorCheck(t, report, "client secret"); secret.Status != StatusOK {
 		t.Fatalf("client secret = (%q, %q), want ok when a secret is configured", secret.Status, secret.Detail)
 	}
@@ -503,13 +502,12 @@ func TestDoctorAcceptsEveryValidLayoutAndBadgeMode(t *testing.T) {
 	}
 }
 
-// TestDoctorWarnsWhenRefreshTokenCannotBeRedeemed covers the setup twi's own
+// TestDoctorAcceptsSecretlessPublicClientRefresh covers the setup twi's own
 // documented happy path produces: `twi login` saves a refresh token and client
-// ID but never a client secret, and the refresh flow requires all three. The
-// access token then expires after about four hours, chat drops, and nothing
-// had warned that recovery was impossible. Doctor previously called this
-// "optional OAuth client-secret flow unavailable".
-func TestDoctorWarnsWhenRefreshTokenCannotBeRedeemed(t *testing.T) {
+// ID but never a client secret. Twitch lets a public client refresh without a
+// secret, so doctor no longer warns that the token cannot be redeemed; it
+// names the secret only as what a confidential application also needs.
+func TestDoctorAcceptsSecretlessPublicClientRefresh(t *testing.T) {
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.Username = "viewer"
@@ -525,26 +523,30 @@ func TestDoctorWarnsWhenRefreshTokenCannotBeRedeemed(t *testing.T) {
 	})
 
 	check := doctorCheck(t, report, "client secret")
-	if check.Status != StatusWarn {
-		t.Fatalf("client secret = (%q, %q), want a warning", check.Status, check.Detail)
+	if check.Status != StatusOK {
+		t.Fatalf("client secret = (%q, %q), want ok", check.Status, check.Detail)
 	}
-	for _, want := range []string{"refresh token cannot be redeemed", "disconnect", "TWI_TWITCH_CLIENT_SECRET"} {
+	for _, want := range []string{"public client", "confidential", "TWI_TWITCH_CLIENT_SECRET"} {
 		if !strings.Contains(check.Detail, want) {
 			t.Errorf("client secret detail = %q, want it to mention %q", check.Detail, want)
+		}
+	}
+	for _, unwanted := range []string{"cannot be redeemed", "disconnect"} {
+		if strings.Contains(check.Detail, unwanted) {
+			t.Errorf("client secret detail = %q, want no %q", check.Detail, unwanted)
 		}
 	}
 }
 
 // TestDoctorNamesMissingRefreshCredential keeps the warning actionable: the
-// three inputs come from three different places, so "unavailable" alone does
-// not tell anyone what to go and fix.
+// two inputs come from different places, so "unavailable" alone does not tell
+// anyone what to go and fix. The client secret is not one of them.
 func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.Username = "viewer"
 	cfg.Twitch.OAuthToken = "oauth:secret-token"
 	cfg.Twitch.RefreshToken = "refresh-secret"
-	cfg.Twitch.ClientID = "client-id"
 
 	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Result: twitch.TokenValidationResult{
@@ -561,8 +563,8 @@ func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
 	})
 
 	check := doctorCheck(t, report, "token validation")
-	if !strings.Contains(check.Detail, "missing client secret") {
-		t.Fatalf("token validation detail = %q, want it to name the missing client secret", check.Detail)
+	if !strings.Contains(check.Detail, "missing client id") || strings.Contains(check.Detail, "client secret") {
+		t.Fatalf("token validation detail = %q, want it to name only the missing client id", check.Detail)
 	}
 }
 

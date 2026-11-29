@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -143,5 +144,67 @@ func TestRefreshRejectsOversizedResponse(t *testing.T) {
 	err := manager.Refresh(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "invalid OAuth refresh response") || manager.Token() != "old" {
 		t.Fatalf("Refresh error = %v token = %q, want the oversized answer refused", err, manager.Token())
+	}
+}
+
+// A device-flow login holds no client secret. Twitch lets a public client
+// refresh without one, so an expired token is refreshed, not abandoned.
+func TestPublicClientRefreshesWithoutSecret(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Error(err)
+		}
+		if _, sent := r.PostForm["client_secret"]; sent || r.PostForm.Get("client_id") != "client" {
+			t.Errorf("refresh form = %v, want client_id and no client_secret", r.PostForm)
+		}
+		_, _ = w.Write([]byte(`{"access_token":"new-access","refresh_token":"new-refresh"}`))
+	}))
+	defer server.Close()
+	credentials := twitch.TokenCredentials{Username: "reader", OAuthToken: "oauth:old-access", RefreshToken: "old-refresh", ClientID: "client"}
+	validator := validatorFunc(func(_ context.Context, c twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
+		if c.OAuthToken == "oauth:old-access" {
+			return twitch.TokenValidationResult{Status: twitch.TokenValidationExpired}, nil
+		}
+		return twitch.TokenValidationResult{Status: twitch.TokenValidationValid, Identity: twitch.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+	})
+	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, TokenURL: server.URL})
+
+	if err := manager.Validate(context.Background()); err != nil {
+		t.Fatalf("Validate error = %v, want the public client refreshed", err)
+	}
+	if manager.Token() != "oauth:new-access" || manager.Credentials().RefreshToken != "new-refresh" {
+		t.Fatalf("token %q refresh %q, want the rotated pair", manager.Token(), manager.Credentials().RefreshToken)
+	}
+}
+
+// A confidential application refuses a refresh without its secret; the error
+// names the fix instead of only saying "run twi login".
+func TestSecretlessRefreshRefusalNamesClientSecret(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"status":400,"message":"missing client secret"}`))
+	}))
+	defer server.Close()
+	for _, tt := range []struct {
+		name     string
+		secret   string
+		wantHint bool
+	}{
+		{name: "without secret", wantHint: true},
+		{name: "with secret", secret: "secret"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			credentials := refreshCredentials()
+			credentials.ClientSecret = secret.NewSecret(tt.secret)
+			err := New(Config{Credentials: credentials, Validator: noValidation(), TokenURL: server.URL}).Refresh(context.Background())
+			if !errors.Is(err, twitch.ErrAuthFailed) {
+				t.Fatalf("Refresh error = %v, want ErrAuthFailed", err)
+			}
+			if hint := strings.Contains(err.Error(), "TWI_TWITCH_CLIENT_SECRET"); hint != tt.wantHint {
+				t.Fatalf("Refresh error = %q, want client secret hint=%t", err.Error(), tt.wantHint)
+			}
+		})
 	}
 }

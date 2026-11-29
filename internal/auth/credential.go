@@ -9,7 +9,8 @@ import (
 
 // ClientApp is the Twitch application a credential was issued to. Secret is
 // empty when the application is a public client or when no secret was
-// configured; `twi login` never saves one.
+// configured; `twi login` never saves one. twi cannot tell the two apart:
+// only Twitch knows the application's client type.
 type ClientApp struct {
 	ID     string
 	Secret secret.Secret
@@ -66,10 +67,11 @@ func (c Credential) Redactor() secret.Redactor {
 }
 
 // CanRefresh reports whether the credential holds what a refresh_token grant
-// needs. twi's token clients send the client secret with every refresh, so a
-// credential without one cannot be refreshed yet.
+// needs: a refresh token and the client ID. The secret is optional. Twitch
+// does not require it from a public client
+// (https://dev.twitch.tv/docs/authentication/refresh-tokens/), and
+// TokenEndpoint sends it only when present, so a confidential application
+// without one is refused by Twitch rather than skipped here.
 func (c Credential) CanRefresh() bool {
-	return c.Refresh.Present() &&
-		strings.TrimSpace(c.Client.ID) != "" &&
-		c.Client.Secret.Present()
+	return c.Refresh.Present() && strings.TrimSpace(c.Client.ID) != ""
 }

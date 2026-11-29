@@ -124,22 +124,19 @@ func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret secret.
 
 // refreshCapabilityWarning names the gap that ends a long session.
 //
-// Twitch access tokens last about four hours. twi refreshes on auth failure,
-// but the refresh flow needs the client secret alongside the refresh token and
-// client ID, and `twi login` deliberately does not save a secret. The usual
-// setup therefore holds a refresh token it can never redeem: chat simply stops
-// partway through a stream, having warned about nothing. Saying so at startup
+// Twitch access tokens last about four hours, and twi refreshes on auth
+// failure when auth.Credential.CanRefresh holds: a refresh token and a client
+// ID. The client secret is optional (a public client refreshes without one,
+// and a refused secretless refresh names the secret), so the only refresh
+// token twi can never redeem is one without a client ID. Saying so at startup
 // costs one line and turns a mystery disconnect into a known limitation.
 func refreshCapabilityWarning(cfg config.TwitchConfig) string {
-	if !cfg.RefreshToken.Present() || cfg.ClientSecret.Present() {
+	if !cfg.RefreshToken.Present() || cfg.TokenCredentials().RefreshAvailable() {
 		return ""
 	}
-	if strings.TrimSpace(cfg.ClientID) == "" {
-		return ""
-	}
-	return "warning: no client secret is configured, so the saved refresh token cannot be redeemed. " +
+	return "warning: no client ID is configured, so the saved refresh token cannot be redeemed. " +
 		"Live chat will disconnect when this token expires (about 4 hours) and will not reconnect on its own. " +
-		"Set TWI_TWITCH_CLIENT_SECRET to your Twitch application's secret, or re-run `twi login` if chat drops."
+		"Set TWI_TWITCH_CLIENT_ID to your Twitch application's client ID, or re-run `twi login` if chat drops."
 }
 
 func credentialPrecedenceHint(status credentialLoadStatus) string {

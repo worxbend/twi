@@ -140,11 +140,12 @@ func tokenValidationDetail(validation twitch.TokenValidationResult, fallback str
 }
 
 // refreshAvailabilityDetail names which credential is missing rather than
-// reporting a bare "unavailable", because the three inputs come from three
-// different places (login, config, the Twitch developer console) and knowing
-// which one is absent is the whole difference between an actionable warning
-// and a shrug. The validator is the authority on whether refresh works, since
-// it saw the credentials actually used.
+// reporting a bare "unavailable", because the two inputs come from different
+// places (login, config or the Twitch developer console) and knowing which
+// one is absent is the whole difference between an actionable warning and a
+// shrug. The client secret is not one of them: a public client refreshes
+// without it (auth.Credential.CanRefresh). The validator is the authority on
+// whether refresh works, since it saw the credentials actually used.
 func refreshAvailabilityDetail(available bool, cfg config.TwitchConfig) string {
 	if available {
 		return "refresh credentials are available"
@@ -155,9 +156,6 @@ func refreshAvailabilityDetail(available bool, cfg config.TwitchConfig) string {
 	}
 	if strings.TrimSpace(cfg.ClientID) == "" {
 		missing = append(missing, "client id")
-	}
-	if !cfg.ClientSecret.Present() {
-		missing = append(missing, "client secret")
 	}
 	if len(missing) == 0 {
 		return "refresh credentials are unavailable"

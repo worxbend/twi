@@ -73,16 +73,14 @@ func channelsCheck(channels []string) Check {
 	}
 }
 
-// clientSecretCheck reports whether unattended token refresh can actually
-// run, which is not the same question as whether a secret is configured.
+// clientSecretCheck reports what unattended token refresh will send, which is
+// not the same question as whether a secret is configured.
 //
-// Twitch access tokens expire after roughly four hours. twi refreshes on auth
-// failure, but the refresh flow needs the client secret, and `twi login` does
-// not save one: the credential store holds the refresh token and client ID
-// and nothing else. So the common setup -- log in, start chatting -- has a
-// refresh token that can never be redeemed, and chat drops mid-session with
-// nothing having warned about it. That deserves a warning here rather than
-// the old "optional OAuth client-secret flow unavailable".
+// Twitch access tokens expire after roughly four hours, and `twi login` does
+// not save a secret: the credential store holds the refresh token and client
+// ID. Twitch lets a public client refresh with just those, so a saved refresh
+// token without a secret is fine. Only Twitch knows the application's client
+// type, so the line names what a confidential application also needs.
 func clientSecretCheck(cfg config.TwitchConfig) Check {
 	const name = "client secret"
 	if cfg.ClientSecret.Present() {
@@ -91,9 +89,8 @@ func clientSecretCheck(cfg config.TwitchConfig) Check {
 	if !cfg.RefreshToken.Present() {
 		return warnCheck(name, "not set; optional OAuth client-secret flow unavailable")
 	}
-	return warnCheck(name, "not set, so the saved refresh token cannot be redeemed: "+
-		"live chat will disconnect when the access token expires (about 4 hours) and will not recover on its own. "+
-		"Set TWI_TWITCH_CLIENT_SECRET to the secret from your Twitch application, or re-run `twi login` when chat drops")
+	return okCheck(name, "not set; token refresh runs as a public client "+
+		"(a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET)")
 }
 
 func featureModesCheck(cfg config.Config) Check {

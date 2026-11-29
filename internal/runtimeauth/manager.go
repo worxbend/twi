@@ -138,9 +138,10 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 				return nil
 			}
 		}
-		tokens, err := m.tokens.Refresh(ctx, previous.Credential().Client, previous.RefreshToken)
+		app := previous.Credential().Client
+		tokens, err := m.tokens.Refresh(ctx, app, previous.RefreshToken)
 		if err != nil {
-			return refreshFailure(err)
+			return refreshFailure(err, app)
 		}
 		if !tokens.AccessToken.Present() {
 			return twitch.NewSafeError("invalid OAuth refresh response", errors.New("access_token missing"))
@@ -162,10 +163,14 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 
 // refreshFailure is the session error for a failed refresh_token grant. Only
 // a refusal of the grant itself (400, 401, 403) is an auth failure; the
-// cause's text can carry tokens, so it stays behind a safe message.
-func refreshFailure(err error) error {
+// cause's text can carry tokens, so it stays behind a safe message. A refused
+// secretless refresh names the secret: twi cannot know whether app is a
+// public client, and a confidential one needs it.
+func refreshFailure(err error, app auth.ClientApp) error {
 	var refusal *auth.TokenStatusError
 	switch {
+	case errors.As(err, &refusal) && isGrantRefusal(refusal.Status) && !app.Secret.Present():
+		return fmt.Errorf("OAuth refresh rejected (HTTP %d); a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET, else run twi login: %w", refusal.Status, twitch.ErrAuthFailed)
 	case errors.As(err, &refusal) && isGrantRefusal(refusal.Status):
 		return fmt.Errorf("OAuth refresh rejected (HTTP %d); run twi login: %w", refusal.Status, twitch.ErrAuthFailed)
 	case errors.As(err, &refusal):

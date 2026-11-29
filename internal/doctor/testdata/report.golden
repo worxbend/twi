@@ -38,7 +38,7 @@ twitch username | ok | not set; the login is derived from the OAuth token
 oauth token | warn | missing; live chat unavailable until TWI_TWITCH_OAUTH_TOKEN or TWITCH_ACCESS_TOKEN is set
 refresh token | ok | present
 client id | ok | present
-client secret | warn | not set, so the saved refresh token cannot be redeemed: live chat will disconnect when the access token expires (about 4 hours) and will not recover on its own. Set TWI_TWITCH_CLIENT_SECRET to the secret from your Twitch application, or re-run `twi login` when chat drops
+client secret | ok | not set; token refresh runs as a public client (a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET)
 channels | ok | one configured
 token validation | warn | skipped; OAuth token missing
 twitch reachability | ok | irc.chat.twitch.tv:6697 reachable
@@ -107,28 +107,28 @@ token validation | warn | failed: HTTP 500 [redacted]; token identity, expiry, a
 ## token: validator canceled
 token validation | warn | canceled: context canceled; token identity, expiry, and scopes were not verified
 ## token: malformed
-token validation | warn | malformed OAuth token; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | malformed OAuth token; refresh credentials are unavailable (missing refresh token)
 ## token: malformed with detail
-token validation | warn | token is not hex; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | token is not hex; refresh credentials are unavailable (missing refresh token)
 ## token: expired
-token validation | warn | OAuth token expired; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | OAuth token expired; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token)
 ## token: expired with refresh
 token validation | warn | OAuth token expired; expiry unavailable; refresh credentials are available
 ## token: wrong user
-token validation | warn | OAuth token belongs to viewer; identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | OAuth token belongs to viewer; identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token)
 ## token: missing scope listed
-token validation | warn | missing required scopes: chat:edit; identity unavailable; granted scopes: chat:read; expiry unavailable; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | missing required scopes: chat:edit; identity unavailable; granted scopes: chat:read; expiry unavailable; refresh credentials are unavailable (missing refresh token)
 ## token: missing scope unlisted
-token validation | warn | missing required IRC scope; identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | missing required IRC scope; identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token)
 ## token: unknown state
 token validation | warn | token validation returned unknown state
 ## token: valid
-token validation | ok | identity viewer; required scopes present: chat:read, chat:edit; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | ok | identity viewer; required scopes present: chat:read, chat:edit; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token)
 ## token: valid without scopes
-token validation | warn | missing required scopes: chat:read, chat:edit; identity id 42; granted scopes unavailable; expiry unavailable; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | missing required scopes: chat:read, chat:edit; identity id 42; granted scopes unavailable; expiry unavailable; refresh credentials are unavailable (missing refresh token)
 ## token: valid display name only
-token validation | ok | identity Viewer; required scopes present: chat:read, chat:edit; granted scopes: chat:read, chat:edit; expiry unavailable; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | ok | identity Viewer; required scopes present: chat:read, chat:edit; granted scopes: chat:read, chat:edit; expiry unavailable; refresh credentials are unavailable (missing refresh token)
 ## token: valid but username stale
 token validation | warn | configured twitch_username "old_name" is stale; the token belongs to "viewer" and live chat will connect as "viewer" (channels are unaffected)
 ## token: wrong user with stale username
-token validation | warn | configured twitch_username "old_name" is stale; the token belongs to "viewer" and live chat will connect as "viewer" (channels are unaffected); identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token, client secret)
+token validation | warn | configured twitch_username "old_name" is stale; the token belongs to "viewer" and live chat will connect as "viewer" (channels are unaffected); identity viewer; granted scopes: chat:read, chat:edit; expires at 2026-07-02T12:30:00Z; refresh credentials are unavailable (missing refresh token)

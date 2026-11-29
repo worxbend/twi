@@ -134,7 +134,9 @@ func TestCredentialCanRefresh(t *testing.T) {
 		{name: "no refresh token", mutate: func(c *Credential) { c.Refresh = "" }, want: false},
 		{name: "blank refresh token", mutate: func(c *Credential) { c.Refresh = " " }, want: false},
 		{name: "no client id", mutate: func(c *Credential) { c.Client.ID = " " }, want: false},
-		{name: "no client secret", mutate: func(c *Credential) { c.Client.Secret = "" }, want: false},
+		// A public client refreshes without a secret (Twitch docs: client_secret
+		// "is not required if your application's client type was set to public").
+		{name: "no client secret", mutate: func(c *Credential) { c.Client.Secret = "" }, want: true},
 		{name: "no access token", mutate: func(c *Credential) { c.Access = "" }, want: true},
 	}
 	for _, tt := range tests {

@@ -92,8 +92,12 @@ func TestTokenCredentialsRefreshAvailable(t *testing.T) {
 	if (TokenCredentials{RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}).RefreshAvailable() != true {
 		t.Fatal("RefreshAvailable() = false, want true")
 	}
-	if (TokenCredentials{RefreshToken: "refresh", ClientID: "client"}).RefreshAvailable() {
-		t.Fatal("RefreshAvailable() = true without client secret")
+	// A public client refreshes without a secret.
+	if !(TokenCredentials{RefreshToken: "refresh", ClientID: "client"}).RefreshAvailable() {
+		t.Fatal("RefreshAvailable() = false without client secret, want true")
+	}
+	if (TokenCredentials{RefreshToken: "refresh", ClientSecret: "secret"}).RefreshAvailable() {
+		t.Fatal("RefreshAvailable() = true without client ID")
 	}
 	if (TokenCredentials{RefreshToken: " ", ClientID: "client", ClientSecret: "secret"}).RefreshAvailable() {
 		t.Fatal("RefreshAvailable() = true with a blank refresh token")
