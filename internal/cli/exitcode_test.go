@@ -97,6 +97,23 @@ var exitPins = []exitPin{
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}
 	}},
+	// CLI-003: the history sender opens delivery through the producer seam.
+	{name: "chat history send delivery failure is unavailable", want: 4, stderr: "delivery stopped by test", args: func(t *testing.T, r *runner) []string {
+		path, _, _ := historyFixture(t, 1)
+		installMemoryCredentialStore(r)
+		r.producerDelivery = func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error) {
+			return nil, errors.New("delivery stopped by test")
+		}
+		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}
+	}},
+	// CLI-003: the history sender loads the --account store, not the default.
+	{name: "chat history send named account store failure is local storage", want: 7, stderr: "load credentials: named store work broken", args: func(t *testing.T, r *runner) []string {
+		path, _, _ := historyFixture(t, 1)
+		r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
+			return nil, fmt.Errorf("named store %s broken", name)
+		}
+		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send", "--account", "work"}
+	}},
 	// T-110: the EventSub reader is up; only the sender's credential load
 	// fails (was 4).
 	{name: "chat eventsub send credential store failure is local storage", want: 7, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
