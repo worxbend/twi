@@ -75,6 +75,10 @@ report their build revision and `development` unless an explicit version is supp
   update time in the saved login, not only the two tokens. The credential
   file used to keep the replaced token's `expires_at` and `updated_at`, and
   `twi account show` kept listing the scopes from login time.
+- `twi chat` reconnects and Helix calls use the token another twi process
+  saved when an IRC connection's token check finds the session token
+  expired and adopts it. They used to keep the expired token until the
+  session's next own refresh.
 - A slow OAuth token validation or refresh no longer stalls `consume`,
   `produce` and `twi chat` IRC: Helix and EventSub calls read the current
   token without waiting for it. Concurrent refreshes of one account in a

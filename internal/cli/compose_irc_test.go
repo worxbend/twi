@@ -39,3 +39,32 @@ func TestLiveIRCReconnectsShareOneTokenManager(t *testing.T) {
 		t.Fatalf("reconnect ValidateOAuth = %v, want the account change refused", err)
 	}
 }
+
+// When a connection's ValidateOAuth finds the token expired, and another
+// process has already saved a refreshed one, the manager adopts that token.
+// The holder must follow, or the next reconnect and every Helix call keep
+// the expired token until the next refresh.
+func TestLiveIRCValidateAdoptionUpdatesHolder(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: "oauth:stale", Refresh: "refresh-stale"}, nil)
+	saved := auth.TokenCredentials{Username: "viewer", ClientID: "client", OAuthToken: "oauth:saved-elsewhere", RefreshToken: "refresh-saved-elsewhere"}
+	account := sharedIRCRefresh(runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(),
+		Validator: readOnlyValidator(func(_ context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
+			if c.OAuthToken == "oauth:stale" {
+				return auth.TokenValidationResult{Status: auth.TokenValidationExpired}, nil
+			}
+			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
+		}),
+		Reload: func(context.Context) (auth.TokenCredentials, error) { return saved, nil },
+		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+			return auth.RefreshResult{}, errors.New("granted a refresh although another process had saved one")
+		}}, holder)
+
+	if err := liveIRCConfig(config.Default(), holder, account, debuglog.Logger{}).ValidateOAuth(context.Background()); err != nil {
+		t.Fatalf("ValidateOAuth = %v, want the saved token adopted", err)
+	}
+
+	if got := holder.Current(); got.Access != saved.OAuthToken || got.Refresh != saved.RefreshToken {
+		t.Fatal("holder still has the expired tokens after the manager adopted the saved ones")
+	}
+}

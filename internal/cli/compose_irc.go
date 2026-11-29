@@ -118,10 +118,19 @@ func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder)
 		if err := manager.Refresh(ctx); err != nil {
 			return auth.RefreshResult{}, err
 		}
-		credentials := manager.Credentials()
-		refreshed := auth.RefreshResult{AccessToken: credentials.OAuthToken, RefreshToken: credentials.RefreshToken, RefreshedAt: at, RefreshTokenUpdated: true}
+		current := manager.Credentials()
+		refreshed := auth.RefreshResult{AccessToken: current.OAuthToken, RefreshToken: current.RefreshToken, RefreshedAt: at, RefreshTokenUpdated: true}
 		holder.ApplyRefresh(refreshed)
 		return refreshed, nil
+	}
+	// A Validate that adopts the token another process saved installs it
+	// without calling Persist, so the holder catches up here.
+	validate := func(ctx context.Context) error {
+		err := manager.Validate(ctx)
+		if current := manager.Credentials(); current.OAuthToken != holder.Current().Access {
+			holder.ApplyRefresh(auth.RefreshResult{AccessToken: current.OAuthToken, RefreshToken: current.RefreshToken})
+		}
+		return err
 	}
 	callback := func(_ context.Context, refreshed auth.RefreshResult) error {
 		holder.ApplyRefresh(refreshed)
@@ -131,5 +140,5 @@ func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder)
 		persistenceMu.Unlock()
 		return err
 	}
-	return ircAuth{refresh: refresh, onRefresh: callback, validate: manager.Validate}
+	return ircAuth{refresh: refresh, onRefresh: callback, validate: validate}
 }
