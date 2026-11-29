@@ -125,8 +125,10 @@ func TestStatusBarShowsAccountCountsOnlyOnOwnChannel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newLiveHarness(t, "example", configLoggedInAs(tt.username), livechattest.NewFake(1))
-			h.m.services.followerLookup = &appFakeFollowerLookup{}
-			h.m.services.subscriptionLookup = &appFakeSubscriptionLookup{}
+			useBroadcast(&h.m, "", broadcast.Ports{
+				Followers:     &appFakeFollowerLookup{},
+				Subscriptions: &appFakeSubscriptionLookup{},
+			})
 			h.resize(160, 24)
 
 			h.send(channelMetricsResolvedMsg{

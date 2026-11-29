@@ -69,26 +69,15 @@ func (m *shellModel) openChannelPicker() tea.Cmd {
 // and accepts any typed name, so the failure is reported inline and the
 // request is not retried on every open.
 func (m *shellModel) scheduleFollowedChannelsLookup() tea.Cmd {
-	if m.services.followedChannels == nil || m.followedChannelsRequested {
+	if !m.services.broadcast.Has(broadcast.FeatureFollowedChannels) || m.followedChannelsRequested {
 		return nil
 	}
 	m.followedChannelsRequested = true
 	m.channelPicker.loading = true
-	lookup := m.services.followedChannels
-	userLookup := m.services.userLookup
-	username := m.effectiveConfig.Twitch.Username
-	knownID := m.selfBroadcasterID
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
-		if err != nil {
-			return followedChannelsResolvedMsg{err: err}
-		}
-		channels, err := lookup.GetFollowedChannels(ctx, id)
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		channels, err := session.FollowedChannels(ctx)
 		return followedChannelsResolvedMsg{channels: channels, err: err}
-	}
+	})
 }
 
 func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {

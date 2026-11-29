@@ -129,38 +129,22 @@ type clipCreatedMsg struct {
 // send flow uses) carry progress and the result back to the status line,
 // since a clip isn't itself a chat message.
 func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets) tea.Cmd {
-	if m.services.clipManager == nil {
+	if !m.services.broadcast.Has(broadcast.FeatureClips) {
 		state.sendState = composerSendFailed
 		state.sendFeedback = "clip: unavailable (requires Twitch API credentials; run `twi login`)"
 		return nil
 	}
 
-	clipManager := m.services.clipManager
-	userLookup := m.services.userLookup
 	channel := state.name
-	knownID := state.broadcasterID
-	if knownID == "" && strings.EqualFold(channel, m.effectiveConfig.Twitch.Username) {
-		knownID = m.selfBroadcasterID
-	}
+	target := broadcast.ClipTarget{Login: channel, ID: state.broadcasterID}
 
 	state.sendState = composerSendSending
 	state.sendFeedback = "clip: creating..."
 
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		id, err := resolveBroadcasterID(ctx, userLookup, channel, knownID)
-		if err != nil {
-			return clipCreatedMsg{channel: channel, offsets: offsets, err: err}
-		}
-		clip, err := clipManager.CreateClip(ctx, id)
-		if err != nil {
-			return clipCreatedMsg{channel: channel, broadcasterID: id, offsets: offsets, err: err}
-		}
-		return clipCreatedMsg{channel: channel, broadcasterID: id, offsets: offsets, clip: clip}
-	}
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		result, err := session.CreateClip(ctx, target)
+		return clipCreatedMsg{channel: channel, broadcasterID: result.BroadcasterID, offsets: offsets, clip: result.Clip, err: err}
+	})
 }
 
 func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
@@ -176,11 +160,6 @@ func (m shellModel) applyClipCreated(msg clipCreatedMsg) shellModel {
 	}
 	if msg.broadcasterID != "" {
 		state.broadcasterID = msg.broadcasterID
-		// selfBroadcasterID is the logged-in user's own ID; only a clip of the
-		// user's own channel resolves to it.
-		if strings.EqualFold(state.name, m.effectiveConfig.Twitch.Username) {
-			m.selfBroadcasterID = msg.broadcasterID
-		}
 	}
 	if msg.err != nil {
 		state.sendState = composerSendFailed

@@ -66,9 +66,10 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	fake := &appFakeClipManager{clip: broadcast.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"}}
 	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
-	model.services.clipManager = fake
-	model.services.userLookup = &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "456", Login: "example"}}}
-	model.selfBroadcasterID = "123"
+	useBroadcast(&model, "123", broadcast.Ports{
+		Clips: fake,
+		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "456", Login: "example"}}},
+	})
 	model.activeChannelState().composerText = "/clip T-5m"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -90,8 +91,8 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	if fake.calls != 1 || fake.lastID != "456" {
 		t.Fatalf("CreateClip calls = %d lastID = %q, want 1 call for the active channel's broadcaster 456", fake.calls, fake.lastID)
 	}
-	if model.selfBroadcasterID != "123" {
-		t.Fatalf("selfBroadcasterID = %q, want unchanged 123 (clipped channel is not the logged-in user)", model.selfBroadcasterID)
+	if got := model.services.broadcast.KnownSelfID(); got != "123" {
+		t.Fatalf("selfBroadcasterID = %q, want unchanged 123 (clipped channel is not the logged-in user)", got)
 	}
 	feedback := model.activeChannelState().sendFeedback
 	if !strings.Contains(feedback, "https://clips.twitch.tv/abc/edit") || !strings.Contains(feedback, "5m ago") {
@@ -108,7 +109,7 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
 	model.focus = focusComposer
-	model.services.clipManager = &appFakeClipManager{}
+	useBroadcast(&model, "", broadcast.Ports{Clips: &appFakeClipManager{}})
 	model.activeChannelState().composerText = "/clip T-2m T-4m"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -145,7 +146,7 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.services.clipManager = helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})
+	useBroadcast(&model, "", broadcast.Ports{Clips: helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})})
 	state := model.channels.ensure("example")
 	state.broadcasterID = "123"
 	model.channels.active = "example"
@@ -170,7 +171,7 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	model.services.clipManager = helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})
+	useBroadcast(&model, "", broadcast.Ports{Clips: helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})})
 	state := model.channels.ensure("example")
 	state.broadcasterID = "123"
 	model.channels.active = "example"

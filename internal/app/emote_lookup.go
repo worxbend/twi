@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/assets"
@@ -22,12 +21,12 @@ type emoteIndexResolvedMsg struct {
 }
 
 // scheduleBroadcasterIDLookup resolves the active channel's broadcaster user
-// ID via the shared Twitch user lookup, so channel-specific emote lookup
-// (which Twitch Helix keys by broadcaster ID, not login) needs no separate
-// credential plumbing. A missing/failed lookup just means emote search falls
-// back to global emotes only.
+// ID via the broadcast session's user lookup, so channel-specific emote
+// lookup (which Twitch Helix keys by broadcaster ID, not login) needs no
+// separate credential plumbing. A missing/failed lookup just means emote
+// search falls back to global emotes only.
 func (m *shellModel) scheduleBroadcasterIDLookup() tea.Cmd {
-	if m.services.userLookup == nil {
+	if !m.services.broadcast.Has(broadcast.FeatureUsers) {
 		return nil
 	}
 	channel := m.activeChannelName()
@@ -36,25 +35,13 @@ func (m *shellModel) scheduleBroadcasterIDLookup() tea.Cmd {
 		return nil
 	}
 	state.broadcasterIDRequested = true
-	lookup := m.services.userLookup
 	key := twitch.ChannelKey(channel)
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		results, err := lookup.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: []string{channel}})
-		var userID string
-		if err == nil {
-			for _, result := range results {
-				if strings.EqualFold(result.Login, channel) && result.UserID != "" {
-					userID = result.UserID
-					break
-				}
-			}
-		}
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		// An unresolved channel leaves userID empty, which the apply step
+		// ignores; the error itself is not surfaced.
+		userID, _ := session.UserID(ctx, channel)
 		return broadcasterIDResolvedMsg{channel: key, userID: userID}
-	}
+	})
 }
 
 func (m *shellModel) applyBroadcasterIDResult(msg broadcasterIDResolvedMsg) {

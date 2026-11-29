@@ -19,7 +19,6 @@ const channelMetricsPollInterval = 120 * time.Second
 type channelMetricsTickMsg struct{}
 
 type channelMetricsResolvedMsg struct {
-	broadcasterID    string
 	followers        broadcast.FollowersPage
 	followersErr     error
 	subscriptions    broadcast.SubscriptionsPage
@@ -30,7 +29,7 @@ type channelMetricsResolvedMsg struct {
 // channelMetricsPollInterval. Disabled (both lookups nil) without live
 // credentials or the relevant scopes.
 func (m *shellModel) scheduleChannelMetricsTick() tea.Cmd {
-	if (m.services.followerLookup == nil && m.services.subscriptionLookup == nil) || m.metrics.channelMetricsTickScheduled {
+	if !hasChannelMetrics(m.services.broadcast) || m.metrics.channelMetricsTickScheduled {
 		return nil
 	}
 	m.metrics.channelMetricsTickScheduled = true
@@ -40,44 +39,35 @@ func (m *shellModel) scheduleChannelMetricsTick() tea.Cmd {
 }
 
 func (m shellModel) resolveChannelMetricsCommand() tea.Cmd {
-	if m.services.followerLookup == nil && m.services.subscriptionLookup == nil {
+	if !hasChannelMetrics(m.services.broadcast) {
 		return nil
 	}
-	followerLookup := m.services.followerLookup
-	subscriptionLookup := m.services.subscriptionLookup
-	userLookup := m.services.userLookup
-	username := m.effectiveConfig.Twitch.Username
-	knownID := m.selfBroadcasterID
-
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
+	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+		metrics, err := session.Metrics(ctx)
 		if err != nil {
 			return channelMetricsResolvedMsg{followersErr: err, subscriptionsErr: err}
 		}
+		return channelMetricsResolvedMsg{
+			followers:        metrics.Followers,
+			followersErr:     metrics.FollowersErr,
+			subscriptions:    metrics.Subscriptions,
+			subscriptionsErr: metrics.SubscriptionsErr,
+		}
+	})
+}
 
-		msg := channelMetricsResolvedMsg{broadcasterID: id}
-		if followerLookup != nil {
-			msg.followers, msg.followersErr = followerLookup.GetChannelFollowers(ctx, id, 25)
-		}
-		if subscriptionLookup != nil {
-			msg.subscriptions, msg.subscriptionsErr = subscriptionLookup.GetBroadcasterSubscriptions(ctx, id, 1)
-		}
-		return msg
-	}
+// hasChannelMetrics reports whether session can fetch either count.
+func hasChannelMetrics(session *broadcast.Session) bool {
+	return session.Has(broadcast.FeatureFollowers) || session.Has(broadcast.FeatureSubscriptions)
 }
 
 func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellModel {
-	if msg.broadcasterID != "" {
-		m.selfBroadcasterID = msg.broadcasterID
-	}
-	if m.services.followerLookup != nil && msg.followersErr != nil {
+	followers := m.services.broadcast.Has(broadcast.FeatureFollowers)
+	subscriptions := m.services.broadcast.Has(broadcast.FeatureSubscriptions)
+	if followers && msg.followersErr != nil {
 		m.debugChannelMetricsFailed("followers", msg.followersErr)
 	}
-	if m.services.followerLookup != nil && msg.followersErr == nil {
+	if followers && msg.followersErr == nil {
 		m.metrics.followerCount = msg.followers.Total
 		m.metrics.followerCountKnown = true
 		m.applyNewFollowerActivity(msg.followers.Followers)
@@ -88,10 +78,10 @@ func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellMode
 			m.activeChannelState().roster.applyFollowers(msg.followers.Followers)
 		}
 	}
-	if m.services.subscriptionLookup != nil && msg.subscriptionsErr != nil {
+	if subscriptions && msg.subscriptionsErr != nil {
 		m.debugChannelMetricsFailed("subscriptions", msg.subscriptionsErr)
 	}
-	if m.services.subscriptionLookup != nil && msg.subscriptionsErr == nil {
+	if subscriptions && msg.subscriptionsErr == nil {
 		m.metrics.subscriberCount = msg.subscriptions.Total
 		m.metrics.subscriberCountKnown = true
 	}

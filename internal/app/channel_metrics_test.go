@@ -12,11 +12,12 @@ import (
 
 func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 	model := newMockModel("example", configLoggedInAs("example"))
-	model.selfBroadcasterID = "123"
-	model.services.followerLookup = &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 42, Followers: []broadcast.Follower{
-		{UserID: "1", UserName: "Viewer1"},
-	}}}
-	model.services.subscriptionLookup = &appFakeSubscriptionLookup{page: broadcast.SubscriptionsPage{Total: 7, Points: 9}}
+	useBroadcast(&model, "123", broadcast.Ports{
+		Followers: &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 42, Followers: []broadcast.Follower{
+			{UserID: "1", UserName: "Viewer1"},
+		}}},
+		Subscriptions: &appFakeSubscriptionLookup{page: broadcast.SubscriptionsPage{Total: 7, Points: 9}},
+	})
 
 	cmd := model.resolveChannelMetricsCommand()
 	if cmd == nil {
@@ -50,9 +51,10 @@ func TestChannelMetricsNilLookupsSkipNetwork(t *testing.T) {
 
 func TestChannelMetricsErrorLeavesCountsUnknown(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.selfBroadcasterID = "123"
-	model.services.followerLookup = &appFakeFollowerLookup{err: errors.New("twitch says no")}
-	model.services.subscriptionLookup = &appFakeSubscriptionLookup{err: errors.New("twitch says no")}
+	useBroadcast(&model, "123", broadcast.Ports{
+		Followers:     &appFakeFollowerLookup{err: errors.New("twitch says no")},
+		Subscriptions: &appFakeSubscriptionLookup{err: errors.New("twitch says no")},
+	})
 
 	msg := model.resolveChannelMetricsCommand()().(channelMetricsResolvedMsg)
 	model = model.applyChannelMetrics(msg)
@@ -66,9 +68,11 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 		cfg := config.Default()
 		cfg.Twitch.Username = username
 		model := newMockModel("example", cfg)
-		model.services.followerLookup = &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
-			{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
-		}}}
+		useBroadcast(&model, "", broadcast.Ports{
+			Followers: &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
+				{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
+			}}},
+		})
 		model.activeChannelState().roster.ensure("viewer", time.Now())
 		return model
 	}
@@ -77,7 +81,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 	}}
 
 	watching := newModelWithFollowerPage("streamer")
-	watching = watching.applyChannelMetrics(channelMetricsResolvedMsg{broadcasterID: "123", followers: followerPage})
+	watching = watching.applyChannelMetrics(channelMetricsResolvedMsg{followers: followerPage})
 	entry, ok := watching.activeChannelState().roster.lookup("viewer")
 	if !ok {
 		t.Fatal("roster entry for viewer missing")
@@ -87,7 +91,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 	}
 
 	own := newModelWithFollowerPage("example")
-	own = own.applyChannelMetrics(channelMetricsResolvedMsg{broadcasterID: "123", followers: followerPage})
+	own = own.applyChannelMetrics(channelMetricsResolvedMsg{followers: followerPage})
 	entry, ok = own.activeChannelState().roster.lookup("viewer")
 	if !ok || !entry.FollowKnown {
 		t.Fatal("roster not annotated while watching the logged-in user's own channel")
@@ -96,8 +100,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 
 func TestChannelMetricsTickReschedulesAndResolvesAgain(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.selfBroadcasterID = "123"
-	model.services.followerLookup = &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1}}
+	useBroadcast(&model, "123", broadcast.Ports{Followers: &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1}}})
 
 	cmd := model.scheduleChannelMetricsTick()
 	if cmd == nil {

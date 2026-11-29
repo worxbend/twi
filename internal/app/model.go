@@ -104,9 +104,6 @@ type shellModel struct {
 	notifications             systemNotifications
 	followedChannelList       []broadcast.FollowedChannel
 	followedChannelsRequested bool
-	// selfBroadcasterID is the token owner's Twitch user ID, resolved once
-	// and needed by every broadcaster-scoped Helix call.
-	selfBroadcasterID string
 }
 
 // twitchServices are the collaborators the shell reaches Twitch through.
@@ -126,19 +123,11 @@ type twitchServices struct {
 	// notifier raises desktop notifications; nil disables them.
 	systemNotifier SystemNotifier
 	// broadcast runs the broadcast-metadata use cases: the LIVE indicator,
-	// the Stream Info and Misc tabs and category search. A nil session, or a
-	// nil port inside it, switches those features off.
+	// follower and subscriber counts, the Stream Info and Misc tabs, category
+	// search, /clip, the channel picker's follow list and the broadcaster IDs
+	// emote search needs. It caches the token owner's user ID. A nil session,
+	// or a nil port inside it, switches those features off.
 	broadcast *broadcast.Session
-	// userLookup resolves logins to user IDs, for the broadcaster ID the
-	// Helix calls need and for channel-specific emote autocomplete.
-	userLookup broadcast.UserLookup
-	// clipManager backs the /clip command.
-	clipManager broadcast.ClipManager
-	// followerLookup and subscriptionLookup back the status line's counts.
-	followerLookup     broadcast.FollowerLookup
-	subscriptionLookup broadcast.SubscriptionLookup
-	// followedChannels backs the channel picker's autocomplete.
-	followedChannels broadcast.FollowedChannelLookup
 }
 
 var _ tea.Model = shellModel{}
@@ -208,14 +197,9 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 		model.sourceDetail = opts.SourceDetail
 	}
 	model.services = twitchServices{
-		client:             client,
-		systemNotifier:     opts.SystemNotifier,
-		broadcast:          newBroadcastSession(cfg, opts),
-		userLookup:         opts.UserLookup,
-		followerLookup:     opts.FollowerLookup,
-		subscriptionLookup: opts.SubscriptionLookup,
-		clipManager:        opts.ClipManager,
-		followedChannels:   opts.FollowedChannels,
+		client:         client,
+		systemNotifier: opts.SystemNotifier,
+		broadcast:      newBroadcastSession(cfg, opts),
 	}
 	model.emotes.emoteIndex = opts.EmoteIndex
 	model.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)
