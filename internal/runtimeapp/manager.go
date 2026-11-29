@@ -19,13 +19,13 @@ type TokenProvider interface {
 	Validate(context.Context, secret.Secret) error
 }
 type GrantLookup interface {
-	GetGrants(context.Context, []string) ([]twitch.AuthorizationGrant, error)
+	GetGrants(context.Context, []string) ([]auth.AuthorizationGrant, error)
 }
 type Config struct {
 	Tokens     TokenProvider
 	Grants     GrantLookup
 	Moderators twitch.ModeratedChannelLookup
-	Sender     twitch.TokenIdentity
+	Sender     auth.TokenIdentity
 }
 type Manager struct {
 	mu                 sync.RWMutex
@@ -37,12 +37,12 @@ type Manager struct {
 
 func New(config Config) *Manager { return &Manager{config: config, moderators: map[string]bool{}} }
 func (m *Manager) Token() string { m.mu.RLock(); defer m.mu.RUnlock(); return m.token.Reveal() }
-func (m *Manager) Identity() twitch.TokenIdentity {
+func (m *Manager) Identity() auth.TokenIdentity {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.config.Sender
 }
-func (m *Manager) SetSender(sender twitch.TokenIdentity) {
+func (m *Manager) SetSender(sender auth.TokenIdentity) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.config.Sender = sender
@@ -100,7 +100,7 @@ func (m *Manager) AuthorizeDestination(ctx context.Context, broadcasterID string
 	if err != nil {
 		return err
 	}
-	byID := map[string]twitch.AuthorizationGrant{}
+	byID := map[string]auth.AuthorizationGrant{}
 	for _, grant := range grants {
 		byID[grant.UserID] = grant
 	}

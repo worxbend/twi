@@ -25,9 +25,9 @@ type grants struct {
 	calls        int
 }
 
-func (g *grants) GetGrants(_ context.Context, ids []string) ([]twitch.AuthorizationGrant, error) {
+func (g *grants) GetGrants(_ context.Context, ids []string) ([]auth.AuthorizationGrant, error) {
 	g.calls++
-	result := []twitch.AuthorizationGrant{}
+	result := []auth.AuthorizationGrant{}
 	for _, id := range ids {
 		scopes := []auth.Scope{}
 		if id == "sender" {
@@ -36,7 +36,7 @@ func (g *grants) GetGrants(_ context.Context, ids []string) ([]twitch.Authorizat
 		if id == "broadcaster" && g.channelBot {
 			scopes = []auth.Scope{"channel:bot"}
 		}
-		result = append(result, twitch.AuthorizationGrant{UserID: id, Authorized: true, Scopes: scopes})
+		result = append(result, auth.AuthorizationGrant{UserID: id, Authorized: true, Scopes: scopes})
 	}
 	return result, nil
 }
@@ -57,7 +57,7 @@ func TestAppAuthorizationRequiresFreshDelegatedSenderAndDestinationGrants(t *tes
 	t.Parallel()
 	tokens := &appTokens{}
 	authority := &grants{senderScopes: []auth.Scope{"user:write:chat", "user:bot"}, channelBot: true}
-	manager := New(Config{Tokens: tokens, Grants: authority, Sender: twitch.TokenIdentity{UserID: "sender", Login: "bot"}})
+	manager := New(Config{Tokens: tokens, Grants: authority, Sender: auth.TokenIdentity{UserID: "sender", Login: "bot"}})
 	if err := manager.ValidateIfDue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestAppModeratorAlternativeRequiresActualRoleProof(t *testing.T) {
 	t.Parallel()
 	authority := &grants{senderScopes: []auth.Scope{"user:write:chat", "user:bot", "user:read:moderated_channels"}}
 	roles := &moderatorProof{verified: true}
-	manager := New(Config{Tokens: &appTokens{}, Grants: authority, Moderators: roles, Sender: twitch.TokenIdentity{UserID: "sender"}})
+	manager := New(Config{Tokens: &appTokens{}, Grants: authority, Moderators: roles, Sender: auth.TokenIdentity{UserID: "sender"}})
 	if err := manager.AuthorizeDestination(context.Background(), "broadcaster"); err != nil {
 		t.Fatal(err)
 	}
