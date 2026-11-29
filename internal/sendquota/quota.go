@@ -74,12 +74,6 @@ func FailFastIf(fail bool) WaitPolicy {
 	return Wait
 }
 
-// AcquireForRole forwards to Default().AcquireForRole for callers not yet
-// given a Store.
-func AcquireForRole(ctx context.Context, account, channel string, role Role, fail bool, interval time.Duration) error {
-	return Default().AcquireForRole(ctx, Permit{Account: account, Channel: channel, Role: role, Policy: FailFastIf(fail), Interval: interval})
-}
-
 // AcquireForRole reserves before sending; a crash consumes the permit until
 // its window expires. It applies both shared account buckets. Every
 // reservation counts against the normal 20/30s bucket; proven privileged

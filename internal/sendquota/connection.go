@@ -25,12 +25,6 @@ const (
 	ConnectionJoins ConnectionKind = "joins"
 )
 
-// AcquireConnection forwards to Default().AcquireConnection for callers not
-// yet given a Store.
-func AcquireConnection(ctx context.Context, account, kind string, count int) error {
-	return Default().AcquireConnection(ctx, account, ConnectionKind(kind), count)
-}
-
 // AcquireConnection coordinates normal-account IRC joins and managed
 // authentication attempts, waiting until count permits of kind are free.
 // Join permits are reserved at the upstream writer boundary, including

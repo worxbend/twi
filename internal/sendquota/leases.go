@@ -53,12 +53,6 @@ type ChannelLease struct {
 	reclaimed int
 }
 
-// ReserveChannels forwards to Default().ReserveChannels for callers not yet
-// given a Store.
-func ReserveChannels(ctx context.Context, account string, channels []string) (*ChannelLease, error) {
-	return Default().ReserveChannels(ctx, account, channels)
-}
-
 // ReserveChannels leases channels for account until Close. The lease counts
 // against the account's room cap across every process sharing the Store.
 func (s *Store) ReserveChannels(ctx context.Context, account string, channels []string) (*ChannelLease, error) {
