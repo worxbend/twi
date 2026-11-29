@@ -27,7 +27,13 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path str
 	defer source.Close()
 	var display livechat.Source = source
 	if len(allowSend) > 0 && allowSend[0] {
-		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
+		sendCfg := cfg
+		status, err := r.applyStoredCredentials(ctx, &sendCfg)
+		if err != nil {
+			fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
+			return exitLocalIO
+		}
+		sender, err := r.newAcknowledgedSender(ctx, sendCfg, status)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return classifyProducerError(err)

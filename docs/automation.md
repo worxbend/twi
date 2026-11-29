@@ -99,8 +99,9 @@ Consumer broken pipes succeed; producer broken pipes stop sends and fail with 7
 because receipts cannot be reported reliably.
 
 Saved credentials that cannot be loaded at startup exit 7 in `consume`,
-`record`, `produce` and live `chat` (IRC and EventSub). Once a reader is
-running, its token validation or refresh may have to reload or save the
+`record`, `produce`, live `chat` (IRC and EventSub) and `chat --history
+--allow-send`. Once a reader is running, its token validation or refresh
+may have to reload or save the
 private credentials. If that store step fails, `consume` and `record` exit 4,
 not 7: the reader cannot become or stay ready, which ADR 0007 and PLAN.md §7
 class as a readiness failure. `produce` sender setup reports the same store

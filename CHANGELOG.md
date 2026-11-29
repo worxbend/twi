@@ -73,6 +73,8 @@ report their build revision and `development` unless an explicit version is supp
 
 - `twi chat` exits 7 (local storage), not 1, when saved credentials cannot
   be loaded, as `produce` and `consume` do.
+- `twi chat --history PATH --allow-send` exits 7 (local storage), not 4,
+  when saved credentials cannot be loaded, like live chat.
 - `twi chat --record-history` no longer pauses incoming chat while a history
   write is in flight: joins, parts, gaps and messages reach the recorder
   without waiting on the disk.

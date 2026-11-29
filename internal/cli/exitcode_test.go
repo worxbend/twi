@@ -88,6 +88,13 @@ var exitPins = []exitPin{
 		withFailingTUI(r)
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path}
 	}},
+	// Saved credentials that fail to load are local storage on every chat
+	// path, as T-199 made live chat (was 4 here).
+	{name: "chat history send credential store failure is local storage", want: 7, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
+		path, _, _ := historyFixture(t, 1)
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}
+	}},
 
 	{name: "login with an unknown flag is usage", want: 2, args: fixedArgs("login", "--nope")},
 	{name: "login with an unknown capability is usage", want: 2, args: fixedArgs("login", "--capability", "nope")},
