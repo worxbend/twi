@@ -15,16 +15,18 @@ import (
 
 // fakeStore logs every store call. A non-nil gate blocks the named call
 // until the gate is closed, and entered (buffered) signals the first such
-// call; appendErr fails every AppendBatch; beats logs every Heartbeat.
+// call; appendErr fails every AppendBatch; beats logs every Heartbeat;
+// commitDelay is how long each AppendBatch takes, on a synctest fake clock.
 type fakeStore struct {
-	mu        sync.Mutex
-	calls     []string
-	gaps      []history.Gap
-	gateCall  string
-	gate      chan struct{}
-	entered   chan struct{}
-	appendErr error
-	beats     bool
+	mu          sync.Mutex
+	calls       []string
+	gaps        []history.Gap
+	gateCall    string
+	gate        chan struct{}
+	entered     chan struct{}
+	appendErr   error
+	beats       bool
+	commitDelay time.Duration
 }
 
 func (s *fakeStore) log(call string) {
@@ -79,6 +81,7 @@ func (s *fakeStore) AddGap(_ context.Context, g history.Gap) error {
 
 func (s *fakeStore) AppendBatch(_ context.Context, records []automation.Record) ([]history.AppendResult, error) {
 	s.log(fmt.Sprintf("append:%d", len(records)))
+	time.Sleep(s.commitDelay)
 	return nil, s.appendErr
 }
 

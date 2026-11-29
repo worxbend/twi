@@ -228,86 +228,150 @@ func TestRecorderFailureSurfacesOnErrors(t *testing.T) {
 // TestRecorderQueueOverflowEndsCaptureUnclean pins the full-queue contract:
 // Offer never waits, the first refused command ends capture with ErrOverflow,
 // queued records are still stored, and the gap cause is recorder_overflow.
-// While a batch commits, the bound is the next batch plus a full queue.
+// While a batch commits, the bound is the next batch plus a full queue:
+// queueSize + 2*BatchSize events fit and one more ends capture. On the fake
+// clock the run goroutine has filled the next batch before the queue fills.
 func TestRecorderQueueOverflowEndsCaptureUnclean(t *testing.T) {
-	store := &fakeStore{gateCall: "append:100", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
-	r := openFake(t, store, "alpha")
-	at := time.Now().UTC()
-	r.Offer(readyEvent("alpha", at))
-	for i := range BatchSize {
-		r.Offer(messageEvent("alpha", fmt.Sprint(i), at))
-	}
-	<-store.entered
-	for i := range BatchSize + queueSize + 1 {
-		r.Offer(messageEvent("alpha", fmt.Sprint("late", i), at))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{gateCall: "append:100", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+		r := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		r.Offer(readyEvent("alpha", at))
+		offerMessages(r, "first", BatchSize, at)
+		<-store.entered
+		offerMessages(r, "next", BatchSize, at)
+		synctest.Wait()
+		offerMessages(r, "queued", queueSize, at)
+		synctest.Wait()
+		select {
+		case err := <-r.Errors():
+			t.Fatalf("Errors() = %v at the bound, want no failure yet", err)
+		default:
+		}
+		r.Offer(messageEvent("alpha", "over", at))
 
-	if err := <-r.Errors(); !errors.Is(err, ErrOverflow) {
-		t.Fatalf("Errors() = %v, want ErrOverflow", err)
+		if err := <-r.Errors(); !errors.Is(err, ErrOverflow) {
+			t.Fatalf("Errors() = %v, want ErrOverflow", err)
+		}
+		close(store.gate)
+		if err := r.Close(); !errors.Is(err, ErrOverflow) {
+			t.Fatalf("Close() = %v, want ErrOverflow", err)
+		}
+		calls := store.recorded()
+		if !slices.Contains(calls, "gap:alpha:recorder_overflow") || calls[len(calls)-1] != "end:clean=false" {
+			t.Fatalf("store calls = %q, want a recorder_overflow gap and an unclean end", calls)
+		}
+	})
+}
+
+// TestRecorderAbsorbsBurstWhileCommitsLag pins PERF-015's queue sizing on a
+// fake clock, so host load cannot decide it: 2,000 events at 2,000/s (20
+// every 10 ms) survive a first commit that runs 500 ms, twice the 250 ms
+// queueSize is sized from, while every later commit keeps the 2,000
+// records/s ingest objective (50 ms a batch). The first batch is complete
+// at 50 ms and its gate opens at 500 ms, so with its own 50 ms that commit
+// ends at 550 ms. burst_test.go runs the same burst against real SQLite.
+func TestRecorderAbsorbsBurstWhileCommitsLag(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const burst, perTick, gateOpens = 2_000, 20, 500 * time.Millisecond
+		store := &fakeStore{gateCall: "append:100", gate: make(chan struct{}), commitDelay: 50 * time.Millisecond}
+		time.AfterFunc(gateOpens, func() { close(store.gate) })
+		r := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		r.Offer(readyEvent("alpha", at))
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for sent := 0; sent < burst; sent += perTick {
+			<-ticker.C
+			offerMessages(r, fmt.Sprint("burst", sent, "-"), perTick, at)
+		}
+
+		if err := r.Close(); err != nil {
+			t.Fatalf("recorder ended with %v after the burst", err)
+		}
+		if stored := appendedRecords(store.recorded()); stored != burst {
+			t.Fatalf("stored %d records, want %d", stored, burst)
+		}
+	})
+}
+
+// offerMessages offers count messages to alpha, with ids prefix0, prefix1...
+func offerMessages(r *Recorder, prefix string, count int, at time.Time) {
+	for i := range count {
+		r.Offer(messageEvent("alpha", fmt.Sprint(prefix, i), at))
 	}
-	close(store.gate)
-	if err := r.Close(); !errors.Is(err, ErrOverflow) {
-		t.Fatalf("Close() = %v, want ErrOverflow", err)
+}
+
+// appendedRecords sums the record counts of the append calls in calls.
+func appendedRecords(calls []string) int {
+	total := 0
+	for _, call := range calls {
+		var count int
+		if _, err := fmt.Sscanf(call, "append:%d", &count); err == nil {
+			total += count
+		}
 	}
-	calls := store.recorded()
-	if !slices.Contains(calls, "gap:alpha:recorder_overflow") || calls[len(calls)-1] != "end:clean=false" {
-		t.Fatalf("store calls = %q, want a recorder_overflow gap and an unclean end", calls)
-	}
+	return total
 }
 
 // TestRecorderBatchesWhileCommitting pins PERF-015's double buffer: while a
 // batch commits, the run goroutine keeps draining the queue into the next
 // batch, and the store still sees every call in event order.
 func TestRecorderBatchesWhileCommitting(t *testing.T) {
-	store := &fakeStore{gateCall: "append:100", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
-	r := openFake(t, store, "alpha")
-	at := time.Now().UTC()
-	r.Offer(readyEvent("alpha", at))
-	for i := range BatchSize {
-		r.Offer(messageEvent("alpha", fmt.Sprint(i), at))
-	}
-	<-store.entered
-	for i := range BatchSize - 1 {
-		r.Offer(messageEvent("alpha", fmt.Sprint("next", i), at))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{gateCall: "append:100", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+		r := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		r.Offer(readyEvent("alpha", at))
+		offerMessages(r, "first", BatchSize, at)
+		<-store.entered
+		offerMessages(r, "next", BatchSize-1, at)
 
-	eventually(t, func() bool { return len(r.queue) == 0 }, "queue not drained while a batch commits")
-	r.Offer(overflowEvent(at, at.Add(time.Second), 1))
-	close(store.gate)
-	if err := r.Close(); err != nil {
-		t.Fatal(err)
-	}
+		synctest.Wait()
+		if queued := len(r.queue); queued != 0 {
+			t.Fatalf("%d commands still queued while a batch commits, want 0", queued)
+		}
+		r.Offer(overflowEvent(at, at.Add(time.Second), 1))
+		close(store.gate)
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
 
-	want := []string{"begin:alpha", "append:100", "append:99", "gap:alpha:upstream_overflow", "end:clean=true"}
-	if got := store.recorded(); !slices.Equal(got, want) {
-		t.Fatalf("store calls = %q, want %q", got, want)
-	}
+		want := []string{"begin:alpha", "append:100", "append:99", "gap:alpha:upstream_overflow", "end:clean=true"}
+		if got := store.recorded(); !slices.Equal(got, want) {
+			t.Fatalf("store calls = %q, want %q", got, want)
+		}
+	})
 }
 
 // TestRecorderControlDoesNotWaitOnStoreIO pins DATA-016: while the run
 // goroutine is stuck in a store write, Offer and the control calls return
-// at once instead of waiting on the store.
+// at once instead of waiting on the store. On the fake clock the 10 ms
+// deadline passes only if the hand-off itself blocks, not when a loaded host
+// is slow to schedule it.
 func TestRecorderControlDoesNotWaitOnStoreIO(t *testing.T) {
-	store := &fakeStore{gateCall: "begin:alpha", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
-	r := openFake(t, store, "alpha")
-	defer r.Close()
-	defer close(store.gate)
-	r.Offer(readyEvent("alpha", time.Now().UTC()))
-	<-store.entered
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{gateCall: "begin:alpha", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+		r := openFake(t, store, "alpha")
+		defer r.Close()
+		defer close(store.gate)
+		r.Offer(readyEvent("alpha", time.Now().UTC()))
+		<-store.entered
 
-	returned := make(chan struct{})
-	go func() {
-		defer close(returned)
-		r.Offer(messageEvent("alpha", "m1", time.Now().UTC()))
-		r.PartChannel("alpha", time.Now().UTC())
-		r.JoinChannel("alpha")
-		r.Stop(time.Now().UTC())
-	}()
-	select {
-	case <-returned:
-	case <-time.After(10 * time.Millisecond):
-		t.Fatal("hand-off waited on a blocked store write")
-	}
+		returned := make(chan struct{})
+		go func() {
+			defer close(returned)
+			r.Offer(messageEvent("alpha", "m1", time.Now().UTC()))
+			r.PartChannel("alpha", time.Now().UTC())
+			r.JoinChannel("alpha")
+			r.Stop(time.Now().UTC())
+		}()
+		select {
+		case <-returned:
+		case <-time.After(10 * time.Millisecond):
+			t.Fatal("hand-off waited on a blocked store write")
+		}
+	})
 }
 
 // TestRecorderObserveWaitsForRoom pins the headless hand-off: Observe waits
