@@ -132,10 +132,10 @@ func (s *channelStateSet) open(channel string) bool {
 	return s.setActive(state.name)
 }
 
-// close removes a channel from the set. When the closed channel was active,
+// part removes a channel from the set. When the parted channel was active,
 // focus moves to its neighbor so the sidebar selection stays where the eye
-// already is; closing the last channel leaves the set empty.
-func (s *channelStateSet) close(channel string) bool {
+// already is; parting the last channel leaves the set empty.
+func (s *channelStateSet) part(channel string) bool {
 	if s == nil {
 		return false
 	}

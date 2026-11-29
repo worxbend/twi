@@ -42,7 +42,7 @@ func (m shellModel) closeChannel(channel string) (shellModel, tea.Cmd) {
 	if name == "" || !m.channelIsOpen(name) {
 		return m, nil
 	}
-	if !m.channels.close(name) {
+	if !m.channels.part(name) {
 		return m, nil
 	}
 	m.partChannelOnTransport(name)
