@@ -208,7 +208,8 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `render` | `twitch`, `theme`, `textsafe`, `emoji`, `termtext`, `display` | lipgloss, x/ansi | `animation`, `reveal`, `app`, L2, adapters |
 | `reveal` | `render`, `display` | none | `app`, bubbletea |
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
-| `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` (`Throttle` only; delivery goes through the `SystemNotifier` port, T-125) | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
+| `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` (`Throttle` only; delivery goes through the `SystemNotifier` port, T-125), `app/timeline` (T-139) | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
+| `app/timeline` | `twitch`, `render`, `reveal` (T-139) | none | `app`, bubbletea (also through an import), lipgloss (its own import; `render` may) |
 | `app/<sub>` | same as `app` minus `app` itself | same | `app` |
 | `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor` | none | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (since T-205), `sendquota`, `assets`, `notify` |
 | `bootstrap` | everything except `app` internals and `cmd/twi`; the only importer of `twitch/irc\|helix\|eventsub` and `history/sqlite` | all | `cmd/twi` |
@@ -309,6 +310,15 @@ T-120 also moved the broadcast-metadata types and ports (`channel.go`,
 `twitch` to `broadcast`. `twitch/helix` implements those ports, so it may
 import `broadcast`; `runtimeapp` reads moderator-role proof through
 `broadcast.ModeratedChannelLookup`.
+
+T-139 added `app/timeline`, the first `app` subpackage: the rules of one
+channel's chat timeline (ingest, reveal settling and moderation
+redaction). The shell keeps the storage and implements the package's
+`Store`, `Moderated` and `View` interfaces. The
+package imports `reveal` for the queue and `render` for the rows it carries,
+so it reaches lipgloss through `render`; its own row denies a direct
+lipgloss import and denies Bubble Tea even through an import. archtest
+gained a `denyDirect` field for the first of those.
 
 ### Enforcement
 

@@ -1,49 +1,30 @@
 package app
 
 import (
-	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/render"
-	"github.com/worxbend/twi/internal/reveal"
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/app/timeline"
 )
 
 type revealTickMsg struct{}
 
-func (m *shellModel) nextRevealID(message twitch.ChatMessage) string {
-	m.nextReveal++
-	base := message.ID
-	if base == "" {
-		base = "message"
-	}
-	return fmt.Sprintf("%s/%d", base, m.nextReveal)
-}
-
-// completeReveals moves finished reveals of the given channel state from the
-// animating set into the static backlog. The scroll-preservation math only
-// applies to the active channel: it is computed from the visible row count,
-// which is the active channel's. Non-active channels already accept new
-// backlog rows without adjusting their saved scroll offset (see applyMessage),
-// so completed reveals there behave the same way. The batch shifts the offset
-// once by its total row delta, so the backlog is counted twice per batch.
-func (m *shellModel) completeReveals(state *channelState, completed []reveal.CompletedReveal) {
-	preserveScrolledView := len(completed) > 0 && state == m.activeChannelState() && state.timeline.scrollOffset > 0
-	beforeRows := 0
-	if preserveScrolledView {
-		beforeRows = m.chatRowCount(m.layout())
-	}
-	for _, reveal := range completed {
-		message, ok := state.timeline.settleReveal(reveal.ID)
-		if !ok {
-			continue
+// advanceReveals moves every channel's reveals one tick, not just the
+// active channel's: a reveal still in flight when the user switches channel
+// would otherwise never complete or reschedule its tick. Only the active
+// channel is on screen, so only its reader keeps their place by rows.
+func (m *shellModel) advanceReveals() (changed, completed bool) {
+	active := m.activeChannelState()
+	for _, state := range m.revealQueueStates() {
+		var rows timeline.RowCounter = offscreenRows{}
+		if state == active {
+			rows = chatTimelineView{m}
 		}
-		m.appendStaticMessage(message, false)
+		advanced := m.timelines.AdvanceReveals(&state.timeline, rows)
+		changed = changed || advanced.Changed
+		completed = completed || advanced.Completed
 	}
-	if preserveScrolledView {
-		state.timeline.scrollOffset = clampMin(state.timeline.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
-	}
+	return changed, completed
 }
 
 // revealQueueStates lists every channel state that can hold a reveal queue:
@@ -103,13 +84,12 @@ func (m *shellModel) refreshActiveRevealRows() {
 	if state.timeline.revealQueue == nil || state.timeline.revealQueue.Len() == 0 {
 		return
 	}
-	layout := m.layout()
-	rowWidth := m.chatMessageContentWidth(layout)
+	view := chatTimelineView{m}
 	for _, id := range state.timeline.activeOrder {
 		message, ok := state.timeline.activeMessages[id]
 		if !ok {
 			continue
 		}
-		state.timeline.revealQueue.ReplaceRows(id, render.Rows(message, m.messageRenderOptions(rowWidth, message, m.continuesActiveGroup(message))))
+		state.timeline.revealQueue.ReplaceRows(id, view.RenderRows(message))
 	}
 }

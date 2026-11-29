@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
@@ -12,7 +13,9 @@ import (
 // reveals still animating in, the local echoes waiting for Twitch's copy,
 // and the reader's place in it. Only this file assigns messages, activeOrder
 // and activeMessages, so the methods below keep activeOrder and
-// activeMessages naming the same reveals.
+// activeMessages naming the same reveals. The rules that decide what goes
+// in live in the timeline package, which reaches this storage through its
+// Store and Moderated interfaces.
 type chatTimeline struct {
 	messages       []twitch.ChatMessage
 	headGroupSeq   int // chatGroupCounter number of messages[0]
@@ -22,19 +25,35 @@ type chatTimeline struct {
 	revealQueue    *reveal.Queue
 	scrollOffset   int
 	unread         int
+	// scrollback caps the settled messages; nonpositive means the default.
+	scrollback int
 }
 
-// clear empties the settled history and the reveals in flight and returns
+var (
+	_ timeline.Store     = (*chatTimeline)(nil)
+	_ timeline.Moderated = (*chatTimeline)(nil)
+)
+
+// ScrollOffset is how many rows the reader has scrolled up from the tail.
+func (t *chatTimeline) ScrollOffset() int { return t.scrollOffset }
+
+// SetScrollOffset moves the reader's place to offset rows above the tail.
+func (t *chatTimeline) SetScrollOffset(offset int) { t.scrollOffset = offset }
+
+// Reveals is the queue of the reveals still animating in.
+func (t *chatTimeline) Reveals() *reveal.Queue { return t.revealQueue }
+
+// Clear empties the settled history and the reveals in flight and returns
 // the view to the live tail, as a CLEARCHAT asks. The reveal queue and the
 // local echoes stay: a reveal this orphans completes without reappearing.
-func (t *chatTimeline) clear() {
+func (t *chatTimeline) Clear() {
 	t.messages = nil
 	t.dropReveals()
 	t.scrollOffset = 0
 }
 
 // dropReveals forgets the reveals in flight. Their queue entries stay, and
-// settleReveal skips them when they complete.
+// SettleReveal skips them when they complete.
 func (t *chatTimeline) dropReveals() {
 	t.activeOrder = nil
 	t.activeMessages = make(map[string]twitch.ChatMessage)
@@ -44,7 +63,7 @@ func (t *chatTimeline) dropReveals() {
 // its local echoes. It changes only this client's view: nothing is sent to
 // Twitch.
 func (t *chatTimeline) clearLocal(cfg reveal.Config, clock reveal.Clock) {
-	t.clear()
+	t.Clear()
 	t.localEchoes = make(map[string]struct{})
 	t.revealQueue = reveal.NewQueue(cfg, clock)
 }
@@ -55,22 +74,23 @@ func (t *chatTimeline) seedSettled(messages []twitch.ChatMessage) {
 	t.messages = messages
 }
 
-// appendSettled adds message to the settled history and trims it to limit.
-func (t *chatTimeline) appendSettled(message twitch.ChatMessage, limit int) {
+// AppendSettled adds message to the settled history and trims it to the
+// scrollback limit.
+func (t *chatTimeline) AppendSettled(message twitch.ChatMessage) {
 	t.messages = append(t.messages, message)
-	t.trimScrollback(limit)
+	t.trimScrollback(t.scrollback)
 }
 
-// queueReveal records message as animating in under id, the id its rows
+// QueueReveal records message as animating in under id, the id its rows
 // were enqueued under in revealQueue.
-func (t *chatTimeline) queueReveal(id string, message twitch.ChatMessage) {
+func (t *chatTimeline) QueueReveal(id string, message twitch.ChatMessage) {
 	t.activeOrder = append(t.activeOrder, id)
 	t.activeMessages[id] = message
 }
 
-// settleReveal takes the reveal id out of the animating set and returns its
+// SettleReveal takes the reveal id out of the animating set and returns its
 // message, or false when id is not animating (a CLEARCHAT dropped it).
-func (t *chatTimeline) settleReveal(id string) (twitch.ChatMessage, bool) {
+func (t *chatTimeline) SettleReveal(id string) (twitch.ChatMessage, bool) {
 	message, ok := t.activeMessages[id]
 	if !ok {
 		return message, false
@@ -214,12 +234,12 @@ func (t *chatTimeline) removeMessageAt(index int) {
 	t.messages = t.messages[:len(t.messages)-1]
 }
 
-// markMessageDeleted marks every message matching pred as deleted, in both the
+// MarkDeleted marks every message matching pred as deleted, in both the
 // settled history and the messages still being revealed. Twitch tells clients
 // to hide a message after the fact (a moderator delete, a timeout, a ban), and
 // the renderer decides what a deleted message looks like, so nothing is
 // dropped here.
-func (t *chatTimeline) markMessageDeleted(pred func(twitch.ChatMessage) bool) {
+func (t *chatTimeline) MarkDeleted(pred func(twitch.ChatMessage) bool) {
 	if t == nil || pred == nil {
 		return
 	}
@@ -274,7 +294,7 @@ func (t *chatTimeline) removeLocalEcho(id string) bool {
 	for _, activeID := range t.activeOrder {
 		message, ok := t.activeMessages[activeID]
 		if ok && message.ID == id {
-			t.settleReveal(activeID)
+			t.SettleReveal(activeID)
 			return true
 		}
 	}

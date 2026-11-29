@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -16,36 +17,7 @@ func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
 		channel = m.activeChannelName()
 	}
 	if state, open := m.channels.lookup(channel); open {
-		state.applyModeration(event)
-	}
-}
-
-// applyModeration redacts messages a moderator removed, rather than echoing
-// the removal as a new chat line.
-//
-// Twitch's CLEARMSG carries the deleted message's text, and reprinting it
-// would put the removed words back on screen - the opposite of what the
-// moderator asked for, on a terminal that is often being streamed. The text
-// stays in the debug log for after-the-fact review and nowhere else.
-func (s *channelState) applyModeration(event twitch.ModerationEvent) {
-	switch event.Type {
-	case twitch.ModerationChatCleared:
-		s.timeline.clear()
-	case twitch.ModerationMessageDeleted:
-		s.timeline.markMessageDeleted(func(msg twitch.ChatMessage) bool {
-			return event.TargetMessageID != "" && msg.ID == event.TargetMessageID
-		})
-	case twitch.ModerationUserBanned, twitch.ModerationUserTimedOut:
-		// A ban or timeout retroactively removes everything that user said,
-		// which is what Twitch's own clients show and what a moderator means
-		// by the action.
-		target := strings.ToLower(strings.TrimSpace(event.TargetLogin))
-		if target == "" {
-			return
-		}
-		s.timeline.markMessageDeleted(func(msg twitch.ChatMessage) bool {
-			return strings.ToLower(strings.TrimSpace(msg.AuthorLogin)) == target
-		})
+		m.timelines.ApplyModeration(&state.timeline, event)
 	}
 }
 
@@ -110,6 +82,8 @@ func (m *shellModel) ingestMessage(message twitch.ChatMessage) []tea.Cmd {
 	return cmds
 }
 
+// enqueueMessage routes message to its channel and, for the active channel,
+// hands it to the timeline rules. It returns the reveal timer to arm, if any.
 func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
 	if state := m.channels.ensure(message.Channel); state != nil { // message arrival may open its channel
 		state.timeline.removeLocalEcho(message.ID)
@@ -123,25 +97,7 @@ func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
 		return nil
 	}
 	message.Channel = state.name
-
-	if state.timeline.scrollOffset > 0 {
-		m.appendStaticMessage(message, true)
-		return nil
-	}
-
-	layout := m.layout()
-	rowWidth := m.chatMessageContentWidth(layout)
-
-	revealID := m.nextRevealID(message)
-	options := m.messageRenderOptions(rowWidth, message, m.continuesActiveGroup(message))
-	result := state.timeline.revealQueue.Enqueue(revealID, render.Rows(message, options))
-	m.completeReveals(state, result.Overflow)
-	if result.Complete != nil {
-		m.appendStaticMessage(message, false)
-		return nil
-	}
-	if result.Queued {
-		state.timeline.queueReveal(revealID, message)
+	if m.timelines.Ingest(&state.timeline, message, chatTimelineView{m}).RevealQueued {
 		return m.scheduleRevealTick()
 	}
 	return nil
@@ -160,15 +116,30 @@ func (m *shellModel) appendStaticMessage(message twitch.ChatMessage, preserveScr
 	if state == nil {
 		state = m.activeChannelState()
 	}
-	beforeRows := 0
-	if preserveScrolledView {
-		beforeRows = m.chatRowCount(m.layout())
-	}
 	if message.Channel == "" {
 		message.Channel = state.name
 	}
-	state.timeline.appendSettled(message, m.channels.scrollbackLimit)
+	var rows timeline.RowCounter = offscreenRows{}
 	if preserveScrolledView {
-		state.timeline.scrollOffset = clampMin(state.timeline.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
+		rows = chatTimelineView{m}
 	}
+	m.timelines.Settle(&state.timeline, message, rows)
 }
+
+// chatTimelineView is the active channel's chat pane as the timeline rules
+// see it: its row count and how it renders a message.
+type chatTimelineView struct{ m *shellModel }
+
+func (v chatTimelineView) RowCount() int { return v.m.chatRowCount(v.m.layout()) }
+
+func (v chatTimelineView) RenderRows(message twitch.ChatMessage) []render.Row {
+	width := v.m.chatMessageContentWidth(v.m.layout())
+	return render.Rows(message, v.m.messageRenderOptions(width, message, v.m.continuesActiveGroup(message)))
+}
+
+// offscreenRows measures a timeline that is not on screen. It counts no
+// rows, so settling into that timeline leaves its scroll offset alone, as
+// applyMessage leaves a background channel's.
+type offscreenRows struct{}
+
+func (offscreenRows) RowCount() int { return 0 }

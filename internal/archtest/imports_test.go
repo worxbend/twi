@@ -29,6 +29,7 @@ type rule struct {
 	allow        []string // internal packages they may import directly; nil means none
 	denyExternal []string // stdlib or third-party packages they must not import
 	transitive   bool     // also deny denyExternal when reached through internal imports
+	denyDirect   []string // third-party packages they must not import themselves, though an allowed import may
 	why          string   // printed on failure
 }
 
@@ -143,6 +144,54 @@ func TestImportsRuleEngine(t *testing.T) {
 	})
 }
 
+// TestImportsRuleDenials covers the two third-party denials on the timeline
+// rule: Bubble Tea is denied even through an allowed import, lipgloss only as
+// the package's own import.
+func TestImportsRuleDenials(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		graph moduleGraph
+		want  string // "" means no finding
+	}{
+		{
+			name:  "direct denial fails the edge",
+			graph: moduleGraph{"internal/app/timeline": {"charm.land/lipgloss/v2"}},
+			want:  "internal/app/timeline -> charm.land/lipgloss/v2: ADR 0011 L4: the timeline rules",
+		},
+		{
+			name: "direct denial does not reach through an allowed edge",
+			graph: moduleGraph{
+				"internal/app/timeline": {"internal/render"},
+				"internal/render":       {"charm.land/lipgloss/v2"},
+			},
+		},
+		{
+			name: "transitive denial reaches through an allowed edge",
+			graph: moduleGraph{
+				"internal/app/timeline": {"internal/render"},
+				"internal/render":       {"charm.land/bubbletea/v2"},
+			},
+			want: "internal/app/timeline -> internal/render reaches charm.land/bubbletea/v2",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, f := range checkProduction(tt.graph, productionRules) {
+				if strings.HasPrefix(f.key, "internal/app/timeline ") {
+					got = append(got, f.msg)
+				}
+			}
+			joined := strings.Join(got, "\n")
+			if tt.want == "" && len(got) != 0 || !strings.Contains(joined, tt.want) {
+				t.Errorf("timeline findings:\n%s\nwant %q", joined, tt.want)
+			}
+		})
+	}
+}
+
 // moduleGraph maps a module package to its sorted direct imports. Module
 // paths are module-relative; stdlib and third-party paths are unchanged.
 type moduleGraph map[string][]string
@@ -177,7 +226,7 @@ func checkProduction(graph moduleGraph, rules []rule) []finding {
 func (r rule) checkEdge(pkg, imp string, graph moduleGraph) []finding {
 	edge := pkg + " -> " + imp
 	var found []finding
-	if isInternal(imp) && !matchesAny(r.allow, imp) {
+	if isInternal(imp) && !matchesAny(r.allow, imp) || matchesAny(r.denyDirect, imp) {
 		found = append(found, finding{key: edge, msg: edge + ": " + r.why})
 	}
 	reached := []string{imp}

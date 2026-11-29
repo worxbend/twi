@@ -208,6 +208,7 @@ func (s *channelStateSet) newState(name string) *channelState {
 			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 			activeMessages: make(map[string]twitch.ChatMessage),
 			localEchoes:    make(map[string]struct{}),
+			scrollback:     s.scrollbackLimit,
 		},
 		roster: newChatterRoster(),
 	}
@@ -255,7 +256,7 @@ func (s *channelStateSet) applyMessage(message twitch.ChatMessage) (*channelStat
 	state.roster.observeMessage(message)
 	inactive := twitch.ChannelKey(state.name) != s.active
 	if inactive {
-		state.timeline.appendSettled(message, s.scrollbackLimit)
+		state.timeline.AppendSettled(message)
 		state.timeline.unread++
 		return state, false
 	}

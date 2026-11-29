@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
@@ -52,8 +53,9 @@ type shellModel struct {
 	// rowCache memoizes per-message rendered rows across repaints. It is a
 	// pointer so the copies Bubble Tea makes on every Update share one cache.
 	rowCache *chatRowCache
-	// nextReveal numbers reveal IDs.
-	nextReveal int
+	// timelines applies the timeline rules to every channel and numbers
+	// their reveals.
+	timelines timeline.Service
 
 	// --- terminal and focus
 	width           int

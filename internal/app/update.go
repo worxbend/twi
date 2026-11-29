@@ -60,19 +60,7 @@ func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 		return *m, systemNotificationCommand(m.lifetimeContext(), m.services.systemNotifier, m.debugLogger, summary), true
 	case revealTickMsg:
 		m.frames.revealTickScheduled = false
-		// Every channel's queue advances, not just the active one: a reveal
-		// still in flight when the user switches channel would otherwise
-		// never complete or reschedule its tick.
-		changed, completed := false, false
-		for _, state := range m.revealQueueStates() {
-			if state.timeline.revealQueue == nil || state.timeline.revealQueue.Len() == 0 {
-				continue
-			}
-			result := state.timeline.revealQueue.Advance()
-			m.completeReveals(state, result.Completed)
-			changed = changed || result.Changed
-			completed = completed || len(result.Completed) > 0
-		}
+		changed, completed := m.advanceReveals()
 		// A tick that revealed and completed nothing leaves the row count,
 		// and so the scroll bounds, as they were (PERF-008).
 		if changed || completed {

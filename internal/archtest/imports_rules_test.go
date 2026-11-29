@@ -34,6 +34,7 @@ var (
 		"internal/twitch", "internal/livechat", "internal/broadcast", "internal/capture",
 		"internal/history", "internal/render", "internal/reveal", "internal/animation",
 		"internal/theme", "internal/config", "internal/debuglog", "internal/assets", "internal/notify",
+		"internal/app/timeline",
 	})
 	twitchAdapterAllow = []string{
 		"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
@@ -261,6 +262,14 @@ var productionRules = []rule{
 		pkgs: []string{"internal/animation"}, allow: []string{"internal/theme", "internal/termtext", "internal/display"},
 		denyExternal: []string{"charm.land/bubbletea/..."},
 		why:          "ADR 0011 L4: animation is text effects only; no render, app or Bubble Tea",
+	},
+	{
+		pkgs:         []string{"internal/app/timeline"},
+		allow:        []string{"internal/twitch", "internal/render", "internal/reveal"},
+		denyExternal: []string{"charm.land/bubbletea/..."}, transitive: true,
+		denyDirect: []string{"charm.land/lipgloss/..."},
+		why: "ADR 0011 L4: the timeline rules are UI-free: no app, no Bubble Tea even through an " +
+			"import, and no lipgloss of their own (styled rows come from render)",
 	},
 	{
 		pkgs: []string{"internal/app/..."}, allow: appAllow,
