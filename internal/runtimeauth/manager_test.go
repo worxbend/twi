@@ -15,14 +15,14 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-type validatorFunc func(context.Context, twitch.TokenCredentials) (twitch.TokenValidationResult, error)
+type validatorFunc func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error)
 
-func (f validatorFunc) ValidateToken(ctx context.Context, credentials twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
+func (f validatorFunc) ValidateToken(ctx context.Context, credentials auth.TokenCredentials) (auth.TokenValidationResult, error) {
 	return f(ctx, credentials)
 }
 func TestReadCapabilityDoesNotRequireSend(t *testing.T) {
-	validator := validatorFunc(func(context.Context, twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
-		return twitch.TokenValidationResult{Status: twitch.TokenValidationMissingScope, Scopes: []auth.Scope{auth.ScopeChatRead}, Identity: twitch.TokenIdentity{UserID: "42", Login: "reader"}}, nil
+	validator := validatorFunc(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Scopes: []auth.Scope{auth.ScopeChatRead}, Identity: auth.TokenIdentity{UserID: "42", Login: "reader"}}, nil
 	})
 	manager := New(Config{Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator})
 	if err := manager.Validate(context.Background()); err != nil {
@@ -48,14 +48,14 @@ func TestExpiredTokenRefreshAndPersistence(t *testing.T) {
 	}))
 	defer server.Close()
 	persisted := false
-	credentials := twitch.TokenCredentials{Username: "reader", OAuthToken: "oauth:old-access", RefreshToken: "old-refresh", ClientID: "client", ClientSecret: "secret"}
-	validator := validatorFunc(func(_ context.Context, c twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
+	credentials := auth.TokenCredentials{Username: "reader", OAuthToken: "oauth:old-access", RefreshToken: "old-refresh", ClientID: "client", ClientSecret: "secret"}
+	validator := validatorFunc(func(_ context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
 		if c.OAuthToken == "oauth:old-access" {
-			return twitch.TokenValidationResult{Status: twitch.TokenValidationExpired}, nil
+			return auth.TokenValidationResult{Status: auth.TokenValidationExpired}, nil
 		}
-		return twitch.TokenValidationResult{Status: twitch.TokenValidationMissingScope, Identity: twitch.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}, ExpiresAt: time.Now().Add(time.Hour)}, nil
+		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}, ExpiresAt: time.Now().Add(time.Hour)}, nil
 	})
-	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, TokenURL: server.URL, Reload: func(context.Context) (twitch.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, c twitch.TokenCredentials) error {
+	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, TokenURL: server.URL, Reload: func(context.Context) (auth.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, c auth.TokenCredentials) error {
 		persisted = true
 		if c.RefreshToken != "new-refresh" {
 			t.Error("rotated refresh missing")
@@ -71,13 +71,13 @@ func TestExpiredTokenRefreshAndPersistence(t *testing.T) {
 }
 func TestRefreshUsesOtherProcessToken(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	credentials := twitch.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
-	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validatorFunc(func(_ context.Context, c twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
+	credentials := auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
+	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validatorFunc(func(_ context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
 		if c.OAuthToken != "new" {
 			t.Error("did not use reloaded token")
 		}
-		return twitch.TokenValidationResult{Status: twitch.TokenValidationValid, Scopes: []auth.Scope{auth.ScopeChatRead}, Identity: twitch.TokenIdentity{Login: "reader", UserID: "42"}}, nil
-	}), Reload: func(context.Context) (twitch.TokenCredentials, error) {
+		return auth.TokenValidationResult{Status: auth.TokenValidationValid, Scopes: []auth.Scope{auth.ScopeChatRead}, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}}, nil
+	}), Reload: func(context.Context) (auth.TokenCredentials, error) {
 		latest := credentials
 		latest.OAuthToken = "new"
 		return latest, nil
@@ -96,7 +96,7 @@ func TestRefreshHTTPFailuresKeepErrorClass(t *testing.T) {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
 			defer server.Close()
-			manager := New(Config{Credentials: twitch.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}, TokenURL: server.URL})
+			manager := New(Config{Credentials: auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}, TokenURL: server.URL})
 			err := manager.Refresh(context.Background())
 			if err == nil {
 				t.Fatal("missing error")
@@ -161,12 +161,12 @@ func TestPublicClientRefreshesWithoutSecret(t *testing.T) {
 		_, _ = w.Write([]byte(`{"access_token":"new-access","refresh_token":"new-refresh"}`))
 	}))
 	defer server.Close()
-	credentials := twitch.TokenCredentials{Username: "reader", OAuthToken: "oauth:old-access", RefreshToken: "old-refresh", ClientID: "client"}
-	validator := validatorFunc(func(_ context.Context, c twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
+	credentials := auth.TokenCredentials{Username: "reader", OAuthToken: "oauth:old-access", RefreshToken: "old-refresh", ClientID: "client"}
+	validator := validatorFunc(func(_ context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
 		if c.OAuthToken == "oauth:old-access" {
-			return twitch.TokenValidationResult{Status: twitch.TokenValidationExpired}, nil
+			return auth.TokenValidationResult{Status: auth.TokenValidationExpired}, nil
 		}
-		return twitch.TokenValidationResult{Status: twitch.TokenValidationValid, Identity: twitch.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+		return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
 	})
 	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, TokenURL: server.URL})
 

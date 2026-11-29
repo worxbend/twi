@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/auth"
 )
 
 const causeSecret = "leaked-secret-token"
@@ -26,13 +26,13 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func refreshCredentials() twitch.TokenCredentials {
-	return twitch.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
+func refreshCredentials() auth.TokenCredentials {
+	return auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
 }
 
-func noValidation() twitch.TokenValidator {
-	return validatorFunc(func(context.Context, twitch.TokenCredentials) (twitch.TokenValidationResult, error) {
-		return twitch.TokenValidationResult{}, errors.New("validation must not run after a failed refresh")
+func noValidation() auth.TokenValidator {
+	return validatorFunc(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+		return auth.TokenValidationResult{}, errors.New("validation must not run after a failed refresh")
 	})
 }
 
@@ -53,9 +53,9 @@ func TestRefreshStoreFailuresKeepCauseBehindRedactedText(t *testing.T) {
 		_, _ = w.Write([]byte(`{"access_token":"new-access"}`))
 	}))
 	defer tokenServer.Close()
-	failingReload := func(context.Context) (twitch.TokenCredentials, error) { return twitch.TokenCredentials{}, cause }
-	unchangedReload := func(context.Context) (twitch.TokenCredentials, error) { return refreshCredentials(), nil }
-	failingPersist := func(context.Context, twitch.TokenCredentials) error { return cause }
+	failingReload := func(context.Context) (auth.TokenCredentials, error) { return auth.TokenCredentials{}, cause }
+	unchangedReload := func(context.Context) (auth.TokenCredentials, error) { return refreshCredentials(), nil }
+	failingPersist := func(context.Context, auth.TokenCredentials) error { return cause }
 	cases := map[string]Config{
 		"reload":  {Reload: failingReload},
 		"persist": {Reload: unchangedReload, Persist: failingPersist, TokenURL: tokenServer.URL},

@@ -21,19 +21,19 @@ var ErrCredentialStore = errors.New("private credential store failure")
 // Reload and Persist must be paired when credentials came from the private store.
 // Explicit environment credentials remain in memory and never overwrite saved credentials.
 type Config struct {
-	Credentials twitch.TokenCredentials
+	Credentials auth.TokenCredentials
 	Required    []auth.Scope
-	Validator   twitch.TokenValidator
+	Validator   auth.TokenValidator
 	HTTPClient  *http.Client
 	TokenURL    string
-	Reload      func(context.Context) (twitch.TokenCredentials, error)
-	Persist     func(context.Context, twitch.TokenCredentials) error
+	Reload      func(context.Context) (auth.TokenCredentials, error)
+	Persist     func(context.Context, auth.TokenCredentials) error
 }
 type Manager struct {
 	mu          sync.RWMutex
 	config      Config
 	tokens      auth.TokenEndpoint
-	identity    twitch.TokenIdentity
+	identity    auth.TokenIdentity
 	scopes      []auth.Scope
 	validatedAt time.Time
 }
@@ -52,7 +52,7 @@ func (m *Manager) Token() string {
 	defer m.mu.RUnlock()
 	return m.config.Credentials.OAuthToken.Reveal()
 }
-func (m *Manager) Identity() twitch.TokenIdentity {
+func (m *Manager) Identity() auth.TokenIdentity {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.identity
@@ -64,7 +64,7 @@ func (m *Manager) Validate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if (result.Status == twitch.TokenValidationExpired || result.Status == twitch.TokenValidationMalformed) && m.config.Credentials.RefreshAvailable() {
+	if (result.Status == auth.TokenValidationExpired || result.Status == auth.TokenValidationMalformed) && m.config.Credentials.RefreshAvailable() {
 		if err = m.refreshLocked(ctx); err != nil {
 			return err
 		}
@@ -79,17 +79,17 @@ func (m *Manager) validateLocked(ctx context.Context) error {
 	}
 	return m.applyValidation(result)
 }
-func (m *Manager) applyValidation(result twitch.TokenValidationResult) error {
+func (m *Manager) applyValidation(result auth.TokenValidationResult) error {
 	if m.identity.UserID != "" && result.Identity.UserID != m.identity.UserID {
 		return fmt.Errorf("OAuth token account changed during session: %w", twitch.ErrAuthFailed)
 	}
-	if twitch.LoginMismatch(m.config.Credentials.Username, result.Identity.Login) {
+	if auth.LoginMismatch(m.config.Credentials.Username, result.Identity.Login) {
 		return fmt.Errorf("OAuth token belongs to another account: %w", twitch.ErrAuthFailed)
 	}
 	if result.ClientID != "" && m.config.Credentials.ClientID != "" && result.ClientID != m.config.Credentials.ClientID {
 		return fmt.Errorf("OAuth token belongs to another client application: %w", twitch.ErrAuthFailed)
 	}
-	if result.Status != twitch.TokenValidationValid && result.Status != twitch.TokenValidationMissingScope {
+	if result.Status != auth.TokenValidationValid && result.Status != auth.TokenValidationMissingScope {
 		return fmt.Errorf("OAuth token invalid; run twi login for required capability: %w", twitch.ErrAuthFailed)
 	}
 	if missing := auth.MissingScopes(result.Scopes, m.config.Required); len(missing) > 0 {
@@ -193,7 +193,7 @@ func credentialStoreError(detail string, cause error) error {
 }
 
 // Credentials returns a private snapshot for a transport adapter. Never print it.
-func (m *Manager) Credentials() twitch.TokenCredentials {
+func (m *Manager) Credentials() auth.TokenCredentials {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.config.Credentials
