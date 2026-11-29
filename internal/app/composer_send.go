@@ -141,20 +141,6 @@ func (m shellModel) completeComposerSend(msg composerSendCompletedMsg) (shellMod
 	return m, m.startNextComposerSend(state)
 }
 
-// failWith records why a send did not go through and undoes the queue. The
-// message that failed and everything still waiting behind it go back into the
-// composer, along with the reply they were aimed at, so the user can fix the
-// problem and press enter again rather than retyping. When the restored draft
-// runs into the cap, a cap note joins the failure instead of replacing it.
-func (s *channelState) failWith(state composerSendState, feedback string, sent queuedComposerSend) {
-	texts, reply := s.sending.drainUnsentComposerSends(sent)
-	if s.restoreComposerText(texts...) {
-		feedback += "; " + draftCappedFeedback
-	}
-	s.sending.report(state, feedback)
-	s.composer.replyTo = reply
-}
-
 // appendLocalEcho renders the user's own just-sent message into their chat.
 // Twitch does not send a client its own PRIVMSG back, so without this the
 // message the user typed would appear to vanish.
