@@ -124,7 +124,7 @@ func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
 	model.activeChannelState().composer.text = "/channels"
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	if model.activeOverlay != overlayChannels {
+	if model.overlays.active != overlayChannels {
 		t.Fatal("channelPicker.open after /channels = false, want true")
 	}
 	if got := model.activeChannelState().composer.text; got != "" {
@@ -135,7 +135,7 @@ func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
 	model.activeChannelState().composer.text = "/channels #alpha"
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	if model.activeOverlay == overlayChannels {
+	if model.overlays.active == overlayChannels {
 		t.Fatal("channelPicker.open after /channels <name> = true, want false")
 	}
 	if got, want := model.activeChannelName(), "alpha"; got != want {
@@ -170,7 +170,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 
 	// A partial query keeps the real match first so enter opens #gamma, with
 	// the typed name offered after it.
-	model.channelPicker.query = "gam"
+	model.overlays.channelPicker.query = "gam"
 	entries = model.channelPickerEntries()
 	if len(entries) != 2 || entries[0].login != "gamma" || !entries[0].followed {
 		t.Fatalf("filtered entries = %#v, want followed gamma first", entries)
@@ -181,7 +181,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 
 	// A name matching nothing is still offered verbatim, so unfollowed
 	// channels are reachable.
-	model.channelPicker.query = "somebodyelse"
+	model.overlays.channelPicker.query = "somebodyelse"
 	entries = model.channelPickerEntries()
 	if len(entries) != 1 || entries[0].login != "somebodyelse" || !entries[0].literal {
 		t.Fatalf("entries for an unknown name = %#v, want a literal entry", entries)
@@ -192,11 +192,11 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	client := newJoiningChatClient()
 	model := emptyChannelModel(t, client)
 	model.followedChannelList = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
-	model.activeOverlay = overlayChannels
+	model.overlays.active = overlayChannels
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	if model.activeOverlay == overlayChannels {
+	if model.overlays.active == overlayChannels {
 		t.Fatal("channelPicker.open after enter = true, want false")
 	}
 	if got, want := model.activeChannelName(), "gamma"; got != want {
@@ -315,17 +315,17 @@ func TestTransportEventsAfterCloseDoNotResurrectChannel(t *testing.T) {
 
 func TestFollowedChannelsMissingScopeReportsRecoveryHint(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
-	model.channelPicker = channelPickerState{loading: true}
-	model.activeOverlay = overlayChannels
+	model.overlays.channelPicker = channelPickerState{loading: true}
+	model.overlays.active = overlayChannels
 
 	model.applyFollowedChannels(followedChannelsResolvedMsg{
 		err: broadcast.NewChannelAPIError(
 			broadcast.ChannelAPIMissingScope, 401, errors.New("twitch Get Followed Channels returned HTTP 401")),
 	})
-	if model.channelPicker.loading {
+	if model.overlays.channelPicker.loading {
 		t.Fatal("loading = true after a failed lookup, want false")
 	}
-	if !strings.Contains(model.channelPicker.err, "user:read:follows") {
-		t.Fatalf("err = %q, want it to name the missing scope", model.channelPicker.err)
+	if !strings.Contains(model.overlays.channelPicker.err, "user:read:follows") {
+		t.Fatalf("err = %q, want it to name the missing scope", model.overlays.channelPicker.err)
 	}
 }

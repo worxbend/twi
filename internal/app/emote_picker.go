@@ -18,12 +18,12 @@ type emotePickerState struct {
 }
 
 func (m *shellModel) toggleEmotePicker() {
-	if m.activeOverlay == overlayEmotes {
+	if m.overlays.active == overlayEmotes {
 		m.closeOverlay(overlayEmotes)
 		return
 	}
 	m.openOverlay(overlayEmotes)
-	m.emotePicker = emotePickerState{}
+	m.overlays.emotePicker = emotePickerState{}
 }
 
 func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
@@ -34,8 +34,8 @@ func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.C
 	case "enter":
 		return m.executeEmotePickerSelection()
 	}
-	handleFilterListKey(msg, &m.emotePicker.filterList, len(m.visibleEmotePickerEntries()))
-	m.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
+	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, len(m.visibleEmotePickerEntries()))
+	m.overlays.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
 	return m, nil
 }
 
@@ -44,7 +44,7 @@ func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.C
 // the command palette.
 func (m shellModel) visibleEmotePickerEntries() []assets.EmoteEntry {
 	all := m.activeEmoteEntries()
-	query := strings.TrimSpace(strings.ToLower(m.emotePicker.query))
+	query := strings.TrimSpace(strings.ToLower(m.overlays.emotePicker.query))
 	if query == "" {
 		return all
 	}
@@ -66,8 +66,8 @@ func (m shellModel) executeEmotePickerSelection() (shellModel, tea.Cmd) {
 		m.closeOverlay(overlayEmotes)
 		return m, nil
 	}
-	m.emotePicker.clamp(len(entries))
-	m.insertComposerText(entries[m.emotePicker.selected].Name + " ")
+	m.overlays.emotePicker.clamp(len(entries))
+	m.insertComposerText(entries[m.overlays.emotePicker.selected].Name + " ")
 	m.closeOverlay(overlayEmotes)
 	return m, nil
 }
@@ -80,7 +80,7 @@ func (m shellModel) emotePickerView(layout shellLayout) string {
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.emotePickerLines(width, height)
-			selectedLine := pickerSelectedLine(m.emotePicker.selected, len(m.visibleEmotePickerEntries()), height)
+			selectedLine := pickerSelectedLine(m.overlays.emotePicker.selected, len(m.visibleEmotePickerEntries()), height)
 			return m.stylePickerLines(lines, width, selectedLine)
 		},
 	})
@@ -90,7 +90,7 @@ func (m shellModel) emotePickerLines(width, height int) []string {
 	if height <= 0 {
 		return nil
 	}
-	query := m.emotePicker.query
+	query := m.overlays.emotePicker.query
 	header := " Emote search"
 	if query != "" {
 		header += ": " + query
@@ -104,7 +104,7 @@ func (m shellModel) emotePickerLines(width, height int) []string {
 	if len(entries) == 0 {
 		lines = append(lines, termtext.Fit("  no matches", width))
 	} else {
-		start, selected := pickerWindow(m.emotePicker.selected, len(entries), height)
+		start, selected := pickerWindow(m.overlays.emotePicker.selected, len(entries), height)
 		for i := start; i < len(entries) && len(lines) < height; i++ {
 			prefix := "  "
 			if i == selected {

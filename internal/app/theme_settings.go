@@ -33,7 +33,7 @@ const (
 var themeSettingsNames = sync.OnceValue(theme.Names)
 
 func (m *shellModel) toggleThemeSettings() {
-	if m.activeOverlay == overlayTheme {
+	if m.overlays.active == overlayTheme {
 		m.closeOverlay(overlayTheme)
 		return
 	}
@@ -46,7 +46,7 @@ func (m *shellModel) toggleThemeSettings() {
 			break
 		}
 	}
-	m.themeSettings = themeSettingsState{
+	m.overlays.themeSettings = themeSettingsState{
 		selected:        selected,
 		originalName:    m.settings.prefs.ThemeName,
 		originalPalette: m.theme,
@@ -81,7 +81,7 @@ func (m *shellModel) moveThemeSettingsSelection(delta int) {
 	if len(names) == 0 {
 		return
 	}
-	selected := m.themeSettings.selected + delta
+	selected := m.overlays.themeSettings.selected + delta
 	if selected < 0 {
 		selected = len(names) - 1
 	}
@@ -96,7 +96,7 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 	if selected < 0 || selected >= len(names) {
 		return
 	}
-	m.themeSettings.selected = selected
+	m.overlays.themeSettings.selected = selected
 	m.theme = theme.Resolve(names[selected], theme.Palette(m.settings.prefs.ThemeCustom))
 }
 
@@ -106,9 +106,9 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 // the status feedback when the result arrives.
 func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
 	names := themeSettingsNames()
-	selected := m.themeSettings.selected
+	selected := m.overlays.themeSettings.selected
 	// Enter keeps the preview, so it becomes the palette closing returns to.
-	m.themeSettings.originalPalette = m.theme
+	m.overlays.themeSettings.originalPalette = m.theme
 	m.closeOverlay(overlayTheme)
 	if selected < 0 || selected >= len(names) {
 		return m, nil
@@ -152,7 +152,7 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 		return nil
 	}
 	names := themeSettingsNames()
-	selected := m.themeSettings.selected
+	selected := m.overlays.themeSettings.selected
 	if selected < 0 || selected >= len(names) {
 		selected = 0
 	}

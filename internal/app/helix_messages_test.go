@@ -47,15 +47,15 @@ func helixScreenCases() []helixScreenCase {
 			name: "category picker",
 			open: func(h *shellHarness) { _ = h.m.openCategoryPicker() },
 			result: func(h *shellHarness, err error) tea.Msg {
-				return categoryPickerResultsMsg{generation: h.m.categoryPicker.generation, err: err}
+				return categoryPickerResultsMsg{generation: h.m.overlays.categoryPicker.generation, err: err}
 			},
-			stored: func(h *shellHarness) string { return h.m.categoryPicker.err },
+			stored: func(h *shellHarness) string { return h.m.overlays.categoryPicker.err },
 		},
 		{
 			name:   "follow list",
-			open:   func(h *shellHarness) { h.m.activeOverlay = overlayChannels },
+			open:   func(h *shellHarness) { h.m.overlays.active = overlayChannels },
 			result: func(_ *shellHarness, err error) tea.Msg { return followedChannelsResolvedMsg{err: err} },
-			stored: func(h *shellHarness) string { return h.m.channelPicker.err },
+			stored: func(h *shellHarness) string { return h.m.overlays.channelPicker.err },
 		},
 	}
 }

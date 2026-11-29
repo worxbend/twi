@@ -67,8 +67,8 @@ func TestScheduleEmoteIndexLookupResolvesAndSkipsWhenCached(t *testing.T) {
 
 func TestApplyEmoteIndexResultPreservesVisibleSelectionsByName(t *testing.T) {
 	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{})
-	model.emotePicker = emotePickerState{filterList: filterList{selected: 4}}
-	model.activeOverlay = overlayEmotes
+	model.overlays.emotePicker = emotePickerState{filterList: filterList{selected: 4}}
+	model.overlays.active = overlayEmotes
 
 	model.applyEmoteIndexResult(emoteIndexResolvedMsg{
 		channel: "alpha",
@@ -79,7 +79,7 @@ func TestApplyEmoteIndexResultPreservesVisibleSelectionsByName(t *testing.T) {
 	})
 
 	pickerEntries := model.visibleEmotePickerEntries()
-	if got := pickerEntries[model.emotePicker.selected].Name; got != "🎉" {
+	if got := pickerEntries[model.overlays.emotePicker.selected].Name; got != "🎉" {
 		t.Fatalf("picker selection after resolution = %q, want 🎉", got)
 	}
 }

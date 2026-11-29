@@ -68,7 +68,7 @@
     "params:internal/app.splashLinesForHeight": 8,
     "params:internal/twitch/helix.send": 6,
     "params:internal/twitch/helix.sendJSON": 6,
-    "type-fields:internal/app.shellModel": 47,
+    "type-fields:internal/app.shellModel": 42,
     "type-fields:internal/app.streamInfoState": 16,
     "type-fields:internal/app.tuiRuntimeResult": 21,
     "type-fields:internal/automation.Record": 35,

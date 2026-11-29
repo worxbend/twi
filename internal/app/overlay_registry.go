@@ -22,37 +22,49 @@ const (
 	overlayCategory overlayKind = "category"
 )
 
+// overlayStack is the state of the overlays that can cover the chat view.
+// active names the one open overlay, or overlayNone; the others keep their
+// closed state.
+type overlayStack struct {
+	active         overlayKind
+	palette        commandPaletteState
+	themeSettings  themeSettingsState
+	emotePicker    emotePickerState
+	channelPicker  channelPickerState
+	categoryPicker categoryPickerState
+}
+
 // openOverlay makes kind the open overlay. Overlays are mutually exclusive,
 // so whichever other one is open closes first.
 func (m *shellModel) openOverlay(kind overlayKind) {
-	if m.activeOverlay != kind {
-		m.closeOverlay(m.activeOverlay)
+	if m.overlays.active != kind {
+		m.closeOverlay(m.overlays.active)
 	}
-	m.activeOverlay = kind
+	m.overlays.active = kind
 }
 
 // closeOverlay closes kind and resets its state, if kind is the open overlay.
 func (m *shellModel) closeOverlay(kind overlayKind) {
-	if m.activeOverlay != kind {
+	if m.overlays.active != kind {
 		return
 	}
 	switch kind {
 	case overlayPalette:
-		m.palette = commandPaletteState{}
+		m.overlays.palette = commandPaletteState{}
 	case overlayTheme:
 		// Abandoning the picker without Enter reverts the live preview, the
 		// same as Esc; otherwise the unsaved theme would stick.
-		m.theme = m.themeSettings.originalPalette
-		m.themeSettings = themeSettingsState{}
+		m.theme = m.overlays.themeSettings.originalPalette
+		m.overlays.themeSettings = themeSettingsState{}
 	case overlayEmotes:
-		m.emotePicker = emotePickerState{}
+		m.overlays.emotePicker = emotePickerState{}
 	case overlayChannels:
-		m.channelPicker = channelPickerState{}
+		m.overlays.channelPicker = channelPickerState{}
 	case overlayCategory:
 		// Bumping the generation discards a debounce tick or search response
 		// from the closing session when it lands, instead of letting it
 		// mutate a reopened picker.
-		m.categoryPicker = categoryPickerState{generation: m.categoryPicker.generation + 1}
+		m.overlays.categoryPicker = categoryPickerState{generation: m.overlays.categoryPicker.generation + 1}
 	}
-	m.activeOverlay = overlayNone
+	m.overlays.active = overlayNone
 }

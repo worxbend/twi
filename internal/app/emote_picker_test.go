@@ -40,7 +40,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("open emote picker returned command %#v, want nil", cmd)
 	}
-	if model.activeOverlay != overlayEmotes {
+	if model.overlays.active != overlayEmotes {
 		t.Fatal("emotePicker.open = false, want true")
 	}
 	view := ansi.Strip(model.View().Content)
@@ -52,7 +52,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune("champ"))})
 	model = updated.(shellModel)
-	if got, want := model.emotePicker.query, "champ"; got != want {
+	if got, want := model.overlays.emotePicker.query, "champ"; got != want {
 		t.Fatalf("emote picker query = %q, want %q", got, want)
 	}
 	entries := model.visibleEmotePickerEntries()
@@ -62,7 +62,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	if model.activeOverlay == overlayEmotes {
+	if model.overlays.active == overlayEmotes {
 		t.Fatal("emotePicker.open after enter = true, want false")
 	}
 	if got, want := model.activeChannelState().composer.text, "PogChamp "; got != want {
@@ -80,7 +80,7 @@ func TestEmotePickerEscCancelsWithoutInserting(t *testing.T) {
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated.(shellModel)
-	if model.activeOverlay == overlayEmotes {
+	if model.overlays.active == overlayEmotes {
 		t.Fatal("emotePicker.open after esc = true, want false")
 	}
 	if model.activeChannelState().composer.text != "" {
@@ -96,19 +96,19 @@ func TestEmotePickerAndCommandPaletteAreMutuallyExclusive(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.activeOverlay != overlayPalette {
+	if model.overlays.active != overlayPalette {
 		t.Fatal("palette.open = false after ctrl+p, want true")
 	}
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.activeOverlay != overlayEmotes || model.activeOverlay == overlayPalette {
-		t.Fatalf("expected emote picker open and palette closed; emotePicker=%v palette=%v", model.activeOverlay == overlayEmotes, model.activeOverlay == overlayPalette)
+	if model.overlays.active != overlayEmotes || model.overlays.active == overlayPalette {
+		t.Fatalf("expected emote picker open and palette closed; emotePicker=%v palette=%v", model.overlays.active == overlayEmotes, model.overlays.active == overlayPalette)
 	}
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.activeOverlay != overlayPalette || model.activeOverlay == overlayEmotes {
-		t.Fatalf("expected palette open and emote picker closed; palette=%v emotePicker=%v", model.activeOverlay == overlayPalette, model.activeOverlay == overlayEmotes)
+	if model.overlays.active != overlayPalette || model.overlays.active == overlayEmotes {
+		t.Fatalf("expected palette open and emote picker closed; palette=%v emotePicker=%v", model.overlays.active == overlayPalette, model.overlays.active == overlayEmotes)
 	}
 }

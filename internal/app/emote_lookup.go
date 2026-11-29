@@ -93,14 +93,14 @@ func (m *shellModel) applyEmoteIndexResult(msg emoteIndexResolvedMsg) {
 	activeChannel := msg.channel == twitch.ChannelKey(m.activeChannelName())
 	pickerSelection := ""
 	if activeChannel {
-		pickerSelection = selectedEmoteName(m.visibleEmotePickerEntries(), m.emotePicker.selected)
+		pickerSelection = selectedEmoteName(m.visibleEmotePickerEntries(), m.overlays.emotePicker.selected)
 	}
 	if m.emotes.emoteEntries == nil {
 		m.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)
 	}
 	m.emotes.emoteEntries[msg.channel] = msg.entries
 	if activeChannel {
-		m.emotePicker.selected = emoteIndexByName(m.visibleEmotePickerEntries(), pickerSelection, m.emotePicker.selected)
+		m.overlays.emotePicker.selected = emoteIndexByName(m.visibleEmotePickerEntries(), pickerSelection, m.overlays.emotePicker.selected)
 	}
 }
 

@@ -11,7 +11,7 @@ import (
 // currently covers the chat/composer view. Widgets use this instead of checking each overlay
 // flag individually.
 func (m shellModel) anyOverlayOpen() bool {
-	return m.activeOverlay != overlayNone
+	return m.overlays.active != overlayNone
 }
 
 // padPaneLines fits lines to a pane exactly height rows tall and width cells

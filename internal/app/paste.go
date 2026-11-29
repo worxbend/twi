@@ -13,19 +13,19 @@ func (m shellModel) handlePaste(content string) (shellModel, tea.Cmd) {
 	switch {
 	case m.splashActive():
 		m.frames.splashSkipped = true
-	case m.activeOverlay == overlayPalette:
-		m.palette.insert([]rune(content))
-		m.palette.clamp(len(m.visibleCommandPaletteCommands()))
+	case m.overlays.active == overlayPalette:
+		m.overlays.palette.insert([]rune(content))
+		m.overlays.palette.clamp(len(m.visibleCommandPaletteCommands()))
 		m.refreshPaletteReveal(time.Now())
-	case m.activeOverlay == overlayEmotes:
-		m.emotePicker.insert([]rune(content))
-		m.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
-	case m.activeOverlay == overlayChannels:
-		m.channelPicker.insert([]rune(content))
-	case m.activeOverlay == overlayCategory:
-		m.categoryPicker.insert([]rune(content))
+	case m.overlays.active == overlayEmotes:
+		m.overlays.emotePicker.insert([]rune(content))
+		m.overlays.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
+	case m.overlays.active == overlayChannels:
+		m.overlays.channelPicker.insert([]rune(content))
+	case m.overlays.active == overlayCategory:
+		m.overlays.categoryPicker.insert([]rune(content))
 		return m, m.debounceCategorySearch()
-	case m.activeOverlay == overlayTheme:
+	case m.overlays.active == overlayTheme:
 	case m.activeTab == tabStreamInfo && m.streamInfo.editing:
 		m.streamInfo.editor.insert(content)
 	case m.activeTab == tabMarkers && m.markers.editing:

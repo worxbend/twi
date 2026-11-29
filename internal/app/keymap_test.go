@@ -80,7 +80,7 @@ func TestVimSelectionAndInspectKeys(t *testing.T) {
 	}
 
 	model, _ = pressRune(model, 'K')
-	if model.activeOverlay != overlayInspect {
+	if model.overlays.active != overlayInspect {
 		t.Fatal("inspect closed after K, want open")
 	}
 }
@@ -112,7 +112,7 @@ func TestSpaceLeaderTogglesSidebarOpensPickerAndClosesChannel(t *testing.T) {
 
 	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
 	model, _ = pressRune(model, 'c')
-	if model.activeOverlay != overlayChannels {
+	if model.overlays.active != overlayChannels {
 		t.Fatal("channelPicker.open after space+c = false, want true")
 	}
 	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeyEsc})

@@ -72,17 +72,11 @@ type shellModel struct {
 	emotes   emoteIndexState
 
 	// --- overlays and tabs
-	palette             commandPaletteState
-	themeSettings       themeSettingsState
-	emotePicker         emotePickerState
-	channelPicker       channelPickerState
-	categoryPicker      categoryPickerState
+	overlays            overlayStack
 	mentionAutocomplete mentionAutocompleteState
 	streamInfo          streamInfoState
 	markers             streamMarkersState
 	helpExpanded        bool
-	// activeOverlay names the one open overlay, or overlayNone.
-	activeOverlay overlayKind
 	// leaderPending marks an armed space-leader chord.
 	leaderPending bool
 	// pendingClearChat marks a ctrl+L awaiting confirmation.

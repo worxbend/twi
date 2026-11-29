@@ -15,7 +15,7 @@ func (m *shellModel) updateTerminalEvent(msg tea.Msg) (shellModel, tea.Cmd, bool
 	case tea.MouseMsg:
 		// The theme page and category picker own the whole screen, so a
 		// click has nothing to hit outside them.
-		if m.activeOverlay == overlayTheme || m.activeOverlay == overlayCategory {
+		if m.overlays.active == overlayTheme || m.overlays.active == overlayCategory {
 			return *m, nil, true
 		}
 		model, cmd := m.handleMouse(msg)
@@ -180,15 +180,15 @@ func (m shellModel) routeKeyToOpenPanel(msg tea.KeyPressMsg) (shellModel, tea.Cm
 		cmd   tea.Cmd
 	)
 	switch {
-	case m.activeOverlay == overlayPalette:
+	case m.overlays.active == overlayPalette:
 		model, cmd = m.handleCommandPaletteKey(msg)
-	case m.activeOverlay == overlayEmotes:
+	case m.overlays.active == overlayEmotes:
 		model, cmd = m.handleEmotePickerKey(msg)
-	case m.activeOverlay == overlayTheme:
+	case m.overlays.active == overlayTheme:
 		model, cmd = m.handleThemeSettingsKey(msg)
-	case m.activeOverlay == overlayChannels:
+	case m.overlays.active == overlayChannels:
 		model, cmd = m.handleChannelPickerKey(msg)
-	case m.activeOverlay == overlayCategory:
+	case m.overlays.active == overlayCategory:
 		model, cmd = m.handleCategoryPickerKey(msg)
 	case m.activeTab == tabStreamInfo:
 		model, cmd = m.handleStreamInfoKey(msg)
@@ -296,7 +296,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 			m.focus = focusChat
 			return m, nil
 		}
-		if m.activeOverlay == overlayInspect {
+		if m.overlays.active == overlayInspect {
 			m.closeOverlay(overlayInspect)
 			m.clampScroll()
 			return m, nil

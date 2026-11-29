@@ -290,25 +290,25 @@ func (m shellModel) handleOverlayMouse(event tea.Mouse, layout shellLayout) (she
 	top := m.overlayTop(layout)
 	switch layout.overlayKind {
 	case overlayPalette:
-		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.palette.selected, len(m.visibleCommandPaletteCommands()))
+		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.overlays.palette.selected, len(m.visibleCommandPaletteCommands()))
 		if !valid {
 			return m, nil, inside
 		}
-		m.palette.selected = index
+		m.overlays.palette.selected = index
 		return clickHandled(m.executeCommandPaletteSelection())
 	case overlayEmotes:
-		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.emotePicker.selected, len(m.visibleEmotePickerEntries()))
+		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.overlays.emotePicker.selected, len(m.visibleEmotePickerEntries()))
 		if !valid {
 			return m, nil, inside
 		}
-		m.emotePicker.selected = index
+		m.overlays.emotePicker.selected = index
 		return clickHandled(m.executeEmotePickerSelection())
 	case overlayChannels:
-		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.channelPicker.selected, len(m.channelPickerEntries()))
+		index, inside, valid := overlayClickIndex(event, top, layout.overlay, m.overlays.channelPicker.selected, len(m.channelPickerEntries()))
 		if !valid {
 			return m, nil, inside
 		}
-		m.channelPicker.selected = index
+		m.overlays.channelPicker.selected = index
 		return clickHandled(m.commitChannelPickerSelection())
 	}
 	return m, nil, false

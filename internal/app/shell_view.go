@@ -24,7 +24,7 @@ func (m shellModel) viewContent() string {
 	}
 	// The theme picker is a full-screen page, not a docked strip: it replaces
 	// the dashboard the same way the splash does.
-	if m.activeOverlay == overlayTheme {
+	if m.overlays.active == overlayTheme {
 		return m.themeSettingsPageView()
 	}
 	layout := m.layout()

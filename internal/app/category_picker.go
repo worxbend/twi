@@ -47,9 +47,9 @@ func (m *shellModel) openCategoryPicker() tea.Cmd {
 	query := strings.TrimSpace(m.streamInfo.category)
 	// The generation carries over (bumped) rather than resetting to zero: a
 	// search still in flight from a previous open must stay stale.
-	m.categoryPicker = categoryPickerState{
+	m.overlays.categoryPicker = categoryPickerState{
 		filterList: filterList{query: query},
-		generation: m.categoryPicker.generation + 1,
+		generation: m.overlays.categoryPicker.generation + 1,
 	}
 	return m.scheduleCategorySearch()
 }
@@ -62,25 +62,25 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 	case "enter":
 		return m.commitCategoryPickerSelection()
 	case "up":
-		m.categoryPicker.move(-1, len(m.categoryPickerEntries()))
+		m.overlays.categoryPicker.move(-1, len(m.categoryPickerEntries()))
 		return m, nil
 	case "down", "tab":
-		m.categoryPicker.move(1, len(m.categoryPickerEntries()))
+		m.overlays.categoryPicker.move(1, len(m.categoryPickerEntries()))
 		return m, nil
 	case "backspace", "ctrl+h":
-		m.categoryPicker.deleteGrapheme()
+		m.overlays.categoryPicker.deleteGrapheme()
 		return m, m.debounceCategorySearch()
 	case "ctrl+u":
-		m.categoryPicker.clearQuery()
+		m.overlays.categoryPicker.clearQuery()
 		return m, m.debounceCategorySearch()
 	case "space":
-		m.categoryPicker.insert([]rune{' '})
+		m.overlays.categoryPicker.insert([]rune{' '})
 		return m, m.debounceCategorySearch()
 	default:
 		if msg.Text == "" {
 			break
 		}
-		m.categoryPicker.insert([]rune(msg.Text))
+		m.overlays.categoryPicker.insert([]rune(msg.Text))
 		return m, m.debounceCategorySearch()
 	}
 	return m, nil
@@ -92,7 +92,7 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 // pinned first entry clears the category entirely.
 func (m shellModel) commitCategoryPickerSelection() (shellModel, tea.Cmd) {
 	entries := m.categoryPickerEntries()
-	index := m.categoryPicker.selected
+	index := m.overlays.categoryPicker.selected
 	if index < 0 || index >= len(entries) {
 		index = 0
 	}
@@ -111,9 +111,9 @@ func (m shellModel) commitCategoryPickerSelection() (shellModel, tea.Cmd) {
 // has no search result for "clear the category", so the picker offers it
 // directly) followed by the current search results.
 func (m shellModel) categoryPickerEntries() []broadcast.Game {
-	entries := make([]broadcast.Game, 0, len(m.categoryPicker.results)+1)
+	entries := make([]broadcast.Game, 0, len(m.overlays.categoryPicker.results)+1)
 	entries = append(entries, broadcast.Game{Name: "(no category)"})
-	entries = append(entries, m.categoryPicker.results...)
+	entries = append(entries, m.overlays.categoryPicker.results...)
 	return entries
 }
 
@@ -122,8 +122,8 @@ func (m shellModel) categoryPickerEntries() []broadcast.Game {
 // query-changing key so a burst of keystrokes collapses into one search
 // instead of one per keystroke.
 func (m *shellModel) debounceCategorySearch() tea.Cmd {
-	m.categoryPicker.generation++
-	generation := m.categoryPicker.generation
+	m.overlays.categoryPicker.generation++
+	generation := m.overlays.categoryPicker.generation
 	return tea.Tick(categoryPickerDebounce, func(time.Time) tea.Msg {
 		return categoryPickerDebounceMsg{generation: generation}
 	})
@@ -135,16 +135,16 @@ func (m *shellModel) debounceCategorySearch() tea.Cmd {
 // model's current generation when the response (or a superseding debounce
 // tick) arrives, so stale results from an old query are discarded.
 func (m *shellModel) scheduleCategorySearch() tea.Cmd {
-	query := strings.TrimSpace(m.categoryPicker.query)
-	generation := m.categoryPicker.generation
+	query := strings.TrimSpace(m.overlays.categoryPicker.query)
+	generation := m.overlays.categoryPicker.generation
 	if !m.services.broadcast.Has(broadcast.FeatureCategories) || query == "" {
-		m.categoryPicker.loading = false
-		m.categoryPicker.err = ""
-		m.categoryPicker.results = nil
+		m.overlays.categoryPicker.loading = false
+		m.overlays.categoryPicker.err = ""
+		m.overlays.categoryPicker.results = nil
 		return nil
 	}
-	m.categoryPicker.loading = true
-	m.categoryPicker.err = ""
+	m.overlays.categoryPicker.loading = true
+	m.overlays.categoryPicker.err = ""
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		results, err := session.SearchCategories(ctx, query, categoryPickerResultLimit)
 		return categoryPickerResultsMsg{generation: generation, results: results, err: err}
@@ -152,25 +152,25 @@ func (m *shellModel) scheduleCategorySearch() tea.Cmd {
 }
 
 func (m shellModel) applyCategoryPickerDebounce(msg categoryPickerDebounceMsg) (shellModel, tea.Cmd) {
-	if msg.generation != m.categoryPicker.generation {
+	if msg.generation != m.overlays.categoryPicker.generation {
 		return m, nil
 	}
 	return m, m.scheduleCategorySearch()
 }
 
 func (m shellModel) applyCategoryPickerResults(msg categoryPickerResultsMsg) shellModel {
-	if msg.generation != m.categoryPicker.generation {
+	if msg.generation != m.overlays.categoryPicker.generation {
 		return m
 	}
-	m.categoryPicker.loading = false
+	m.overlays.categoryPicker.loading = false
 	if msg.err != nil {
-		m.categoryPicker.err = helixUserMessage(msg.err, helixAuthFailedDetail)
-		m.categoryPicker.results = nil
+		m.overlays.categoryPicker.err = helixUserMessage(msg.err, helixAuthFailedDetail)
+		m.overlays.categoryPicker.results = nil
 		return m
 	}
-	m.categoryPicker.err = ""
-	m.categoryPicker.results = msg.results
-	m.categoryPicker.selected = 0
+	m.overlays.categoryPicker.err = ""
+	m.overlays.categoryPicker.results = msg.results
+	m.overlays.categoryPicker.selected = 0
 	return m
 }
 
@@ -182,7 +182,7 @@ func (m shellModel) categoryPickerView(layout shellLayout) string {
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.categoryPickerLines(width, height)
-			selectedLine := pickerSelectedLine(m.categoryPicker.selected, len(m.categoryPickerEntries()), height)
+			selectedLine := pickerSelectedLine(m.overlays.categoryPicker.selected, len(m.categoryPickerEntries()), height)
 			return m.stylePickerLines(lines, width, selectedLine)
 		},
 	})
@@ -196,12 +196,12 @@ func (m shellModel) categoryPickerLines(width, height int) []string {
 	switch {
 	case !m.services.broadcast.Has(broadcast.FeatureCategories):
 		header = " Category search: unavailable (missing Twitch API credentials)"
-	case m.categoryPicker.loading:
+	case m.overlays.categoryPicker.loading:
 		header = " Category search: searching..."
-	case m.categoryPicker.err != "":
-		header = " Category search: " + m.categoryPicker.err
-	case m.categoryPicker.query != "":
-		header = " Category search: " + m.categoryPicker.query
+	case m.overlays.categoryPicker.err != "":
+		header = " Category search: " + m.overlays.categoryPicker.err
+	case m.overlays.categoryPicker.query != "":
+		header = " Category search: " + m.overlays.categoryPicker.query
 	}
 	lines := []string{termtext.Fit(header, width)}
 	if height == 1 {
@@ -209,7 +209,7 @@ func (m shellModel) categoryPickerLines(width, height int) []string {
 	}
 
 	entries := m.categoryPickerEntries()
-	start, selected := pickerWindow(m.categoryPicker.selected, len(entries), height)
+	start, selected := pickerWindow(m.overlays.categoryPicker.selected, len(entries), height)
 	for i := start; i < len(entries) && len(lines) < height; i++ {
 		prefix := "  "
 		if i == selected {

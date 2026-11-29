@@ -168,10 +168,10 @@ func (h *shellHarness) status() livechat.ConnectionState {
 
 // openOverlays lists every overlay the shell reports open.
 func (h *shellHarness) openOverlays() []overlayKind {
-	if h.m.activeOverlay == overlayNone {
+	if h.m.overlays.active == overlayNone {
 		return nil
 	}
-	return []overlayKind{h.m.activeOverlay}
+	return []overlayKind{h.m.overlays.active}
 }
 
 // channel returns the named channel's state, or nil when the shell has none.

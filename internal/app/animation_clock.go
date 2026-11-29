@@ -56,7 +56,7 @@ func (m *shellModel) advanceFrame(now time.Time) {
 	m.frames.frameTimestamps = trimmed
 	m.sampleResourceUsage(now)
 	m.trimChatByteSamples(now)
-	if m.activeOverlay == overlayPalette {
+	if m.overlays.active == overlayPalette {
 		m.refreshPaletteReveal(now)
 	}
 }

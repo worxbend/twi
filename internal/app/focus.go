@@ -27,7 +27,7 @@ func (m *shellModel) cycleFocus() {
 }
 
 func (m shellModel) focusName() string {
-	if m.activeOverlay == overlayPalette {
+	if m.overlays.active == overlayPalette {
 		return "palette"
 	}
 	if m.focus == focusComposer {

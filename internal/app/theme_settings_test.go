@@ -26,7 +26,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("open theme settings returned command %#v, want nil", cmd)
 	}
-	if model.activeOverlay != overlayTheme {
+	if model.overlays.active != overlayTheme {
 		t.Fatal("themeSettings.open = false, want true")
 	}
 	view := ansi.Strip(model.View().Content)
@@ -43,7 +43,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 			break
 		}
 	}
-	for model.themeSettings.selected != nordIndex {
+	for model.overlays.themeSettings.selected != nordIndex {
 		updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 		model = updated.(shellModel)
 	}
@@ -55,7 +55,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	}
 
 	model = pressAndSave(t, model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if model.activeOverlay == overlayTheme {
+	if model.overlays.active == overlayTheme {
 		t.Fatal("themeSettings.open after enter = true, want false")
 	}
 	if model.settings.prefs.ThemeName != "nord" {
@@ -93,7 +93,7 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated.(shellModel)
-	if model.activeOverlay == overlayTheme {
+	if model.overlays.active == overlayTheme {
 		t.Fatal("themeSettings.open after esc = true, want false")
 	}
 	if model.theme != originalTheme {
@@ -117,8 +117,8 @@ func TestThemeSettingsAndCommandPaletteAreMutuallyExclusive(t *testing.T) {
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	if model.activeOverlay != overlayTheme || model.activeOverlay == overlayPalette {
-		t.Fatalf("expected theme settings open and palette closed; theme=%v palette=%v", model.activeOverlay == overlayTheme, model.activeOverlay == overlayPalette)
+	if model.overlays.active != overlayTheme || model.overlays.active == overlayPalette {
+		t.Fatalf("expected theme settings open and palette closed; theme=%v palette=%v", model.overlays.active == overlayTheme, model.overlays.active == overlayPalette)
 	}
 }
 
@@ -159,8 +159,8 @@ func TestThemeSettingsRendersAsFullScreenPage(t *testing.T) {
 	if visible < model.height-6 {
 		t.Fatalf("theme page shows %d of %d entries on a %d-row page, want the window filled:\n%s", visible, len(names), model.height, page)
 	}
-	if !strings.Contains(page, names[model.themeSettings.selected]+" (active)") {
-		t.Fatalf("theme page window does not contain the selected entry %q:\n%s", names[model.themeSettings.selected], page)
+	if !strings.Contains(page, names[model.overlays.themeSettings.selected]+" (active)") {
+		t.Fatalf("theme page window does not contain the selected entry %q:\n%s", names[model.overlays.themeSettings.selected], page)
 	}
 
 	// Every entry is reachable: End scrolls the window to the far end.
@@ -183,8 +183,8 @@ func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	model = updated.(shellModel)
 	names := themeSettingsNames()
-	if model.themeSettings.selected != len(names)-1 {
-		t.Fatalf("selected after end = %d, want %d", model.themeSettings.selected, len(names)-1)
+	if model.overlays.themeSettings.selected != len(names)-1 {
+		t.Fatalf("selected after end = %d, want %d", model.overlays.themeSettings.selected, len(names)-1)
 	}
 	last, _ := theme.ResolvePalette(names[len(names)-1], theme.Palette(cfg.UI.ThemeCustom))
 	if model.theme != last {
@@ -193,7 +193,7 @@ func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyHome})
 	model = updated.(shellModel)
-	if model.themeSettings.selected != 0 {
-		t.Fatalf("selected after home = %d, want 0", model.themeSettings.selected)
+	if model.overlays.themeSettings.selected != 0 {
+		t.Fatalf("selected after home = %d, want 0", model.overlays.themeSettings.selected)
 	}
 }

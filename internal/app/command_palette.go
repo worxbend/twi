@@ -68,12 +68,12 @@ type commandPaletteCommand struct {
 }
 
 func (m *shellModel) toggleCommandPalette() {
-	if m.activeOverlay == overlayPalette {
+	if m.overlays.active == overlayPalette {
 		m.closeOverlay(overlayPalette)
 		return
 	}
 	m.openOverlay(overlayPalette)
-	m.palette = commandPaletteState{}
+	m.overlays.palette = commandPaletteState{}
 	m.refreshPaletteReveal(time.Now())
 }
 
@@ -82,7 +82,7 @@ func (m *shellModel) toggleCommandPalette() {
 // resize) and advances it when the content is unchanged. Reuses the same
 // internal/animation Sequence machinery that reveals chat rows.
 func (m *shellModel) refreshPaletteReveal(now time.Time) {
-	if m.activeOverlay != overlayPalette || m.motion.off() {
+	if m.overlays.active != overlayPalette || m.motion.off() {
 		m.frames.paletteRevealSeq = reveal.Sequence{}
 		m.frames.paletteRevealKey = ""
 		return
@@ -148,10 +148,10 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 	// the palette ignores. The command table is built once and only the cheap
 	// filter runs per count check.
 	commands := m.commandPaletteCommands()
-	handleFilterListKey(msg, &m.palette.filterList, len(filterCommandPaletteCommands(commands, m.palette.query)))
+	handleFilterListKey(msg, &m.overlays.palette.filterList, len(filterCommandPaletteCommands(commands, m.overlays.palette.query)))
 	// The list is re-filtered here because the key may have edited the query,
 	// which can leave the highlight past the end of a now shorter list.
-	m.palette.clamp(len(filterCommandPaletteCommands(commands, m.palette.query)))
+	m.overlays.palette.clamp(len(filterCommandPaletteCommands(commands, m.overlays.palette.query)))
 	m.refreshPaletteReveal(time.Now())
 	return m, nil
 }
@@ -162,8 +162,8 @@ func (m shellModel) executeCommandPaletteSelection() (shellModel, tea.Cmd) {
 		m.closeOverlay(overlayPalette)
 		return m, nil
 	}
-	m.palette.clamp(len(commands))
-	command := commands[m.palette.selected]
+	m.overlays.palette.clamp(len(commands))
+	command := commands[m.overlays.palette.selected]
 	m.closeOverlay(overlayPalette)
 	return m.executeCommandPaletteCommand(command)
 }
@@ -238,7 +238,7 @@ func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) 
 }
 
 func (m shellModel) visibleCommandPaletteCommands() []commandPaletteCommand {
-	return filterCommandPaletteCommands(m.commandPaletteCommands(), m.palette.query)
+	return filterCommandPaletteCommands(m.commandPaletteCommands(), m.overlays.palette.query)
 }
 
 func filterCommandPaletteCommands(commands []commandPaletteCommand, query string) []commandPaletteCommand {
@@ -348,7 +348,7 @@ func (m shellModel) commandPaletteView(layout shellLayout) string {
 		lines: func(width, height int) []string {
 			lines := m.commandPaletteLines(width, height)
 			lines = m.paletteRevealedLines(lines, width)
-			selectedLine := pickerSelectedLine(m.palette.selected, len(m.visibleCommandPaletteCommands()), height)
+			selectedLine := pickerSelectedLine(m.overlays.palette.selected, len(m.visibleCommandPaletteCommands()), height)
 			return m.stylePickerLines(lines, width, selectedLine)
 		},
 	})
@@ -358,7 +358,7 @@ func (m shellModel) commandPaletteLines(width, height int) []string {
 	if height <= 0 {
 		return nil
 	}
-	query := m.palette.query
+	query := m.overlays.palette.query
 	header := " Command"
 	if query != "" {
 		header += ": " + query
@@ -372,7 +372,7 @@ func (m shellModel) commandPaletteLines(width, height int) []string {
 	if len(commands) == 0 {
 		lines = append(lines, termtext.Fit("  no matches", width))
 	} else {
-		start, selected := pickerWindow(m.palette.selected, len(commands), height)
+		start, selected := pickerWindow(m.overlays.palette.selected, len(commands), height)
 		for i := start; i < len(commands) && len(lines) < height; i++ {
 			prefix := "  "
 			if i == selected {

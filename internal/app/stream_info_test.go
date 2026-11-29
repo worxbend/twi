@@ -226,7 +226,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	model.streamInfo.selected = streamInfoFieldCategory
 	updated, cmd := model.handleStreamInfoKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
-	if model.activeOverlay != overlayCategory {
+	if model.overlays.active != overlayCategory {
 		t.Fatal("categoryPicker.open = false after enter on category field, want true")
 	}
 	if cmd == nil {
@@ -236,12 +236,12 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	// search (fired without debounce) already reflects it.
 	resultsMsg := cmd().(categoryPickerResultsMsg)
 	model = model.applyCategoryPickerResults(resultsMsg)
-	if len(model.categoryPicker.results) != 1 || model.categoryPicker.results[0].Name != "Old Game" {
-		t.Fatalf("initial results = %#v, want [Old Game]", model.categoryPicker.results)
+	if len(model.overlays.categoryPicker.results) != 1 || model.overlays.categoryPicker.results[0].Name != "Old Game" {
+		t.Fatalf("initial results = %#v, want [Old Game]", model.overlays.categoryPicker.results)
 	}
 
 	// Type "fort" to search for Fortnite categories; each keystroke debounces.
-	model.categoryPicker.query = ""
+	model.overlays.categoryPicker.query = ""
 	for _, r := range "fort" {
 		updated, cmd = model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{r})})
 		model = updated
@@ -257,16 +257,16 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	}
 	resultsMsg = cmd().(categoryPickerResultsMsg)
 	model = model.applyCategoryPickerResults(resultsMsg)
-	if len(model.categoryPicker.results) != 2 {
-		t.Fatalf("results = %#v, want 2 Fortnite matches", model.categoryPicker.results)
+	if len(model.overlays.categoryPicker.results) != 2 {
+		t.Fatalf("results = %#v, want 2 Fortnite matches", model.overlays.categoryPicker.results)
 	}
 
 	// Entry 0 is the pinned "no category" row; move to the first real result
 	// (Fortnite, alphabetically before Fortnite Creative) and select it.
-	model.categoryPicker.move(1, len(model.categoryPickerEntries()))
+	model.overlays.categoryPicker.move(1, len(model.categoryPickerEntries()))
 	updated, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
-	if model.activeOverlay == overlayCategory {
+	if model.overlays.active == overlayCategory {
 		t.Fatal("categoryPicker.open = true after enter, want closed")
 	}
 	if model.streamInfo.category != "Fortnite" || model.streamInfo.categoryGameID != "33214" {
@@ -280,7 +280,7 @@ func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
 	useBroadcast(&model, "", broadcast.Ports{Games: &appFakeGameLookup{games: map[string]broadcast.Game{}}})
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
-	model.activeOverlay = overlayCategory
+	model.overlays.active = overlayCategory
 
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
@@ -294,12 +294,12 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 	model := newMockModel("example", cfg)
 	model.streamInfo.category = "Old Game"
 	model.streamInfo.categoryGameID = "1"
-	model.categoryPicker = categoryPickerState{filterList: filterList{query: "fort"}}
-	model.activeOverlay = overlayCategory
+	model.overlays.categoryPicker = categoryPickerState{filterList: filterList{query: "fort"}}
+	model.overlays.active = overlayCategory
 
 	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
-	if model.activeOverlay == overlayCategory {
+	if model.overlays.active == overlayCategory {
 		t.Fatal("categoryPicker.open = true after esc, want closed")
 	}
 	if model.streamInfo.category != "Old Game" || model.streamInfo.categoryGameID != "1" {
@@ -315,7 +315,7 @@ func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 			"Fortnite": {ID: "33214", Name: "Fortnite"},
 		}},
 	})
-	model.activeOverlay = overlayCategory
+	model.overlays.active = overlayCategory
 
 	updated, cmd1 := model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{'f'})})
 	model = updated
@@ -335,8 +335,8 @@ func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 
 	staleResults := categoryPickerResultsMsg{generation: staleDebounce.generation, results: []broadcast.Game{{ID: "1", Name: "Stale"}}}
 	model = model.applyCategoryPickerResults(staleResults)
-	if len(model.categoryPicker.results) != 0 {
-		t.Fatalf("results = %#v after stale response, want unchanged (empty)", model.categoryPicker.results)
+	if len(model.overlays.categoryPicker.results) != 0 {
+		t.Fatalf("results = %#v after stale response, want unchanged (empty)", model.overlays.categoryPicker.results)
 	}
 }
 

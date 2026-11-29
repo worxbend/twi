@@ -53,12 +53,12 @@ type followedChannelsResolvedMsg struct {
 // of the session: follows change rarely, and re-fetching on every open would
 // make the picker feel slow for no benefit.
 func (m *shellModel) openChannelPicker() tea.Cmd {
-	if m.activeOverlay == overlayChannels {
+	if m.overlays.active == overlayChannels {
 		m.closeOverlay(overlayChannels)
 		return nil
 	}
 	m.openOverlay(overlayChannels)
-	m.channelPicker = channelPickerState{}
+	m.overlays.channelPicker = channelPickerState{}
 	return m.scheduleFollowedChannelsLookup()
 }
 
@@ -72,7 +72,7 @@ func (m *shellModel) scheduleFollowedChannelsLookup() tea.Cmd {
 		return nil
 	}
 	m.followedChannelsRequested = true
-	m.channelPicker.loading = true
+	m.overlays.channelPicker.loading = true
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		channels, err := session.FollowedChannels(ctx)
 		return followedChannelsResolvedMsg{channels: channels, err: err}
@@ -80,14 +80,14 @@ func (m *shellModel) scheduleFollowedChannelsLookup() tea.Cmd {
 }
 
 func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
-	m.channelPicker.loading = false
+	m.overlays.channelPicker.loading = false
 	if msg.err != nil {
 		// Tokens issued before user:read:follows existed land here; say so
 		// rather than leaving an unexplained short list.
-		m.channelPicker.err = helixUserMessage(msg.err, "follow list unavailable (run `twi login` to grant user:read:follows)")
+		m.overlays.channelPicker.err = helixUserMessage(msg.err, "follow list unavailable (run `twi login` to grant user:read:follows)")
 		return
 	}
-	m.channelPicker.err = ""
+	m.overlays.channelPicker.err = ""
 	m.followedChannelList = msg.channels
 	// Sorted once here rather than on every channelPickerEntries call: the
 	// list changes only when this message arrives, while the entries are
@@ -114,7 +114,7 @@ func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea
 	// highlight afterwards. That is what it has always done, and changing it
 	// would change what the user sees; see
 	// TestChannelPickerLeavesAnOutOfRangeSelectionAlone.
-	handleFilterListKey(msg, &m.channelPicker.filterList, len(m.channelPickerEntries()))
+	handleFilterListKey(msg, &m.overlays.channelPicker.filterList, len(m.channelPickerEntries()))
 	return m, nil
 }
 
@@ -122,7 +122,7 @@ func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea
 // follow list arrives and lengthens (or, on a failed retry, shortens) the row
 // list underneath it.
 func (m *shellModel) clampChannelPickerSelection() {
-	m.channelPicker.clamp(len(m.channelPickerEntries()))
+	m.overlays.channelPicker.clamp(len(m.channelPickerEntries()))
 }
 
 // commitChannelPickerSelection opens the highlighted channel (or closes an
@@ -130,7 +130,7 @@ func (m *shellModel) clampChannelPickerSelection() {
 // overlay.
 func (m shellModel) commitChannelPickerSelection() (shellModel, tea.Cmd) {
 	entries := m.channelPickerEntries()
-	index := m.channelPicker.selected
+	index := m.overlays.channelPicker.selected
 	if index < 0 || index >= len(entries) {
 		m.closeOverlay(overlayChannels)
 		return m, nil
@@ -144,7 +144,7 @@ func (m shellModel) commitChannelPickerSelection() (shellModel, tea.Cmd) {
 // first (they are the switch targets), then followed channels, then the
 // literal typed name when it matches nothing already listed.
 func (m shellModel) channelPickerEntries() []channelPickerEntry {
-	query := strings.ToLower(strings.TrimSpace(m.channelPicker.query))
+	query := strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.query))
 	query = strings.TrimPrefix(query, "#")
 
 	entries := make([]channelPickerEntry, 0, len(m.followedChannelList)+len(m.channels.channelNames())+1)
@@ -206,7 +206,7 @@ func (m shellModel) channelPickerView(layout shellLayout) string {
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			lines := m.channelPickerLines(width, height)
-			selectedLine := pickerSelectedLine(m.channelPicker.selected, len(m.channelPickerEntries()), height)
+			selectedLine := pickerSelectedLine(m.overlays.channelPicker.selected, len(m.channelPickerEntries()), height)
 			return m.stylePickerLines(lines, width, selectedLine)
 		},
 	})
@@ -218,12 +218,12 @@ func (m shellModel) channelPickerLines(width, height int) []string {
 	}
 	header := " Open channel (enter=open, esc=cancel)"
 	switch {
-	case m.channelPicker.loading:
+	case m.overlays.channelPicker.loading:
 		header = " Open channel: loading follows..."
-	case m.channelPicker.err != "":
-		header = " Open channel: " + m.channelPicker.err
-	case m.channelPicker.query != "":
-		header = " Open channel: " + m.channelPicker.query
+	case m.overlays.channelPicker.err != "":
+		header = " Open channel: " + m.overlays.channelPicker.err
+	case m.overlays.channelPicker.query != "":
+		header = " Open channel: " + m.overlays.channelPicker.query
 	}
 	lines := []string{termtext.Fit(header, width)}
 	if height == 1 {
@@ -231,7 +231,7 @@ func (m shellModel) channelPickerLines(width, height int) []string {
 	}
 
 	entries := m.channelPickerEntries()
-	start, selected := pickerWindow(m.channelPicker.selected, len(entries), height)
+	start, selected := pickerWindow(m.overlays.channelPicker.selected, len(entries), height)
 	for i := start; i < len(entries) && len(lines) < height; i++ {
 		prefix := "  "
 		if i == selected {
