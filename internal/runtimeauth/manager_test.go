@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,8 +30,13 @@ func TestReadCapabilityDoesNotRequireSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager = New(Config{Required: []auth.Scope{auth.ScopeUserWriteChat}, Validator: validator})
-	if err := manager.Validate(context.Background()); err == nil || !strings.Contains(err.Error(), "auth_scope_missing") {
+	err := manager.Validate(context.Background())
+	var missing *ScopeMissingError
+	if !errors.As(err, &missing) || !errors.Is(err, twitch.ErrAuthFailed) || !strings.Contains(err.Error(), "auth_scope_missing") {
 		t.Fatalf("missing scope: %v", err)
+	}
+	if !slices.Equal(missing.Missing, []auth.Scope{auth.ScopeUserWriteChat}) {
+		t.Fatalf("missing scopes = %v, want user:write:chat", missing.Missing)
 	}
 }
 func TestExpiredTokenRefreshAndPersistence(t *testing.T) {
@@ -55,7 +61,7 @@ func TestExpiredTokenRefreshAndPersistence(t *testing.T) {
 		}
 		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}, ExpiresAt: time.Now().Add(time.Hour)}, nil
 	})
-	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, TokenURL: server.URL, Reload: func(context.Context) (auth.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, c auth.TokenCredentials) error {
+	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Reload: func(context.Context) (auth.TokenCredentials, error) { return credentials, nil }, Persist: func(_ context.Context, c auth.TokenCredentials) error {
 		persisted = true
 		if c.RefreshToken != "new-refresh" {
 			t.Error("rotated refresh missing")
@@ -96,7 +102,7 @@ func TestRefreshHTTPFailuresKeepErrorClass(t *testing.T) {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
 			defer server.Close()
-			manager := New(Config{Credentials: auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}, TokenURL: server.URL})
+			manager := New(Config{Credentials: auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL})})
 			err := manager.Refresh(context.Background())
 			if err == nil {
 				t.Fatal("missing error")
@@ -123,7 +129,7 @@ func TestRefreshDoesNotForwardSecretsToRedirect(t *testing.T) {
 		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
 	}))
 	defer server.Close()
-	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), TokenURL: server.URL})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL})})
 
 	err := manager.Refresh(context.Background())
 	if err == nil || forwarded || !strings.Contains(err.Error(), "HTTP 307") {
@@ -139,7 +145,7 @@ func TestRefreshRejectsOversizedResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"access_token":"new-access","pad":"` + strings.Repeat("x", 8192) + `"}`))
 	}))
 	defer server.Close()
-	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), TokenURL: server.URL})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL})})
 
 	err := manager.Refresh(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "invalid OAuth refresh response") || manager.Token() != "old" {
@@ -168,7 +174,7 @@ func TestPublicClientRefreshesWithoutSecret(t *testing.T) {
 		}
 		return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
 	})
-	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, TokenURL: server.URL})
+	manager := New(Config{Credentials: credentials, Required: []auth.Scope{auth.ScopeChatRead}, Validator: validator, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL})})
 
 	if err := manager.Validate(context.Background()); err != nil {
 		t.Fatalf("Validate error = %v, want the public client refreshed", err)
@@ -198,7 +204,7 @@ func TestSecretlessRefreshRefusalNamesClientSecret(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			credentials := refreshCredentials()
 			credentials.ClientSecret = secret.NewSecret(tt.secret)
-			err := New(Config{Credentials: credentials, Validator: noValidation(), TokenURL: server.URL}).Refresh(context.Background())
+			err := New(Config{Credentials: credentials, Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL})}).Refresh(context.Background())
 			if !errors.Is(err, twitch.ErrAuthFailed) {
 				t.Fatalf("Refresh error = %v, want ErrAuthFailed", err)
 			}

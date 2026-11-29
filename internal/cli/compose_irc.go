@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
@@ -53,7 +55,9 @@ func liveIRCConfig(cfg config.Config, holder *credentialHolder, logger debuglog.
 // shares: the given credentials and scopes, plus saved-token reload and
 // persistence when the active token is the saved one.
 func newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status credentialLoadStatus, required ...auth.Scope) runtimeauth.Config {
-	authConfig := runtimeauth.Config{Credentials: creds, Required: required}
+	client := &http.Client{Timeout: 15 * time.Second}
+	authConfig := runtimeauth.Config{Credentials: creds, Required: required, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{Client: client}),
+		Validator: helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{HTTPClient: client})}
 	configureStoredRuntimeAuth(&authConfig, cfg, status)
 	return authConfig
 }

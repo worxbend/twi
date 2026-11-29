@@ -13,37 +13,59 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
+// RefreshFunc runs the refresh_token grant for creds. The composition root
+// chooses it, and the endpoint and HTTP client behind it.
+type RefreshFunc func(ctx context.Context, creds auth.TokenCredentials) (auth.RefreshResult, error)
+
+// EndpointRefresh is the RefreshFunc over a Twitch token endpoint.
+func EndpointRefresh(endpoint auth.TokenEndpoint) RefreshFunc {
+	return func(ctx context.Context, creds auth.TokenCredentials) (auth.RefreshResult, error) {
+		tokens, err := endpoint.Refresh(ctx, creds.Credential().Client, creds.RefreshToken)
+		return auth.RefreshResult{AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken}, err
+	}
+}
+
+// Config is what a Manager needs. Validator and Refresh are required: the
+// composition root injects the Twitch adapters.
+//
 // Reload and Persist must be paired when credentials came from the private store.
 // Explicit environment credentials remain in memory and never overwrite saved credentials.
 type Config struct {
 	Credentials auth.TokenCredentials
 	Required    []auth.Scope
 	Validator   auth.TokenValidator
-	HTTPClient  *http.Client
-	TokenURL    string
+	Refresh     RefreshFunc
 	Reload      func(context.Context) (auth.TokenCredentials, error)
 	Persist     func(context.Context, auth.TokenCredentials) error
 }
 type Manager struct {
 	mu          sync.RWMutex
 	config      Config
-	tokens      auth.TokenEndpoint
 	identity    auth.TokenIdentity
 	scopes      []auth.Scope
 	validatedAt time.Time
 }
 
+// errNotConfigured reports a Config without its required Validator or
+// Refresh: a wiring defect, never a Twitch answer.
+var errNotConfigured = errors.New("runtimeauth: token validator or refresh not configured")
+
+// ScopeMissingError is a token that validates but lacks scopes the command
+// needs. It wraps twitch.ErrAuthFailed.
+type ScopeMissingError struct {
+	Missing []auth.Scope
+}
+
+func (e *ScopeMissingError) Error() string {
+	return fmt.Sprintf("auth_scope_missing: requires %v; run twi login --capability chat-read, chat-send, or eventsub-read: %v", auth.ScopeValues(e.Missing), twitch.ErrAuthFailed)
+}
+
+func (e *ScopeMissingError) Unwrap() error { return twitch.ErrAuthFailed }
+
 func New(cfg Config) *Manager {
-	if cfg.Validator == nil {
-		cfg.Validator = helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{HTTPClient: cfg.HTTPClient})
-	}
-	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = &http.Client{Timeout: 15 * time.Second}
-	}
-	return &Manager{config: cfg, tokens: auth.TokenEndpoint{URL: cfg.TokenURL, Client: cfg.HTTPClient}}
+	return &Manager{config: cfg}
 }
 func (m *Manager) Token() string {
 	m.mu.RLock()
@@ -58,6 +80,9 @@ func (m *Manager) Identity() auth.TokenIdentity {
 func (m *Manager) Validate(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.config.Validator == nil {
+		return errNotConfigured
+	}
 	result, err := m.config.Validator.ValidateToken(ctx, m.config.Credentials)
 	if err != nil {
 		return err
@@ -71,6 +96,9 @@ func (m *Manager) Validate(ctx context.Context) error {
 	return m.applyValidation(result)
 }
 func (m *Manager) validateLocked(ctx context.Context) error {
+	if m.config.Validator == nil {
+		return errNotConfigured
+	}
 	result, err := m.config.Validator.ValidateToken(ctx, m.config.Credentials)
 	if err != nil {
 		return err
@@ -91,7 +119,7 @@ func (m *Manager) applyValidation(result auth.TokenValidationResult) error {
 		return fmt.Errorf("OAuth token invalid; run twi login for required capability: %w", twitch.ErrAuthFailed)
 	}
 	if missing := auth.MissingScopes(result.Scopes, m.config.Required); len(missing) > 0 {
-		return fmt.Errorf("auth_scope_missing: requires %v; run twi login --capability chat-read, chat-send, or eventsub-read: %w", auth.ScopeValues(missing), twitch.ErrAuthFailed)
+		return &ScopeMissingError{Missing: missing}
 	}
 	if m.config.Credentials.Username == "" {
 		m.config.Credentials.Username = result.Identity.Login
@@ -136,10 +164,12 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 				return nil
 			}
 		}
-		app := previous.Credential().Client
-		tokens, err := m.tokens.Refresh(ctx, app, previous.RefreshToken)
+		if m.config.Refresh == nil {
+			return errNotConfigured
+		}
+		tokens, err := m.config.Refresh(ctx, previous)
 		if err != nil {
-			return refreshFailure(err, app)
+			return refreshFailure(err, previous.Credential().Client)
 		}
 		if !tokens.AccessToken.Present() {
 			return twitch.NewSafeError("invalid OAuth refresh response", errors.New("access_token missing"))

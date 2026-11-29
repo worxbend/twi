@@ -58,7 +58,7 @@ func TestRefreshStoreFailuresKeepCauseBehindRedactedText(t *testing.T) {
 	failingPersist := func(context.Context, auth.TokenCredentials) error { return cause }
 	cases := map[string]Config{
 		"reload":  {Reload: failingReload},
-		"persist": {Reload: unchangedReload, Persist: failingPersist, TokenURL: tokenServer.URL},
+		"persist": {Reload: unchangedReload, Persist: failingPersist, Refresh: EndpointRefresh(auth.TokenEndpoint{URL: tokenServer.URL})},
 	}
 	for name, cfg := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -85,7 +85,7 @@ func TestRefreshTransportFailureKeepsCauseBehindRedactedText(t *testing.T) {
 	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("dial %s: %w", causeSecret, cause)
 	})}
-	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), HTTPClient: client, TokenURL: "https://id.example/token"})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: "https://id.example/token", Client: client})})
 	err := manager.Refresh(context.Background())
 	if err == nil {
 		t.Fatal("missing error")
@@ -105,7 +105,7 @@ func TestRefreshCancelledRequestReportsContextCause(t *testing.T) {
 		cancel()
 		return nil, context.Canceled
 	})}
-	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), HTTPClient: client, TokenURL: "https://id.example/token"})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: "https://id.example/token", Client: client})})
 	if err := manager.Refresh(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation unreachable: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestRefreshCancelledRequestReportsContextCause(t *testing.T) {
 
 func TestRefreshRequestBuildFailureKeepsCauseBehindRedactedText(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), TokenURL: "http://[" + causeSecret})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: "http://[" + causeSecret})})
 	err := manager.Refresh(context.Background())
 	if err == nil {
 		t.Fatal("missing error")
@@ -131,7 +131,7 @@ func TestRefreshMalformedResponseKeepsCauseBehindRedactedText(t *testing.T) {
 		_, _ = w.Write([]byte(`{"access_token":"` + causeSecret + `",}`))
 	}))
 	defer server.Close()
-	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), TokenURL: server.URL})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL})})
 	err := manager.Refresh(context.Background())
 	if err == nil {
 		t.Fatal("missing error")
@@ -149,7 +149,7 @@ func TestRefreshResponseWithoutAccessTokenFails(t *testing.T) {
 		_, _ = w.Write([]byte(`{"refresh_token":"rotated"}`))
 	}))
 	defer server.Close()
-	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), TokenURL: server.URL})
+	manager := New(Config{Credentials: refreshCredentials(), Validator: noValidation(), Refresh: EndpointRefresh(auth.TokenEndpoint{URL: server.URL})})
 	if err := manager.Refresh(context.Background()); err == nil || !strings.Contains(err.Error(), "invalid OAuth refresh response") {
 		t.Fatalf("empty access token accepted: %v", err)
 	}

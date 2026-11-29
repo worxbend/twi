@@ -141,7 +141,7 @@ func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
 	defer server.Close()
 	holder := &credentialHolder{creds: auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:old"), Refresh: secret.NewSecret("refresh")}}
 	diskFull := errors.New("disk full")
-	authConfig := runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.current()), Required: auth.RequiredChatScopes(), TokenURL: server.URL,
+	authConfig := runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.current()), Required: auth.RequiredChatScopes(), Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
 		}),
