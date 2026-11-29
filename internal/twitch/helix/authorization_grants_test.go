@@ -4,7 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
+
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestAppGrantLookupIsExplicitAndBounded(t *testing.T) {
@@ -20,6 +23,9 @@ func TestAppGrantLookupIsExplicitAndBounded(t *testing.T) {
 	grants, err := client.GetGrants(context.Background(), []string{"sender", "broadcaster"})
 	if err != nil || len(grants) != 2 || grants[1].Authorized {
 		t.Fatal(grants, err)
+	}
+	if grants[0].UserID != "sender" || !grants[0].Authorized || !slices.Equal(grants[0].Scopes, twitch.TokenScopes("user:write:chat", "user:bot")) {
+		t.Fatalf("grant fields lost: %+v", grants[0])
 	}
 	if _, err := client.GetGrants(context.Background(), make([]string, 11)); err == nil {
 		t.Fatal("unbounded grant query")
