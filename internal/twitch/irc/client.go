@@ -28,36 +28,6 @@ const (
 	maxAuthRefreshes = 3
 )
 
-// Config contains the credentials and channels needed to open a Twitch IRC
-// session. OAuthToken must be an IRC token with the oauth: prefix.
-type Config struct {
-	// ValidateOAuth performs bounded hourly token maintenance when supplied.
-	ValidateOAuth      func(context.Context) error
-	ValidationInterval time.Duration
-	// RefreshOAuth asks the shared account owner for new tokens after Twitch
-	// rejects the login. Leave it nil when the credentials cannot be
-	// refreshed: without it an authentication rejection is final.
-	RefreshOAuth func(context.Context, time.Time) (auth.RefreshResult, error)
-	// ReservePermit overrides local process quota coordination for embedded callers and tests.
-	ReservePermit func(context.Context, string, string) error
-	Username      string
-	OAuthToken    string
-	// Secrets are credentials the client never sends, such as the refresh
-	// token and client secret, that logs and warnings must still redact.
-	Secrets     []secret.Secret
-	Channels    []string
-	Buffer      int
-	Now         func() time.Time
-	DebugLogger debuglog.Logger
-	// OnOAuthRefresh is called after a successful auth refresh and before the
-	// replacement IRC session connects. Callback errors are reported as
-	// redacted warnings and do not prevent reconnect with the refreshed token.
-	OnOAuthRefresh func(context.Context, auth.RefreshResult) error
-	// Test-only seams; nil uses the managed session and sendquota.ReserveChannels.
-	sessionFactory  sessionFactory
-	reserveChannels func(context.Context, string, []string) (*sendquota.ChannelLease, error)
-}
-
 // chatSession is one IRC connection. Its callbacks are fixed when the
 // sessionFactory builds it.
 type chatSession interface {
