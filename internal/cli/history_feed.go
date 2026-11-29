@@ -29,7 +29,7 @@ func openHistoryFeed(path string) livechat.HistoryOpener {
 }
 
 // historyFeed adapts a history.Store and its tail query to
-// livechat.HistoryFeed until history.Reader becomes the port (T-101).
+// livechat.HistoryFeed until history.Reader can become the port (T-102).
 type historyFeed struct {
 	store *history.Store
 	query history.Query

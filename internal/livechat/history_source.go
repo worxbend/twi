@@ -25,8 +25,8 @@ type HistoryCapture struct {
 
 // HistoryFeed reads one channel selection from a local history store: the
 // subset of the history reader the history source uses. It keeps livechat
-// free of the SQLite store until history's ports leave it (T-101 swaps this
-// for history.Reader).
+// free of the SQLite store until T-102 moves the adapter out of the history
+// root; importing history.Reader before then links SQLite into the TUI.
 type HistoryFeed interface {
 	// ReadThrough returns one page of records with after < seq <= through,
 	// and the scan position the next page starts after.

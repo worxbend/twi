@@ -195,8 +195,10 @@ went with them: `livechat` may import `automation/fromtwitch` until T-097's
 leaves `livechat`. The IRC source logs failed rejoins, so `livechat` may also
 import `debuglog` for its `Logger`, the same declared exception `app` has.
 The history source reads local history through `livechat.HistoryFeed`,
-because `history` still links SQLite until T-102; `cli` injects the opener
-until T-101 makes `history.Reader` the port.
+because `history` still links SQLite until T-102; `cli` injects the opener.
+T-101 left it in place: `livechat -> history` would make `app` reach
+`modernc.org/sqlite` through `livechat`, undoing T-095. `history.Reader`
+replaces `HistoryFeed` once T-102 has moved the adapter out of `history`.
 
 T-097 added `capture`, the one recorder for `twi record` and
 `twi chat --record-history`. It imports `history` for its gap and batch
