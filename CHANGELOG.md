@@ -104,6 +104,12 @@ report their build revision and `development` unless an explicit version is supp
   refreshes again and saves over the stale token. The refresh grant and its
   save also run on their own 30-second budget, so a caller's deadline can no
   longer leave a rotation redeemed at Twitch but unsaved.
+- A shared token refresh (user token and app token) no longer fails for every
+  waiting caller when the caller that started it gives up. The refresh runs on
+  its own time; a caller whose deadline passes stops waiting and reports its
+  own `context deadline exceeded`, and one whose deadline has already passed
+  starts no refresh. `twi produce --auth app` with an expired setup deadline
+  now reports that deadline instead of "app token endpoint unavailable".
 - `--help` prints to stdout and exits 0 in every command, so
   `twi consume --help | less` shows it. `chat`, `consume`, `record`,
   `doctor`, `history search`, `config show|path` and `profile list|show|set`

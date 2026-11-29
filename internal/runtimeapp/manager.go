@@ -26,6 +26,9 @@ type GrantLookup interface {
 	GetGrants(context.Context, []string) ([]auth.AuthorizationGrant, error)
 }
 
+// acquireTimeout bounds one shared app token grant.
+const acquireTimeout = 30 * time.Second
+
 // Tokens holds the in-memory app token. Build it first, so the sender can be
 // resolved with Token before the Manager exists. Readers never wait for the
 // network: validation and acquisition run unlocked, and mu guards only the
@@ -73,22 +76,40 @@ func (t *Tokens) Refresh(ctx context.Context) error {
 
 // refreshFrom replaces stale with a new grant. Concurrent callers share one
 // grant, and a caller whose stale token was already replaced does not ask
-// for another.
+// for another. The shared grant runs on its own time, not on the context of
+// the caller that started it, so that caller's cancellation cannot fail the
+// others; each caller stops waiting when its own context ends, and a caller
+// whose context has already ended starts none.
 func (t *Tokens) refreshFrom(ctx context.Context, stale secret.Secret) error {
-	_, err, _ := t.refreshes.Do("refresh", func() (any, error) {
-		if t.current() != stale {
-			return nil, nil
-		}
-		token, expires, err := t.provider.Acquire(ctx)
-		if err != nil {
-			return nil, err
-		}
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		t.token, t.expires, t.validated = token, expires, time.Now()
-		return nil, nil
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	shared := t.refreshes.DoChan("refresh", func() (any, error) {
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), acquireTimeout)
+		defer cancel()
+		return nil, t.replace(detached, stale)
 	})
-	return err
+	select {
+	case result := <-shared:
+		return result.Err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// replace swaps in a new token unless stale is no longer current.
+func (t *Tokens) replace(ctx context.Context, stale secret.Secret) error {
+	if t.current() != stale {
+		return nil
+	}
+	token, expires, err := t.provider.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.token, t.expires, t.validated = token, expires, time.Now()
+	return nil
 }
 
 func (t *Tokens) current() secret.Secret {

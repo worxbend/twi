@@ -60,9 +60,9 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 		wantDetailFragment string
 	}{
 		{name: "missing app credentials", connectTimeout: time.Second, wantErr: twitch.ErrAuthFailed, wantDetailFragment: "requires client ID and client secret"},
-		// The token client reports the expired deadline as an unavailable
-		// endpoint and does not wrap the context error.
-		{name: "expired setup deadline", clientID: "client", secret: "secret", connectTimeout: 0, wantDetailFragment: "app token endpoint unavailable"},
+		// A caller whose deadline has passed starts no shared app token
+		// grant and reports its own deadline.
+		{name: "expired setup deadline", clientID: "client", secret: "secret", connectTimeout: 0, wantErr: context.DeadlineExceeded, wantDetailFragment: "deadline exceeded"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -173,3 +173,38 @@ func TestConcurrentRejectedValidationsShareOneGrant(t *testing.T) {
 		t.Fatalf("grants = %d token = %q, want one grant and the new token", grants.Load(), tokens.Token())
 	}
 }
+
+// A shared grant outlives the caller that started it. That caller stops
+// waiting when its context ends, and a caller that joined still gets the
+// token from the one grant.
+func TestSharedGrantOutlivesTheFirstCaller(t *testing.T) {
+	stuck := newStuckCall(t)
+	var grants atomic.Int32
+	tokens := NewTokens(providerFuncs{acquire: func(ctx context.Context) (secret.Secret, time.Time, error) {
+		stuck.block()
+		grants.Add(1)
+		return secret.NewSecret("new"), time.Now().Add(time.Hour), ctx.Err()
+	}})
+	first, cancel := context.WithCancel(context.Background())
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- tokens.Refresh(first) }()
+	<-stuck.entered
+	joinerDone := make(chan error, 1)
+	// The joiner saw the same missing token, however late it runs.
+	go func() { joinerDone <- tokens.refreshFrom(context.Background(), "") }()
+
+	cancel()
+	select {
+	case err := <-firstDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("first caller error = %v, want its own cancellation", err)
+		}
+	case <-time.After(readerWait):
+		t.Fatal("first caller kept waiting for the shared grant after its context ended")
+	}
+	stuck.unblock()
+
+	if err := <-joinerDone; err != nil || tokens.Token() != "new" || grants.Load() != 1 {
+		t.Fatalf("joiner error = %v token = %q grants = %d, want one grant and the new token", err, tokens.Token(), grants.Load())
+	}
+}

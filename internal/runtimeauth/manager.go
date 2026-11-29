@@ -56,6 +56,10 @@ type Config struct {
 // can leave a rotation that is live at Twitch but never saved.
 const rotationTimeout = 30 * time.Second
 
+// sharedRefreshTimeout bounds one shared refresh: the wait for the
+// account's lock, the reload, and the rotation.
+const sharedRefreshTimeout = time.Minute
+
 // Manager owns one account's token for a process. Readers never wait for the
 // network: validation and refresh run unlocked, and mu guards only the swap
 // of their results. Concurrent refreshes share one grant through refreshes.
@@ -201,12 +205,27 @@ func (m *Manager) Refresh(ctx context.Context) error {
 // Concurrent callers share one refresh, and a caller whose stale token was
 // already replaced does not refresh again: a second grant would spend a
 // refresh token Twitch has already rotated.
+//
+// The shared refresh runs on its own time, not on the context of the caller
+// that started it, so that caller's cancellation cannot fail the others.
+// Each caller stops waiting when its own context ends, and a caller whose
+// context has already ended starts none.
 func (m *Manager) refreshFrom(ctx context.Context, stale secret.Secret) error {
-	_, err, _ := m.refreshes.Do("refresh", func() (any, error) {
-		return nil, m.replace(ctx, stale)
-	})
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
+	}
+	shared := m.refreshes.DoChan("refresh", func() (any, error) {
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), sharedRefreshTimeout)
+		defer cancel()
+		return nil, m.replace(detached, stale)
+	})
+	select {
+	case result := <-shared:
+		if result.Err != nil {
+			return result.Err
+		}
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 	return m.validateCurrent(ctx)
 }

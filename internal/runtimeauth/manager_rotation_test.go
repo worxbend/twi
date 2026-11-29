@@ -126,7 +126,8 @@ func TestRotationOutlivesTheCallerContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	store := newSavedStore(refreshCredentials())
-	var grantErr, persistErr error
+	var grantErr error
+	persisted := make(chan error, 1)
 	manager := New(Config{Credentials: refreshCredentials(), Required: []auth.Scope{auth.ScopeChatRead}, Validator: expiredOld(),
 		Refresh: func(grantCtx context.Context, _ auth.TokenCredentials) (auth.RefreshResult, error) {
 			cancel()
@@ -135,15 +136,17 @@ func TestRotationOutlivesTheCallerContext(t *testing.T) {
 		},
 		Reload: store.reload,
 		Persist: func(persistCtx context.Context, rotation auth.RefreshResult) error {
-			if persistErr = persistCtx.Err(); persistErr != nil {
-				return persistErr
+			err := persistCtx.Err()
+			if err == nil {
+				err = store.persist(persistCtx, rotation)
 			}
-			return store.persist(persistCtx, rotation)
+			persisted <- err
+			return err
 		}})
 
 	_ = manager.Refresh(ctx)
 
-	if grantErr != nil || persistErr != nil {
+	if persistErr := <-persisted; grantErr != nil || persistErr != nil {
 		t.Fatalf("grant context error = %v, persist context error = %v; want both alive after the caller gave up", grantErr, persistErr)
 	}
 	if access, _ := store.tokens(); access != "oauth:t1" {

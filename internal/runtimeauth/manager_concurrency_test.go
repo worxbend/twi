@@ -2,6 +2,7 @@ package runtimeauth
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -141,5 +142,45 @@ func TestConcurrentExpiredValidationsShareOneRefresh(t *testing.T) {
 
 	if grants.Load() != 1 || manager.Token() != "oauth:new" {
 		t.Fatalf("grants = %d token = %q, want one grant and the new token", grants.Load(), manager.Token())
+	}
+}
+
+// A shared refresh outlives the caller that started it. That caller stops
+// waiting when its context ends, and a caller that joined still gets the
+// rotation from the one grant.
+func TestSharedRefreshOutlivesTheFirstCaller(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	stuck := newStuckCall(t)
+	var grants atomic.Int32
+	manager := New(Config{Credentials: refreshCredentials(), Required: []auth.Scope{auth.ScopeChatRead}, Validator: validatorFunc(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+		return validResult(), nil
+	}), Reload: func(ctx context.Context) (auth.TokenCredentials, error) {
+		stuck.block()
+		return refreshCredentials(), ctx.Err()
+	}, Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+		grants.Add(1)
+		return auth.RefreshResult{AccessToken: secret.NewSecret("new"), RefreshToken: secret.NewSecret("rotated")}, nil
+	}})
+	first, cancel := context.WithCancel(context.Background())
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- manager.Refresh(first) }()
+	<-stuck.entered
+	joinerDone := make(chan error, 1)
+	// The joiner saw the same stale token, however late it runs.
+	go func() { joinerDone <- manager.refreshFrom(context.Background(), "old") }()
+
+	cancel()
+	select {
+	case err := <-firstDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("first caller error = %v, want its own cancellation", err)
+		}
+	case <-time.After(readerWait):
+		t.Fatal("first caller kept waiting for the shared refresh after its context ended")
+	}
+	stuck.unblock()
+
+	if err := <-joinerDone; err != nil || manager.Token() != "oauth:new" || grants.Load() != 1 {
+		t.Fatalf("joiner error = %v token = %q grants = %d, want one grant and the new token", err, manager.Token(), grants.Load())
 	}
 }
