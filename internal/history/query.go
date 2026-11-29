@@ -3,11 +3,63 @@ package history
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
 	"strings"
 	"time"
 )
+
+// TimeField selects the time a Query's Since and Until bound.
+type TimeField uint8
+
+const (
+	// TimeEvent bounds the time the event happened; it is the zero value.
+	TimeEvent TimeField = iota
+	// TimeReceived bounds the time the recorder received the event.
+	TimeReceived
+)
+
+// ParseTimeField reads a --time-field value: "event" or "received".
+func ParseTimeField(name string) (TimeField, error) {
+	switch name {
+	case "event":
+		return TimeEvent, nil
+	case "received":
+		return TimeReceived, nil
+	}
+	return TimeEvent, errors.New("time field must be event or received")
+}
+
+// column is the events and retention_state column that holds the field.
+func (f TimeField) column() (string, error) {
+	switch f {
+	case TimeEvent:
+		return "event_at", nil
+	case TimeReceived:
+		return "received_at", nil
+	}
+	return "", errors.New("invalid time field")
+}
+
+// Validate rejects a selection no store can answer: an unknown TimeField,
+// ChannelStarts without the Channels they start, a negative Last, or Until
+// before Since. read, TailBoundary and CheckRetention call it first.
+func (q Query) Validate() error {
+	if _, err := q.TimeField.column(); err != nil {
+		return err
+	}
+	if len(q.ChannelStarts) > 0 && len(q.Channels) == 0 {
+		return errors.New("channel starts require explicit channels")
+	}
+	if q.Last < 0 {
+		return errors.New("last must not be negative")
+	}
+	if !q.Until.IsZero() && q.Until.Before(q.Since) {
+		return errors.New("until must not be before since")
+	}
+	return nil
+}
 
 func (s *Store) ReadAfter(ctx context.Context, q Query, after int64, limit int) ([]automation.Record, int64, error) {
 	high, e := s.HighWater(ctx)
@@ -17,11 +69,12 @@ func (s *Store) ReadAfter(ctx context.Context, q Query, after int64, limit int) 
 	return s.read(ctx, q, after, high, limit)
 }
 func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int) ([]automation.Record, int64, error) {
-	field := "event_at"
-	if q.TimeField == "received" {
-		field = "received_at"
-	} else if q.TimeField != "" && q.TimeField != "event" {
-		return nil, after, fmt.Errorf("invalid time field")
+	if e := q.Validate(); e != nil {
+		return nil, after, e
+	}
+	field, e := q.TimeField.column()
+	if e != nil {
+		return nil, after, e
 	}
 	where := []string{"seq>?", "seq<=?"}
 	args := []any{after, high}
@@ -121,6 +174,9 @@ func (s *Store) TailBoundary(ctx context.Context, q Query) (TailSelection, error
 	out := TailSelection{Starts: map[string]int64{}, Received: map[string]time.Time{}, Counts: map[string]int64{}}
 	if q.Last <= 0 || len(q.Channels) == 0 {
 		return out, fmt.Errorf("tail requires positive count and explicit channels")
+	}
+	if e := q.Validate(); e != nil {
+		return out, e
 	}
 	high, e := s.HighWater(ctx)
 	if e != nil {

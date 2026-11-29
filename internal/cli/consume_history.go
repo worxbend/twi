@@ -25,14 +25,14 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 		dataDiagnostic(stderr, o.dataOptions, code, err)
 		return classifyHistoryError(err)
 	}
-	q := history.Query{Channels: []string(o.channels), Last: o.last, TimeField: o.timeField, AllEvents: o.eventsAll(), AllowPartial: o.allowPartial}
+	q := history.Query{Channels: []string(o.channels), Last: o.last, AllEvents: o.eventsAll(), AllowPartial: o.allowPartial}
 	var err error
-	if o.since != "" {
+	if q.TimeField, err = history.ParseTimeField(o.timeField); err == nil && o.since != "" {
 		q.Since, err = parseDataTime(o.since, start)
-		if err != nil {
-			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
-			return exitUsage
-		}
+	}
+	if err != nil {
+		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
+		return exitUsage
 	}
 	if o.until != "" {
 		q.Until, err = parseDataTime(o.until, start)
@@ -168,7 +168,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 			}
 		}
 	}
-	if q.TimeField == "event" && !q.Since.IsZero() && !o.quiet {
+	if q.TimeField == history.TimeEvent && !q.Since.IsZero() && !o.quiet {
 		dataDiagnostic(stderr, o.dataOptions, "event_time_coverage", errors.New("capture coverage describes observation time; late events may arrive later"))
 	}
 	emitted := 0

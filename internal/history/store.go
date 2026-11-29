@@ -30,7 +30,7 @@ type Query struct {
 	Channels                []string
 	Last                    int
 	Since, Until            time.Time
-	TimeField               string
+	TimeField               TimeField
 	AllEvents, AllowPartial bool
 	ChannelStarts           map[string]int64
 }

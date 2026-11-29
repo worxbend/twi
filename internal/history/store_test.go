@@ -350,7 +350,7 @@ func TestRetainedCoverageDoesNotHidePrunedWindow(t *testing.T) {
 	if _, e := s.Prune(ctx, Retention{Age: time.Hour, MaxBytes: 1 << 30, Now: at}, false); e != nil {
 		t.Fatal(e)
 	}
-	q := Query{Channels: []string{"alpha"}, Since: at.Add(-3 * time.Hour), TimeField: "received"}
+	q := Query{Channels: []string{"alpha"}, Since: at.Add(-3 * time.Hour), TimeField: TimeReceived}
 	if e := s.CheckRetention(ctx, q); !errors.Is(e, ErrIncomplete) {
 		t.Fatal(e)
 	}

@@ -247,6 +247,11 @@ report their build revision and `development` unless an explicit version is supp
 - EventSub startup creates subscriptions four at a time, so reading the
   maximum 42 channels (294 subscriptions) fits the connect timeout. A failed
   subscription still stops startup.
+- History reads, tail selection and retention checks reject an invalid
+  selection (channel starts without channels, a negative count, until before
+  since, an unknown time field) with a plain error. Before, channel starts
+  without channels failed with a SQLite syntax error and the retention check
+  treated an unknown time field as event time.
 
 ### Changed
 

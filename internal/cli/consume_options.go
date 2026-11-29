@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"io"
@@ -128,7 +129,7 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) 
 	if !o.historical && o.historyPath != "" {
 		return fail("history path requires historical selection")
 	}
-	if o.timeField != "event" && o.timeField != "received" {
+	if _, err := history.ParseTimeField(o.timeField); err != nil {
 		return fail("time-field must be event or received")
 	}
 	if o.events != "messages" && o.events != "all" {

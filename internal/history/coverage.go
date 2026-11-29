@@ -132,12 +132,12 @@ func (s *Store) CoverageStarts(ctx context.Context, channels []string, after int
 
 // CheckRetention distinguishes pruned content from known capture coverage.
 func (s *Store) CheckRetention(ctx context.Context, q Query) error {
-	if q.Since.IsZero() {
-		return nil
+	if e := q.Validate(); e != nil || q.Since.IsZero() {
+		return e
 	}
-	field := "event_at"
-	if q.TimeField == "received" {
-		field = "received_at"
+	field, e := q.TimeField.column()
+	if e != nil {
+		return e
 	}
 	for _, channel := range q.Channels {
 		var bound int64

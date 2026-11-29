@@ -44,7 +44,7 @@ func NewHistoryChatSource(ctx context.Context, path string, channels []string, t
 	if err != nil {
 		return nil, err
 	}
-	query := history.Query{Channels: channels, Last: tail, AllEvents: true, AllowPartial: true, TimeField: "received"}
+	query := history.Query{Channels: channels, Last: tail, AllEvents: true, AllowPartial: true, TimeField: history.TimeReceived}
 	selection, err := store.TailBoundary(ctx, query)
 	if err != nil {
 		_ = store.Close()
