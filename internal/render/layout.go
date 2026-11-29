@@ -97,7 +97,7 @@ func groupedHeaderFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 	if opts.Width >= groupedMinWidthForTimestamp {
 		fragments = append(fragments, Fragment{
 			Kind:  FragmentTimestamp,
-			Text:  " " + timestampText(msg.Timestamp, opts.Meta.now()),
+			Text:  " " + timestampText(msg.Timestamp, opts.Meta.Now),
 			Style: opts.styles.timestamp,
 		})
 	}

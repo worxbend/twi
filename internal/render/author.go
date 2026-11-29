@@ -30,20 +30,14 @@ type AuthorMeta struct {
 	// FirstSeen is when twi first saw this author in this session. It is not
 	// when they joined the channel - that is not knowable from IRC.
 	FirstSeen time.Time
-	// Now anchors relative durations. Zero means "use wall clock", which
-	// tests override for determinism.
+	// Now anchors relative durations: recent message timestamps and author
+	// ages. Zero means no relative context: timestamps show the clock time
+	// and ages are left out. render never reads the wall clock itself.
 	Now time.Time
 }
 
 func (a AuthorMeta) empty() bool {
 	return a.Role == "" && a.SubscribedMonths == 0 && !a.FollowKnown && a.FirstSeen.IsZero()
-}
-
-func (a AuthorMeta) now() time.Time {
-	if a.Now.IsZero() {
-		return time.Now()
-	}
-	return a.Now
 }
 
 // usernameFragment renders the author name in their stable identity color.
@@ -82,6 +76,8 @@ func usernameFragmentWithColor(msg twitch.ChatMessage, opts Options, color strin
 //
 // Anything twi does not actually know is omitted rather than guessed, so an
 // absent "follows" note means "no follower data", never "does not follow".
+// Ages need a Meta.Now to measure from; without one, "follows" carries no
+// age and "seen" is left out.
 func authorMetaFragments(opts Options) []Fragment {
 	meta := opts.Meta
 	if meta.empty() {
@@ -95,14 +91,14 @@ func authorMetaFragments(opts Options) []Fragment {
 		parts = append(parts, fmt.Sprintf("sub %dmo", meta.SubscribedMonths))
 	}
 	if meta.FollowKnown {
-		if meta.FollowsSince.IsZero() {
+		if meta.FollowsSince.IsZero() || meta.Now.IsZero() {
 			parts = append(parts, "follows")
 		} else {
-			parts = append(parts, "follows "+humanizeDuration(meta.now().Sub(meta.FollowsSince)))
+			parts = append(parts, "follows "+humanizeDuration(meta.Now.Sub(meta.FollowsSince)))
 		}
 	}
-	if !meta.FirstSeen.IsZero() {
-		parts = append(parts, "seen "+humanizeDuration(meta.now().Sub(meta.FirstSeen)))
+	if !meta.FirstSeen.IsZero() && !meta.Now.IsZero() {
+		parts = append(parts, "seen "+humanizeDuration(meta.Now.Sub(meta.FirstSeen)))
 	}
 	if len(parts) == 0 {
 		return nil

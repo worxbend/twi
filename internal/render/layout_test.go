@@ -196,19 +196,20 @@ func TestAuthorMetaRendersOnlyKnownFacts(t *testing.T) {
 	}
 }
 
-// TestAuthorMetaWithZeroNowAgesFromTheWallClock pins UI-026's hidden clock:
-// author ages are measured from time.Now() when the caller leaves Now zero.
-func TestAuthorMetaWithZeroNowAgesFromTheWallClock(t *testing.T) {
+// TestAuthorMetaWithZeroNowOmitsAges covers UI-026: render has no hidden
+// clock, so with no Meta.Now there is nothing to measure an age from.
+func TestAuthorMetaWithZeroNowOmitsAges(t *testing.T) {
 	wall := time.Now()
 	opts := DefaultOptions(100)
 	opts.Layout = display.LayoutGrouped
 	opts.Meta = AuthorMeta{FollowsSince: wall.Add(-90 * 24 * time.Hour), FollowKnown: true, FirstSeen: wall.Add(-2 * time.Hour)}
 
 	header := rowsToPlain(Rows(layoutTestMessage(), opts))[0]
-	for _, want := range []string{"follows 3mo", "seen 2h"} {
-		if !strings.Contains(header, want) {
-			t.Errorf("grouped header = %q, want it to contain %q", header, want)
-		}
+	if !strings.HasSuffix(strings.TrimRight(header, " "), "· follows") {
+		t.Errorf("grouped header = %q, want it to end with an age-less \"follows\"", header)
+	}
+	if strings.Contains(header, "seen") {
+		t.Errorf("grouped header = %q, want no \"seen\" age", header)
 	}
 }
 

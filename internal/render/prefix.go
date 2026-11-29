@@ -107,7 +107,7 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 	if decorations.timestamp {
 		fragments = append(fragments, Fragment{
 			Kind:  FragmentTimestamp,
-			Text:  timestampText(msg.Timestamp, opts.Meta.now()) + " ",
+			Text:  timestampText(msg.Timestamp, opts.Meta.Now) + " ",
 			Style: opts.styles.timestamp,
 		})
 	}

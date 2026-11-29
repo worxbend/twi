@@ -108,11 +108,13 @@ func TestRowsShowClockTimestampForAnOldMessage(t *testing.T) {
 	}
 }
 
-// TestRowsWithZeroNowDateFromTheWallClock pins UI-026's hidden clock: a
-// caller that leaves Meta.Now zero gets relative timestamps from time.Now().
-func TestRowsWithZeroNowDateFromTheWallClock(t *testing.T) {
+// TestRowsWithZeroNowShowClockTime covers UI-026: render has no hidden clock,
+// so a caller that leaves Meta.Now zero gets the clock time even for a
+// message sent a moment ago.
+func TestRowsWithZeroNowShowClockTime(t *testing.T) {
+	sentAt := time.Now().Add(-90 * time.Second)
 	msg := twitch.ChatMessage{
-		Timestamp:   time.Now().Add(-90 * time.Second),
+		Timestamp:   sentAt,
 		AuthorLogin: "alice",
 		DisplayName: "Alice",
 		Type:        twitch.MessageTypeChat,
@@ -120,7 +122,7 @@ func TestRowsWithZeroNowDateFromTheWallClock(t *testing.T) {
 	}
 
 	row := rowsToPlain(Rows(msg, DefaultOptions(80)))[0]
-	if !strings.Contains(row, "1m ") {
-		t.Fatalf("row = %q, want the wall-clock relative age \"1m\"", row)
+	if want := sentAt.Local().Format("15:04"); !strings.Contains(row, want+" ") {
+		t.Fatalf("row = %q, want the clock time %q", row, want)
 	}
 }
