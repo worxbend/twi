@@ -14,7 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/broadcast"
 )
 
-var updateViewGoldens = flag.Bool("update", false, "rewrite testdata/views goldens")
+var updateViewGoldens = flag.Bool("update", false, "rewrite testdata/views and testdata/status_line goldens")
 
 // maxReportedDiffLines bounds the mismatch report so a shifted frame does
 // not flood the test log.

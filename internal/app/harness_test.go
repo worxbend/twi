@@ -169,7 +169,12 @@ func (h *shellHarness) notice() string {
 // statusLine is the status line without terminal styling, wide enough that
 // no optional segment is dropped.
 func (h *shellHarness) statusLine() string {
-	return ansi.Strip(h.m.statusLine(statusLineReadWidth))
+	return ansi.Strip(h.statusLineAt(statusLineReadWidth))
+}
+
+// statusLineAt is the styled status line at width.
+func (h *shellHarness) statusLineAt(width int) string {
+	return h.m.statusLine(width)
 }
 
 func (h *shellHarness) scroll() int {
