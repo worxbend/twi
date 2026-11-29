@@ -42,6 +42,11 @@ func mouseCheck(env map[string]string) Check {
 	return okCheck("terminal mouse", "terminal advertises interactive capabilities; mouse behavior remains optional")
 }
 
+// envMap indexes environ for the terminal checks. Unlike config's applyEnv,
+// it keeps blank values: TERM= is a terminal that says nothing about itself,
+// which those checks report, while a blank setting variable is skipped so it
+// cannot clear a configured value. Sharing one parser would lose one of the
+// two meanings.
 func envMap(environ []string) map[string]string {
 	env := make(map[string]string, len(environ))
 	for _, entry := range environ {

@@ -65,7 +65,7 @@ func channelsCheck(channels []string) Check {
 	case 0:
 		// Not an error: twi starts on the empty state and /channels opens the
 		// first one. Still worth naming the persistent options.
-		return okCheck(name, "none configured; open one with /channels, or set --channel/--channels/TWI_DEFAULT_CHANNELS")
+		return okCheck(name, "none configured; open one with /channels, or set --channel/--channels/"+envVars("default_channels"))
 	case 1:
 		return okCheck(name, "one configured")
 	default:
@@ -89,8 +89,17 @@ func clientSecretCheck(cfg config.TwitchConfig) Check {
 	if !cfg.RefreshToken.Present() {
 		return warnCheck(name, "not set; optional OAuth client-secret flow unavailable")
 	}
+	// Only the TWI_ name: the advice is for configuring an application,
+	// not a pointer at the legacy alias.
 	return okCheck(name, "not set; token refresh runs as a public client "+
-		"(a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET)")
+		"(a confidential Twitch application also needs "+config.EnvNamesFor("twitch_client_secret")[0]+")")
+}
+
+// envVars names the environment variables config reads for key, the TWI_
+// name first ("TWI_X or TWITCH_X"). Advice built from config cannot name a
+// variable twi does not read; TestDoctorNamesExistInConfig checks the keys.
+func envVars(key string) string {
+	return strings.Join(config.EnvNamesFor(key), " or ")
 }
 
 func featureModesCheck(cfg config.Config, themeNames []string) Check {

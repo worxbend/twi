@@ -118,3 +118,38 @@ func TestLoadIgnoresEmptyEnvValues(t *testing.T) {
 		t.Fatalf("animation mode = %q, want reduced", cfg.UI.AnimationMode)
 	}
 }
+
+// DATA-031: EnvNamesFor is what doctor builds its advice from, so it names
+// the modern variable first and the legacy alias second, and nothing for a
+// key config does not read.
+func TestEnvNamesFor(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		key  string
+		want []string
+	}{
+		{key: "twitch_oauth_token", want: []string{"TWI_TWITCH_OAUTH_TOKEN", "TWITCH_ACCESS_TOKEN"}},
+		{key: "twitch_refresh_token", want: []string{"TWI_TWITCH_REFRESH_TOKEN", "TWITCH_REFRESH_TOKEN"}},
+		{key: "enable_mouse", want: []string{"TWI_ENABLE_MOUSE"}},
+		{key: "debug_logging", want: []string{"TWI_DEBUG_LOG"}},
+		{key: "no_such_setting", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			if got := EnvNamesFor(tt.key); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("EnvNamesFor(%q) = %q, want %q", tt.key, got, tt.want)
+			}
+		})
+	}
+}
+
+// Every legacy alias sets a setting the table has; applyEnv looks it up
+// without checking.
+func TestLegacyEnvAliasesNameKnownSettings(t *testing.T) {
+	t.Parallel()
+	for name, alias := range legacyEnvAliases {
+		if _, ok := settingsByKey[alias.key]; !ok {
+			t.Errorf("legacy alias %s sets unknown setting %q", name, alias.key)
+		}
+	}
+}
