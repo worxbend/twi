@@ -180,6 +180,13 @@ report their build revision and `development` unless an explicit version is supp
   recording of every later message. It now waits at most 250 ms; then it
   drops those UI updates and counts them in the dropped counter. History
   still records them.
+- **History capture survives chat bursts:** `twi chat --record-history`
+  stopped recording with a `recorder_overflow` gap when about 130 events
+  arrived during one slow disk write, which a raid can cause. The next batch
+  now fills while the last one is saved, and up to 1,224 events can wait,
+  so capture stops only when the disk falls further behind than that.
+  Quitting while a batch is being saved no longer ends capture with an
+  `interrupted` storage failure.
 - **Reconnect no longer hangs on channel rejoins:** after a reconnect, rejoining
   channels opened from the picker no longer holds up chat for up to 30 s or
   delays quitting. A rejoin that fails now marks that channel failed in the

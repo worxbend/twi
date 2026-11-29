@@ -21,9 +21,11 @@ const burstChannel = "perf"
 // moderation) without overflowing and ending capture. T-097 moved it here
 // from internal/history with the recorder; T-098 enables it.
 func TestAttachmentSurvivesBurst(t *testing.T) {
-	t.Skip("enabled by T-098")
 	if testing.Short() {
 		t.Skip("wall-clock burst test; seeds 50k rows")
+	}
+	if raceEnabled {
+		t.Skip("wall-clock burst test; race instrumentation slows every commit")
 	}
 	const seeded, burst, perTick = 50_000, 2_000, 20
 	store, err := sqlite.OpenWriter(filepath.Join(t.TempDir(), "private", "history.db"))

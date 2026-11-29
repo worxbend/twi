@@ -3,6 +3,7 @@ package capture
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -24,6 +25,11 @@ type writer struct {
 	paused      map[string]bool // parted at runtime; ignored until joined
 	ready       map[string]bool // channels with an open capture interval
 	pending     []automation.Record
+	// inflight is the batch a commit goroutine stores while pending fills.
+	// A failed batch stays here for failureGaps.
+	inflight    []automation.Record
+	committing  bool
+	committed   chan error // the in-flight commit's result
 	lastDurable time.Time
 }
 
@@ -37,13 +43,17 @@ func newWriter(store Store, transport automation.Transport, selected map[string]
 		paused:      map[string]bool{},
 		ready:       map[string]bool{},
 		pending:     make([]automation.Record, 0, BatchSize),
+		inflight:    make([]automation.Record, 0, BatchSize),
+		committed:   make(chan error, 1),
 		lastDurable: time.Now().UTC(),
 	}
 }
 
-// loop applies commands and timed work until ctx ends or a write fails.
-// Commands run without ctx's cancellation: a command cut short by Close
-// would be lost, while a cancelled flush keeps its records for the drain.
+// loop applies commands and timed work until ctx ends or a write fails. A
+// failure returns with no commit in flight: every store call settles first.
+// Commands and record commits run without ctx's cancellation: a command cut
+// short by Close would be lost, and an interrupted commit would read as a
+// storage failure. Close waits for both through the drain.
 func (w *writer) loop(ctx context.Context, queue <-chan command) error {
 	commands := context.WithoutCancel(ctx)
 	flush := time.NewTicker(FlushInterval)
@@ -63,12 +73,20 @@ func (w *writer) loop(ctx context.Context, queue <-chan command) error {
 			return nil
 		case cmd := <-queue:
 			err = cmd(commands, w)
+		case err = <-w.committed:
+			err = w.settled(err)
 		case <-flush.C:
-			err = w.flush(ctx)
+			if !w.committing {
+				err = w.startCommit(commands)
+			}
 		case <-heartbeat.C:
-			err = w.store.Heartbeat(ctx, w.session, time.Now().UTC())
+			if err = w.settle(); err == nil {
+				err = w.store.Heartbeat(ctx, w.session, time.Now().UTC())
+			}
 		case <-maintain:
-			_, err = w.maintenance.Store.Prune(ctx, w.maintenance.Retention, false)
+			if err = w.settle(); err == nil {
+				_, err = w.maintenance.Store.Prune(ctx, w.maintenance.Retention, false)
+			}
 		}
 		if err != nil {
 			return err
@@ -110,7 +128,7 @@ func (w *writer) received(ctx context.Context, e chatservice.Event) error {
 	if rec, ok := fromtwitch.Record(e.Twitch, e.At, w.transport); ok && w.captures(rec.Channel.Login) {
 		w.pending = append(w.pending, rec)
 		if len(w.pending) >= BatchSize {
-			if err := w.flush(ctx); err != nil {
+			if err := w.startCommit(ctx); err != nil {
 				return err
 			}
 		}
@@ -130,6 +148,9 @@ func (w *writer) markReady(ctx context.Context, channel string, at time.Time) er
 	channel = twitch.ChannelKey(channel)
 	if !w.captures(channel) || w.ready[channel] {
 		return nil
+	}
+	if err := w.settle(); err != nil {
+		return err
 	}
 	if err := w.store.BeginCapture(ctx, channel, w.session, w.transport, orNow(at)); err != nil {
 		return err
@@ -187,6 +208,9 @@ func (w *writer) transportLoss(ctx context.Context, e chatservice.Event) error {
 
 // end closes every open interval unclean.
 func (w *writer) end(ctx context.Context, at time.Time) error {
+	if err := w.settle(); err != nil {
+		return err
+	}
 	if err := w.store.EndCapture(ctx, w.session, orNow(at), false); err != nil {
 		return err
 	}
@@ -203,6 +227,9 @@ func (w *writer) part(ctx context.Context, channel string, at time.Time) error {
 	if !w.ready[channel] {
 		return nil
 	}
+	if err := w.settle(); err != nil {
+		return err
+	}
 	if err := w.store.EndChannelCapture(ctx, channel, w.session, orNow(at), false); err != nil {
 		return err
 	}
@@ -212,7 +239,11 @@ func (w *writer) part(ctx context.Context, channel string, at time.Time) error {
 
 func (w *writer) join(channel string) { delete(w.paused, twitch.ChannelKey(channel)) }
 
+// flush makes every batched record durable before it returns.
 func (w *writer) flush(ctx context.Context) error {
+	if err := w.settle(); err != nil {
+		return err
+	}
 	if len(w.pending) == 0 {
 		return nil
 	}
@@ -224,11 +255,51 @@ func (w *writer) flush(ctx context.Context) error {
 	return nil
 }
 
+// startCommit hands pending to a commit goroutine and keeps batching into
+// the other buffer, so a slow commit no longer stops the queue from
+// draining. It waits for the commit before it: one batch is in flight at a
+// time, memory stays at two batches, and records commit in order.
+func (w *writer) startCommit(ctx context.Context) error {
+	if err := w.settle(); err != nil {
+		return err
+	}
+	if len(w.pending) == 0 {
+		return nil
+	}
+	w.pending, w.inflight = w.inflight, w.pending
+	w.committing = true
+	go func(batch []automation.Record) {
+		_, err := w.store.AppendBatch(ctx, batch)
+		w.committed <- err
+	}(w.inflight)
+	return nil
+}
+
+// settle waits for the in-flight commit. Every other store call goes
+// through it first, so store calls never overlap and keep event order.
+func (w *writer) settle() error {
+	if !w.committing {
+		return nil
+	}
+	return w.settled(<-w.committed)
+}
+
+// settled takes the in-flight commit's result.
+func (w *writer) settled(err error) error {
+	w.committing = false
+	if err != nil {
+		return err
+	}
+	w.inflight = w.inflight[:0]
+	w.lastDurable = time.Now().UTC()
+	return nil
+}
+
 // failureGaps applies addendum rule 5: one gap per ready channel from the
 // earliest moment anything may have been lost to 1ns after ended.
 func (w *writer) failureGaps(ctx context.Context, cause string, failedAt, ended time.Time) error {
 	start := w.lastDurable
-	for _, rec := range w.pending {
+	for _, rec := range slices.Concat(w.inflight, w.pending) {
 		if !rec.ReceivedAt.IsZero() && rec.ReceivedAt.Before(start) {
 			start = rec.ReceivedAt
 		}

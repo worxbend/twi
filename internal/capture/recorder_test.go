@@ -215,6 +215,7 @@ func TestRecorderFailureSurfacesOnErrors(t *testing.T) {
 // TestRecorderQueueOverflowEndsCaptureUnclean pins the full-queue contract:
 // Offer never waits, the first refused command ends capture with ErrOverflow,
 // queued records are still stored, and the gap cause is recorder_overflow.
+// While a batch commits, the bound is the next batch plus a full queue.
 func TestRecorderQueueOverflowEndsCaptureUnclean(t *testing.T) {
 	store := &fakeStore{gateCall: "append:100", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
 	r := openFake(t, store, "alpha")
@@ -224,7 +225,7 @@ func TestRecorderQueueOverflowEndsCaptureUnclean(t *testing.T) {
 		r.Offer(messageEvent("alpha", fmt.Sprint(i), at))
 	}
 	<-store.entered
-	for i := range queueSize + 1 {
+	for i := range BatchSize + queueSize + 1 {
 		r.Offer(messageEvent("alpha", fmt.Sprint("late", i), at))
 	}
 
@@ -238,6 +239,35 @@ func TestRecorderQueueOverflowEndsCaptureUnclean(t *testing.T) {
 	calls := store.recorded()
 	if !slices.Contains(calls, "gap:alpha:recorder_overflow") || calls[len(calls)-1] != "end:clean=false" {
 		t.Fatalf("store calls = %q, want a recorder_overflow gap and an unclean end", calls)
+	}
+}
+
+// TestRecorderBatchesWhileCommitting pins PERF-015's double buffer: while a
+// batch commits, the run goroutine keeps draining the queue into the next
+// batch, and the store still sees every call in event order.
+func TestRecorderBatchesWhileCommitting(t *testing.T) {
+	store := &fakeStore{gateCall: "append:100", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+	r := openFake(t, store, "alpha")
+	at := time.Now().UTC()
+	r.Offer(readyEvent("alpha", at))
+	for i := range BatchSize {
+		r.Offer(messageEvent("alpha", fmt.Sprint(i), at))
+	}
+	<-store.entered
+	for i := range BatchSize - 1 {
+		r.Offer(messageEvent("alpha", fmt.Sprint("next", i), at))
+	}
+
+	eventually(t, func() bool { return len(r.queue) == 0 }, "queue not drained while a batch commits")
+	r.Offer(overflowEvent(at, at.Add(time.Second), 1))
+	close(store.gate)
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"begin:alpha", "append:100", "append:99", "gap:alpha:upstream_overflow", "end:clean=true"}
+	if got := store.recorded(); !slices.Equal(got, want) {
+		t.Fatalf("store calls = %q, want %q", got, want)
 	}
 }
 

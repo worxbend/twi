@@ -14,7 +14,8 @@ import (
 )
 
 // fakeStore logs every store call. A non-nil gate blocks the named call
-// until the gate is closed; appendErr fails every AppendBatch.
+// until the gate is closed, and entered (buffered) signals the first such
+// call; appendErr fails every AppendBatch.
 type fakeStore struct {
 	mu        sync.Mutex
 	calls     []string
@@ -31,8 +32,10 @@ func (s *fakeStore) log(call string) {
 	s.calls = append(s.calls, call)
 	s.mu.Unlock()
 	if gated {
-		if s.entered != nil {
-			s.entered <- struct{}{}
+		// Tests wait for the first gated call only; later ones must not block.
+		select {
+		case s.entered <- struct{}{}:
+		default:
 		}
 		<-s.gate
 	}

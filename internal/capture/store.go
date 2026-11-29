@@ -11,8 +11,9 @@ import (
 	"github.com/worxbend/twi/internal/history"
 )
 
-// Store is the history writer a Recorder drives. *history.Store implements
-// it; only the Recorder's run goroutine calls it.
+// Store is the history writer a Recorder drives. *sqlite.Store implements
+// it. Calls never overlap: they come from the Recorder's run goroutine or
+// from the one commit goroutine it waits for.
 type Store interface {
 	BeginCapture(ctx context.Context, channel, session string, transport automation.Transport, at time.Time) error
 	EndCapture(ctx context.Context, session string, at time.Time, clean bool) error
@@ -22,7 +23,7 @@ type Store interface {
 	Heartbeat(ctx context.Context, session string, at time.Time) error
 }
 
-// Pruner applies a retention policy. *history.Store implements it.
+// Pruner applies a retention policy. *sqlite.Store implements it.
 type Pruner interface {
 	Prune(ctx context.Context, r history.Retention, dry bool) (history.PruneReport, error)
 }

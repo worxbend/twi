@@ -87,8 +87,10 @@ schema 7. The schema-6 FTS index remains message-event-only.
 `twi chat --record-history` share. A ready event starts capture only after
 confirmed channel readiness; a transport loss writes a gap and ends coverage.
 One goroutine owns the store; callers hand it events through a bounded
-128-command queue. `Offer` (the chat UI) never waits, and a full queue stops
-capture and marks it unclean; `Observe` (`twi record`) waits for room.
+1,024-command queue. It hands each full batch to one commit goroutine and
+keeps draining the queue into the next batch, so at most 1,224 events wait
+(see "Recorder bursts" below). `Offer` (the chat UI) never waits, and a full
+queue stops capture and marks it unclean; `Observe` (`twi record`) waits for room.
 `Errors` reports failures; `Close` flushes and records capture completion.
 The recorder requires an explicit channel selection and creates no daemon.
 
@@ -208,6 +210,53 @@ falls 17-38%. PERF-017 (same task) re-reads only the records a later in-batch
 moderation reached; `BenchmarkAppendBatch100AfterDeletion`, one deletion then
 99 messages, went from 11,400 to 7,900 allocations per batch before the
 prepared statements landed.
+
+# Recorder bursts
+
+```sh
+go test ./internal/capture -run TestAttachmentSurvivesBurst -count=20 -v
+```
+
+`TestAttachmentSurvivesBurst` offers 2,000 events at 2,000/s (20 every
+10 ms) to a chat UI recorder over a store seeded with 50,000 rows; 10% are
+replies and 1% message deletions. Before T-098 the run goroutine stored
+each batch itself, so nothing left the 128-command queue while a commit ran:
+a commit slower than 64 ms filled it and ended capture with
+`recorder_overflow` (PERF-015).
+
+T-098 (2026-11-29, same CPU, Go 1.27.4, all 16 threads). The run goroutine
+now hands each full batch to one commit goroutine and keeps filling the
+next batch; a second full batch, a partial-batch tick while a commit runs,
+and every other store call (coverage, gaps, heartbeat, retention) wait for
+that commit, so store calls never overlap and keep event order. Close no
+longer cancels a running commit, which used to surface as an `interrupted`
+storage failure.
+
+Commit latency under the burst, measured by timing `AppendBatch` with the
+old 128-command queue raised to 4,096 so a slow run could finish:
+
+| Host load average | Commit p50 | Commit p99 | Queue high-water |
+| --- | ---: | ---: | ---: |
+| 4-20 | 11-13 ms | 13-20 ms | 40 |
+| 40-60 | 13-91 ms | 17-189 ms | 40-1,093 |
+
+The queue is sized from the slowest commit, rounded up: 2,000 events/s x
+250 ms x 2 = 1,000, so 1,024 commands. With one batch filling and one
+committing, a recorder holds at most 1,224 events: about 1.7 MiB of queued
+1,728-byte `chatservice.Event` values plus 200 552-byte records, before
+their strings. `recorder_overflow` still ends capture once that bound is
+exceeded, as ADR 0008 rule 5 says.
+
+| Burst test | Before (128-command queue, synchronous commit) | After |
+| --- | ---: | ---: |
+| `-count=20` | 11 of 20 failed with `recorder attachment queue full` (load 11-48) | 0 of 20 failed (load 3-7) |
+| Interleaved binaries, 20 rounds each, load 9-37 | 4 of 20 failed | 0 of 20 failed |
+| Queue high-water at load 4-20 | 40 | 19 |
+
+The burst test skips under `-race` as well as `-short`: the instrumented
+pure-Go SQLite driver commits too slowly to keep up with 2,000 events/s, so
+it overflows the bound by design. Five race runs failed that way and
+reported no data race.
 
 # Schema 8 moderation columns
 

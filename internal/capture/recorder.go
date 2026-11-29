@@ -20,9 +20,12 @@ const (
 	FlushInterval = 100 * time.Millisecond
 	// ShutdownBudget bounds the final drain, flush and coverage end.
 	ShutdownBudget = 3 * time.Second
-	// queueSize is how many commands wait for the run goroutine: a full batch
-	// plus room for control commands.
-	queueSize = BatchSize + 28
+	// queueSize is how many commands wait for the run goroutine. It covers
+	// 2,000 events/s for twice a 250 ms commit; the slowest commit measured
+	// on a loaded host took 189 ms (docs/history-performance.md). With the
+	// batch filling and the batch committing, a recorder buffers at most
+	// queueSize + 2*BatchSize events.
+	queueSize = 1024
 )
 
 var (
@@ -50,7 +53,10 @@ type command func(ctx context.Context, w *writer) error
 // Ownership: the run goroutine, started by Open, owns the Store and every
 // writer field. Callers hand it commands through a bounded queue, so no
 // caller ever waits on store I/O except through Observe, which waits only
-// for queue room. The run goroutine closes errors and done when it exits;
+// for queue room. The run goroutine hands each full batch to one commit
+// goroutine at a time and keeps draining the queue meanwhile; it waits for
+// that commit before any other store call and before it exits, so store
+// calls never overlap. The run goroutine closes errors and done when it exits;
 // Close is idempotent and waits for done. A terminal failure is reported
 // once on Errors and again by Close.
 type Recorder struct {
