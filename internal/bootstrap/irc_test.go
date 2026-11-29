@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,7 +19,45 @@ import (
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/irc"
 )
+
+// The transport factory builds its token manager once, not per transport:
+// the second connection's validation runs on the manager that validated
+// the first, so a token that now names another account is refused. Twitch's
+// validation endpoint is a fake that answers with another account the
+// second time.
+func TestLiveIRCTransportFactoryBuildsOneTokenManager(t *testing.T) {
+	t.Parallel()
+	var validations atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		userID := map[int32]string{1: "first-account", 2: "other-account"}[validations.Add(1)]
+		fmt.Fprintf(w, `{"client_id":"client","login":"viewer","user_id":%q,"scopes":["chat:read","chat:edit"],"expires_in":3600}`, userID)
+	}))
+	defer server.Close()
+	w := testState(t)
+	w.endpoints.oauthValidate = server.URL
+	var built []irc.Config
+	w.newIRCClient = func(cfg irc.Config) (twitch.ChatClient, error) {
+		built = append(built, cfg)
+		return nil, nil
+	}
+	holder := credentials.NewHolder(auth.Credential{Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:token")}, nil)
+	factory := w.liveIRCTransportFactory(config.Default(), holder, debuglog.Logger{}, credentials.Resolution{})
+
+	for range 2 {
+		if _, err := factory(context.Background()); err != nil {
+			t.Fatalf("factory = %v", err)
+		}
+	}
+
+	if err := built[0].ValidateOAuth(context.Background()); err != nil {
+		t.Fatalf("first connection ValidateOAuth = %v", err)
+	}
+	if err := built[1].ValidateOAuth(context.Background()); !errors.Is(err, twitch.ErrAuthFailed) {
+		t.Fatalf("second connection ValidateOAuth = %v, want the account change refused", err)
+	}
+}
 
 // Every reconnect of a chat session shares one token manager, so what the
 // first connection validated still holds after ctrl+r: a token that turns

@@ -16,10 +16,10 @@ import (
 // newRuntimeAuthConfig is the runtimeauth setup every authenticated command
 // shares: the given credentials and scopes, plus saved-token reload and
 // persistence when the active token is the saved one.
-func (s localState) newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status credentials.Resolution, required ...auth.Scope) runtimeauth.Config {
+func (w wiring) newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status credentials.Resolution, required ...auth.Scope) runtimeauth.Config {
 	client := &http.Client{Timeout: 15 * time.Second}
-	authConfig := runtimeauth.Config{Credentials: creds, Required: required, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{Client: client}),
-		Validator: helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{HTTPClient: client}), Env: s.env}
+	authConfig := runtimeauth.Config{Credentials: creds, Required: required, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{Client: client, URL: w.endpoints.oauthToken}),
+		Validator: helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{HTTPClient: client, Endpoint: w.endpoints.oauthValidate}), Env: w.env}
 	configureStoredRuntimeAuth(&authConfig, cfg, status)
 	return authConfig
 }

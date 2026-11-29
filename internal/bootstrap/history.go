@@ -12,16 +12,16 @@ import (
 // failure: a nil *sqlite.Store would be a non-nil store.
 
 // historyPath is path, or the default store when path is empty.
-func (s localState) historyPath(path string) (string, error) {
+func (w wiring) historyPath(path string) (string, error) {
 	if path != "" {
 		return path, nil
 	}
-	return s.env.HistoryDB()
+	return w.env.HistoryDB()
 }
 
 // openSQLiteHistoryReader opens the local history at path read-only.
-func (s localState) openSQLiteHistoryReader(path string) (cli.HistoryReadStore, error) {
-	path, err := s.historyPath(path)
+func (w wiring) openSQLiteHistoryReader(path string) (cli.HistoryReadStore, error) {
+	path, err := w.historyPath(path)
 	if err != nil {
 		return nil, err
 	}
@@ -34,8 +34,8 @@ func (s localState) openSQLiteHistoryReader(path string) (cli.HistoryReadStore, 
 
 // openSQLiteHistoryWriter opens, or creates, the local history at path as
 // its one writer.
-func (s localState) openSQLiteHistoryWriter(path string) (cli.HistoryWriteStore, error) {
-	path, err := s.historyPath(path)
+func (w wiring) openSQLiteHistoryWriter(path string) (cli.HistoryWriteStore, error) {
+	path, err := w.historyPath(path)
 	if err != nil {
 		return nil, err
 	}
@@ -48,8 +48,8 @@ func (s localState) openSQLiteHistoryWriter(path string) (cli.HistoryWriteStore,
 
 // openExistingSQLiteHistoryWriter opens the local history at path as its one
 // writer; it never creates a store.
-func (s localState) openExistingSQLiteHistoryWriter(ctx context.Context, path string) (cli.HistoryWriteStore, error) {
-	path, err := s.historyPath(path)
+func (w wiring) openExistingSQLiteHistoryWriter(ctx context.Context, path string) (cli.HistoryWriteStore, error) {
+	path, err := w.historyPath(path)
 	if err != nil {
 		return nil, err
 	}

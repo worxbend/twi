@@ -11,37 +11,52 @@ import (
 	"github.com/worxbend/twi/internal/cli"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
+	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
 // Dependencies are the production adapters over environ, the KEY=value
 // process environment the commands also read.
 func Dependencies(environ []string) cli.Dependencies {
-	state := newLocalState(paths.FromEnviron(environ))
+	w := newWiring(paths.FromEnviron(environ))
 	return cli.Dependencies{
-		NewReader:                 state.newDataReader,
-		OpenDelivery:              state.newProducerDelivery,
-		NewChatTransport:          state.liveIRCTransportFactory,
+		NewReader:                 w.newDataReader,
+		OpenDelivery:              w.newProducerDelivery,
+		NewChatTransport:          w.liveIRCTransportFactory,
 		NewLiveClientOptions:      newLiveClientOptions,
 		NewTokenValidator:         newTokenValidator,
 		Notifier:                  desktopSystemNotifier{},
-		OpenHistoryReader:         state.openSQLiteHistoryReader,
-		OpenHistoryWriter:         state.openSQLiteHistoryWriter,
-		OpenExistingHistoryWriter: state.openExistingSQLiteHistoryWriter,
+		OpenHistoryReader:         w.openSQLiteHistoryReader,
+		OpenHistoryWriter:         w.openSQLiteHistoryWriter,
+		OpenExistingHistoryWriter: w.openExistingSQLiteHistoryWriter,
 	}
 }
 
-// localState is what twi shares with other local processes through env's
-// state directory: refresh locks, send quotas and the default history
-// store. One send-quota Store serves every client the process builds.
-type localState struct {
-	env   paths.Env
-	quota *sendquota.Store
+// wiring is what the adapters bootstrap builds share. env's state directory
+// holds what twi shares with other local processes: refresh locks, send
+// quotas and the default history store. One send-quota Store serves every
+// client the process builds. endpoints and newIRCClient are the Twitch
+// seams a test replaces.
+type wiring struct {
+	env          paths.Env
+	quota        *sendquota.Store
+	endpoints    twitchEndpoints
+	newIRCClient func(irc.Config) (twitch.ChatClient, error)
 }
 
-func newLocalState(env paths.Env) localState {
-	return localState{env: env, quota: sendquota.NewEnvStore(env)}
+// twitchEndpoints are the Twitch URLs the token managers and the producers
+// call; an empty URL is Twitch's own. helix is the producers' Helix API base.
+type twitchEndpoints struct {
+	oauthToken, oauthValidate, helix string
 }
+
+func newWiring(env paths.Env) wiring {
+	return wiring{env: env, quota: sendquota.NewEnvStore(env), newIRCClient: newIRCClient}
+}
+
+// newIRCClient is the IRC chat client over cfg.
+func newIRCClient(cfg irc.Config) (twitch.ChatClient, error) { return irc.NewClient(cfg) }
 
 // newTokenValidator checks a token against Twitch for doctor and live chat.
 func newTokenValidator() auth.TokenValidator {

@@ -22,16 +22,16 @@ import (
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
-func (state localState) newProducerDelivery(ctx context.Context, cfg config.Config, status credentials.Resolution, s cli.DeliverySettings) (*producer.Service, error) {
+func (w wiring) newProducerDelivery(ctx context.Context, cfg config.Config, status credentials.Resolution, s cli.DeliverySettings) (*producer.Service, error) {
 	if s.Auth == "app" {
-		return state.newAppProducerDelivery(ctx, cfg, s)
+		return w.newAppProducerDelivery(ctx, cfg, s)
 	}
 	required := []auth.Scope{auth.ScopeUserWriteChat}
 	if s.Transport == automation.TransportIRC {
 		required = []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}
 	}
-	manager := runtimeauth.New(state.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...))
-	return newUserProducerDelivery(ctx, manager, helix.ClientConfig{ClientID: cfg.Twitch.ClientID}, irc.ProducerConfig{Quota: state.quota}, s)
+	manager := runtimeauth.New(w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...))
+	return newUserProducerDelivery(ctx, manager, helix.ClientConfig{ClientID: cfg.Twitch.ClientID, Endpoint: w.endpoints.helix}, irc.ProducerConfig{Quota: w.quota}, s)
 }
 
 // newUserProducerDelivery builds a user-token delivery on hc and ic, which a test points at fakes.
@@ -90,14 +90,14 @@ func helixAcknowledgement(receipt twitch.SendReceipt) producer.Acknowledgement {
 	return ack
 }
 
-func (state localState) newAppProducerDelivery(ctx context.Context, cfg config.Config, s cli.DeliverySettings) (*producer.Service, error) {
-	tokens := runtimeapp.NewTokens(helix.NewAppTokenClient(helix.AppTokenConfig{ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret}))
+func (w wiring) newAppProducerDelivery(ctx context.Context, cfg config.Config, s cli.DeliverySettings) (*producer.Service, error) {
+	tokens := runtimeapp.NewTokens(helix.NewAppTokenClient(helix.AppTokenConfig{ClientID: cfg.Twitch.ClientID, ClientSecret: cfg.Twitch.ClientSecret, TokenURL: w.endpoints.oauthToken, ValidateURL: w.endpoints.oauthValidate}))
 	setup, cancel := context.WithTimeout(ctx, s.ConnectTimeout)
 	defer cancel()
 	if err := tokens.ValidateIfDue(setup); err != nil {
 		return nil, err
 	}
-	hc := helixSendConfig(helix.ClientConfig{ClientID: cfg.Twitch.ClientID}, tokens.Token, s)
+	hc := helixSendConfig(helix.ClientConfig{ClientID: cfg.Twitch.ClientID, Endpoint: w.endpoints.helix}, tokens.Token, s)
 	users := helix.NewUsersClient(hc)
 	sender, err := users.GetUsers(setup, broadcast.UserLookupRequest{UserLogins: []string{s.SenderLogin}})
 	if err != nil {
@@ -112,7 +112,7 @@ func (state localState) newAppProducerDelivery(ctx context.Context, cfg config.C
 		return nil, err
 	}
 	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, RoleProof: manager, LookupTimeout: s.ConnectTimeout, RefreshTimeout: s.RequestTimeout,
-		Resolver: channelResolver{users}, Quota: sendPermits{state.quota, s}, Sender: helixSender{helix.NewSendChatClient(hc), s.ForSourceOnly()}})
+		Resolver: channelResolver{users}, Quota: sendPermits{w.quota, s}, Sender: helixSender{helix.NewSendChatClient(hc), s.ForSourceOnly()}})
 }
 
 // channelResolver is the producer Resolver over Helix user lookup.

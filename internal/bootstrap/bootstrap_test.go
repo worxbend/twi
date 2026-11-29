@@ -60,9 +60,9 @@ func testEnv(t *testing.T) paths.Env {
 }
 
 // testState is the local state over testEnv.
-func testState(t *testing.T) localState {
+func testState(t *testing.T) wiring {
 	t.Helper()
-	return newLocalState(testEnv(t))
+	return newWiring(testEnv(t))
 }
 
 // privateEnviron is a fresh HOME with its XDG directories, plus extra.
