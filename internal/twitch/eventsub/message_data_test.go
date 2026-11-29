@@ -8,7 +8,7 @@ import (
 )
 
 // The IRC adapter tags emote 25 with this ref and leaves badge refs empty
-// (irc_test.go pins it). EventSub must hand the renderer the same values, so
+// (irc normalize_test.go pins it). EventSub must hand the renderer the same values, so
 // an emote or badge has one identity whichever transport delivered it
 // (NET-023).
 var ircEmote25Ref = twitch.AssetRef{

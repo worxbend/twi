@@ -165,7 +165,7 @@ func TestRowsMapEmojiAssetKeysAndPreserveGoldenFallback(t *testing.T) {
 
 // TestRowsGiveIRCAndEventSubAssetsTheSameRefs pins NET-023 on the render
 // side. The two messages are what the IRC and EventSub adapters emit for the
-// same emote and badge (irc_test.go and eventsub message_data_test.go pin
+// same emote and badge (irc normalize_test.go and eventsub message_data_test.go pin
 // those shapes; ARCH-028 keeps adapters out of render tests). IRC also sends
 // emote ranges; EventSub sends only fragments.
 func TestRowsGiveIRCAndEventSubAssetsTheSameRefs(t *testing.T) {
