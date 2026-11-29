@@ -2,7 +2,8 @@ package app
 
 import (
 	"context"
-	"log/slog"
+
+	"github.com/worxbend/twi/internal/debuglog"
 )
 
 // streamStatusPoll is the bookkeeping of the repeating stream-status poll.
@@ -22,7 +23,7 @@ func (m *shellModel) onStreamStatusResolved(msg streamStatusResolvedMsg) {
 	if msg.err != nil {
 		if m.streamStatus.errorStreak == 0 {
 			m.debugLogger.Log(context.Background(), "app.stream_status.resolve_failed",
-				slog.String("error", msg.err.Error()),
+				debuglog.Err(debugKeyError, msg.err),
 			)
 		}
 		m.streamStatus.errorStreak++

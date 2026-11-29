@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -70,14 +71,14 @@ func (m shellModel) debugChannelClosed(channel string) {
 func (m shellModel) debugChannelJoinFailed(channel string, err error) {
 	m.debugLogger.Log(context.Background(), "app.channel.join_failed",
 		slog.String(debugKeyChannel, channel),
-		slog.String(debugKeyError, err.Error()),
+		debuglog.Err(debugKeyError, err),
 	)
 }
 
 func (m shellModel) debugChannelPartFailed(channel string, err error) {
 	m.debugLogger.Log(context.Background(), "app.channel.part_failed",
 		slog.String(debugKeyChannel, channel),
-		slog.String(debugKeyError, err.Error()),
+		debuglog.Err(debugKeyError, err),
 	)
 }
 
@@ -89,7 +90,7 @@ func connectionStateDebugAttrs(state livechat.ConnectionState) []slog.Attr {
 		slog.Bool(debugKeyHasError, state.Err != nil),
 	}
 	if state.Err != nil {
-		attrs = append(attrs, slog.String(debugKeyError, state.Err.Error()))
+		attrs = append(attrs, debuglog.Err(debugKeyError, state.Err))
 	}
 	if !state.At.IsZero() {
 		attrs = append(attrs, slog.Time("at", state.At))
@@ -145,7 +146,7 @@ func sendResultDebugAttrs(result livechat.SendResult, err error) []slog.Attr {
 		attrs = append(attrs, slog.Time("accepted_at", result.AcceptedAt))
 	}
 	if err != nil {
-		attrs = append(attrs, slog.String(debugKeyError, err.Error()))
+		attrs = append(attrs, debuglog.Err(debugKeyError, err))
 	}
 	return attrs
 }

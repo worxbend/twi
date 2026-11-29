@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"log/slog"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -39,7 +38,7 @@ func systemNotificationCommand(lifetime context.Context, notifier SystemNotifier
 		if err == nil {
 			return nil
 		}
-		logger.Log(ctx, "app.notify.failed", slog.String("error", err.Error()))
+		logger.Log(ctx, "app.notify.failed", debuglog.Err(debugKeyError, err))
 		if ctx.Err() != nil {
 			return nil
 		}

@@ -98,7 +98,7 @@ func isOwnChannel(channel, username string) bool {
 func (m shellModel) debugChannelMetricsFailed(kind string, err error) {
 	m.debugLogger.Log(context.Background(), "app.channel_metrics.poll_failed",
 		slog.String("kind", kind),
-		debuglog.Err("error", err),
+		debuglog.Err(debugKeyError, err),
 	)
 }
 
