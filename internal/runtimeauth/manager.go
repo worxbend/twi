@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
@@ -40,9 +42,16 @@ type Config struct {
 	Reload      func(context.Context) (auth.TokenCredentials, error)
 	Persist     func(context.Context, auth.TokenCredentials) error
 }
+
+// Manager owns one account's token for a process. Readers never wait for the
+// network: validation and refresh run unlocked, and mu guards only the swap
+// of their results. Concurrent refreshes share one grant through refreshes.
 type Manager struct {
+	config    Config
+	refreshes singleflight.Group
+
 	mu          sync.RWMutex
-	config      Config
+	creds       auth.TokenCredentials
 	identity    auth.TokenIdentity
 	scopes      []auth.Scope
 	validatedAt time.Time
@@ -65,54 +74,80 @@ func (e *ScopeMissingError) Error() string {
 func (e *ScopeMissingError) Unwrap() error { return twitch.ErrAuthFailed }
 
 func New(cfg Config) *Manager {
-	return &Manager{config: cfg}
+	return &Manager{config: cfg, creds: cfg.Credentials}
 }
 func (m *Manager) Token() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.config.Credentials.OAuthToken.Reveal()
+	return m.creds.OAuthToken.Reveal()
 }
 func (m *Manager) Identity() auth.TokenIdentity {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.identity
 }
+
+// Validate checks the current token and refreshes it once when Twitch calls
+// it expired or malformed.
 func (m *Manager) Validate(ctx context.Context) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.config.Validator == nil {
-		return errNotConfigured
-	}
-	result, err := m.config.Validator.ValidateToken(ctx, m.config.Credentials)
+	creds := m.Credentials()
+	result, err := m.check(ctx, creds)
 	if err != nil {
 		return err
 	}
-	if (result.Status == auth.TokenValidationExpired || result.Status == auth.TokenValidationMalformed) && m.config.Credentials.RefreshAvailable() {
-		if err = m.refreshLocked(ctx); err != nil {
+	if (result.Status == auth.TokenValidationExpired || result.Status == auth.TokenValidationMalformed) && creds.RefreshAvailable() {
+		return m.refreshFrom(ctx, creds.OAuthToken)
+	}
+	if applied, err := m.applyIfCurrent(creds.OAuthToken, result); applied {
+		return err
+	}
+	return m.validateCurrent(ctx)
+}
+
+// validateCurrent checks the current token without refreshing it. A refresh
+// that lands mid-check makes the answer stale, so the replacement is checked
+// once more; a token replaced again is left to its refresher, which validates
+// what it installs.
+func (m *Manager) validateCurrent(ctx context.Context) error {
+	for range 2 {
+		creds := m.Credentials()
+		result, err := m.check(ctx, creds)
+		if err != nil {
 			return err
 		}
-		return m.validateLocked(ctx)
+		if applied, err := m.applyIfCurrent(creds.OAuthToken, result); applied {
+			return err
+		}
 	}
-	return m.applyValidation(result)
+	return nil
 }
-func (m *Manager) validateLocked(ctx context.Context) error {
+
+func (m *Manager) check(ctx context.Context, creds auth.TokenCredentials) (auth.TokenValidationResult, error) {
 	if m.config.Validator == nil {
-		return errNotConfigured
+		return auth.TokenValidationResult{}, errNotConfigured
 	}
-	result, err := m.config.Validator.ValidateToken(ctx, m.config.Credentials)
-	if err != nil {
-		return err
-	}
-	return m.applyValidation(result)
+	return m.config.Validator.ValidateToken(ctx, creds)
 }
-func (m *Manager) applyValidation(result auth.TokenValidationResult) error {
+
+// applyIfCurrent records result when token is still the current one, and
+// reports whether it did.
+func (m *Manager) applyIfCurrent(token secret.Secret, result auth.TokenValidationResult) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.creds.OAuthToken != token {
+		return false, nil
+	}
+	return true, m.applyLocked(result)
+}
+
+func (m *Manager) applyLocked(result auth.TokenValidationResult) error {
 	if m.identity.UserID != "" && result.Identity.UserID != m.identity.UserID {
 		return fmt.Errorf("OAuth token account changed during session: %w", twitch.ErrAuthFailed)
 	}
-	if auth.LoginMismatch(m.config.Credentials.Username, result.Identity.Login) {
+	if auth.LoginMismatch(m.creds.Username, result.Identity.Login) {
 		return fmt.Errorf("OAuth token belongs to another account: %w", twitch.ErrAuthFailed)
 	}
-	if result.ClientID != "" && m.config.Credentials.ClientID != "" && result.ClientID != m.config.Credentials.ClientID {
+	if result.ClientID != "" && m.creds.ClientID != "" && result.ClientID != m.creds.ClientID {
 		return fmt.Errorf("OAuth token belongs to another client application: %w", twitch.ErrAuthFailed)
 	}
 	if result.Status != auth.TokenValidationValid && result.Status != auth.TokenValidationMissingScope {
@@ -121,8 +156,8 @@ func (m *Manager) applyValidation(result auth.TokenValidationResult) error {
 	if missing := auth.MissingScopes(result.Scopes, m.config.Required); len(missing) > 0 {
 		return &ScopeMissingError{Missing: missing}
 	}
-	if m.config.Credentials.Username == "" {
-		m.config.Credentials.Username = result.Identity.Login
+	if m.creds.Username == "" {
+		m.creds.Username = result.Identity.Login
 	}
 	m.identity = result.Identity
 	m.scopes = append([]auth.Scope(nil), result.Scopes...)
@@ -141,45 +176,43 @@ func (m *Manager) ValidateIfDue(ctx context.Context) error {
 
 // Refresh is only safe after an explicit authentication rejection, never an ambiguous send response.
 func (m *Manager) Refresh(ctx context.Context) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := m.refreshLocked(ctx); err != nil {
+	return m.refreshFrom(ctx, m.Credentials().OAuthToken)
+}
+
+// refreshFrom replaces the stale token and validates its replacement.
+// Concurrent callers share one refresh, and a caller whose stale token was
+// already replaced does not refresh again: a second grant would spend a
+// refresh token Twitch has already rotated.
+func (m *Manager) refreshFrom(ctx context.Context, stale secret.Secret) error {
+	_, err, _ := m.refreshes.Do("refresh", func() (any, error) {
+		return nil, m.replace(ctx, stale)
+	})
+	if err != nil {
 		return err
 	}
-	return m.validateLocked(ctx)
+	return m.validateCurrent(ctx)
 }
-func (m *Manager) refreshLocked(ctx context.Context) error {
-	previous := m.config.Credentials
-	if !previous.RefreshAvailable() {
+
+// replace swaps in new credentials unless stale is no longer current. It runs
+// inside the account's cross-process lock, where another process's saved
+// token wins over a new grant.
+func (m *Manager) replace(ctx context.Context, stale secret.Secret) error {
+	current := m.Credentials()
+	if current.OAuthToken != stale {
+		return nil
+	}
+	if !current.RefreshAvailable() {
 		return fmt.Errorf("OAuth refresh unavailable; run twi login for required capability: %w", twitch.ErrAuthFailed)
 	}
-	return withRefreshLock(ctx, previous.ClientID+":"+strings.ToLower(previous.Username), func() error {
-		if m.config.Reload != nil {
-			latest, err := m.config.Reload(ctx)
-			if err != nil {
-				return credentialStoreError("cannot reload private credentials", err)
-			}
-			if latest.OAuthToken != "" && latest.OAuthToken != previous.OAuthToken {
-				m.config.Credentials = latest
-				return nil
-			}
+	return withRefreshLock(ctx, current.ClientID+":"+strings.ToLower(current.Username), func() error {
+		if adopted, err := m.adoptSaved(ctx, current); adopted || err != nil {
+			return err
 		}
-		if m.config.Refresh == nil {
-			return errNotConfigured
-		}
-		tokens, err := m.config.Refresh(ctx, previous)
+		refreshed, err := m.grant(ctx, current)
 		if err != nil {
-			return refreshFailure(err, previous.Credential().Client)
+			return err
 		}
-		if !tokens.AccessToken.Present() {
-			return twitch.NewSafeError("invalid OAuth refresh response", errors.New("access_token missing"))
-		}
-		refreshed := previous
-		refreshed.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(tokens.AccessToken.Reveal()))
-		if tokens.RefreshToken.Present() {
-			refreshed.RefreshToken = tokens.RefreshToken
-		}
-		m.config.Credentials = refreshed
+		m.install(refreshed)
 		if m.config.Persist != nil {
 			if err = m.config.Persist(ctx, refreshed); err != nil {
 				return credentialStoreError("refreshed token active but private credential persistence failed", err)
@@ -187,6 +220,49 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// adoptSaved installs the saved credentials when another process has
+// already replaced current's token, and reports whether it did.
+func (m *Manager) adoptSaved(ctx context.Context, current auth.TokenCredentials) (bool, error) {
+	if m.config.Reload == nil {
+		return false, nil
+	}
+	latest, err := m.config.Reload(ctx)
+	if err != nil {
+		return false, credentialStoreError("cannot reload private credentials", err)
+	}
+	if latest.OAuthToken == "" || latest.OAuthToken == current.OAuthToken {
+		return false, nil
+	}
+	m.install(latest)
+	return true, nil
+}
+
+// grant runs the refresh_token grant for current and returns the rotated credentials.
+func (m *Manager) grant(ctx context.Context, current auth.TokenCredentials) (auth.TokenCredentials, error) {
+	if m.config.Refresh == nil {
+		return auth.TokenCredentials{}, errNotConfigured
+	}
+	tokens, err := m.config.Refresh(ctx, current)
+	if err != nil {
+		return auth.TokenCredentials{}, refreshFailure(err, current.Credential().Client)
+	}
+	if !tokens.AccessToken.Present() {
+		return auth.TokenCredentials{}, twitch.NewSafeError("invalid OAuth refresh response", errors.New("access_token missing"))
+	}
+	refreshed := current
+	refreshed.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(tokens.AccessToken.Reveal()))
+	if tokens.RefreshToken.Present() {
+		refreshed.RefreshToken = tokens.RefreshToken
+	}
+	return refreshed, nil
+}
+
+func (m *Manager) install(creds auth.TokenCredentials) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.creds = creds
 }
 
 // refreshFailure is the session error for a failed refresh_token grant. Only
@@ -224,7 +300,7 @@ func credentialStoreError(detail string, cause error) error {
 func (m *Manager) Credentials() auth.TokenCredentials {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.config.Credentials
+	return m.creds
 }
 
 // Scopes returns a copy of currently validated grants for optional reader capabilities.

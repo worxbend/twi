@@ -71,6 +71,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- A slow OAuth token validation or refresh no longer stalls `consume`,
+  `produce` and `twi chat` IRC: Helix and EventSub calls read the current
+  token without waiting for it. Concurrent refreshes of one account in a
+  process share one refresh request, so a refresh token Twitch has already
+  rotated is not spent twice.
 - `twi chat` exits 7 (local storage), not 1, when saved credentials cannot
   be loaded, as `produce` and `consume` do.
 - `twi chat --history PATH --allow-send` exits 7 (local storage), not 4,
