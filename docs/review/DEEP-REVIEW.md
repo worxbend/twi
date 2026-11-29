@@ -3604,6 +3604,88 @@ Behaviour fixes shipped in phase 4, each with a CHANGELOG line:
 - **CLI-004:** the pin is satisfied at command level; every command rejects an invalid `--account` with exit 2.
 - **Budgets:** besides new-file headers, a `refactor` may raise `package-lines:` by the import lines that a retype or a move needs, stated in the commit body.
 
+### 10.8 Phase 5 (2026-11-29)
+
+#### Checkpoint C5: passed
+
+Phase 5 (T-093..T-132) is done, plus the new tasks T-201..T-204 and the follow-ups T-002b, T-107b and T-126b. Full gates pass in the isolated env (plan §5.1):
+- gofmt, vet, `go test ./...`, `go test -race ./...`, staticcheck, govulncheck ("No vulnerabilities found"), `go mod tidy` with no diff;
+- view, render, doctor and cli goldens under `TZ=Pacific/Kiritimati`;
+- archtest, the coupling ratchet (243/317), the workflow-permission, site and action-pin scripts;
+- the HOME isolation check, the smoke commands (`--help`, `chat --mock`, `doctor`, `config path`, `logout --local-only`), `git diff --check` and `scripts/release-dry-run.sh`.
+- Test count: 1659.
+
+C5 accept criteria, all met:
+- `go list -deps ./internal/app` has no `history/sqlite`, `storage`, `twitch/irc|helix|eventsub` or `output`.
+- livechat, capture, chatservice and producer have no `charm.land` dependency.
+- runtimeauth and runtimeapp do not import helix.
+- The `"upstream_overflow"` literal appears only in `chatservice/gap.go`.
+- cli imports no irc, helix, eventsub or history/sqlite. `TestOnlyBootstrapImportsTransportAdapters` makes `internal/bootstrap` the only production importer of transport adapters.
+
+Non-test files over 400 lines, all grandfathered in `budgets.json`: `theme/presets.go` (720, data table), `auth/oauth.go` (489), `app/channel_state.go` (469, T-138), `animation/text.go` (434).
+
+#### What phase 5 built
+
+- **New packages:** `livechat` (chat sources out of app), `capture` (one Recorder for the TUI and `twi record`), `history/replay`, `history/historytest`, `history/sqlite` (the SQLite adapter; the `history` root is domain only), `broadcast` (+`broadcasttest`, one `Session` over nine ports), `credentials` (Resolve, Holder, rotation, `LoginService`, `DeviceLoginService`), `bootstrap` (composition root).
+- **Context moves:** identity and token-validation types to `auth`; `twitch` now imports no internal package; `producer` returns an `Outcome` over named ports; `runtimeauth` takes an injected validator, refresh and env; `config` no longer imports `theme`.
+- **cli:** command table generating usage and completion; runner of 7 fields in 5 dependency groups; injected process environment (178+ cli tests parallel); `cli.New(bootstrap.Dependencies(environ)).RunContext(ctx, cli.Process{...})`.
+- **Budget:** `package-lines:internal/cli` ended at 5068. It peaked at 5785 after accepted raises (see decisions); T-132 moved composition out.
+
+Behaviour fixes and features shipped in phase 5, each with a CHANGELOG line:
+- One capture Recorder applies the ADR 0008 addendum gap rules on both paths; `twi record` writes one storage-failure gap; `--record-history` no longer pauses chat during a write; the recorder survives bursts (bounded at 1,224 queued events).
+- `twi chat` redacts its IRC start and terminal errors; every chat path exits 7 when saved credentials cannot load.
+- Token managers (`runtimeauth`, `runtimeapp`) never hold their lock across network I/O; concurrent refreshes share one grant on a detached context; `twi chat` keeps one token manager per session.
+- A refresh saves expiry, token type, scopes and update time; the credential holder follows a token another process saved; a refreshed token is saved only over the token it replaced; login and logout take the per-store credential lock.
+- `twi logout` (and `account remove`) revoke the bare access token at Twitch, then delete; exit 4 when revocation is unconfirmed.
+- `--help` to stdout, exit 0, everywhere; flag errors and usage to stderr.
+- `twi chat`/`twi login` warn about setting values twi cannot use; `twi doctor` lists them.
+- `twi setup` drops repeated default channels.
+- The IRC "could not save refreshed credentials" warning names only its own refresh.
+
+#### New tasks (all done in phase 5)
+
+| Task | Type | What |
+| --- | --- | --- |
+| T-002b | refactor(archtest) | Split `imports_test.go` (804 lines) into engine, rule tables and known-violation files. |
+| T-107b | refactor + fix | Login flows into `credentials`; remove the error-smuggling Persist wrapper (SEC-012 step 4). |
+| T-126b | refactor(cli) | Drop the produce account shim; `DeliverySettings` and the `openDelivery` seam. |
+| T-201 | test(capture) | `TestRecorderPartChannelLeavesOthersHealthy` raced under `-race` (wait condition also true before capture opened). |
+| T-202 | fix(runtimeapp) | App-token `Tokens` held its lock across network I/O (T-108's pattern). |
+| T-203 | fix(cli) | `twi setup` saved duplicate channels as typed. |
+| T-204 | fix(auth,runtimeauth,runtimeapp,credentials,cli) | Four findings of an independent security review: revoke sent the `oauth:`-prefixed token; a failed save let the next refresh adopt the stale saved token; a shared refresh ran on the first caller's ctx; a rotation save could overwrite a concurrent login/logout (now compare-and-swap plus the per-store lock). |
+
+#### Open follow-ups for later phases
+
+| Item | Owner |
+| --- | --- |
+| `cli -> storage` edge: needs a `credentials.Store` port (`credentials.Opener` returns `storage.CredentialStore`; cli login/logout/account use storage record types). | new task T-205 (phase 6 or 9; not app-facing, may run in parallel with phase 6) |
+| cli package is 5068 lines against T-132's ≤ 4,000 target; the rest is command code. | T-205 / T-174 |
+| Typed `ReaderRequest.Channels` (double parse): parsing first would report an invalid channel before missing credentials on `chat --transport eventsub`, so it is a behaviour change. | fix task if wanted |
+| `newIRCClient` wrapper returns `irc.NewClient` straight through as an interface (typed-nil risk; pre-existing). | T-174 |
+| Validate-path IRC token save failure goes to the debug log only; `irc.Config` lacks a non-fatal hook. | phase 7/9 irc follow-up |
+| runtimeauth tests still use ~20 `t.Setenv` (a zero `Env` means the process env). | T-174 |
+| `UIPreferences` mode fields are still strings. | T-144 |
+| Capture heartbeat/prune use the cancellable ctx; no queue high-water mark exposed. | T-152 era |
+| Other capture `eventually` waits may share T-201's flaw; 1s deadlines on slow CI. | T-174 |
+| Flakes: cli `TestFutureUntilFollowDrainsFinalInterval` (60 ms window), `TestOpenBrowserSucceedsWhenCommandExitsZero` (ETXTBSY with parallel exec). | T-174 |
+| No test for the livechat per-channel `Healthy` health path. | T-174 |
+| `twitch.EventDropCounter` lives in `errors.go`. | small move, any phase |
+| `logout --local-only` with nothing saved prints "Deleted the saved credentials". | T-174 |
+| Docs: README/auth.md client-secret-required-for-refresh, `docs/config.md` doctor cache probe and new warnings, ADR 0011 historical "until T-110" text, stale irc `doc.go` callback comments. | T-173 |
+| main `run(ctx, args, signals) int` with a no-subprocess signal test; `send_transports_test` passes the real `os.Environ()`. | T-174 |
+| Notify throttle per-key map never pruned (bounded by channels × kinds). | T-152 era |
+| Producer ignores `lease.Errors()`; lease leak window between opening and storing a lease. | T-174 |
+
+#### Decisions recorded in phase 5
+
+- **ADR 0008 addendum** rules 2/4/5 (T-096) are the canonical capture-gap semantics; T-097 implemented them.
+- **Layering:** the `twitch` root is the L1 value kernel (imports no internal package), so `config -> internal/twitch` (root only) is an allowed edge. `cli -> history/sqlite` was temporary and is gone. Only `bootstrap` (and `cmd/twi`) import transport adapters.
+- **Budgets:** `package-lines:internal/cli` raises were accepted case by case where a refactor replaced closures or long parameter lists with named types, or moved code in from another package: T-095 +73, T-111 +68, T-126 +150, T-121 +12, T-109 +2, T-108 +4 (moved lines). T-132 paid them back (5785 → 5068). `-ratchet` rewrites `package-lines` upward too; review its diff.
+- **Exit codes:** `twi logout` exits 4 when Twitch does not confirm the revocation (the credentials are still deleted) and 7 when the store cannot be opened, locked or deleted. consume/record keep exit 4 for a runtimeauth store failure (ADR 0007).
+- **Data commands keep the strict channel parser** (ADR 0007 JSONL diagnostics); the producer record channel keeps `twitch.ParseChannel`.
+- **Obsolete steps:** T-111's oversized-record receipt (already correct since b7702a9); T-101 step 7 (`app/boundary_test.go`; folded into archtest).
+- **Infeasible without a behaviour change:** ARCH-013's single generic `sendingSource` (the app asserts optional capabilities on its source); T-121 channel parse-once (changes pinned `WriteNonSecretFile` output).
+
 
 ---
 
