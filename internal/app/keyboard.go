@@ -13,9 +13,10 @@ func (m *shellModel) updateTerminalEvent(msg tea.Msg) (shellModel, tea.Cmd, bool
 		model, cmd := m.handleKey(msg)
 		return model, cmd, true
 	case tea.MouseMsg:
-		// The theme page and category picker own the whole screen, so a
-		// click has nothing to hit outside them.
-		if m.overlays.active == overlayTheme || m.overlays.active == overlayCategory {
+		// A full-screen overlay such as the theme page owns the whole
+		// screen, so a click has nothing to hit outside it. A strip overlay
+		// leaves the tab bar and sidebar on screen and clickable.
+		if panel, open := overlayPanelFor(m.overlays.active); open && panel.fullScreen {
 			return *m, nil, true
 		}
 		model, cmd := m.handleMouse(msg)

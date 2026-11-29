@@ -105,3 +105,68 @@ func TestPasteGoesToTheOpenOverlay(t *testing.T) {
 		})
 	}
 }
+
+// TestOnlyFullScreenOverlaysSwallowTheMouse clicks the Stream Info tab with
+// each overlay open (SHELL-011). A strip overlay leaves the tab bar visible
+// and clickable; only the full-screen theme page owns every mouse event.
+func TestOnlyFullScreenOverlaysSwallowTheMouse(t *testing.T) {
+	for _, opener := range overlayOpeners {
+		t.Run(string(opener.kind), func(t *testing.T) {
+			h := overlayHarness(t)
+			opener.open(&h.m)
+
+			// "2:Stream Info" starts after " *1:Chat" plus the two-space join.
+			h.send(tea.MouseClickMsg(tea.Mouse{X: 12, Y: 0, Button: tea.MouseLeft}))
+
+			want := tabStreamInfo
+			if opener.kind == overlayTheme {
+				want = tabChat
+			}
+			if h.m.activeTab != want {
+				t.Fatalf("tab after clicking Stream Info with %s open = %v, want %v", opener.kind, h.m.activeTab, want)
+			}
+		})
+	}
+}
+
+// TestCategoryPickerLeavesTheTabBarClickable opens the category picker where
+// it lives, on the Stream Info tab, and clicks back to Chat.
+func TestCategoryPickerLeavesTheTabBarClickable(t *testing.T) {
+	h := overlayHarness(t)
+	h.send(tea.MouseClickMsg(tea.Mouse{X: 12, Y: 0, Button: tea.MouseLeft}))
+	h.run(h.m.openCategoryPicker())
+
+	h.send(tea.MouseClickMsg(tea.Mouse{X: 2, Y: 0, Button: tea.MouseLeft}))
+
+	if h.m.activeTab != tabChat {
+		t.Fatalf("tab after clicking Chat with the category picker open = %v, want chat", h.m.activeTab)
+	}
+	if got := h.openOverlays(); len(got) != 0 {
+		t.Fatalf("open overlays after switching tabs = %v, want none", got)
+	}
+}
+
+// TestWheelOverChatIsIgnoredWhileAnOverlayIsOpen pins that the wheel leaves
+// chat alone under every overlay, the category picker included, once it no
+// longer swallows the mouse: handleMouse ignores the wheel over chat while
+// any overlay is open.
+func TestWheelOverChatIsIgnoredWhileAnOverlayIsOpen(t *testing.T) {
+	for _, opener := range overlayOpeners {
+		t.Run(string(opener.kind), func(t *testing.T) {
+			h := overlayHarness(t)
+			h.channel("alpha").timeline.seedSettled(numberedMockMessages("alpha", 40))
+			opener.open(&h.m)
+			layout := h.m.layout()
+
+			h.send(tea.MouseWheelMsg(tea.Mouse{
+				X:      layout.sidebarWidth + 2,
+				Y:      layout.tabBarHeight + layout.statusHeight + 1,
+				Button: tea.MouseWheelUp,
+			}))
+
+			if got := h.scroll(); got != 0 {
+				t.Fatalf("scroll after a wheel-up with %s open = %d, want 0", opener.kind, got)
+			}
+		})
+	}
+}

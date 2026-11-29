@@ -446,6 +446,10 @@ report their build revision and `development` unless an explicit version is supp
   prune said "prune requires writer lock".
 - `twi chat --mock` now cancels the work the shell started, such as a
   pending desktop notification, when it exits, as live chat already did.
+- The mouse works while the Stream Info category picker is open: clicking a
+  tab switches to it, as with every other picker. Before, the picker ignored
+  every mouse event as if it covered the whole screen. Only the full-screen
+  theme picker still does.
 
 ### Changed
 
