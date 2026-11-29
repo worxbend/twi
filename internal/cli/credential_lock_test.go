@@ -27,11 +27,11 @@ func (s describedStore) Location() string { return s.location }
 func TestCredentialLockKeyNamesTheStoreLocation(t *testing.T) {
 	t.Parallel()
 	described := describedStore{storagetest.NewMemoryCredentialStore(), "/saved/credentials.toml"}
-	if got := credentialLockKey(described); got != "store:/saved/credentials.toml" {
-		t.Fatalf("credentialLockKey(described) = %q", got)
+	if got := credentials.LockKey(described); got != "store:/saved/credentials.toml" {
+		t.Fatalf("credentials.LockKey(described) = %q", got)
 	}
-	if got := credentialLockKey(storagetest.NewMemoryCredentialStore()); got != "" {
-		t.Fatalf("credentialLockKey(unnamed) = %q, want none", got)
+	if got := credentials.LockKey(storagetest.NewMemoryCredentialStore()); got != "" {
+		t.Fatalf("credentials.LockKey(unnamed) = %q, want none", got)
 	}
 }
 
@@ -58,7 +58,7 @@ func TestLockCredentialsWaitsForTheRefreshLock(t *testing.T) {
 	held, release := make(chan struct{}), make(chan struct{})
 	lockDone := make(chan error, 1)
 	go func() {
-		lockDone <- runtimeauth.WithCredentialLock(context.Background(), paths.FromEnviron(r.environ), credentialLockKey(described), func() error {
+		lockDone <- runtimeauth.WithCredentialLock(context.Background(), paths.FromEnviron(r.environ), credentials.LockKey(described), func() error {
 			close(held)
 			<-release
 			return nil

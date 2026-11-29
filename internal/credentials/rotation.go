@@ -3,6 +3,7 @@ package credentials
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
@@ -13,6 +14,20 @@ import (
 // errSavedCredentialsGone reports a saved record that vanished while a
 // session was using it.
 var errSavedCredentialsGone = errors.New("saved credentials disappeared")
+
+// LockKey names the cross-process lock of store: refreshes of its
+// saved token, logins saving to it and logouts deleting it share one lock.
+// A store that does not name its location has none.
+func LockKey(store storage.CredentialStore) string {
+	describer, ok := store.(storage.Describer)
+	if !ok {
+		return ""
+	}
+	if location := strings.TrimSpace(describer.Location()); location != "" {
+		return "store:" + location
+	}
+	return ""
+}
 
 // ReloadSaved returns the saved record of store as runtime credentials, so a
 // token manager can adopt a rotation another process saved. The record holds

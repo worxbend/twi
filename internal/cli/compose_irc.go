@@ -84,7 +84,7 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 	authConfig.Persist = func(ctx context.Context, replaced secret.Secret, refreshed auth.RefreshResult) error {
 		return credentials.PersistRotation(ctx, status.Store, replaced, refreshed)
 	}
-	authConfig.LockKey = credentialLockKey(status.Store)
+	authConfig.LockKey = credentials.LockKey(status.Store)
 }
 
 // ircSecrets lists the credentials the IRC transport never sends but must
