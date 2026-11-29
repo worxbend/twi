@@ -4,6 +4,9 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"testing"
+
+	"github.com/worxbend/twi/internal/sendquota"
 )
 
 // blockingLease is a leaseStore whose Add and Remove block until unblock is
@@ -63,3 +66,12 @@ func (l *blockingLease) removals() []string {
 func (l *blockingLease) Errors() <-chan error { return l.errors }
 func (l *blockingLease) ReclaimedCount() int  { return 0 }
 func (l *blockingLease) Close() error         { return nil }
+
+// tempChannelLeases reserves channel leases under a per-test directory, so
+// Connect never writes lease files into the real XDG state directory.
+func tempChannelLeases(t *testing.T) channelReserver {
+	t.Helper()
+	// The Store creates its lease directory under the root itself, mode 0700,
+	// as its private-dir check requires; t.TempDir is not private enough.
+	return reserveLeases(sendquota.NewStore(t.TempDir(), nil).ReserveChannels)
+}

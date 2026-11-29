@@ -15,18 +15,8 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-// tempChannelLeases reserves channel leases under a per-test directory, so
-// Connect never writes lease files into the real XDG state directory.
-func tempChannelLeases(t *testing.T) channelReserver {
-	t.Helper()
-	// The Store creates its lease directory under the root itself, mode 0700,
-	// as its private-dir check requires; t.TempDir is not private enough.
-	return reserveLeases(sendquota.NewStore(t.TempDir(), nil).ReserveChannels)
-}
 
 func TestNewIRCClientValidatesRequiredConfigWithoutLeakingToken(t *testing.T) {
 	for _, tt := range []struct {
@@ -728,18 +718,6 @@ func TestSendFramesAnActionAsCTCP(t *testing.T) {
 	if got, want := said[1], "example\x00plain message"; got != want {
 		t.Errorf("ordinary line = %q, want %q: only an action is framed", got, want)
 	}
-}
-
-func (s *fakeIRCSession) saidLines() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]string(nil), s.says...)
-}
-
-func (s *fakeIRCSession) disconnectCalls() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.disconnects
 }
 
 // TestConnectDisconnectsSessionThatRegistersAfterClose covers the dial window

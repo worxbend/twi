@@ -158,3 +158,15 @@ func (s *fakeIRCSession) connectCalls() int {
 	defer s.mu.Unlock()
 	return s.connects
 }
+
+func (s *fakeIRCSession) saidLines() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.says...)
+}
+
+func (s *fakeIRCSession) disconnectCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.disconnects
+}
