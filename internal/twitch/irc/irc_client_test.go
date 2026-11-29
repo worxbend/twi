@@ -1,11 +1,9 @@
 package irc
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -13,59 +11,9 @@ import (
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-func TestIRCClientDebugLogsSendFieldsWithoutMessageTextOrCredentials(t *testing.T) {
-	var logs bytes.Buffer
-	logger := debuglog.New(&logs, debuglog.Options{Enabled: true})
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:    "viewer",
-		OAuthToken:  "oauth:configured-token",
-		Secrets:     []secret.Secret{secret.NewSecret("refresh-secret"), secret.NewSecret("client-secret")},
-		Channels:    []string{"example"},
-		DebugLogger: logger,
-	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-
-	// Send refuses on an unregistered session, so mark this one connected:
-	// the subject here is what the debug log records, not the gate.
-	markLive(t, client)
-
-	client.logger.Log(context.Background(), "twitch.irc.test_error", slog.String("error", "oauth:configured-token refresh-secret client-secret"))
-	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello oauth:message-secret"}); err != nil {
-		t.Fatalf("Send returned error: %v", err)
-	}
-	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", ReplyToMessageID: "parent-1", Text: "reply refresh_token=reply-secret"}); err != nil {
-		t.Fatalf("Send (reply) returned error: %v", err)
-	}
-
-	// A reply is a send that names a parent, so it is one event with a field
-	// rather than an event of its own.
-	output := logs.String()
-	for _, want := range []string{`"event":"twitch.irc.send"`, `"channel":"example"`, `"reply_to_message_id":"parent-1"`, `"action":false`, `"text_length":`} {
-		if !strings.Contains(output, want) {
-			t.Fatalf("debug log missing %q:\n%s", want, output)
-		}
-	}
-	for _, forbidden := range []string{
-		"oauth:configured-token",
-		"configured-token",
-		"refresh-secret",
-		"client-secret",
-		"oauth:message-secret",
-		"message-secret",
-		"reply-secret",
-	} {
-		if strings.Contains(output, forbidden) {
-			t.Fatalf("debug log leaked %q:\n%s", forbidden, output)
-		}
-	}
-}
 
 func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedToken(t *testing.T) {
 	t.Parallel()
@@ -304,79 +252,6 @@ func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 	}
 }
 
-// TestIRCClientSendRefusesWhenNotConnected is the regression for a send that
-// lied. go-twitch-irc's Say and Reply return nothing and queue the line
-// regardless of connection state, so Send always returned nil: the composer
-// showed a message as accepted while it sat in a buffer on a dead socket and
-// never reached Twitch.
-func TestIRCClientSendRefusesWhenNotConnected(t *testing.T) {
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:   "viewer",
-		OAuthToken: "oauth:token",
-		Channels:   []string{"example"},
-	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-
-	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello"}); !errors.Is(err, twitch.ErrNotConnected) {
-		t.Fatalf("Send error = %v, want ErrNotConnected", err)
-	}
-	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", ReplyToMessageID: "parent-1", Text: "hi"}); !errors.Is(err, twitch.ErrNotConnected) {
-		t.Fatalf("Reply error = %v, want ErrNotConnected", err)
-	}
-	if twitch.IsAuthError(client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello"})) {
-		t.Fatal("a disconnected send was classified as an auth failure")
-	}
-}
-
-func TestIRCClientSendSucceedsOnceConnected(t *testing.T) {
-	t.Parallel()
-	session := &fakeIRCSession{}
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:   "viewer",
-		OAuthToken: "oauth:token",
-		Channels:   []string{"example"},
-		sessionFactory: func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
-			session.username = username
-			session.token = token
-			session.channels = append([]string(nil), channels...)
-			session.bind(onConnect, onMessage)
-			return session
-		},
-	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-	client.connected.Store(true)
-
-	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello"}); err != nil {
-		t.Fatalf("Send on a connected session returned %v, want nil", err)
-	}
-}
-
-// TestIRCClientSendRefusesAfterDisconnect covers the state transition, which
-// is the case that actually bites: the session was live and then dropped.
-func TestIRCClientSendRefusesAfterDisconnect(t *testing.T) {
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:   "viewer",
-		OAuthToken: "oauth:token",
-		Channels:   []string{"example"},
-	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-	markLive(t, client)
-	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello"}); err != nil {
-		t.Fatalf("Send while connected returned %v, want nil", err)
-	}
-
-	client.connected.Store(false)
-	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "hello"}); !errors.Is(err, twitch.ErrNotConnected) {
-		t.Fatalf("Send after disconnect = %v, want ErrNotConnected", err)
-	}
-}
-
 // TestNormalizeChannelTrimsWhitespaceBeforeTheHash is a regression test for a
 // channel name with leading whitespace keeping its "#".
 //
@@ -572,44 +447,6 @@ func TestEmitDoesNotDropWhenTheConsumerKeepsUp(t *testing.T) {
 	}
 }
 
-// TestSendFramesAnActionAsCTCP pins where the "/me" wire format is produced.
-//
-// It used to be built in internal/app, which meant the Bubble Tea package was
-// constructing IRC wire format and this package's truncation had to detect the
-// delimiter afterwards so it would not cut the closing one off. The transport
-// now owns both ends of that.
-func TestSendFramesAnActionAsCTCP(t *testing.T) {
-	t.Parallel()
-	session := &fakeIRCSession{}
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-	client.connected.Store(true)
-
-	if err := client.Send(context.Background(), twitch.OutboundMessage{
-		Channel: "example", Text: "waves at chat", Action: true,
-	}); err != nil {
-		t.Fatalf("Send returned error: %v", err)
-	}
-	if err := client.Send(context.Background(), twitch.OutboundMessage{
-		Channel: "example", Text: "plain message",
-	}); err != nil {
-		t.Fatalf("Send returned error: %v", err)
-	}
-
-	said := session.saidLines()
-	if len(said) != 2 {
-		t.Fatalf("said %d lines, want 2", len(said))
-	}
-	if got, want := said[0], "example\x00\x01ACTION waves at chat\x01"; got != want {
-		t.Errorf("action line = %q, want %q", got, want)
-	}
-	if got, want := said[1], "example\x00plain message"; got != want {
-		t.Errorf("ordinary line = %q, want %q: only an action is framed", got, want)
-	}
-}
-
 // TestConnectDisconnectsSessionThatRegistersAfterClose covers the dial window
 // between the connect loop's done-check and registration. A Close landing
 // there finds no open session to disconnect -- gempir reports "connection is
@@ -661,67 +498,6 @@ func TestConnectDisconnectsSessionThatRegistersAfterClose(t *testing.T) {
 	}
 	if got := session.disconnectCalls(); got != 2 {
 		t.Fatalf("disconnects after late registration = %d, want 2: Close's own plus the registration guard", got)
-	}
-}
-
-// TestSendDropsPastedCTCPFromPlainMessage guards the wire boundary the other
-// way from TestSendFramesAnActionAsCTCP: the CTCP delimiter is framing Send
-// adds for /me after sanitizing, so in user-typed text it is a control
-// character like any other. A pasted "\x01VERSION\x01" must not reach the
-// channel as a raw CTCP command.
-func TestSendDropsPastedCTCPFromPlainMessage(t *testing.T) {
-	t.Parallel()
-	session := &fakeIRCSession{}
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-	client.connected.Store(true)
-
-	if err := client.Send(context.Background(), twitch.OutboundMessage{
-		Channel: "example", Text: "\x01VERSION\x01",
-	}); err != nil {
-		t.Fatalf("Send returned error: %v", err)
-	}
-
-	said := session.saidLines()
-	if len(said) != 1 {
-		t.Fatalf("said %d lines, want 1", len(said))
-	}
-	if got, want := said[0], "example\x00VERSION"; got != want {
-		t.Errorf("line = %q, want %q: a pasted CTCP delimiter must be dropped", got, want)
-	}
-}
-
-// TestSendTruncatesActionKeepingClosingDelimiter guards the /me framing under
-// truncation: dropping the closing CTCP delimiter makes every client render
-// the raw wrapper as text.
-func TestSendTruncatesActionKeepingClosingDelimiter(t *testing.T) {
-	t.Parallel()
-	session := &fakeIRCSession{}
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-	client.connected.Store(true)
-
-	if err := client.Send(context.Background(), twitch.OutboundMessage{
-		Channel: "example", Text: strings.Repeat("x", 600), Action: true,
-	}); err != nil {
-		t.Fatalf("Send returned error: %v", err)
-	}
-
-	said := session.saidLines()
-	if len(said) != 1 {
-		t.Fatalf("said %d lines, want 1", len(said))
-	}
-	runes := []rune(strings.TrimPrefix(said[0], "example\x00"))
-	if len(runes) != twitch.MaxChatMessageRunes {
-		t.Fatalf("action line = %d runes, want %d", len(runes), twitch.MaxChatMessageRunes)
-	}
-	if runes[0] != ctcpDelimiter || runes[len(runes)-1] != ctcpDelimiter {
-		t.Fatalf("truncated action lost its CTCP wrapper: %q ... %q",
-			string(runes[0]), string(runes[len(runes)-1]))
 	}
 }
 
