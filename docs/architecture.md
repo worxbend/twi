@@ -47,7 +47,8 @@ L2 application, L3 adapters, L4 presentation, L5 composition.
 | `internal/cli` | Composition | L5 | Command parsing, dispatch, exit codes, and (until T-132) adapter wiring. |
 | `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state; also chat adapters, recording orchestration and a history reader that move to `livechat` and `capture` (T-095, T-097). |
 | `internal/render` | Presentation | L4 | Normalized messages to width-bounded terminal rows. |
-| `internal/animation` | Presentation | L4 | Shared frame clock, chrome text effects, and (until T-123) chat-row reveal queues. |
+| `internal/reveal` | Presentation | L4 | Chat-row reveal sequences and the bounded reveal queue. |
+| `internal/animation` | Presentation | L4 | Chrome text effects. |
 | `internal/theme` | Presentation | L4 | Palettes, presets, derived tokens, contrast correction. |
 | `internal/assets` | Presentation | L3 | Emote metadata index for autocomplete. |
 | `internal/chatservice` | Chat | L2 | Live transport sessions: readiness, bounded ingestion, reconnect, gap accounting. |
@@ -132,12 +133,12 @@ derived canvas, while framed panes share a raised surface, icon-bearing title,
 quiet frame, and role-colored left rail. Adding a widget therefore means reading
 `m.theme` and using the shared pane primitive rather than adding new literals.
 
-A single shared `animation.FrameMsg` tick (`internal/animation/clock.go`,
+A single shared `frameMsg` tick (`internal/app/frame_clock.go`,
 ~10fps, skipped when `animation_mode = "off"`) drives every chrome animation
 effect — the theme-derived top-bar, auxiliary focused pane-title/rail, and
 splash gradients, pulsing status-bar LIVE/REC and incoming-message rails, the staged
 block-logo splash, and a command-palette typewriter reveal that reuses the same
-`Sequence`/`Queue` machinery built for chat-row reveals — instead of each
+`reveal.Sequence` machinery (`internal/reveal`) built for chat-row reveals — instead of each
 effect running its own ad hoc ticker. The Chat pane frame and title are kept
 static even while its message content reveals.
 
