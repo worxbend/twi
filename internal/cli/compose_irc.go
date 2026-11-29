@@ -33,7 +33,7 @@ func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger
 // current right now, which is the whole point of the holder.
 func liveIRCConfig(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) irc.Config {
 	creds := auth.TokenCredentialsFor(holder.current())
-	refresh, sharedCallback, validate := sharedIRCRefresh(cfg, holder, credentialStatus)
+	refresh, sharedCallback, validate := sharedIRCRefresh(newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder)
 	ircCfg := irc.Config{
 		ValidateOAuth:  validate,
 		Username:       creds.Username,
@@ -94,8 +94,7 @@ func ircSecrets(c auth.TokenCredentials) []secret.Secret {
 }
 
 // sharedIRCRefresh keeps token rotation and persistence inside the account lock.
-func sharedIRCRefresh(cfg config.Config, holder *credentialHolder, status credentialLoadStatus) (func(context.Context, time.Time) (auth.RefreshResult, error), func(context.Context, auth.RefreshResult) error, func(context.Context) error) {
-	authConfig := newRuntimeAuthConfig(auth.TokenCredentialsFor(holder.current()), cfg, status, auth.RequiredChatScopes()...)
+func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentialHolder) (func(context.Context, time.Time) (auth.RefreshResult, error), func(context.Context, auth.RefreshResult) error, func(context.Context) error) {
 	var persistenceErr error
 	var persistenceMu sync.Mutex
 	persist := authConfig.Persist

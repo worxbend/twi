@@ -114,19 +114,17 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 		return result, nil
 	}
 	if receipt.DropReason != nil {
-		result.Detail = receipt.DropReason.Message
+		result.Detail, result.RateLimited = receipt.DropReason.Message, receipt.DropReason.Code == "rate_limited"
 	}
-	if receipt.DropReason != nil && receipt.DropReason.Code == "rate_limited" {
-		result.RateLimited = true
+	if result.RateLimited {
 		return result, twitch.ErrRateLimited
 	}
 	return result, errors.New("Twitch send " + receipt.Status + ": " + config.RedactDisplayValue(result.Detail))
 }
 
-// chatSender resolves saved credentials into a copy of cfg and builds the
-// acknowledged sender for chat paths that have not resolved them yet. It
-// reports the failure on stderr: a credential load failure is local storage
-// on every chat path, a sender setup failure keeps the producer class.
+// chatSender loads saved credentials into a copy of cfg and builds the
+// acknowledged sender. It reports failures on stderr: a credential load is
+// local storage on every chat path; sender setup keeps the producer class.
 func (r *runner) chatSender(ctx context.Context, cfg config.Config, stderr io.Writer) (*acknowledgedSender, exitCode) {
 	status, err := r.applyStoredCredentials(ctx, &cfg)
 	if err != nil {

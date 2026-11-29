@@ -25,10 +25,10 @@ import (
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
-// newProducerDelivery builds its runtimeauth manager and Helix clients
-// itself; there is no factory seam to observe transport selection (needs-check:
-// T-110 adds producer ports). These cases pin the paths that fail before any
-// network call.
+// newProducerDelivery builds its runtimeauth manager against real Twitch.
+// These cases pin the paths that fail before any network call; transport
+// selection is tested through the newUserProducerDelivery seam
+// (producer_delivery_test.go).
 
 func TestNewProducerDeliveryRejectsMissingTokenBeforeNetwork(t *testing.T) {
 	for _, transport := range []automation.Transport{automation.TransportHelix, automation.TransportIRC} {

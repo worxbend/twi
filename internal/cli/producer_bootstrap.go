@@ -29,20 +29,25 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 		required = []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}
 	}
 	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...))
+	return newUserProducerDelivery(ctx, manager, helix.ClientConfig{ClientID: cfg.Twitch.ClientID}, irc.ProducerConfig{Quota: sendquota.Default()}, o)
+}
+
+// newUserProducerDelivery builds a user-token delivery on hc and ic, which a test points at fakes.
+func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, hc helix.ClientConfig, ic irc.ProducerConfig, o producerOptions) (*producer.Service, error) {
 	setup, cancel := context.WithTimeout(ctx, o.connectTimeout)
 	defer cancel()
 	if err := manager.Validate(setup); err != nil {
 		return nil, err
 	}
-	hc := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token, RequestTimeout: o.timeout}
+	hc.OAuthTokenSource, hc.RequestTimeout = manager.Token, o.timeout
 	if o.rate == "fail" {
 		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
 	}
-	quota := sendquota.Default()
 	config := producer.Config{Auth: manager, RoleProof: moderatorProof{manager, helix.NewModeratedChannelsClient(hc)}, LookupTimeout: o.connectTimeout, RefreshTimeout: o.timeout,
-		Resolver: channelResolver{helix.NewUsersClient(hc)}, Quota: sendPermits{quota, o}, Sender: helixSender{client: helix.NewSendChatClient(hc)}}
+		Resolver: channelResolver{helix.NewUsersClient(hc)}, Quota: sendPermits{ic.Quota, o}, Sender: helixSender{client: helix.NewSendChatClient(hc)}}
 	if o.transport == automation.TransportIRC {
-		session, err := irc.NewProducer(ctx, irc.ProducerConfig{Login: manager.Identity().Login, Token: manager.Token, Quota: quota})
+		ic.Login, ic.Token = manager.Identity().Login, manager.Token
+		session, err := irc.NewProducer(ctx, ic)
 		if err != nil {
 			return nil, err
 		}
