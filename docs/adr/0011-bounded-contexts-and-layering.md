@@ -90,7 +90,7 @@ history storage change and must respect ADR 0007 and ADR 0008.
 | Layer | Packages | Rule |
 | --- | --- | --- |
 | L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/rivo/uniseg` (`textsafe`, `emoji`, `termtext`). No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
-| L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `Scope`, `RefreshResult`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
+| L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `Scope`, `RefreshResult`, `TokenIdentity`, `TokenValidationResult`, `AuthorizationGrant`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
 | L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `storage` record types). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
 | L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits) and `debuglog` (logger); `doctor` may import `config` and `storage` (read-only checks). |
 | L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`, `capture` interfaces). Never imports L3 or L5, with four declared exceptions for `app` only: `config` (UI preference types), `debuglog` (Logger), `assets` (`EmoteIndex`), `notify` (`Throttle` only, a pure rate limit; delivery goes through app's `SystemNotifier` port, T-125). `app/<sub>` never imports `app`. |
@@ -132,10 +132,10 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `automation` | none | none | everything internal |
 | `twitch` | `secret` | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json`, gempir |
 | `auth` | `secret`, `textsafe`, `twitch/jsonbody` | none | UI, L2, L5 |
-| `chatservice` | `twitch` | none | UI, `livechat`, `capture`, `history`, adapters |
-| `livechat` | `twitch`, `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
+| `chatservice` | `twitch`, `auth` (identity values, T-120) | none | UI, `livechat`, `capture`, `history`, adapters |
+| `livechat` | `twitch`, `auth` (identity values, T-120), `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
-| `producer` | `twitch`, `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
+| `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
 | `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
 | `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
 | `broadcast` | `twitch` | none | adapters, UI |
@@ -149,7 +149,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `sendquota` | `twitch`, `privatefs`, `paths` | x/sys | `auth`, UI, L2 |
 | `output` | `automation`, `textsafe` (the text format sanitises fields) | none | `twitch`, UI |
 | `automation/fromtwitch` | `automation`, `twitch`, `textsafe` | none | UI, L2 |
-| `config` | `display`, `secret`, `privatefs`, `paths` | none | `theme`, `twitch` (documented edge until T-121), UI, `cli` |
+| `config` | `display`, `secret`, `auth` (`TokenCredentials`, T-120), `privatefs`, `paths` | none | `theme`, `twitch` (documented edge until T-121), UI, `cli` |
 | `debuglog` | `secret`, `privatefs` | none | `auth` (after T-079) |
 | `notify` | `termtext`, `secret` (redacts notification text before it leaves the process, T-125) | none | UI, L2 |
 | `assets` | `twitch` | none | UI, L2, `cli` |
@@ -216,6 +216,12 @@ over the `history.Reader` and `history.CoverageReader` ports. The edge
 adapter out of the `history` root it reaches `modernc.org/sqlite` through
 `history`'s own known violation. It is recorded as a known violation owned by
 T-102, so the ratchet fails as a stale entry once T-102 lands.
+
+T-120 moved the token-validation identity types (`TokenValidator`,
+`TokenCredentials`, `TokenIdentity`, `TokenValidationResult`,
+`AuthorizationGrant`) from `twitch` to `auth`, which removed `twitch -> auth`.
+The packages that named them through `twitch` now import `auth` for those L1
+values: `chatservice`, `livechat` and `producer` (L2) and `config` (L3).
 
 ### Enforcement
 

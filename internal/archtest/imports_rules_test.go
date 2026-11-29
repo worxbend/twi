@@ -72,14 +72,14 @@ var productionRules = []rule{
 		why: "ADR 0011: auth holds identity values and the OAuth client; no application, UI or composition imports",
 	},
 	{
-		pkgs: []string{"internal/chatservice"}, allow: []string{"internal/twitch"},
+		pkgs: []string{"internal/chatservice"}, allow: []string{"internal/twitch", "internal/auth"},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: the headless session runtime imports no UI, no adapters, and not livechat, capture or history",
 	},
 	{
 		pkgs: []string{"internal/livechat"},
 		allow: []string{
-			"internal/twitch", "internal/chatservice", "internal/history", "internal/capture",
+			"internal/twitch", "internal/auth", "internal/chatservice", "internal/history", "internal/capture",
 			"internal/automation", "internal/secret", "internal/debuglog",
 		},
 		denyExternal: innerLayerDeny, transitive: true,
@@ -106,7 +106,7 @@ var productionRules = []rule{
 		why:        "ADR 0011 L2: capture turns chatservice events into history writes; no UI, cli or adapters",
 	},
 	{
-		pkgs: []string{"internal/producer"}, allow: []string{"internal/twitch", "internal/automation", "internal/textsafe"},
+		pkgs: []string{"internal/producer"}, allow: []string{"internal/twitch", "internal/auth", "internal/automation", "internal/textsafe"},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: the send use case reaches token refresh and send quotas through ports, never UI or cli",
 	},
@@ -210,7 +210,7 @@ var productionRules = []rule{
 		why: "ADR 0011 L3: output encodes the published record only; the text format sanitises through textsafe",
 	},
 	{
-		pkgs: []string{"internal/config"}, allow: []string{"internal/display", "internal/secret", "internal/privatefs", "internal/paths"},
+		pkgs: []string{"internal/config"}, allow: []string{"internal/display", "internal/secret", "internal/auth", "internal/privatefs", "internal/paths"},
 		why: "ADR 0011 L3: config parses files and env; it imports no UI packages and, after T-121, not twitch",
 	},
 	{
