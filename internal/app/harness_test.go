@@ -216,6 +216,12 @@ func setStreamInfoCategory(m *shellModel, name, gameID string) {
 	m.streamInfo.categoryGameID = gameID
 }
 
+// setStreamInfoValue sets a Stream Info field's working value, as a committed
+// edit does.
+func setStreamInfoValue(m *shellModel, field streamInfoField, value string) {
+	m.setStreamInfoFieldValue(field, value)
+}
+
 // streamInfoValue is a Stream Info field's working (possibly unsaved) value.
 func streamInfoValue(m shellModel, field streamInfoField) string {
 	return m.streamInfoFieldValue(field)
