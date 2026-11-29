@@ -109,7 +109,7 @@ func (c *Client) reserveSend(ctx context.Context, channel string) error {
 	if c.ports.reservePermit != nil {
 		err = c.ports.reservePermit(ctx, strings.ToLower(c.username), channel)
 	} else {
-		err = sendquota.AcquireForRole(ctx, strings.ToLower(c.username), channel, c.roleForChannel(channel), true, 0)
+		err = c.ports.quota.AcquireForRole(ctx, sendquota.Permit{Account: strings.ToLower(c.username), Channel: channel, Role: c.roleForChannel(channel), Policy: sendquota.FailFast})
 	}
 	if errors.Is(err, sendquota.ErrLimited) {
 		return twitch.ErrRateLimited

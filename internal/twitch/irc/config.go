@@ -22,8 +22,11 @@ type Config struct {
 	RefreshOAuth func(context.Context, time.Time) (auth.RefreshResult, error)
 	// ReservePermit overrides local process quota coordination for embedded callers and tests.
 	ReservePermit func(context.Context, string, string) error
-	Username      string
-	OAuthToken    string
+	// Quota coordinates send permits, connection permits and channel leases
+	// with other local processes. Nil means sendquota.Default().
+	Quota      *sendquota.Store
+	Username   string
+	OAuthToken string
 	// Secrets are credentials the client never sends, such as the refresh
 	// token and client secret, that logs and warnings must still redact.
 	Secrets     []secret.Secret
@@ -35,7 +38,7 @@ type Config struct {
 	// replacement IRC session connects. Callback errors are reported as
 	// redacted warnings and do not prevent reconnect with the refreshed token.
 	OnOAuthRefresh func(context.Context, auth.RefreshResult) error
-	// Test-only seams; nil uses the managed session and sendquota.ReserveChannels.
+	// Test-only seams; nil uses the managed session and Quota.ReserveChannels.
 	sessionFactory  sessionFactory
 	reserveChannels func(context.Context, string, []string) (*sendquota.ChannelLease, error)
 }

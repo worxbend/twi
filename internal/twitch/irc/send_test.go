@@ -3,7 +3,10 @@ package irc
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
@@ -205,5 +208,33 @@ func TestSendRejectsRepeatOfAQueuedMessage(t *testing.T) {
 	reply := twitch.OutboundMessage{Channel: "example", Text: "gg", ReplyToMessageID: "parent-1"}
 	if err := client.Send(context.Background(), reply); err != nil {
 		t.Fatalf("same text as a reply = %v, want nil", err)
+	}
+}
+
+// TestSendTakesPermitsFromConfiguredQuota pins the Config.Quota seam
+// (ARCH-018): the send permit comes from the injected Store, on its clock,
+// not from twi's state directory.
+func TestSendTakesPermitsFromConfiguredQuota(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+	client, err := NewClient(Config{
+		Quota:      sendquota.NewStore(root, func() time.Time { return now }),
+		Username:   "viewer",
+		OAuthToken: "oauth:token",
+		Channels:   []string{"example"},
+	})
+	if err != nil {
+		t.Fatalf("NewClient returned error: %v", err)
+	}
+	markLive(t, client)
+
+	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "first"}); err != nil {
+		t.Fatalf("first Send = %v, want nil", err)
+	}
+	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "second"}); !errors.Is(err, twitch.ErrRateLimited) {
+		t.Fatalf("second Send at the same instant = %v, want ErrRateLimited", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "send-quota")); err != nil {
+		t.Fatalf("permit journal not under the configured root: %v", err)
 	}
 }

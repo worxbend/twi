@@ -20,19 +20,31 @@ type clientPorts struct {
 	makeSession     sessionFactory
 	reserveChannels func(context.Context, string, []string) (*sendquota.ChannelLease, error)
 	reservePermit   func(context.Context, string, string) error
+	// quota takes send permits when reservePermit is nil.
+	quota *sendquota.Store
 }
 
 func portsFrom(cfg Config) clientPorts {
-	ports := clientPorts{makeSession: cfg.sessionFactory, reserveChannels: cfg.reserveChannels, reservePermit: cfg.ReservePermit}
+	quota := cfg.Quota
+	if quota == nil {
+		quota = sendquota.Default()
+	}
+	ports := clientPorts{makeSession: cfg.sessionFactory, reserveChannels: cfg.reserveChannels, reservePermit: cfg.ReservePermit, quota: quota}
 	if ports.makeSession == nil {
-		ports.makeSession = newManagedChatSession
+		ports.makeSession = managedSessionFactory(quota)
 	}
 	if ports.reserveChannels == nil {
-		ports.reserveChannels = sendquota.ReserveChannels
+		ports.reserveChannels = quota.ReserveChannels
 	}
 	return ports
 }
 
-func newManagedChatSession(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
-	return newManagedSession(username, token, channels, onConnect, onMessage)
+// managedSessionFactory builds managed sessions that take their connection
+// permits from quota.
+func managedSessionFactory(quota *sendquota.Store) sessionFactory {
+	return func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+		session := newManagedSession(username, token, channels, onConnect, onMessage)
+		session.reserve = connectionPermits(quota, username)
+		return session
+	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -30,7 +31,7 @@ func managedPipe(t *testing.T, channels []string) (*managedSession, net.Conn) {
 	t.Cleanup(func() { client.Close(); server.Close() })
 	session := newManagedSession("viewer", "oauth:test-token", channels, nil, nil)
 	session.dial = func(context.Context) (net.Conn, error) { return client, nil }
-	session.reserve = func(context.Context, string, int) error { return nil }
+	session.reserve = func(context.Context, sendquota.ConnectionKind, int) error { return nil }
 	return session, server
 }
 func initialSetup(t *testing.T, server net.Conn) *bufio.Reader {
@@ -144,7 +145,7 @@ func TestManagedSessionDispatchAndReplies(t *testing.T) {
 func TestManagedQuotaWaitDoesNotStarveKeepalives(t *testing.T) {
 	session, server := managedPipe(t, []string{"alpha"})
 	waiting := make(chan struct{})
-	session.reserve = func(ctx context.Context, kind string, count int) error {
+	session.reserve = func(ctx context.Context, kind sendquota.ConnectionKind, count int) error {
 		if kind == "joins" {
 			close(waiting)
 			<-ctx.Done()
@@ -180,7 +181,7 @@ func TestManagedAuthAndDisconnectNeverReconnectInternally(t *testing.T) {
 			var dials, auth atomic.Int32
 			dial := session.dial
 			session.dial = func(ctx context.Context) (net.Conn, error) { dials.Add(1); return dial(ctx) }
-			session.reserve = func(context.Context, string, int) error { auth.Add(1); return nil }
+			session.reserve = func(context.Context, sendquota.ConnectionKind, int) error { auth.Add(1); return nil }
 			result := make(chan error, 1)
 			go func() { result <- session.ConnectContext(context.Background()) }()
 			initialSetup(t, server)
@@ -233,7 +234,7 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 	var permits atomic.Int32
 	for i := 0; i < 2; i++ {
 		session := newManagedSession("viewer", "oauth:test-token", nil, nil, nil)
-		session.reserve = func(context.Context, string, int) error { permits.Add(1); return nil }
+		session.reserve = func(context.Context, sendquota.ConnectionKind, int) error { permits.Add(1); return nil }
 		session.dial = func(ctx context.Context) (net.Conn, error) {
 			dialer := tls.Dialer{Config: fixture.Client().Transport.(*http.Transport).TLSClientConfig.Clone()}
 			return dialer.DialContext(ctx, "tcp", listener.Addr().String())

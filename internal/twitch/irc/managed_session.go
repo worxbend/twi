@@ -32,7 +32,7 @@ type managedSession struct {
 	controls                  chan string
 	joins                     chan string
 	dial                      func(context.Context) (net.Conn, error)
-	reserve                   func(context.Context, string, int) error
+	reserve                   func(context.Context, sendquota.ConnectionKind, int) error
 	pingInterval, readTimeout time.Duration
 	// onConnect runs once, on the first 001. onMessage receives every parsed
 	// message except PING, PONG and 001, which the session answers itself.
@@ -54,11 +54,18 @@ func newManagedSession(username, token string, channels []string, onConnect func
 	}
 	session := &managedSession{username: username, token: token, channels: normalizeChannels(channels), outgoing: make(chan string, 128), controls: make(chan string, 16), joins: make(chan string, twitch.MaxJoinedChannels), Capabilities: []string{gempir.TagsCapability, gempir.CommandsCapability, gempir.MembershipCapability}, pingInterval: 30 * time.Second, readTimeout: 90 * time.Second, onConnect: onConnect, onMessage: onMessage}
 	session.dial = dialTwitchIRC
-	session.reserve = func(ctx context.Context, kind string, count int) error {
-		return sendquota.AcquireConnection(ctx, strings.ToLower(username), kind, count)
-	}
+	session.reserve = connectionPermits(sendquota.Default(), username)
 	return session
 }
+
+// connectionPermits takes username's IRC connection permits from quota.
+func connectionPermits(quota *sendquota.Store, username string) func(context.Context, sendquota.ConnectionKind, int) error {
+	account := strings.ToLower(username)
+	return func(ctx context.Context, kind sendquota.ConnectionKind, count int) error {
+		return quota.AcquireConnection(ctx, account, kind, count)
+	}
+}
+
 func (s *managedSession) ConnectContext(parent context.Context) error {
 	s.mu.Lock()
 	if s.started {
@@ -74,7 +81,7 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 	s.cancel = cancel
 	s.mu.Unlock()
 	defer cancel()
-	if err := s.reserve(ctx, "auth", 1); err != nil {
+	if err := s.reserve(ctx, sendquota.ConnectionAuth, 1); err != nil {
 		return err
 	}
 	conn, err := s.dial(ctx)
@@ -276,7 +283,7 @@ func (s *managedSession) joiner(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case channel := <-s.joins:
-			if err := s.reserve(ctx, "joins", 1); err != nil {
+			if err := s.reserve(ctx, sendquota.ConnectionJoins, 1); err != nil {
 				if ctx.Err() == nil {
 					s.fail(err)
 				}

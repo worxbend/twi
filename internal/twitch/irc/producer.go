@@ -29,9 +29,12 @@ type Producer struct {
 	session *producerSession
 }
 type ProducerConfig struct {
-	Login       string
-	Token       func() string
-	Dial        func(context.Context) (net.Conn, error)
+	Login string
+	Token func() string
+	Dial  func(context.Context) (net.Conn, error)
+	// Quota backs the nil reservation funcs below. Nil means
+	// sendquota.Default().
+	Quota       *sendquota.Store
 	ReserveJoin func(context.Context, string) error
 	ReserveAuth func(context.Context, string) error
 	Lease       func(context.Context, string) (*sendquota.ChannelLease, error)
@@ -55,19 +58,23 @@ func NewProducer(ctx context.Context, config ProducerConfig) (*Producer, error) 
 	if config.Dial == nil {
 		config.Dial = dialTwitchIRC
 	}
+	quota := config.Quota
+	if quota == nil {
+		quota = sendquota.Default()
+	}
 	if config.ReserveAuth == nil {
 		config.ReserveAuth = func(ctx context.Context, login string) error {
-			return sendquota.AcquireConnection(ctx, login, "auth", 1)
+			return quota.AcquireConnection(ctx, login, sendquota.ConnectionAuth, 1)
 		}
 	}
 	if config.ReserveJoin == nil {
 		config.ReserveJoin = func(ctx context.Context, login string) error {
-			return sendquota.AcquireConnection(ctx, login, "joins", 1)
+			return quota.AcquireConnection(ctx, login, sendquota.ConnectionJoins, 1)
 		}
 	}
 	if config.Lease == nil {
 		config.Lease = func(ctx context.Context, channel string) (*sendquota.ChannelLease, error) {
-			return sendquota.ReserveChannels(ctx, config.Login, []string{channel})
+			return quota.ReserveChannels(ctx, config.Login, []string{channel})
 		}
 	}
 	lifetime, cancel := context.WithCancel(ctx)
