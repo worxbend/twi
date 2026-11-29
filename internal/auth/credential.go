@@ -30,6 +30,22 @@ type Credential struct {
 	ExpiresAt time.Time
 }
 
+// Credential returns the credential a completed login produced for the
+// application clientID. Client.Secret stays empty: a login result never
+// carries the secret.
+func (r LoginResult) Credential(clientID string) Credential {
+	return Credential{
+		Login:     r.Identity.Login,
+		UserID:    r.Identity.UserID,
+		Client:    ClientApp{ID: clientID},
+		Access:    r.Tokens.AccessToken,
+		Refresh:   r.Tokens.RefreshToken,
+		TokenType: r.Tokens.TokenType,
+		Scopes:    cloneScopes(r.grantedScopes()),
+		ExpiresAt: r.Tokens.ExpiresAt,
+	}
+}
+
 // Redactor returns a redactor for every secret the credential carries.
 func (c Credential) Redactor() secret.Redactor {
 	return secret.NewRedactor(c.Access, c.Refresh, c.Client.Secret)

@@ -140,11 +140,16 @@ type LoginResult struct {
 // MissingRequiredScopes returns the default chat read/send scopes absent from
 // the login result.
 func (r LoginResult) MissingRequiredScopes() []Scope {
-	scopes := r.Scopes
-	if len(scopes) == 0 {
-		scopes = r.Tokens.Scopes
+	return MissingScopes(r.grantedScopes(), RequiredChatScopes())
+}
+
+// grantedScopes is the validated scope list, or the token response's when
+// validation reported none.
+func (r LoginResult) grantedScopes() []Scope {
+	if len(r.Scopes) == 0 {
+		return r.Tokens.Scopes
 	}
-	return MissingScopes(scopes, RequiredChatScopes())
+	return r.Scopes
 }
 
 // Redactor returns a redactor configured with all result token secrets.

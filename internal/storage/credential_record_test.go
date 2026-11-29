@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -38,6 +39,46 @@ func TestCredentialFileBytesArePinned(t *testing.T) {
 	}
 	if string(data) != credentialFileGolden {
 		t.Fatalf("credential file bytes changed:\n%s\nwant:\n%s", data, credentialFileGolden)
+	}
+}
+
+func TestCredentialRecordAuthRoundTrip(t *testing.T) {
+	record := credentialFixture()
+
+	got := FromAuth(record.ToAuth(), record.DisplayName, record.UpdatedAt)
+
+	if !reflect.DeepEqual(got, record) {
+		t.Fatalf("FromAuth(ToAuth(record)) = %#v, want %#v", got, record)
+	}
+	if got.AccessToken.Reveal() != record.AccessToken.Reveal() || got.RefreshToken.Reveal() != record.RefreshToken.Reveal() {
+		t.Fatal("tokens did not round-trip")
+	}
+}
+
+func TestCredentialRecordToAuthLeavesClientSecretToCaller(t *testing.T) {
+	credential := credentialFixture().ToAuth()
+
+	if credential.Login != "viewer" || credential.UserID != "42" || credential.Client.ID != "client-id" {
+		t.Fatalf("ToAuth identity = %#v, want record fields", credential)
+	}
+	if credential.Access.Reveal() != "oauth:access-secret" || credential.Refresh.Reveal() != "refresh-secret" {
+		t.Fatal("ToAuth did not carry the tokens")
+	}
+	if credential.Client.Secret.Present() {
+		t.Fatal("ToAuth invented a client secret the record does not hold")
+	}
+}
+
+func TestFromAuthNeverPersistsClientSecret(t *testing.T) {
+	credential := credentialFixture().ToAuth()
+	credential.Client.Secret = secret.NewSecret("client-secret-fixture")
+
+	data, err := MarshalCredentialFile(FromAuth(credential, "Viewer", credentialFixture().UpdatedAt))
+	if err != nil {
+		t.Fatalf("MarshalCredentialFile returned error: %v", err)
+	}
+	if string(data) != credentialFileGolden {
+		t.Fatalf("credential file with a client secret changed:\n%s", data)
 	}
 }
 

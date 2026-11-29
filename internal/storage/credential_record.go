@@ -36,21 +36,38 @@ type CredentialRecord struct {
 // CredentialRecordFromLoginResult converts a completed login into the storage
 // DTO without deciding where it will be persisted.
 func CredentialRecordFromLoginResult(result auth.LoginResult, clientID string, updatedAt time.Time) CredentialRecord {
-	scopes := result.Scopes
-	if len(scopes) == 0 {
-		scopes = result.Tokens.Scopes
-	}
+	return FromAuth(result.Credential(clientID), result.Identity.DisplayName, updatedAt)
+}
+
+// FromAuth returns the record that persists credential. The client secret is
+// not part of a record: the store never saves one.
+func FromAuth(credential auth.Credential, displayName string, updatedAt time.Time) CredentialRecord {
 	return CredentialRecord{
-		UserID:       result.Identity.UserID,
-		Login:        result.Identity.Login,
-		DisplayName:  result.Identity.DisplayName,
-		ClientID:     clientID,
-		AccessToken:  result.Tokens.AccessToken,
-		RefreshToken: result.Tokens.RefreshToken,
-		TokenType:    result.Tokens.TokenType,
-		Scopes:       cloneCredentialScopes(scopes),
-		ExpiresAt:    result.Tokens.ExpiresAt,
+		UserID:       credential.UserID,
+		Login:        credential.Login,
+		DisplayName:  displayName,
+		ClientID:     credential.Client.ID,
+		AccessToken:  credential.Access,
+		RefreshToken: credential.Refresh,
+		TokenType:    credential.TokenType,
+		Scopes:       cloneCredentialScopes(credential.Scopes),
+		ExpiresAt:    credential.ExpiresAt,
 		UpdatedAt:    updatedAt,
+	}
+}
+
+// ToAuth returns the record as the auth model. A record holds no client
+// secret, so Client.Secret is empty; the caller supplies the configured one.
+func (r CredentialRecord) ToAuth() auth.Credential {
+	return auth.Credential{
+		Login:     r.Login,
+		UserID:    r.UserID,
+		Client:    auth.ClientApp{ID: r.ClientID},
+		Access:    r.AccessToken,
+		Refresh:   r.RefreshToken,
+		TokenType: r.TokenType,
+		Scopes:    cloneCredentialScopes(r.Scopes),
+		ExpiresAt: r.ExpiresAt,
 	}
 }
 
