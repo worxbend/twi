@@ -92,4 +92,24 @@ func TestTokenCredentialsRefreshAvailable(t *testing.T) {
 	if (TokenCredentials{RefreshToken: "refresh", ClientID: "client"}).RefreshAvailable() {
 		t.Fatal("RefreshAvailable() = true without client secret")
 	}
+	if (TokenCredentials{RefreshToken: " ", ClientID: "client", ClientSecret: "secret"}).RefreshAvailable() {
+		t.Fatal("RefreshAvailable() = true with a blank refresh token")
+	}
+	if (TokenCredentials{RefreshToken: "refresh", ClientID: " ", ClientSecret: "secret"}).RefreshAvailable() {
+		t.Fatal("RefreshAvailable() = true with a blank client ID")
+	}
+}
+
+func TestTokenCredentialsAuthRoundTrip(t *testing.T) {
+	credentials := TokenCredentials{Username: "viewer", OAuthToken: "oauth:access", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
+
+	credential := credentials.Credential()
+
+	if credential.Login != "viewer" || credential.Client.ID != "client" ||
+		credential.Access.Reveal() != "oauth:access" || credential.Refresh.Reveal() != "refresh" || credential.Client.Secret.Reveal() != "secret" {
+		t.Fatalf("Credential() = %#v, want every field carried", credential)
+	}
+	if got := TokenCredentialsFor(credential); got != credentials {
+		t.Fatalf("TokenCredentialsFor(Credential()) = %+v, want %+v", got, credentials)
+	}
 }

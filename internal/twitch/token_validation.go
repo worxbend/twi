@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 const (
@@ -34,12 +35,33 @@ type TokenCredentials struct {
 	ClientSecret string
 }
 
+// TokenCredentialsFor returns the runtime view of credential, the inverse of
+// TokenCredentials.Credential.
+func TokenCredentialsFor(credential auth.Credential) TokenCredentials {
+	return TokenCredentials{
+		Username:     credential.Login,
+		OAuthToken:   credential.Access.Reveal(),
+		RefreshToken: credential.Refresh.Reveal(),
+		ClientID:     credential.Client.ID,
+		ClientSecret: credential.Client.Secret.Reveal(),
+	}
+}
+
+// Credential returns these credentials as the auth model.
+func (c TokenCredentials) Credential() auth.Credential {
+	return auth.Credential{
+		Login:   c.Username,
+		Client:  auth.ClientApp{ID: c.ClientID, Secret: secret.NewSecret(c.ClientSecret)},
+		Access:  secret.NewSecret(c.OAuthToken),
+		Refresh: secret.NewSecret(c.RefreshToken),
+	}
+}
+
 // RefreshAvailable reports whether the current credentials contain enough
-// OAuth client information to attempt a refresh flow.
+// OAuth client information to attempt a refresh flow. The rule is
+// auth.Credential.CanRefresh, so the two cannot drift apart.
 func (c TokenCredentials) RefreshAvailable() bool {
-	return strings.TrimSpace(c.RefreshToken) != "" &&
-		strings.TrimSpace(c.ClientID) != "" &&
-		strings.TrimSpace(c.ClientSecret) != ""
+	return c.Credential().CanRefresh()
 }
 
 // TokenValidationStatus is the credential state reported by a token validator.
