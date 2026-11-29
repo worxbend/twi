@@ -31,7 +31,7 @@ func TestHistorySourceReplaysFollowsAndCannotSend(t *testing.T) {
 	if _, _, err := writer.Append(ctx, record); err != nil {
 		t.Fatal(err)
 	}
-	source, err := livechat.NewHistorySource(ctx, openHistoryFeed(path), []string{"#Alpha"}, 10)
+	source, err := livechat.NewHistorySource(ctx, historySourceOpener(path), []string{"#Alpha"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

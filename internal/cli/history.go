@@ -6,11 +6,17 @@ import (
 	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/history"
-	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/output"
 	"io"
 	"time"
 )
+
+// historyMaintainer is what status, upgrade and prune use of a store.
+type historyMaintainer interface {
+	Status(ctx context.Context) (history.StoreStatus, error)
+	Prune(ctx context.Context, r history.Retention, dry bool) (history.PruneReport, error)
+	Close() error
+}
 
 func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	stdout, stderr = dataStreams(ctx, stdout, stderr)
@@ -63,13 +69,13 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) ex
 		dataDiagnostic(stderr, o, "invalid_arguments", err)
 		return exitUsage
 	}
-	var store *sqlite.Store
+	var store historyMaintainer
 	// Maintenance requires an existing database. Upgrade never changes retention
 	// policy or starts network recording; dry-run pruning remains read-only.
 	if args[0] == "upgrade" || args[0] == "prune" && !dry {
-		store, err = sqlite.OpenExistingWriterContext(ctx, o.historyPath)
+		store, err = openExistingHistoryWriter(ctx, o.historyPath)
 	} else {
-		store, err = sqlite.Open(o.historyPath)
+		store, err = openHistoryReader(o.historyPath)
 	}
 	if err != nil {
 		dataDiagnostic(stderr, o, "history_unavailable", err)

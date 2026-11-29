@@ -7,44 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-// HistoryRecord is one stored history record and its local sequence number.
-type HistoryRecord struct {
-	Seq    int64
-	Record automation.Record
-}
-
-// HistoryCapture reports whether a recorder session is covering a channel.
-type HistoryCapture struct {
-	Channel string
-	Healthy bool
-}
-
-// HistoryFeed reads one channel selection from a local history store: the
-// subset of the history reader the history source uses. It keeps livechat
-// free of the SQLite store until T-102 moves the adapter out of the history
-// root; importing history.Reader before then links SQLite into the TUI.
-type HistoryFeed interface {
-	// ReadThrough returns one page of records with after < seq <= through,
-	// and the scan position the next page starts after.
-	ReadThrough(ctx context.Context, after, through int64, limit int) ([]HistoryRecord, int64, error)
-	// ReadAfter returns one page of records after after, up to the store's
-	// current high-water mark, and the scan position the next page starts after.
-	ReadAfter(ctx context.Context, after int64, limit int) ([]HistoryRecord, int64, error)
-	// Refresh re-reads record under the current moderation state. visible
-	// is false once the record is hidden.
-	Refresh(ctx context.Context, record HistoryRecord) (current HistoryRecord, visible bool, err error)
-	// Captures lists the store's recorder sessions.
-	Captures(ctx context.Context) ([]HistoryCapture, error)
-	Close() error
-}
-
-// HistoryOpener opens a feed over channels that starts tail records back in
-// each channel. boundary is the sequence number the replay ends at.
-type HistoryOpener func(ctx context.Context, channels []string, tail int) (feed HistoryFeed, boundary int64, err error)
 
 const (
 	// historyDefaultTail is the per-channel scrollback replayed when the
@@ -93,7 +58,7 @@ func NewHistorySource(ctx context.Context, open HistoryOpener, channels []string
 		tail = historyDefaultTail
 	}
 	tail = min(tail, historyMaxTail)
-	feed, boundary, err := open(ctx, channels, tail)
+	feed, boundary, err := openHistoryFeed(ctx, open, channels, tail)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +80,7 @@ func (c *HistorySource) Close() error                               { c.once.Do(
 
 // run is the source's goroutine: it replays up to boundary, then follows.
 // It closes every stream and the feed when it returns.
-func (c *HistorySource) run(ctx context.Context, feed HistoryFeed, channels []string, boundary int64) {
+func (c *HistorySource) run(ctx context.Context, feed historyFeed, channels []string, boundary int64) {
 	defer close(c.done)
 	defer close(c.messages)
 	defer close(c.states)
@@ -130,7 +95,7 @@ func (c *HistorySource) run(ctx context.Context, feed HistoryFeed, channels []st
 
 // replay delivers every record up to boundary, page by page. It reports
 // false when the source must stop.
-func (c *HistorySource) replay(ctx context.Context, feed HistoryFeed, boundary int64) bool {
+func (c *HistorySource) replay(ctx context.Context, feed historyFeed, boundary int64) bool {
 	after := int64(0)
 	for after < boundary {
 		records, next, err := feed.ReadThrough(ctx, after, boundary, historyReadBatch)
@@ -152,7 +117,7 @@ func (c *HistorySource) replay(ctx context.Context, feed HistoryFeed, boundary i
 
 // follow polls for records after after and reports capture health until ctx
 // ends or a read fails.
-func (c *HistorySource) follow(ctx context.Context, feed HistoryFeed, channels []string, after int64) {
+func (c *HistorySource) follow(ctx context.Context, feed historyFeed, channels []string, after int64) {
 	poll := time.NewTicker(historyFollowPoll)
 	defer poll.Stop()
 	health := time.NewTicker(historyHealthInterval)
@@ -181,19 +146,12 @@ func (c *HistorySource) follow(ctx context.Context, feed HistoryFeed, channels [
 
 // reportCaptureHealth emits one state per channel saying whether a healthy
 // recorder covers it. It reports false when the capture read fails.
-func (c *HistorySource) reportCaptureHealth(ctx context.Context, feed HistoryFeed, channels []string) bool {
-	captures, err := feed.Captures(ctx)
-	if err != nil {
-		c.fail(ctx, err)
-		return false
-	}
+func (c *HistorySource) reportCaptureHealth(ctx context.Context, feed historyFeed, channels []string) bool {
 	for _, channel := range channels {
-		healthy := false
-		for _, capture := range captures {
-			if capture.Channel == channel && capture.Healthy {
-				healthy = true
-				break
-			}
+		healthy, err := feed.covered(ctx, channel)
+		if err != nil {
+			c.fail(ctx, err)
+			return false
 		}
 		connection := ConnectionDisconnected
 		detail := "local history recorder unavailable; waiting for new local records"
@@ -206,7 +164,7 @@ func (c *HistorySource) reportCaptureHealth(ctx context.Context, feed HistoryFee
 	return true
 }
 
-func (c *HistorySource) deliverAll(ctx context.Context, feed HistoryFeed, records []HistoryRecord) bool {
+func (c *HistorySource) deliverAll(ctx context.Context, feed historyFeed, records []history.StoredRecord) bool {
 	for _, record := range records {
 		if !c.deliver(ctx, feed, record) {
 			return false
@@ -217,7 +175,7 @@ func (c *HistorySource) deliverAll(ctx context.Context, feed HistoryFeed, record
 
 // deliver re-reads stored under the current moderation state and sends it
 // to its stream. It reports false when the source must stop.
-func (c *HistorySource) deliver(ctx context.Context, feed HistoryFeed, stored HistoryRecord) bool {
+func (c *HistorySource) deliver(ctx context.Context, feed historyFeed, stored history.StoredRecord) bool {
 	current, visible, err := feed.Refresh(ctx, stored)
 	if err != nil {
 		c.fail(ctx, err)

@@ -194,11 +194,12 @@ went with them: `livechat` may import `automation/fromtwitch` until T-097's
 `capture.Recorder` observes `chatservice.Event` directly and the import
 leaves `livechat`. The IRC source logs failed rejoins, so `livechat` may also
 import `debuglog` for its `Logger`, the same declared exception `app` has.
-The history source reads local history through `livechat.HistoryFeed`,
-because `history` still links SQLite until T-102; `cli` injects the opener.
-T-101 left it in place: `livechat -> history` would make `app` reach
-`modernc.org/sqlite` through `livechat`, undoing T-095. `history.Reader`
-replaces `HistoryFeed` once T-102 has moved the adapter out of `history`.
+The history source first read local history through a livechat-owned
+`HistoryFeed`, because `history` still linked SQLite; T-101 kept it, since
+`livechat -> history` would have made `app` reach `modernc.org/sqlite`
+through `livechat`. Once T-102 moved the adapter out of `history`, the
+source reads through `livechat.HistoryStore`: `history.Reader` plus the
+`Healthy` check of `history.CoverageReader`. `cli` injects the opener.
 
 T-097 added `capture`, the one recorder for `twi record` and
 `twi chat --record-history`. It imports `history` for its gap and batch
@@ -227,8 +228,10 @@ predicates, `NormalizeObserved`, `Redact`, `CheckFile`, `TimeField.Column`,
 `Retention.Cutoff`). The known violations `history -> database/sql`,
 `history -> modernc.org/sqlite`, `history -> paths` and
 `history/replay -> history` are gone, and `capture` has the full deny list
-again. Until T-132 creates `bootstrap`, `cli` opens the stores, so the `cli`
-row allows `history/sqlite` as a declared temporary edge; T-132 removes it.
+again. Until T-132 creates `bootstrap`, `cli` opens the stores in
+`compose_history.go`, its only file that names the adapter, so the `cli`
+row allows `history/sqlite` as a declared temporary edge; T-132 moves the
+file and removes the edge.
 
 T-120 moved the token-validation identity types (`TokenValidator`,
 `TokenCredentials`, `TokenIdentity`, `TokenValidationResult`,

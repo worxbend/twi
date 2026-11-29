@@ -12,14 +12,13 @@ import (
 	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) exitCode {
-	source, err := livechat.NewHistorySource(ctx, openHistoryFeed(path), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
+	source, err := livechat.NewHistorySource(ctx, historySourceOpener(path), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
 	if err != nil {
 		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -86,7 +85,7 @@ func openChatRecorder(ctx context.Context, path string, channels []string, trans
 	if path == "" {
 		return nil, func() error { return nil }, nil
 	}
-	store, err := sqlite.OpenWriter(path)
+	store, err := openHistoryWriter(path)
 	if err != nil {
 		return nil, nil, err
 	}
