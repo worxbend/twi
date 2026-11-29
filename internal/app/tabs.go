@@ -158,7 +158,7 @@ func (m shellModel) activeTabLabel() string {
 }
 
 func (m shellModel) tabBarContextParts() (string, string) {
-	username := sanitizeTabBarValue(m.effectiveConfig.Twitch.Username)
+	username := sanitizeTabBarValue(m.settings.identity.Login)
 	if username != "" {
 		username = "@" + username
 	}

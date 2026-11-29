@@ -217,7 +217,7 @@ func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.Se
 	if id == "" {
 		id = fmt.Sprintf("local-send-%d", sent.ID)
 	}
-	author := strings.TrimSpace(m.mentionLogin)
+	author := strings.TrimSpace(m.settings.identity.Login)
 	if author == "" {
 		author = "me"
 	}

@@ -87,7 +87,7 @@ func (m shellModel) visibleChatRowBlocks(layout shellLayout) []chatRowBlock {
 	active := m.activeChannelState()
 	rowWidth := m.chatMessageContentWidth(layout)
 
-	blocks := active.visibleMessageBlocks(m.mentionLogin)
+	blocks := active.visibleMessageBlocks(m.settings.identity.Login)
 	assignChatAuthorGroups(blocks)
 	// Rendering happens after grouping because LayoutGrouped needs to know
 	// whether a message continues the previous author's block. Reveal frames
@@ -129,7 +129,7 @@ func (m shellModel) messageVisibleForState(state *channelState, message twitch.C
 	if state == nil {
 		return true
 	}
-	return state.messageFilters.matches(message, m.mentionLogin)
+	return state.messageFilters.matches(message, m.settings.identity.Login)
 }
 
 func chatRowBlockCount(blocks []chatRowBlock) int {

@@ -49,8 +49,8 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	if model.theme != theme.Presets()["nord"] {
 		t.Fatalf("live preview theme = %+v, want nord preset", model.theme)
 	}
-	if model.effectiveConfig.UI.ThemeName == "nord" {
-		t.Fatal("effectiveConfig.ThemeName changed before persisting, want unchanged until enter")
+	if model.settings.prefs.ThemeName == "nord" {
+		t.Fatal("settings.prefs.ThemeName changed before persisting, want unchanged until enter")
 	}
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -58,8 +58,8 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	if model.themeSettings.open {
 		t.Fatal("themeSettings.open after enter = true, want false")
 	}
-	if model.effectiveConfig.UI.ThemeName != "nord" {
-		t.Fatalf("effectiveConfig.ThemeName after persist = %q, want nord", model.effectiveConfig.UI.ThemeName)
+	if model.settings.prefs.ThemeName != "nord" {
+		t.Fatalf("settings.prefs.ThemeName after persist = %q, want nord", model.settings.prefs.ThemeName)
 	}
 	data, err := os.ReadFile(cfg.Path)
 	if err != nil {
@@ -80,7 +80,7 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 18
 	originalTheme := model.theme
-	originalThemeName := model.effectiveConfig.UI.ThemeName
+	originalThemeName := model.settings.prefs.ThemeName
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
@@ -98,8 +98,8 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 	if model.theme != originalTheme {
 		t.Fatalf("theme after esc = %+v, want reverted original %+v", model.theme, originalTheme)
 	}
-	if model.effectiveConfig.UI.ThemeName != originalThemeName {
-		t.Fatal("effectiveConfig.ThemeName changed after esc, want unchanged")
+	if model.settings.prefs.ThemeName != originalThemeName {
+		t.Fatal("settings.prefs.ThemeName changed after esc, want unchanged")
 	}
 	if _, err := os.Stat(cfg.Path); err == nil {
 		t.Fatal("config file was written after esc, want no persistence")

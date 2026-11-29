@@ -74,7 +74,7 @@ func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellMode
 		// GetChannelFollowers only ever returns the logged-in user's own
 		// followers, so the page can annotate a roster only while the active
 		// channel is the user's own channel.
-		if isOwnChannel(m.activeChannelName(), m.effectiveConfig.Twitch.Username) {
+		if isOwnChannel(m.activeChannelName(), m.settings.identity.Login) {
 			m.activeChannelState().roster.applyFollowers(msg.followers.Followers)
 		}
 	}

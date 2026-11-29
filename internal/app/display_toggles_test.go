@@ -85,6 +85,8 @@ func TestInlineLayoutNamesAuthorOnEveryMessage(t *testing.T) {
 
 func TestCycleMessageLayoutRotatesAndPersists(t *testing.T) {
 	model := displayTestModel(t)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	model.settings.prefsFile = config.Config{Path: path}.PreferencesFile()
 	if model.display.messageLayout != display.LayoutInline {
 		t.Fatalf("default layout = %q, want inline", model.display.messageLayout)
 	}
@@ -97,9 +99,9 @@ func TestCycleMessageLayoutRotatesAndPersists(t *testing.T) {
 		}
 	}
 
-	data, err := os.ReadFile(model.effectiveConfig.Path)
+	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", model.effectiveConfig.Path, err)
+		t.Fatalf("ReadFile(%q) error = %v", path, err)
 	}
 	if !strings.Contains(string(data), `message_layout = "inline"`) {
 		t.Fatalf("config did not persist the layout choice:\n%s", data)
@@ -184,7 +186,7 @@ func TestDisplayTogglesSurviveAFailedConfigWrite(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatalf("WriteFile(%q) error = %v", blocker, err)
 	}
-	model.effectiveConfig.Path = filepath.Join(blocker, "config.toml")
+	model.settings.prefsFile = config.Config{Path: filepath.Join(blocker, "config.toml")}.PreferencesFile()
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	model = updated.(shellModel)

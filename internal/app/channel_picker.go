@@ -186,7 +186,7 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 	}
 	// The configured defaults are worth offering even after being closed:
 	// they are the channels this install is set up for.
-	for _, name := range m.effectiveConfig.Chat.DefaultChannels {
+	for _, name := range m.settings.identity.Channels {
 		add(channelPickerEntry{login: name, display: name})
 	}
 

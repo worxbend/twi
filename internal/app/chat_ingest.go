@@ -69,7 +69,7 @@ func (m *shellModel) applyUserState(state twitch.UserState) {
 	// completion and author metadata like anyone else's.
 	login := strings.TrimSpace(state.AuthorLogin)
 	if login == "" {
-		login = strings.TrimSpace(m.mentionLogin)
+		login = strings.TrimSpace(m.settings.identity.Login)
 	}
 	if login == "" {
 		return

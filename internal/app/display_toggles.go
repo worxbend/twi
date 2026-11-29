@@ -25,8 +25,8 @@ func (m *shellModel) cycleMessageLayout() {
 	default:
 		m.display.messageLayout = display.LayoutInline
 	}
-	m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(cfg *config.Config) {
-		cfg.UI.MessageLayout = string(m.display.messageLayout)
+	m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(prefs *config.UIPreferences) {
+		prefs.MessageLayout = string(m.display.messageLayout)
 	})
 }
 
@@ -40,24 +40,24 @@ func (m *shellModel) cycleBadgeMode() {
 	default:
 		m.display.badgeMode = display.BadgeModeGlyph
 	}
-	m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(cfg *config.Config) {
-		cfg.UI.BadgeMode = string(m.display.badgeMode)
+	m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(prefs *config.UIPreferences) {
+		prefs.BadgeMode = string(m.display.badgeMode)
 	})
 }
 
 // toggleEmoteHighlight turns the emote/emoji chip background on and off.
 func (m *shellModel) toggleEmoteHighlight() {
 	m.display.highlightEmotes = !m.display.highlightEmotes
-	m.persistDisplayPreference(onOffLabel("emote highlight", m.display.highlightEmotes), func(cfg *config.Config) {
-		cfg.UI.HighlightEmotes = m.display.highlightEmotes
+	m.persistDisplayPreference(onOffLabel("emote highlight", m.display.highlightEmotes), func(prefs *config.UIPreferences) {
+		prefs.HighlightEmotes = m.display.highlightEmotes
 	})
 }
 
 // toggleFullUsername turns the "DisplayName (login)" form on and off.
 func (m *shellModel) toggleFullUsername() {
 	m.display.fullUsername = !m.display.fullUsername
-	m.persistDisplayPreference(onOffLabel("full usernames", m.display.fullUsername), func(cfg *config.Config) {
-		cfg.UI.FullUsername = m.display.fullUsername
+	m.persistDisplayPreference(onOffLabel("full usernames", m.display.fullUsername), func(prefs *config.UIPreferences) {
+		prefs.FullUsername = m.display.fullUsername
 	})
 }
 
@@ -68,18 +68,16 @@ func onOffLabel(name string, on bool) string {
 	return name + " off"
 }
 
-// persistDisplayPreference applies mutate to the effective config, saves it,
+// persistDisplayPreference applies mutate to the UI preferences, saves them,
 // and reports the outcome through the composer's status feedback.
-func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.Config)) {
-	cfg := m.effectiveConfig
-	mutate(&cfg)
-	m.effectiveConfig = cfg
+func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.UIPreferences)) {
+	mutate(&m.settings.prefs)
 
 	state := m.activeChannelState()
 	if state == nil {
 		return
 	}
-	if err := config.WriteNonSecretFile(cfg.Path, cfg); err != nil {
+	if err := m.settings.prefsFile.Save(m.settings.prefs); err != nil {
 		state.sendFeedback = label + " (not saved: " + config.RedactDisplayValue(err.Error()) + ")"
 		return
 	}

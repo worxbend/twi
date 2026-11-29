@@ -55,7 +55,7 @@ func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []stat
 	// Follower and subscriber counts are the logged-in account's, not the
 	// active channel's; next to another channel's viewers they would read as
 	// that channel's.
-	if isOwnChannel(active.name, m.effectiveConfig.Twitch.Username) {
+	if isOwnChannel(active.name, m.settings.identity.Login) {
 		if m.metrics.followerCountKnown {
 			parts = append(parts, statusMetric{text: fmt.Sprintf("followers=%d", m.metrics.followerCount), kind: metricCount})
 		}

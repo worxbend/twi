@@ -45,7 +45,7 @@ func (m *shellModel) toggleThemeSettings() {
 	names := themeSettingsNames()
 	selected := 0
 	for i, name := range names {
-		if strings.EqualFold(name, m.effectiveConfig.UI.ThemeName) {
+		if strings.EqualFold(name, m.settings.prefs.ThemeName) {
 			selected = i
 			break
 		}
@@ -53,7 +53,7 @@ func (m *shellModel) toggleThemeSettings() {
 	m.themeSettings = themeSettingsState{
 		open:            true,
 		selected:        selected,
-		originalName:    m.effectiveConfig.UI.ThemeName,
+		originalName:    m.settings.prefs.ThemeName,
 		originalPalette: m.theme,
 	}
 }
@@ -103,7 +103,7 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 		return
 	}
 	m.themeSettings.selected = selected
-	m.theme = theme.Resolve(names[selected], theme.Palette(m.effectiveConfig.UI.ThemeCustom))
+	m.theme = theme.Resolve(names[selected], theme.Palette(m.settings.prefs.ThemeCustom))
 }
 
 // persistSelectedTheme writes the previewed theme to the effective config
@@ -116,13 +116,13 @@ func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
 		m.themeSettings = themeSettingsState{}
 		return m, nil
 	}
-	cfg := m.effectiveConfig
-	cfg.UI.ThemeName = names[selected]
-	if err := config.WriteNonSecretFile(cfg.Path, cfg); err != nil {
+	prefs := m.settings.prefs
+	prefs.ThemeName = names[selected]
+	if err := m.settings.prefsFile.Save(prefs); err != nil {
 		m.themeSettings.saveError = "save failed: " + config.RedactDisplayValue(err.Error())
 		return m, nil
 	}
-	m.effectiveConfig = cfg
+	m.settings.prefs = prefs
 	m.themeSettings = themeSettingsState{}
 	return m, nil
 }
@@ -228,7 +228,7 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 		prefix, prefixColor = "❯ ", m.theme.Accent
 	}
 	label := name
-	if strings.EqualFold(name, m.effectiveConfig.UI.ThemeName) {
+	if strings.EqualFold(name, m.settings.prefs.ThemeName) {
 		label += " (active)"
 	}
 
@@ -244,10 +244,10 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 	}
 
 	write(prefix, prefixColor, selected)
-	write(termtext.Fit(label, themeSettingsLabelWidth(m.effectiveConfig.UI.ThemeName)), m.theme.Foreground, selected)
+	write(termtext.Fit(label, themeSettingsLabelWidth(m.settings.prefs.ThemeName)), m.theme.Foreground, selected)
 	if width-used >= themeSwatchWidth()+2 {
 		write("  ", m.theme.Muted, false)
-		palette := theme.Resolve(name, theme.Palette(m.effectiveConfig.UI.ThemeCustom))
+		palette := theme.Resolve(name, theme.Palette(m.settings.prefs.ThemeCustom))
 		for _, color := range themeSwatchColors(palette) {
 			// An unset slot (an empty "custom" palette) would otherwise paint a
 			// solid block in the terminal's default foreground and read as a

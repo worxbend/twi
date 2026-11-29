@@ -26,18 +26,15 @@ type shellModel struct {
 	// --- collaborators and configuration, set once when the shell is built
 	//
 	// services holds everything this shell reaches Twitch through.
-	services        twitchServices
-	effectiveConfig config.Config
-	debugLogger     debuglog.Logger
-	terminalOutput  io.Writer
+	services       twitchServices
+	settings       shellSettings
+	debugLogger    debuglog.Logger
+	terminalOutput io.Writer
 	// lifetime is cancelled when the shell exits, so an in-flight Twitch call
 	// is abandoned on quit instead of holding the process open. Nil in tests
 	// that build a model directly; see lifetimeContext.
-	lifetime context.Context
-	theme    theme.Palette
-	// mentionLogin is the login whose mentions are highlighted -- whoever
-	// the OAuth token belongs to.
-	mentionLogin   string
+	lifetime       context.Context
+	theme          theme.Palette
 	animationMode  string
 	avatarMode     string
 	mouseEnabled   bool
@@ -132,6 +129,15 @@ type twitchServices struct {
 
 var _ tea.Model = shellModel{}
 
+// shellSettings is what the shell keeps of its config: the UI preferences it
+// applies and saves, and the signed-in login (whose mentions are highlighted)
+// and configured channels. Unlike config.Config it holds no credential.
+type shellSettings struct {
+	prefs     config.UIPreferences
+	identity  config.SessionIdentity
+	prefsFile config.PreferencesFile
+}
+
 // newShellModel builds the parts of the model that come from configuration,
 // which is everything both the mock and live sources share.
 //
@@ -153,7 +159,6 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		channels:      channels,
 		rowCache:      newChatRowCache(),
 		theme:         theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
-		mentionLogin:  cfg.Twitch.Username,
 		animationMode: string(animationConfig.Mode),
 		mouseEnabled:  cfg.UI.EnableMouse,
 		avatarMode:    cfg.UI.AvatarMode,
@@ -167,8 +172,8 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			sidebarWidthOverride:  cfg.UI.SidebarWidth,
 			activityWidthOverride: cfg.UI.ActivityWidth,
 		},
-		debugRecording:  cfg.Debug.Enabled,
-		effectiveConfig: cfg,
+		debugRecording: cfg.Debug.Enabled,
+		settings:       shellSettings{prefs: cfg.UI, identity: cfg.Identity(), prefsFile: cfg.PreferencesFile()},
 		activity: activityState{
 			// -1 means "no membership burst is being coalesced". Zero would
 			// name the first activity row as an open burst before one exists.

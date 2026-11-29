@@ -13,7 +13,7 @@ import (
 // configured login. A non-empty selfID counts as already resolved, as if an
 // earlier Helix call had looked it up.
 func useBroadcast(m *shellModel, selfID string, ports broadcast.Ports) {
-	m.services.broadcast = broadcast.NewSession(broadcast.Self{Login: m.effectiveConfig.Twitch.Username, UserID: selfID}, ports)
+	m.services.broadcast = broadcast.NewSession(broadcast.Self{Login: m.settings.identity.Login, UserID: selfID}, ports)
 }
 
 type appFakeChannelManager struct {
