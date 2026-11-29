@@ -44,7 +44,7 @@ func (c *Client) Join(ctx context.Context, channels ...string) error {
 
 // recordJoined adds channels to the reconnect list and returns the session to
 // join them on. It merges into the current list rather than a snapshot, so a
-// Join or Depart that finished while the lease worked is kept, and checks the
+// Join or Part that finished while the lease worked is kept, and checks the
 // cap again against the merged list. On that refusal it hands the channels it
 // leased but did not record back to the lease.
 func (c *Client) recordJoined(lease *heldLease, channels []string) (chatSession, error) {
@@ -65,10 +65,10 @@ func (c *Client) recordJoined(lease *heldLease, channels []string) (chatSession,
 	return nil, twitch.ErrTooManyChannels
 }
 
-// Depart leaves a channel and drops it from the reconnect list. A PART the
+// Part leaves a channel and drops it from the reconnect list. A PART the
 // session refuses leaves the list unchanged, so the caller can retry. c.mu is
 // held throughout so a reconnect cannot rebuild a session mid-departure.
-func (c *Client) Depart(ctx context.Context, channel string) error {
+func (c *Client) Part(ctx context.Context, channel string) error {
 	normalized := normalizeChannels([]string{channel})
 	if len(normalized) == 0 {
 		return errMissingChannel

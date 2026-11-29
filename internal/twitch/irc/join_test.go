@@ -109,7 +109,7 @@ func TestJoinKeepsDepartThatLandsDuringLeaseAdd(t *testing.T) {
 	<-lease.adding
 
 	departed := make(chan error, 1)
-	go func() { departed <- client.Depart(context.Background(), "alpha") }()
+	go func() { departed <- client.Part(context.Background(), "alpha") }()
 	select {
 	case err := <-departed:
 		if err != nil {
@@ -162,7 +162,7 @@ func TestIRCClientJoinAndDepartTrackChannels(t *testing.T) {
 	if got := client.channels; len(got) != 2 {
 		t.Fatalf("channels after duplicate join = %#v, want 2 entries", got)
 	}
-	if err := client.Depart(context.Background(), "alpha"); err != nil {
+	if err := client.Part(context.Background(), "alpha"); err != nil {
 		t.Fatalf("Depart error = %v", err)
 	}
 	if got := client.channels; len(got) != 1 || got[0] != "beta" {

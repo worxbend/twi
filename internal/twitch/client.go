@@ -35,7 +35,7 @@ type OutboundMessage struct {
 // channels opened at runtime do not require a reconnect.
 type ChannelJoiner interface {
 	Join(ctx context.Context, channels ...string) error
-	Depart(ctx context.Context, channel string) error
+	Part(ctx context.Context, channel string) error
 }
 
 type Event struct {

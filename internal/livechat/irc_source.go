@@ -112,7 +112,7 @@ func (c *IRCSource) rejoin(ctx context.Context, joiner twitch.ChannelJoiner, rep
 	// A failed re-part is only logged: a state naming the channel would put
 	// the channel the user closed back in the sidebar.
 	for _, channel := range replay.parted {
-		if err := joiner.Depart(ctx, channel); err != nil && !abandoned(ctx) {
+		if err := joiner.Part(ctx, channel); err != nil && !abandoned(ctx) {
 			c.logger.Log(ctx, "live_chat.repart_failed", slog.String("channel", channel), debuglog.Err("error", err))
 		}
 	}
@@ -175,7 +175,7 @@ func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
 	if !ok {
 		return errors.New("channel part unavailable")
 	}
-	if err := joiner.Depart(ctx, channel.String()); err != nil {
+	if err := joiner.Part(ctx, channel.String()); err != nil {
 		return err
 	}
 	c.channels.recordPart(channel.String())

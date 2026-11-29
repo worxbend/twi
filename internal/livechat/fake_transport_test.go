@@ -21,7 +21,7 @@ type fakeTwitchTransport struct {
 	departed  []string
 }
 
-// Join and Depart make the fake a twitch.ChannelJoiner, which is what
+// Join and Part make the fake a twitch.ChannelJoiner, which is what
 // IRCSource replays runtime channel changes through after a reconnect.
 func (t *fakeTwitchTransport) Join(_ context.Context, channels ...string) error {
 	t.mu.Lock()
@@ -30,7 +30,7 @@ func (t *fakeTwitchTransport) Join(_ context.Context, channels ...string) error 
 	return nil
 }
 
-func (t *fakeTwitchTransport) Depart(_ context.Context, channel string) error {
+func (t *fakeTwitchTransport) Part(_ context.Context, channel string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.departed = append(t.departed, channel)

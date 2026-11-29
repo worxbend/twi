@@ -76,7 +76,7 @@ func roleFromBadges(badges map[string]int) sendquota.Role {
 // PRIVMSG author's badges never grant the sender privileges. Empty badges revoke
 // prior privilege; departed channels and replacement sessions retain no role.
 //
-// The checks and the update share one read lock on c.mu, so a Depart cannot
+// The checks and the update share one read lock on c.mu, so a Part cannot
 // land between them and leave a role behind for a channel it just left.
 func (c *Client) observeOwnRoleFrom(expected chatSession, message gempir.UserStateMessage) {
 	channel := twitch.ChannelKey(message.Channel)

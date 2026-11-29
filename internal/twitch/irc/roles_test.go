@@ -51,7 +51,7 @@ func TestRoleProofDoesNotSurviveDepartOrStaleSession(t *testing.T) {
 	if c.roles.forChannel("alpha") != sendquota.RoleModerator {
 		t.Fatal("current own state ignored")
 	}
-	if err := c.Depart(context.Background(), "alpha"); err != nil {
+	if err := c.Part(context.Background(), "alpha"); err != nil {
 		t.Fatal(err)
 	}
 	if c.roles.forChannel("alpha") != sendquota.RoleNormal {

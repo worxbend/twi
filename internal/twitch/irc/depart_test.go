@@ -44,7 +44,7 @@ func TestClientDepartOnFullQueueReturnsErrorAndKeepsChannel(t *testing.T) {
 	client, session := connectedManagedClient(t)
 	fillOutgoing(session)
 
-	err := client.Depart(context.Background(), "example")
+	err := client.Part(context.Background(), "example")
 
 	if !errors.Is(err, twitch.ErrSendQueueFull) {
 		t.Fatalf("Depart on a full queue = %v, want ErrSendQueueFull", err)
@@ -62,7 +62,7 @@ func TestClientDepartOnFullQueueReturnsErrorAndKeepsChannel(t *testing.T) {
 func TestClientDepartQueuesPartOnRegisteredSession(t *testing.T) {
 	client, session := connectedManagedClient(t)
 
-	if err := client.Depart(context.Background(), "example"); err != nil {
+	if err := client.Part(context.Background(), "example"); err != nil {
 		t.Fatalf("Depart = %v, want nil", err)
 	}
 	if line := <-session.outgoing; line != "PART #example" {
