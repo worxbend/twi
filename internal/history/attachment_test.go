@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/worxbend/twi/internal/automation"
 )
 
 func TestExplicitAttachmentFlushesOnClose(t *testing.T) {
@@ -310,5 +313,268 @@ func TestAttachmentChannelCapKeepsItsText(t *testing.T) {
 	}
 	if _, err := OpenAttachment(context.Background(), path, channels[:100], "smoke"); err == nil || err.Error() != "recorder attachment requires explicit channels" {
 		t.Fatalf("attachment with an unknown transport: %v", err)
+	}
+}
+
+// attachmentCoverage is the history an attachment left behind, as sorted
+// one-line summaries. A capture reads "<channel> <start>-<end>", where a
+// boundary is overflow or disconnect when it falls on that instant, else join
+// (start) or exit (end). A gap reads "<channel> <cause> lost=<n|->".
+type attachmentCoverage struct {
+	captures []string
+	gaps     []string
+}
+
+type attachmentOverflowCase struct {
+	name     string
+	selected []string
+	ready    []string
+	// today pins what the TUI recorder writes now; target is the ADR 0008
+	// addendum rule that T-097's shared recorder must meet.
+	today, target attachmentCoverage
+}
+
+// attachmentOverflowCases mirror recordOverflowCases in internal/cli, so the
+// two recorders can be compared row for row.
+var attachmentOverflowCases = []attachmentOverflowCase{
+	{
+		name:     "two ready, one selected channel never ready",
+		selected: []string{"alpha", "beta", "gamma"},
+		ready:    []string{"alpha", "beta"},
+		today: attachmentCoverage{
+			captures: []string{"alpha join-disconnect", "beta join-disconnect"},
+			gaps:     []string{"alpha upstream_overflow lost=-", "beta upstream_overflow lost=-"},
+		},
+		target: attachmentCoverage{
+			captures: []string{"alpha join-disconnect", "beta join-disconnect"},
+			gaps: []string{
+				"alpha disconnected lost=-", "alpha upstream_overflow lost=-",
+				"beta disconnected lost=-", "beta upstream_overflow lost=-",
+			},
+		},
+	},
+	{
+		name:     "one ready of two selected channels",
+		selected: []string{"alpha", "beta"},
+		ready:    []string{"alpha"},
+		today: attachmentCoverage{
+			captures: []string{"alpha join-disconnect"},
+			gaps:     []string{"alpha upstream_overflow lost=5"},
+		},
+		target: attachmentCoverage{
+			captures: []string{"alpha join-disconnect"},
+			gaps:     []string{"alpha disconnected lost=-", "alpha upstream_overflow lost=5"},
+		},
+	},
+}
+
+// TestAttachmentOverflowCoverage pins the coverage and gap rows the TUI
+// recorder writes for ready, overflow(lost=5), message, disconnect, as
+// ServiceChatSource drives it: Ready, Loss, Submit, Lost.
+func TestAttachmentOverflowCoverage(t *testing.T) {
+	for _, tt := range attachmentOverflowCases {
+		t.Run(tt.name, func(t *testing.T) {
+			got := runAttachmentOverflowScript(t, tt.selected, tt.ready)
+
+			assertAttachmentCoverage(t, got, tt.today)
+		})
+	}
+}
+
+// TestAttachmentOverflowCoverageTarget holds the ADR 0008 addendum rule for
+// the whole script: a disconnect also writes a gap row with its reason for
+// each ready channel. Attachment.Lost takes no reason, so T-097 ports this
+// test to capture.Recorder and enables it.
+func TestAttachmentOverflowCoverageTarget(t *testing.T) {
+	t.Skip("T-097: port to capture.Recorder, whose disconnect carries the gap reason (ADR 0008 addendum)")
+	for _, tt := range attachmentOverflowCases {
+		t.Run(tt.name, func(t *testing.T) {
+			got := runAttachmentOverflowScript(t, tt.selected, tt.ready)
+
+			assertAttachmentCoverage(t, got, tt.target)
+		})
+	}
+}
+
+// runAttachmentOverflowScript records the overflow script through an
+// attachment and summarizes the store it leaves behind.
+func runAttachmentOverflowScript(t *testing.T, selected, ready []string) attachmentCoverage {
+	t.Helper()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "private", "chat.db")
+	a, err := OpenAttachment(ctx, path, selected, "irc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinAt := time.Now().UTC()
+	overflowSince := joinAt.Add(time.Millisecond)
+	overflowAt := joinAt.Add(2 * time.Millisecond)
+	disconnectAt := joinAt.Add(3 * time.Millisecond)
+	for _, channel := range ready {
+		if err = a.Ready(ctx, channel, joinAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = a.Loss(ctx, overflowSince, overflowAt, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err = a.Submit(message("alpha", "after-overflow", overflowAt)); err != nil {
+		t.Fatal(err)
+	}
+	if err = a.Lost(ctx, disconnectAt); err != nil {
+		t.Fatal(err)
+	}
+	if err = a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	rows, _, err := s.ReadAfter(ctx, Query{}, 0, 10)
+	if err != nil || len(rows) != 1 || rows[0].ID != "after-overflow" {
+		t.Fatalf("stored records = %v, %v; want the one message after the overflow", rows, err)
+	}
+	status, err := s.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return summarizeAttachmentCoverage(status, overflowAt, disconnectAt)
+}
+
+func summarizeAttachmentCoverage(status StoreStatus, overflowAt, disconnectAt time.Time) attachmentCoverage {
+	label := func(at time.Time, otherwise string) string {
+		switch {
+		case at.Equal(overflowAt):
+			return "overflow"
+		case at.Equal(disconnectAt):
+			return "disconnect"
+		}
+		return otherwise
+	}
+	out := attachmentCoverage{}
+	for _, capture := range status.Captures {
+		end := "open"
+		if capture.Ended != nil {
+			end = label(*capture.Ended, "exit")
+		}
+		out.captures = append(out.captures, capture.Channel+" "+label(capture.Started, "join")+"-"+end)
+	}
+	for _, gap := range status.Gaps {
+		lost := "-"
+		if gap.Lost != nil {
+			lost = fmt.Sprint(*gap.Lost)
+		}
+		out.gaps = append(out.gaps, fmt.Sprintf("%s %s lost=%s", gap.Channel, gap.Cause, lost))
+	}
+	slices.Sort(out.captures)
+	slices.Sort(out.gaps)
+	return out
+}
+
+func assertAttachmentCoverage(t *testing.T, got, want attachmentCoverage) {
+	t.Helper()
+	if !slices.Equal(got.captures, want.captures) {
+		t.Errorf("captures = %q, want %q", got.captures, want.captures)
+	}
+	if !slices.Equal(got.gaps, want.gaps) {
+		t.Errorf("gaps = %q, want %q", got.gaps, want.gaps)
+	}
+}
+
+// attachmentStorageFailure is what an attachment leaves behind after a
+// batch it cannot store.
+type attachmentStorageFailure struct {
+	opened        time.Time // just before the attachment opened
+	oldestPending time.Time // ReceivedAt of the record that failed
+	gaps          []Gap
+	captures      []Capture
+}
+
+// runAttachmentStorageFailure readies alpha of alpha and beta, then submits
+// one record received an hour ago that history refuses (a local record), so
+// every AppendBatch holding it fails and the attachment stops.
+func runAttachmentStorageFailure(t *testing.T) attachmentStorageFailure {
+	t.Helper()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "private", "chat.db")
+	out := attachmentStorageFailure{opened: time.Now().UTC()}
+	out.oldestPending = out.opened.Add(-time.Hour)
+	a, err := OpenAttachment(ctx, path, []string{"alpha", "beta"}, "irc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = a.Ready(ctx, "alpha", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	refused := message("alpha", "refused", out.oldestPending)
+	refused.Source = automation.SourceLocal
+	if err = a.Submit(refused); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-a.Errors(); err == nil {
+		t.Fatal("storage failure not reported")
+	}
+	if err = a.Close(); err == nil {
+		t.Fatal("storage failure lost from final result")
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	status, err := s.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.gaps, out.captures = status.Gaps, status.Captures
+	return out
+}
+
+// TestAttachmentStorageFailureGap pins the gap the TUI recorder writes when a
+// batch cannot be stored: cause recorder_storage_failure for every selected
+// channel (beta never became ready), starting at the last durable write even
+// though the failed record was received earlier, ending 1ns after the
+// capture ended.
+func TestAttachmentStorageFailureGap(t *testing.T) {
+	got := runAttachmentStorageFailure(t)
+
+	if len(got.captures) != 1 || got.captures[0].Channel != "alpha" || got.captures[0].Clean || got.captures[0].Ended == nil {
+		t.Fatalf("captures = %+v, want one ended unclean alpha capture", got.captures)
+	}
+	ended := *got.captures[0].Ended
+	channels := make([]string, 0, len(got.gaps))
+	for _, gap := range got.gaps {
+		channels = append(channels, gap.Channel)
+		if gap.Cause != "recorder_storage_failure" || gap.Lost != nil {
+			t.Errorf("gap = %+v, want a recorder_storage_failure gap without a count", gap)
+		}
+		if gap.Start.Before(got.opened) {
+			t.Errorf("gap start %s before the attachment opened at %s, want the last durable write", gap.Start, got.opened)
+		}
+		if !gap.End.Equal(ended.Add(time.Nanosecond)) {
+			t.Errorf("gap end %s, want 1ns after the capture ended at %s", gap.End, ended)
+		}
+	}
+	slices.Sort(channels)
+	if !slices.Equal(channels, []string{"alpha", "beta"}) {
+		t.Fatalf("gap channels = %v, want every selected channel", channels)
+	}
+}
+
+// TestAttachmentStorageFailureGapTarget holds the ADR 0008 addendum rule: one
+// gap per ready channel, starting at the earlier of the last durable write
+// and the oldest pending record, as `twi record` does. T-097 enables it.
+func TestAttachmentStorageFailureGapTarget(t *testing.T) {
+	t.Skip("T-097: enable when capture.Recorder owns the storage-failure gap (ADR 0008 addendum)")
+	got := runAttachmentStorageFailure(t)
+
+	if len(got.gaps) != 1 {
+		t.Fatalf("gaps = %+v, want one gap for ready alpha", got.gaps)
+	}
+	gap := got.gaps[0]
+	if gap.Channel != "alpha" || gap.Cause != "recorder_storage_failure" || !gap.Start.Equal(got.oldestPending) {
+		t.Fatalf("gap = %+v, want alpha recorder_storage_failure from %s", gap, got.oldestPending)
 	}
 }
