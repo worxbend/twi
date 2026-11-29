@@ -51,7 +51,7 @@ func TestLiveShellNotifiesSystemEventWhenTerminalBlurred(t *testing.T) {
 
 	updated, _ := model.Update(tea.BlurMsg{})
 	model = updated.(shellModel)
-	updated, cmd := model.Update(mockIncomingMessageMsg{message: raidSystemEventMessage("example")})
+	updated, cmd := model.Update(chatArrived(raidSystemEventMessage("example")))
 	model = updated.(shellModel)
 	if cmd == nil {
 		t.Fatal("blurred system event returned nil command, want notification command")
@@ -76,7 +76,7 @@ func TestLiveShellNotifiesSystemEventForInactiveChannel(t *testing.T) {
 	model := newLiveModelWithClockAndOptions("alpha", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.focus = focusChat
 
-	updated, cmd := model.Update(mockIncomingMessageMsg{message: raidSystemEventMessage("beta")})
+	updated, cmd := model.Update(chatArrived(raidSystemEventMessage("beta")))
 	model = updated.(shellModel)
 	if cmd == nil {
 		t.Fatal("inactive-channel system event returned nil command, want notification command")
@@ -100,7 +100,7 @@ func TestLiveShellDoesNotNotifyActiveSystemEventWhenChatFocused(t *testing.T) {
 	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.focus = focusChat
 
-	updated, cmd := model.Update(mockIncomingMessageMsg{message: raidSystemEventMessage("example")})
+	updated, cmd := model.Update(chatArrived(raidSystemEventMessage("example")))
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("active focused system event returned command %#v, want nil", cmd)
@@ -120,12 +120,12 @@ func TestLiveShellDoesNotNotifyPlainNoticeWhenComposerFocused(t *testing.T) {
 	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.focus = focusComposer
 
-	updated, cmd := model.Update(mockIncomingMessageMsg{message: twitch.ChatMessage{
+	updated, cmd := model.Update(chatArrived(twitch.ChatMessage{
 		ID:      "notice-1",
 		Channel: "example",
 		Text:    "routine Twitch notice",
 		Type:    twitch.MessageTypeNotice,
-	}})
+	}))
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("plain notice returned command %#v, want nil", cmd)
@@ -144,7 +144,7 @@ func TestLiveShellRingsBellThroughProgramWhenNotifierFails(t *testing.T) {
 	notifier := &appFakeSystemNotifier{err: errors.New("notify-send missing")}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
 
-	h.run(h.send(mockIncomingMessageMsg{message: raidSystemEventMessage("beta")}))
+	h.run(h.send(chatArrived(raidSystemEventMessage("beta"))))
 
 	if got, want := len(notifier.notifications), 1; got != want {
 		t.Fatalf("notifications = %d, want %d", got, want)
@@ -160,7 +160,7 @@ func TestLiveShellDoesNotRingBellWhenNotifierSucceeds(t *testing.T) {
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
 
-	h.run(h.send(mockIncomingMessageMsg{message: raidSystemEventMessage("beta")}))
+	h.run(h.send(chatArrived(raidSystemEventMessage("beta"))))
 
 	if got, want := len(notifier.notifications), 1; got != want {
 		t.Fatalf("notifications = %d, want %d", got, want)
@@ -197,9 +197,9 @@ func TestLiveShellCoalescesABurstOfOneEventKind(t *testing.T) {
 	notifier := &appFakeSystemNotifier{}
 	h := newBurstHarness(t, clock, notifier)
 
-	h.run(h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("beta", 1)}))
+	h.run(h.send(chatArrived(giftSystemEventMessage("beta", 1))))
 	for n := 2; n <= 12; n++ {
-		h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("beta", n)})
+		h.send(chatArrived(giftSystemEventMessage("beta", n)))
 	}
 	if got, want := len(notifier.notifications), 1; got != want {
 		t.Fatalf("notifications during burst = %d, want %d", got, want)
@@ -232,9 +232,9 @@ func TestLiveShellDoesNotThrottleDifferentEventKinds(t *testing.T) {
 	notifier := &appFakeSystemNotifier{}
 	h := newBurstHarness(t, clock, notifier)
 
-	h.run(h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("beta", 1)}))
-	h.run(h.send(mockIncomingMessageMsg{message: raidSystemEventMessage("beta")}))
-	h.run(h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("gamma", 1)}))
+	h.run(h.send(chatArrived(giftSystemEventMessage("beta", 1))))
+	h.run(h.send(chatArrived(raidSystemEventMessage("beta"))))
+	h.run(h.send(chatArrived(giftSystemEventMessage("gamma", 1))))
 
 	if got, want := len(notifier.notifications), 3; got != want {
 		t.Fatalf("notifications = %d, want %d (one per kind and channel)", got, want)

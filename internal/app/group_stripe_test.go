@@ -18,11 +18,11 @@ func TestGroupStripeSurvivesTrimmingAnOddNumberOfOlderGroups(t *testing.T) {
 	// anna's two messages form one group; trimming to 10 of 12 drops exactly it.
 	authors := []string{"anna", "anna", "bert", "cara", "bert", "cara", "bert", "cara", "bert", "cara", "dora"}
 	for index, author := range authors {
-		h.send(mockIncomingMessageMsg{message: stripeMessage(index, author)})
+		h.send(chatArrived(stripeMessage(index, author)))
 	}
 	before := chatRowContaining(t, h.chatRows(), "message 10")
 
-	h.send(mockIncomingMessageMsg{message: stripeMessage(11, "erik")})
+	h.send(chatArrived(stripeMessage(11, "erik")))
 
 	if got := len(h.messages()); got != 10 {
 		t.Fatalf("retained %d messages after the trim, want 10", got)
@@ -34,9 +34,9 @@ func TestGroupStripeSurvivesTrimmingAnOddNumberOfOlderGroups(t *testing.T) {
 
 func TestGroupStripeSurvivesFilterHidingAnOlderGroup(t *testing.T) {
 	h := newStripeHarness(t, 0)
-	h.send(mockIncomingMessageMsg{message: stripeNotice(0)})
-	h.send(mockIncomingMessageMsg{message: stripeMessage(1, "anna")})
-	h.send(mockIncomingMessageMsg{message: stripeNotice(2)})
+	h.send(chatArrived(stripeNotice(0)))
+	h.send(chatArrived(stripeMessage(1, "anna")))
+	h.send(chatArrived(stripeNotice(2)))
 	before := chatRowContaining(t, h.chatRows(), "message 2")
 
 	h.channel("alpha").messageFilters.toggle(messageFilterNotices)

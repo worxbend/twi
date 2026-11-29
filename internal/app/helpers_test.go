@@ -7,6 +7,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // Test-only constructors and projections of the shell model. Production code
@@ -20,6 +21,12 @@ func newLiveModelWithClock(channel string, cfg config.Config, client livechat.So
 
 func newMockModel(channel string, cfg config.Config) shellModel {
 	return newMockModelWithClock(channel, cfg, nil)
+}
+
+// chatArrived is the message the shell gets when its chat source delivers
+// message, as nextClientMessageCommand would produce it.
+func chatArrived(message twitch.ChatMessage) chatClientMessageMsg {
+	return chatClientMessageMsg{message: message, ok: true}
 }
 
 // formatStatusMetrics renders the LIVE/REC telemetry segment of the status

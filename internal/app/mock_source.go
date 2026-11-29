@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -42,6 +43,9 @@ func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) erro
 		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
 		return err
 	}
+	source := newMockChatSource(incomingMockMessages(model.activeChannelName(), mockConnectedAt))
+	defer source.Close()
+	model.services.client = source
 	model.services.systemNotifier = opts.SystemNotifier
 	model.frames.splashUntil = splashDeadline(model.animationMode)
 	model.terminalOutput = w
@@ -55,8 +59,11 @@ func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) erro
 	return err
 }
 
+// mockConnectedAt is when the mock session claims to have connected.
+var mockConnectedAt = time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+
 func newMockModelWithClock(channel string, cfg config.Config, clock reveal.Clock) shellModel {
-	connectedAt := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+	connectedAt := mockConnectedAt
 	model := newShellModel(channel, cfg, clock)
 	channels := model.channels
 	for _, channelName := range channels.channelNames() {
@@ -78,7 +85,6 @@ func newMockModelWithClock(channel string, cfg config.Config, clock reveal.Clock
 		emoteEntries[twitch.ChannelKey(channelName)] = sampleEmoteEntries()
 	}
 	model.sourceDetail = "mock source: no network"
-	model.incoming = incomingMockMessages(channels.activeName(), connectedAt)
 	model.emotes.emoteEntries = emoteEntries
 	return model
 }
@@ -163,8 +169,47 @@ func incomingMockMessages(channel string, startedAt time.Time) []twitch.ChatMess
 
 const mockIncomingDelay = 650 * time.Millisecond
 
-type mockIncomingMessageMsg struct {
-	message   twitch.ChatMessage
-	scheduled bool
-	index     int
+// mockChatSource is the livechat.Source behind `twi chat --mock`. It sends its
+// feed on Messages, mockIncomingDelay apart, then stays quiet until Close. It
+// has no connection states (the mock model is seeded connected) and no Send.
+type mockChatSource struct {
+	messages  chan twitch.ChatMessage
+	done      chan struct{}
+	closeOnce sync.Once
+	player    sync.WaitGroup
+}
+
+func newMockChatSource(feed []twitch.ChatMessage) *mockChatSource {
+	source := &mockChatSource{messages: make(chan twitch.ChatMessage), done: make(chan struct{})}
+	source.player.Go(func() { source.play(feed) })
+	return source
+}
+
+func (s *mockChatSource) play(feed []twitch.ChatMessage) {
+	for _, message := range feed {
+		select {
+		case <-time.After(mockIncomingDelay):
+		case <-s.done:
+			return
+		}
+		select {
+		case s.messages <- message:
+		case <-s.done:
+			return
+		}
+	}
+}
+
+func (s *mockChatSource) Messages() <-chan twitch.ChatMessage { return s.messages }
+
+func (s *mockChatSource) ConnectionStates() <-chan livechat.ConnectionState { return nil }
+
+// Close stops the feed and closes Messages; calling it again does nothing.
+func (s *mockChatSource) Close() error {
+	s.closeOnce.Do(func() {
+		close(s.done)
+		s.player.Wait()
+		close(s.messages)
+	})
+	return nil
 }

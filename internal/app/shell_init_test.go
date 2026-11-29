@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
@@ -107,38 +106,6 @@ func runConcurrently(cmds []tea.Cmd) []string {
 	}
 	slices.Sort(names)
 	return names
-}
-
-func TestNextIncomingCommandDeliversScheduledMockMessage(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newMockHarness(t, "example", config.Default(), nil)
-		if len(h.m.incoming) == 0 {
-			t.Fatal("mock model has no scheduled incoming messages")
-		}
-		start := time.Now()
-
-		msg := h.m.nextIncomingCommand()()
-
-		if waited := time.Since(start); waited != mockIncomingDelay {
-			t.Fatalf("command waited %v, want mockIncomingDelay %v", waited, mockIncomingDelay)
-		}
-		want := mockIncomingMessageMsg{message: h.m.incoming[0], scheduled: true, index: 0}
-		got, ok := msg.(mockIncomingMessageMsg)
-		if !ok || got.index != want.index || got.scheduled != want.scheduled || got.message.ID != want.message.ID {
-			t.Fatalf("msg = %#v, want %#v", msg, want)
-		}
-	})
-}
-
-// The mock stream reads a slice, not a channel: its end is an exhausted
-// index, which yields no command at all.
-func TestNextIncomingCommandIsNilWhenMockStreamIsExhausted(t *testing.T) {
-	h := newMockHarness(t, "example", config.Default(), nil)
-	h.m.nextIncoming = len(h.m.incoming)
-
-	if cmd := h.m.nextIncomingCommand(); cmd != nil {
-		t.Fatal("nextIncomingCommand returned a command past the last mock message")
-	}
 }
 
 func TestNextClientMessageCommandDeliversFedMessage(t *testing.T) {

@@ -254,10 +254,10 @@ func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 	state.activeMessages = map[string]twitch.ChatMessage{}
 
 	// Same author: the arriving message must not re-announce "Alice".
-	updated, _ := model.Update(mockIncomingMessageMsg{message: twitch.ChatMessage{
+	updated, _ := model.Update(chatArrived(twitch.ChatMessage{
 		ID: "2", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice",
 		Timestamp: now, Type: twitch.MessageTypeChat, Text: "animated continuation",
-	}})
+	}))
 	model = updated.(shellModel)
 	if len(model.activeChannelState().activeOrder) == 0 {
 		t.Fatal("test setup failed: expected an in-flight reveal")
@@ -267,10 +267,10 @@ func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 	}
 
 	// A different author does start a new group, header and all.
-	updated, _ = model.Update(mockIncomingMessageMsg{message: twitch.ChatMessage{
+	updated, _ = model.Update(chatArrived(twitch.ChatMessage{
 		ID: "3", Channel: "alpha", AuthorLogin: "bob", DisplayName: "Bob",
 		Timestamp: now, Type: twitch.MessageTypeChat, Text: "new author",
-	}})
+	}))
 	model = updated.(shellModel)
 	if got := strings.Count(chatText(model), "Alice"); got != 1 {
 		t.Fatalf("Alice header count changed after a different author arrived:\n%s", chatText(model))

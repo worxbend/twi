@@ -49,9 +49,7 @@ func TestCompletingRevealBatchWhileScrolledKeepsViewport(t *testing.T) {
 	h.resize(72, 12)
 	const batch = 3
 	for i := range batch {
-		h.send(mockIncomingMessageMsg{
-			message: mockIncomingMessage("example", fmt.Sprintf("batch-%d", i), "reveal settles in a batch while scrolled"),
-		})
+		h.send(chatArrived(mockIncomingMessage("example", fmt.Sprintf("batch-%d", i), "reveal settles in a batch while scrolled")))
 	}
 	queueLen := func() int { return h.channel("example").revealQueue.Len() }
 	if got := queueLen(); got != batch {

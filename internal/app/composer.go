@@ -198,10 +198,12 @@ func (m shellModel) composerPlaceholder(suffix string) string {
 	if m.channels.empty() {
 		return "/channels to open a channel" + suffix
 	}
-	if _, canSend := m.services.client.(livechat.Sender); m.services.client != nil && !canSend {
-		return "Read-only history #" + m.activeChannelName() + suffix
+	// A source that cannot send replays history, except the --mock stand-in.
+	switch m.services.client.(type) {
+	case nil, *mockChatSource, livechat.Sender:
+		return "Message #" + m.activeChannelName() + suffix
 	}
-	return "Message #" + m.activeChannelName() + suffix
+	return "Read-only history #" + m.activeChannelName() + suffix
 }
 
 func (m shellModel) composerChannelLabel() string {

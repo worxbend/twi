@@ -21,7 +21,7 @@ func TestMockShellFastModeRevealsIncomingMessage(t *testing.T) {
 	model := newMockModelWithClock("example", config.Default(), clock)
 	message := mockIncomingMessage("example", "animated-fast", "animated text arrives")
 
-	updated, cmd := model.Update(mockIncomingMessageMsg{message: message})
+	updated, cmd := model.Update(chatArrived(message))
 	model = updated.(shellModel)
 	if cmd == nil {
 		t.Fatal("incoming fast message returned nil command, want reveal tick")
@@ -57,7 +57,7 @@ func TestMockShellOffModeRendersIncomingMessageWithoutRevealTick(t *testing.T) {
 	model := newMockModelWithClock("example", cfg, clock)
 	message := mockIncomingMessage("example", "animated-off", "off mode is immediate")
 
-	updated, cmd := model.Update(mockIncomingMessageMsg{message: message})
+	updated, cmd := model.Update(chatArrived(message))
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("off mode incoming message returned command %#v, want nil reveal tick", cmd)
@@ -94,7 +94,7 @@ func TestRevealTickFollowsTheMotionModeStep(t *testing.T) {
 		if _, pending := revealTickStep(h.m.revealQueueStates()); pending {
 			t.Fatalf("%s: tick step pending before any message", mode)
 		}
-		h.send(mockIncomingMessageMsg{message: mockIncomingMessage("example", "tick-"+mode, "a message to type out")})
+		h.send(chatArrived(mockIncomingMessage("example", "tick-"+mode, "a message to type out")))
 		if got, pending := revealTickStep(h.m.revealQueueStates()); !pending || got != want {
 			t.Fatalf("%s: tick step = %v, %v; want %v, true", mode, got, pending, want)
 		}
@@ -108,9 +108,7 @@ func TestMockShellInputAndScrollRemainResponsiveDuringAnimation(t *testing.T) {
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
 	model = updated.(shellModel)
 
-	updated, _ = model.Update(mockIncomingMessageMsg{
-		message: mockIncomingMessage("example", "active-reveal", "animation keeps running"),
-	})
+	updated, _ = model.Update(chatArrived(mockIncomingMessage("example", "active-reveal", "animation keeps running")))
 	model = updated.(shellModel)
 	if got := model.activeChannelState().revealQueue.Len(); got != 1 {
 		t.Fatalf("reveal queue len = %d, want 1", got)
@@ -239,9 +237,7 @@ func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.
 	beforeOffset := model.activeChannelState().scrollOffset
 
 	for i := 0; i < 12; i++ {
-		updated, cmd := model.Update(mockIncomingMessageMsg{
-			message: mockIncomingMessage("example", fmt.Sprintf("offscreen-%02d", i), fmt.Sprintf("offscreen burst %02d", i)),
-		})
+		updated, cmd := model.Update(chatArrived(mockIncomingMessage("example", fmt.Sprintf("offscreen-%02d", i), fmt.Sprintf("offscreen burst %02d", i))))
 		model = updated.(shellModel)
 		if cmd != nil {
 			t.Fatalf("off-screen burst message %02d returned command %#v, want no reveal tick", i, cmd)
@@ -276,9 +272,7 @@ func TestMockShellCompletingActiveRevealPreservesScrolledViewport(t *testing.T) 
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
 	model = updated.(shellModel)
-	updated, _ = model.Update(mockIncomingMessageMsg{
-		message: mockIncomingMessage("example", "active-while-scrolled", "active reveal finishes while scrolled"),
-	})
+	updated, _ = model.Update(chatArrived(mockIncomingMessage("example", "active-while-scrolled", "active reveal finishes while scrolled")))
 	model = updated.(shellModel)
 	if got := model.activeChannelState().revealQueue.Len(); got != 1 {
 		t.Fatalf("reveal queue len = %d, want 1", got)
@@ -312,9 +306,7 @@ func TestMockShellDuplicateIncomingMessageIDsCompleteIndependently(t *testing.T)
 	model := newMockModelWithClock("example", config.Default(), clock)
 
 	for _, text := range []string{"first duplicate", "second duplicate"} {
-		updated, _ := model.Update(mockIncomingMessageMsg{
-			message: mockIncomingMessage("example", "duplicate-id", text),
-		})
+		updated, _ := model.Update(chatArrived(mockIncomingMessage("example", "duplicate-id", text)))
 		model = updated.(shellModel)
 	}
 	if got := model.activeChannelState().revealQueue.Len(); got != 2 {
@@ -333,9 +325,7 @@ func TestMockShellDuplicateIncomingMessageIDsCompleteIndependently(t *testing.T)
 func TestMockShellResizeDuringAnimationStaysWithinBounds(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", config.Default(), clock)
-	updated, _ := model.Update(mockIncomingMessageMsg{
-		message: mockIncomingMessage("example", "resize-active", "active reveal survives a narrow resize without overflowing"),
-	})
+	updated, _ := model.Update(chatArrived(mockIncomingMessage("example", "resize-active", "active reveal survives a narrow resize without overflowing")))
 	model = updated.(shellModel)
 
 	clock.Add(revealTickInterval)
@@ -352,9 +342,7 @@ func TestMockShellResizeReflowsActiveRevealInBothDirections(t *testing.T) {
 	model := newMockModelWithClock("example", config.Default(), clock)
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
 	model = updated.(shellModel)
-	updated, _ = model.Update(mockIncomingMessageMsg{
-		message: mockIncomingMessage("example", "resize-reflow", strings.Repeat("active reveal wraps responsively ", 8)),
-	})
+	updated, _ = model.Update(chatArrived(mockIncomingMessage("example", "resize-reflow", strings.Repeat("active reveal wraps responsively ", 8))))
 	model = updated.(shellModel)
 	clock.Add(45 * revealTickInterval)
 	updated, _ = model.Update(revealTickMsg{})
@@ -504,9 +492,7 @@ func changedRevealFrames(t *testing.T, mode, text string) int {
 	cfg.UI.AnimationMode = mode
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
-	updated, _ := model.Update(mockIncomingMessageMsg{
-		message: mockIncomingMessage("example", "animated-"+mode, text),
-	})
+	updated, _ := model.Update(chatArrived(mockIncomingMessage("example", "animated-"+mode, text)))
 	model = updated.(shellModel)
 
 	changed := 0

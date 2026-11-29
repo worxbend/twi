@@ -14,7 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/theme"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 const (
@@ -53,11 +52,8 @@ type shellModel struct {
 	// rowCache memoizes per-message rendered rows across repaints. It is a
 	// pointer so the copies Bubble Tea makes on every Update share one cache.
 	rowCache *chatRowCache
-	// incoming and nextIncoming drive the mock source; nextReveal numbers
-	// reveal IDs for every source.
-	incoming     []twitch.ChatMessage
-	nextIncoming int
-	nextReveal   int
+	// nextReveal numbers reveal IDs.
+	nextReveal int
 
 	// --- terminal and focus
 	width           int
@@ -217,7 +213,6 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 func (m shellModel) Init() tea.Cmd {
 	return tea.Batch(
 		m.nextRecorderErrorCommand(),
-		m.nextIncomingCommand(),
 		m.nextClientMessageCommand(),
 		m.nextConnectionStateCommand(),
 		m.nextClientMembershipCommand(),

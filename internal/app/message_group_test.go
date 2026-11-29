@@ -172,7 +172,7 @@ func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
 	message := mockIncomingMessage("example", "different-author", "off-screen different author")
 	message.AuthorLogin = "another-viewer"
 	message.DisplayName = "another-viewer"
-	updated, cmd := model.Update(mockIncomingMessageMsg{message: message})
+	updated, cmd := model.Update(chatArrived(message))
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("scrolled append returned command %#v, want no reveal tick", cmd)

@@ -38,9 +38,9 @@ type reconnectCompletedMsg struct {
 	err     error
 }
 
-// updateChatStream handles chat arriving from the connected client - or from
-// the mock source the demo and the tests use - together with the connection,
-// membership, user-state, and moderation events that travel beside it.
+// updateChatStream handles chat arriving from the connected source, together
+// with the connection, membership, user-state, and moderation events that
+// travel beside it.
 //
 // Every one of these messages is delivered by a command that read a single
 // value off a channel, so each handler asks for the next read and the stream
@@ -48,22 +48,6 @@ type reconnectCompletedMsg struct {
 // nothing further to listen for.
 func (m *shellModel) updateChatStream(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 	switch msg := msg.(type) {
-	case mockIncomingMessageMsg:
-		// A scheduled tick whose index no longer matches is stale (the mock
-		// stream was restarted or rewound): ingesting it would duplicate the
-		// message in chat without advancing the stream, so drop it.
-		if msg.scheduled && msg.index != m.nextIncoming {
-			return *m, nil, true
-		}
-		var cmds []tea.Cmd
-		if msg.scheduled {
-			m.nextIncoming++
-			cmds = append(cmds, m.nextIncomingCommand())
-		}
-		cmds = append(cmds, m.ingestMessage(msg.message)...)
-		m.clampScroll()
-		model, cmd := m.withAsyncAssetCommands(cmds...)
-		return model, cmd, true
 	case chatClientMessageMsg:
 		if !msg.ok {
 			m.markStreamClosed("app.message_stream.closed", "chat message stream closed")
@@ -158,22 +142,6 @@ func malformedNotificationCount(client livechat.Source) uint64 {
 	return counter.MalformedNotifications()
 }
 
-func (m shellModel) nextIncomingCommand() tea.Cmd {
-	if m.nextIncoming >= len(m.incoming) {
-		return nil
-	}
-
-	message := m.incoming[m.nextIncoming]
-	index := m.nextIncoming
-	return tea.Tick(mockIncomingDelay, func(time.Time) tea.Msg {
-		return mockIncomingMessageMsg{
-			message:   message,
-			scheduled: true,
-			index:     index,
-		}
-	})
-}
-
 // receiveCommand turns one of the channels the chat transport publishes on
 // into a Bubble Tea command that reads a single value from it.
 //
@@ -219,9 +187,6 @@ func (m shellModel) nextConnectionStateCommand() tea.Cmd {
 // supports it. Transports that do not implement MembershipSource (mock mode,
 // test fakes) simply never produce membership messages.
 func (m shellModel) nextClientMembershipCommand() tea.Cmd {
-	if m.services.client == nil {
-		return nil
-	}
 	source, ok := m.services.client.(MembershipSource)
 	if !ok {
 		return nil
@@ -235,9 +200,6 @@ func (m shellModel) nextClientMembershipCommand() tea.Cmd {
 // supports it. Transports that do not implement UserStateSource (mock mode,
 // test fakes) simply never produce these messages.
 func (m shellModel) nextClientUserStateCommand() tea.Cmd {
-	if m.services.client == nil {
-		return nil
-	}
 	source, ok := m.services.client.(UserStateSource)
 	if !ok {
 		return nil
@@ -251,9 +213,6 @@ func (m shellModel) nextClientUserStateCommand() tea.Cmd {
 // transport supports it. Transports that do not implement ModerationSource
 // (mock mode, test fakes) simply never produce these messages.
 func (m shellModel) nextClientModerationCommand() tea.Cmd {
-	if m.services.client == nil {
-		return nil
-	}
 	source, ok := m.services.client.(ModerationSource)
 	if !ok {
 		return nil
