@@ -16,19 +16,19 @@ import (
 // quota, connection and lease state enforces (ADR 0013).
 func TestPrivateStateMessages(t *testing.T) {
 	ctx := context.Background()
-	acquire := func(dir string) error { return AcquireAt(ctx, dir, "user", "alpha", true, 0) }
-	connect := func(dir string) error { return AcquireConnectionAt(ctx, dir, "user", "joins", 1) }
-	reserve := func(dir string) error {
-		lease, err := ReserveChannelsAt(ctx, dir, "user", []string{"alpha"})
+	acquire := stateCall{sendPermitNamespace, func(s *Store) error { return s.AcquireForRole(ctx, failFast("user", "alpha")) }}
+	connect := stateCall{connectionPermitNamespace, func(s *Store) error { return s.AcquireConnection(ctx, "user", ConnectionJoins, 1) }}
+	reserve := stateCall{channelLeaseNamespace, func(s *Store) error {
+		lease, err := s.ReserveChannels(ctx, "user", []string{"alpha"})
 		if err == nil {
 			_ = lease.Close()
 		}
 		return err
-	}
+	}}
 	tests := []struct {
 		name    string
 		prepare func(t *testing.T, dir string)
-		run     func(dir string) error
+		run     stateCall
 		want    string
 	}{
 		{"open quota directory", chmodDir(0o750), acquire, "quota directory must be private and not a symlink"},
@@ -45,12 +45,13 @@ func TestPrivateStateMessages(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "state")
+			root := t.TempDir()
+			dir := filepath.Join(root, tc.run.namespace)
 			if err := os.Mkdir(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			tc.prepare(t, dir)
-			assertStateMessage(t, tc.run(dir), tc.want)
+			assertStateMessage(t, tc.run.call(testStore(root)), tc.want)
 		})
 	}
 }
@@ -79,14 +80,20 @@ func TestStateThroughSymlinkedAncestor(t *testing.T) {
 		}
 	}
 
-	if err := AcquireAt(context.Background(), filepath.Join(trusted, "quota"), "user", "alpha", true, 0); err != nil {
-		t.Fatalf("AcquireAt through a trusted symlink = %v, want nil", err)
+	if err := testStore(filepath.Join(trusted, "quota")).AcquireForRole(context.Background(), failFast("user", "alpha")); err != nil {
+		t.Fatalf("AcquireForRole through a trusted symlink = %v, want nil", err)
 	}
-	err := AcquireAt(context.Background(), filepath.Join(untrusted, "refused"), "user", "alpha", true, 0)
+	err := testStore(filepath.Join(untrusted, "refused")).AcquireForRole(context.Background(), failFast("user", "alpha"))
 	assertStateMessage(t, err, "account state directory must not contain symlinks")
 	if _, err := os.Lstat(filepath.Join(real, "refused")); !os.IsNotExist(err) {
-		t.Fatalf("refused AcquireAt created the state directory through the symlink: %v", err)
+		t.Fatalf("refused AcquireForRole created the state directory through the symlink: %v", err)
 	}
+}
+
+// stateCall is one Store call and the namespace whose directory it uses.
+type stateCall struct {
+	namespace string
+	call      func(s *Store) error
 }
 
 // accountFile is the state file name for account: the hex SHA-256 of it.

@@ -6,39 +6,53 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 )
 
+// fixedNow is the clock every deterministic test Store reads, in this
+// process and in the helper processes it starts.
+var fixedNow = time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+
+func fixedClock() time.Time { return fixedNow }
+
+// testStore is a Store under root on the fixed clock.
+func testStore(root string) *Store { return NewStore(root, fixedClock) }
+
+// failFast is a normal-role permit request that does not wait.
+func failFast(account, channel string) Permit {
+	return Permit{Account: account, Channel: channel, Role: RoleNormal, Policy: FailFast}
+}
+
 func TestSharedChannelPermitAndCancellation(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "quota")
+	store := testStore(t.TempDir())
 	ctx := context.Background()
-	if err := AcquireAt(ctx, dir, "user", "alpha", true, 0); err != nil {
+	if err := store.AcquireForRole(ctx, failFast("user", "alpha")); err != nil {
 		t.Fatal(err)
 	}
-	if err := AcquireAt(ctx, dir, "user", "alpha", true, 0); !errors.Is(err, ErrLimited) {
+	if err := store.AcquireForRole(ctx, failFast("user", "alpha")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("second permit %v", err)
 	}
-	if err := AcquireAt(ctx, dir, "user", "beta", true, 0); err != nil {
+	if err := store.AcquireForRole(ctx, failFast("user", "beta")); err != nil {
 		t.Fatal(err)
 	}
 	deadline, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer cancel()
-	if err := AcquireAt(deadline, dir, "user", "alpha", false, 0); !errors.Is(err, context.DeadlineExceeded) {
+	wait := Permit{Account: "user", Channel: "alpha", Role: RoleNormal, Policy: Wait}
+	if err := store.AcquireForRole(deadline, wait); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("cancellation %v", err)
 	}
 }
 func TestConcurrentReservationsShareLimit(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "quota")
+	store := testStore(t.TempDir())
 	var group sync.WaitGroup
 	success := make(chan bool, 10)
 	for range 10 {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			success <- AcquireAt(context.Background(), dir, "same-account", "alpha", true, 0) == nil
+			success <- store.AcquireForRole(context.Background(), failFast("same-account", "alpha")) == nil
 		}()
 	}
 	group.Wait()
@@ -55,58 +69,77 @@ func TestConcurrentReservationsShareLimit(t *testing.T) {
 }
 
 func TestQuotaGlobalWindowAndIndependentAccounts(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "quota")
+	store := testStore(t.TempDir())
 	for i := range 20 {
-		if err := AcquireAt(context.Background(), dir, "account", fmt.Sprintf("channel%d", i), true, 0); err != nil {
+		if err := store.AcquireForRole(context.Background(), failFast("account", fmt.Sprintf("channel%d", i))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := AcquireAt(context.Background(), dir, "account", "other", true, 0); !errors.Is(err, ErrLimited) {
+	if err := store.AcquireForRole(context.Background(), failFast("account", "other")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("global permit: %v", err)
 	}
-	if err := AcquireAt(context.Background(), dir, "different-account", "other", true, 0); err != nil {
+	if err := store.AcquireForRole(context.Background(), failFast("different-account", "other")); err != nil {
 		t.Fatal(err)
 	}
 }
 func TestQuotaProcessHelper(t *testing.T) {
-	path := os.Getenv("TWI_QUOTA_TEST_DIR")
-	if path == "" {
+	root := os.Getenv("TWI_QUOTA_TEST_DIR")
+	if root == "" {
 		return
 	}
-	if err := AcquireAt(context.Background(), path, "account", "alpha", true, 0); !errors.Is(err, ErrLimited) {
+	if err := testStore(root).AcquireForRole(context.Background(), failFast("account", "alpha")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("child must observe reservation: %v", err)
 	}
 }
 func TestQuotaReservationsSpanProcesses(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "quota")
-	if err := AcquireAt(context.Background(), dir, "account", "alpha", true, 0); err != nil {
+	root := t.TempDir()
+	if err := testStore(root).AcquireForRole(context.Background(), failFast("account", "alpha")); err != nil {
 		t.Fatal(err)
 	}
 	command := exec.Command(os.Args[0], "-test.run=^TestQuotaProcessHelper$")
-	command.Env = append(os.Environ(), "TWI_QUOTA_TEST_DIR="+dir)
+	command.Env = append(os.Environ(), "TWI_QUOTA_TEST_DIR="+root)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("child %v: %s", err, output)
 	}
 }
 
 func TestQuotaDeterministicWindowBoundaries(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "permits")
-	start := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+	path := accountJournalPath(t.TempDir(), "account")
+	start := fixedNow
 	for i := range 20 {
-		if delay, err := reserveAt(path, fmt.Sprintf("channel%d", i), time.Second, start); err != nil || delay != 0 {
+		if delay, err := reserveRoleAt(path, fmt.Sprintf("channel%d", i), RoleNormal, time.Second, start); err != nil || delay != 0 {
 			t.Fatalf("reserve %d delay %s err %v", i, delay, err)
 		}
 	}
-	if delay, err := reserveAt(path, "new-channel", time.Second, start.Add(30*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
+	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
 		t.Fatalf("window before boundary delay %s err %v", delay, err)
 	}
-	if delay, err := reserveAt(path, "new-channel", time.Second, start.Add(30*time.Second)); err != nil || delay != 0 {
+	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second)); err != nil || delay != 0 {
 		t.Fatalf("window boundary delay %s err %v", delay, err)
 	}
-	if delay, err := reserveAt(path, "new-channel", time.Second, start.Add(31*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
+	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
 		t.Fatalf("channel before boundary delay %s err %v", delay, err)
 	}
-	if delay, err := reserveAt(path, "new-channel", time.Second, start.Add(31*time.Second)); err != nil || delay != 0 {
+	if delay, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second)); err != nil || delay != 0 {
 		t.Fatalf("channel boundary delay %s err %v", delay, err)
+	}
+}
+
+// TestStoreReadsItsInjectedClock pins that permits are judged by the Store's
+// clock, not the wall clock: a permit stamped at fixedNow blocks a request at
+// fixedNow and frees once the injected clock passes the one-second pace.
+func TestStoreReadsItsInjectedClock(t *testing.T) {
+	root := t.TempDir()
+	now := fixedNow
+	store := NewStore(root, func() time.Time { return now })
+	if err := store.AcquireForRole(context.Background(), failFast("account", "alpha")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AcquireForRole(context.Background(), failFast("account", "alpha")); !errors.Is(err, ErrLimited) {
+		t.Fatalf("same instant = %v, want ErrLimited", err)
+	}
+	now = fixedNow.Add(time.Second)
+	if err := store.AcquireForRole(context.Background(), failFast("account", "alpha")); err != nil {
+		t.Fatalf("after the pace = %v, want nil", err)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -24,12 +23,9 @@ import (
 // Connect never writes lease files into the real XDG state directory.
 func tempChannelLeases(t *testing.T) func(context.Context, string, []string) (*sendquota.ChannelLease, error) {
 	t.Helper()
-	// ReserveChannelsAt creates the leaf itself, mode 0700, as its private-dir
-	// check requires; t.TempDir is not private enough.
-	dir := filepath.Join(t.TempDir(), "channel-leases")
-	return func(ctx context.Context, account string, channels []string) (*sendquota.ChannelLease, error) {
-		return sendquota.ReserveChannelsAt(ctx, dir, account, channels)
-	}
+	// The Store creates its lease directory under the root itself, mode 0700,
+	// as its private-dir check requires; t.TempDir is not private enough.
+	return sendquota.NewStore(t.TempDir(), nil).ReserveChannels
 }
 
 func TestNewIRCClientValidatesRequiredConfigWithoutLeakingToken(t *testing.T) {

@@ -24,37 +24,38 @@ func TestConnectionQuotaWindowBoundary(t *testing.T) {
 	}
 }
 func TestConnectionQuotaKindsRemainIndependent(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "quota")
-	if err := AcquireConnectionAt(context.Background(), dir, "account", "joins", 20); err != nil {
+	store := testStore(t.TempDir())
+	if err := store.AcquireConnection(context.Background(), "account", ConnectionJoins, 20); err != nil {
 		t.Fatal(err)
 	}
-	if err := AcquireConnectionAt(context.Background(), dir, "account", "auth", 20); err != nil {
+	if err := store.AcquireConnection(context.Background(), "account", ConnectionAuth, 20); err != nil {
 		t.Fatal(err)
 	}
 	deadline, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	if err := AcquireConnectionAt(deadline, dir, "account", "joins", 1); !errors.Is(err, context.DeadlineExceeded) {
+	if err := store.AcquireConnection(deadline, "account", ConnectionJoins, 1); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("blocked join cancellation: %v", err)
 	}
 }
 func TestConnectionQuotaProcessHelper(t *testing.T) {
-	dir := os.Getenv("TWI_CONNECTION_QUOTA_TEST_DIR")
-	if dir == "" {
+	root := os.Getenv("TWI_CONNECTION_QUOTA_TEST_DIR")
+	if root == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if err := AcquireConnectionAt(ctx, dir, "account", "joins", 1); !errors.Is(err, context.DeadlineExceeded) {
+	if err := testStore(root).AcquireConnection(ctx, "account", ConnectionJoins, 1); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("child escaped parent reservations: %v", err)
 	}
 }
 func TestConnectionQuotaSharesProcessReservations(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "quota")
-	if err := AcquireConnectionAt(context.Background(), dir, "account", "joins", 20); err != nil {
+	root := t.TempDir()
+	store := testStore(root)
+	if err := store.AcquireConnection(context.Background(), "account", ConnectionJoins, 20); err != nil {
 		t.Fatal(err)
 	}
 	child := exec.Command(os.Args[0], "-test.run=^TestConnectionQuotaProcessHelper$")
-	child.Env = append(os.Environ(), "TWI_CONNECTION_QUOTA_TEST_DIR="+dir)
+	child.Env = append(os.Environ(), "TWI_CONNECTION_QUOTA_TEST_DIR="+root)
 	if output, err := child.CombinedOutput(); err != nil {
 		t.Fatalf("child %v %s", err, output)
 	}

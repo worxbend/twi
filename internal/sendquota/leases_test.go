@@ -2,8 +2,6 @@ package sendquota
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -22,19 +20,19 @@ func leaseChannels(prefix string, count int) []string {
 	return channels
 }
 func TestChannelLeasesShareDistinctAccountRooms(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "leases")
+	store := testStore(t.TempDir())
 	ctx := context.Background()
-	first, err := ReserveChannelsAt(ctx, dir, "account", leaseChannels("alpha", 70))
+	first, err := store.ReserveChannels(ctx, "account", leaseChannels("alpha", 70))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.Close()
-	second, err := ReserveChannelsAt(ctx, dir, "account", leaseChannels("beta", 30))
+	second, err := store.ReserveChannels(ctx, "account", leaseChannels("beta", 30))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer second.Close()
-	duplicate, err := ReserveChannelsAt(ctx, dir, "account", []string{"alpha0"})
+	duplicate, err := store.ReserveChannels(ctx, "account", []string{"alpha0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,9 +57,9 @@ func TestChannelLeasesShareDistinctAccountRooms(t *testing.T) {
 	}
 }
 func TestLiveLeaseCannotExpireWhenHeartbeatIsStale(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "leases")
+	store := testStore(t.TempDir())
 	ctx := context.Background()
-	lease, err := ReserveChannelsAt(ctx, dir, "account", leaseChannels("room", 100))
+	lease, err := store.ReserveChannels(ctx, "account", leaseChannels("room", 100))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,11 +68,11 @@ func TestLiveLeaseCannotExpireWhenHeartbeatIsStale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal.Leases[0].Heartbeat = time.Now().Add(-time.Minute)
+	journal.Leases[0].Heartbeat = fixedNow.Add(-time.Minute)
 	if err = writeLeaseJournal(lease.path, journal); err != nil {
 		t.Fatal(err)
 	}
-	if extra, err := ReserveChannelsAt(ctx, dir, "account", []string{"extra"}); !errors.Is(err, ErrChannelLimit) {
+	if extra, err := store.ReserveChannels(ctx, "account", []string{"extra"}); !errors.Is(err, ErrChannelLimit) {
 		if extra != nil {
 			extra.Close()
 		}
@@ -82,22 +80,23 @@ func TestLiveLeaseCannotExpireWhenHeartbeatIsStale(t *testing.T) {
 	}
 }
 func TestDeadChannelLeaseKeepsConservativeGrace(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "leases")
+	root := t.TempDir()
+	store := testStore(root)
+	dir := filepath.Join(root, channelLeaseNamespace)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	hash := sha256.Sum256([]byte("account"))
-	path := filepath.Join(dir, hex.EncodeToString(hash[:]))
+	path := accountJournalPath(dir, "account")
 	id := strings.Repeat("a", 32)
 	for _, test := range []struct {
 		age  time.Duration
 		want error
 	}{{29 * time.Second, ErrChannelLimit}, {31 * time.Second, nil}} {
-		journal := channelLeaseJournal{Leases: []channelLeaseRecord{{ID: id, PID: 999999, Channels: leaseChannels("room", 100), Heartbeat: time.Now().Add(-test.age)}}}
+		journal := channelLeaseJournal{Leases: []channelLeaseRecord{{ID: id, PID: 999999, Channels: leaseChannels("room", 100), Heartbeat: fixedNow.Add(-test.age)}}}
 		if err := writeLeaseJournal(path, journal); err != nil {
 			t.Fatal(err)
 		}
-		lease, err := ReserveChannelsAt(context.Background(), dir, "account", []string{"extra"})
+		lease, err := store.ReserveChannels(context.Background(), "account", []string{"extra"})
 		if !errors.Is(err, test.want) {
 			t.Fatalf("age %s error %v", test.age, err)
 		}
@@ -110,13 +109,13 @@ func TestDeadChannelLeaseKeepsConservativeGrace(t *testing.T) {
 	}
 }
 func TestChannelLeaseProcessHelper(t *testing.T) {
-	dir := os.Getenv("TWI_CHANNEL_LEASE_TEST_DIR")
-	if dir == "" {
+	root := os.Getenv("TWI_CHANNEL_LEASE_TEST_DIR")
+	if root == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if lease, err := ReserveChannelsAt(ctx, dir, "account", []string{"extra"}); !errors.Is(err, ErrChannelLimit) {
+	if lease, err := testStore(root).ReserveChannels(ctx, "account", []string{"extra"}); !errors.Is(err, ErrChannelLimit) {
 		if lease != nil {
 			lease.Close()
 		}
@@ -124,14 +123,15 @@ func TestChannelLeaseProcessHelper(t *testing.T) {
 	}
 }
 func TestChannelLeasesSpanProcesses(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "leases")
-	lease, err := ReserveChannelsAt(context.Background(), dir, "account", leaseChannels("room", 100))
+	root := t.TempDir()
+	store := testStore(root)
+	lease, err := store.ReserveChannels(context.Background(), "account", leaseChannels("room", 100))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lease.Close()
 	child := exec.Command(os.Args[0], "-test.run=^TestChannelLeaseProcessHelper$")
-	child.Env = append(os.Environ(), "TWI_CHANNEL_LEASE_TEST_DIR="+dir)
+	child.Env = append(os.Environ(), "TWI_CHANNEL_LEASE_TEST_DIR="+root)
 	if output, err := child.CombinedOutput(); err != nil {
 		t.Fatalf("child %v: %s", err, output)
 	}
@@ -141,8 +141,8 @@ func TestChannelLeasesSpanProcesses(t *testing.T) {
 // channel form (NET-017): " #ROOM0 " is the room "room0" already held, so it
 // does not count as a 101st room.
 func TestChannelLeaseCanonicalizesLikeChannelKey(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "leases")
-	lease, err := ReserveChannelsAt(context.Background(), dir, "account", leaseChannels("room", 100))
+	store := testStore(t.TempDir())
+	lease, err := store.ReserveChannels(context.Background(), "account", leaseChannels("room", 100))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,17 +155,18 @@ func TestChannelLeaseCanonicalizesLikeChannelKey(t *testing.T) {
 // TestChannelLeaseRecordOverTheCapIsInvalid pins the journal check that no
 // single record holds more than 100 rooms (NET-017).
 func TestChannelLeaseRecordOverTheCapIsInvalid(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "leases")
+	root := t.TempDir()
+	store := testStore(root)
+	dir := filepath.Join(root, channelLeaseNamespace)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	hash := sha256.Sum256([]byte("account"))
-	path := filepath.Join(dir, hex.EncodeToString(hash[:]))
-	journal := channelLeaseJournal{Leases: []channelLeaseRecord{{ID: strings.Repeat("a", 32), PID: os.Getpid(), Channels: leaseChannels("room", 101), Heartbeat: time.Now()}}}
+	path := accountJournalPath(dir, "account")
+	journal := channelLeaseJournal{Leases: []channelLeaseRecord{{ID: strings.Repeat("a", 32), PID: os.Getpid(), Channels: leaseChannels("room", 101), Heartbeat: fixedNow}}}
 	if err := writeLeaseJournal(path, journal); err != nil {
 		t.Fatal(err)
 	}
-	lease, err := ReserveChannelsAt(context.Background(), dir, "account", []string{"extra"})
+	lease, err := store.ReserveChannels(context.Background(), "account", []string{"extra"})
 	if lease != nil {
 		lease.Close()
 	}

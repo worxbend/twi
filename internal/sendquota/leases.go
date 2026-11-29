@@ -3,13 +3,11 @@ package sendquota
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +43,7 @@ type channelLeaseJournal struct {
 type ChannelLease struct {
 	mu        sync.Mutex
 	path, id  string
+	now       func() time.Time
 	channels  []string
 	release   func()
 	cancel    context.CancelFunc
@@ -54,14 +53,19 @@ type ChannelLease struct {
 	reclaimed int
 }
 
+// ReserveChannels forwards to Default().ReserveChannels for callers not yet
+// given a Store.
 func ReserveChannels(ctx context.Context, account string, channels []string) (*ChannelLease, error) {
-	dir, err := defaultStateDir("channel-leases")
+	return Default().ReserveChannels(ctx, account, channels)
+}
+
+// ReserveChannels leases channels for account until Close. The lease counts
+// against the account's room cap across every process sharing the Store.
+func (s *Store) ReserveChannels(ctx context.Context, account string, channels []string) (*ChannelLease, error) {
+	dir, err := s.dir(channelLeaseNamespace)
 	if err != nil {
 		return nil, err
 	}
-	return ReserveChannelsAt(ctx, dir, account, channels)
-}
-func ReserveChannelsAt(ctx context.Context, dir, account string, channels []string) (*ChannelLease, error) {
 	if err := ensureStateDir(dir, "channel lease directory must be private"); err != nil {
 		return nil, err
 	}
@@ -70,13 +74,12 @@ func ReserveChannelsAt(ctx context.Context, dir, account string, channels []stri
 		return nil, err
 	}
 	id := hex.EncodeToString(nonce)
-	hash := sha256.Sum256([]byte(strings.ToLower(account)))
-	path := filepath.Join(dir, hex.EncodeToString(hash[:]))
+	path := accountJournalPath(dir, strings.ToLower(account))
 	release, err := lock(ctx, path+"-"+id+".lease")
 	if err != nil {
 		return nil, err
 	}
-	lease := &ChannelLease{path: path, id: id, release: release, errors: make(chan error, 1), done: make(chan struct{})}
+	lease := &ChannelLease{path: path, id: id, now: s.clock, release: release, errors: make(chan error, 1), done: make(chan struct{})}
 	if err = lease.update(ctx, channels, false); err != nil {
 		release()
 		_ = os.Remove(path + "-" + id + ".lease")
@@ -172,7 +175,7 @@ func (l *ChannelLease) update(ctx context.Context, channels []string, remove boo
 	if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := l.now()
 	kept := journal.Leases[:0]
 	for _, record := range journal.Leases {
 		if record.ID == l.id {

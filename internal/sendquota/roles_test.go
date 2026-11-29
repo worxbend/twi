@@ -87,7 +87,7 @@ func TestRoleChannelPacingAndExplicitIntervals(t *testing.T) {
 func TestLegacyJournalCooldownAndUnknownRoleFailClosed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "permits")
 	now := time.Now().UTC()
-	data, err := json.Marshal(journal{Permits: []permit{{At: now, Channel: "alpha", Until: now.Add(5 * time.Second)}}})
+	data, err := json.Marshal(journal{Permits: []permitRecord{{At: now, Channel: "alpha", Until: now.Add(5 * time.Second)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,38 +106,42 @@ func TestLegacyJournalCooldownAndUnknownRoleFailClosed(t *testing.T) {
 }
 
 func TestMixedRoleProcessHelper(t *testing.T) {
-	dir := os.Getenv("TWI_ROLE_QUOTA_DIR")
-	if dir == "" {
+	root := os.Getenv("TWI_ROLE_QUOTA_DIR")
+	if root == "" {
 		return
 	}
+	store := testStore(root)
+	vip := Permit{Account: "mixed-account", Channel: "own", Role: RoleVIP, Policy: FailFast}
 	for i := range 80 {
-		if err := AcquireRoleAt(context.Background(), dir, "mixed-account", "own", RoleVIP, true, 0); err != nil {
+		if err := store.AcquireForRole(context.Background(), vip); err != nil {
 			t.Fatalf("privileged%d: %v", i, err)
 		}
 	}
-	if err := AcquireRoleAt(context.Background(), dir, "mixed-account", "own", RoleVIP, true, 0); !errors.Is(err, ErrLimited) {
+	if err := store.AcquireForRole(context.Background(), vip); !errors.Is(err, ErrLimited) {
 		t.Fatalf("privileged overflow: %v", err)
 	}
-	if err := AcquireAt(context.Background(), dir, "mixed-account", "normal", true, 0); !errors.Is(err, ErrLimited) {
+	if err := store.AcquireForRole(context.Background(), failFast("mixed-account", "normal")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("normal overflow: %v", err)
 	}
 }
 func TestMixedRoleReservationsRemainSharedAfterProcessExit(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "quota")
+	root := t.TempDir()
+	store := testStore(root)
 	for i := range 20 {
-		if err := AcquireAt(context.Background(), dir, "mixed-account", fmt.Sprintf("channel%d", i), true, 0); err != nil {
+		if err := store.AcquireForRole(context.Background(), failFast("mixed-account", fmt.Sprintf("channel%d", i))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	child := exec.Command(os.Args[0], "-test.run=^TestMixedRoleProcessHelper$")
-	child.Env = append(os.Environ(), "TWI_ROLE_QUOTA_DIR="+dir)
+	child.Env = append(os.Environ(), "TWI_ROLE_QUOTA_DIR="+root)
 	if output, err := child.CombinedOutput(); err != nil {
 		t.Fatalf("child %v: %s", err, output)
 	}
-	if err := AcquireRoleAt(context.Background(), dir, "mixed-account", "own", RoleBroadcaster, true, 0); !errors.Is(err, ErrLimited) {
+	own := Permit{Account: "mixed-account", Channel: "own", Role: RoleBroadcaster, Policy: FailFast}
+	if err := store.AcquireForRole(context.Background(), own); !errors.Is(err, ErrLimited) {
 		t.Fatalf("exited child permits lost: %v", err)
 	}
-	if err := AcquireAt(context.Background(), dir, "separate-account", "normal", true, 0); err != nil {
+	if err := store.AcquireForRole(context.Background(), failFast("separate-account", "normal")); err != nil {
 		t.Fatal(err)
 	}
 }

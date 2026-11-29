@@ -3,15 +3,10 @@ package sendquota
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"sort"
 	"time"
-
-	"github.com/worxbend/twi/internal/paths"
 )
 
 var ErrLimited = errors.New("local Twitch send quota exhausted")
@@ -30,7 +25,7 @@ const (
 func (r Role) Privileged() bool { return r == RoleBroadcaster || r == RoleModerator || r == RoleVIP }
 func (r Role) valid() bool      { return r == RoleNormal || r.Privileged() }
 
-type permit struct {
+type permitRecord struct {
 	Role          Role      `json:"role,omitempty"`
 	ExplicitUntil time.Time `json:"explicit_until,omitempty"`
 	At            time.Time `json:"at"`
@@ -38,7 +33,7 @@ type permit struct {
 	Until         time.Time `json:"until"`
 }
 type journal struct {
-	Permits []permit `json:"permits"`
+	Permits []permitRecord `json:"permits"`
 }
 
 var quotaJournal = journalFile{
@@ -48,47 +43,64 @@ var quotaJournal = journalFile{
 	invalid:   "invalid quota journal",
 }
 
-// Acquire reserves before sending; crashes consume a permit until its window expires.
-func Acquire(ctx context.Context, account, channel string, fail bool, interval time.Duration) error {
-	return AcquireForRole(ctx, account, channel, RoleNormal, fail, interval)
+// WaitPolicy says what a send permit request does while the quota is spent.
+// The zero value waits.
+type WaitPolicy int
+
+const (
+	// Wait blocks until the permit frees up or the context ends.
+	Wait WaitPolicy = iota
+	// FailFast returns ErrLimited at once.
+	FailFast
+)
+
+// Permit is one request to send to a channel.
+type Permit struct {
+	Account string
+	Channel string
+	Role    Role
+	Policy  WaitPolicy
+	// Interval is the caller's minimum gap between sends to Channel. It is
+	// retained across processes and never relaxed.
+	Interval time.Duration
 }
 
-// AcquireForRole applies both shared account buckets. Every reservation counts
-// against the normal 20/30s bucket; proven privileged destinations may continue
-// up to 100/30s and are exempt from the platform's per-channel one-second pace.
-// Explicit caller intervals are retained across processes and never relaxed.
+// FailFastIf returns Wait, or FailFast when fail is true. It adapts a
+// command-line "fail rather than wait" flag.
+func FailFastIf(fail bool) WaitPolicy {
+	if fail {
+		return FailFast
+	}
+	return Wait
+}
+
+// AcquireForRole forwards to Default().AcquireForRole for callers not yet
+// given a Store.
 func AcquireForRole(ctx context.Context, account, channel string, role Role, fail bool, interval time.Duration) error {
-	dir, err := defaultStateDir("send-quota")
+	return Default().AcquireForRole(ctx, Permit{Account: account, Channel: channel, Role: role, Policy: FailFastIf(fail), Interval: interval})
+}
+
+// AcquireForRole reserves before sending; a crash consumes the permit until
+// its window expires. It applies both shared account buckets. Every
+// reservation counts against the normal 20/30s bucket; proven privileged
+// destinations may continue up to 100/30s and are exempt from the platform's
+// per-channel one-second pace. Explicit caller intervals are retained across
+// processes and never relaxed.
+func (s *Store) AcquireForRole(ctx context.Context, permit Permit) error {
+	dir, err := s.dir(sendPermitNamespace)
 	if err != nil {
 		return err
 	}
-	return AcquireRoleAt(ctx, dir, account, channel, role, fail, interval)
-}
-
-// defaultStateDir is the namespace directory under twi's state dir that the
-// package-level helpers use when the caller passes no explicit directory.
-func defaultStateDir(namespace string) (string, error) {
-	base, err := paths.System().StateDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, namespace), nil
-}
-func AcquireAt(ctx context.Context, dir, account, channel string, fail bool, interval time.Duration) error {
-	return AcquireRoleAt(ctx, dir, account, channel, RoleNormal, fail, interval)
-}
-func AcquireRoleAt(ctx context.Context, dir, account, channel string, role Role, fail bool, interval time.Duration) error {
-	if !role.valid() {
+	if !permit.Role.valid() {
 		return errors.New("invalid Twitch send role")
 	}
-	if interval < 0 {
+	if permit.Interval < 0 {
 		return errors.New("send interval must not be negative")
 	}
 	if err := ensureStateDir(dir, "quota directory must be private and not a symlink"); err != nil {
 		return err
 	}
-	hash := sha256.Sum256([]byte(account))
-	path := filepath.Join(dir, hex.EncodeToString(hash[:]))
+	path := accountJournalPath(dir, permit.Account)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -97,7 +109,7 @@ func AcquireRoleAt(ctx context.Context, dir, account, channel string, role Role,
 		if err != nil {
 			return err
 		}
-		wait, err := reserveRoleAt(path, channel, role, interval, time.Now().UTC())
+		wait, err := reserveRoleAt(path, permit.Channel, permit.Role, permit.Interval, s.clock())
 		release()
 		if err != nil {
 			return err
@@ -105,22 +117,15 @@ func AcquireRoleAt(ctx context.Context, dir, account, channel string, role Role,
 		if wait <= 0 {
 			return nil
 		}
-		if fail {
+		if permit.Policy == FailFast {
 			return ErrLimited
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
+		if err := sleepCtx(ctx, wait); err != nil {
+			return err
 		}
 	}
 }
 
-func reserveAt(path, channel string, interval time.Duration, now time.Time) (time.Duration, error) {
-	return reserveRoleAt(path, channel, RoleNormal, interval, now)
-}
 func reserveRoleAt(path, channel string, role Role, interval time.Duration, now time.Time) (time.Duration, error) {
 	if !role.valid() {
 		return 0, errors.New("invalid Twitch send role")
@@ -182,7 +187,7 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 	if interval > 0 {
 		explicitUntil = now.Add(interval)
 	}
-	data.Permits = append(data.Permits, permit{At: now, Channel: channel, Until: now.Add(effectiveInterval), Role: role, ExplicitUntil: explicitUntil})
+	data.Permits = append(data.Permits, permitRecord{At: now, Channel: channel, Until: now.Add(effectiveInterval), Role: role, ExplicitUntil: explicitUntil})
 	bytes, err := json.Marshal(data)
 	if err != nil {
 		return 0, err

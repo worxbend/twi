@@ -2,11 +2,8 @@ package sendquota
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"time"
 )
 
@@ -17,24 +14,39 @@ var connectionJournal = journalFile{
 	invalid:   "invalid connection quota journal",
 }
 
-// AcquireConnection coordinates normal-account IRC joins and managed authentication attempts.
-// Join permits are reserved at the upstream writer boundary, including automatic rejoin.
+// ConnectionKind names an IRC connection permit bucket. Its value is part of
+// the journal file name.
+type ConnectionKind string
+
+const (
+	// ConnectionAuth counts managed authentication attempts.
+	ConnectionAuth ConnectionKind = "auth"
+	// ConnectionJoins counts channel JOINs, automatic rejoins included.
+	ConnectionJoins ConnectionKind = "joins"
+)
+
+// AcquireConnection forwards to Default().AcquireConnection for callers not
+// yet given a Store.
 func AcquireConnection(ctx context.Context, account, kind string, count int) error {
-	dir, err := defaultStateDir("connection-quota")
+	return Default().AcquireConnection(ctx, account, ConnectionKind(kind), count)
+}
+
+// AcquireConnection coordinates normal-account IRC joins and managed
+// authentication attempts, waiting until count permits of kind are free.
+// Join permits are reserved at the upstream writer boundary, including
+// automatic rejoin.
+func (s *Store) AcquireConnection(ctx context.Context, account string, kind ConnectionKind, count int) error {
+	dir, err := s.dir(connectionPermitNamespace)
 	if err != nil {
 		return err
 	}
-	return AcquireConnectionAt(ctx, dir, account, kind, count)
-}
-func AcquireConnectionAt(ctx context.Context, dir, account, kind string, count int) error {
-	if count < 1 || count > 20 || (kind != "joins" && kind != "auth") {
+	if count < 1 || count > 20 || (kind != ConnectionJoins && kind != ConnectionAuth) {
 		return errors.New("invalid IRC connection permit request")
 	}
 	if err := ensureStateDir(dir, "connection quota directory must be private"); err != nil {
 		return err
 	}
-	hash := sha256.Sum256([]byte(account))
-	path := filepath.Join(dir, hex.EncodeToString(hash[:])+"-"+kind)
+	path := accountJournalPath(dir, account) + "-" + string(kind)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -43,7 +55,7 @@ func AcquireConnectionAt(ctx context.Context, dir, account, kind string, count i
 		if err != nil {
 			return err
 		}
-		delay, err := reserveConnectionAt(path, count, time.Now().UTC())
+		delay, err := reserveConnectionAt(path, count, s.clock())
 		release()
 		if err != nil {
 			return err
@@ -51,12 +63,8 @@ func AcquireConnectionAt(ctx context.Context, dir, account, kind string, count i
 		if delay <= 0 {
 			return nil
 		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
+		if err := sleepCtx(ctx, delay); err != nil {
+			return err
 		}
 	}
 }
