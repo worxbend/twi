@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -76,6 +77,30 @@ func (r CredentialRecord) ToAuth() auth.Credential {
 		Scopes:    cloneCredentialScopes(r.Scopes),
 		ExpiresAt: r.ExpiresAt,
 	}
+}
+
+// WithRefreshedTokens returns the record holding the rotation a refresh
+// produced, stamped with its time. The expiry belongs to the replaced access
+// token, so it is always replaced; zero means Twitch did not say. An empty
+// token, token type or scope list means Twitch did not rotate or report it,
+// and the saved value stays. The saved identity never changes.
+func (r CredentialRecord) WithRefreshedTokens(refreshed auth.RefreshResult) CredentialRecord {
+	r = r.Clone()
+	if refreshed.AccessToken.Present() {
+		r.AccessToken = refreshed.AccessToken
+	}
+	if refreshed.RefreshToken.Present() {
+		r.RefreshToken = refreshed.RefreshToken
+	}
+	if tokenType := strings.TrimSpace(refreshed.TokenType); tokenType != "" {
+		r.TokenType = tokenType
+	}
+	if len(refreshed.Scopes) > 0 {
+		r.Scopes = cloneCredentialScopes(refreshed.Scopes)
+	}
+	r.ExpiresAt = refreshed.ExpiresAt
+	r.UpdatedAt = refreshed.RefreshedAt.UTC()
+	return r
 }
 
 // Redactor returns an auth redactor configured with all secret values in the

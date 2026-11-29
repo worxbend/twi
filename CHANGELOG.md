@@ -71,6 +71,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- A token refresh now saves the new token's expiry, token type, scopes and
+  update time in the saved login, not only the two tokens. The credential
+  file used to keep the replaced token's `expires_at` and `updated_at`, and
+  `twi account show` kept listing the scopes from login time.
 - A slow OAuth token validation or refresh no longer stalls `consume`,
   `produce` and `twi chat` IRC: Helix and EventSub calls read the current
   token without waiting for it. Concurrent refreshes of one account in a

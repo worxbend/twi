@@ -3,7 +3,9 @@ package credentials
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/storage/storagetest"
@@ -64,5 +66,42 @@ func TestRotationRefusesAMissingRecord(t *testing.T) {
 	}
 	if saves := store.SavedRecords(); len(saves) != 0 {
 		t.Fatalf("PersistRotation saved %d records into an empty store", len(saves))
+	}
+}
+
+// SEC-012: a persisted refresh stamps the record with the rotation's expiry,
+// token type, scopes and time, so `twi account show` and doctor stop
+// reporting the replaced token's expiry. Twitch omits a refresh token it did
+// not rotate; the saved one stays.
+func TestPersistRotationStampsExpiryAndUpdateTime(t *testing.T) {
+	t.Parallel()
+	saved := savedRecord()
+	saved.TokenType = "old-type"
+	saved.Scopes = []auth.Scope{auth.ScopeChatRead}
+	saved.ExpiresAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	saved.UpdatedAt = saved.ExpiresAt
+	store := storagetest.NewMemoryCredentialStore()
+	store.SetCredentials(saved)
+	refreshedAt := time.Date(2026, 11, 29, 12, 0, 0, 0, time.FixedZone("CET", 3600))
+	rotation := auth.RefreshResult{
+		AccessToken: "oauth:rotated-access", TokenType: "bearer",
+		Scopes:    []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
+		ExpiresAt: refreshedAt.Add(4 * time.Hour), RefreshedAt: refreshedAt,
+	}
+
+	err := PersistRotation(context.Background(), store, rotation)
+
+	got, _, loadErr := store.LoadCredentials(context.Background())
+	if err != nil || loadErr != nil {
+		t.Fatalf("PersistRotation = %v, load = %v", err, loadErr)
+	}
+	if !got.ExpiresAt.Equal(rotation.ExpiresAt) || got.UpdatedAt != refreshedAt.UTC() {
+		t.Errorf("saved expiry %v updated %v, want %v and %v", got.ExpiresAt, got.UpdatedAt, rotation.ExpiresAt, refreshedAt.UTC())
+	}
+	if got.TokenType != "bearer" || !slices.Equal(got.Scopes, rotation.Scopes) {
+		t.Errorf("saved token type %q scopes %v, want bearer %v", got.TokenType, got.Scopes, rotation.Scopes)
+	}
+	if got.AccessToken != "oauth:rotated-access" || got.RefreshToken != saved.RefreshToken {
+		t.Error("saved record does not hold the rotated access token and the kept refresh token")
 	}
 }

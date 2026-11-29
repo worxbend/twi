@@ -154,8 +154,11 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 		t.Fatalf("sender runtimeauth Reload set %t, Persist set %t; want both set for the saved token", senderAuth.Reload != nil, senderAuth.Persist != nil)
 	}
 	// Persist is the only rule that writes refreshed tokens (CLI-006): it
-	// rotates both tokens and keeps the saved identity.
-	if err := senderAuth.Persist(context.Background(), auth.RefreshResult{AccessToken: "oauth:rotated-access", RefreshToken: "rotated-refresh"}); err != nil {
+	// rotates both tokens, stamps the expiry and update time (SEC-012) and
+	// keeps the saved identity.
+	refreshedAt := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	rotation := auth.RefreshResult{AccessToken: "oauth:rotated-access", RefreshToken: "rotated-refresh", ExpiresAt: refreshedAt.Add(4 * time.Hour), RefreshedAt: refreshedAt}
+	if err := senderAuth.Persist(context.Background(), rotation); err != nil {
 		t.Fatalf("Persist returned error: %v", err)
 	}
 	saved, ok, err := store.LoadCredentials(context.Background())
@@ -164,6 +167,9 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	}
 	if saved.AccessToken.Reveal() != "oauth:rotated-access" || saved.RefreshToken.Reveal() != "rotated-refresh" {
 		t.Fatal("saved record does not hold the rotated tokens")
+	}
+	if !saved.ExpiresAt.Equal(rotation.ExpiresAt) || !saved.UpdatedAt.Equal(refreshedAt) {
+		t.Fatalf("saved expiry %v updated %v, want %v and %v", saved.ExpiresAt, saved.UpdatedAt, rotation.ExpiresAt, refreshedAt)
 	}
 	if saved.Login != "saved" || saved.ClientID != "saved-client" {
 		t.Fatalf("saved identity = (%q, %q), want the stored (saved, saved-client)", saved.Login, saved.ClientID)

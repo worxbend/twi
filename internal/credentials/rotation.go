@@ -26,17 +26,15 @@ func ReloadSaved(ctx context.Context, store storage.CredentialStore, clientSecre
 	return tokenCredentials(record, clientSecret), nil
 }
 
-// PersistRotation writes the rotated tokens of refreshed to the saved record
-// of store, keeping the saved identity. It is the one rule that saves a
-// refreshed token.
+// PersistRotation writes refreshed to the saved record of store, keeping the
+// saved identity; see storage.CredentialRecord.WithRefreshedTokens. It is the
+// one rule that saves a refreshed token.
 func PersistRotation(ctx context.Context, store storage.CredentialStore, refreshed auth.RefreshResult) error {
 	record, err := loadSaved(ctx, store)
 	if err != nil {
 		return err
 	}
-	record.AccessToken = refreshed.AccessToken
-	record.RefreshToken = refreshed.RefreshToken
-	return store.SaveCredentials(ctx, record)
+	return store.SaveCredentials(ctx, record.WithRefreshedTokens(refreshed))
 }
 
 func loadSaved(ctx context.Context, store storage.CredentialStore) (storage.CredentialRecord, error) {
