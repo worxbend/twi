@@ -146,17 +146,17 @@ func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
 		}),
 		Persist: func(context.Context, auth.TokenCredentials) error { return diskFull }}
-	refresh, onRefresh, _ := sharedIRCRefresh(authConfig, holder)
+	account := sharedIRCRefresh(authConfig, holder)
 
-	refreshed, err := refresh(context.Background(), time.Now())
+	refreshed, err := account.refresh(context.Background(), time.Now())
 
 	if err != nil || holder.current().Access.Reveal() != "oauth:replacement" || holder.current().Refresh.Reveal() != "rotated" {
 		t.Fatalf("refresh = %v; holder keeps the rotated tokens: %t", err, holder.current().Access.Reveal() == "oauth:replacement")
 	}
-	if err := onRefresh(context.Background(), refreshed); !errors.Is(err, diskFull) {
+	if err := account.onRefresh(context.Background(), refreshed); !errors.Is(err, diskFull) {
 		t.Fatalf("first OnOAuthRefresh = %v, want the persist failure", err)
 	}
-	if err := onRefresh(context.Background(), refreshed); err != nil {
+	if err := account.onRefresh(context.Background(), refreshed); err != nil {
 		t.Fatalf("second OnOAuthRefresh = %v, want nil: the failure is reported once", err)
 	}
 }
