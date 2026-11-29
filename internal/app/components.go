@@ -64,11 +64,18 @@ func backgroundSpaces(count int, background string) string {
 // ANSI reset would otherwise drop everything after it to the terminal's
 // default background.
 func renderRuns(width int, background string, runs ...run) string {
+	line, used := renderRunsUnpadded(width, background, runs...)
+	return line + backgroundSpaces(width-used, background)
+}
+
+// renderRunsUnpadded is renderRuns without the trailing padding: the runs
+// truncated to at most width cells, and the cells they occupy. Callers that
+// lay out their own padding, like the composer, start from it.
+func renderRunsUnpadded(width int, background string, runs ...run) (line string, used int) {
 	if width <= 0 {
-		return ""
+		return "", 0
 	}
 	var builder strings.Builder
-	used := 0
 	for _, piece := range runs {
 		if used >= width {
 			break
@@ -89,12 +96,7 @@ func renderRuns(width int, background string, runs ...run) string {
 			Render(text))
 		used += termtext.Width(text)
 	}
-	if used < width {
-		builder.WriteString(lipgloss.NewStyle().
-			Background(lipgloss.Color(background)).
-			Render(strings.Repeat(" ", width-used)))
-	}
-	return builder.String()
+	return builder.String(), used
 }
 
 // keycap styles one keyboard hint the way help and footer surfaces draw it:

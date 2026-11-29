@@ -48,8 +48,8 @@ func (m shellModel) composerView(layout shellLayout) string {
 			railColor = m.theme.Accent
 		}
 	}
-	for _, segments := range panelLines {
-		body := renderComposerSegments(segments, contentWidth, m.theme.Surface)
+	for _, runs := range panelLines {
+		body, _ := renderRunsUnpadded(contentWidth, m.theme.Surface, runs...)
 		body = backgroundSpaces(bodyPadding, m.theme.Surface) + body
 		body += backgroundSpaces(bodyWidth-lipgloss.Width(body), m.theme.Surface)
 		panel := lipgloss.NewStyle().
@@ -238,29 +238,4 @@ func (m shellModel) composerCursorVisible() bool {
 		interval = time.Second
 	}
 	return (m.frames.lastFrameAt.UnixNano()/int64(interval))%2 == 0
-}
-
-func renderComposerSegments(segments []run, width int, background string) string {
-	if width <= 0 {
-		return ""
-	}
-	var builder strings.Builder
-	remaining := width
-	for _, segment := range segments {
-		if remaining <= 0 {
-			break
-		}
-		text := termtext.Take(segment.text, remaining)
-		if text == "" {
-			continue
-		}
-		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(segment.foreground)).
-			Background(lipgloss.Color(background)).
-			Bold(segment.bold).
-			Italic(segment.italic).
-			Render(text))
-		remaining -= termtext.Width(text)
-	}
-	return builder.String()
 }
