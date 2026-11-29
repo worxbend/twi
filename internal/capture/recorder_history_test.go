@@ -113,8 +113,14 @@ func TestRecorderPartChannelLeavesOthersHealthy(t *testing.T) {
 	at := time.Now().UTC()
 	h.Offer(readyEvent("alpha", at))
 	h.Offer(readyEvent("beta", at))
-	h.PartChannel("alpha", at.Add(time.Millisecond))
 	s := h.reader(t)
+	// Healthy fails for a channel the run goroutine has not begun yet, so
+	// wait for both captures first: only then does a failing alpha prove
+	// the part landed.
+	eventually(t, func() bool {
+		return s.Healthy(ctx, []string{"alpha", "beta"}, at) == nil
+	}, "ready channels never became healthy")
+	h.PartChannel("alpha", at.Add(time.Millisecond))
 	eventually(t, func() bool {
 		return errors.Is(s.Healthy(ctx, []string{"alpha"}, at), history.ErrIncomplete)
 	}, "parted channel stayed healthy")
