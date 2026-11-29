@@ -250,6 +250,12 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- `twi record` handles an `upstream_overflow` gap like `--record-history`
+  does: the capture interval no longer ends and restarts, the gap is written
+  only for channels that have joined, and it carries the lost count when
+  exactly one channel has joined. `twi history status` shows one capture
+  across the overflow, and fewer gap rows when some channels never joined.
+  Coverage checks give the same answers as before.
 - When the reader falls behind, EventSub chat now drops the oldest unread
   event, as IRC does, instead of the newest, so the latest messages and
   moderation events survive a burst. Dropped events still count toward the

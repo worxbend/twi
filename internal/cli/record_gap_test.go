@@ -20,7 +20,9 @@ import (
 
 // gapScriptReader plays one scripted connection: alpha joins, Twitch asks for
 // a reconnect, alpha rejoins, the reader drops two events, then the transport
-// disconnects.
+// disconnects. The service checks the drop counter as soon as it receives an
+// event, so an unselected fence message makes sure the rejoin was handled
+// before the drop: an overflow gap is recorded only for a ready channel.
 type gapScriptReader struct{ dropped atomic.Uint64 }
 
 func (r *gapScriptReader) Close() error          { return nil }
@@ -34,6 +36,7 @@ func (r *gapScriptReader) Connect(ctx context.Context) (<-chan twitch.Event, err
 			joined,
 			{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect}},
 			joined,
+			{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "fence", Channel: "zeta", AuthorLogin: "viewer", Text: "unselected"}},
 			{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect}},
 		}
 		for i, e := range script {

@@ -89,11 +89,11 @@ var recordOverflowCases = []recordOverflowCase{
 		selected: []string{"alpha", "beta", "gamma"},
 		ready:    []string{"alpha", "beta"},
 		today: recordedCoverage{
-			captures: []string{"alpha join-overflow", "alpha overflow-disconnect", "beta join-overflow", "beta overflow-disconnect"},
+			captures: []string{"alpha join-disconnect", "beta join-disconnect"},
 			gaps: []string{
 				"alpha disconnected lost=-", "alpha upstream_overflow lost=-",
 				"beta disconnected lost=-", "beta upstream_overflow lost=-",
-				"gamma disconnected lost=-", "gamma upstream_overflow lost=-",
+				"gamma disconnected lost=-",
 			},
 		},
 		target: recordedCoverage{
@@ -109,8 +109,8 @@ var recordOverflowCases = []recordOverflowCase{
 		selected: []string{"alpha", "beta"},
 		ready:    []string{"alpha"},
 		today: recordedCoverage{
-			captures: []string{"alpha join-overflow", "alpha overflow-disconnect"},
-			gaps:     []string{"alpha disconnected lost=-", "alpha upstream_overflow lost=-", "beta disconnected lost=-", "beta upstream_overflow lost=-"},
+			captures: []string{"alpha join-disconnect"},
+			gaps:     []string{"alpha disconnected lost=-", "alpha upstream_overflow lost=5", "beta disconnected lost=-"},
 		},
 		target: recordedCoverage{
 			captures: []string{"alpha join-disconnect"},

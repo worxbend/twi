@@ -193,32 +193,27 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 				if err = flush(ctx); err != nil {
 					return storageFail(err)
 				}
+				if !e.Gap.InvalidatesReadiness() {
+					if err = recordOverflow(ctx, store, e, ready); err != nil {
+						return storageFail(err)
+					}
+					dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
+					continue
+				}
 				if err = store.EndCapture(ctx, session, e.At, false); err != nil {
 					return storageFail(err)
 				}
 				for _, ch := range o.channels {
-					lost := int64(e.Lost)
 					start := e.Since
 					if start.IsZero() {
 						start = e.At
 					}
 					g := history.Gap{Channel: ch, Start: start, End: e.At.Add(time.Nanosecond), Cause: string(e.Gap)}
-					if e.Lost > 0 && len(o.channels) == 1 {
-						g.Lost = &lost
-					}
 					if err = store.AddGap(ctx, g); err != nil {
 						return storageFail(err)
 					}
 				}
-				if e.Gap.InvalidatesReadiness() {
-					clear(ready)
-				} else {
-					for ch := range ready {
-						if err = store.BeginCapture(ctx, ch, session, *transport, e.At); err != nil {
-							return storageFail(err)
-						}
-					}
-				}
+				clear(ready)
 				dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
 			case chatservice.EventReceived:
 				rec, ok := output.FromEvent(e.Twitch, e.At, *transport)
@@ -234,4 +229,26 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 			}
 		}
 	}
+}
+
+// recordOverflow records counted upstream loss inside coverage, per the ADR
+// 0008 addendum: coverage continues, each ready channel gets a gap, and the
+// lost count is attached only when exactly one channel is ready, because an
+// aggregate count over several channels belongs to none of them.
+func recordOverflow(ctx context.Context, store *history.Store, e chatservice.Event, ready map[string]bool) error {
+	start := e.Since
+	if start.IsZero() {
+		start = e.At
+	}
+	for channel := range ready {
+		gap := history.Gap{Channel: channel, Start: start, End: e.At.Add(time.Nanosecond), Cause: string(e.Gap)}
+		if len(ready) == 1 && e.Lost > 0 {
+			lost := int64(e.Lost)
+			gap.Lost = &lost
+		}
+		if err := store.AddGap(ctx, gap); err != nil {
+			return err
+		}
+	}
+	return nil
 }
