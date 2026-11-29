@@ -19,6 +19,13 @@ func newLiveModelWithClock(channel string, cfg config.Config, client livechat.So
 	return newLiveModelWithClockAndOptions(channel, cfg, client, clock, ClientOptions{})
 }
 
+// newTestShellModel builds a model through the production constructor, so a
+// test gets the same invariants (channel set, row cache, lifetime) the shell
+// relies on. Use it instead of a shellModel literal.
+func newTestShellModel() shellModel {
+	return newShellModel("chat", config.Default(), nil)
+}
+
 func newMockModel(channel string, cfg config.Config) shellModel {
 	return newMockModelWithClock(channel, cfg, nil)
 }

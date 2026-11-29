@@ -177,5 +177,3 @@ func TestQuietOffDoesNotScheduleRedraw(t *testing.T) {
 		t.Fatal("quiet animation-off model schedules continuous redraw")
 	}
 }
-
-var _ tea.Model = shellModel{}

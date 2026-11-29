@@ -195,7 +195,7 @@ func TestTrimChatByteSamples(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			model := shellModel{}
+			model := newTestShellModel()
 			model.runtime.chatByteSamples = tt.samples
 			model.trimChatByteSamples(now)
 			if len(model.runtime.chatByteSamples) != tt.want {
@@ -206,7 +206,7 @@ func TestTrimChatByteSamples(t *testing.T) {
 }
 
 func TestRecordChatBytesTrimsWithoutFrameTick(t *testing.T) {
-	model := shellModel{}
+	model := newTestShellModel()
 	model.runtime.chatByteSamples = []chatByteSample{
 		{at: time.Now().Add(-time.Minute), bytes: 100},
 	}
