@@ -71,8 +71,8 @@ func (c *HistoryChatSource) run(ctx context.Context, store *history.Store, query
 	fail := func(err error) {
 		state(ConnectionState{Status: ConnectionFailed, Detail: "local history read failed", Err: err, At: time.Now()})
 	}
-	emit := func(record automation.Record) bool {
-		current, visible, err := store.Refresh(ctx, record, true)
+	emit := func(stored history.StoredRecord) bool {
+		current, visible, err := store.Refresh(ctx, stored, true)
 		if err != nil {
 			fail(err)
 			return false
@@ -80,7 +80,7 @@ func (c *HistoryChatSource) run(ctx context.Context, store *history.Store, query
 		if !visible {
 			return true
 		}
-		record = current
+		record := current.Record
 		if record.Type == "message" && record.Deleted {
 			return true
 		}

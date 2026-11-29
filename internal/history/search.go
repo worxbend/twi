@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
-
-	"github.com/worxbend/twi/internal/automation"
 )
 
 // createSearch adds an external-content FTS index (schema 6).
@@ -27,7 +25,7 @@ var searchSchemaDDL = `
 
 // Search matches a literal phrase. FTS operators and SQL are never evaluated
 // from user input. Results contain only retained, unmoderated messages.
-func (s *Store) Search(ctx context.Context, phrase string, channels []string, limit int) ([]automation.Record, error) {
+func (s *Store) Search(ctx context.Context, phrase string, channels []string, limit int) ([]StoredRecord, error) {
 	if strings.TrimSpace(phrase) == "" || len(phrase) > 4096 || limit < 1 || limit > 1000 {
 		return nil, errors.New("search requires a phrase up to 4096 bytes and limit between 1 and 1000")
 	}

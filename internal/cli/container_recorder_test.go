@@ -89,7 +89,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 	}
 	defer store.Close()
 	rows, _, err := store.ReadAfter(context.Background(), history.Query{}, 0, 10)
-	if err != nil || len(rows) != 1 || rows[0].ID != "fixture-message" {
+	if err != nil || len(rows) != 1 || rows[0].Record.ID != "fixture-message" {
 		t.Fatal("shutdown lost observed event", rows, err)
 	}
 	status, err := store.Status(context.Background())

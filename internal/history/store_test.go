@@ -27,7 +27,7 @@ func message(channel, id string, at time.Time) automation.Record {
 // readHistory reads q the way production readers do (cli consume_history,
 // app history_chat): retention check, TailBoundary for a Last query, then
 // ReadThrough pages up to the captured high-water mark.
-func readHistory(ctx context.Context, s *Store, q Query) ([]automation.Record, int64, error) {
+func readHistory(ctx context.Context, s *Store, q Query) ([]StoredRecord, int64, error) {
 	if !q.AllowPartial {
 		if e := s.CheckRetention(ctx, q); e != nil {
 			return nil, 0, e
@@ -44,7 +44,7 @@ func readHistory(ctx context.Context, s *Store, q Query) ([]automation.Record, i
 		}
 		high, q.ChannelStarts, q.Last = selection.HighWater, selection.Starts, 0
 	}
-	var records []automation.Record
+	var records []StoredRecord
 	for after := int64(0); after < high; {
 		page, next, e := s.ReadThrough(ctx, q, after, high, 256)
 		if e != nil {
@@ -72,7 +72,7 @@ func TestStoreDedupTailAndCursor(t *testing.T) {
 		t.Fatal("shared observation collapsed")
 	}
 	records, high, e := readHistory(ctx, s, Query{Channels: []string{"alpha", "beta"}, Last: 1, AllowPartial: true})
-	if e != nil || len(records) != 2 || records[0].ID != "3" {
+	if e != nil || len(records) != 2 || records[0].Record.ID != "3" {
 		t.Fatalf("tail %#v %v", records, e)
 	}
 	seq, e := s.ParseCursor(ctx, s.Cursor(high))
@@ -106,11 +106,11 @@ func TestModerationCannotRestoreBody(t *testing.T) {
 	}
 	s.Append(ctx, message("alpha", "1", at))
 	records, _, e := readHistory(ctx, s, Query{Channels: []string{"alpha"}})
-	if e != nil || len(records) != 1 || records[0].Reply.Text != "" {
+	if e != nil || len(records) != 1 || records[0].Record.Reply.Text != "" {
 		t.Fatalf("moderation %#v %v", records, e)
 	}
 	all, _, e := readHistory(ctx, s, Query{Channels: []string{"alpha"}, AllEvents: true})
-	if e != nil || all[0].Text != "" || !all[0].Deleted {
+	if e != nil || all[0].Record.Text != "" || !all[0].Record.Deleted {
 		t.Fatal(all, e)
 	}
 }
@@ -168,7 +168,7 @@ func TestRetentionMonotonicAndLocks(t *testing.T) {
 		t.Fatal(result, e)
 	}
 	r2, _, e := s.Append(ctx, message("alpha", "2", at))
-	if e != nil || r2.Sequence <= r.Sequence {
+	if e != nil || r2.Seq <= r.Seq {
 		t.Fatal(r2, e)
 	}
 	if _, e = s.ParseCursor(ctx, s.Cursor(0)); !errors.Is(e, ErrCursorExpired) {
@@ -229,7 +229,7 @@ func TestPageBoundaryDoesNotCaptureFuture(t *testing.T) {
 	}
 	s.Append(ctx, message("alpha", "2", at))
 	rows, scan, e := s.ReadThrough(ctx, Query{Channels: []string{"alpha"}}, 0, high, 1)
-	if e != nil || len(rows) != 1 || rows[0].ID != "1" || scan != high {
+	if e != nil || len(rows) != 1 || rows[0].Record.ID != "1" || scan != high {
 		t.Fatal(rows, scan, e)
 	}
 }
@@ -247,7 +247,7 @@ func TestClearRedactsOtherAuthorsReply(t *testing.T) {
 		t.Fatal(e)
 	}
 	rows, _, e := readHistory(ctx, s, Query{Channels: []string{"alpha"}})
-	if e != nil || len(rows) != 1 || rows[0].Reply.Text != "" {
+	if e != nil || len(rows) != 1 || rows[0].Record.Reply.Text != "" {
 		t.Fatal(rows, e)
 	}
 }
@@ -259,9 +259,9 @@ func TestRefreshBufferedModeration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	s.Append(ctx, automation.Record{Type: "message_deleted", Channel: r.Channel, TargetMessageID: r.ID, ReceivedAt: at})
+	s.Append(ctx, automation.Record{Type: "message_deleted", Channel: r.Record.Channel, TargetMessageID: r.Record.ID, ReceivedAt: at})
 	got, visible, e := s.Refresh(ctx, r, false)
-	if e != nil || visible || got.Text != "" {
+	if e != nil || visible || got.Record.Text != "" {
 		t.Fatal(got, visible, e)
 	}
 }
@@ -274,13 +274,13 @@ func TestDelayedMessagesRespectModerationWatermarks(t *testing.T) {
 		t.Fatal(e)
 	}
 	r, _, e := s.Append(ctx, message("alpha", "late", at.Add(-time.Second)))
-	if e != nil || !r.Deleted || r.Text != "" {
+	if e != nil || !r.Record.Deleted || r.Record.Text != "" {
 		t.Fatal(r, e)
 	}
 	future := message("alpha", "future", at.Add(time.Second))
 	future.Reply = &automation.Reply{ParentID: "late", Text: "deleted preview"}
 	got, _, e := s.Append(ctx, future)
-	if e != nil || got.Reply.Text != "" {
+	if e != nil || got.Record.Reply.Text != "" {
 		t.Fatal(got, e)
 	}
 }
@@ -292,7 +292,7 @@ func TestDelayedReplyRespectsDeletion(t *testing.T) {
 	r := message("alpha", "reply", at.Add(time.Second))
 	r.Reply = &automation.Reply{ParentID: "parent", Text: "removed body"}
 	got, _, e := s.Append(ctx, r)
-	if e != nil || got.Reply.Text != "" {
+	if e != nil || got.Record.Reply.Text != "" {
 		t.Fatal(got, e)
 	}
 }
@@ -320,7 +320,7 @@ func TestMigrationPreservesIdentity(t *testing.T) {
 		t.Fatal(e)
 	}
 	id := s.UUID()
-	cursor := s.Cursor(r.Sequence)
+	cursor := s.Cursor(r.Seq)
 	if _, e = s.db.Exec("DROP TRIGGER event_search_insert; DROP TRIGGER event_search_update; DROP TRIGGER event_search_delete; DROP TABLE event_search; DROP TABLE moderation_boundaries; DROP TABLE retention_state; DROP TABLE store_policy; ALTER TABLE tombstones DROP COLUMN deleted_at; PRAGMA user_version=1"); e != nil {
 		t.Fatal(e)
 	}
@@ -334,7 +334,7 @@ func TestMigrationPreservesIdentity(t *testing.T) {
 	if reopened.UUID() != id {
 		t.Fatal("migration changed identity")
 	}
-	if seq, e := reopened.ParseCursor(ctx, cursor); e != nil || seq != r.Sequence {
+	if seq, e := reopened.ParseCursor(ctx, cursor); e != nil || seq != r.Seq {
 		t.Fatal(seq, e)
 	}
 }
@@ -401,7 +401,7 @@ func TestTailBoundaryAvoidsPayloadsAndSelectsPerChannel(t *testing.T) {
 		t.Fatal(selection, e)
 	}
 	rows, _, e := s.ReadThrough(ctx, Query{Channels: []string{"alpha", "beta"}, AllEvents: true, ChannelStarts: selection.Starts}, 0, selection.HighWater, 256)
-	if e != nil || len(rows) != 3 || rows[1].Type != "notice" {
+	if e != nil || len(rows) != 3 || rows[1].Record.Type != "notice" {
 		t.Fatal(rows, e)
 	}
 	selection, e = s.TailBoundary(ctx, Query{Channels: []string{"alpha", "missing"}, Last: 1000000, AllowPartial: true})

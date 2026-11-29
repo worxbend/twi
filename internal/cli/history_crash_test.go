@@ -63,7 +63,7 @@ func TestOutputBeforeCheckpointCrashReplaysDuplicate(t *testing.T) {
 	if err = json.Unmarshal(bytes.Split(out.Bytes(), []byte{'\n'})[0], &replay); err != nil {
 		t.Fatal(err)
 	}
-	if replay.ID != first.ID || replay.Sequence != first.Sequence {
+	if replay.ID != first.ID || replay.Cursor == nil || first.Cursor == nil || *replay.Cursor != *first.Cursor {
 		t.Fatal("expected duplicate after output/checkpoint crash", first, replay)
 	}
 	cp, err := history.ReadCheckpoint(cursor)

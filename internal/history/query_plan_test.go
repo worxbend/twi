@@ -115,8 +115,8 @@ func TestReplyWithEmptyParentKeepsLegacyRedaction(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Reply.Text != tc.wantText {
-				t.Fatalf("reply preview = %q, want %q", got.Reply.Text, tc.wantText)
+			if got.Record.Reply.Text != tc.wantText {
+				t.Fatalf("reply preview = %q, want %q", got.Record.Reply.Text, tc.wantText)
 			}
 		})
 	}

@@ -8,6 +8,14 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// StoredRecord is one persisted history row: the sequence the store assigned
+// and the published record it holds (ADR 0011). The sequence orders rows and
+// positions cursors and checkpoints; it is not part of the published record.
+type StoredRecord struct {
+	Seq    int64
+	Record automation.Record
+}
+
 // normalizeObserved rejects a record history must not store and fills the
 // fields history owns: schema version, canonical channel login, receive and
 // event times, and the history source. now is the receive time of a record

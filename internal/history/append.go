@@ -12,17 +12,18 @@ import (
 )
 
 // AppendResult describes one input record after its entire batch commits.
+// Seq is 0 when the record was not inserted.
 type AppendResult struct {
-	Record   automation.Record
+	StoredRecord
 	Inserted bool
 }
 
-func (s *Store) Append(ctx context.Context, r automation.Record) (automation.Record, bool, error) {
+func (s *Store) Append(ctx context.Context, r automation.Record) (StoredRecord, bool, error) {
 	results, err := s.AppendBatch(ctx, []automation.Record{r})
 	if err != nil {
-		return r, false, err
+		return StoredRecord{Record: r}, false, err
 	}
-	return results[0].Record, results[0].Inserted, nil
+	return results[0].StoredRecord, results[0].Inserted, nil
 }
 
 // AppendBatch atomically commits at most 100 observed records, in input order.
@@ -49,24 +50,24 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 	moderation := batchModeration{}
 	facts := batchFacts{}
 	for i, record := range records {
-		r, inserted, err := s.appendRecord(ctx, lookup, facts, record)
+		stored, inserted, err := s.appendRecord(ctx, lookup, facts, record)
 		if err != nil {
 			return nil, storageError(err)
 		}
-		moderation.observe(i, r)
-		facts.observe(r)
-		results = append(results, AppendResult{r, inserted})
+		moderation.observe(i, stored.Record)
+		facts.observe(stored.Record)
+		results = append(results, AppendResult{stored, inserted})
 	}
 	for i := range results {
 		if !moderation.changed(i, results[i]) {
 			continue
 		}
-		seq := results[i].Record.Sequence
+		seq := results[i].Seq
 		stored := storedEvent{seq: seq}
 		if err := tx.QueryRowContext(ctx, "SELECT payload,deleted FROM events WHERE seq=?", seq).Scan(&stored.payload, &stored.deleted); err != nil {
 			return nil, storageError(err)
 		}
-		if results[i].Record, err = stored.decode(s.uuid); err != nil {
+		if results[i].StoredRecord, err = stored.decode(s.uuid); err != nil {
 			return nil, err
 		}
 	}
@@ -98,29 +99,28 @@ func (m batchModeration) changed(i int, result AppendResult) bool {
 
 // appendRecord normalizes, redacts and stores r through lookup, the batch's
 // transaction and statements, and applies r when it is moderation.
-func (s *Store) appendRecord(ctx context.Context, lookup moderationLookup, facts batchFacts, r automation.Record) (automation.Record, bool, error) {
+func (s *Store) appendRecord(ctx context.Context, lookup moderationLookup, facts batchFacts, r automation.Record) (StoredRecord, bool, error) {
 	r, e := normalizeObserved(r, s.now())
 	if e != nil {
-		return r, false, e
+		return StoredRecord{Record: r}, false, e
 	}
 	if isRedactableKind(kindOf(r)) {
 		if r, e = lookup.redactModerated(ctx, facts, r); e != nil {
-			return r, false, e
+			return StoredRecord{Record: r}, false, e
 		}
 	}
 	if isModerationKind(kindOf(r)) {
 		if e = s.moderate(ctx, lookup.tx, r); e != nil {
-			return r, false, e
+			return StoredRecord{Record: r}, false, e
 		}
 	}
 	seq, inserted, e := insertEvent(ctx, lookup.stmts.insertEvent, r)
 	if e != nil || !inserted {
-		return r, false, e
+		return StoredRecord{Record: r}, false, e
 	}
-	r.Sequence = seq
 	c := s.Cursor(seq)
 	r.Cursor = &c
-	return r, true, nil
+	return StoredRecord{Seq: seq, Record: r}, true, nil
 }
 
 // Lookups that decide whether moderation stored earlier removed a record.

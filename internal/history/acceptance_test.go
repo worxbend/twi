@@ -237,7 +237,7 @@ func TestBatchReturnedRecordsHonorLaterModeration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !results[0].Record.Deleted || results[0].Record.Text != "" || results[0].Record.Sequence == 0 || results[0].Record.Cursor == nil {
+	if !results[0].Record.Deleted || results[0].Record.Text != "" || results[0].Seq == 0 || results[0].Record.Cursor == nil {
 		t.Fatal("batch returned stale moderated body", results)
 	}
 }
@@ -278,7 +278,7 @@ func TestUserNoticeDeletionRedactsAliasesAndDelayedDelivery(t *testing.T) {
 				t.Fatal("duplicate notice resurrected", inserted, err)
 			}
 			fresh, visible, err := s.Refresh(ctx, stored, true)
-			if err != nil || !visible || !fresh.Deleted || fresh.Text != "" || fresh.SystemText != "" || len(fresh.Fragments) != 0 || len(fresh.NoticeParameters) != 0 {
+			if err != nil || !visible || !fresh.Record.Deleted || fresh.Record.Text != "" || fresh.Record.SystemText != "" || len(fresh.Record.Fragments) != 0 || len(fresh.Record.NoticeParameters) != 0 {
 				t.Fatal("buffered notice retained deleted body", fresh, err)
 			}
 			rows, _, err := s.ReadAfter(ctx, Query{AllEvents: true}, 0, 100)
@@ -286,10 +286,10 @@ func TestUserNoticeDeletionRedactsAliasesAndDelayedDelivery(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, row := range rows {
-				if row.ID == notice.ID && (!row.Deleted || row.Text != "" || row.SystemText != "" || len(row.Fragments) > 0 || len(row.NoticeParameters) > 0) {
+				if row.Record.ID == notice.ID && (!row.Record.Deleted || row.Record.Text != "" || row.Record.SystemText != "" || len(row.Record.Fragments) > 0 || len(row.Record.NoticeParameters) > 0) {
 					t.Fatal("replay leaked notice body", row)
 				}
-				if row.Reply != nil && row.Reply.Text != "" {
+				if row.Record.Reply != nil && row.Record.Reply.Text != "" {
 					t.Fatal("reply retained removed notice preview", row)
 				}
 			}
@@ -325,7 +325,7 @@ func TestUserClearAndChatClearRedactNotifications(t *testing.T) {
 			delayed := first
 			delayed.ID = "late-notice"
 			r, _, err := s.Append(ctx, delayed)
-			if err != nil || !r.Deleted || r.SystemText != "" || len(r.NoticeParameters) != 0 {
+			if err != nil || !r.Record.Deleted || r.Record.SystemText != "" || len(r.Record.NoticeParameters) != 0 {
 				t.Fatal("clear bypassed delayed notice", r, err)
 			}
 			rows, _, err := s.ReadAfter(ctx, Query{AllEvents: true}, 0, 100)
@@ -333,14 +333,14 @@ func TestUserClearAndChatClearRedactNotifications(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, row := range rows {
-				if row.Type != "user_notice" {
+				if row.Record.Type != "user_notice" {
 					continue
 				}
-				mustDelete := target == "" || row.Author.ID == target
-				if mustDelete && (!row.Deleted || row.Text != "" || row.SystemText != "" || len(row.NoticeParameters) != 0) {
+				mustDelete := target == "" || row.Record.Author.ID == target
+				if mustDelete && (!row.Record.Deleted || row.Record.Text != "" || row.Record.SystemText != "" || len(row.Record.NoticeParameters) != 0) {
 					t.Fatal("clear leaked notification", row)
 				}
-				if !mustDelete && row.Deleted {
+				if !mustDelete && row.Record.Deleted {
 					t.Fatal("user clear affected other user", row)
 				}
 			}

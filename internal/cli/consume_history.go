@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
 	"io"
@@ -121,7 +120,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 	if err != nil {
 		return fail("history_failed", err)
 	}
-	var records []automation.Record
+	var records []history.StoredRecord
 	tailReceived := map[string]time.Time{}
 	if !resumed && o.offset == "end" {
 		position = snapshotEnd
@@ -173,7 +172,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 	}
 	emitted := 0
 	lastOutput := time.Now()
-	emit := func(rows []automation.Record) (exitCode, bool) {
+	emit := func(rows []history.StoredRecord) (exitCode, bool) {
 		for _, r := range rows {
 			if ctx.Err() != nil {
 				return exitOK, true
@@ -183,13 +182,13 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 				return fail("history_failed", e), true
 			}
 			if !visible {
-				if e = checkpoint(r.Sequence); e != nil {
+				if e = checkpoint(r.Seq); e != nil {
 					return fail("checkpoint_failed", e), true
 				}
 				continue
 			}
 			r = fresh
-			if err = output.Write(stdout, r, o.format, o.textOnly); err != nil {
+			if err = output.Write(stdout, r.Record, o.format, o.textOnly); err != nil {
 				if ctx.Err() != nil {
 					return exitOK, true
 				}
@@ -200,7 +199,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 			}
 			emitted++
 			lastOutput = time.Now()
-			if err = checkpoint(r.Sequence); err != nil {
+			if err = checkpoint(r.Seq); err != nil {
 				return fail("checkpoint_failed", err), true
 			}
 			if o.count > 0 && emitted >= o.count {

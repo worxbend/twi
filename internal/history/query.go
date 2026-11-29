@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/automation"
 	"strings"
 	"time"
 )
@@ -61,14 +60,14 @@ func (q Query) Validate() error {
 	return nil
 }
 
-func (s *Store) ReadAfter(ctx context.Context, q Query, after int64, limit int) ([]automation.Record, int64, error) {
+func (s *Store) ReadAfter(ctx context.Context, q Query, after int64, limit int) ([]StoredRecord, int64, error) {
 	high, e := s.HighWater(ctx)
 	if e != nil {
 		return nil, after, e
 	}
 	return s.read(ctx, q, after, high, limit)
 }
-func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int) ([]automation.Record, int64, error) {
+func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int) ([]StoredRecord, int64, error) {
 	if e := q.Validate(); e != nil {
 		return nil, after, e
 	}
@@ -123,14 +122,14 @@ func (s *Store) read(ctx context.Context, q Query, after, high int64, limit int)
 	}
 	scan := high
 	if limit > 0 && len(result) == limit {
-		scan = result[len(result)-1].Sequence
+		scan = result[len(result)-1].Seq
 	}
 	return result, scan, nil
 }
 
 // ReadThrough returns one bounded page within a previously captured high-water mark.
 // The completed scan position advances over filtered rows, including empty pages.
-func (s *Store) ReadThrough(ctx context.Context, q Query, after, high int64, limit int) ([]automation.Record, int64, error) {
+func (s *Store) ReadThrough(ctx context.Context, q Query, after, high int64, limit int) ([]StoredRecord, int64, error) {
 	if limit <= 0 || limit > maxPageSize {
 		return nil, after, fmt.Errorf("page size must be between 1 and %d", maxPageSize)
 	}
@@ -138,13 +137,13 @@ func (s *Store) ReadThrough(ctx context.Context, q Query, after, high int64, lim
 }
 
 // Refresh enforces current moderation state before a buffered record is emitted.
-func (s *Store) Refresh(ctx context.Context, r automation.Record, all bool) (automation.Record, bool, error) {
-	stored := storedEvent{seq: r.Sequence}
+func (s *Store) Refresh(ctx context.Context, r StoredRecord, all bool) (StoredRecord, bool, error) {
+	stored := storedEvent{seq: r.Seq}
 	columns := "e.payload,e.deleted,0"
 	if s.schema < schemaRedactionPersisted {
 		columns = "e.payload," + effectiveDeletedSQL(eventAlias) + "," + replyRedactionSQL()
 	}
-	e := s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Sequence).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
+	e := s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
 	if e == sql.ErrNoRows {
 		return r, false, ErrCursorExpired
 	}

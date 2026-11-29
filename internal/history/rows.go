@@ -36,24 +36,24 @@ type storedEvent struct {
 // decode rebuilds the stored record of the store with uuid. The payload omits
 // the sequence, so seq restores it; deleted and replyDeleted enforce
 // redaction even where the payload predates it (legacy schema 6 reads).
-func (e storedEvent) decode(uuid string) (automation.Record, error) {
-	var r automation.Record
-	if err := json.Unmarshal(e.payload, &r); err != nil {
-		return r, err
+func (e storedEvent) decode(uuid string) (StoredRecord, error) {
+	stored := StoredRecord{Seq: e.seq}
+	r := &stored.Record
+	if err := json.Unmarshal(e.payload, r); err != nil {
+		return stored, err
 	}
-	r.Sequence = e.seq
 	r.Source = automation.SourceHistory
-	protectDecoded(&r, e.deleted, e.replyDeleted)
+	protectDecoded(r, e.deleted, e.replyDeleted)
 	cursor := encodeCursor(uuid, e.seq)
 	r.Cursor = &cursor
-	return r, nil
+	return stored, nil
 }
 
 // decodeEvents decodes every row of a protectedPayloadColumns select from the
 // store with uuid. A scan or decode error discards the rows read so far; an
 // iteration error returns them with it.
-func decodeEvents(rows *sql.Rows, uuid string) ([]automation.Record, error) {
-	var out []automation.Record
+func decodeEvents(rows *sql.Rows, uuid string) ([]StoredRecord, error) {
+	var out []StoredRecord
 	for rows.Next() {
 		var e storedEvent
 		if err := rows.Scan(&e.seq, &e.payload, &e.deleted, &e.replyDeleted); err != nil {

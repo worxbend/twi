@@ -71,15 +71,15 @@ func TestAppendRecordRedactionOutcomes(t *testing.T) {
 				t.Fatalf("append = inserted %v, err %v", inserted, err)
 			}
 			reply := ""
-			if got.Reply != nil {
-				reply = got.Reply.Text
+			if got.Record.Reply != nil {
+				reply = got.Record.Reply.Text
 			}
-			if got.Deleted != tc.wantDeleted || got.Text != tc.wantText || reply != tc.wantReply {
-				t.Fatalf("returned deleted=%v text=%q reply=%q, want %v %q %q", got.Deleted, got.Text, reply, tc.wantDeleted, tc.wantText, tc.wantReply)
+			if got.Record.Deleted != tc.wantDeleted || got.Record.Text != tc.wantText || reply != tc.wantReply {
+				t.Fatalf("returned deleted=%v text=%q reply=%q, want %v %q %q", got.Record.Deleted, got.Record.Text, reply, tc.wantDeleted, tc.wantText, tc.wantReply)
 			}
 			var deleted bool
 			var text, stored string
-			row := s.db.QueryRow("SELECT deleted,json_extract(payload,'$.text'),COALESCE(json_extract(payload,'$.reply.text'),'') FROM events WHERE seq=?", got.Sequence)
+			row := s.db.QueryRow("SELECT deleted,json_extract(payload,'$.text'),COALESCE(json_extract(payload,'$.reply.text'),'') FROM events WHERE seq=?", got.Seq)
 			if err := row.Scan(&deleted, &text, &stored); err != nil {
 				t.Fatal(err)
 			}
@@ -120,7 +120,7 @@ func assertReturnedAsStored(t *testing.T, s *Store, results []AppendResult) {
 	t.Helper()
 	for _, result := range results {
 		var payload []byte
-		if err := s.db.QueryRow("SELECT payload FROM events WHERE seq=?", result.Record.Sequence).Scan(&payload); err != nil {
+		if err := s.db.QueryRow("SELECT payload FROM events WHERE seq=?", result.Seq).Scan(&payload); err != nil {
 			t.Fatal(err)
 		}
 		var stored automation.Record
@@ -128,8 +128,8 @@ func assertReturnedAsStored(t *testing.T, s *Store, results []AppendResult) {
 			t.Fatal(err)
 		}
 		returned := result.Record
-		returned.Sequence, returned.Cursor = 0, nil
-		if !result.Inserted || canonicalJSON(t, returned) != canonicalJSON(t, stored) || result.Record.Cursor == nil || *result.Record.Cursor != s.Cursor(result.Record.Sequence) {
+		returned.Cursor = nil
+		if !result.Inserted || canonicalJSON(t, returned) != canonicalJSON(t, stored) || result.Record.Cursor == nil || *result.Record.Cursor != s.Cursor(result.Seq) {
 			t.Fatalf("returned %s (inserted %v), stored %s", canonicalJSON(t, returned), result.Inserted, payload)
 		}
 	}

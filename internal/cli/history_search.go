@@ -50,7 +50,7 @@ func runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writ
 			return exitLocalIO
 		}
 		if visible {
-			if err := output.Write(stdout, r, o.format, false); err != nil {
+			if err := output.Write(stdout, r.Record, o.format, false); err != nil {
 				if errors.Is(err, syscall.EPIPE) || ctx.Err() != nil {
 					return exitOK
 				}

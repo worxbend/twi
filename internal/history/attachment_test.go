@@ -39,7 +39,7 @@ func TestExplicitAttachmentFlushesOnClose(t *testing.T) {
 	}
 	defer s.Close()
 	rows, _, err := s.ReadAfter(context.Background(), Query{}, 0, 10)
-	if err != nil || len(rows) != 1 || rows[0].ID != "accepted" {
+	if err != nil || len(rows) != 1 || rows[0].Record.ID != "accepted" {
 		t.Fatal(rows, err)
 	}
 	status, err := s.Status(context.Background())
@@ -433,7 +433,7 @@ func runAttachmentOverflowScript(t *testing.T, selected, ready []string) attachm
 	}
 	defer s.Close()
 	rows, _, err := s.ReadAfter(ctx, Query{}, 0, 10)
-	if err != nil || len(rows) != 1 || rows[0].ID != "after-overflow" {
+	if err != nil || len(rows) != 1 || rows[0].Record.ID != "after-overflow" {
 		t.Fatalf("stored records = %v, %v; want the one message after the overflow", rows, err)
 	}
 	status, err := s.Status(ctx)

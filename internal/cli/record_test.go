@@ -186,7 +186,7 @@ func assertRecordedCoverage(t *testing.T, path string, want recordedCoverage) {
 	}
 	defer store.Close()
 	rows, _, err := store.ReadAfter(context.Background(), history.Query{}, 0, 10)
-	if err != nil || len(rows) != 1 || rows[0].ID != "after-overflow" {
+	if err != nil || len(rows) != 1 || rows[0].Record.ID != "after-overflow" {
 		t.Fatalf("stored records = %v, %v; want the one message after the overflow", rows, err)
 	}
 	status, err := store.Status(context.Background())

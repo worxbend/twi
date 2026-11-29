@@ -16,7 +16,7 @@ import (
 
 // legacyPrivacyFixture writes the exact inconsistent state produced by the old
 // message-only moderation predicate, bypassing today's corrected append path.
-func legacyPrivacyFixture(t *testing.T, mode string) (string, string, int64, automation.Record) {
+func legacyPrivacyFixture(t *testing.T, mode string) (string, string, int64, StoredRecord) {
 	t.Helper()
 	s := fixture(t)
 	ctx := context.Background()
@@ -50,7 +50,7 @@ func legacyPrivacyFixture(t *testing.T, mode string) (string, string, int64, aut
 	case "subtype":
 		_, err = s.db.Exec("INSERT INTO tombstones VALUES(?,?,?)", "alpha", "original-uuid-lost-by-old-code", at.Add(time.Second).UnixNano())
 	case "deleted-alias":
-		_, err = s.db.Exec("UPDATE events SET deleted=1 WHERE seq=?", stored.Sequence)
+		_, err = s.db.Exec("UPDATE events SET deleted=1 WHERE seq=?", stored.Seq)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -88,11 +88,11 @@ func TestSchema7ReconcilesLegacyNoticePrivacy(t *testing.T) {
 				t.Fatal(status, err)
 			}
 			row, visible, err := s.Refresh(ctx, notice, true)
-			if err != nil || !visible || !row.Deleted || row.Text != "" || row.SystemText != "" || len(row.NoticeParameters) > 0 || len(row.Fragments) > 0 {
+			if err != nil || !visible || !row.Record.Deleted || row.Record.Text != "" || row.Record.SystemText != "" || len(row.Record.NoticeParameters) > 0 || len(row.Record.Fragments) > 0 {
 				t.Fatal("migration did not redact aliases", row, err)
 			}
 			var raw string
-			if err = s.db.QueryRow("SELECT payload FROM events WHERE seq=?", notice.Sequence).Scan(&raw); err != nil || strings.Contains(raw, "removed legacy") {
+			if err = s.db.QueryRow("SELECT payload FROM events WHERE seq=?", notice.Seq).Scan(&raw); err != nil || strings.Contains(raw, "removed legacy") {
 				t.Fatal("raw persisted notice content survived migration", raw, err)
 			}
 			var reply string
@@ -118,15 +118,15 @@ func TestReadonlySchema6ProtectsLegacyPrivacyWithoutMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, r := range rows {
-				if r.ID == notice.ID && (!r.Deleted || r.Text != "" || r.SystemText != "" || len(r.NoticeParameters) > 0 || len(r.Fragments) > 0) {
+				if r.Record.ID == notice.Record.ID && (!r.Record.Deleted || r.Record.Text != "" || r.Record.SystemText != "" || len(r.Record.NoticeParameters) > 0 || len(r.Record.Fragments) > 0) {
 					t.Fatal("read-only replay leaked legacy notice", r)
 				}
-				if r.Reply != nil && r.Reply.Text != "" {
+				if r.Record.Reply != nil && r.Record.Reply.Text != "" {
 					t.Fatal("read-only reply leaked removed notice", r)
 				}
 			}
 			r, _, err := s.Refresh(ctx, notice, true)
-			if err != nil || !r.Deleted || r.SystemText != "" || r.Text != "" {
+			if err != nil || !r.Record.Deleted || r.Record.SystemText != "" || r.Record.Text != "" {
 				t.Fatal("read-only refresh leaked", r, err)
 			}
 			search, err := s.Search(ctx, "body", nil, 10)
@@ -134,7 +134,7 @@ func TestReadonlySchema6ProtectsLegacyPrivacyWithoutMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, r := range search {
-				if r.Reply != nil && r.Reply.Text != "" {
+				if r.Record.Reply != nil && r.Record.Reply.Text != "" {
 					t.Fatal("read-only search leaked reply", r)
 				}
 			}
@@ -143,7 +143,7 @@ func TestReadonlySchema6ProtectsLegacyPrivacyWithoutMigration(t *testing.T) {
 				t.Fatal("read-only open mutated schema", version, err)
 			}
 			var raw string
-			if err = s.db.QueryRow("SELECT payload FROM events WHERE seq=?", notice.Sequence).Scan(&raw); err != nil || !strings.Contains(raw, "removed legacy") {
+			if err = s.db.QueryRow("SELECT payload FROM events WHERE seq=?", notice.Seq).Scan(&raw); err != nil || !strings.Contains(raw, "removed legacy") {
 				t.Fatal("fixture/body mutated by read-only protection", raw, err)
 			}
 		})
@@ -177,7 +177,7 @@ func TestSchema7KeepsUnrelatedAndPostDeleteNotifications(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	for _, r := range rows {
-		if r.Deleted || r.SystemText != "kept" {
+		if r.Record.Deleted || r.Record.SystemText != "kept" {
 			t.Fatal("migration over-redacted valid/non-overlapping notice", r)
 		}
 	}
@@ -237,7 +237,7 @@ func TestLegacySubtypeUnknownParentReplyProtection(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, r := range rows {
-				if r.Reply != nil && r.Reply.Text != "" {
+				if r.Record.Reply != nil && r.Record.Reply.Text != "" {
 					t.Fatal("ambiguous legacy notice leaked through preview", r)
 				}
 			}
@@ -245,7 +245,7 @@ func TestLegacySubtypeUnknownParentReplyProtection(t *testing.T) {
 				late := message("alpha", "late-unmatched-reply", time.Now().UTC())
 				late.Reply = &automation.Reply{ParentID: "another-unretained-uuid", Text: "removed legacy notice"}
 				r, _, err := s.Append(context.Background(), late)
-				if err != nil || r.Reply.Text != "" {
+				if err != nil || r.Record.Reply.Text != "" {
 					t.Fatal("late reply restored legacy removed text", r, err)
 				}
 			}
@@ -297,15 +297,15 @@ func TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery(t *testi
 				t.Fatal(err)
 			}
 			for _, r := range rows {
-				if r.ID == normal.ID || r.ID == notice.ID {
-					if !r.Deleted || r.Text != "" || r.SystemText != "" || len(r.NoticeParameters) > 0 {
+				if r.Record.ID == normal.ID || r.Record.ID == notice.ID {
+					if !r.Record.Deleted || r.Record.Text != "" || r.Record.SystemText != "" || len(r.Record.NoticeParameters) > 0 {
 						t.Fatal("legacy base clear leaked", r)
 					}
 				}
-				if r.ID == other.ID && r.Deleted {
+				if r.Record.ID == other.ID && r.Record.Deleted {
 					t.Fatal("user clear became channel clear", r)
 				}
-				if r.Reply != nil && r.Reply.Text != "" {
+				if r.Record.Reply != nil && r.Record.Reply.Text != "" {
 					t.Fatal("legacy base clear leaked preview", r)
 				}
 			}
@@ -314,7 +314,7 @@ func TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery(t *testi
 				t.Fatal(err)
 			}
 			for _, r := range visible {
-				if r.Author.ID == "user" {
+				if r.Record.Author.ID == "user" {
 					t.Fatal("cleared message visible", r)
 				}
 			}
@@ -322,7 +322,7 @@ func TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery(t *testi
 				late := notice
 				late.ID = "late-cleared-notice"
 				r, _, err := reader.Append(ctx, late)
-				if err != nil || !r.Deleted || r.Text != "" || r.SystemText != "" {
+				if err != nil || !r.Record.Deleted || r.Record.Text != "" || r.Record.SystemText != "" {
 					t.Fatal("late notice restored after legacy clear", r, err)
 				}
 			}
@@ -350,7 +350,7 @@ func TestCurrentUserMessagesClearAndMissingTargetGuard(t *testing.T) {
 	for _, original := range []automation.Record{r, n} {
 		original.ID += "-delayed"
 		stored, _, err := s.Append(ctx, original)
-		if err != nil || !stored.Deleted || stored.Text != "" {
+		if err != nil || !stored.Record.Deleted || stored.Record.Text != "" {
 			t.Fatal(stored, err)
 		}
 	}
@@ -359,8 +359,8 @@ func TestCurrentUserMessagesClearAndMissingTargetGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range rows {
-		if r.Type == "message" || r.Type == "user_notice" {
-			if !r.Deleted || r.Text != "" {
+		if r.Record.Type == "message" || r.Record.Type == "user_notice" {
+			if !r.Record.Deleted || r.Record.Text != "" {
 				t.Fatal("read-scoped user clear missed body", r)
 			}
 		}
@@ -388,19 +388,19 @@ func TestMigratedEmptyNoticeCannotReappearWithMissingIdentity(t *testing.T) {
 	}
 	defer writer.Close()
 	late, _, err := writer.Append(ctx, notice)
-	if err != nil || !late.Deleted || late.Text != "" || late.SystemText != "" {
+	if err != nil || !late.Record.Deleted || late.Record.Text != "" || late.Record.SystemText != "" {
 		t.Fatal("late identityless notice restored removed content", late, err)
 	}
 	notice.ID = "newly-recovered-uuid"
 	late, _, err = writer.Append(ctx, notice)
-	if err != nil || !late.Deleted || late.Text != "" {
+	if err != nil || !late.Record.Deleted || late.Record.Text != "" {
 		t.Fatal("recovered late UUID bypassed conservative notice suppression", late, err)
 	}
 	notice.ID = "post-delete-uuid"
 	notice.EventAt = at.Add(2 * time.Second)
 	notice.ReceivedAt = notice.EventAt
 	kept, _, err := writer.Append(ctx, notice)
-	if err != nil || kept.Deleted || kept.Text == "" {
+	if err != nil || kept.Record.Deleted || kept.Record.Text == "" {
 		t.Fatal("conservative suppression affected a later notification", kept, err)
 	}
 }
