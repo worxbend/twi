@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/history"
-	"github.com/worxbend/twi/internal/paths"
 )
 
 // startupTimeout bounds each startup phase of open: checking the schema, then
@@ -49,7 +48,6 @@ func (m openMode) sqliteMode() string {
 	}
 }
 
-func DefaultPath() (string, error)     { return paths.System().HistoryDB() }
 func Open(path string) (*Store, error) { return open(context.Background(), path, modeReader) }
 func OpenWriter(path string) (*Store, error) {
 	return open(context.Background(), path, modeWriterCreate)
@@ -106,13 +104,15 @@ func open(parent context.Context, path string, mode openMode) (_ *Store, err err
 	return s, nil
 }
 
-// resolvePath makes path absolute, using the default store path when it is empty.
+// errEmptyPath refuses an empty store path. The caller resolves the default
+// store (paths.Env.HistoryDB), so this package never reads the process
+// environment.
+var errEmptyPath = errors.New("history store path is empty")
+
+// resolvePath makes path absolute.
 func resolvePath(path string) (string, error) {
 	if path == "" {
-		var err error
-		if path, err = DefaultPath(); err != nil {
-			return "", err
-		}
+		return "", errEmptyPath
 	}
 	return filepath.Abs(path)
 }

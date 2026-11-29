@@ -31,7 +31,7 @@ func TestNewProducerDeliveryRejectsMissingTokenBeforeNetwork(t *testing.T) {
 			cfg := config.Default()
 			settings := cli.DeliverySettings{Transport: transport, ConnectTimeout: time.Second, RequestTimeout: time.Second}
 
-			delivery, err := newProducerDelivery(context.Background(), cfg, credentials.Resolution{}, settings)
+			delivery, err := testState(t).newProducerDelivery(context.Background(), cfg, credentials.Resolution{}, settings)
 
 			if delivery != nil || !errors.Is(err, twitch.ErrAuthFailed) || !strings.Contains(err.Error(), "OAuth token invalid") {
 				t.Fatalf("newProducerDelivery = %v, %v; want nil and an invalid-token auth failure", delivery, err)
@@ -63,7 +63,7 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 			cfg.Twitch.ClientID, cfg.Twitch.ClientSecret = tt.clientID, secret.NewSecret(tt.secret)
 			settings := cli.DeliverySettings{Auth: "app", SenderLogin: "bot", ConnectTimeout: tt.connectTimeout, RequestTimeout: time.Second}
 
-			delivery, err := newProducerDelivery(context.Background(), cfg, credentials.Resolution{}, settings)
+			delivery, err := testState(t).newProducerDelivery(context.Background(), cfg, credentials.Resolution{}, settings)
 
 			if delivery != nil || err == nil {
 				t.Fatalf("newProducerDelivery(app) = %v, %v; want nil and an error", delivery, err)
@@ -82,11 +82,12 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 // delivery that sends through send.
 func produceOver(t *testing.T, authorization producer.Authorization, send sendFunc, args ...string) cliResult {
 	t.Helper()
-	deps := Dependencies()
+	environ := privateEnviron(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
+	deps := Dependencies(environ)
 	deps.OpenDelivery = func(context.Context, config.Config, credentials.Resolution, cli.DeliverySettings) (*producer.Service, error) {
 		return producer.New(producer.Config{Auth: authorization, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: send})
 	}
-	return runCLI(t, deps, []string{"TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token"}, append([]string{"produce"}, args...)...)
+	return runCLI(t, deps, environ, append([]string{"produce"}, args...)...)
 }
 
 // T-186: Twitch answering the producer's JOIN with a refusing NOTICE is a

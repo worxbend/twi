@@ -27,17 +27,19 @@ import (
 //
 // One token manager serves every reconnect, so the account's validation and
 // refresh state outlives each connection.
-func liveIRCTransportFactory(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) livechat.ChatTransportFactory {
-	account := liveIRCAuth(cfg, holder, logger, credentialStatus)
+func (s localState) liveIRCTransportFactory(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) livechat.ChatTransportFactory {
+	account := s.liveIRCAuth(cfg, holder, logger, credentialStatus)
 	return func(context.Context) (twitch.ChatClient, error) {
-		return irc.NewClient(liveIRCConfig(cfg, holder, account, logger))
+		ircCfg := liveIRCConfig(cfg, holder, account, logger)
+		ircCfg.Quota = s.quota
+		return irc.NewClient(ircCfg)
 	}
 }
 
 // liveIRCAuth is the chat session's token upkeep over one runtimeauth manager.
-func liveIRCAuth(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) ircAuth {
+func (s localState) liveIRCAuth(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) ircAuth {
 	creds := auth.TokenCredentialsFor(holder.Current())
-	return sharedIRCRefresh(newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder, logger)
+	return sharedIRCRefresh(s.newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder, logger)
 }
 
 // liveIRCConfig assembles the transport config from the credentials that are

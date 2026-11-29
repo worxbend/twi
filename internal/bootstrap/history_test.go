@@ -11,13 +11,35 @@ import (
 func TestHistoryOpenersReturnANilStoreOnFailure(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "missing", "history.sqlite3")
-	if store, err := openSQLiteHistoryReader(missing); err == nil || store != nil {
+	if store, err := testState(t).openSQLiteHistoryReader(missing); err == nil || store != nil {
 		t.Fatalf("reader = %v, %v; want a nil store and an error", store, err)
 	}
-	if store, err := openExistingSQLiteHistoryWriter(context.Background(), missing); err == nil || store != nil {
+	if store, err := testState(t).openExistingSQLiteHistoryWriter(context.Background(), missing); err == nil || store != nil {
 		t.Fatalf("existing writer = %v, %v; want a nil store and an error", store, err)
 	}
-	if store, err := openSQLiteHistoryWriter(t.TempDir()); err == nil || store != nil {
+	if store, err := testState(t).openSQLiteHistoryWriter(t.TempDir()); err == nil || store != nil {
 		t.Fatalf("writer on a directory = %v, %v; want a nil store and an error", store, err)
+	}
+}
+
+// An empty --history is the default store under the injected environment's
+// state directory, never the process's.
+func TestHistoryDefaultPathFollowsTheInjectedEnv(t *testing.T) {
+	t.Parallel()
+	state := testState(t)
+	want, err := state.env.HistoryDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := state.openSQLiteHistoryWriter("")
+	if err != nil {
+		t.Fatalf("open default store: %v", err)
+	}
+	defer store.Close()
+
+	status, err := store.Status(context.Background())
+	if err != nil || status.Path != want {
+		t.Fatalf("default store at %q (%v), want %q", status.Path, err, want)
 	}
 }

@@ -57,7 +57,7 @@ func validUserManager(scopes ...auth.Scope) *runtimeauth.Manager {
 // §10.6: --transport picks the sender. Helix sends through Send Chat Message
 // and refuses /me; IRC takes /me and sends over its own session, never Helix.
 func TestNewUserProducerDeliverySelectsTheTransport(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	errDial := errors.New("dial refused by test")
 	for _, tt := range []struct {
 		transport    automation.Transport
@@ -96,14 +96,14 @@ func TestNewUserProducerDeliverySelectsTheTransport(t *testing.T) {
 // §10.6: a refresh whose saved-token write fails keeps the new token, and the
 // write error reaches the IRC transport once, through OnOAuthRefresh.
 func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"access_token":"replacement","refresh_token":"rotated","expires_in":3600,"scope":["chat:read","chat:edit"]}`)
 	}))
 	defer server.Close()
 	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:old"), Refresh: secret.NewSecret("refresh")}, nil)
 	diskFull := errors.New("disk full")
-	authConfig := runtimeauth.Config{Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(), Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
+	authConfig := runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(), Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
 		}),

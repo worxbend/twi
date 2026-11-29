@@ -9,6 +9,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/cli"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/storage/storagetest"
@@ -51,25 +52,42 @@ type describedStore struct {
 func (s describedStore) Label() string    { return "test store" }
 func (s describedStore) Location() string { return s.location }
 
+// testEnv is an environment whose state directory is private to t, so tests
+// that take refresh locks or send permits run in parallel.
+func testEnv(t *testing.T) paths.Env {
+	t.Helper()
+	return paths.FromEnviron([]string{"XDG_STATE_HOME=" + t.TempDir()})
+}
+
+// testState is the local state over testEnv.
+func testState(t *testing.T) localState {
+	t.Helper()
+	return newLocalState(testEnv(t))
+}
+
+// privateEnviron is a fresh HOME with its XDG directories, plus extra.
+func privateEnviron(t *testing.T, extra ...string) []string {
+	t.Helper()
+	home := t.TempDir()
+	return append([]string{
+		"HOME=" + home,
+		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
+		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
+		"XDG_STATE_HOME=" + filepath.Join(home, ".state"),
+	}, extra...)
+}
+
 // cliResult is the exit code and output of one command run through cli.
 type cliResult struct {
 	code           int
 	stdout, stderr string
 }
 
-// runCLI runs args through cli over deps in a private environment, a fresh
-// HOME with its XDG directories, plus environ.
+// runCLI runs args through cli over deps in environ.
 func runCLI(t *testing.T, deps cli.Dependencies, environ []string, args ...string) cliResult {
 	t.Helper()
-	home := t.TempDir()
-	process := cli.Process{Args: args, Stdin: strings.NewReader(""), Environ: append([]string{
-		"HOME=" + home,
-		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
-		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
-		"XDG_STATE_HOME=" + filepath.Join(home, ".state"),
-	}, environ...)}
 	var stdout, stderr bytes.Buffer
-	process.Stdout, process.Stderr = &stdout, &stderr
+	process := cli.Process{Args: args, Environ: environ, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr}
 	code := cli.New(deps).RunContext(context.Background(), process)
 	return cliResult{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }

@@ -21,7 +21,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
-func eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels []string, allowPartial bool, connectTimeout time.Duration) (func(context.Context) (chatservice.Reader, error), error) {
+func (s localState) eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels []string, allowPartial bool, connectTimeout time.Duration) (func(context.Context) (chatservice.Reader, error), error) {
 	helixConfig := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token}
 	lookup := helix.NewUsersClient(helixConfig)
 	return func(ctx context.Context) (chatservice.Reader, error) {
@@ -38,7 +38,7 @@ func eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels [
 		if err != nil {
 			return nil, err
 		}
-		return eventsub.NewClient(eventsub.Config{ModeratorChannels: moderated, Scopes: manager.Scopes(), ConnectTimeout: connectTimeout, AccountLogin: manager.Identity().Login, UserID: manager.Identity().UserID, Subscriber: eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helixConfig)}, Channels: resolved, ExcludedChannels: excluded})
+		return eventsub.NewClient(eventsub.Config{ModeratorChannels: moderated, Scopes: manager.Scopes(), ConnectTimeout: connectTimeout, AccountLogin: manager.Identity().Login, UserID: manager.Identity().UserID, Subscriber: eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helixConfig)}, Channels: resolved, ExcludedChannels: excluded, Quota: s.quota})
 	}, nil
 }
 
@@ -110,18 +110,20 @@ func resolveModeratorChannels(ctx context.Context, lookup broadcast.ModeratedCha
 }
 
 // newDataReader builds the reader req selects over cfg's credentials.
-func newDataReader(cfg config.Config, credentialStatus credentials.Resolution, req cli.ReaderRequest) (*chatservice.Service, error) {
+func (s localState) newDataReader(cfg config.Config, credentialStatus credentials.Resolution, req cli.ReaderRequest) (*chatservice.Service, error) {
 	required := []auth.Scope{auth.ScopeChatRead}
 	if req.Transport == automation.TransportEventSub {
 		required = []auth.Scope{auth.ScopeUserReadChat}
 	}
-	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...))
+	manager := runtimeauth.New(s.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...))
 	factory := func(context.Context) (chatservice.Reader, error) {
-		return irc.NewClient(headlessIRCConfig(manager, req.Channels))
+		ircCfg := headlessIRCConfig(manager, req.Channels)
+		ircCfg.Quota = s.quota
+		return irc.NewClient(ircCfg)
 	}
 	if req.Transport == automation.TransportEventSub {
 		var err error
-		factory, err = eventSubFactory(cfg, manager, req.Channels, req.AllowPartial, req.ConnectTimeout)
+		factory, err = s.eventSubFactory(cfg, manager, req.Channels, req.AllowPartial, req.ConnectTimeout)
 		if err != nil {
 			return nil, err
 		}

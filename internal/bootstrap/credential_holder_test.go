@@ -40,7 +40,7 @@ func TestTransportFactoryUsesRefreshedCredentials(t *testing.T) {
 	})
 
 	// What a subsequent ctrl+r would build the replacement transport from.
-	ircCfg := liveIRCConfig(cfg, holder, liveIRCAuth(cfg, holder, debuglog.Logger{}, credentials.Resolution{}), debuglog.Logger{})
+	ircCfg := liveIRCConfig(cfg, holder, testState(t).liveIRCAuth(cfg, holder, debuglog.Logger{}, credentials.Resolution{}), debuglog.Logger{})
 	if ircCfg.OAuthToken != "oauth:fresh" {
 		t.Errorf("reconnect would use token %q, want the refreshed %q", ircCfg.OAuthToken, "oauth:fresh")
 	}
@@ -63,7 +63,7 @@ func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
 	cfg.Twitch = config.TwitchConfig{OAuthToken: "oauth:stale", RefreshToken: "refresh-stale"}
 	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), nil)
 
-	ircCfg := liveIRCConfig(cfg, holder, liveIRCAuth(cfg, holder, debuglog.Logger{}, credentials.Resolution{}), debuglog.Logger{})
+	ircCfg := liveIRCConfig(cfg, holder, testState(t).liveIRCAuth(cfg, holder, debuglog.Logger{}, credentials.Resolution{}), debuglog.Logger{})
 	// Persisting fails here (no credential store), which must not stop the
 	// in-memory update: the next reconnect reads the holder, not the disk.
 	_ = ircCfg.OnOAuthRefresh(context.Background(), auth.RefreshResult{
@@ -74,7 +74,7 @@ func TestTransportRefreshCallbackUpdatesHolder(t *testing.T) {
 	if got := holder.Current().Access; got != "oauth:fresh" {
 		t.Fatal("holder token is not the refreshed one after the refresh callback")
 	}
-	if got := liveIRCConfig(cfg, holder, liveIRCAuth(cfg, holder, debuglog.Logger{}, credentials.Resolution{}), debuglog.Logger{}).OAuthToken; got != "oauth:fresh" {
+	if got := liveIRCConfig(cfg, holder, testState(t).liveIRCAuth(cfg, holder, debuglog.Logger{}, credentials.Resolution{}), debuglog.Logger{}).OAuthToken; got != "oauth:fresh" {
 		t.Fatalf("a later reconnect would use %q, want the refreshed token", got)
 	}
 }
@@ -97,7 +97,7 @@ func TestRotatedTokensAreRedactedFromDebugLog(t *testing.T) {
 		cfg.Twitch.RefreshToken,
 	}})
 	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), logger)
-	ircCfg := liveIRCConfig(cfg, holder, liveIRCAuth(cfg, holder, logger, credentials.Resolution{}), logger)
+	ircCfg := liveIRCConfig(cfg, holder, testState(t).liveIRCAuth(cfg, holder, logger, credentials.Resolution{}), logger)
 	// irc.NewClient derives its logger like this, before any refresh happens.
 	transportLogger := ircCfg.DebugLogger.WithSecrets(secret.NewSecret(ircCfg.OAuthToken))
 

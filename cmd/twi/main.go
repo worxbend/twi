@@ -39,7 +39,8 @@ func main() {
 		}
 		cancel()
 	}()
-	code := cli.New(bootstrap.Dependencies()).RunContext(ctx, cli.Process{Args: os.Args[1:], Environ: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
+	environ := os.Environ()
+	code := cli.New(bootstrap.Dependencies(environ)).RunContext(ctx, cli.Process{Args: os.Args[1:], Environ: environ, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
 	signal.Stop(signals)
 	close(done)
 	<-signalDone

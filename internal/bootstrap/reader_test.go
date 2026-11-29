@@ -40,7 +40,7 @@ func TestNewDataReaderSelectsTransport(t *testing.T) {
 			cfg := config.Default()
 			cfg.Twitch.OAuthToken = "tok"
 
-			service, err := newDataReader(cfg, credentials.Resolution{}, cli.ReaderRequest{Channels: channels, Transport: tt.transport, ConnectTimeout: time.Second})
+			service, err := testState(t).newDataReader(cfg, credentials.Resolution{}, cli.ReaderRequest{Channels: channels, Transport: tt.transport, ConnectTimeout: time.Second})
 
 			if err != nil || len(service.SelectedChannels()) != tt.channels {
 				t.Fatalf("newDataReader = %v, %v; want %d selected channels", service, err, tt.channels)
@@ -95,7 +95,7 @@ func TestEventSubSubscriberAdaptsHelix(t *testing.T) {
 }
 
 func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	var refreshCalls, persistCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		refreshCalls.Add(1)
@@ -109,7 +109,7 @@ func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testin
 	}))
 	defer server.Close()
 	creds := auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh", ClientID: "client", ClientSecret: "secret"}
-	manager := runtimeauth.New(runtimeauth.Config{Credentials: creds, Required: []auth.Scope{auth.ScopeChatRead}, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+	manager := runtimeauth.New(runtimeauth.Config{Env: testEnv(t), Credentials: creds, Required: []auth.Scope{auth.ScopeChatRead}, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}), Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 		return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{UserID: "1", Login: "reader"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
 	}), Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { persistCalls.Add(1); return nil }})
 	if err := manager.Validate(context.Background()); err != nil {
