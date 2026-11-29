@@ -77,7 +77,7 @@ func TestFormatStatusMetrics(t *testing.T) {
 			if tt.setup != nil {
 				tt.setup(&model, now)
 			}
-			line := model.formatStatusMetrics(now, tt.recording)
+			line := formatStatusMetrics(model, now, tt.recording)
 			for _, want := range tt.contains {
 				if !strings.Contains(line, want) {
 					t.Errorf("formatStatusMetrics = %q, missing %q", line, want)
@@ -197,7 +197,7 @@ func TestTrimChatByteSamples(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			model := newTestShellModel()
 			model.runtime.chatByteSamples = tt.samples
-			model.trimChatByteSamples(now)
+			trimChatByteSamples(&model, now)
 			if len(model.runtime.chatByteSamples) != tt.want {
 				t.Fatalf("trimChatByteSamples kept %d samples, want %d", len(model.runtime.chatByteSamples), tt.want)
 			}
@@ -210,7 +210,7 @@ func TestRecordChatBytesTrimsWithoutFrameTick(t *testing.T) {
 	model.runtime.chatByteSamples = []chatByteSample{
 		{at: time.Now().Add(-time.Minute), bytes: 100},
 	}
-	model.recordChatBytes(twitch.ChatMessage{Text: "hello"})
+	recordChatBytes(&model, twitch.ChatMessage{Text: "hello"})
 	if len(model.runtime.chatByteSamples) != 1 {
 		t.Fatalf("chatByteSamples = %d entries, want 1 (stale sample trimmed without a frame tick)", len(model.runtime.chatByteSamples))
 	}
@@ -225,7 +225,7 @@ func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 	model := newUnpolledModel("alpha", cfg)
 
 	startedAt := time.Date(2026, 7, 12, 18, 0, 0, 0, time.UTC)
-	model.applyStreamStatusResults([]broadcast.StreamInfo{
+	applyStreamStatusResults(&model, []broadcast.StreamInfo{
 		{UserLogin: "alpha", Live: true, StartedAt: startedAt, ViewerCount: 99},
 		{UserLogin: "beta", Live: false},
 	})
@@ -247,24 +247,20 @@ func TestApplyStreamStatusResultsLogsLiveOfflineTransitionsAfterBaseline(t *test
 	cfg := config.Default()
 	cfg.Chat.DefaultChannels = []string{"alpha"}
 	model := newUnpolledModel("alpha", cfg)
-
-	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
+	applyStreamStatusResults(&model, []broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
 	if len(model.activity.entries) != 0 {
 		t.Fatalf("activityLog after baseline poll = %#v, want empty", model.activity.entries)
 	}
-
-	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
+	applyStreamStatusResults(&model, []broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
 	if len(model.activity.entries) != 1 || model.activity.entries[0].Kind != activityStreamStatus || model.activity.entries[0].Text != "stream went live" {
 		t.Fatalf("activityLog after going live = %#v, want one \"stream went live\" entry", model.activity.entries)
 	}
-
-	// Polling again with the same live status must not re-report it.
-	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
+	applyStreamStatusResults( // Polling again with the same live status must not re-report it.
+		&model, []broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
 	if len(model.activity.entries) != 1 {
 		t.Fatalf("activityLog after repeat poll = %#v, want still 1 entry", model.activity.entries)
 	}
-
-	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
+	applyStreamStatusResults(&model, []broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})
 	if len(model.activity.entries) != 2 || model.activity.entries[1].Text != "stream went offline" {
 		t.Fatalf("activityLog after going offline = %#v, want a second \"stream went offline\" entry", model.activity.entries)
 	}
@@ -275,14 +271,14 @@ func TestStatusLineShowsLiveOrOfflineAtSufficientWidth(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 	model.channels.ensure("alpha").stream.live = false
 
-	offline := model.statusLine(100)
+	offline := statusLine(model, 100)
 	if !strings.Contains(offline, "OFFLINE") {
 		t.Fatalf("status line missing OFFLINE badge:\n%s", offline)
 	}
 
 	model.channels.ensure("alpha").stream.live = true
 	model.channels.ensure("alpha").stream.since = time.Time{}
-	live := model.statusLine(100)
+	live := statusLine(model, 100)
 	if !strings.Contains(live, "LIVE") {
 		t.Fatalf("status line missing LIVE badge:\n%s", live)
 	}
@@ -291,7 +287,7 @@ func TestStatusLineShowsLiveOrOfflineAtSufficientWidth(t *testing.T) {
 func TestStatusLineOmitsMetricsWhenNarrow(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("alpha", cfg)
-	narrow := model.statusLine(40)
+	narrow := statusLine(model, 40)
 	if strings.Contains(narrow, "OFFLINE") || strings.Contains(narrow, "LIVE") {
 		t.Fatalf("narrow status line unexpectedly includes metrics:\n%s", narrow)
 	}

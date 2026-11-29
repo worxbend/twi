@@ -28,7 +28,7 @@ type channelMetricsResolvedMsg struct {
 // scheduleChannelMetricsTick polls follower/subscriber counts on
 // channelMetricsPollInterval. Disabled (both lookups nil) without live
 // credentials or the relevant scopes.
-func (m *shellModel) scheduleChannelMetricsTick() tea.Cmd {
+func scheduleChannelMetricsTick(m *shellModel) tea.Cmd {
 	if !hasChannelMetrics(m.services.broadcast) || m.metrics.channelMetricsTickScheduled {
 		return nil
 	}
@@ -38,11 +38,11 @@ func (m *shellModel) scheduleChannelMetricsTick() tea.Cmd {
 	})
 }
 
-func (m shellModel) resolveChannelMetricsCommand() tea.Cmd {
+func resolveChannelMetricsCommand(m shellModel) tea.Cmd {
 	if !hasChannelMetrics(m.services.broadcast) {
 		return nil
 	}
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		metrics, err := session.Metrics(ctx)
 		if err != nil {
 			return channelMetricsResolvedMsg{followersErr: err, subscriptionsErr: err}
@@ -61,11 +61,11 @@ func hasChannelMetrics(session *broadcast.Session) bool {
 	return session.Has(broadcast.FeatureFollowers) || session.Has(broadcast.FeatureSubscriptions)
 }
 
-func (m *shellModel) onChannelMetricsResolved(msg channelMetricsResolvedMsg) {
+func onChannelMetricsResolved(m *shellModel, msg channelMetricsResolvedMsg) {
 	followers := m.services.broadcast.Has(broadcast.FeatureFollowers)
 	subscriptions := m.services.broadcast.Has(broadcast.FeatureSubscriptions)
 	if followers && msg.followersErr != nil {
-		m.debugChannelMetricsFailed("followers", msg.followersErr)
+		debugChannelMetricsFailed(*m, "followers", msg.followersErr)
 	}
 	if followers && msg.followersErr == nil {
 		m.metrics.followerCount = msg.followers.Total
@@ -74,12 +74,12 @@ func (m *shellModel) onChannelMetricsResolved(msg channelMetricsResolvedMsg) {
 		// GetChannelFollowers only ever returns the logged-in user's own
 		// followers, so the page can annotate a roster only while the active
 		// channel is the user's own channel.
-		if isOwnChannel(m.activeChannelName(), m.settings.identity.Login) {
-			m.activeChannelState().roster.ApplyFollowers(msg.followers.Followers)
+		if isOwnChannel(activeChannelName(*m), m.settings.identity.Login) {
+			activeChannelState(*m).roster.ApplyFollowers(msg.followers.Followers)
 		}
 	}
 	if subscriptions && msg.subscriptionsErr != nil {
-		m.debugChannelMetricsFailed("subscriptions", msg.subscriptionsErr)
+		debugChannelMetricsFailed(*m, "subscriptions", msg.subscriptionsErr)
 	}
 	if subscriptions && msg.subscriptionsErr == nil {
 		m.metrics.subscriberCount = msg.subscriptions.Total
@@ -95,7 +95,7 @@ func isOwnChannel(channel, username string) bool {
 	return own != "" && twitch.ChannelKey(channel) == own
 }
 
-func (m shellModel) debugChannelMetricsFailed(kind string, err error) {
+func debugChannelMetricsFailed(m shellModel, kind string, err error) {
 	m.debugLogger.Log(context.Background(), debugEventChannelMetricsPollFailed,
 		slog.String("kind", kind),
 		debuglog.Err(debugKeyError, err),

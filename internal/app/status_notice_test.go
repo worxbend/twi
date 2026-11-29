@@ -35,7 +35,7 @@ func TestClipInFlightLeavesComposerSendStateAlone(t *testing.T) {
 		t.Fatal("/clip returned no command, want the clip request")
 	}
 
-	if label, _ := h.m.composerStateLabel(); label != "sent" {
+	if label, _ := composerStateLabel(h.m); label != "sent" {
 		t.Fatalf("composer state = %q while a clip is in flight, want the last send's %q", label, "sent")
 	}
 	if got := h.channel("example").sending.feedback; got != "accepted" {
@@ -67,8 +67,7 @@ func TestDisplayToggleNoticeKeepsSendFeedback(t *testing.T) {
 	if status := h.statusLine(); !strings.Contains(status, "layout grouped") || !strings.Contains(status, "send: rate limited: slow down") {
 		t.Fatalf("status line %q, want the toggle notice and the send feedback", status)
 	}
-
-	h.m.openChannel("other")
+	openChannel(&h.m, "other")
 	if got := h.notice(); got != "layout grouped" {
 		t.Fatalf("notice on another channel = %q, want the global %q", got, "layout grouped")
 	}
@@ -87,7 +86,7 @@ func TestNoChannelOpenIsANotice(t *testing.T) {
 		t.Fatalf("composer = %q, want the draft kept", got)
 	}
 
-	if label, _ := h.m.composerStateLabel(); label != "ready" {
+	if label, _ := composerStateLabel(h.m); label != "ready" {
 		t.Fatalf("composer state = %q, want %q: nothing was sent", label, "ready")
 	}
 	if got := h.notice(); !strings.HasPrefix(got, "no channel open: /channels") {
@@ -99,7 +98,7 @@ func TestNoChannelOpenIsANotice(t *testing.T) {
 // reported as a notice, not as send feedback.
 func TestComposerCapIsANotice(t *testing.T) {
 	h := noticeHarness(t)
-	h.m.insertComposerText(strings.Repeat("x", 700))
+	insertComposerText(&h.m, strings.Repeat("x", 700))
 
 	if got := h.notice(); got != draftCappedFeedback {
 		t.Fatalf("notice = %q, want %q", got, draftCappedFeedback)

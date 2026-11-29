@@ -16,39 +16,39 @@ type emotePickerState struct {
 	filterList
 }
 
-func (m *shellModel) toggleEmotePicker() {
+func toggleEmotePicker(m *shellModel) {
 	if m.overlays.active == overlayEmotes {
-		m.closeOverlay(overlayEmotes)
+		closeOverlay(m, overlayEmotes)
 		return
 	}
-	m.openOverlay(overlayEmotes)
+	openOverlay(m, overlayEmotes)
 	m.overlays.emotePicker = emotePickerState{}
 }
 
-func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleEmotePickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.closeOverlay(overlayEmotes)
+		closeOverlay(&m, overlayEmotes)
 		return m, nil
 	case "enter":
-		return m.executeEmotePickerSelection()
+		return executeEmotePickerSelection(m)
 	}
 	page := filterListPage(m.layout().overlay, filterListHeaderRows(""))
-	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, func() int { return len(m.visibleEmotePickerEntries()) }, page)
+	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, func() int { return len(visibleEmotePickerEntries(m)) }, page)
 	return m, nil
 }
 
 // pasteIntoEmotePicker adds pasted text to the emote search.
 func pasteIntoEmotePicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.emotePicker.paste(text, func() int { return len(m.visibleEmotePickerEntries()) })
+	m.overlays.emotePicker.paste(text, func() int { return len(visibleEmotePickerEntries(m)) })
 	return m, nil
 }
 
 // visibleEmotePickerEntries filters the active channel's resolved emote set
 // by substring match on name (case-insensitive), same filtering style as
 // the command palette.
-func (m shellModel) visibleEmotePickerEntries() []assets.EmoteEntry {
-	all := m.activeEmoteEntries()
+func visibleEmotePickerEntries(m shellModel) []assets.EmoteEntry {
+	all := activeEmoteEntries(m)
 	query := strings.TrimSpace(strings.ToLower(m.overlays.emotePicker.query))
 	if query == "" {
 		return all
@@ -65,35 +65,35 @@ func (m shellModel) visibleEmotePickerEntries() []assets.EmoteEntry {
 // executeEmotePickerSelection appends the selected emote's name plus a
 // trailing space to the composer (matching the composer's append-only text
 // model) and closes the picker.
-func (m shellModel) executeEmotePickerSelection() (shellModel, tea.Cmd) {
-	entries := m.visibleEmotePickerEntries()
+func executeEmotePickerSelection(m shellModel) (shellModel, tea.Cmd) {
+	entries := visibleEmotePickerEntries(m)
 	if len(entries) == 0 {
-		m.closeOverlay(overlayEmotes)
+		closeOverlay(&m, overlayEmotes)
 		return m, nil
 	}
-	m.insertComposerText(entries[drawnSelection(m.overlays.emotePicker.selected, len(entries))].Name + " ")
-	m.closeOverlay(overlayEmotes)
+	insertComposerText(&m, entries[drawnSelection(m.overlays.emotePicker.selected, len(entries))].Name+" ")
+	closeOverlay(&m, overlayEmotes)
 	return m, nil
 }
 
-func (m shellModel) emotePickerView(layout shellLayout) string {
-	return m.renderOverlayPane(overlayPaneSpec{
+func emotePickerView(m shellModel, layout shellLayout) string {
+	return renderOverlayPane(m, overlayPaneSpec{
 		icon:   "😀",
 		title:  "Emote Search",
 		accent: m.theme.Error,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return m.stylePickerLines(m.emotePickerRows(width, height), width)
+			return stylePickerLines(m, emotePickerRows(m, width, height), width)
 		},
 	})
 }
 
-func (m shellModel) emotePickerRows(width, height int) filterListRows {
+func emotePickerRows(m shellModel, width, height int) filterListRows {
 	header := " Emote search"
 	if query := m.overlays.emotePicker.query; query != "" {
 		header += ": " + query
 	}
-	entries := m.visibleEmotePickerEntries()
+	entries := visibleEmotePickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = entry.Name

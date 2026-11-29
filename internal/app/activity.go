@@ -111,7 +111,7 @@ func cheerActivityText(message twitch.ChatMessage) string {
 
 // applyMembershipEvent folds a JOIN/PART into the target channel's roster and
 // logs it in the activity column.
-func (m *shellModel) applyMembershipEvent(event twitch.MembershipEvent) {
+func applyMembershipEvent(m *shellModel, event twitch.MembershipEvent) {
 	state := m.channels.applyMembership(event)
 	if state == nil {
 		return

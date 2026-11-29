@@ -35,7 +35,7 @@ type profiledShell struct {
 	stats *profileStats
 }
 
-func (m profiledShell) Init() tea.Cmd { return m.scheduleFrameTick() }
+func (m profiledShell) Init() tea.Cmd { return scheduleFrameTick(&m.shellModel) }
 func (m profiledShell) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	updated, cmd := m.shellModel.Update(msg)
 	if event, ok := msg.(chatClientMessageMsg); ok && event.ok {

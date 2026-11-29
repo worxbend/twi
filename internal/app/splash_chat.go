@@ -71,7 +71,7 @@ const (
 // splashChatRows renders the messages revealed by now, newest last, already
 // styled and padded to width. It returns nothing when there is no room, so
 // the caller can lay out around it.
-func (m shellModel) splashChatRows(fraction float64, width, maxRows int) []string {
+func splashChatRows(m shellModel, fraction float64, width, maxRows int) []string {
 	if width < 18 || maxRows <= 0 {
 		return nil
 	}
@@ -87,7 +87,7 @@ func (m shellModel) splashChatRows(fraction float64, width, maxRows int) []strin
 		first = revealed - maxRows
 	}
 
-	canvas := m.canvasBackground()
+	canvas := canvasBackground(m)
 	rows := make([]string, 0, revealed-first)
 	for i := first; i < revealed; i++ {
 		line := splashChatScript[i]

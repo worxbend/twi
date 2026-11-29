@@ -34,7 +34,7 @@ func TestClickSidebarCloseAffordanceClosesChannel(t *testing.T) {
 		t.Fatal("test setup: sidebar not visible")
 	}
 	model.focus = focusSidebar
-	model.syncSidebarSelectionToActive()
+	syncSidebarSelectionToActive(&model)
 
 	row := layout.tabBarHeight + layout.statusHeight + 1
 	// Clicking the name switches; only the trailing glyph closes.
@@ -57,7 +57,7 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 		t.Fatal("test setup: channel picker not laid out")
 	}
 
-	entries := model.channelPickerEntries()
+	entries := channelPickerEntries(model)
 	if len(entries) < 2 {
 		t.Fatalf("test setup: %d picker entries, want at least 2", len(entries))
 	}
@@ -68,7 +68,7 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	if model.overlays.active == overlayChannels {
 		t.Fatal("channelPicker.open after clicking an entry = true, want false")
 	}
-	if got, want := model.activeChannelName(), entries[1].login; got != want {
+	if got, want := activeChannelName(model), entries[1].login; got != want {
 		t.Fatalf("active channel after clicking entry 1 = %q, want %q", got, want)
 	}
 }
@@ -81,21 +81,21 @@ func TestClickOverlayRowUnderAStatusRowRunsThatEntry(t *testing.T) {
 	model.overlays.active = overlayChannels
 	model.overlays.channelPicker.loading = true
 	layout := model.layout()
-	entries := model.channelPickerEntries()
+	entries := channelPickerEntries(model)
 	if len(entries) < 2 {
 		t.Fatalf("test setup: %d picker entries, want at least 2", len(entries))
 	}
 	// Border, header and status row, then the entries.
 	top := layout.tabBarHeight + layout.statusHeight + layout.chat.height
 	model = leftClick(model, 4, top+4)
-	if got, want := model.activeChannelName(), entries[1].login; got != want {
+	if got, want := activeChannelName(model), entries[1].login; got != want {
 		t.Fatalf("active channel after clicking entry 1 = %q, want %q", got, want)
 	}
 }
 
 func TestWheelStillScrollsChatWithNoOverlayOpen(t *testing.T) {
 	model := keymapModel(t)
-	model.activeChannelState().timeline.seedSettled(numberedMockMessages("alpha", 40))
+	activeChannelState(model).timeline.seedSettled(numberedMockMessages("alpha", 40))
 	layout := model.layout()
 
 	updated, _ := model.Update(tea.MouseWheelMsg(tea.Mouse{
@@ -104,7 +104,7 @@ func TestWheelStillScrollsChatWithNoOverlayOpen(t *testing.T) {
 		Button: tea.MouseWheelUp,
 	}))
 	model = updated.(shellModel)
-	if model.activeChannelState().timeline.scrollOffset == 0 {
+	if activeChannelState(model).timeline.scrollOffset == 0 {
 		t.Fatal("scrollOffset after a wheel-up over chat = 0, want scrolled")
 	}
 }
@@ -132,7 +132,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("mouse wheel returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().timeline.scrollOffset == 0 {
+	if activeChannelState(model).timeline.scrollOffset == 0 {
 		t.Fatal("mouse wheel up left scrollOffset at 0")
 	}
 	if !strings.Contains(model.View().Content, "message-08") {
@@ -152,7 +152,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 			t.Fatalf("channel click command produced %T, want nil or no-op", msg)
 		}
 	}
-	if got, want := model.activeChannelName(), "beta"; got != want {
+	if got, want := activeChannelName(model), "beta"; got != want {
 		t.Fatalf("active channel after sidebar click = %q, want %q", got, want)
 	}
 	// Clicking a channel also focuses the channel list, so the close
@@ -178,7 +178,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	if !model.channels.setActive("alpha") {
 		t.Fatal("test setup failed to switch back to alpha")
 	}
-	model.activeChannelState().timeline.scrollOffset = 0
+	activeChannelState(model).timeline.scrollOffset = 0
 	layout = model.layout()
 	latestY := layout.tabBarHeight + layout.statusHeight + 1 + layout.chat.contentHeight - 1
 	updated, _ = model.Update(tea.MouseClickMsg{
@@ -187,8 +187,8 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 		Button: tea.MouseLeft,
 	})
 	model = updated.(shellModel)
-	if model.activeChannelState().composer.replyTo == nil || model.activeChannelState().composer.replyTo.MessageID != "mock-11" {
-		t.Fatalf("replyTo after message click = %#v, want mock-11", model.activeChannelState().composer.replyTo)
+	if activeChannelState(model).composer.replyTo == nil || activeChannelState(model).composer.replyTo.MessageID != "mock-11" {
+		t.Fatalf("replyTo after message click = %#v, want mock-11", activeChannelState(model).composer.replyTo)
 	}
 	if got, want := model.focus, focusChat; got != want {
 		t.Fatalf("focus after message click = %v, want %v", got, want)
@@ -220,17 +220,17 @@ func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 		model = updated.(shellModel)
 	}
 
-	if got, want := model.activeChannelName(), "alpha"; got != want {
+	if got, want := activeChannelName(model), "alpha"; got != want {
 		t.Fatalf("active channel after disabled mouse events = %q, want %q", got, want)
 	}
-	if got := model.activeChannelState().timeline.scrollOffset; got != 0 {
+	if got := activeChannelState(model).timeline.scrollOffset; got != 0 {
 		t.Fatalf("scrollOffset after disabled mouse events = %d, want 0", got)
 	}
 	if got, want := model.focus, focusChat; got != want {
 		t.Fatalf("focus after disabled mouse events = %v, want %v", got, want)
 	}
-	if model.activeChannelState().composer.replyTo != nil {
-		t.Fatalf("replyTo after disabled mouse events = %#v, want nil", model.activeChannelState().composer.replyTo)
+	if activeChannelState(model).composer.replyTo != nil {
+		t.Fatalf("replyTo after disabled mouse events = %#v, want nil", activeChannelState(model).composer.replyTo)
 	}
 }
 

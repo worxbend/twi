@@ -176,7 +176,7 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	cfg := config.Default()
 	cfg.Twitch.Username = "twi_bot"
 	model := newMockModel("example", cfg)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled(filterTestMessages("example"))
 	state.timeline.unread = 4
 	state.composer.text = "draft text"
@@ -188,32 +188,32 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("mention filter toggle returned command %#v, want nil without asset services", cmd)
 	}
-	if !model.activeChannelState().messageFilters.enabled(messageFilterMentions) {
+	if !activeChannelState(model).messageFilters.enabled(messageFilterMentions) {
 		t.Fatal("mention filter is not active after keyboard toggle")
 	}
-	if got, want := len(model.activeChannelState().timeline.messages), 5; got != want {
+	if got, want := len(activeChannelState(model).timeline.messages), 5; got != want {
 		t.Fatalf("message history length = %d, want %d", got, want)
 	}
-	if got, want := model.activeChannelState().timeline.unread, 4; got != want {
+	if got, want := activeChannelState(model).timeline.unread, 4; got != want {
 		t.Fatalf("unread count = %d, want preserved %d", got, want)
 	}
-	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
+	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
 		t.Fatalf("composer draft = %q, want %q", got, want)
 	}
-	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
-		t.Fatalf("reply selection = %#v, want preserved %#v", model.activeChannelState().composer.replyTo, beforeReply)
+	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
+		t.Fatalf("reply selection = %#v, want preserved %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
-	if selected, ok := model.selectedInspectMessage(); !ok || selected.ID != "ordinary-1" {
+	if selected, ok := selectedInspectMessage(model); !ok || selected.ID != "ordinary-1" {
 		t.Fatalf("selected inspect message = %#v, %v; want hidden ordinary selection preserved", selected, ok)
 	}
 
-	chatRows := ansi.Strip(strings.Join(model.chatRows(model.layout()), "\n"))
-	if !strings.Contains(chatRows, "hello @twi_bot") {
-		t.Fatalf("mention-filtered chat missing mention:\n%s", chatRows)
+	rendered := ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n"))
+	if !strings.Contains(rendered, "hello @twi_bot") {
+		t.Fatalf("mention-filtered chat missing mention:\n%s", rendered)
 	}
 	for _, hidden := range []string{"ordinary viewer chatter", "vip update", "slow mode enabled", "connection failed"} {
-		if strings.Contains(chatRows, hidden) {
-			t.Fatalf("mention-filtered chat still contains %q:\n%s", hidden, chatRows)
+		if strings.Contains(rendered, hidden) {
+			t.Fatalf("mention-filtered chat still contains %q:\n%s", hidden, rendered)
 		}
 	}
 
@@ -222,11 +222,11 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("mention filter toggle-off returned command %#v, want nil without asset services", cmd)
 	}
-	if model.activeChannelState().messageFilters.active() {
-		t.Fatalf("filters after toggle-off = %q, want none", model.activeChannelState().messageFilters.summary())
+	if activeChannelState(model).messageFilters.active() {
+		t.Fatalf("filters after toggle-off = %q, want none", activeChannelState(model).messageFilters.summary())
 	}
-	if chatRows := ansi.Strip(strings.Join(model.chatRows(model.layout()), "\n")); !strings.Contains(chatRows, "ordinary viewer chatter") || !strings.Contains(chatRows, "hello @twi_bot") {
-		t.Fatalf("unfiltered chat missing restored history:\n%s", chatRows)
+	if rendered := ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n")); !strings.Contains(rendered, "ordinary viewer chatter") || !strings.Contains(rendered, "hello @twi_bot") {
+		t.Fatalf("unfiltered chat missing restored history:\n%s", rendered)
 	}
 }
 
@@ -242,20 +242,20 @@ func TestMockShellComposerFocusedNumbersDoNotToggleMessageFilters(t *testing.T) 
 		}
 	}
 
-	if got, want := model.activeChannelState().composer.text, "12340"; got != want {
+	if got, want := activeChannelState(model).composer.text, "12340"; got != want {
 		t.Fatalf("composer text after numeric input = %q, want %q", got, want)
 	}
-	if model.activeChannelState().messageFilters.active() {
-		t.Fatalf("message filters after composer numeric input = %q, want none", model.activeChannelState().messageFilters.summary())
+	if activeChannelState(model).messageFilters.active() {
+		t.Fatalf("message filters after composer numeric input = %q, want none", activeChannelState(model).messageFilters.summary())
 	}
 }
 
 func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().timeline.seedSettled(filterTestMessages("example"))
-	model.activeChannelState().composer.text = "draft"
-	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().timeline.messages[0])
-	beforeReply := *model.activeChannelState().composer.replyTo
+	activeChannelState(model).timeline.seedSettled(filterTestMessages("example"))
+	activeChannelState(model).composer.text = "draft"
+	activeChannelState(model).composer.replyTo = replyContextFromMessage(activeChannelState(model).timeline.messages[0])
+	beforeReply := *activeChannelState(model).composer.replyTo
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
@@ -266,16 +266,16 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("palette role filter returned command %#v, want nil without asset services", cmd)
 	}
-	if !model.activeChannelState().messageFilters.enabled(messageFilterRoles) {
+	if !activeChannelState(model).messageFilters.enabled(messageFilterRoles) {
 		t.Fatal("role filter is not active after palette command")
 	}
-	chatRows := ansi.Strip(strings.Join(model.chatRows(model.layout()), "\n"))
-	if !strings.Contains(chatRows, "vip update") {
-		t.Fatalf("role-filtered chat missing role message:\n%s", chatRows)
+	rendered := ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n"))
+	if !strings.Contains(rendered, "vip update") {
+		t.Fatalf("role-filtered chat missing role message:\n%s", rendered)
 	}
 	for _, hidden := range []string{"ordinary viewer chatter", "hello @twi_bot", "slow mode enabled", "connection failed"} {
-		if strings.Contains(chatRows, hidden) {
-			t.Fatalf("role-filtered chat still contains %q:\n%s", hidden, chatRows)
+		if strings.Contains(rendered, hidden) {
+			t.Fatalf("role-filtered chat still contains %q:\n%s", hidden, rendered)
 		}
 	}
 
@@ -288,19 +288,19 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("palette reset filters returned command %#v, want nil without asset services", cmd)
 	}
-	if model.activeChannelState().messageFilters.active() {
-		t.Fatalf("filters after reset = %q, want none", model.activeChannelState().messageFilters.summary())
+	if activeChannelState(model).messageFilters.active() {
+		t.Fatalf("filters after reset = %q, want none", activeChannelState(model).messageFilters.summary())
 	}
-	if got, want := model.activeChannelState().composer.text, "draft"; got != want {
+	if got, want := activeChannelState(model).composer.text, "draft"; got != want {
 		t.Fatalf("composer draft after reset = %q, want %q", got, want)
 	}
-	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
-		t.Fatalf("reply selection after reset = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
+	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
+		t.Fatalf("reply selection after reset = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
-	chatRows = strings.Join(model.chatRows(model.layout()), "\n")
+	rendered = strings.Join(chatRows(model, model.layout()), "\n")
 	for _, want := range []string{"ordinary viewer chatter", "vip update", "slow mode enabled", "connection failed"} {
-		if !strings.Contains(chatRows, want) {
-			t.Fatalf("reset chat missing %q:\n%s", want, chatRows)
+		if !strings.Contains(rendered, want) {
+			t.Fatalf("reset chat missing %q:\n%s", want, rendered)
 		}
 	}
 }
@@ -308,23 +308,23 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 	client := livechattest.NewFake(2)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	model.activeChannelState().timeline.seedSettled(filterTestMessages("example"))
+	activeChannelState(model).timeline.seedSettled(filterTestMessages("example"))
 	model.focus = focusComposer
-	model.activeChannelState().composer.text = "first message"
+	activeChannelState(model).composer.text = "first message"
 
 	updated, firstCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if firstCmd == nil {
 		t.Fatal("first Enter returned nil command, want active send command")
 	}
-	model.activeChannelState().composer.text = "second message"
+	activeChannelState(model).composer.text = "second message"
 	updated, secondCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if secondCmd != nil {
 		t.Fatalf("second Enter returned command %#v while first send active, want queued only", secondCmd)
 	}
 
-	before := model.activeChannelState()
+	before := activeChannelState(model)
 	if before.sending.active == nil || len(before.sending.queue) != 1 {
 		t.Fatalf("send setup active=%#v queue=%#v, want one active and one queued", before.sending.active, before.sending.queue)
 	}
@@ -342,7 +342,7 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 		if cmd != nil {
 			t.Fatalf("filter toggle %q returned command %#v without asset services, want nil", r, cmd)
 		}
-		after := model.activeChannelState()
+		after := activeChannelState(model)
 		if after.sending.active == nil || after.sending.active.ID != activeID || after.sending.active.Text != activeText {
 			t.Fatalf("activeSend after filter toggle %q = %#v, want id=%d text=%q", r, after.sending.active, activeID, activeText)
 		}
@@ -380,11 +380,11 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelName(), "beta"; got != want {
+	if got, want := activeChannelName(model), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
-	if model.activeChannelState().messageFilters.active() {
-		t.Fatalf("beta filters after switch = %q, want none", model.activeChannelState().messageFilters.summary())
+	if activeChannelState(model).messageFilters.active() {
+		t.Fatalf("beta filters after switch = %q, want none", activeChannelState(model).messageFilters.summary())
 	}
 	if view := ansi.Strip(model.View().Content); !strings.Contains(view, "beta ordinary chatter") || !strings.Contains(view, "beta vip update") {
 		t.Fatalf("unfiltered beta view missing messages:\n%s", view)
@@ -401,11 +401,11 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelName(), "alpha"; got != want {
+	if got, want := activeChannelName(model), "alpha"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
-	if !model.activeChannelState().messageFilters.enabled(messageFilterMentions) {
-		t.Fatalf("alpha filters after return = %q, want mentions", model.activeChannelState().messageFilters.summary())
+	if !activeChannelState(model).messageFilters.enabled(messageFilterMentions) {
+		t.Fatalf("alpha filters after return = %q, want mentions", activeChannelState(model).messageFilters.summary())
 	}
 	if view := ansi.Strip(model.View().Content); !strings.Contains(view, "hello @twi_bot") || strings.Contains(view, "ordinary viewer chatter") {
 		t.Fatalf("mention-filtered alpha view mismatch:\n%s", view)
@@ -413,13 +413,13 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'0'})})
 	model = updated.(shellModel)
-	if model.activeChannelState().messageFilters.active() {
-		t.Fatalf("alpha filters after reset = %q, want none", model.activeChannelState().messageFilters.summary())
+	if activeChannelState(model).messageFilters.active() {
+		t.Fatalf("alpha filters after reset = %q, want none", activeChannelState(model).messageFilters.summary())
 	}
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
 	model = updated.(shellModel)
-	if !model.activeChannelState().messageFilters.enabled(messageFilterRoles) {
-		t.Fatalf("beta filters after alpha reset = %q, want roles still active", model.activeChannelState().messageFilters.summary())
+	if !activeChannelState(model).messageFilters.enabled(messageFilterRoles) {
+		t.Fatalf("beta filters after alpha reset = %q, want roles still active", activeChannelState(model).messageFilters.summary())
 	}
 }
 
@@ -427,19 +427,19 @@ func TestMessageFiltersAllowKeyboardSelectionOfActiveReveal(t *testing.T) {
 	cfg := config.Default()
 	cfg.Twitch.Username = "twi_bot"
 	model := newMockModel("example", cfg)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled([]twitch.ChatMessage{filterTestMessages("example")[0]})
 	state.messageFilters.toggle(messageFilterMentions)
 
 	revealing := filterTestMessages("example")[1]
 	revealing.ID = "active-mention"
-	if cmd := model.enqueueMessage(revealing); cmd == nil {
+	if cmd := enqueueMessage(&model, revealing); cmd == nil {
 		t.Fatal("enqueueMessage returned nil, want scheduled reveal for active mention")
 	}
 	if len(state.timeline.activeMessages) == 0 {
 		t.Fatal("active reveal message was not queued")
 	}
-	if rows := strings.Join(model.chatRows(model.layout()), "\n"); strings.Contains(rows, "ordinary viewer chatter") {
+	if rows := strings.Join(chatRows(model, model.layout()), "\n"); strings.Contains(rows, "ordinary viewer chatter") {
 		t.Fatalf("filtered active reveal rows include hidden static message:\n%s", rows)
 	}
 
@@ -448,8 +448,8 @@ func TestMessageFiltersAllowKeyboardSelectionOfActiveReveal(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("reply shortcut returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().composer.replyTo == nil || model.activeChannelState().composer.replyTo.MessageID != "active-mention" {
-		t.Fatalf("replyTo after selecting active reveal = %#v, want active-mention", model.activeChannelState().composer.replyTo)
+	if activeChannelState(model).composer.replyTo == nil || activeChannelState(model).composer.replyTo.MessageID != "active-mention" {
+		t.Fatalf("replyTo after selecting active reveal = %#v, want active-mention", activeChannelState(model).composer.replyTo)
 	}
 	if got, want := model.focus, focusComposer; got != want {
 		t.Fatalf("focus after reply shortcut = %v, want %v", got, want)
@@ -467,8 +467,8 @@ func TestMessageFiltersKeepNarrowAndWideLayoutsCoherent(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			model := newMockModel("example", config.Default())
-			model.activeChannelState().timeline.seedSettled(filterTestMessages("example"))
-			model.activeChannelState().messageFilters.toggle(messageFilterMentions)
+			activeChannelState(model).timeline.seedSettled(filterTestMessages("example"))
+			activeChannelState(model).messageFilters.toggle(messageFilterMentions)
 
 			updated, _ := model.Update(tea.WindowSizeMsg{Width: tt.width, Height: tt.height})
 			view := ansi.Strip(updated.View().Content)

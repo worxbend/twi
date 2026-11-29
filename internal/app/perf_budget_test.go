@@ -33,7 +33,7 @@ func TestIngestAllocsIndependentOfBacklog(t *testing.T) {
 func scrolledIngestBytes(t *testing.T, backlog int) float64 {
 	t.Helper()
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "scrolled", channels: 1, backlog: backlog, animation: "off"})
-	channel := h.m.activeChannelName()
+	channel := activeChannelName(h.m)
 	h.channel(channel).timeline.scrollOffset = 5
 	next := backlog
 	ingest := func() {
@@ -60,7 +60,7 @@ func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
 	t.Skip("enabled by T-153")
 	const oldCount = 500
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "minute", channels: 1, animation: "off"})
-	state := h.channel(h.m.activeChannelName())
+	state := h.channel(activeChannelName(h.m))
 	oldIDs := make([]string, 0, oldCount)
 	for index := range oldCount {
 		message := workloadMessage(state.name, index, clock.now.Add(-2*time.Hour+time.Duration(index)*time.Second))
@@ -130,7 +130,7 @@ func TestAnimationOffRendersOnce(t *testing.T) {
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "off", channels: 1, animation: "off"})
 	const arrivals = 10
 	for index := range arrivals {
-		h.send(chatClientMessageMsg{message: workloadMessage(h.m.activeChannelName(), index, clock.now), ok: true})
+		h.send(chatClientMessageMsg{message: workloadMessage(activeChannelName(h.m), index, clock.now), ok: true})
 		_ = h.m.View()
 	}
 	_ = h.m.View()

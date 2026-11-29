@@ -16,14 +16,14 @@ type commandPaletteState struct {
 	filterList
 }
 
-func (m *shellModel) toggleCommandPalette() {
+func toggleCommandPalette(m *shellModel) {
 	if m.overlays.active == overlayPalette {
-		m.closeOverlay(overlayPalette)
+		closeOverlay(m, overlayPalette)
 		return
 	}
-	m.openOverlay(overlayPalette)
+	openOverlay(m, overlayPalette)
 	m.overlays.palette = commandPaletteState{}
-	m.refreshPaletteReveal(m.visibleCommandPaletteCommands(), time.Now())
+	refreshPaletteReveal(m, visibleCommandPaletteCommands(*m), time.Now())
 }
 
 // refreshPaletteReveal (re)builds the command-palette typewriter reveal
@@ -32,7 +32,7 @@ func (m *shellModel) toggleCommandPalette() {
 // palette's filtered command list for the current query, which the key and
 // paste handlers have already computed. Reuses the same internal/animation
 // Sequence machinery that reveals chat rows.
-func (m *shellModel) refreshPaletteReveal(visible []commandPaletteCommand, now time.Time) {
+func refreshPaletteReveal(m *shellModel, visible []commandPaletteCommand, now time.Time) {
 	if m.overlays.active != overlayPalette || m.motion.off() {
 		m.frames.paletteRevealSeq = reveal.Sequence{}
 		m.frames.paletteRevealKey = ""
@@ -72,7 +72,7 @@ func paletteLinesToRows(lines []string) []render.Row {
 // current content; otherwise it falls back to the fully rendered lines
 // (animation off, or a resize/content change the reveal hasn't caught up to
 // yet, which self-heals on the next tick).
-func (m shellModel) paletteRevealedLines(lines []string, width int) []string {
+func paletteRevealedLines(m shellModel, lines []string, width int) []string {
 	if m.motion.off() {
 		return lines
 	}
@@ -87,19 +87,19 @@ func (m shellModel) paletteRevealedLines(lines []string, width int) []string {
 	return out
 }
 
-func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleCommandPaletteKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.closeOverlay(overlayPalette)
+		closeOverlay(&m, overlayPalette)
 		return m, nil
 	case "enter":
-		return m.executeCommandPaletteSelection()
+		return executeCommandPaletteSelection(m)
 	}
 	// Everything else is either a key every searchable overlay shares or one
 	// the palette ignores. The command table is built once per key. The
 	// shared handler counts the rows for the query it leaves behind last, so
 	// visible ends as the list the reveal draws.
-	commands := m.commandPaletteCommands()
+	commands := commandPaletteCommands(m)
 	list := &m.overlays.palette.filterList
 	var visible []commandPaletteCommand
 	countVisible := func() int {
@@ -108,7 +108,7 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 	}
 	page := filterListPage(m.layout().overlay, filterListHeaderRows(""))
 	handleFilterListKey(msg, list, countVisible, page)
-	m.refreshPaletteReveal(visible, time.Now())
+	refreshPaletteReveal(&m, visible, time.Now())
 	return m, nil
 }
 
@@ -116,29 +116,29 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 func pasteIntoCommandPalette(m shellModel, text string) (shellModel, tea.Cmd) {
 	var visible []commandPaletteCommand
 	m.overlays.palette.paste(text, func() int {
-		visible = m.visibleCommandPaletteCommands()
+		visible = visibleCommandPaletteCommands(m)
 		return len(visible)
 	})
-	m.refreshPaletteReveal(visible, time.Now())
+	refreshPaletteReveal(&m, visible, time.Now())
 	return m, nil
 }
 
-func (m shellModel) executeCommandPaletteSelection() (shellModel, tea.Cmd) {
-	commands := m.visibleCommandPaletteCommands()
+func executeCommandPaletteSelection(m shellModel) (shellModel, tea.Cmd) {
+	commands := visibleCommandPaletteCommands(m)
 	if len(commands) == 0 {
-		m.closeOverlay(overlayPalette)
+		closeOverlay(&m, overlayPalette)
 		return m, nil
 	}
 	command := commands[drawnSelection(m.overlays.palette.selected, len(commands))]
-	m.closeOverlay(overlayPalette)
+	closeOverlay(&m, overlayPalette)
 	// run mutates m, so it has to finish before m is returned: Go leaves the
 	// order of a plain operand and a call in one return list unspecified.
 	cmd := command.run(&m)
 	return m, cmd
 }
 
-func (m shellModel) visibleCommandPaletteCommands() []commandPaletteCommand {
-	return filterCommandPaletteCommands(m.commandPaletteCommands(), m.overlays.palette.query)
+func visibleCommandPaletteCommands(m shellModel) []commandPaletteCommand {
+	return filterCommandPaletteCommands(commandPaletteCommands(m), m.overlays.palette.query)
 }
 
 func filterCommandPaletteCommands(commands []commandPaletteCommand, query string) []commandPaletteCommand {
@@ -173,22 +173,22 @@ func commandPaletteCommandMatches(command commandPaletteCommand, tokens []string
 	return true
 }
 
-func (m shellModel) commandPaletteView(layout shellLayout) string {
-	return m.renderOverlayPane(overlayPaneSpec{
+func commandPaletteView(m shellModel, layout shellLayout) string {
+	return renderOverlayPane(m, overlayPaneSpec{
 		icon:   "⌘",
 		title:  "Command Palette",
 		accent: m.theme.Accent,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			rows := m.commandPaletteRows(width, height)
-			rows.lines = m.paletteRevealedLines(rows.lines, width)
-			return m.stylePickerLines(rows, width)
+			rows := commandPaletteRows(m, width, height)
+			rows.lines = paletteRevealedLines(m, rows.lines, width)
+			return stylePickerLines(m, rows, width)
 		},
 	})
 }
 
-func (m shellModel) commandPaletteRows(width, height int) filterListRows {
-	return paletteRows(m.visibleCommandPaletteCommands(), m.overlays.palette.filterList, width, height)
+func commandPaletteRows(m shellModel, width, height int) filterListRows {
+	return paletteRows(visibleCommandPaletteCommands(m), m.overlays.palette.filterList, width, height)
 }
 
 // paletteRows lays out commands, the palette's visible rows, under a header

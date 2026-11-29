@@ -1,0 +1,84 @@
+package app
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/theme"
+)
+
+type viewEnv struct {
+	tokens       theme.Tokens
+	palette      theme.Palette
+	layout       shellLayout
+	now          time.Time
+	frameElapsed time.Duration
+	motion       display.MotionMode
+	focus        shellFocus
+	overlayOpen  bool
+}
+
+// shellEnv is embedded on shellModel. channels and rowCache are pointers so copies share one set.
+type shellEnv struct {
+	services                  twitchServices
+	settings                  shellSettings
+	debugLogger               debuglog.Logger
+	terminalOutput            io.Writer
+	lifetime                  context.Context
+	recorder                  RecordingFailures
+	recorderError             error
+	sourceDetail              string
+	channels                  *channelStateSet
+	rowCache                  *chatRowCache
+	timelines                 timeline.Service
+	notifications             systemNotifications
+	followedChannels          broadcast.FollowedChannelList
+	followedChannelsRequested bool
+}
+type termState struct {
+	width           int
+	height          int
+	focus           shellFocus
+	terminalFocused bool
+	activeTab       shellTab
+}
+type lookState struct {
+	theme          theme.Palette
+	motion         motionSetting
+	showAvatars    bool
+	mouseEnabled   bool
+	debugRecording bool
+	display        displayState
+}
+type surfaceState struct {
+	mentionAutocomplete mentionAutocompleteState
+	streamInfo          streamInfoState
+	markers             streamMarkersState
+	helpExpanded        bool
+	leaderPending       bool // armed space-leader chord
+	pendingClearChat    bool // ctrl+L awaiting confirmation
+}
+type flightState struct {
+	reconnectInFlight bool
+	nextSend          int
+	streamStatus      streamStatusPoll
+	after             afterRoute
+}
+
+func makeViewEnv(m shellModel, layout shellLayout) viewEnv {
+	return viewEnv{
+		tokens:       theme.For(m.theme),
+		palette:      m.theme,
+		layout:       layout,
+		now:          metricsNow(m),
+		frameElapsed: frameElapsed(m),
+		motion:       m.motion.mode(),
+		focus:        m.focus,
+		overlayOpen:  anyOverlayOpen(m),
+	}
+}

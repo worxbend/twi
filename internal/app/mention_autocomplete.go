@@ -71,11 +71,11 @@ func composerMentionPrefix(text string) (string, bool) {
 
 // mentionSuggestions returns the completions offered for the current draft,
 // or nil when the strip should be hidden.
-func (m shellModel) mentionSuggestions() []*timeline.Chatter {
-	if !m.composerFocused() {
+func mentionSuggestions(m shellModel) []*timeline.Chatter {
+	if !composerFocused(m) {
 		return nil
 	}
-	state := m.activeChannelState()
+	state := activeChannelState(m)
 	prefix, ok := composerMentionPrefix(state.composer.text)
 	if !ok {
 		return nil
@@ -94,7 +94,7 @@ func (m shellModel) mentionSuggestions() []*timeline.Chatter {
 
 // mentionSelectedIndex clamps the stored selection against the live candidate
 // list, which can shrink as the user keeps typing.
-func (m shellModel) mentionSelectedIndex(matches []*timeline.Chatter) int {
+func mentionSelectedIndex(m shellModel, matches []*timeline.Chatter) int {
 	if len(matches) == 0 {
 		return 0
 	}
@@ -105,24 +105,24 @@ func (m shellModel) mentionSelectedIndex(matches []*timeline.Chatter) int {
 	return selected
 }
 
-func (m *shellModel) moveMentionSelection(delta int) {
-	matches := m.mentionSuggestions()
+func moveMentionSelection(m *shellModel, delta int) {
+	matches := mentionSuggestions(*m)
 	if len(matches) == 0 {
 		return
 	}
 	count := len(matches)
-	m.mentionAutocomplete.selected = (m.mentionSelectedIndex(matches) + delta + count) % count
+	m.mentionAutocomplete.selected = (mentionSelectedIndex(*m, matches) + delta + count) % count
 }
 
 // acceptMentionSuggestion replaces the trailing @prefix with the selected
 // chatter's mention name and a trailing space, so the user can keep typing.
-func (m *shellModel) acceptMentionSuggestion() bool {
-	matches := m.mentionSuggestions()
+func acceptMentionSuggestion(m *shellModel) bool {
+	matches := mentionSuggestions(*m)
 	if len(matches) == 0 {
 		return false
 	}
-	entry := matches[m.mentionSelectedIndex(matches)]
-	state := m.activeChannelState()
+	entry := matches[mentionSelectedIndex(*m, matches)]
+	state := activeChannelState(*m)
 	index := strings.LastIndex(state.composer.text, "@")
 	if index < 0 {
 		return false
@@ -135,12 +135,12 @@ func (m *shellModel) acceptMentionSuggestion() bool {
 }
 
 // dismissMentionSuggestions hides the strip for the current word only.
-func (m *shellModel) dismissMentionSuggestions() bool {
-	prefix, ok := composerMentionPrefix(m.activeChannelState().composer.text)
+func dismissMentionSuggestions(m *shellModel) bool {
+	prefix, ok := composerMentionPrefix(activeChannelState(*m).composer.text)
 	if !ok {
 		return false
 	}
-	if len(m.mentionSuggestions()) == 0 {
+	if len(mentionSuggestions(*m)) == 0 {
 		return false
 	}
 	m.mentionAutocomplete = mentionAutocompleteState{
@@ -153,18 +153,18 @@ func (m *shellModel) dismissMentionSuggestions() bool {
 // resetMentionSelection returns the highlight to the first candidate. It runs
 // whenever the draft changes so a stale index never carries over to a
 // different candidate list.
-func (m *shellModel) resetMentionSelection() {
+func resetMentionSelection(m *shellModel) {
 	m.mentionAutocomplete.selected = 0
 }
 
 // composerMentionSegments renders the suggestion strip: the selected
 // candidate is highlighted, each entry carries its role glyph, and the list
 // is truncated to whatever width the composer has.
-func (m shellModel) composerMentionSegments(matches []*timeline.Chatter) []run {
+func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []run {
 	if len(matches) == 0 {
 		return nil
 	}
-	selected := m.mentionSelectedIndex(matches)
+	selected := mentionSelectedIndex(m, matches)
 	segments := []run{{text: "@", foreground: m.theme.Accent, bold: true}}
 	for i, entry := range matches {
 		if i > 0 {

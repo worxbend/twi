@@ -122,12 +122,12 @@ func systemNotificationSummary(notification SystemNotification) string {
 	return summary + ": " + body
 }
 
-func (m *shellModel) maybeNotifyForSystemEvent(message twitch.ChatMessage) tea.Cmd {
-	if !m.shouldNotifyForSystemEvent(message) {
+func maybeNotifyForSystemEvent(m *shellModel, message twitch.ChatMessage) tea.Cmd {
+	if !shouldNotifyForSystemEvent(*m, message) {
 		return nil
 	}
 	if message.Channel == "" {
-		message.Channel = m.activeChannelName()
+		message.Channel = activeChannelName(*m)
 	}
 	notification, ok := systemNotificationFromMessage(message)
 	if !ok {
@@ -137,20 +137,20 @@ func (m *shellModel) maybeNotifyForSystemEvent(message twitch.ChatMessage) tea.C
 	if !ok {
 		return flush
 	}
-	return systemNotificationCommand(m.lifetimeContext(), m.services.systemNotifier, m.debugLogger, deliver)
+	return systemNotificationCommand(lifetimeContext(*m), m.services.systemNotifier, m.debugLogger, deliver)
 }
 
-func (m shellModel) shouldNotifyForSystemEvent(message twitch.ChatMessage) bool {
+func shouldNotifyForSystemEvent(m shellModel, message twitch.ChatMessage) bool {
 	if _, ok := systemNotificationFromMessage(message); !ok {
 		return false
 	}
-	if !m.messageTargetsActiveChannel(message) {
+	if !messageTargetsActiveChannel(m, message) {
 		return true
 	}
 	if !m.terminalFocused {
 		return true
 	}
-	return m.focus != focusChat || m.anyOverlayOpen()
+	return m.focus != focusChat || anyOverlayOpen(m)
 }
 
 // systemNotificationFlushMsg arrives when a window that held events back

@@ -22,14 +22,14 @@ const (
 	inspectUnknownFallback = "unknown"
 )
 
-func (m shellModel) inspectView(layout shellLayout) string {
-	return m.renderOverlayPane(overlayPaneSpec{
+func inspectView(m shellModel, layout shellLayout) string {
+	return renderOverlayPane(m, overlayPaneSpec{
 		icon:   "🔎",
 		title:  "Inspect",
 		accent: m.theme.Warning,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			lines := m.inspectLines(width, height)
+			lines := inspectLines(m, width, height)
 			for len(lines) < height {
 				lines = append(lines, termtext.Fit("", width))
 			}
@@ -38,12 +38,12 @@ func (m shellModel) inspectView(layout shellLayout) string {
 	})
 }
 
-func (m shellModel) inspectLines(width, height int) []string {
+func inspectLines(m shellModel, width, height int) []string {
 	if height <= 0 {
 		return nil
 	}
 	lines := make([]string, 0, height)
-	message, ok := m.selectedInspectMessage()
+	message, ok := selectedInspectMessage(m)
 	if !ok {
 		lines = append(lines, " Inspect: no selected message")
 		lines = append(lines, " Select with up/down or click a message, then press i.")
@@ -82,12 +82,12 @@ func fitInspectLines(lines []string, width, height int) []string {
 	return lines
 }
 
-func (m shellModel) selectedInspectMessage() (twitch.ChatMessage, bool) {
-	selectedID := replyMessageID(m.activeChannelState().composer.replyTo)
+func selectedInspectMessage(m shellModel) (twitch.ChatMessage, bool) {
+	selectedID := replyMessageID(activeChannelState(m).composer.replyTo)
 	if strings.TrimSpace(selectedID) == "" {
 		return twitch.ChatMessage{}, false
 	}
-	return m.activeChannelState().timeline.find(selectedID)
+	return activeChannelState(m).timeline.find(selectedID)
 }
 
 func inspectMessageLine(message twitch.ChatMessage) string {

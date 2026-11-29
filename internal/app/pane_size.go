@@ -50,7 +50,7 @@ const (
 // starting from whatever the layout currently shows so the first press
 // always does the visible thing regardless of what auto had decided. This
 // mirrors toggleSidebar exactly; the two panes should not behave differently.
-func (m *shellModel) toggleActivity() {
+func toggleActivity(m *shellModel) {
 	if m.layout().activityWidth > 0 {
 		m.panes.activityVisibility = activityHidden
 		return
@@ -62,7 +62,7 @@ func (m *shellModel) toggleActivity() {
 // to be drawn. Width and chat height are hard constraints in every mode, as
 // they are for the sidebar: a column that would leave no usable chat helps
 // nobody, and an explicit "show" cannot conjure space that is not there.
-func (m shellModel) activityVisibleFor(width, chatHeight int) bool {
+func activityVisibleFor(m shellModel, width, chatHeight int) bool {
 	if chatHeight < 3 {
 		return false
 	}
@@ -86,7 +86,7 @@ func (m shellModel) activityVisibleFor(width, chatHeight int) bool {
 // resized, instead of springing back at the next breakpoint. Passing through
 // the current effective width means the first press moves from what is on
 // screen, not from whatever the config happened to say.
-func (m *shellModel) resizeSidebar(delta int) {
+func resizeSidebar(m *shellModel, delta int) {
 	layout := m.layout()
 	if layout.sidebarWidth <= 0 {
 		return
@@ -97,7 +97,7 @@ func (m *shellModel) resizeSidebar(delta int) {
 	)
 }
 
-func (m *shellModel) resizeActivity(delta int) {
+func resizeActivity(m *shellModel, delta int) {
 	layout := m.layout()
 	if layout.activityWidth <= 0 {
 		return
@@ -112,17 +112,17 @@ func (m *shellModel) resizeActivity(delta int) {
 // looking at. The sidebar is only resizable while it holds focus; otherwise
 // the keys act on the activity column, which is the pane most people mean
 // when they want more or less room for chat.
-func (m *shellModel) resizeFocusedPane(delta int) {
+func resizeFocusedPane(m *shellModel, delta int) {
 	if m.focus == focusSidebar {
-		m.resizeSidebar(delta)
+		resizeSidebar(m, delta)
 		return
 	}
-	m.resizeActivity(delta)
+	resizeActivity(m, delta)
 }
 
 // resetPaneWidths drops both overrides, returning the panes to sizing
 // themselves from the terminal width.
-func (m *shellModel) resetPaneWidths() {
+func resetPaneWidths(m *shellModel) {
 	m.panes.sidebarWidthOverride = 0
 	m.panes.activityWidthOverride = 0
 }

@@ -28,8 +28,8 @@ const defaultSelfColor = "#9146ff"
 // first offers the draft to the composer's own slash commands
 // (composerCommands), which never reach Twitch, then appends the rest to
 // this channel's queue and starts it if nothing else is in flight.
-func (m shellModel) queueComposerSend() (shellModel, tea.Cmd) {
-	state := m.activeChannelState()
+func queueComposerSend(m shellModel) (shellModel, tea.Cmd) {
+	state := activeChannelState(m)
 	draft := strings.TrimSpace(state.composer.text)
 	for _, command := range composerCommands {
 		if next, cmd, handled := command(m, state, draft); handled {
@@ -67,8 +67,8 @@ func (m shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 	state.composer.clearDraft()
 	state.composer.replyTo = nil
 	state.sending.report(composerSendQueued, fmt.Sprintf("queued for #%s", channel))
-	m.debugSendQueued(state.sending.queue[len(state.sending.queue)-1])
-	cmd := m.startNextComposerSend(state)
+	debugSendQueued(m, state.sending.queue[len(state.sending.queue)-1])
+	cmd := startNextComposerSend(&m, state)
 	return m, cmd
 }
 
@@ -76,7 +76,7 @@ func (m shellModel) queueComposerSend() (shellModel, tea.Cmd) {
 // send it, returning the command that waits for the answer. It does nothing
 // when a send is already in flight, so one channel never has two requests
 // outstanding and replies keep their order.
-func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
+func startNextComposerSend(m *shellModel, state *channelState) tea.Cmd {
 	if state == nil || state.sending.active != nil || len(state.sending.queue) == 0 {
 		return nil
 	}
@@ -90,7 +90,7 @@ func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
 	if next.Action {
 		state.sending.feedback = "sending action to #" + next.Channel
 	}
-	m.debugSendStart(next)
+	debugSendStart(*m, next)
 	client, canSend := m.services.client.(livechat.Sender)
 	if !canSend {
 		return func() tea.Msg {
@@ -103,7 +103,7 @@ func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
 		ReplyToMessageID: next.ReplyToMessageID,
 		Action:           next.Action,
 	}
-	lifetime := m.lifetimeContext()
+	lifetime := lifetimeContext(*m)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
@@ -117,15 +117,15 @@ func (m *shellModel) startNextComposerSend(state *channelState) tea.Cmd {
 // success it shows the message locally, because Twitch does not echo a user's
 // own message back; on failure it restores the draft and reply context so
 // nothing the user typed is lost.
-func (m *shellModel) onComposerSendCompleted(msg composerSendCompletedMsg) tea.Cmd {
-	state := m.channelStateForActiveSend(msg.id)
+func onComposerSendCompleted(m *shellModel, msg composerSendCompletedMsg) tea.Cmd {
+	state := channelStateForActiveSend(*m, msg.id)
 	if state == nil || state.sending.active == nil {
 		return nil
 	}
 
 	sent := *state.sending.active
 	state.sending.active = nil
-	m.debugSendComplete(sent, msg.result, msg.err)
+	debugSendComplete(*m, sent, msg.result, msg.err)
 	// Rate limiting first: the IRC client reports it with an error as well.
 	if msg.result.RateLimited {
 		state.failWith(composerSendRateLimited, "rate limited: "+sendResultDetail(msg.result), sent)
@@ -137,19 +137,19 @@ func (m *shellModel) onComposerSendCompleted(msg composerSendCompletedMsg) tea.C
 	}
 
 	state.sending.report(composerSendSucceeded, sendResultDetail(msg.result))
-	m.appendLocalEcho(sent, msg.result)
-	return m.startNextComposerSend(state)
+	appendLocalEcho(m, sent, msg.result)
+	return startNextComposerSend(m, state)
 }
 
 // appendLocalEcho renders the user's own just-sent message into their chat.
 // Twitch does not send a client its own PRIVMSG back, so without this the
 // message the user typed would appear to vanish.
-func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result livechat.SendResult) {
+func appendLocalEcho(m *shellModel, sent queuedComposerSend, result livechat.SendResult) {
 	state := m.channels.ensure(sent.Channel) // the send's channel is open (channelStateForActiveSend found it)
 	if state == nil {
 		return
 	}
-	message := m.localEchoMessage(sent, result, state.name)
+	message := localEchoMessage(*m, sent, result, state.name)
 	if strings.TrimSpace(result.MessageID) != "" {
 		// EventSub can observe the accepted message before the HTTP result arrives.
 		// Keep its richer observed copy instead of adding a second optimistic row.
@@ -158,10 +158,10 @@ func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result livechat.Se
 		}
 		state.timeline.markLocalEcho(message.ID)
 	}
-	m.appendStaticMessage(message, twitch.ChannelKey(state.name) == m.channels.active && state.timeline.scrollOffset > 0)
+	appendStaticMessage(m, message, twitch.ChannelKey(state.name) == m.channels.active && state.timeline.scrollOffset > 0)
 }
 
-func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.SendResult, channel string) twitch.ChatMessage {
+func localEchoMessage(m shellModel, sent queuedComposerSend, result livechat.SendResult, channel string) twitch.ChatMessage {
 	at := result.AcceptedAt
 	if at.IsZero() {
 		at = result.QueuedAt
@@ -214,7 +214,7 @@ func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.Se
 	}
 }
 
-func (m shellModel) channelStateForActiveSend(id int) *channelState {
+func channelStateForActiveSend(m shellModel, id int) *channelState {
 	for _, state := range m.channels.states {
 		if state != nil && state.sending.active != nil && state.sending.active.ID == id {
 			return state

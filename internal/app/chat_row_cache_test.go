@@ -28,7 +28,7 @@ func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config))
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	model = updated.(shellModel)
 
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled(nil)
 	base := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	for i := range count {
@@ -57,13 +57,13 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 				cfg.UI.MessageLayout = display.LayoutMode(layoutMode)
 			})
 			layout := model.layout()
-			state := model.activeChannelState()
-			total := model.chatRowCount(layout)
+			state := activeChannelState(model)
+			total := chatRowCount(model, layout)
 
 			for _, offset := range []int{0, 1, 5, 17, total, total + 25} {
 				state.timeline.scrollOffset = offset
-				want := visibleRows(model.chatRows(layout), layout.chat.contentHeight, offset)
-				got := model.visibleChatRows(layout)
+				want := visibleRows(chatRows(model, layout), layout.chat.contentHeight, offset)
+				got := visibleChatRows(model, layout)
 				if strings.Join(got, "\n") != strings.Join(want, "\n") {
 					t.Fatalf("layout=%s offset=%d: windowed rows differ from full render\n got %d rows\nwant %d rows",
 						layoutMode, offset, len(got), len(want))
@@ -79,7 +79,7 @@ func TestChatRowCountMatchesChatRows(t *testing.T) {
 	for _, count := range []int{0, 1, 40} {
 		model := chatModelWithMessages(t, count, nil)
 		layout := model.layout()
-		if got, want := model.chatRowCount(layout), len(model.chatRows(layout)); got != want {
+		if got, want := chatRowCount(model, layout), len(chatRows(model, layout)); got != want {
 			t.Fatalf("messages=%d: chatRowCount = %d, want %d", count, got, want)
 		}
 	}
@@ -91,11 +91,11 @@ func TestChatRowCountMatchesChatRows(t *testing.T) {
 func TestChatRowCacheInvalidatesOnDeletion(t *testing.T) {
 	model := chatModelWithMessages(t, 5, nil)
 	layout := model.layout()
-	before := strings.Join(model.chatRows(layout), "\n")
+	before := strings.Join(chatRows(model, layout), "\n")
 
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.messages[2].Deleted = true
-	after := strings.Join(model.chatRows(layout), "\n")
+	after := strings.Join(chatRows(model, layout), "\n")
 
 	if before == after {
 		t.Fatal("marking a message deleted did not change the rendered rows; the row cache is stale")
@@ -106,11 +106,11 @@ func TestChatRowCacheInvalidatesOnDeletion(t *testing.T) {
 // path: width is part of the render params, not the per-message key.
 func TestChatRowCacheInvalidatesOnResize(t *testing.T) {
 	model := chatModelWithMessages(t, 5, nil)
-	before := strings.Join(model.chatRows(model.layout()), "\n")
+	before := strings.Join(chatRows(model, model.layout()), "\n")
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
 	model = updated.(shellModel)
-	after := strings.Join(model.chatRows(model.layout()), "\n")
+	after := strings.Join(chatRows(model, model.layout()), "\n")
 
 	if before == after {
 		t.Fatal("resizing did not change the rendered rows; the row cache ignored the width change")
@@ -250,7 +250,7 @@ func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 		[]string{"example"}, model.motion.config, nil, limit)
 
 	for i := range 12 {
-		model.appendStaticMessage(twitch.ChatMessage{
+		appendStaticMessage(&model, twitch.ChatMessage{
 			ID:          fmt.Sprintf("m%d", i),
 			Channel:     "example",
 			AuthorLogin: "chatter",
@@ -258,7 +258,7 @@ func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 		}, false)
 	}
 
-	got := model.activeChannelState().timeline.messages
+	got := activeChannelState(model).timeline.messages
 	if len(got) != limit {
 		t.Fatalf("retained %d messages, want the scrollback limit of %d", len(got), limit)
 	}

@@ -23,7 +23,7 @@ func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 	}})
 	model = updated.(shellModel)
 
-	entry, ok := model.activeChannelState().roster.Lookup("newviewer")
+	entry, ok := activeChannelState(model).roster.Lookup("newviewer")
 	if !ok || !entry.Present {
 		t.Fatalf("join did not mark chatter present: found=%v", ok)
 	}
@@ -38,7 +38,7 @@ func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 		Type: twitch.MembershipPart, Channel: "alpha", Login: "newviewer", At: at.Add(time.Second),
 	}})
 	model = updated.(shellModel)
-	if entry, _ = model.activeChannelState().roster.Lookup("newviewer"); entry.Present {
+	if entry, _ = activeChannelState(model).roster.Lookup("newviewer"); entry.Present {
 		t.Fatal("part did not clear presence")
 	}
 	if len(model.activity.entries) != 2 || !strings.Contains(model.activity.entries[1].Text, "newviewer left") {
@@ -54,7 +54,7 @@ func TestMembershipBurstCollapsesIntoOneSummaryRow(t *testing.T) {
 
 	const joins = 40
 	for i := 0; i < joins; i++ {
-		model.applyMembershipEvent(twitch.MembershipEvent{
+		applyMembershipEvent(&model, twitch.MembershipEvent{
 			Type:    twitch.MembershipJoin,
 			Channel: "alpha",
 			Login:   "viewer" + string(rune('a'+i%26)) + string(rune('a'+i/26)),
@@ -105,7 +105,7 @@ func TestClosedMembershipStreamDoesNotReportDisconnect(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
-	before := model.activeChannelState().status.Status
+	before := activeChannelState(model).status.Status
 
 	// Twitch stops sending membership for busy channels; that must not be
 	// mistaken for the chat connection dropping.
@@ -114,7 +114,7 @@ func TestClosedMembershipStreamDoesNotReportDisconnect(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("closed membership stream returned command %#v, want nil", cmd)
 	}
-	if got := model.activeChannelState().status.Status; got != before {
+	if got := activeChannelState(model).status.Status; got != before {
 		t.Fatalf("connection status = %v, want it unchanged at %v", got, before)
 	}
 }
@@ -138,7 +138,7 @@ func TestOwnBadgesFromUserStateAppearOnLocalEcho(t *testing.T) {
 	}})
 	model = updated.(shellModel)
 
-	echo := model.localEchoMessage(queuedComposerSend{ID: 1, Text: "hello"}, livechat.SendResult{}, "alpha")
+	echo := localEchoMessage(model, queuedComposerSend{ID: 1, Text: "hello"}, livechat.SendResult{}, "alpha")
 	if len(echo.Badges) != 1 || echo.Badges[0].SetID != "broadcaster" {
 		t.Fatalf("local echo badges = %+v, want the broadcaster badge from USERSTATE", echo.Badges)
 	}
@@ -164,7 +164,7 @@ func TestUserStateRecordsOwnRoleWithoutInventingMessages(t *testing.T) {
 	}})
 	model = updated.(shellModel)
 
-	entry, ok := model.activeChannelState().roster.Lookup("streamerguy")
+	entry, ok := activeChannelState(model).roster.Lookup("streamerguy")
 	if !ok {
 		t.Fatal("USERSTATE did not add the user to the roster")
 	}
@@ -181,14 +181,14 @@ func TestClosedUserStateStreamIsNotAFailure(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
-	before := model.activeChannelState().status.Status
+	before := activeChannelState(model).status.Status
 
 	updated, cmd := model.Update(chatClientUserStateMsg{ok: false})
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("closed USERSTATE stream returned command %#v, want nil", cmd)
 	}
-	if got := model.activeChannelState().status.Status; got != before {
+	if got := activeChannelState(model).status.Status; got != before {
 		t.Fatalf("connection status = %v, want it unchanged at %v", got, before)
 	}
 }

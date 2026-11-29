@@ -26,7 +26,7 @@ func benchModel(b *testing.B, count int) shellModel {
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	model = updated.(shellModel)
 
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled(make([]twitch.ChatMessage, 0, count))
 	base := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	for i := range count {
@@ -49,7 +49,7 @@ func benchModel(b *testing.B, count int) shellModel {
 // without this the row-cache fill lands in the reported ns/op.
 func warmRenderCaches(model shellModel) {
 	_ = model.View().Content
-	_ = model.maxScrollOffset()
+	_ = maxScrollOffset(model)
 }
 
 func BenchmarkView(b *testing.B) {
@@ -76,7 +76,7 @@ func BenchmarkMaxScrollOffset(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				_ = model.maxScrollOffset()
+				_ = maxScrollOffset(model)
 			}
 		})
 	}

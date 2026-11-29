@@ -68,7 +68,7 @@ func (m shellModel) layout() shellLayout {
 
 	if !onStreamInfo && !onMarkers {
 		layout.composerHeight = 4
-		if m.activeChannelState().composer.replyTo != nil {
+		if activeChannelState(m).composer.replyTo != nil {
 			layout.composerHeight++
 		}
 		layout.composerFramed = width >= 8
@@ -103,8 +103,8 @@ func (m shellModel) layout() shellLayout {
 	}
 
 	chatHeight := clampMin(remaining, 0)
-	layout.sidebarWidth = m.sidebarWidth(width, chatHeight)
-	layout.activityWidth = m.activityWidthFor(width, chatHeight)
+	layout.sidebarWidth = sidebarWidth(m, width, chatHeight)
+	layout.activityWidth = activityWidthFor(m, width, chatHeight)
 	layout.chatWidth = clampMin(width-layout.sidebarWidth-layout.activityWidth, 1)
 	// The border is decided at the measured height; leftover rows only grow
 	// the pane below.
@@ -184,8 +184,8 @@ func sizeOverlayPane(remaining, height, width, tallHeight int) paneGeometry {
 	return newPaneGeometry(paneHeight, paneHeight >= 3 && width >= 5)
 }
 
-func (m shellModel) sidebarWidth(width, chatHeight int) int {
-	if !m.sidebarVisibleFor(width, chatHeight) {
+func sidebarWidth(m shellModel, width, chatHeight int) int {
+	if !sidebarVisibleFor(m, width, chatHeight) {
 		return 0
 	}
 	fallback := sidebarNormalSize
@@ -197,7 +197,7 @@ func (m shellModel) sidebarWidth(width, chatHeight int) int {
 	return paneWidthOrDefault(
 		m.panes.sidebarWidthOverride, fallback,
 		sidebarMinSize, sidebarMaxSize,
-		width, m.activityWidthFor(width, chatHeight),
+		width, activityWidthFor(m, width, chatHeight),
 	)
 }
 
@@ -205,8 +205,8 @@ func (m shellModel) sidebarWidth(width, chatHeight int) int {
 // Unlike the left channel sidebar, it doesn't need multiple channels to be
 // useful (raids/subs/new followers matter even with one channel open), so
 // it's gated only on having enough width and chat vertical room.
-func (m shellModel) activityWidthFor(width, chatHeight int) int {
-	if !m.activityVisibleFor(width, chatHeight) {
+func activityWidthFor(m shellModel, width, chatHeight int) int {
+	if !activityVisibleFor(m, width, chatHeight) {
 		return 0
 	}
 	fallback := activityLogNormalSize
@@ -220,7 +220,7 @@ func (m shellModel) activityWidthFor(width, chatHeight int) int {
 	)
 }
 
-func (m shellModel) chatRowWidth(layout shellLayout) int {
+func chatRowWidth(m shellModel, layout shellLayout) int {
 	rowWidth := layout.chatWidth
 	if layout.chat.framed {
 		rowWidth = layout.chatWidth - 4
@@ -228,8 +228,8 @@ func (m shellModel) chatRowWidth(layout shellLayout) int {
 	return clampMin(rowWidth, 1)
 }
 
-func (m shellModel) chatMessageContentWidth(layout shellLayout) int {
-	rowWidth := m.chatRowWidth(layout)
+func chatMessageContentWidth(m shellModel, layout shellLayout) int {
+	rowWidth := chatRowWidth(m, layout)
 	return clampMin(rowWidth-messageGutterWidth(rowWidth), 1)
 }
 

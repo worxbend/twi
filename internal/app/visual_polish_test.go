@@ -31,7 +31,7 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 		}
 		model := newTestShellModel()
 		model.theme = palette
-		if strings.EqualFold(model.theme.Accent, model.gradientEndColor()) {
+		if strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
 			t.Fatalf("%s gradient endpoint = accent %q, want a distinct theme color", name, model.theme.Accent)
 		}
 	}
@@ -42,8 +42,8 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 	}
 	model := newTestShellModel()
 	model.theme = mono
-	if !strings.EqualFold(model.theme.Accent, model.gradientEndColor()) {
-		t.Fatalf("mono gradient endpoint = %q, want solid accent %q", model.gradientEndColor(), model.theme.Accent)
+	if !strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
+		t.Fatalf("mono gradient endpoint = %q, want solid accent %q", gradientEndColor(model), model.theme.Accent)
 	}
 }
 
@@ -54,14 +54,14 @@ func TestSplashViewHasAnimatedLogoAndNamedBootPhases(t *testing.T) {
 	started := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
 	model.frames.splashUntil = started.Add(splashDuration)
 
-	loading := ansi.Strip(model.splashViewAt(started))
+	loading := ansi.Strip(splashViewAt(model, started))
 	if !strings.Contains(loading, "████████") || !strings.Contains(loading, "twi · loading palette") {
 		t.Fatalf("initial splash missing logo or loading phase:\n%s", loading)
 	}
 	// Expressed as a share of splashDuration rather than a fixed number of
 	// milliseconds, so changing the splash length does not silently move
 	// this assertion into a different phase.
-	ready := ansi.Strip(model.splashViewAt(started.Add(splashDuration * 9 / 10)))
+	ready := ansi.Strip(splashViewAt(model, started.Add(splashDuration*9/10)))
 	if !strings.Contains(ready, "ready for #alpha") || !strings.Contains(ready, "█") {
 		t.Fatalf("late splash missing ready phase or progress:\n%s", ready)
 	}
@@ -76,7 +76,7 @@ func TestSplashViewRemainsResponsiveOnCompactTerminal(t *testing.T) {
 	now := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
 	model.frames.splashUntil = now.Add(splashDuration)
 
-	view := model.splashViewAt(now.Add(time.Second))
+	view := splashViewAt(model, now.Add(time.Second))
 	assertViewFits(t, view, 30, 8)
 }
 
@@ -87,7 +87,7 @@ func TestSplashViewFitsVeryShortTerminals(t *testing.T) {
 
 	for _, height := range []int{1, 3, 5} {
 		model.width, model.height = 30, height
-		view := model.splashViewAt(now.Add(time.Second))
+		view := splashViewAt(model, now.Add(time.Second))
 		assertViewFits(t, view, model.width, height)
 	}
 }
@@ -95,7 +95,7 @@ func TestSplashViewFitsVeryShortTerminals(t *testing.T) {
 func TestChatRowsUseMessageRailsMailIconsAndEmoji(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 88, 22
-	rows := ansi.Strip(strings.Join(model.chatRows(model.layout()), "\n"))
+	rows := ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n"))
 	for _, want := range []string{"│ ✉ ", "✨", "💜", "👀", "🔔"} {
 		if !strings.Contains(rows, want) {
 			t.Fatalf("decorated chat rows missing %q:\n%s", want, rows)

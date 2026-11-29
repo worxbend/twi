@@ -124,7 +124,7 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 			},
 			want: []string{" Command: channel", "  Previous channel  [", "> Switch to #alpha  active"},
 		},
-	}, pickerRowLines(shellModel.commandPaletteRows))
+	}, pickerRowLines(commandPaletteRows))
 }
 
 func TestEmotePickerLinesPins(t *testing.T) {
@@ -143,7 +143,7 @@ func TestEmotePickerLinesPins(t *testing.T) {
 			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.selected = 6 },
 			want:   []string{" Emote search", "  😂", "  🎉", "> 👀", "  🚀"},
 		},
-	}, pickerRowLines(shellModel.emotePickerRows))
+	}, pickerRowLines(emotePickerRows))
 }
 
 func TestChannelPickerLinesPins(t *testing.T) {
@@ -197,7 +197,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				"  #gamma (GammaTV) · followed",
 			},
 		},
-	}, pickerRowLines(shellModel.channelPickerRows))
+	}, pickerRowLines(channelPickerRows))
 }
 
 func TestCategoryPickerLinesPins(t *testing.T) {
@@ -232,7 +232,7 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 				"  Science & Technology",
 			},
 		},
-	}, pickerRowLines(shellModel.categoryPickerRows))
+	}, pickerRowLines(categoryPickerRows))
 }
 
 // TestChannelPickerStatusRowPins covers FEAT-005: loading and a failed
@@ -269,7 +269,7 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
 			want:   []string{" Open channel (enter=open, esc=cancel)", "  loading follows..."},
 		},
-	}, pickerRowLines(shellModel.channelPickerRows))
+	}, pickerRowLines(channelPickerRows))
 }
 
 // TestCategoryPickerStatusRowPins covers FEAT-005: missing credentials, a
@@ -313,7 +313,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 			},
 			want: []string{" Category search: che", "  Twitch rejected the request", "> (no category)"},
 		},
-	}, pickerRowLines(shellModel.categoryPickerRows))
+	}, pickerRowLines(categoryPickerRows))
 }
 
 func TestThemeSettingsLinesPins(t *testing.T) {
@@ -321,7 +321,7 @@ func TestThemeSettingsLinesPins(t *testing.T) {
 		{name: "no room", height: 0, want: []string{}},
 		{name: "height 1 is the header alone", height: 1, want: []string{"Select a theme — the preview applies live"}},
 	}, func(m shellModel, width, height int) []string {
-		return m.themeSettingsLines(width, height, m.theme.Background)
+		return themeSettingsLines(m, width, height, m.theme.Background)
 	})
 }
 
@@ -334,7 +334,7 @@ func TestThemeSettingsLinesScrolledSelection(t *testing.T) {
 	selected := len(names) / 2
 	h.m.overlays.themeSettings.selected = selected
 
-	lines := h.m.themeSettingsLines(pickerPinWidth, 5, h.m.theme.Background)
+	lines := themeSettingsLines(h.m, pickerPinWidth, 5, h.m.theme.Background)
 	wantPrefixes := []string{
 		"Select a theme",
 		"  " + names[selected-1] + " ",
@@ -360,9 +360,9 @@ func TestPickerEmptyRowIsQuiet(t *testing.T) {
 	h.m.overlays.palette.query = "zz-no-such"
 	layout := h.m.layout()
 	width := clampMin(layout.width-4, 1)
-	tokens := h.m.tokens()
+	tokens := tokens(h.m)
 	want := renderRuns(width, tokens.Surface, run{text: termtext.Fit("  no matches", width), foreground: tokens.Muted, italic: true})
-	if view := h.m.commandPaletteView(layout); !strings.Contains(view, want) {
+	if view := commandPaletteView(h.m, layout); !strings.Contains(view, want) {
 		t.Fatalf("palette view lacks the muted italic empty row %q:\n%q", want, view)
 	}
 }
@@ -376,9 +376,9 @@ func TestPickerStatusRowIsQuiet(t *testing.T) {
 	h.m.overlays.channelPicker.loading = true
 	layout := h.m.layout()
 	width := clampMin(layout.width-4, 1)
-	tokens := h.m.tokens()
+	tokens := tokens(h.m)
 	want := renderRuns(width, tokens.Surface, run{text: termtext.Fit("  loading follows...", width), foreground: tokens.Muted, italic: true})
-	if view := h.m.channelPickerView(layout); !strings.Contains(view, want) {
+	if view := channelPickerView(h.m, layout); !strings.Contains(view, want) {
 		t.Fatalf("channel picker view lacks the muted italic status row %q:\n%q", want, view)
 	}
 }

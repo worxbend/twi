@@ -41,7 +41,7 @@ func displayTestModel(t *testing.T) shellModel {
 			Timestamp: now, Type: twitch.MessageTypeChat, Text: "hi there",
 		},
 	}
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled(messages)
 	state.timeline.dropReveals()
 	for _, message := range messages {
@@ -51,7 +51,7 @@ func displayTestModel(t *testing.T) shellModel {
 }
 
 func chatText(model shellModel) string {
-	return ansi.Strip(strings.Join(model.chatRows(model.layout()), "\n"))
+	return ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n"))
 }
 
 func TestGroupedLayoutNamesAuthorOncePerRun(t *testing.T) {
@@ -141,7 +141,7 @@ func TestCycleBadgeModeRotatesAndChangesRendering(t *testing.T) {
 
 func TestToggleFullUsernameShowsLogin(t *testing.T) {
 	model := displayTestModel(t)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.messages[0].DisplayName = "アリス"
 	state.timeline.messages[0].AuthorLogin = "alice_l"
 
@@ -170,7 +170,7 @@ func TestToggleEmoteHighlightFlipsRenderOption(t *testing.T) {
 	if model.display.highlightEmotes {
 		t.Fatal("ctrl+y did not disable emote highlighting")
 	}
-	if model.renderOptions(60).HighlightEmotes {
+	if renderOptions(model, 60).HighlightEmotes {
 		t.Fatal("render options still request emote highlighting after the toggle")
 	}
 }
@@ -204,20 +204,20 @@ func TestDisplayToggleSaveErrorIsReportedAsync(t *testing.T) {
 func TestMessageGroupSurfaceAndRailFollowAuthorColor(t *testing.T) {
 	model := displayTestModel(t)
 
-	alice := chatRowBlock{message: model.activeChannelState().timeline.messages[0]}
-	bobby := chatRowBlock{message: model.activeChannelState().timeline.messages[2]}
+	alice := chatRowBlock{message: activeChannelState(model).timeline.messages[0]}
+	bobby := chatRowBlock{message: activeChannelState(model).timeline.messages[2]}
 
 	// Two different authors at the same stripe parity must still be
 	// distinguishable, which is the whole point of tinting by identity.
-	if model.messageGroupBackground(alice, 0) == model.messageGroupBackground(bobby, 0) {
+	if messageGroupBackground(model, alice, 0) == messageGroupBackground(model, bobby, 0) {
 		t.Fatal("different authors share a group background at the same stripe parity")
 	}
-	if model.messageRailColor(alice, 0) == model.messageRailColor(bobby, 0) {
+	if messageRailColor(model, alice, 0) == messageRailColor(model, bobby, 0) {
 		t.Fatal("different authors share a rail color")
 	}
 	// The same author is stable across frames and stripe parity changes hue
 	// only slightly, so a user's block stays recognizable.
-	if model.messageRailColor(alice, 0) != model.messageRailColor(alice, 1) {
+	if messageRailColor(model, alice, 0) != messageRailColor(model, alice, 1) {
 		t.Fatal("one author's rail color changed with stripe parity")
 	}
 }
@@ -230,7 +230,7 @@ func TestNoticeRowsKeepNeutralAccentTreatment(t *testing.T) {
 
 	// A notice has no real author, so it must not be tinted by a fabricated
 	// identity color.
-	if got, want := model.messageGroupBackground(notice, 0), model.theme.Background; got != want {
+	if got, want := messageGroupBackground(model, notice, 0), model.theme.Background; got != want {
 		t.Fatalf("notice background = %q, want the untinted theme background %q", got, want)
 	}
 }
@@ -248,7 +248,7 @@ func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 20
 	now := time.Date(2026, 8, 1, 20, 0, 0, 0, time.Local)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled([]twitch.ChatMessage{{
 		ID: "1", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice",
 		Timestamp: now, Type: twitch.MessageTypeChat, Text: "first message",
@@ -261,7 +261,7 @@ func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 		Timestamp: now, Type: twitch.MessageTypeChat, Text: "animated continuation",
 	}))
 	model = updated.(shellModel)
-	if len(model.activeChannelState().timeline.activeOrder) == 0 {
+	if len(activeChannelState(model).timeline.activeOrder) == 0 {
 		t.Fatal("test setup failed: expected an in-flight reveal")
 	}
 	if got := strings.Count(chatText(model), "Alice"); got != 1 {

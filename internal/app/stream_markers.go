@@ -49,7 +49,7 @@ type streamMarkerCreatedMsg struct {
 // scheduleMarkersLoad fetches the logged-in broadcaster's stream markers the
 // first time the Misc tab opens (or after a failed load). The broadcast
 // session reuses the broadcaster ID when Stream Info already resolved it.
-func (m *shellModel) scheduleMarkersLoad() tea.Cmd {
+func scheduleMarkersLoad(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureMarkers) {
 		m.markers.loadErr = "Misc requires Twitch API credentials (client ID + OAuth token); run `twi login`."
 		return nil
@@ -60,13 +60,13 @@ func (m *shellModel) scheduleMarkersLoad() tea.Cmd {
 	m.markers.loading = true
 	m.markers.loadErr = ""
 
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		markers, err := session.Markers(ctx, 0)
 		return streamMarkersLoadedMsg{markers: markers, err: err}
 	})
 }
 
-func (m *shellModel) onStreamMarkersLoaded(msg streamMarkersLoadedMsg) {
+func onStreamMarkersLoaded(m *shellModel, msg streamMarkersLoadedMsg) {
 	m.markers.loading = false
 	if msg.err != nil {
 		m.markers.loadErr = streamMarkersErrorMessage(msg.err)
@@ -83,7 +83,7 @@ func (m *shellModel) onStreamMarkersLoaded(msg streamMarkersLoadedMsg) {
 // scheduleCreateMarker marks the current moment in the broadcaster's active
 // stream with an optional description. Twitch rejects this when the
 // broadcaster isn't currently live; that error surfaces as-is in createErr.
-func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
+func scheduleCreateMarker(m *shellModel, description string) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureMarkers) || m.markers.creating {
 		return nil
 	}
@@ -92,7 +92,7 @@ func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
 	m.markers.createErr = ""
 	m.markers.createOK = false
 
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		marker, err := session.CreateMarker(ctx, description)
 		if err != nil {
 			return streamMarkerCreatedMsg{err: err}
@@ -101,7 +101,7 @@ func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
 	})
 }
 
-func (m *shellModel) onStreamMarkerCreated(msg streamMarkerCreatedMsg) {
+func onStreamMarkerCreated(m *shellModel, msg streamMarkerCreatedMsg) {
 	m.markers.creating = false
 	if msg.err != nil {
 		m.markers.createErr = streamMarkersErrorMessage(msg.err)
@@ -125,7 +125,7 @@ func streamMarkersErrorMessage(err error) string {
 		helixErrorCase{matches: broadcast.IsNoVideoFound, message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
 }
 
-func (m shellModel) handleStreamMarkersKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleStreamMarkersKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	if m.markers.editing {
 		switch msg.String() {
 		case "esc":
@@ -135,7 +135,7 @@ func (m shellModel) handleStreamMarkersKey(msg tea.KeyPressMsg) (shellModel, tea
 			description := m.markers.editor.String()
 			m.markers.editing = false
 			m.markers.editor = lineEditor{}
-			return m, m.scheduleCreateMarker(description)
+			return m, scheduleCreateMarker(&m, description)
 		default:
 			m.markers.editor.handleKey(msg)
 		}
@@ -144,9 +144,9 @@ func (m shellModel) handleStreamMarkersKey(msg tea.KeyPressMsg) (shellModel, tea
 
 	switch msg.String() {
 	case "up":
-		m.moveMarkerSelection(-1)
+		moveMarkerSelection(&m, -1)
 	case "down", "tab":
-		m.moveMarkerSelection(1)
+		moveMarkerSelection(&m, 1)
 	case "enter":
 		if !m.markers.loaded || m.markers.loading || m.markers.creating {
 			return m, nil
@@ -162,7 +162,7 @@ func (m shellModel) handleStreamMarkersKey(msg tea.KeyPressMsg) (shellModel, tea
 	return m, nil
 }
 
-func (m *shellModel) moveMarkerSelection(delta int) {
+func moveMarkerSelection(m *shellModel, delta int) {
 	if len(m.markers.markers) == 0 {
 		m.markers.selected = 0
 		return
@@ -176,17 +176,17 @@ func (m *shellModel) moveMarkerSelection(delta int) {
 	}
 }
 
-func (m shellModel) streamMarkersView(layout shellLayout) string {
+func streamMarkersView(m shellModel, layout shellLayout) string {
 	contentWidth := layout.width
 	if layout.body.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.streamMarkersLines(contentWidth, layout.body.contentHeight)
-	content := strings.Join(m.styleFormLines(lines, contentWidth), "\n")
+	lines := streamMarkersLines(m, contentWidth, layout.body.contentHeight)
+	content := strings.Join(styleFormLines(m, lines, contentWidth), "\n")
 	if !layout.body.framed {
 		return fitBlock(content, layout.width, layout.body.height)
 	}
-	return m.renderPane(paneSpec{
+	return renderPane(m, paneSpec{
 		icon:          "⏺",
 		title:         "Stream Markers",
 		content:       content,
@@ -198,7 +198,7 @@ func (m shellModel) streamMarkersView(layout shellLayout) string {
 	})
 }
 
-func (m shellModel) streamMarkersLines(width, height int) []formLine {
+func streamMarkersLines(m shellModel, width, height int) []formLine {
 	if height <= 0 {
 		return nil
 	}
@@ -217,14 +217,14 @@ func (m shellModel) streamMarkersLines(width, height int) []formLine {
 		lines = append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, termtext.WrapIndented("Load failed: "+m.markers.loadErr, " ", width)...)...)
 		lines = append(lines, formLine{text: " Reopen the tab (alt+3) to retry.", kind: formQuiet})
 	default:
-		lines = m.streamMarkerListLines(width, height)
+		lines = streamMarkerListLines(m, width, height)
 	}
 
 	out := padFormLines(lines, width, height)
 	return out
 }
 
-func (m shellModel) streamMarkerListLines(width, height int) []formLine {
+func streamMarkerListLines(m shellModel, width, height int) []formLine {
 	var header formLine
 	switch {
 	case m.markers.editing:

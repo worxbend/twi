@@ -59,17 +59,16 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 			t.Fatalf("empty-state view missing %q:\n%s", want, view)
 		}
 	}
-
-	// Sending with nothing open must fail locally rather than reaching a
-	// transport with an empty channel name.
-	model.activeChannelState().composer.text = "hello"
+	activeChannelState( // Sending with nothing open must fail locally rather than reaching a
+		// transport with an empty channel name.
+		model).composer.text = "hello"
 	model.focus = focusComposer
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("send with no channel returned command %#v, want nil", cmd)
 	}
-	if notice := model.activeChannelState().notice; notice.kind != noticeError || !strings.Contains(notice.text, "no channel open") {
+	if notice := activeChannelState(model).notice; notice.kind != noticeError || !strings.Contains(notice.text, "no channel open") {
 		t.Fatalf("notice = %+v, want the no-channel error", notice)
 	}
 }
@@ -77,36 +76,32 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 func TestOpenChannelJoinsTransportAndClosingParts(t *testing.T) {
 	client := newJoiningChatClient()
 	model := emptyChannelModel(t, client)
-
-	model.openChannel("#Alpha")
-	if got, want := model.activeChannelName(), "Alpha"; got != want {
+	openChannel(&model, "#Alpha")
+	if got, want := activeChannelName(model), "Alpha"; got != want {
 		t.Fatalf("active channel after open = %q, want %q", got, want)
 	}
 	if got := client.joined; len(got) != 1 || got[0] != "Alpha" {
 		t.Fatalf("joined = %#v, want [Alpha]", got)
 	}
-
-	// Reopening an open channel switches to it without a second join.
-	model.openChannel("beta")
-	model.openChannel("alpha")
+	openChannel( // Reopening an open channel switches to it without a second join.
+		&model, "beta")
+	openChannel(&model, "alpha")
 	if got := len(client.joined); got != 2 {
 		t.Fatalf("join count after reopening = %d, want 2", got)
 	}
-	if got, want := model.activeChannelName(), "Alpha"; got != want {
+	if got, want := activeChannelName(model), "Alpha"; got != want {
 		t.Fatalf("active channel after reopen = %q, want %q", got, want)
 	}
-
-	model.closeChannel("alpha")
+	closeChannel(&model, "alpha")
 	if got := client.departed; len(got) != 1 || got[0] != "alpha" {
 		t.Fatalf("departed = %#v, want [alpha]", got)
 	}
-	if got, want := model.activeChannelName(), "beta"; got != want {
+	if got, want := activeChannelName(model), "beta"; got != want {
 		t.Fatalf("active channel after close = %q, want %q", got, want)
 	}
-
-	// Closing the last channel lands back on the empty state instead of
-	// leaving a phantom channel behind.
-	model.closeChannel("beta")
+	closeChannel( // Closing the last channel lands back on the empty state instead of
+		// leaving a phantom channel behind.
+		&model, "beta")
 	if !model.channels.empty() {
 		t.Fatalf("channels after closing the last one = %#v, want empty", model.channels.channelNames())
 	}
@@ -115,25 +110,23 @@ func TestOpenChannelJoinsTransportAndClosingParts(t *testing.T) {
 func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
 	model.focus = focusComposer
-
-	model.activeChannelState().composer.text = "/channels"
+	activeChannelState(model).composer.text = "/channels"
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if model.overlays.active != overlayChannels {
 		t.Fatal("channelPicker.open after /channels = false, want true")
 	}
-	if got := model.activeChannelState().composer.text; got != "" {
+	if got := activeChannelState(model).composer.text; got != "" {
 		t.Fatalf("composer text after /channels = %q, want empty", got)
 	}
-
-	model.closeOverlay(overlayChannels)
-	model.activeChannelState().composer.text = "/channels #alpha"
+	closeOverlay(&model, overlayChannels)
+	activeChannelState(model).composer.text = "/channels #alpha"
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if model.overlays.active == overlayChannels {
 		t.Fatal("channelPicker.open after /channels <name> = true, want false")
 	}
-	if got, want := model.activeChannelName(), "alpha"; got != want {
+	if got, want := activeChannelName(model), "alpha"; got != want {
 		t.Fatalf("active channel after /channels alpha = %q, want %q", got, want)
 	}
 }
@@ -148,7 +141,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 		{BroadcasterLogin: "alpha", BroadcasterName: "Alpha"},
 	}
 
-	entries := model.channelPickerEntries()
+	entries := channelPickerEntries(model)
 	if len(entries) < 2 || entries[0].login != "alpha" || !entries[0].open {
 		t.Fatalf("entries = %#v, want the open channel first", entries)
 	}
@@ -166,7 +159,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 	// A partial query keeps the real match first so enter opens #gamma, with
 	// the typed name offered after it.
 	model.overlays.channelPicker.query = "gam"
-	entries = model.channelPickerEntries()
+	entries = channelPickerEntries(model)
 	if len(entries) != 2 || entries[0].login != "gamma" || !entries[0].followed {
 		t.Fatalf("filtered entries = %#v, want followed gamma first", entries)
 	}
@@ -177,7 +170,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 	// A name matching nothing is still offered verbatim, so unfollowed
 	// channels are reachable.
 	model.overlays.channelPicker.query = "somebodyelse"
-	entries = model.channelPickerEntries()
+	entries = channelPickerEntries(model)
 	if len(entries) != 1 || entries[0].login != "somebodyelse" || !entries[0].literal {
 		t.Fatalf("entries for an unknown name = %#v, want a literal entry", entries)
 	}
@@ -194,7 +187,7 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	if model.overlays.active == overlayChannels {
 		t.Fatal("channelPicker.open after enter = true, want false")
 	}
-	if got, want := model.activeChannelName(), "gamma"; got != want {
+	if got, want := activeChannelName(model), "gamma"; got != want {
 		t.Fatalf("active channel after picker enter = %q, want %q", got, want)
 	}
 	if got := client.joined; len(got) != 1 || got[0] != "gamma" {
@@ -312,8 +305,7 @@ func TestFollowedChannelsMissingScopeReportsRecoveryHint(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
 	model.overlays.channelPicker = channelPickerState{loading: true}
 	model.overlays.active = overlayChannels
-
-	model.applyFollowedChannels(followedChannelsResolvedMsg{
+	applyFollowedChannels(&model, followedChannelsResolvedMsg{
 		err: broadcast.NewChannelAPIError(
 			broadcast.ChannelAPIMissingScope, 401, errors.New("twitch Get Followed Channels returned HTTP 401")),
 	})

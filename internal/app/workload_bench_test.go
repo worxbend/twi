@@ -91,7 +91,7 @@ func BenchmarkTUIWorkload(b *testing.B) {
 			b.StopTimer()
 			b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "frames/s")
 			b.ReportMetric(float64(workload.arrivals)*float64(b.N)/b.Elapsed().Seconds(), "messages/s")
-			b.ReportMetric(float64(len(model.activeChannelState().timeline.messages)), "backlog/channel")
+			b.ReportMetric(float64(len(activeChannelState(model).timeline.messages)), "backlog/channel")
 			runtime.KeepAlive(&model)
 		})
 	}
@@ -174,7 +174,7 @@ func BenchmarkTUIRetainedMemory(b *testing.B) {
 
 func TestQuietOffDoesNotScheduleRedraw(t *testing.T) {
 	model, _ := newWorkloadModel(tuiWorkloads[0])
-	if model.scheduleFrameTick() != nil {
+	if scheduleFrameTick(&model) != nil {
 		t.Fatal("quiet animation-off model schedules continuous redraw")
 	}
 }

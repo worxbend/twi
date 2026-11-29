@@ -196,7 +196,7 @@ func TestEmotePickerKeyIsDiscoverable(t *testing.T) {
 func TestCommandPaletteReachesEveryDisplayKey(t *testing.T) {
 	model := chatModelWithMessages(t, 3, nil)
 	var shortcuts []string
-	for _, command := range model.commandPaletteCommands() {
+	for _, command := range commandPaletteCommands(model) {
 		shortcuts = append(shortcuts, command.shortcut)
 	}
 	joined := strings.Join(shortcuts, " ")
@@ -216,7 +216,7 @@ func TestCommandPaletteReachesEveryDisplayKey(t *testing.T) {
 func TestPaletteShortcutsAreDocumented(t *testing.T) {
 	model := chatModelWithMessages(t, 1, nil)
 	documented := documentedKeys()
-	for _, command := range model.commandPaletteCommands() {
+	for _, command := range commandPaletteCommands(model) {
 		if command.channel != "" {
 			continue
 		}

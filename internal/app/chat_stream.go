@@ -45,33 +45,33 @@ type reconnectCompletedMsg struct {
 // value off a channel, so each handler asks for the next read and the stream
 // keeps flowing. An ok of false means that channel closed and there is
 // nothing further to listen for.
-func (m *shellModel) onChatMessage(msg chatClientMessageMsg) tea.Cmd {
+func onChatMessage(m *shellModel, msg chatClientMessageMsg) tea.Cmd {
 	if !msg.ok {
-		m.markStreamClosed(debugEventMessageStreamClosed, "chat message stream closed")
+		markStreamClosed(m, debugEventMessageStreamClosed, "chat message stream closed")
 		return nil
 	}
-	m.debugChatMessage(debugEventMessageReceived, msg.message)
-	cmds := m.ingestMessage(msg.message)
-	cmds = append(cmds, m.nextClientMessageCommand())
+	debugChatMessage(*m, debugEventMessageReceived, msg.message)
+	cmds := ingestMessage(m, msg.message)
+	cmds = append(cmds, nextClientMessageCommand(*m))
 	m.after.refreshActiveChannel()
 	return tea.Batch(cmds...)
 }
 
 // onConnectionState records the transport's report of whether it is
 // connected and asks for the next one.
-func (m *shellModel) onConnectionState(msg chatClientConnectionStateMsg) tea.Cmd {
+func onConnectionState(m *shellModel, msg chatClientConnectionStateMsg) tea.Cmd {
 	if !msg.ok {
 		// A stream that closes after a deliberate disconnect is
 		// expected, and the status already says so, so only an
 		// unexpected close is worth reporting.
-		if m.activeChannelState().status.Status != livechat.ConnectionClosed {
-			m.markStreamClosed(debugEventConnectionStreamClosed, "connection state stream closed")
+		if activeChannelState(*m).status.Status != livechat.ConnectionClosed {
+			markStreamClosed(m, debugEventConnectionStreamClosed, "connection state stream closed")
 		}
 		return nil
 	}
 	m.channels.applyConnectionState(msg.state)
-	m.debugConnectionState(debugEventConnectionStateReceived, msg.state)
-	return m.nextConnectionStateCommand()
+	debugConnectionState(*m, debugEventConnectionStateReceived, msg.state)
+	return nextConnectionStateCommand(*m)
 }
 
 // markStreamClosed records that one of the background streams feeding the
@@ -79,25 +79,25 @@ func (m *shellModel) onConnectionState(msg chatClientConnectionStateMsg) tea.Cmd
 // connection status the header shows and writes one debug line naming which
 // stream stopped: event is the name that line is filed under, detail is the
 // wording the user sees.
-func (m *shellModel) markStreamClosed(event, detail string) {
+func markStreamClosed(m *shellModel, event, detail string) {
 	// Stream closures can arrive after their terminal failure through a separate
 	// command. Preserve the actionable failure instead of replacing it with EOF.
-	if state := m.activeChannelState().status; state.Status == livechat.ConnectionFailed || state.Status == livechat.ConnectionClosed {
-		m.debugConnectionState(event, state)
+	if state := activeChannelState(*m).status; state.Status == livechat.ConnectionFailed || state.Status == livechat.ConnectionClosed {
+		debugConnectionState(*m, event, state)
 		return
 	}
 	m.channels.applyConnectionState(livechat.ConnectionState{
 		Status:  livechat.ConnectionDisconnected,
-		Channel: m.activeChannelName(),
+		Channel: activeChannelName(*m),
 		Detail:  detail,
 		At:      time.Now(),
 	})
-	m.debugConnectionState(event, m.activeChannelState().status)
+	debugConnectionState(*m, event, activeChannelState(*m).status)
 }
 
 // droppedMessageCount reports messages lost to a full buffer, or zero for a
 // source that cannot drop (mock mode, test fakes).
-func (m shellModel) droppedMessageCount() uint64 {
+func droppedMessageCount(m shellModel) uint64 {
 	counter, ok := m.services.client.(MessageDropCounter)
 	if !ok {
 		return 0
@@ -136,7 +136,7 @@ func receiveCommand[T any](ch <-chan T, wrap func(value T, ok bool) tea.Msg) tea
 
 // nextClientMessageCommand waits for the next chat message from the
 // transport.
-func (m shellModel) nextClientMessageCommand() tea.Cmd {
+func nextClientMessageCommand(m shellModel) tea.Cmd {
 	if m.services.client == nil {
 		return nil
 	}
@@ -147,7 +147,7 @@ func (m shellModel) nextClientMessageCommand() tea.Cmd {
 
 // nextConnectionStateCommand waits for the transport's next report of whether
 // it is connected.
-func (m shellModel) nextConnectionStateCommand() tea.Cmd {
+func nextConnectionStateCommand(m shellModel) tea.Cmd {
 	if m.services.client == nil {
 		return nil
 	}
@@ -159,7 +159,7 @@ func (m shellModel) nextConnectionStateCommand() tea.Cmd {
 // nextClientMembershipCommand subscribes to JOIN/PART when the transport
 // supports it. Transports that do not implement MembershipSource (mock mode,
 // test fakes) simply never produce membership messages.
-func (m shellModel) nextClientMembershipCommand() tea.Cmd {
+func nextClientMembershipCommand(m shellModel) tea.Cmd {
 	source, ok := m.services.client.(MembershipSource)
 	if !ok {
 		return nil
@@ -172,7 +172,7 @@ func (m shellModel) nextClientMembershipCommand() tea.Cmd {
 // nextClientUserStateCommand subscribes to USERSTATE when the transport
 // supports it. Transports that do not implement UserStateSource (mock mode,
 // test fakes) simply never produce these messages.
-func (m shellModel) nextClientUserStateCommand() tea.Cmd {
+func nextClientUserStateCommand(m shellModel) tea.Cmd {
 	source, ok := m.services.client.(UserStateSource)
 	if !ok {
 		return nil
@@ -185,7 +185,7 @@ func (m shellModel) nextClientUserStateCommand() tea.Cmd {
 // nextClientModerationCommand subscribes to moderation actions when the
 // transport supports it. Transports that do not implement ModerationSource
 // (mock mode, test fakes) simply never produce these messages.
-func (m shellModel) nextClientModerationCommand() tea.Cmd {
+func nextClientModerationCommand(m shellModel) tea.Cmd {
 	source, ok := m.services.client.(ModerationSource)
 	if !ok {
 		return nil

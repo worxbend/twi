@@ -44,12 +44,12 @@ func TestModalAndTabPanesExposeIconTitles(t *testing.T) {
 		want string
 		view string
 	}{
-		{name: "command palette", want: "⌘ Command Palette", view: model.commandPaletteView(layout)},
-		{name: "inspect", want: "🔎 Inspect", view: model.inspectView(layout)},
-		{name: "emote picker", want: "😀 Emote Search", view: model.emotePickerView(layout)},
-		{name: "category picker", want: "🎮 Category Search", view: model.categoryPickerView(layout)},
-		{name: "stream info", want: "📺 Stream Info", view: model.streamInfoView(layout)},
-		{name: "stream markers", want: "⏺ Stream Markers", view: model.streamMarkersView(layout)},
+		{name: "command palette", want: "⌘ Command Palette", view: commandPaletteView(model, layout)},
+		{name: "inspect", want: "🔎 Inspect", view: inspectView(model, layout)},
+		{name: "emote picker", want: "😀 Emote Search", view: emotePickerView(model, layout)},
+		{name: "category picker", want: "🎮 Category Search", view: categoryPickerView(model, layout)},
+		{name: "stream info", want: "📺 Stream Info", view: streamInfoView(model, layout)},
+		{name: "stream markers", want: "⏺ Stream Markers", view: streamMarkersView(model, layout)},
 	}
 	for _, test := range views {
 		if plain := ansi.Strip(test.view); !strings.Contains(plain, test.want) {

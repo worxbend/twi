@@ -45,7 +45,7 @@ func helixScreenCases() []helixScreenCase {
 		},
 		{
 			name: "category picker",
-			open: func(h *shellHarness) { _ = h.m.openCategoryPicker() },
+			open: func(h *shellHarness) { _ = openCategoryPicker(&h.m) },
 			result: func(h *shellHarness, err error) tea.Msg {
 				return categoryPickerResultsMsg{generation: h.m.overlays.categoryPicker.generation, err: err}
 			},

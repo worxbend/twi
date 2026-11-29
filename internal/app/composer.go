@@ -18,12 +18,12 @@ const composerMetadataSeparator = " · "
 // panel, one focus rail, a block cursor, and a compact metadata footer. The
 // borderless shape keeps the chat hierarchy light while send/reply state stays
 // visible. Small terminals collapse to a compact surface or plain text.
-func (m shellModel) composerView(layout shellLayout) string {
+func composerView(m shellModel, layout shellLayout) string {
 	if layout.composerHeight <= 0 {
 		return ""
 	}
 	if !layout.composerFramed {
-		return m.plainComposerView(layout)
+		return plainComposerView(m, layout)
 	}
 
 	panelHeight := layout.composerHeight
@@ -36,14 +36,14 @@ func (m shellModel) composerView(layout shellLayout) string {
 	contentWidth := clampMin(bodyWidth-bodyPadding*2, 0)
 
 	lines := make([]string, 0, layout.composerHeight)
-	panelLines := m.composerPanelLines(panelHeight, contentWidth)
+	panelLines := composerPanelLines(m, panelHeight, contentWidth)
 	// The focus rail carries the same shimmering gradient the pane frames
 	// use, so "where does my next keystroke go" reads identically on the
 	// composer and on every panel. Unfocused it recedes to the quiet border.
 	railColor := m.theme.Border
-	if m.composerFocused() {
-		if colors := theme.SeamlessGradient(m.theme.Accent, m.gradientEndColor(), 12); len(colors) > 0 {
-			railColor = colors[m.gradientPhase(len(colors))%len(colors)]
+	if composerFocused(m) {
+		if colors := theme.SeamlessGradient(m.theme.Accent, gradientEndColor(m), 12); len(colors) > 0 {
+			railColor = colors[gradientPhase(m, len(colors))%len(colors)]
 		} else {
 			railColor = m.theme.Accent
 		}
@@ -55,22 +55,22 @@ func (m shellModel) composerView(layout shellLayout) string {
 		panel := lipgloss.NewStyle().
 			Foreground(lipgloss.Color(railColor)).
 			Background(lipgloss.Color(m.theme.Surface)).
-			Bold(m.composerFocused()).
+			Bold(composerFocused(m)).
 			Render("▌") + body
-		line := backgroundSpaces(1, m.canvasBackground()) + panel
-		line += backgroundSpaces(layout.width-lipgloss.Width(line), m.canvasBackground())
+		line := backgroundSpaces(1, canvasBackground(m)) + panel
+		line += backgroundSpaces(layout.width-lipgloss.Width(line), canvasBackground(m))
 		lines = append(lines, line)
 	}
 
 	return strings.Join(lines, "\n")
 }
 
-func (m shellModel) plainComposerView(layout shellLayout) string {
-	active := m.activeChannelState()
+func plainComposerView(m shellModel, layout shellLayout) string {
+	active := activeChannelState(m)
 	input := active.composer.text
-	if input == "" && !m.composerFocused() {
-		input = m.composerPlaceholder("")
-	} else if m.composerFocused() {
+	if input == "" && !composerFocused(m) {
+		input = composerPlaceholder(m, "")
+	} else if composerFocused(m) {
 		cursorWidth := 0
 		if layout.width >= 2 {
 			cursorWidth = 1
@@ -78,39 +78,39 @@ func (m shellModel) plainComposerView(layout shellLayout) string {
 		input = termtext.TakeTail(input, clampMin(layout.width-cursorWidth, 0))
 		if cursorWidth > 0 {
 			cursor := "█"
-			if !m.composerCursorVisible() {
+			if !composerCursorVisible(m) {
 				cursor = " "
 			}
 			input += cursor
 		}
 	}
 	if active.composer.replyTo != nil && layout.composerHeight >= 2 {
-		input = m.replyContextLine(layout.width) + "\n" + input
+		input = replyContextLine(m, layout.width) + "\n" + input
 	}
 	return fitBlock(input, layout.width, layout.composerHeight)
 }
 
-func (m shellModel) composerPanelLines(height, width int) [][]run {
+func composerPanelLines(m shellModel, height, width int) [][]run {
 	if height <= 0 {
 		return nil
 	}
 	lines := make([][]run, 0, height)
-	if m.activeChannelState().composer.replyTo != nil && height >= 3 {
-		lines = append(lines, m.composerReplySegments())
+	if activeChannelState(m).composer.replyTo != nil && height >= 3 {
+		lines = append(lines, composerReplySegments(m))
 	}
 	// The @mention strip sits directly above the draft so the candidate list
 	// is adjacent to the word being completed. It is skipped rather than
 	// truncated when the composer is too short to hold it without evicting
 	// the input row itself.
-	if mentions := m.composerMentionSegments(m.mentionSuggestions()); len(mentions) > 0 && height >= len(lines)+3 {
+	if mentions := composerMentionSegments(m, mentionSuggestions(m)); len(mentions) > 0 && height >= len(lines)+3 {
 		lines = append(lines, mentions)
 	}
-	lines = append(lines, m.composerInputSegments(width))
+	lines = append(lines, composerInputSegments(m, width))
 	for len(lines) < height-1 {
 		lines = append(lines, nil)
 	}
 	if len(lines) < height {
-		lines = append(lines, m.composerMetadataSegments())
+		lines = append(lines, composerMetadataSegments(m))
 	}
 	if len(lines) > height {
 		lines = lines[:height]
@@ -118,17 +118,17 @@ func (m shellModel) composerPanelLines(height, width int) [][]run {
 	return lines
 }
 
-func (m shellModel) composerInputSegments(width int) []run {
-	focused := m.composerFocused()
+func composerInputSegments(m shellModel, width int) []run {
+	focused := composerFocused(m)
 	cursorWidth := 0
 	if focused && width > 0 {
 		cursorWidth = 1
 	}
 	available := clampMin(width-cursorWidth, 0)
-	input := m.activeChannelState().composer.text
+	input := activeChannelState(m).composer.text
 	placeholder := false
 	if input == "" && !focused {
-		input = m.composerPlaceholder("…")
+		input = composerPlaceholder(m, "…")
 		placeholder = true
 	}
 	// The composer is append-only: a focused draft wider than the surface
@@ -145,7 +145,7 @@ func (m shellModel) composerInputSegments(width int) []run {
 	segments := []run{{text: input, foreground: foreground}}
 	if focused && width > 0 {
 		cursor := "█"
-		if !m.composerCursorVisible() {
+		if !composerCursorVisible(m) {
 			cursor = " "
 		}
 		segments = append(segments, run{text: cursor, foreground: m.theme.Foreground, bold: true})
@@ -153,8 +153,8 @@ func (m shellModel) composerInputSegments(width int) []run {
 	return segments
 }
 
-func (m shellModel) composerReplySegments() []run {
-	reply := m.activeChannelState().composer.replyTo
+func composerReplySegments(m shellModel) []run {
+	reply := activeChannelState(m).composer.replyTo
 	if reply == nil {
 		return nil
 	}
@@ -172,12 +172,12 @@ func (m shellModel) composerReplySegments() []run {
 	return segments
 }
 
-func (m shellModel) composerMetadataSegments() []run {
-	state, color := m.composerStateLabel()
+func composerMetadataSegments(m shellModel) []run {
+	state, color := composerStateLabel(m)
 	return []run{
 		{text: "✉ Chat", foreground: m.theme.Accent, bold: true},
 		{text: composerMetadataSeparator, foreground: m.theme.Muted},
-		{text: m.composerChannelLabel(), foreground: m.theme.Foreground, bold: true},
+		{text: composerChannelLabel(m), foreground: m.theme.Foreground, bold: true},
 		{text: composerMetadataSeparator, foreground: m.theme.Muted},
 		{text: state, foreground: color, bold: state != "ready"},
 	}
@@ -186,27 +186,27 @@ func (m shellModel) composerMetadataSegments() []run {
 // composerPlaceholder names what typing will do. With nothing open the
 // composer is still usable - /channels is typed into it - so the prompt
 // points there instead of naming a channel that does not exist.
-func (m shellModel) composerPlaceholder(suffix string) string {
+func composerPlaceholder(m shellModel, suffix string) string {
 	if m.channels.empty() {
 		return "/channels to open a channel" + suffix
 	}
 	// A source that cannot send replays history, except the --mock stand-in.
 	switch m.services.client.(type) {
 	case nil, *mockChatSource, livechat.Sender:
-		return "Message #" + m.activeChannelName() + suffix
+		return "Message #" + activeChannelName(m) + suffix
 	}
-	return "Read-only history #" + m.activeChannelName() + suffix
+	return "Read-only history #" + activeChannelName(m) + suffix
 }
 
-func (m shellModel) composerChannelLabel() string {
+func composerChannelLabel(m shellModel) string {
 	if m.channels.empty() {
 		return "no channel"
 	}
-	return "#" + m.activeChannelName()
+	return "#" + activeChannelName(m)
 }
 
-func (m shellModel) composerStateLabel() (string, string) {
-	switch m.activeChannelState().sending.state {
+func composerStateLabel(m shellModel) (string, string) {
+	switch activeChannelState(m).sending.state {
 	case composerSendQueued:
 		return "queued", m.theme.Warning
 	case composerSendSending:
@@ -222,12 +222,12 @@ func (m shellModel) composerStateLabel() (string, string) {
 	}
 }
 
-func (m shellModel) composerFocused() bool {
-	return m.focus == focusComposer && !m.anyOverlayOpen()
+func composerFocused(m shellModel) bool {
+	return m.focus == focusComposer && !anyOverlayOpen(m)
 }
 
-func (m shellModel) composerCursorVisible() bool {
-	if !m.composerFocused() {
+func composerCursorVisible(m shellModel) bool {
+	if !composerFocused(m) {
 		return false
 	}
 	if m.motion.off() || m.frames.lastFrameAt.IsZero() {

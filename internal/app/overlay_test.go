@@ -17,12 +17,12 @@ type overlayOpener struct {
 }
 
 var overlayOpeners = []overlayOpener{
-	{overlayPalette, func(m *shellModel) { m.toggleCommandPalette() }},
-	{overlayInspect, func(m *shellModel) { m.toggleInspect() }},
-	{overlayTheme, func(m *shellModel) { m.toggleThemeSettings() }},
-	{overlayEmotes, func(m *shellModel) { m.toggleEmotePicker() }},
-	{overlayChannels, func(m *shellModel) { _ = m.openChannelPicker() }},
-	{overlayCategory, func(m *shellModel) { _ = m.openCategoryPicker() }},
+	{overlayPalette, func(m *shellModel) { toggleCommandPalette(m) }},
+	{overlayInspect, func(m *shellModel) { toggleInspect(m) }},
+	{overlayTheme, func(m *shellModel) { toggleThemeSettings(m) }},
+	{overlayEmotes, func(m *shellModel) { toggleEmotePicker(m) }},
+	{overlayChannels, func(m *shellModel) { _ = openChannelPicker(m) }},
+	{overlayCategory, func(m *shellModel) { _ = openCategoryPicker(m) }},
 }
 
 func overlayHarness(t *testing.T) *shellHarness {
@@ -53,7 +53,7 @@ func TestOverlaysAreMutuallyExclusive(t *testing.T) {
 					t.Fatalf("open after %s = %v, want only it", first.kind, got)
 				}
 				if first.kind == overlayTheme {
-					h.m, _ = h.m.handleThemeSettingsKey(tea.KeyPressMsg{Code: tea.KeyDown})
+					h.m, _ = handleThemeSettingsKey(h.m, tea.KeyPressMsg{Code: tea.KeyDown})
 					if h.m.theme == original {
 						t.Fatal("test setup: theme preview did not change the palette")
 					}
@@ -134,7 +134,7 @@ func TestOnlyFullScreenOverlaysSwallowTheMouse(t *testing.T) {
 func TestCategoryPickerLeavesTheTabBarClickable(t *testing.T) {
 	h := overlayHarness(t)
 	h.send(tea.MouseClickMsg(tea.Mouse{X: 12, Y: 0, Button: tea.MouseLeft}))
-	h.run(h.m.openCategoryPicker())
+	h.run(openCategoryPicker(&h.m))
 
 	h.send(tea.MouseClickMsg(tea.Mouse{X: 2, Y: 0, Button: tea.MouseLeft}))
 

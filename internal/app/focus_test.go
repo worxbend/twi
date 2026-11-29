@@ -68,11 +68,11 @@ func TestCycleFocusAlternatesChatAndComposer(t *testing.T) {
 	if model.focus != focusChat {
 		t.Fatalf("initial focus = %v, want chat", model.focus)
 	}
-	model.cycleFocus()
+	cycleFocus(&model)
 	if model.focus != focusComposer {
 		t.Fatalf("focus after 1 cycle = %v, want composer", model.focus)
 	}
-	model.cycleFocus()
+	cycleFocus(&model)
 	if model.focus != focusChat {
 		t.Fatalf("focus after 2 cycles = %v, want chat", model.focus)
 	}

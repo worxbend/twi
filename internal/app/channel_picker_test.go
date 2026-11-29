@@ -33,20 +33,20 @@ func openChannelPickerModel(t *testing.T) shellModel {
 
 func TestChannelPickerKeyWrapsSelectionAroundTheEntryList(t *testing.T) {
 	model := openChannelPickerModel(t)
-	last := len(model.channelPickerEntries()) - 1
+	last := len(channelPickerEntries(model)) - 1
 	if last < 1 {
 		t.Fatalf("picker shows %d entries, want at least 2 for a wrap test", last+1)
 	}
 
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyUp})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: tea.KeyUp})
 	if model.overlays.channelPicker.selected != last {
 		t.Fatalf("up from the first row = %d, want %d (the last row)", model.overlays.channelPicker.selected, last)
 	}
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: tea.KeyDown})
 	if model.overlays.channelPicker.selected != 0 {
 		t.Fatalf("down from the last row = %d, want 0", model.overlays.channelPicker.selected)
 	}
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: tea.KeyTab})
 	if model.overlays.channelPicker.selected != 1 {
 		t.Fatalf("tab = %d, want 1 (tab moves like down)", model.overlays.channelPicker.selected)
 	}
@@ -57,7 +57,7 @@ func TestChannelPickerTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 	model.overlays.channelPicker.selected = 2
 
 	for _, r := range "gam" {
-		model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Text: string([]rune{r})})
+		model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
 	if model.overlays.channelPicker.query != "gam" {
 		t.Fatalf("query = %q, want %q", model.overlays.channelPicker.query, "gam")
@@ -65,7 +65,7 @@ func TestChannelPickerTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 	if model.overlays.channelPicker.selected != 0 {
 		t.Fatalf("selected after typing = %d, want 0", model.overlays.channelPicker.selected)
 	}
-	entries := model.channelPickerEntries()
+	entries := channelPickerEntries(model)
 	if len(entries) == 0 || entries[0].login != "gamma" {
 		t.Fatalf("filtered entries = %#v, want gamma first", entries)
 	}
@@ -78,15 +78,15 @@ func TestChannelPickerBackspaceRemovesAWholeRune(t *testing.T) {
 	model := openChannelPickerModel(t)
 	model.overlays.channelPicker.query = "日本語"
 
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if model.overlays.channelPicker.query != "日本" {
 		t.Fatalf("query after backspace = %q, want %q", model.overlays.channelPicker.query, "日本")
 	}
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
 	if model.overlays.channelPicker.query != "日" {
 		t.Fatalf("query after ctrl+h = %q, want %q", model.overlays.channelPicker.query, "日")
 	}
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	if model.overlays.channelPicker.query != "" {
 		t.Fatalf("query after ctrl+u = %q, want empty", model.overlays.channelPicker.query)
 	}
@@ -98,13 +98,13 @@ func TestChannelPickerBackspaceRemovesAWholeRune(t *testing.T) {
 func TestChannelPickerSpaceTypesIntoTheQuery(t *testing.T) {
 	model := openChannelPickerModel(t)
 	for _, r := range "delta" {
-		model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Text: string([]rune{r})})
+		model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeySpace})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: tea.KeySpace})
 	if model.overlays.channelPicker.query != "delta " {
 		t.Fatalf("query after space = %q, want %q", model.overlays.channelPicker.query, "delta ")
 	}
-	entries := model.channelPickerEntries()
+	entries := channelPickerEntries(model)
 	if len(entries) == 0 || entries[0].display != "Delta Streams" {
 		t.Fatalf("entries for %q = %#v, want the display name match first", model.overlays.channelPicker.query, entries)
 	}
@@ -117,7 +117,7 @@ func TestChannelPickerSpaceTypesIntoTheQuery(t *testing.T) {
 // range, up jumped to the first row, and enter cancelled instead of opening
 // the highlighted channel.
 func TestChannelPickerClampsAnOutOfRangeSelection(t *testing.T) {
-	entries := openChannelPickerModel(t).channelPickerEntries()
+	entries := channelPickerEntries(openChannelPickerModel(t))
 	last := len(entries) - 1
 	beyond := len(entries) + 50
 	tests := []struct {
@@ -132,7 +132,7 @@ func TestChannelPickerClampsAnOutOfRangeSelection(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			model := openChannelPickerModel(t)
 			model.overlays.channelPicker.selected = beyond
-			model, _ = model.handleChannelPickerKey(test.key)
+			model, _ = handleChannelPickerKey(model, test.key)
 			if got := model.overlays.channelPicker.selected; got != test.want {
 				t.Fatalf("selected = %d, want %d", got, test.want)
 			}
@@ -144,14 +144,14 @@ func TestChannelPickerClampsAnOutOfRangeSelection(t *testing.T) {
 // on an out-of-range highlight opens the last row, where it is drawn.
 func TestChannelPickerEnterOpensTheDrawnRow(t *testing.T) {
 	model := openChannelPickerModel(t)
-	entries := model.channelPickerEntries()
+	entries := channelPickerEntries(model)
 	model.overlays.channelPicker.selected = len(entries) + 50
 
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if model.overlays.active == overlayChannels {
 		t.Fatal("channel picker still open after enter, want closed")
 	}
-	if got, want := model.activeChannelName(), entries[len(entries)-1].login; got != want {
+	if got, want := activeChannelName(model), entries[len(entries)-1].login; got != want {
 		t.Fatalf("active channel after enter = %q, want %q (the drawn row)", got, want)
 	}
 }
@@ -160,7 +160,7 @@ func TestChannelPickerEscClosesAndClearsTheQuery(t *testing.T) {
 	model := openChannelPickerModel(t)
 	model.overlays.channelPicker.query = "gam"
 
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
+	model, _ = handleChannelPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if model.overlays.active == overlayChannels || model.overlays.channelPicker.query != "" {
 		t.Fatalf("picker after esc = %#v, want closed and empty", model.overlays.channelPicker)
 	}
@@ -172,13 +172,13 @@ func TestChannelPickerEscClosesAndClearsTheQuery(t *testing.T) {
 func TestClampChannelPickerSelectionPullsTheHighlightBackIn(t *testing.T) {
 	model := openChannelPickerModel(t)
 	model.overlays.channelPicker.selected = 99
-	model.clampChannelPickerSelection()
-	if want := len(model.channelPickerEntries()) - 1; model.overlays.channelPicker.selected != want {
+	clampChannelPickerSelection(&model)
+	if want := len(channelPickerEntries(model)) - 1; model.overlays.channelPicker.selected != want {
 		t.Fatalf("selected after clamp = %d, want %d", model.overlays.channelPicker.selected, want)
 	}
 
 	model.overlays.channelPicker.selected = -3
-	model.clampChannelPickerSelection()
+	clampChannelPickerSelection(&model)
 	if model.overlays.channelPicker.selected != 0 {
 		t.Fatalf("selected after clamping a negative index = %d, want 0", model.overlays.channelPicker.selected)
 	}
@@ -193,7 +193,7 @@ func TestChannelPickerPageKeysMoveAWindow(t *testing.T) {
 		h.m.followedChannels.Channels = append(h.m.followedChannels.Channels, broadcast.FollowedChannel{BroadcasterLogin: login})
 	}
 	h.m.overlays.active = overlayChannels
-	count := len(h.m.channelPickerEntries())
+	count := len(channelPickerEntries(h.m))
 	page := h.m.layout().overlay.contentHeight - 1
 
 	h.press(tea.KeyPressMsg{Code: tea.KeyPgDown})

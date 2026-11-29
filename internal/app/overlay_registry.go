@@ -38,15 +38,15 @@ type overlayStack struct {
 
 // openOverlay makes kind the open overlay. Overlays are mutually exclusive,
 // so whichever other one is open closes first.
-func (m *shellModel) openOverlay(kind overlayKind) {
+func openOverlay(m *shellModel, kind overlayKind) {
 	if m.overlays.active != kind {
-		m.closeOverlay(m.overlays.active)
+		closeOverlay(m, m.overlays.active)
 	}
 	m.overlays.active = kind
 }
 
 // closeOverlay closes kind and resets its state, if kind is the open overlay.
-func (m *shellModel) closeOverlay(kind overlayKind) {
+func closeOverlay(m *shellModel, kind overlayKind) {
 	if m.overlays.active != kind {
 		return
 	}
@@ -89,35 +89,35 @@ func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 	switch kind {
 	case overlayPalette:
 		return overlayPanel{tallHeight: overlayTallHeight, keys: keyContextPicker, reset: func(m *shellModel) { m.overlays.palette = commandPaletteState{} },
-			handleKey: shellModel.handleCommandPaletteKey, choose: shellModel.executeCommandPaletteSelection,
+			handleKey: handleCommandPaletteKey, choose: executeCommandPaletteSelection,
 			rows: func(m *shellModel) overlayList {
-				return overlayList{filterList: &m.overlays.palette.filterList, count: len(m.visibleCommandPaletteCommands()), headerRows: 1}
+				return overlayList{filterList: &m.overlays.palette.filterList, count: len(visibleCommandPaletteCommands(*m)), headerRows: 1}
 			},
-			handlePaste: pasteIntoCommandPalette, view: shellModel.commandPaletteView}, true
+			handlePaste: pasteIntoCommandPalette, view: commandPaletteView}, true
 	case overlayInspect:
-		return overlayPanel{tallHeight: overlayTallHeight, view: shellModel.inspectView}, true
+		return overlayPanel{tallHeight: overlayTallHeight, view: inspectView}, true
 	case overlayTheme:
-		return overlayPanel{fullScreen: true, reset: resetThemeSettings, handleKey: shellModel.handleThemeSettingsKey,
-			view: func(m shellModel, _ shellLayout) string { return m.themeSettingsPageView() }}, true
+		return overlayPanel{fullScreen: true, reset: resetThemeSettings, handleKey: handleThemeSettingsKey,
+			view: func(m shellModel, _ shellLayout) string { return themeSettingsPageView(m) }}, true
 	case overlayEmotes:
 		return overlayPanel{tallHeight: overlayTallHeight, keys: keyContextPicker, reset: func(m *shellModel) { m.overlays.emotePicker = emotePickerState{} },
-			handleKey: shellModel.handleEmotePickerKey, choose: shellModel.executeEmotePickerSelection,
+			handleKey: handleEmotePickerKey, choose: executeEmotePickerSelection,
 			rows: func(m *shellModel) overlayList {
-				return overlayList{filterList: &m.overlays.emotePicker.filterList, count: len(m.visibleEmotePickerEntries()), headerRows: 1}
+				return overlayList{filterList: &m.overlays.emotePicker.filterList, count: len(visibleEmotePickerEntries(*m)), headerRows: 1}
 			},
-			handlePaste: pasteIntoEmotePicker, view: shellModel.emotePickerView}, true
+			handlePaste: pasteIntoEmotePicker, view: emotePickerView}, true
 	case overlayChannels:
 		return overlayPanel{tallHeight: channelPickerTallHeight, keys: keyContextPicker, reset: func(m *shellModel) { m.overlays.channelPicker = channelPickerState{} },
-			handleKey: shellModel.handleChannelPickerKey, choose: shellModel.commitChannelPickerSelection,
+			handleKey: handleChannelPickerKey, choose: commitChannelPickerSelection,
 			rows: func(m *shellModel) overlayList {
 				picker := &m.overlays.channelPicker
-				return overlayList{filterList: &picker.filterList, count: len(m.channelPickerEntries()),
+				return overlayList{filterList: &picker.filterList, count: len(channelPickerEntries(*m)),
 					headerRows: filterListHeaderRows(picker.status(m.followedChannels))}
 			},
-			handlePaste: pasteIntoChannelPicker, view: shellModel.channelPickerView}, true
+			handlePaste: pasteIntoChannelPicker, view: channelPickerView}, true
 	case overlayCategory:
-		return overlayPanel{tallHeight: overlayTallHeight, keys: keyContextPicker, reset: resetCategoryPicker, handleKey: shellModel.handleCategoryPickerKey,
-			handlePaste: pasteIntoCategoryPicker, view: shellModel.categoryPickerView}, true
+		return overlayPanel{tallHeight: overlayTallHeight, keys: keyContextPicker, reset: resetCategoryPicker, handleKey: handleCategoryPickerKey,
+			handlePaste: pasteIntoCategoryPicker, view: categoryPickerView}, true
 	}
 	return overlayPanel{}, false
 }

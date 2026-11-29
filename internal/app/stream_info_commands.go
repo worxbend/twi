@@ -21,7 +21,7 @@ type streamInfoSavedMsg struct {
 // scheduleStreamInfoLoad fetches the logged-in broadcaster's current channel
 // info the first time the Stream Info tab opens (or after a failed load).
 // The broadcast session resolves the broadcaster ID once and reuses it.
-func (m *shellModel) scheduleStreamInfoLoad() tea.Cmd {
+func scheduleStreamInfoLoad(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureChannelInfo) {
 		m.streamInfo.load = failedResult("Stream Info requires Twitch API credentials (client ID + OAuth token); run `twi login`.")
 		return nil
@@ -31,13 +31,13 @@ func (m *shellModel) scheduleStreamInfoLoad() tea.Cmd {
 	}
 	m.streamInfo.load = asyncResult{status: asyncInFlight}
 
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		info, err := session.ChannelInfo(ctx)
 		return streamInfoLoadedMsg{info: info, err: err}
 	})
 }
 
-func (m *shellModel) onStreamInfoLoaded(msg streamInfoLoadedMsg) {
+func onStreamInfoLoaded(m *shellModel, msg streamInfoLoadedMsg) {
 	if msg.err != nil {
 		m.streamInfo.load = failedResult(streamInfoErrorMessage(msg.err))
 		return
@@ -52,7 +52,7 @@ func (m *shellModel) onStreamInfoLoaded(msg streamInfoLoadedMsg) {
 // category's Twitch game ID is always already known - it's only ever set by
 // picking a real category in the category picker (category_picker.go), never
 // typed - so no name->ID resolution is needed here.
-func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
+func scheduleStreamInfoSave(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureChannelInfo) || m.streamInfo.save.status == asyncInFlight {
 		return nil
 	}
@@ -65,7 +65,7 @@ func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
 
 	m.streamInfo.save = asyncResult{status: asyncInFlight}
 
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		if update.IsEmpty() {
 			return streamInfoSavedMsg{info: next, noChanges: true}
 		}
@@ -76,7 +76,7 @@ func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
 	})
 }
 
-func (m *shellModel) onStreamInfoSaved(msg streamInfoSavedMsg) {
+func onStreamInfoSaved(m *shellModel, msg streamInfoSavedMsg) {
 	if msg.err != nil {
 		m.streamInfo.save = failedResult(streamInfoErrorMessage(msg.err))
 		return

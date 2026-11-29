@@ -8,7 +8,7 @@ const (
 	focusSidebar
 )
 
-func (m *shellModel) cycleFocus() {
+func cycleFocus(m *shellModel) {
 	switch m.focus {
 	case focusChat:
 		m.focus = focusComposer
@@ -16,7 +16,7 @@ func (m *shellModel) cycleFocus() {
 		// The sidebar only joins the cycle while it is on screen, so tab
 		// never stops on something invisible.
 		if m.layout().sidebarWidth > 0 {
-			m.syncSidebarSelectionToActive()
+			syncSidebarSelectionToActive(m)
 			m.focus = focusSidebar
 			return
 		}
@@ -26,7 +26,7 @@ func (m *shellModel) cycleFocus() {
 	}
 }
 
-func (m shellModel) focusName() string {
+func focusName(m shellModel) string {
 	if m.overlays.active == overlayPalette {
 		return "palette"
 	}

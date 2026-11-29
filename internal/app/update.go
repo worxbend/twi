@@ -12,14 +12,14 @@ import (
 // route mutates that copy in place, the follow-up work the handler asked for
 // runs once, and the copy is returned as the next model.
 func (m shellModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.route(msg)
+	cmd := route(&m, msg)
 	after := m.after
 	m.after = afterRoute{}
 	if after.clampScroll {
-		m.clampScroll()
+		clampScroll(&m)
 	}
 	if after.assetLookups {
-		cmd = tea.Batch(cmd, m.scheduleBroadcasterIDLookup(), m.scheduleEmoteIndexLookup())
+		cmd = tea.Batch(cmd, scheduleBroadcasterIDLookup(&m), scheduleEmoteIndexLookup(&m))
 	}
 	return m, cmd
 }
@@ -54,68 +54,69 @@ func (a *afterRoute) refreshActiveChannel() {
 // re-armed. A closed membership stream is not a chat failure: Twitch simply
 // stops sending membership for busy channels, so the roster stays on its
 // message-recency fallback.
-func (m *shellModel) route(msg tea.Msg) tea.Cmd {
+func route(m *shellModel, msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case recorderErrorMsg:
 		m.recorderError = msg.err
 	case tea.PasteMsg:
-		*m, cmd = m.handlePaste(msg.Content)
+		*m, cmd = handlePaste(*m, msg.Content)
 	case tea.KeyPressMsg:
 		*m, cmd = m.handleKey(msg)
 	case tea.MouseMsg:
-		cmd = m.onMouse(msg)
+		cmd = onMouse(m, msg)
 	case tea.WindowSizeMsg:
-		m.onWindowSize(msg)
+		onWindowSize(m, msg)
 	case tea.FocusMsg:
 		m.terminalFocused = true
 	case tea.BlurMsg:
 		m.terminalFocused = false
 	case chatClientMessageMsg:
-		cmd = m.onChatMessage(msg)
+		cmd = onChatMessage(m, msg)
 	case chatClientConnectionStateMsg:
-		cmd = m.onConnectionState(msg)
+		cmd = onConnectionState(m, msg)
 	case chatClientMembershipMsg:
 		if msg.ok {
-			m.applyMembershipEvent(msg.membership)
-			cmd = m.nextClientMembershipCommand()
+			applyMembershipEvent(m, msg.membership)
+			cmd = nextClientMembershipCommand(*m)
 		}
 	case chatClientUserStateMsg:
 		if msg.ok {
-			m.applyUserState(msg.state)
-			cmd = m.nextClientUserStateCommand()
+			applyUserState(m, msg.state)
+			cmd = nextClientUserStateCommand(*m)
 		}
 	case chatClientModerationMsg:
 		if msg.ok {
-			m.applyModeration(msg.event)
-			cmd = m.nextClientModerationCommand()
+			applyModeration(m, msg.event)
+			cmd = nextClientModerationCommand(*m)
 		}
 	case frameMsg:
-		cmd = m.onFrame(msg)
+		cmd = onFrame(m, msg)
 	case streamStatusTickMsg:
 		m.streamStatus.tickScheduled = false
-		cmd = tea.Batch(m.resolveStreamStatusCommand(), m.scheduleStreamStatusTick())
+		cmd = tea.Batch(resolveStreamStatusCommand(*m), scheduleStreamStatusTick(m))
 	case channelMetricsTickMsg:
 		m.metrics.channelMetricsTickScheduled = false
-		cmd = tea.Batch(m.resolveChannelMetricsCommand(), m.scheduleChannelMetricsTick())
+		cmd = tea.Batch(resolveChannelMetricsCommand(*m), scheduleChannelMetricsTick(m))
 	case systemNotificationFlushMsg:
 		if summary, ok := m.notifications.release(msg); ok {
-			cmd = systemNotificationCommand(m.lifetimeContext(), m.services.systemNotifier, m.debugLogger, summary)
+			env := m.shellEnv
+			cmd = systemNotificationCommand(env.lifetime, env.services.systemNotifier, env.debugLogger, summary)
 		}
 	case revealTickMsg:
-		cmd = m.onRevealTick()
+		cmd = onRevealTick(m)
 	default:
-		cmd = m.routeAsyncResult(msg)
+		cmd = routeAsyncResult(m, msg)
 	}
 	return cmd
 }
 
 // onWindowSize records the terminal's new size. Reveals in flight were
 // wrapped at the old width, so their rows are rendered again.
-func (m *shellModel) onWindowSize(msg tea.WindowSizeMsg) {
+func onWindowSize(m *shellModel, msg tea.WindowSizeMsg) {
 	m.width = msg.Width
 	m.height = msg.Height
-	m.refreshActiveRevealRows()
+	refreshActiveRevealRows(m)
 	m.after.refreshActiveChannel()
 }
 
@@ -124,38 +125,38 @@ func (m *shellModel) onWindowSize(msg tea.WindowSizeMsg) {
 // reconnect completing, the API lookups behind stream status, channel
 // metrics, emotes, clips, followed channels, the stream-info and category
 // editors, and preference saves. Anything else is not the shell's message.
-func (m *shellModel) routeAsyncResult(msg tea.Msg) tea.Cmd {
+func routeAsyncResult(m *shellModel, msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case composerSendCompletedMsg:
-		cmd = m.onComposerSendCompleted(msg)
+		cmd = onComposerSendCompleted(m, msg)
 	case reconnectCompletedMsg:
-		m.onReconnectCompleted(msg)
+		onReconnectCompleted(m, msg)
 	case streamStatusResolvedMsg:
-		m.onStreamStatusResolved(msg)
+		onStreamStatusResolved(m, msg)
 	case channelMetricsResolvedMsg:
-		m.onChannelMetricsResolved(msg)
+		onChannelMetricsResolved(m, msg)
 	case broadcasterIDResolvedMsg:
-		m.applyBroadcasterIDResult(msg)
+		applyBroadcasterIDResult(m, msg)
 		m.after.assetLookups = true
 	case emoteIndexResolvedMsg:
-		m.applyEmoteIndexResult(msg)
+		applyEmoteIndexResult(m, msg)
 	case followedChannelsResolvedMsg:
-		m.applyFollowedChannels(msg)
+		applyFollowedChannels(m, msg)
 	case streamInfoLoadedMsg:
-		m.onStreamInfoLoaded(msg)
+		onStreamInfoLoaded(m, msg)
 	case streamInfoSavedMsg:
-		m.onStreamInfoSaved(msg)
+		onStreamInfoSaved(m, msg)
 	case categoryPickerDebounceMsg:
-		cmd = m.onCategoryPickerDebounce(msg)
+		cmd = onCategoryPickerDebounce(m, msg)
 	case categoryPickerResultsMsg:
-		m.onCategoryPickerResults(msg)
+		onCategoryPickerResults(m, msg)
 	case streamMarkersLoadedMsg:
-		m.onStreamMarkersLoaded(msg)
+		onStreamMarkersLoaded(m, msg)
 	case streamMarkerCreatedMsg:
-		m.onStreamMarkerCreated(msg)
+		onStreamMarkerCreated(m, msg)
 	case clipCreatedMsg:
-		m.onClipCreated(msg)
+		onClipCreated(m, msg)
 	case preferencesSavedMsg:
 		if feedback, failed := m.settings.saving.failureFeedback(msg); failed {
 			m.settings.notice = statusNotice{kind: noticeError, text: feedback, at: m.frames.lastFrameAt}

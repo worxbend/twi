@@ -163,7 +163,7 @@ func (s *streamInfoState) dismissSaveResult() {
 // handleStreamInfoKey handles all keys while the Stream Info tab is active
 // and no overlay (palette/inspect/theme/emotes) is open; see the KeyMsg
 // dispatch order in Update.
-func (m shellModel) handleStreamInfoKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleStreamInfoKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	if m.streamInfo.editing {
 		switch msg.String() {
 		case "esc":
@@ -188,11 +188,11 @@ func (m shellModel) handleStreamInfoKey(msg tea.KeyPressMsg) (shellModel, tea.Cm
 			if !m.streamInfo.editable() {
 				return m, nil
 			}
-			return m, m.openCategoryPicker()
+			return m, openCategoryPicker(&m)
 		}
 		m.streamInfo.startEdit()
 	case "ctrl+s":
-		if cmd := m.scheduleStreamInfoSave(); cmd != nil {
+		if cmd := scheduleStreamInfoSave(&m); cmd != nil {
 			return m, cmd
 		}
 	case "esc":

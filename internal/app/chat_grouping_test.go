@@ -56,7 +56,7 @@ func TestContinuesActiveGroupAgreesWithAssignChatAuthorGroups(t *testing.T) {
 			state.timeline.seedSettled([]twitch.ChatMessage{test.previous})
 			state.timeline.dropReveals()
 
-			predicted := h.m.continuesActiveGroup(test.message)
+			predicted := continuesActiveGroup(h.m, test.message)
 			blocks := []chatRowBlock{{message: test.previous}, {message: test.message}}
 			assignChatAuthorGroups(blocks)
 			settled := blocks[1].continuesGroup

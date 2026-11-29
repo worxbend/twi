@@ -27,7 +27,7 @@ func TestStatusLineShowsDroppedMessages(t *testing.T) {
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 	model.services.client = &fakeDropCounter{dropped: 143}
 
-	status := ansi.Strip(model.statusLine(120))
+	status := ansi.Strip(statusLine(model, 120))
 	if !strings.Contains(status, "dropped=143") {
 		t.Fatalf("status line = %q, want it to report dropped=143", status)
 	}
@@ -39,7 +39,7 @@ func TestStatusLineOmitsDropCounterWhenNothingDropped(t *testing.T) {
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 	model.services.client = &fakeDropCounter{dropped: 0}
 
-	if status := ansi.Strip(model.statusLine(120)); strings.Contains(status, "dropped=") {
+	if status := ansi.Strip(statusLine(model, 120)); strings.Contains(status, "dropped=") {
 		t.Fatalf("status line = %q, want no drop counter when nothing was dropped", status)
 	}
 }
@@ -51,10 +51,10 @@ func TestStatusLineHandlesSourcesThatCannotDrop(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 
-	if got := model.droppedMessageCount(); got != 0 {
+	if got := droppedMessageCount(model); got != 0 {
 		t.Fatalf("droppedMessageCount = %d for a source with no counter, want 0", got)
 	}
-	if status := ansi.Strip(model.statusLine(120)); strings.Contains(status, "dropped=") {
+	if status := ansi.Strip(statusLine(model, 120)); strings.Contains(status, "dropped=") {
 		t.Fatalf("status line = %q, want no drop counter in mock mode", status)
 	}
 }

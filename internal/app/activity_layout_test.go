@@ -71,7 +71,7 @@ func TestMouseInChatRegionExcludesActivityLogColumn(t *testing.T) {
 		Y:      layout.tabBarHeight + layout.statusHeight + 1,
 		Button: tea.MouseLeft,
 	}
-	if model.mouseInChatRegion(insideActivity, layout) {
+	if mouseInChatRegion(model, insideActivity, layout) {
 		t.Fatal("mouseInChatRegion = true for a point inside the activity log column, want false")
 	}
 
@@ -80,7 +80,7 @@ func TestMouseInChatRegionExcludesActivityLogColumn(t *testing.T) {
 		Y:      layout.tabBarHeight + layout.statusHeight + 1,
 		Button: tea.MouseLeft,
 	}
-	if !model.mouseInChatRegion(insideChat, layout) {
+	if !mouseInChatRegion(model, insideChat, layout) {
 		t.Fatal("mouseInChatRegion = false for a point inside chat, want true")
 	}
 }

@@ -13,8 +13,8 @@ type reconnectingChatClient interface {
 	Reconnect(context.Context) error
 }
 
-func (m *shellModel) requestReconnect() tea.Cmd {
-	channel := m.activeChannelName()
+func requestReconnect(m *shellModel) tea.Cmd {
+	channel := activeChannelName(*m)
 	if m.reconnectInFlight {
 		state := livechat.ConnectionState{
 			Status:  livechat.ConnectionReconnecting,
@@ -23,12 +23,12 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 			At:      time.Now(),
 		}
 		m.channels.applyConnectionState(state)
-		m.debugConnectionState(debugEventReconnectAlreadyInProgress, state)
+		debugConnectionState(*m, debugEventReconnectAlreadyInProgress, state)
 		return nil
 	}
 	client, ok := m.services.client.(reconnectingChatClient)
 	if !ok {
-		state := m.activeChannelState().status
+		state := activeChannelState(*m).status
 		state.Channel = channel
 		if state.Status == "" {
 			state.Status = livechat.ConnectionDisconnected
@@ -36,7 +36,7 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 		state.Detail = "manual reconnect unavailable for this chat source"
 		state.At = time.Now()
 		m.channels.applyConnectionState(state)
-		m.debugConnectionState(debugEventReconnectUnavailable, state)
+		debugConnectionState(*m, debugEventReconnectUnavailable, state)
 		return nil
 	}
 	m.reconnectInFlight = true
@@ -47,8 +47,8 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 		At:      time.Now(),
 	}
 	m.channels.applyConnectionState(state)
-	m.debugConnectionState(debugEventReconnectRequested, state)
-	lifetime := m.lifetimeContext()
+	debugConnectionState(*m, debugEventReconnectRequested, state)
+	lifetime := lifetimeContext(*m)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
@@ -60,11 +60,11 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 	}
 }
 
-func (m *shellModel) onReconnectCompleted(msg reconnectCompletedMsg) {
+func onReconnectCompleted(m *shellModel, msg reconnectCompletedMsg) {
 	m.reconnectInFlight = false
 	channel := msg.channel
 	if channel == "" {
-		channel = m.activeChannelName()
+		channel = activeChannelName(*m)
 	}
 	status, detail, keepPrevious := reconnectOutcome(msg.err)
 	state := livechat.ConnectionState{Status: status}
@@ -79,7 +79,7 @@ func (m *shellModel) onReconnectCompleted(msg reconnectCompletedMsg) {
 	state.Err = msg.err
 	state.At = time.Now()
 	m.channels.applyConnectionState(state)
-	m.debugConnectionState(debugEventReconnectCompleted, state)
+	debugConnectionState(*m, debugEventReconnectCompleted, state)
 }
 
 // reconnectOutcome maps a manual reconnect result to the status and detail

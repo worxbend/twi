@@ -25,18 +25,18 @@ type emoteIndexResolvedMsg struct {
 // lookup (which Twitch Helix keys by broadcaster ID, not login) needs no
 // separate credential plumbing. A missing/failed lookup just means emote
 // search falls back to global emotes only.
-func (m *shellModel) scheduleBroadcasterIDLookup() tea.Cmd {
+func scheduleBroadcasterIDLookup(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureUsers) {
 		return nil
 	}
-	channel := m.activeChannelName()
+	channel := activeChannelName(*m)
 	state := m.channels.ensure(channel)
 	if state == nil || state.broadcaster.id != "" || state.broadcaster.requested {
 		return nil
 	}
 	state.broadcaster.requested = true
 	key := twitch.ChannelKey(channel)
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		// An unresolved channel leaves userID empty, which the apply step
 		// ignores; the error itself is not surfaced.
 		userID, _ := session.UserID(ctx, channel)
@@ -44,7 +44,7 @@ func (m *shellModel) scheduleBroadcasterIDLookup() tea.Cmd {
 	})
 }
 
-func (m *shellModel) applyBroadcasterIDResult(msg broadcasterIDResolvedMsg) {
+func applyBroadcasterIDResult(m *shellModel, msg broadcasterIDResolvedMsg) {
 	if msg.userID == "" {
 		return
 	}
@@ -57,11 +57,11 @@ func (m *shellModel) applyBroadcasterIDResult(msg broadcasterIDResolvedMsg) {
 // (global + channel-specific) once per channel; the EmoteIndex itself
 // handles TTL-based refresh, so this only needs to guard against re-issuing
 // a redundant in-flight request for a channel already resolved this session.
-func (m *shellModel) scheduleEmoteIndexLookup() tea.Cmd {
+func scheduleEmoteIndexLookup(m *shellModel) tea.Cmd {
 	if m.emotes.emoteIndex == nil {
 		return nil
 	}
-	channel := m.activeChannelName()
+	channel := activeChannelName(*m)
 	key := twitch.ChannelKey(channel)
 	if _, ok := m.emotes.emoteEntries[key]; ok {
 		return nil
@@ -73,9 +73,9 @@ func (m *shellModel) scheduleEmoteIndexLookup() tea.Cmd {
 		return nil
 	}
 	m.emotes.emoteEntriesRequested[key] = true
-	broadcasterID := m.activeChannelState().broadcaster.id
+	broadcasterID := activeChannelState(*m).broadcaster.id
 	index := m.emotes.emoteIndex
-	lifetime := m.lifetimeContext()
+	lifetime := lifetimeContext(*m)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
@@ -85,22 +85,22 @@ func (m *shellModel) scheduleEmoteIndexLookup() tea.Cmd {
 	}
 }
 
-func (m *shellModel) applyEmoteIndexResult(msg emoteIndexResolvedMsg) {
+func applyEmoteIndexResult(m *shellModel, msg emoteIndexResolvedMsg) {
 	if msg.err != nil {
 		delete(m.emotes.emoteEntriesRequested, msg.channel)
 		return
 	}
-	activeChannel := msg.channel == twitch.ChannelKey(m.activeChannelName())
+	activeChannel := msg.channel == twitch.ChannelKey(activeChannelName(*m))
 	pickerSelection := ""
 	if activeChannel {
-		pickerSelection = selectedEmoteName(m.visibleEmotePickerEntries(), m.overlays.emotePicker.selected)
+		pickerSelection = selectedEmoteName(visibleEmotePickerEntries(*m), m.overlays.emotePicker.selected)
 	}
 	if m.emotes.emoteEntries == nil {
 		m.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)
 	}
 	m.emotes.emoteEntries[msg.channel] = msg.entries
 	if activeChannel {
-		m.overlays.emotePicker.selected = emoteIndexByName(m.visibleEmotePickerEntries(), pickerSelection, m.overlays.emotePicker.selected)
+		m.overlays.emotePicker.selected = emoteIndexByName(visibleEmotePickerEntries(*m), pickerSelection, m.overlays.emotePicker.selected)
 	}
 }
 
@@ -135,8 +135,8 @@ func emoteIndexByName(entries []assets.EmoteEntry, name string, fallback int) in
 // channel. Terminal-native emoji remain available before Twitch emotes resolve
 // or when that lookup is disabled; resolved entries are merged without
 // duplicates and retain their provider ordering.
-func (m shellModel) activeEmoteEntries() []assets.EmoteEntry {
-	resolved := m.emotes.emoteEntries[twitch.ChannelKey(m.activeChannelName())]
+func activeEmoteEntries(m shellModel) []assets.EmoteEntry {
+	resolved := m.emotes.emoteEntries[twitch.ChannelKey(activeChannelName(m))]
 	entries := make([]assets.EmoteEntry, 0, len(resolved)+10)
 	seen := make(map[string]bool, len(resolved)+10)
 	for _, entry := range resolved {

@@ -50,7 +50,7 @@ const (
 	debugEventReconnectCompleted = "app.reconnect.completed"
 )
 
-func (m shellModel) debugAppStart(source string, channels int) {
+func debugAppStart(m shellModel, source string, channels int) {
 	m.debugLogger.Log(context.Background(), debugEventAppStart,
 		slog.String("source", source),
 		slog.Int("channels", channels),
@@ -59,50 +59,50 @@ func (m shellModel) debugAppStart(source string, channels int) {
 	)
 }
 
-func (m shellModel) debugChatMessage(event string, msg twitch.ChatMessage) {
+func debugChatMessage(m shellModel, event string, msg twitch.ChatMessage) {
 	m.debugLogger.Log(context.Background(), event, chatMessageDebugAttrs(msg)...)
 }
 
-func (m shellModel) debugConnectionState(event string, state livechat.ConnectionState) {
+func debugConnectionState(m shellModel, event string, state livechat.ConnectionState) {
 	m.debugLogger.Log(context.Background(), event, connectionStateDebugAttrs(state)...)
 }
 
-func (m shellModel) debugSendQueued(send queuedComposerSend) {
+func debugSendQueued(m shellModel, send queuedComposerSend) {
 	m.debugLogger.Log(context.Background(), debugEventSendQueued, queuedSendDebugAttrs(send)...)
 }
 
-func (m shellModel) debugSendStart(send queuedComposerSend) {
+func debugSendStart(m shellModel, send queuedComposerSend) {
 	m.debugLogger.Log(context.Background(), debugEventSendStart, queuedSendDebugAttrs(send)...)
 }
 
-func (m shellModel) debugSendComplete(send queuedComposerSend, result livechat.SendResult, err error) {
+func debugSendComplete(m shellModel, send queuedComposerSend, result livechat.SendResult, err error) {
 	attrs := queuedSendDebugAttrs(send)
 	attrs = append(attrs, sendResultDebugAttrs(result, err)...)
 	m.debugLogger.Log(context.Background(), debugEventSendComplete, attrs...)
 }
 
-func (m shellModel) debugChannelOpened(channel string) {
+func debugChannelOpened(m shellModel, channel string) {
 	m.debugLogger.Log(context.Background(), debugEventChannelOpened,
 		slog.String(debugKeyChannel, channel),
 		slog.Int("open_channels", len(m.channels.channelNames())),
 	)
 }
 
-func (m shellModel) debugChannelClosed(channel string) {
+func debugChannelClosed(m shellModel, channel string) {
 	m.debugLogger.Log(context.Background(), debugEventChannelClosed,
 		slog.String(debugKeyChannel, channel),
 		slog.Int("open_channels", len(m.channels.channelNames())),
 	)
 }
 
-func (m shellModel) debugChannelJoinFailed(channel string, err error) {
+func debugChannelJoinFailed(m shellModel, channel string, err error) {
 	m.debugLogger.Log(context.Background(), debugEventChannelJoinFailed,
 		slog.String(debugKeyChannel, channel),
 		debuglog.Err(debugKeyError, err),
 	)
 }
 
-func (m shellModel) debugChannelPartFailed(channel string, err error) {
+func debugChannelPartFailed(m shellModel, channel string, err error) {
 	m.debugLogger.Log(context.Background(), debugEventChannelPartFailed,
 		slog.String(debugKeyChannel, channel),
 		debuglog.Err(debugKeyError, err),

@@ -39,8 +39,8 @@ func chatArrived(message twitch.ChatMessage) chatClientMessageMsg {
 // formatStatusMetrics renders the LIVE/REC telemetry segment of the status
 // bar as one plain string. The status line itself styles statusMetricParts;
 // this projection stays for tests that want the text.
-func (m shellModel) formatStatusMetrics(now time.Time, debugRecording bool) string {
-	parts := m.statusMetricParts(now, debugRecording)
+func formatStatusMetrics(m shellModel, now time.Time, debugRecording bool) string {
+	parts := statusMetricParts(m, now, debugRecording)
 	texts := make([]string, 0, len(parts))
 	for _, part := range parts {
 		texts = append(texts, part.text)

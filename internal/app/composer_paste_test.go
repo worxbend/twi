@@ -25,9 +25,9 @@ func composerTestModel(t *testing.T) shellModel {
 // silently rewrite it at send time.
 func TestComposerPasteCollapsesLineBreaks(t *testing.T) {
 	model := composerTestModel(t)
-	model.insertComposerText("first line\nsecond line\r\nthird")
+	insertComposerText(&model, "first line\nsecond line\r\nthird")
 
-	got := model.activeChannelState().composer.text
+	got := activeChannelState(model).composer.text
 	if strings.ContainsAny(got, "\r\n") {
 		t.Fatalf("composerText = %q, still contains a line break", got)
 	}
@@ -38,9 +38,9 @@ func TestComposerPasteCollapsesLineBreaks(t *testing.T) {
 
 func TestComposerPasteCapsAtTwitchLimit(t *testing.T) {
 	model := composerTestModel(t)
-	model.insertComposerText(strings.Repeat("x", 700))
+	insertComposerText(&model, strings.Repeat("x", 700))
 
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	if runes := []rune(state.composer.text); len(runes) != twitch.MaxChatMessageRunes {
 		t.Fatalf("composer holds %d runes, want %d", len(runes), twitch.MaxChatMessageRunes)
 	}
@@ -51,9 +51,9 @@ func TestComposerPasteCapsAtTwitchLimit(t *testing.T) {
 
 func TestComposerPasteDropsControlCharacters(t *testing.T) {
 	model := composerTestModel(t)
-	model.insertComposerText("hel\x07lo\x1b[31m")
+	insertComposerText(&model, "hel\x07lo\x1b[31m")
 
-	if got, want := model.activeChannelState().composer.text, "hello[31m"; got != want {
+	if got, want := activeChannelState(model).composer.text, "hello[31m"; got != want {
 		t.Fatalf("composerText = %q, want %q", got, want)
 	}
 }
@@ -95,7 +95,7 @@ func TestComposerTypingStillWorks(t *testing.T) {
 		updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune{r})})
 		model = updated.(shellModel)
 	}
-	if got, want := model.activeChannelState().composer.text, "gg wp"; got != want {
+	if got, want := activeChannelState(model).composer.text, "gg wp"; got != want {
 		t.Fatalf("composerText = %q, want %q", got, want)
 	}
 }
@@ -107,7 +107,7 @@ func TestComposerPasteArrivesThroughUpdate(t *testing.T) {
 	updated, _ := model.Update(tea.PasteMsg{Content: "one\ntwo"})
 	model = updated.(shellModel)
 
-	if got, want := model.activeChannelState().composer.text, "one two"; got != want {
+	if got, want := activeChannelState(model).composer.text, "one two"; got != want {
 		t.Fatalf("composerText = %q, want %q", got, want)
 	}
 }

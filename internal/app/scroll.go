@@ -1,28 +1,28 @@
 package app
 
-func (m *shellModel) scrollBy(delta int) {
+func scrollBy(m *shellModel, delta int) {
 	if delta == 0 {
 		return
 	}
-	m.activeChannelState().timeline.scrollOffset += delta
-	m.clampScroll()
+	activeChannelState(*m).timeline.scrollOffset += delta
+	clampScroll(m)
 }
 
-func (m *shellModel) clampScroll() {
-	active := m.activeChannelState()
+func clampScroll(m *shellModel) {
+	active := activeChannelState(*m)
 	if active.timeline.scrollOffset <= 0 {
 		// maxScrollOffset is never negative, so the live tail needs no
 		// backlog row count: skipping it keeps per-message cost flat.
 		active.timeline.scrollOffset = 0
 		return
 	}
-	active.timeline.scrollOffset = min(active.timeline.scrollOffset, m.maxScrollOffset())
+	active.timeline.scrollOffset = min(active.timeline.scrollOffset, maxScrollOffset(*m))
 }
 
-func (m shellModel) maxScrollOffset() int {
+func maxScrollOffset(m shellModel) int {
 	layout := m.layout()
 	visible := layout.chat.contentHeight
-	total := m.chatRowCount(layout)
+	total := chatRowCount(m, layout)
 	if visible <= 0 || total <= visible {
 		return 0
 	}

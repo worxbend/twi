@@ -84,7 +84,7 @@ func RunClientWithOptions(w io.Writer, cfg config.Config, client livechat.Source
 	}
 
 	model := newLiveModelWithClockAndOptions(channel, cfg, client, nil, opts)
-	model.debugAppStart("live", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
+	debugAppStart(model, "live", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
 	return runShell(w, model, opts, processTerminal())
 }
 

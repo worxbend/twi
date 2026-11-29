@@ -36,7 +36,7 @@ func TestOutboundTwitchCallsCarryADeadline(t *testing.T) {
 	// stalled connection parked the Bubble Tea command goroutine forever and
 	// the message it owed the update loop never arrived.
 	model, resolver := newRecordingModel(t)
-	cmd := model.resolveStreamStatusCommand()
+	cmd := resolveStreamStatusCommand(model)
 	if cmd == nil {
 		t.Fatal("resolveStreamStatusCommand returned nil")
 	}
@@ -62,7 +62,7 @@ func TestQuittingCancelsAnInFlightTwitchCall(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		model.resolveStreamStatusCommand()()
+		resolveStreamStatusCommand(model)()
 		close(done)
 	}()
 
@@ -84,7 +84,7 @@ func TestModelBuiltOutsideRunShellStillMakesCalls(t *testing.T) {
 	// lifetime. Such a model must still produce a usable context rather than
 	// a nil one.
 	model := newTestShellModel()
-	if got := model.lifetimeContext(); got == nil {
+	if got := lifetimeContext(model); got == nil {
 		t.Fatal("lifetimeContext returned nil for a model built outside runShell")
 	}
 }

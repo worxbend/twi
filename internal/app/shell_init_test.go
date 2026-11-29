@@ -115,7 +115,7 @@ func TestNextClientMessageCommandDeliversFedMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, ok := h.m.nextClientMessageCommand()().(chatClientMessageMsg)
+	got, ok := nextClientMessageCommand(h.m)().(chatClientMessageMsg)
 
 	if !ok || !got.ok || got.message.ID != "fed" {
 		t.Fatalf("msg = %#v, want chatClientMessageMsg{ok: true} carrying fed", got)
@@ -127,7 +127,7 @@ func TestNextClientMessageCommandReportsClosedStream(t *testing.T) {
 	h := newLiveHarness(t, "example", config.Default(), client)
 	client.Close()
 
-	got, ok := h.m.nextClientMessageCommand()().(chatClientMessageMsg)
+	got, ok := nextClientMessageCommand(h.m)().(chatClientMessageMsg)
 
 	if !ok || got.ok {
 		t.Fatalf("msg = %#v, want chatClientMessageMsg{ok: false}", got)
@@ -137,7 +137,7 @@ func TestNextClientMessageCommandReportsClosedStream(t *testing.T) {
 func TestNextClientModerationCommandIsNilForSourcesWithoutModeration(t *testing.T) {
 	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
 
-	if cmd := h.m.nextClientModerationCommand(); cmd != nil {
+	if cmd := nextClientModerationCommand(h.m); cmd != nil {
 		t.Fatal("livechattest.Fake has no moderation stream, want no command")
 	}
 }

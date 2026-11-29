@@ -29,30 +29,30 @@ type chatRowBlock struct {
 // styling only the window rather than the whole backlog. It is equivalent to
 // visibleRows(chatRows(layout), height, scrollOffset) but does not pay to
 // style rows that are scrolled off screen.
-func (m shellModel) visibleChatRows(layout shellLayout) []string {
+func visibleChatRows(m shellModel, layout shellLayout) []string {
 	height := layout.chat.contentHeight
 	if height <= 0 {
 		return nil
 	}
-	active := m.activeChannelState()
-	rowWidth := m.chatRowWidth(layout)
+	active := activeChannelState(m)
+	rowWidth := chatRowWidth(m, layout)
 	if m.channels.empty() {
-		return visibleRows(m.noChannelRows(rowWidth), height, active.timeline.scrollOffset)
+		return visibleRows(noChannelRows(m, rowWidth), height, active.timeline.scrollOffset)
 	}
 
-	blocks := m.visibleChatRowBlocks(layout)
+	blocks := visibleChatRowBlocks(m, layout)
 	total := chatRowBlockCount(blocks)
 	if total == 0 && active.messageFilters.active() {
-		return []string{backgroundStyledLine(m.emptyFilterRow(rowWidth), m.theme.Background)}
+		return []string{backgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
 	}
 	if total <= height {
-		return m.styleChatRowWindow(blocks, rowWidth, 0, -1)
+		return styleChatRowWindow(m, blocks, rowWidth, 0, -1)
 	}
 
 	// Mirrors visibleRows: scrollOffset counts rows hidden below the
 	// viewport, so the window ends that far from the bottom.
 	start := chatWindowStart(total, height, active.timeline.scrollOffset)
-	return m.styleChatRowWindow(blocks, rowWidth, start, height)
+	return styleChatRowWindow(m, blocks, rowWidth, start, height)
 }
 
 // chatWindowStart returns the first row of the scroll window - the same
@@ -71,28 +71,28 @@ func chatWindowStart(total, height, scrollOffset int) int {
 // chatRowCount reports how many rows chatRows would produce, without paying
 // for the string styling of every row. Scroll clamping needs only the count,
 // and it runs from several Update paths per arriving message.
-func (m shellModel) chatRowCount(layout shellLayout) int {
+func chatRowCount(m shellModel, layout shellLayout) int {
 	if m.channels.empty() {
-		return len(m.noChannelRows(m.chatRowWidth(layout)))
+		return len(noChannelRows(m, chatRowWidth(m, layout)))
 	}
-	blocks := m.visibleChatRowBlocks(layout)
+	blocks := visibleChatRowBlocks(m, layout)
 	count := chatRowBlockCount(blocks)
-	if count == 0 && m.activeChannelState().messageFilters.active() {
+	if count == 0 && activeChannelState(m).messageFilters.active() {
 		return 1
 	}
 	return count
 }
 
-func (m shellModel) visibleChatRowBlocks(layout shellLayout) []chatRowBlock {
-	active := m.activeChannelState()
-	rowWidth := m.chatMessageContentWidth(layout)
+func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
+	active := activeChannelState(m)
+	rowWidth := chatMessageContentWidth(m, layout)
 
 	blocks := active.visibleMessageBlocks(m.settings.identity.Login)
 	assignChatAuthorGroups(blocks)
 	// Rendering happens after grouping because LayoutGrouped needs to know
 	// whether a message continues the previous author's block. Reveal frames
 	// are already-rendered partial rows, so they are left as-is.
-	paneOpts := m.renderOptions(rowWidth)
+	paneOpts := renderOptions(m, rowWidth)
 	for index := range blocks {
 		if blocks[index].revealed {
 			continue
@@ -100,7 +100,7 @@ func (m shellModel) visibleChatRowBlocks(layout shellLayout) []chatRowBlock {
 		message := blocks[index].message
 		opts := paneOpts
 		opts.ContinuesGroup = blocks[index].continuesGroup
-		opts.Meta = m.authorMeta(message)
+		opts.Meta = authorMeta(m, message)
 		blocks[index].rows = m.rowCache.rows(message, opts, func() []render.Row {
 			return render.Rows(message, opts)
 		})
@@ -108,7 +108,7 @@ func (m shellModel) visibleChatRowBlocks(layout shellLayout) []chatRowBlock {
 	return blocks
 }
 
-func (m shellModel) messageVisibleForState(state *channelState, message twitch.ChatMessage) bool {
+func messageVisibleForState(m shellModel, state *channelState, message twitch.ChatMessage) bool {
 	if state == nil {
 		return true
 	}
@@ -133,7 +133,7 @@ func chatRowBlockRowCount(block chatRowBlock) int {
 	return len(block.rows)
 }
 
-func (m shellModel) renderOptions(width int) render.Options {
+func renderOptions(m shellModel, width int) render.Options {
 	opts := render.DefaultOptions(width)
 	opts.Palette = m.theme
 	opts.Assets = render.FallbackAssetOptions()
@@ -148,10 +148,10 @@ func (m shellModel) renderOptions(width int) render.Options {
 // messageRenderOptions returns render options for one message, adding the
 // per-message context Rows cannot infer: whether it continues the previous
 // author's group, and what twi knows about the author.
-func (m shellModel) messageRenderOptions(width int, message twitch.ChatMessage, continuesGroup bool) render.Options {
-	opts := m.renderOptions(width)
+func messageRenderOptions(m shellModel, width int, message twitch.ChatMessage, continuesGroup bool) render.Options {
+	opts := renderOptions(m, width)
 	opts.ContinuesGroup = continuesGroup
-	opts.Meta = m.authorMeta(message)
+	opts.Meta = authorMeta(m, message)
 	return opts
 }
 
@@ -159,12 +159,12 @@ func (m shellModel) messageRenderOptions(width int, message twitch.ChatMessage, 
 // has never recorded yields an AuthorMeta with no claims - Now is still set,
 // since render.timestampText needs it for every message's relative/absolute
 // timestamp decision, not just ones with roster context to show.
-func (m shellModel) authorMeta(message twitch.ChatMessage) render.AuthorMeta {
+func authorMeta(m shellModel, message twitch.ChatMessage) render.AuthorMeta {
 	// Truncated to the minute because render.humanizeDuration is
 	// minute-granular at its finest: a raw clock would produce identical
 	// output while changing on every frame, which defeats row caching for
 	// every message twi renders.
-	now := m.metricsNow()
+	now := metricsNow(m)
 	if now.IsZero() {
 		// The frame clock has not ticked: animation is off, or this is the
 		// first frame. Without a time, the cached rows would keep the
@@ -172,7 +172,7 @@ func (m shellModel) authorMeta(message twitch.ChatMessage) render.AuthorMeta {
 		now = time.Now()
 	}
 	now = now.Truncate(time.Minute)
-	state := m.activeChannelState()
+	state := activeChannelState(m)
 	login := message.AuthorLogin
 	if strings.TrimSpace(login) == "" {
 		login = message.DisplayName

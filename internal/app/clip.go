@@ -22,7 +22,7 @@ type clipCreatedMsg struct {
 // The channel's status notice carries progress and the result to the status
 // line; a clip is not a chat message, so the composer's send state stays out
 // of it.
-func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets) tea.Cmd {
+func scheduleClipCreate(m *shellModel, state *channelState, offsets clipOffsets) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureClips) {
 		state.notice = statusNotice{kind: noticeError, text: "clip: unavailable (requires Twitch API credentials; run `twi login`)", at: m.frames.lastFrameAt}
 		return nil
@@ -33,13 +33,13 @@ func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets
 
 	state.notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: m.frames.lastFrameAt}
 
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		result, err := session.CreateClip(ctx, target)
 		return clipCreatedMsg{channel: channel, broadcasterID: result.BroadcasterID, offsets: offsets, clip: result.Clip, err: err}
 	})
 }
 
-func (m *shellModel) onClipCreated(msg clipCreatedMsg) {
+func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 	// The channel may have been closed while the clip was being created;
 	// look it up rather than ensure so a late completion does not resurrect
 	// a ghost channel the transport never joined.

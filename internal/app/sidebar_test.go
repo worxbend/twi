@@ -41,13 +41,13 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("channel switch returned command %#v, want nil", cmd)
 	}
-	if got, want := model.activeChannelName(), "beta"; got != want {
+	if got, want := activeChannelName(model), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if got, want := alpha.composer.text, "alpha draft"; got != want {
 		t.Fatalf("alpha draft after switch = %q, want %q", got, want)
 	}
-	if got, want := model.activeChannelState().composer.text, "beta draft"; got != want {
+	if got, want := activeChannelState(model).composer.text, "beta draft"; got != want {
 		t.Fatalf("active beta draft = %q, want %q", got, want)
 	}
 	if got := beta.timeline.unread; got != 0 {
@@ -62,10 +62,10 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelName(), "alpha"; got != want {
+	if got, want := activeChannelName(model), "alpha"; got != want {
 		t.Fatalf("active channel after switch back = %q, want %q", got, want)
 	}
-	if got, want := model.activeChannelState().composer.text, "alpha draft"; got != want {
+	if got, want := activeChannelState(model).composer.text, "alpha draft"; got != want {
 		t.Fatalf("restored alpha draft = %q, want %q", got, want)
 	}
 }

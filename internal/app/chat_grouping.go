@@ -65,10 +65,10 @@ func chatGroupIdentityEqual(a, b chatGroupIdentity) bool {
 // assignChatAuthorGroups would decide once the message is on screen. Reveal
 // rows are rendered before that pass runs, so grouping has to be predicted
 // here or an animating message would draw a duplicate author header.
-func (m shellModel) continuesActiveGroup(message twitch.ChatMessage) bool {
-	state := m.activeChannelState()
+func continuesActiveGroup(m shellModel, message twitch.ChatMessage) bool {
+	state := activeChannelState(m)
 	previous, ok := state.timeline.last(func(message twitch.ChatMessage) bool {
-		return m.messageVisibleForState(state, message)
+		return messageVisibleForState(m, state, message)
 	})
 	if !ok {
 		return false

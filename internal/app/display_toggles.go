@@ -17,7 +17,7 @@ import (
 // change the user just asked for.
 
 // cycleMessageLayout advances the chat layout: inline → grouped → compact.
-func (m *shellModel) cycleMessageLayout() tea.Cmd {
+func cycleMessageLayout(m *shellModel) tea.Cmd {
 	switch m.display.messageLayout {
 	case display.LayoutInline:
 		m.display.messageLayout = display.LayoutGrouped
@@ -26,13 +26,13 @@ func (m *shellModel) cycleMessageLayout() tea.Cmd {
 	default:
 		m.display.messageLayout = display.LayoutInline
 	}
-	return m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(prefs *config.UIPreferences) {
+	return persistDisplayPreference(m, "layout "+string(m.display.messageLayout), func(prefs *config.UIPreferences) {
 		prefs.MessageLayout = m.display.messageLayout
 	})
 }
 
 // cycleBadgeMode advances badge rendering: glyph → text → off.
-func (m *shellModel) cycleBadgeMode() tea.Cmd {
+func cycleBadgeMode(m *shellModel) tea.Cmd {
 	switch m.display.badgeMode {
 	case display.BadgeModeGlyph:
 		m.display.badgeMode = display.BadgeModeText
@@ -41,23 +41,23 @@ func (m *shellModel) cycleBadgeMode() tea.Cmd {
 	default:
 		m.display.badgeMode = display.BadgeModeGlyph
 	}
-	return m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(prefs *config.UIPreferences) {
+	return persistDisplayPreference(m, "badges "+string(m.display.badgeMode), func(prefs *config.UIPreferences) {
 		prefs.BadgeMode = m.display.badgeMode
 	})
 }
 
 // toggleEmoteHighlight turns the emote/emoji chip background on and off.
-func (m *shellModel) toggleEmoteHighlight() tea.Cmd {
+func toggleEmoteHighlight(m *shellModel) tea.Cmd {
 	m.display.highlightEmotes = !m.display.highlightEmotes
-	return m.persistDisplayPreference(onOffLabel("emote highlight", m.display.highlightEmotes), func(prefs *config.UIPreferences) {
+	return persistDisplayPreference(m, onOffLabel("emote highlight", m.display.highlightEmotes), func(prefs *config.UIPreferences) {
 		prefs.HighlightEmotes = m.display.highlightEmotes
 	})
 }
 
 // toggleFullUsername turns the "DisplayName (login)" form on and off.
-func (m *shellModel) toggleFullUsername() tea.Cmd {
+func toggleFullUsername(m *shellModel) tea.Cmd {
 	m.display.fullUsername = !m.display.fullUsername
-	return m.persistDisplayPreference(onOffLabel("full usernames", m.display.fullUsername), func(prefs *config.UIPreferences) {
+	return persistDisplayPreference(m, onOffLabel("full usernames", m.display.fullUsername), func(prefs *config.UIPreferences) {
 		prefs.FullUsername = m.display.fullUsername
 	})
 }
@@ -72,7 +72,7 @@ func onOffLabel(name string, on bool) string {
 // persistDisplayPreference applies mutate to the UI preferences, reports the
 // change as the global status notice, and returns the command that saves
 // them. A failed save replaces the notice when its result arrives.
-func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.UIPreferences)) tea.Cmd {
+func persistDisplayPreference(m *shellModel, label string, mutate func(*config.UIPreferences)) tea.Cmd {
 	mutate(&m.settings.prefs)
 	m.settings.notice = statusNotice{kind: noticeInfo, text: label, at: m.frames.lastFrameAt}
 	return m.settings.saving.save(label, m.settings.prefs)
@@ -85,17 +85,17 @@ func (m *shellModel) persistDisplayPreference(label string, mutate func(*config.
 // The chosen keys avoid the control codes terminals reserve: ctrl+h is
 // backspace, ctrl+i is tab, and ctrl+m is enter, so none of those can carry
 // a binding here.
-func (m *shellModel) handleDisplayToggleKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
+func handleDisplayToggleKey(m *shellModel, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	var save tea.Cmd
 	switch msg.String() {
 	case "ctrl+g":
-		save = m.cycleMessageLayout()
+		save = cycleMessageLayout(m)
 	case "ctrl+b":
-		save = m.cycleBadgeMode()
+		save = cycleBadgeMode(m)
 	case "ctrl+y":
-		save = m.toggleEmoteHighlight()
+		save = toggleEmoteHighlight(m)
 	case "ctrl+n":
-		save = m.toggleFullUsername()
+		save = toggleFullUsername(m)
 	default:
 		return false, nil
 	}

@@ -8,7 +8,7 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-func (m shellModel) gradientPhase(width int) int {
+func gradientPhase(m shellModel, width int) int {
 	if width <= 0 || m.motion.off() || m.frames.lastFrameAt.IsZero() {
 		return 0
 	}
@@ -22,7 +22,7 @@ func (m shellModel) gradientPhase(width int) int {
 // gradientEndColor keeps decorative gradients visible when a colorful theme
 // intentionally reuses Accent for Success. Monochrome palettes remain solid
 // so their absence of hue is preserved rather than silently colorized.
-func (m shellModel) gradientEndColor() string {
+func gradientEndColor(m shellModel) string {
 	if !strings.EqualFold(m.theme.Accent, m.theme.Success) {
 		return m.theme.Success
 	}

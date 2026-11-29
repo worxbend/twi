@@ -13,7 +13,7 @@ import (
 // followers (from polling and diffing Get Channel Followers, via
 // activityLog.recordNewFollowers) - most recent entries at the bottom, matching
 // chat's own bottom-anchored scroll convention.
-func (m shellModel) activityLogView(layout shellLayout) string {
+func activityLogView(m shellModel, layout shellLayout) string {
 	if layout.activityWidth <= 0 {
 		return ""
 	}
@@ -27,7 +27,7 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 		entries = entries[len(entries)-maxRows:]
 	}
 	for _, entry := range entries {
-		lines = append(lines, m.activityLogLine(entry, contentWidth))
+		lines = append(lines, activityLogLine(m, entry, contentWidth))
 	}
 	for len(lines) < rows {
 		lines = append(lines, termtext.Fit("", contentWidth))
@@ -36,7 +36,7 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 		lines = lines[:rows]
 	}
 
-	return m.renderPane(paneSpec{
+	return renderPane(m, paneSpec{
 		icon:          "⚡",
 		title:         fmt.Sprintf("Activity · %02d", len(m.activity.entries)),
 		content:       strings.Join(lines, "\n"),
@@ -50,7 +50,7 @@ func (m shellModel) activityLogView(layout shellLayout) string {
 // glyph and its color identify the event kind. The pane is narrow, so the
 // timestamp is dropped before the glyph and the glyph before the text as
 // width shrinks - the text is the part that always survives.
-func (m shellModel) activityLogLine(entry activityEntry, width int) string {
+func activityLogLine(m shellModel, entry activityEntry, width int) string {
 	if width <= 0 {
 		return ""
 	}

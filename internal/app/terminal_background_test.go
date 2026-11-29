@@ -69,7 +69,7 @@ func TestBackgroundStyledLineWrapsPlainTextOnly(t *testing.T) {
 
 func TestSplashViewWordmarkAndTaglineCarryExplicitBackground(t *testing.T) {
 	cfg := config.Default()
-	background := newMockModel("alpha", cfg).canvasBackground()
+	background := canvasBackground(newMockModel("alpha", cfg))
 	backgroundCode := backgroundOnlySGRCode(t, background)
 
 	model := newMockModel("alpha", cfg)
@@ -92,7 +92,7 @@ func TestSplashViewWordmarkLineHasNoUnstyledGapBetweenResets(t *testing.T) {
 	model.width, model.height = 88, 22
 	model.frames.splashUntil = time.Now().Add(splashDuration)
 
-	view := model.splashView()
+	view := splashView(model)
 	var wordmarkLine string
 	for _, line := range strings.Split(view, "\n") {
 		if strings.Contains(line, "twi") {
@@ -142,7 +142,7 @@ func TestCenteredPlainLineStyledAsOneUnstyledFreeSpan(t *testing.T) {
 
 func TestBorderedFramesApplyBackgroundToBorderCharacters(t *testing.T) {
 	cfg := config.Default()
-	background := newMockModel("alpha", cfg).canvasBackground()
+	background := canvasBackground(newMockModel("alpha", cfg))
 	backgroundCode := backgroundOnlySGRCode(t, background)
 
 	model := newMockModel("alpha", cfg)
@@ -154,7 +154,7 @@ func TestBorderedFramesApplyBackgroundToBorderCharacters(t *testing.T) {
 	// property and render with no background at all when that's unset —
 	// even if Background() is set on the same style. Regression test for
 	// that gap: check the actual top-border LINE, not just the content.
-	chat := model.chatView(layout)
+	chat := chatView(model, layout)
 	topBorderLine := strings.SplitN(chat, "\n", 2)[0]
 	if !strings.Contains(topBorderLine, backgroundCode+"m") {
 		t.Fatalf("chatView top border line missing background code %q: %q", backgroundCode, topBorderLine)
@@ -174,7 +174,7 @@ func TestViewDeclaresTerminalModesAndThemeBackground(t *testing.T) {
 		if !view.AltScreen || !view.ReportFocus || view.MouseMode != tea.MouseModeCellMotion || view.DisableBracketedPasteMode {
 			t.Fatalf("terminal modes = %#v", view)
 		}
-		want := lipgloss.Color(model.canvasBackground())
+		want := lipgloss.Color(canvasBackground(model))
 		if view.BackgroundColor != want {
 			t.Fatalf("background = %v, want %v", view.BackgroundColor, want)
 		}

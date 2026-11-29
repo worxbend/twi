@@ -256,7 +256,7 @@ func TestResizedPaneRendersAtItsWidth(t *testing.T) {
 		model = paneKey(model, '>')
 	}
 	layout := model.layout()
-	rendered := model.activityLogView(layout)
+	rendered := activityLogView(model, layout)
 	if rendered == "" {
 		t.Fatal("activity pane rendered empty after a resize")
 	}
@@ -274,7 +274,7 @@ func TestResizedPaneRendersAtItsWidth(t *testing.T) {
 func TestHiddenActivityRendersNothing(t *testing.T) {
 	model := leaderPress(paneTestModel(t, 150, 40), leaderActivityRune)
 	layout := model.layout()
-	if got := model.activityLogView(layout); got != "" {
+	if got := activityLogView(model, layout); got != "" {
 		t.Fatalf("hidden activity pane rendered %q, want empty", got)
 	}
 	view := ansi.Strip(model.View().Content)
@@ -304,7 +304,7 @@ func TestResizeKeysReachTheComposerAsText(t *testing.T) {
 	for _, r := range "a < b > c = d" {
 		model = paneKey(model, r)
 	}
-	if got, want := model.activeChannelState().composer.text, "a < b > c = d"; got != want {
+	if got, want := activeChannelState(model).composer.text, "a < b > c = d"; got != want {
 		t.Fatalf("composerText = %q, want %q; resize keys must not be swallowed while composing", got, want)
 	}
 }

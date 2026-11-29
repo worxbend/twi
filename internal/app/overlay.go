@@ -10,7 +10,7 @@ import (
 // panel, theme settings, emote picker, channel picker, or category picker)
 // currently covers the chat/composer view. Widgets use this instead of checking each overlay
 // flag individually.
-func (m shellModel) anyOverlayOpen() bool {
+func anyOverlayOpen(m shellModel) bool {
 	return m.overlays.active != overlayNone
 }
 
@@ -64,7 +64,7 @@ type overlayPaneSpec struct {
 // pane loses four columns to its border and padding, and that a pane too
 // narrow to frame falls back to an unbordered block. Changing either meant
 // finding all five.
-func (m shellModel) renderOverlayPane(spec overlayPaneSpec) string {
+func renderOverlayPane(m shellModel, spec overlayPaneSpec) string {
 	// A framed pane spends two columns per side on border and padding.
 	contentWidth := m.width
 	if spec.pane.framed {
@@ -74,7 +74,7 @@ func (m shellModel) renderOverlayPane(spec overlayPaneSpec) string {
 	if !spec.pane.framed {
 		return fitBlock(content, m.width, spec.pane.height)
 	}
-	return m.renderPane(paneSpec{
+	return renderPane(m, paneSpec{
 		icon:          spec.icon,
 		title:         spec.title,
 		content:       content,

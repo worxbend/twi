@@ -64,7 +64,6 @@
     "params:internal/app.splashLinesForHeight": 8,
     "params:internal/twitch/helix.send": 6,
     "params:internal/twitch/helix.sendJSON": 6,
-    "type-fields:internal/app.shellModel": 42,
     "type-fields:internal/app.tuiRuntimeResult": 21,
     "type-fields:internal/automation.Record": 35,
     "type-fields:internal/cli.consumeOptions": 19,
@@ -77,7 +76,6 @@
     "type-fields:internal/twitch/eventsub.actionPayload": 16,
     "type-fields:internal/twitch/irc.Client": 18,
     "type-fields:internal/twitch/irc.managedSession": 21,
-    "type-methods:internal/app.shellModel": 284,
     "type-methods:internal/history/sqlite.Store": 30
   },
   "reasons": {

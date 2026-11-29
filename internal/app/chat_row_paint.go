@@ -16,7 +16,7 @@ import (
 // Styling a row is not free, and only a screenful is ever displayed, so the
 // viewport path asks for just the window it will draw rather than styling the
 // whole backlog and slicing afterwards.
-func (m shellModel) styleChatRowWindow(blocks []chatRowBlock, rowWidth, start, count int) []string {
+func styleChatRowWindow(m shellModel, blocks []chatRowBlock, rowWidth, start, count int) []string {
 	if start < 0 {
 		start = 0
 	}
@@ -44,7 +44,7 @@ func (m shellModel) styleChatRowWindow(blocks []chatRowBlock, rowWidth, start, c
 				return rows
 			}
 			if keep {
-				rows = append(rows, m.messageGroupSeparatorString(block, block.groupIndex, rowWidth))
+				rows = append(rows, messageGroupSeparatorString(m, block, block.groupIndex, rowWidth))
 			}
 			index++
 		}
@@ -109,14 +109,14 @@ func backgroundStyledLine(text string, background string) string {
 
 func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex int, row render.Row, rowWidth int) string {
 	gutterWidth := messageGutterWidth(rowWidth)
-	background := m.messageGroupBackground(block, blockIndex)
+	background := messageGroupBackground(m, block, blockIndex)
 	contentWidth := clampMin(rowWidth-gutterWidth, 1)
 	content := terminalRowString(row, contentWidth, background)
 	if gutterWidth == 0 {
 		return content
 	}
 
-	railColor := m.messageRailColor(block, blockIndex)
+	railColor := messageRailColor(m, block, blockIndex)
 	glyph := railGlyph(block, rowIndex, chatRowBlockRowCount(block))
 	rail := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(railColor)).
@@ -155,12 +155,12 @@ const messageRailTint = 0.65
 // messageGroupBackground returns the surface a message group is drawn on:
 // the alternating base/surface stripe, tinted toward the author's stable
 // identity color so consecutive messages from one person read as one block.
-func (m shellModel) messageGroupBackground(block chatRowBlock, blockIndex int) string {
+func messageGroupBackground(m shellModel, block chatRowBlock, blockIndex int) string {
 	background := m.theme.Background
 	if blockIndex%2 == 1 {
 		background = m.theme.Surface
 	}
-	color := m.messageAuthorColor(block.message)
+	color := messageAuthorColor(m, block.message)
 	if color == "" {
 		return background
 	}
@@ -171,15 +171,15 @@ func (m shellModel) messageGroupBackground(block chatRowBlock, blockIndex int) s
 // carries the author's identity color so the same person is recognizable
 // down the gutter; animating messages keep the shared-clock gradient shimmer
 // that marks a message as still arriving.
-func (m shellModel) messageRailColor(block chatRowBlock, blockIndex int) string {
+func messageRailColor(m shellModel, block chatRowBlock, blockIndex int) string {
 	if block.animating {
-		railColors := theme.SeamlessGradient(m.theme.Accent, m.gradientEndColor(), 8)
-		index := (blockIndex + m.gradientPhase(len(railColors))) % len(railColors)
+		railColors := theme.SeamlessGradient(m.theme.Accent, gradientEndColor(m), 8)
+		index := (blockIndex + gradientPhase(m, len(railColors))) % len(railColors)
 		return railColors[index]
 	}
-	color := m.messageAuthorColor(block.message)
+	color := messageAuthorColor(m, block.message)
 	if color == "" {
-		railColors := theme.Gradient(m.theme.Accent, m.gradientEndColor(), 8)
+		railColors := theme.Gradient(m.theme.Accent, gradientEndColor(m), 8)
 		return railColors[blockIndex%len(railColors)]
 	}
 	return theme.Mix(m.theme.Border, color, messageRailTint)
@@ -188,7 +188,7 @@ func (m shellModel) messageRailColor(block chatRowBlock, blockIndex int) string 
 // messageAuthorColor returns a message author's stable identity color, or ""
 // for rows with no real author (notices, system placeholders) so those keep
 // the neutral accent treatment instead of being tinted by a fake identity.
-func (m shellModel) messageAuthorColor(message twitch.ChatMessage) string {
+func messageAuthorColor(m shellModel, message twitch.ChatMessage) string {
 	if !message.HasAuthor() {
 		return ""
 	}
@@ -232,21 +232,21 @@ func messageGroupAuthorLabel(message twitch.ChatMessage) string {
 // does not. That is the intended box-preview look, not a bug to dodge: the
 // box names whose conversation this is at a glance while scrolling past it,
 // and the row beneath answers "who are they" once you stop on it.
-func (m shellModel) messageGroupSeparatorString(block chatRowBlock, blockIndex, rowWidth int) string {
+func messageGroupSeparatorString(m shellModel, block chatRowBlock, blockIndex, rowWidth int) string {
 	if rowWidth <= 0 {
 		return ""
 	}
 	label := messageGroupAuthorLabel(block.message)
-	color := m.messageAuthorColor(block.message)
+	color := messageAuthorColor(m, block.message)
 	if label == "" || color == "" {
-		return m.messageGroupPlainRuleString(rowWidth)
+		return messageGroupPlainRuleString(m, rowWidth)
 	}
 	return m.messageGroupHeaderString(label, color, block, blockIndex, rowWidth)
 }
 
 // messageGroupPlainRuleString is the bare horizontal rule drawn when a group
 // has no real author to name, or the pane is too narrow for a titled header.
-func (m shellModel) messageGroupPlainRuleString(rowWidth int) string {
+func messageGroupPlainRuleString(m shellModel, rowWidth int) string {
 	line := strings.Repeat("─", rowWidth)
 	if rowWidth >= 5 {
 		line = "  " + strings.Repeat("─", rowWidth-4) + "  "
@@ -268,7 +268,7 @@ func (m shellModel) messageGroupPlainRuleString(rowWidth int) string {
 func (m shellModel) messageGroupHeaderString(label, color string, block chatRowBlock, blockIndex, rowWidth int) string {
 	leftWidth := messageGutterWidth(rowWidth)
 	if leftWidth < 2 {
-		return m.messageGroupPlainRuleString(rowWidth)
+		return messageGroupPlainRuleString(m, rowWidth)
 	}
 	left := "╭" + strings.Repeat("─", leftWidth-1)
 	const rightCap = "╮"
@@ -277,10 +277,10 @@ func (m shellModel) messageGroupHeaderString(label, color string, block chatRowB
 	// cap itself.
 	fixed := leftWidth + 3
 	if rowWidth < fixed {
-		return m.messageGroupPlainRuleString(rowWidth)
+		return messageGroupPlainRuleString(m, rowWidth)
 	}
 
-	background := m.messageGroupBackground(block, blockIndex)
+	background := messageGroupBackground(m, block, blockIndex)
 	name := termtext.Fit(label, rowWidth-fixed)
 	fillWidth := rowWidth - fixed - termtext.Width(name)
 

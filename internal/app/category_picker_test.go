@@ -22,20 +22,19 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 	})
 	loadStreamInfo(&model, broadcast.ChannelInfo{GameName: "Old Game", GameID: "1"})
 
-	stale := model.openCategoryPicker()().(categoryPickerResultsMsg)
+	stale := openCategoryPicker(&model)().(categoryPickerResultsMsg)
 
 	// Close, change the category, reopen: the first open's search is still in
 	// flight and must not overwrite the new session's results.
-	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
+	updated, _ := handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
 	setStreamInfoCategory(&model, "Fortnite", "33214")
-	fresh := model.openCategoryPicker()().(categoryPickerResultsMsg)
-
-	model.onCategoryPickerResults(stale)
+	fresh := openCategoryPicker(&model)().(categoryPickerResultsMsg)
+	onCategoryPickerResults(&model, stale)
 	if len(model.overlays.categoryPicker.results) != 0 {
 		t.Fatalf("results = %#v after stale response from a previous open, want empty", model.overlays.categoryPicker.results)
 	}
-	model.onCategoryPickerResults(fresh)
+	onCategoryPickerResults(&model, fresh)
 	if len(model.overlays.categoryPicker.results) != 1 || model.overlays.categoryPicker.results[0].Name != "Fortnite" {
 		t.Fatalf("results = %#v, want [Fortnite] from the current open", model.overlays.categoryPicker.results)
 	}
@@ -47,7 +46,7 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 func TestCategoryPickerSearchesOnlyWhenTheQueryChanges(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
 	useBroadcast(&h.m, "", broadcast.Ports{Games: &appFakeGameLookup{}})
-	h.run(h.m.openCategoryPicker())
+	h.run(openCategoryPicker(&h.m))
 
 	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyDown}); cmd != nil {
 		t.Fatal("down scheduled a command, want none")
@@ -71,7 +70,7 @@ func TestCategoryPickerSearchesOnlyWhenTheQueryChanges(t *testing.T) {
 func TestCategoryPickerEnterCommitsTheDrawnRow(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
 	loadStreamInfo(&h.m, broadcast.ChannelInfo{GameName: "Art", GameID: "1"})
-	h.m.openOverlay(overlayCategory)
+	openOverlay(&h.m, overlayCategory)
 	h.m.overlays.categoryPicker.results = []broadcast.Game{{ID: "1", Name: "Art"}, {ID: "2", Name: "Chess"}}
 	h.m.overlays.categoryPicker.selected = 9
 
@@ -93,20 +92,20 @@ func TestCategoryPickerEscInvalidatesInFlightWork(t *testing.T) {
 	})
 	loadStreamInfo(&model, broadcast.ChannelInfo{GameName: "Fortnite", GameID: "33214"})
 
-	inFlight := model.openCategoryPicker()().(categoryPickerResultsMsg)
+	inFlight := openCategoryPicker(&model)().(categoryPickerResultsMsg)
 
 	// Type to schedule a debounce, then close before either lands.
-	updated, debounceCmd := model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{'s'})})
+	updated, debounceCmd := handleCategoryPickerKey(model, tea.KeyPressMsg{Text: string([]rune{'s'})})
 	model = updated
 	pendingDebounce := debounceCmd().(categoryPickerDebounceMsg)
-	updated, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
+	updated, _ = handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
 
-	cmd := model.onCategoryPickerDebounce(pendingDebounce)
+	cmd := onCategoryPickerDebounce(&model, pendingDebounce)
 	if cmd != nil {
 		t.Fatal("debounce from a closed picker triggered a search, want nil")
 	}
-	model.onCategoryPickerResults(inFlight)
+	onCategoryPickerResults(&model, inFlight)
 	if len(model.overlays.categoryPicker.results) != 0 {
 		t.Fatalf("results = %#v after response from a closed picker, want empty", model.overlays.categoryPicker.results)
 	}

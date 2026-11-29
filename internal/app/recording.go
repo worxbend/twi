@@ -10,12 +10,12 @@ type RecordingFailures interface {
 
 type recorderErrorMsg struct{ err error }
 
-func (m shellModel) nextRecorderErrorCommand() tea.Cmd {
+func nextRecorderErrorCommand(m shellModel) tea.Cmd {
 	if m.recorder == nil || m.recorderError != nil {
 		return nil
 	}
 	failures := m.recorder.Errors()
-	lifetime := m.lifetimeContext()
+	lifetime := lifetimeContext(m)
 	return func() tea.Msg {
 		select {
 		case err, ok := <-failures:

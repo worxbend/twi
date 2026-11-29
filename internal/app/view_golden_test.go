@@ -134,7 +134,7 @@ func sceneCategoryPicker(t *testing.T) string {
 		}},
 	})
 	loadStreamInfo(&h.m, broadcast.ChannelInfo{GameName: "Software"})
-	h.run(h.m.openCategoryPicker())
+	h.run(openCategoryPicker(&h.m))
 	return h.view()
 }
 

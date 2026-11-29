@@ -55,7 +55,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 	if got, want := model.overlays.emotePicker.query, "champ"; got != want {
 		t.Fatalf("emote picker query = %q, want %q", got, want)
 	}
-	entries := model.visibleEmotePickerEntries()
+	entries := visibleEmotePickerEntries(model)
 	if len(entries) != 1 || entries[0].Name != "PogChamp" {
 		t.Fatalf("filtered entries = %#v, want only PogChamp", entries)
 	}
@@ -65,7 +65,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 	if model.overlays.active == overlayEmotes {
 		t.Fatal("emotePicker.open after enter = true, want false")
 	}
-	if got, want := model.activeChannelState().composer.text, "PogChamp "; got != want {
+	if got, want := activeChannelState(model).composer.text, "PogChamp "; got != want {
 		t.Fatalf("composer text after emote picker selection = %q, want %q", got, want)
 	}
 }
@@ -83,8 +83,8 @@ func TestEmotePickerEscCancelsWithoutInserting(t *testing.T) {
 	if model.overlays.active == overlayEmotes {
 		t.Fatal("emotePicker.open after esc = true, want false")
 	}
-	if model.activeChannelState().composer.text != "" {
-		t.Fatalf("composerText after esc = %q, want empty", model.activeChannelState().composer.text)
+	if activeChannelState(model).composer.text != "" {
+		t.Fatalf("composerText after esc = %q, want empty", activeChannelState(model).composer.text)
 	}
 }
 

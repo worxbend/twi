@@ -23,12 +23,12 @@ const (
 // membership it is JOIN/PART presence, without it, recent speakers. The "~"
 // marks the second case so a small number does not read as an authoritative
 // viewer count.
-func (m shellModel) activeChatterLabel() string {
-	state := m.activeChannelState()
+func activeChatterLabel(m shellModel) string {
+	state := activeChannelState(m)
 	count := 0
 	membershipSeen := false
 	if state.roster != nil {
-		count = state.roster.ActiveCount(m.metricsNow())
+		count = state.roster.ActiveCount(metricsNow(m))
 		membershipSeen = state.roster.MembershipSeen()
 	}
 	if membershipSeen {
@@ -37,13 +37,13 @@ func (m shellModel) activeChatterLabel() string {
 	return fmt.Sprintf("👥 ~%d", count)
 }
 
-func (m shellModel) sidebarView(layout shellLayout) string {
+func sidebarView(m shellModel, layout shellLayout) string {
 	if layout.sidebarWidth <= 0 {
 		return ""
 	}
 	contentWidth := clampMin(layout.sidebarWidth-2, 1)
 	rows := layout.columnContentHeight()
-	focused := m.focus == focusSidebar && !m.anyOverlayOpen()
+	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
 	selected := m.panes.sidebarSelected
 	lines := make([]string, 0, rows)
 	for index, key := range m.channels.order {
@@ -55,7 +55,7 @@ func (m shellModel) sidebarView(layout shellLayout) string {
 		// the sidebar has focus, so it reads as "x closes this" rather than
 		// as decoration on every channel.
 		showClose := focused && index == selected
-		lines = append(lines, m.sidebarChannelLine(state, key == m.channels.active, contentWidth, showClose))
+		lines = append(lines, sidebarChannelLine(m, state, key == m.channels.active, contentWidth, showClose))
 	}
 	if len(m.channels.order) == 0 {
 		lines = append(lines, termtext.Fit(" (none open)", contentWidth))
@@ -67,7 +67,7 @@ func (m shellModel) sidebarView(layout shellLayout) string {
 		lines = lines[:rows]
 	}
 
-	return m.renderPane(paneSpec{
+	return renderPane(m, paneSpec{
 		icon:          "📡",
 		title:         fmt.Sprintf("Channels · %02d", len(m.channels.channelNames())),
 		content:       strings.Join(lines, "\n"),
@@ -117,7 +117,7 @@ func channelStatusColor(status livechat.ConnectionStatus, palette theme.Palette)
 // call, which in lipgloss v1.1.0 only colors text up to its first embedded
 // reset, so every segment after the glyph would otherwise fall through to
 // the terminal's own default background.
-func (m shellModel) sidebarChannelLine(state *channelState, active bool, contentWidth int, showClose bool) string {
+func sidebarChannelLine(m shellModel, state *channelState, active bool, contentWidth int, showClose bool) string {
 	marker := " "
 	if active {
 		marker = ">"

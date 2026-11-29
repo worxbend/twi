@@ -1,6 +1,6 @@
 package app
 
-func (m *shellModel) clearLocalChat() {
-	state := m.activeChannelState()
+func clearLocalChat(m *shellModel) {
+	state := activeChannelState(*m)
 	state.timeline.clearLocal(m.channels.animationConfig, m.channels.clock)
 }

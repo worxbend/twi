@@ -32,8 +32,8 @@ const (
 // animation clock's first tick (animation disabled, or no Update() cycle has
 // run yet), in which case elapsed/pulse render as static, deterministic
 // values instead of reading the wall clock directly from View().
-func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []statusMetric {
-	active := m.activeChannelState()
+func statusMetricParts(m shellModel, now time.Time, debugRecording bool) []statusMetric {
+	active := activeChannelState(m)
 	pulse := statusPulse(now)
 
 	parts := make([]statusMetric, 0, 8)
@@ -70,8 +70,8 @@ func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []stat
 		parts = append(parts, statusMetric{text: fmt.Sprintf("cpu=%.0f%%", m.runtime.cpuPercent), kind: metricSystem})
 	}
 	parts = append(parts, statusMetric{text: fmt.Sprintf("mem=%.0fMB", m.runtime.memoryMB), kind: metricSystem})
-	parts = append(parts, statusMetric{text: fmt.Sprintf("fps=%.0f", m.fps()), kind: metricSystem})
-	parts = append(parts, statusMetric{text: fmt.Sprintf("chat=%.1fKB/s", m.chatBitrateBps()/1024), kind: metricSystem})
+	parts = append(parts, statusMetric{text: fmt.Sprintf("fps=%.0f", fps(m)), kind: metricSystem})
+	parts = append(parts, statusMetric{text: fmt.Sprintf("chat=%.1fKB/s", chatBitrateBps(m)/1024), kind: metricSystem})
 	return parts
 }
 
@@ -80,7 +80,7 @@ func (m shellModel) statusMetricParts(now time.Time, debugRecording bool) []stat
 // wall clock: View() must stay a pure function of already-ticked model
 // state, matching how the rest of the app (chat reveal, scene flash) is
 // tested with an injectable clock rather than free-floating real time.
-func (m shellModel) metricsNow() time.Time {
+func metricsNow(m shellModel) time.Time {
 	return m.frames.lastFrameAt
 }
 

@@ -62,7 +62,7 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}},
 	})
 
-	updated, cmd := model.switchToTab(tabStreamInfo)
+	updated, cmd := switchToTab(model, tabStreamInfo)
 	model = updated
 	if cmd == nil {
 		t.Fatal("switchToTab(tabStreamInfo) returned nil command, want a load command")
@@ -78,9 +78,8 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 	if got := model.services.broadcast.KnownSelfID(); got != "123" {
 		t.Fatalf("broadcasterID = %q, want 123", got)
 	}
-
-	model.onStreamInfoLoaded(loaded)
-	view := model.streamInfoView(model.layout())
+	onStreamInfoLoaded(&model, loaded)
+	view := streamInfoView(model, model.layout())
 	for _, want := range []string{"Title: Hello world", "Category: Just Chatting", "Language: en", "Tags: English, Chill"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("stream info view missing %q:\n%s", want, view)
@@ -95,7 +94,7 @@ func TestStreamInfoLoadFailureSurfacesError(t *testing.T) {
 	model.activeTab = tabStreamInfo
 	useBroadcast(&model, "123", broadcast.Ports{Channels: &appFakeChannelManager{getErr: errors.New("twitch says no")}})
 
-	cmd := model.scheduleStreamInfoLoad()
+	cmd := scheduleStreamInfoLoad(&model)
 	if cmd == nil {
 		t.Fatal("scheduleStreamInfoLoad returned nil command")
 	}
@@ -103,8 +102,8 @@ func TestStreamInfoLoadFailureSurfacesError(t *testing.T) {
 	if loaded.err == nil {
 		t.Fatal("streamInfoLoadedMsg.err = nil, want error")
 	}
-	model.onStreamInfoLoaded(loaded)
-	view := model.streamInfoView(model.layout())
+	onStreamInfoLoaded(&model, loaded)
+	view := streamInfoView(model, model.layout())
 	if !strings.Contains(view, "Load failed") || !strings.Contains(view, "twitch says no") {
 		t.Fatalf("view missing load error:\n%s", view)
 	}
@@ -123,23 +122,23 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	}}
 	useBroadcast(&model, "123", broadcast.Ports{Channels: channelManager})
 
-	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
-	model.onStreamInfoLoaded(loaded)
+	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
+	onStreamInfoLoaded(&model, loaded)
 	model.activeTab = tabStreamInfo
 
 	// Edit only the title field; category/language/tags stay untouched.
 	model.streamInfo.selected = streamInfoFieldTitle
-	updated, _ := model.handleStreamInfoKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	updated, _ := handleStreamInfoKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
 	if !model.streamInfo.editing {
 		t.Fatal("editing = false after enter on unedited field, want true")
 	}
-	model, _ = model.handleStreamInfoKey(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	model, _ = handleStreamInfoKey(model, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	for _, r := range "New title" {
-		updated, _ = model.handleStreamInfoKey(tea.KeyPressMsg{Text: string([]rune{r})})
+		updated, _ = handleStreamInfoKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 		model = updated
 	}
-	updated, _ = model.handleStreamInfoKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	updated, _ = handleStreamInfoKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
 	if model.streamInfo.editing {
 		t.Fatal("editing = true after commit, want false")
@@ -148,7 +147,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 		t.Fatalf("title = %q, want %q", got, "New title")
 	}
 
-	updated, cmd := model.handleStreamInfoKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	updated, cmd := handleStreamInfoKey(model, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	model = updated
 	if cmd == nil {
 		t.Fatal("ctrl+s returned nil command, want save command")
@@ -157,7 +156,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	if saved.err != nil {
 		t.Fatalf("streamInfoSavedMsg.err = %v, want nil", saved.err)
 	}
-	model.onStreamInfoSaved(saved)
+	onStreamInfoSaved(&model, saved)
 	if !streamInfoSaved(model) {
 		t.Fatal("saveOK = false after successful save")
 	}
@@ -183,14 +182,14 @@ func TestStreamInfoCategoryChangeSendsPickedGameID(t *testing.T) {
 		GameName:      "Old Game",
 	}}
 	useBroadcast(&model, "123", broadcast.Ports{Channels: channelManager})
-	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
-	model.onStreamInfoLoaded(loaded)
+	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
+	onStreamInfoLoaded(&model, loaded)
 
 	// The category picker is the only way to change category, and it always
 	// sets the name and ID together (see commitCategoryPickerSelection), so
 	// save should send the already-known ID without any lookup.
 	setStreamInfoCategory(&model, "New Game", "999")
-	cmd := model.scheduleStreamInfoSave()
+	cmd := scheduleStreamInfoSave(&model)
 	saved := cmd().(streamInfoSavedMsg)
 	if saved.err != nil {
 		t.Fatalf("save error = %v, want nil", saved.err)
@@ -217,11 +216,11 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 			"Just Chatting":     {ID: "509658", Name: "Just Chatting"},
 		}},
 	})
-	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
-	model.onStreamInfoLoaded(loaded)
+	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
+	onStreamInfoLoaded(&model, loaded)
 
 	model.streamInfo.selected = streamInfoFieldCategory
-	updated, cmd := model.handleStreamInfoKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	updated, cmd := handleStreamInfoKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
 	if model.overlays.active != overlayCategory {
 		t.Fatal("categoryPicker.open = false after enter on category field, want true")
@@ -232,7 +231,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	// The picker seeds its query with the current category, so the initial
 	// search (fired without debounce) already reflects it.
 	resultsMsg := cmd().(categoryPickerResultsMsg)
-	model.onCategoryPickerResults(resultsMsg)
+	onCategoryPickerResults(&model, resultsMsg)
 	if len(model.overlays.categoryPicker.results) != 1 || model.overlays.categoryPicker.results[0].Name != "Old Game" {
 		t.Fatalf("initial results = %#v, want [Old Game]", model.overlays.categoryPicker.results)
 	}
@@ -240,27 +239,27 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	// Type "fort" to search for Fortnite categories; each keystroke debounces.
 	model.overlays.categoryPicker.query = ""
 	for _, r := range "fort" {
-		updated, cmd = model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{r})})
+		updated, cmd = handleCategoryPickerKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 		model = updated
 		if cmd == nil {
 			t.Fatal("typing in category picker returned nil command, want debounce tick")
 		}
 	}
 	debounceMsg := cmd().(categoryPickerDebounceMsg)
-	cmd = model.onCategoryPickerDebounce(debounceMsg)
+	cmd = onCategoryPickerDebounce(&model, debounceMsg)
 	if cmd == nil {
 		t.Fatal("debounce tick returned nil command, want search command")
 	}
 	resultsMsg = cmd().(categoryPickerResultsMsg)
-	model.onCategoryPickerResults(resultsMsg)
+	onCategoryPickerResults(&model, resultsMsg)
 	if len(model.overlays.categoryPicker.results) != 2 {
 		t.Fatalf("results = %#v, want 2 Fortnite matches", model.overlays.categoryPicker.results)
 	}
 
 	// Entry 0 is the pinned "no category" row; move to the first real result
 	// (Fortnite, alphabetically before Fortnite Creative) and select it.
-	model, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyDown})
-	updated, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model, _ = handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyDown})
+	updated, _ = handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
 	if model.overlays.active == overlayCategory {
 		t.Fatal("categoryPicker.open = true after enter, want closed")
@@ -277,7 +276,7 @@ func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
 	setStreamInfoCategory(&model, "Old Game", "1")
 	model.overlays.active = overlayCategory
 
-	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	updated, _ := handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
 	if name, id := streamInfoValue(model, streamInfoFieldCategory), streamInfoCategoryGameID(model); name != "" || id != "" {
 		t.Fatalf("category = %q id = %q, want cleared", name, id)
@@ -291,7 +290,7 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 	model.overlays.categoryPicker = categoryPickerState{filterList: filterList{query: "fort"}}
 	model.overlays.active = overlayCategory
 
-	updated, _ := model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEsc})
+	updated, _ := handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated
 	if model.overlays.active == overlayCategory {
 		t.Fatal("categoryPicker.open = true after esc, want closed")
@@ -311,23 +310,23 @@ func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 	})
 	model.overlays.active = overlayCategory
 
-	updated, cmd1 := model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{'f'})})
+	updated, cmd1 := handleCategoryPickerKey(model, tea.KeyPressMsg{Text: string([]rune{'f'})})
 	model = updated
 	staleDebounce := cmd1().(categoryPickerDebounceMsg)
 
-	updated, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Text: string([]rune{'o'})})
+	updated, _ = handleCategoryPickerKey(model, tea.KeyPressMsg{Text: string([]rune{'o'})})
 	model = updated
 
 	// The first keystroke's debounce tick arrives after the second keystroke
 	// already bumped the generation counter; it must be ignored, not trigger
 	// a search for the stale "f" query.
-	cmd := model.onCategoryPickerDebounce(staleDebounce)
+	cmd := onCategoryPickerDebounce(&model, staleDebounce)
 	if cmd != nil {
 		t.Fatal("stale debounce triggered a search command, want nil")
 	}
 
 	staleResults := categoryPickerResultsMsg{generation: staleDebounce.generation, results: []broadcast.Game{{ID: "1", Name: "Stale"}}}
-	model.onCategoryPickerResults(staleResults)
+	onCategoryPickerResults(&model, staleResults)
 	if len(model.overlays.categoryPicker.results) != 0 {
 		t.Fatalf("results = %#v after stale response, want unchanged (empty)", model.overlays.categoryPicker.results)
 	}
@@ -346,15 +345,15 @@ func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {
 	model.activeTab = tabStreamInfo
 	useBroadcast(&model, "123", broadcast.Ports{Channels: helix.NewChannelsClient(helix.ChannelsClientConfig{Endpoint: server.URL})})
 
-	loaded := model.scheduleStreamInfoLoad()().(streamInfoLoadedMsg)
+	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
 	if !broadcast.IsMissingScope(loaded.err) {
 		t.Fatalf("loaded.err = %v, want a missing-scope error", loaded.err)
 	}
-	model.onStreamInfoLoaded(loaded)
+	onStreamInfoLoaded(&model, loaded)
 	if loadErr := streamInfoLoadError(model); !strings.Contains(loadErr, "twi login") {
 		t.Fatalf("loadErr = %q, want a re-login hint instead of the raw Twitch response", loadErr)
 	}
-	view := model.streamInfoView(model.layout())
+	view := streamInfoView(model, model.layout())
 	if !strings.Contains(view, "twi login") {
 		t.Fatalf("stream info view missing re-login hint:\n%s", view)
 	}

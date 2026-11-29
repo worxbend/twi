@@ -35,15 +35,15 @@ var splashLogo = []string{
 // splashActive reports whether the animated startup splash should still cover
 // the normal dashboard. Any keypress sets splashSkipped so users are never
 // trapped waiting it out.
-func (m shellModel) splashActive() bool {
+func splashActive(m shellModel) bool {
 	if m.frames.splashUntil.IsZero() || m.frames.splashSkipped {
 		return false
 	}
 	return time.Now().Before(m.frames.splashUntil)
 }
 
-func (m shellModel) splashView() string {
-	return m.splashViewAt(time.Now())
+func splashView(m shellModel) string {
+	return splashViewAt(m, time.Now())
 }
 
 // splashViewAt renders a staged, terminal-native boot sequence. The logo's
@@ -51,11 +51,11 @@ func (m shellModel) splashView() string {
 // in and the progress head moves through named initialization phases. Keeping
 // now explicit makes every animation state deterministic in tests while
 // splashView remains the production wall-clock adapter.
-func (m shellModel) splashViewAt(now time.Time) string {
+func splashViewAt(m shellModel, now time.Time) string {
 	width := clampMin(m.width, 1)
 	height := clampMin(m.height, 1)
-	fraction := m.splashFraction(now)
-	canvas := m.canvasBackground()
+	fraction := splashFraction(m, now)
+	canvas := canvasBackground(m)
 
 	contentWidth := splashContentWidth(width)
 	logo := splashLogo
@@ -63,36 +63,33 @@ func (m shellModel) splashViewAt(now time.Time) string {
 		logo = []string{"╭── ✦ twi ✦ ──╮"}
 	}
 	logoWidth := widestLine(logo)
-	phase := m.gradientPhase(clampMin(logoWidth, 1))
+	phase := gradientPhase(m, clampMin(logoWidth, 1))
 
 	logoLines := make([]string, 0, len(logo))
 	for row, line := range logo {
 		centered := centeredFittedLine(line, contentWidth)
 		logoLines = append(logoLines, gradientForegroundText(
 			centered,
-			m.theme.Accent,
-			m.gradientEndColor(),
-			canvas,
+			m.theme.Accent, gradientEndColor(m), canvas,
 			phase+row*2,
 			true,
 		))
 	}
 
-	elapsed := m.splashElapsed(now)
-	taglineLine := m.splashTaglineLine(contentWidth, elapsed, canvas)
-	decorativeLine := m.splashDecorativeLine(contentWidth, elapsed, canvas)
+	elapsed := splashElapsed(m, now)
+	taglineLine := splashTaglineLine(m, contentWidth, elapsed, canvas)
+	decorativeLine := splashDecorativeLine(m, contentWidth, elapsed, canvas)
 	blankLine := styledText(centeredFittedLine("", contentWidth), m.theme.Muted, canvas, false)
 	progressWidth := min(splashProgressWidth, clampMin(contentWidth-2, 0))
 	// The boot meter is the design system's sub-cell progress bar: a gradient
 	// fill advancing in eighth-cell steps over a dim track, bracketed in mute.
 	progressLine := centeredEffectLine(
-		styledText("[", m.theme.Muted, canvas, false)+
-			m.progressBar(progressWidth, fraction, canvas, phase)+
+		styledText("[", m.theme.Muted, canvas, false)+progressBar(m, progressWidth, fraction, canvas, phase)+
 			styledText("]", m.theme.Muted, canvas, false),
 		contentWidth,
 		canvas,
 	)
-	phaseLabel := splashPhaseLabel(fraction, m.activeChannelName())
+	phaseLabel := splashPhaseLabel(fraction, activeChannelName(m))
 	if hint := splashSkipHint(fraction); hint != "" && contentWidth >= termtext.Width(phaseLabel)+termtext.Width(hint)+5 {
 		phaseLabel += "   ·   " + hint
 	}
@@ -100,7 +97,7 @@ func (m shellModel) splashViewAt(now time.Time) string {
 	// The chat gets whatever vertical room is left after everything else has
 	// been placed, so it never pushes the logo or the progress bar off a
 	// short terminal.
-	chatRows := m.splashChatRows(fraction, contentWidth, splashChatBudget(height, len(logo)))
+	chatRows := splashChatRows(m, fraction, contentWidth, splashChatBudget(height, len(logo)))
 	lines := splashLinesForHeight(height, logoLines, taglineLine, decorativeLine, blankLine, progressLine, phaseLine, chatRows)
 
 	content := strings.Join(lines, "\n")
@@ -158,8 +155,8 @@ func splashLinesForHeight(height int, logo []string, tagline, decorative, blank,
 // The step is set explicitly rather than taken from the effect default
 // because the tagline has to finish inside splashDuration in every animation
 // mode; a reduced-motion default would still be typing when the splash lifts.
-func (m shellModel) splashTaglineLine(contentWidth int, elapsed time.Duration, canvas string) string {
-	cfg := m.textEffectConfig(animation.EffectTypewriter)
+func splashTaglineLine(m shellModel, contentWidth int, elapsed time.Duration, canvas string) string {
+	cfg := textEffectConfig(m, animation.EffectTypewriter)
 	cfg.Bold = true
 	cfg.Step = splashTaglineStep(m.motion.mode())
 	frame := animatedText(termtext.Take(splashTaglineText, contentWidth), cfg, elapsed-splashTaglineDelay, canvas)
@@ -169,8 +166,8 @@ func (m shellModel) splashTaglineLine(contentWidth int, elapsed time.Duration, c
 // splashDecorativeLine sweeps a highlight across the strapline while the
 // tagline types, so the boot sequence has motion on both lines without two
 // competing reveals.
-func (m shellModel) splashDecorativeLine(contentWidth int, elapsed time.Duration, canvas string) string {
-	cfg := m.textEffectConfig(animation.EffectShimmer)
+func splashDecorativeLine(m shellModel, contentWidth int, elapsed time.Duration, canvas string) string {
+	cfg := textEffectConfig(m, animation.EffectShimmer)
 	cfg.Base = m.theme.Muted
 	frame := animatedText(termtext.Take(splashDecorativeText, contentWidth), cfg, elapsed, canvas)
 	return centeredEffectLine(frame, contentWidth, canvas)
@@ -184,15 +181,15 @@ func splashTaglineStep(mode display.MotionMode) time.Duration {
 }
 
 // splashElapsed returns how long the splash has been on screen at now.
-func (m shellModel) splashElapsed(now time.Time) time.Duration {
+func splashElapsed(m shellModel, now time.Time) time.Duration {
 	if m.frames.splashUntil.IsZero() {
 		return 0
 	}
 	return splashDuration - m.frames.splashUntil.Sub(now)
 }
 
-func (m shellModel) splashFraction(now time.Time) float64 {
-	return clampFraction(float64(m.splashElapsed(now)) / float64(splashDuration))
+func splashFraction(m shellModel, now time.Time) float64 {
+	return clampFraction(float64(splashElapsed(m, now)) / float64(splashDuration))
 }
 
 func splashContentWidth(width int) int {

@@ -2,15 +2,12 @@ package app
 
 import (
 	"context"
-	"io"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
@@ -23,128 +20,41 @@ const (
 )
 
 type shellModel struct {
-	// --- collaborators and configuration, set once when the shell is built
-	//
-	// services holds everything this shell reaches Twitch through.
-	services       twitchServices
-	settings       shellSettings
-	debugLogger    debuglog.Logger
-	terminalOutput io.Writer
-	// lifetime is cancelled when the shell exits, so an in-flight Twitch call
-	// is abandoned on quit instead of holding the process open. newShellModel
-	// starts it at context.Background(); runShell replaces it.
-	lifetime       context.Context
-	theme          theme.Palette
-	motion         motionSetting
-	showAvatars    bool
-	mouseEnabled   bool
-	debugRecording bool
-	recorder       RecordingFailures
-	recorderError  error
-	// sourceDetail names where chat is coming from ("live IRC", "mock") for
-	// the status line.
-	sourceDetail string
+	shellEnv
+	termState
+	lookState
+	surfaceState
+	flightState
 
-	// --- chat content
-	//
-	// channels holds the per-channel state: backlog, scroll position,
-	// composer text, connection status.
-	channels *channelStateSet
-	// rowCache memoizes per-message rendered rows across repaints. It is a
-	// pointer so the copies Bubble Tea makes on every Update share one cache.
-	rowCache *chatRowCache
-	// timelines applies the timeline rules to every channel and numbers
-	// their reveals.
-	timelines timeline.Service
-
-	// --- terminal and focus
-	width           int
-	height          int
-	focus           shellFocus
-	terminalFocused bool
-	activeTab       shellTab
-
-	// --- grouped state, each covered by its own type below
-	display  displayState
-	panes    paneState
 	frames   frameState
+	panes    paneState
 	activity activityLog
 	metrics  channelMetricsState
 	runtime  runtimeMetricsState
 	emotes   emoteIndexState
-
-	// --- overlays and tabs
-	overlays            overlayStack
-	mentionAutocomplete mentionAutocompleteState
-	streamInfo          streamInfoState
-	markers             streamMarkersState
-	helpExpanded        bool
-	// leaderPending marks an armed space-leader chord.
-	leaderPending bool
-	// pendingClearChat marks a ctrl+L awaiting confirmation.
-	pendingClearChat bool
-
-	// --- in-flight work and one-shot results
-	reconnectInFlight         bool
-	nextSend                  int
-	streamStatus              streamStatusPoll
-	notifications             systemNotifications
-	followedChannels          broadcast.FollowedChannelList
-	followedChannelsRequested bool
-
-	// after is the follow-up work the handler of the current message asked
-	// Update to run once it returns; zero between messages.
-	after afterRoute
+	overlays overlayStack
 }
 
-// twitchServices are the collaborators the shell reaches Twitch through.
-//
-// They are grouped rather than left loose among the model's other fields
-// because they are wiring, not state: each is injected once when the shell is
-// built and never reassigned, and any of them may be nil when the credentials
-// or configuration that would enable it are missing -- which is how twi keeps
-// working, with those features quietly off, for someone who has only ever run
-// `twi chat --mock`. Separating them makes the fields that remain on
-// shellModel recognisably the things that actually change as you use twi.
-//
-// They arrive through ClientOptions.
+// twitchServices is the Twitch wiring injected once when the shell is built.
+// A nil field leaves that feature off, which is how `twi chat --mock` runs.
 type twitchServices struct {
-	// client is the chat transport events are read from and sends go to.
-	client livechat.Source
-	// notifier raises desktop notifications; nil disables them.
+	client         livechat.Source
 	systemNotifier SystemNotifier
-	// broadcast runs the broadcast-metadata use cases: the LIVE indicator,
-	// follower and subscriber counts, the Stream Info and Misc tabs, category
-	// search, /clip, the channel picker's follow list and the broadcaster IDs
-	// emote search needs. It caches the token owner's user ID. A nil session,
-	// or a nil port inside it, switches those features off.
+	// A nil session, or a nil port inside it, switches broadcast features off.
 	broadcast *broadcast.Session
 }
 
 var _ tea.Model = shellModel{}
 
-// shellSettings is what the shell keeps of its config: the UI preferences it
-// applies and saves, the notice reporting them, and the signed-in login (whose
-// mentions are highlighted) and configured channels. Unlike config.Config it
-// holds no credential.
+// shellSettings is the shell's config with no credential, unlike config.Config.
 type shellSettings struct {
 	prefs    config.UIPreferences
 	identity config.SessionIdentity
 	saving   preferenceSaving
-	// notice is the shell's global status notice: preference changes and
-	// their saves, which belong to no one channel.
-	notice statusNotice
+	notice   statusNotice
 }
 
-// newShellModel builds the parts of the model that come from configuration,
-// which is everything both the mock and live sources share.
-//
-// It exists because the two constructors were maintained by hand and drifted:
-// the live one silently never read cfg.UI.MessageLayout, BadgeMode,
-// HighlightEmotes or FullUsername, so four settings that config parses,
-// doctor validates and the display toggles persist to disk did nothing in the
-// only mode that talks to Twitch. Callers add only their source-specific
-// tail, so a new feature flag cannot be wired into one path and not the other.
+// newShellModel builds the shared mock and live shell so one display setting cannot be missed.
 func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellModel {
 	animationConfig := animationConfigFor(cfg.UI.AnimationMode)
 	channels := newChannelStateSet(
@@ -154,31 +64,37 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		cfg.Chat.ScrollbackLimit,
 	)
 	return shellModel{
-		lifetime:     context.Background(),
-		channels:     channels,
-		rowCache:     newChatRowCache(),
-		theme:        theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
-		motion:       motionSetting{config: animationConfig},
-		mouseEnabled: cfg.UI.EnableMouse,
-		showAvatars:  cfg.UI.AvatarMode.ShowsAvatars(),
-		display: displayState{
-			messageLayout:   display.NormalizeLayoutMode(string(cfg.UI.MessageLayout)),
-			badgeMode:       display.NormalizeBadgeMode(string(cfg.UI.BadgeMode)),
-			highlightEmotes: cfg.UI.HighlightEmotes,
-			fullUsername:    cfg.UI.FullUsername,
+		shellEnv: shellEnv{
+			lifetime:      context.Background(),
+			channels:      channels,
+			rowCache:      newChatRowCache(),
+			settings:      shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
+			notifications: newSystemNotifications(clock),
+		},
+		lookState: lookState{
+			theme:          theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
+			motion:         motionSetting{config: animationConfig},
+			mouseEnabled:   cfg.UI.EnableMouse,
+			showAvatars:    cfg.UI.AvatarMode.ShowsAvatars(),
+			debugRecording: cfg.Debug.Enabled,
+			display: displayState{
+				messageLayout:   display.NormalizeLayoutMode(string(cfg.UI.MessageLayout)),
+				badgeMode:       display.NormalizeBadgeMode(string(cfg.UI.BadgeMode)),
+				highlightEmotes: cfg.UI.HighlightEmotes,
+				fullUsername:    cfg.UI.FullUsername,
+			},
 		},
 		panes: paneState{
 			sidebarWidthOverride:  cfg.UI.SidebarWidth,
 			activityWidthOverride: cfg.UI.ActivityWidth,
 		},
-		debugRecording:  cfg.Debug.Enabled,
-		settings:        shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
-		activity:        newActivityLog(),
-		width:           defaultShellWidth,
-		height:          defaultShellHeight,
-		focus:           focusChat,
-		terminalFocused: true,
-		notifications:   newSystemNotifications(clock),
+		activity: newActivityLog(),
+		termState: termState{
+			width:           defaultShellWidth,
+			height:          defaultShellHeight,
+			focus:           focusChat,
+			terminalFocused: true,
+		},
 	}
 }
 
@@ -211,29 +127,15 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 }
 
 func (m shellModel) Init() tea.Cmd {
-	return tea.Batch(
-		m.nextRecorderErrorCommand(),
-		m.nextClientMessageCommand(),
-		m.nextConnectionStateCommand(),
-		m.nextClientMembershipCommand(),
-		m.nextClientUserStateCommand(),
-		m.nextClientModerationCommand(),
-		m.scheduleFrameTick(),
-		m.resolveStreamStatusCommand(),
-		m.scheduleStreamStatusTick(),
-		m.resolveChannelMetricsCommand(),
-		m.scheduleChannelMetricsTick(),
-	)
+	return tea.Batch(nextRecorderErrorCommand(m), nextClientMessageCommand(m), nextConnectionStateCommand(m), nextClientMembershipCommand(m), nextClientUserStateCommand(m), nextClientModerationCommand(m), scheduleFrameTick(&m), resolveStreamStatusCommand(m), scheduleStreamStatusTick(&m), resolveChannelMetricsCommand(m), scheduleChannelMetricsTick(&m))
 }
 
-// activeChannelState returns the state of the active channel. It is never
-// nil: newShellModel always builds the channel set, and an empty set yields
-// its placeholder state.
-func (m shellModel) activeChannelState() *channelState {
+// activeChannelState returns the active channel. It is never nil.
+func activeChannelState(m shellModel) *channelState {
 	return m.channels.activeState()
 }
 
-func (m shellModel) activeChannelName() string {
+func activeChannelName(m shellModel) string {
 	return m.channels.activeName()
 }
 

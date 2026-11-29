@@ -20,12 +20,12 @@ func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 		Subscriptions: &appFakeSubscriptionLookup{page: broadcast.SubscriptionsPage{Total: 7, Points: 9}},
 	})
 
-	cmd := model.resolveChannelMetricsCommand()
+	cmd := resolveChannelMetricsCommand(model)
 	if cmd == nil {
 		t.Fatal("resolveChannelMetricsCommand returned nil, want a command")
 	}
 	msg := cmd().(channelMetricsResolvedMsg)
-	model.onChannelMetricsResolved(msg)
+	onChannelMetricsResolved(&model, msg)
 
 	if !model.metrics.followerCountKnown || model.metrics.followerCount != 42 {
 		t.Fatalf("followerCount = %d known=%v, want 42/true", model.metrics.followerCount, model.metrics.followerCountKnown)
@@ -34,7 +34,7 @@ func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 		t.Fatalf("subscriberCount = %d known=%v, want 7/true", model.metrics.subscriberCount, model.metrics.subscriberCountKnown)
 	}
 
-	line := model.formatStatusMetrics(model.metricsNow(), false)
+	line := formatStatusMetrics(model, metricsNow(model), false)
 	if !strings.Contains(line, "followers=42") || !strings.Contains(line, "subs=7") {
 		t.Fatalf("status metrics = %q, want followers=42 and subs=7", line)
 	}
@@ -42,10 +42,10 @@ func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 
 func TestChannelMetricsNilLookupsSkipNetwork(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	if cmd := model.resolveChannelMetricsCommand(); cmd != nil {
+	if cmd := resolveChannelMetricsCommand(model); cmd != nil {
 		t.Fatal("resolveChannelMetricsCommand with no lookups = non-nil, want nil")
 	}
-	if cmd := model.scheduleChannelMetricsTick(); cmd != nil {
+	if cmd := scheduleChannelMetricsTick(&model); cmd != nil {
 		t.Fatal("scheduleChannelMetricsTick with no lookups = non-nil, want nil")
 	}
 }
@@ -57,8 +57,8 @@ func TestChannelMetricsErrorLeavesCountsUnknown(t *testing.T) {
 		Subscriptions: &appFakeSubscriptionLookup{err: errors.New("twitch says no")},
 	})
 
-	msg := model.resolveChannelMetricsCommand()().(channelMetricsResolvedMsg)
-	model.onChannelMetricsResolved(msg)
+	msg := resolveChannelMetricsCommand(model)().(channelMetricsResolvedMsg)
+	onChannelMetricsResolved(&model, msg)
 	if model.metrics.followerCountKnown || model.metrics.subscriberCountKnown {
 		t.Fatalf("counts known after error = follower:%v sub:%v, want both false", model.metrics.followerCountKnown, model.metrics.subscriberCountKnown)
 	}
@@ -74,7 +74,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 				{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
 			}}},
 		})
-		model.activeChannelState().roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "viewer", Timestamp: time.Now()})
+		activeChannelState(model).roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "viewer", Timestamp: time.Now()})
 		return model
 	}
 	followerPage := broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
@@ -82,8 +82,8 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 	}}
 
 	watching := newModelWithFollowerPage("streamer")
-	watching.onChannelMetricsResolved(channelMetricsResolvedMsg{followers: followerPage})
-	entry, ok := watching.activeChannelState().roster.Lookup("viewer")
+	onChannelMetricsResolved(&watching, channelMetricsResolvedMsg{followers: followerPage})
+	entry, ok := activeChannelState(watching).roster.Lookup("viewer")
 	if !ok {
 		t.Fatal("roster entry for viewer missing")
 	}
@@ -92,8 +92,8 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 	}
 
 	own := newModelWithFollowerPage("example")
-	own.onChannelMetricsResolved(channelMetricsResolvedMsg{followers: followerPage})
-	entry, ok = own.activeChannelState().roster.Lookup("viewer")
+	onChannelMetricsResolved(&own, channelMetricsResolvedMsg{followers: followerPage})
+	entry, ok = activeChannelState(own).roster.Lookup("viewer")
 	if !ok || !entry.FollowKnown {
 		t.Fatal("roster not annotated while watching the logged-in user's own channel")
 	}
@@ -103,14 +103,14 @@ func TestChannelMetricsTickReschedulesAndResolvesAgain(t *testing.T) {
 	model := newMockModel("example", config.Default())
 	useBroadcast(&model, "123", broadcast.Ports{Followers: &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1}}})
 
-	cmd := model.scheduleChannelMetricsTick()
+	cmd := scheduleChannelMetricsTick(&model)
 	if cmd == nil {
 		t.Fatal("scheduleChannelMetricsTick returned nil, want a tick command")
 	}
 	if !model.metrics.channelMetricsTickScheduled {
 		t.Fatal("channelMetricsTickScheduled = false after scheduling, want true")
 	}
-	if again := model.scheduleChannelMetricsTick(); again != nil {
+	if again := scheduleChannelMetricsTick(&model); again != nil {
 		t.Fatal("scheduleChannelMetricsTick returned non-nil while already scheduled, want nil")
 	}
 

@@ -7,8 +7,8 @@ import (
 	"github.com/worxbend/twi/internal/termtext"
 )
 
-func (m shellModel) chatView(layout shellLayout) string {
-	rows := m.visibleChatRows(layout)
+func chatView(m shellModel, layout shellLayout) string {
+	rows := visibleChatRows(m, layout)
 
 	if len(rows) < layout.chat.contentHeight {
 		for len(rows) < layout.chat.contentHeight {
@@ -21,11 +21,11 @@ func (m shellModel) chatView(layout shellLayout) string {
 		return fitBlock(content, layout.chatWidth, layout.chat.height)
 	}
 
-	title := "Chat · #" + m.activeChannelName() + " · " + m.activeChatterLabel()
+	title := "Chat · #" + activeChannelName(m) + " · " + activeChatterLabel(m)
 	if m.channels.empty() {
 		title = "Chat"
 	}
-	return m.renderPane(paneSpec{
+	return renderPane(m, paneSpec{
 		icon:          "💬",
 		title:         title,
 		content:       content,
@@ -33,12 +33,12 @@ func (m shellModel) chatView(layout shellLayout) string {
 		contentHeight: layout.chat.contentHeight,
 		padding:       1,
 		accent:        m.theme.Accent,
-		focused:       m.focus == focusChat && !m.anyOverlayOpen(),
+		focused:       m.focus == focusChat && !anyOverlayOpen(m),
 	})
 }
 
-func (m shellModel) emptyFilterRow(width int) string {
-	active := m.activeChannelState()
+func emptyFilterRow(m shellModel, width int) string {
+	active := activeChannelState(m)
 	summary := active.messageFilters.summary()
 	hidden := len(active.timeline.messages) + len(active.timeline.activeOrder)
 	detail := "no messages yet"

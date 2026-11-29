@@ -27,20 +27,20 @@ func openPaletteModel(t *testing.T) shellModel {
 
 func TestCommandPaletteKeyWrapsSelectionAroundTheResultList(t *testing.T) {
 	model := openPaletteModel(t)
-	last := len(model.visibleCommandPaletteCommands()) - 1
+	last := len(visibleCommandPaletteCommands(model)) - 1
 	if last < 1 {
 		t.Fatalf("palette shows %d commands, want at least 2 for a wrap test", last+1)
 	}
 
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyUp})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyUp})
 	if model.overlays.palette.selected != last {
 		t.Fatalf("up from the first row = %d, want %d (the last row)", model.overlays.palette.selected, last)
 	}
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyDown})
 	if model.overlays.palette.selected != 0 {
 		t.Fatalf("down from the last row = %d, want 0", model.overlays.palette.selected)
 	}
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyTab})
 	if model.overlays.palette.selected != 1 {
 		t.Fatalf("tab = %d, want 1 (tab moves like down)", model.overlays.palette.selected)
 	}
@@ -50,7 +50,7 @@ func TestCommandPaletteKeyWrapsSelectionAroundTheResultList(t *testing.T) {
 // row's action, and a row without one would panic when chosen.
 func TestEveryPaletteCommandHasARun(t *testing.T) {
 	model := openPaletteModel(t)
-	for _, command := range model.commandPaletteCommands() {
+	for _, command := range commandPaletteCommands(model) {
 		if command.run == nil {
 			t.Errorf("palette command %q has no run", command.title)
 		}
@@ -62,7 +62,7 @@ func TestCommandPaletteTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 	model.overlays.palette.selected = 3
 
 	for _, r := range "quit" {
-		model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Text: string([]rune{r})})
+		model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
 	if model.overlays.palette.query != "quit" {
 		t.Fatalf("query = %q, want %q", model.overlays.palette.query, "quit")
@@ -70,7 +70,7 @@ func TestCommandPaletteTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 	if model.overlays.palette.selected != 0 {
 		t.Fatalf("selected after typing = %d, want 0", model.overlays.palette.selected)
 	}
-	commands := model.visibleCommandPaletteCommands()
+	commands := visibleCommandPaletteCommands(model)
 	if len(commands) == 0 || commands[0].action != "quit" {
 		t.Fatalf("filtered commands = %#v, want the quit command first", commands)
 	}
@@ -79,9 +79,9 @@ func TestCommandPaletteTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 func TestCommandPaletteSpaceTypesIntoTheQuery(t *testing.T) {
 	model := openPaletteModel(t)
 	for _, r := range "open" {
-		model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Text: string([]rune{r})})
+		model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeySpace})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeySpace})
 	if model.overlays.palette.query != "open " {
 		t.Fatalf("query after space = %q, want %q", model.overlays.palette.query, "open ")
 	}
@@ -91,15 +91,15 @@ func TestCommandPaletteBackspaceRemovesAWholeRune(t *testing.T) {
 	model := openPaletteModel(t)
 	model.overlays.palette.query = "pog🎉"
 
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if model.overlays.palette.query != "pog" {
 		t.Fatalf("query after backspace = %q, want %q (the whole emoji removed)", model.overlays.palette.query, "pog")
 	}
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
 	if model.overlays.palette.query != "po" {
 		t.Fatalf("query after ctrl+h = %q, want %q", model.overlays.palette.query, "po")
 	}
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	if model.overlays.palette.query != "" {
 		t.Fatalf("query after ctrl+u = %q, want empty", model.overlays.palette.query)
 	}
@@ -113,7 +113,7 @@ func TestCommandPaletteBackspaceRemovesAWholeRune(t *testing.T) {
 func TestCommandPaletteClampsAnOutOfRangeSelection(t *testing.T) {
 	model := openPaletteModel(t)
 	model.overlays.palette.query = "quit"
-	matches := len(model.visibleCommandPaletteCommands())
+	matches := len(visibleCommandPaletteCommands(model))
 	if matches == 0 {
 		t.Fatal("no commands match \"quit\", want at least one")
 	}
@@ -121,7 +121,7 @@ func TestCommandPaletteClampsAnOutOfRangeSelection(t *testing.T) {
 
 	// Left is not a palette key, so nothing but the clamp can move the
 	// highlight here.
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyLeft})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyLeft})
 	if model.overlays.palette.selected != matches-1 {
 		t.Fatalf("selected after clamp = %d, want %d (the last matching row)", model.overlays.palette.selected, matches-1)
 	}
@@ -130,7 +130,7 @@ func TestCommandPaletteClampsAnOutOfRangeSelection(t *testing.T) {
 func TestCommandPaletteEscAndEnterStillEndTheOverlay(t *testing.T) {
 	model := openPaletteModel(t)
 	model.overlays.palette.query = "not a command that exists"
-	updated, _ := model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyEsc})
+	updated, _ := handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if updated.overlays.active == overlayPalette || updated.overlays.palette.query != "" {
 		t.Fatalf("palette after esc = %#v, want closed and empty", updated.overlays.palette)
 	}
@@ -139,12 +139,12 @@ func TestCommandPaletteEscAndEnterStillEndTheOverlay(t *testing.T) {
 	model.focus = focusChat
 	for _, r := range "focus composer" {
 		if r == ' ' {
-			model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeySpace})
+			model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeySpace})
 			continue
 		}
-		model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Text: string([]rune{r})})
+		model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
-	model, _ = model.handleCommandPaletteKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if model.overlays.active == overlayPalette {
 		t.Fatal("palette.open after enter = true, want closed")
 	}
@@ -187,7 +187,7 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	if got, want := model.overlays.palette.query, "gamma"; got != want {
 		t.Fatalf("palette query = %q, want %q", got, want)
 	}
-	commands := model.visibleCommandPaletteCommands()
+	commands := visibleCommandPaletteCommands(model)
 	if len(commands) != 1 || commands[0].channel != "gamma" {
 		t.Fatalf("filtered commands = %#v, want only switch to gamma", commands)
 	}
@@ -200,18 +200,18 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	if model.overlays.active == overlayPalette {
 		t.Fatal("palette open after execute = true, want false")
 	}
-	if got, want := model.activeChannelName(), "gamma"; got != want {
+	if got, want := activeChannelName(model), "gamma"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 }
 
 func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 4))
+	activeChannelState(model).timeline.seedSettled(numberedMockMessages("example", 4))
 	model.focus = focusComposer
-	model.activeChannelState().composer.text = "draft text"
-	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().timeline.messages[2])
-	beforeReply := *model.activeChannelState().composer.replyTo
+	activeChannelState(model).composer.text = "draft text"
+	activeChannelState(model).composer.replyTo = replyContextFromMessage(activeChannelState(model).timeline.messages[2])
+	beforeReply := *activeChannelState(model).composer.replyTo
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
@@ -220,7 +220,7 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if cmd != nil {
 		t.Fatalf("palette filter returned command %#v, want nil", cmd)
 	}
-	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
+	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after palette filter = %q, want %q", got, want)
 	}
 	if got, want := model.overlays.palette.query, "help"; got != want {
@@ -237,11 +237,11 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if got, want := model.focus, focusComposer; got != want {
 		t.Fatalf("focus after palette esc = %v, want %v", got, want)
 	}
-	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
+	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after palette esc = %q, want %q", got, want)
 	}
-	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
-		t.Fatalf("replyTo after palette esc = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
+	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after palette esc = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
@@ -256,18 +256,18 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if got, want := model.focus, focusChat; got != want {
 		t.Fatalf("focus after palette focus command = %v, want %v", got, want)
 	}
-	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
+	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after focus command = %q, want %q", got, want)
 	}
-	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
-		t.Fatalf("replyTo after focus command = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
+	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after focus command = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
 }
 
 func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled(numberedMockMessages("example", 3))
 	state.composer.text = "draft text"
 	state.composer.replyTo = replyContextFromMessage(state.timeline.messages[1])
@@ -283,20 +283,19 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("clear local command returned command %#v, want nil", cmd)
 	}
-	if got := len(model.activeChannelState().timeline.messages); got != 0 {
+	if got := len(activeChannelState(model).timeline.messages); got != 0 {
 		t.Fatalf("messages after palette clear = %d, want 0", got)
 	}
-	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
+	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after palette clear = %q, want %q", got, want)
 	}
-	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
-		t.Fatalf("replyTo after palette clear = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
+	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after palette clear = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
-
-	// ctrl+l asks before discarding the backlog; see
-	// TestClearChatAsksBeforeDiscardingHistory. The palette entry above does
-	// not, because choosing it from a list is already deliberate.
-	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 2))
+	activeChannelState( // ctrl+l asks before discarding the backlog; see
+		// TestClearChatAsksBeforeDiscardingHistory. The palette entry above does
+		// not, because choosing it from a list is already deliberate.
+		model).timeline.seedSettled(numberedMockMessages("example", 2))
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
 	if cmd != nil {
@@ -307,7 +306,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("confirming ctrl+l returned command %#v, want nil", cmd)
 	}
-	if got := len(model.activeChannelState().timeline.messages); got != 0 {
+	if got := len(activeChannelState(model).timeline.messages); got != 0 {
 		t.Fatalf("messages after confirmed ctrl+l = %d, want 0", got)
 	}
 
@@ -323,7 +322,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if model.overlays.active == overlayPalette {
 		t.Fatal("palette open after reconnect execute = true, want false")
 	}
-	if got, want := model.activeChannelState().status.Status, livechat.ConnectionReconnecting; got != want {
+	if got, want := activeChannelState(model).status.Status, livechat.ConnectionReconnecting; got != want {
 		t.Fatalf("status after reconnect request = %q, want %q", got, want)
 	}
 	updated, _ = model.Update(cmd().(reconnectCompletedMsg))
@@ -331,11 +330,11 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if got, want := client.ReconnectCount(), 1; got != want {
 		t.Fatalf("reconnect count = %d, want %d", got, want)
 	}
-	if got, want := model.activeChannelState().status.Status, livechat.ConnectionConnecting; got != want {
+	if got, want := activeChannelState(model).status.Status, livechat.ConnectionConnecting; got != want {
 		t.Fatalf("status after reconnect completion = %q, want %q", got, want)
 	}
-	if !strings.Contains(model.activeChannelState().status.Detail, "waiting for Twitch IRC") {
-		t.Fatalf("status detail after reconnect completion = %q, want waiting feedback", model.activeChannelState().status.Detail)
+	if !strings.Contains(activeChannelState(model).status.Detail, "waiting for Twitch IRC") {
+		t.Fatalf("status detail after reconnect completion = %q, want waiting feedback", activeChannelState(model).status.Detail)
 	}
 
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
@@ -348,11 +347,11 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if got, want := client.ReconnectCount(), 2; got != want {
 		t.Fatalf("reconnect count after ctrl+r = %d, want %d", got, want)
 	}
-	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
+	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after reconnect = %q, want %q", got, want)
 	}
-	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
-		t.Fatalf("replyTo after reconnect = %#v, want %#v", model.activeChannelState().composer.replyTo, beforeReply)
+	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
+		t.Fatalf("replyTo after reconnect = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
 
 	mockModel := newMockModel("example", config.Default())
@@ -361,11 +360,11 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("unsupported ctrl+r returned command %#v, want nil", cmd)
 	}
-	if got, want := mockModel.activeChannelState().status.Status, livechat.ConnectionConnected; got != want {
+	if got, want := activeChannelState(mockModel).status.Status, livechat.ConnectionConnected; got != want {
 		t.Fatalf("unsupported reconnect status = %q, want preserved %q", got, want)
 	}
-	if !strings.Contains(mockModel.activeChannelState().status.Detail, "unavailable") {
-		t.Fatalf("unsupported reconnect detail = %q, want unavailable guidance", mockModel.activeChannelState().status.Detail)
+	if !strings.Contains(activeChannelState(mockModel).status.Detail, "unavailable") {
+		t.Fatalf("unsupported reconnect detail = %q, want unavailable guidance", activeChannelState(mockModel).status.Detail)
 	}
 }
 

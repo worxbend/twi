@@ -12,69 +12,69 @@ import (
 // (the mock source, or one that is momentarily disconnected) is not an
 // error: the channel is still tracked locally and the next reconnect picks
 // it up, so opening never fails in a way the user has to recover from.
-func (m *shellModel) openChannel(channel string) {
+func openChannel(m *shellModel, channel string) {
 	name := twitch.NormalizeChannel(channel)
 	if name == "" {
 		return
 	}
-	alreadyOpen := m.channelIsOpen(name)
+	alreadyOpen := channelIsOpen(*m, name)
 	if !m.channels.open(name) {
 		return
 	}
 	m.after.refreshActiveChannel()
 	if !alreadyOpen {
-		m.joinChannelOnTransport(name)
+		joinChannelOnTransport(*m, name)
 		m.activity.add(activityEntry{
 			Kind: activityChannel,
 			Text: fmt.Sprintf("opened #%s", name),
 		})
 	}
-	m.debugChannelOpened(name)
+	debugChannelOpened(*m, name)
 }
 
 // closeChannel leaves a channel and drops its buffered messages. Closing the
 // last open channel is allowed and lands on the empty state rather than
 // quitting: the session still has a connection, a composer, and a picker.
-func (m *shellModel) closeChannel(channel string) {
+func closeChannel(m *shellModel, channel string) {
 	name := twitch.NormalizeChannel(channel)
-	if name == "" || !m.channelIsOpen(name) {
+	if name == "" || !channelIsOpen(*m, name) {
 		return
 	}
 	if !m.channels.part(name) {
 		return
 	}
-	m.partChannelOnTransport(name)
+	partChannelOnTransport(*m, name)
 	m.activity.add(activityEntry{
 		Kind: activityChannel,
 		Text: fmt.Sprintf("closed #%s", name),
 	})
-	m.clampSidebarSelection()
+	clampSidebarSelection(m)
 	m.after.refreshActiveChannel()
-	m.debugChannelClosed(name)
+	debugChannelClosed(*m, name)
 }
 
-func (m shellModel) channelIsOpen(channel string) bool {
+func channelIsOpen(m shellModel, channel string) bool {
 	_, ok := m.channels.states[twitch.ChannelKey(channel)]
 	return ok
 }
 
-func (m shellModel) joinChannelOnTransport(channel string) {
+func joinChannelOnTransport(m shellModel, channel string) {
 	joiner, ok := m.services.client.(ChannelJoiner)
 	if !ok {
 		return
 	}
-	if err := joiner.JoinChannel(m.lifetimeContext(), channel); err != nil {
-		m.debugChannelJoinFailed(channel, err)
+	if err := joiner.JoinChannel(lifetimeContext(m), channel); err != nil {
+		debugChannelJoinFailed(m, channel, err)
 	}
 }
 
-func (m shellModel) partChannelOnTransport(channel string) {
+func partChannelOnTransport(m shellModel, channel string) {
 	joiner, ok := m.services.client.(ChannelJoiner)
 	if !ok {
 		return
 	}
-	if err := joiner.PartChannel(m.lifetimeContext(), channel); err != nil {
-		m.debugChannelPartFailed(channel, err)
+	if err := joiner.PartChannel(lifetimeContext(m), channel); err != nil {
+		debugChannelPartFailed(m, channel, err)
 	}
 }
 
@@ -97,14 +97,14 @@ func composerChannelCommand(text string) (channel string, ok bool) {
 }
 
 // switchChannelBy moves the active channel delta places along the open set.
-func (m *shellModel) switchChannelBy(delta int) {
+func switchChannelBy(m *shellModel, delta int) {
 	if m.channels.switchBy(delta) {
 		m.after.refreshActiveChannel()
 	}
 }
 
 // switchChannel makes channel the active one.
-func (m *shellModel) switchChannel(channel string) {
+func switchChannel(m *shellModel, channel string) {
 	if m.channels.setActive(channel) {
 		m.after.refreshActiveChannel()
 	}

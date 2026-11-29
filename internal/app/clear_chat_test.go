@@ -16,7 +16,7 @@ func clearTestModel(t *testing.T) shellModel {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "a", Channel: "example", AuthorLogin: "alice", Text: "hello", Type: twitch.MessageTypeChat},
 		{ID: "b", Channel: "example", AuthorLogin: "bob", Text: "hi", Type: twitch.MessageTypeChat},
@@ -36,13 +36,13 @@ func TestClearChatAsksBeforeDiscardingHistory(t *testing.T) {
 	model := clearTestModel(t)
 	model = pressKey(model, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 
-	if got := len(model.activeChannelState().timeline.messages); got != 2 {
+	if got := len(activeChannelState(model).timeline.messages); got != 2 {
 		t.Fatalf("a single ctrl+L discarded %d messages; it must ask first", 2-got)
 	}
 	if !model.pendingClearChat {
 		t.Fatal("ctrl+L did not arm the confirmation")
 	}
-	if status := ansi.Strip(model.statusLine(120)); !strings.Contains(status, "ctrl+L again") {
+	if status := ansi.Strip(statusLine(model, 120)); !strings.Contains(status, "ctrl+L again") {
 		t.Fatalf("status line = %q, want the confirmation prompt; an invisible armed guard is worse than none", status)
 	}
 }
@@ -52,7 +52,7 @@ func TestClearChatProceedsOnSecondPress(t *testing.T) {
 	model = pressKey(model, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	model = pressKey(model, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 
-	if got := len(model.activeChannelState().timeline.messages); got != 0 {
+	if got := len(activeChannelState(model).timeline.messages); got != 0 {
 		t.Fatalf("messages remaining = %d, want 0 after a confirmed clear", got)
 	}
 	if model.pendingClearChat {
@@ -71,10 +71,10 @@ func TestClearChatCancelsOnAnyOtherKey(t *testing.T) {
 		t.Fatal("an unrelated key left the clear confirmation armed")
 	}
 	model = pressKey(model, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
-	if got := len(model.activeChannelState().timeline.messages); got != 2 {
+	if got := len(activeChannelState(model).timeline.messages); got != 2 {
 		t.Fatalf("messages = %d, want 2; a cancelled confirmation must not carry over", got)
 	}
-	if status := ansi.Strip(model.statusLine(120)); !strings.Contains(status, "ctrl+L again") {
+	if status := ansi.Strip(statusLine(model, 120)); !strings.Contains(status, "ctrl+L again") {
 		t.Fatal("the fresh ctrl+L did not re-arm the confirmation")
 	}
 }

@@ -22,7 +22,7 @@ func splashTestModel(t *testing.T, width, height int) (shellModel, time.Time) {
 }
 
 func splashAt(model shellModel, start time.Time, percent int) string {
-	return ansi.Strip(model.splashViewAt(start.Add(splashDuration * time.Duration(percent) / 100)))
+	return ansi.Strip(splashViewAt(model, start.Add(splashDuration*time.Duration(percent)/100)))
 }
 
 func TestSplashRunsForTenSeconds(t *testing.T) {
@@ -108,7 +108,7 @@ func TestSplashChatRowsAreExactlyContentWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	for _, width := range []int{24, 40, 54, 72} {
 		for _, fraction := range []float64{0.2, 0.5, 0.8, 1.0} {
-			for i, row := range model.splashChatRows(fraction, width, splashChatMaxRows) {
+			for i, row := range splashChatRows(model, fraction, width, splashChatMaxRows) {
 				if got := lipgloss.Width(row); got != width {
 					t.Fatalf("width=%d fraction=%.1f row %d is %d cells, want %d: %q",
 						width, fraction, i, got, width, ansi.Strip(row))
@@ -123,7 +123,7 @@ func TestSplashChatRowsAreExactlyContentWidth(t *testing.T) {
 func TestSplashChatIsOmittedWhenThereIsNoRoom(t *testing.T) {
 	for _, height := range []int{1, 2, 3, 4, 5, 8} {
 		model, start := splashTestModel(t, 80, height)
-		view := model.splashViewAt(start.Add(splashDuration / 2))
+		view := splashViewAt(model, start.Add(splashDuration/2))
 		if lines := strings.Split(view, "\n"); len(lines) > height {
 			t.Fatalf("height=%d rendered %d lines, want at most %d", height, len(lines), height)
 		}
@@ -132,7 +132,7 @@ func TestSplashChatIsOmittedWhenThereIsNoRoom(t *testing.T) {
 
 func TestSplashChatIsOmittedOnNarrowTerminals(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	if rows := model.splashChatRows(0.5, 12, splashChatMaxRows); len(rows) != 0 {
+	if rows := splashChatRows(model, 0.5, 12, splashChatMaxRows); len(rows) != 0 {
 		t.Fatalf("rendered %d chat rows at 12 columns, want none", len(rows))
 	}
 }
@@ -143,14 +143,14 @@ func TestSplashChatIsOmittedOnNarrowTerminals(t *testing.T) {
 func TestSplashChatIsDeterministic(t *testing.T) {
 	model, start := splashTestModel(t, 80, 24)
 	at := start.Add(splashDuration * 6 / 10)
-	first := model.splashViewAt(at)
-	second := model.splashViewAt(at)
+	first := splashViewAt(model, at)
+	second := splashViewAt(model, at)
 	if first != second {
 		t.Fatal("two renders of the same instant differ")
 	}
 	// And a different instant must actually differ, or "deterministic" would
 	// be satisfied by a splash that never animates at all.
-	if model.splashViewAt(start.Add(splashDuration*8/10)) == first {
+	if splashViewAt(model, start.Add(splashDuration*8/10)) == first {
 		t.Fatal("splash frames are identical across different instants")
 	}
 }
@@ -162,11 +162,11 @@ func TestSplashIsSkippable(t *testing.T) {
 	// splashActive consults the wall clock, so the deadline has to be ahead
 	// of real now rather than the fixed instant the render tests use.
 	model.frames.splashUntil = time.Now().Add(splashDuration)
-	if !model.splashActive() {
+	if !splashActive(model) {
 		t.Fatal("test setup: splash is not active")
 	}
 	updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune{'x'})})
-	if updated.(shellModel).splashActive() {
+	if splashActive(updated.(shellModel)) {
 		t.Fatal("splash survived a keypress; a ten-second wait must be escapable")
 	}
 }
@@ -186,7 +186,7 @@ func TestSplashDisabledWhenAnimationIsOff(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
-	if model.splashActive() {
+	if splashActive(model) {
 		t.Fatal("splash is active with animation_mode=off")
 	}
 }
@@ -227,7 +227,7 @@ func TestTruncateToFractionKeepsGraphemesWhole(t *testing.T) {
 func splashChatRowsPlain(t *testing.T, fraction float64) []string {
 	t.Helper()
 	model := newMockModel("alpha", config.Default())
-	rows := model.splashChatRows(fraction, 54, splashChatMaxRows)
+	rows := splashChatRows(model, fraction, 54, splashChatMaxRows)
 	plain := make([]string, 0, len(rows))
 	for _, row := range rows {
 		plain = append(plain, ansi.Strip(row))
@@ -252,7 +252,7 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune("x"))})
 	model = updated.(shellModel)
-	if model.splashActive() {
+	if splashActive(model) {
 		t.Fatal("splashActive() = true after keypress, want false")
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
@@ -267,7 +267,7 @@ func TestSplashClearsAfterDeadlineWithoutKeypress(t *testing.T) {
 	model.width, model.height = 88, 22
 	model.frames.splashUntil = time.Now().Add(-time.Millisecond)
 
-	if model.splashActive() {
+	if splashActive(model) {
 		t.Fatal("splashActive() = true after deadline elapsed, want false")
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {

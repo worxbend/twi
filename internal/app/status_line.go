@@ -71,17 +71,17 @@ type statusAlerts struct {
 	filterSummary string
 }
 
-func (m shellModel) statusLine(width int) string {
-	return renderStatusBar(m.statusSnapshot(), width, m.tokens())
+func statusLine(m shellModel, width int) string {
+	return renderStatusBar(m.statusSnapshot(), width, tokens(m))
 }
 
 // statusSnapshot reads what the status bar shows from the model.
 func (m shellModel) statusSnapshot() statusSnapshot {
-	active := m.activeChannelState()
+	active := activeChannelState(m)
 	return statusSnapshot{
 		recording:   m.recorder != nil,
 		recorderErr: m.recorderError,
-		metrics:     m.statusMetricParts(m.metricsNow(), m.debugRecording),
+		metrics:     statusMetricParts(m, metricsNow(m), m.debugRecording),
 		live:        active.stream.live,
 		channel: statusChannel{
 			open:   !m.channels.empty(),
@@ -92,7 +92,7 @@ func (m shellModel) statusSnapshot() statusSnapshot {
 			unread: m.channels.totalUnread(),
 		},
 		alerts: statusAlerts{
-			dropped:       m.droppedMessageCount(),
+			dropped:       droppedMessageCount(m),
 			malformed:     malformedNotificationCount(m.services.client),
 			pendingClear:  m.pendingClearChat,
 			notification:  m.notifications.last,
@@ -100,7 +100,7 @@ func (m shellModel) statusSnapshot() statusSnapshot {
 		},
 		notices:    liveNotices(m.frames.lastFrameAt, active.notice, m.settings.notice),
 		sendStatus: active.sending.statusText(),
-		focus:      m.focusName(),
+		focus:      focusName(m),
 		animation:  m.motion.mode(),
 	}
 }

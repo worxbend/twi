@@ -14,14 +14,14 @@ func TestScheduleFrameTickRunsContinuouslyWhenAnimationEnabled(t *testing.T) {
 	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 
-	cmd := model.scheduleFrameTick()
+	cmd := scheduleFrameTick(&model)
 	if cmd == nil {
 		t.Fatal("scheduleFrameTick() = nil, want a tea.Cmd")
 	}
 	if !model.frames.frameTickScheduled {
 		t.Fatal("frameTickScheduled = false after scheduling, want true")
 	}
-	if second := model.scheduleFrameTick(); second != nil {
+	if second := scheduleFrameTick(&model); second != nil {
 		t.Fatal("scheduleFrameTick() while already scheduled returned non-nil, want nil")
 	}
 }
@@ -31,7 +31,7 @@ func TestScheduleFrameTickDisabledWhenAnimationOff(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 
-	if cmd := model.scheduleFrameTick(); cmd != nil {
+	if cmd := scheduleFrameTick(&model); cmd != nil {
 		t.Fatal("scheduleFrameTick() with animation off returned non-nil, want nil")
 	}
 }

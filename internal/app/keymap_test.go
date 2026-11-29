@@ -35,13 +35,13 @@ func TestInsertKeysFocusComposerAndEscReturnsToChat(t *testing.T) {
 		if model.focus != focusComposer {
 			t.Fatalf("focus after %q = %v, want composer", string(key), model.focus)
 		}
-		if got := model.activeChannelState().composer.text; got != "" {
+		if got := activeChannelState(model).composer.text; got != "" {
 			t.Fatalf("%q leaked into the draft: %q", string(key), got)
 		}
 
 		// Once in the composer the same rune is ordinary text again.
 		model, _ = pressRune(model, key)
-		if got, want := model.activeChannelState().composer.text, string(key); got != want {
+		if got, want := activeChannelState(model).composer.text, string(key); got != want {
 			t.Fatalf("composer text = %q, want %q", got, want)
 		}
 
@@ -50,7 +50,7 @@ func TestInsertKeysFocusComposerAndEscReturnsToChat(t *testing.T) {
 			t.Fatalf("focus after esc = %v, want chat", model.focus)
 		}
 		// esc leaves insert mode without discarding the draft.
-		if got, want := model.activeChannelState().composer.text, string(key); got != want {
+		if got, want := activeChannelState(model).composer.text, string(key); got != want {
 			t.Fatalf("draft after esc = %q, want %q", got, want)
 		}
 	}
@@ -58,24 +58,24 @@ func TestInsertKeysFocusComposerAndEscReturnsToChat(t *testing.T) {
 
 func TestVimSelectionAndInspectKeys(t *testing.T) {
 	model := keymapModel(t)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	if len(state.timeline.messages) < 2 {
 		t.Fatalf("test setup: %d seeded messages, want at least 2", len(state.timeline.messages))
 	}
 
 	// The first k selects the newest message; the second moves up from it.
 	model, _ = pressRune(model, 'k')
-	if model.activeChannelState().composer.replyTo == nil {
+	if activeChannelState(model).composer.replyTo == nil {
 		t.Fatal("replyTo after k = nil, want a selected message")
 	}
-	newest := *model.activeChannelState().composer.replyTo
+	newest := *activeChannelState(model).composer.replyTo
 	model, _ = pressRune(model, 'k')
-	older := model.activeChannelState().composer.replyTo
+	older := activeChannelState(model).composer.replyTo
 	if older == nil || *older == newest {
 		t.Fatalf("replyTo after a second k = %#v, want an older message than %#v", older, newest)
 	}
 	model, _ = pressRune(model, 'j')
-	if got := model.activeChannelState().composer.replyTo; got == nil || *got != newest {
+	if got := activeChannelState(model).composer.replyTo; got == nil || *got != newest {
 		t.Fatalf("replyTo after j = %#v, want back to %#v", got, newest)
 	}
 
@@ -131,7 +131,7 @@ func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
 	if model.leaderPending {
 		t.Fatal("space armed the leader from the composer, want a literal space")
 	}
-	if got, want := model.activeChannelState().composer.text, " "; got != want {
+	if got, want := activeChannelState(model).composer.text, " "; got != want {
 		t.Fatalf("composer text = %q, want %q", got, want)
 	}
 
@@ -141,7 +141,7 @@ func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
 	if model.leaderPending {
 		t.Fatal("leaderPending after an unbound chord key = true, want false")
 	}
-	if model.anyOverlayOpen() {
+	if anyOverlayOpen(model) {
 		t.Fatal("an unbound chord key opened an overlay")
 	}
 }
@@ -149,14 +149,14 @@ func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
 func TestSidebarFocusNavigatesSwitchesAndCloses(t *testing.T) {
 	model := keymapModel(t)
 	model.focus = focusSidebar
-	model.syncSidebarSelectionToActive()
+	syncSidebarSelectionToActive(&model)
 
 	model, _ = pressRune(model, 'j')
 	if got, want := model.panes.sidebarSelected, 1; got != want {
 		t.Fatalf("selection after j = %d, want %d", got, want)
 	}
 	model, _ = pressRune(model, 'l')
-	if got, want := model.activeChannelName(), "beta"; got != want {
+	if got, want := activeChannelName(model), "beta"; got != want {
 		t.Fatalf("active channel after l = %q, want %q", got, want)
 	}
 

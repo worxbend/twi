@@ -114,22 +114,22 @@ func (h *shellHarness) view() string {
 // chatRows is the styled chat pane, one string per row, for assertions on
 // the backgrounds that view() strips.
 func (h *shellHarness) chatRows() []string {
-	return h.m.chatRows(h.m.layout())
+	return chatRows(h.m, h.m.layout())
 }
 
 // chatRows styles every visible chat row of the active channel. View renders
 // only the scrolled window; tests use the whole pane.
-func (m shellModel) chatRows(layout shellLayout) []string {
-	active := m.activeChannelState()
-	rowWidth := m.chatRowWidth(layout)
+func chatRows(m shellModel, layout shellLayout) []string {
+	active := activeChannelState(m)
+	rowWidth := chatRowWidth(m, layout)
 	if m.channels.empty() {
-		return m.noChannelRows(rowWidth)
+		return noChannelRows(m, rowWidth)
 	}
-	blocks := m.visibleChatRowBlocks(layout)
+	blocks := visibleChatRowBlocks(m, layout)
 
-	rows := m.styleChatRowWindow(blocks, rowWidth, 0, -1)
+	rows := styleChatRowWindow(m, blocks, rowWidth, 0, -1)
 	if len(rows) == 0 && active.messageFilters.active() {
-		rows = append(rows, backgroundStyledLine(m.emptyFilterRow(rowWidth), m.theme.Background))
+		rows = append(rows, backgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background))
 	}
 	return rows
 }
@@ -145,15 +145,15 @@ func (h *shellHarness) focus() shellFocus {
 }
 
 func (h *shellHarness) composer() string {
-	return h.m.activeChannelState().composer.text
+	return activeChannelState(h.m).composer.text
 }
 
 func (h *shellHarness) reply() *composerReplyContext {
-	return h.m.activeChannelState().composer.replyTo
+	return activeChannelState(h.m).composer.replyTo
 }
 
 func (h *shellHarness) messages() []twitch.ChatMessage {
-	return h.m.activeChannelState().timeline.messages
+	return activeChannelState(h.m).timeline.messages
 }
 
 // notice is the notice text the status line shows for the active channel:
@@ -175,17 +175,17 @@ func (h *shellHarness) statusLine() string {
 
 // statusLineAt is the styled status line at width.
 func (h *shellHarness) statusLineAt(width int) string {
-	return h.m.statusLine(width)
+	return statusLine(h.m, width)
 }
 
 func (h *shellHarness) scroll() int {
-	return h.m.activeChannelState().timeline.scrollOffset
+	return activeChannelState(h.m).timeline.scrollOffset
 }
 
 // status is the active channel's connection state, or the empty state's
 // while nothing is open.
 func (h *shellHarness) status() livechat.ConnectionState {
-	return h.m.activeChannelState().status
+	return activeChannelState(h.m).status
 }
 
 // openOverlays lists every overlay the shell reports open.
@@ -206,7 +206,7 @@ func (h *shellHarness) channel(name string) *channelState {
 
 // loadStreamInfo delivers a successful channel-info load, as Helix would.
 func loadStreamInfo(m *shellModel, info broadcast.ChannelInfo) {
-	m.onStreamInfoLoaded(streamInfoLoadedMsg{info: info})
+	onStreamInfoLoaded(m, streamInfoLoadedMsg{info: info})
 }
 
 // setStreamInfoCategory sets the Category field's name and Twitch game ID,

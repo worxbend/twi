@@ -19,14 +19,14 @@ type paneSpec struct {
 	focused       bool
 }
 
-func (m shellModel) canvasBackground() string {
-	return m.tokens().Canvas
+func canvasBackground(m shellModel) string {
+	return tokens(m).Canvas
 }
 
 // renderPane builds an exact-size panel whose title occupies the existing top
 // border row. This preserves layout capacity while giving every pane a surface
 // fill, icon-bearing title, quiet frame, and independently colored left rail.
-func (m shellModel) renderPane(spec paneSpec) string {
+func renderPane(m shellModel, spec paneSpec) string {
 	if spec.width <= 0 || spec.contentHeight < 0 {
 		return ""
 	}
@@ -39,9 +39,9 @@ func (m shellModel) renderPane(spec paneSpec) string {
 
 	railColor := spec.accent
 	if spec.focused {
-		colors := theme.SeamlessGradient(spec.accent, m.paneGradientEnd(spec.accent), 12)
+		colors := theme.SeamlessGradient(spec.accent, paneGradientEnd(m, spec.accent), 12)
 		if len(colors) > 0 {
-			railColor = colors[m.gradientPhase(len(colors))%len(colors)]
+			railColor = colors[gradientPhase(m, len(colors))%len(colors)]
 		}
 	}
 	// The left rail always carries the pane's own identity color, focused or
@@ -70,7 +70,7 @@ func (m shellModel) renderPane(spec paneSpec) string {
 			lipgloss.Color(frameColor),
 			lipgloss.Color(railColor),
 		).
-		BorderBackground(lipgloss.Color(m.canvasBackground())).
+		BorderBackground(lipgloss.Color(canvasBackground(m))).
 		Padding(0, spec.padding).
 		Render(spec.content)
 	return title + "\n" + body
@@ -81,7 +81,7 @@ func (m shellModel) paneTitleLine(width int, icon, title, accent, railColor, fra
 		return ""
 	}
 	if width == 1 {
-		return styledText("│", railColor, m.canvasBackground(), true)
+		return styledText("│", railColor, canvasBackground(m), true)
 	}
 
 	innerWidth := width - 2
@@ -95,25 +95,21 @@ func (m shellModel) paneTitleLine(width int, icon, title, accent, railColor, fra
 	labelWidth := termtext.Width(labelText)
 	remainder := strings.Repeat("─", clampMin(innerWidth-labelWidth, 0))
 
-	left := styledText("┌", railColor, m.canvasBackground(), true)
+	left := styledText("┌", railColor, canvasBackground(m), true)
 	var styledLabel string
 	if focused {
 		styledLabel = gradientForegroundText(
 			labelText,
-			accent,
-			m.paneGradientEnd(accent),
-			m.canvasBackground(),
-			m.gradientPhase(clampMin(labelWidth, 1)),
-			true,
+			accent, paneGradientEnd(m, accent), canvasBackground(m), gradientPhase(m, clampMin(labelWidth, 1)), true,
 		)
 	} else {
-		styledLabel = styledText(labelText, accent, m.canvasBackground(), true)
+		styledLabel = styledText(labelText, accent, canvasBackground(m), true)
 	}
-	border := styledText(remainder+"┐", frameColor, m.canvasBackground(), false)
+	border := styledText(remainder+"┐", frameColor, canvasBackground(m), false)
 	return left + styledLabel + border
 }
 
-func (m shellModel) paneGradientEnd(start string) string {
+func paneGradientEnd(m shellModel, start string) string {
 	for _, candidate := range []string{
 		m.theme.Success,
 		m.theme.Warning,

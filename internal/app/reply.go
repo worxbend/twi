@@ -13,14 +13,14 @@ type composerReplyContext struct {
 	Text      string
 }
 
-func (m *shellModel) selectReplyMessage(delta int) {
-	messages := m.replyableMessages()
+func selectReplyMessage(m *shellModel, delta int) {
+	messages := replyableMessages(*m)
 	if len(messages) == 0 {
 		return
 	}
 
 	index := -1
-	state := m.activeChannelState()
+	state := activeChannelState(*m)
 	currentID := replyMessageID(state.composer.replyTo)
 	for i, message := range messages {
 		if message.ID == currentID {
@@ -47,20 +47,20 @@ func (m *shellModel) selectReplyMessage(delta int) {
 	state.composer.replyTo = replyContextFromMessage(messages[index])
 }
 
-func (m *shellModel) startReplyMode() {
-	state := m.activeChannelState()
+func startReplyMode(m *shellModel) {
+	state := activeChannelState(*m)
 	if state.composer.replyTo == nil {
-		m.selectReplyMessage(-1)
+		selectReplyMessage(m, -1)
 	}
 	if state.composer.replyTo != nil {
 		m.focus = focusComposer
 	}
 }
 
-func (m shellModel) replyableMessages() []twitch.ChatMessage {
-	active := m.activeChannelState()
+func replyableMessages(m shellModel) []twitch.ChatMessage {
+	active := activeChannelState(m)
 	return active.timeline.replyable(func(message twitch.ChatMessage) bool {
-		return m.messageVisibleForState(active, message)
+		return messageVisibleForState(m, active, message)
 	})
 }
 
@@ -95,8 +95,8 @@ func compactReplyText(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-func (m shellModel) replyContextLine(width int) string {
-	reply := m.activeChannelState().composer.replyTo
+func replyContextLine(m shellModel, width int) string {
+	reply := activeChannelState(m).composer.replyTo
 	if reply == nil {
 		return ""
 	}

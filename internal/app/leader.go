@@ -18,25 +18,25 @@ const (
 
 // handleLeaderKey consumes the key following a pending space leader. It
 // always clears the pending flag: a chord is exactly two keystrokes.
-func (m shellModel) handleLeaderKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleLeaderKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	m.leaderPending = false
 	if msg.Text == "" || len([]rune(msg.Text)) != 1 {
 		return m, nil
 	}
 	switch []rune(msg.Text)[0] {
 	case leaderSidebarRune:
-		m.toggleSidebar()
+		toggleSidebar(&m)
 		return m, nil
 	case leaderChannelPickerRune:
-		return m, m.openChannelPicker()
+		return m, openChannelPicker(&m)
 	case leaderCloseChannelRune:
-		m.closeChannel(m.activeChannelName())
+		closeChannel(&m, activeChannelName(m))
 		return m, nil
 	case leaderInspectRune:
-		m.toggleInspect()
+		toggleInspect(&m)
 		return m, nil
 	case leaderActivityRune:
-		m.toggleActivity()
+		toggleActivity(&m)
 		m.after.clampScroll = true
 		return m, nil
 	}
@@ -50,11 +50,11 @@ func isInsertRune(r rune) bool {
 	return r == 'i' || r == 'o' || r == 'a'
 }
 
-func (m *shellModel) toggleInspect() {
+func toggleInspect(m *shellModel) {
 	if m.overlays.active == overlayInspect {
-		m.closeOverlay(overlayInspect)
+		closeOverlay(m, overlayInspect)
 	} else {
-		m.openOverlay(overlayInspect)
+		openOverlay(m, overlayInspect)
 	}
 	m.after.clampScroll = true
 }

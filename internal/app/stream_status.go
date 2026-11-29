@@ -19,7 +19,7 @@ type streamStatusPoll struct {
 // failure of a consecutive streak is logged: the poll repeats every tick, so
 // logging each one would flood the debug log with the same error until
 // Twitch answers again.
-func (m *shellModel) onStreamStatusResolved(msg streamStatusResolvedMsg) {
+func onStreamStatusResolved(m *shellModel, msg streamStatusResolvedMsg) {
 	if msg.err != nil {
 		if m.streamStatus.errorStreak == 0 {
 			m.debugLogger.Log(context.Background(), debugEventStreamStatusResolveFailed,
@@ -30,5 +30,5 @@ func (m *shellModel) onStreamStatusResolved(msg streamStatusResolvedMsg) {
 		return
 	}
 	m.streamStatus.errorStreak = 0
-	m.applyStreamStatusResults(msg.results)
+	applyStreamStatusResults(m, msg.results)
 }

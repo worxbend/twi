@@ -120,7 +120,7 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("channel switch returned command %#v, want nil without visible assets", cmd)
 	}
-	if got, want := model.activeChannelName(), "beta"; got != want {
+	if got, want := activeChannelName(model), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if got := beta.timeline.unread; got != 0 {
@@ -138,7 +138,7 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelName(), "alpha"; got != want {
+	if got, want := activeChannelName(model), "alpha"; got != want {
 		t.Fatalf("active channel after wrap = %q, want %q", got, want)
 	}
 	if view := model.View().Content; !strings.Contains(view, "alpha active history") || strings.Contains(view, "beta inactive history") {
@@ -167,7 +167,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 	if cmd == nil {
 		t.Fatal("client message did not schedule next client read")
 	}
-	if got, want := model.activeChannelName(), "alpha"; got != want {
+	if got, want := activeChannelName(model), "alpha"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if got, want := model.focus, focusComposer; got != want {

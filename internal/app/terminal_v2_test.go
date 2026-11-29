@@ -19,8 +19,8 @@ func TestNativePasteDoesNotInvokeShortcutsOrSend(t *testing.T) {
 		if cmd != nil {
 			t.Fatalf("paste %q returned command", content)
 		}
-		if want := strings.ReplaceAll(content, "\n", " "); got.activeChannelState().composer.text != want {
-			t.Fatalf("paste %q draft = %q, want %q", content, got.activeChannelState().composer.text, want)
+		if want := strings.ReplaceAll(content, "\n", " "); activeChannelState(got).composer.text != want {
+			t.Fatalf("paste %q draft = %q, want %q", content, activeChannelState(got).composer.text, want)
 		}
 	}
 	model := keymapModel(t)
@@ -28,7 +28,7 @@ func TestNativePasteDoesNotInvokeShortcutsOrSend(t *testing.T) {
 	if cmd != nil || updated.(shellModel).focus != focusChat {
 		t.Fatal("normal-mode paste invoked action")
 	}
-	model.toggleCommandPalette()
+	toggleCommandPalette(&model)
 	updated, cmd = model.Update(tea.PasteMsg{Content: "enter\nq"})
 	got := updated.(shellModel)
 	if cmd != nil || got.overlays.active != overlayPalette || got.overlays.palette.query != "enter q" {
@@ -68,11 +68,11 @@ func TestNativeMouseReleaseAndDragDoNotChangeFocus(t *testing.T) {
 
 func TestNativeFocusAndResizePreserveDraft(t *testing.T) {
 	model := composerTestModel(t)
-	model.activeChannelState().composer.text = "視聴者 😀"
+	activeChannelState(model).composer.text = "視聴者 😀"
 	for _, msg := range []tea.Msg{tea.BlurMsg{}, tea.FocusMsg{}, tea.WindowSizeMsg{Width: 32, Height: 12}, tea.WindowSizeMsg{Width: 120, Height: 30}} {
 		updated, _ := model.Update(msg)
 		model = updated.(shellModel)
-		if model.activeChannelState().composer.text != "視聴者 😀" {
+		if activeChannelState(model).composer.text != "視聴者 😀" {
 			t.Fatal("terminal event changed draft")
 		}
 	}
@@ -90,15 +90,15 @@ func (r *testChatRecorder) Errors() <-chan error { return r.failures }
 func TestRecorderFailureRemainsVisibleAtNarrowWidth(t *testing.T) {
 	model := keymapModel(t)
 	model.recorder = &testChatRecorder{failures: make(chan error, 1)}
-	if got := ansi.Strip(model.statusLine(32)); !strings.Contains(got, "HISTORY REC") {
+	if got := ansi.Strip(statusLine(model, 32)); !strings.Contains(got, "HISTORY REC") {
 		t.Fatalf("capture badge hidden: %q", got)
 	}
 	updated, cmd := model.Update(recorderErrorMsg{err: errors.New("disk full")})
 	model = updated.(shellModel)
-	if cmd != nil || !strings.Contains(ansi.Strip(model.statusLine(32)), "HISTORY ERROR disk full") {
+	if cmd != nil || !strings.Contains(ansi.Strip(statusLine(model, 32)), "HISTORY ERROR disk full") {
 		t.Fatal("capture failure hidden")
 	}
-	if model.nextRecorderErrorCommand() != nil {
+	if nextRecorderErrorCommand(model) != nil {
 		t.Fatal("failed recorder kept polling")
 	}
 }
@@ -116,29 +116,29 @@ func TestReadOnlySourceCannotQueueSendAndKeepsDraft(t *testing.T) {
 	model := keymapModel(t)
 	model.services.client = &readOnlyChatSource{}
 	model.focus = focusComposer
-	model.activeChannelState().composer.text = "draft stays"
-	updated, cmd := model.queueComposerSend()
-	state := updated.activeChannelState()
+	activeChannelState(model).composer.text = "draft stays"
+	updated, cmd := queueComposerSend(model)
+	state := activeChannelState(updated)
 	if cmd != nil || state.composer.text != "draft stays" || len(state.sending.queue) != 0 || state.sending.active != nil {
 		t.Fatal("read-only source queued send or lost draft")
 	}
 	if state.sending.feedback != "send unavailable for this chat source" {
 		t.Fatalf("feedback = %q", state.sending.feedback)
 	}
-	if !strings.Contains(model.composerPlaceholder(""), "Read-only history") {
+	if !strings.Contains(composerPlaceholder(model, ""), "Read-only history") {
 		t.Fatal("read-only source not labeled")
 	}
 }
 
 func TestClosedStreamsPreserveActionableFailure(t *testing.T) {
 	model := keymapModel(t)
-	failed := livechat.ConnectionState{Status: livechat.ConnectionFailed, Channel: model.activeChannelName(), Detail: "local history read failed", Err: errors.New("corrupt database")}
+	failed := livechat.ConnectionState{Status: livechat.ConnectionFailed, Channel: activeChannelName(model), Detail: "local history read failed", Err: errors.New("corrupt database")}
 	updated, _ := model.Update(chatClientConnectionStateMsg{state: failed, ok: true})
 	model = updated.(shellModel)
 	for _, closed := range []tea.Msg{chatClientMessageMsg{ok: false}, chatClientConnectionStateMsg{ok: false}} {
 		updated, _ = model.Update(closed)
 		model = updated.(shellModel)
-		if got := model.activeChannelState().status; got.Status != livechat.ConnectionFailed || got.Detail != failed.Detail || got.Err != failed.Err {
+		if got := activeChannelState(model).status; got.Status != livechat.ConnectionFailed || got.Detail != failed.Detail || got.Err != failed.Err {
 			t.Fatalf("failure overwritten: %#v", got)
 		}
 	}

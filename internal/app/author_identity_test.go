@@ -42,7 +42,7 @@ func TestAuthorIdentityPerCase(t *testing.T) {
 			if test.colorIdentity != "" {
 				wantColor = theme.IdentityColor(test.colorIdentity, []string{m.theme.Background, m.theme.Surface}, m.theme.Foreground)
 			}
-			if got := m.messageAuthorColor(test.message); got != wantColor {
+			if got := messageAuthorColor(m, test.message); got != wantColor {
 				t.Errorf("messageAuthorColor = %q, want the color of %q (%q)", got, test.colorIdentity, wantColor)
 			}
 			if got := messageGroupAuthorLabel(test.message); got != test.headerLabel {

@@ -13,7 +13,7 @@ import (
 // It scrolls chat on a wheel event and otherwise routes a left-button press
 // through the regions of the screen in the order they are stacked, from the
 // overlay on top down to the chat pane behind it.
-func (m *shellModel) onMouse(msg tea.MouseMsg) (cmd tea.Cmd) {
+func onMouse(m *shellModel, msg tea.MouseMsg) (cmd tea.Cmd) {
 	// A full-screen overlay such as the theme page owns the whole screen, so
 	// a click has nothing to hit outside it, even with the mouse enabled. A
 	// strip overlay leaves the tab bar and sidebar on screen and clickable.
@@ -23,9 +23,9 @@ func (m *shellModel) onMouse(msg tea.MouseMsg) (cmd tea.Cmd) {
 
 	layout := m.layout()
 	event := msg.Mouse()
-	if _, wheel := msg.(tea.MouseWheelMsg); wheel && m.mouseInChatRegion(event, layout) && !m.anyOverlayOpen() {
+	if _, wheel := msg.(tea.MouseWheelMsg); wheel && mouseInChatRegion(*m, event, layout) && !anyOverlayOpen(*m) {
 		if rows := mouseWheelScrollRows(event); rows != 0 {
-			m.scrollBy(rows)
+			scrollBy(m, rows)
 			return nil
 		}
 	}
@@ -37,38 +37,38 @@ func (m *shellModel) onMouse(msg tea.MouseMsg) (cmd tea.Cmd) {
 	// An open overlay covers the composer and part of chat, so it gets first
 	// refusal on every click; anything landing outside it dismisses nothing
 	// and falls through to the regions still visible above.
-	if model, overlayCmd, handled := m.handleOverlayMouse(event, layout); handled {
+	if model, overlayCmd, handled := handleOverlayMouse(*m, event, layout); handled {
 		*m = model
 		return overlayCmd
 	}
-	if tab, ok := m.tabAtMouse(event, layout); ok {
-		*m, cmd = m.switchToTab(tab)
+	if tab, ok := tabAtMouse(*m, event, layout); ok {
+		*m, cmd = switchToTab(*m, tab)
 		return cmd
 	}
-	if index, closeHit, ok := m.sidebarRowAtMouse(event, layout); ok {
+	if index, closeHit, ok := sidebarRowAtMouse(*m, event, layout); ok {
 		state := m.channels.states[m.channels.order[index]]
 		if state == nil {
 			return nil
 		}
 		if closeHit {
-			m.closeChannel(state.name)
+			closeChannel(m, state.name)
 			return nil
 		}
 		m.focus = focusSidebar
 		m.panes.sidebarSelected = index
-		m.switchChannel(state.name)
+		switchChannel(m, state.name)
 		return nil
 	}
-	if m.mouseInComposer(event, layout) {
+	if mouseInComposer(*m, event, layout) {
 		m.focus = focusComposer
 		return nil
 	}
-	if message, ok := m.messageAtMouse(event, layout); ok {
+	if message, ok := messageAtMouse(*m, event, layout); ok {
 		m.focus = focusChat
-		m.activeChannelState().composer.replyTo = replyContextFromMessage(message)
+		activeChannelState(*m).composer.replyTo = replyContextFromMessage(message)
 		return nil
 	}
-	if m.mouseInChatRegion(event, layout) {
+	if mouseInChatRegion(*m, event, layout) {
 		m.focus = focusChat
 	}
 	return nil
@@ -89,7 +89,7 @@ func mouseWheelScrollRows(event tea.Mouse) int {
 
 // mouseInChatRegion reports whether the cursor is inside the chat pane,
 // borders included.
-func (m shellModel) mouseInChatRegion(event tea.Mouse, layout shellLayout) bool {
+func mouseInChatRegion(m shellModel, event tea.Mouse, layout shellLayout) bool {
 	chatTop := layout.tabBarHeight + layout.statusHeight
 	chatLeft := layout.sidebarWidth
 	chatRight := layout.sidebarWidth + layout.chatWidth
@@ -102,7 +102,7 @@ func (m shellModel) mouseInChatRegion(event tea.Mouse, layout shellLayout) bool 
 // mouseInComposer reports whether the cursor is inside the composer strip at
 // the bottom of the window. The composer spans the full width, so only the
 // row really decides.
-func (m shellModel) mouseInComposer(event tea.Mouse, layout shellLayout) bool {
+func mouseInComposer(m shellModel, event tea.Mouse, layout shellLayout) bool {
 	composerTop := layout.tabBarHeight + layout.statusHeight + layout.chat.height
 	return event.X >= 0 &&
 		event.X < layout.width &&
@@ -113,8 +113,8 @@ func (m shellModel) mouseInComposer(event tea.Mouse, layout shellLayout) bool {
 // messageAtMouse resolves the chat message drawn under the cursor, if any.
 // Clicks on the pane border, on a group separator, or below the last message
 // resolve to nothing.
-func (m shellModel) messageAtMouse(event tea.Mouse, layout shellLayout) (twitch.ChatMessage, bool) {
-	if !m.mouseInChatRegion(event, layout) || layout.chat.contentHeight <= 0 {
+func messageAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (twitch.ChatMessage, bool) {
+	if !mouseInChatRegion(m, event, layout) || layout.chat.contentHeight <= 0 {
 		return twitch.ChatMessage{}, false
 	}
 	chatTop := layout.tabBarHeight + layout.statusHeight
@@ -126,16 +126,16 @@ func (m shellModel) messageAtMouse(event tea.Mouse, layout shellLayout) (twitch.
 	if contentRow < 0 || contentRow >= layout.chat.contentHeight {
 		return twitch.ChatMessage{}, false
 	}
-	return m.messageAtVisibleChatRow(layout, contentRow)
+	return messageAtVisibleChatRow(m, layout, contentRow)
 }
 
 // messageAtVisibleChatRow maps a row of chat content - counted from the top
 // of the visible area, not from the top of the history - back to the message
 // that produced it. It replays the same windowing arithmetic the renderer
 // uses, so the hit boxes cannot drift from what is drawn.
-func (m shellModel) messageAtVisibleChatRow(layout shellLayout, contentRow int) (twitch.ChatMessage, bool) {
-	active := m.activeChannelState()
-	blocks := m.visibleChatRowBlocks(layout)
+func messageAtVisibleChatRow(m shellModel, layout shellLayout, contentRow int) (twitch.ChatMessage, bool) {
+	active := activeChannelState(m)
+	blocks := visibleChatRowBlocks(m, layout)
 	totalRows := chatRowBlockCount(blocks)
 
 	start := chatWindowStart(totalRows, layout.chat.contentHeight, active.timeline.scrollOffset)
@@ -174,16 +174,16 @@ func selectableMessage(message twitch.ChatMessage) (twitch.ChatMessage, bool) {
 // tabAtMouse resolves which tab-bar entry sits under the cursor by rebuilding
 // the same label run tabBarTabs renders, so the hit boxes cannot drift from
 // what is drawn.
-func (m shellModel) tabAtMouse(event tea.Mouse, layout shellLayout) (shellTab, bool) {
+func tabAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellTab, bool) {
 	if layout.tabBarHeight <= 0 || event.Y != 0 {
 		return 0, false
 	}
 	// Measure the same label run tabBarLine drew at this width, so the hit
 	// boxes cannot drift from what is on screen.
-	username, channel := m.tabBarContextParts()
+	username, channel := tabBarContextParts(m)
 	context := strings.Join(nonEmptyStrings(username, channel), "  ")
-	drawn := m.tabBarTabsForWidth(context, layout.width)
-	if drawn == m.activeTabLabel() {
+	drawn := tabBarTabsForWidth(m, context, layout.width)
+	if drawn == activeTabLabel(m) {
 		// Only the active tab fit; it is the whole clickable run.
 		if event.X >= 0 && event.X < uniseg.StringWidth(drawn) {
 			return m.activeTab, true
@@ -218,7 +218,7 @@ func (m shellModel) tabAtMouse(event tea.Mouse, layout shellLayout) (shellTab, b
 // whether the click landed on that row's close affordance rather than its
 // name. The affordance is only drawn on the focused, highlighted row, so a
 // click can only close what the user can see is closable.
-func (m shellModel) sidebarRowAtMouse(event tea.Mouse, layout shellLayout) (index int, closeHit bool, ok bool) {
+func sidebarRowAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (index int, closeHit bool, ok bool) {
 	if layout.sidebarWidth <= 0 || event.X < 0 || event.X >= layout.sidebarWidth {
 		return 0, false, false
 	}
@@ -233,7 +233,7 @@ func (m shellModel) sidebarRowAtMouse(event tea.Mouse, layout shellLayout) (inde
 	// The affordance occupies the last two content cells of the row, inside
 	// the pane border.
 	closeStart := layout.sidebarWidth - 1 - uniseg.StringWidth(sidebarCloseAffordance)
-	focused := m.focus == focusSidebar && !m.anyOverlayOpen()
+	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
 	closeHit = focused && index == m.panes.sidebarSelected && event.X >= closeStart
 	return index, closeHit, true
 }
@@ -269,7 +269,7 @@ func overlayRowAtMouse(event tea.Mouse, top int, pane paneGeometry, headerRows i
 // overlayTop returns the first screen row of the bottom overlay stack. Only
 // one overlay is ever open at a time (openOverlay enforces it), so
 // they all start directly below the chat pane.
-func (m shellModel) overlayTop(layout shellLayout) int {
+func overlayTop(m shellModel, layout shellLayout) int {
 	return layout.tabBarHeight + layout.statusHeight + layout.chat.height
 }
 
@@ -289,13 +289,13 @@ func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, list overlay
 // handleOverlayMouse routes a click inside an open bottom overlay to that
 // overlay's selection, then runs it - matching the keyboard flow where
 // moving the selection and pressing enter are one gesture with a mouse.
-func (m shellModel) handleOverlayMouse(event tea.Mouse, layout shellLayout) (shellModel, tea.Cmd, bool) {
+func handleOverlayMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellModel, tea.Cmd, bool) {
 	panel, open := overlayPanelFor(layout.overlayKind)
 	if !open || panel.rows == nil {
 		return m, nil, false
 	}
 	list := panel.rows(&m)
-	index, inside, valid := overlayClickIndex(event, m.overlayTop(layout), layout.overlay, list)
+	index, inside, valid := overlayClickIndex(event, overlayTop(m, layout), layout.overlay, list)
 	if !valid {
 		return m, nil, inside
 	}

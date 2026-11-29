@@ -72,13 +72,13 @@ func TestMockShellShowsMessagesFromItsSource(t *testing.T) {
 		defer source.Close()
 		h.m.services.client = source
 
-		h.send(h.m.nextClientMessageCommand()())
+		h.send(nextClientMessageCommand(h.m)())
 
 		messages := h.messages()
 		if got := messages[len(messages)-1].ID; got != "mock-live-1" {
 			t.Fatalf("last message = %q, want mock-live-1 from the source", got)
 		}
-		if cmd := h.m.nextConnectionStateCommand(); cmd != nil {
+		if cmd := nextConnectionStateCommand(h.m); cmd != nil {
 			t.Fatal("mock source offered a connection-state stream, want none")
 		}
 		if view := h.view(); !strings.Contains(view, "Message #example") {

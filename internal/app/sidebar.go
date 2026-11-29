@@ -20,7 +20,7 @@ const (
 // toggleSidebar flips the sidebar between shown and hidden, starting from
 // whatever the current layout actually shows, so the first press always does
 // the visible thing regardless of what auto had decided.
-func (m *shellModel) toggleSidebar() {
+func toggleSidebar(m *shellModel) {
 	if m.layout().sidebarWidth > 0 {
 		m.panes.sidebarVisibility = sidebarHidden
 		if m.focus == focusSidebar {
@@ -29,13 +29,13 @@ func (m *shellModel) toggleSidebar() {
 		return
 	}
 	m.panes.sidebarVisibility = sidebarShown
-	m.clampSidebarSelection()
+	clampSidebarSelection(m)
 }
 
 // sidebarVisibleFor decides whether the channel sidebar has room and reason
 // to be drawn. Width and chat height are hard constraints in every mode: a
 // sidebar that would leave no usable chat column helps nobody.
-func (m shellModel) sidebarVisibleFor(width, chatHeight int) bool {
+func sidebarVisibleFor(m shellModel, width, chatHeight int) bool {
 	if width < sidebarMinWidth || chatHeight < 3 {
 		return false
 	}
@@ -51,7 +51,7 @@ func (m shellModel) sidebarVisibleFor(width, chatHeight int) bool {
 
 // clampSidebarSelection keeps the highlighted sidebar row inside the open
 // channel list as channels are opened and closed.
-func (m *shellModel) clampSidebarSelection() {
+func clampSidebarSelection(m *shellModel) {
 	names := m.channels.channelNames()
 	if len(names) == 0 {
 		m.panes.sidebarSelected = 0
@@ -65,7 +65,7 @@ func (m *shellModel) clampSidebarSelection() {
 	}
 }
 
-func (m *shellModel) moveSidebarSelection(delta int) {
+func moveSidebarSelection(m *shellModel, delta int) {
 	names := m.channels.channelNames()
 	if len(names) == 0 {
 		m.panes.sidebarSelected = 0
@@ -80,7 +80,7 @@ func (m *shellModel) moveSidebarSelection(delta int) {
 	}
 }
 
-func (m shellModel) selectedSidebarChannel() string {
+func selectedSidebarChannel(m shellModel) string {
 	names := m.channels.channelNames()
 	if len(names) == 0 {
 		return ""
@@ -94,22 +94,22 @@ func (m shellModel) selectedSidebarChannel() string {
 
 // handleSidebarKey implements the sidebar's vim-style navigation: j/k move,
 // enter/l switch, x/d close, esc/h leave for the chat pane.
-func (m shellModel) handleSidebarKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd, bool) {
+func handleSidebarKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd, bool) {
 	switch msg.String() {
 	case "up":
-		m.moveSidebarSelection(-1)
+		moveSidebarSelection(&m, -1)
 		return m, nil, true
 	case "down":
-		m.moveSidebarSelection(1)
+		moveSidebarSelection(&m, 1)
 		return m, nil, true
 	case "esc", "left":
 		m.focus = focusChat
 		return m, nil, true
 	case "enter", "right":
-		m.switchToSelectedSidebarChannel()
+		switchToSelectedSidebarChannel(&m)
 		return m, nil, true
 	case "delete":
-		m.closeChannel(m.selectedSidebarChannel())
+		closeChannel(&m, selectedSidebarChannel(m))
 		return m, nil, true
 	default:
 		if msg.Text == "" {
@@ -120,19 +120,19 @@ func (m shellModel) handleSidebarKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd, 
 		}
 		switch []rune(msg.Text)[0] {
 		case 'j':
-			m.moveSidebarSelection(1)
+			moveSidebarSelection(&m, 1)
 			return m, nil, true
 		case 'k':
-			m.moveSidebarSelection(-1)
+			moveSidebarSelection(&m, -1)
 			return m, nil, true
 		case 'l':
-			m.switchToSelectedSidebarChannel()
+			switchToSelectedSidebarChannel(&m)
 			return m, nil, true
 		case 'h':
 			m.focus = focusChat
 			return m, nil, true
 		case 'x', 'd':
-			m.closeChannel(m.selectedSidebarChannel())
+			closeChannel(&m, selectedSidebarChannel(m))
 			return m, nil, true
 		}
 		// i/o/a mean "start typing" everywhere outside the composer, the
@@ -145,16 +145,16 @@ func (m shellModel) handleSidebarKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd, 
 	return m, nil, false
 }
 
-func (m *shellModel) switchToSelectedSidebarChannel() {
-	if channel := m.selectedSidebarChannel(); channel != "" {
-		m.switchChannel(channel)
+func switchToSelectedSidebarChannel(m *shellModel) {
+	if channel := selectedSidebarChannel(*m); channel != "" {
+		switchChannel(m, channel)
 	}
 }
 
 // syncSidebarSelectionToActive lines the highlight up with the channel the
 // chat pane is showing, so entering the sidebar starts from where the user
 // already is.
-func (m *shellModel) syncSidebarSelectionToActive() {
+func syncSidebarSelectionToActive(m *shellModel) {
 	names := m.channels.channelNames()
 	active := m.channels.activeName()
 	for i, name := range names {
@@ -163,5 +163,5 @@ func (m *shellModel) syncSidebarSelectionToActive() {
 			return
 		}
 	}
-	m.clampSidebarSelection()
+	clampSidebarSelection(m)
 }

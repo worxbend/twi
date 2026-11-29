@@ -37,12 +37,12 @@ const themePickerSelectedPrefix = "❯ "
 // is computed once instead of being re-copied on every render.
 var themeSettingsNames = sync.OnceValue(theme.Names)
 
-func (m *shellModel) toggleThemeSettings() {
+func toggleThemeSettings(m *shellModel) {
 	if m.overlays.active == overlayTheme {
-		m.closeOverlay(overlayTheme)
+		closeOverlay(m, overlayTheme)
 		return
 	}
-	m.openOverlay(overlayTheme)
+	openOverlay(m, overlayTheme)
 	names := themeSettingsNames()
 	selected := 0
 	for i, name := range names {
@@ -70,24 +70,24 @@ func resetThemeSettings(m *shellModel) {
 // View() re-derives the OSC 11 background sequence from m.theme on every
 // render (see themeBackgroundSequence), so changing m.theme here is enough
 // to keep the terminal background in sync with the live preview.
-func (m shellModel) handleThemeSettingsKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleThemeSettingsKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.closeOverlay(overlayTheme)
+		closeOverlay(&m, overlayTheme)
 		return m, nil
 	case "enter":
-		return m.persistSelectedTheme()
+		return persistSelectedTheme(m)
 	}
 	// The page is the list window themeSettingsPageView draws: the terminal
 	// minus the pane border.
 	page := themeSettingsListHeight(clampMin(m.height-2, 1))
 	if next, ok := stepSelection(msg.String(), m.overlays.themeSettings.selected, len(themeSettingsNames()), page); ok {
-		m.setThemeSettingsSelection(next)
+		setThemeSettingsSelection(&m, next)
 	}
 	return m, nil
 }
 
-func (m *shellModel) setThemeSettingsSelection(selected int) {
+func setThemeSettingsSelection(m *shellModel, selected int) {
 	names := themeSettingsNames()
 	if selected < 0 || selected >= len(names) {
 		return
@@ -100,12 +100,12 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 // returns the command that saves it with every other preference unchanged.
 // A failed save keeps the theme for this session and reports the reason in
 // the global status notice when the result arrives.
-func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
+func persistSelectedTheme(m shellModel) (shellModel, tea.Cmd) {
 	names := themeSettingsNames()
 	selected := m.overlays.themeSettings.selected
 	// Enter keeps the preview, so it becomes the palette closing returns to.
 	m.overlays.themeSettings.originalPalette = m.theme
-	m.closeOverlay(overlayTheme)
+	closeOverlay(&m, overlayTheme)
 	if selected < 0 || selected >= len(names) {
 		return m, nil
 	}
@@ -118,16 +118,16 @@ func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
 // pattern) means View() returns this instead of the dashboard, so the palette
 // never has to be judged through a chat pane squeezed down to make room for
 // it, and the list gets the whole terminal for swatches.
-func (m shellModel) themeSettingsPageView() string {
+func themeSettingsPageView(m shellModel) string {
 	width := clampMin(m.width, 1)
 	height := clampMin(m.height, 1)
 	if height < 3 || width < 5 {
-		lines := m.themeSettingsLines(width, height, m.canvasBackground())
+		lines := themeSettingsLines(m, width, height, canvasBackground(m))
 		return fitBlock(strings.Join(lines, "\n"), width, height)
 	}
 	contentHeight := height - 2
-	lines := m.themeSettingsLines(clampMin(width-4, 1), contentHeight, m.theme.Surface)
-	return m.renderPane(paneSpec{
+	lines := themeSettingsLines(m, clampMin(width-4, 1), contentHeight, m.theme.Surface)
+	return renderPane(m, paneSpec{
 		icon:          "🎨",
 		title:         "Themes",
 		content:       strings.Join(lines, "\n"),
@@ -143,7 +143,7 @@ func (m shellModel) themeSettingsPageView() string {
 // entry list, and a key-hint footer. Lines are pre-styled against background
 // because the swatches need per-segment color, which the pane body style
 // cannot apply on its own.
-func (m shellModel) themeSettingsLines(width, height int, background string) []string {
+func themeSettingsLines(m shellModel, width, height int, background string) []string {
 	if height <= 0 || width <= 0 {
 		return nil
 	}
@@ -173,7 +173,7 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 	listHeight := themeSettingsListHeight(height)
 	start := listWindowStart(selected, len(names), listHeight)
 	for i := start; i < len(names) && listHeight > 0; i++ {
-		lines = append(lines, m.themeSettingsEntryLine(names[i], width, i == selected, background))
+		lines = append(lines, themeSettingsEntryLine(m, names[i], width, i == selected, background))
 		listHeight--
 	}
 	for listHeight > 0 {
@@ -210,7 +210,7 @@ func themeSettingsListHeight(height int) int {
 // themeSettingsEntryLine draws one row: selection marker, theme name, and a
 // swatch strip rendered in that preset's own colors so the list doubles as a
 // palette comparison without having to select each entry in turn.
-func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool, background string) string {
+func themeSettingsEntryLine(m shellModel, name string, width int, selected bool, background string) string {
 	if width <= 0 {
 		return ""
 	}
@@ -218,7 +218,7 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 	// reads as "this is the one you are about to keep" before Enter lands.
 	rowBackground := background
 	if selected {
-		rowBackground = m.tokens().Selection
+		rowBackground = tokens(m).Selection
 	}
 
 	prefix, prefixColor := "  ", m.theme.Muted

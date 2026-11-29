@@ -16,6 +16,6 @@ const twitchRequestTimeout = 5 * time.Second
 
 // lifetimeContext returns the context that is cancelled when the shell exits.
 // newShellModel sets it, so it is never nil.
-func (m shellModel) lifetimeContext() context.Context {
-	return m.lifetime
+func lifetimeContext(m shellModel) context.Context {
+	return m.shellEnv.lifetime
 }

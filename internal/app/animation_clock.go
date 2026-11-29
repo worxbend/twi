@@ -31,7 +31,7 @@ type frameState struct {
 // (not just while something is mid-animation) whenever animation is enabled,
 // driving the pulsing status indicators, startup splash,
 // and command-palette typewriter reveal from one ticker.
-func (m *shellModel) scheduleFrameTick() tea.Cmd {
+func scheduleFrameTick(m *shellModel) tea.Cmd {
 	if m.frames.frameTickScheduled || m.motion.off() {
 		return nil
 	}
@@ -45,7 +45,7 @@ func (m *shellModel) scheduleFrameTick() tea.Cmd {
 // needs no per-tick bookkeeping here. The tick clears the "already
 // scheduled" flag it was armed with and asks for the next one, so only one
 // is ever in flight.
-func (m *shellModel) onFrame(msg frameMsg) tea.Cmd {
+func onFrame(m *shellModel, msg frameMsg) tea.Cmd {
 	m.frames.frameTickScheduled = false
 	now := msg.At
 	m.frames.lastFrameAt = now
@@ -58,12 +58,12 @@ func (m *shellModel) onFrame(msg frameMsg) tea.Cmd {
 		}
 	}
 	m.frames.frameTimestamps = trimmed
-	m.sampleResourceUsage(now)
-	m.trimChatByteSamples(now)
+	sampleResourceUsage(m, now)
+	trimChatByteSamples(m, now)
 	if m.overlays.active == overlayPalette {
-		m.refreshPaletteReveal(m.visibleCommandPaletteCommands(), now)
+		refreshPaletteReveal(m, visibleCommandPaletteCommands(*m), now)
 	}
-	return m.scheduleFrameTick()
+	return scheduleFrameTick(m)
 }
 
 // motionSetting is the motion mode and reveal timing the shell was built with.

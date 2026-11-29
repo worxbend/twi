@@ -13,18 +13,18 @@ import (
 // switchToTab activates tab, closing any open overlay so the new screen
 // isn't obscured, and kicks off that screen's data load the first time it's
 // opened. Switching to the already-active tab is a no-op.
-func (m shellModel) switchToTab(tab shellTab) (shellModel, tea.Cmd) {
+func switchToTab(m shellModel, tab shellTab) (shellModel, tea.Cmd) {
 	if m.activeTab == tab {
 		return m, nil
 	}
-	m.closeOverlay(m.overlays.active)
+	closeOverlay(&m, m.overlays.active)
 	m.activeTab = tab
 	m.after.clampScroll = true
 	switch tab {
 	case tabStreamInfo:
-		return m, m.scheduleStreamInfoLoad()
+		return m, scheduleStreamInfoLoad(&m)
 	case tabMarkers:
-		return m, m.scheduleMarkersLoad()
+		return m, scheduleMarkersLoad(&m)
 	}
 	return m, nil
 }
@@ -40,14 +40,14 @@ func (m shellModel) switchToTab(tab shellTab) (shellModel, tea.Cmd) {
 // layout and the hit-tested layout cannot drift apart. The active pill
 // extends one cell into the surrounding separator spaces, which changes only
 // background color, never glyphs.
-func (m shellModel) tabBarLine(width int) string {
+func tabBarLine(m shellModel, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	tokens := m.tokens()
-	username, channel := m.tabBarContextParts()
+	tokens := tokens(m)
+	username, channel := tabBarContextParts(m)
 	context := strings.Join(nonEmptyStrings(username, channel), "  ")
-	labels := m.tabBarLabelsForWidth(context, width)
+	labels := tabBarLabelsForWidth(m, context, width)
 
 	plain := " " + strings.Join(labels, "  ")
 	available := width - termtext.Width(plain)
@@ -65,8 +65,8 @@ func (m shellModel) tabBarLine(width int) string {
 	}
 
 	pillColor := tokens.Accent
-	if colors := theme.SeamlessGradient(tokens.Accent, m.gradientEndColor(), 12); len(colors) > 0 {
-		pillColor = colors[m.gradientPhase(len(colors))%len(colors)]
+	if colors := theme.SeamlessGradient(tokens.Accent, gradientEndColor(m), 12); len(colors) > 0 {
+		pillColor = colors[gradientPhase(m, len(colors))%len(colors)]
 	}
 	pill := run{
 		foreground: theme.ContrastCorrectedForeground(tokens.OnAccent, pillColor, tokens.Text),
@@ -104,24 +104,24 @@ func (m shellModel) tabBarLine(width int) string {
 // falling back from full labels to compact numbers to just the active tab as
 // the row runs out of room. tabAtMouse measures the same run so its hit boxes
 // cannot drift from what is drawn.
-func (m shellModel) tabBarLabelsForWidth(context string, width int) []string {
-	labels := m.tabBarLabels(false)
+func tabBarLabelsForWidth(m shellModel, context string, width int) []string {
+	labels := tabBarLabels(m, false)
 	if termtext.Width(" "+strings.Join(labels, "  "))+2+termtext.Width(context) > width {
-		labels = m.tabBarLabels(true)
+		labels = tabBarLabels(m, true)
 	}
 	if termtext.Width(" "+strings.Join(labels, "  "))+2+termtext.Width(context) > width {
-		labels = []string{m.activeTabMarker()}
+		labels = []string{activeTabMarker(m)}
 	}
 	return labels
 }
 
 // tabBarTabsForWidth is the plain-text projection of tabBarLabelsForWidth
 // kept for tabAtMouse, which measures the run as a single string.
-func (m shellModel) tabBarTabsForWidth(context string, width int) string {
-	return " " + strings.Join(m.tabBarLabelsForWidth(context, width), "  ")
+func tabBarTabsForWidth(m shellModel, context string, width int) string {
+	return " " + strings.Join(tabBarLabelsForWidth(m, context, width), "  ")
 }
 
-func (m shellModel) tabBarLabels(compact bool) []string {
+func tabBarLabels(m shellModel, compact bool) []string {
 	parts := make([]string, 0, len(shellTabs))
 	for i, entry := range shellTabs {
 		marker := ""
@@ -144,7 +144,7 @@ func (m shellModel) tabBarLabels(compact bool) []string {
 	return parts
 }
 
-func (m shellModel) activeTabMarker() string {
+func activeTabMarker(m shellModel) string {
 	for i, entry := range shellTabs {
 		if entry.tab == m.activeTab {
 			return fmt.Sprintf("*%d", i+1)
@@ -153,16 +153,16 @@ func (m shellModel) activeTabMarker() string {
 	return ""
 }
 
-func (m shellModel) activeTabLabel() string {
-	return " " + m.activeTabMarker()
+func activeTabLabel(m shellModel) string {
+	return " " + activeTabMarker(m)
 }
 
-func (m shellModel) tabBarContextParts() (string, string) {
+func tabBarContextParts(m shellModel) (string, string) {
 	username := sanitizeTabBarValue(m.settings.identity.Login)
 	if username != "" {
 		username = "@" + username
 	}
-	channel := strings.TrimPrefix(sanitizeTabBarValue(m.activeChannelName()), "#")
+	channel := strings.TrimPrefix(sanitizeTabBarValue(activeChannelName(m)), "#")
 	if channel != "" {
 		channel = "#" + channel
 	}

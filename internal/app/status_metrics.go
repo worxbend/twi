@@ -32,7 +32,7 @@ type streamStatusResolvedMsg struct {
 // configured channel every streamStatusPollInterval. Polling is disabled
 // (the stream status resolver is nil) without live credentials or when
 // stream_status_mode is "off".
-func (m *shellModel) scheduleStreamStatusTick() tea.Cmd {
+func scheduleStreamStatusTick(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) || m.streamStatus.tickScheduled {
 		return nil
 	}
@@ -42,12 +42,12 @@ func (m *shellModel) scheduleStreamStatusTick() tea.Cmd {
 	})
 }
 
-func (m shellModel) resolveStreamStatusCommand() tea.Cmd {
+func resolveStreamStatusCommand(m shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) {
 		return nil
 	}
 	logins := m.channels.channelNames()
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		results, err := session.StreamStatus(ctx, logins)
 		return streamStatusResolvedMsg{results: results, err: err}
 	})
@@ -60,7 +60,7 @@ func (m shellModel) resolveStreamStatusCommand() tea.Cmd {
 // same convention activityLog.recordNewFollowers uses, so twi doesn't log a
 // misleading "went live" for a stream that was already live before twi
 // started.
-func (m *shellModel) applyStreamStatusResults(results []broadcast.StreamInfo) {
+func applyStreamStatusResults(m *shellModel, results []broadcast.StreamInfo) {
 	for _, result := range results {
 		state, open := m.channels.lookup(result.UserLogin)
 		if !open {
@@ -95,13 +95,13 @@ func (m *shellModel) applyStreamStatusResults(results []broadcast.StreamInfo) {
 // throughput instead of implying a stream encode bitrate. It trims the
 // window itself because advanceFrame - the other trim site - never runs when
 // the animation clock is off, which would let the slice grow without bound.
-func (m *shellModel) recordChatBytes(message twitch.ChatMessage) {
+func recordChatBytes(m *shellModel, message twitch.ChatMessage) {
 	now := time.Now()
 	m.runtime.chatByteSamples = append(m.runtime.chatByteSamples, chatByteSample{
 		at:    now,
 		bytes: len(message.Text),
 	})
-	m.trimChatByteSamples(now)
+	trimChatByteSamples(m, now)
 }
 
 // sampleResourceUsage records a CPU-time delta on every animation tick and
@@ -115,7 +115,7 @@ func (m *shellModel) recordChatBytes(message twitch.ChatMessage) {
 // status_metrics_unix.go / status_metrics_other.go). CPU time is a sum over
 // all threads, so the raw delta/wall ratio can exceed 1 on a multicore
 // machine; dividing by NumCPU normalizes cpuPercent to the usual 0-100 scale.
-func (m *shellModel) sampleResourceUsage(now time.Time) {
+func sampleResourceUsage(m *shellModel, now time.Time) {
 	cpuTime, ok := sampleProcessCPUTime()
 	if !ok {
 		m.runtime.cpuAvailable = false
@@ -140,7 +140,7 @@ func (m *shellModel) sampleResourceUsage(now time.Time) {
 }
 
 // trimChatByteSamples drops samples outside the rolling bitrate window.
-func (m *shellModel) trimChatByteSamples(now time.Time) {
+func trimChatByteSamples(m *shellModel, now time.Time) {
 	cutoff := now.Add(-chatBitrateWindow)
 	trimmed := m.runtime.chatByteSamples[:0]
 	for _, sample := range m.runtime.chatByteSamples {
@@ -152,7 +152,7 @@ func (m *shellModel) trimChatByteSamples(now time.Time) {
 }
 
 // chatBitrateBps returns the rolling-window chat-message byte throughput.
-func (m shellModel) chatBitrateBps() float64 {
+func chatBitrateBps(m shellModel) float64 {
 	if len(m.runtime.chatByteSamples) == 0 {
 		return 0
 	}
@@ -165,7 +165,7 @@ func (m shellModel) chatBitrateBps() float64 {
 
 // fps returns the shared animation clock's achieved frame rate over the last
 // second (see advanceFrame's frameTimestamps bookkeeping).
-func (m shellModel) fps() float64 {
+func fps(m shellModel) float64 {
 	return float64(len(m.frames.frameTimestamps))
 }
 

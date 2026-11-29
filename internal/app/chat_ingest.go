@@ -11,10 +11,10 @@ import (
 
 // applyModeration applies event to its channel, or to the active one when
 // the event names none. A channel that is not open has nothing to redact.
-func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
+func applyModeration(m *shellModel, event twitch.ModerationEvent) {
 	channel := event.Channel
 	if strings.TrimSpace(channel) == "" {
-		channel = m.activeChannelName()
+		channel = activeChannelName(*m)
 	}
 	if state, open := m.channels.lookup(channel); open {
 		m.timelines.ApplyModeration(&state.timeline, event)
@@ -24,17 +24,17 @@ func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
 // applyUserState records the authenticated user's own badges and identity for
 // the target channel. Twitch re-sends USERSTATE after every message that user
 // sends, so this stays current as roles change mid-session.
-func (m *shellModel) applyUserState(state twitch.UserState) {
+func applyUserState(m *shellModel, state twitch.UserState) {
 	channel := state.Channel
 	if strings.TrimSpace(channel) == "" {
-		channel = m.activeChannelName()
+		channel = activeChannelName(*m)
 	}
 	target, open := m.channels.lookup(channel)
 	if !open {
 		return
 	}
 	target.self = selfIdentity{badges: state.Badges, displayName: state.DisplayName, color: state.AuthorColor}
-	m.timelines.ApplyUserState(target.roster, state, m.settings.identity.Login, m.metricsNow())
+	m.timelines.ApplyUserState(target.roster, state, m.settings.identity.Login, metricsNow(*m))
 }
 
 // ingestMessage folds one arriving chat message into the shell: it queues the
@@ -49,13 +49,13 @@ func (m *shellModel) applyUserState(state twitch.UserState) {
 // It returns the commands to batch rather than running them, because the
 // caller has its own commands to add and the order they are batched in is the
 // caller's business.
-func (m *shellModel) ingestMessage(message twitch.ChatMessage) []tea.Cmd {
+func ingestMessage(m *shellModel, message twitch.ChatMessage) []tea.Cmd {
 	var cmds []tea.Cmd
-	if revealCmd := m.enqueueMessage(message); revealCmd != nil {
+	if revealCmd := enqueueMessage(m, message); revealCmd != nil {
 		cmds = append(cmds, revealCmd)
 	}
 	m.activity.recordMessage(message)
-	if notificationCmd := m.maybeNotifyForSystemEvent(message); notificationCmd != nil {
+	if notificationCmd := maybeNotifyForSystemEvent(m, message); notificationCmd != nil {
 		cmds = append(cmds, notificationCmd)
 	}
 	return cmds
@@ -63,11 +63,11 @@ func (m *shellModel) ingestMessage(message twitch.ChatMessage) []tea.Cmd {
 
 // enqueueMessage routes message to its channel and, for the active channel,
 // hands it to the timeline rules. It returns the reveal timer to arm, if any.
-func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
+func enqueueMessage(m *shellModel, message twitch.ChatMessage) tea.Cmd {
 	if state := m.channels.ensure(message.Channel); state != nil { // message arrival may open its channel
 		state.timeline.removeLocalEcho(message.ID)
 	}
-	m.recordChatBytes(message)
+	recordChatBytes(m, message)
 	state, activeChannel := m.channels.applyMessage(message)
 	if state == nil {
 		return nil
@@ -77,23 +77,23 @@ func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
 	}
 	message.Channel = state.name
 	if m.timelines.Ingest(&state.timeline, message, chatTimelineView{m}).RevealQueued {
-		return m.scheduleRevealTick()
+		return scheduleRevealTick(m)
 	}
 	return nil
 }
 
-func (m shellModel) messageTargetsActiveChannel(message twitch.ChatMessage) bool {
+func messageTargetsActiveChannel(m shellModel, message twitch.ChatMessage) bool {
 	channel := twitch.NormalizeChannel(message.Channel)
 	if channel == "" {
-		channel = m.activeChannelName()
+		channel = activeChannelName(m)
 	}
 	return twitch.ChannelKey(channel) == m.channels.active
 }
 
-func (m *shellModel) appendStaticMessage(message twitch.ChatMessage, preserveScrolledView bool) {
+func appendStaticMessage(m *shellModel, message twitch.ChatMessage, preserveScrolledView bool) {
 	state := m.channels.ensure(message.Channel) // callers pass an open channel's message: never creates
 	if state == nil {
-		state = m.activeChannelState()
+		state = activeChannelState(*m)
 	}
 	if message.Channel == "" {
 		message.Channel = state.name
@@ -109,11 +109,11 @@ func (m *shellModel) appendStaticMessage(message twitch.ChatMessage, preserveScr
 // see it: its row count and how it renders a message.
 type chatTimelineView struct{ m *shellModel }
 
-func (v chatTimelineView) RowCount() int { return v.m.chatRowCount(v.m.layout()) }
+func (v chatTimelineView) RowCount() int { return chatRowCount(*v.m, v.m.layout()) }
 
 func (v chatTimelineView) RenderRows(message twitch.ChatMessage) []render.Row {
-	width := v.m.chatMessageContentWidth(v.m.layout())
-	return render.Rows(message, v.m.messageRenderOptions(width, message, v.m.continuesActiveGroup(message)))
+	width := chatMessageContentWidth(*v.m, v.m.layout())
+	return render.Rows(message, messageRenderOptions(*v.m, width, message, continuesActiveGroup(*v.m, message)))
 }
 
 // offscreenRows measures a timeline that is not on screen. It counts no

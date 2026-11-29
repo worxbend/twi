@@ -26,10 +26,10 @@ func channelsCommand(m shellModel, state *channelState, draft string) (shellMode
 	}
 	state.composer.clearDraft()
 	if channel == "" {
-		cmd := m.openChannelPicker()
+		cmd := openChannelPicker(&m)
 		return m, cmd, true
 	}
-	m.openChannel(channel)
+	openChannel(&m, channel)
 	return m, nil, true
 }
 
@@ -56,6 +56,6 @@ func clipCommand(m shellModel, state *channelState, draft string) (shellModel, t
 	}
 	state.composer.clearDraft()
 	state.composer.replyTo = nil
-	cmd := m.scheduleClipCreate(state, offsets)
+	cmd := scheduleClipCreate(&m, state, offsets)
 	return m, cmd, true
 }

@@ -15,13 +15,13 @@ func TestTabBarShowsConfiguredUsernameAndActiveChat(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
 
-	line := ansi.Strip(model.tabBarLine(88))
+	line := ansi.Strip(tabBarLine(model, 88))
 	if !strings.Contains(line, "@viewer  #alpha") {
 		t.Fatalf("tab bar missing username and active chat: %q", line)
 	}
 
 	model.channels.setActive("beta")
-	line = ansi.Strip(model.tabBarLine(88))
+	line = ansi.Strip(tabBarLine(model, 88))
 	if !strings.Contains(line, "@viewer  #beta") {
 		t.Fatalf("tab bar did not follow active chat: %q", line)
 	}
@@ -30,7 +30,7 @@ func TestTabBarShowsConfiguredUsernameAndActiveChat(t *testing.T) {
 func TestTabBarShowsChatWithoutConfiguredUsername(t *testing.T) {
 	model := newMockModel("example", config.Default())
 
-	line := ansi.Strip(model.tabBarLine(88))
+	line := ansi.Strip(tabBarLine(model, 88))
 	if !strings.Contains(line, "#example") {
 		t.Fatalf("tab bar missing active chat: %q", line)
 	}
@@ -45,7 +45,7 @@ func TestTabBarKeepsExactWidthAndUnicodeContextAtNarrowWidth(t *testing.T) {
 	model := newMockModel("配信", cfg)
 
 	const width = 36
-	line := ansi.Strip(model.tabBarLine(width))
+	line := ansi.Strip(tabBarLine(model, width))
 	if got := lipgloss.Width(line); got != width {
 		t.Fatalf("tab bar width = %d, want %d: %q", got, width, line)
 	}
@@ -64,7 +64,7 @@ func TestTabBarPrioritizesActiveChatAtVeryNarrowWidths(t *testing.T) {
 	cfg.Twitch.Username = "long_viewer_name"
 	model := newMockModel("example", cfg)
 
-	line := ansi.Strip(model.tabBarLine(15))
+	line := ansi.Strip(tabBarLine(model, 15))
 	if !strings.Contains(line, "*1") || !strings.Contains(line, "#example") {
 		t.Fatalf("very narrow tab bar missing active tab or chat: %q", line)
 	}
@@ -78,7 +78,7 @@ func TestTabBarContextSanitizesTerminalControlCharacters(t *testing.T) {
 	cfg.Twitch.Username = "view\x1b[31mer\nname"
 	model := newMockModel("room\r\nname", cfg)
 
-	username, channel := model.tabBarContextParts()
+	username, channel := tabBarContextParts(model)
 	context := username + channel
 	for _, control := range []string{"\x1b", "\n", "\r"} {
 		if strings.Contains(context, control) {

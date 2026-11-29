@@ -6,12 +6,12 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-func (m shellModel) helpView(width, height int) string {
-	lines := m.helpLines(width, height)
+func helpView(m shellModel, width, height int) string {
+	lines := helpLines(m, width, height)
 	if len(lines) > 0 && width >= 6 {
 		lines[0] = "⌨ " + strings.TrimLeft(lines[0], " ")
 	}
-	tokens := m.tokens()
+	tokens := tokens(m)
 	styled := make([]string, len(lines))
 	for i, line := range lines {
 		styled[i] = renderRuns(width, tokens.Surface, helpLineRuns(line, tokens)...)
@@ -47,7 +47,7 @@ func helpLineRuns(line string, tokens theme.Tokens) []run {
 	return runs
 }
 
-func (m shellModel) helpLines(width, height int) []string {
+func helpLines(m shellModel, width, height int) []string {
 	source := m.sourceDetail
 	if source == "" {
 		source = "chat source"

@@ -56,14 +56,14 @@ type followedChannelsResolvedMsg struct {
 // session, kicks off the follow-list fetch. The list is cached for the rest
 // of the session: follows change rarely, and re-fetching on every open would
 // make the picker feel slow for no benefit.
-func (m *shellModel) openChannelPicker() tea.Cmd {
+func openChannelPicker(m *shellModel) tea.Cmd {
 	if m.overlays.active == overlayChannels {
-		m.closeOverlay(overlayChannels)
+		closeOverlay(m, overlayChannels)
 		return nil
 	}
-	m.openOverlay(overlayChannels)
+	openOverlay(m, overlayChannels)
 	m.overlays.channelPicker = channelPickerState{}
-	return m.scheduleFollowedChannelsLookup()
+	return scheduleFollowedChannelsLookup(m)
 }
 
 // scheduleFollowedChannelsLookup fetches the follow list once per session.
@@ -72,19 +72,19 @@ func (m *shellModel) openChannelPicker() tea.Cmd {
 // and accepts any typed name, so the failure is reported inline. A failed
 // request is retried on the next open, not while the picker stays open, so
 // fixing the cause (`twi login`) needs no restart.
-func (m *shellModel) scheduleFollowedChannelsLookup() tea.Cmd {
+func scheduleFollowedChannelsLookup(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureFollowedChannels) || m.followedChannelsRequested {
 		return nil
 	}
 	m.followedChannelsRequested = true
 	m.overlays.channelPicker.loading = true
-	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
+	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		follows, err := session.FollowedChannels(ctx)
 		return followedChannelsResolvedMsg{follows: follows, err: err}
 	})
 }
 
-func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
+func applyFollowedChannels(m *shellModel, msg followedChannelsResolvedMsg) {
 	m.overlays.channelPicker.loading = false
 	if msg.err != nil {
 		// Tokens issued before user:read:follows existed land here; say so
@@ -101,58 +101,58 @@ func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
 	slices.SortStableFunc(m.followedChannels.Channels, func(a, b broadcast.FollowedChannel) int {
 		return strings.Compare(strings.ToLower(a.BroadcasterLogin), strings.ToLower(b.BroadcasterLogin))
 	})
-	m.clampChannelPickerSelection()
+	clampChannelPickerSelection(m)
 }
 
-func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleChannelPickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.closeOverlay(overlayChannels)
+		closeOverlay(&m, overlayChannels)
 		return m, nil
 	case "enter":
-		return m.commitChannelPickerSelection()
+		return commitChannelPickerSelection(m)
 	}
 	// The rest are the keys every searchable overlay shares. Space is one of
 	// them here: display names can contain spaces even though logins cannot,
 	// so it types rather than acting as the leader key.
 	picker := &m.overlays.channelPicker
 	page := filterListPage(m.layout().overlay, filterListHeaderRows(picker.status(m.followedChannels)))
-	handleFilterListKey(msg, &picker.filterList, func() int { return len(m.channelPickerEntries()) }, page)
+	handleFilterListKey(msg, &picker.filterList, func() int { return len(channelPickerEntries(m)) }, page)
 	return m, nil
 }
 
 // pasteIntoChannelPicker adds pasted text to the typed channel name.
 func pasteIntoChannelPicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.channelPicker.paste(text, func() int { return len(m.channelPickerEntries()) })
+	m.overlays.channelPicker.paste(text, func() int { return len(channelPickerEntries(m)) })
 	return m, nil
 }
 
 // clampChannelPickerSelection pulls the highlight back into range after the
 // follow list arrives and lengthens (or, on a failed retry, shortens) the row
 // list underneath it.
-func (m *shellModel) clampChannelPickerSelection() {
-	m.overlays.channelPicker.clamp(len(m.channelPickerEntries()))
+func clampChannelPickerSelection(m *shellModel) {
+	m.overlays.channelPicker.clamp(len(channelPickerEntries(*m)))
 }
 
 // commitChannelPickerSelection opens the highlighted channel (or closes an
 // already-open one, so the picker doubles as a switcher) and dismisses the
 // overlay. With no rows to open it only dismisses.
-func (m shellModel) commitChannelPickerSelection() (shellModel, tea.Cmd) {
-	entries := m.channelPickerEntries()
+func commitChannelPickerSelection(m shellModel) (shellModel, tea.Cmd) {
+	entries := channelPickerEntries(m)
 	if len(entries) == 0 {
-		m.closeOverlay(overlayChannels)
+		closeOverlay(&m, overlayChannels)
 		return m, nil
 	}
 	login := entries[drawnSelection(m.overlays.channelPicker.selected, len(entries))].login
-	m.closeOverlay(overlayChannels)
-	m.openChannel(login)
+	closeOverlay(&m, overlayChannels)
+	openChannel(&m, login)
 	return m, nil
 }
 
 // channelPickerEntries builds the filtered, ordered row list: open channels
 // first (they are the switch targets), then followed channels, then the
 // literal typed name when it matches nothing already listed.
-func (m shellModel) channelPickerEntries() []channelPickerEntry {
+func channelPickerEntries(m shellModel) []channelPickerEntry {
 	query := strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.query))
 	query = strings.TrimPrefix(query, "#")
 
@@ -207,25 +207,25 @@ func (m shellModel) channelPickerEntries() []channelPickerEntry {
 	return entries
 }
 
-func (m shellModel) channelPickerView(layout shellLayout) string {
-	return m.renderOverlayPane(overlayPaneSpec{
+func channelPickerView(m shellModel, layout shellLayout) string {
+	return renderOverlayPane(m, overlayPaneSpec{
 		icon:   "📡",
 		title:  "Open Channel",
 		accent: m.theme.Success,
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return m.stylePickerLines(m.channelPickerRows(width, height), width)
+			return stylePickerLines(m, channelPickerRows(m, width, height), width)
 		},
 	})
 }
 
-func (m shellModel) channelPickerRows(width, height int) filterListRows {
+func channelPickerRows(m shellModel, width, height int) filterListRows {
 	picker := m.overlays.channelPicker
 	header := " Open channel (enter=open, esc=cancel)"
 	if picker.query != "" {
 		header = " Open channel: " + picker.query
 	}
-	entries := m.channelPickerEntries()
+	entries := channelPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = channelPickerEntryLabel(entry)

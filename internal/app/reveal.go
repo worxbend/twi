@@ -12,16 +12,16 @@ type revealTickMsg struct{}
 // onRevealTick moves the per-character reveals one step. The tick clears the
 // "already scheduled" flag it was armed with and asks for the next one while
 // reveals are still in flight, so only one is ever in flight.
-func (m *shellModel) onRevealTick() tea.Cmd {
+func onRevealTick(m *shellModel) tea.Cmd {
 	m.frames.revealTickScheduled = false
-	changed, completed := m.advanceReveals()
+	changed, completed := advanceReveals(m)
 	// A tick that revealed and completed nothing leaves the row count,
 	// and so the scroll bounds, as they were (PERF-008).
 	if changed || completed {
 		m.after.clampScroll = true
 	}
-	if m.hasPendingReveals() {
-		return m.scheduleRevealTick()
+	if hasPendingReveals(*m) {
+		return scheduleRevealTick(m)
 	}
 	if changed {
 		m.after.assetLookups = true
@@ -33,9 +33,9 @@ func (m *shellModel) onRevealTick() tea.Cmd {
 // active channel's: a reveal still in flight when the user switches channel
 // would otherwise never complete or reschedule its tick. Only the active
 // channel is on screen, so only its reader keeps their place by rows.
-func (m *shellModel) advanceReveals() (changed, completed bool) {
-	active := m.activeChannelState()
-	for _, state := range m.revealQueueStates() {
+func advanceReveals(m *shellModel) (changed, completed bool) {
+	active := activeChannelState(*m)
+	for _, state := range revealQueueStates(*m) {
 		var rows timeline.RowCounter = offscreenRows{}
 		if state == active {
 			rows = chatTimelineView{m}
@@ -51,7 +51,7 @@ func (m *shellModel) advanceReveals() (changed, completed bool) {
 // the empty-state placeholder (when it exists) plus every joined channel. The
 // reveal tick walks all of them so a reveal queued just before a channel
 // switch still completes instead of stalling until the channel is revisited.
-func (m shellModel) revealQueueStates() []*channelState {
+func revealQueueStates(m shellModel) []*channelState {
 	states := make([]*channelState, 0, len(m.channels.states)+1)
 	if m.channels.placeholder != nil {
 		states = append(states, m.channels.placeholder)
@@ -63,8 +63,8 @@ func (m shellModel) revealQueueStates() []*channelState {
 }
 
 // hasPendingReveals reports whether any channel still has reveals in flight.
-func (m shellModel) hasPendingReveals() bool {
-	_, pending := revealTickStep(m.revealQueueStates())
+func hasPendingReveals(m shellModel) bool {
+	_, pending := revealTickStep(revealQueueStates(m))
 	return pending
 }
 
@@ -85,11 +85,11 @@ func revealTickStep(states []*channelState) (time.Duration, bool) {
 // scheduleRevealTick arms the per-character reveal timer. It stays armed only
 // while some channel has reveals in flight (revealTickStep), and the
 // revealTickScheduled flag keeps scheduling idempotent.
-func (m *shellModel) scheduleRevealTick() tea.Cmd {
+func scheduleRevealTick(m *shellModel) tea.Cmd {
 	if m.frames.revealTickScheduled {
 		return nil
 	}
-	step, pending := revealTickStep(m.revealQueueStates())
+	step, pending := revealTickStep(revealQueueStates(*m))
 	if !pending {
 		return nil
 	}
@@ -99,8 +99,8 @@ func (m *shellModel) scheduleRevealTick() tea.Cmd {
 	})
 }
 
-func (m *shellModel) refreshActiveRevealRows() {
-	state := m.activeChannelState()
+func refreshActiveRevealRows(m *shellModel) {
+	state := activeChannelState(*m)
 	if state.timeline.revealQueue == nil || state.timeline.revealQueue.Len() == 0 {
 		return
 	}

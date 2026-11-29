@@ -65,8 +65,8 @@ func (d *composerDraft) backspaceDraft() {
 // composer shows is its own surprise, so both are resolved here where the
 // user can still see and edit the result: breaks collapse to spaces, and the
 // text stops at Twitch's limit rather than being trimmed later.
-func (m *shellModel) insertComposerText(text string) {
-	state := m.activeChannelState()
+func insertComposerText(m *shellModel, text string) {
+	state := activeChannelState(*m)
 	if state.composer.appendDraft(text) {
 		state.notice = draftCappedNotice(m.frames.lastFrameAt)
 	}

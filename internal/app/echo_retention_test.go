@@ -27,9 +27,9 @@ func TestLocalEchoTrackingRemainsBounded(t *testing.T) {
 					result.MessageID = fmt.Sprintf("accepted-%d", index)
 					result.AcceptedAt = result.QueuedAt
 				}
-				model.appendLocalEcho(queuedComposerSend{ID: index, Channel: "alpha", Text: "sent body"}, result)
+				appendLocalEcho(&model, queuedComposerSend{ID: index, Channel: "alpha", Text: "sent body"}, result)
 			}
-			state := model.activeChannelState()
+			state := activeChannelState(model)
 			maximum := 32 + scrollbackTrimMargin(32)
 			if len(state.timeline.messages) > maximum || len(state.timeline.localEchoes) > maximum {
 				t.Fatalf("retention exceeded: messages=%d echo IDs=%d maximum=%d", len(state.timeline.messages), len(state.timeline.localEchoes), maximum)
@@ -37,7 +37,7 @@ func TestLocalEchoTrackingRemainsBounded(t *testing.T) {
 			if !acknowledged && len(state.timeline.localEchoes) != 0 {
 				t.Fatal("synthetic IRC IDs registered as expected Twitch echoes")
 			}
-			model.clearLocalChat()
+			clearLocalChat(&model)
 			if len(state.timeline.localEchoes) != 0 {
 				t.Fatal("clear retained echo tracking")
 			}
@@ -52,13 +52,13 @@ func TestObservedSelfMessageWinsRegardlessOfAcknowledgementOrder(t *testing.T) {
 			result := livechat.SendResult{MessageID: "accepted-id", AcceptedAt: time.Now()}
 			observed := twitch.ChatMessage{ID: "accepted-id", Channel: "alpha", AuthorLogin: "authenticated-user", Text: "hello", Timestamp: result.AcceptedAt, Type: twitch.MessageTypeChat, Provenance: twitch.Provenance{SourceChannelID: "source-id"}}
 			if observedFirst {
-				model.ingestMessage(observed)
-				model.appendLocalEcho(sent, result)
+				ingestMessage(&model, observed)
+				appendLocalEcho(&model, sent, result)
 			} else {
-				model.appendLocalEcho(sent, result)
-				model.ingestMessage(observed)
+				appendLocalEcho(&model, sent, result)
+				ingestMessage(&model, observed)
 			}
-			state := model.activeChannelState()
+			state := activeChannelState(model)
 			if len(state.timeline.messages) != 1 || state.timeline.messages[0].SourceChannelID != "source-id" || len(state.timeline.localEchoes) != 0 {
 				t.Fatalf("self message duplicated or observed data lost: messages=%+v echoes=%v", state.timeline.messages, state.timeline.localEchoes)
 			}

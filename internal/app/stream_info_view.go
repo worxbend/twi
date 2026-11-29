@@ -12,17 +12,17 @@ import (
 // unavailable) the same way the field list is headed when loaded.
 const streamInfoTitleRow = " Stream Info"
 
-func (m shellModel) streamInfoView(layout shellLayout) string {
+func streamInfoView(m shellModel, layout shellLayout) string {
 	contentWidth := layout.width
 	if layout.body.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.streamInfoLines(contentWidth, layout.body.contentHeight)
-	content := strings.Join(m.styleFormLines(lines, contentWidth), "\n")
+	lines := streamInfoLines(m, contentWidth, layout.body.contentHeight)
+	content := strings.Join(styleFormLines(m, lines, contentWidth), "\n")
 	if !layout.body.framed {
 		return fitBlock(content, layout.width, layout.body.height)
 	}
-	return m.renderPane(paneSpec{
+	return renderPane(m, paneSpec{
 		icon:          "📺",
 		title:         "Stream Info",
 		content:       content,
@@ -34,7 +34,7 @@ func (m shellModel) streamInfoView(layout shellLayout) string {
 	})
 }
 
-func (m shellModel) streamInfoLines(width, height int) []formLine {
+func streamInfoLines(m shellModel, width, height int) []formLine {
 	if height <= 0 {
 		return nil
 	}
@@ -55,13 +55,13 @@ func (m shellModel) streamInfoLines(width, height int) []formLine {
 		lines = append(formLines(formHeader, streamInfoTitleRow), formLines(formError, termtext.WrapIndented("Load failed: "+m.streamInfo.load.err, " ", width)...)...)
 		lines = append(lines, formLine{text: " Reopen the tab (alt+2) to retry.", kind: formQuiet})
 	default:
-		lines = m.streamInfoFieldLines(width)
+		lines = streamInfoFieldLines(m, width)
 	}
 
 	return padFormLines(lines, width, height)
 }
 
-func (m shellModel) streamInfoFieldLines(width int) []formLine {
+func streamInfoFieldLines(m shellModel, width int) []formLine {
 	var lines []formLine
 	switch m.streamInfo.save.status {
 	case asyncInFlight:

@@ -12,7 +12,7 @@ import (
 
 func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	view := model.renderPane(paneSpec{
+	view := renderPane(model, paneSpec{
 		icon:          "💬",
 		title:         "Chat · #alpha",
 		content:       fitBlock("hello", 26, 3),
@@ -43,9 +43,9 @@ func TestFocusedPaneChromeAnimatesFromSharedFrame(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	spec := paneSpec{icon: "💬", title: "Chat", width: 24, contentHeight: 1, accent: model.theme.Accent, focused: true}
 	model.frames.lastFrameAt = time.UnixMilli(1600)
-	first := model.renderPane(spec)
+	first := renderPane(model, spec)
 	model.frames.lastFrameAt = time.UnixMilli(1800)
-	second := model.renderPane(spec)
+	second := renderPane(model, spec)
 	if first == second {
 		t.Fatal("focused pane chrome did not animate with the shared frame clock")
 	}
@@ -63,9 +63,9 @@ func TestChatPaneChromeIsStaticWhenNotFocused(t *testing.T) {
 	layout := model.layout()
 
 	model.frames.lastFrameAt = time.UnixMilli(1600)
-	first := model.chatView(layout)
+	first := chatView(model, layout)
 	model.frames.lastFrameAt = time.UnixMilli(1800)
-	second := model.chatView(layout)
+	second := chatView(model, layout)
 	if first != second {
 		t.Fatal("unfocused chat pane chrome changed with the shared frame clock; want a static border and title")
 	}
@@ -85,9 +85,9 @@ func TestChatPaneChromeAnimatesWhenFocused(t *testing.T) {
 	layout := model.layout()
 
 	model.frames.lastFrameAt = time.UnixMilli(1600)
-	first := model.chatView(layout)
+	first := chatView(model, layout)
 	model.frames.lastFrameAt = time.UnixMilli(1800)
-	second := model.chatView(layout)
+	second := chatView(model, layout)
 	if first == second {
 		t.Fatal("focused chat pane chrome did not animate with the shared frame clock")
 	}
@@ -95,7 +95,7 @@ func TestChatPaneChromeAnimatesWhenFocused(t *testing.T) {
 
 func TestCanvasBackgroundIsDarkerThanThemeBackground(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	if got := model.canvasBackground(); got == model.theme.Background {
+	if got := canvasBackground(model); got == model.theme.Background {
 		t.Fatalf("canvas background = pane base %q, want a darker derived color", got)
 	}
 }

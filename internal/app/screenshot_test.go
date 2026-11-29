@@ -80,7 +80,7 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 	model.frames.lastFrameAt = now
 
 	messages := screenshotMessages(at)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	state.timeline.seedSettled(messages)
 	state.timeline.dropReveals()
 	state.stream.live = true
@@ -94,7 +94,7 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 		{UserLogin: "syntaxerror", FollowedAt: at.Add(-63 * 24 * time.Hour)},
 	})
 	for _, login := range []string{"nova_dev", "syntaxerror", "lurkbot", "quietviewer", "chatfan22"} {
-		model.applyMembershipEvent(twitch.MembershipEvent{
+		applyMembershipEvent(&model, twitch.MembershipEvent{
 			Type: twitch.MembershipJoin, Channel: "pixelforge", Login: login, At: at,
 		})
 	}
@@ -147,15 +147,15 @@ func sceneInline(t *testing.T) string {
 func sceneMentions(t *testing.T) string {
 	model := screenshotModel(t, "catppuccin-mocha", "grouped", 132, 30)
 	model.focus = focusComposer
-	model.activeChannelState().composer.text = "great point @nov"
+	activeChannelState(model).composer.text = "great point @nov"
 	return model.View().Content
 }
 
 func sceneThemePicker(t *testing.T) string {
 	model := screenshotModel(t, "claude", "grouped", 132, 30)
-	model.toggleThemeSettings()
+	toggleThemeSettings(&model)
 	for i := 0; i < 9; i++ {
-		model, _ = model.handleThemeSettingsKey(tea.KeyPressMsg{Code: tea.KeyDown})
+		model, _ = handleThemeSettingsKey(model, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	return model.View().Content
 }

@@ -32,7 +32,7 @@ type run struct {
 }
 
 // tokens derives the semantic token set for the model's active theme.
-func (m shellModel) tokens() theme.Tokens {
+func tokens(m shellModel) theme.Tokens {
 	return theme.For(m.theme)
 }
 
@@ -127,13 +127,13 @@ const progressFullGlyph = "█"
 // advances in eighth-cell steps over a dim track. phase rotates the gradient
 // with the shared frame clock; callers pass 0 when animation is off, which
 // renders the solid accent end of the gradient.
-func (m shellModel) progressBar(width int, fraction float64, background string, phase int) string {
+func progressBar(m shellModel, width int, fraction float64, background string, phase int) string {
 	if width <= 0 {
 		return ""
 	}
-	tokens := m.tokens()
+	tokens := tokens(m)
 	fraction = clampFraction(fraction)
-	colors := theme.SeamlessGradient(tokens.Accent, m.gradientEndColor(), width*2)
+	colors := theme.SeamlessGradient(tokens.Accent, gradientEndColor(m), width*2)
 	if len(colors) == 0 {
 		colors = []string{tokens.Accent}
 	}
@@ -228,8 +228,8 @@ const pickerSelectedPrefix = "> "
 // with an accent name, the highlighted row on the Selection token with an
 // accent marker, the status and empty-list rows quiet. Text is never altered,
 // only the spans it is drawn with.
-func (m shellModel) stylePickerLines(rows filterListRows, width int) []string {
-	tokens := m.tokens()
+func stylePickerLines(m shellModel, rows filterListRows, width int) []string {
+	tokens := tokens(m)
 	styled := make([]string, len(rows.lines))
 	for index, line := range rows.lines {
 		switch {
@@ -309,8 +309,8 @@ func padFormLines(lines []formLine, width, height int) []formLine {
 // recede to mute. Each row is styled in as few chunks as possible so the
 // strings tests match ("Title: Hello world", "Load failed: ...") stay
 // contiguous.
-func (m shellModel) styleFormLines(lines []formLine, width int) []string {
-	tokens := m.tokens()
+func styleFormLines(m shellModel, lines []formLine, width int) []string {
+	tokens := tokens(m)
 	styled := make([]string, len(lines))
 	for index, line := range lines {
 		styled[index] = styleFormLine(line, width, tokens)

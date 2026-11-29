@@ -47,7 +47,7 @@ func mentionTestModel(t *testing.T) shellModel {
 	model.focus = focusComposer
 
 	now := time.Now()
-	roster := model.activeChannelState().roster
+	roster := activeChannelState(model).roster
 	roster.ObserveMessage(twitch.ChatMessage{
 		AuthorLogin: "streamerguy", DisplayName: "StreamerGuy", Timestamp: now,
 		Badges: []twitch.Badge{{SetID: "broadcaster"}},
@@ -72,7 +72,7 @@ func typeInComposer(model shellModel, text string) shellModel {
 func TestMentionAutocompleteSuggestsAndCompletesWithTab(t *testing.T) {
 	model := typeInComposer(mentionTestModel(t), "hey @stream")
 
-	matches := model.mentionSuggestions()
+	matches := mentionSuggestions(model)
 	if len(matches) != 2 {
 		t.Fatalf("suggestions = %d, want 2 matching the 'stream' prefix", len(matches))
 	}
@@ -85,10 +85,10 @@ func TestMentionAutocompleteSuggestsAndCompletesWithTab(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelState().composer.text, "hey @StreamerGuy "; got != want {
+	if got, want := activeChannelState(model).composer.text, "hey @StreamerGuy "; got != want {
 		t.Fatalf("draft after tab = %q, want %q", got, want)
 	}
-	if got := model.mentionSuggestions(); len(got) != 0 {
+	if got := mentionSuggestions(model); len(got) != 0 {
 		t.Fatalf("suggestions still open after accepting: %d", len(got))
 	}
 }
@@ -100,7 +100,7 @@ func TestMentionAutocompleteArrowsMoveSelection(t *testing.T) {
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelState().composer.text, "@StreamFan99 "; got != want {
+	if got, want := activeChannelState(model).composer.text, "@StreamFan99 "; got != want {
 		t.Fatalf("draft after down+tab = %q, want %q", got, want)
 	}
 
@@ -110,7 +110,7 @@ func TestMentionAutocompleteArrowsMoveSelection(t *testing.T) {
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	model = updated.(shellModel)
-	if got, want := model.activeChannelState().composer.text, "@StreamFan99 "; got != want {
+	if got, want := activeChannelState(model).composer.text, "@StreamFan99 "; got != want {
 		t.Fatalf("draft after up+tab = %q, want %q (selection should wrap)", got, want)
 	}
 }
@@ -120,14 +120,14 @@ func TestMentionAutocompleteEscDismissesOnlyCurrentWord(t *testing.T) {
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	model = updated.(shellModel)
-	if got := model.mentionSuggestions(); len(got) != 0 {
+	if got := mentionSuggestions(model); len(got) != 0 {
 		t.Fatalf("suggestions = %d after esc, want 0", len(got))
 	}
 
 	// Typing more changes the prefix, so completion is offered again rather
 	// than staying suppressed for the rest of the draft.
 	model = typeInComposer(model, "e")
-	if got := model.mentionSuggestions(); len(got) == 0 {
+	if got := mentionSuggestions(model); len(got) == 0 {
 		t.Fatal("suggestions stayed dismissed after the prefix changed")
 	}
 }
@@ -154,14 +154,14 @@ func TestMentionAutocompleteLeavesKeysAloneWhenClosed(t *testing.T) {
 
 func TestMentionAutocompleteSkipsExactSingleMatch(t *testing.T) {
 	model := typeInComposer(mentionTestModel(t), "@unrelated")
-	if got := model.mentionSuggestions(); len(got) != 0 {
+	if got := mentionSuggestions(model); len(got) != 0 {
 		t.Fatalf("suggestions = %d for an already-complete mention, want 0", len(got))
 	}
 }
 
 func TestMentionAutocompleteEnterStillSends(t *testing.T) {
 	model := typeInComposer(mentionTestModel(t), "@stream")
-	if len(model.mentionSuggestions()) == 0 {
+	if len(mentionSuggestions(model)) == 0 {
 		t.Fatal("test setup failed: expected open suggestions")
 	}
 
@@ -171,7 +171,7 @@ func TestMentionAutocompleteEnterStillSends(t *testing.T) {
 	// send failure rather than a cleared draft.
 	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
-	state := model.activeChannelState()
+	state := activeChannelState(model)
 	if state.sending.state != composerSendFailed {
 		t.Fatalf("send state after enter = %v, want the send path to have run", state.sending.state)
 	}

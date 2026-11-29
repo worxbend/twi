@@ -58,13 +58,13 @@ func messageFilterForShortcutRune(r rune) (messageFilter, bool) {
 	return 0, false
 }
 
-func (m *shellModel) toggleActiveMessageFilter(filter messageFilter) {
-	m.activeChannelState().messageFilters.toggle(filter)
+func toggleActiveMessageFilter(m *shellModel, filter messageFilter) {
+	activeChannelState(*m).messageFilters.toggle(filter)
 	m.after.refreshActiveChannel()
 }
 
-func (m *shellModel) resetActiveMessageFilters() {
-	state := m.activeChannelState()
+func resetActiveMessageFilters(m *shellModel) {
+	state := activeChannelState(*m)
 	if !state.messageFilters.active() {
 		return
 	}
