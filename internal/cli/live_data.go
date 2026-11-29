@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -16,8 +17,8 @@ import (
 	"time"
 )
 
-func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport string, partial ...bool) (*chatservice.Service, error) {
-	if transport == "eventsub" && len(o.channels) > eventsub.MaxReadChannels {
+func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport automation.Transport, partial ...bool) (*chatservice.Service, error) {
+	if transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels {
 		return nil, fmt.Errorf("EventSub supports up to %d selected channels", eventsub.MaxReadChannels)
 	}
 	allowPartial := len(partial) > 0 && partial[0]
@@ -36,14 +37,14 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport st
 		return nil, fmt.Errorf("auth_scope_missing: missing credentials; run twi login --capability chat-read: %w", twitch.ErrAuthFailed)
 	}
 	required := []auth.Scope{auth.ScopeChatRead}
-	if transport == "eventsub" {
+	if transport == automation.TransportEventSub {
 		required = []auth.Scope{auth.ScopeUserReadChat}
 	}
 	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...))
 	factory := func(context.Context) (chatservice.Reader, error) {
 		return irc.NewClient(headlessIRCConfig(manager, []string(o.channels)))
 	}
-	if transport == "eventsub" {
+	if transport == automation.TransportEventSub {
 		factory, err = eventSubFactory(cfg, manager, []string(o.channels), allowPartial, o.connectTimeout)
 		if err != nil {
 			return nil, err

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -93,7 +94,7 @@ func TestDataErrorCodeClassifiesFailures(t *testing.T) {
 // validates its config.
 type makeDataReaderCase struct {
 	name         string
-	transport    string
+	transport    automation.Transport
 	channels     int
 	account      string
 	configBody   string

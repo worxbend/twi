@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"io"
 	"strconv"
@@ -12,11 +13,12 @@ import (
 
 type consumeOptions struct {
 	dataOptions
-	source, offset, since, until, timeField, after, cursorFile, events, transport string
-	last, count                                                                   int
-	follow, exit, allowPartial, textOnly                                          bool
-	duration, idle                                                                time.Duration
-	historical                                                                    bool
+	source, offset, since, until, timeField, after, cursorFile, events string
+	transport                                                          automation.Transport
+	last, count                                                        int
+	follow, exit, allowPartial, textOnly                               bool
+	duration, idle                                                     time.Duration
+	historical                                                         bool
 }
 
 func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) {
@@ -44,7 +46,7 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) 
 	fs.BoolVar(&o.allowPartial, "allow-partial", false, "accept known capture gaps")
 	fs.StringVar(&o.events, "events", "messages", "messages or all")
 	fs.BoolVar(&o.textOnly, "text-only", false, "text bodies only")
-	fs.StringVar(&o.transport, "transport", "irc", "irc or eventsub")
+	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportIRC), "irc or eventsub")
 	if e := fs.Parse(args); e != nil {
 		if errors.Is(e, flag.ErrHelp) {
 			return o, 0, e
@@ -134,10 +136,10 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) 
 	if o.textOnly && (o.format != "text" || o.events != "messages") {
 		return fail("text-only requires text message output")
 	}
-	if o.transport != "irc" && o.transport != "eventsub" {
+	if o.transport != automation.TransportIRC && o.transport != automation.TransportEventSub {
 		return fail("invalid transport")
 	}
-	if !o.historical && (len(o.channels) > 100 || (o.transport == "eventsub" && len(o.channels) > eventsub.MaxReadChannels)) {
+	if !o.historical && (len(o.channels) > 100 || (o.transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels)) {
 		return fail("too many selected channels for reader transport")
 	}
 	return o, 0, nil

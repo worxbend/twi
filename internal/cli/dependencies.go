@@ -9,6 +9,7 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -23,7 +24,7 @@ import (
 // runner owns dependency overrides for one invocation. No mutable command factories are shared.
 type runner struct {
 	producerDelivery               func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error)
-	recordReader                   func(context.Context, dataOptions, string) (*chatservice.Service, error)
+	recordReader                   func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error)
 	account                        string
 	newNamedCredentialStore        func(string) (storage.CredentialStore, error)
 	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error)
@@ -52,7 +53,7 @@ type runner struct {
 func newRunner() *runner {
 	r := &runner{}
 	r.producerDelivery = newProducerDelivery
-	r.recordReader = func(ctx context.Context, o dataOptions, transport string) (*chatservice.Service, error) {
+	r.recordReader = func(ctx context.Context, o dataOptions, transport automation.Transport) (*chatservice.Service, error) {
 		return r.makeDataReader(ctx, o, transport)
 	}
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) { return storage.NewNamedCredentialStore(name) }

@@ -43,7 +43,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 	addDataFlags(fs, &o, true)
 	retention := fs.Duration("retention", history.DefaultRetentionAge, "retained age")
 	budget := fs.String("max-bytes", defaultHistoryBudget, "target total store budget including WAL")
-	transport := fs.String("transport", "irc", "irc or eventsub")
+	transport := (*automation.Transport)(fs.String("transport", string(automation.TransportIRC), "irc or eventsub"))
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
@@ -55,7 +55,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		return exitUsage
 	}
 	maxBytes, err := parseByteBudget(*budget)
-	if err != nil || *retention <= 0 || len(o.channels) == 0 || len(o.channels) > 100 || (*transport == "eventsub" && len(o.channels) > eventsub.MaxReadChannels) || fs.NArg() > 0 || (*transport != "irc" && *transport != "eventsub") {
+	if err != nil || *retention <= 0 || len(o.channels) == 0 || len(o.channels) > 100 || (*transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels) || fs.NArg() > 0 || (*transport != automation.TransportIRC && *transport != automation.TransportEventSub) {
 		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("explicit channels, valid transport, positive retention and byte budget required"))
 		return exitUsage
 	}
@@ -174,7 +174,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 			switch e.Kind {
 			case chatservice.EventReady:
 				if !ready[e.Channel] {
-					if err = store.BeginCapture(ctx, e.Channel, session, automation.Transport(*transport), e.At); err != nil {
+					if err = store.BeginCapture(ctx, e.Channel, session, *transport, e.At); err != nil {
 						return storageFail(err)
 					}
 					ready[e.Channel] = true
@@ -213,14 +213,14 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 					clear(ready)
 				} else {
 					for ch := range ready {
-						if err = store.BeginCapture(ctx, ch, session, automation.Transport(*transport), e.At); err != nil {
+						if err = store.BeginCapture(ctx, ch, session, *transport, e.At); err != nil {
 							return storageFail(err)
 						}
 					}
 				}
 				dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
 			case chatservice.EventReceived:
-				rec, ok := output.FromEvent(e.Twitch, e.At, automation.Transport(*transport))
+				rec, ok := output.FromEvent(e.Twitch, e.At, *transport)
 				if !ok || !selected[rec.Channel.Login] {
 					continue
 				}

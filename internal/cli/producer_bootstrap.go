@@ -24,7 +24,7 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 		return newAppProducerDelivery(ctx, cfg, o)
 	}
 	required := []auth.Scope{auth.ScopeUserWriteChat}
-	if o.transport == "irc" {
+	if o.transport == automation.TransportIRC {
 		required = []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}
 	}
 	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...))
@@ -41,14 +41,14 @@ func newProducerDelivery(ctx context.Context, cfg config.Config, status credenti
 	sender, users := helix.NewSendChatClient(hc), helix.NewUsersClient(hc)
 	roles := helix.NewModeratedChannelsClient(hc)
 	var ircSender *irc.Producer
-	if o.transport == "irc" {
+	if o.transport == automation.TransportIRC {
 		var err error
 		ircSender, err = irc.NewProducer(ctx, irc.ProducerConfig{Login: manager.Identity().Login, Token: manager.Token})
 		if err != nil {
 			return nil, err
 		}
 	}
-	return producer.New(producer.Config{AllowAction: o.transport == "irc", Close: func() error {
+	return producer.New(producer.Config{AllowAction: o.transport == automation.TransportIRC, Close: func() error {
 		if ircSender != nil {
 			return ircSender.Close()
 		}

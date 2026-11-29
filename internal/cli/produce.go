@@ -26,12 +26,12 @@ import (
 const maxProduceRecord = 64 * 1024
 
 type producerOptions struct {
-	transport, authMode, senderLogin, sharedChat string
-	action                                       bool
+	transport                         automation.Transport
+	authMode, senderLogin, sharedChat string
 	dataOptions
 	messages, files                              stringList
 	inputFormat, delimiter, reply, onError, rate string
-	skipEmpty, broadcast, dryRun                 bool
+	action, skipEmpty, broadcast, dryRun         bool
 	interval, timeout, duration                  time.Duration
 }
 type producerInput struct {
@@ -47,7 +47,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, ex
 	fs := flag.NewFlagSet("produce", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	addDataFlags(fs, &o.dataOptions, false)
-	fs.StringVar(&o.transport, "transport", "helix", "send transport: helix or explicit unconfirmed irc")
+	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportHelix), "send transport: helix or explicit unconfirmed irc")
 	fs.StringVar(&o.authMode, "auth", "user", "authorization: user or app")
 	fs.StringVar(&o.senderLogin, "sender", "", "explicit app-token sender login")
 	fs.StringVar(&o.sharedChat, "shared-chat", "", "app-token delivery: source or all (default source)")
@@ -93,11 +93,11 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, ex
 	if err := validateDataOptions(&o.dataOptions); err != nil {
 		return invalid(err.Error())
 	}
-	if o.transport != "helix" && o.transport != "irc" || o.authMode != "user" && o.authMode != "app" {
+	if o.transport != automation.TransportHelix && o.transport != automation.TransportIRC || o.authMode != "user" && o.authMode != "app" {
 		return invalid("transport must be helix or irc; auth must be user or app")
 	}
 	if o.authMode == "app" {
-		if o.transport != "helix" || o.senderLogin == "" {
+		if o.transport != automation.TransportHelix || o.senderLogin == "" {
 			return invalid("app sending requires Helix and explicit --sender")
 		}
 		if o.sharedChat == "" {
@@ -114,7 +114,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, ex
 	} else if o.senderLogin != "" || o.sharedChat != "" {
 		return invalid("sender/shared-chat options require --auth app")
 	}
-	if o.action && (o.transport != "irc" || o.inputFormat == "jsonl") {
+	if o.action && (o.transport != automation.TransportIRC || o.inputFormat == "jsonl") {
 		return invalid("--action requires IRC lines input; JSONL uses per-record action")
 	}
 	if len(o.messages) > 0 && len(o.files) > 0 {
@@ -168,7 +168,7 @@ func validateProducerInput(raw []byte, o producerOptions) (producerInput, []stri
 		input.Reply = o.reply
 		input.Action = o.action
 	}
-	if input.Action && o.transport != "irc" {
+	if input.Action && o.transport != automation.TransportIRC {
 		return input, nil, errors.New("action messages require explicit --transport irc")
 	}
 	if input.Action && utf8.RuneCountInString(input.Text) > 491 {
@@ -299,7 +299,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 				}
 				return false
 			}
-			receipt := automation.SendResult{SchemaVersion: 1, Type: "send_result", InputIndex: index, ClientID: input.ClientID, Channel: automation.Channel{Login: channel}, Status: "validated", ObservedAt: time.Now().UTC()}
+			receipt := automation.SendResult{SchemaVersion: 1, Type: automation.RecordTypeSendResult, InputIndex: index, ClientID: input.ClientID, Channel: automation.Channel{Login: channel}, Status: "validated", ObservedAt: time.Now().UTC()}
 			failure := exitOK
 			if err != nil {
 				receipt.Status = "invalid"
@@ -314,7 +314,7 @@ func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader,
 					outputOrStorageFailure = true
 				}
 			}
-			receipt.Transport = automation.Transport(o.transport)
+			receipt.Transport = o.transport
 			receipt.Authorization = o.authMode
 			if o.authMode == "app" {
 				sourceOnly := o.sharedChat != "all"

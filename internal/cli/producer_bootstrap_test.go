@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/producer"
@@ -27,8 +28,8 @@ import (
 // network call.
 
 func TestNewProducerDeliveryRejectsMissingTokenBeforeNetwork(t *testing.T) {
-	for _, transport := range []string{"helix", "irc"} {
-		t.Run(transport, func(t *testing.T) {
+	for _, transport := range []automation.Transport{automation.TransportHelix, automation.TransportIRC} {
+		t.Run(string(transport), func(t *testing.T) {
 			cfg := config.Default()
 			opts := producerOptions{transport: transport, dataOptions: dataOptions{connectTimeout: time.Second}, timeout: time.Second}
 

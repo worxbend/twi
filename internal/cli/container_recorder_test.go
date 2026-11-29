@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
@@ -40,7 +41,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	r := newRunner()
-	r.recordReader = func(context.Context, dataOptions, string) (*chatservice.Service, error) {
+	r.recordReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{Channels: []string{"alpha"}, Factory: func(context.Context) (chatservice.Reader, error) { return containerRecorderReader{}, nil }})
 	}
 	path := "/state/private/history.db"

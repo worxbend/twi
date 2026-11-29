@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -18,7 +19,7 @@ type chatOptions struct {
 	account       string
 	recordHistory string
 	historyPath   string
-	transport     string
+	transport     automation.Transport
 	channels      channelFlags
 	configPath    string
 	mock          bool
@@ -35,7 +36,7 @@ func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code exi
 	addConfigFlag(fs, &opts.configPath)
 	fs.StringVar(&opts.account, "account", "", "explicit named credential account")
 	fs.BoolVar(&opts.allowSend, "allow-send", false, "enable separately authenticated acknowledged Helix sends")
-	fs.StringVar(&opts.transport, "transport", "irc", "live reader transport: irc or eventsub")
+	fs.StringVar((*string)(&opts.transport), "transport", string(automation.TransportIRC), "live reader transport: irc or eventsub")
 	fs.StringVar(&opts.historyPath, "history", "", "attach read-only to recorded history; does not start a recorder")
 	fs.StringVar(&opts.recordHistory, "record-history", "", "record observed TUI chat to a private history database")
 	fs.BoolVar(&opts.mock, "mock", false, "run against the built-in mock chat source")
@@ -47,7 +48,7 @@ func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code exi
 		}
 		return opts, exitUsage, false
 	}
-	if opts.transport != "irc" && opts.transport != "eventsub" {
+	if opts.transport != automation.TransportIRC && opts.transport != automation.TransportEventSub {
 		fmt.Fprintln(stderr, "transport must be irc or eventsub")
 		return opts, exitUsage, false
 	}
@@ -100,7 +101,7 @@ func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stde
 	if opts.mock {
 		return runMockChatContext(ctx, cfg, stdout, stderr)
 	}
-	if opts.transport == "eventsub" {
+	if opts.transport == automation.TransportEventSub {
 		return r.runServiceChat(ctx, cfg, opts, stdout, stderr)
 	}
 	return r.runLiveChatSessionContext(ctx, cfg, stdout, stderr, opts)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/history"
@@ -50,7 +51,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	}
 	if opts.recordHistory != "" {
 		var err error
-		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), "irc")
+		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), automation.TransportIRC)
 		if err != nil {
 			fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
 			return exitLocalIO

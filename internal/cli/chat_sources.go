@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/worxbend/twi/internal/app"
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/history"
@@ -44,7 +43,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	var recorder *history.Attachment
 	if opts.recordHistory != "" {
 		var err error
-		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), automation.Transport(opts.transport))
+		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return exitLocalIO
@@ -62,7 +61,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	source, err := app.NewServiceChatSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
 		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: defaultConnectTimeout}, opts.transport)
-	}, automation.Transport(opts.transport), capture)
+	}, opts.transport, capture)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return classifyDataError(err)
@@ -80,7 +79,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		}
 		display = &serviceSendingSource{ServiceChatSource: source, acknowledgedSender: sender}
 	}
-	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + opts.transport}); err != nil {
+	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + string(opts.transport)}); err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return exitInternal
 	}
