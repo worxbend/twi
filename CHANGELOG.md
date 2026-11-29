@@ -87,6 +87,12 @@ report their build revision and `development` unless an explicit version is supp
   wizard and in channels it takes from the config file or environment, so
   `a,A,a` is saved as `a`. The first spelling and the order are kept, as the
   `--channel` and `--channels` flags already did.
+- In `twi chat`, the "refreshed OAuth credentials but could not save them"
+  warning names only the refresh whose save failed. A failed save during the
+  hourly token check used to surface later, on an unrelated refresh that had
+  saved nothing; it now goes to the debug log as
+  `cli.irc.validate_refresh.persistence_failed`, and the refreshed token
+  stays in use either way.
 - `--help` prints to stdout and exits 0 in every command, so
   `twi consume --help | less` shows it. `chat`, `consume`, `record`,
   `doctor`, `history search`, `config show|path` and `profile list|show|set`

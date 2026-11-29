@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -148,7 +149,7 @@ func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
 		}),
 		Persist: func(context.Context, auth.RefreshResult) error { return diskFull }}
-	account := sharedIRCRefresh(authConfig, holder)
+	account := sharedIRCRefresh(authConfig, holder, debuglog.Logger{})
 
 	refreshed, err := account.refresh(context.Background(), time.Now())
 

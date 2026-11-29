@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -29,16 +30,16 @@ import (
 // One token manager serves every reconnect, so the account's validation and
 // refresh state outlives each connection.
 func liveIRCTransportFactory(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) livechat.ChatTransportFactory {
-	account := liveIRCAuth(cfg, holder, credentialStatus)
+	account := liveIRCAuth(cfg, holder, logger, credentialStatus)
 	return func(context.Context) (twitch.ChatClient, error) {
 		return irc.NewClient(liveIRCConfig(cfg, holder, account, logger))
 	}
 }
 
 // liveIRCAuth is the chat session's token upkeep over one runtimeauth manager.
-func liveIRCAuth(cfg config.Config, holder *credentials.Holder, credentialStatus credentials.Resolution) ircAuth {
+func liveIRCAuth(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) ircAuth {
 	creds := auth.TokenCredentialsFor(holder.Current())
-	return sharedIRCRefresh(newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder)
+	return sharedIRCRefresh(newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder, logger)
 }
 
 // liveIRCConfig assembles the transport config from the credentials that are
@@ -97,48 +98,104 @@ type ircAuth struct {
 	validate  func(context.Context) error
 }
 
-// sharedIRCRefresh keeps token rotation and persistence inside the account lock.
-func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder) ircAuth {
-	var persistenceErr error
-	var persistenceMu sync.Mutex
+// sharedIRCRefresh keeps token rotation and persistence inside the account
+// lock. Persist reports a failed save to the manager, which keeps the new
+// token active. The IRC refresh that asked for that rotation reports the
+// failure through OnOAuthRefresh; a refresh the hourly validation started
+// has no such hook and logs it.
+func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder, logger debuglog.Logger) ircAuth {
 	persist := authConfig.Persist
 	authConfig.Persist = func(ctx context.Context, refreshed auth.RefreshResult) error {
 		holder.ApplyRefresh(refreshed)
-		if persist != nil {
-			err := persist(ctx, refreshed)
-			persistenceMu.Lock()
-			persistenceErr = err
-			persistenceMu.Unlock()
+		if persist == nil {
+			return nil
 		}
-		// IRC already reports persistence failures without abandoning the active token.
+		if err := persist(ctx, refreshed); err != nil {
+			return &unsavedRotation{err: err}
+		}
 		return nil
 	}
-	manager := runtimeauth.New(authConfig)
-	refresh := func(ctx context.Context, at time.Time) (auth.RefreshResult, error) {
-		if err := manager.Refresh(ctx); err != nil {
-			return auth.RefreshResult{}, err
-		}
-		current := manager.Credentials()
-		refreshed := auth.RefreshResult{AccessToken: current.OAuthToken, RefreshToken: current.RefreshToken, RefreshedAt: at, RefreshTokenUpdated: true}
-		holder.ApplyRefresh(refreshed)
-		return refreshed, nil
+	upkeep := &ircTokenUpkeep{manager: runtimeauth.New(authConfig), holder: holder, logger: logger}
+	return ircAuth{refresh: upkeep.refresh, onRefresh: upkeep.onRefresh, validate: upkeep.validate}
+}
+
+// unsavedRotation is a rotation the token manager installed but could not
+// save: the new token works for this session only.
+type unsavedRotation struct{ err error }
+
+func (u *unsavedRotation) Error() string { return u.err.Error() }
+
+func (u *unsavedRotation) Unwrap() error { return u.err }
+
+// ircTokenUpkeep is the chat session's token upkeep over one manager.
+type ircTokenUpkeep struct {
+	manager *runtimeauth.Manager
+	holder  *credentials.Holder
+	logger  debuglog.Logger
+
+	mu sync.Mutex
+	// unsaved is the save failure of the rotation refresh last returned. The
+	// IRC client calls OnOAuthRefresh with that rotation right after, and
+	// only that call reports it.
+	unsaved rotationWarning
+}
+
+// rotationWarning is the save failure, nil when the save worked, of the
+// rotation to token.
+type rotationWarning struct {
+	token secret.Secret
+	err   error
+}
+
+func (u *ircTokenUpkeep) refresh(ctx context.Context, at time.Time) (auth.RefreshResult, error) {
+	warning, err := u.keepUnsaved(ctx, u.manager.Refresh(ctx))
+	if err != nil {
+		return auth.RefreshResult{}, err
 	}
-	// A Validate that adopts the token another process saved installs it
-	// without calling Persist, so the holder catches up here.
-	validate := func(ctx context.Context) error {
-		err := manager.Validate(ctx)
-		if current := manager.Credentials(); current.OAuthToken != holder.Current().Access {
-			holder.ApplyRefresh(auth.RefreshResult{AccessToken: current.OAuthToken, RefreshToken: current.RefreshToken})
-		}
-		return err
+	current := u.manager.Credentials()
+	refreshed := auth.RefreshResult{AccessToken: current.OAuthToken, RefreshToken: current.RefreshToken, RefreshedAt: at, RefreshTokenUpdated: true}
+	u.holder.ApplyRefresh(refreshed)
+	u.mu.Lock()
+	u.unsaved = rotationWarning{token: refreshed.AccessToken, err: warning}
+	u.mu.Unlock()
+	return refreshed, nil
+}
+
+// onRefresh returns the save failure of refreshed, once.
+func (u *ircTokenUpkeep) onRefresh(_ context.Context, refreshed auth.RefreshResult) error {
+	u.holder.ApplyRefresh(refreshed)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	warning := u.unsaved
+	u.unsaved = rotationWarning{}
+	if warning.token != refreshed.AccessToken {
+		return nil
 	}
-	callback := func(_ context.Context, refreshed auth.RefreshResult) error {
-		holder.ApplyRefresh(refreshed)
-		persistenceMu.Lock()
-		err := persistenceErr
-		persistenceErr = nil
-		persistenceMu.Unlock()
-		return err
+	return warning.err
+}
+
+// validate is the hourly token check. A Validate that adopts the token
+// another process saved installs it without calling Persist, so the holder
+// catches up here.
+func (u *ircTokenUpkeep) validate(ctx context.Context) error {
+	warning, err := u.keepUnsaved(ctx, u.manager.Validate(ctx))
+	if warning != nil {
+		u.logger.Log(ctx, "cli.irc.validate_refresh.persistence_failed", debuglog.Err("error", warning))
 	}
-	return ircAuth{refresh: refresh, onRefresh: callback, validate: validate}
+	if current := u.manager.Credentials(); current.OAuthToken != u.holder.Current().Access {
+		u.holder.ApplyRefresh(auth.RefreshResult{AccessToken: current.OAuthToken, RefreshToken: current.RefreshToken})
+	}
+	return err
+}
+
+// keepUnsaved splits a save failure off err: the rotation stays active, so
+// it is a warning, not a failed refresh. The manager returned before
+// validating the token it installed, so keepUnsaved validates it, as the
+// manager does after a saved rotation.
+func (u *ircTokenUpkeep) keepUnsaved(ctx context.Context, err error) (warning, failure error) {
+	var unsaved *unsavedRotation
+	if !errors.As(err, &unsaved) {
+		return nil, err
+	}
+	return unsaved.err, u.manager.Validate(ctx)
 }
