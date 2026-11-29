@@ -10,13 +10,6 @@ import (
 
 var credentialRedactor = secret.NewRedactor()
 
-var (
-	ErrReconnectUnavailable = errors.New("manual reconnect unavailable for this chat source")
-	ErrReconnectInProgress  = errors.New("manual reconnect already in progress")
-	ErrLiveChatClientClosed = errors.New("live chat client closed")
-	ErrLiveChatDisconnected = errors.New("live chat client disconnected; reconnect with ctrl+r")
-)
-
 // authFailedDetail is shared by the notice-driven and error-driven auth
 // failure paths so the two cannot drift apart.
 const authFailedDetail = "Twitch IRC authentication failed; verify username, OAuth token, and chat:read scope"
