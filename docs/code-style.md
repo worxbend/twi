@@ -19,15 +19,16 @@ enforced by tests in `internal/archtest` (T-002, T-003), run by `go test ./...`.
 needs an edge ADR 0011 denies amends the ADR in the same change.
 
 `internal/app` is presentation only: Bubble Tea model, update loop, view
-composition, per-channel UI state. The current code still breaks this rule, so
-new code must not copy it: chat transport adapters and recording orchestration
-still in `app` (`service_chat.go`, `service_irc.go`, `history_chat.go`,
-`recording.go`) are moving to `internal/livechat` and `internal/capture`; do
-not add more.
+composition, per-channel UI state. Chat sources live in `internal/livechat`
+(the `Source` and `Sender` ports, the live and history sources, and the
+`Recorder` hand-off); `app` consumes them through `livechat.Source` and its
+own narrow capability interfaces. Do not add transport, storage or recording
+code to `app`.
 
 Test fakes do not ship in production files. Put them in `_test.go` files or a
 `*test` support package (`internal/auth/authtest`,
-`internal/storage/storagetest`, `internal/twitch/twitchtest`). `internal/archtest`
+`internal/storage/storagetest`, `internal/twitch/twitchtest`,
+`internal/livechat/livechattest`). `internal/archtest`
 fails when production code imports a `*test` package. The `--mock` chat source
 (`internal/app/mock_source.go`) is a product feature, not a test double, and
 stays in production.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/notify"
 )
 
@@ -28,6 +29,6 @@ func withDesktopNotifier(opts app.ClientOptions) app.ClientOptions {
 	return opts
 }
 
-func runClientWithDesktopNotifier(w io.Writer, cfg config.Config, source app.ChatSource, opts app.ClientOptions) error {
+func runClientWithDesktopNotifier(w io.Writer, cfg config.Config, source livechat.Source, opts app.ClientOptions) error {
 	return app.RunClientWithOptions(w, cfg, source, withDesktopNotifier(opts))
 }

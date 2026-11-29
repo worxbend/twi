@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
@@ -71,7 +72,7 @@ var exitPins = []exitPin{
 	}},
 	{name: "chat IRC TUI failure fails internally", want: 1, stderr: "live chat: terminal gone", args: func(t *testing.T, r *runner) []string {
 		withLiveToken(t, r, twitch.TokenValidationValid)
-		r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+		r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 			return livechattest.NewFake(1), nil
 		}
 		withFailingTUI(r)
@@ -280,7 +281,7 @@ func withLiveToken(t *testing.T, r *runner, status twitch.TokenValidationStatus)
 }
 
 func withFailingTUI(r *runner) {
-	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error {
+	r.runLiveChat = func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error {
 		return errors.New("terminal gone")
 	}
 }

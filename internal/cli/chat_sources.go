@@ -11,25 +11,26 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path string, stdout, stderr io.Writer, allowSend ...bool) exitCode {
-	source, err := app.NewHistoryChatSource(ctx, openHistoryFeed(path), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
+	source, err := livechat.NewHistorySource(ctx, openHistoryFeed(path), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
 	if err != nil {
 		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
 	}
 	defer source.Close()
-	var display app.ChatSource = source
+	var display livechat.Source = source
 	if len(allowSend) > 0 && allowSend[0] {
 		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return classifyProducerError(err)
 		}
-		display = &historySendingSource{HistoryChatSource: source, acknowledgedSender: sender}
+		display = &historySendingSource{HistorySource: source, acknowledgedSender: sender}
 		cfg.Twitch.Username = sender.delivery.Identity().Login
 	}
 	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, SourceDetail: "local history"}); err != nil {
@@ -55,11 +56,11 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 			}
 		}()
 	}
-	var capture app.ChatRecorder
+	var capture livechat.Recorder
 	if recorder != nil {
 		capture = recorder
 	}
-	source, err := app.NewServiceChatSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
+	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
 		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: defaultConnectTimeout}, opts.transport)
 	}, opts.transport, capture)
 	if err != nil {
@@ -70,14 +71,14 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	if login := source.Identity().Login; login != "" {
 		cfg.Twitch.Username = login
 	}
-	var display app.ChatSource = source
+	var display livechat.Source = source
 	if opts.allowSend {
 		sender, err := r.newStoredAcknowledgedSender(ctx, cfg)
 		if err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return classifyProducerError(err)
 		}
-		display = &serviceSendingSource{ServiceChatSource: source, acknowledgedSender: sender}
+		display = &serviceSendingSource{ServiceSource: source, acknowledgedSender: sender}
 	}
 	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + string(opts.transport)}); err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
@@ -91,14 +92,14 @@ type acknowledgedSender struct {
 	mu       sync.Mutex
 }
 
-func (s *acknowledgedSender) Send(ctx context.Context, request app.SendRequest) (app.SendResult, error) {
+func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequest) (livechat.SendResult, error) {
 	if request.Action {
-		return app.SendResult{}, errors.New("acknowledged Helix sender does not support /me actions")
+		return livechat.SendResult{}, errors.New("acknowledged Helix sender does not support /me actions")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	receipt, code := s.delivery.Deliver(ctx, request.Channel, request.Text, request.ReplyToMessageID)
-	result := app.SendResult{MessageID: receipt.MessageID, Detail: receipt.Status}
+	result := livechat.SendResult{MessageID: receipt.MessageID, Detail: receipt.Status}
 	if exitCode(code) == exitOK {
 		result.AcceptedAt = receipt.ObservedAt
 		return result, nil
@@ -135,18 +136,18 @@ func (r *runner) newAcknowledgedSender(ctx context.Context, cfg config.Config, s
 }
 
 type historySendingSource struct {
-	*app.HistoryChatSource
+	*livechat.HistorySource
 	*acknowledgedSender
 }
 type serviceSendingSource struct {
-	*app.ServiceChatSource
+	*livechat.ServiceSource
 	*acknowledgedSender
 }
 type ircSendingSource struct {
-	*app.ServiceIRCClient
+	*livechat.IRCSource
 	sender *acknowledgedSender
 }
 
-func (s *ircSendingSource) Send(ctx context.Context, request app.SendRequest) (app.SendResult, error) {
+func (s *ircSendingSource) Send(ctx context.Context, request livechat.SendRequest) (livechat.SendResult, error) {
 	return s.sender.Send(ctx, request)
 }

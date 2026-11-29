@@ -8,12 +8,12 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -63,7 +63,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 			}
 		}()
 	}
-	var capture app.ChatRecorder
+	var capture livechat.Recorder
 	if recorder != nil {
 		capture = recorder
 	}
@@ -80,8 +80,8 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 			return classifyProducerError(err)
 		}
-		if ircSource, ok := client.(*app.ServiceIRCClient); ok {
-			client = &ircSendingSource{ServiceIRCClient: ircSource, sender: sender}
+		if ircSource, ok := client.(*livechat.IRCSource); ok {
+			client = &ircSendingSource{IRCSource: ircSource, sender: sender}
 		} else {
 			_ = client.Close()
 			fmt.Fprintln(stderr, "acknowledged sends require the shared IRC source")

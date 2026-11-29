@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -52,11 +53,11 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 
 	var gotChannels []string
 	fake := livechattest.NewFake(1)
-	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
 		gotChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil
 	}
-	r.runLiveChat = func(stdout io.Writer, cfg config.Config, client app.ChatSource, opts app.ClientOptions) error {
+	r.runLiveChat = func(stdout io.Writer, cfg config.Config, client livechat.Source, opts app.ClientOptions) error {
 		if client != fake {
 			t.Fatalf("runLiveChat client = %#v, want fake", client)
 		}
@@ -97,7 +98,7 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
-	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 		t.Fatal("newChatSource called after definitive token validation failure")
 		return nil, nil
 	}
@@ -147,7 +148,7 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 	r.newLiveTokenValidator = func() twitch.TokenValidator {
 		return fakeValidator
 	}
-	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 		t.Fatal("newChatSource called after definitive token validation failure")
 		return nil, nil
 	}
@@ -192,11 +193,11 @@ func TestLiveChatUsesTokenLoginWhenConfiguredUsernameDisagrees(t *testing.T) {
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
 
 	var connectedAs string
-	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
 		connectedAs = cfg.Twitch.Username
 		return livechattest.NewFake(1), nil
 	}
-	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
+	r.runLiveChat = func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error { return nil }
 
 	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "someoneelse")
 
@@ -231,11 +232,11 @@ func TestLiveChatDerivesUsernameWhenNoneConfigured(t *testing.T) {
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
 
 	var connectedAs string
-	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
 		connectedAs = cfg.Twitch.Username
 		return livechattest.NewFake(1), nil
 	}
-	r.runLiveChat = func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error { return nil }
+	r.runLiveChat = func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error { return nil }
 
 	run := runCLI(t, r, "chat", "--config", t.TempDir()+"/missing.toml", "--channel", "example")
 
@@ -267,7 +268,7 @@ func TestLiveChatMissingScopesStillBlockStartup(t *testing.T) {
 		},
 	})
 	r.newLiveTokenValidator = func() twitch.TokenValidator { return fakeValidator }
-	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 		t.Fatal("newChatSource called despite missing required scopes")
 		return nil, nil
 	}
@@ -297,10 +298,10 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 		return fakeValidator
 	}
 	fakeClient := livechattest.NewFake(1)
-	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 		return fakeClient, nil
 	}
-	r.runLiveChat = func(stdout io.Writer, _ config.Config, client app.ChatSource, _ app.ClientOptions) error {
+	r.runLiveChat = func(stdout io.Writer, _ config.Config, client livechat.Source, _ app.ClientOptions) error {
 		if client != fakeClient {
 			t.Fatalf("runLiveChat client = %#v, want fake", client)
 		}
@@ -333,10 +334,10 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use env/config; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
 	}
 	fake := livechattest.NewFake(1)
-	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 		return fake, nil
 	}
-	r.runLiveChat = func(stdout io.Writer, _ config.Config, client app.ChatSource, _ app.ClientOptions) error {
+	r.runLiveChat = func(stdout io.Writer, _ config.Config, client livechat.Source, _ app.ClientOptions) error {
 		if client != fake {
 			t.Fatalf("runLiveChat client = %#v, want fake", client)
 		}
@@ -365,11 +366,11 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 	var gotFactoryChannels []string
 	var gotRunChannels []string
 	fake := livechattest.NewFake(1)
-	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
 		gotFactoryChannels = append([]string(nil), cfg.DefaultChannels...)
 		return fake, nil
 	}
-	r.runLiveChat = func(_ io.Writer, cfg config.Config, client app.ChatSource, _ app.ClientOptions) error {
+	r.runLiveChat = func(_ io.Writer, cfg config.Config, client livechat.Source, _ app.ClientOptions) error {
 		if client != fake {
 			t.Fatalf("runLiveChat client = %#v, want fake", client)
 		}

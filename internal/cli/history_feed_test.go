@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -31,12 +31,12 @@ func TestHistorySourceReplaysFollowsAndCannotSend(t *testing.T) {
 	if _, _, err := writer.Append(ctx, record); err != nil {
 		t.Fatal(err)
 	}
-	source, err := app.NewHistoryChatSource(ctx, openHistoryFeed(path), []string{"#Alpha"}, 10)
+	source, err := livechat.NewHistorySource(ctx, openHistoryFeed(path), []string{"#Alpha"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer source.Close()
-	if _, ok := any(source).(app.ChatSender); ok {
+	if _, ok := any(source).(livechat.Sender); ok {
 		t.Fatal("history reader unexpectedly implements sends")
 	}
 	receive := func(want string) {

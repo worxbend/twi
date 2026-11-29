@@ -210,7 +210,7 @@ versioned public DTOs; `internal/output` encodes safe JSONL/text records. CLI
 composition supplies cancellation and streams without starting terminal state
 for headless commands.
 
-`app.ServiceChatSource` records each live event before it hands the event to
+`livechat.ServiceSource` records each live event before it hands the event to
 the UI, on one goroutine, so UI delivery must never block capture. Messages,
 user states and memberships drop at once when their UI buffer is full.
 Moderation events (deletions, bans, timeouts) get a bounded wait of 250 ms,

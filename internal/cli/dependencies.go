@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -27,9 +28,9 @@ type runner struct {
 	recordReader                   func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error)
 	account                        string
 	newNamedCredentialStore        func(string) (storage.CredentialStore, error)
-	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error)
+	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder livechat.Recorder) (livechat.Source, error)
 	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentialHolder) app.ClientOptions
-	runLiveChat                    func(io.Writer, config.Config, app.ChatSource, app.ClientOptions) error
+	runLiveChat                    func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error
 	newDoctorTokenValidator        func() twitch.TokenValidator
 	newLiveTokenValidator          func() twitch.TokenValidator
 	doctorReachabilityProbe        func(context.Context) error
@@ -57,8 +58,8 @@ func newRunner() *runner {
 		return r.makeDataReader(ctx, o, transport)
 	}
 	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) { return storage.NewNamedCredentialStore(name) }
-	r.newChatSource = func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder app.ChatRecorder) (app.ChatSource, error) {
-		return app.NewServiceIRCClient(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
+	r.newChatSource = func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder livechat.Recorder) (livechat.Source, error) {
+		return livechat.NewIRCSource(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
 	}
 	r.newLiveClientOptionsWithHolder = newLiveClientOptions
 	r.runLiveChat = runClientWithDesktopNotifier

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -134,7 +134,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 			Scopes:   []twitch.TokenScope{twitch.ScopeChatRead, twitch.ScopeChatEdit},
 		}})
 	}
-	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, app.ChatRecorder) (app.ChatSource, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
 		return livechattest.NewFake(1), nil
 	}
 	var senderAuth runtimeauth.Config
@@ -171,16 +171,16 @@ func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 	sender := &acknowledgedSender{}
 	tests := []struct {
 		name   string
-		source app.ChatSender
+		source livechat.Sender
 	}{
 		{name: "acknowledged sender", source: sender},
 		{name: "irc sending source", source: &ircSendingSource{sender: sender}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := tt.source.Send(context.Background(), app.SendRequest{Channel: "alpha", Text: "waves", Action: true})
+			result, err := tt.source.Send(context.Background(), livechat.SendRequest{Channel: "alpha", Text: "waves", Action: true})
 
-			if err == nil || err.Error() != "acknowledged Helix sender does not support /me actions" || result != (app.SendResult{}) {
+			if err == nil || err.Error() != "acknowledged Helix sender does not support /me actions" || result != (livechat.SendResult{}) {
 				t.Fatalf("Send(action) = %+v, %v; want empty result and the /me refusal", result, err)
 			}
 		})

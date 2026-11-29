@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
@@ -23,7 +23,7 @@ import (
 // between rotates both tokens. Reading through the holder is what makes ctrl+r
 // work after a refresh; capturing cfg by value is what made it rebuild the
 // client with credentials Twitch had already invalidated.
-func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) app.ChatTransportFactory {
+func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) livechat.ChatTransportFactory {
 	return func(context.Context) (twitch.ChatClient, error) {
 		return irc.NewClient(liveIRCConfig(cfg, holder, logger, credentialStatus))
 	}
