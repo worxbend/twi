@@ -22,8 +22,7 @@ import (
 
 // runner owns dependency overrides for one invocation. No mutable command factories are shared.
 type runner struct {
-	environ    []string // KEY=value process environment; commands read no other
-	setupInput io.Reader
+	environ []string // KEY=value process environment; commands read no other
 	dataDeps
 	credentialDeps
 	chatDeps
@@ -35,7 +34,7 @@ type runner struct {
 // not when built, so a test may replace r.environ or another seam after
 // newRunner returns.
 func newRunner() *runner {
-	r := &runner{environ: os.Environ(), setupInput: os.Stdin}
+	r := &runner{environ: os.Environ()}
 	r.dataDeps = dataDeps{
 		openDelivery: newProducerDelivery,
 		openReader:   r.makeDataReader,
@@ -96,7 +95,6 @@ func newDoctorDeps(r *runner) doctorDeps {
 	}
 }
 
-func Run(args []string, stdout, stderr io.Writer) int { return newRunner().Run(args, stdout, stderr) }
 func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return newRunner().RunContext(ctx, args, stdin, stdout, stderr)
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 )
@@ -91,15 +90,6 @@ Environment:
   TWI_DEBUG_LOG
   TWI_DEBUG_LOG_PATH
 `
-
-// Run executes the command line entrypoint. It returns a process exit code.
-func (r *runner) Run(args []string, stdout, stderr io.Writer) int {
-	input := io.Reader(os.Stdin)
-	if len(args) > 0 && args[0] == "setup" {
-		input = r.setupInput
-	}
-	return r.RunContext(context.Background(), args, input, stdout, stderr)
-}
 
 // RunContext executes commands with caller-owned cancellation and streams.
 // Commands return exitCode; it becomes an int only at this boundary.

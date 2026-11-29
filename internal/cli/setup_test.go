@@ -312,7 +312,7 @@ func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
 	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 	path := filepath.Join(t.TempDir(), "config.toml")
 
-	r.setupInput = strings.NewReader(strings.Join([]string{
+	input := strings.Join([]string{
 		"viewer",
 		"client-id",
 		"#one, two",
@@ -320,7 +320,7 @@ func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
 		"reduced",
 		"n",
 		"login",
-	}, "\n") + "\n")
+	}, "\n") + "\n"
 
 	credentialStore := installMemoryCredentialStore(r)
 	login := installFakeLogin(t, r,
@@ -329,7 +329,7 @@ func TestSetupWizardPromptsAndRunsFakeLoginHandoff(t *testing.T) {
 	)
 	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
 
-	run := runCLI(t, r, "setup", "--config", path)
+	run := runCLIWithInput(t, r, input, "setup", "--config", path)
 
 	if run.code != 0 {
 		t.Fatalf("Run returned %d, want 0; stderr=%q stdout=%q", run.code, run.stderr, run.stdout)

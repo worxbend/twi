@@ -21,7 +21,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
-// cliResult is the exit code and captured output of one runner.Run call.
+// cliResult is the exit code and captured output of one runner.RunContext call.
 type cliResult struct {
 	code   int
 	stdout string
@@ -48,10 +48,17 @@ func setEnv(r *runner, entries ...string) {
 	r.environ = append(r.environ, entries...)
 }
 
+// runCLI runs args on r with empty standard input.
 func runCLI(t *testing.T, r *runner, args ...string) cliResult {
 	t.Helper()
+	return runCLIWithInput(t, r, "", args...)
+}
+
+// runCLIWithInput runs args on r with stdin as standard input.
+func runCLIWithInput(t *testing.T, r *runner, stdin string, args ...string) cliResult {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := r.Run(args, &stdout, &stderr)
+	code := r.RunContext(context.Background(), args, strings.NewReader(stdin), &stdout, &stderr)
 	return cliResult{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
