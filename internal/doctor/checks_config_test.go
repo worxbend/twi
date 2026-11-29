@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/theme"
 )
 
 // SEC-004: doctor reports a config file that holds credentials but is
@@ -68,7 +69,7 @@ func TestDoctorNamesEveryUnknownModeWithItsLabel(t *testing.T) {
 	cfg.Features.MessageLayout = "f"
 	cfg.Features.BadgeMode = "g"
 
-	check := featureModesCheck(cfg)
+	check := featureModesCheck(cfg, theme.Names())
 	const want = "; unknown: avatar=a, animation=b, theme=c, stream_status=d, " +
 		"emote_autocomplete=e, message_layout=f, badge_mode=g"
 	if check.Status != StatusWarn || !strings.HasSuffix(check.Detail, want) {

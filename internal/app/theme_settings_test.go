@@ -185,7 +185,7 @@ func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 	if model.themeSettings.selected != len(names)-1 {
 		t.Fatalf("selected after end = %d, want %d", model.themeSettings.selected, len(names)-1)
 	}
-	last, _ := theme.ResolvePalette(names[len(names)-1], cfg.Features.ThemeCustom)
+	last, _ := theme.ResolvePalette(names[len(names)-1], theme.Palette(cfg.Features.ThemeCustom))
 	if model.theme != last {
 		t.Fatalf("theme after end = %+v, want %+v", model.theme, last)
 	}

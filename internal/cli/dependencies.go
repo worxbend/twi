@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
@@ -85,6 +86,7 @@ func newDoctorDeps(r *runner) doctorDeps {
 		buildDoctorReport: func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 			return doctor.RunWithOptions(ctx, cfg, doctor.Options{
 				Environ:           r.environ,
+				ThemeNames:        theme.Names(),
 				ConfigLoadError:   cfgErr,
 				ReachabilityProbe: r.doctorReachabilityProbe,
 				TokenValidator:    r.newDoctorTokenValidator(),

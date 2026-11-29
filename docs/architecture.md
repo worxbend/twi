@@ -127,7 +127,8 @@ Extension work should keep the same rule: the UI depends on internal interfaces 
 
 `internal/theme` resolves a `Palette` (background, foreground, accent, muted,
 border, surface, warning, error, success) from either a built-in preset name
-or a custom hex palette (`config.Config.ResolveTheme`); `internal/app` reads
+or a custom hex palette (`theme.Resolve`, fed the `config.ThemeColors` a config
+file spells; config itself does not import theme); `internal/app` reads
 one active palette (`shellModel.theme`) and every widget derives its colors
 from it. The full viewport and terminal OSC background use a slightly darker
 derived canvas, while framed panes share a raised surface, icon-bearing title,

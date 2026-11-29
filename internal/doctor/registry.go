@@ -47,6 +47,6 @@ var checks = []checker{
 	func(_ context.Context, e checkEnv) Check {
 		return legacyAssetCacheCheck(e.opts.CacheDir, e.opts.Environ)
 	},
-	func(_ context.Context, e checkEnv) Check { return featureModesCheck(e.cfg) },
+	func(_ context.Context, e checkEnv) Check { return featureModesCheck(e.cfg, e.opts.ThemeNames) },
 	func(_ context.Context, e checkEnv) Check { return streamStatusCheck(e.cfg) },
 }

@@ -48,6 +48,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 		}
 		cfg = fallback
 	}
+	cfg = withThemeColorWarnings(cfg)
 	// applyAccountCredentials already records any load error on the status it
 	// returns, so the error result itself is only a signal to skip ahead.
 	credentialStatus, _ := r.applyAccountCredentials(ctx, &cfg, account)

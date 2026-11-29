@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/theme"
 )
 
 // loadSessionConfigOrReport loads the env-merged config for a command that
@@ -18,8 +19,16 @@ func loadSessionConfigOrReport(environ []string, overrides config.Overrides, std
 		reportLoadConfigError(stderr, err)
 		return config.Config{}, false
 	}
+	cfg = withThemeColorWarnings(cfg)
 	for _, warning := range cfg.Warnings {
 		fmt.Fprintf(stderr, "warning: %s\n", warning)
 	}
 	return cfg, true
+}
+
+// withThemeColorWarnings adds a load warning per custom theme color that is
+// not a hex color: theme owns that rule, so config cannot add it itself.
+func withThemeColorWarnings(cfg config.Config) config.Config {
+	cfg.Warnings = append(cfg.Warnings, theme.CustomColorWarnings(theme.Palette(cfg.Features.ThemeCustom))...)
+	return cfg
 }

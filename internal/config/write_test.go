@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/worxbend/twi/internal/theme"
 )
 
 func TestWriteNonSecretFileCreatesConfigWithoutSecrets(t *testing.T) {
@@ -70,7 +68,7 @@ func TestWriteNonSecretFileRoundTripsThemeAndFeatureKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "twi", "config.toml")
 	cfg := Default()
 	cfg.Features.ThemeName = "custom"
-	cfg.Features.ThemeCustom = theme.Palette{
+	cfg.Features.ThemeCustom = ThemeColors{
 		Background: "#010101",
 		Foreground: "#fefefe",
 		Accent:     "#abcdef",

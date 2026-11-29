@@ -37,7 +37,10 @@ type Check struct {
 type Options struct {
 	// Environ is the only environment doctor reads, KEY=value as from
 	// os.Environ; the default cache directory is resolved from it too.
-	Environ           []string
+	Environ []string
+	// ThemeNames lists the legal theme_name values (theme.Names). doctor
+	// does not import theme, so the caller passes them.
+	ThemeNames        []string
 	CacheDir          string
 	ConfigLoadError   error
 	ReachabilityProbe ReachabilityProbe

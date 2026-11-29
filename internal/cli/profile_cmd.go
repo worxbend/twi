@@ -65,7 +65,7 @@ func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
 	if !ok {
 		return exitInternal
 	}
-	palette := theme.Resolve(cfg.Features.ThemeName, cfg.Features.ThemeCustom)
+	palette := theme.Resolve(cfg.Features.ThemeName, theme.Palette(cfg.Features.ThemeCustom))
 	fmt.Fprintf(stdout, "theme_name = %s\n", cfg.Features.ThemeName)
 	fmt.Fprintf(stdout, "background = %s\n", palette.Background)
 	fmt.Fprintf(stdout, "foreground = %s\n", palette.Foreground)

@@ -8,8 +8,8 @@ import (
 )
 
 func TestDefaultConfigValidates(t *testing.T) {
-	if problems := Default().Validate(); len(problems) != 0 {
-		t.Fatalf("Default().Validate() = %+v, want no problems", problems)
+	if problems := Default().Validate(theme.Names()); len(problems) != 0 {
+		t.Fatalf("Default().Validate(theme.Names()) = %+v, want no problems", problems)
 	}
 }
 
@@ -34,7 +34,7 @@ func TestValidateReportsEveryUnknownMode(t *testing.T) {
 		{Key: "message_layout", Value: "nonsense-layout"},
 		{Key: "badge_mode", Value: "nonsense-badge"},
 	}
-	if got := cfg.Validate(); !slices.Equal(got, want) {
+	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
 	}
 }
@@ -45,7 +45,7 @@ func TestValidateMatchesValuesExactly(t *testing.T) {
 	cfg := Default()
 	cfg.Features.MessageLayout = " Grouped "
 	want := []Problem{{Key: "message_layout", Value: " Grouped "}}
-	if got := cfg.Validate(); !slices.Equal(got, want) {
+	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
 	}
 }
@@ -57,7 +57,7 @@ func TestValidateAcceptsBlankThemeOnly(t *testing.T) {
 	cfg.Features.ThemeName = "  "
 	cfg.Features.AvatarMode = ""
 	want := []Problem{{Key: "avatar_mode", Value: ""}}
-	if got := cfg.Validate(); !slices.Equal(got, want) {
+	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
 	}
 }
@@ -66,18 +66,26 @@ func TestValidateAcceptsBlankThemeOnly(t *testing.T) {
 // palette, or a config that passes `twi doctor` would silently render the
 // default theme.
 func TestEveryAcceptedThemeNameResolves(t *testing.T) {
-	names := settingsByKey["theme_name"].oneOf.allowed()
+	names := settingsByKey["theme_name"].oneOf.allowed(theme.Names())
 	if !slices.Contains(names, theme.ThemeCustom) {
 		t.Fatalf("theme_name accepts %q, want it to include %q", names, theme.ThemeCustom)
 	}
 	for _, name := range names {
 		cfg := Default()
 		cfg.Features.ThemeName = name
-		if problems := cfg.Validate(); len(problems) != 0 {
+		if problems := cfg.Validate(theme.Names()); len(problems) != 0 {
 			t.Errorf("theme_name %q: Validate() = %+v, want no problems", name, problems)
 		}
 		if _, ok := theme.ResolvePalette(name, theme.Palette{}); !ok {
 			t.Errorf("theme_name %q passes validation but does not resolve to a palette", name)
 		}
+	}
+}
+
+// config spells the default theme name itself, because it does not import
+// theme; this keeps the copy equal to the preset name theme resolves.
+func TestDefaultThemeNameMatchesTheme(t *testing.T) {
+	if DefaultThemeName != theme.DefaultThemeName {
+		t.Fatalf("config.DefaultThemeName = %q, want theme.DefaultThemeName %q", DefaultThemeName, theme.DefaultThemeName)
 	}
 }

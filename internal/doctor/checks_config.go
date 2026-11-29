@@ -93,7 +93,7 @@ func clientSecretCheck(cfg config.TwitchConfig) Check {
 		"(a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET)")
 }
 
-func featureModesCheck(cfg config.Config) Check {
+func featureModesCheck(cfg config.Config, themeNames []string) Check {
 	features := cfg.Features
 	detail := fmt.Sprintf(
 		"avatar=%s animation=%s theme=%s stream_status=%s emote_autocomplete=%s mouse=%t layout=%s badges=%s highlight_emotes=%t full_username=%t",
@@ -108,7 +108,7 @@ func featureModesCheck(cfg config.Config) Check {
 		features.HighlightEmotes,
 		features.FullUsername,
 	)
-	if unknown := unknownFeatureModes(cfg); len(unknown) > 0 {
+	if unknown := unknownFeatureModes(cfg, themeNames); len(unknown) > 0 {
 		return warnCheck("feature modes", detail+"; unknown: "+strings.Join(unknown, ", "))
 	}
 	return okCheck("feature modes", detail)
@@ -120,9 +120,9 @@ func featureModesCheck(cfg config.Config) Check {
 // config.Validate owns every legal set, so a mode added there cannot be missed
 // here -- which used to make doctor report a valid config as "unknown". The
 // labels stay short and hand-written, because they are what the user reads.
-func unknownFeatureModes(cfg config.Config) []string {
+func unknownFeatureModes(cfg config.Config, themeNames []string) []string {
 	var unknown []string
-	for _, problem := range cfg.Validate() {
+	for _, problem := range cfg.Validate(themeNames) {
 		unknown = append(unknown, featureModeLabel(problem.Key)+"="+problem.Value)
 	}
 	return unknown

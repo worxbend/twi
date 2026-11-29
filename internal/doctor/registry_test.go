@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -75,6 +76,7 @@ func TestReportGolden(t *testing.T) {
 		cfg.Path = filepath.Join(root, "missing.toml")
 		opts := Options{
 			Environ:           []string{"TERM=xterm-256color"},
+			ThemeNames:        theme.Names(),
 			CacheDir:          filepath.Join(root, "cache"),
 			ReachabilityProbe: func(context.Context) error { return nil },
 		}

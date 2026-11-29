@@ -4,13 +4,13 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/theme"
 )
 
 // The legal values for the settings whose meaning lives here rather than in a
 // package of their own. The ones that do belong elsewhere are published by
 // their owner: display.LayoutModes, display.BadgeModes, display.MotionModes
-// and theme.PresetNames. Config.Validate checks every one of them.
+// and theme.Names, which callers pass in. Config.Validate checks every one
+// of them.
 func AvatarModes() []string            { return []string{"off", "initials"} }
 func StreamStatusModes() []string      { return []string{"auto", "off"} }
 func EmoteAutocompleteModes() []string { return []string{"auto", "off"} }
@@ -60,7 +60,7 @@ type FeatureConfig struct {
 	AvatarMode            string
 	AnimationMode         string
 	ThemeName             string
-	ThemeCustom           theme.Palette
+	ThemeCustom           ThemeColors
 	StreamStatusMode      string
 	EmoteAutocompleteMode string
 	// MessageLayout selects the chat message arrangement: "inline",
@@ -114,7 +114,7 @@ func Default() Config {
 			EnableMouse:           true,
 			AvatarMode:            "initials",
 			AnimationMode:         string(display.DefaultMotionMode),
-			ThemeName:             theme.DefaultThemeName,
+			ThemeName:             DefaultThemeName,
 			StreamStatusMode:      "auto",
 			EmoteAutocompleteMode: "auto",
 			MessageLayout:         string(display.DefaultLayoutMode),

@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -407,8 +408,9 @@ func TestDoctorWarnsOnUnknownThemeAndStreamStatusModes(t *testing.T) {
 	cfg.Features.EmoteAutocompleteMode = "sometimes"
 
 	report := RunWithOptions(context.Background(), cfg, Options{
-		Environ:  []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
-		CacheDir: filepath.Join(t.TempDir(), "cache"),
+		Environ:    []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
+		ThemeNames: theme.Names(),
+		CacheDir:   filepath.Join(t.TempDir(), "cache"),
 	})
 
 	check := doctorCheck(t, report, "feature modes")
@@ -478,7 +480,7 @@ func TestDoctorWarnsOnUnknownLayoutAndBadgeModes(t *testing.T) {
 	cfg.Features.MessageLayout = "sideways"
 	cfg.Features.BadgeMode = "sparkles"
 
-	check := featureModesCheck(cfg)
+	check := featureModesCheck(cfg, theme.Names())
 	if check.Status != StatusWarn {
 		t.Fatalf("feature modes status = %v, want a warning for unknown modes", check.Status)
 	}
@@ -495,7 +497,7 @@ func TestDoctorAcceptsEveryValidLayoutAndBadgeMode(t *testing.T) {
 			cfg := config.Default()
 			cfg.Features.MessageLayout = layout
 			cfg.Features.BadgeMode = badges
-			if check := featureModesCheck(cfg); check.Status != StatusOK {
+			if check := featureModesCheck(cfg, theme.Names()); check.Status != StatusOK {
 				t.Errorf("layout=%s badges=%s reported %v: %s", layout, badges, check.Status, check.Detail)
 			}
 		}

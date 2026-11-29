@@ -103,7 +103,7 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 		return
 	}
 	m.themeSettings.selected = selected
-	m.theme, _ = theme.ResolvePalette(names[selected], m.effectiveConfig.Features.ThemeCustom)
+	m.theme = theme.Resolve(names[selected], theme.Palette(m.effectiveConfig.Features.ThemeCustom))
 }
 
 // persistSelectedTheme writes the previewed theme to the effective config
@@ -247,7 +247,7 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 	write(termtext.Fit(label, themeSettingsLabelWidth(m.effectiveConfig.Features.ThemeName)), m.theme.Foreground, selected)
 	if width-used >= themeSwatchWidth()+2 {
 		write("  ", m.theme.Muted, false)
-		palette, _ := theme.ResolvePalette(name, m.effectiveConfig.Features.ThemeCustom)
+		palette := theme.Resolve(name, theme.Palette(m.effectiveConfig.Features.ThemeCustom))
 		for _, color := range themeSwatchColors(palette) {
 			// An unset slot (an empty "custom" palette) would otherwise paint a
 			// solid block in the terminal's default foreground and read as a

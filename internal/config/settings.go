@@ -6,7 +6,6 @@ import (
 
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/theme"
 )
 
 // setting describes one configuration setting: what a config file calls it,
@@ -51,7 +50,9 @@ type choices struct {
 	// value returns the setting's value exactly as loaded.
 	value func(cfg Config) string
 	// allowed lists the legal values, from the package that owns them.
-	allowed func() []string
+	// Validate passes the theme names in, because config does not import
+	// the theme package that owns them.
+	allowed func(themeNames []string) []string
 	// blankOK lets an unset value pass: a blank theme_name falls back to
 	// the default theme.
 	blankOK bool
@@ -111,19 +112,19 @@ var settings = []setting{
 		key: "avatar_mode", env: "TWI_AVATAR_MODE", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.AvatarMode = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.AvatarMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.AvatarMode }, allowed: AvatarModes},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.AvatarMode }, allowed: fixedChoices(AvatarModes)},
 	},
 	{
 		key: "animation_mode", env: "TWI_ANIMATION_MODE", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.AnimationMode = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.AnimationMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.AnimationMode }, allowed: display.MotionModes},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.AnimationMode }, allowed: fixedChoices(display.MotionModes)},
 	},
 	{
 		key: "theme_name", env: "TWI_THEME_NAME", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.ThemeName = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeName) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.ThemeName }, allowed: theme.Names, blankOK: true},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.ThemeName }, allowed: passedThemeNames, blankOK: true},
 	},
 	{
 		key: "theme_background", env: "TWI_THEME_BACKGROUND", persisted: true,
@@ -174,25 +175,25 @@ var settings = []setting{
 		key: "stream_status_mode", env: "TWI_STREAM_STATUS_MODE", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.StreamStatusMode = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.StreamStatusMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.StreamStatusMode }, allowed: StreamStatusModes},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.StreamStatusMode }, allowed: fixedChoices(StreamStatusModes)},
 	},
 	{
 		key: "emote_autocomplete_mode", env: "TWI_EMOTE_AUTOCOMPLETE_MODE", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.EmoteAutocompleteMode = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.EmoteAutocompleteMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.EmoteAutocompleteMode }, allowed: EmoteAutocompleteModes},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.EmoteAutocompleteMode }, allowed: fixedChoices(EmoteAutocompleteModes)},
 	},
 	{
 		key: "message_layout", env: "TWI_MESSAGE_LAYOUT", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.MessageLayout = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.MessageLayout) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.MessageLayout }, allowed: display.LayoutModes},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.MessageLayout }, allowed: fixedChoices(display.LayoutModes)},
 	},
 	{
 		key: "badge_mode", env: "TWI_BADGE_MODE", persisted: true,
 		apply:  func(cfg *Config, v string) { cfg.Features.BadgeMode = v },
 		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.BadgeMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.BadgeMode }, allowed: display.BadgeModes},
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.BadgeMode }, allowed: fixedChoices(display.BadgeModes)},
 	},
 	{
 		key: "highlight_emotes", env: "TWI_HIGHLIGHT_EMOTES", persisted: true,
