@@ -147,32 +147,12 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 			retained = append(retained, p)
 		}
 		if p.Channel == channel {
-			if effectiveInterval-age > wait {
-				wait = effectiveInterval - age
-			}
-			until := p.ExplicitUntil
-			// Legacy journals lack role/explicit interval fields: retain their recorded
-			// cooldown conservatively rather than discarding an unknown user interval.
-			if p.Role == "" || !role.Privileged() {
-				if p.Until.After(until) {
-					until = p.Until
-				}
-			}
-			if delay := until.Sub(now); delay > wait {
-				wait = delay
-			}
+			wait = max(wait, p.channelDelay(role, effectiveInterval, now))
 		}
 	}
 	data.Permits = retained
-	limit := 20
-	if role.Privileged() {
-		limit = 100
-	}
-	if len(global) >= limit {
-		sort.Slice(global, func(i, j int) bool { return global[i].Before(global[j]) })
-		if delay := 30*time.Second - now.Sub(global[len(global)-limit]); delay > wait {
-			wait = delay
-		}
+	if delay := accountWindowDelay(global, role, now); delay > wait {
+		wait = delay
 	}
 	if wait > 0 {
 		return wait, nil
@@ -182,12 +162,47 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 		explicitUntil = now.Add(interval)
 	}
 	data.Permits = append(data.Permits, permitRecord{At: now, Channel: channel, Until: now.Add(effectiveInterval), Role: role, ExplicitUntil: explicitUntil})
+	return 0, data.write(path)
+}
+
+// channelDelay is how long p, an earlier permit for the same channel, holds
+// off a new one with role and effectiveInterval.
+func (p permitRecord) channelDelay(role Role, effectiveInterval time.Duration, now time.Time) time.Duration {
+	wait := effectiveInterval - now.Sub(p.At)
+	until := p.ExplicitUntil
+	// Legacy journals lack role/explicit interval fields: retain their recorded
+	// cooldown conservatively rather than discarding an unknown user interval.
+	if p.Role == "" || !role.Privileged() {
+		if p.Until.After(until) {
+			until = p.Until
+		}
+	}
+	return max(wait, until.Sub(now))
+}
+
+// accountWindowDelay is how long the account's permits from the last 30
+// seconds, recent, hold off a new one with role: 20 count against a normal
+// sender, 100 against a privileged one.
+func accountWindowDelay(recent []time.Time, role Role, now time.Time) time.Duration {
+	limit := 20
+	if role.Privileged() {
+		limit = 100
+	}
+	if len(recent) < limit {
+		return 0
+	}
+	sort.Slice(recent, func(i, j int) bool { return recent[i].Before(recent[j]) })
+	return 30*time.Second - now.Sub(recent[len(recent)-limit])
+}
+
+// write replaces the journal at path with data.
+func (data journal) write(path string) error {
 	bytes, err := json.Marshal(data)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if len(bytes) > 65536 {
-		return 0, errors.New("quota journal capacity exceeded")
+		return errors.New("quota journal capacity exceeded")
 	}
-	return 0, writeJournal(path, bytes)
+	return writeJournal(path, bytes)
 }

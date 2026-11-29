@@ -64,7 +64,6 @@
     "func:internal/producer.(*Service).DeliverAction": 115,
     "func:internal/render.TestRowsSnapshotNormalWidth": 82,
     "func:internal/render.goldenFixtures": 80,
-    "func:internal/sendquota.reserveRoleAt": 70,
     "func:internal/twitch/eventsub.normalize": 79,
     "func:internal/twitch/eventsub.normalizeControl": 95,
     "func:internal/twitch/eventsub.normalizeModeration": 86,
