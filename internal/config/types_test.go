@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/auth"
 )
 
 func TestTwitchConfigTokenCredentialsCopiesEveryCredential(t *testing.T) {
@@ -21,7 +21,7 @@ func TestTwitchConfigTokenCredentialsCopiesEveryCredential(t *testing.T) {
 
 	got := cfg.TokenCredentials()
 
-	want := twitch.TokenCredentials{
+	want := auth.TokenCredentials{
 		Username:     "viewer",
 		OAuthToken:   "oauth:access",
 		RefreshToken: "refresh",
@@ -34,7 +34,7 @@ func TestTwitchConfigTokenCredentialsCopiesEveryCredential(t *testing.T) {
 }
 
 func TestTwitchConfigTokenCredentialsOfEmptyConfigIsEmpty(t *testing.T) {
-	if got := (TwitchConfig{}).TokenCredentials(); got != (twitch.TokenCredentials{}) {
+	if got := (TwitchConfig{}).TokenCredentials(); got != (auth.TokenCredentials{}) {
 		t.Fatalf("TokenCredentials() of empty config = %+v, want zero value", got)
 	}
 }

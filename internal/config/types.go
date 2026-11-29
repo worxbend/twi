@@ -1,10 +1,10 @@
 package config
 
 import (
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/theme"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // The legal values for the settings whose meaning lives here rather than in a
@@ -45,8 +45,8 @@ type TwitchConfig struct {
 // It is the one place that copies them, so a new credential field cannot be
 // dropped by a caller that forgot it. RedirectURL is a login setting, not a
 // credential, and stays behind.
-func (c TwitchConfig) TokenCredentials() twitch.TokenCredentials {
-	return twitch.TokenCredentials{
+func (c TwitchConfig) TokenCredentials() auth.TokenCredentials {
+	return auth.TokenCredentials{
 		Username:     c.Username,
 		OAuthToken:   c.OAuthToken,
 		RefreshToken: c.RefreshToken,
