@@ -91,7 +91,7 @@ func TestSemanticAndStyledFragmentsRevealAsCompleteUnits(t *testing.T) {
 }
 
 func TestForegroundOnlyTextPreservesStyleWhileRevealingGraphemes(t *testing.T) {
-	units := Units([]render.Row{{Fragments: []render.Fragment{{
+	units := unitFragments([]render.Row{{Fragments: []render.Fragment{{
 		Kind:  render.FragmentText,
 		Text:  "ab",
 		Style: render.FragmentStyle{Foreground: "#ffffff"},
@@ -101,31 +101,33 @@ func TestForegroundOnlyTextPreservesStyleWhileRevealingGraphemes(t *testing.T) {
 		t.Fatalf("unit count = %d, want 2 grapheme units", len(units))
 	}
 	for _, unit := range units {
-		if got, want := unit.Fragment.Style.Foreground, "#ffffff"; got != want {
+		if got, want := unit.Style.Foreground, "#ffffff"; got != want {
 			t.Fatalf("unit foreground = %q, want %q", got, want)
 		}
 	}
-	if got, want := units[0].Fragment.Text, "a"; got != want {
+	if got, want := units[0].Text, "a"; got != want {
 		t.Fatalf("first unit text = %q, want %q", got, want)
 	}
-	if got, want := units[1].Fragment.Text, "b"; got != want {
+	if got, want := units[1].Text, "b"; got != want {
 		t.Fatalf("second unit text = %q, want %q", got, want)
 	}
 }
 
 func TestSplitUnitsDoNotKeepTheFragmentsReservedWidth(t *testing.T) {
-	units := Units([]render.Row{{Fragments: []render.Fragment{{
+	now := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+	cfg := DefaultConfig()
+	cfg.FastInterval = time.Millisecond
+	sequence := NewSequence([]render.Row{{Fragments: []render.Fragment{{
 		Kind:       render.FragmentText,
 		Text:       "abc",
 		WidthCells: 12,
-	}}}})
+	}}}}, cfg, now)
 
-	if len(units) != 3 {
-		t.Fatalf("unit count = %d, want 3 grapheme units", len(units))
-	}
-	for _, unit := range units {
-		if unit.Fragment.WidthCells != 0 {
-			t.Fatalf("split unit %q reserved %d cells, want the reserved width dropped", unit.Fragment.Text, unit.Fragment.WidthCells)
+	for i := 1; i < 3; i++ {
+		sequence.Advance(now.Add(time.Duration(i) * time.Millisecond))
+		fragment := sequence.Frame()[0].Fragments[0]
+		if fragment.WidthCells != 0 {
+			t.Fatalf("partial fragment %q reserved %d cells, want the reserved width dropped", fragment.Text, fragment.WidthCells)
 		}
 	}
 }
@@ -167,25 +169,25 @@ func TestEmojiPlaceholderAndNativeFallbackRevealConsistently(t *testing.T) {
 	nativeOpts := placeholderOpts
 	nativeOpts.Assets.EmojiWidthCells = 0
 
-	placeholderUnits := Units(render.Rows(msg, placeholderOpts))
-	nativeUnits := Units(render.Rows(msg, nativeOpts))
+	placeholderUnits := unitFragments(render.Rows(msg, placeholderOpts))
+	nativeUnits := unitFragments(render.Rows(msg, nativeOpts))
 
 	placeholderEmoji := emojiRevealUnits(placeholderUnits)
 	nativeEmoji := emojiRevealUnits(nativeUnits)
 	if len(placeholderEmoji) != 1 || len(nativeEmoji) != 1 {
 		t.Fatalf("emoji units = %d placeholder, %d native; want one each", len(placeholderEmoji), len(nativeEmoji))
 	}
-	if placeholderEmoji[0].Fragment.Text != nativeEmoji[0].Fragment.Text {
-		t.Fatalf("emoji texts = %q and %q, want equal", placeholderEmoji[0].Fragment.Text, nativeEmoji[0].Fragment.Text)
+	if placeholderEmoji[0].Text != nativeEmoji[0].Text {
+		t.Fatalf("emoji texts = %q and %q, want equal", placeholderEmoji[0].Text, nativeEmoji[0].Text)
 	}
-	if placeholderEmoji[0].Fragment.Ref.ID != "1f44d-1f3fd" || nativeEmoji[0].Fragment.Ref.ID != "1f44d-1f3fd" {
-		t.Fatalf("emoji refs = %#v and %#v, want normalized key", placeholderEmoji[0].Fragment.Ref, nativeEmoji[0].Fragment.Ref)
+	if placeholderEmoji[0].Ref.ID != "1f44d-1f3fd" || nativeEmoji[0].Ref.ID != "1f44d-1f3fd" {
+		t.Fatalf("emoji refs = %#v and %#v, want normalized key", placeholderEmoji[0].Ref, nativeEmoji[0].Ref)
 	}
-	if placeholderEmoji[0].Fragment.WidthCells != 2 {
-		t.Fatalf("placeholder emoji width = %d, want fixed width 2", placeholderEmoji[0].Fragment.WidthCells)
+	if placeholderEmoji[0].WidthCells != 2 {
+		t.Fatalf("placeholder emoji width = %d, want fixed width 2", placeholderEmoji[0].WidthCells)
 	}
-	if nativeEmoji[0].Fragment.WidthCells != 0 {
-		t.Fatalf("native emoji width = %d, want natural width", nativeEmoji[0].Fragment.WidthCells)
+	if nativeEmoji[0].WidthCells != 0 {
+		t.Fatalf("native emoji width = %d, want natural width", nativeEmoji[0].WidthCells)
 	}
 	if len(placeholderUnits) != len(nativeUnits) {
 		t.Fatalf("unit counts = %d placeholder, %d native; want equal", len(placeholderUnits), len(nativeUnits))
@@ -265,7 +267,7 @@ func TestQueueCompletesOldestRevealOnOverflow(t *testing.T) {
 	if got, want := plainFrame(overflowed.Rows), []string{"one"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("overflow frame = %#v, want %#v", got, want)
 	}
-	if _, ok := queue.Frames()["one"]; ok {
+	if _, ok := queue.FrameOf("one"); ok {
 		t.Fatal("overflowed reveal should not remain queued")
 	}
 }
@@ -316,10 +318,9 @@ func TestQueueBurstOverflowIsDeterministicAndBounded(t *testing.T) {
 	if got, want := queue.OverflowCount(), len(wantOverflowed); got != want {
 		t.Fatalf("overflow count = %d, want %d", got, want)
 	}
-	frames := queue.Frames()
 	for _, id := range []string{"message-07", "message-08", "message-09"} {
-		if _, ok := frames[id]; !ok {
-			t.Fatalf("active frames missing %s; got %#v", id, frames)
+		if _, ok := queue.FrameOf(id); !ok {
+			t.Fatalf("active frames missing %s", id)
 		}
 	}
 }
@@ -348,6 +349,77 @@ func TestQueueUsesFakeClockForCompletion(t *testing.T) {
 	}
 }
 
+func TestFrameIsReusedUntilProgressChanges(t *testing.T) {
+	now := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+	cfg := DefaultConfig()
+	cfg.FastInterval = time.Millisecond
+	sequence := NewSequence(benchRows(200), cfg, now)
+	sequence.Advance(now.Add(50 * time.Millisecond))
+	sequence.Frame()
+
+	if allocs := testing.AllocsPerRun(10, func() { sequence.Frame() }); allocs != 0 {
+		t.Fatalf("repeated Frame allocated %.0f times, want the cached frame reused", allocs)
+	}
+	before := plainFrame(sequence.Frame())
+	sequence.Advance(now.Add(51 * time.Millisecond))
+	if after := plainFrame(sequence.Frame()); reflect.DeepEqual(after, before) {
+		t.Fatalf("frame after advancing = %#v, want one more unit visible", after)
+	}
+}
+
+func TestQueueFrameOfFindsQueuedReveals(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
+	cfg := DefaultConfig()
+	cfg.FastInterval = time.Millisecond
+	queue := NewQueue(cfg, clock)
+	queue.Enqueue("message", textRows("abc"))
+	clock.Add(2 * time.Millisecond)
+	queue.Advance()
+
+	frame, ok := queue.FrameOf("message")
+	if !ok {
+		t.Fatal("FrameOf(message) found nothing, want the queued reveal")
+	}
+	if got, want := plainFrame(frame), []string{"ab"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("FrameOf(message) = %#v, want %#v", got, want)
+	}
+	if frame, ok := queue.FrameOf("missing"); ok || frame != nil {
+		t.Fatalf("FrameOf(missing) = %#v, %v; want nil, false", frame, ok)
+	}
+}
+
+func TestQueueTickIntervalFollowsMotionMode(t *testing.T) {
+	cfg := DefaultConfig()
+	if got, want := NewQueue(cfg, nil).TickInterval(), cfg.FastInterval; got != want {
+		t.Fatalf("fast tick interval = %v, want %v", got, want)
+	}
+	cfg.Mode = display.MotionReduced
+	if got, want := NewQueue(cfg, nil).TickInterval(), cfg.ReducedInterval; got != want {
+		t.Fatalf("reduced tick interval = %v, want %v", got, want)
+	}
+}
+
+// TestQueueAdvanceReleasesCompletedReveals checks that finished reveals do
+// not stay reachable from the spare capacity of the queue's slice (UI-025).
+func TestQueueAdvanceReleasesCompletedReveals(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
+	cfg := DefaultConfig()
+	cfg.FastInterval = time.Millisecond
+	queue := NewQueue(cfg, clock)
+	queue.Enqueue("short", textRows("a"))
+	queue.Enqueue("long", textRows("abcdef"))
+	clock.Add(time.Millisecond)
+
+	if result := queue.Advance(); len(result.Completed) != 1 {
+		t.Fatalf("completed = %#v, want the short reveal", result.Completed)
+	}
+	for i, item := range queue.items[len(queue.items):cap(queue.items)] {
+		if item.id != "" || item.sequence.rows != nil {
+			t.Fatalf("spare slot %d still holds reveal %q", i, item.id)
+		}
+	}
+}
+
 func textRows(text string) []render.Row {
 	return []render.Row{{Fragments: []render.Fragment{{
 		Kind: render.FragmentText,
@@ -363,10 +435,28 @@ func plainFrame(rows []render.Row) []string {
 	return plain
 }
 
-func emojiRevealUnits(units []RevealUnit) []RevealUnit {
-	var out []RevealUnit
+// unitFragments lists the fragment text each reveal unit adds: one grapheme
+// cluster of splittable text, or a whole atomic fragment.
+func unitFragments(rows []render.Row) []render.Fragment {
+	var out []render.Fragment
+	previous := revealUnit{row: -1}
+	for _, unit := range splitUnits(rows) {
+		start := 0
+		if unit.row == previous.row && unit.frag == previous.frag {
+			start = previous.end
+		}
+		fragment := rows[unit.row].Fragments[unit.frag]
+		fragment.Text = fragment.Text[start:unit.end]
+		out = append(out, fragment)
+		previous = unit
+	}
+	return out
+}
+
+func emojiRevealUnits(units []render.Fragment) []render.Fragment {
+	var out []render.Fragment
 	for _, unit := range units {
-		if unit.Fragment.Kind == render.FragmentEmojiFallback {
+		if unit.Kind == render.FragmentEmojiFallback {
 			out = append(out, unit)
 		}
 	}

@@ -12,8 +12,9 @@ import (
 
 var benchStart = time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 
-// BenchmarkSequenceFrame measures one mid-reveal frame of a 500-character
-// message, the per-tick cost a long message pays while it types out.
+// BenchmarkSequenceFrame measures repeated requests for one mid-reveal frame
+// of a 500-character message, as the view and its row count make several
+// times between two reveal ticks.
 func BenchmarkSequenceFrame(b *testing.B) {
 	cfg := DefaultConfig()
 	rows := benchRows(500)
@@ -28,8 +29,25 @@ func BenchmarkSequenceFrame(b *testing.B) {
 	}
 }
 
-// BenchmarkQueueFrames32 measures Frames on a full queue of 32 partial
-// reveals, which the view asks for on every animation tick.
+// BenchmarkSequenceFrameRebuild measures building a mid-reveal frame of a
+// 500-character message after progress changed, the cost a long message pays
+// once per reveal tick while it types out.
+func BenchmarkSequenceFrameRebuild(b *testing.B) {
+	cfg := DefaultConfig()
+	sequence := NewSequence(benchRows(500), cfg, benchStart)
+	sequence.Advance(benchStart.Add(250 * cfg.FastInterval))
+	if sequence.Done() {
+		b.Fatal("sequence finished before the measured frame; the benchmark would time the static path")
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sequence.frame = nil
+		sequence.Frame()
+	}
+}
+
+// BenchmarkQueueFrames32 measures reading every frame of a full queue of 32
+// partial reveals, which the view does on every redraw.
 func BenchmarkQueueFrames32(b *testing.B) {
 	const reveals = 32
 	cfg := DefaultConfig()
@@ -37,8 +55,10 @@ func BenchmarkQueueFrames32(b *testing.B) {
 	clock := &fakeClock{now: benchStart}
 	queue := NewQueue(cfg, clock)
 	rows := benchRows(80)
+	ids := make([]string, reveals)
 	for i := range reveals {
-		queue.Enqueue(fmt.Sprintf("msg-%d", i), rows)
+		ids[i] = fmt.Sprintf("msg-%d", i)
+		queue.Enqueue(ids[i], rows)
 	}
 	clock.Add(20 * cfg.FastInterval)
 	queue.Advance()
@@ -47,7 +67,9 @@ func BenchmarkQueueFrames32(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		queue.Frames()
+		for i := range reveals {
+			queue.FrameOf(ids[i])
+		}
 	}
 }
 

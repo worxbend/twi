@@ -78,6 +78,27 @@ func TestMockShellReducedModeUsesFewerChangedFramesThanFastMode(t *testing.T) {
 	}
 }
 
+// TestRevealTickFollowsTheMotionModeStep checks that the reveal timer ticks
+// at the reveal step of the chosen motion mode, so reduced motion does not
+// wake the model on ticks with nothing new to show (PERF-008).
+func TestRevealTickFollowsTheMotionModeStep(t *testing.T) {
+	for mode, want := range map[string]time.Duration{
+		"fast":    reveal.DefaultConfig().FastInterval,
+		"reduced": reveal.DefaultConfig().ReducedInterval,
+	} {
+		cfg := config.Default()
+		cfg.Features.AnimationMode = mode
+		h := newMockHarness(t, "example", cfg, &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)})
+		if _, pending := revealTickStep(h.m.revealQueueStates()); pending {
+			t.Fatalf("%s: tick step pending before any message", mode)
+		}
+		h.send(mockIncomingMessageMsg{message: mockIncomingMessage("example", "tick-"+mode, "a message to type out")})
+		if got, pending := revealTickStep(h.m.revealQueueStates()); !pending || got != want {
+			t.Fatalf("%s: tick step = %v, %v; want %v, true", mode, got, pending, want)
+		}
+	}
+}
+
 func TestMockShellInputAndScrollRemainResponsiveDuringAnimation(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", config.Default(), clock)
@@ -338,17 +359,17 @@ func TestMockShellResizeReflowsActiveRevealInBothDirections(t *testing.T) {
 	model = updated.(shellModel)
 	revealID := model.activeChannelState().activeOrder[0]
 
-	wideRows := len(model.activeChannelState().revealQueue.Frames()[revealID])
+	wideRows := revealFrameRows(model.activeChannelState().revealQueue, revealID)
 	updated, _ = model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
 	model = updated.(shellModel)
-	narrowRows := len(model.activeChannelState().revealQueue.Frames()[revealID])
+	narrowRows := revealFrameRows(model.activeChannelState().revealQueue, revealID)
 	if narrowRows <= wideRows {
 		t.Fatalf("narrow active rows = %d, want more than wide rows %d", narrowRows, wideRows)
 	}
 
 	updated, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
 	model = updated.(shellModel)
-	restoredRows := len(model.activeChannelState().revealQueue.Frames()[revealID])
+	restoredRows := revealFrameRows(model.activeChannelState().revealQueue, revealID)
 	if restoredRows != wideRows {
 		t.Fatalf("restored active rows = %d, want original wide rows %d", restoredRows, wideRows)
 	}
@@ -462,6 +483,16 @@ func assertHighThroughputFallbackRendering(t *testing.T, model shellModel, messa
 			t.Fatalf("fallback stress output missing %q:\n%s", want, plain)
 		}
 	}
+}
+
+// revealTickInterval is one fast-mode reveal step, the period the reveal
+// timer runs at in these tests.
+var revealTickInterval = reveal.DefaultConfig().FastInterval
+
+// revealFrameRows counts the rows of the queued reveal id's current frame.
+func revealFrameRows(queue *reveal.Queue, id string) int {
+	rows, _ := queue.FrameOf(id)
+	return len(rows)
 }
 
 func changedRevealFrames(t *testing.T, mode, text string) int {

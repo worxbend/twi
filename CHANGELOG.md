@@ -262,6 +262,10 @@ report their build revision and `development` unless an explicit version is supp
   `upstream_overflow` gap.
 - The chat view no longer recounts the whole scrollback after each message
   while it follows the live tail, so busy channels use less CPU and memory.
+- Messages typing in build each partial frame once per reveal step and reuse
+  it until the next step, and with `animation_mode = "reduced"` the reveal
+  timer wakes every 80 ms, its step, instead of every 20 ms. What is shown
+  and when is unchanged; busy animated chat allocates less.
 - History message deletions and reply-parent checks look up message ids through
   the store's identity index instead of scanning the whole channel.
 - History reply batches check for legacy deleted notices once per batch, not

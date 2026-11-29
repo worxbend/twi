@@ -38,18 +38,21 @@ func DefaultConfig() Config {
 	}
 }
 
-// RevealUnit is the smallest visible step of a reveal animation.
-type RevealUnit struct {
-	Row      int
-	Fragment render.Fragment
+// revealUnit is the smallest visible step of a reveal: the first end bytes of
+// fragment frag on row row. A unit of splittable text ends one grapheme
+// cluster after the previous unit; an atomic unit covers its whole fragment.
+// Units are positions, not fragment copies, so a frame can reuse the rows'
+// text instead of rebuilding it cluster by cluster (UI-006).
+type revealUnit struct {
+	row, frag, end int
 }
 
-// Units converts rendered rows into reveal units.
-func Units(rows []render.Row) []RevealUnit {
-	units := make([]RevealUnit, 0)
+// splitUnits lists the reveal units of rows in display order.
+func splitUnits(rows []render.Row) []revealUnit {
+	units := make([]revealUnit, 0)
 	for rowIndex, row := range rows {
-		for _, fragment := range row.Fragments {
-			units = append(units, fragmentUnits(rowIndex, fragment)...)
+		for fragIndex, fragment := range row.Fragments {
+			units = appendFragmentUnits(units, rowIndex, fragIndex, fragment)
 		}
 	}
 	return units
@@ -58,11 +61,16 @@ func Units(rows []render.Row) []RevealUnit {
 // Sequence tracks deterministic reveal progress for a set of rendered rows.
 type Sequence struct {
 	rows         []render.Row
-	units        []RevealUnit
+	units        []revealUnit
 	visibleUnits int
 	lastAdvance  time.Time
 	interval     time.Duration
 	unitsPerTick int
+	// frame caches the partial frame built for frameUnits visible units. The
+	// view asks for the same frame several times between two reveal ticks,
+	// and the rows never change within a sequence, so progress is the key.
+	frame      []render.Row
+	frameUnits int
 }
 
 // NewSequence creates reveal state for rows at now.
@@ -76,7 +84,7 @@ func NewSequence(rows []render.Row, cfg Config, now time.Time) Sequence {
 func newSequence(rows []render.Row, cfg resolvedConfig, now time.Time) Sequence {
 	sequence := Sequence{
 		rows:         cloneRows(rows),
-		units:        Units(rows),
+		units:        splitUnits(rows),
 		lastAdvance:  now,
 		interval:     cfg.interval,
 		unitsPerTick: cfg.unitsPerTick,
@@ -121,42 +129,85 @@ func (s *Sequence) Complete() {
 }
 
 // Frame returns rows with only the currently visible reveal units populated.
-func (s Sequence) Frame() []render.Row {
+// While the reveal runs, the rows are cached until progress changes and are
+// shared with every caller, so callers must treat them as read-only. A
+// finished sequence returns a fresh copy that the caller owns.
+func (s *Sequence) Frame() []render.Row {
 	if len(s.rows) == 0 {
 		return nil
 	}
 	if s.Done() {
 		return cloneRows(s.rows)
 	}
-
-	rows := make([]render.Row, len(s.rows))
-	for i := 0; i < s.visibleUnits; i++ {
-		unit := s.units[i]
-		if unit.Row < 0 || unit.Row >= len(rows) {
-			continue
-		}
-		rows[unit.Row].Append(unit.Fragment)
+	if s.frame == nil || s.frameUnits != s.visibleUnits {
+		s.frame = buildFrame(s.rows, s.units[:s.visibleUnits])
+		s.frameUnits = s.visibleUnits
 	}
-	return rows
+	return s.frame
 }
 
-func fragmentUnits(row int, fragment render.Fragment) []RevealUnit {
+// buildFrame rebuilds the rows that the visible units show. Rows before the
+// last visible unit show every fragment, its row shows the fragments before
+// the unit plus the unit's prefix of its own fragment, and later rows stay
+// empty. The cost is linear in fragments, not quadratic in text (UI-006).
+func buildFrame(rows []render.Row, visible []revealUnit) []render.Row {
+	frame := make([]render.Row, len(rows))
+	if len(visible) == 0 {
+		return frame
+	}
+	last := visible[len(visible)-1]
+	for i := range last.row {
+		frame[i] = revealedRow(rows[i].Fragments, render.Fragment{})
+	}
+	fragments := rows[last.row].Fragments
+	partial := fragments[last.frag]
+	partial.Text = partial.Text[:last.end]
+	frame[last.row] = revealedRow(fragments[:last.frag], partial)
+	return frame
+}
+
+// revealedRow appends whole fragments and then a partial one (empty text for
+// none) the way their units would have been appended one at a time. The
+// clusters of one fragment share its kind, style and asset, so Row.Append
+// folds them back into one run: appending the fragment whole gives the same
+// row.
+func revealedRow(whole []render.Fragment, partial render.Fragment) render.Row {
+	row := render.Row{Fragments: make([]render.Fragment, 0, len(whole)+1)}
+	for _, fragment := range whole {
+		row.Append(revealedFragment(fragment))
+	}
+	row.Append(revealedFragment(partial))
+	if len(row.Fragments) == 0 {
+		return render.Row{}
+	}
+	return row
+}
+
+// revealedFragment is fragment as its units show it. Splittable text drops
+// its reserved width: the width belongs to the fragment as a whole, and a
+// part of it must not keep reserving the full width.
+func revealedFragment(fragment render.Fragment) render.Fragment {
+	if !isAtomic(fragment) {
+		fragment.WidthCells = 0
+	}
+	return fragment
+}
+
+// appendFragmentUnits appends the units of fragment, at fragIndex on row, to
+// units.
+func appendFragmentUnits(units []revealUnit, row, fragIndex int, fragment render.Fragment) []revealUnit {
 	if fragment.Text == "" {
-		return nil
+		return units
 	}
 	if isAtomic(fragment) {
-		return []RevealUnit{{Row: row, Fragment: fragment}}
+		return append(units, revealUnit{row: row, frag: fragIndex, end: len(fragment.Text)})
 	}
-
-	graphemes := uniseg.NewGraphemes(fragment.Text)
-	units := make([]RevealUnit, 0)
-	for graphemes.Next() {
-		next := fragment
-		next.Text = graphemes.Str()
-		// The reserved width belongs to the fragment as a whole; a single
-		// cluster of it must not keep reserving the full width.
-		next.WidthCells = 0
-		units = append(units, RevealUnit{Row: row, Fragment: next})
+	rest, state, end := fragment.Text, -1, 0
+	for rest != "" {
+		var cluster string
+		cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+		end += len(cluster)
+		units = append(units, revealUnit{row: row, frag: fragIndex, end: end})
 	}
 	return units
 }

@@ -1,6 +1,7 @@
 package reveal
 
 import (
+	"slices"
 	"time"
 
 	"github.com/worxbend/twi/internal/render"
@@ -90,7 +91,9 @@ func (q *Queue) Enqueue(id string, rows []render.Row) EnqueueResult {
 	result := EnqueueResult{Queued: true}
 	for len(q.items) >= q.cfg.maxQueued {
 		oldest := q.items[0]
-		q.items = q.items[1:]
+		// Delete rather than re-slice, so the backing array does not keep
+		// the completed reveal reachable (UI-025).
+		q.items = slices.Delete(q.items, 0, 1)
 		oldest.sequence.Complete()
 		result.Overflow = append(result.Overflow, completedReveal(oldest.id, &oldest.sequence, CompletionOverflow))
 		q.overflows++
@@ -105,6 +108,7 @@ func (q *Queue) Enqueue(id string, rows []render.Row) EnqueueResult {
 func (q *Queue) Advance() AdvanceResult {
 	now := q.clock.Now()
 	result := AdvanceResult{}
+	queued := q.items
 	active := q.items[:0]
 	for i := range q.items {
 		item := q.items[i]
@@ -117,6 +121,9 @@ func (q *Queue) Advance() AdvanceResult {
 		}
 		active = append(active, item)
 	}
+	// The filter compacts in place; clear the leftover tail so completed
+	// reveals are not kept reachable from the spare capacity (UI-025).
+	clear(queued[len(active):])
 	q.items = active
 	result.QueueSize = len(q.items)
 	return result
@@ -133,13 +140,24 @@ func (q *Queue) OverflowCount() int {
 	return q.overflows
 }
 
-// Frames returns the current partial frames for queued reveals by ID.
-func (q *Queue) Frames() map[string][]render.Row {
-	frames := make(map[string][]render.Row, len(q.items))
-	for _, item := range q.items {
-		frames[item.id] = item.sequence.Frame()
+// FrameOf returns the current partial frame of the queued reveal id, and
+// whether the queue holds it. The rows are shared and read-only (see
+// Sequence.Frame). It scans the queue, which holds at most MaxQueued reveals,
+// so asking for every reveal's frame allocates no lookup map.
+func (q *Queue) FrameOf(id string) ([]render.Row, bool) {
+	for i := range q.items {
+		if q.items[i].id == id {
+			return q.items[i].sequence.Frame(), true
+		}
 	}
-	return frames
+	return nil, false
+}
+
+// TickInterval is how often the queue's reveals take a step, so a caller that
+// ticks at this rate never wakes without progress to show. It is zero in off
+// mode, where reveals complete on arrival and never queue.
+func (q *Queue) TickInterval() time.Duration {
+	return q.cfg.interval
 }
 
 // ReplaceRows updates the rendered rows for an active reveal while preserving

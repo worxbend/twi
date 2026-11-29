@@ -57,18 +57,21 @@ func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 		// Every channel's queue advances, not just the active one: a reveal
 		// still in flight when the user switches channel would otherwise
 		// never complete or reschedule its tick.
-		changed := false
+		changed, completed := false, false
 		for _, state := range m.revealQueueStates() {
 			if state.revealQueue == nil || state.revealQueue.Len() == 0 {
 				continue
 			}
 			result := state.revealQueue.Advance()
 			m.completeReveals(state, result.Completed)
-			if result.Changed {
-				changed = true
-			}
+			changed = changed || result.Changed
+			completed = completed || len(result.Completed) > 0
 		}
-		m.clampScroll()
+		// A tick that revealed and completed nothing leaves the row count,
+		// and so the scroll bounds, as they were (PERF-008).
+		if changed || completed {
+			m.clampScroll()
+		}
 		if m.hasPendingReveals() {
 			cmd := m.scheduleRevealTick()
 			return *m, cmd, true

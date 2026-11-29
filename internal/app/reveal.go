@@ -10,8 +10,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const revealTickInterval = 20 * time.Millisecond
-
 type revealTickMsg struct{}
 
 func (m *shellModel) nextRevealID(message twitch.ChatMessage) string {
@@ -70,23 +68,37 @@ func (m shellModel) revealQueueStates() []*channelState {
 
 // hasPendingReveals reports whether any channel still has reveals in flight.
 func (m shellModel) hasPendingReveals() bool {
-	for _, state := range m.revealQueueStates() {
+	_, pending := revealTickStep(m.revealQueueStates())
+	return pending
+}
+
+// revealTickStep returns the reveal timer's period, and false when no state
+// has a reveal in flight. The period is the reveals' own step, so reduced
+// motion does not wake the model on ticks that have nothing new to show
+// (PERF-008). Every queue is built from the one channel animation config, so
+// the first queue in flight speaks for all of them.
+func revealTickStep(states []*channelState) (time.Duration, bool) {
+	for _, state := range states {
 		if state.revealQueue != nil && state.revealQueue.Len() > 0 {
-			return true
+			return state.revealQueue.TickInterval(), true
 		}
 	}
-	return false
+	return 0, false
 }
 
 // scheduleRevealTick arms the per-character reveal timer. It stays armed only
-// while some channel has reveals in flight (hasPendingReveals), and the
+// while some channel has reveals in flight (revealTickStep), and the
 // revealTickScheduled flag keeps scheduling idempotent.
 func (m *shellModel) scheduleRevealTick() tea.Cmd {
-	if m.frames.revealTickScheduled || !m.hasPendingReveals() {
+	if m.frames.revealTickScheduled {
+		return nil
+	}
+	step, pending := revealTickStep(m.revealQueueStates())
+	if !pending {
 		return nil
 	}
 	m.frames.revealTickScheduled = true
-	return tea.Tick(revealTickInterval, func(time.Time) tea.Msg {
+	return tea.Tick(step, func(time.Time) tea.Msg {
 		return revealTickMsg{}
 	})
 }

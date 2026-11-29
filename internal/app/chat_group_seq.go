@@ -38,7 +38,6 @@ func (s *channelState) visibleMessageBlocks(mentionLogin string) []chatRowBlock 
 			blocks = append(blocks, chatRowBlock{message: message, groupIndex: groupIndex})
 		}
 	}
-	frames := s.revealQueue.Frames()
 	for _, id := range s.activeOrder {
 		message, ok := s.activeMessages[id]
 		if !ok {
@@ -46,9 +45,10 @@ func (s *channelState) visibleMessageBlocks(mentionLogin string) []chatRowBlock 
 		}
 		groupIndex := groups.next(message)
 		if s.messageFilters.matches(message, mentionLogin) {
+			rows, _ := s.revealQueue.FrameOf(id)
 			blocks = append(blocks, chatRowBlock{
 				message:    message,
-				rows:       frames[id],
+				rows:       rows,
 				groupIndex: groupIndex,
 				animating:  true,
 				revealed:   true,
