@@ -85,7 +85,10 @@ func (r *nativeRecorder) Ready(_ context.Context, channel string, _ time.Time) e
 	r.ready <- channel
 	return nil
 }
-func (r *nativeRecorder) Lost(context.Context, time.Time) error { r.lost <- struct{}{}; return nil }
+func (r *nativeRecorder) Lost(context.Context, time.Time) error                    { r.lost <- struct{}{}; return nil }
+func (r *nativeRecorder) Loss(context.Context, time.Time, time.Time, uint64) error { return nil }
+func (r *nativeRecorder) ChannelLost(context.Context, string, time.Time) error     { return nil }
+func (r *nativeRecorder) Fail(error)                                               {}
 func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 	t.Parallel()
 	reader := newFakeTwitchTransport(8)

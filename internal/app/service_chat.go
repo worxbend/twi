@@ -153,7 +153,7 @@ func (c *ServiceChatSource) start(startup context.Context) error {
 				end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				defer cancel()
 				if err := c.recorder.Lost(end, time.Now().UTC()); err != nil {
-					c.captureFailure(err)
+					c.recorder.Fail(err)
 				}
 			}
 		}()
@@ -192,7 +192,7 @@ func (c *ServiceChatSource) Reconnect(ctx context.Context) error {
 	<-done
 	if c.recorder != nil {
 		if err := c.recorder.Lost(ctx, time.Now().UTC()); err != nil {
-			c.captureFailure(err)
+			c.recorder.Fail(err)
 		}
 	}
 	c.emitState(ctx, ConnectionState{Status: ConnectionReconnecting, Detail: "restarting Twitch " + string(c.transport), At: time.Now()})
@@ -232,11 +232,6 @@ func (c *ServiceChatSource) Close() error {
 	})
 	return nil
 }
-func (c *ServiceChatSource) captureFailure(err error) {
-	if sink, ok := c.recorder.(interface{ Fail(error) }); ok {
-		sink.Fail(err)
-	}
-}
 func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event) {
 	switch event.Kind {
 	case chatservice.EventReady:
@@ -245,7 +240,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 		c.mu.Unlock()
 		if c.recorder != nil && c.captureSelected(event.Channel) {
 			if err := c.recorder.Ready(ctx, event.Channel, event.At); err != nil {
-				c.captureFailure(err)
+				c.recorder.Fail(err)
 			}
 		}
 		c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Channel: event.Channel, Detail: "joined Twitch " + string(c.transport), At: event.At})
@@ -260,14 +255,10 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 		if c.recorder != nil {
 			if coverageEnded {
 				if err := c.recorder.Lost(ctx, event.At); err != nil {
-					c.captureFailure(err)
+					c.recorder.Fail(err)
 				}
-			} else if sink, ok := c.recorder.(interface {
-				Loss(context.Context, time.Time, time.Time, uint64) error
-			}); ok {
-				if err := sink.Loss(ctx, event.Since, event.At, event.Lost); err != nil {
-					c.captureFailure(err)
-				}
+			} else if err := c.recorder.Loss(ctx, event.Since, event.At, event.Lost); err != nil {
+				c.recorder.Fail(err)
 			}
 		}
 		status := ConnectionConnected
@@ -284,7 +275,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 		if c.recorder != nil {
 			if record, ok := output.FromEvent(e, event.At, c.transport); ok && c.captureSelected(record.Channel.Login) {
 				if err := c.recorder.Submit(record); err != nil {
-					c.captureFailure(err)
+					c.recorder.Fail(err)
 				}
 			}
 		}
@@ -295,7 +286,7 @@ func (c *ServiceChatSource) handle(ctx context.Context, event chatservice.Event)
 		case twitch.EventRoomState, twitch.EventChannelReady:
 			if c.recorder != nil && c.captureSelected(e.RoomState.Channel) {
 				if err := c.recorder.Ready(ctx, twitch.ChannelKey(e.RoomState.Channel), event.At); err != nil {
-					c.captureFailure(err)
+					c.recorder.Fail(err)
 				}
 			}
 			channel := twitch.ChannelKey(e.RoomState.Channel)
@@ -345,16 +336,8 @@ func (c *ServiceChatSource) setCaptureSelected(ctx context.Context, channel stri
 	selected := c.captureChannels[key]
 	c.mu.Unlock()
 	if !enabled && selected && c.recorder != nil {
-		if sink, ok := c.recorder.(interface {
-			ChannelLost(context.Context, string, time.Time) error
-		}); ok {
-			if err := sink.ChannelLost(ctx, key, time.Now().UTC()); err != nil {
-				c.captureFailure(err)
-			}
-		} else {
-			if err := c.recorder.Lost(ctx, time.Now().UTC()); err != nil {
-				c.captureFailure(err)
-			}
+		if err := c.recorder.ChannelLost(ctx, key, time.Now().UTC()); err != nil {
+			c.recorder.Fail(err)
 		}
 	}
 }

@@ -643,7 +643,7 @@ func TestServiceIRCClientPartEndsOnlyThatChannelsCoverage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		transport := newFakeTwitchTransport(4)
 		recorder := &callRecorder{}
-		client := startServiceIRCClient(t, fullRecorder{recorder}, transport)
+		client := startServiceIRCClient(t, recorder, transport)
 		defer client.Close()
 		transport.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
 		synctest.Wait()

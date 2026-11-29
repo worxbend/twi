@@ -1,15 +1,12 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -83,12 +80,12 @@ func TestNativeFocusAndResizePreserveDraft(t *testing.T) {
 	}
 }
 
-type testChatRecorder struct{ failures chan error }
+type testChatRecorder struct {
+	callRecorder
+	failures chan error
+}
 
-func (r *testChatRecorder) Submit(automation.Record) error                 { return nil }
-func (r *testChatRecorder) Errors() <-chan error                           { return r.failures }
-func (r *testChatRecorder) Ready(context.Context, string, time.Time) error { return nil }
-func (r *testChatRecorder) Lost(context.Context, time.Time) error          { return nil }
+func (r *testChatRecorder) Errors() <-chan error { return r.failures }
 
 func TestRecorderFailureRemainsVisibleAtNarrowWidth(t *testing.T) {
 	model := keymapModel(t)
