@@ -33,7 +33,7 @@ type Retention struct {
 
 // PruneReport is what Prune removed, or would remove when DryRun is set:
 // Records events through sequence Through, leaving Bytes on disk.
-// output.HistoryPruneV1 publishes it.
+// automation.HistoryPrune publishes it.
 type PruneReport struct {
 	Records int64
 	Through int64

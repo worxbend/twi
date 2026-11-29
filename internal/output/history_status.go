@@ -8,17 +8,9 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 )
 
-// Forwarders for the published history DTOs, now in automation (T-177).
-type (
-	HistoryStatusV1  = automation.HistoryStatus
-	HistoryCaptureV1 = automation.HistoryCapture
-	HistoryGapV1     = automation.HistoryGap
-	HistoryPruneV1   = automation.HistoryPrune
-)
-
 // WriteHistoryStatus writes s as one JSON line for "jsonl", else as one
 // summary text line.
-func WriteHistoryStatus(w io.Writer, s HistoryStatusV1, format string) error {
+func WriteHistoryStatus(w io.Writer, s automation.HistoryStatus, format string) error {
 	if format == "jsonl" {
 		return json.NewEncoder(CheckedWriter{w}).Encode(s)
 	}
@@ -28,7 +20,7 @@ func WriteHistoryStatus(w io.Writer, s HistoryStatusV1, format string) error {
 
 // WriteHistoryPrune writes p as one JSON line for "jsonl", else as one
 // summary text line.
-func WriteHistoryPrune(w io.Writer, p HistoryPruneV1, format string) error {
+func WriteHistoryPrune(w io.Writer, p automation.HistoryPrune, format string) error {
 	if format == "jsonl" {
 		return json.NewEncoder(CheckedWriter{w}).Encode(p)
 	}

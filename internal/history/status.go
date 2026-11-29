@@ -18,7 +18,7 @@ type Capture struct {
 }
 
 // StoreStatus describes the store files, policy, sequence water marks and
-// the newest captures and gaps. output.HistoryStatusV1 publishes it.
+// the newest captures and gaps. automation.HistoryStatus publishes it.
 type StoreStatus struct {
 	DatabaseSchema    int
 	Path              string
