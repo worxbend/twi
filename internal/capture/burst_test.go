@@ -3,6 +3,7 @@ package capture
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,11 +17,18 @@ import (
 
 const burstChannel = "perf"
 
-// TestAttachmentSurvivesBurst pins PERF-015: the chat UI recorder must absorb
+// TestRecorderSurvivesBurst pins PERF-015: the chat UI recorder must absorb
 // 2,000 records at about 2,000/s into a 50k-row store (10% replies, 1%
 // moderation) without overflowing and ending capture. T-097 moved it here
-// from internal/history with the recorder; T-098 enables it.
-func TestAttachmentSurvivesBurst(t *testing.T) {
+// from internal/history with the recorder; T-098 enables it. It measures real
+// SQLite commit throughput, so host load decides it as much as the code does:
+// like the history wall-clock budgets, it runs only with TWI_PERF_BUDGETS=1
+// (T-212). TestRecorderAbsorbsBurstWhileCommitsLag holds the same contract
+// on a fake clock in every run.
+func TestRecorderSurvivesBurst(t *testing.T) {
+	if os.Getenv("TWI_PERF_BUDGETS") != "1" {
+		t.Skip("wall-clock burst test; set TWI_PERF_BUDGETS=1 to run it")
+	}
 	if testing.Short() {
 		t.Skip("wall-clock burst test; seeds 50k rows")
 	}

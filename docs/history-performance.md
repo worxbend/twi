@@ -214,11 +214,12 @@ prepared statements landed.
 # Recorder bursts
 
 ```sh
-go test ./internal/capture -run TestAttachmentSurvivesBurst -count=20 -v
+TWI_PERF_BUDGETS=1 go test ./internal/capture -run TestRecorderSurvivesBurst -count=20 -v
 ```
 
-`TestAttachmentSurvivesBurst` offers 2,000 events at 2,000/s (20 every
-10 ms) to a chat UI recorder over a store seeded with 50,000 rows; 10% are
+`TestRecorderSurvivesBurst` (named `TestAttachmentSurvivesBurst` before
+T-212) offers 2,000 events at 2,000/s (20 every 10 ms) to a chat UI
+recorder over a store seeded with 50,000 rows; 10% are
 replies and 1% message deletions. Before T-098 the run goroutine stored
 each batch itself, so nothing left the 128-command queue while a commit ran:
 a commit slower than 64 ms filled it and ended capture with
@@ -257,6 +258,14 @@ The burst test skips under `-race` as well as `-short`: the instrumented
 pure-Go SQLite driver commits too slowly to keep up with 2,000 events/s, so
 it overflows the bound by design. Five race runs failed that way and
 reported no data race.
+
+Since T-212 it also runs only with `TWI_PERF_BUDGETS=1`. It measures real
+SQLite commits against 2,000 events/s, so host load alone failed it in a
+plain `go test ./...` at load average 25. Two fake-clock tests hold its
+contract in every run: `TestRecorderQueueOverflowEndsCaptureUnclean` pins
+the 1,224-event bound exactly, and `TestRecorderAbsorbsBurstWhileCommitsLag`
+offers the same burst to a store whose first commit runs 500 ms and every
+later one 50 ms (the 2,000 records/s objective).
 
 # Schema 8 moderation columns
 
@@ -318,7 +327,7 @@ which reads ratio 2.16 and just fails the 2x limit;
 | `TestReplyIngestDoesNotScaleWithStoreSize` | 100-reply batch at 50k rows reads < 2x the pages it reads at 5k; with `TWI_PERF_BUDGETS=1`, < 250 ms (fastest of three batches) | T-015; pages since T-174 | 1.86 s at 5k, 35.3 s at 50k (ratio 18.9) |
 | `TestModerationIsIdempotentOnWrites` | Repeating a ban rewrites 0 events rows, so no FTS churn | T-015 | 23 rows rewritten |
 | `TestModerationCostIsIndexed` | Banning a user with 10 messages and 10 replies to them reads < 2x the pages at 50k rows as at 5k; with `TWI_PERF_BUDGETS=1`, one ban of a 100-row viewer at 50k rows < 50 ms | T-017; pages since T-174 | 1.93 s |
-| `TestAttachmentSurvivesBurst` | 2,000 records at about 2,000/s into a 50k-row store (10% replies, 1% deletions) without overflow | T-098 | queue full at record 200 |
+| `TestRecorderSurvivesBurst` | 2,000 records at about 2,000/s into a 50k-row store (10% replies, 1% deletions) without overflow; only with `TWI_PERF_BUDGETS=1` since T-212 | T-098 | queue full at record 200 |
 
 The CI `perf-evidence` job uploads the batch benchmarks with the TUI workload
 (see `docs/tui-performance.md`), and runs the two scaling tests with
