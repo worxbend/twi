@@ -46,7 +46,7 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 		{"HighlightEmotes", live.display.highlightEmotes, false},
 		{"FullUsername", live.display.fullUsername, true},
 		{"EnableMouse", live.mouseEnabled, false},
-		{"AvatarMode", live.avatarMode, "off"},
+		{"AvatarMode", live.showAvatars, false},
 		{"ScrollbackLimit", live.channels.scrollbackLimit, 321},
 		{"SidebarWidth", live.panes.sidebarWidthOverride, 20},
 		{"ActivityWidth", live.panes.activityWidthOverride, 30},
@@ -74,7 +74,7 @@ func TestUIPreferencesFieldsAreAllCovered(t *testing.T) {
 		// Resolved into the model's palette rather than stored as a name.
 		"ThemeName":   true,
 		"ThemeCustom": true,
-		// Consumed by the animation config, asserted via animationMode.
+		// Consumed by the animation config, asserted via motion.
 		"AnimationMode": true,
 		// Read at their point of use, not at construction.
 		"StreamStatusMode":      true,
@@ -120,7 +120,7 @@ func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 		t.Errorf("membershipBurstIndex: mock %d, live %d; -1 means no burst is open",
 			mock.activity.membershipBurstIndex, live.activity.membershipBurstIndex)
 	}
-	if mock.animationMode != live.animationMode {
-		t.Errorf("animationMode: mock %q, live %q", mock.animationMode, live.animationMode)
+	if mock.motion != live.motion {
+		t.Errorf("motion: mock %v, live %v", mock.motion, live.motion)
 	}
 }

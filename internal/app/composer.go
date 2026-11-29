@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
@@ -238,11 +237,11 @@ func (m shellModel) composerCursorVisible() bool {
 	if !m.composerFocused() {
 		return false
 	}
-	if m.animationMode == string(display.MotionOff) || m.frames.lastFrameAt.IsZero() {
+	if m.motion.off() || m.frames.lastFrameAt.IsZero() {
 		return true
 	}
 	interval := 500 * time.Millisecond
-	if m.animationMode == string(display.MotionReduced) {
+	if m.motion.reduced() {
 		interval = time.Second
 	}
 	return (m.frames.lastFrameAt.UnixNano()/int64(interval))%2 == 0

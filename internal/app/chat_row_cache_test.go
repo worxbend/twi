@@ -177,7 +177,7 @@ func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 	const limit = 3
 	model := newMockModelWithClock("example", config.Config{}, nil)
 	model.channels = newChannelStateSet(
-		[]string{"example"}, animationConfigFor(model.animationMode), nil, limit)
+		[]string{"example"}, model.motion.config, nil, limit)
 
 	for i := range 12 {
 		model.appendStaticMessage(twitch.ChatMessage{

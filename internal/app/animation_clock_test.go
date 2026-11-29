@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/reveal"
 )
 
 func TestScheduleFrameTickRunsContinuouslyWhenAnimationEnabled(t *testing.T) {
@@ -31,6 +33,27 @@ func TestScheduleFrameTickDisabledWhenAnimationOff(t *testing.T) {
 
 	if cmd := model.scheduleFrameTick(); cmd != nil {
 		t.Fatal("scheduleFrameTick() with animation off returned non-nil, want nil")
+	}
+}
+
+// The configured animation_mode is converted once, at the config boundary;
+// anything but off or reduced keeps fast motion and the default timing.
+func TestAnimationConfigForKeepsFastMotionForOtherValues(t *testing.T) {
+	cases := map[string]display.MotionMode{
+		"off":     display.MotionOff,
+		"reduced": display.MotionReduced,
+		"fast":    display.MotionFast,
+		"":        display.MotionFast,
+		"OFF":     display.MotionFast,
+		"bogus":   display.MotionFast,
+	}
+	for value, want := range cases {
+		got := animationConfigFor(value)
+		wantCfg := reveal.DefaultConfig()
+		wantCfg.Mode = want
+		if got != wantCfg {
+			t.Errorf("animationConfigFor(%q) = %+v, want %+v", value, got, wantCfg)
+		}
 	}
 }
 

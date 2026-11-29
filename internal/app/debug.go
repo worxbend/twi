@@ -26,7 +26,7 @@ func (m shellModel) debugAppStart(source string, channels int) {
 	m.debugLogger.Log(context.Background(), "app.start",
 		slog.String("source", source),
 		slog.Int("channels", channels),
-		slog.String("animation_mode", m.animationMode),
+		slog.String("animation_mode", string(m.motion.mode())),
 		slog.Bool("mouse_enabled", m.mouseEnabled),
 	)
 }

@@ -47,7 +47,7 @@ func TestSplashTaglineFinishesBeforeTheSplashLifts(t *testing.T) {
 		model := newMockModel("alpha", cfg)
 
 		textCfg := model.textEffectConfig(animation.EffectTypewriter)
-		textCfg.Step = splashTaglineStep(model.animationMode)
+		textCfg.Step = splashTaglineStep(model.motion.mode())
 		elapsed := splashDuration - splashTaglineDelay
 		if !animation.TextDone(splashTaglineText, textCfg, elapsed) {
 			t.Fatalf("%s tagline unfinished after %s of a %s splash", mode, elapsed, splashDuration)

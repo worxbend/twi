@@ -83,7 +83,7 @@ func runShell(w io.Writer, model shellModel, opts ClientOptions, terminal shellT
 		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
 		return err
 	}
-	model.frames.splashUntil = splashDeadline(model.animationMode)
+	model.frames.splashUntil = splashDeadline(model.motion.mode())
 	model.terminalOutput = w
 
 	// Everything the shell asks Twitch for hangs off this context, so quitting

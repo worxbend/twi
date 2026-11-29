@@ -5,7 +5,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/animation"
-	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/termtext"
 )
 
@@ -68,7 +67,7 @@ func (m shellModel) emptyStateHeadline(text string, width int, elapsed time.Dura
 func (m shellModel) emptyStateScanner(width int, elapsed time.Duration) string {
 	indentWidth := termtext.Width(emptyStateIndent)
 	track := min(width-indentWidth-2, emptyStateScannerWidth)
-	if track < 4 || m.animationMode == string(display.MotionOff) {
+	if track < 4 || m.motion.off() {
 		return ""
 	}
 	cfg := m.textEffectConfig(animation.EffectBounce)

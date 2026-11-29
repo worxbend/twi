@@ -154,7 +154,7 @@ func (m shellModel) renderOptions(width int) render.Options {
 	opts := render.DefaultOptions(width)
 	opts.Palette = m.theme
 	opts.Assets = render.FallbackAssetOptions()
-	opts.Assets.ShowAvatars = m.avatarMode != "off"
+	opts.Assets.ShowAvatars = m.showAvatars
 	opts.Layout = m.display.messageLayout
 	opts.Badges = m.display.badgeMode
 	opts.HighlightEmotes = m.display.highlightEmotes

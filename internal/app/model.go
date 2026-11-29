@@ -34,8 +34,8 @@ type shellModel struct {
 	// that build a model directly; see lifetimeContext.
 	lifetime       context.Context
 	theme          theme.Palette
-	animationMode  string
-	avatarMode     string
+	motion         motionSetting
+	showAvatars    bool
 	mouseEnabled   bool
 	debugRecording bool
 	recorder       RecordingFailures
@@ -152,12 +152,12 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		cfg.Chat.ScrollbackLimit,
 	)
 	return shellModel{
-		channels:      channels,
-		rowCache:      newChatRowCache(),
-		theme:         theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
-		animationMode: string(animationConfig.Mode),
-		mouseEnabled:  cfg.UI.EnableMouse,
-		avatarMode:    cfg.UI.AvatarMode,
+		channels:     channels,
+		rowCache:     newChatRowCache(),
+		theme:        theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
+		motion:       motionSetting{config: animationConfig},
+		mouseEnabled: cfg.UI.EnableMouse,
+		showAvatars:  cfg.UI.AvatarMode != "off",
 		display: displayState{
 			messageLayout:   display.NormalizeLayoutMode(cfg.UI.MessageLayout),
 			badgeMode:       display.NormalizeBadgeMode(cfg.UI.BadgeMode),
@@ -232,7 +232,7 @@ func (m shellModel) Init() tea.Cmd {
 // than landing in a throwaway set that is rebuilt on every call.
 func (m *shellModel) activeChannelState() *channelState {
 	if m.channels == nil {
-		m.channels = newChannelStateSet([]string{"chat"}, animationConfigFor(m.animationMode), nil, config.DefaultScrollbackLimit)
+		m.channels = newChannelStateSet([]string{"chat"}, m.motion.config, nil, config.DefaultScrollbackLimit)
 	}
 	return m.channels.activeState()
 }

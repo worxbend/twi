@@ -32,7 +32,7 @@ type frameState struct {
 // driving the pulsing status indicators, startup splash,
 // and command-palette typewriter reveal from one ticker.
 func (m *shellModel) scheduleFrameTick() tea.Cmd {
-	if m.frames.frameTickScheduled || m.animationMode == string(display.MotionOff) {
+	if m.frames.frameTickScheduled || m.motion.off() {
 		return nil
 	}
 	m.frames.frameTickScheduled = true
@@ -61,15 +61,20 @@ func (m *shellModel) advanceFrame(now time.Time) {
 	}
 }
 
+// motionSetting is the motion mode and reveal timing the shell was built with.
+// A zero value reads as fast motion, as a zero reveal.Config does.
+type motionSetting struct{ config reveal.Config }
+
+func (s motionSetting) mode() display.MotionMode { return s.config.Mode }
+func (s motionSetting) off() bool                { return s.config.Mode == display.MotionOff }
+func (s motionSetting) reduced() bool            { return s.config.Mode == display.MotionReduced }
+
+// animationConfigFor reads the configured animation_mode at the config
+// boundary. Any value but off or reduced keeps the default, fast motion.
 func animationConfigFor(mode string) reveal.Config {
 	cfg := reveal.DefaultConfig()
-	switch display.MotionMode(mode) {
-	case display.MotionOff:
-		cfg.Mode = display.MotionOff
-	case display.MotionReduced:
-		cfg.Mode = display.MotionReduced
-	default:
-		cfg.Mode = display.MotionFast
+	if motion := display.MotionMode(mode); motion == display.MotionOff || motion == display.MotionReduced {
+		cfg.Mode = motion
 	}
 	return cfg
 }

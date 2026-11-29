@@ -110,7 +110,7 @@ func (m shellModel) statusLine(width int) string {
 		appendSegments(run{text: " - " + active.status.Detail, foreground: tokens.Faint})
 	}
 	if width >= statusWidthFullFocusInfo {
-		appendSegments(run{text: fmt.Sprintf(" focus=%s animation=%s", m.focusName(), m.animationMode), foreground: tokens.Faint})
+		appendSegments(run{text: fmt.Sprintf(" focus=%s animation=%s", m.focusName(), m.motion.mode()), foreground: tokens.Faint})
 	} else if width >= statusWidthFocusOnly {
 		appendSegments(run{text: fmt.Sprintf(" focus=%s", m.focusName()), foreground: tokens.Faint})
 	}

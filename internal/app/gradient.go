@@ -5,16 +5,15 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
-	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 )
 
 func (m shellModel) gradientPhase(width int) int {
-	if width <= 0 || m.animationMode == string(display.MotionOff) || m.frames.lastFrameAt.IsZero() {
+	if width <= 0 || m.motion.off() || m.frames.lastFrameAt.IsZero() {
 		return 0
 	}
 	frameMillis := int64(200)
-	if m.animationMode == string(display.MotionReduced) {
+	if m.motion.reduced() {
 		frameMillis = 400
 	}
 	return int(m.frames.lastFrameAt.UnixMilli()/frameMillis) % width

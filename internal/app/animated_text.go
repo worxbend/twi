@@ -6,7 +6,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/animation"
-	"github.com/worxbend/twi/internal/display"
 )
 
 // textEffectConfig builds a palette-aware config for one animated chrome
@@ -16,7 +15,7 @@ import (
 func (m shellModel) textEffectConfig(effect animation.TextEffect) animation.TextConfig {
 	return animation.TextConfig{
 		Effect: effect,
-		Mode:   display.MotionMode(m.animationMode),
+		Mode:   m.motion.mode(),
 		Base:   m.theme.Foreground,
 		Accent: m.theme.Accent,
 		Trail:  m.theme.Muted,

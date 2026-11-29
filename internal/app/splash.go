@@ -161,7 +161,7 @@ func splashLinesForHeight(height int, logo []string, tagline, decorative, blank,
 func (m shellModel) splashTaglineLine(contentWidth int, elapsed time.Duration, canvas string) string {
 	cfg := m.textEffectConfig(animation.EffectTypewriter)
 	cfg.Bold = true
-	cfg.Step = splashTaglineStep(m.animationMode)
+	cfg.Step = splashTaglineStep(m.motion.mode())
 	frame := animatedText(termtext.Take(splashTaglineText, contentWidth), cfg, elapsed-splashTaglineDelay, canvas)
 	return centeredEffectLine(frame, contentWidth, canvas)
 }
@@ -176,8 +176,8 @@ func (m shellModel) splashDecorativeLine(contentWidth int, elapsed time.Duration
 	return centeredEffectLine(frame, contentWidth, canvas)
 }
 
-func splashTaglineStep(animationMode string) time.Duration {
-	if animationMode == string(display.MotionReduced) {
+func splashTaglineStep(mode display.MotionMode) time.Duration {
+	if mode == display.MotionReduced {
 		return 55 * time.Millisecond
 	}
 	return 30 * time.Millisecond
@@ -272,8 +272,8 @@ func centeredFittedLine(text string, width int) string {
 // splashDeadline returns when the startup splash should end, or the zero
 // time when animation is disabled (splashActive treats a zero deadline as
 // "no splash").
-func splashDeadline(animationMode string) time.Time {
-	if animationMode == string(display.MotionOff) {
+func splashDeadline(mode display.MotionMode) time.Time {
+	if mode == display.MotionOff {
 		return time.Time{}
 	}
 	return time.Now().Add(splashDuration)
