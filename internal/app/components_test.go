@@ -39,6 +39,18 @@ func TestRenderRunsTruncatesOverflow(t *testing.T) {
 	}
 }
 
+// A blank theme color renders unstyled (theme.NormalizePalette). Painting it
+// in the line background instead would hide the text.
+func TestRenderRunsLeavesBlankForegroundUnstyled(t *testing.T) {
+	line := renderRuns(3, "#112233", run{text: "abc"})
+	if strings.Contains(line, "38;") {
+		t.Fatalf("renderRuns set a foreground for a blank run color: %q", line)
+	}
+	if plain := ansi.Strip(line); plain != "abc" {
+		t.Fatalf("renderRuns text = %q, want %q", plain, "abc")
+	}
+}
+
 func TestStyleLineSpansKeepsTextAndColorsOnlyTheSpan(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
 	plain := " *1:Chat  2:Info"

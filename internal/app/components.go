@@ -21,7 +21,8 @@ import (
 )
 
 // run is one styled piece of a rendered line. An empty background means
-// "inherit the line's background", which renderRuns substitutes in.
+// "inherit the line's background", which renderRuns substitutes in. An empty
+// foreground stays unstyled, as a blank theme color does everywhere else.
 type run struct {
 	text       string
 	foreground string
@@ -76,16 +77,12 @@ func renderRuns(width int, background string, runs ...run) string {
 		if text == "" {
 			continue
 		}
-		fg := piece.foreground
-		if fg == "" {
-			fg = background
-		}
 		bg := piece.background
 		if bg == "" {
 			bg = background
 		}
 		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(fg)).
+			Foreground(lipgloss.Color(piece.foreground)).
 			Background(lipgloss.Color(bg)).
 			Bold(piece.bold).
 			Italic(piece.italic).
