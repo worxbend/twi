@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -13,11 +13,11 @@ func (m *shellModel) clearLocalChat() {
 // clearLocal drops the channel's retained backlog, its pending reveals and
 // its local echoes. It changes only this client's view: nothing is sent to
 // Twitch.
-func (s *channelState) clearLocal(cfg animation.Config, clock animation.Clock) {
+func (s *channelState) clearLocal(cfg reveal.Config, clock reveal.Clock) {
 	s.messages = nil
 	s.scrollOffset = 0
 	s.activeOrder = nil
 	s.activeMessages = make(map[string]twitch.ChatMessage)
 	s.localEchoes = make(map[string]struct{})
-	s.revealQueue = animation.NewQueue(cfg, clock)
+	s.revealQueue = reveal.NewQueue(cfg, clock)
 }

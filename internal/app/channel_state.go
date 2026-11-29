@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -13,8 +13,8 @@ type channelStateSet struct {
 	order           []string
 	active          string
 	states          map[string]*channelState
-	animationConfig animation.Config
-	clock           animation.Clock
+	animationConfig reveal.Config
+	clock           reveal.Clock
 	// scrollbackLimit caps retained messages per channel. Nonpositive inputs
 	// use the configured default.
 	scrollbackLimit int
@@ -32,7 +32,7 @@ type channelState struct {
 	headGroupSeq   int // chatGroupCounter number of messages[0]
 	scrollOffset   int
 	messageFilters messageFilterSet
-	revealQueue    *animation.Queue
+	revealQueue    *reveal.Queue
 	roster         *chatterRoster
 	// selfBadges/selfDisplayName/selfColor mirror the latest USERSTATE for
 	// this channel: the authenticated user's own identity, which their local
@@ -58,7 +58,7 @@ type channelState struct {
 	viewerCount            int
 }
 
-func newChannelStateSet(channels []string, animationConfig animation.Config, clock animation.Clock, scrollbackLimit int) *channelStateSet {
+func newChannelStateSet(channels []string, animationConfig reveal.Config, clock reveal.Clock, scrollbackLimit int) *channelStateSet {
 	if scrollbackLimit <= 0 {
 		scrollbackLimit = config.DefaultScrollbackLimit
 	}
@@ -198,7 +198,7 @@ func (s *channelStateSet) newState(name string) *channelState {
 	return &channelState{
 		name:           name,
 		status:         ConnectionState{Status: ConnectionDisconnected, Channel: name},
-		revealQueue:    animation.NewQueue(s.animationConfig, s.clock),
+		revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 		roster:         newChatterRoster(),
 		activeMessages: make(map[string]twitch.ChatMessage),
 		localEchoes:    make(map[string]struct{}),

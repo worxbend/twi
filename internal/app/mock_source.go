@@ -7,9 +7,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -57,7 +57,7 @@ func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) erro
 	return err
 }
 
-func newMockModelWithClock(channel string, cfg config.Config, clock animation.Clock) shellModel {
+func newMockModelWithClock(channel string, cfg config.Config, clock reveal.Clock) shellModel {
 	connectedAt := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	model := newShellModel(channel, cfg, clock)
 	channels := model.channels

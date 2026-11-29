@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/reveal"
 )
 
 // frameState is the animation clock: what is currently being animated, and
@@ -23,7 +24,7 @@ type frameState struct {
 	splashSkipped       bool
 	frameTimestamps     []time.Time
 	revealTickScheduled bool
-	paletteRevealSeq    animation.Sequence
+	paletteRevealSeq    reveal.Sequence
 	paletteRevealKey    string
 }
 
@@ -61,8 +62,8 @@ func (m *shellModel) advanceFrame(now time.Time) {
 	}
 }
 
-func animationConfigFor(mode string) animation.Config {
-	cfg := animation.DefaultConfig()
+func animationConfigFor(mode string) reveal.Config {
+	cfg := reveal.DefaultConfig()
 	switch display.MotionMode(mode) {
 	case display.MotionOff:
 		cfg.Mode = display.MotionOff

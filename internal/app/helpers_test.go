@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/reveal"
 )
 
 // Test-only constructors and projections of the shell model. Production code
@@ -13,7 +13,7 @@ import (
 // newMockModelWithClock and renders through View. shellModel.chatRows lives
 // in harness_test.go, beside the harness method that wraps it.
 
-func newLiveModelWithClock(channel string, cfg config.Config, client ChatSource, clock animation.Clock) shellModel {
+func newLiveModelWithClock(channel string, cfg config.Config, client ChatSource, clock reveal.Clock) shellModel {
 	return newLiveModelWithClockAndOptions(channel, cfg, client, clock, ClientOptions{})
 }
 

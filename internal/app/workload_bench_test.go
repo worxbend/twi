@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -36,7 +37,7 @@ func newWorkloadModel(workload tuiWorkload) (shellModel, *appFakeClock) {
 	return buildWorkloadModel(workload, clock, at), clock
 }
 
-func buildWorkloadModel(workload tuiWorkload, clock animation.Clock, at time.Time) shellModel {
+func buildWorkloadModel(workload tuiWorkload, clock reveal.Clock, at time.Time) shellModel {
 	cfg := config.Default()
 	cfg.Features.AnimationMode = workload.animation
 	cfg.DefaultChannels = make([]string, workload.channels)

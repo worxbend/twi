@@ -5,8 +5,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -30,7 +30,7 @@ func (m *shellModel) nextRevealID(message twitch.ChatMessage) string {
 // backlog rows without adjusting their saved scroll offset (see applyMessage),
 // so completed reveals there behave the same way. The batch shifts the offset
 // once by its total row delta, so the backlog is counted twice per batch.
-func (m *shellModel) completeReveals(state *channelState, completed []animation.CompletedReveal) {
+func (m *shellModel) completeReveals(state *channelState, completed []reveal.CompletedReveal) {
 	preserveScrolledView := len(completed) > 0 && state == m.activeChannelState() && state.scrollOffset > 0
 	beforeRows := 0
 	if preserveScrolledView {

@@ -8,9 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -124,7 +124,7 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
 	model = updated.(shellModel)
-	maxQueued := animation.DefaultConfig().MaxQueued
+	maxQueued := reveal.DefaultConfig().MaxQueued
 	burstSize := maxQueued + 8
 	burst := highThroughputBurstMessages("example", burstSize, clock.Now())
 	assertHighThroughputFallbackRendering(t, model, burst)

@@ -11,8 +11,8 @@ import (
 
 // TextEffect names an animated treatment for a short chrome label such as the
 // splash tagline or an empty-state headline. Effects are deliberately not
-// available for chat content: chat rows animate through Sequence, which keeps
-// message text readable and scroll-stable.
+// available for chat content: chat rows animate through reveal.Sequence,
+// which keeps message text readable and scroll-stable.
 type TextEffect string
 
 const (

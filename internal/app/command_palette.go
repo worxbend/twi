@@ -6,9 +6,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -85,7 +85,7 @@ func (m *shellModel) toggleCommandPalette() {
 // internal/animation Sequence machinery that reveals chat rows.
 func (m *shellModel) refreshPaletteReveal(now time.Time) {
 	if !m.palette.open || m.animationMode == string(display.MotionOff) {
-		m.frames.paletteRevealSeq = animation.Sequence{}
+		m.frames.paletteRevealSeq = reveal.Sequence{}
 		m.frames.paletteRevealKey = ""
 		return
 	}
@@ -104,7 +104,7 @@ func (m *shellModel) refreshPaletteReveal(now time.Time) {
 		return
 	}
 	m.frames.paletteRevealKey = key
-	m.frames.paletteRevealSeq = animation.NewSequence(paletteLinesToRows(lines), animationConfigFor(m.animationMode), now)
+	m.frames.paletteRevealSeq = reveal.NewSequence(paletteLinesToRows(lines), animationConfigFor(m.animationMode), now)
 }
 
 func paletteLinesToRows(lines []string) []render.Row {

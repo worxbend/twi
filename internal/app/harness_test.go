@@ -5,8 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -24,7 +24,7 @@ type shellHarness struct {
 	m shellModel
 }
 
-func newMockHarness(t *testing.T, channel string, cfg config.Config, clock animation.Clock) *shellHarness {
+func newMockHarness(t *testing.T, channel string, cfg config.Config, clock reveal.Clock) *shellHarness {
 	t.Helper()
 	return &shellHarness{t: t, m: newMockModelWithClock(channel, cfg, clock)}
 }

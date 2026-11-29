@@ -6,11 +6,11 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/animation"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -154,7 +154,7 @@ var _ tea.Model = shellModel{}
 // doctor validates and the display toggles persist to disk did nothing in the
 // only mode that talks to Twitch. Callers add only their source-specific
 // tail, so a new feature flag cannot be wired into one path and not the other.
-func newShellModel(channel string, cfg config.Config, clock animation.Clock) shellModel {
+func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellModel {
 	animationConfig := animationConfigFor(cfg.Features.AnimationMode)
 	channels := newChannelStateSet(
 		configuredChannels(channel, cfg.DefaultChannels),
@@ -194,7 +194,7 @@ func newShellModel(channel string, cfg config.Config, clock animation.Clock) she
 	}
 }
 
-func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client ChatSource, clock animation.Clock, opts ClientOptions) shellModel {
+func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client ChatSource, clock reveal.Clock, opts ClientOptions) shellModel {
 	model := newShellModel(channel, cfg, clock)
 	active := model.channels.activeState()
 	active.status = ConnectionState{
