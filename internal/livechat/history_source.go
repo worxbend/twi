@@ -3,7 +3,6 @@ package livechat
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -46,6 +45,22 @@ type HistoryFeed interface {
 // each channel. boundary is the sequence number the replay ends at.
 type HistoryOpener func(ctx context.Context, channels []string, tail int) (feed HistoryFeed, boundary int64, err error)
 
+const (
+	// historyDefaultTail is the per-channel scrollback replayed when the
+	// caller asks for none; historyMaxTail caps a larger request.
+	historyDefaultTail = 200
+	historyMaxTail     = 10000
+	// historyChannelBuffer is the capacity of each output stream.
+	historyChannelBuffer = 128
+	// historyReadBatch is the page size of every replay and follow read.
+	historyReadBatch = 128
+	// historyFollowPoll is how often follow reads records appended after the
+	// replay boundary; historyHealthInterval is how often it reports whether
+	// a recorder still covers each channel.
+	historyFollowPoll     = 100 * time.Millisecond
+	historyHealthInterval = 2 * time.Second
+)
+
 // HistorySource attaches read-only to an explicitly running local recorder.
 // It replays bounded per-channel scrollback and follows local sequence numbers;
 // it never opens a Twitch connection or starts a recorder.
@@ -70,15 +85,21 @@ func NewHistorySource(ctx context.Context, open HistoryOpener, channels []string
 	}
 	channels = twitch.ChannelLogins(selected)
 	if tail <= 0 {
-		tail = 200
+		tail = historyDefaultTail
 	}
-	tail = min(tail, 10000)
+	tail = min(tail, historyMaxTail)
 	feed, boundary, err := open(ctx, channels, tail)
 	if err != nil {
 		return nil, err
 	}
 	run, cancel := context.WithCancel(ctx)
-	source := &HistorySource{messages: make(chan twitch.ChatMessage, 128), states: make(chan ConnectionState, 128), moderations: make(chan twitch.ModerationEvent, 128), cancel: cancel, done: make(chan struct{})}
+	source := &HistorySource{
+		messages:    make(chan twitch.ChatMessage, historyChannelBuffer),
+		states:      make(chan ConnectionState, historyChannelBuffer),
+		moderations: make(chan twitch.ModerationEvent, historyChannelBuffer),
+		cancel:      cancel,
+		done:        make(chan struct{}),
+	}
 	go source.run(run, feed, channels, boundary)
 	return source, nil
 }
@@ -86,166 +107,140 @@ func (c *HistorySource) Messages() <-chan twitch.ChatMessage        { return c.m
 func (c *HistorySource) ConnectionStates() <-chan ConnectionState   { return c.states }
 func (c *HistorySource) Moderations() <-chan twitch.ModerationEvent { return c.moderations }
 func (c *HistorySource) Close() error                               { c.once.Do(c.cancel); <-c.done; return nil }
+
+// run is the source's goroutine: it replays up to boundary, then follows.
+// It closes every stream and the feed when it returns.
 func (c *HistorySource) run(ctx context.Context, feed HistoryFeed, channels []string, boundary int64) {
 	defer close(c.done)
 	defer close(c.messages)
 	defer close(c.states)
 	defer close(c.moderations)
 	defer feed.Close()
-	state := func(value ConnectionState) { emitConnectionState(ctx, c.states, value) }
-	fail := func(err error) {
-		state(ConnectionState{Status: ConnectionFailed, Detail: "local history read failed", Err: err, At: time.Now()})
+	if !c.replay(ctx, feed, boundary) {
+		return
 	}
-	emit := func(stored HistoryRecord) bool {
-		current, visible, err := feed.Refresh(ctx, stored)
-		if err != nil {
-			fail(err)
-			return false
-		}
-		if !visible {
-			return true
-		}
-		record := current.Record
-		if record.Type == "message" && record.Deleted {
-			return true
-		}
-		switch twitch.ModerationType(record.Type) {
-		case twitch.ModerationAction, twitch.ModerationChatCleared, twitch.ModerationUserMessagesCleared, twitch.ModerationUserBanned, twitch.ModerationUserTimedOut, twitch.ModerationMessageDeleted:
-			event := historyModerationEvent(record)
-			select {
-			case c.moderations <- event:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
-		message := historyChatMessage(record)
-		select {
-		case c.messages <- message:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
+	c.emitState(ctx, ConnectionState{Status: ConnectionConnected, Detail: "local history replay complete; read-only follow; capture coverage may be partial", At: time.Now()})
+	c.follow(ctx, feed, channels, boundary)
+}
+
+// replay delivers every record up to boundary, page by page. It reports
+// false when the source must stop.
+func (c *HistorySource) replay(ctx context.Context, feed HistoryFeed, boundary int64) bool {
 	after := int64(0)
 	for after < boundary {
-		records, next, err := feed.ReadThrough(ctx, after, boundary, 128)
+		records, next, err := feed.ReadThrough(ctx, after, boundary, historyReadBatch)
 		if err != nil {
-			fail(err)
-			return
+			c.fail(ctx, err)
+			return false
 		}
-		for _, record := range records {
-			if !emit(record) {
-				return
-			}
+		if !c.deliverAll(ctx, feed, records) {
+			return false
 		}
 		after = next
 	}
-	after = boundary
-	state(ConnectionState{Status: ConnectionConnected, Detail: "local history replay complete; read-only follow; capture coverage may be partial", At: time.Now()})
-	timer := time.NewTicker(100 * time.Millisecond)
-	defer timer.Stop()
-	health := time.NewTicker(2 * time.Second)
+	return true
+}
+
+// follow polls for records after after and reports capture health until ctx
+// ends or a read fails.
+func (c *HistorySource) follow(ctx context.Context, feed HistoryFeed, channels []string, after int64) {
+	poll := time.NewTicker(historyFollowPoll)
+	defer poll.Stop()
+	health := time.NewTicker(historyHealthInterval)
 	defer health.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-timer.C:
-			records, next, err := feed.ReadAfter(ctx, after, 128)
+		case <-poll.C:
+			records, next, err := feed.ReadAfter(ctx, after, historyReadBatch)
 			if err != nil {
-				fail(err)
+				c.fail(ctx, err)
 				return
 			}
-			for _, record := range records {
-				if !emit(record) {
-					return
-				}
+			if !c.deliverAll(ctx, feed, records) {
+				return
 			}
 			after = next
 		case <-health.C:
-			captures, err := feed.Captures(ctx)
-			if err != nil {
-				fail(err)
+			if !c.reportCaptureHealth(ctx, feed, channels) {
 				return
 			}
-			for _, channel := range channels {
-				healthy := false
-				for _, capture := range captures {
-					if capture.Channel == channel && capture.Healthy {
-						healthy = true
-						break
-					}
-				}
-				connection := ConnectionDisconnected
-				detail := "local history recorder unavailable; waiting for new local records"
-				if healthy {
-					connection = ConnectionConnected
-					detail = "local history recorder active; read-only follow"
-				}
-				state(ConnectionState{Status: connection, Channel: channel, Detail: detail, At: time.Now()})
-			}
 		}
 	}
-}
-func historyChatMessage(record automation.Record) twitch.ChatMessage {
-	kind := twitch.MessageTypeChat
-	switch twitch.MessageType(record.MessageKind) {
-	case twitch.MessageTypeAction, twitch.MessageTypeNotice, twitch.MessageTypeSystem:
-		kind = twitch.MessageType(record.MessageKind)
-	}
-	if record.Type == "notice" {
-		kind = twitch.MessageTypeNotice
-	}
-	if record.Type == "user_notice" {
-		kind = twitch.MessageTypeNotice
-		if record.SystemText != "" && record.Text != record.SystemText {
-			record.Text = strings.TrimSpace(strings.Join(nonEmptyStrings(record.SystemText, record.Text), " "))
-		}
-	}
-	message := twitch.ChatMessage{AuthorColor: record.AuthorColor, Bits: record.Bits, FirstMessage: record.FirstMessage, PlatformMessageType: record.PlatformMessageType, ID: record.ID, Channel: record.Channel.Login, ChannelID: record.Channel.ID, Timestamp: record.EventAt, AuthorID: record.Author.ID, AuthorLogin: record.Author.Login, DisplayName: record.Author.DisplayName, Text: record.Text, Type: kind, Provenance: twitch.Provenance{DeliveryID: record.DeliveryID, SourceMessageID: record.SourceMessageID}, SystemEventID: record.Reason}
-	for _, badge := range record.Badges {
-		message.Badges = append(message.Badges, twitch.Badge{SetID: badge.SetID, ID: badge.ID, Info: badge.Info})
-	}
-	for _, badge := range record.SourceBadges {
-		message.SourceBadges = append(message.SourceBadges, twitch.Badge{SetID: badge.SetID, ID: badge.ID, Info: badge.Info})
-	}
-	if record.SourceChannel != nil {
-		message.SourceChannelID = record.SourceChannel.ID
-		message.SourceChannelLogin = record.SourceChannel.Login
-	}
-	if record.Reply != nil {
-		message.Reply = &twitch.Reply{ParentMessageID: record.Reply.ParentID, ParentLogin: record.Reply.AuthorLogin, ParentText: record.Reply.Text}
-	}
-	for _, fragment := range record.Fragments {
-		message.Fragments = append(message.Fragments, twitch.MessageFragment{Type: twitch.FragmentType(fragment.Type), Text: fragment.Text, Ref: twitch.AssetRef{ID: fragment.ID}, Bits: fragment.Bits, Tier: fragment.Tier})
-	}
-	if record.Type == "user_notice" && record.SystemText != "" && record.SystemText != record.Text {
-		message.Fragments = noticeDisplayFragments(record.SystemText, record.Text, message.Fragments)
-	}
-	return message
 }
 
-func historyModerationEvent(record automation.Record) twitch.ModerationEvent {
-	event := twitch.ModerationEvent{Type: twitch.ModerationType(record.Type), Channel: record.Channel.Login, RoomID: record.Channel.ID, Timestamp: record.EventAt, TargetUserID: record.TargetUserID, TargetLogin: record.Author.Login, TargetMessageID: record.TargetMessageID, DeliveryID: record.DeliveryID, Action: record.Action, Reason: record.Reason, Text: record.Text, TargetName: record.Author.DisplayName}
-	if record.Moderator != nil {
-		event.ModeratorID = record.Moderator.ID
-		event.ModeratorLogin = record.Moderator.Login
-		event.ModeratorName = record.Moderator.DisplayName
+// reportCaptureHealth emits one state per channel saying whether a healthy
+// recorder covers it. It reports false when the capture read fails.
+func (c *HistorySource) reportCaptureHealth(ctx context.Context, feed HistoryFeed, channels []string) bool {
+	captures, err := feed.Captures(ctx)
+	if err != nil {
+		c.fail(ctx, err)
+		return false
 	}
-	event.Parameters = map[string]string{}
-	for key, value := range record.ModerationParameters {
-		event.Parameters[key] = value
+	for _, channel := range channels {
+		healthy := false
+		for _, capture := range captures {
+			if capture.Channel == channel && capture.Healthy {
+				healthy = true
+				break
+			}
+		}
+		connection := ConnectionDisconnected
+		detail := "local history recorder unavailable; waiting for new local records"
+		if healthy {
+			connection = ConnectionConnected
+			detail = "local history recorder active; read-only follow"
+		}
+		c.emitState(ctx, ConnectionState{Status: connection, Channel: channel, Detail: detail, At: time.Now()})
 	}
-	if record.BanDurationMS > 0 && record.BanDurationMS <= int64((1<<63-1)/time.Millisecond) {
-		event.BanDuration = time.Duration(record.BanDurationMS) * time.Millisecond
+	return true
+}
+
+func (c *HistorySource) deliverAll(ctx context.Context, feed HistoryFeed, records []HistoryRecord) bool {
+	for _, record := range records {
+		if !c.deliver(ctx, feed, record) {
+			return false
+		}
 	}
-	if record.TimeoutExpiresAt != nil {
-		event.ExpiresAt = *record.TimeoutExpiresAt
+	return true
+}
+
+// deliver re-reads stored under the current moderation state and sends it
+// to its stream. It reports false when the source must stop.
+func (c *HistorySource) deliver(ctx context.Context, feed HistoryFeed, stored HistoryRecord) bool {
+	current, visible, err := feed.Refresh(ctx, stored)
+	if err != nil {
+		c.fail(ctx, err)
+		return false
 	}
-	if record.SourceChannel != nil {
-		event.SourceChannelID = record.SourceChannel.ID
-		event.SourceChannelLogin = record.SourceChannel.Login
+	if !visible {
+		return true
 	}
-	return event
+	record := current.Record
+	if record.Type == recordTypeMessage && record.Deleted {
+		return true
+	}
+	if isModerationRecord(record) {
+		select {
+		case c.moderations <- historyModerationEvent(record):
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	}
+	select {
+	case c.messages <- historyChatMessage(record):
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (c *HistorySource) emitState(ctx context.Context, state ConnectionState) {
+	emitConnectionState(ctx, c.states, state)
+}
+
+func (c *HistorySource) fail(ctx context.Context, err error) {
+	c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: "local history read failed", Err: err, At: time.Now()})
 }
