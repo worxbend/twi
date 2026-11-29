@@ -34,28 +34,7 @@ func (m *shellModel) applyUserState(state twitch.UserState) {
 		return
 	}
 	target.self = selfIdentity{badges: state.Badges, displayName: state.DisplayName, color: state.AuthorColor}
-
-	// Feed the roster too, so the user's own role shows up in @mention
-	// completion and author metadata like anyone else's.
-	login := strings.TrimSpace(state.AuthorLogin)
-	if login == "" {
-		login = strings.TrimSpace(m.settings.identity.Login)
-	}
-	if login == "" {
-		return
-	}
-	target.roster.observeMessage(twitch.ChatMessage{
-		AuthorLogin: login,
-		DisplayName: state.DisplayName,
-		AuthorColor: state.AuthorColor,
-		Badges:      state.Badges,
-		Timestamp:   m.metricsNow(),
-	})
-	// observeMessage counts a message that was never sent; undo that so the
-	// roster's message tally stays truthful.
-	if entry, ok := target.roster.lookup(login); ok && entry.Messages > 0 {
-		entry.Messages--
-	}
+	m.timelines.ApplyUserState(target.roster, state, m.settings.identity.Login, m.metricsNow())
 }
 
 // ingestMessage folds one arriving chat message into the shell: it queues the

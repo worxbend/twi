@@ -8,6 +8,9 @@
 package timeline
 
 import (
+	"strings"
+	"time"
+
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
@@ -58,4 +61,27 @@ type View interface {
 	RowCounter
 	// RenderRows renders message as the rows its reveal animates.
 	RenderRows(message twitch.ChatMessage) []render.Row
+}
+
+// SelfRoster is a channel's chatter roster as the user's own USERSTATE
+// feeds it.
+type SelfRoster interface {
+	// ObserveSelf records the user's identity under login without counting
+	// a chat message.
+	ObserveSelf(login string, state twitch.UserState, at time.Time)
+}
+
+// ApplyUserState feeds the user's own USERSTATE to the channel's roster, so
+// their role shows up in @mention completion and author metadata like
+// anyone else's. The login is the one USERSTATE names, else fallbackLogin
+// (the signed-in login); with neither there is nobody to record.
+func (s *Service) ApplyUserState(roster SelfRoster, state twitch.UserState, fallbackLogin string, at time.Time) {
+	login := strings.TrimSpace(state.AuthorLogin)
+	if login == "" {
+		login = strings.TrimSpace(fallbackLogin)
+	}
+	if login == "" {
+		return
+	}
+	roster.ObserveSelf(login, state, at)
 }

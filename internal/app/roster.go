@@ -6,9 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+var _ timeline.SelfRoster = (*chatterRoster)(nil)
 
 const (
 	// rosterMaxEntries bounds per-channel memory. Large channels can cycle
@@ -126,8 +129,29 @@ func (r *chatterRoster) evictOldest() {
 // source of display names, colors, and badges, so this is what populates the
 // metadata that membership events cannot carry.
 func (r *chatterRoster) observeMessage(message twitch.ChatMessage) {
+	if entry := r.observeAuthor(message); entry != nil {
+		entry.Messages++
+	}
+}
+
+// ObserveSelf records the signed-in user's own identity from a USERSTATE
+// (timeline.SelfRoster). A USERSTATE is not a chat message, so it counts
+// none.
+func (r *chatterRoster) ObserveSelf(login string, state twitch.UserState, at time.Time) {
+	r.observeAuthor(twitch.ChatMessage{
+		AuthorLogin: login,
+		DisplayName: state.DisplayName,
+		AuthorColor: state.AuthorColor,
+		Badges:      state.Badges,
+		Timestamp:   at,
+	})
+}
+
+// observeAuthor folds the author of message into the roster without counting
+// the message, and returns the author's entry, or nil when it names nobody.
+func (r *chatterRoster) observeAuthor(message twitch.ChatMessage) *chatterEntry {
 	if r == nil {
-		return
+		return nil
 	}
 	login := strings.TrimSpace(message.AuthorLogin)
 	if login == "" {
@@ -139,7 +163,7 @@ func (r *chatterRoster) observeMessage(message twitch.ChatMessage) {
 	}
 	entry := r.ensure(login, at)
 	if entry == nil {
-		return
+		return nil
 	}
 	if name := strings.TrimSpace(message.DisplayName); name != "" {
 		entry.DisplayName = name
@@ -150,8 +174,8 @@ func (r *chatterRoster) observeMessage(message twitch.ChatMessage) {
 	// Anyone sending a message is in the channel, whatever membership last
 	// said - a PART can arrive late or be missed entirely.
 	entry.Present = true
-	entry.Messages++
 	applyBadgeRoles(entry, message.Badges)
+	return entry
 }
 
 // observeMembership folds a JOIN/PART into the roster.

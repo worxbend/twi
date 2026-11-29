@@ -54,6 +54,34 @@ func TestRosterObservesMessagesAndBadges(t *testing.T) {
 	}
 }
 
+func TestRosterObserveSelfRecordsIdentityWithoutCountingAMessage(t *testing.T) {
+	roster := newChatterRoster()
+	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	state := twitch.UserState{
+		DisplayName: "StreamerGuy",
+		AuthorColor: "#00ff00",
+		Badges:      []twitch.Badge{{SetID: "broadcaster", ID: "1"}},
+	}
+
+	roster.ObserveSelf("streamerguy", state, at)
+	entry, ok := roster.lookup("streamerguy")
+	if !ok {
+		t.Fatal("ObserveSelf did not add the user to the roster")
+	}
+	if entry.Messages != 0 {
+		t.Fatalf("Messages = %d after ObserveSelf alone, want 0", entry.Messages)
+	}
+	if entry.DisplayName != "StreamerGuy" || entry.Color != "#00ff00" || entry.roleLabel() != "broadcaster" {
+		t.Fatalf("entry = %q/%q/%q, want StreamerGuy/#00ff00/broadcaster", entry.DisplayName, entry.Color, entry.roleLabel())
+	}
+
+	roster.observeMessage(twitch.ChatMessage{AuthorLogin: "streamerguy", Timestamp: at.Add(time.Minute)})
+	roster.ObserveSelf("streamerguy", state, at.Add(2*time.Minute))
+	if entry.Messages != 1 {
+		t.Fatalf("Messages = %d after one message and two USERSTATEs, want 1", entry.Messages)
+	}
+}
+
 func TestRosterActiveCountPrefersMembershipOverRecency(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	roster := newChatterRoster()

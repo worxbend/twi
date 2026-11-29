@@ -312,9 +312,9 @@ import `broadcast`; `runtimeapp` reads moderator-role proof through
 `broadcast.ModeratedChannelLookup`.
 
 T-139 added `app/timeline`, the first `app` subpackage: the rules of one
-channel's chat timeline (ingest, reveal settling and moderation
-redaction). The shell keeps the storage and implements the package's
-`Store`, `Moderated` and `View` interfaces. The
+channel's chat timeline (ingest, reveal settling, moderation redaction and
+the user's own USERSTATE). The shell keeps the storage and implements the
+package's `Store`, `Moderated`, `View` and `SelfRoster` interfaces. The
 package imports `reveal` for the queue and `render` for the rows it carries,
 so it reaches lipgloss through `render`; its own row denies a direct
 lipgloss import and denies Bubble Tea even through an import. archtest

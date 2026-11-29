@@ -216,6 +216,36 @@ func TestSettleKeepsTheScrolledReadersPlace(t *testing.T) {
 	}
 }
 
+// selfLog records every ObserveSelf call.
+type selfLog struct{ logins []string }
+
+func (l *selfLog) ObserveSelf(login string, _ twitch.UserState, _ time.Time) {
+	l.logins = append(l.logins, login)
+}
+
+func TestApplyUserStateRecordsTheUsersLogin(t *testing.T) {
+	tests := []struct {
+		name     string
+		state    twitch.UserState
+		fallback string
+		want     []string
+	}{
+		{name: "login from USERSTATE", state: twitch.UserState{AuthorLogin: " streamer "}, fallback: "me", want: []string{"streamer"}},
+		{name: "signed-in login when USERSTATE names none", fallback: " me ", want: []string{"me"}},
+		{name: "nobody to record", fallback: "  "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var roster selfLog
+			var service Service
+			service.ApplyUserState(&roster, tt.state, tt.fallback, time.Unix(0, 0))
+			if !slices.Equal(roster.logins, tt.want) {
+				t.Fatalf("observed %v, want %v", roster.logins, tt.want)
+			}
+		})
+	}
+}
+
 func TestApplyModeration(t *testing.T) {
 	shown := []twitch.ChatMessage{
 		{ID: "a1", AuthorLogin: "Alice"},
