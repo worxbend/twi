@@ -11,8 +11,10 @@ import (
 var updateRedactionSQL = flag.Bool("update", false, "rewrite testdata/redaction_sql.golden from the current fragments")
 
 // redactionSQLGolden pins the exact text of the legacy redaction fragments and
-// the statements built from them (DATA-011). Schema 6 reads and the frozen v7
-// migration execute this text, so a refactor must keep it byte for byte.
+// the statements built from them (DATA-011), and of every statement that
+// reads or writes a payload JSON path (DATA-008). Schema 6 reads, the frozen
+// migrations and the stored search triggers execute this text, so a refactor
+// must keep it byte for byte.
 const redactionSQLGolden = "testdata/redaction_sql.golden"
 
 func redactionSQLFragments() []struct{ name, sql string } {
@@ -28,6 +30,14 @@ func redactionSQLFragments() []struct{ name, sql string } {
 		{"protectedPayloadColumns current", current.protectedPayloadColumns()},
 		{"visibleMessageSQL legacy", legacy.visibleMessageSQL()},
 		{"visibleMessageSQL current", current.visibleMessageSQL()},
+		{"redactRowsSQL", redactRowsSQL("{predicate}")},
+		{"replyPreviewsSQL", replyPreviewsSQL("{parents}")},
+		{"searchSchemaDDL", searchSchemaDDL},
+		{"reconcileBoundariesSQL", reconcileBoundariesSQL},
+		{"reconcileRemovedRowsSQL", reconcileRemovedRowsSQL},
+		{"reconcileReplyPreviewsSQL", reconcileReplyPreviewsSQL},
+		{"backfillModerationColumnsSQL", backfillModerationColumnsSQL()},
+		{"blankDeletedReplyPreviewsSQL", blankDeletedReplyPreviewsSQL},
 	}
 }
 
