@@ -64,7 +64,7 @@ func TestCredentialStoreFakesHonorCancellationAndConfiguredErrors(t *testing.T) 
 	if _, _, err := NewMemoryCredentialStore().LoadCredentials(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("MemoryCredentialStore LoadCredentials canceled error = %v, want context.Canceled", err)
 	}
-	if err := (FailingCredentialStore{}).SaveCredentials(ctx, storage.CredentialRecord{}); !errors.Is(err, context.Canceled) {
+	if err := (FailingCredentialStore{}).SaveCredentials(ctx, auth.SavedCredential{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("FailingCredentialStore SaveCredentials canceled error = %v, want context.Canceled", err)
 	}
 
@@ -74,7 +74,7 @@ func TestCredentialStoreFakesHonorCancellationAndConfiguredErrors(t *testing.T) 
 	if _, _, err := store.LoadCredentials(context.Background()); !errors.Is(err, wantErr) {
 		t.Fatalf("LoadCredentials configured error = %v, want %v", err, wantErr)
 	}
-	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{}); !errors.Is(err, wantErr) {
+	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{}); !errors.Is(err, wantErr) {
 		t.Fatalf("SaveCredentials configured error = %v, want %v", err, wantErr)
 	}
 	if err := store.DeleteCredentials(context.Background()); !errors.Is(err, wantErr) {

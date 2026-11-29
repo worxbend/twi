@@ -86,7 +86,7 @@ func assertCanceledContextFails(t *testing.T, store storage.CredentialStore) {
 
 // assertSameRecord compares tokens through Reveal: secret.Secret formats as
 // redacted, so a printed record cannot show a token mismatch.
-func assertSameRecord(t *testing.T, got, want storage.CredentialRecord) {
+func assertSameRecord(t *testing.T, got, want auth.SavedCredential) {
 	t.Helper()
 	if got.UserID != want.UserID || got.Login != want.Login || got.DisplayName != want.DisplayName ||
 		got.ClientID != want.ClientID || got.TokenType != want.TokenType {
@@ -103,9 +103,9 @@ func assertSameRecord(t *testing.T, got, want storage.CredentialRecord) {
 	}
 }
 
-func contractRecord() storage.CredentialRecord {
+func contractRecord() auth.SavedCredential {
 	now := time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC)
-	return storage.CredentialRecord{
+	return auth.SavedCredential{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",

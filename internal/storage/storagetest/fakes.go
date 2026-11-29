@@ -7,18 +7,19 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/storage"
 )
 
 // MemoryCredentialStore is a stateful fake CredentialStore for tests.
 type MemoryCredentialStore struct {
 	mu        sync.RWMutex
-	record    storage.CredentialRecord
+	record    auth.SavedCredential
 	present   bool
 	loadErr   error
 	saveErr   error
 	deleteErr error
-	saves     []storage.CredentialRecord
+	saves     []auth.SavedCredential
 	deletes   int
 }
 
@@ -30,7 +31,7 @@ func NewMemoryCredentialStore() *MemoryCredentialStore {
 }
 
 // SetCredentials seeds the in-memory credential record.
-func (s *MemoryCredentialStore) SetCredentials(record storage.CredentialRecord) {
+func (s *MemoryCredentialStore) SetCredentials(record auth.SavedCredential) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.record = record.Clone()
@@ -47,7 +48,7 @@ func (s *MemoryCredentialStore) SetErrors(loadErr, saveErr, deleteErr error) {
 }
 
 // SavedRecords returns snapshots of records passed to SaveCredentials.
-func (s *MemoryCredentialStore) SavedRecords() []storage.CredentialRecord {
+func (s *MemoryCredentialStore) SavedRecords() []auth.SavedCredential {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return cloneCredentialRecords(s.saves)
@@ -60,22 +61,22 @@ func (s *MemoryCredentialStore) DeleteCount() int {
 	return s.deletes
 }
 
-func (s *MemoryCredentialStore) LoadCredentials(ctx context.Context) (storage.CredentialRecord, bool, error) {
+func (s *MemoryCredentialStore) LoadCredentials(ctx context.Context) (auth.SavedCredential, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return storage.CredentialRecord{}, false, err
+		return auth.SavedCredential{}, false, err
 	}
 	if s == nil {
-		return storage.CredentialRecord{}, false, nil
+		return auth.SavedCredential{}, false, nil
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.loadErr != nil {
-		return storage.CredentialRecord{}, false, s.loadErr
+		return auth.SavedCredential{}, false, s.loadErr
 	}
 	return s.record.Clone(), s.present, nil
 }
 
-func (s *MemoryCredentialStore) SaveCredentials(ctx context.Context, record storage.CredentialRecord) error {
+func (s *MemoryCredentialStore) SaveCredentials(ctx context.Context, record auth.SavedCredential) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -105,7 +106,7 @@ func (s *MemoryCredentialStore) DeleteCredentials(ctx context.Context) error {
 	if s.deleteErr != nil {
 		return s.deleteErr
 	}
-	s.record = storage.CredentialRecord{}
+	s.record = auth.SavedCredential{}
 	s.present = false
 	s.deletes++
 	return nil
@@ -119,14 +120,14 @@ type FailingCredentialStore struct {
 
 var _ storage.CredentialStore = FailingCredentialStore{}
 
-func (s FailingCredentialStore) LoadCredentials(ctx context.Context) (storage.CredentialRecord, bool, error) {
+func (s FailingCredentialStore) LoadCredentials(ctx context.Context) (auth.SavedCredential, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return storage.CredentialRecord{}, false, err
+		return auth.SavedCredential{}, false, err
 	}
-	return storage.CredentialRecord{}, false, s.err()
+	return auth.SavedCredential{}, false, s.err()
 }
 
-func (s FailingCredentialStore) SaveCredentials(ctx context.Context, _ storage.CredentialRecord) error {
+func (s FailingCredentialStore) SaveCredentials(ctx context.Context, _ auth.SavedCredential) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -147,11 +148,11 @@ func (s FailingCredentialStore) err() error {
 	return errors.New("credential store unavailable")
 }
 
-func cloneCredentialRecords(records []storage.CredentialRecord) []storage.CredentialRecord {
+func cloneCredentialRecords(records []auth.SavedCredential) []auth.SavedCredential {
 	if len(records) == 0 {
 		return nil
 	}
-	clones := make([]storage.CredentialRecord, len(records))
+	clones := make([]auth.SavedCredential, len(records))
 	for i, record := range records {
 		clones[i] = record.Clone()
 	}
