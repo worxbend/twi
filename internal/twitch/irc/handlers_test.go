@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -97,4 +98,58 @@ func TestOwnPartEndsClientWhenLeaseReleasesBackUp(t *testing.T) {
 		for range events {
 		} // the stream closes: the client ended
 	})
+}
+
+// TestConnectDisconnectsSessionThatRegistersAfterClose covers the dial window
+// between the connect loop's done-check and registration. A Close landing
+// there finds no open session to disconnect -- gempir reports "connection is
+// not open" and Close treats that as success -- so without the OnConnect
+// guard the session would finish connecting and stay open with no reference
+// able to close it.
+func TestConnectDisconnectsSessionThatRegistersAfterClose(t *testing.T) {
+	t.Parallel()
+	session := &fakeIRCSession{onConnectGate: make(chan struct{})}
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session), reserveChannels: tempChannelLeases(t)})
+	if err != nil {
+		t.Fatalf("NewClient returned error: %v", err)
+	}
+	events, err := client.Connect(context.Background())
+	if err != nil {
+		t.Fatalf("Connect returned error: %v", err)
+	}
+
+	deadline := time.After(time.Second)
+	for session.connectCalls() == 0 {
+		select {
+		case <-deadline:
+			t.Fatal("session Connect was not called")
+		default:
+			time.Sleep(time.Millisecond)
+		}
+	}
+
+	// The session is mid-dial: Close's Disconnect finds nothing open.
+	if err := client.Close(); err != nil {
+		t.Fatalf("Close returned error: %v", err)
+	}
+	if got := session.disconnectCalls(); got != 1 {
+		t.Fatalf("disconnects after Close = %d, want 1", got)
+	}
+
+	// Registration completes after Close; the guard must tear the session
+	// down rather than leave it connected.
+	close(session.onConnectGate)
+
+	drained := false
+	for !drained {
+		select {
+		case _, ok := <-events:
+			drained = !ok
+		case <-time.After(time.Second):
+			t.Fatal("events channel did not close")
+		}
+	}
+	if got := session.disconnectCalls(); got != 2 {
+		t.Fatalf("disconnects after late registration = %d, want 2: Close's own plus the registration guard", got)
+	}
 }

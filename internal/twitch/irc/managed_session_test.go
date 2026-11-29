@@ -335,3 +335,35 @@ func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 	client.Close()
 	servers.Wait()
 }
+
+// The roster's JOIN/PART tracking only works if twi actually asks Twitch for
+// the membership capability. The library default includes it, but twi sets
+// Capabilities explicitly, so an override that drops membership would
+// silently disable chat presence.
+func TestIRCClientRequestsMembershipCapability(t *testing.T) {
+	t.Parallel()
+	client, err := NewClient(Config{Username: "user", OAuthToken: "oauth:token", Channels: []string{"alpha"}})
+	if err != nil {
+		t.Fatalf("NewClient returned error: %v", err)
+	}
+	real, ok := client.currentClient().(*managedSession)
+	if !ok {
+		t.Fatalf("default session is %T, want *managedSession", client.currentClient())
+	}
+
+	want := map[string]bool{
+		gempir.TagsCapability:       false,
+		gempir.CommandsCapability:   false,
+		gempir.MembershipCapability: false,
+	}
+	for _, capability := range real.Capabilities {
+		if _, known := want[capability]; known {
+			want[capability] = true
+		}
+	}
+	for capability, requested := range want {
+		if !requested {
+			t.Errorf("capability %q not requested; got %v", capability, real.Capabilities)
+		}
+	}
+}
