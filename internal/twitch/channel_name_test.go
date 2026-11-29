@@ -1,6 +1,7 @@
 package twitch_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -77,6 +78,30 @@ func TestValidatedChannelSelectors(t *testing.T) {
 	}
 	if _, err := twitch.ParseChannels([]string{"alpha", ""}); err == nil {
 		t.Fatal("empty selector silently dropped")
+	}
+}
+
+func TestParseChannelErrorIsErrInvalidChannel(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{"", "bad name!"} {
+		_, err := twitch.ParseChannel(input)
+		if !errors.Is(err, twitch.ErrInvalidChannel) || err.Error() != "invalid channel login" {
+			t.Fatalf("ParseChannel(%q) error = %v", input, err)
+		}
+	}
+}
+
+func TestChannelLoginsKeepsOrder(t *testing.T) {
+	t.Parallel()
+	channels, err := twitch.ParseChannels([]string{"#Beta", "alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := twitch.ChannelLogins(channels); !slices.Equal(got, []string{"beta", "alpha"}) {
+		t.Fatalf("ChannelLogins = %q", got)
+	}
+	if got := twitch.ChannelLogins(nil); len(got) != 0 {
+		t.Fatalf("ChannelLogins(nil) = %q", got)
 	}
 }
 

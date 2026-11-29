@@ -60,14 +60,18 @@ func NormalizeChannels(values []string) []string {
 // ParseChannel accepts channel selectors; mentions are parsed separately.
 type Channel struct{ login string }
 
+// ErrInvalidChannel reports a selector that is not a Twitch login, or a zero
+// Channel where a validated one is required.
+var ErrInvalidChannel = errors.New("invalid channel login")
+
 func ParseChannel(value string) (Channel, error) {
 	login := ChannelKey(value)
 	if len(login) < 1 || len(login) > 25 {
-		return Channel{}, errors.New("invalid channel login")
+		return Channel{}, ErrInvalidChannel
 	}
 	for _, r := range login {
 		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
-			return Channel{}, errors.New("invalid channel login")
+			return Channel{}, ErrInvalidChannel
 		}
 	}
 	return Channel{login: login}, nil
@@ -91,4 +95,14 @@ func ParseChannels(values []string) ([]Channel, error) {
 		}
 	}
 	return result, nil
+}
+
+// ChannelLogins returns the login of every channel, in order: the form
+// adapters, storage and flags take.
+func ChannelLogins(channels []Channel) []string {
+	logins := make([]string, len(channels))
+	for i, channel := range channels {
+		logins[i] = channel.login
+	}
+	return logins
 }
