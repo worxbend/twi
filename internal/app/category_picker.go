@@ -43,7 +43,7 @@ type categoryPickerResultsMsg struct {
 // typing, opening the picker is one deliberate action).
 func (m *shellModel) openCategoryPicker() tea.Cmd {
 	m.openOverlay(overlayCategory)
-	query := strings.TrimSpace(m.streamInfo.category)
+	query := strings.TrimSpace(m.streamInfo.values[streamInfoFieldCategory])
 	// The generation carries over (bumped) rather than resetting to zero: a
 	// search still in flight from a previous open must stay stale.
 	m.overlays.categoryPicker = categoryPickerState{
@@ -94,12 +94,7 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 func (m shellModel) commitCategoryPickerSelection() (shellModel, tea.Cmd) {
 	entries := m.categoryPickerEntries()
 	selected := entries[drawnSelection(m.overlays.categoryPicker.selected, len(entries))]
-	m.streamInfo.categoryGameID = selected.ID
-	if selected.ID == "" {
-		m.streamInfo.category = ""
-	} else {
-		m.streamInfo.category = selected.Name
-	}
+	m.streamInfo.setCategory(selected)
 	m.closeOverlay(overlayCategory)
 	return m, nil
 }

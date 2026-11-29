@@ -23,14 +23,13 @@ type streamInfoSavedMsg struct {
 // The broadcast session resolves the broadcaster ID once and reuses it.
 func (m *shellModel) scheduleStreamInfoLoad() tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureChannelInfo) {
-		m.streamInfo.loadErr = "Stream Info requires Twitch API credentials (client ID + OAuth token); run `twi login`."
+		m.streamInfo.load = failedResult("Stream Info requires Twitch API credentials (client ID + OAuth token); run `twi login`.")
 		return nil
 	}
-	if m.streamInfo.loading {
+	if m.streamInfo.load.status == asyncInFlight {
 		return nil
 	}
-	m.streamInfo.loading = true
-	m.streamInfo.loadErr = ""
+	m.streamInfo.load = asyncResult{status: asyncInFlight}
 
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		info, err := session.ChannelInfo(ctx)
@@ -39,14 +38,13 @@ func (m *shellModel) scheduleStreamInfoLoad() tea.Cmd {
 }
 
 func (m *shellModel) onStreamInfoLoaded(msg streamInfoLoadedMsg) {
-	m.streamInfo.loading = false
 	if msg.err != nil {
-		m.streamInfo.loadErr = streamInfoErrorMessage(msg.err)
+		m.streamInfo.load = failedResult(streamInfoErrorMessage(msg.err))
 		return
 	}
-	m.streamInfo.loadErr = ""
+	m.streamInfo.load = asyncResult{status: asyncSucceeded}
 	m.streamInfo.loaded = true
-	m.seedStreamInfoFields(msg.info)
+	m.streamInfo.seed(msg.info)
 }
 
 // scheduleStreamInfoSave diffs the working field values against the last
@@ -55,20 +53,17 @@ func (m *shellModel) onStreamInfoLoaded(msg streamInfoLoadedMsg) {
 // picking a real category in the category picker (category_picker.go), never
 // typed - so no name->ID resolution is needed here.
 func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
-	if !m.services.broadcast.Has(broadcast.FeatureChannelInfo) || m.streamInfo.saving {
+	if !m.services.broadcast.Has(broadcast.FeatureChannelInfo) || m.streamInfo.save.status == asyncInFlight {
 		return nil
 	}
 	if m.services.broadcast.KnownSelfID() == "" {
-		m.streamInfo.saveErr = "Cannot save yet: stream info has not finished loading. Reopen the tab (alt+2) to retry."
+		m.streamInfo.save = failedResult("Cannot save yet: stream info has not finished loading. Reopen the tab (alt+2) to retry.")
 		return nil
 	}
 
 	update, next := m.streamInfo.diffChannelInfo()
 
-	m.streamInfo.saving = true
-	m.streamInfo.saveErr = ""
-	m.streamInfo.saveOK = false
-	m.streamInfo.saveNoChanges = false
+	m.streamInfo.save = asyncResult{status: asyncInFlight}
 
 	return helixCommand(m.lifetimeContext(), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		if update.IsEmpty() {
@@ -82,16 +77,15 @@ func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
 }
 
 func (m *shellModel) onStreamInfoSaved(msg streamInfoSavedMsg) {
-	m.streamInfo.saving = false
 	if msg.err != nil {
-		m.streamInfo.saveErr = streamInfoErrorMessage(msg.err)
-		m.streamInfo.saveOK = false
+		m.streamInfo.save = failedResult(streamInfoErrorMessage(msg.err))
 		return
 	}
-	m.streamInfo.saveErr = ""
-	m.streamInfo.saveOK = !msg.noChanges
-	m.streamInfo.saveNoChanges = msg.noChanges
-	m.seedStreamInfoFields(msg.info)
+	m.streamInfo.save = asyncResult{status: asyncSucceeded}
+	if msg.noChanges {
+		m.streamInfo.save.status = asyncNoChange
+	}
+	m.streamInfo.seed(msg.info)
 }
 
 // streamInfoErrorMessage turns a Twitch channel-info error into user-facing

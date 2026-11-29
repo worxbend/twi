@@ -212,19 +212,19 @@ func loadStreamInfo(m *shellModel, info broadcast.ChannelInfo) {
 // setStreamInfoCategory sets the Category field's name and Twitch game ID,
 // which the category picker always sets together.
 func setStreamInfoCategory(m *shellModel, name, gameID string) {
-	m.streamInfo.category = name
+	m.streamInfo.values[streamInfoFieldCategory] = name
 	m.streamInfo.categoryGameID = gameID
 }
 
 // setStreamInfoValue sets a Stream Info field's working value, as a committed
 // edit does.
 func setStreamInfoValue(m *shellModel, field streamInfoField, value string) {
-	m.setStreamInfoFieldValue(field, value)
+	m.streamInfo.values[field] = value
 }
 
 // streamInfoValue is a Stream Info field's working (possibly unsaved) value.
 func streamInfoValue(m shellModel, field streamInfoField) string {
-	return m.streamInfoFieldValue(field)
+	return m.streamInfo.values[field]
 }
 
 // streamInfoCategoryGameID is the Twitch game ID behind the Category field.
@@ -234,12 +234,12 @@ func streamInfoCategoryGameID(m shellModel) string {
 
 // streamInfoLoadError is the user-facing text of the last failed load.
 func streamInfoLoadError(m shellModel) string {
-	return m.streamInfo.loadErr
+	return m.streamInfo.load.err
 }
 
 // streamInfoSaved reports whether the last save sent changes and succeeded.
 func streamInfoSaved(m shellModel) bool {
-	return m.streamInfo.saveOK
+	return m.streamInfo.save.status == asyncSucceeded
 }
 
 func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {

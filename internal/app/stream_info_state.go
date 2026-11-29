@@ -26,50 +26,65 @@ var streamInfoFieldLabels = [streamInfoFieldCount]string{
 	streamInfoFieldTags:     "Tags",
 }
 
-// streamInfoState drives the Stream Info tab: the fields hold the
-// user-editable working values (seeded from the last successful load or
-// save), while original holds the last confirmed Twitch-side snapshot so
-// saving only sends fields that actually changed.
+// asyncStatus is where one asynchronous Twitch call (a load or a save)
+// stands. The states are exclusive, so the view picks one by its status.
+type asyncStatus int
+
+const (
+	asyncIdle asyncStatus = iota
+	asyncInFlight
+	asyncSucceeded
+	asyncNoChange
+	asyncFailed
+)
+
+// asyncResult is one asynchronous call's status. err is the user-facing
+// failure text and is set only with asyncFailed.
+type asyncResult struct {
+	status asyncStatus
+	err    string
+}
+
+func failedResult(err string) asyncResult {
+	return asyncResult{status: asyncFailed, err: err}
+}
+
+// streamInfoState drives the Stream Info tab: values hold the user-editable
+// working field values (seeded from the last successful load or save),
+// while original holds the last confirmed Twitch-side snapshot so saving
+// only sends fields that actually changed.
 type streamInfoState struct {
-	loading  bool
-	loaded   bool
-	loadErr  string
+	load     asyncResult
+	save     asyncResult
+	loaded   bool // a load succeeded once; stays true across later reloads
 	original broadcast.ChannelInfo
 
-	title          string
-	category       string
-	categoryGameID string // Twitch game ID for category, set only via the category picker
-	language       string
-	tags           string // comma-separated for display/edit
+	values         [streamInfoFieldCount]string // tags comma-separated for display/edit
+	categoryGameID string                       // Twitch game ID for category, set only via the category picker
 
 	selected streamInfoField
 	editing  bool
 	editor   lineEditor
-
-	saving        bool
-	saveErr       string
-	saveOK        bool
-	saveNoChanges bool
 }
 
-// seedStreamInfoFields resets the working field values (and the confirmed
-// snapshot they are diffed against on save) from a Twitch-side ChannelInfo,
-// after either a successful load or a successful save.
-func (m *shellModel) seedStreamInfoFields(info broadcast.ChannelInfo) {
-	m.streamInfo.original = info
-	m.streamInfo.title = info.Title
-	m.streamInfo.category = info.GameName
-	m.streamInfo.categoryGameID = info.GameID
-	m.streamInfo.language = info.Language
-	m.streamInfo.tags = strings.Join(info.Tags, ", ")
+// seed resets the working field values, and the confirmed snapshot they are
+// diffed against on save, from a Twitch-side ChannelInfo after either a
+// successful load or a successful save.
+func (s *streamInfoState) seed(info broadcast.ChannelInfo) {
+	s.original = info
+	s.values[streamInfoFieldTitle] = info.Title
+	s.values[streamInfoFieldCategory] = info.GameName
+	s.categoryGameID = info.GameID
+	s.values[streamInfoFieldLanguage] = info.Language
+	s.values[streamInfoFieldTags] = strings.Join(info.Tags, ", ")
 }
 
 // diffChannelInfo returns the changed fields and the snapshot after the save.
 func (s streamInfoState) diffChannelInfo() (update broadcast.ChannelInfoUpdate, next broadcast.ChannelInfo) {
-	title := strings.TrimSpace(s.title)
-	category := strings.TrimSpace(s.category)
-	language := strings.TrimSpace(s.language)
-	tags := parseStreamInfoTags(s.tags)
+	title := strings.TrimSpace(s.values[streamInfoFieldTitle])
+	category := strings.TrimSpace(s.values[streamInfoFieldCategory])
+	language := strings.TrimSpace(s.values[streamInfoFieldLanguage])
+	tags := parseStreamInfoTags(s.values[streamInfoFieldTags])
 	next = s.original
 	if title != s.original.Title {
 		update.Title = &title
@@ -103,6 +118,48 @@ func parseStreamInfoTags(raw string) []string {
 	return tags
 }
 
+// editable reports whether the fields hold Twitch data no reload will replace.
+func (s streamInfoState) editable() bool {
+	return s.loaded && s.load.status != asyncInFlight
+}
+
+func (s *streamInfoState) startEdit() {
+	if !s.editable() {
+		return
+	}
+	s.editing = true
+	s.editor = lineEditor{maxRunes: streamInfoFieldMaxRunes(s.selected)}
+	s.editor.insert(s.values[s.selected])
+}
+
+func (s *streamInfoState) commitEdit() {
+	s.values[s.selected] = s.editor.String()
+	s.cancelEdit()
+}
+
+func (s *streamInfoState) cancelEdit() {
+	s.editing = false
+	s.editor = lineEditor{}
+}
+
+// setCategory applies a category picker entry: its name and Twitch game ID
+// together. The pinned "(no category)" entry has no ID and clears both.
+func (s *streamInfoState) setCategory(game broadcast.Game) {
+	s.categoryGameID = game.ID
+	s.values[streamInfoFieldCategory] = ""
+	if game.ID != "" {
+		s.values[streamInfoFieldCategory] = game.Name
+	}
+}
+
+// dismissSaveResult clears a finished save's outcome. A save still in
+// flight stays visible until its result arrives.
+func (s *streamInfoState) dismissSaveResult() {
+	if s.save.status != asyncInFlight {
+		s.save = asyncResult{}
+	}
+}
+
 // handleStreamInfoKey handles all keys while the Stream Info tab is active
 // and no overlay (palette/inspect/theme/emotes) is open; see the KeyMsg
 // dispatch order in Update.
@@ -110,10 +167,9 @@ func (m shellModel) handleStreamInfoKey(msg tea.KeyPressMsg) (shellModel, tea.Cm
 	if m.streamInfo.editing {
 		switch msg.String() {
 		case "esc":
-			m.streamInfo.editing = false
-			m.streamInfo.editor = lineEditor{}
+			m.streamInfo.cancelEdit()
 		case "enter":
-			m.commitStreamInfoEdit()
+			m.streamInfo.commitEdit()
 		default:
 			m.streamInfo.editor.handleKey(msg)
 		}
@@ -129,31 +185,20 @@ func (m shellModel) handleStreamInfoKey(msg tea.KeyPressMsg) (shellModel, tea.Cm
 	switch msg.String() {
 	case "enter":
 		if m.streamInfo.selected == streamInfoFieldCategory {
-			if !m.streamInfo.loaded || m.streamInfo.loading {
+			if !m.streamInfo.editable() {
 				return m, nil
 			}
 			return m, m.openCategoryPicker()
 		}
-		m.startStreamInfoEdit()
+		m.streamInfo.startEdit()
 	case "ctrl+s":
 		if cmd := m.scheduleStreamInfoSave(); cmd != nil {
 			return m, cmd
 		}
 	case "esc":
-		m.streamInfo.saveErr = ""
-		m.streamInfo.saveOK = false
-		m.streamInfo.saveNoChanges = false
+		m.streamInfo.dismissSaveResult()
 	}
 	return m, nil
-}
-
-func (m *shellModel) startStreamInfoEdit() {
-	if !m.streamInfo.loaded || m.streamInfo.loading {
-		return
-	}
-	m.streamInfo.editing = true
-	m.streamInfo.editor = lineEditor{maxRunes: streamInfoFieldMaxRunes(m.streamInfo.selected)}
-	m.streamInfo.editor.insert(m.streamInfoFieldValue(m.streamInfo.selected))
 }
 
 // streamInfoFieldMaxRunes caps the title at Twitch's limit: Modify Channel
@@ -164,38 +209,4 @@ func streamInfoFieldMaxRunes(field streamInfoField) int {
 		return 140
 	}
 	return 0
-}
-
-func (m *shellModel) commitStreamInfoEdit() {
-	m.setStreamInfoFieldValue(m.streamInfo.selected, m.streamInfo.editor.String())
-	m.streamInfo.editing = false
-	m.streamInfo.editor = lineEditor{}
-}
-
-func (m shellModel) streamInfoFieldValue(field streamInfoField) string {
-	switch field {
-	case streamInfoFieldTitle:
-		return m.streamInfo.title
-	case streamInfoFieldCategory:
-		return m.streamInfo.category
-	case streamInfoFieldLanguage:
-		return m.streamInfo.language
-	case streamInfoFieldTags:
-		return m.streamInfo.tags
-	default:
-		return ""
-	}
-}
-
-func (m *shellModel) setStreamInfoFieldValue(field streamInfoField, value string) {
-	switch field {
-	case streamInfoFieldTitle:
-		m.streamInfo.title = value
-	case streamInfoFieldCategory:
-		m.streamInfo.category = value
-	case streamInfoFieldLanguage:
-		m.streamInfo.language = value
-	case streamInfoFieldTags:
-		m.streamInfo.tags = value
-	}
 }

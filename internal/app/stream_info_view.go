@@ -47,31 +47,30 @@ func (m shellModel) streamInfoLines(width, height int) []formLine {
 			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},
 			{text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", kind: formQuiet},
 		}
-	case m.streamInfo.loading && !m.streamInfo.loaded:
+	case m.streamInfo.load.status == asyncInFlight && !m.streamInfo.loaded:
 		lines = []formLine{{text: streamInfoTitleRow, kind: formHeader}, {text: " Loading current stream info...", kind: formQuiet}}
-	case m.streamInfo.loadErr != "":
+	case m.streamInfo.load.status == asyncFailed:
 		// Twitch API error bodies run past one line; wrap them rather than
 		// cut off the actionable part.
-		lines = append(formLines(formHeader, streamInfoTitleRow), formLines(formError, termtext.WrapIndented("Load failed: "+m.streamInfo.loadErr, " ", width)...)...)
+		lines = append(formLines(formHeader, streamInfoTitleRow), formLines(formError, termtext.WrapIndented("Load failed: "+m.streamInfo.load.err, " ", width)...)...)
 		lines = append(lines, formLine{text: " Reopen the tab (alt+2) to retry.", kind: formQuiet})
 	default:
 		lines = m.streamInfoFieldLines(width)
 	}
 
-	out := padFormLines(lines, width, height)
-	return out
+	return padFormLines(lines, width, height)
 }
 
 func (m shellModel) streamInfoFieldLines(width int) []formLine {
 	var lines []formLine
-	switch {
-	case m.streamInfo.saving:
+	switch m.streamInfo.save.status {
+	case asyncInFlight:
 		lines = formLines(formHeader, " Stream Info (saving...)")
-	case m.streamInfo.saveErr != "":
-		lines = formLines(formError, termtext.WrapIndented("Stream Info: save failed: "+m.streamInfo.saveErr, " ", width)...)
-	case m.streamInfo.saveNoChanges:
+	case asyncFailed:
+		lines = formLines(formError, termtext.WrapIndented("Stream Info: save failed: "+m.streamInfo.save.err, " ", width)...)
+	case asyncNoChange:
 		lines = formLines(formHeader, " Stream Info: no changes to save")
-	case m.streamInfo.saveOK:
+	case asyncSucceeded:
 		lines = formLines(formSuccess, " Stream Info: saved")
 	default:
 		lines = formLines(formHeader, " Stream Info (enter=edit/select category, ctrl+s=save, esc=dismiss)")
@@ -79,7 +78,7 @@ func (m shellModel) streamInfoFieldLines(width int) []formLine {
 
 	for field := streamInfoField(0); field < streamInfoFieldCount; field++ {
 		prefix, kind := "  ", formField
-		value := m.streamInfoFieldValue(field)
+		value := m.streamInfo.values[field]
 		if m.streamInfo.selected == field {
 			prefix, kind = pickerSelectedPrefix, formSelected
 			if m.streamInfo.editing {
