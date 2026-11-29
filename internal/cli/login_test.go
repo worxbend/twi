@@ -305,11 +305,12 @@ func TestLoginDebugLogRedactsOAuthFlowSecrets(t *testing.T) {
 	}
 	output := string(data)
 	for _, want := range []string{
-		`"event":"cli.login.start"`,
-		`"event":"cli.login.begin_succeeded"`,
-		`"event":"cli.login.callback_received"`,
-		`"event":"cli.login.complete_succeeded"`,
-		`"event":"cli.login.save_succeeded"`,
+		`"event":"cli.login.start","flow":"browser"`,
+		`"event":"cli.login.begin_succeeded","flow":"browser"`,
+		`"event":"cli.login.callback_received","flow":"browser"`,
+		`"event":"cli.login.complete_succeeded","flow":"browser"`,
+		`"event":"cli.login.save_succeeded","flow":"browser"`,
+		`"event":"cli.login.complete","flow":"browser"`,
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("debug log missing %q:\n%s", want, output)

@@ -47,7 +47,7 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 	cfg := config.Config{}
 	cfg.Twitch.ClientID = "client"
 	cfg.Twitch.ClientSecret = "private-client"
-	if code := r.deviceLoginAndSave(context.Background(), deviceLogin{cfg: cfg, opts: loginOptions{timeout: time.Second, capability: "chat-read"}}, &stdout, &stderr); code != 0 {
+	if code := r.deviceLoginAndSave(context.Background(), cfg, loginOptions{timeout: time.Second, capability: "chat-read"}, &loginReporter{stdout: &stdout, stderr: &stderr, flow: "device", account: r.account}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	if len(store.SavedRecords()) != 1 || !strings.Contains(stdout.String(), "USERCODE") {
@@ -70,7 +70,7 @@ func TestDeviceLoginCanceledParentNeverSaves(t *testing.T) {
 	cfg := config.Config{}
 	cfg.Twitch.ClientID = "client"
 	var output bytes.Buffer
-	if code := r.deviceLoginAndSave(ctx, deviceLogin{cfg: cfg, opts: loginOptions{timeout: time.Second, capability: "chat-read"}}, &output, &output); code == 0 || len(store.SavedRecords()) != 0 {
+	if code := r.deviceLoginAndSave(ctx, cfg, loginOptions{timeout: time.Second, capability: "chat-read"}, &loginReporter{stdout: &output, stderr: &output, flow: "device"}); code == 0 || len(store.SavedRecords()) != 0 {
 		t.Fatal("canceled login saved tokens")
 	}
 }
@@ -99,7 +99,8 @@ func TestDeviceLoginReportsRedactedStorageCause(t *testing.T) {
 }
 
 // SEC-019: device login writes begin, wait and save events to the debug log,
-// with the device code, user code and tokens redacted.
+// with the device code, user code and tokens redacted. CLI-021: they carry
+// browser login's event names, tagged "flow":"device".
 func TestDeviceLoginLogsStepsWithoutSecrets(t *testing.T) {
 	r := newRunner()
 	t.Setenv("TWI_TWITCH_CLIENT_ID", "client")
@@ -117,12 +118,37 @@ func TestDeviceLoginLogsStepsWithoutSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"cli.login.device.begin_succeeded", "cli.login.device.wait_succeeded", "cli.login.device.save_succeeded"} {
+	for _, want := range []string{
+		`"event":"cli.login.start","flow":"device"`,
+		`"event":"cli.login.begin_succeeded","flow":"device"`,
+		`"event":"cli.login.complete_succeeded","flow":"device"`,
+		`"event":"cli.login.save_succeeded","flow":"device"`,
+		`"event":"cli.login.complete","flow":"device"`,
+	} {
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("debug log missing %q:\n%s", want, data)
 		}
 	}
 	assertOutputDoesNotContain(t, string(data), "private-device", "USERCODE", "private-access", "private-refresh", "private-client")
+}
+
+// CLI-021: a device dry run logs cli.login.complete, as a browser dry run does.
+func TestDeviceLoginDryRunLogsComplete(t *testing.T) {
+	r := newRunner()
+	logPath := filepath.Join(t.TempDir(), "debug.log")
+
+	run := runCLI(t, r, "login", "--device", "--dry-run", "--config", t.TempDir()+"/missing.toml", "--debug-log", "--debug-log-path", logPath)
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"event":"cli.login.complete","flow":"device","dry_run":true`; !strings.Contains(string(data), want) {
+		t.Fatalf("debug log missing %q:\n%s", want, data)
+	}
 }
 
 func TestDeviceFlagConflictAndDryRun(t *testing.T) {

@@ -91,12 +91,17 @@ var exitPins = []exitPin{
 	{name: "login with an unparsable config fails internally", want: 1, args: func(t *testing.T, _ *runner) []string {
 		return []string{"login", "--config", unparsableConfig(t)}
 	}},
-	{name: "login without a client ID is usage", want: 2, args: func(t *testing.T, _ *runner) []string {
+	{name: "login without a client ID is usage", want: 2, stderr: "validate login config: login requires TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID", args: func(t *testing.T, _ *runner) []string {
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(t)
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		return []string{"login", "--config", missingConfig(t)}
+	}},
+	{name: "login without a credential store is local storage", want: 7, stderr: "prepare credential storage: credential store unavailable", args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login credential save failure is local storage", want: 7, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
@@ -111,7 +116,7 @@ var exitPins = []exitPin{
 		installFakeLogin(t, r).flow.QueueComplete(auth.LoginResult{}, errors.New("provider rejected"))
 		return []string{"login", "--config", missingConfig(t)}
 	}},
-	{name: "device login without a client ID is usage", want: 2, args: func(t *testing.T, _ *runner) []string {
+	{name: "device login without a client ID is usage", want: 2, stderr: "validate login config: device login requires TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID", args: func(t *testing.T, _ *runner) []string {
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 	{name: "device login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
@@ -119,7 +124,12 @@ var exitPins = []exitPin{
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
-	{name: "device login credential save failure is local storage", want: 7, stderr: "save device credentials: disk full", args: func(t *testing.T, r *runner) []string {
+	{name: "device login without a credential store is local storage", want: 7, stderr: "prepare credential storage: credential store unavailable", args: func(t *testing.T, r *runner) []string {
+		withLoginClient(t)
+		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+		return []string{"login", "--device", "--config", missingConfig(t)}
+	}},
+	{name: "device login credential save failure is local storage", want: 7, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(t)
 		installMemoryCredentialStore(r).SetErrors(nil, errors.New("disk full"), nil)
 		r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{} }

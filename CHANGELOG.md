@@ -266,6 +266,14 @@ report their build revision and `development` unless an explicit version is supp
 - `twi login --device` prints why the credential store is unavailable (for
   example its insecure mode), redacted, instead of a fixed line, and writes
   redacted begin, wait and save events to the debug log like browser login.
+- `twi login` and `twi login --device` share their store, save and report
+  steps. Device login now names a missing client ID, a missing credential
+  store and a save failure in the same words as browser login
+  (`validate login config: ...`, `prepare credential storage: credential store
+  unavailable`, `save credentials: ...`). Both flows log the same
+  `cli.login.*` debug events, including `cli.login.complete` after a device
+  dry run or login, tagged `"flow":"browser"` or `"flow":"device"`; the
+  `cli.login.device.*` event names are gone.
 - A `twi chat` terminal UI failure exits 1 for every source. `--history` and
   `--transport eventsub` used to exit 7; IRC and `--mock` already exited 1.
 - `twi chat` exits 3 (authorization), instead of 2, when the OAuth token is

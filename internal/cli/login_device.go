@@ -2,74 +2,50 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 )
 
-// deviceLogin is one `twi login --device` run: the loaded config, the parsed
-// flags and the debug logger runLoginContext opened.
-type deviceLogin struct {
-	cfg    config.Config
-	opts   loginOptions
-	logger debuglog.Logger
-}
-
-func (r *runner) deviceLoginAndSave(parent context.Context, login deviceLogin, stdout, stderr io.Writer) exitCode {
-	request := auth.LoginRequest{ClientID: strings.TrimSpace(login.cfg.Twitch.ClientID), ClientSecret: secret.NewSecret(login.cfg.Twitch.ClientSecret), Scopes: loginCapabilityScopes(login.opts.capability)}
+// deviceLoginAndSave performs `twi login --device`. It shares the store,
+// save and report steps with browser login, so both flows fail with the same
+// exit codes and messages and log the same cli.login.* events.
+func (r *runner) deviceLoginAndSave(parent context.Context, cfg config.Config, opts loginOptions, report *loginReporter) exitCode {
+	request := auth.LoginRequest{ClientID: strings.TrimSpace(cfg.Twitch.ClientID), ClientSecret: secret.NewSecret(cfg.Twitch.ClientSecret), Scopes: loginCapabilityScopes(opts.capability)}
 	if request.ClientID == "" {
-		fmt.Fprintln(stderr, "device login requires TWITCH_CLIENT_ID")
+		report.failure(parent, "config_invalid", "validate login config", errors.New("device login requires TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID"))
 		return exitUsage
 	}
-	logger, redactor := login.logger, request.Redactor()
-	// fail logs the failed step, then prints the error redacted with every
-	// secret the flow has learned so far.
-	fail := func(event, action string, err error, code exitCode) exitCode {
-		logger.Log(parent, "cli.login.device."+event, slog.String("error", redactor.Redact(err.Error())))
-		printLoginError(stderr, action, err, redactor)
-		return code
-	}
-	store, err := r.credentialStore()
+	store, err := prepareLoginStore(r.credentialStore)
 	if err != nil {
-		return fail("storage_failed", "prepare credential storage", err, exitLocalIO)
-	}
-	if store == nil {
-		fmt.Fprintln(stderr, "device login: private credential storage unavailable")
+		report.failure(parent, "storage_failed", "prepare credential storage", err)
 		return exitLocalIO
 	}
-	ctx, cancel := r.newLoginContext(parent, login.opts.timeout)
+	ctx, cancel := r.newLoginContext(parent, opts.timeout)
 	defer cancel()
 	flow := r.newDeviceLoginFlow()
 	challenge, err := flow.BeginDevice(ctx, request)
 	if err != nil {
-		return fail("begin_failed", "start device login", err, exitInternal)
+		report.failure(ctx, "begin_failed", "start device login", err)
+		return exitInternal
 	}
-	logger, redactor = logger.WithSecrets(challenge.DeviceCode, challenge.UserCode), redactor.With(challenge.DeviceCode, challenge.UserCode)
-	logger.Log(ctx, "cli.login.device.begin_succeeded", slog.Int("scope_count", len(request.Scopes)), slog.Time("expires_at", challenge.ExpiresAt))
+	report.learn(challenge.DeviceCode, challenge.UserCode)
+	report.event(ctx, "begin_succeeded", slog.Int("scope_count", len(request.Scopes)), slog.Time("expires_at", challenge.ExpiresAt))
 	// This challenge is intentionally shown to the authorizing user. The private
 	// device code and tokens never reach stdout or debug logging.
-	if _, err := fmt.Fprintf(stdout, "Authorize Twitch at %s\nUser code: %s\nRequested scopes: %s\nWaiting for consent; tokens will be saved privately.\n", challenge.VerificationURI, challenge.UserCode.Reveal(), strings.Join(auth.ScopeValues(request.Scopes), ", ")); err != nil {
-		fmt.Fprintln(stderr, "device login: cannot write authorization challenge")
+	if _, err := fmt.Fprintf(report.stdout, "Authorize Twitch at %s\nUser code: %s\nRequested scopes: %s\nWaiting for consent; tokens will be saved privately.\n", challenge.VerificationURI, challenge.UserCode.Reveal(), strings.Join(auth.ScopeValues(request.Scopes), ", ")); err != nil {
+		fmt.Fprintln(report.stderr, "device login: cannot write authorization challenge")
 		return exitLocalIO
 	}
 	result, err := flow.WaitDevice(ctx, request, challenge)
 	if err != nil {
-		return fail("wait_failed", "complete device login", err, exitInternal)
+		report.failure(ctx, "complete_failed", "complete device login", err)
+		return exitInternal
 	}
-	logger, redactor = logger.WithSecrets(result.Tokens.AccessToken, result.Tokens.RefreshToken), redactor.With(result.Tokens.AccessToken, result.Tokens.RefreshToken)
-	logger.Log(ctx, "cli.login.device.wait_succeeded", slog.String("login", result.Identity.Login), slog.Int("scope_count", len(result.Scopes)))
-	if err := store.SaveCredentials(ctx, storage.CredentialRecordFromLoginResult(result, request.ClientID, time.Now().UTC())); err != nil {
-		return fail("save_failed", "save device credentials", err, exitLocalIO)
-	}
-	logger.Log(ctx, "cli.login.device.save_succeeded")
-	printLoginSuccess(stdout, result, redactor, r.account)
-	return exitOK
+	return saveLoginResult(ctx, store, result, request.ClientID, report)
 }

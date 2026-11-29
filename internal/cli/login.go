@@ -63,26 +63,33 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 		return exitInternal
 	}
 	defer closeLog()
-	logger.Log(ctx, "cli.login.start",
+	report := &loginReporter{stdout: stdout, stderr: stderr, logger: logger, redactor: newTwitchSecretRedactor(cfg), flow: opts.flow(), account: r.account}
+	report.event(ctx, "start",
 		slog.Bool("dry_run", opts.dryRun),
 		slog.String("redirect_uri", redirectURI),
 		slog.Int64("timeout_ms", int64(opts.timeout/time.Millisecond)),
 	)
 
 	if opts.dryRun {
-		if opts.device {
-			fmt.Fprintf(stdout, "Device login for scopes: %s\nNo browser, callback listener, or network request during dry-run.\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(opts.capability)), ", "))
-			return exitOK
-		}
-		printLoginDryRun(stdout, cfg, redirectURI, opts.timeout, opts.capability)
-		logger.Log(ctx, "cli.login.complete", slog.Bool("dry_run", true))
+		printFlowDryRun(stdout, cfg, opts, redirectURI)
+		report.event(ctx, "complete", slog.Bool("dry_run", true))
 		return exitOK
 	}
 
 	if opts.device {
-		return r.deviceLoginAndSave(ctx, deviceLogin{cfg: cfg, opts: opts, logger: logger}, stdout, stderr)
+		return r.deviceLoginAndSave(ctx, cfg, opts, report)
 	}
-	return r.loginAndSaveCredentialsContext(ctx, cfg, opts, redirectURI, logger, stdout, stderr)
+	return r.loginAndSaveCredentialsContext(ctx, cfg, opts, redirectURI, report)
+}
+
+// printFlowDryRun prints what the selected login flow would do. Neither flow
+// opens a browser, a callback listener or a network connection in a dry run.
+func printFlowDryRun(stdout io.Writer, cfg config.Config, opts loginOptions, redirectURI string) {
+	if opts.device {
+		fmt.Fprintf(stdout, "Device login for scopes: %s\nNo browser, callback listener, or network request during dry-run.\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(opts.capability)), ", "))
+		return
+	}
+	printLoginDryRun(stdout, cfg, redirectURI, opts.timeout, opts.capability)
 }
 
 // loginAndSaveCredentials performs the interactive half of `twi login`: it
@@ -93,36 +100,21 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 // It is separate from runLogin so the command's setup -- flags, config, the
 // debug log, --dry-run -- can be read without the OAuth handshake in the way,
 // and so the handshake itself reads as one sequence of steps.
-func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, logger debuglog.Logger, stdout, stderr io.Writer) exitCode {
+func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, report *loginReporter) exitCode {
 	request := auth.LoginRequest{
 		ClientID:     strings.TrimSpace(cfg.Twitch.ClientID),
 		ClientSecret: secret.NewSecret(cfg.Twitch.ClientSecret),
 		RedirectURI:  strings.TrimSpace(redirectURI),
 		Scopes:       loginCapabilityScopes(opts.capability),
 	}
-	// The redactor starts with the secrets already in the config and is
-	// extended as the login learns more of them, so every message printed or
-	// logged from here on redacts everything known at that point.
-	redactor := newTwitchSecretRedactor(cfg)
-	// reportFailure performs the pair every failure path below does -- log the
-	// failed step to the debug log, then print the redacted error. It closes
-	// over logger and redactor so each failure reports with the secrets known
-	// at that point.
-	reportFailure := func(event, action string, err error) {
-		logger.Log(parent, event, slog.String("error", redactor.Redact(err.Error())))
-		printLoginError(stderr, action, err, redactor)
-	}
 	if err := validateLoginConfig(request); err != nil {
-		reportFailure("cli.login.config_invalid", "validate login config", err)
+		report.failure(parent, "config_invalid", "validate login config", err)
 		return exitUsage
 	}
 
-	store, err := r.credentialStore()
-	if err == nil && store == nil {
-		err = errors.New(credentialStoreUnavailableMsg)
-	}
+	store, err := prepareLoginStore(r.credentialStore)
 	if err != nil {
-		reportFailure("cli.login.storage_failed", "prepare credential storage", err)
+		report.failure(parent, "storage_failed", "prepare credential storage", err)
 		return exitLocalIO
 	}
 
@@ -132,67 +124,123 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	flow := r.newLoginFlow()
 	challenge, err := flow.BeginLogin(ctx, request)
 	if err != nil {
-		reportFailure("cli.login.begin_failed", "start login", err)
+		report.failure(ctx, "begin_failed", "start login", err)
 		return exitInternal
 	}
 	waiter, err := r.newLoginCallbackWaiter(request.RedirectURI, challenge.State)
 	if err != nil {
-		reportFailure("cli.login.callback_unavailable", "prepare login callback", err)
+		report.failure(ctx, "callback_unavailable", "prepare login callback", err)
 		return exitUsage
 	}
 	defer waiter.Close()
-	logger = logger.WithSecrets(challenge.AuthorizationURL, challenge.State)
-	logger.Log(ctx, "cli.login.begin_succeeded",
+	report.learn(challenge.AuthorizationURL, challenge.State)
+	report.event(ctx, "begin_succeeded",
 		slog.Int("scope_count", len(challenge.Scopes)),
 		slog.Time("expires_at", challenge.ExpiresAt),
 	)
 
-	redactor = redactor.With(challenge.AuthorizationURL, challenge.State)
-
-	fmt.Fprintf(stdout, "Starting Twitch OAuth login for scopes: %s\n", strings.Join(auth.ScopeValues(challenge.Scopes), ", "))
-	fmt.Fprintln(stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
-	fmt.Fprintln(stdout, "Tokens will be validated, saved privately, and never printed.")
+	fmt.Fprintf(report.stdout, "Starting Twitch OAuth login for scopes: %s\n", strings.Join(auth.ScopeValues(challenge.Scopes), ", "))
+	fmt.Fprintln(report.stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
+	fmt.Fprintln(report.stdout, "Tokens will be validated, saved privately, and never printed.")
 
 	if err := r.openLoginBrowser(ctx, challenge.AuthorizationURL.Reveal()); err != nil {
-		reportFailure("cli.login.browser_failed", "open browser", err)
+		report.failure(ctx, "browser_failed", "open browser", err)
 		return exitInternal
 	}
-	logger.Log(ctx, "cli.login.browser_opened")
+	report.event(ctx, "browser_opened")
 
 	callback, err := waiter.Wait(ctx)
 	if err != nil {
-		reportFailure("cli.login.callback_failed", "wait for OAuth callback", err)
+		report.failure(ctx, "callback_failed", "wait for OAuth callback", err)
 		return exitInternal
 	}
-	logger = logger.WithSecrets(callback.Code, callback.State, callback.ExpectedState)
-	logger.Log(ctx, "cli.login.callback_received",
+	report.learn(callback.Code, callback.State, callback.ExpectedState)
+	report.event(ctx, "callback_received",
 		slog.Bool("has_code", callback.Code.Present()),
 		slog.Bool("state_present", callback.State.Present()),
 	)
 
-	redactor = redactor.With(callback.Code, callback.State, callback.ExpectedState)
 	result, err := flow.CompleteLogin(ctx, callback)
 	if err != nil {
-		reportFailure("cli.login.complete_failed", "complete login", err)
+		report.failure(ctx, "complete_failed", "complete login", err)
 		return exitInternal
 	}
-	logger = logger.WithSecrets(result.Tokens.AccessToken, result.Tokens.RefreshToken)
-	logger.Log(ctx, "cli.login.complete_succeeded",
+	return saveLoginResult(ctx, store, result, request.ClientID, report)
+}
+
+// prepareLoginStore opens the credential store a login saves to. Both flows
+// call it before any network step, so a broken store stops the login before
+// the user authorizes anything.
+func prepareLoginStore(open func() (storage.CredentialStore, error)) (storage.CredentialStore, error) {
+	store, err := open()
+	if err == nil && store == nil {
+		err = errors.New(credentialStoreUnavailableMsg)
+	}
+	return store, err
+}
+
+// saveLoginResult is the shared last step of both flows: it registers the new
+// tokens for redaction, logs the completed exchange, saves the credentials and
+// prints the success summary.
+func saveLoginResult(ctx context.Context, store storage.CredentialStore, result auth.LoginResult, clientID string, report *loginReporter) exitCode {
+	report.learn(result.Tokens.AccessToken, result.Tokens.RefreshToken)
+	report.event(ctx, "complete_succeeded",
 		slog.String("login", result.Identity.Login),
 		slog.Int("scope_count", len(result.Scopes)),
 		slog.Bool("refresh_available", result.Tokens.RefreshAvailable()),
 	)
-
-	redactor = redactor.With(result.Tokens.AccessToken, result.Tokens.RefreshToken)
-	record := storage.CredentialRecordFromLoginResult(result, request.ClientID, time.Now().UTC())
+	record := storage.CredentialRecordFromLoginResult(result, clientID, time.Now().UTC())
 	if err := store.SaveCredentials(ctx, record); err != nil {
-		reportFailure("cli.login.save_failed", "save credentials", err)
+		report.failure(ctx, "save_failed", "save credentials", err)
 		return exitLocalIO
 	}
-	logger.Log(ctx, "cli.login.save_succeeded")
-	printLoginSuccess(stdout, result, redactor, r.account)
-	logger.Log(ctx, "cli.login.complete", slog.Bool("dry_run", false))
+	report.event(ctx, "save_succeeded")
+	printLoginSuccess(report.stdout, result, report.redactor, report.account)
+	report.event(ctx, "complete", slog.Bool("dry_run", false))
 	return exitOK
+}
+
+// flow names the login flow in the "flow" attribute of every cli.login.*
+// debug event, so both flows share event names.
+func (o loginOptions) flow() string {
+	if o.device {
+		return "device"
+	}
+	return "browser"
+}
+
+// loginReporter writes one login's debug events and user-facing messages.
+// account is the selected --account, named in the success summary.
+//
+// The redactor starts with the secrets already in the config and is
+// extended as the login learns more of them, so every message printed or
+// logged from here on redacts everything known at that point.
+type loginReporter struct {
+	stdout, stderr io.Writer
+	logger         debuglog.Logger
+	redactor       secret.Redactor
+	flow           string
+	account        string
+}
+
+// learn registers secrets the login has just obtained with both the debug
+// logger and the redactor.
+func (l *loginReporter) learn(secrets ...secret.Secret) {
+	l.logger.AddSecrets(secrets...)
+	l.redactor = l.redactor.With(secrets...)
+}
+
+// event logs the login step as cli.login.<step>, tagged with the flow.
+func (l *loginReporter) event(ctx context.Context, step string, attrs ...slog.Attr) {
+	l.logger.Log(ctx, "cli.login."+step, append([]slog.Attr{slog.String("flow", l.flow)}, attrs...)...)
+}
+
+// failure performs the pair every failure path does -- log the failed step
+// to the debug log, then print the redacted error -- with the secrets known
+// at that point.
+func (l *loginReporter) failure(ctx context.Context, step, action string, err error) {
+	l.event(ctx, step, slog.String("error", l.redactor.Redact(err.Error())))
+	printLoginError(l.stderr, action, err, l.redactor)
 }
 
 // writeDefaultConfigIfMissing writes the effective non-secret config (built-in
