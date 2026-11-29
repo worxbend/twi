@@ -265,7 +265,7 @@ var productionRules = []rule{
 	},
 	{
 		pkgs:         []string{"internal/app/timeline"},
-		allow:        []string{"internal/twitch", "internal/render", "internal/reveal"},
+		allow:        []string{"internal/twitch", "internal/broadcast", "internal/render", "internal/reveal"},
 		denyExternal: []string{"charm.land/bubbletea/..."}, transitive: true,
 		denyDirect: []string{"charm.land/lipgloss/..."},
 		why: "ADR 0011 L4: the timeline rules are UI-free: no app, no Bubble Tea even through an " +

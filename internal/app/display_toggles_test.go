@@ -45,7 +45,7 @@ func displayTestModel(t *testing.T) shellModel {
 	state.timeline.seedSettled(messages)
 	state.timeline.dropReveals()
 	for _, message := range messages {
-		state.roster.observeMessage(message)
+		state.roster.ObserveMessage(message)
 	}
 	return model
 }

@@ -86,9 +86,9 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 	state.stream.since = at.Add(-97 * time.Minute)
 	state.stream.viewerCount = 1284
 	for _, message := range messages {
-		state.roster.observeMessage(message)
+		state.roster.ObserveMessage(message)
 	}
-	state.roster.applyFollowers([]broadcast.Follower{
+	state.roster.ApplyFollowers([]broadcast.Follower{
 		{UserLogin: "nova_dev", FollowedAt: at.Add(-420 * 24 * time.Hour)},
 		{UserLogin: "syntaxerror", FollowedAt: at.Add(-63 * 24 * time.Hour)},
 	})

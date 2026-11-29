@@ -48,14 +48,14 @@ func mentionTestModel(t *testing.T) shellModel {
 
 	now := time.Now()
 	roster := model.activeChannelState().roster
-	roster.observeMessage(twitch.ChatMessage{
+	roster.ObserveMessage(twitch.ChatMessage{
 		AuthorLogin: "streamerguy", DisplayName: "StreamerGuy", Timestamp: now,
 		Badges: []twitch.Badge{{SetID: "broadcaster"}},
 	})
-	roster.observeMessage(twitch.ChatMessage{
+	roster.ObserveMessage(twitch.ChatMessage{
 		AuthorLogin: "streamfan99", DisplayName: "StreamFan99", Timestamp: now.Add(-time.Minute),
 	})
-	roster.observeMessage(twitch.ChatMessage{
+	roster.ObserveMessage(twitch.ChatMessage{
 		AuthorLogin: "unrelated", DisplayName: "Unrelated", Timestamp: now,
 	})
 	return model
@@ -186,7 +186,7 @@ func mentionHarness(t *testing.T, login, displayName string) *shellHarness {
 	t.Helper()
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
-	h.channel("alpha").roster.observeMessage(twitch.ChatMessage{
+	h.channel("alpha").roster.ObserveMessage(twitch.ChatMessage{
 		AuthorLogin: login, DisplayName: displayName, Timestamp: time.Now(),
 	})
 	return h

@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
@@ -30,7 +31,7 @@ type channelState struct {
 	status         livechat.ConnectionState
 	timeline       chatTimeline
 	messageFilters messageFilterSet
-	roster         *chatterRoster
+	roster         *timeline.Roster
 	self           selfIdentity
 	composer       composerDraft
 	sending        sendPipeline
@@ -210,7 +211,7 @@ func (s *channelStateSet) newState(name string) *channelState {
 			localEchoes:    make(map[string]struct{}),
 			scrollback:     s.scrollbackLimit,
 		},
-		roster: newChatterRoster(),
+		roster: timeline.NewRoster(),
 	}
 }
 
@@ -253,7 +254,7 @@ func (s *channelStateSet) applyMessage(message twitch.ChatMessage) (*channelStat
 		return nil, false
 	}
 	message.Channel = state.name
-	state.roster.observeMessage(message)
+	state.roster.ObserveMessage(message)
 	inactive := twitch.ChannelKey(state.name) != s.active
 	if inactive {
 		state.timeline.AppendSettled(message)
@@ -273,7 +274,7 @@ func (s *channelStateSet) applyMembership(event twitch.MembershipEvent) *channel
 	if state == nil {
 		return nil
 	}
-	state.roster.observeMembership(event)
+	state.roster.ObserveMembership(event)
 	return state
 }
 

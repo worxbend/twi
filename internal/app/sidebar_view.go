@@ -19,7 +19,7 @@ const (
 // in the current channel. It lives in the chat pane title so it is visible on
 // every frame rather than being dropped by the status bar's width budget.
 //
-// The count is best-effort by construction (see chatterRoster): with
+// The count is best-effort by construction (see timeline.Roster): with
 // membership it is JOIN/PART presence, without it, recent speakers. The "~"
 // marks the second case so a small number does not read as an authoritative
 // viewer count.
@@ -28,8 +28,8 @@ func (m shellModel) activeChatterLabel() string {
 	count := 0
 	membershipSeen := false
 	if state.roster != nil {
-		count = state.roster.activeCount(m.metricsNow())
-		membershipSeen = state.roster.membershipSeen
+		count = state.roster.ActiveCount(m.metricsNow())
+		membershipSeen = state.roster.MembershipSeen()
 	}
 	if membershipSeen {
 		return fmt.Sprintf("👥 %d", count)

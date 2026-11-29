@@ -1,4 +1,4 @@
-package app
+package timeline
 
 import (
 	"sort"
@@ -6,12 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-var _ timeline.SelfRoster = (*chatterRoster)(nil)
+var _ SelfRoster = (*Roster)(nil)
 
 const (
 	// rosterMaxEntries bounds per-channel memory. Large channels can cycle
@@ -29,7 +28,7 @@ const (
 	rosterActiveWindow = 10 * time.Minute
 )
 
-// chatterRoster is a best-effort per-channel view of who is in chat and what
+// Roster is a best-effort per-channel view of who is in chat and what
 // twi knows about them.
 //
 // Two independent signals feed it, and neither is complete on its own:
@@ -37,22 +36,22 @@ const (
 // and stops sending it entirely for large channels) and chat messages
 // (authoritative identity and badges, but only for people who actually
 // speak). Presence therefore falls back to a recency window when membership
-// is silent - see activeCount.
-type chatterRoster struct {
-	entries map[string]*chatterEntry
+// is silent - see ActiveCount.
+type Roster struct {
+	entries map[string]*Chatter
 	// membershipSeen records whether Twitch has ever sent membership for this
 	// channel. Until it has, presence is inferred from message recency alone.
 	membershipSeen bool
 }
 
-// chatterEntry is everything twi knows about one chatter in one channel.
-type chatterEntry struct {
+// Chatter is everything twi knows about one chatter in one channel.
+type Chatter struct {
 	Login       string
 	DisplayName string
 	Color       string
 
 	// Present is JOIN/PART state. It is only meaningful once the roster has
-	// seen any membership traffic at all (see chatterRoster.membershipSeen).
+	// seen any membership traffic at all (see Roster.membershipSeen).
 	Present bool
 	// FirstSeen is when twi first observed this chatter in this session, not
 	// when they first appeared in the channel - twi has no way to know that.
@@ -74,21 +73,22 @@ type chatterEntry struct {
 	FollowKnown  bool
 }
 
-func newChatterRoster() *chatterRoster {
-	return &chatterRoster{entries: make(map[string]*chatterEntry)}
+// NewRoster returns an empty roster.
+func NewRoster() *Roster {
+	return &Roster{entries: make(map[string]*Chatter)}
 }
 
-func (r *chatterRoster) ensure(login string, at time.Time) *chatterEntry {
+func (r *Roster) ensure(login string, at time.Time) *Chatter {
 	key := strings.ToLower(strings.TrimSpace(login))
 	if r == nil || key == "" {
 		return nil
 	}
 	if r.entries == nil {
-		r.entries = make(map[string]*chatterEntry)
+		r.entries = make(map[string]*Chatter)
 	}
 	entry, ok := r.entries[key]
 	if !ok {
-		entry = &chatterEntry{Login: key, FirstSeen: at}
+		entry = &Chatter{Login: key, FirstSeen: at}
 		r.entries[key] = entry
 	}
 	if entry.FirstSeen.IsZero() || (!at.IsZero() && at.Before(entry.FirstSeen)) {
@@ -109,7 +109,7 @@ func (r *chatterRoster) ensure(login string, at time.Time) *chatterEntry {
 // evictOldest drops least-recently-seen entries once the roster exceeds its
 // bound, keeping long-running sessions in busy channels from growing without
 // limit.
-func (r *chatterRoster) evictOldest() {
+func (r *Roster) evictOldest() {
 	if len(r.entries) <= rosterMaxEntries+rosterEvictionSlack {
 		return
 	}
@@ -125,19 +125,19 @@ func (r *chatterRoster) evictOldest() {
 	}
 }
 
-// observeMessage folds a chat message into the roster. Messages are the only
+// ObserveMessage folds a chat message into the roster. Messages are the only
 // source of display names, colors, and badges, so this is what populates the
 // metadata that membership events cannot carry.
-func (r *chatterRoster) observeMessage(message twitch.ChatMessage) {
+func (r *Roster) ObserveMessage(message twitch.ChatMessage) {
 	if entry := r.observeAuthor(message); entry != nil {
 		entry.Messages++
 	}
 }
 
 // ObserveSelf records the signed-in user's own identity from a USERSTATE
-// (timeline.SelfRoster). A USERSTATE is not a chat message, so it counts
+// (SelfRoster). A USERSTATE is not a chat message, so it counts
 // none.
-func (r *chatterRoster) ObserveSelf(login string, state twitch.UserState, at time.Time) {
+func (r *Roster) ObserveSelf(login string, state twitch.UserState, at time.Time) {
 	r.observeAuthor(twitch.ChatMessage{
 		AuthorLogin: login,
 		DisplayName: state.DisplayName,
@@ -149,7 +149,7 @@ func (r *chatterRoster) ObserveSelf(login string, state twitch.UserState, at tim
 
 // observeAuthor folds the author of message into the roster without counting
 // the message, and returns the author's entry, or nil when it names nobody.
-func (r *chatterRoster) observeAuthor(message twitch.ChatMessage) *chatterEntry {
+func (r *Roster) observeAuthor(message twitch.ChatMessage) *Chatter {
 	if r == nil {
 		return nil
 	}
@@ -178,8 +178,8 @@ func (r *chatterRoster) observeAuthor(message twitch.ChatMessage) *chatterEntry 
 	return entry
 }
 
-// observeMembership folds a JOIN/PART into the roster.
-func (r *chatterRoster) observeMembership(event twitch.MembershipEvent) {
+// ObserveMembership folds a JOIN/PART into the roster.
+func (r *Roster) ObserveMembership(event twitch.MembershipEvent) {
 	if r == nil {
 		return
 	}
@@ -198,7 +198,7 @@ func (r *chatterRoster) observeMembership(event twitch.MembershipEvent) {
 // applyBadgeRoles adds the roles Twitch badge sets grant to entry. Roles are
 // sticky within a session: a message that arrives without badges (Twitch
 // omits them in some contexts) must not silently demote a known moderator.
-func applyBadgeRoles(entry *chatterEntry, badges []twitch.Badge) {
+func applyBadgeRoles(entry *Chatter, badges []twitch.Badge) {
 	for _, badge := range badges {
 		role := twitch.RoleFromBadgeSet(badge.SetID)
 		entry.Roles |= role
@@ -211,10 +211,10 @@ func applyBadgeRoles(entry *chatterEntry, badges []twitch.Badge) {
 	}
 }
 
-// applyFollowers marks chatters that appear in a Get Channel Followers page.
+// ApplyFollowers marks chatters that appear in a Get Channel Followers page.
 // Only logins already known to the roster are recorded, so polling followers
 // never invents chatters who have not been seen in this channel.
-func (r *chatterRoster) applyFollowers(followers []broadcast.Follower) {
+func (r *Roster) ApplyFollowers(followers []broadcast.Follower) {
 	if r == nil {
 		return
 	}
@@ -232,7 +232,8 @@ func (r *chatterRoster) applyFollowers(followers []broadcast.Follower) {
 	}
 }
 
-func (r *chatterRoster) lookup(login string) (*chatterEntry, bool) {
+// Lookup returns the chatter known under login, case-insensitively.
+func (r *Roster) Lookup(login string) (*Chatter, bool) {
 	if r == nil || r.entries == nil {
 		return nil, false
 	}
@@ -240,13 +241,19 @@ func (r *chatterRoster) lookup(login string) (*chatterEntry, bool) {
 	return entry, ok
 }
 
-// activeCount reports how many chatters are currently considered active.
+// MembershipSeen reports whether Twitch has ever sent membership for this
+// channel, which decides what ActiveCount counts.
+func (r *Roster) MembershipSeen() bool {
+	return r.membershipSeen
+}
+
+// ActiveCount reports how many chatters are currently considered active.
 //
 // When Twitch is sending membership for this channel, that is JOIN/PART
 // presence. When it is not - large channels, or before the first batch
 // arrives - it falls back to counting chatters who spoke within
 // rosterActiveWindow, which is the only presence signal available.
-func (r *chatterRoster) activeCount(now time.Time) int {
+func (r *Roster) ActiveCount(now time.Time) int {
 	if r == nil {
 		return 0
 	}
@@ -265,15 +272,15 @@ func (r *chatterRoster) activeCount(now time.Time) int {
 	return count
 }
 
-// completions returns logins matching prefix for @mention autocomplete,
+// Completions returns logins matching prefix for @mention autocomplete,
 // ranked by how recently each chatter was seen so the people currently
 // talking come first. An empty prefix lists everyone, most recent first.
-func (r *chatterRoster) completions(prefix string, limit int) []*chatterEntry {
+func (r *Roster) Completions(prefix string, limit int) []*Chatter {
 	if r == nil || limit <= 0 {
 		return nil
 	}
 	prefix = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(prefix, "@")))
-	matches := make([]*chatterEntry, 0, len(r.entries))
+	matches := make([]*Chatter, 0, len(r.entries))
 	for _, entry := range r.entries {
 		if prefix != "" &&
 			!strings.HasPrefix(entry.Login, prefix) &&
@@ -294,9 +301,9 @@ func (r *chatterRoster) completions(prefix string, limit int) []*chatterEntry {
 	return matches
 }
 
-// name returns the best display form for a chatter: the Twitch display name
+// Name returns the best display form for a chatter: the Twitch display name
 // when known, otherwise the login.
-func (e *chatterEntry) name() string {
+func (e *Chatter) Name() string {
 	if e == nil {
 		return ""
 	}
@@ -306,19 +313,19 @@ func (e *chatterEntry) name() string {
 	return e.Login
 }
 
-// mentionName is what a completed @mention inserts. Twitch matches mentions
+// MentionName is what a completed @mention inserts. Twitch matches mentions
 // by login, so the display name is used only when it is the login recased:
 // a localized one (田中 for tanaka) would notify no one.
-func (e *chatterEntry) mentionName() string {
-	if name := e.name(); strings.EqualFold(name, e.Login) {
+func (e *Chatter) MentionName() string {
+	if name := e.Name(); strings.EqualFold(name, e.Login) {
 		return name
 	}
 	return e.Login
 }
 
-// roleLabel returns the short label of a chatter's highest role, or "" when
+// RoleLabel returns the short label of a chatter's highest role, or "" when
 // they hold none. Precedence is twitch.Role's, Twitch's own badge ordering.
-func (e *chatterEntry) roleLabel() string {
+func (e *Chatter) RoleLabel() string {
 	if e == nil {
 		return ""
 	}

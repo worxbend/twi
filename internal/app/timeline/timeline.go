@@ -1,8 +1,8 @@
 // Package timeline holds the rules of one channel's chat timeline: how an
 // arriving message settles or reveals, how finished reveals settle, and how
-// a moderation event redacts what is already shown. It also holds the
-// predicates the chat filters match messages with; the shell keeps the
-// filters' labels and shortcuts.
+// a moderation event redacts what is already shown. It also holds a
+// channel's chatter Roster and the predicates the chat filters match
+// messages with; the shell keeps the filters' labels and shortcuts.
 //
 // It owns no Bubble Tea type and no layout. The shell keeps the timeline's
 // storage (it implements Store and Moderated), measures and renders rows for

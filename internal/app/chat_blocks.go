@@ -177,12 +177,12 @@ func (m shellModel) authorMeta(message twitch.ChatMessage) render.AuthorMeta {
 	if strings.TrimSpace(login) == "" {
 		login = message.DisplayName
 	}
-	entry, ok := state.roster.lookup(login)
+	entry, ok := state.roster.Lookup(login)
 	if !ok {
 		return render.AuthorMeta{Now: now}
 	}
 	return render.AuthorMeta{
-		Role:             entry.roleLabel(),
+		Role:             entry.RoleLabel(),
 		SubscribedMonths: entry.SubscribedMonths,
 		FollowsSince:     entry.FollowsSince,
 		FollowKnown:      entry.FollowKnown,

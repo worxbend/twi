@@ -75,7 +75,7 @@ func (m shellModel) applyChannelMetrics(msg channelMetricsResolvedMsg) shellMode
 		// followers, so the page can annotate a roster only while the active
 		// channel is the user's own channel.
 		if isOwnChannel(m.activeChannelName(), m.settings.identity.Login) {
-			m.activeChannelState().roster.applyFollowers(msg.followers.Followers)
+			m.activeChannelState().roster.ApplyFollowers(msg.followers.Followers)
 		}
 	}
 	if subscriptions && msg.subscriptionsErr != nil {

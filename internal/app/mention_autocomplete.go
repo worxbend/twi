@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -70,7 +71,7 @@ func composerMentionPrefix(text string) (string, bool) {
 
 // mentionSuggestions returns the completions offered for the current draft,
 // or nil when the strip should be hidden.
-func (m shellModel) mentionSuggestions() []*chatterEntry {
+func (m shellModel) mentionSuggestions() []*timeline.Chatter {
 	if !m.composerFocused() {
 		return nil
 	}
@@ -82,7 +83,7 @@ func (m shellModel) mentionSuggestions() []*chatterEntry {
 	if m.mentionAutocomplete.dismissed && m.mentionAutocomplete.dismissedFor == prefix {
 		return nil
 	}
-	matches := state.roster.completions(prefix, mentionSuggestionLimit)
+	matches := state.roster.Completions(prefix, mentionSuggestionLimit)
 	// Offering a single candidate that already equals what was typed is
 	// noise - there is nothing left to complete.
 	if len(matches) == 1 && strings.EqualFold(matches[0].Login, prefix) {
@@ -93,7 +94,7 @@ func (m shellModel) mentionSuggestions() []*chatterEntry {
 
 // mentionSelectedIndex clamps the stored selection against the live candidate
 // list, which can shrink as the user keeps typing.
-func (m shellModel) mentionSelectedIndex(matches []*chatterEntry) int {
+func (m shellModel) mentionSelectedIndex(matches []*timeline.Chatter) int {
 	if len(matches) == 0 {
 		return 0
 	}
@@ -126,7 +127,7 @@ func (m *shellModel) acceptMentionSuggestion() bool {
 	if index < 0 {
 		return false
 	}
-	if state.composer.setDraft(state.composer.text[:index] + "@" + entry.mentionName() + " ") {
+	if state.composer.setDraft(state.composer.text[:index] + "@" + entry.MentionName() + " ") {
 		state.notice = draftCappedNotice(m.frames.lastFrameAt)
 	}
 	m.mentionAutocomplete = mentionAutocompleteState{}
@@ -159,7 +160,7 @@ func (m *shellModel) resetMentionSelection() {
 // composerMentionSegments renders the suggestion strip: the selected
 // candidate is highlighted, each entry carries its role glyph, and the list
 // is truncated to whatever width the composer has.
-func (m shellModel) composerMentionSegments(matches []*chatterEntry) []run {
+func (m shellModel) composerMentionSegments(matches []*timeline.Chatter) []run {
 	if len(matches) == 0 {
 		return nil
 	}
@@ -169,8 +170,8 @@ func (m shellModel) composerMentionSegments(matches []*chatterEntry) []run {
 		if i > 0 {
 			segments = append(segments, run{text: " ", foreground: m.theme.Muted})
 		}
-		label := entry.name()
-		if mention := entry.mentionName(); mention != label {
+		label := entry.Name()
+		if mention := entry.MentionName(); mention != label {
 			label += " (" + mention + ")" // what tab inserts, e.g. 田中 (tanaka)
 		}
 		if glyph := roleGlyph(entry.Roles); glyph != "" {

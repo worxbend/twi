@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
@@ -50,14 +51,14 @@ var badgeRoleCases = []badgeRoleCase{
 func TestBadgeRolesInRoster(t *testing.T) {
 	for _, tt := range badgeRoleCases {
 		t.Run(tt.name, func(t *testing.T) {
-			roster := newChatterRoster()
-			roster.observeMessage(twitch.ChatMessage{AuthorLogin: "alice", Timestamp: time.Now(), Badges: tt.badges})
-			entry, ok := roster.lookup("alice")
+			roster := timeline.NewRoster()
+			roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "alice", Timestamp: time.Now(), Badges: tt.badges})
+			entry, ok := roster.Lookup("alice")
 			if !ok {
 				t.Fatal("lookup(alice) not found")
 			}
-			if got := entry.roleLabel(); got != tt.wantLabel {
-				t.Fatalf("roleLabel = %q, want %q", got, tt.wantLabel)
+			if got := entry.RoleLabel(); got != tt.wantLabel {
+				t.Fatalf("RoleLabel = %q, want %q", got, tt.wantLabel)
 			}
 			if entry.SubscribedMonths != tt.wantMonths {
 				t.Fatalf("SubscribedMonths = %d, want %d", entry.SubscribedMonths, tt.wantMonths)
@@ -83,7 +84,7 @@ func TestBadgeRolesInMentionStrip(t *testing.T) {
 			h := newMockHarness(t, "alpha", config.Default(), nil)
 			h.resize(90, 22)
 			h.press(tea.KeyPressMsg{Code: tea.KeyTab})
-			h.channel("alpha").roster.observeMessage(twitch.ChatMessage{
+			h.channel("alpha").roster.ObserveMessage(twitch.ChatMessage{
 				AuthorLogin: "alice", Timestamp: time.Now(), Badges: tt.badges,
 			})
 

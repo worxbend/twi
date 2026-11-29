@@ -8,6 +8,7 @@ import (
 
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
@@ -73,7 +74,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 				{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
 			}}},
 		})
-		model.activeChannelState().roster.ensure("viewer", time.Now())
+		model.activeChannelState().roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "viewer", Timestamp: time.Now()})
 		return model
 	}
 	followerPage := broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
@@ -82,7 +83,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 
 	watching := newModelWithFollowerPage("streamer")
 	watching = watching.applyChannelMetrics(channelMetricsResolvedMsg{followers: followerPage})
-	entry, ok := watching.activeChannelState().roster.lookup("viewer")
+	entry, ok := watching.activeChannelState().roster.Lookup("viewer")
 	if !ok {
 		t.Fatal("roster entry for viewer missing")
 	}
@@ -92,7 +93,7 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 
 	own := newModelWithFollowerPage("example")
 	own = own.applyChannelMetrics(channelMetricsResolvedMsg{followers: followerPage})
-	entry, ok = own.activeChannelState().roster.lookup("viewer")
+	entry, ok = own.activeChannelState().roster.Lookup("viewer")
 	if !ok || !entry.FollowKnown {
 		t.Fatal("roster not annotated while watching the logged-in user's own channel")
 	}
