@@ -38,7 +38,7 @@ func main() {
 		}
 		cancel()
 	}()
-	code := cli.RunContext(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	code := cli.RunContext(ctx, cli.Process{Args: os.Args[1:], Environ: os.Environ(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
 	signal.Stop(signals)
 	close(done)
 	<-signalDone

@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -30,11 +29,11 @@ type runner struct {
 	loginDeps
 }
 
-// newRunner wires the production seams. Each default reads r when called,
-// not when built, so a test may replace r.environ or another seam after
-// newRunner returns.
-func newRunner() *runner {
-	r := &runner{environ: os.Environ()}
+// newRunner wires the production seams over environ. Each default reads r
+// when called, not when built, so a test may replace r.environ or another
+// seam after newRunner returns.
+func newRunner(environ []string) *runner {
+	r := &runner{environ: environ}
 	r.dataDeps = dataDeps{
 		openDelivery: newProducerDelivery,
 		openReader:   r.makeDataReader,
@@ -95,6 +94,16 @@ func newDoctorDeps(r *runner) doctorDeps {
 	}
 }
 
-func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return newRunner().RunContext(ctx, args, stdin, stdout, stderr)
+// Process is what the operating system hands the program; main reads it,
+// and the cli package reads no process state of its own.
+type Process struct {
+	Args           []string // command line after the program name
+	Environ        []string // KEY=value
+	Stdin          io.Reader
+	Stdout, Stderr io.Writer
+}
+
+// RunContext runs p's command line under ctx and returns its exit code.
+func RunContext(ctx context.Context, p Process) int {
+	return newRunner(p.Environ).RunContext(ctx, p.Args, p.Stdin, p.Stdout, p.Stderr)
 }

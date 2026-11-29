@@ -34,13 +34,11 @@ type cliResult struct {
 func newTestRunner(t *testing.T, environ ...string) *runner {
 	t.Helper()
 	home := t.TempDir()
-	r := newRunner()
-	r.environ = append([]string{
+	return newRunner(append([]string{
 		"HOME=" + home,
 		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
 		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
-	}, environ...)
-	return r
+	}, environ...))
 }
 
 // setEnv adds KEY=value entries to r's environment; a later entry wins.
