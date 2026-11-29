@@ -26,6 +26,15 @@ func System() Env {
 	return Env{GOOS: runtime.GOOS, LookupEnv: os.LookupEnv, UserHomeDir: os.UserHomeDir}
 }
 
+// OrSystem is e, or the running process's environment when e is the zero
+// Env, so a caller's zero-value config keeps working without one.
+func (e Env) OrSystem() Env {
+	if e.LookupEnv == nil {
+		return System()
+	}
+	return e
+}
+
 // FromEnviron is the environment that environ describes, a KEY=value list in
 // the form os.Environ returns, so a caller can resolve paths for an injected
 // environment instead of the running process. A later entry for the same key

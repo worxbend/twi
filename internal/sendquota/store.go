@@ -25,11 +25,22 @@ type Store struct {
 	// directory, resolved at each use, so a missing one fails the call that
 	// needs it rather than the construction of a client that might not.
 	root string
-	now  func() time.Time
+	// env resolves the state directory when root is empty; the zero Env is
+	// the running process's.
+	env paths.Env
+	now func() time.Time
 }
 
 // Default returns the Store under twi's state directory on the wall clock.
 func Default() *Store { return NewStore("", nil) }
+
+// NewEnvStore returns the Store under env's state directory on the wall
+// clock, resolved at each use as Default's is.
+func NewEnvStore(env paths.Env) *Store {
+	store := NewStore("", nil)
+	store.env = env
+	return store
+}
 
 // NewStore returns a Store under root that reads the time from now. An empty
 // root means twi's state directory; a nil now means time.Now.
@@ -44,7 +55,7 @@ func NewStore(root string, now func() time.Time) *Store {
 func (s *Store) dir(namespace string) (string, error) {
 	root := s.root
 	if root == "" {
-		base, err := paths.System().StateDir()
+		base, err := s.env.OrSystem().StateDir()
 		if err != nil {
 			return "", err
 		}

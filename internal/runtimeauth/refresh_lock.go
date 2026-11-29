@@ -33,10 +33,10 @@ func (m *Manager) lockKey(current auth.TokenCredentials) string {
 }
 
 // withRefreshLock runs action while holding the cross-process refresh lock
-// named key, so local processes sharing saved credentials refresh one at a
-// time.
-func withRefreshLock(ctx context.Context, key string, action func() error) error {
-	return WithCredentialLock(ctx, paths.System(), key, action)
+// named key under the configured state directory, so local processes sharing
+// saved credentials refresh one at a time.
+func (m *Manager) withRefreshLock(ctx context.Context, key string, action func() error) error {
+	return WithCredentialLock(ctx, m.config.Env.OrSystem(), key, action)
 }
 
 // WithCredentialLock runs action while holding the cross-process lock named

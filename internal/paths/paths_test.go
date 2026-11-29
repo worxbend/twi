@@ -310,6 +310,17 @@ func TestSystemMatchesStdlibOnHost(t *testing.T) {
 	}
 }
 
+func TestOrSystemKeepsAnInjectedEnv(t *testing.T) {
+	t.Parallel()
+	injected := FromEnviron([]string{"XDG_STATE_HOME=/injected"})
+	if got := outcome(injected.OrSystem().StateDir()); got != "/injected/twi" {
+		t.Errorf("OrSystem().StateDir() = %q, want the injected state dir", got)
+	}
+	if (Env{}).OrSystem().LookupEnv == nil {
+		t.Error("the zero Env did not fall back to the running process's")
+	}
+}
+
 func TestFromEnvironLaterEntryWins(t *testing.T) {
 	t.Parallel()
 	env := FromEnviron([]string{"XDG_CONFIG_HOME=/first", "XDG_CONFIG_HOME=/xc", "NOT_AN_ENTRY"})

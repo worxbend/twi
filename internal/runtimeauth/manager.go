@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -55,6 +56,7 @@ type Config struct {
 	Reload      func(context.Context) (auth.TokenCredentials, error)
 	Persist     func(ctx context.Context, replaced secret.Secret, rotation auth.RefreshResult) error
 	LockKey     string
+	Env         paths.Env // holds the refresh locks; zero is this process's
 }
 
 // rotationTimeout bounds a refresh_token grant and the save of its rotation.
@@ -248,7 +250,7 @@ func (m *Manager) replace(ctx context.Context, stale secret.Secret) error {
 	if !current.RefreshAvailable() {
 		return fmt.Errorf("OAuth refresh unavailable; run twi login for required capability: %w", twitch.ErrAuthFailed)
 	}
-	return withRefreshLock(ctx, m.lockKey(current), func() error {
+	return m.withRefreshLock(ctx, m.lockKey(current), func() error {
 		if adopted, err := m.adoptSaved(ctx, current); adopted || err != nil {
 			return err
 		}
