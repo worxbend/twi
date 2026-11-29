@@ -2,8 +2,6 @@ package eventsub
 
 import "github.com/worxbend/twi/internal/auth"
 
-// MaxReadChannels respects 300 subscriptions with the seven read-scoped chat events.
-const MaxReadChannels = 42
 const MaxModerationChannels = 37
 
 // maxSubscriptions is the Twitch limit of enabled subscriptions on one

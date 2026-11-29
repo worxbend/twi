@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // slowSubscriber answers each create after latency and records the most
@@ -43,7 +44,7 @@ func (s *slowSubscriber) Create(ctx context.Context, _ Subscription) (Cost, erro
 // exactly one join permit.
 func TestSubscribeAllFitsConnectTimeoutAtMaxChannels(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		channels := make([]Channel, MaxReadChannels)
+		channels := make([]Channel, twitch.MaxEventSubReadChannels)
 		for i := range channels {
 			channels[i] = Channel{Login: fmt.Sprintf("channel%d", i), ID: fmt.Sprint(i + 1)}
 		}
@@ -60,9 +61,9 @@ func TestSubscribeAllFitsConnectTimeoutAtMaxChannels(t *testing.T) {
 		if err := client.subscribeAll(t.Context(), "session"); err != nil {
 			t.Fatalf("subscribeAll = %v, want nil within ConnectTimeout", err)
 		}
-		want := int32(MaxReadChannels * len(readSubscriptions()))
-		if subscriber.created.Load() != want || permits.Load() != MaxReadChannels {
-			t.Fatalf("created %d subscriptions with %d permits, want %d with %d", subscriber.created.Load(), permits.Load(), want, MaxReadChannels)
+		want := int32(twitch.MaxEventSubReadChannels * len(readSubscriptions()))
+		if subscriber.created.Load() != want || permits.Load() != twitch.MaxEventSubReadChannels {
+			t.Fatalf("created %d subscriptions with %d permits, want %d with %d", subscriber.created.Load(), permits.Load(), want, twitch.MaxEventSubReadChannels)
 		}
 		if subscriber.peak > subscribeWorkers {
 			t.Fatalf("peak concurrent creates = %d, want at most %d", subscriber.peak, subscribeWorkers)

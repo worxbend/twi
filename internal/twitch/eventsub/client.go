@@ -61,7 +61,7 @@ type Client struct {
 }
 
 func NewClient(config Config) (*Client, error) {
-	if config.AccountLogin == "" || config.UserID == "" || config.Subscriber == nil || len(config.Channels) == 0 || len(config.Channels) > MaxReadChannels {
+	if config.AccountLogin == "" || config.UserID == "" || config.Subscriber == nil || len(config.Channels) == 0 || len(config.Channels) > twitch.MaxEventSubReadChannels {
 		return nil, errors.New("EventSub requires account, user, subscriber and 1 to 42 channels")
 	}
 	for _, channel := range config.Channels {

@@ -12,6 +12,10 @@ import (
 // written down once, here, with the rest of the channel model.
 const MaxJoinedChannels = 100
 
+// MaxEventSubReadChannels is how many channels one EventSub session reads:
+// 300 subscriptions over the seven read-scoped chat events.
+const MaxEventSubReadChannels = 42
+
 // ErrTooManyChannels reports a selection larger than MaxJoinedChannels.
 var ErrTooManyChannels = fmt.Errorf("normal Twitch accounts support at most %d joined channels", MaxJoinedChannels)
 

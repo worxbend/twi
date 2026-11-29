@@ -6,7 +6,6 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"io"
 	"strconv"
 	"time"
@@ -138,7 +137,7 @@ func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, erro
 	if !o.transport.IsReader() {
 		return fail("invalid transport")
 	}
-	if !o.historical && (len(o.channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels)) {
+	if !o.historical && (len(o.channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.channels) > twitch.MaxEventSubReadChannels)) {
 		return fail("too many selected channels for reader transport")
 	}
 	return o, nil

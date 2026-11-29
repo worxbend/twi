@@ -11,7 +11,6 @@ import (
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/irc"
 	"time"
 )
@@ -19,8 +18,8 @@ import (
 // makeDataReader opens the headless reader req selects, with the saved
 // credentials of req.Account.
 func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatservice.Service, error) {
-	if req.Transport == automation.TransportEventSub && len(req.Channels) > eventsub.MaxReadChannels {
-		return nil, fmt.Errorf("EventSub supports up to %d selected channels", eventsub.MaxReadChannels)
+	if req.Transport == automation.TransportEventSub && len(req.Channels) > twitch.MaxEventSubReadChannels {
+		return nil, fmt.Errorf("EventSub supports up to %d selected channels", twitch.MaxEventSubReadChannels)
 	}
 	if err := validateAccount(req.Account); err != nil {
 		return nil, err
