@@ -78,7 +78,7 @@ func screenshotHarness(t *testing.T) *shellHarness {
 
 func sceneEmptyChannel(t *testing.T) string {
 	h := screenshotHarness(t)
-	h.channel("pixelforge").messages = nil
+	h.channel("pixelforge").timeline.seedSettled(nil)
 	return h.view()
 }
 

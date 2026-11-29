@@ -88,7 +88,7 @@ func TestLiveShellNotifiesSystemEventForInactiveChannel(t *testing.T) {
 	if got, want := notifier.notifications[0].Channel, "beta"; got != want {
 		t.Fatalf("notification channel = %q, want %q", got, want)
 	}
-	if got, want := model.channels.ensure("beta").unread, 1; got != want {
+	if got, want := model.channels.ensure("beta").timeline.unread, 1; got != want {
 		t.Fatalf("beta unread = %d, want %d", got, want)
 	}
 }

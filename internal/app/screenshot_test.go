@@ -79,9 +79,8 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 
 	messages := screenshotMessages(at)
 	state := model.activeChannelState()
-	state.messages = messages
-	state.activeOrder = nil
-	state.activeMessages = map[string]twitch.ChatMessage{}
+	state.timeline.seedSettled(messages)
+	state.timeline.dropReveals()
 	state.stream.live = true
 	state.stream.since = at.Add(-97 * time.Minute)
 	state.stream.viewerCount = 1284

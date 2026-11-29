@@ -148,11 +148,11 @@ func (h *shellHarness) reply() *composerReplyContext {
 }
 
 func (h *shellHarness) messages() []twitch.ChatMessage {
-	return h.m.activeChannelState().messages
+	return h.m.activeChannelState().timeline.messages
 }
 
 func (h *shellHarness) scroll() int {
-	return h.m.activeChannelState().scrollOffset
+	return h.m.activeChannelState().timeline.scrollOffset
 }
 
 // status is the active channel's connection state, or the empty state's
@@ -182,7 +182,7 @@ func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {
 
 func TestShellHarnessReadersFollowTheActiveChannel(t *testing.T) {
 	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
-	h.channel("example").messages = numberedMockMessages("example", 12)
+	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 12))
 	h.resize(72, 13)
 	h.assertFits()
 

@@ -75,7 +75,7 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 
 func TestWheelStillScrollsChatWithNoOverlayOpen(t *testing.T) {
 	model := keymapModel(t)
-	model.activeChannelState().messages = numberedMockMessages("alpha", 40)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("alpha", 40))
 	layout := model.layout()
 
 	updated, _ := model.Update(tea.MouseWheelMsg(tea.Mouse{
@@ -84,7 +84,7 @@ func TestWheelStillScrollsChatWithNoOverlayOpen(t *testing.T) {
 		Button: tea.MouseWheelUp,
 	}))
 	model = updated.(shellModel)
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("scrollOffset after a wheel-up over chat = 0, want scrolled")
 	}
 }
@@ -94,8 +94,8 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
-	model.channels.ensure("alpha").messages = numberedMockMessages("alpha", 12)
-	model.channels.ensure("beta").messages = numberedMockMessages("beta", 3)
+	model.channels.ensure("alpha").timeline.seedSettled(numberedMockMessages("alpha", 12))
+	model.channels.ensure("beta").timeline.seedSettled(numberedMockMessages("beta", 3))
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 88, Height: 16})
 	model = updated.(shellModel)
@@ -112,7 +112,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("mouse wheel returned command %#v, want nil", cmd)
 	}
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("mouse wheel up left scrollOffset at 0")
 	}
 	if !strings.Contains(model.View().Content, "message-08") {
@@ -158,7 +158,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	if !model.channels.setActive("alpha") {
 		t.Fatal("test setup failed to switch back to alpha")
 	}
-	model.activeChannelState().scrollOffset = 0
+	model.activeChannelState().timeline.scrollOffset = 0
 	layout = model.layout()
 	latestY := layout.tabBarHeight + layout.statusHeight + 1 + layout.chat.contentHeight - 1
 	updated, _ = model.Update(tea.MouseClickMsg{
@@ -180,7 +180,7 @@ func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 	cfg.UI.EnableMouse = false
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
-	model.channels.ensure("alpha").messages = numberedMockMessages("alpha", 12)
+	model.channels.ensure("alpha").timeline.seedSettled(numberedMockMessages("alpha", 12))
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 88, Height: 12})
 	model = updated.(shellModel)
@@ -203,7 +203,7 @@ func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 	if got, want := model.activeChannelName(), "alpha"; got != want {
 		t.Fatalf("active channel after disabled mouse events = %q, want %q", got, want)
 	}
-	if got := model.activeChannelState().scrollOffset; got != 0 {
+	if got := model.activeChannelState().timeline.scrollOffset; got != 0 {
 		t.Fatalf("scrollOffset after disabled mouse events = %d, want 0", got)
 	}
 	if got, want := model.focus, focusChat; got != want {

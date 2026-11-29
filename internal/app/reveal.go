@@ -29,22 +29,20 @@ func (m *shellModel) nextRevealID(message twitch.ChatMessage) string {
 // so completed reveals there behave the same way. The batch shifts the offset
 // once by its total row delta, so the backlog is counted twice per batch.
 func (m *shellModel) completeReveals(state *channelState, completed []reveal.CompletedReveal) {
-	preserveScrolledView := len(completed) > 0 && state == m.activeChannelState() && state.scrollOffset > 0
+	preserveScrolledView := len(completed) > 0 && state == m.activeChannelState() && state.timeline.scrollOffset > 0
 	beforeRows := 0
 	if preserveScrolledView {
 		beforeRows = m.chatRowCount(m.layout())
 	}
 	for _, reveal := range completed {
-		message, ok := state.activeMessages[reveal.ID]
+		message, ok := state.timeline.settleReveal(reveal.ID)
 		if !ok {
 			continue
 		}
-		delete(state.activeMessages, reveal.ID)
-		state.removeActiveRevealID(reveal.ID)
 		m.appendStaticMessage(message, false)
 	}
 	if preserveScrolledView {
-		state.scrollOffset = clampMin(state.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
+		state.timeline.scrollOffset = clampMin(state.timeline.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
 	}
 }
 
@@ -79,8 +77,8 @@ func (m shellModel) hasPendingReveals() bool {
 // the first queue in flight speaks for all of them.
 func revealTickStep(states []*channelState) (time.Duration, bool) {
 	for _, state := range states {
-		if state.revealQueue != nil && state.revealQueue.Len() > 0 {
-			return state.revealQueue.TickInterval(), true
+		if state.timeline.revealQueue != nil && state.timeline.revealQueue.Len() > 0 {
+			return state.timeline.revealQueue.TickInterval(), true
 		}
 	}
 	return 0, false
@@ -105,16 +103,16 @@ func (m *shellModel) scheduleRevealTick() tea.Cmd {
 
 func (m *shellModel) refreshActiveRevealRows() {
 	state := m.activeChannelState()
-	if state.revealQueue == nil || state.revealQueue.Len() == 0 {
+	if state.timeline.revealQueue == nil || state.timeline.revealQueue.Len() == 0 {
 		return
 	}
 	layout := m.layout()
 	rowWidth := m.chatMessageContentWidth(layout)
-	for _, id := range state.activeOrder {
-		message, ok := state.activeMessages[id]
+	for _, id := range state.timeline.activeOrder {
+		message, ok := state.timeline.activeMessages[id]
 		if !ok {
 			continue
 		}
-		state.revealQueue.ReplaceRows(id, render.Rows(message, m.messageRenderOptions(rowWidth, message, m.continuesActiveGroup(message))))
+		state.timeline.revealQueue.ReplaceRows(id, render.Rows(message, m.messageRenderOptions(rowWidth, message, m.continuesActiveGroup(message))))
 	}
 }

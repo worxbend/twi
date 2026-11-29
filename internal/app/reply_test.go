@@ -16,7 +16,7 @@ import (
 func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.T) {
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	model.activeChannelState().messages = []twitch.ChatMessage{
+	model.activeChannelState().timeline.seedSettled([]twitch.ChatMessage{
 		{
 			ID:          "",
 			Channel:     "example",
@@ -33,7 +33,7 @@ func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.
 			Text:        "question for chat",
 			Type:        twitch.MessageTypeChat,
 		},
-	}
+	})
 	model.activeChannelState().composer.text = "draft reply"
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
@@ -72,7 +72,7 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	model.activeChannelState().messages = []twitch.ChatMessage{
+	model.activeChannelState().timeline.seedSettled([]twitch.ChatMessage{
 		{
 			ID:          "parent-1",
 			Channel:     "example",
@@ -89,7 +89,7 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 			Text:        "latest message",
 			Type:        twitch.MessageTypeChat,
 		},
-	}
+	})
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'r'})})
 	model = updated.(shellModel)
@@ -123,7 +123,7 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 	if sent[0].Action {
 		t.Fatalf("Action = true, want false for normal reply")
 	}
-	messages := model.activeChannelState().messages
+	messages := model.activeChannelState().timeline.messages
 	if len(messages) != 3 {
 		t.Fatalf("messages after reply send = %d, want parents plus local reply: %#v", len(messages), messages)
 	}

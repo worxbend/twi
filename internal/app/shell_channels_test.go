@@ -90,19 +90,19 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 	if alpha == nil || beta == nil {
 		t.Fatalf("channel states = %#v, want alpha and beta", model.channels.channelNames())
 	}
-	if got, want := len(alpha.messages), 1; got != want {
-		t.Fatalf("alpha history length = %d, want %d: %#v", got, want, alpha.messages)
+	if got, want := len(alpha.timeline.messages), 1; got != want {
+		t.Fatalf("alpha history length = %d, want %d: %#v", got, want, alpha.timeline.messages)
 	}
-	if got, want := len(beta.messages), 1; got != want {
-		t.Fatalf("beta history length = %d, want %d: %#v", got, want, beta.messages)
+	if got, want := len(beta.timeline.messages), 1; got != want {
+		t.Fatalf("beta history length = %d, want %d: %#v", got, want, beta.timeline.messages)
 	}
-	if !messagesContainText(alpha.messages, "alpha active history") || messagesContainText(alpha.messages, "beta inactive history") {
-		t.Fatalf("alpha history not isolated: %#v", alpha.messages)
+	if !messagesContainText(alpha.timeline.messages, "alpha active history") || messagesContainText(alpha.timeline.messages, "beta inactive history") {
+		t.Fatalf("alpha history not isolated: %#v", alpha.timeline.messages)
 	}
-	if !messagesContainText(beta.messages, "beta inactive history") || messagesContainText(beta.messages, "alpha active history") {
-		t.Fatalf("beta history not isolated: %#v", beta.messages)
+	if !messagesContainText(beta.timeline.messages, "beta inactive history") || messagesContainText(beta.timeline.messages, "alpha active history") {
+		t.Fatalf("beta history not isolated: %#v", beta.timeline.messages)
 	}
-	if got, want := beta.unread, 1; got != want {
+	if got, want := beta.timeline.unread, 1; got != want {
 		t.Fatalf("beta unread = %d, want %d", got, want)
 	}
 	view := model.View().Content
@@ -123,7 +123,7 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 	if got, want := model.activeChannelName(), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
-	if got := beta.unread; got != 0 {
+	if got := beta.timeline.unread; got != 0 {
 		t.Fatalf("beta unread after activation = %d, want 0", got)
 	}
 	view = model.View().Content
@@ -154,8 +154,8 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 	alpha := model.channels.ensure("alpha")
 	beta := model.channels.ensure("beta")
-	alpha.messages = numberedMockMessages("alpha", 40)
-	alpha.scrollOffset = 3
+	alpha.timeline.seedSettled(numberedMockMessages("alpha", 40))
+	alpha.timeline.scrollOffset = 3
 	model.focus = focusComposer
 	alpha.composer.text = "active draft"
 
@@ -173,19 +173,19 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 	if got, want := model.focus, focusComposer; got != want {
 		t.Fatalf("focus = %v, want composer", got)
 	}
-	if got, want := alpha.scrollOffset, 3; got != want {
+	if got, want := alpha.timeline.scrollOffset, 3; got != want {
 		t.Fatalf("alpha scrollOffset = %d, want %d", got, want)
 	}
 	if got, want := alpha.composer.text, "active draft"; got != want {
 		t.Fatalf("alpha composerText = %q, want %q", got, want)
 	}
-	if got, want := beta.unread, 1; got != want {
+	if got, want := beta.timeline.unread, 1; got != want {
 		t.Fatalf("beta unread = %d, want %d", got, want)
 	}
-	if got, want := len(beta.messages), 1; got != want {
+	if got, want := len(beta.timeline.messages), 1; got != want {
 		t.Fatalf("beta messages = %d, want %d", got, want)
 	}
-	if got, want := beta.messages[0].Channel, "beta"; got != want {
+	if got, want := beta.timeline.messages[0].Channel, "beta"; got != want {
 		t.Fatalf("beta message channel = %q, want normalized %q", got, want)
 	}
 	view := model.View().Content

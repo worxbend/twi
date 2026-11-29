@@ -118,7 +118,7 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 			"redirect-query": "https://example.invalid/callback?access_token=" + querySecret,
 		},
 	}
-	model.activeChannelState().messages = []twitch.ChatMessage{message}
+	model.activeChannelState().timeline.seedSettled([]twitch.ChatMessage{message})
 	model.activeChannelState().composer.replyTo = replyContextFromMessage(message)
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'K'})})
@@ -159,13 +159,13 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 
 func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().messages = numberedMockMessages("example", 18)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 18))
 	model.width = 88
 	model.height = 18
 	state := model.activeChannelState()
 	state.composer.text = "draft text"
-	state.composer.replyTo = replyContextFromMessage(state.messages[12])
-	state.scrollOffset = 3
+	state.composer.replyTo = replyContextFromMessage(state.timeline.messages[12])
+	state.timeline.scrollOffset = 3
 	model.focus = focusChat
 
 	beforeReply := *state.composer.replyTo
@@ -180,7 +180,7 @@ func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testin
 	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composerText after open = %q, want %q", got, want)
 	}
-	if got, want := model.activeChannelState().scrollOffset, 3; got != want {
+	if got, want := model.activeChannelState().timeline.scrollOffset, 3; got != want {
 		t.Fatalf("scrollOffset after open = %d, want %d", got, want)
 	}
 	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {
@@ -198,7 +198,7 @@ func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testin
 	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
 		t.Fatalf("composerText after close = %q, want %q", got, want)
 	}
-	if got, want := model.activeChannelState().scrollOffset, 3; got != want {
+	if got, want := model.activeChannelState().timeline.scrollOffset, 3; got != want {
 		t.Fatalf("scrollOffset after close = %d, want %d", got, want)
 	}
 	if model.activeChannelState().composer.replyTo == nil || *model.activeChannelState().composer.replyTo != beforeReply {

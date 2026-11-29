@@ -25,14 +25,14 @@ func TestClampScrollKeepsOffsetInsideBacklog(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
-			h.channel("example").messages = numberedMockMessages("example", 30)
+			h.channel("example").timeline.seedSettled(numberedMockMessages("example", 30))
 			h.resize(72, 12)
 			maxScroll := h.m.maxScrollOffset()
 			if maxScroll <= 2 {
 				t.Fatalf("test setup failed: maxScrollOffset = %d, want > 2", maxScroll)
 			}
 
-			h.channel("example").scrollOffset = tc.offset
+			h.channel("example").timeline.scrollOffset = tc.offset
 			h.m.clampScroll()
 
 			if got, want := h.scroll(), tc.want(maxScroll); got != want {
@@ -45,13 +45,13 @@ func TestClampScrollKeepsOffsetInsideBacklog(t *testing.T) {
 func TestCompletingRevealBatchWhileScrolledKeepsViewport(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	h := newMockHarness(t, "example", config.Default(), clock)
-	h.channel("example").messages = numberedMockMessages("example", 30)
+	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 30))
 	h.resize(72, 12)
 	const batch = 3
 	for i := range batch {
 		h.send(chatArrived(mockIncomingMessage("example", fmt.Sprintf("batch-%d", i), "reveal settles in a batch while scrolled")))
 	}
-	queueLen := func() int { return h.channel("example").revealQueue.Len() }
+	queueLen := func() int { return h.channel("example").timeline.revealQueue.Len() }
 	if got := queueLen(); got != batch {
 		t.Fatalf("reveal queue len = %d, want %d", got, batch)
 	}
@@ -82,7 +82,7 @@ func TestCompletingRevealBatchWhileScrolledKeepsViewport(t *testing.T) {
 
 func TestMockShellPageKeysScrollViewport(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().messages = numberedMockMessages("example", 12)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 12))
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 13})
 	model = updated.(shellModel)
@@ -100,7 +100,7 @@ func TestMockShellPageKeysScrollViewport(t *testing.T) {
 	if !strings.Contains(scrolled, "message-04") {
 		t.Fatalf("page up viewport missing previous page message:\n%s", scrolled)
 	}
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("scrollOffset = 0 after page up, want non-zero")
 	}
 
@@ -112,13 +112,13 @@ func TestMockShellPageKeysScrollViewport(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	model = updated.(shellModel)
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("scrollOffset after one page down = 0, want still scrolled")
 	}
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	model = updated.(shellModel)
-	if model.activeChannelState().scrollOffset != 0 {
-		t.Fatalf("scrollOffset after second page down = %d, want 0", model.activeChannelState().scrollOffset)
+	if model.activeChannelState().timeline.scrollOffset != 0 {
+		t.Fatalf("scrollOffset after second page down = %d, want 0", model.activeChannelState().timeline.scrollOffset)
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "message-11") {
 		t.Fatalf("second page down viewport missing latest message:\n%s", ansi.Strip(model.View().Content))

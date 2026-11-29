@@ -138,7 +138,7 @@ func (m shellModel) messageAtVisibleChatRow(layout shellLayout, contentRow int) 
 	blocks := m.visibleChatRowBlocks(layout)
 	totalRows := chatRowBlockCount(blocks)
 
-	start := chatWindowStart(totalRows, layout.chat.contentHeight, active.scrollOffset)
+	start := chatWindowStart(totalRows, layout.chat.contentHeight, active.timeline.scrollOffset)
 	target := start + contentRow
 	if target < 0 || target >= totalRows {
 		return twitch.ChatMessage{}, false

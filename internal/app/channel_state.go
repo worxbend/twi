@@ -29,17 +29,10 @@ type channelStateSet struct {
 type channelState struct {
 	name           string
 	status         livechat.ConnectionState
-	messages       []twitch.ChatMessage
-	headGroupSeq   int // chatGroupCounter number of messages[0]
-	scrollOffset   int
+	timeline       chatTimeline
 	messageFilters messageFilterSet
-	revealQueue    *reveal.Queue
 	roster         *chatterRoster
 	self           selfIdentity
-	activeOrder    []string
-	activeMessages map[string]twitch.ChatMessage
-	localEchoes    map[string]struct{}
-	unread         int
 	composer       composerDraft
 	sending        sendPipeline
 	broadcaster    broadcasterRef
@@ -138,7 +131,7 @@ func (s *channelStateSet) open(channel string) bool {
 	// ensure() already made it active if this was the first channel, in
 	// which case setActive reports no change but the set did change.
 	if s.active == twitch.ChannelKey(state.name) {
-		state.unread = 0
+		state.timeline.unread = 0
 		return true
 	}
 	return s.setActive(state.name)
@@ -176,7 +169,7 @@ func (s *channelStateSet) part(channel string) bool {
 	}
 	s.active = s.order[index]
 	if state := s.states[s.active]; state != nil {
-		state.unread = 0
+		state.timeline.unread = 0
 	}
 	return true
 }
@@ -209,12 +202,14 @@ func (s *channelStateSet) ensure(channel string) *channelState {
 
 func (s *channelStateSet) newState(name string) *channelState {
 	return &channelState{
-		name:           name,
-		status:         livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
-		revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
-		roster:         newChatterRoster(),
-		activeMessages: make(map[string]twitch.ChatMessage),
-		localEchoes:    make(map[string]struct{}),
+		name:   name,
+		status: livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
+		timeline: chatTimeline{
+			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
+			activeMessages: make(map[string]twitch.ChatMessage),
+			localEchoes:    make(map[string]struct{}),
+		},
+		roster: newChatterRoster(),
 	}
 }
 
@@ -225,11 +220,11 @@ func (s *channelStateSet) setActive(channel string) bool {
 	}
 	key := twitch.ChannelKey(state.name)
 	if s.active == key {
-		state.unread = 0
+		state.timeline.unread = 0
 		return false
 	}
 	s.active = key
-	state.unread = 0
+	state.timeline.unread = 0
 	return true
 }
 
@@ -260,61 +255,11 @@ func (s *channelStateSet) applyMessage(message twitch.ChatMessage) (*channelStat
 	state.roster.observeMessage(message)
 	inactive := twitch.ChannelKey(state.name) != s.active
 	if inactive {
-		state.messages = append(state.messages, message)
-		state.trimScrollback(s.scrollbackLimit)
-		state.unread++
+		state.timeline.appendSettled(message, s.scrollbackLimit)
+		state.timeline.unread++
 		return state, false
 	}
 	return state, true
-}
-
-// trimScrollback drops the oldest messages once the channel exceeds limit by
-// more than a small margin.
-//
-// Retained messages are re-rendered on every repaint, so an untrimmed buffer
-// makes frame time grow without bound over a long session. Trimming from the
-// head keeps the newest history, which is the part anyone is reading.
-//
-// It is called after every appended message, so once a channel is at
-// capacity a hard `> limit` threshold would reallocate and copy the whole
-// buffer for every single incoming message. Waiting for the buffer to
-// overshoot by scrollbackTrimMargin first turns that into an amortized cost:
-// still bounded (the buffer never grows past limit+margin), but paid roughly
-// once every margin messages instead of on every one.
-//
-// A non-zero scrollOffset is measured from the bottom of the buffer, so
-// dropping from the head does not shift what the viewer is looking at and the
-// offset is deliberately left alone. It is only clamped, by the caller's
-// clampScroll, once the buffer is short enough that the old offset would
-// scroll past the top.
-func (s *channelState) trimScrollback(limit int) {
-	if limit <= 0 {
-		limit = config.DefaultScrollbackLimit
-	}
-	if s == nil || len(s.messages) <= limit+scrollbackTrimMargin(limit) {
-		return
-	}
-	drop := len(s.messages) - limit
-	s.forgetHead(drop)
-	// Reslice into a fresh backing array rather than sliding in place: the
-	// old array keeps every dropped message alive otherwise, which defeats
-	// the point of trimming on a long stream.
-	kept := make([]twitch.ChatMessage, limit)
-	copy(kept, s.messages[drop:])
-	s.messages = kept
-}
-
-// scrollbackTrimMargin caps how far a channel's buffer may overshoot limit
-// before trimScrollback pays to reallocate. It scales with limit so trimming
-// still lands on an exact, small buffer for the small limits tests use, while
-// giving a real-sized scrollback (thousands of messages) room to batch.
-func scrollbackTrimMargin(limit int) int {
-	const maxMargin = 128
-	margin := limit / 10
-	if margin > maxMargin {
-		margin = maxMargin
-	}
-	return margin
 }
 
 // applyMembership folds a JOIN/PART into the target channel's roster and
@@ -337,7 +282,7 @@ func (s *channelStateSet) totalUnread() int {
 		return total
 	}
 	for _, state := range s.states {
-		total += state.unread
+		total += state.timeline.unread
 	}
 	return total
 }
@@ -375,74 +320,6 @@ func configuredChannels(primary string, configured []string) []string {
 		add(channel)
 	}
 	return channels
-}
-
-// markMessageDeleted marks every message matching pred as deleted, in both the
-// settled history and the messages still being revealed. Twitch tells clients
-// to hide a message after the fact (a moderator delete, a timeout, a ban), and
-// the renderer decides what a deleted message looks like, so nothing is
-// dropped here.
-func (s *channelState) markMessageDeleted(pred func(twitch.ChatMessage) bool) {
-	if s == nil || pred == nil {
-		return
-	}
-	for i := range s.messages {
-		if pred(s.messages[i]) {
-			s.messages[i].Deleted = true
-		}
-	}
-	for id, msg := range s.activeMessages {
-		if pred(msg) {
-			msg.Deleted = true
-			s.activeMessages[id] = msg
-		}
-	}
-}
-
-// removeActiveRevealID drops one ID from the reveal order. activeOrder is the
-// list of messages currently animating in; taking an ID out of it stops that
-// message from being drawn as an in-progress reveal.
-func (s *channelState) removeActiveRevealID(id string) {
-	if s == nil {
-		return
-	}
-	for i, activeID := range s.activeOrder {
-		if activeID != id {
-			continue
-		}
-		copy(s.activeOrder[i:], s.activeOrder[i+1:])
-		s.activeOrder = s.activeOrder[:len(s.activeOrder)-1]
-		return
-	}
-}
-
-// removeLocalEcho deletes the optimistic copy of a message this client showed
-// before Twitch confirmed it, whether that copy already settled into the
-// history or is still revealing. It reports whether anything was removed, so
-// the caller can tell an echo that was replaced from one that was never there.
-func (s *channelState) removeLocalEcho(id string) bool {
-	if s == nil || id == "" {
-		return false
-	}
-	if _, ok := s.localEchoes[id]; !ok {
-		return false
-	}
-	delete(s.localEchoes, id)
-	for i, message := range s.messages {
-		if message.ID == id {
-			s.removeMessageAt(i)
-			return true
-		}
-	}
-	for _, activeID := range s.activeOrder {
-		message, ok := s.activeMessages[activeID]
-		if ok && message.ID == id {
-			delete(s.activeMessages, activeID)
-			s.removeActiveRevealID(activeID)
-			return true
-		}
-	}
-	return false
 }
 
 // restoreComposerText puts recovered text back into the composer, ahead of

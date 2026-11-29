@@ -37,7 +37,7 @@ func (m shellModel) visibleChatRows(layout shellLayout) []string {
 	active := m.activeChannelState()
 	rowWidth := m.chatRowWidth(layout)
 	if m.channels.empty() {
-		return visibleRows(m.noChannelRows(rowWidth), height, active.scrollOffset)
+		return visibleRows(m.noChannelRows(rowWidth), height, active.timeline.scrollOffset)
 	}
 
 	blocks := m.visibleChatRowBlocks(layout)
@@ -51,7 +51,7 @@ func (m shellModel) visibleChatRows(layout shellLayout) []string {
 
 	// Mirrors visibleRows: scrollOffset counts rows hidden below the
 	// viewport, so the window ends that far from the bottom.
-	start := chatWindowStart(total, height, active.scrollOffset)
+	start := chatWindowStart(total, height, active.timeline.scrollOffset)
 	return m.styleChatRowWindow(blocks, rowWidth, start, height)
 }
 

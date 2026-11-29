@@ -34,7 +34,7 @@ func scrolledIngestBytes(t *testing.T, backlog int) float64 {
 	t.Helper()
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "scrolled", channels: 1, backlog: backlog, animation: "off"})
 	channel := h.m.activeChannelName()
-	h.channel(channel).scrollOffset = 5
+	h.channel(channel).timeline.scrollOffset = 5
 	next := backlog
 	ingest := func() {
 		h.send(chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
@@ -64,11 +64,11 @@ func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
 	oldIDs := make([]string, 0, oldCount)
 	for index := range oldCount {
 		message := workloadMessage(state.name, index, clock.now.Add(-2*time.Hour+time.Duration(index)*time.Second))
-		state.messages = append(state.messages, message)
+		state.timeline.seedSettled(append(state.timeline.messages, message))
 		oldIDs = append(oldIDs, message.ID)
 	}
 	recent := workloadMessage(state.name, oldCount, clock.now.Add(-2*time.Minute))
-	state.messages = append(state.messages, recent)
+	state.timeline.seedSettled(append(state.timeline.messages, recent))
 	advanceFrame(h, clock, 0)
 	before := rowCacheSnapshot(h.m)
 

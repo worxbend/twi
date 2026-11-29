@@ -65,10 +65,10 @@ func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 		// never complete or reschedule its tick.
 		changed, completed := false, false
 		for _, state := range m.revealQueueStates() {
-			if state.revealQueue == nil || state.revealQueue.Len() == 0 {
+			if state.timeline.revealQueue == nil || state.timeline.revealQueue.Len() == 0 {
 				continue
 			}
-			result := state.revealQueue.Advance()
+			result := state.timeline.revealQueue.Advance()
 			m.completeReveals(state, result.Completed)
 			changed = changed || result.Changed
 			completed = completed || len(result.Completed) > 0

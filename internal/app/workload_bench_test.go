@@ -50,9 +50,9 @@ func buildWorkloadModel(workload tuiWorkload, clock reveal.Clock, at time.Time) 
 	for _, channel := range cfg.Chat.DefaultChannels {
 		state := model.channels.ensure(channel)
 		state.status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: channel, At: at}
-		state.messages = make([]twitch.ChatMessage, workload.backlog)
+		state.timeline.seedSettled(make([]twitch.ChatMessage, workload.backlog))
 		for index := range workload.backlog {
-			state.messages[index] = workloadMessage(channel, index, at.Add(-time.Duration(workload.backlog-index)*time.Second))
+			state.timeline.messages[index] = workloadMessage(channel, index, at.Add(-time.Duration(workload.backlog-index)*time.Second))
 		}
 	}
 	_ = model.View()
@@ -90,7 +90,7 @@ func BenchmarkTUIWorkload(b *testing.B) {
 			b.StopTimer()
 			b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "frames/s")
 			b.ReportMetric(float64(workload.arrivals)*float64(b.N)/b.Elapsed().Seconds(), "messages/s")
-			b.ReportMetric(float64(len(model.activeChannelState().messages)), "backlog/channel")
+			b.ReportMetric(float64(len(model.activeChannelState().timeline.messages)), "backlog/channel")
 			runtime.KeepAlive(&model)
 		})
 	}
@@ -107,8 +107,8 @@ func BenchmarkIngestScrolled(b *testing.B) {
 	model, clock := newWorkloadModel(workload)
 	channel := model.channels.channelNames()[0]
 	state := model.channels.ensure(channel)
-	state.scrollOffset = scrolledOffset
-	backlog := slices.Clone(state.messages)
+	state.timeline.scrollOffset = scrolledOffset
+	backlog := slices.Clone(state.timeline.messages)
 	next := workload.backlog
 	ingestScrolled := func() {
 		for range workload.arrivals {
@@ -116,12 +116,12 @@ func BenchmarkIngestScrolled(b *testing.B) {
 			next++
 		}
 		_ = model.View()
-		if state.scrollOffset <= scrolledOffset {
-			b.Fatalf("scrollOffset = %d after ingest, want > %d: the scrolled view was not preserved", state.scrollOffset, scrolledOffset)
+		if state.timeline.scrollOffset <= scrolledOffset {
+			b.Fatalf("scrollOffset = %d after ingest, want > %d: the scrolled view was not preserved", state.timeline.scrollOffset, scrolledOffset)
 		}
 		b.StopTimer()
-		state.messages = slices.Clone(backlog)
-		state.scrollOffset = scrolledOffset
+		state.timeline.seedSettled(slices.Clone(backlog))
+		state.timeline.scrollOffset = scrolledOffset
 		b.StartTimer()
 	}
 	ingestScrolled()

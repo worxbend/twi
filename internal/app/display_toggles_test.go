@@ -42,9 +42,8 @@ func displayTestModel(t *testing.T) shellModel {
 		},
 	}
 	state := model.activeChannelState()
-	state.messages = messages
-	state.activeOrder = nil
-	state.activeMessages = map[string]twitch.ChatMessage{}
+	state.timeline.seedSettled(messages)
+	state.timeline.dropReveals()
 	for _, message := range messages {
 		state.roster.observeMessage(message)
 	}
@@ -144,8 +143,8 @@ func TestCycleBadgeModeRotatesAndChangesRendering(t *testing.T) {
 func TestToggleFullUsernameShowsLogin(t *testing.T) {
 	model := displayTestModel(t)
 	state := model.activeChannelState()
-	state.messages[0].DisplayName = "アリス"
-	state.messages[0].AuthorLogin = "alice_l"
+	state.timeline.messages[0].DisplayName = "アリス"
+	state.timeline.messages[0].AuthorLogin = "alice_l"
 
 	if got := chatText(model); strings.Contains(got, "(alice_l)") {
 		t.Fatalf("login shown before enabling full usernames:\n%s", got)
@@ -201,8 +200,8 @@ func TestDisplayTogglesSurviveAFailedConfigWrite(t *testing.T) {
 func TestMessageGroupSurfaceAndRailFollowAuthorColor(t *testing.T) {
 	model := displayTestModel(t)
 
-	alice := chatRowBlock{message: model.activeChannelState().messages[0]}
-	bobby := chatRowBlock{message: model.activeChannelState().messages[2]}
+	alice := chatRowBlock{message: model.activeChannelState().timeline.messages[0]}
+	bobby := chatRowBlock{message: model.activeChannelState().timeline.messages[2]}
 
 	// Two different authors at the same stripe parity must still be
 	// distinguishable, which is the whole point of tinting by identity.
@@ -246,12 +245,11 @@ func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 	model.width, model.height = 88, 20
 	now := time.Date(2026, 8, 1, 20, 0, 0, 0, time.Local)
 	state := model.activeChannelState()
-	state.messages = []twitch.ChatMessage{{
+	state.timeline.seedSettled([]twitch.ChatMessage{{
 		ID: "1", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice",
 		Timestamp: now, Type: twitch.MessageTypeChat, Text: "first message",
-	}}
-	state.activeOrder = nil
-	state.activeMessages = map[string]twitch.ChatMessage{}
+	}})
+	state.timeline.dropReveals()
 
 	// Same author: the arriving message must not re-announce "Alice".
 	updated, _ := model.Update(chatArrived(twitch.ChatMessage{
@@ -259,7 +257,7 @@ func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 		Timestamp: now, Type: twitch.MessageTypeChat, Text: "animated continuation",
 	}))
 	model = updated.(shellModel)
-	if len(model.activeChannelState().activeOrder) == 0 {
+	if len(model.activeChannelState().timeline.activeOrder) == 0 {
 		t.Fatal("test setup failed: expected an in-flight reveal")
 	}
 	if got := strings.Count(chatText(model), "Alice"); got != 1 {

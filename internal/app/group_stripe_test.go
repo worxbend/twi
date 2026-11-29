@@ -61,7 +61,7 @@ func newStripeHarness(t *testing.T, scrollbackLimit int) *shellHarness {
 	}
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.resize(100, 60)
-	h.channel("alpha").messages = nil
+	h.channel("alpha").timeline.seedSettled(nil)
 	return h
 }
 

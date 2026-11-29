@@ -177,10 +177,10 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	cfg.Twitch.Username = "twi_bot"
 	model := newMockModel("example", cfg)
 	state := model.activeChannelState()
-	state.messages = filterTestMessages("example")
-	state.unread = 4
+	state.timeline.seedSettled(filterTestMessages("example"))
+	state.timeline.unread = 4
 	state.composer.text = "draft text"
-	state.composer.replyTo = replyContextFromMessage(state.messages[0])
+	state.composer.replyTo = replyContextFromMessage(state.timeline.messages[0])
 	beforeReply := *state.composer.replyTo
 
 	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'1'})})
@@ -191,10 +191,10 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	if !model.activeChannelState().messageFilters.enabled(messageFilterMentions) {
 		t.Fatal("mention filter is not active after keyboard toggle")
 	}
-	if got, want := len(model.activeChannelState().messages), 5; got != want {
+	if got, want := len(model.activeChannelState().timeline.messages), 5; got != want {
 		t.Fatalf("message history length = %d, want %d", got, want)
 	}
-	if got, want := model.activeChannelState().unread, 4; got != want {
+	if got, want := model.activeChannelState().timeline.unread, 4; got != want {
 		t.Fatalf("unread count = %d, want preserved %d", got, want)
 	}
 	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
@@ -252,9 +252,9 @@ func TestMockShellComposerFocusedNumbersDoNotToggleMessageFilters(t *testing.T) 
 
 func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().messages = filterTestMessages("example")
+	model.activeChannelState().timeline.seedSettled(filterTestMessages("example"))
 	model.activeChannelState().composer.text = "draft"
-	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().messages[0])
+	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().timeline.messages[0])
 	beforeReply := *model.activeChannelState().composer.replyTo
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
@@ -308,7 +308,7 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 	client := livechattest.NewFake(2)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	model.activeChannelState().messages = filterTestMessages("example")
+	model.activeChannelState().timeline.seedSettled(filterTestMessages("example"))
 	model.focus = focusComposer
 	model.activeChannelState().composer.text = "first message"
 
@@ -362,12 +362,12 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 	alpha := model.channels.ensure("alpha")
 	beta := model.channels.ensure("beta")
-	alpha.messages = filterTestMessages("alpha")
-	beta.messages = filterTestMessages("beta")
-	beta.messages[0].Text = "beta ordinary chatter"
-	beta.messages[1].Text = "beta hello @twi_bot"
-	beta.messages[1].Fragments = []twitch.MessageFragment{{Type: twitch.FragmentMention, Text: "@twi_bot"}}
-	beta.messages[2].Text = "beta vip update"
+	alpha.timeline.seedSettled(filterTestMessages("alpha"))
+	beta.timeline.seedSettled(filterTestMessages("beta"))
+	beta.timeline.messages[0].Text = "beta ordinary chatter"
+	beta.timeline.messages[1].Text = "beta hello @twi_bot"
+	beta.timeline.messages[1].Fragments = []twitch.MessageFragment{{Type: twitch.FragmentMention, Text: "@twi_bot"}}
+	beta.timeline.messages[2].Text = "beta vip update"
 
 	updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune{'1'})})
 	model = updated.(shellModel)
@@ -428,7 +428,7 @@ func TestMessageFiltersAllowKeyboardSelectionOfActiveReveal(t *testing.T) {
 	cfg.Twitch.Username = "twi_bot"
 	model := newMockModel("example", cfg)
 	state := model.activeChannelState()
-	state.messages = []twitch.ChatMessage{filterTestMessages("example")[0]}
+	state.timeline.seedSettled([]twitch.ChatMessage{filterTestMessages("example")[0]})
 	state.messageFilters.toggle(messageFilterMentions)
 
 	revealing := filterTestMessages("example")[1]
@@ -436,7 +436,7 @@ func TestMessageFiltersAllowKeyboardSelectionOfActiveReveal(t *testing.T) {
 	if cmd := model.enqueueMessage(revealing); cmd == nil {
 		t.Fatal("enqueueMessage returned nil, want scheduled reveal for active mention")
 	}
-	if len(state.activeMessages) == 0 {
+	if len(state.timeline.activeMessages) == 0 {
 		t.Fatal("active reveal message was not queued")
 	}
 	if rows := strings.Join(model.chatRows(model.layout()), "\n"); strings.Contains(rows, "ordinary viewer chatter") {
@@ -467,7 +467,7 @@ func TestMessageFiltersKeepNarrowAndWideLayoutsCoherent(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			model := newMockModel("example", config.Default())
-			model.activeChannelState().messages = filterTestMessages("example")
+			model.activeChannelState().timeline.seedSettled(filterTestMessages("example"))
 			model.activeChannelState().messageFilters.toggle(messageFilterMentions)
 
 			updated, _ := model.Update(tea.WindowSizeMsg{Width: tt.width, Height: tt.height})

@@ -87,22 +87,7 @@ func (m shellModel) selectedInspectMessage() (twitch.ChatMessage, bool) {
 	if strings.TrimSpace(selectedID) == "" {
 		return twitch.ChatMessage{}, false
 	}
-	return m.messageByID(selectedID)
-}
-
-func (m shellModel) messageByID(id string) (twitch.ChatMessage, bool) {
-	active := m.activeChannelState()
-	for _, message := range active.messages {
-		if message.ID == id {
-			return message, true
-		}
-	}
-	for _, message := range active.activeMessages {
-		if message.ID == id {
-			return message, true
-		}
-	}
-	return twitch.ChatMessage{}, false
+	return m.activeChannelState().timeline.find(selectedID)
 }
 
 func inspectMessageLine(message twitch.ChatMessage) string {

@@ -26,7 +26,7 @@ func TestMockShellFastModeRevealsIncomingMessage(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("incoming fast message returned nil command, want reveal tick")
 	}
-	if got, want := model.activeChannelState().revealQueue.Len(), 1; got != want {
+	if got, want := model.activeChannelState().timeline.revealQueue.Len(), 1; got != want {
 		t.Fatalf("reveal queue len = %d, want %d", got, want)
 	}
 	if strings.Contains(ansi.Strip(model.View().Content), "animated text arrives") {
@@ -42,7 +42,7 @@ func TestMockShellFastModeRevealsIncomingMessage(t *testing.T) {
 	}
 
 	driveRevealToCompletion(t, &model, clock)
-	if got := model.activeChannelState().revealQueue.Len(); got != 0 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 0 {
 		t.Fatalf("reveal queue len after completion = %d, want 0", got)
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "animated text arrives") {
@@ -62,7 +62,7 @@ func TestMockShellOffModeRendersIncomingMessageWithoutRevealTick(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("off mode incoming message returned command %#v, want nil reveal tick", cmd)
 	}
-	if got := model.activeChannelState().revealQueue.Len(); got != 0 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 0 {
 		t.Fatalf("off mode reveal queue len = %d, want 0", got)
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "off mode is immediate") {
@@ -104,19 +104,19 @@ func TestRevealTickFollowsTheMotionModeStep(t *testing.T) {
 func TestMockShellInputAndScrollRemainResponsiveDuringAnimation(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", config.Default(), clock)
-	model.activeChannelState().messages = numberedMockMessages("example", 12)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 12))
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
 	model = updated.(shellModel)
 
 	updated, _ = model.Update(chatArrived(mockIncomingMessage("example", "active-reveal", "animation keeps running")))
 	model = updated.(shellModel)
-	if got := model.activeChannelState().revealQueue.Len(); got != 1 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 1 {
 		t.Fatalf("reveal queue len = %d, want 1", got)
 	}
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	model = updated.(shellModel)
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("page up during animation left scrollOffset at 0")
 	}
 
@@ -130,7 +130,7 @@ func TestMockShellInputAndScrollRemainResponsiveDuringAnimation(t *testing.T) {
 	if got, want := model.activeChannelState().composer.text, "ok"; got != want {
 		t.Fatalf("composer text during animation = %q, want %q", got, want)
 	}
-	if got := model.activeChannelState().revealQueue.Len(); got != 1 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 1 {
 		t.Fatalf("reveal queue len after input/scroll = %d, want 1", got)
 	}
 }
@@ -155,29 +155,29 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 			ok:      true,
 		})
 		model = updated.(shellModel)
-		if model.activeChannelState().revealQueue.Len() > maxQueued {
-			t.Fatalf("after burst message %02d reveal queue len = %d, want <= %d", i, model.activeChannelState().revealQueue.Len(), maxQueued)
+		if model.activeChannelState().timeline.revealQueue.Len() > maxQueued {
+			t.Fatalf("after burst message %02d reveal queue len = %d, want <= %d", i, model.activeChannelState().timeline.revealQueue.Len(), maxQueued)
 		}
 	}
 
-	if got, want := model.activeChannelState().revealQueue.Len(), maxQueued; got != want {
+	if got, want := model.activeChannelState().timeline.revealQueue.Len(), maxQueued; got != want {
 		t.Fatalf("reveal queue len after burst = %d, want %d", got, want)
 	}
-	if got, want := len(model.activeChannelState().messages), burstSize-maxQueued; got != want {
+	if got, want := len(model.activeChannelState().timeline.messages), burstSize-maxQueued; got != want {
 		t.Fatalf("static overflow messages = %d, want %d", got, want)
 	}
 	for _, want := range []string{"burst message 00 fallback", "burst message 07 unicode"} {
-		if !messagesContainText(model.activeChannelState().messages, want) {
-			t.Fatalf("overflowed static messages missing %q: %#v", want, model.activeChannelState().messages)
+		if !messagesContainText(model.activeChannelState().timeline.messages, want) {
+			t.Fatalf("overflowed static messages missing %q: %#v", want, model.activeChannelState().timeline.messages)
 		}
 	}
-	if messagesContainText(model.activeChannelState().messages, "burst message 08 fallback") {
-		t.Fatalf("non-overflowed burst message rendered statically too early: %#v", model.activeChannelState().messages)
+	if messagesContainText(model.activeChannelState().timeline.messages, "burst message 08 fallback") {
+		t.Fatalf("non-overflowed burst message rendered statically too early: %#v", model.activeChannelState().timeline.messages)
 	}
-	if got, want := model.activeChannelState().revealQueue.OverflowCount(), burstSize-maxQueued; got != want {
+	if got, want := model.activeChannelState().timeline.revealQueue.OverflowCount(), burstSize-maxQueued; got != want {
 		t.Fatalf("reveal overflow count = %d, want %d", got, want)
 	}
-	if got, want := len(model.activeChannelState().activeOrder), maxQueued; got != want {
+	if got, want := len(model.activeChannelState().timeline.activeOrder), maxQueued; got != want {
 		t.Fatalf("active reveal order length = %d, want %d", got, want)
 	}
 
@@ -188,7 +188,7 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	model = updated.(shellModel)
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("page up during burst left scrollOffset at 0")
 	}
 
@@ -221,20 +221,20 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", config.Default(), clock)
-	model.activeChannelState().messages = numberedMockMessages("example", 30)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 30))
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	model = updated.(shellModel)
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("test setup failed: scrollOffset = 0 after page up")
 	}
 	// Compare visible chat rows, not the whole view: the chat pane title
 	// carries a live active-chatter count that correctly moves as the burst's
 	// distinct authors arrive, while the scrolled page must stay put.
 	beforeVisible := visibleChatPage(model)
-	beforeOffset := model.activeChannelState().scrollOffset
+	beforeOffset := model.activeChannelState().timeline.scrollOffset
 
 	for i := 0; i < 12; i++ {
 		updated, cmd := model.Update(chatArrived(mockIncomingMessage("example", fmt.Sprintf("offscreen-%02d", i), fmt.Sprintf("offscreen burst %02d", i))))
@@ -244,17 +244,17 @@ func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.
 		}
 	}
 
-	if got := model.activeChannelState().revealQueue.Len(); got != 0 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 0 {
 		t.Fatalf("off-screen burst reveal queue len = %d, want 0", got)
 	}
-	if got := len(model.activeChannelState().activeOrder); got != 0 {
+	if got := len(model.activeChannelState().timeline.activeOrder); got != 0 {
 		t.Fatalf("off-screen active reveal count = %d, want 0", got)
 	}
-	if got, want := len(model.activeChannelState().messages), 42; got != want {
+	if got, want := len(model.activeChannelState().timeline.messages), 42; got != want {
 		t.Fatalf("messages after off-screen burst = %d, want %d", got, want)
 	}
-	if model.activeChannelState().scrollOffset <= beforeOffset {
-		t.Fatalf("scrollOffset after off-screen burst = %d, want > %d to preserve visible page", model.activeChannelState().scrollOffset, beforeOffset)
+	if model.activeChannelState().timeline.scrollOffset <= beforeOffset {
+		t.Fatalf("scrollOffset after off-screen burst = %d, want > %d to preserve visible page", model.activeChannelState().timeline.scrollOffset, beforeOffset)
 	}
 	afterVisible := visibleChatPage(model)
 	if afterVisible != beforeVisible {
@@ -268,32 +268,32 @@ func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.
 func TestMockShellCompletingActiveRevealPreservesScrolledViewport(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", config.Default(), clock)
-	model.activeChannelState().messages = numberedMockMessages("example", 30)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 30))
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
 	model = updated.(shellModel)
 	updated, _ = model.Update(chatArrived(mockIncomingMessage("example", "active-while-scrolled", "active reveal finishes while scrolled")))
 	model = updated.(shellModel)
-	if got := model.activeChannelState().revealQueue.Len(); got != 1 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 1 {
 		t.Fatalf("reveal queue len = %d, want 1", got)
 	}
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	model = updated.(shellModel)
-	if model.activeChannelState().scrollOffset == 0 {
+	if model.activeChannelState().timeline.scrollOffset == 0 {
 		t.Fatal("test setup failed: scrollOffset = 0 after page up")
 	}
 	beforeView := ansi.Strip(model.View().Content)
-	beforeOffset := model.activeChannelState().scrollOffset
+	beforeOffset := model.activeChannelState().timeline.scrollOffset
 
 	driveRevealToCompletion(t, &model, clock)
 
-	if got := model.activeChannelState().revealQueue.Len(); got != 0 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 0 {
 		t.Fatalf("reveal queue len after completion = %d, want 0", got)
 	}
-	if !messagesContainText(model.activeChannelState().messages, "active reveal finishes while scrolled") {
-		t.Fatalf("completed reveal missing from static messages: %#v", model.activeChannelState().messages)
+	if !messagesContainText(model.activeChannelState().timeline.messages, "active reveal finishes while scrolled") {
+		t.Fatalf("completed reveal missing from static messages: %#v", model.activeChannelState().timeline.messages)
 	}
-	if got := model.activeChannelState().scrollOffset; got != beforeOffset {
+	if got := model.activeChannelState().timeline.scrollOffset; got != beforeOffset {
 		t.Fatalf("scrollOffset after active completion = %d, want %d", got, beforeOffset)
 	}
 	if afterView := ansi.Strip(model.View().Content); afterView != beforeView {
@@ -309,7 +309,7 @@ func TestMockShellDuplicateIncomingMessageIDsCompleteIndependently(t *testing.T)
 		updated, _ := model.Update(chatArrived(mockIncomingMessage("example", "duplicate-id", text)))
 		model = updated.(shellModel)
 	}
-	if got := model.activeChannelState().revealQueue.Len(); got != 2 {
+	if got := model.activeChannelState().timeline.revealQueue.Len(); got != 2 {
 		t.Fatalf("reveal queue len = %d, want 2", got)
 	}
 
@@ -347,19 +347,19 @@ func TestMockShellResizeReflowsActiveRevealInBothDirections(t *testing.T) {
 	clock.Add(45 * revealTickInterval)
 	updated, _ = model.Update(revealTickMsg{})
 	model = updated.(shellModel)
-	revealID := model.activeChannelState().activeOrder[0]
+	revealID := model.activeChannelState().timeline.activeOrder[0]
 
-	wideRows := revealFrameRows(model.activeChannelState().revealQueue, revealID)
+	wideRows := revealFrameRows(model.activeChannelState().timeline.revealQueue, revealID)
 	updated, _ = model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
 	model = updated.(shellModel)
-	narrowRows := revealFrameRows(model.activeChannelState().revealQueue, revealID)
+	narrowRows := revealFrameRows(model.activeChannelState().timeline.revealQueue, revealID)
 	if narrowRows <= wideRows {
 		t.Fatalf("narrow active rows = %d, want more than wide rows %d", narrowRows, wideRows)
 	}
 
 	updated, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
 	model = updated.(shellModel)
-	restoredRows := revealFrameRows(model.activeChannelState().revealQueue, revealID)
+	restoredRows := revealFrameRows(model.activeChannelState().timeline.revealQueue, revealID)
 	if restoredRows != wideRows {
 		t.Fatalf("restored active rows = %d, want original wide rows %d", restoredRows, wideRows)
 	}
@@ -496,7 +496,7 @@ func changedRevealFrames(t *testing.T, mode, text string) int {
 	model = updated.(shellModel)
 
 	changed := 0
-	for model.activeChannelState().revealQueue.Len() > 0 {
+	for model.activeChannelState().timeline.revealQueue.Len() > 0 {
 		before := ansi.Strip(model.View().Content)
 		clock.Add(revealTickInterval)
 		updated, _ = model.Update(revealTickMsg{})
@@ -514,7 +514,7 @@ func changedRevealFrames(t *testing.T, mode, text string) int {
 func driveRevealToCompletion(t *testing.T, model *shellModel, clock *appFakeClock) {
 	t.Helper()
 
-	for i := 0; model.activeChannelState().revealQueue.Len() > 0; i++ {
+	for i := 0; model.activeChannelState().timeline.revealQueue.Len() > 0; i++ {
 		if i > 1000 {
 			t.Fatal("reveal did not complete")
 		}

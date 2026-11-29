@@ -27,10 +27,10 @@ func benchModel(b *testing.B, count int) shellModel {
 	model = updated.(shellModel)
 
 	state := model.activeChannelState()
-	state.messages = make([]twitch.ChatMessage, 0, count)
+	state.timeline.seedSettled(make([]twitch.ChatMessage, 0, count))
 	base := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	for i := range count {
-		state.messages = append(state.messages, twitch.ChatMessage{
+		state.timeline.seedSettled(append(state.timeline.messages, twitch.ChatMessage{
 			ID:          fmt.Sprintf("bench-%d", i),
 			Channel:     "example",
 			AuthorLogin: fmt.Sprintf("chatter%d", i%64),
@@ -39,7 +39,7 @@ func benchModel(b *testing.B, count int) shellModel {
 			Text:        "this is a representative chat line with enough text to wrap on a narrow column",
 			Timestamp:   base.Add(time.Duration(i) * time.Second),
 			Type:        twitch.MessageTypeChat,
-		})
+		}))
 	}
 	return model
 }

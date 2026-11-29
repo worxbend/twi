@@ -15,7 +15,7 @@ import (
 func TestMockShellNarrowLayoutStaysWithinBounds(t *testing.T) {
 	model := newMockModel("example", config.Default())
 	model.activeChannelState().composer.text = "hello 😀 表"
-	model.activeChannelState().messages = append(model.activeChannelState().messages, twitch.ChatMessage{
+	model.activeChannelState().timeline.seedSettled(append(model.activeChannelState().timeline.messages, twitch.ChatMessage{
 		ID:          "wide",
 		Channel:     "example",
 		Timestamp:   time.Date(2026, 7, 2, 20, 0, 10, 0, time.UTC),
@@ -23,7 +23,7 @@ func TestMockShellNarrowLayoutStaysWithinBounds(t *testing.T) {
 		DisplayName: "wide",
 		Text:        "emoji 😀 and CJK 表 stay inside",
 		Type:        twitch.MessageTypeChat,
-	})
+	}))
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 24, Height: 8})
 	view := ansi.Strip(updated.View().Content)

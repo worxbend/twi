@@ -190,7 +190,7 @@ func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 	model = updated.(shellModel)
 	updated, _ = model.Update(cmd().(composerSendCompletedMsg))
 	model = updated.(shellModel)
-	if got := len(model.activeChannelState().messages); got != 1 {
+	if got := len(model.activeChannelState().timeline.messages); got != 1 {
 		t.Fatalf("messages after local echo = %d, want 1", got)
 	}
 
@@ -206,7 +206,7 @@ func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 	updated, _ = model.Update(chatClientMessageMsg{message: serverEcho, ok: true})
 	model = updated.(shellModel)
 
-	messages := model.activeChannelState().messages
+	messages := model.activeChannelState().timeline.messages
 	if len(messages) != 1 {
 		t.Fatalf("messages after server echo = %d, want replacement only: %#v", len(messages), messages)
 	}
@@ -394,12 +394,12 @@ func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 	alpha := model.channels.ensure("alpha")
 	beta := model.channels.ensure("beta")
-	alpha.messages = []twitch.ChatMessage{
+	alpha.timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "alpha-parent", Channel: "alpha", Timestamp: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), DisplayName: "alpha_viewer", Text: "alpha question", Type: twitch.MessageTypeChat},
-	}
-	beta.messages = []twitch.ChatMessage{
+	})
+	beta.timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "beta-parent", Channel: "beta", Timestamp: time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC), DisplayName: "beta_viewer", Text: "beta question", Type: twitch.MessageTypeChat},
-	}
+	})
 
 	alpha.composer.text = "alpha draft"
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
@@ -561,7 +561,7 @@ func TestLiveShellMeInputQueuesActionSend(t *testing.T) {
 	if !sent[0].Action {
 		t.Fatal("Action = false, want true")
 	}
-	messages := model.activeChannelState().messages
+	messages := model.activeChannelState().timeline.messages
 	if len(messages) != 1 {
 		t.Fatalf("messages after action send = %d, want local action row: %#v", len(messages), messages)
 	}

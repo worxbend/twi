@@ -196,10 +196,10 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 
 func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().messages = numberedMockMessages("example", 4)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 4))
 	model.focus = focusComposer
 	model.activeChannelState().composer.text = "draft text"
-	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().messages[2])
+	model.activeChannelState().composer.replyTo = replyContextFromMessage(model.activeChannelState().timeline.messages[2])
 	beforeReply := *model.activeChannelState().composer.replyTo
 
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
@@ -257,9 +257,9 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	state := model.activeChannelState()
-	state.messages = numberedMockMessages("example", 3)
+	state.timeline.seedSettled(numberedMockMessages("example", 3))
 	state.composer.text = "draft text"
-	state.composer.replyTo = replyContextFromMessage(state.messages[1])
+	state.composer.replyTo = replyContextFromMessage(state.timeline.messages[1])
 	beforeReply := *state.composer.replyTo
 	model.focus = focusComposer
 
@@ -272,7 +272,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("clear local command returned command %#v, want nil", cmd)
 	}
-	if got := len(model.activeChannelState().messages); got != 0 {
+	if got := len(model.activeChannelState().timeline.messages); got != 0 {
 		t.Fatalf("messages after palette clear = %d, want 0", got)
 	}
 	if got, want := model.activeChannelState().composer.text, "draft text"; got != want {
@@ -285,7 +285,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	// ctrl+l asks before discarding the backlog; see
 	// TestClearChatAsksBeforeDiscardingHistory. The palette entry above does
 	// not, because choosing it from a list is already deliberate.
-	model.activeChannelState().messages = numberedMockMessages("example", 2)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 2))
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
 	if cmd != nil {
@@ -296,7 +296,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("confirming ctrl+l returned command %#v, want nil", cmd)
 	}
-	if got := len(model.activeChannelState().messages); got != 0 {
+	if got := len(model.activeChannelState().timeline.messages); got != 0 {
 		t.Fatalf("messages after confirmed ctrl+l = %d, want 0", got)
 	}
 

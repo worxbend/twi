@@ -53,9 +53,8 @@ func TestContinuesActiveGroupAgreesWithAssignChatAuthorGroups(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := newMockHarness(t, "alpha", config.Default(), nil)
 			state := h.channel("alpha")
-			state.messages = []twitch.ChatMessage{test.previous}
-			state.activeOrder = nil
-			state.activeMessages = map[string]twitch.ChatMessage{}
+			state.timeline.seedSettled([]twitch.ChatMessage{test.previous})
+			state.timeline.dropReveals()
 
 			predicted := h.m.continuesActiveGroup(test.message)
 			blocks := []chatRowBlock{{message: test.previous}, {message: test.message}}

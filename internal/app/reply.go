@@ -59,20 +59,9 @@ func (m *shellModel) startReplyMode() {
 
 func (m shellModel) replyableMessages() []twitch.ChatMessage {
 	active := m.activeChannelState()
-	messages := make([]twitch.ChatMessage, 0, len(active.messages)+len(active.activeOrder))
-	for _, message := range active.messages {
-		if strings.TrimSpace(message.ID) != "" && m.messageVisibleForState(active, message) {
-			messages = append(messages, message)
-		}
-	}
-	for _, id := range active.activeOrder {
-		message, ok := active.activeMessages[id]
-		if !ok || strings.TrimSpace(message.ID) == "" || !m.messageVisibleForState(active, message) {
-			continue
-		}
-		messages = append(messages, message)
-	}
-	return messages
+	return active.timeline.replyable(func(message twitch.ChatMessage) bool {
+		return m.messageVisibleForState(active, message)
+	})
 }
 
 func replyContextFromMessage(message twitch.ChatMessage) *composerReplyContext {

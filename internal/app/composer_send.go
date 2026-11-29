@@ -175,22 +175,12 @@ func (m *shellModel) appendLocalEcho(sent queuedComposerSend, result livechat.Se
 	if strings.TrimSpace(result.MessageID) != "" {
 		// EventSub can observe the accepted message before the HTTP result arrives.
 		// Keep its richer observed copy instead of adding a second optimistic row.
-		for _, observed := range state.messages {
-			if observed.ID == message.ID {
-				return
-			}
+		if _, observed := state.timeline.find(message.ID); observed {
+			return
 		}
-		for _, observed := range state.activeMessages {
-			if observed.ID == message.ID {
-				return
-			}
-		}
-		if state.localEchoes == nil {
-			state.localEchoes = make(map[string]struct{})
-		}
-		state.localEchoes[message.ID] = struct{}{}
+		state.timeline.markLocalEcho(message.ID)
 	}
-	m.appendStaticMessage(message, twitch.ChannelKey(state.name) == m.channels.active && state.scrollOffset > 0)
+	m.appendStaticMessage(message, twitch.ChannelKey(state.name) == m.channels.active && state.timeline.scrollOffset > 0)
 }
 
 func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.SendResult, channel string) twitch.ChatMessage {

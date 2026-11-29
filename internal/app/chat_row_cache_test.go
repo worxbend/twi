@@ -25,10 +25,10 @@ func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config))
 	model = updated.(shellModel)
 
 	state := model.activeChannelState()
-	state.messages = nil
+	state.timeline.seedSettled(nil)
 	base := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	for i := range count {
-		state.messages = append(state.messages, twitch.ChatMessage{
+		state.timeline.seedSettled(append(state.timeline.messages, twitch.ChatMessage{
 			ID:          fmt.Sprintf("m-%d", i),
 			Channel:     "example",
 			AuthorLogin: fmt.Sprintf("chatter%d", i%7),
@@ -37,7 +37,7 @@ func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config))
 			Text:        fmt.Sprintf("message %d with enough text that it wraps across the column", i),
 			Timestamp:   base.Add(time.Duration(i) * time.Second),
 			Type:        twitch.MessageTypeChat,
-		})
+		}))
 	}
 	return model
 }
@@ -57,7 +57,7 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 			total := model.chatRowCount(layout)
 
 			for _, offset := range []int{0, 1, 5, 17, total, total + 25} {
-				state.scrollOffset = offset
+				state.timeline.scrollOffset = offset
 				want := visibleRows(model.chatRows(layout), layout.chat.contentHeight, offset)
 				got := model.visibleChatRows(layout)
 				if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -90,7 +90,7 @@ func TestChatRowCacheInvalidatesOnDeletion(t *testing.T) {
 	before := strings.Join(model.chatRows(layout), "\n")
 
 	state := model.activeChannelState()
-	state.messages[2].Deleted = true
+	state.timeline.messages[2].Deleted = true
 	after := strings.Join(model.chatRows(layout), "\n")
 
 	if before == after {
@@ -116,17 +116,17 @@ func TestChatRowCacheInvalidatesOnResize(t *testing.T) {
 func TestTrimScrollbackDropsOldestAndKeepsNewest(t *testing.T) {
 	state := &channelState{name: "example"}
 	for i := range 10 {
-		state.messages = append(state.messages, twitch.ChatMessage{ID: fmt.Sprintf("m-%d", i)})
+		state.timeline.seedSettled(append(state.timeline.messages, twitch.ChatMessage{ID: fmt.Sprintf("m-%d", i)}))
 	}
-	state.trimScrollback(4)
+	state.timeline.trimScrollback(4)
 
-	if got := len(state.messages); got != 4 {
+	if got := len(state.timeline.messages); got != 4 {
 		t.Fatalf("len(messages) = %d, want 4", got)
 	}
-	if got, want := state.messages[0].ID, "m-6"; got != want {
+	if got, want := state.timeline.messages[0].ID, "m-6"; got != want {
 		t.Fatalf("oldest retained = %q, want %q", got, want)
 	}
-	if got, want := state.messages[3].ID, "m-9"; got != want {
+	if got, want := state.timeline.messages[3].ID, "m-9"; got != want {
 		t.Fatalf("newest retained = %q, want %q", got, want)
 	}
 }
@@ -135,10 +135,10 @@ func TestTrimScrollbackIsNoOpWhenUnlimitedOrUnderLimit(t *testing.T) {
 	for _, limit := range []int{0, -1, 10} {
 		state := &channelState{name: "example"}
 		for i := range 10 {
-			state.messages = append(state.messages, twitch.ChatMessage{ID: fmt.Sprintf("m-%d", i)})
+			state.timeline.seedSettled(append(state.timeline.messages, twitch.ChatMessage{ID: fmt.Sprintf("m-%d", i)}))
 		}
-		state.trimScrollback(limit)
-		if got := len(state.messages); got != 10 {
+		state.timeline.trimScrollback(limit)
+		if got := len(state.timeline.messages); got != 10 {
 			t.Fatalf("limit=%d: len(messages) = %d, want 10", limit, got)
 		}
 	}
@@ -156,10 +156,10 @@ func TestApplyMessageTrimsInactiveChannel(t *testing.T) {
 		})
 	}
 	state := set.ensure("second")
-	if got := len(state.messages); got != 3 {
+	if got := len(state.timeline.messages); got != 3 {
 		t.Fatalf("inactive channel retained %d messages, want 3", got)
 	}
-	if got, want := state.messages[0].ID, "m-9"; got != want {
+	if got, want := state.timeline.messages[0].ID, "m-9"; got != want {
 		t.Fatalf("oldest retained = %q, want %q", got, want)
 	}
 }
@@ -188,7 +188,7 @@ func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 		}, false)
 	}
 
-	got := model.activeChannelState().messages
+	got := model.activeChannelState().timeline.messages
 	if len(got) != limit {
 		t.Fatalf("retained %d messages, want the scrollback limit of %d", len(got), limit)
 	}
@@ -201,10 +201,10 @@ func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 }
 func TestNonpositiveScrollbackStaysBounded(t *testing.T) {
 	for _, limit := range []int{0, -1} {
-		state := &channelState{messages: make([]twitch.ChatMessage, config.DefaultScrollbackLimit+500)}
-		state.trimScrollback(limit)
-		if len(state.messages) != config.DefaultScrollbackLimit {
-			t.Fatal(limit, len(state.messages))
+		state := &channelState{timeline: chatTimeline{messages: make([]twitch.ChatMessage, config.DefaultScrollbackLimit+500)}}
+		state.timeline.trimScrollback(limit)
+		if len(state.timeline.messages) != config.DefaultScrollbackLimit {
+			t.Fatal(limit, len(state.timeline.messages))
 		}
 	}
 }

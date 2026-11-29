@@ -19,12 +19,12 @@ func moderationTestModel(t *testing.T) shellModel {
 	model := newMockModelWithClock("example", cfg, clock)
 
 	state := model.activeChannelState()
-	state.messages = []twitch.ChatMessage{
+	state.timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "a1", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice", Text: "hello everyone", Type: twitch.MessageTypeChat},
 		{ID: "b1", Channel: "example", AuthorLogin: "badactor", DisplayName: "BadActor", Text: "an abusive slur goes here", Type: twitch.MessageTypeChat},
 		{ID: "b2", Channel: "example", AuthorLogin: "badactor", DisplayName: "BadActor", Text: "and another one", Type: twitch.MessageTypeChat},
 		{ID: "a2", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice", Text: "unrelated chatter", Type: twitch.MessageTypeChat},
-	}
+	})
 	return model
 }
 
@@ -48,7 +48,7 @@ func TestModerationDeleteDoesNotReprintRemovedText(t *testing.T) {
 
 	state := model.activeChannelState()
 	occurrences := 0
-	for _, msg := range state.messages {
+	for _, msg := range state.timeline.messages {
 		if strings.Contains(msg.Text, removed) {
 			occurrences++
 		}
@@ -56,10 +56,10 @@ func TestModerationDeleteDoesNotReprintRemovedText(t *testing.T) {
 	if occurrences != 1 {
 		t.Fatalf("removed text appears in %d retained messages, want exactly 1 (the original, now flagged deleted)", occurrences)
 	}
-	if len(state.messages) != 4 {
-		t.Fatalf("len(messages) = %d, want 4; a moderation action must not append a message", len(state.messages))
+	if len(state.timeline.messages) != 4 {
+		t.Fatalf("len(messages) = %d, want 4; a moderation action must not append a message", len(state.timeline.messages))
 	}
-	for _, msg := range state.messages {
+	for _, msg := range state.timeline.messages {
 		if msg.ID == "b1" && !msg.Deleted {
 			t.Fatal("target message b1 was not flagged deleted")
 		}
@@ -109,7 +109,7 @@ func TestModerationBanRedactsEveryMessageFromTarget(t *testing.T) {
 			})
 
 			state := model.activeChannelState()
-			for _, msg := range state.messages {
+			for _, msg := range state.timeline.messages {
 				wantDeleted := msg.AuthorLogin == "badactor"
 				if msg.Deleted != wantDeleted {
 					t.Fatalf("message %s (author %s) Deleted = %v, want %v",
@@ -123,18 +123,18 @@ func TestModerationBanRedactsEveryMessageFromTarget(t *testing.T) {
 func TestModerationChatClearedEmptiesBuffer(t *testing.T) {
 	model := moderationTestModel(t)
 	state := model.activeChannelState()
-	state.scrollOffset = 12
+	state.timeline.scrollOffset = 12
 
 	model.applyModeration(twitch.ModerationEvent{
 		Type:    twitch.ModerationChatCleared,
 		Channel: "example",
 	})
 
-	if len(state.messages) != 0 {
-		t.Fatalf("len(messages) = %d, want 0 after a chat clear", len(state.messages))
+	if len(state.timeline.messages) != 0 {
+		t.Fatalf("len(messages) = %d, want 0 after a chat clear", len(state.timeline.messages))
 	}
-	if state.scrollOffset != 0 {
-		t.Fatalf("scrollOffset = %d, want 0 after a chat clear", state.scrollOffset)
+	if state.timeline.scrollOffset != 0 {
+		t.Fatalf("scrollOffset = %d, want 0 after a chat clear", state.timeline.scrollOffset)
 	}
 }
 
@@ -148,13 +148,13 @@ func TestModerationTargetsNamedChannelNotActive(t *testing.T) {
 	model := newMockModelWithClock("example", cfg, clock)
 
 	active := model.channels.ensure("example")
-	active.messages = []twitch.ChatMessage{
+	active.timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "keep", Channel: "example", AuthorLogin: "badactor", Text: "here"},
-	}
+	})
 	other := model.channels.ensure("other")
-	other.messages = []twitch.ChatMessage{
+	other.timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "gone", Channel: "other", AuthorLogin: "badactor", Text: "there"},
-	}
+	})
 
 	model.applyModeration(twitch.ModerationEvent{
 		Type:        twitch.ModerationUserBanned,
@@ -162,10 +162,10 @@ func TestModerationTargetsNamedChannelNotActive(t *testing.T) {
 		TargetLogin: "badactor",
 	})
 
-	if active.messages[0].Deleted {
+	if active.timeline.messages[0].Deleted {
 		t.Fatal("a ban in #other redacted a message in #example")
 	}
-	if !other.messages[0].Deleted {
+	if !other.timeline.messages[0].Deleted {
 		t.Fatal("a ban in #other did not redact that channel's message")
 	}
 }

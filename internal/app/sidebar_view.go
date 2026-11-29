@@ -128,8 +128,8 @@ func (m shellModel) sidebarChannelLine(state *channelState, active bool, content
 	status := channelStatusIndicator(state.status.Status)
 	statusColor := channelStatusColor(state.status.Status, m.theme)
 	suffix := ""
-	if state.unread > 0 {
-		suffix += fmt.Sprintf(" %d", state.unread)
+	if state.timeline.unread > 0 {
+		suffix += fmt.Sprintf(" %d", state.timeline.unread)
 	}
 	if state.messageFilters.active() {
 		suffix += " f"

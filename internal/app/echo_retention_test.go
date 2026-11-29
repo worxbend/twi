@@ -31,14 +31,14 @@ func TestLocalEchoTrackingRemainsBounded(t *testing.T) {
 			}
 			state := model.activeChannelState()
 			maximum := 32 + scrollbackTrimMargin(32)
-			if len(state.messages) > maximum || len(state.localEchoes) > maximum {
-				t.Fatalf("retention exceeded: messages=%d echo IDs=%d maximum=%d", len(state.messages), len(state.localEchoes), maximum)
+			if len(state.timeline.messages) > maximum || len(state.timeline.localEchoes) > maximum {
+				t.Fatalf("retention exceeded: messages=%d echo IDs=%d maximum=%d", len(state.timeline.messages), len(state.timeline.localEchoes), maximum)
 			}
-			if !acknowledged && len(state.localEchoes) != 0 {
+			if !acknowledged && len(state.timeline.localEchoes) != 0 {
 				t.Fatal("synthetic IRC IDs registered as expected Twitch echoes")
 			}
 			model.clearLocalChat()
-			if len(state.localEchoes) != 0 {
+			if len(state.timeline.localEchoes) != 0 {
 				t.Fatal("clear retained echo tracking")
 			}
 		})
@@ -59,8 +59,8 @@ func TestObservedSelfMessageWinsRegardlessOfAcknowledgementOrder(t *testing.T) {
 				model.ingestMessage(observed)
 			}
 			state := model.activeChannelState()
-			if len(state.messages) != 1 || state.messages[0].SourceChannelID != "source-id" || len(state.localEchoes) != 0 {
-				t.Fatalf("self message duplicated or observed data lost: messages=%+v echoes=%v", state.messages, state.localEchoes)
+			if len(state.timeline.messages) != 1 || state.timeline.messages[0].SourceChannelID != "source-id" || len(state.timeline.localEchoes) != 0 {
+				t.Fatalf("self message duplicated or observed data lost: messages=%+v echoes=%v", state.timeline.messages, state.timeline.localEchoes)
 			}
 		})
 	}

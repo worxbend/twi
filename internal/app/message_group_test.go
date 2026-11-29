@@ -120,10 +120,10 @@ func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 12
 	state := model.activeChannelState()
-	state.messages = make([]twitch.ChatMessage, 10)
-	for index := range state.messages {
+	state.timeline.seedSettled(make([]twitch.ChatMessage, 10))
+	for index := range state.timeline.messages {
 		author := fmt.Sprintf("viewer-%d", index%2)
-		state.messages[index] = twitch.ChatMessage{
+		state.timeline.messages[index] = twitch.ChatMessage{
 			ID:          fmt.Sprintf("message-%d", index),
 			Channel:     "alpha",
 			AuthorLogin: author,
@@ -132,8 +132,7 @@ func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 			Text:        "short",
 		}
 	}
-	state.activeOrder = nil
-	state.activeMessages = map[string]twitch.ChatMessage{}
+	state.timeline.dropReveals()
 
 	layout := model.layout()
 	rows := model.chatRows(layout)
@@ -145,21 +144,21 @@ func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 		t.Fatalf("max scroll offset = %d, want %d including author separators", got, want)
 	}
 	model.scrollBy(want + 10)
-	if got := state.scrollOffset; got != want {
+	if got := state.timeline.scrollOffset; got != want {
 		t.Fatalf("clamped scroll offset = %d, want %d", got, want)
 	}
 }
 
 func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
 	model := newMockModel("example", config.Default())
-	model.activeChannelState().messages = numberedMockMessages("example", 30)
+	model.activeChannelState().timeline.seedSettled(numberedMockMessages("example", 30))
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
 	model = updated.(shellModel)
 	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	model = updated.(shellModel)
 	state := model.activeChannelState()
-	if state.scrollOffset == 0 {
+	if state.timeline.scrollOffset == 0 {
 		t.Fatal("test setup failed: expected a scrolled viewport")
 	}
 	// Compare the visible chat rows rather than the whole view: the chat pane
@@ -167,7 +166,7 @@ func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
 	// a new author speaks even though the scrolled page must not move.
 	beforeVisible := visibleChatPage(model)
 	beforeRows := len(model.chatRows(model.layout()))
-	beforeOffset := state.scrollOffset
+	beforeOffset := state.timeline.scrollOffset
 
 	message := mockIncomingMessage("example", "different-author", "off-screen different author")
 	message.AuthorLogin = "another-viewer"
@@ -179,7 +178,7 @@ func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
 	}
 	afterRows := len(model.chatRows(model.layout()))
 	wantOffset := beforeOffset + afterRows - beforeRows
-	if got := model.activeChannelState().scrollOffset; got != wantOffset {
+	if got := model.activeChannelState().timeline.scrollOffset; got != wantOffset {
 		t.Fatalf("scroll offset after different-author append = %d, want %d including separator delta", got, wantOffset)
 	}
 	if afterVisible := visibleChatPage(model); afterVisible != beforeVisible {
@@ -215,15 +214,14 @@ func groupedChatTestModel() shellModel {
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
-	model.activeChannelState().messages = []twitch.ChatMessage{
+	model.activeChannelState().timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "alice-1", Channel: "alpha", AuthorLogin: "Alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "first"},
 		{ID: "alice-2", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "second"},
 		{ID: "bob-1", Channel: "alpha", AuthorLogin: "bob", DisplayName: "Bob", Type: twitch.MessageTypeChat, Text: "third"},
 		{ID: "bob-2", Channel: "alpha", AuthorLogin: "BOB", DisplayName: "Bob", Type: twitch.MessageTypeChat, Text: "fourth"},
 		{ID: "alice-3", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "fifth"},
-	}
+	})
 	active := model.activeChannelState()
-	active.activeOrder = nil
-	active.activeMessages = map[string]twitch.ChatMessage{}
+	active.timeline.dropReveals()
 	return model
 }

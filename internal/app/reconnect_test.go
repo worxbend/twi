@@ -69,14 +69,14 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	alpha := h.channel("alpha")
 	beta := h.channel("beta")
 
-	alpha.messages = numberedMockMessages("alpha", 3)
+	alpha.timeline.seedSettled(numberedMockMessages("alpha", 3))
 	alpha.composer.text = "alpha draft"
-	alpha.composer.replyTo = replyContextFromMessage(alpha.messages[1])
-	alpha.scrollOffset = 1
+	alpha.composer.replyTo = replyContextFromMessage(alpha.timeline.messages[1])
+	alpha.timeline.scrollOffset = 1
 	beforeReply := *alpha.composer.replyTo
-	beta.messages = numberedMockMessages("beta", 2)
+	beta.timeline.seedSettled(numberedMockMessages("beta", 2))
 	beta.composer.text = "beta draft"
-	beta.unread = 2
+	beta.timeline.unread = 2
 
 	cmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	if cmd == nil {
@@ -141,10 +141,10 @@ func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeR
 	if alpha == nil || beta == nil {
 		t.Fatalf("channel states = %#v, want alpha and beta", h.m.channels.channelNames())
 	}
-	if got, want := len(alpha.messages), 3; got != want {
+	if got, want := len(alpha.timeline.messages), 3; got != want {
 		t.Fatalf("alpha history length = %d, want %d", got, want)
 	}
-	if got, want := len(beta.messages), 2; got != want {
+	if got, want := len(beta.timeline.messages), 2; got != want {
 		t.Fatalf("beta history length = %d, want %d", got, want)
 	}
 	if got, want := alpha.composer.text, "alpha draft"; got != want {
@@ -153,13 +153,13 @@ func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeR
 	if alpha.composer.replyTo == nil || *alpha.composer.replyTo != beforeReply {
 		t.Fatalf("alpha replyTo = %#v, want %#v", alpha.composer.replyTo, beforeReply)
 	}
-	if got, want := alpha.scrollOffset, 1; got != want {
+	if got, want := alpha.timeline.scrollOffset, 1; got != want {
 		t.Fatalf("alpha scrollOffset = %d, want %d", got, want)
 	}
 	if got, want := beta.composer.text, "beta draft"; got != want {
 		t.Fatalf("beta composerText = %q, want %q", got, want)
 	}
-	if got, want := beta.unread, 2; got != want {
+	if got, want := beta.timeline.unread, 2; got != want {
 		t.Fatalf("beta unread = %d, want %d", got, want)
 	}
 }

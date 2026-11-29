@@ -26,7 +26,7 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	beta.status = livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: "beta"}
 	alpha.composer.text = "alpha draft"
 	beta.composer.text = "beta draft"
-	beta.unread = 2
+	beta.timeline.unread = 2
 	model.focus = focusChat
 
 	view := ansi.Strip(model.View().Content)
@@ -50,7 +50,7 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	if got, want := model.activeChannelState().composer.text, "beta draft"; got != want {
 		t.Fatalf("active beta draft = %q, want %q", got, want)
 	}
-	if got := beta.unread; got != 0 {
+	if got := beta.timeline.unread; got != 0 {
 		t.Fatalf("beta unread after activation = %d, want 0", got)
 	}
 	view = ansi.Strip(model.View().Content)
@@ -78,8 +78,8 @@ func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 	model.channels.ensure("alpha").status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: "alpha"}
 	model.channels.ensure("beta").status = livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: "beta"}
 	model.channels.ensure("gamma").status = livechat.ConnectionState{Status: livechat.ConnectionReconnecting, Channel: "gamma"}
-	model.channels.ensure("beta").unread = 3
-	model.channels.ensure("gamma").unread = 1
+	model.channels.ensure("beta").timeline.unread = 3
+	model.channels.ensure("gamma").timeline.unread = 1
 
 	for _, tt := range []struct {
 		name         string

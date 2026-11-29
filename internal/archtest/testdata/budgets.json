@@ -1,7 +1,6 @@
 {
   "entries": {
     "file:internal/animation/text.go": 434,
-    "file:internal/app/channel_state.go": 463,
     "file:internal/auth/oauth.go": 489,
     "file:internal/theme/presets.go": 720,
     "func:cmd/twi.TestSignalExitWithBlockedInput": 64,
@@ -61,7 +60,7 @@
     "func:internal/twitch/irc.TestManagedAdapterRefreshesBeforeReportingAuthFailure": 82,
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
-    "package-lines:internal/app": 12743,
+    "package-lines:internal/app": 12808,
     "package-lines:internal/cli": 5059,
     "params:internal/app.gradientForegroundText": 6,
     "params:internal/app.paneWidthOrDefault": 6,
@@ -69,7 +68,6 @@
     "params:internal/app.splashLinesForHeight": 8,
     "params:internal/twitch/helix.send": 6,
     "params:internal/twitch/helix.sendJSON": 6,
-    "type-fields:internal/app.channelState": 17,
     "type-fields:internal/app.shellModel": 47,
     "type-fields:internal/app.streamInfoState": 16,
     "type-fields:internal/app.tuiRuntimeResult": 21,
@@ -84,7 +82,7 @@
     "type-fields:internal/twitch/eventsub.actionPayload": 16,
     "type-fields:internal/twitch/irc.Client": 18,
     "type-fields:internal/twitch/irc.managedSession": 21,
-    "type-methods:internal/app.shellModel": 298,
+    "type-methods:internal/app.shellModel": 297,
     "type-methods:internal/history/sqlite.Store": 30
   },
   "reasons": {

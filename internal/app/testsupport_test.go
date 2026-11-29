@@ -117,6 +117,6 @@ func assertLinesExactWidth(t *testing.T, view string, width int) {
 // "the visible scrolled page" means for scroll-stability assertions.
 func visibleChatPage(model shellModel) string {
 	layout := model.layout()
-	rows := visibleRows(model.chatRows(layout), layout.chat.contentHeight, model.activeChannelState().scrollOffset)
+	rows := visibleRows(model.chatRows(layout), layout.chat.contentHeight, model.activeChannelState().timeline.scrollOffset)
 	return strings.Join(rows, "\n")
 }

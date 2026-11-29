@@ -4,19 +4,19 @@ func (m *shellModel) scrollBy(delta int) {
 	if delta == 0 {
 		return
 	}
-	m.activeChannelState().scrollOffset += delta
+	m.activeChannelState().timeline.scrollOffset += delta
 	m.clampScroll()
 }
 
 func (m *shellModel) clampScroll() {
 	active := m.activeChannelState()
-	if active.scrollOffset <= 0 {
+	if active.timeline.scrollOffset <= 0 {
 		// maxScrollOffset is never negative, so the live tail needs no
 		// backlog row count: skipping it keeps per-message cost flat.
-		active.scrollOffset = 0
+		active.timeline.scrollOffset = 0
 		return
 	}
-	active.scrollOffset = min(active.scrollOffset, m.maxScrollOffset())
+	active.timeline.scrollOffset = min(active.timeline.scrollOffset, m.maxScrollOffset())
 }
 
 func (m shellModel) maxScrollOffset() int {

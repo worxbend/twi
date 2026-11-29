@@ -8,6 +8,18 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// applyModeration applies event to its channel, or to the active one when
+// the event names none. A channel that is not open has nothing to redact.
+func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
+	channel := event.Channel
+	if strings.TrimSpace(channel) == "" {
+		channel = m.activeChannelName()
+	}
+	if state, open := m.channels.lookup(channel); open {
+		state.applyModeration(event)
+	}
+}
+
 // applyModeration redacts messages a moderator removed, rather than echoing
 // the removal as a new chat line.
 //
@@ -15,24 +27,12 @@ import (
 // would put the removed words back on screen - the opposite of what the
 // moderator asked for, on a terminal that is often being streamed. The text
 // stays in the debug log for after-the-fact review and nowhere else.
-func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
-	channel := event.Channel
-	if strings.TrimSpace(channel) == "" {
-		channel = m.activeChannelName()
-	}
-	state, open := m.channels.lookup(channel)
-	if !open {
-		return
-	}
-
+func (s *channelState) applyModeration(event twitch.ModerationEvent) {
 	switch event.Type {
 	case twitch.ModerationChatCleared:
-		state.messages = nil
-		state.activeOrder = nil
-		state.activeMessages = make(map[string]twitch.ChatMessage)
-		state.scrollOffset = 0
+		s.timeline.clear()
 	case twitch.ModerationMessageDeleted:
-		state.markMessageDeleted(func(msg twitch.ChatMessage) bool {
+		s.timeline.markMessageDeleted(func(msg twitch.ChatMessage) bool {
 			return event.TargetMessageID != "" && msg.ID == event.TargetMessageID
 		})
 	case twitch.ModerationUserBanned, twitch.ModerationUserTimedOut:
@@ -43,7 +43,7 @@ func (m *shellModel) applyModeration(event twitch.ModerationEvent) {
 		if target == "" {
 			return
 		}
-		state.markMessageDeleted(func(msg twitch.ChatMessage) bool {
+		s.timeline.markMessageDeleted(func(msg twitch.ChatMessage) bool {
 			return strings.ToLower(strings.TrimSpace(msg.AuthorLogin)) == target
 		})
 	}
@@ -61,9 +61,7 @@ func (m *shellModel) applyUserState(state twitch.UserState) {
 	if !open {
 		return
 	}
-	target.self.badges = state.Badges
-	target.self.displayName = state.DisplayName
-	target.self.color = state.AuthorColor
+	target.self = selfIdentity{badges: state.Badges, displayName: state.DisplayName, color: state.AuthorColor}
 
 	// Feed the roster too, so the user's own role shows up in @mention
 	// completion and author metadata like anyone else's.
@@ -114,7 +112,7 @@ func (m *shellModel) ingestMessage(message twitch.ChatMessage) []tea.Cmd {
 
 func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
 	if state := m.channels.ensure(message.Channel); state != nil { // message arrival may open its channel
-		state.removeLocalEcho(message.ID)
+		state.timeline.removeLocalEcho(message.ID)
 	}
 	m.recordChatBytes(message)
 	state, activeChannel := m.channels.applyMessage(message)
@@ -126,7 +124,7 @@ func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
 	}
 	message.Channel = state.name
 
-	if state.scrollOffset > 0 {
+	if state.timeline.scrollOffset > 0 {
 		m.appendStaticMessage(message, true)
 		return nil
 	}
@@ -136,15 +134,14 @@ func (m *shellModel) enqueueMessage(message twitch.ChatMessage) tea.Cmd {
 
 	revealID := m.nextRevealID(message)
 	options := m.messageRenderOptions(rowWidth, message, m.continuesActiveGroup(message))
-	result := state.revealQueue.Enqueue(revealID, render.Rows(message, options))
+	result := state.timeline.revealQueue.Enqueue(revealID, render.Rows(message, options))
 	m.completeReveals(state, result.Overflow)
 	if result.Complete != nil {
 		m.appendStaticMessage(message, false)
 		return nil
 	}
 	if result.Queued {
-		state.activeOrder = append(state.activeOrder, revealID)
-		state.activeMessages[revealID] = message
+		state.timeline.queueReveal(revealID, message)
 		return m.scheduleRevealTick()
 	}
 	return nil
@@ -173,9 +170,8 @@ func (m *shellModel) appendStaticMessage(message twitch.ChatMessage, preserveScr
 	if message.Channel == "" {
 		message.Channel = state.name
 	}
-	state.messages = append(state.messages, message)
-	state.trimScrollback(m.channels.scrollbackLimit)
+	state.timeline.appendSettled(message, m.channels.scrollbackLimit)
 	if preserveScrolledView {
-		state.scrollOffset = clampMin(state.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
+		state.timeline.scrollOffset = clampMin(state.timeline.scrollOffset+m.chatRowCount(m.layout())-beforeRows, 0)
 	}
 }

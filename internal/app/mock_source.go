@@ -62,11 +62,8 @@ func newMockModelWithClock(channel string, cfg config.Config, clock reveal.Clock
 			Detail:  "mock source ready: no network",
 			At:      connectedAt,
 		}
-		state.messages = seededMockMessages(channelName, connectedAt)
-		state.stream.live = true
-		state.stream.known = true
-		state.stream.since = connectedAt
-		state.stream.viewerCount = 128
+		state.timeline.seedSettled(seededMockMessages(channelName, connectedAt))
+		state.stream = liveStatus{live: true, known: true, since: connectedAt, viewerCount: 128}
 	}
 	emoteEntries := make(map[string][]assets.EmoteEntry, len(channels.channelNames()))
 	for _, channelName := range channels.channelNames() {

@@ -59,8 +59,8 @@ func TestInsertKeysFocusComposerAndEscReturnsToChat(t *testing.T) {
 func TestVimSelectionAndInspectKeys(t *testing.T) {
 	model := keymapModel(t)
 	state := model.activeChannelState()
-	if len(state.messages) < 2 {
-		t.Fatalf("test setup: %d seeded messages, want at least 2", len(state.messages))
+	if len(state.timeline.messages) < 2 {
+		t.Fatalf("test setup: %d seeded messages, want at least 2", len(state.timeline.messages))
 	}
 
 	// The first k selects the newest message; the second moves up from it.

@@ -70,16 +70,10 @@ func (m shellModel) continuesActiveGroup(message twitch.ChatMessage) bool {
 	if state == nil {
 		return false
 	}
-	var previous twitch.ChatMessage
-	switch {
-	case len(state.activeOrder) > 0:
-		previous = state.activeMessages[state.activeOrder[len(state.activeOrder)-1]]
-	case len(state.messages) > 0:
-		previous = state.messages[len(state.messages)-1]
-	default:
-		return false
-	}
-	if !m.messageVisibleForState(state, previous) {
+	previous, ok := state.timeline.last(func(message twitch.ChatMessage) bool {
+		return m.messageVisibleForState(state, message)
+	})
+	if !ok {
 		return false
 	}
 	return chatGroupIdentityEqual(chatGroupIdentityOf(previous), chatGroupIdentityOf(message))
