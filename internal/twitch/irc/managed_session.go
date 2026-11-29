@@ -238,12 +238,7 @@ func (s *managedSession) writeUnlocked(conn net.Conn, line string) error {
 	if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
 		return err
 	}
-	payload := line + "\r\n"
-	n, err := io.WriteString(conn, payload)
-	if err == nil && n != len(payload) {
-		err = io.ErrShortWrite
-	}
-	return err
+	return writeLine(conn, line)
 }
 func (s *managedSession) enqueue(ctx context.Context, queue chan string, line string) {
 	select {

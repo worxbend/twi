@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -157,5 +158,42 @@ func TestManagedSessionReplyIdentifierRules(t *testing.T) {
 		if !tc.accept && (err == nil || failed || queued) {
 			t.Errorf("%s: %q: err=%v failed=%v queued=%v, want an error and the session up", tc.name, tc.id, err, failed, queued)
 		}
+	}
+}
+
+// shortWriter accepts at most limit bytes per call and reports no error.
+type shortWriter struct {
+	limit int
+	got   strings.Builder
+}
+
+func (w *shortWriter) Write(p []byte) (int, error) {
+	n := min(len(p), w.limit)
+	w.got.Write(p[:n])
+	return n, nil
+}
+
+func TestWriteLine(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		limit   int
+		want    string
+		wantErr error
+	}{
+		{name: "whole line gets its CRLF", limit: 64, want: "PING :twi\r\n"},
+		{name: "silent short write is an error", limit: 4, want: "PING", wantErr: io.ErrShortWrite},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w := &shortWriter{limit: tt.limit}
+			err := writeLine(w, "PING :twi")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("writeLine error = %v, want %v", err, tt.wantErr)
+			}
+			if got := w.got.String(); got != tt.want {
+				t.Fatalf("wrote %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

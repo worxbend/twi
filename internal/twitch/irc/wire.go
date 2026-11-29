@@ -91,3 +91,16 @@ func isAuthNoticeText(text string) bool {
 		return strings.Contains(text, known)
 	})
 }
+
+// writeLine writes one IRC line and its CRLF. A writer that takes fewer
+// bytes without an error reports io.ErrShortWrite: the rest of the line
+// never reached the server. managedSession and Producer both write through
+// it, so the check cannot drift between them.
+func writeLine(w io.Writer, line string) error {
+	payload := line + "\r\n"
+	n, err := io.WriteString(w, payload)
+	if err == nil && n != len(payload) {
+		err = io.ErrShortWrite
+	}
+	return err
+}

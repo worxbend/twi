@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"strings"
 	"sync"
@@ -181,12 +180,7 @@ func (p *Producer) write(ctx context.Context, s *producerSession, line string) e
 			<-finished
 		}
 	}()
-	data := []byte(line + "\r\n")
-	written, err := s.conn.Write(data)
-	if err == nil && written != len(data) {
-		err = io.ErrShortWrite
-	}
-	if err != nil {
+	if err := writeLine(s.conn, line); err != nil {
 		return twitch.NewSafeError("IRC write outcome unknown", err)
 	}
 	return nil
