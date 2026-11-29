@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -78,26 +77,10 @@ func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Confi
 		return
 	}
 	authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {
-		record, ok, err := status.Store.LoadCredentials(ctx)
-		if err != nil {
-			return auth.TokenCredentials{}, err
-		}
-		if !ok {
-			return auth.TokenCredentials{}, errors.New("saved credentials disappeared")
-		}
-		return tokenCredentialsFromRecord(record, cfg.Twitch.ClientSecret), nil
+		return credentials.ReloadSaved(ctx, status.Store, cfg.Twitch.ClientSecret)
 	}
-	authConfig.Persist = func(ctx context.Context, credentials auth.TokenCredentials) error {
-		record, ok, err := status.Store.LoadCredentials(ctx)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return errors.New("saved credentials disappeared")
-		}
-		record.AccessToken = credentials.OAuthToken
-		record.RefreshToken = credentials.RefreshToken
-		return status.Store.SaveCredentials(ctx, record)
+	authConfig.Persist = func(ctx context.Context, refreshed auth.TokenCredentials) error {
+		return credentials.PersistRotation(ctx, status.Store, refreshed)
 	}
 }
 

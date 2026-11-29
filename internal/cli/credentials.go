@@ -3,12 +3,9 @@ package cli
 import (
 	"context"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
-	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // credentialStore opens the store of the named account, or the default store
@@ -35,17 +32,6 @@ func (d credentialDeps) applyAccountCredentials(ctx context.Context, cfg *config
 	resolved, resolution, err := credentials.Resolve(ctx, cfg.Twitch, d.credentialStore, account)
 	cfg.Twitch = resolved
 	return resolution, err
-}
-
-// tokenCredentialsFromRecord is the runtime auth view of a saved record. The
-// record holds no client secret (`twi login` never saves one), so the caller
-// supplies the configured secret.
-func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret secret.Secret) auth.TokenCredentials {
-	saved := r.ToAuth()
-	saved.Client.Secret = clientSecret
-	credentials := auth.TokenCredentialsFor(saved)
-	credentials.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(credentials.OAuthToken.Reveal()))
-	return credentials
 }
 
 // refreshCapabilityWarning names the gap that ends a long session.
