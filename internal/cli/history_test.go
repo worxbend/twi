@@ -14,6 +14,7 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 )
 
 func TestHistoryPruneDefaultsToSevenDayRetention(t *testing.T) {
@@ -74,7 +75,7 @@ func pinnedHistoryStore(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(directory, "history.sqlite3")
-	store, err := history.OpenWriter(path)
+	store, err := sqlite.OpenWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}

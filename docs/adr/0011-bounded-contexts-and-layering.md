@@ -159,7 +159,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
 | `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` (`Throttle` only; delivery goes through the `SystemNotifier` port, T-125) | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
 | `app/<sub>` | same as `app` minus `app` itself | same | `app` |
-| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor`, `notify` (fills `app.SystemNotifier` until T-132 moves the wiring to `bootstrap`; T-125) | none | `bootstrap` (cycle), `animation` (after T-078), `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage`, `sendquota`, `assets` (all after T-132) |
+| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor`, `notify` (fills `app.SystemNotifier` until T-132 moves the wiring to `bootstrap`; T-125), `history/sqlite` (opens the stores until T-132; T-102) | none | `bootstrap` (cycle), `animation` (after T-078), `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage`, `sendquota`, `assets` (all after T-132) |
 | `bootstrap` | everything except `app` internals and `cmd/twi` | all | `cmd/twi` |
 | `cmd/twi` | `cli`, `bootstrap` | none | everything else |
 | any production file | | | any `*test` support package (`twitchtest`, `authtest`, `storagetest`, `livechattest`, `historytest`, `broadcasttest`, `adaptertest`, `archtest`) |
@@ -216,6 +216,19 @@ over the `history.Reader` and `history.CoverageReader` ports. The edge
 adapter out of the `history` root it reaches `modernc.org/sqlite` through
 `history`'s own known violation. It is recorded as a known violation owned by
 T-102, so the ratchet fails as a stale entry once T-102 lands.
+
+T-102 moved the SQLite adapter out of the `history` root into
+`history/sqlite`: `Store`, opening and migrations, appends and moderation,
+reads, coverage, retention, search, status and the store's private-file
+checks. The root keeps the domain: record kinds, policy constants and
+defaults, records, queries, gaps, captures, errors, cursors, checkpoints and
+the ports. It exports the rules the adapter applies (`KindOf`, the `Is*Kind`
+predicates, `NormalizeObserved`, `Redact`, `CheckFile`, `TimeField.Column`,
+`Retention.Cutoff`). The known violations `history -> database/sql`,
+`history -> modernc.org/sqlite`, `history -> paths` and
+`history/replay -> history` are gone, and `capture` has the full deny list
+again. Until T-132 creates `bootstrap`, `cli` opens the stores, so the `cli`
+row allows `history/sqlite` as a declared temporary edge; T-132 removes it.
 
 T-120 moved the token-validation identity types (`TokenValidator`,
 `TokenCredentials`, `TokenIdentity`, `TokenValidationResult`,

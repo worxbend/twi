@@ -12,7 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
@@ -66,7 +66,7 @@ func (r *overflowScriptReader) Connect(ctx context.Context) (<-chan twitch.Event
 // never-ready gamma gets no row (ADR 0008 addendum rules 2-4).
 func TestServiceSourceCaptureFollowsADR0008(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "private", "chat.db")
-	store, err := history.OpenWriter(path)
+	store, err := sqlite.OpenWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func waitForState(t *testing.T, source *livechat.ServiceSource, status livechat.
 
 func storedGaps(t *testing.T, path string) []string {
 	t.Helper()
-	s, err := history.Open(path)
+	s, err := sqlite.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

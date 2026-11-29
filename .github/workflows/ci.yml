@@ -162,7 +162,7 @@ jobs:
         shell: bash
         run: |
           GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkTUIWorkload|BenchmarkAppendBatch100' \
-            -benchmem -benchtime=1s -count=5 ./internal/app ./internal/history \
+            -benchmem -benchtime=1s -count=5 ./internal/app ./internal/history/sqlite \
             | tee "$RUNNER_TEMP/perf/bench.txt"
 
       # The blocking go test run gates these on pages read; only this job
@@ -173,7 +173,7 @@ jobs:
           TWI_PERF_BUDGETS: "1"
         run: |
           go test -count=1 -v -run 'TestReplyIngestDoesNotScaleWithStoreSize|TestModerationCostIsIndexed' \
-            ./internal/history | tee "$RUNNER_TEMP/perf/budgets.txt"
+            ./internal/history/sqlite | tee "$RUNNER_TEMP/perf/budgets.txt"
 
       - name: Upload benchmark output
         if: always()

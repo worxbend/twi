@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -22,7 +22,7 @@ func TestHistorySourceReplaysFollowsAndCannotSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "history.sqlite3")
-	writer, err := history.OpenWriter(path)
+	writer, err := sqlite.OpenWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}

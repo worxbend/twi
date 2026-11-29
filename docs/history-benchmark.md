@@ -6,7 +6,7 @@ using modernc.org/sqlite v1.60.1 (embedded SQLite 3.53.4).
 Command:
 
 ```sh
-go test ./internal/history -run '^$' -bench BenchmarkRecordedWorkload -benchtime=10000x -count=1 -benchmem
+go test ./internal/history/sqlite -run '^$' -bench BenchmarkRecordedWorkload -benchtime=10000x -count=1 -benchmem
 ```
 
 The benchmark commits 10,000 distinct observed messages across three channels,

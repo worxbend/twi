@@ -43,3 +43,13 @@ type PruneReport struct {
 
 // Cutoff is the receive time, in Unix nanoseconds, before which events expire.
 func (r Retention) Cutoff() int64 { return r.Now.Add(-r.Age).UnixNano() }
+
+// Store policy written when a store gains the store_policy table.
+const (
+	// DefaultRetentionAge is the retained age of a new store policy and the
+	// default age a prune keeps.
+	DefaultRetentionAge = 7 * 24 * time.Hour
+	// DefaultMaxBytes is the store byte budget of a new store policy and the
+	// default budget a prune or recorder targets.
+	DefaultMaxBytes int64 = 1 << 30
+)

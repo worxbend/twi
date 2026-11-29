@@ -7,7 +7,7 @@ workspace="$(cd "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 cd "$workspace"
-CGO_ENABLED=0 go test -c -o "$fixture/history.test" ./internal/history
+CGO_ENABLED=0 go test -c -o "$fixture/history.test" ./internal/history/sqlite
 chmod 755 "$fixture" "$fixture/history.test"
 docker run --rm --network none --read-only --user 1000:1000 \
   --tmpfs /state:rw,size=8m,mode=1777 \

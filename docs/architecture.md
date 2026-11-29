@@ -61,7 +61,8 @@ L2 application, L3 adapters, L4 presentation, L5 composition.
 | `internal/sendquota` | Automation / Producer | L3 | Cross-process send permits, connection permits, channel leases. |
 | `internal/automation` | Automation / Producer | L0 | Published language: versioned JSONL records and constants. |
 | `internal/output` | Automation / Producer | L3 | JSONL and text encoders for automation records. |
-| `internal/history` | Recording / History | L2 + L3 | Capture coverage, cursors, retention, replay and the SQLite store in one package; splits into `history`, `history/replay`, `history/sqlite` (T-100..T-102). |
+| `internal/history` | Recording / History | L2 | Domain values, policy, cursors, checkpoints and the Reader, CoverageReader and Writer ports; `history/replay` is the replay use case. |
+| `internal/history/sqlite` | Recording / History | L3 | The SQLite store behind the history ports: migrations, appends, moderation, reads, coverage, retention, search. |
 | `internal/auth` | Identity & Access | L1 + L3 | Credential value types and secrets (L1) plus OAuth protocol flows (L3); a declared compromise. |
 | `internal/storage` | Identity & Access | L3 | Unix credential-file persistence and account records. |
 | `internal/runtimeauth` | Identity & Access | L2 | User-token capability validation and refresh coordination. |
@@ -204,7 +205,7 @@ and periodic auth checks. Its reader port requires Connect/Close only; EventSub
 does not pretend to send. `internal/runtimeauth` validates capability scopes and
 coordinates token rotation using private account locks. `internal/sendquota`
 reserves global/account and canonical channel permits before producer/TUI sends.
-`internal/history` owns private SQLite WAL transactions, deduplication, retention,
+`internal/history/sqlite` owns private SQLite WAL transactions, deduplication, retention,
 moderation redaction, coverage, and opaque cursors. `internal/automation` owns
 versioned public DTOs; `internal/output` encodes safe JSONL/text records. CLI
 composition supplies cancellation and streams without starting terminal state

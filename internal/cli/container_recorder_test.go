@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -58,7 +59,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					store, err := history.Open(path)
+					store, err := sqlite.Open(path)
 					if err != nil {
 						continue
 					}
@@ -83,7 +84,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 	if ctx.Err() == nil || code != 0 {
 		t.Fatalf("signal did not stop recorder cleanly: code=%d canceled=%t", code, ctx.Err() != nil)
 	}
-	store, err := history.Open(path)
+	store, err := sqlite.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 )
@@ -72,7 +73,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 		dataDiagnostic(stderr, o, "connection_failed", err)
 		return classifyDataError(err)
 	}
-	store, err := history.OpenWriter(o.historyPath)
+	store, err := sqlite.OpenWriter(o.historyPath)
 	if err != nil {
 		dataDiagnostic(stderr, o, "storage_failed", err)
 		return exitLocalIO

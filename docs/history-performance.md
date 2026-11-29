@@ -3,8 +3,8 @@
 Measured 2026-10-12 with Go 1.27.2 on Linux x86_64. Reproduce with:
 
 ```sh
-go test -count=1 -v ./internal/history -run TestSlowConsumerWorkload
-go test -race ./internal/history
+go test -count=1 -v ./internal/history/sqlite -run TestSlowConsumerWorkload
+go test -race ./internal/history/...
 scripts/history-disk-full-smoke.sh
 go test ./internal/cli -run TestOutputBeforeCheckpointCrashReplaysDuplicate
 ```
@@ -126,8 +126,8 @@ so their cost grew with store size, and a slow flush can overflow the
 DATA-034.
 
 ```sh
-GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkAppendBatch100' -benchmem -benchtime=1s -count=5 ./internal/history
-go test ./internal/history -run 'TestMessageIDLookupsUseIdentityIndex' -v
+GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkAppendBatch100' -benchmem -benchtime=1s -count=5 ./internal/history/sqlite
+go test ./internal/history/sqlite -run 'TestMessageIDLookupsUseIdentityIndex' -v
 ```
 
 `BenchmarkAppendBatch100` and `BenchmarkAppendBatch100Replies` seed one channel

@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/history/replay"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/output"
 )
 
@@ -31,7 +32,7 @@ func consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdo
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return exitUsage
 	}
-	store, err := history.Open(o.historyPath)
+	store, err := sqlite.Open(o.historyPath)
 	if err != nil {
 		return historyFailure(ctx, stderr, o.dataOptions, "history_unavailable", err)
 	}
@@ -87,7 +88,7 @@ func historyFailure(ctx context.Context, stderr io.Writer, o dataOptions, code s
 type historyRun struct {
 	o                     consumeOptions
 	stdout, stderr        io.Writer
-	store                 *history.Store
+	store                 *sqlite.Store
 	fingerprint, selector string
 	since, until          time.Time
 }

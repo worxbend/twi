@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/output"
 )
 
@@ -23,7 +23,7 @@ func TestHistoryUpgradeRepairsLegacyNoticeWithoutRetentionChanges(t *testing.T) 
 		t.Fatal(err)
 	}
 	path := filepath.Join(directory, "history.sqlite3")
-	store, err := history.OpenWriter(path)
+	store, err := sqlite.OpenWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}

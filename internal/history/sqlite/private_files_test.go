@@ -1,0 +1,200 @@
+//go:build unix
+
+package sqlite
+
+import (
+	"github.com/worxbend/twi/internal/history"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestOpenWriterThroughSymlinkedAncestor pins how a store reached through a
+// symlinked ancestor directory is judged (DATA-035, T-075): a symlink that
+// only the user or root could have placed is followed, as for /home ->
+// var/home or a dotfile-managed ~/.local.
+func TestOpenWriterThroughSymlinkedAncestor(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	if err := os.Mkdir(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := OpenWriter(filepath.Join(link, "sub", "history.sqlite3"))
+	if err != nil {
+		t.Fatalf("OpenWriter through a trusted symlinked ancestor = %v, want nil", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(real, "sub", "history.sqlite3")); err != nil {
+		t.Fatalf("store not created in the symlink's target: %v", err)
+	}
+}
+
+// TestOpenWriterRejectsSymlinkInWritableDirectory pins the other half of the
+// DATA-035 rule: a symlink in a group- or other-writable directory could be
+// swapped by another user, so it is never followed.
+func TestOpenWriterRejectsSymlinkInWritableDirectory(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	shared := filepath.Join(root, "shared")
+	for _, dir := range []string{real, shared} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(shared, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(shared, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := OpenWriter(filepath.Join(link, "sub", "history.sqlite3"))
+	assertMessage(t, err, "history directory must not contain symlinks")
+	if _, err := os.Lstat(filepath.Join(real, "sub")); !os.IsNotExist(err) {
+		t.Fatalf("refused open created the store directory through the symlink: %v", err)
+	}
+}
+
+// TestPrivateFileMessages pins the messages a user sees for each private-file
+// rule the store, its lock and its cursor files enforce (ADR 0013).
+func TestPrivateFileMessages(t *testing.T) {
+	t.Run("symlinked store file", func(t *testing.T) {
+		s := fixture(t)
+		link := filepath.Join(privateTempDir(t), "link")
+		if err := os.Symlink(s.path, link); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Open(link)
+		assertMessage(t, err, "history path must be a regular file, not a symlink")
+	})
+	t.Run("group-readable store file", func(t *testing.T) {
+		path := writeFileWithMode(t, privateTempDir(t), "chat.db", 0o640)
+		_, err := Open(path)
+		assertMessage(t, err, "history file permissions must be private (0600)")
+	})
+	t.Run("group-readable lock file", func(t *testing.T) {
+		dir := privateTempDir(t)
+		writeFileWithMode(t, dir, "chat.db.lock", 0o644)
+		_, err := OpenWriter(filepath.Join(dir, "chat.db"))
+		assertMessage(t, err, "history file permissions must be private (0600)")
+	})
+	t.Run("group-readable directory", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "open")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		_, err := OpenWriter(filepath.Join(dir, "chat.db"))
+		assertMessage(t, err, "history directory permissions must be private (0700)")
+	})
+	t.Run("symlinked directory", func(t *testing.T) {
+		root := t.TempDir()
+		real := filepath.Join(root, "real")
+		if err := os.Mkdir(real, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(root, "link")
+		if err := os.Symlink(real, link); err != nil {
+			t.Fatal(err)
+		}
+		_, err := OpenWriter(filepath.Join(link, "chat.db"))
+		assertMessage(t, err, "history directory must not contain symlinks")
+	})
+}
+
+func TestCheckpointFileMessages(t *testing.T) {
+	t.Run("oversized cursor file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "cursor")
+		if err := os.WriteFile(path, []byte(strings.Repeat(" ", 64<<10+1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := history.ReadCheckpoint(path)
+		assertMessage(t, err, "cursor file exceeds 64 KiB")
+	})
+	t.Run("symlinked cursor file", func(t *testing.T) {
+		dir := t.TempDir()
+		target := writeFileWithMode(t, dir, "cursor", 0o600)
+		link := filepath.Join(dir, "link")
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		_, err := history.ReadCheckpoint(link)
+		assertMessage(t, err, "history path must be a regular file, not a symlink")
+	})
+	t.Run("group-readable cursor file", func(t *testing.T) {
+		path := writeFileWithMode(t, t.TempDir(), "cursor", 0o644)
+		err := history.WriteCheckpoint(path, history.Checkpoint{SchemaVersion: 1})
+		assertMessage(t, err, "history file permissions must be private (0600)")
+	})
+	t.Run("unsupported cursor version", func(t *testing.T) {
+		path := writeFileWithMode(t, t.TempDir(), "cursor", 0o600)
+		if err := os.WriteFile(path, []byte(`{"schema_version":2}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := history.ReadCheckpoint(path)
+		assertMessage(t, err, "unsupported cursor file version")
+	})
+}
+
+func TestWriteCheckpointLeavesOnlyAPrivateFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cursor")
+	want := history.Checkpoint{SchemaVersion: 1, UUID: "store", Position: 7, Fingerprint: "f"}
+	for range 2 {
+		if err := history.WriteCheckpoint(path, want); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := history.ReadCheckpoint(path)
+	if err != nil || got != want {
+		t.Fatalf("ReadCheckpoint = %+v, %v; want %+v", got, err, want)
+	}
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("cursor file mode = %v, %v; want 0600", info.Mode(), err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("cursor directory holds %d entries (%v), want only the cursor file", len(entries), err)
+	}
+}
+
+// privateTempDir returns a 0700 directory: t.TempDir applies the umask.
+func privateTempDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func writeFileWithMode(t *testing.T, dir, name string, mode os.FileMode) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func assertMessage(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}

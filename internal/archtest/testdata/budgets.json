@@ -51,8 +51,8 @@
     "func:internal/cli.runProfileSet": 79,
     "func:internal/cli.validateProducerInput": 63,
     "func:internal/doctor.TestDoctorReportsTokenValidationStates": 76,
-    "func:internal/history.TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery": 75,
-    "func:internal/history.TestSlowConsumerWorkload": 92,
+    "func:internal/history/sqlite.TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery": 75,
+    "func:internal/history/sqlite.TestSlowConsumerWorkload": 92,
     "func:internal/paths.TestEnvResolvesTodaysPaths": 202,
     "func:internal/producer.(*Service).DeliverAction": 115,
     "func:internal/render.TestRowsSnapshotNormalWidth": 82,
@@ -71,7 +71,7 @@
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
     "package-lines:internal/app": 12782,
-    "package-lines:internal/cli": 5445,
+    "package-lines:internal/cli": 5449,
     "params:internal/app.gradientForegroundText": 6,
     "params:internal/app.paneWidthOrDefault": 6,
     "params:internal/app.shellModel.paneTitleLine": 7,
@@ -99,7 +99,7 @@
     "type-fields:internal/twitch/irc.Client": 18,
     "type-fields:internal/twitch/irc.managedSession": 21,
     "type-methods:internal/app.shellModel": 299,
-    "type-methods:internal/history.Store": 30
+    "type-methods:internal/history/sqlite.Store": 30
   },
   "reasons": {
     "file:internal/theme/presets.go": "data table: theme presets stay in one file (plan 4.10; UI-027 rejected the split)"

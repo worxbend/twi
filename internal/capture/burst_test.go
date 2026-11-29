@@ -10,6 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -25,7 +26,7 @@ func TestAttachmentSurvivesBurst(t *testing.T) {
 		t.Skip("wall-clock burst test; seeds 50k rows")
 	}
 	const seeded, burst, perTick = 50_000, 2_000, 20
-	store, err := history.OpenWriter(filepath.Join(t.TempDir(), "private", "history.db"))
+	store, err := sqlite.OpenWriter(filepath.Join(t.TempDir(), "private", "history.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func burstMessageID(index int) string { return fmt.Sprintf("m%d", index) }
 
 // seedBurstStore appends count plain messages through AppendBatch, so the
 // seeded rows match what capture writes.
-func seedBurstStore(t *testing.T, store *history.Store, count int, at time.Time) {
+func seedBurstStore(t *testing.T, store *sqlite.Store, count int, at time.Time) {
 	t.Helper()
 	for start := 0; start < count; start += history.MaxBatch {
 		batch := make([]automation.Record, 0, history.MaxBatch)

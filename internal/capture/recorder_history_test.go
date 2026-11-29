@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -21,13 +22,13 @@ import (
 type historyRecorder struct {
 	*Recorder
 	path  string
-	store *history.Store
+	store *sqlite.Store
 }
 
 func openHistory(t *testing.T, channels ...string) *historyRecorder {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "chat.db")
-	store, err := history.OpenWriter(path)
+	store, err := sqlite.OpenWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,9 +49,9 @@ func (h *historyRecorder) close(t *testing.T) error {
 	return err
 }
 
-func (h *historyRecorder) reader(t *testing.T) *history.Store {
+func (h *historyRecorder) reader(t *testing.T) *sqlite.Store {
 	t.Helper()
-	s, err := history.Open(h.path)
+	s, err := sqlite.Open(h.path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,15 +13,9 @@ var knownViolations = map[string]string{
 	"internal/cli -> internal/twitch/irc":           "T-132",
 	"internal/config -> internal/theme":             "T-121",
 	"internal/config -> internal/twitch":            "T-121",
-	"internal/history -> database/sql":              "T-102",
-	"internal/history -> internal/paths":            "T-102",
-	"internal/history -> modernc.org/sqlite":        "T-102",
 	"internal/producer -> internal/runtimeauth":     "T-110",
 	"internal/producer -> internal/sendquota":       "T-110",
 	"internal/runtimeauth -> internal/twitch/helix": "T-108",
-
-	// Allowed edges reaching SQLite only through history's T-102 entries (ADR 0011).
-	"internal/history/replay -> internal/history": "T-102",
 }
 
 // knownTestViolations lists test-file edges that break testFileRules today.

@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -156,7 +157,7 @@ func runRecordOverflowScript(t *testing.T, selected, ready []string) string {
 
 func assertRecordedCoverage(t *testing.T, path string, want recordedCoverage) {
 	t.Helper()
-	store, err := history.Open(path)
+	store, err := sqlite.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +266,7 @@ func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 	if code != exitLocalIO {
 		t.Fatalf("code = %d, want %d (stderr %q)", code, exitLocalIO, stderr.String())
 	}
-	store, err := history.Open(path)
+	store, err := sqlite.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,16 +7,17 @@ import (
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
-func historyFixture(t *testing.T, n int) (string, *history.Store, time.Time) {
+func historyFixture(t *testing.T, n int) (string, *sqlite.Store, time.Time) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
-	s, e := history.OpenWriter(path)
+	s, e := sqlite.OpenWriter(path)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -108,7 +109,7 @@ func TestHistoryTailDoesNotReplayWholeStore(t *testing.T) {
 
 type appendDuringReplay struct {
 	bytes.Buffer
-	store    *history.Store
+	store    *sqlite.Store
 	appended bool
 	err      error
 }

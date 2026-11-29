@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/livechat"
 )
 
@@ -12,7 +13,7 @@ import (
 // source's channels.
 func openHistoryFeed(path string) livechat.HistoryOpener {
 	return func(ctx context.Context, channels []string, tail int) (livechat.HistoryFeed, int64, error) {
-		store, err := history.Open(path)
+		store, err := sqlite.Open(path)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -31,7 +32,7 @@ func openHistoryFeed(path string) livechat.HistoryOpener {
 // historyFeed adapts a history.Store and its tail query to
 // livechat.HistoryFeed until history.Reader can become the port (T-102).
 type historyFeed struct {
-	store *history.Store
+	store *sqlite.Store
 	query history.Query
 }
 

@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"context"
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,7 +95,7 @@ func TestBrokenPipeExitContracts(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state", "history.db")
-	store, err := history.OpenWriter(path)
+	store, err := sqlite.OpenWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}

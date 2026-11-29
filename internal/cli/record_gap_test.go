@@ -13,7 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -143,7 +143,7 @@ func TestRecordPersistsGapReasonsVerbatim(t *testing.T) {
 
 func storedGapCauses(t *testing.T, path string) []string {
 	t.Helper()
-	store, err := history.Open(path)
+	store, err := sqlite.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

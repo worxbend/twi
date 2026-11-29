@@ -12,7 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/twitch"
@@ -86,7 +86,7 @@ func openChatRecorder(ctx context.Context, path string, channels []string, trans
 	if path == "" {
 		return nil, func() error { return nil }, nil
 	}
-	store, err := history.OpenWriter(path)
+	store, err := sqlite.OpenWriter(path)
 	if err != nil {
 		return nil, nil, err
 	}

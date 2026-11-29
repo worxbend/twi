@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/output"
 	"io"
 	"time"
@@ -62,13 +63,13 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) ex
 		dataDiagnostic(stderr, o, "invalid_arguments", err)
 		return exitUsage
 	}
-	var store *history.Store
+	var store *sqlite.Store
 	// Maintenance requires an existing database. Upgrade never changes retention
 	// policy or starts network recording; dry-run pruning remains read-only.
 	if args[0] == "upgrade" || args[0] == "prune" && !dry {
-		store, err = history.OpenExistingWriterContext(ctx, o.historyPath)
+		store, err = sqlite.OpenExistingWriterContext(ctx, o.historyPath)
 	} else {
-		store, err = history.Open(o.historyPath)
+		store, err = sqlite.Open(o.historyPath)
 	}
 	if err != nil {
 		dataDiagnostic(stderr, o, "history_unavailable", err)
