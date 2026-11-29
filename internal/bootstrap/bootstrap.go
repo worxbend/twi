@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/cli"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/irc"
@@ -30,6 +31,8 @@ func Dependencies(environ []string) cli.Dependencies {
 		OpenHistoryReader:         w.openSQLiteHistoryReader,
 		OpenHistoryWriter:         w.openSQLiteHistoryWriter,
 		OpenExistingHistoryWriter: w.openExistingSQLiteHistoryWriter,
+		OpenCredentialStore:       openCredentialStore,
+		ListAccounts:              storage.ListNamedAccounts,
 	}
 }
 

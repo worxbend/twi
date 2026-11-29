@@ -12,7 +12,9 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -43,7 +45,18 @@ func testDependencies() Dependencies {
 		OpenHistoryReader:         sqliteHistory.openHistoryReader,
 		OpenHistoryWriter:         sqliteHistory.openHistoryWriter,
 		OpenExistingHistoryWriter: sqliteHistory.openExistingHistoryWriter,
+		OpenCredentialStore:       openFileCredentialStore,
+		ListAccounts:              storage.ListNamedAccounts,
 	}
+}
+
+// openFileCredentialStore opens the real credential file stores, as
+// bootstrap does.
+func openFileCredentialStore(env paths.Env, account string) (credentials.Store, error) {
+	if account != "" {
+		return storage.NewNamedCredentialStore(env, account)
+	}
+	return storage.NewDefaultCredentialStore(env)
 }
 
 // sqliteHistory opens real SQLite history stores, as bootstrap does. Each

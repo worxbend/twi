@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
@@ -15,16 +17,16 @@ func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	store := storagetest.NewMemoryCredentialStore()
-	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "named", ClientID: "named-client", AccessToken: secret.NewSecret("named-access"), RefreshToken: secret.NewSecret("named-refresh")}); err != nil {
+	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "named", ClientID: "named-client", AccessToken: secret.NewSecret("named-access"), RefreshToken: secret.NewSecret("named-refresh")}); err != nil {
 		t.Fatal(err)
 	}
-	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
+	r.newNamedCredentialStore = func(name string) (credentials.Store, error) {
 		if name != "work" {
 			t.Fatalf("account=%s", name)
 		}
 		return store, nil
 	}
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
+	r.newCredentialStore = func() (credentials.Store, error) {
 		t.Fatal("explicit account fell back to default credentials")
 		return nil, nil
 	}
@@ -41,7 +43,7 @@ func TestExplicitAccountOverridesDefaultCredentials(t *testing.T) {
 func TestMissingExplicitAccountCannotUseEnvironmentToken(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
-	r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return storagetest.NewMemoryCredentialStore(), nil }
+	r.newNamedCredentialStore = func(string) (credentials.Store, error) { return storagetest.NewMemoryCredentialStore(), nil }
 	cfg := config.Default()
 	cfg.Twitch.OAuthToken = "environment-access"
 	if _, err := r.applyAccountCredentials(context.Background(), &cfg, "missing"); err == nil {
@@ -53,7 +55,7 @@ func TestExplicitAccountCannotIgnoreUnavailableStore(t *testing.T) {
 	t.Parallel()
 	for _, storeErr := range []error{nil, storage.ErrUnsupportedCredentialFilePlatform} {
 		r := newTestRunner(t)
-		r.newNamedCredentialStore = func(string) (storage.CredentialStore, error) { return nil, storeErr }
+		r.newNamedCredentialStore = func(string) (credentials.Store, error) { return nil, storeErr }
 		cfg := config.Default()
 		cfg.Twitch.OAuthToken = "environment-access"
 		if _, err := r.applyAccountCredentials(context.Background(), &cfg, "work"); err == nil {
@@ -81,7 +83,7 @@ func TestApplyStoredCredentialsShadowsOnlyADifferentConfiguredToken(t *testing.T
 			t.Parallel()
 			r := newTestRunner(t)
 			store := installMemoryCredentialStore(r)
-			if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
+			if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 				t.Fatal(err)
 			}
 			cfg := config.Default()

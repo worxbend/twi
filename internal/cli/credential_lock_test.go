@@ -9,7 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/runtimeauth"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
@@ -72,9 +71,9 @@ func TestLogoutRevokesAndDeletesInsideTheCredentialLock(t *testing.T) {
 	r := newTestRunner(t)
 	store := installSavedDefault(r)
 	fake := installFakeTwitchID(t, r, idAnswer{}, idRevoked)
-	var locked []storage.CredentialStore
+	var locked []credentials.Store
 	revokesInside, presentAfter := -1, true
-	r.lockCredentials = func(_ context.Context, s storage.CredentialStore, action func() error) error {
+	r.lockCredentials = func(_ context.Context, s credentials.Store, action func() error) error {
 		locked = append(locked, s)
 		err := action()
 		revokesInside = len(fake.requests().revokes)
@@ -84,7 +83,7 @@ func TestLogoutRevokesAndDeletesInsideTheCredentialLock(t *testing.T) {
 
 	run := runCLI(t, r, "logout", "--config", missingConfig(t))
 
-	if run.code != 0 || len(locked) != 1 || locked[0] != storage.CredentialStore(store) || revokesInside != 1 || presentAfter {
+	if run.code != 0 || len(locked) != 1 || locked[0] != credentials.Store(store) || revokesInside != 1 || presentAfter {
 		t.Fatalf("exit %d locks %d revokes inside %d present after %t; want one lock around the revoke and the delete", run.code, len(locked), revokesInside, presentAfter)
 	}
 }
@@ -95,7 +94,7 @@ func TestLogoutLockFailureKeepsTheCredentials(t *testing.T) {
 	r := newTestRunner(t)
 	store := installSavedDefault(r)
 	fake := installFakeTwitchID(t, r, idAnswer{}, idRevoked)
-	r.lockCredentials = func(context.Context, storage.CredentialStore, func() error) error {
+	r.lockCredentials = func(context.Context, credentials.Store, func() error) error {
 		return errors.New("lock unavailable")
 	}
 
@@ -111,8 +110,8 @@ func TestLoginSessionSavesUnderTheStoreLock(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	store := installMemoryCredentialStore(r)
-	var locked storage.CredentialStore
-	r.lockCredentials = func(_ context.Context, s storage.CredentialStore, action func() error) error {
+	var locked credentials.Store
+	r.lockCredentials = func(_ context.Context, s credentials.Store, action func() error) error {
 		locked = s
 		return action()
 	}
@@ -121,7 +120,7 @@ func TestLoginSessionSavesUnderTheStoreLock(t *testing.T) {
 	if !ok || session.Lock == nil {
 		t.Fatalf("loginSession ok %t lock set %t", ok, session.Lock != nil)
 	}
-	if err := session.Lock(context.Background(), func() error { return nil }); err != nil || locked != storage.CredentialStore(store) {
-		t.Fatalf("session lock error = %v, locked the login store %t", err, locked == storage.CredentialStore(store))
+	if err := session.Lock(context.Background(), func() error { return nil }); err != nil || locked != credentials.Store(store) {
+		t.Fatalf("session lock error = %v, locked the login store %t", err, locked == credentials.Store(store))
 	}
 }

@@ -20,7 +20,6 @@ import (
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/sendquota"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -28,7 +27,7 @@ import (
 func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
-	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store unreadable") }
+	r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store unreadable") }
 	var stderr bytes.Buffer
 
 	sender, code := r.chatSender(context.Background(), config.Default(), "", &stderr)
@@ -70,7 +69,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	store := installMemoryCredentialStore(r)
-	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
+	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 		t.Fatal(err)
 	}
 	r.newLiveTokenValidator = func() auth.TokenValidator {
@@ -91,7 +90,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 
 	runCLI(t, r, "chat", "--allow-send", "--config", t.TempDir()+"/missing.toml", "--channel", "someone")
 
-	if senderStatus.Source != credentials.SourceStore || senderStatus.Store != storage.CredentialStore(store) {
+	if senderStatus.Source != credentials.SourceStore || senderStatus.Store != credentials.Store(store) {
 		t.Fatalf("sender status source %v, store %v; want the saved store's status", senderStatus.Source, senderStatus.Store)
 	}
 }

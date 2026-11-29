@@ -90,11 +90,11 @@ history storage change and must respect ADR 0007 and ADR 0008.
 | Layer | Packages | Rule |
 | --- | --- | --- |
 | L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/rivo/uniseg` (`textsafe`, `emoji`, `termtext`). No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
-| L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `Scope`, `RefreshResult`, `TokenIdentity`, `TokenValidationResult`, `AuthorizationGrant`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
-| L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `storage` record types). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
+| L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `SavedCredential`, `Scope`, `RefreshResult`, `TokenIdentity`, `TokenValidationResult`, `AuthorizationGrant`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
+| L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `storage` for one error sentinel). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
 | L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits) and `debuglog` (logger); `doctor` may import `config` and `storage` (read-only checks). |
 | L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`, `capture` interfaces). Never imports L3 or L5, with four declared exceptions for `app` only: `config` (UI preference types), `debuglog` (Logger), `assets` (`EmoteIndex`), `notify` (`Throttle` only, a pure rate limit; delivery goes through app's `SystemNotifier` port, T-125). `app/<sub>` never imports `app`. |
-| L5 Composition | `bootstrap`, `cli`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClient`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` remains a known violation, see Composition root). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
+| L5 Composition | `bootstrap`, `cli`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClient`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` since T-205, see Composition root). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
 
 Known compromises:
 
@@ -102,11 +102,17 @@ Known compromises:
   package. Do not split it unless a cycle forces it. The import test treats
   `auth` as L1 for importers and allows its `net/http` and `twitch/jsonbody`
   use.
-- `credentials` (L2, T-107) uses `storage.CredentialRecord.WithRefreshedTokens`
-  and `storage.Describer`, and returns `config.TwitchConfig` from `Resolve`.
-  The edges `credentials -> storage` and `credentials -> config` are declared.
-  A `credentials.Store` port over `auth.Credential` is deferred until
-  `auth.Credential` is the only credential model (T-104).
+- `credentials` (L2, T-107) returns `config.TwitchConfig` from `Resolve`,
+  and reads `storage.ErrUnsupportedCredentialFilePlatform` so a platform
+  without saved credentials leaves the default store optional. The edges
+  `credentials -> storage` and `credentials -> config` are declared.
+  Amendment 2026-11-29 (T-205): `credentials.Store` (load, save, delete an
+  `auth.SavedCredential`) is the port to a saved-credential store, with the
+  optional `credentials.Describer` (`Label`, `Location`; the location keys
+  the store's credential lock). The record moved from `storage` to
+  `auth.SavedCredential`, and the account-name rule to
+  `auth.ValidateAccountName`, so `storage` implements the port structurally
+  and still imports no L2 package.
   As built: `Resolve(ctx, base, open, account)` takes a store opener, so
   open and load failures share one tolerance rule; `PersistRotation` and
   `ReloadSaved` back the `runtimeauth` Persist and Reload hooks, and
@@ -147,12 +153,13 @@ Amendment 2026-11-29 (T-132), as built:
   `twitch/eventsub` and `history/sqlite` (archtest
   `TestOnlyBootstrapImportsTransportAdapters`). Nothing imports bootstrap
   except `cmd/twi`; bootstrap imports cli, so cli can never import it.
-- `cli -> storage` stays a known violation. cli's login, logout, account
-  and credential-lock code uses `storage.CredentialStore`,
-  `storage.CredentialRecord` and `storage.Describer`, and
-  `credentials.Opener` returns `storage.CredentialStore`. Removing the edge
-  needs the `credentials.Store` port over `auth.Credential` that the
-  `credentials` compromise above defers; a type alias would only hide it.
+- Amendment 2026-11-29 (T-205): cli no longer imports `storage`.
+  `cli.Dependencies` carries `OpenCredentialStore(env, account)` (a
+  `credentials.Store`; an empty account is the default store) and
+  `ListAccounts(env)`, which bootstrap backs with the credential file store.
+  cli passes the runner's environment, so tests that change it still reach
+  the matching store. Login, logout, account and the credential lock work
+  on `credentials.Store` and `auth.SavedCredential`.
 
 ### Allowed import edges
 
@@ -172,7 +179,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `livechat` | `twitch`, `auth` (identity values, T-120), `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
 | `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
-| `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
+| `credentials` | `auth`, `secret`, `storage` (declared compromise: `ErrUnsupportedCredentialFilePlatform`), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
 | `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075); `runtimeapp` also `broadcast` (`ModeratedChannelLookup` role proof, T-120) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
 | `broadcast` | `twitch` | none | adapters, UI |
 | `history` (root) | `automation`, `twitch`, `privatefs` (cursor files, T-075) | none | `database/sql`, `modernc.org/sqlite`, `chatservice`, `output`, adapters, UI |
@@ -195,7 +202,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
 | `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` (`Throttle` only; delivery goes through the `SystemNotifier` port, T-125) | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
 | `app/<sub>` | same as `app` minus `app` itself | same | `app` |
-| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor` | none | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (known violation, see Composition root), `sendquota`, `assets`, `notify` |
+| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor` | none | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (since T-205), `sendquota`, `assets`, `notify` |
 | `bootstrap` | everything except `app` internals and `cmd/twi`; the only importer of `twitch/irc\|helix\|eventsub` and `history/sqlite` | all | `cmd/twi` |
 | `cmd/twi` | `cli`, `bootstrap` | none | everything else |
 | any production file | | | any `*test` support package (`twitchtest`, `authtest`, `storagetest`, `livechattest`, `historytest`, `broadcasttest`, `adaptertest`, `archtest`) |
@@ -206,7 +213,7 @@ each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `animation -> render`, `animation -> charm.land/bubbletea` (T-123),
 `cli -> animation` (T-078),
 `cli -> assets|sendquota|storage|twitch/irc|twitch/helix|twitch/eventsub`
-(T-132; all but `storage` removed, see Composition root), `config -> theme` (T-121), `debuglog -> auth`
+(T-132; `storage` by T-205), `config -> theme` (T-121), `debuglog -> auth`
 (T-079), `doctor -> render|animation|theme` (T-078),
 `history -> database/sql`, `history -> modernc.org/sqlite`,
 `history -> paths` (T-102),

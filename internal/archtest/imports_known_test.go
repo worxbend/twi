@@ -5,7 +5,6 @@ package archtest
 // Remove an entry in the commit that removes its edge. Never add one to land
 // a new edge: amend ADR 0011 and productionRules instead.
 var knownViolations = map[string]string{
-	"internal/cli -> internal/storage":        "credentials.Store port, after T-104 (ADR 0011 Composition root)",
 	"internal/producer -> internal/sendquota": "T-110",
 }
 

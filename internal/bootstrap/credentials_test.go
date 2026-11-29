@@ -10,7 +10,6 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
@@ -23,7 +22,7 @@ import (
 func TestStoredRuntimeAuthPersistsRotations(t *testing.T) {
 	t.Parallel()
 	store := storagetest.NewMemoryCredentialStore()
-	if err := store.SaveCredentials(context.Background(), storage.CredentialRecord{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
+	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 		t.Fatal(err)
 	}
 	var senderAuth runtimeauth.Config

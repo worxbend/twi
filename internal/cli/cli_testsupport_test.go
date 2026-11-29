@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/auth/authtest"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
@@ -158,14 +159,14 @@ func fakeLoginSuccess(accessToken, refreshToken string) auth.LoginResult {
 
 func installMemoryCredentialStore(r *runner) *storagetest.MemoryCredentialStore {
 	store := storagetest.NewMemoryCredentialStore()
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
+	r.newCredentialStore = func() (credentials.Store, error) {
 		return store, nil
 	}
 	return store
 }
 
 // failingCredentialStore returns a store whose every operation fails with err.
-func failingCredentialStore(err error) storage.CredentialStore {
+func failingCredentialStore(err error) credentials.Store {
 	return storagetest.FailingCredentialStore{Err: err}
 }
 
@@ -222,7 +223,7 @@ func assertOutputDoesNotContain(t *testing.T, output string, values ...string) {
 
 // writeStoredCredentialFixture saves record in the default credential file
 // of r's environment.
-func writeStoredCredentialFixture(t *testing.T, r *runner, record storage.CredentialRecord) {
+func writeStoredCredentialFixture(t *testing.T, r *runner, record auth.SavedCredential) {
 	t.Helper()
 	store, err := storage.NewDefaultCredentialFileStore(paths.FromEnviron(r.environ))
 	if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {

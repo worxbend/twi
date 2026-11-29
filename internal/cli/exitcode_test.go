@@ -20,7 +20,6 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/producer"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -58,7 +57,7 @@ var exitPins = []exitPin{
 	// T-199: saved credentials that fail to load are local storage, as in
 	// produce and consume (was 1).
 	{name: "chat credential store failure is local storage", want: 7, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 		return liveChatArgs(t)
 	}},
 	{name: "chat without a token is a credential failure", want: 3, stderr: "missing Twitch credentials", args: func(t *testing.T, r *runner) []string {
@@ -94,7 +93,7 @@ var exitPins = []exitPin{
 	// path, as T-199 made live chat (was 4 here).
 	{name: "chat history send credential store failure is local storage", want: 7, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
 		path, _, _ := historyFixture(t, 1)
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}
 	}},
 	// CLI-003: the history sender opens delivery through the openDelivery seam.
@@ -109,7 +108,7 @@ var exitPins = []exitPin{
 	// CLI-003: the history sender loads the --account store, not the default.
 	{name: "chat history send named account store failure is local storage", want: 7, stderr: "load credentials: named store work broken", args: func(t *testing.T, r *runner) []string {
 		path, _, _ := historyFixture(t, 1)
-		r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
+		r.newNamedCredentialStore = func(name string) (credentials.Store, error) {
 			return nil, fmt.Errorf("named store %s broken", name)
 		}
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send", "--account", "work"}
@@ -120,7 +119,7 @@ var exitPins = []exitPin{
 		r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
 			return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
 		}
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--transport", "eventsub", "--allow-send"}
 	}},
 
@@ -135,12 +134,12 @@ var exitPins = []exitPin{
 	}},
 	{name: "login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(r)
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login without a credential store is local storage", want: 7, stderr: "prepare credential storage: credential store unavailable", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(r)
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, nil }
 		return []string{"login", "--config", missingConfig(t)}
 	}},
 	{name: "login credential save failure is local storage", want: 7, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
@@ -160,12 +159,12 @@ var exitPins = []exitPin{
 	}},
 	{name: "device login credential store failure is local storage", want: 7, stderr: "prepare credential storage: store broken", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(r)
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 	{name: "device login without a credential store is local storage", want: 7, stderr: "prepare credential storage: credential store unavailable", args: func(t *testing.T, r *runner) []string {
 		withLoginClient(r)
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, nil }
 		return []string{"login", "--device", "--config", missingConfig(t)}
 	}},
 	{name: "device login credential save failure is local storage", want: 7, stderr: "save credentials: disk full", args: func(t *testing.T, r *runner) []string {
@@ -190,7 +189,7 @@ var exitPins = []exitPin{
 		return []string{"logout", "--config", unparsableConfig(t)}
 	}},
 	{name: "logout credential store failure is local storage", want: 7, stderr: "open credential store: store broken", args: func(t *testing.T, r *runner) []string {
-		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+		r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 		return []string{"logout", "--config", missingConfig(t)}
 	}},
 	{name: "logout without a credential store is local storage", want: 7, stderr: "open credential store: credential store unavailable", args: func(t *testing.T, r *runner) []string {
@@ -346,7 +345,7 @@ func liveChatArgs(t *testing.T) []string {
 }
 
 func withoutCredentialStore(r *runner) {
-	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+	r.newCredentialStore = func() (credentials.Store, error) { return nil, nil }
 }
 
 func withLiveToken(t *testing.T, r *runner, status auth.TokenValidationStatus) {

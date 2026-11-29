@@ -10,7 +10,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/credentials"
 )
 
 // twitchConnectionsURL is where a user disconnects twi's Twitch app, which
@@ -135,7 +135,7 @@ func (r *runner) logout(ctx context.Context, opts logoutOptions, in invocation) 
 // revokeAndDelete revokes the saved credentials, unless opts.localOnly, then
 // deletes them. It runs inside the store's credential lock, so a refresh
 // cannot rotate the tokens between the read and the delete.
-func (d credentialDeps) revokeAndDelete(ctx context.Context, store storage.CredentialStore, opts logoutOptions, configured config.TwitchConfig, in invocation) exitCode {
+func (d credentialDeps) revokeAndDelete(ctx context.Context, store credentials.Store, opts logoutOptions, configured config.TwitchConfig, in invocation) exitCode {
 	outcome := localOnlyOutcome
 	if !opts.localOnly {
 		var proceed bool
@@ -154,7 +154,7 @@ func (d credentialDeps) revokeAndDelete(ctx context.Context, store storage.Crede
 // revokeSaved loads the saved record and revokes it. proceed is false when
 // there is nothing to delete. A record that cannot be read (a too-open file,
 // say) cannot be revoked, but is still deleted.
-func (d credentialDeps) revokeSaved(ctx context.Context, store storage.CredentialStore, opts logoutOptions, configured config.TwitchConfig, in invocation) (logoutOutcome, bool) {
+func (d credentialDeps) revokeSaved(ctx context.Context, store credentials.Store, opts logoutOptions, configured config.TwitchConfig, in invocation) (logoutOutcome, bool) {
 	record, present, err := store.LoadCredentials(ctx)
 	if err != nil {
 		warnNotRevoked(in.stderr, "could not read the saved credentials to revoke them: "+config.RedactDisplayValue(err.Error()))
@@ -170,7 +170,7 @@ func (d credentialDeps) revokeSaved(ctx context.Context, store storage.Credentia
 // revokeRecord ends record's grant at Twitch. The configured client secret
 // goes with it (ADR 0010: a record never holds one), and the configured
 // client ID stands in when the record lacks its own.
-func (d credentialDeps) revokeRecord(ctx context.Context, record storage.CredentialRecord, configured config.TwitchConfig, stderr io.Writer) logoutOutcome {
+func (d credentialDeps) revokeRecord(ctx context.Context, record auth.SavedCredential, configured config.TwitchConfig, stderr io.Writer) logoutOutcome {
 	credential := record.Credential()
 	credential.Client.Secret = configured.ClientSecret
 	if strings.TrimSpace(credential.Client.ID) == "" {

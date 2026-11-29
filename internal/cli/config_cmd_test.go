@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 )
@@ -37,7 +38,7 @@ func TestConfigShowLoadsStoredCredentialsAndRedactsTokens(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 
-	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
+	writeStoredCredentialFixture(t, r, auth.SavedCredential{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",
@@ -76,17 +77,17 @@ func TestConfigShowIgnoresUnsupportedCredentialFileFallback(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		hook func() (storage.CredentialStore, error)
+		hook func() (credentials.Store, error)
 	}{
 		{
 			name: "constructor error",
-			hook: func() (storage.CredentialStore, error) {
+			hook: func() (credentials.Store, error) {
 				return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
 			},
 		},
 		{
 			name: "load error",
-			hook: func() (storage.CredentialStore, error) {
+			hook: func() (credentials.Store, error) {
 				return failingCredentialStore(fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)), nil
 			},
 		},
@@ -113,7 +114,7 @@ func TestConfigShowWarnsAndContinuesWhenCredentialStoreFails(t *testing.T) {
 
 	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
 
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
+	r.newCredentialStore = func() (credentials.Store, error) {
 		return nil, errors.New("keyring unavailable")
 	}
 

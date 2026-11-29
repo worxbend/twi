@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/auth/authtest"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -386,7 +387,7 @@ func TestLoginUnsupportedCredentialFileFallbackFailsBeforeBrowser(t *testing.T) 
 	setEnv(r, "TWI_TWITCH_CLIENT_ID=client-id")
 	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=client-secret")
 
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
+	r.newCredentialStore = func() (credentials.Store, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use environment variables or a private flat config file; oauth:storage-secret state=state-secret client_secret=client-secret", storage.ErrUnsupportedCredentialFilePlatform)
 	}
 	flowStarted := false

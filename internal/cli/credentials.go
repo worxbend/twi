@@ -3,11 +3,11 @@ package cli
 import (
 	"context"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/runtimeauth"
-	"github.com/worxbend/twi/internal/storage"
 )
 
 // credentialStore opens the store of the named account, or the default store
@@ -21,7 +21,7 @@ func (d credentialDeps) credentialStore(account string) (credentials.Store, erro
 
 // lockCredentialStore runs action holding store's credential lock under
 // env's state directory; a store without a lock runs it unlocked.
-func lockCredentialStore(ctx context.Context, env paths.Env, store storage.CredentialStore, action func() error) error {
+func lockCredentialStore(ctx context.Context, env paths.Env, store credentials.Store, action func() error) error {
 	key := credentials.LockKey(store)
 	if key == "" {
 		return action()
@@ -35,7 +35,7 @@ func validateAccount(name string) error {
 	if name == "" {
 		return nil
 	}
-	return storage.ValidateAccountName(name)
+	return auth.ValidateAccountName(name)
 }
 
 // applyAccountCredentials resolves the credentials of account (the default

@@ -14,9 +14,9 @@ import (
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 )
 
 // Dependencies are the adapters the commands run on. internal/bootstrap
@@ -46,6 +46,10 @@ type Dependencies struct {
 	OpenHistoryReader         func(path string) (HistoryReadStore, error)
 	OpenHistoryWriter         func(path string) (HistoryWriteStore, error)
 	OpenExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
+	// OpenCredentialStore opens account's credential store under env, the
+	// default store when empty; ListAccounts lists env's named accounts.
+	OpenCredentialStore func(env paths.Env, account string) (credentials.Store, error)
+	ListAccounts        func(env paths.Env) ([]string, error)
 }
 
 // HistoryReadStore is what the history readers use of a store opened
@@ -84,15 +88,16 @@ type historyDeps struct {
 	openExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
 }
 
-// credentialDeps opens the default and the named credential stores, and
-// revokes saved tokens through tokenEndpoint (zero: Twitch production).
+// credentialDeps opens and lists the credential stores, and revokes saved
+// tokens through tokenEndpoint (zero: Twitch production).
 // lockCredentials runs an action holding a store's credential lock, the one
 // token refreshes of that store hold.
 type credentialDeps struct {
-	newCredentialStore      func() (storage.CredentialStore, error)
-	newNamedCredentialStore func(string) (storage.CredentialStore, error)
+	newCredentialStore      func() (credentials.Store, error)
+	newNamedCredentialStore func(string) (credentials.Store, error)
+	listAccounts            func(paths.Env) ([]string, error)
 	tokenEndpoint           auth.TokenEndpoint
-	lockCredentials         func(ctx context.Context, store storage.CredentialStore, action func() error) error
+	lockCredentials         func(ctx context.Context, store credentials.Store, action func() error) error
 }
 
 // chatDeps builds the live IRC chat source and runs the TUI over a source.

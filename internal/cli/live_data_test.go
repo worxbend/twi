@@ -14,7 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -74,7 +73,7 @@ func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
 	for _, tt := range makeDataReaderCases {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newTestRunner(t, "TWI_TWITCH_OAUTH_TOKEN="+tt.token)
-			r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+			r.newCredentialStore = func() (credentials.Store, error) { return nil, nil }
 			var built ReaderRequest
 			r.newReader = func(_ config.Config, _ credentials.Resolution, req ReaderRequest) (*chatservice.Service, error) {
 				built = req

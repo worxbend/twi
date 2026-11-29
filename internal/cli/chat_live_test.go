@@ -128,7 +128,7 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 
 	setEnv(r, "TWI_TWITCH_USERNAME=viewer")
 	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:env-secret-token")
-	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
+	writeStoredCredentialFixture(t, r, auth.SavedCredential{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",
@@ -337,7 +337,7 @@ func TestLiveChatEnvCredentialsIgnoreUnsupportedCredentialFileFallback(t *testin
 	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:secret-token")
 	r.installValidLiveTokenValidator(t, "viewer")
 
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
+	r.newCredentialStore = func() (credentials.Store, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use env/config; oauth:stored-secret", storage.ErrUnsupportedCredentialFilePlatform)
 	}
 	fake := livechattest.NewFake(1)

@@ -15,7 +15,6 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 )
 
 const (
@@ -143,7 +142,7 @@ func (d credentialDeps) loginSession(ctx context.Context, opts loginOptions, rep
 }
 
 // prepareLoginStore opens the credential store a login of account saves to.
-func (d credentialDeps) prepareLoginStore(account string) (storage.CredentialStore, error) {
+func (d credentialDeps) prepareLoginStore(account string) (credentials.Store, error) {
 	store, err := d.credentialStore(account)
 	if err == nil && store == nil {
 		err = errors.New(credentialStoreUnavailableMsg)

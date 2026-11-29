@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
@@ -34,7 +34,7 @@ var (
 // and, when store is set, whether it still held a record at each revoke.
 type fakeTwitchID struct {
 	mu     sync.Mutex
-	store  storage.CredentialStore
+	store  credentials.Store
 	revoke []idAnswer
 	token  idAnswer
 	seen   idRequests
@@ -86,8 +86,8 @@ func (f *fakeTwitchID) requests() idRequests {
 	return idRequests{revokes: slices.Clone(f.seen.revokes), grants: slices.Clone(f.seen.grants), savedAtRevoke: slices.Clone(f.seen.savedAtRevoke)}
 }
 
-func savedRecord() storage.CredentialRecord {
-	return storage.CredentialRecord{Login: "viewer", ClientID: "saved-client", AccessToken: "saved-access", RefreshToken: "saved-refresh"}
+func savedRecord() auth.SavedCredential {
+	return auth.SavedCredential{Login: "viewer", ClientID: "saved-client", AccessToken: "saved-access", RefreshToken: "saved-refresh"}
 }
 
 // installSavedDefault seeds the default store with savedRecord.
@@ -102,7 +102,7 @@ func installSavedNamed(t *testing.T, r *runner) *storagetest.MemoryCredentialSto
 	t.Helper()
 	store := storagetest.NewMemoryCredentialStore()
 	store.SetCredentials(savedRecord())
-	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
+	r.newNamedCredentialStore = func(name string) (credentials.Store, error) {
 		if name != "work" {
 			t.Errorf("account = %q, want work", name)
 		}
@@ -111,7 +111,7 @@ func installSavedNamed(t *testing.T, r *runner) *storagetest.MemoryCredentialSto
 	return store
 }
 
-func assertDeleted(t *testing.T, store storage.CredentialStore) {
+func assertDeleted(t *testing.T, store credentials.Store) {
 	t.Helper()
 	if _, present, err := store.LoadCredentials(context.Background()); present || err != nil {
 		t.Fatalf("saved credentials present=%t err=%v, want deleted", present, err)
@@ -186,7 +186,7 @@ func TestLogoutWithoutClientIDCannotRevoke(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	store := installMemoryCredentialStore(r)
-	store.SetCredentials(storage.CredentialRecord{Login: "viewer", AccessToken: "saved-access"})
+	store.SetCredentials(auth.SavedCredential{Login: "viewer", AccessToken: "saved-access"})
 	fake := installFakeTwitchID(t, r, idAnswer{}, idRevoked)
 
 	run := runCLI(t, r, "logout", "--config", missingConfig(t))
@@ -203,7 +203,7 @@ func TestLogoutUsesTheConfiguredClientIDForARecordWithoutOne(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=config-client")
 	store := installMemoryCredentialStore(r)
-	store.SetCredentials(storage.CredentialRecord{Login: "viewer", AccessToken: "saved-access"})
+	store.SetCredentials(auth.SavedCredential{Login: "viewer", AccessToken: "saved-access"})
 	fake := installFakeTwitchID(t, r, idAnswer{}, idRevoked)
 
 	run := runCLI(t, r, "logout", "--config", missingConfig(t))
@@ -218,7 +218,7 @@ func TestLogoutOfAnAlreadyInvalidToken(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	store := installMemoryCredentialStore(r)
-	store.SetCredentials(storage.CredentialRecord{Login: "viewer", ClientID: "saved-client", AccessToken: "saved-access"})
+	store.SetCredentials(auth.SavedCredential{Login: "viewer", ClientID: "saved-client", AccessToken: "saved-access"})
 	installFakeTwitchID(t, r, idAnswer{}, idInvalidToken)
 
 	run := runCLI(t, r, "logout", "--config", missingConfig(t))

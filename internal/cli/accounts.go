@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/paths"
-	"github.com/worxbend/twi/internal/storage"
 )
 
 func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
@@ -22,7 +22,7 @@ func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
 		return exitOK
 	}
 	if len(args) == 1 && args[0] == "list" {
-		names, err := storage.ListNamedAccounts(paths.FromEnviron(r.environ))
+		names, err := r.listAccounts(paths.FromEnviron(r.environ))
 		if err != nil {
 			return fail(err)
 		}
@@ -60,15 +60,8 @@ func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
 	if err := json.NewEncoder(stdout).Encode(struct {
 		Name, Login, UserID, ClientID string
 		Scopes                        []string
-	}{Name: account, Login: record.Login, UserID: record.UserID, ClientID: record.ClientID, Scopes: accountScopes(record)}); err != nil {
+	}{Name: account, Login: record.Login, UserID: record.UserID, ClientID: record.ClientID, Scopes: auth.ScopeValues(record.Scopes)}); err != nil {
 		return exitLocalIO
 	}
 	return exitOK
-}
-func accountScopes(record storage.CredentialRecord) []string {
-	scopes := make([]string, len(record.Scopes))
-	for i, s := range record.Scopes {
-		scopes[i] = string(s)
-	}
-	return scopes
 }

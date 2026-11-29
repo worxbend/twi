@@ -14,7 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -45,13 +44,14 @@ func newRunner(deps Dependencies, environ []string) *runner {
 		openExistingHistoryWriter: deps.OpenExistingHistoryWriter,
 	}
 	r.credentialDeps = credentialDeps{
-		newCredentialStore: func() (storage.CredentialStore, error) {
-			return storage.NewDefaultCredentialStore(paths.FromEnviron(r.environ))
+		newCredentialStore: func() (credentials.Store, error) {
+			return deps.OpenCredentialStore(paths.FromEnviron(r.environ), "")
 		},
-		newNamedCredentialStore: func(name string) (storage.CredentialStore, error) {
-			return storage.NewNamedCredentialStore(paths.FromEnviron(r.environ), name)
+		newNamedCredentialStore: func(name string) (credentials.Store, error) {
+			return deps.OpenCredentialStore(paths.FromEnviron(r.environ), name)
 		},
-		lockCredentials: func(ctx context.Context, store storage.CredentialStore, action func() error) error {
+		listAccounts: deps.ListAccounts,
+		lockCredentials: func(ctx context.Context, store credentials.Store, action func() error) error {
 			return lockCredentialStore(ctx, paths.FromEnviron(r.environ), store, action)
 		},
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
@@ -35,13 +36,13 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 	t.Parallel()
 	r := newTestRunner(t)
 	store := &storagetest.MemoryCredentialStore{}
-	r.newNamedCredentialStore = func(name string) (storage.CredentialStore, error) {
+	r.newNamedCredentialStore = func(name string) (credentials.Store, error) {
 		if name != "validation" {
 			t.Fatal(name)
 		}
 		return store, nil
 	}
-	r.newCredentialStore = func() (storage.CredentialStore, error) { t.Fatal("named account fell back"); return nil, nil }
+	r.newCredentialStore = func() (credentials.Store, error) { t.Fatal("named account fell back"); return nil, nil }
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{} }
 	var stdout, stderr bytes.Buffer
 	cfg := config.Config{}
@@ -64,7 +65,7 @@ func TestDeviceLoginCanceledParentNeverSaves(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	store := &storagetest.MemoryCredentialStore{}
-	r.newCredentialStore = func() (storage.CredentialStore, error) { return store, nil }
+	r.newCredentialStore = func() (credentials.Store, error) { return store, nil }
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { return &deviceLoginStub{canceled: true} }
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -83,7 +84,7 @@ func TestDeviceLoginReportsRedactedStorageCause(t *testing.T) {
 	r := newTestRunner(t)
 	setEnv(r, "TWI_TWITCH_CLIENT_ID=client")
 	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=private-client")
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
+	r.newCredentialStore = func() (credentials.Store, error) {
 		return nil, fmt.Errorf("%w: credentials.json mode 0644; secret private-client", storage.ErrInsecureCredentialPermissions)
 	}
 
@@ -163,7 +164,7 @@ func TestDeviceFlagConflictAndDryRun(t *testing.T) {
 	}
 	r := newTestRunner(t)
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow { t.Fatal("dry-run attempted network"); return nil }
-	r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("must not access store") }
+	r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("must not access store") }
 	stdout.Reset()
 	stderr.Reset()
 	if code := r.runLoginContext(context.Background(), invocation{args: []string{"--device", "--dry-run", "--capability", "chat-read", "--config", t.TempDir() + "/missing.toml"}, stdout: &stdout, stderr: &stderr}); code != 0 {

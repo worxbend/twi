@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -104,7 +105,7 @@ func TestDoctorWarnsWhenCredentialFileFallbackUnsupported(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 
-	r.newCredentialStore = func() (storage.CredentialStore, error) {
+	r.newCredentialStore = func() (credentials.Store, error) {
 		return nil, fmt.Errorf("%w: credential-file fallback is disabled on non-Unix builds; use environment variables or a private flat config file", storage.ErrUnsupportedCredentialFilePlatform)
 	}
 	r.buildDoctorReport = func(context.Context, config.Config, error) doctor.Report {
@@ -128,7 +129,7 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 	r := newTestRunner(t)
 
 	setEnv(r, "XDG_CONFIG_HOME="+filepath.Join(t.TempDir(), "state=credential-path-secret"))
-	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
+	writeStoredCredentialFixture(t, r, auth.SavedCredential{
 		UserID:       "42",
 		Login:        "viewer",
 		DisplayName:  "Viewer",
@@ -183,7 +184,7 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 	setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:env-access-token")
 	setEnv(r, "TWI_TWITCH_REFRESH_TOKEN=env-refresh-secret")
 	setEnv(r, "TWI_TWITCH_CLIENT_ID=env-client-id")
-	writeStoredCredentialFixture(t, r, storage.CredentialRecord{
+	writeStoredCredentialFixture(t, r, auth.SavedCredential{
 		UserID:       "42",
 		Login:        "stored_viewer",
 		DisplayName:  "StoredViewer",

@@ -13,8 +13,8 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/auth/authtest"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 )
 
 // loginEventCase is one `twi login` run whose exit code, stderr and ordered
@@ -80,7 +80,7 @@ func browserSetupEventCases() []loginEventCase {
 			stderr: "prepare credential storage: store broken\n",
 			setup: func(_ *testing.T, r *runner) []string {
 				withLoginClient(r)
-				r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }
+				r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 				return []string{"login"}
 			}},
 	}
@@ -153,7 +153,7 @@ func deviceLoginEventCases() []loginEventCase {
 			stderr: "prepare credential storage: credential store unavailable\n",
 			setup: func(_ *testing.T, r *runner) []string {
 				args := device(r, &deviceLoginStub{})
-				r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
+				r.newCredentialStore = func() (credentials.Store, error) { return nil, nil }
 				return args
 			}},
 		{name: "device begin failure", code: 1, events: []string{"start", "begin_failed"},
