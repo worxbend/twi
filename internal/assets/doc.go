@@ -1,8 +1,9 @@
-// Package assets resolves chat asset metadata into safe cache events.
+// Package assets indexes the emotes a channel can use, for Ctrl+E
+// autocomplete search and the composer's quick-select row.
 //
-// It handles avatar identity lookups, Twitch emote and badge metadata, emoji
-// provider metadata, public image downloading, cache write-through, and
-// redacted asset events. Public downloads are validated and stored through
-// URL-free cache identities so debug output and renderer state do not expose
-// private or credential-shaped source values.
+// EmoteIndex fetches the global and channel emote lists through an
+// EmoteLister (Helix in production), keeps them in memory for a TTL, and
+// serves them merged as name-sorted EmoteEntry values. Concurrent lookups of
+// one uncached list share one fetch. The package does no image downloading
+// and keeps no disk cache.
 package assets
