@@ -22,11 +22,8 @@ func startLongLivedBrowser(t *testing.T, ctx context.Context) int {
 	t.Helper()
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "browser.pid")
-	script := filepath.Join(dir, "browser")
 	body := "#!/bin/sh\necho $$ > '" + pidFile + ".tmp'\nmv '" + pidFile + ".tmp' '" + pidFile + "'\nexec sleep 30\n"
-	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	script := writeBrowserScript(t, dir, body)
 	r := newTestRunner(t, "BROWSER="+script)
 	r.browserExitGracePeriod = 50 * time.Millisecond
 	if err := r.openBrowser(ctx, "https://example.test/auth"); err != nil {

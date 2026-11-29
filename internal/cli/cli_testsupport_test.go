@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -21,6 +22,24 @@ import (
 	"github.com/worxbend/twi/internal/storage/storagetest"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
+
+// writeBrowserScript writes body as an executable fake browser at
+// dir/browser and returns its path. It holds syscall.ForkLock for reading
+// while the file is open: a fork in a parallel test would otherwise inherit
+// the write descriptor and keep it until the child execs, and exec of the
+// script would fail with ETXTBSY ("text file busy"). Every fork takes
+// ForkLock for writing, so no child sees the descriptor.
+func writeBrowserScript(t *testing.T, dir, body string) string {
+	t.Helper()
+	script := filepath.Join(dir, "browser")
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(script, []byte(body), 0o700)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return script
+}
 
 // cliResult is the exit code and captured output of one runner.RunContext call.
 type cliResult struct {
