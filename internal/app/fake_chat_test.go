@@ -25,7 +25,10 @@ type FakeChatClient struct {
 	reconnectResults []error
 }
 
-var _ ChatClient = (*FakeChatClient)(nil)
+var (
+	_ ChatSource = (*FakeChatClient)(nil)
+	_ ChatSender = (*FakeChatClient)(nil)
+)
 
 type fakeSendResult struct {
 	result SendResult

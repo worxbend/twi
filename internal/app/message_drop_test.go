@@ -10,7 +10,7 @@ import (
 )
 
 type fakeDropCounter struct {
-	ChatClient
+	ChatSource
 	dropped uint64
 }
 

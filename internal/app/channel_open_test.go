@@ -34,7 +34,7 @@ func (c *joiningChatClient) PartChannel(_ context.Context, channel string) error
 	return nil
 }
 
-func emptyChannelModel(t *testing.T, client ChatClient) shellModel {
+func emptyChannelModel(t *testing.T, client ChatSource) shellModel {
 	t.Helper()
 	cfg := config.Default()
 	cfg.Features.AnimationMode = "off"
