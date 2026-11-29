@@ -159,7 +159,7 @@ func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
 		return err
 	}
 	c.channels.recordJoin(channel.String())
-	c.source.setCaptureSelected(ctx, channel.String(), true)
+	c.source.channelJoined(channel.String())
 	return nil
 }
 func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
@@ -179,6 +179,6 @@ func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
 		return err
 	}
 	c.channels.recordPart(channel.String())
-	c.source.setCaptureSelected(ctx, channel.String(), false)
+	c.source.channelParted(channel.String())
 	return nil
 }

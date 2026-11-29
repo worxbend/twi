@@ -117,11 +117,11 @@ var productionRules = []rule{
 		pkgs: []string{"internal/livechat"},
 		allow: []string{
 			"internal/twitch", "internal/chatservice", "internal/history", "internal/capture",
-			"internal/automation", "internal/automation/fromtwitch", "internal/secret", "internal/debuglog",
+			"internal/automation", "internal/secret", "internal/debuglog",
 		},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: livechat feeds the TUI but never imports UI packages, history/sqlite or Twitch adapters; " +
-			"fromtwitch until T-097 moves the recorder hand-off behind capture",
+			"capture translates the events it records (T-097)",
 	},
 	{
 		pkgs: []string{"internal/livechat/livechattest"}, allow: []string{"internal/livechat", "internal/twitch"},

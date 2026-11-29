@@ -11,7 +11,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
@@ -73,26 +72,26 @@ func TestSharedIRCServiceReconnectReplaysRuntimeChannels(t *testing.T) {
 	})
 }
 
+// nativeRecorder signals ready events and the end of a generation.
 type nativeRecorder struct {
-	records chan automation.Record
-	ready   chan string
-	lost    chan struct{}
+	ready chan string
+	lost  chan struct{}
 }
 
-func (r *nativeRecorder) Submit(record automation.Record) error { r.records <- record; return nil }
-func (r *nativeRecorder) Errors() <-chan error                  { return nil }
-func (r *nativeRecorder) Ready(_ context.Context, channel string, _ time.Time) error {
-	r.ready <- channel
-	return nil
+func (r *nativeRecorder) Offer(e chatservice.Event) {
+	if e.Kind == chatservice.EventReceived && e.Twitch.Kind == twitch.EventChannelReady {
+		r.ready <- e.Twitch.RoomState.Channel
+	}
 }
-func (r *nativeRecorder) Lost(context.Context, time.Time) error                    { r.lost <- struct{}{}; return nil }
-func (r *nativeRecorder) Loss(context.Context, time.Time, time.Time, uint64) error { return nil }
-func (r *nativeRecorder) ChannelLost(context.Context, string, time.Time) error     { return nil }
-func (r *nativeRecorder) Fail(error)                                               {}
+func (r *nativeRecorder) PartChannel(string, time.Time) {}
+func (r *nativeRecorder) JoinChannel(string)            {}
+func (r *nativeRecorder) Stop(time.Time)                { r.lost <- struct{}{} }
+func (r *nativeRecorder) Errors() <-chan error          { return nil }
+
 func TestSharedServiceTerminalFailureEndsRecordingCoverage(t *testing.T) {
 	t.Parallel()
 	reader := newFakeTwitchTransport(8)
-	recorder := &nativeRecorder{records: make(chan automation.Record, 8), ready: make(chan string, 8), lost: make(chan struct{}, 8)}
+	recorder := &nativeRecorder{ready: make(chan string, 8), lost: make(chan struct{}, 8)}
 	source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return reader, nil }})
 	}, "eventsub", recorder)

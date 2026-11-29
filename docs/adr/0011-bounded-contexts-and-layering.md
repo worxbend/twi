@@ -133,7 +133,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `twitch` | `secret` | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json`, gempir |
 | `auth` | `secret`, `textsafe`, `twitch/jsonbody` | none | UI, L2, L5 |
 | `chatservice` | `twitch` | none | UI, `livechat`, `capture`, `history`, adapters |
-| `livechat` | `twitch`, `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `automation/fromtwitch` (recorder hand-off until T-097 moves it behind `capture`), `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
+| `livechat` | `twitch`, `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
 | `producer` | `twitch`, `automation`, `textsafe` | none | `runtimeauth` (known violation until T-110), `sendquota` (known violation until T-110 adds a `Quota` port, else T-113), UI, `cli` |
 | `credentials` | `auth`, `secret`, `storage` (declared compromise), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
@@ -202,7 +202,11 @@ T-097 added `capture`, the one recorder for `twi record` and
 `twi chat --record-history`. It imports `history` for its gap and batch
 types. `history` still links SQLite until T-102, so archtest lets `capture`
 reach `modernc.org/sqlite` through `history` only; `capture` never imports
-it, and T-102 restores the full deny list.
+it, and T-102 restores the full deny list. The chat UI path then moved
+onto it: `livechat` offers every `chatservice.Event` to its consumer-owned
+`livechat.Recorder`, which `capture.Recorder` implements, so the translation
+to `automation.Record` happens in `capture` and the `livechat ->
+automation/fromtwitch` edge is gone. `livechat` does not import `capture`.
 
 ### Enforcement
 

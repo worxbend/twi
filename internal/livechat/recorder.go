@@ -1,28 +1,27 @@
 package livechat
 
 import (
-	"context"
 	"time"
 
-	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/chatservice"
 )
 
-// Recorder receives observed events only. The caller owns its lifetime and
-// final durable flush. Ready and Lost keep coverage aligned with transport health.
+// Recorder captures what a ServiceSource observes. capture.Recorder
+// implements it. No call waits on storage: a recorder that cannot keep up
+// stops capture itself and reports that on Errors, so the source never
+// forwards recorder failures. The caller owns its lifetime and final flush.
 // Recorder health never reaches ConnectionState: the shell reads Errors.
 type Recorder interface {
-	Submit(automation.Record) error
-	// Errors reports terminal recording failures, including those passed to Fail.
+	// Offer hands one service event to capture, which decides what it
+	// records (ADR 0008).
+	Offer(chatservice.Event)
+	// PartChannel ends one channel's coverage and ignores the channel until
+	// JoinChannel; the other channels stay covered.
+	PartChannel(channel string, at time.Time)
+	// JoinChannel captures a parted channel again from its next ready event.
+	JoinChannel(channel string)
+	// Stop ends coverage for every channel when a service generation stops.
+	Stop(at time.Time)
+	// Errors reports the terminal recording failure.
 	Errors() <-chan error
-	// Ready begins coverage for one channel once the transport has joined it.
-	Ready(ctx context.Context, channel string, at time.Time) error
-	// Lost ends coverage for every channel.
-	Lost(ctx context.Context, at time.Time) error
-	// Loss records lost events between since and at while coverage stays open.
-	Loss(ctx context.Context, since, at time.Time, lost uint64) error
-	// ChannelLost ends coverage for one channel and leaves the others open.
-	ChannelLost(ctx context.Context, channel string, at time.Time) error
-	// Fail stops capture after an integration error. The error must surface
-	// on Errors.
-	Fail(err error)
 }

@@ -352,7 +352,7 @@ func TestServiceIRCClientCountsDropsAndRecordsBeforeDisplay(t *testing.T) {
 		if got, want := client.DroppedMessages(), uint64(sent-cap(client.source.messages)+5); got != want {
 			t.Errorf("dropped after upstream loss of 5 = %d, want %d", got, want)
 		}
-		if got := countPrefix(recorder.recorded(), "submit:message:alpha"); got != sent {
+		if got := countPrefix(recorder.recorded(), "message:alpha"); got != sent {
 			t.Errorf("recorder saw %d messages, want all %d", got, sent)
 		}
 	})
@@ -637,7 +637,7 @@ func TestServiceIRCClientReconnectClosesOldTransportFirstAndCanRetry(t *testing.
 }
 
 // TestServiceIRCClientPartEndsOnlyThatChannelsCoverage pins SHELL-005 and
-// DATA-036: parting one channel ends its capture with ChannelLost, not Lost,
+// DATA-036: parting one channel ends its capture with PartChannel, not Stop,
 // so the coverage of the other channels stays open.
 func TestServiceIRCClientPartEndsOnlyThatChannelsCoverage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -653,7 +653,7 @@ func TestServiceIRCClientPartEndsOnlyThatChannelsCoverage(t *testing.T) {
 			t.Fatalf("PartChannel error = %v", err)
 		}
 
-		if got, want := recorder.recorded()[before:], []string{"channel_lost:alpha"}; !slices.Equal(got, want) {
+		if got, want := recorder.recorded()[before:], []string{"part:alpha"}; !slices.Equal(got, want) {
 			t.Fatalf("recorder calls after PartChannel = %v, want %v", got, want)
 		}
 	})

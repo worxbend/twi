@@ -4,13 +4,16 @@ import (
 	"context"
 	"time"
 
-	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// handle applies one service event. Only the event goroutine calls it.
+// handle applies one service event. Only the event goroutine calls it. The
+// recorder sees every event first, so capture never waits on the UI.
 func (c *ServiceSource) handle(ctx context.Context, event chatservice.Event) {
+	if c.recorder != nil {
+		c.recorder.Offer(event)
+	}
 	switch event.Kind {
 	case chatservice.EventReady:
 		c.handleReady(ctx, event)
@@ -27,22 +30,15 @@ func (c *ServiceSource) handle(ctx context.Context, event chatservice.Event) {
 	}
 }
 
-// handleReady marks a channel ready, opens its recorder coverage when it is
-// captured and reports it joined.
+// handleReady marks a channel ready and reports it joined.
 func (c *ServiceSource) handleReady(ctx context.Context, event chatservice.Event) {
 	c.mu.Lock()
 	c.readyChannels[twitch.ChannelKey(event.Channel)] = true
 	c.mu.Unlock()
-	if c.recorder != nil && c.captureSelected(event.Channel) {
-		if err := c.recorder.Ready(ctx, event.Channel, event.At); err != nil {
-			c.recorder.Fail(err)
-		}
-	}
 	c.emitState(ctx, c.joinedState(event.Channel, event.At))
 }
 
 func (c *ServiceSource) handleReceived(ctx context.Context, event chatservice.Event) {
-	c.recordReceived(event)
 	switch e := event.Twitch; e.Kind {
 	case twitch.EventConnection:
 		c.emitState(ctx, stateFromConnectionEvent(e.Connection))
@@ -53,30 +49,9 @@ func (c *ServiceSource) handleReceived(ctx context.Context, event chatservice.Ev
 	}
 }
 
-// recordReceived submits the event when it maps to a record on a captured
-// channel.
-func (c *ServiceSource) recordReceived(event chatservice.Event) {
-	if c.recorder == nil {
-		return
-	}
-	record, ok := fromtwitch.Record(event.Twitch, event.At, c.transport)
-	if !ok || !c.captureSelected(record.Channel.Login) {
-		return
-	}
-	if err := c.recorder.Submit(record); err != nil {
-		c.recorder.Fail(err)
-	}
-}
-
-// markRoomReady records readiness on every room state of a captured channel,
-// but reports the channel joined only the first time.
+// markRoomReady reports the channel joined on its first room state.
 func (c *ServiceSource) markRoomReady(ctx context.Context, room string, at time.Time) {
 	channel := twitch.ChannelKey(room)
-	if c.recorder != nil && c.captureSelected(room) {
-		if err := c.recorder.Ready(ctx, channel, at); err != nil {
-			c.recorder.Fail(err)
-		}
-	}
 	c.mu.Lock()
 	alreadyReady := c.readyChannels[channel]
 	c.readyChannels[channel] = true
@@ -119,8 +94,8 @@ func (c *ServiceSource) deliverMessage(ctx context.Context, message twitch.ChatM
 	}
 }
 
-// handleGap counts an EventGap's loss and records it. A gap that ends
-// coverage forgets readiness and reports the capture as reconnecting.
+// handleGap counts an EventGap's loss. A gap that ends coverage forgets
+// readiness and reports the capture as reconnecting.
 func (c *ServiceSource) handleGap(ctx context.Context, event chatservice.Event) {
 	coverageEnded := event.Gap.InvalidatesReadiness()
 	if coverageEnded {
@@ -129,15 +104,6 @@ func (c *ServiceSource) handleGap(ctx context.Context, event chatservice.Event) 
 		c.mu.Unlock()
 	}
 	c.counters.dropped.Add(event.Lost)
-	if c.recorder != nil {
-		if coverageEnded {
-			if err := c.recorder.Lost(ctx, event.At); err != nil {
-				c.recorder.Fail(err)
-			}
-		} else if err := c.recorder.Loss(ctx, event.Since, event.At, event.Lost); err != nil {
-			c.recorder.Fail(err)
-		}
-	}
 	status := ConnectionConnected
 	if coverageEnded {
 		status = ConnectionReconnecting

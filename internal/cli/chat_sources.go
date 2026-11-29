@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/history"
@@ -41,28 +43,20 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, path str
 }
 
 func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
-	var recorder *history.Attachment
-	if opts.recordHistory != "" {
-		var err error
-		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
-		if err != nil {
+	recorder, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
+	if err != nil {
+		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		return exitLocalIO
+	}
+	defer func() {
+		if err := closeRecorder(); err != nil {
 			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return exitLocalIO
+			result = exitLocalIO
 		}
-		defer func() {
-			if err := recorder.Close(); err != nil {
-				fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-				result = exitLocalIO
-			}
-		}()
-	}
-	var capture livechat.Recorder
-	if recorder != nil {
-		capture = recorder
-	}
+	}()
 	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
 		return r.makeDataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: defaultConnectTimeout}, opts.transport)
-	}, opts.transport, capture)
+	}, opts.transport, recorder)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return classifyDataError(err)
@@ -80,11 +74,29 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		}
 		display = &serviceSendingSource{ServiceSource: source, acknowledgedSender: sender}
 	}
-	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: capture, SourceDetail: "Twitch " + string(opts.transport)}); err != nil {
+	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)}); err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return exitInternal
 	}
 	return exitOK
+}
+
+// openChatRecorder opens the --record-history store at path and a capture
+// recorder over it. It returns a nil recorder and a no-op close when path is
+// empty. closeRecorder ends capture, then closes the store.
+func openChatRecorder(ctx context.Context, path string, channels []string, transport automation.Transport) (recorder livechat.Recorder, closeRecorder func() error, err error) {
+	if path == "" {
+		return nil, func() error { return nil }, nil
+	}
+	store, err := history.OpenWriter(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	rec, err := capture.Open(ctx, store, channels, transport, capture.Options{SessionPrefix: "tui-"})
+	if err != nil {
+		return nil, nil, errors.Join(err, store.Close())
+	}
+	return rec, func() error { return errors.Join(rec.Close(), store.Close()) }, nil
 }
 
 type acknowledgedSender struct {

@@ -12,7 +12,6 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
@@ -44,29 +43,21 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	// refresh reaches all of them rather than only the connection that
 	// performed it. The logger learns each rotated token through it.
 	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential(), debugLog: logger}
-	var recorder *history.Attachment
 	var opts chatOptions
 	if len(settings) > 0 {
 		opts = settings[0]
 	}
-	if opts.recordHistory != "" {
-		var err error
-		recorder, err = history.OpenAttachment(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), automation.TransportIRC)
-		if err != nil {
+	capture, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), automation.TransportIRC)
+	if err != nil {
+		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
+		return exitLocalIO
+	}
+	defer func() {
+		if err := closeRecorder(); err != nil {
 			fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
-			return exitLocalIO
+			result = exitLocalIO
 		}
-		defer func() {
-			if err := recorder.Close(); err != nil {
-				fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
-				result = exitLocalIO
-			}
-		}()
-	}
-	var capture livechat.Recorder
-	if recorder != nil {
-		capture = recorder
-	}
+	}()
 	client, err := r.newChatSource(ctx, cfg, holder, logger, status, capture)
 	if err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))

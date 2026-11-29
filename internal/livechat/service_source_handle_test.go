@@ -11,25 +11,21 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
-// callRecorder logs each recorder call ServiceSource makes and returns
-// err from every call.
+// callRecorder logs each recorder call ServiceSource makes.
 type callRecorder struct {
 	mu    sync.Mutex
 	calls []string
-	err   error
 }
 
-func (r *callRecorder) log(call string) error {
+func (r *callRecorder) log(call string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, call)
-	return r.err
 }
 
 func (r *callRecorder) recorded() []string {
@@ -38,21 +34,31 @@ func (r *callRecorder) recorded() []string {
 	return slices.Clone(r.calls)
 }
 
-func (r *callRecorder) Submit(record automation.Record) error {
-	return r.log("submit:" + record.Type + ":" + record.Channel.Login)
+func (r *callRecorder) Offer(e chatservice.Event)               { r.log(describeEvent(e)) }
+func (r *callRecorder) PartChannel(channel string, _ time.Time) { r.log("part:" + channel) }
+func (r *callRecorder) JoinChannel(channel string)              { r.log("join:" + channel) }
+func (r *callRecorder) Stop(time.Time)                          { r.log("stop") }
+func (r *callRecorder) Errors() <-chan error                    { return nil }
+
+// describeEvent names an offered event: its kind, and the channel or gap
+// that capture decides on.
+func describeEvent(e chatservice.Event) string {
+	switch e.Kind {
+	case chatservice.EventReady:
+		return "ready:" + e.Channel
+	case chatservice.EventGap:
+		return fmt.Sprintf("gap:%s:%d", e.Gap, e.Lost)
+	case chatservice.EventReceived:
+		switch e.Twitch.Kind {
+		case twitch.EventMessage:
+			return "message:" + e.Twitch.Message.Channel
+		case twitch.EventRoomState, twitch.EventChannelReady:
+			return "room:" + e.Twitch.RoomState.Channel
+		}
+		return "received"
+	}
+	return string(e.Kind)
 }
-func (r *callRecorder) Errors() <-chan error { return nil }
-func (r *callRecorder) Ready(_ context.Context, channel string, _ time.Time) error {
-	return r.log("ready:" + channel)
-}
-func (r *callRecorder) Lost(context.Context, time.Time) error { return r.log("lost") }
-func (r *callRecorder) Loss(_ context.Context, _, _ time.Time, lost uint64) error {
-	return r.log(fmt.Sprintf("loss:%d", lost))
-}
-func (r *callRecorder) ChannelLost(_ context.Context, channel string, _ time.Time) error {
-	return r.log("channel_lost:" + channel)
-}
-func (r *callRecorder) Fail(err error) { _ = r.log("fail:" + err.Error()) }
 
 // recorderKind picks whether a handle case wires in a recorder.
 type recorderKind int
@@ -77,13 +83,10 @@ type handleObservation struct {
 type serviceHandleCase struct {
 	name          string
 	recorder      recorderKind
-	recorderErr   error
 	messageBuffer int
 	events        []chatservice.Event
 	want          handleObservation
 }
-
-var errRecorderBoom = errors.New("boom")
 
 func received(event twitch.Event) chatservice.Event {
 	return chatservice.Event{Kind: chatservice.EventReceived, Twitch: event}
@@ -107,20 +110,12 @@ var lifecycleHandleCases = []serviceHandleCase{
 		want:     handleObservation{States: []string{"connected|alpha|joined Twitch irc"}, Calls: []string{"ready:alpha"}},
 	},
 	{
-		name:     "ready on an uncaptured channel skips the recorder",
+		// capture.Recorder owns the capture selection, so the source offers
+		// every event (T-097).
+		name:     "ready on an uncaptured channel still reaches the recorder",
 		recorder: withRecorder,
 		events:   []chatservice.Event{{Kind: chatservice.EventReady, Channel: "beta"}},
-		want:     handleObservation{States: []string{"connected|beta|joined Twitch irc"}},
-	},
-	{
-		// SHELL-005: this pinned the bug that a recorder without Fail dropped
-		// the error silently. Fail is now part of Recorder, so every
-		// recorder receives it.
-		name:        "recorder failure always reaches Fail",
-		recorder:    withRecorder,
-		recorderErr: errRecorderBoom,
-		events:      []chatservice.Event{{Kind: chatservice.EventReady, Channel: "alpha"}},
-		want:        handleObservation{States: []string{"connected|alpha|joined Twitch irc"}, Calls: []string{"ready:alpha", "fail:boom"}},
+		want:     handleObservation{States: []string{"connected|beta|joined Twitch irc"}, Calls: []string{"ready:beta"}},
 	},
 	{
 		name:     "disconnect gap counts loss, ends coverage and forgets readiness",
@@ -133,11 +128,11 @@ var lifecycleHandleCases = []serviceHandleCase{
 		want: handleObservation{
 			States:  []string{"connected|alpha|joined Twitch irc", "reconnecting||capture gap: disconnected", "connected|alpha|joined Twitch irc"},
 			Dropped: 2,
-			Calls:   []string{"ready:alpha", "lost", "ready:alpha"},
+			Calls:   []string{"ready:alpha", "gap:disconnected:2", "room:alpha"},
 		},
 	},
 	{
-		name:     "overflow gap records Loss and keeps readiness",
+		name:     "overflow gap reaches the recorder and keeps readiness",
 		recorder: withRecorder,
 		events: []chatservice.Event{
 			{Kind: chatservice.EventReady, Channel: "alpha"},
@@ -147,28 +142,27 @@ var lifecycleHandleCases = []serviceHandleCase{
 		want: handleObservation{
 			States:  []string{"connected|alpha|joined Twitch irc", "connected||capture gap: upstream_overflow"},
 			Dropped: 3,
-			Calls:   []string{"ready:alpha", "loss:3", "ready:alpha"},
+			Calls:   []string{"ready:alpha", "gap:upstream_overflow:3", "room:alpha"},
 		},
 	},
 	{
 		// SHELL-005: this pinned the bug that a recorder without Loss recorded
-		// no overflow gap. Loss is now part of Recorder, so every
-		// recorder receives it.
-		name:     "overflow gap always records Loss",
+		// no overflow gap. Every recorder now gets the gap event itself.
+		name:     "overflow gap always reaches the recorder",
 		recorder: withRecorder,
 		events:   []chatservice.Event{{Kind: chatservice.EventGap, Gap: chatservice.GapUpstreamOverflow, Lost: 3}},
-		want:     handleObservation{States: []string{"connected||capture gap: upstream_overflow"}, Dropped: 3, Calls: []string{"loss:3"}},
+		want:     handleObservation{States: []string{"connected||capture gap: upstream_overflow"}, Dropped: 3, Calls: []string{"gap:upstream_overflow:3"}},
 	},
 	{
 		// T-198: skipped notifications get their own counter. They are not
-		// drops and record no capture gap.
+		// drops; capture ignores the event, so it records no gap.
 		name:     "malformed notifications are counted apart from drops and gaps",
 		recorder: withRecorder,
 		events: []chatservice.Event{
 			{Kind: chatservice.EventMalformed, Skipped: 2},
 			{Kind: chatservice.EventMalformed, Skipped: 3},
 		},
-		want: handleObservation{Malformed: 5},
+		want: handleObservation{Malformed: 5, Calls: []string{"malformed", "malformed"}},
 	},
 	{
 		name:   "failure detail is credential safe",
@@ -199,12 +193,12 @@ var receivedHandleCases = []serviceHandleCase{
 		want:   handleObservation{States: []string{"connected||joined Twitch IRC"}},
 	},
 	{
-		name:     "room state readies a channel once but records readiness every time",
+		name:     "room state readies a channel once but reaches the recorder every time",
 		recorder: withRecorder,
 		events:   []chatservice.Event{roomState("alpha"), roomState("alpha")},
 		want: handleObservation{
 			States: []string{"connected|alpha|joined Twitch irc"},
-			Calls:  []string{"ready:alpha", "ready:alpha"},
+			Calls:  []string{"room:alpha", "room:alpha"},
 		},
 	},
 	{
@@ -217,14 +211,14 @@ var receivedHandleCases = []serviceHandleCase{
 		recorder:      withRecorder,
 		messageBuffer: 1,
 		events:        []chatservice.Event{chatMessage("alpha", "m1")},
-		want:          handleObservation{Messages: []string{"m1|hi"}, Calls: []string{"submit:message:alpha"}},
+		want:          handleObservation{Messages: []string{"m1|hi"}, Calls: []string{"message:alpha"}},
 	},
 	{
-		name:          "message on an uncaptured channel is delivered only",
+		name:          "message on an uncaptured channel reaches the recorder and the UI",
 		recorder:      withRecorder,
 		messageBuffer: 1,
 		events:        []chatservice.Event{chatMessage("beta", "m1")},
-		want:          handleObservation{Messages: []string{"m1|hi"}},
+		want:          handleObservation{Messages: []string{"m1|hi"}, Calls: []string{"message:beta"}},
 	},
 	{
 		name:          "message beyond the buffer is dropped and counted",
@@ -284,18 +278,16 @@ func TestServiceChatSourceHandle(t *testing.T) {
 // and membership streams hold one value so a second one is dropped.
 func (c serviceHandleCase) newSource() (*ServiceSource, *callRecorder) {
 	source := &ServiceSource{
-		parent:          context.Background(),
-		transport:       "irc",
-		messages:        make(chan twitch.ChatMessage, c.messageBuffer),
-		states:          make(chan ConnectionState, 16),
-		moderations:     moderationOutbox{events: make(chan twitch.ModerationEvent, 4)},
-		users:           make(chan twitch.UserState, 1),
-		memberships:     make(chan twitch.MembershipEvent, 1),
-		captureChannels: map[string]bool{"alpha": true},
-		disabledCapture: map[string]bool{},
-		readyChannels:   map[string]bool{},
+		parent:        context.Background(),
+		transport:     "irc",
+		messages:      make(chan twitch.ChatMessage, c.messageBuffer),
+		states:        make(chan ConnectionState, 16),
+		moderations:   moderationOutbox{events: make(chan twitch.ModerationEvent, 4)},
+		users:         make(chan twitch.UserState, 1),
+		memberships:   make(chan twitch.MembershipEvent, 1),
+		readyChannels: map[string]bool{},
 	}
-	recorder := &callRecorder{err: c.recorderErr}
+	recorder := &callRecorder{}
 	if c.recorder == withRecorder {
 		source.recorder = recorder
 	}

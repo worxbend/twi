@@ -23,27 +23,25 @@ import (
 // Close closes the streams, once it holds the lifecycle lock and the event
 // goroutine has exited.
 type ServiceSource struct {
-	factory         func(context.Context) (*chatservice.Service, error)
-	parent          context.Context
-	lifetimeCancel  context.CancelFunc
-	recorder        Recorder
-	messages        chan twitch.ChatMessage
-	states          chan ConnectionState
-	moderations     moderationOutbox
-	users           chan twitch.UserState
-	memberships     chan twitch.MembershipEvent
-	counters        lossCounters
-	lifecycle       sync.Mutex
-	mu              sync.Mutex
-	cancel          context.CancelFunc
-	stopped         chan struct{}
-	closed          bool
-	once            sync.Once
-	transport       automation.Transport
-	identity        twitch.TokenIdentity
-	captureChannels map[string]bool
-	disabledCapture map[string]bool
-	readyChannels   map[string]bool
+	factory        func(context.Context) (*chatservice.Service, error)
+	parent         context.Context
+	lifetimeCancel context.CancelFunc
+	recorder       Recorder
+	messages       chan twitch.ChatMessage
+	states         chan ConnectionState
+	moderations    moderationOutbox
+	users          chan twitch.UserState
+	memberships    chan twitch.MembershipEvent
+	counters       lossCounters
+	lifecycle      sync.Mutex
+	mu             sync.Mutex
+	cancel         context.CancelFunc
+	stopped        chan struct{}
+	closed         bool
+	once           sync.Once
+	transport      automation.Transport
+	identity       twitch.TokenIdentity
+	readyChannels  map[string]bool
 }
 
 // lossCounters count what a ServiceSource could not deliver to the UI.
@@ -55,9 +53,6 @@ type lossCounters struct {
 const (
 	// chatSourceBuffer is the capacity of each output stream.
 	chatSourceBuffer = 128
-	// recorderFlushTimeout bounds the coverage-end call made after an event
-	// goroutine's run context is already done.
-	recorderFlushTimeout = 3 * time.Second
 )
 
 // NewServiceSource starts the first service generation. ctx bounds
@@ -65,17 +60,16 @@ const (
 func NewServiceSource(ctx context.Context, factory func(context.Context) (*chatservice.Service, error), transport automation.Transport, recorder Recorder) (*ServiceSource, error) {
 	lifetime, lifetimeCancel := context.WithCancel(ctx)
 	c := &ServiceSource{
-		lifetimeCancel:  lifetimeCancel,
-		factory:         factory,
-		parent:          lifetime,
-		recorder:        recorder,
-		transport:       transport,
-		messages:        make(chan twitch.ChatMessage, chatSourceBuffer),
-		states:          make(chan ConnectionState, chatSourceBuffer),
-		moderations:     moderationOutbox{events: make(chan twitch.ModerationEvent, chatSourceBuffer)},
-		users:           make(chan twitch.UserState, chatSourceBuffer),
-		memberships:     make(chan twitch.MembershipEvent, chatSourceBuffer),
-		disabledCapture: map[string]bool{},
+		lifetimeCancel: lifetimeCancel,
+		factory:        factory,
+		parent:         lifetime,
+		recorder:       recorder,
+		transport:      transport,
+		messages:       make(chan twitch.ChatMessage, chatSourceBuffer),
+		states:         make(chan ConnectionState, chatSourceBuffer),
+		moderations:    moderationOutbox{events: make(chan twitch.ModerationEvent, chatSourceBuffer)},
+		users:          make(chan twitch.UserState, chatSourceBuffer),
+		memberships:    make(chan twitch.MembershipEvent, chatSourceBuffer),
 	}
 	if factory == nil {
 		lifetimeCancel()
@@ -140,10 +134,6 @@ func (c *ServiceSource) start(startup context.Context) error {
 		cancel()
 		return err
 	}
-	selected := map[string]bool{}
-	for _, channel := range service.SelectedChannels() {
-		selected[channel.String()] = true
-	}
 	done := make(chan struct{})
 	c.mu.Lock()
 	if c.closed {
@@ -152,7 +142,6 @@ func (c *ServiceSource) start(startup context.Context) error {
 		drain(events)
 		return ErrClosed
 	}
-	c.captureChannels = selected
 	c.readyChannels = map[string]bool{}
 	c.identity = service.Identity()
 	c.cancel = cancel
@@ -195,18 +184,12 @@ func (c *ServiceSource) openService(startup, run context.Context, cancel context
 }
 
 // runLoop is one generation's event goroutine. It ends when run ends or the
-// stream closes, then ends recorder coverage and closes done. run is done by
-// then, so the coverage-end call gets its own deadline.
+// stream closes, then ends recorder coverage and closes done.
 func (c *ServiceSource) runLoop(run context.Context, events <-chan chatservice.Event, done chan<- struct{}) {
 	defer close(done)
 	defer func() {
-		if c.recorder == nil {
-			return
-		}
-		end, cancel := context.WithTimeout(context.Background(), recorderFlushTimeout)
-		defer cancel()
-		if err := c.recorder.Lost(end, time.Now().UTC()); err != nil {
-			c.recorder.Fail(err)
+		if c.recorder != nil {
+			c.recorder.Stop(time.Now().UTC())
 		}
 	}()
 	for {
@@ -247,12 +230,7 @@ func (c *ServiceSource) Reconnect(ctx context.Context) error {
 		return ErrClosed
 	}
 	cancel()
-	<-done
-	if c.recorder != nil {
-		if err := c.recorder.Lost(ctx, time.Now().UTC()); err != nil {
-			c.recorder.Fail(err)
-		}
-	}
+	<-done // the old generation's runLoop has ended its recorder coverage
 	c.emitState(ctx, ConnectionState{Status: ConnectionReconnecting, Detail: "restarting Twitch " + string(c.transport), At: time.Now()})
 	if err := c.start(ctx); err != nil {
 		safe := credentialSafeError(err)
@@ -293,25 +271,21 @@ func (c *ServiceSource) Close() error {
 	return nil
 }
 
-func (c *ServiceSource) captureSelected(channel string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	key := twitch.ChannelKey(channel)
-	return c.captureChannels[key] && !c.disabledCapture[key]
-}
-func (c *ServiceSource) setCaptureSelected(ctx context.Context, channel string, enabled bool) {
-	c.mu.Lock()
-	key := twitch.ChannelKey(channel)
-	c.disabledCapture[key] = !enabled
-	if !enabled {
-		delete(c.readyChannels, key)
+// channelJoined resumes capture of a channel joined at runtime.
+func (c *ServiceSource) channelJoined(channel string) {
+	if c.recorder != nil {
+		c.recorder.JoinChannel(twitch.ChannelKey(channel))
 	}
-	selected := c.captureChannels[key]
+}
+
+// channelParted forgets a channel's readiness and ends its capture.
+func (c *ServiceSource) channelParted(channel string) {
+	key := twitch.ChannelKey(channel)
+	c.mu.Lock()
+	delete(c.readyChannels, key)
 	c.mu.Unlock()
-	if !enabled && selected && c.recorder != nil {
-		if err := c.recorder.ChannelLost(ctx, key, time.Now().UTC()); err != nil {
-			c.recorder.Fail(err)
-		}
+	if c.recorder != nil {
+		c.recorder.PartChannel(key, time.Now().UTC())
 	}
 }
 

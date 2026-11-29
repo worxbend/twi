@@ -1,10 +1,10 @@
 package livechat_test
 
 import (
-	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/livechat"
 )
 
-// The history attachment is the production recorder. history must not import
+// capture.Recorder is the production recorder. capture must not import
 // livechat, so the compile-time check lives here (SHELL-005, DATA-036).
-var _ livechat.Recorder = (*history.Attachment)(nil)
+var _ livechat.Recorder = (*capture.Recorder)(nil)

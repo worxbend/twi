@@ -73,6 +73,9 @@ report their build revision and `development` unless an explicit version is supp
 
 - `twi chat` exits 7 (local storage), not 1, when saved credentials cannot
   be loaded, as `produce` and `consume` do.
+- `twi chat --record-history` no longer pauses incoming chat while a history
+  write is in flight: joins, parts, gaps and messages reach the recorder
+  without waiting on the disk.
 - Joining a channel in `twi chat` no longer pauses incoming chat while the
   shared channel lease waits for another twi process or a slow disk, and
   leaving a channel releases its lease in the background instead of holding
@@ -311,6 +314,12 @@ report their build revision and `development` unless an explicit version is supp
   wrote the same gap twice. An `upstream_overflow` gap with a missing or
   inverted interval, or a count above 2^63-1, now stops capture with exit 7
   instead of being stored.
+- `twi chat --record-history` records through the same recorder as
+  `twi record`. When the connection drops it writes a `disconnected`,
+  `reconnecting` or `authorization_failed` gap for each joined channel, so
+  `twi history status` shows why coverage ended. A recorder failure writes
+  its gap only for joined channels, starting at the oldest message not yet
+  saved when that is earlier than the last save.
 - When the reader falls behind, EventSub chat now drops the oldest unread
   event, as IRC does, instead of the newest, so the latest messages and
   moderation events survive a burst. Dropped events still count toward the
