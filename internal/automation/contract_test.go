@@ -50,16 +50,19 @@ func TestContractFixturesDecodeStrictly(t *testing.T) {
 		switch head.Type {
 		case "message", "moderation_action", "message_deleted":
 			assertStrictRoundTrip(t, line, &Record{})
-		case "send_result":
+		case RecordTypeSendResult:
 			assertStrictRoundTrip(t, line, &SendResult{})
-		case "diagnostic", "history_status", "history_prune":
-			// Their DTOs live in internal/cli and internal/history, whose
-			// contract tests decode these lines.
+		case RecordTypeDiagnostic:
+			assertStrictRoundTrip(t, line, &Diagnostic{})
+		case RecordTypeHistoryStatus:
+			assertStrictRoundTrip(t, line, &HistoryStatus{})
+		case RecordTypeHistoryPrune:
+			assertStrictRoundTrip(t, line, &HistoryPrune{})
 		default:
 			t.Errorf("fixture type %q has no contract test", head.Type)
 		}
 	}
-	for _, want := range []string{"message", "send_result"} {
+	for _, want := range []string{RecordTypeMessage, RecordTypeSendResult, RecordTypeDiagnostic, RecordTypeHistoryStatus, RecordTypeHistoryPrune} {
 		if !seen[want] {
 			t.Errorf("fixtures.jsonl has no %q record", want)
 		}
@@ -75,6 +78,22 @@ func TestContractRecordTagsMatchEventSchema(t *testing.T) {
 
 func TestContractSendResultTagsMatchSendResultSchema(t *testing.T) {
 	assertTagsMatchSchema(t, "", reflect.TypeFor[SendResult](), loadSchema(t, "send-result-v1.schema.json"), nil)
+}
+
+func TestContractDiagnosticTagsMatchSchema(t *testing.T) {
+	assertTagsMatchSchema(t, "", reflect.TypeFor[Diagnostic](), loadSchema(t, "diagnostic-v1.schema.json"), nil)
+}
+
+func TestContractProducerInputTagsMatchSchema(t *testing.T) {
+	assertTagsMatchSchema(t, "", reflect.TypeFor[ProducerInput](), loadSchema(t, "producer-input-v1.schema.json"), nil)
+}
+
+func TestContractHistoryStatusTagsMatchSchema(t *testing.T) {
+	assertTagsMatchSchema(t, "", reflect.TypeFor[HistoryStatus](), loadSchema(t, "history-status-v1.schema.json"), nil)
+}
+
+func TestContractHistoryPruneTagsMatchSchema(t *testing.T) {
+	assertTagsMatchSchema(t, "", reflect.TypeFor[HistoryPrune](), loadSchema(t, "history-prune-v1.schema.json"), nil)
 }
 
 func readFixtures(t *testing.T) []byte {

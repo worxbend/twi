@@ -35,13 +35,7 @@ type producerOptions struct {
 	action, skipEmpty, broadcast, dryRun         bool
 	interval, timeout, duration                  time.Duration
 }
-type producerInput struct {
-	Channel  string `json:"channel"`
-	Text     string `json:"text"`
-	Reply    string `json:"reply_to_message_id,omitempty"`
-	ClientID string `json:"client_id,omitempty"`
-	Action   bool   `json:"action,omitempty"`
-}
+type producerInput = automation.ProducerInput
 
 // parseProducer parses the `twi produce` command line. A non-nil error has
 // already been reported: errHelp after help, any other after a usage error.
