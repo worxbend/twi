@@ -200,3 +200,39 @@ func TestLoadRedirectURLFromFileAndEnv(t *testing.T) {
 		t.Fatalf("RedirectURL from env override = %q, want %q", got, want)
 	}
 }
+
+// DATA-021: a value its setting cannot parse leaves the value the setting
+// had before it, and an unknown mode is kept as written for its consumer to
+// fall back from. Load does not fail either way.
+func TestLoadKeepsFallbackForMalformedValues(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	content := "enable_mouse = ture\nsidebar_width = abc\navatar_mode = bogus\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sources := []struct {
+		name    string
+		environ []string
+		path    string
+	}{
+		{name: "file", path: path},
+		{
+			name:    "env",
+			environ: []string{"TWI_ENABLE_MOUSE=ture", "TWI_SIDEBAR_WIDTH=abc", "TWI_AVATAR_MODE=bogus"},
+			path:    filepath.Join(t.TempDir(), "missing.toml"),
+		},
+	}
+	for _, source := range sources {
+		t.Run(source.name, func(t *testing.T) {
+			cfg, err := Load(source.environ, Overrides{ConfigPath: source.path})
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if !cfg.UI.EnableMouse || cfg.UI.SidebarWidth != 0 || cfg.UI.AvatarMode != "bogus" {
+				t.Fatalf("mouse, sidebar width, avatar = %t, %d, %q; want true, 0, %q",
+					cfg.UI.EnableMouse, cfg.UI.SidebarWidth, cfg.UI.AvatarMode, "bogus")
+			}
+		})
+	}
+}

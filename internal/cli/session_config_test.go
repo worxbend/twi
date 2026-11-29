@@ -56,3 +56,23 @@ func TestSessionCommandsWarnOnceAboutExposedConfigCredentials(t *testing.T) {
 		}
 	}
 }
+
+// DATA-021: `twi chat` starts with malformed and unknown setting values.
+// Pinned: it says nothing about them.
+func TestSessionCommandsWarnAboutMalformedSettingValues(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("enable_mouse = ture\navatar_mode = bogus\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := newTestRunner(t, "TWI_SIDEBAR_WIDTH=abc")
+
+	run := runCLI(t, r, "chat", "--mock", "--channel", "example", "--config", path)
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if strings.Contains(run.stderr, "warning:") {
+		t.Fatalf("stderr = %q, want no warning", run.stderr)
+	}
+}
