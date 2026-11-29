@@ -162,15 +162,15 @@ func (m *shellModel) resetMentionSelection() {
 // composerMentionSegments renders the suggestion strip: the selected
 // candidate is highlighted, each entry carries its role glyph, and the list
 // is truncated to whatever width the composer has.
-func (m shellModel) composerMentionSegments(matches []*chatterEntry) []composerSegment {
+func (m shellModel) composerMentionSegments(matches []*chatterEntry) []run {
 	if len(matches) == 0 {
 		return nil
 	}
 	selected := m.mentionSelectedIndex(matches)
-	segments := []composerSegment{{text: "@", foreground: m.theme.Accent, bold: true}}
+	segments := []run{{text: "@", foreground: m.theme.Accent, bold: true}}
 	for i, entry := range matches {
 		if i > 0 {
-			segments = append(segments, composerSegment{text: " ", foreground: m.theme.Muted})
+			segments = append(segments, run{text: " ", foreground: m.theme.Muted})
 		}
 		label := entry.name()
 		if mention := entry.mentionName(); mention != label {
@@ -180,15 +180,15 @@ func (m shellModel) composerMentionSegments(matches []*chatterEntry) []composerS
 			label = glyph + label
 		}
 		if i == selected {
-			segments = append(segments, composerSegment{
+			segments = append(segments, run{
 				text:       "[" + label + "]",
 				foreground: m.theme.Accent,
 				bold:       true,
 			})
 			continue
 		}
-		segments = append(segments, composerSegment{text: label, foreground: m.theme.Muted})
+		segments = append(segments, run{text: label, foreground: m.theme.Muted})
 	}
-	segments = append(segments, composerSegment{text: "  tab", foreground: m.theme.Muted, italic: true})
+	segments = append(segments, run{text: "  tab", foreground: m.theme.Muted, italic: true})
 	return segments
 }

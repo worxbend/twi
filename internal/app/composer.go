@@ -10,13 +10,6 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-type composerSegment struct {
-	text       string
-	foreground string
-	bold       bool
-	italic     bool
-}
-
 // composerMetadataSeparator parts the segments of the composer footer and
 // the reply preview above it.
 const composerMetadataSeparator = " · "
@@ -97,11 +90,11 @@ func (m shellModel) plainComposerView(layout shellLayout) string {
 	return fitBlock(input, layout.width, layout.composerHeight)
 }
 
-func (m shellModel) composerPanelLines(height, width int) [][]composerSegment {
+func (m shellModel) composerPanelLines(height, width int) [][]run {
 	if height <= 0 {
 		return nil
 	}
-	lines := make([][]composerSegment, 0, height)
+	lines := make([][]run, 0, height)
 	if m.activeChannelState().composer.replyTo != nil && height >= 3 {
 		lines = append(lines, m.composerReplySegments())
 	}
@@ -125,7 +118,7 @@ func (m shellModel) composerPanelLines(height, width int) [][]composerSegment {
 	return lines
 }
 
-func (m shellModel) composerInputSegments(width int) []composerSegment {
+func (m shellModel) composerInputSegments(width int) []run {
 	focused := m.composerFocused()
 	cursorWidth := 0
 	if focused && width > 0 {
@@ -149,39 +142,39 @@ func (m shellModel) composerInputSegments(width int) []composerSegment {
 	if placeholder {
 		foreground = m.theme.Muted
 	}
-	segments := []composerSegment{{text: input, foreground: foreground}}
+	segments := []run{{text: input, foreground: foreground}}
 	if focused && width > 0 {
 		cursor := "█"
 		if !m.composerCursorVisible() {
 			cursor = " "
 		}
-		segments = append(segments, composerSegment{text: cursor, foreground: m.theme.Foreground, bold: true})
+		segments = append(segments, run{text: cursor, foreground: m.theme.Foreground, bold: true})
 	}
 	return segments
 }
 
-func (m shellModel) composerReplySegments() []composerSegment {
+func (m shellModel) composerReplySegments() []run {
 	reply := m.activeChannelState().composer.replyTo
 	if reply == nil {
 		return nil
 	}
 	author := redactDiagnosticText(replyAuthor(reply))
-	segments := []composerSegment{
+	segments := []run{
 		{text: "↳ Replying to", foreground: m.theme.Accent, bold: true},
 		{text: " " + author, foreground: m.theme.Foreground},
 	}
 	if reply.Text != "" {
 		segments = append(segments,
-			composerSegment{text: composerMetadataSeparator, foreground: m.theme.Muted},
-			composerSegment{text: redactDiagnosticText(compactReplyText(reply.Text)), foreground: m.theme.Muted, italic: true},
+			run{text: composerMetadataSeparator, foreground: m.theme.Muted},
+			run{text: redactDiagnosticText(compactReplyText(reply.Text)), foreground: m.theme.Muted, italic: true},
 		)
 	}
 	return segments
 }
 
-func (m shellModel) composerMetadataSegments() []composerSegment {
+func (m shellModel) composerMetadataSegments() []run {
 	state, color := m.composerStateLabel()
-	return []composerSegment{
+	return []run{
 		{text: "✉ Chat", foreground: m.theme.Accent, bold: true},
 		{text: composerMetadataSeparator, foreground: m.theme.Muted},
 		{text: m.composerChannelLabel(), foreground: m.theme.Foreground, bold: true},
@@ -247,7 +240,7 @@ func (m shellModel) composerCursorVisible() bool {
 	return (m.frames.lastFrameAt.UnixNano()/int64(interval))%2 == 0
 }
 
-func renderComposerSegments(segments []composerSegment, width int, background string) string {
+func renderComposerSegments(segments []run, width int, background string) string {
 	if width <= 0 {
 		return ""
 	}
