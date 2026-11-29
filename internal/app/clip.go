@@ -14,8 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const clipRequestTimeout = 5 * time.Second
-
 // clipOffsets carries the optional "T-<offset>" arguments from a /clip
 // command. They are never sent to Twitch - Create Clip has no parameter for
 // a start time, end time, or duration, and only ever captures approximately
@@ -150,7 +148,7 @@ func (m *shellModel) scheduleClipCreate(state *channelState, offsets clipOffsets
 
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, clipRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
 		id, err := resolveBroadcasterID(ctx, userLookup, channel, knownID)

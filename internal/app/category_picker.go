@@ -11,9 +11,8 @@ import (
 )
 
 const (
-	categoryPickerDebounce       = 250 * time.Millisecond
-	categoryPickerRequestTimeout = 5 * time.Second
-	categoryPickerResultLimit    = 20
+	categoryPickerDebounce    = 250 * time.Millisecond
+	categoryPickerResultLimit = 20
 )
 
 // categoryPickerState drives the Stream Info tab's category search overlay:
@@ -158,7 +157,7 @@ func (m *shellModel) scheduleCategorySearch() tea.Cmd {
 	lookup := m.services.gameLookup
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, categoryPickerRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 		results, err := lookup.SearchCategories(ctx, query, categoryPickerResultLimit)
 		return categoryPickerResultsMsg{generation: generation, results: results, err: err}

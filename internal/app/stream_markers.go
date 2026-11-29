@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -12,8 +11,7 @@ import (
 )
 
 const (
-	streamMarkersRequestTimeout = 5 * time.Second
-	streamMarkersPaneHeader     = " Misc: Stream Markers"
+	streamMarkersPaneHeader = " Misc: Stream Markers"
 	// markerDescriptionMaxRunes is Twitch's limit: Create Stream Marker
 	// accepts a description of at most 140 characters.
 	markerDescriptionMaxRunes = 140
@@ -71,7 +69,7 @@ func (m *shellModel) scheduleMarkersLoad() tea.Cmd {
 
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, streamMarkersRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
 		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
@@ -123,7 +121,7 @@ func (m *shellModel) scheduleCreateMarker(description string) tea.Cmd {
 
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, streamMarkersRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
 		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)

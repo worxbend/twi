@@ -2,13 +2,10 @@ package app
 
 import (
 	"context"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
 )
-
-const streamInfoRequestTimeout = 5 * time.Second
 
 type streamInfoLoadedMsg struct {
 	broadcasterID string
@@ -44,7 +41,7 @@ func (m *shellModel) scheduleStreamInfoLoad() tea.Cmd {
 
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, streamInfoRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
 		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
@@ -100,7 +97,7 @@ func (m *shellModel) scheduleStreamInfoSave() tea.Cmd {
 
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, streamInfoRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
 		if update.IsEmpty() {

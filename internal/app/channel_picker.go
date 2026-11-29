@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -13,7 +12,6 @@ import (
 )
 
 const (
-	channelPickerRequestTimeout = 5 * time.Second
 	// channelPickerKeyHint names the key that opens the picker. It appears in
 	// the empty state, the help strip, and the picker's own header, so the
 	// three can never drift apart.
@@ -82,7 +80,7 @@ func (m *shellModel) scheduleFollowedChannelsLookup() tea.Cmd {
 	knownID := m.selfBroadcasterID
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, channelPickerRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 		id, err := resolveBroadcasterID(ctx, userLookup, username, knownID)
 		if err != nil {
