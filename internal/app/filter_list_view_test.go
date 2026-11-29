@@ -158,12 +158,6 @@ func TestChannelPickerLinesPins(t *testing.T) {
 		{name: "no room", height: 0, want: []string{}},
 		{name: "height 1 is the header alone", height: 1, want: []string{" Open channel (enter=open, esc=cancel)"}},
 		{
-			name:   "loading header",
-			height: 2,
-			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
-			want:   []string{" Open channel: loading follows...", "> #alpha · open"},
-		},
-		{
 			name:   "no channel to offer",
 			height: 3,
 			setup: func(h *shellHarness) {
@@ -172,7 +166,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				cfg.Chat.DefaultChannels = nil
 				h.m = newMockModel("", cfg)
 			},
-			want: []string{" Open channel (enter=open, esc=cancel)", "", ""},
+			want: []string{" Open channel (enter=open, esc=cancel)", "  no open or followed channels - type a name", ""},
 		},
 		{
 			name:   "scrolled selection",
@@ -196,8 +190,10 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 		{ID: "1", Name: "Art"}, {ID: "2", Name: "Chess"}, {ID: "3", Name: "Music"},
 		{ID: "4", Name: "Retro"}, {ID: "5", Name: "Science & Technology"},
 	}
+	available := func(h *shellHarness) { useBroadcast(&h.m, "", broadcast.Ports{Games: &appFakeGameLookup{}}) }
 	withResults := func(h *shellHarness) {
-		useBroadcast(&h.m, "", broadcast.Ports{Games: &appFakeGameLookup{}})
+		available(h)
+		h.m.overlays.categoryPicker.query = "e"
 		h.m.overlays.categoryPicker.results = results
 	}
 	runPickerPins(t, []pickerLinesPin{
@@ -205,13 +201,7 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 		{
 			name:   "height 1 is the header alone",
 			height: 1,
-			want:   []string{" Category search: unavailable (missing Twitch AP"},
-		},
-		{
-			name:   "only the pinned no-category row",
-			height: 3,
-			setup:  func(h *shellHarness) { useBroadcast(&h.m, "", broadcast.Ports{Games: &appFakeGameLookup{}}) },
-			want:   []string{" Category search (enter=select, esc=cancel)", "> (no category)", ""},
+			want:   []string{" Category search (enter=select, esc=cancel)"},
 		},
 		{
 			name:   "scrolled selection",
@@ -221,11 +211,92 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 				h.m.overlays.categoryPicker.selected = 4
 			},
 			want: []string{
-				" Category search (enter=select, esc=cancel)",
+				" Category search: e",
 				"  Music",
 				"> Retro",
 				"  Science & Technology",
 			},
+		},
+	}, pickerRowLines(shellModel.categoryPickerRows))
+}
+
+// TestChannelPickerStatusRowPins covers FEAT-005: loading and a failed
+// follow-list fetch used to replace the header, hiding the typed query.
+func TestChannelPickerStatusRowPins(t *testing.T) {
+	runPickerPins(t, []pickerLinesPin{
+		{
+			name:   "loading status sits under the header",
+			height: 3,
+			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
+			want:   []string{" Open channel (enter=open, esc=cancel)", "  loading follows...", "> #alpha · open"},
+		},
+		{
+			name:   "the query survives loading",
+			height: 3,
+			setup: func(h *shellHarness) {
+				h.m.overlays.channelPicker.loading = true
+				h.m.overlays.channelPicker.query = "gam"
+			},
+			want: []string{" Open channel: gam", "  loading follows...", "> #gam · open by name"},
+		},
+		{
+			name:   "the query survives an error",
+			height: 3,
+			setup: func(h *shellHarness) {
+				h.m.overlays.channelPicker.err = "follow list unavailable"
+				h.m.overlays.channelPicker.query = "al"
+			},
+			want: []string{" Open channel: al", "  follow list unavailable", "> #alpha · open"},
+		},
+		{
+			name:   "a status row leaves no room at height 2",
+			height: 2,
+			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
+			want:   []string{" Open channel (enter=open, esc=cancel)", "  loading follows..."},
+		},
+	}, pickerRowLines(shellModel.channelPickerRows))
+}
+
+// TestCategoryPickerStatusRowPins covers FEAT-005: missing credentials, a
+// search in flight and a failed search used to replace the header, hiding
+// the typed query.
+func TestCategoryPickerStatusRowPins(t *testing.T) {
+	available := func(h *shellHarness) { useBroadcast(&h.m, "", broadcast.Ports{Games: &appFakeGameLookup{}}) }
+	runPickerPins(t, []pickerLinesPin{
+		{
+			name:   "unavailable status sits under the header",
+			height: 3,
+			want: []string{
+				" Category search (enter=select, esc=cancel)",
+				"  unavailable (missing Twitch API credentials)",
+				"> (no category)",
+			},
+		},
+		{
+			name:   "an empty query shows a hint",
+			height: 3,
+			setup:  available,
+			want:   []string{" Category search (enter=select, esc=cancel)", "  type to search Twitch categories", "> (no category)"},
+		},
+		{
+			name:   "the query survives a search",
+			height: 3,
+			setup: func(h *shellHarness) {
+				available(h)
+				h.m.overlays.categoryPicker.query = "che"
+				h.m.overlays.categoryPicker.loading = true
+			},
+			want: []string{" Category search: che", "  searching...", "> (no category)"},
+		},
+		{
+			name:   "the query survives an error",
+			height: 3,
+			setup: func(h *shellHarness) {
+				available(h)
+				h.m.overlays.categoryPicker.query = "che"
+				h.m.overlays.categoryPicker.err = "Twitch rejected the request"
+			},
+			want: []string{" Category search: che", "  Twitch rejected the request", "> (no category)"},
 		},
 	}, pickerRowLines(shellModel.categoryPickerRows))
 }
@@ -278,5 +349,21 @@ func TestPickerEmptyRowIsQuiet(t *testing.T) {
 	want := renderRuns(width, tokens.Surface, run{text: termtext.Fit("  no matches", width), foreground: tokens.Muted, italic: true})
 	if view := h.m.commandPaletteView(layout); !strings.Contains(view, want) {
 		t.Fatalf("palette view lacks the muted italic empty row %q:\n%q", want, view)
+	}
+}
+
+// TestPickerStatusRowIsQuiet pins FEAT-005's styling: a status row under the
+// header is muted italic like the empty row, so it reads as a note about the
+// list rather than an entry in it.
+func TestPickerStatusRowIsQuiet(t *testing.T) {
+	h := pickerPinHarness(t)
+	h.m.overlays.active = overlayChannels
+	h.m.overlays.channelPicker.loading = true
+	layout := h.m.layout()
+	width := clampMin(layout.width-4, 1)
+	tokens := h.m.tokens()
+	want := renderRuns(width, tokens.Surface, run{text: termtext.Fit("  loading follows...", width), foreground: tokens.Muted, italic: true})
+	if view := h.m.channelPickerView(layout); !strings.Contains(view, want) {
+		t.Fatalf("channel picker view lacks the muted italic status row %q:\n%q", want, view)
 	}
 }

@@ -238,21 +238,29 @@ func (m shellModel) sidebarRowAtMouse(event tea.Mouse, layout shellLayout) (inde
 	return index, closeHit, true
 }
 
-// overlayRowAtMouse resolves which row of the bottom overlay (command
+// overlayList is the entry list a click in a strip overlay selects from.
+type overlayList struct {
+	*filterList
+	count int
+	// headerRows is how many rows the overlay draws above its first entry:
+	// the query header, plus a status row when one shows.
+	headerRows int
+}
+
+// overlayRowAtMouse resolves which entry row of the bottom overlay (command
 // palette, emote picker, or channel picker) sits under the cursor. All three
-// render a one-line header followed by their entries, so one hit test covers
-// them.
-func overlayRowAtMouse(event tea.Mouse, top int, pane paneGeometry) (int, bool) {
-	if pane.height <= 0 || pane.contentHeight <= 1 {
+// render headerRows rows (a header and an optional status row) followed by
+// their entries, so one hit test covers them.
+func overlayRowAtMouse(event tea.Mouse, top int, pane paneGeometry, headerRows int) (int, bool) {
+	if pane.height <= 0 || pane.contentHeight <= headerRows {
 		return 0, false
 	}
 	contentTop := top
 	if pane.framed {
 		contentTop++
 	}
-	// Row 0 of the content is the header; entries start below it.
-	row := event.Y - contentTop - 1
-	if row < 0 || row >= pane.contentHeight-1 {
+	row := event.Y - contentTop - headerRows
+	if row < 0 || row >= pane.contentHeight-headerRows {
 		return 0, false
 	}
 	return row, true
@@ -269,13 +277,13 @@ func (m shellModel) overlayTop(layout shellLayout) int {
 // replaying the window the pane renders. inside reports whether the click
 // landed on the pane's entry rows; valid reports whether an entry is drawn
 // there.
-func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, selected, count int) (index int, inside, valid bool) {
-	row, inside := overlayRowAtMouse(event, top, pane)
+func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, list overlayList) (index int, inside, valid bool) {
+	row, inside := overlayRowAtMouse(event, top, pane, list.headerRows)
 	if !inside {
 		return 0, false, false
 	}
-	index = listWindowStart(selected, count, pane.contentHeight-1) + row
-	return index, true, index >= 0 && index < count
+	index = listWindowStart(list.selected, list.count, pane.contentHeight-list.headerRows) + row
+	return index, true, index >= 0 && index < list.count
 }
 
 // handleOverlayMouse routes a click inside an open bottom overlay to that
@@ -286,8 +294,8 @@ func (m shellModel) handleOverlayMouse(event tea.Mouse, layout shellLayout) (she
 	if !open || panel.rows == nil {
 		return m, nil, false
 	}
-	list, count := panel.rows(&m)
-	index, inside, valid := overlayClickIndex(event, m.overlayTop(layout), layout.overlay, list.selected, count)
+	list := panel.rows(&m)
+	index, inside, valid := overlayClickIndex(event, m.overlayTop(layout), layout.overlay, list)
 	if !valid {
 		return m, nil, inside
 	}

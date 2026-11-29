@@ -73,6 +73,26 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	}
 }
 
+// TestClickOverlayRowUnderAStatusRowRunsThatEntry covers FEAT-005's status
+// row: while the follow list loads, the entries start one row lower, and a
+// click must still land on the entry drawn under it.
+func TestClickOverlayRowUnderAStatusRowRunsThatEntry(t *testing.T) {
+	model := keymapModel(t)
+	model.overlays.active = overlayChannels
+	model.overlays.channelPicker.loading = true
+	layout := model.layout()
+	entries := model.channelPickerEntries()
+	if len(entries) < 2 {
+		t.Fatalf("test setup: %d picker entries, want at least 2", len(entries))
+	}
+	// Border, header and status row, then the entries.
+	top := layout.tabBarHeight + layout.statusHeight + layout.chat.height
+	model = leftClick(model, 4, top+4)
+	if got, want := model.activeChannelName(), entries[1].login; got != want {
+		t.Fatalf("active channel after clicking entry 1 = %q, want %q", got, want)
+	}
+}
+
 func TestWheelStillScrollsChatWithNoOverlayOpen(t *testing.T) {
 	model := keymapModel(t)
 	model.activeChannelState().timeline.seedSettled(numberedMockMessages("alpha", 40))
@@ -243,8 +263,10 @@ func TestOverlayClickIndexReplaysTheRenderedWindow(t *testing.T) {
 		name               string
 		pane               paneGeometry
 		y, selected, count int
-		index              int
-		inside, valid      bool
+		// status adds a status row under the header.
+		status        bool
+		index         int
+		inside, valid bool
 	}{
 		{name: "above the pane", pane: framed, y: 9, count: 10},
 		{name: "header row", pane: framed, y: 11, count: 10},
@@ -252,9 +274,16 @@ func TestOverlayClickIndexReplaysTheRenderedWindow(t *testing.T) {
 		{name: "scrolled window", pane: framed, y: 14, selected: 8, count: 10, index: 8, inside: true, valid: true},
 		{name: "blank row below the entries", pane: framed, y: 15, count: 2, index: 3, inside: true},
 		{name: "unframed pane", pane: paneGeometry{height: 5, contentHeight: 5}, y: 11, count: 10, inside: true, valid: true},
+		{name: "status row", pane: framed, y: 12, count: 10, status: true},
+		{name: "first entry under a status row", pane: framed, y: 13, count: 10, status: true, inside: true, valid: true},
+		{name: "scrolled window under a status row", pane: framed, y: 14, selected: 8, count: 10, status: true, index: 8, inside: true, valid: true},
 	}
 	for _, test := range tests {
-		index, inside, valid := overlayClickIndex(tea.Mouse{Y: test.y}, 10, test.pane, test.selected, test.count)
+		list := overlayList{filterList: &filterList{selected: test.selected}, count: test.count, headerRows: 1}
+		if test.status {
+			list.headerRows = 2
+		}
+		index, inside, valid := overlayClickIndex(tea.Mouse{Y: test.y}, 10, test.pane, list)
 		if inside != test.inside || valid != test.valid || (valid && index != test.index) {
 			t.Errorf("%s: got (%d, %v, %v), want (%d, %v, %v)", test.name, index, inside, valid, test.index, test.inside, test.valid)
 		}

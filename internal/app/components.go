@@ -226,8 +226,8 @@ const pickerSelectedPrefix = "> "
 // stylePickerLines styles the plain rows every searchable overlay builds
 // (command palette, emote/channel/category pickers): the header row raised
 // with an accent name, the highlighted row on the Selection token with an
-// accent marker, the empty-list row quiet. Text is never altered, only the
-// spans it is drawn with.
+// accent marker, the status and empty-list rows quiet. Text is never altered,
+// only the spans it is drawn with.
 func (m shellModel) stylePickerLines(rows filterListRows, width int) []string {
 	tokens := m.tokens()
 	styled := make([]string, len(rows.lines))
@@ -242,7 +242,7 @@ func (m shellModel) stylePickerLines(rows filterListRows, width int) []string {
 				run{text: prefix, foreground: tokens.Accent, background: tokens.Selection, bold: true},
 				run{text: rest, foreground: tokens.Text, background: tokens.Selection, bold: true},
 			)
-		case index == rows.emptyRow:
+		case index == rows.statusRow || index == rows.emptyRow:
 			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Muted, italic: true})
 		default:
 			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Text})

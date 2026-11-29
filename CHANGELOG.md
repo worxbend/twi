@@ -103,6 +103,12 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- The channel and category pickers keep the typed query in their header while
+  a request is in flight or after it failed. "loading follows...",
+  "searching...", errors and the missing-credentials note now sit in a muted
+  row under the header. The category picker hints "type to search Twitch
+  categories" before anything is typed, and the channel picker says "no open
+  or followed channels - type a name" when it has nothing to list.
 - The chat UI saves display toggles (ctrl+g, ctrl+b, ctrl+y, ctrl+n) and the
   theme picker's choice in the background, so a slow or hung config file
   system no longer freezes input and drawing. Enter in the theme picker now

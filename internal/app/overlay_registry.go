@@ -68,9 +68,9 @@ type overlayPanel struct {
 	// reset returns the overlay's state to closed.
 	reset     func(m *shellModel)
 	handleKey func(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd)
-	// rows is the list a click selects from and its entry count; choose runs
-	// the selection, as enter does.
-	rows        func(m *shellModel) (*filterList, int)
+	// rows is the list a click selects from; choose runs the selection, as
+	// enter does.
+	rows        func(m *shellModel) overlayList
 	choose      func(m shellModel) (shellModel, tea.Cmd)
 	handlePaste func(m shellModel, text string) (shellModel, tea.Cmd)
 	view        func(m shellModel, layout shellLayout) string
@@ -87,8 +87,8 @@ func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 	case overlayPalette:
 		return overlayPanel{tallHeight: overlayTallHeight, reset: func(m *shellModel) { m.overlays.palette = commandPaletteState{} },
 			handleKey: shellModel.handleCommandPaletteKey, choose: shellModel.executeCommandPaletteSelection,
-			rows: func(m *shellModel) (*filterList, int) {
-				return &m.overlays.palette.filterList, len(m.visibleCommandPaletteCommands())
+			rows: func(m *shellModel) overlayList {
+				return overlayList{filterList: &m.overlays.palette.filterList, count: len(m.visibleCommandPaletteCommands()), headerRows: 1}
 			},
 			handlePaste: pasteIntoCommandPalette, view: shellModel.commandPaletteView}, true
 	case overlayInspect:
@@ -99,15 +99,17 @@ func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 	case overlayEmotes:
 		return overlayPanel{tallHeight: overlayTallHeight, reset: func(m *shellModel) { m.overlays.emotePicker = emotePickerState{} },
 			handleKey: shellModel.handleEmotePickerKey, choose: shellModel.executeEmotePickerSelection,
-			rows: func(m *shellModel) (*filterList, int) {
-				return &m.overlays.emotePicker.filterList, len(m.visibleEmotePickerEntries())
+			rows: func(m *shellModel) overlayList {
+				return overlayList{filterList: &m.overlays.emotePicker.filterList, count: len(m.visibleEmotePickerEntries()), headerRows: 1}
 			},
 			handlePaste: pasteIntoEmotePicker, view: shellModel.emotePickerView}, true
 	case overlayChannels:
 		return overlayPanel{tallHeight: channelPickerTallHeight, reset: func(m *shellModel) { m.overlays.channelPicker = channelPickerState{} },
 			handleKey: shellModel.handleChannelPickerKey, choose: shellModel.commitChannelPickerSelection,
-			rows: func(m *shellModel) (*filterList, int) {
-				return &m.overlays.channelPicker.filterList, len(m.channelPickerEntries())
+			rows: func(m *shellModel) overlayList {
+				picker := &m.overlays.channelPicker
+				return overlayList{filterList: &picker.filterList, count: len(m.channelPickerEntries()),
+					headerRows: filterListHeaderRows(picker.status())}
 			},
 			handlePaste: pasteIntoChannelPicker, view: shellModel.channelPickerView}, true
 	case overlayCategory:

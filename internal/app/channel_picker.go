@@ -215,22 +215,35 @@ func (m shellModel) channelPickerView(layout shellLayout) string {
 }
 
 func (m shellModel) channelPickerRows(width, height int) filterListRows {
+	picker := m.overlays.channelPicker
 	header := " Open channel (enter=open, esc=cancel)"
-	switch {
-	case m.overlays.channelPicker.loading:
-		header = " Open channel: loading follows..."
-	case m.overlays.channelPicker.err != "":
-		header = " Open channel: " + m.overlays.channelPicker.err
-	case m.overlays.channelPicker.query != "":
-		header = " Open channel: " + m.overlays.channelPicker.query
+	if picker.query != "" {
+		header = " Open channel: " + picker.query
 	}
 	entries := m.channelPickerEntries()
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = channelPickerEntryLabel(entry)
 	}
-	view := filterListView{header: header, labels: labels, selected: m.overlays.channelPicker.selected}
+	view := filterListView{
+		header:   header,
+		status:   picker.status(),
+		labels:   labels,
+		selected: picker.selected,
+		// Any typed name gets a row of its own, so the list is empty only
+		// before anything is typed.
+		empty: "no open or followed channels - type a name",
+	}
 	return view.rows(width, height)
+}
+
+// status is the note the picker draws under its header while the follow list
+// loads or after it failed, so the typed query stays in the header.
+func (s channelPickerState) status() string {
+	if s.loading {
+		return "loading follows..."
+	}
+	return s.err
 }
 
 func channelPickerEntryLabel(entry channelPickerEntry) string {

@@ -180,22 +180,39 @@ func (m shellModel) categoryPickerView(layout shellLayout) string {
 }
 
 func (m shellModel) categoryPickerRows(width, height int) filterListRows {
+	picker := m.overlays.categoryPicker
 	header := " Category search (enter=select, esc=cancel)"
-	switch {
-	case !m.services.broadcast.Has(broadcast.FeatureCategories):
-		header = " Category search: unavailable (missing Twitch API credentials)"
-	case m.overlays.categoryPicker.loading:
-		header = " Category search: searching..."
-	case m.overlays.categoryPicker.err != "":
-		header = " Category search: " + m.overlays.categoryPicker.err
-	case m.overlays.categoryPicker.query != "":
-		header = " Category search: " + m.overlays.categoryPicker.query
+	if picker.query != "" {
+		header = " Category search: " + picker.query
 	}
 	entries := m.categoryPickerEntries()
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = entry.Name
 	}
-	view := filterListView{header: header, labels: labels, selected: m.overlays.categoryPicker.selected}
+	view := filterListView{
+		header:   header,
+		status:   picker.status(m.services.broadcast.Has(broadcast.FeatureCategories)),
+		labels:   labels,
+		selected: picker.selected,
+	}
 	return view.rows(width, height)
+}
+
+// status is the note the picker draws under its header, so the typed query
+// stays in the header: why there is no search, the search in flight or its
+// error, or a hint while nothing is typed. available reports whether the
+// session can search Twitch categories at all.
+func (s categoryPickerState) status(available bool) string {
+	switch {
+	case !available:
+		return "unavailable (missing Twitch API credentials)"
+	case s.loading:
+		return "searching..."
+	case s.err != "":
+		return s.err
+	case strings.TrimSpace(s.query) == "":
+		return "type to search Twitch categories"
+	}
+	return ""
 }

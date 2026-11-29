@@ -5,12 +5,16 @@ package app
 const filterListEmptyRow = "no matches"
 
 // filterListView is what a searchable overlay draws: a header row holding
-// the prompt and query, then a window of entry labels with the highlighted
-// one marked. The command palette and the emote, channel and category
-// pickers all draw through it, so windowing and the empty state live in one
-// place.
+// the prompt and query, an optional status row, then a window of entry labels
+// with the highlighted one marked. The command palette and the emote, channel
+// and category pickers all draw through it, so windowing and the empty state
+// live in one place.
 type filterListView struct {
 	header string
+	// status is a note drawn under the header (a request in flight, one
+	// that failed, a hint), so the header can keep showing the typed query;
+	// "" draws no row.
+	status string
 	// labels are the entries' texts in list order, without the selection
 	// marker.
 	labels   []string
@@ -19,39 +23,56 @@ type filterListView struct {
 	empty string
 }
 
-// filterListRows are the rows a filterListView draws and the two that are
-// styled apart from the rest. selectedRow and emptyRow index lines, or are
-// -1 when that row is not drawn.
+// filterListRows are the rows a filterListView draws and the ones that are
+// styled apart from the rest. selectedRow, statusRow and emptyRow index
+// lines, or are -1 when that row is not drawn.
 type filterListRows struct {
 	lines       []string
 	selectedRow int
+	statusRow   int
 	emptyRow    int
 }
 
+// filterListHeaderRows is how many rows a filterListView with this status
+// draws above its first entry: the header, plus the status row when there is
+// one. A click replays the window with it.
+func filterListHeaderRows(status string) int {
+	if status == "" {
+		return 1
+	}
+	return 2
+}
+
 // rows lays the view out in exactly height rows of width cells: the header,
-// the window of labels around the selection, then blank rows.
+// the status row, the window of labels around the selection, then blank rows.
 func (v filterListView) rows(width, height int) filterListRows {
-	rows := filterListRows{selectedRow: -1, emptyRow: -1}
+	rows := filterListRows{selectedRow: -1, statusRow: -1, emptyRow: -1}
 	if height <= 0 {
 		return rows
 	}
 	lines := []string{v.header}
-	if height > 1 {
-		switch {
-		case len(v.labels) > 0:
-			start, selected := pickerWindow(v.selected, len(v.labels), height)
-			for i := start; i < len(v.labels) && len(lines) < height; i++ {
-				prefix := "  "
-				if i == selected {
-					prefix = pickerSelectedPrefix
-				}
-				lines = append(lines, prefix+v.labels[i])
+	if v.status != "" && height > 1 {
+		rows.statusRow = len(lines)
+		lines = append(lines, "  "+v.status)
+	}
+	// pickerWindow sizes the list as a pane under one header row; the status
+	// row, when drawn, takes one more row off that pane.
+	listPane := height - len(lines) + 1
+	switch {
+	case listPane <= 1:
+	case len(v.labels) > 0:
+		rows.selectedRow = len(lines) - 1 + pickerSelectedLine(v.selected, len(v.labels), listPane)
+		start, selected := pickerWindow(v.selected, len(v.labels), listPane)
+		for i := start; i < len(v.labels) && len(lines) < height; i++ {
+			prefix := "  "
+			if i == selected {
+				prefix = pickerSelectedPrefix
 			}
-			rows.selectedRow = pickerSelectedLine(v.selected, len(v.labels), height)
-		case v.empty != "":
-			rows.emptyRow = len(lines)
-			lines = append(lines, "  "+v.empty)
+			lines = append(lines, prefix+v.labels[i])
 		}
+	case v.empty != "":
+		rows.emptyRow = len(lines)
+		lines = append(lines, "  "+v.empty)
 	}
 	rows.lines = padPaneLines(lines, width, height)
 	return rows
