@@ -250,3 +250,21 @@ func TestReplyContextLineNamesAuthorAndRedactsText(t *testing.T) {
 		})
 	}
 }
+
+// keycapOne is "1" with emoji presentation and the combining keycap: termtext
+// measures it one cell wide, lipgloss two.
+const keycapOne = "1\uFE0F\u20E3"
+
+func TestComposerKeepsCursorAfterKeycapAtTheEdge(t *testing.T) {
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.resize(40, 18)
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+	h.channel("alpha").composer.text = strings.Repeat("x", 80) + keycapOne
+
+	layout := h.m.layout()
+	view := ansi.Strip(h.m.composerView(layout))
+	if !strings.Contains(view, keycapOne+"█") {
+		t.Fatalf("composer dropped the cursor after a keycap draft tail:\n%s", view)
+	}
+	assertLinesExactWidth(t, view, layout.width)
+}

@@ -260,7 +260,7 @@ func renderComposerSegments(segments []run, width int, background string) string
 			Bold(segment.bold).
 			Italic(segment.italic).
 			Render(text))
-		remaining -= lipgloss.Width(text)
+		remaining -= termtext.Width(text)
 	}
 	return builder.String()
 }

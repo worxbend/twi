@@ -103,6 +103,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- The composer cursor no longer vanishes when the visible end of the draft
+  holds a keycap emoji (a digit, `#` or `*` in a key frame) and the draft
+  fills the input row.
 - `twi account list` no longer fails on one stray `*.json` entry in the
   accounts directory. It prints the usable accounts and warns on stderr about
   each entry it skips: an invalid name, a symlink or non-file, a mode wider
