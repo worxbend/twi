@@ -196,6 +196,22 @@ func TestAuthorMetaRendersOnlyKnownFacts(t *testing.T) {
 	}
 }
 
+// TestAuthorMetaWithZeroNowAgesFromTheWallClock pins UI-026's hidden clock:
+// author ages are measured from time.Now() when the caller leaves Now zero.
+func TestAuthorMetaWithZeroNowAgesFromTheWallClock(t *testing.T) {
+	wall := time.Now()
+	opts := DefaultOptions(100)
+	opts.Layout = display.LayoutGrouped
+	opts.Meta = AuthorMeta{FollowsSince: wall.Add(-90 * 24 * time.Hour), FollowKnown: true, FirstSeen: wall.Add(-2 * time.Hour)}
+
+	header := rowsToPlain(Rows(layoutTestMessage(), opts))[0]
+	for _, want := range []string{"follows 3mo", "seen 2h"} {
+		if !strings.Contains(header, want) {
+			t.Errorf("grouped header = %q, want it to contain %q", header, want)
+		}
+	}
+}
+
 func TestAuthorMetaOmitsUnknownFollowState(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	opts := DefaultOptions(100)
