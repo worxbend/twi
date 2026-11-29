@@ -112,18 +112,13 @@ func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea
 	// The rest are the keys every searchable overlay shares. Space is one of
 	// them here: display names can contain spaces even though logins cannot,
 	// so it types rather than acting as the leader key.
-	//
-	// Note that, unlike the command palette, this picker does not re-clamp the
-	// highlight afterwards. That is what it has always done, and changing it
-	// would change what the user sees; see
-	// TestChannelPickerLeavesAnOutOfRangeSelectionAlone.
-	handleFilterListKey(msg, &m.overlays.channelPicker.filterList, len(m.channelPickerEntries()))
+	handleFilterListKey(msg, &m.overlays.channelPicker.filterList, func() int { return len(m.channelPickerEntries()) })
 	return m, nil
 }
 
 // pasteIntoChannelPicker adds pasted text to the typed channel name.
 func pasteIntoChannelPicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.channelPicker.insert([]rune(text))
+	m.overlays.channelPicker.paste(text, func() int { return len(m.channelPickerEntries()) })
 	return m, nil
 }
 
@@ -136,15 +131,14 @@ func (m *shellModel) clampChannelPickerSelection() {
 
 // commitChannelPickerSelection opens the highlighted channel (or closes an
 // already-open one, so the picker doubles as a switcher) and dismisses the
-// overlay.
+// overlay. With no rows to open it only dismisses.
 func (m shellModel) commitChannelPickerSelection() (shellModel, tea.Cmd) {
 	entries := m.channelPickerEntries()
-	index := m.overlays.channelPicker.selected
-	if index < 0 || index >= len(entries) {
+	if len(entries) == 0 {
 		m.closeOverlay(overlayChannels)
 		return m, nil
 	}
-	login := entries[index].login
+	login := entries[drawnSelection(m.overlays.channelPicker.selected, len(entries))].login
 	m.closeOverlay(overlayChannels)
 	return m.openChannel(login)
 }

@@ -57,24 +57,22 @@ func (v filterListView) rows(width, height int) filterListRows {
 	return rows
 }
 
-// drawnSelection is the entry a list draws highlighted: selected, or the
-// first entry when selected is out of range. The lists behind these panes
-// are refiltered as you type, so a selection can outlive the entry it
-// pointed at.
+// drawnSelection is the entry a list draws highlighted, and so the one enter
+// and a click act on: selected, clamped into the count entries (0 when there
+// are none). The rows behind these panes can change under the highlight - a
+// search returns fewer results, a channel closes - so a selection can outlive
+// the entry it pointed at.
 func drawnSelection(selected, count int) int {
-	if selected < 0 || selected >= count {
-		return 0
-	}
-	return selected
+	return max(0, min(selected, count-1))
 }
 
 // pickerWindow decides which slice of a selectable list a pane should draw and
 // which entry in it is highlighted.
 //
 // It returns the index to start drawing from and the selection to highlight,
-// with an out-of-range selection folded back to the first entry (see
-// drawnSelection). One row of the pane goes to the filter line above the
-// list, which is why the window is one shorter than the pane.
+// with an out-of-range selection clamped (see drawnSelection). One row of the
+// pane goes to the filter line above the list, which is why the window is one
+// shorter than the pane.
 func pickerWindow(selected, total, paneHeight int) (start, active int) {
 	selected = drawnSelection(selected, total)
 	return listWindowStart(selected, total, paneHeight-1), selected

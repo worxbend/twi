@@ -450,6 +450,12 @@ report their build revision and `development` unless an explicit version is supp
   tab switches to it, as with every other picker. Before, the picker ignored
   every mouse event as if it covered the whole screen. Only the full-screen
   theme picker still does.
+- The command palette and the emote, channel and category pickers keep the
+  highlight on a row they draw. When the list shrinks under the highlight, it
+  is drawn on the last row, and enter and the arrow keys act from there.
+  Before, the highlight was drawn on the first row while enter ran the
+  last one, the channel picker's enter cancelled instead of opening a channel,
+  and the category picker's enter cleared the category.
 
 ### Changed
 

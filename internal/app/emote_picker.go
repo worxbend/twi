@@ -33,19 +33,13 @@ func (m shellModel) handleEmotePickerKey(msg tea.KeyPressMsg) (shellModel, tea.C
 	case "enter":
 		return m.executeEmotePickerSelection()
 	}
-	list := &m.overlays.emotePicker.filterList
-	count := len(m.visibleEmotePickerEntries())
-	if handleFilterListKey(msg, list, count).queryChanged {
-		count = len(m.visibleEmotePickerEntries())
-	}
-	list.clamp(count)
+	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, func() int { return len(m.visibleEmotePickerEntries()) })
 	return m, nil
 }
 
 // pasteIntoEmotePicker adds pasted text to the emote search.
 func pasteIntoEmotePicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.emotePicker.insert([]rune(text))
-	m.overlays.emotePicker.clamp(len(m.visibleEmotePickerEntries()))
+	m.overlays.emotePicker.paste(text, func() int { return len(m.visibleEmotePickerEntries()) })
 	return m, nil
 }
 
@@ -76,8 +70,7 @@ func (m shellModel) executeEmotePickerSelection() (shellModel, tea.Cmd) {
 		m.closeOverlay(overlayEmotes)
 		return m, nil
 	}
-	m.overlays.emotePicker.clamp(len(entries))
-	m.insertComposerText(entries[m.overlays.emotePicker.selected].Name + " ")
+	m.insertComposerText(entries[drawnSelection(m.overlays.emotePicker.selected, len(entries))].Name + " ")
 	m.closeOverlay(overlayEmotes)
 	return m, nil
 }

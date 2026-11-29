@@ -63,8 +63,10 @@ func resetCategoryPicker(m *shellModel) {
 // pasteIntoCategoryPicker adds pasted text to the query and debounces the
 // search, as typing does.
 func pasteIntoCategoryPicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.categoryPicker.insert([]rune(text))
-	return m, m.debounceCategorySearch()
+	if m.overlays.categoryPicker.paste(text, func() int { return len(m.categoryPickerEntries()) }).queryChanged {
+		return m, m.debounceCategorySearch()
+	}
+	return m, nil
 }
 
 func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
@@ -75,7 +77,8 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 	case "enter":
 		return m.commitCategoryPickerSelection()
 	}
-	if handleFilterListKey(msg, &m.overlays.categoryPicker.filterList, len(m.categoryPickerEntries())).queryChanged {
+	rows := func() int { return len(m.categoryPickerEntries()) }
+	if handleFilterListKey(msg, &m.overlays.categoryPicker.filterList, rows).queryChanged {
 		return m, m.debounceCategorySearch()
 	}
 	return m, nil
@@ -87,11 +90,7 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 // pinned first entry clears the category entirely.
 func (m shellModel) commitCategoryPickerSelection() (shellModel, tea.Cmd) {
 	entries := m.categoryPickerEntries()
-	index := m.overlays.categoryPicker.selected
-	if index < 0 || index >= len(entries) {
-		index = 0
-	}
-	selected := entries[index]
+	selected := entries[drawnSelection(m.overlays.categoryPicker.selected, len(entries))]
 	m.streamInfo.categoryGameID = selected.ID
 	if selected.ID == "" {
 		m.streamInfo.category = ""

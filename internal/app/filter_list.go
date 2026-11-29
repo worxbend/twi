@@ -8,8 +8,8 @@ import tea "charm.land/bubbletea/v2"
 //
 // The rows themselves are deliberately not stored here. Each overlay builds
 // its own rows on demand (from the command table, from Twitch search results,
-// from the follow list), so the methods below take the current row count as an
-// argument instead of holding the rows.
+// from the follow list), so the methods below take the current row count, or a
+// func that counts them, instead of holding the rows.
 type filterList struct {
 	// query is the raw text typed into the overlay's search field.
 	query string
@@ -39,62 +39,74 @@ func (l *filterList) move(delta, count int) {
 // clamp pulls the highlight back inside the row list after the rows changed
 // underneath it - a new query filtered some away, a search returned fewer
 // results. Unlike move it does not wrap: an index past the end lands on the
-// last row rather than jumping to the first.
+// last row rather than jumping to the first, which is also where the view
+// draws it (drawnSelection).
 func (l *filterList) clamp(count int) {
-	if count <= 0 {
+	l.selected = drawnSelection(l.selected, count)
+}
+
+// apply is the one selection rule every searchable overlay follows once a key
+// or a paste has been handled and the overlay knows its row count. A query
+// edit sends the highlight back to the top row, because the row highlighted
+// before the edit is unlikely to sit at the same index in the new rows; then
+// the highlight is clamped into the count.
+func (l *filterList) apply(eff filterListEffect, count int) {
+	if eff.queryChanged {
 		l.selected = 0
-		return
 	}
-	if l.selected < 0 {
-		l.selected = 0
-	}
-	if l.selected >= count {
-		l.selected = count - 1
-	}
+	l.clamp(count)
 }
 
 // insert appends typed characters to the query through the shared line
-// editor, so control characters are dropped as in every other input, and
-// sends the highlight back to the top row. The highlight is reset because the
-// row that was highlighted before the edit is unlikely to still sit at the
-// same index once the narrower query is applied.
+// editor, so control characters are dropped as in every other input.
 func (l *filterList) insert(runes []rune) {
 	query := lineEditor{text: l.query}
 	query.insert(string(runes))
 	l.query = query.String()
-	l.selected = 0
 }
 
-// deleteGrapheme removes the last grapheme cluster of the query and, like
-// insert, sends the highlight back to the top row. A cluster can span several
-// runes (a skin-tone emoji, a flag, a ZWJ family, a letter with a combining
-// accent), and removing only its last rune would leave a broken piece behind.
+// deleteGrapheme removes the last grapheme cluster of the query. A cluster can
+// span several runes (a skin-tone emoji, a flag, a ZWJ family, a letter with a
+// combining accent), and removing only its last rune would leave a broken
+// piece behind.
 func (l *filterList) deleteGrapheme() {
 	if l.query == "" {
 		return
 	}
 	l.query = deleteLastGrapheme(l.query)
-	l.selected = 0
 }
 
-// clearQuery empties the search field (ctrl+u) and sends the highlight back to
-// the top row.
+// clearQuery empties the search field (ctrl+u).
 func (l *filterList) clearQuery() {
 	l.query = ""
-	l.selected = 0
+}
+
+// paste appends pasted text to the query and applies the selection rule, as
+// typing it would. rows counts the overlay's rows for the current query.
+func (l *filterList) paste(text string, rows func() int) filterListEffect {
+	before := l.query
+	l.insert([]rune(text))
+	eff := filterListEffect{handled: true, queryChanged: l.query != before}
+	l.apply(eff, rows())
+	return eff
 }
 
 // handleFilterListKey applies the keys that every searchable overlay treats
 // identically: up/down/tab move the highlight, backspace and ctrl+u edit the
-// query, and space or any other printable text is appended to it.
+// query, and space or any other printable text is appended to it. A handled
+// key ends with apply.
 //
-// count is how many rows the overlay is showing, which the highlight needs in
-// order to wrap around the ends of the list.
+// rows counts the overlay's rows for the list's current query. It is read
+// before the key, so the highlight is first clamped onto the row the view
+// draws (the rows may have changed since the last key) and moves from there,
+// and again after a query edit.
 //
 // The returned effect leaves each overlay's own handler the keys that are
 // specific to it (escape, enter) and tells it whether the query text changed,
-// which is when it has to re-filter its rows or start a new search.
-func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, count int) filterListEffect {
+// which is when it has to start a new search.
+func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, rows func() int) filterListEffect {
+	count := rows()
+	list.clamp(count)
 	before := list.query
 	switch msg.String() {
 	case "up":
@@ -113,10 +125,15 @@ func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, count int) filte
 		}
 		list.insert([]rune(msg.Text))
 	}
-	return filterListEffect{handled: true, queryChanged: list.query != before}
+	eff := filterListEffect{handled: true, queryChanged: list.query != before}
+	if eff.queryChanged {
+		count = rows()
+	}
+	list.apply(eff, count)
+	return eff
 }
 
-// filterListEffect is what handleFilterListKey did with a key.
+// filterListEffect is what handleFilterListKey or paste did with the input.
 type filterListEffect struct {
 	// handled is true when the key was one of the shared ones.
 	handled bool

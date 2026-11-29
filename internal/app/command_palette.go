@@ -149,21 +149,14 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 	// filter runs per count check.
 	commands := m.commandPaletteCommands()
 	list := &m.overlays.palette.filterList
-	count := len(filterCommandPaletteCommands(commands, list.query))
-	// A query edit can leave the highlight past the end of a now shorter
-	// list, so the rows are counted again before clamping.
-	if handleFilterListKey(msg, list, count).queryChanged {
-		count = len(filterCommandPaletteCommands(commands, list.query))
-	}
-	list.clamp(count)
+	handleFilterListKey(msg, list, func() int { return len(filterCommandPaletteCommands(commands, list.query)) })
 	m.refreshPaletteReveal(time.Now())
 	return m, nil
 }
 
 // pasteIntoCommandPalette adds pasted text to the palette's query.
 func pasteIntoCommandPalette(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.palette.insert([]rune(text))
-	m.overlays.palette.clamp(len(m.visibleCommandPaletteCommands()))
+	m.overlays.palette.paste(text, func() int { return len(m.visibleCommandPaletteCommands()) })
 	m.refreshPaletteReveal(time.Now())
 	return m, nil
 }
@@ -174,8 +167,7 @@ func (m shellModel) executeCommandPaletteSelection() (shellModel, tea.Cmd) {
 		m.closeOverlay(overlayPalette)
 		return m, nil
 	}
-	m.overlays.palette.clamp(len(commands))
-	command := commands[m.overlays.palette.selected]
+	command := commands[drawnSelection(m.overlays.palette.selected, len(commands))]
 	m.closeOverlay(overlayPalette)
 	return m.executeCommandPaletteCommand(command)
 }

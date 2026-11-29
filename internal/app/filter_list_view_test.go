@@ -113,13 +113,16 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 			},
 		},
 		{
-			name:   "out-of-range selection draws the first row",
+			// FEAT-004: a highlight the rows no longer reach is drawn on the
+			// last row, the one enter and a click act on. It used to be drawn
+			// on the first row while enter ran the last.
+			name:   "out-of-range selection draws the last row",
 			height: 3,
 			setup: func(h *shellHarness) {
 				h.m.overlays.palette.query = "channel"
 				h.m.overlays.palette.selected = 99
 			},
-			want: []string{" Command: channel", "> Open channel  space c", "  Close current channel  space x"},
+			want: []string{" Command: channel", "  Previous channel  [", "> Switch to #alpha  active"},
 		},
 	}, pickerRowLines(shellModel.commandPaletteRows))
 }

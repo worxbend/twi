@@ -107,29 +107,49 @@ func TestChannelPickerSpaceTypesIntoTheQuery(t *testing.T) {
 	}
 }
 
-// TestChannelPickerLeavesAnOutOfRangeSelectionAlone records a difference from
-// the command palette rather than endorsing it: the palette re-clamps the
-// highlight on every key, this picker never does, so a highlight left past the
-// end of the list (a click in the pane, then a shorter list) stays there and
-// enter cancels instead of opening a channel. Changing that is a behaviour
-// change and belongs in its own commit.
-func TestChannelPickerLeavesAnOutOfRangeSelectionAlone(t *testing.T) {
-	model := openChannelPickerModel(t)
-	beyond := len(model.channelPickerEntries()) + 50
-	model.overlays.channelPicker.selected = beyond
-
-	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyLeft})
-	if model.overlays.channelPicker.selected != beyond {
-		t.Fatalf("selected after an ignored key = %d, want %d (unchanged)", model.overlays.channelPicker.selected, beyond)
+// TestChannelPickerClampsAnOutOfRangeSelection covers FEAT-004. A highlight
+// left past the end of the list (a click in the pane, then a shorter list) is
+// drawn on the last row, so every key acts from there as the palette's does.
+// Before, this picker left the index alone: an ignored key kept it out of
+// range, up jumped to the first row, and enter cancelled instead of opening
+// the highlighted channel.
+func TestChannelPickerClampsAnOutOfRangeSelection(t *testing.T) {
+	entries := openChannelPickerModel(t).channelPickerEntries()
+	last := len(entries) - 1
+	beyond := len(entries) + 50
+	tests := []struct {
+		name string
+		key  tea.KeyPressMsg
+		want int
+	}{
+		{name: "an ignored key", key: tea.KeyPressMsg{Code: tea.KeyLeft}, want: last},
+		{name: "up moves from the drawn row", key: tea.KeyPressMsg{Code: tea.KeyUp}, want: last - 1},
 	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			model := openChannelPickerModel(t)
+			model.overlays.channelPicker.selected = beyond
+			model, _ = model.handleChannelPickerKey(test.key)
+			if got := model.overlays.channelPicker.selected; got != test.want {
+				t.Fatalf("selected = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
 
-	before := model.activeChannelName()
+// TestChannelPickerEnterOpensTheDrawnRow covers FEAT-004's commit half: enter
+// on an out-of-range highlight opens the last row, where it is drawn.
+func TestChannelPickerEnterOpensTheDrawnRow(t *testing.T) {
+	model := openChannelPickerModel(t)
+	entries := model.channelPickerEntries()
+	model.overlays.channelPicker.selected = len(entries) + 50
+
 	model, _ = model.handleChannelPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if model.overlays.active == overlayChannels {
-		t.Fatal("channelPicker.open after enter = true, want closed")
+		t.Fatal("channel picker still open after enter, want closed")
 	}
-	if got := model.activeChannelName(); got != before {
-		t.Fatalf("active channel after enter on an out-of-range row = %q, want %q", got, before)
+	if got, want := model.activeChannelName(), entries[len(entries)-1].login; got != want {
+		t.Fatalf("active channel after enter = %q, want %q (the drawn row)", got, want)
 	}
 }
 
@@ -143,9 +163,9 @@ func TestChannelPickerEscClosesAndClearsTheQuery(t *testing.T) {
 	}
 }
 
-// TestClampChannelPickerSelectionPullsTheHighlightBackIn covers the one place
-// this picker does clamp: when the follow list arrives and changes the rows
-// underneath a highlight that was set before it.
+// TestClampChannelPickerSelectionPullsTheHighlightBackIn covers the clamp
+// when the follow list arrives and changes the rows underneath a highlight
+// that was set before it.
 func TestClampChannelPickerSelectionPullsTheHighlightBackIn(t *testing.T) {
 	model := openChannelPickerModel(t)
 	model.overlays.channelPicker.selected = 99

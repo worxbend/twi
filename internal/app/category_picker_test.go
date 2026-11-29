@@ -64,6 +64,23 @@ func TestCategoryPickerSearchesOnlyWhenTheQueryChanges(t *testing.T) {
 	}
 }
 
+// TestCategoryPickerEnterCommitsTheDrawnRow covers FEAT-004: enter on a
+// highlight past the end of the results commits the last result, where the
+// highlight is drawn. It used to fall back to the pinned "(no category)" row
+// and clear the category.
+func TestCategoryPickerEnterCommitsTheDrawnRow(t *testing.T) {
+	h := newMockHarness(t, "example", config.Default(), nil)
+	h.m.streamInfo.category = "Art"
+	h.m.openOverlay(overlayCategory)
+	h.m.overlays.categoryPicker.results = []broadcast.Game{{ID: "1", Name: "Art"}, {ID: "2", Name: "Chess"}}
+	h.m.overlays.categoryPicker.selected = 9
+
+	h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got, want := h.m.streamInfo.category, "Chess"; got != want {
+		t.Fatalf("category after enter = %q, want %q (the drawn row)", got, want)
+	}
+}
+
 // TestCategoryPickerEscInvalidatesInFlightWork covers the same bump on the
 // close path alone: a debounce tick and a search response scheduled while the
 // picker was open must both be discarded once esc closes it.
