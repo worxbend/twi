@@ -6,27 +6,27 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func TestFilterListMoveWrapsAroundBothEnds(t *testing.T) {
-	list := filterList{selected: 2}
-	list.move(1, 3)
-	if list.selected != 0 {
-		t.Fatalf("move(1) off the end = %d, want 0", list.selected)
+func TestStepSelectionWrapsAroundBothEnds(t *testing.T) {
+	if next, _ := stepSelection("down", 2, 3, 1); next != 0 {
+		t.Fatalf("down off the end = %d, want 0", next)
 	}
-	list.move(-1, 3)
-	if list.selected != 2 {
-		t.Fatalf("move(-1) off the start = %d, want 2 (the last row)", list.selected)
+	if next, _ := stepSelection("up", 0, 3, 1); next != 2 {
+		t.Fatalf("up off the start = %d, want 2 (the last row)", next)
 	}
-	list.move(-1, 3)
-	if list.selected != 1 {
-		t.Fatalf("move(-1) = %d, want 1", list.selected)
+	if next, _ := stepSelection("up", 2, 3, 1); next != 1 {
+		t.Fatalf("up = %d, want 1", next)
 	}
 }
 
-func TestFilterListMoveWithNoRowsParksAtZero(t *testing.T) {
-	list := filterList{selected: 7}
-	list.move(1, 0)
-	if list.selected != 0 {
-		t.Fatalf("move on an empty list = %d, want 0", list.selected)
+func TestStepSelectionWithNoRowsParksAtZero(t *testing.T) {
+	if next, ok := stepSelection("down", 7, 0, 1); next != 0 || !ok {
+		t.Fatalf("down on an empty list = %d/%v, want 0/true", next, ok)
+	}
+}
+
+func TestStepSelectionLeavesOtherKeysAlone(t *testing.T) {
+	if next, ok := stepSelection("left", 2, 3, 1); next != 2 || ok {
+		t.Fatalf("left = %d/%v, want 2/false", next, ok)
 	}
 }
 
@@ -212,7 +212,7 @@ func TestHandleFilterListKeyCoversTheSharedKeys(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			list := test.start
-			if !handleFilterListKey(test.msg, &list, func() int { return test.count }).handled {
+			if !handleFilterListKey(test.msg, &list, func() int { return test.count }, 2).handled {
 				t.Fatalf("handleFilterListKey(%v) reported the key as unhandled", test.msg.Code)
 			}
 			if list.query != test.wantQuery {
@@ -227,10 +227,11 @@ func TestHandleFilterListKeyCoversTheSharedKeys(t *testing.T) {
 
 func TestHandleFilterListKeyLeavesOtherKeysAlone(t *testing.T) {
 	// Escape and enter mean something different in every overlay, so the
-	// shared helper must report them as unhandled and touch nothing.
-	for _, keyType := range []rune{tea.KeyEsc, tea.KeyEnter, tea.KeyLeft, tea.KeyHome} {
+	// shared helper must report them as unhandled and touch nothing. Home
+	// used to be in this list; FEAT-024 made it a shared list key.
+	for _, keyType := range []rune{tea.KeyEsc, tea.KeyEnter, tea.KeyLeft} {
 		list := filterList{query: "pog", selected: 2}
-		if handleFilterListKey(tea.KeyPressMsg{Code: keyType}, &list, func() int { return 4 }).handled {
+		if handleFilterListKey(tea.KeyPressMsg{Code: keyType}, &list, func() int { return 4 }, 2).handled {
 			t.Fatalf("handleFilterListKey(%v) reported the key as handled, want unhandled", keyType)
 		}
 		if list.query != "pog" || list.selected != 2 {
@@ -258,8 +259,43 @@ func TestHandleFilterListKeyReportsQueryChanges(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			list := filterList{query: test.query, selected: 1}
-			if got := handleFilterListKey(test.msg, &list, func() int { return 4 }).queryChanged; got != test.want {
+			if got := handleFilterListKey(test.msg, &list, func() int { return 4 }, 2).queryChanged; got != test.want {
 				t.Fatalf("queryChanged = %v, want %v (query now %q)", got, test.want, list.query)
+			}
+		})
+	}
+}
+
+// TestHandleFilterListKeyNavigatesLikeEveryList covers FEAT-024: every list
+// shares shift+tab, home/end and pgup/pgdown. Before, no list had shift+tab,
+// only the theme page had home/end, and no picker had page keys.
+func TestHandleFilterListKeyNavigatesLikeEveryList(t *testing.T) {
+	tests := []struct {
+		name         string
+		msg          tea.KeyPressMsg
+		selected     int
+		count        int
+		wantSelected int
+	}{
+		{name: "shift+tab steps back", msg: tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, selected: 2, count: 6, wantSelected: 1},
+		{name: "shift+tab wraps to the last row", msg: tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, count: 6, wantSelected: 5},
+		{name: "home jumps to the first row", msg: tea.KeyPressMsg{Code: tea.KeyHome}, selected: 4, count: 6},
+		{name: "end jumps to the last row", msg: tea.KeyPressMsg{Code: tea.KeyEnd}, selected: 1, count: 6, wantSelected: 5},
+		{name: "pgdown steps a page", msg: tea.KeyPressMsg{Code: tea.KeyPgDown}, selected: 1, count: 6, wantSelected: 3},
+		{name: "pgdown stops at the last row", msg: tea.KeyPressMsg{Code: tea.KeyPgDown}, selected: 4, count: 6, wantSelected: 5},
+		{name: "pgup steps a page", msg: tea.KeyPressMsg{Code: tea.KeyPgUp}, selected: 4, count: 6, wantSelected: 2},
+		{name: "pgup stops at the first row", msg: tea.KeyPressMsg{Code: tea.KeyPgUp}, selected: 1, count: 6},
+		{name: "end on an empty list parks at 0", msg: tea.KeyPressMsg{Code: tea.KeyEnd}, selected: 3},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			list := filterList{query: "po", selected: test.selected}
+			eff := handleFilterListKey(test.msg, &list, func() int { return test.count }, 2)
+			if !eff.handled || eff.queryChanged {
+				t.Fatalf("effect = %+v, want handled without a query change", eff)
+			}
+			if list.selected != test.wantSelected || list.query != "po" {
+				t.Fatalf("list = %q/%d, want \"po\"/%d", list.query, list.selected, test.wantSelected)
 			}
 		})
 	}

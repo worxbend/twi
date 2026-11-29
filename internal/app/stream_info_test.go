@@ -262,7 +262,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 
 	// Entry 0 is the pinned "no category" row; move to the first real result
 	// (Fortnite, alphabetically before Fortnite Creative) and select it.
-	model.overlays.categoryPicker.move(1, len(model.categoryPickerEntries()))
+	model, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	updated, _ = model.handleCategoryPickerKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
 	if model.overlays.active == overlayCategory {
@@ -392,6 +392,37 @@ func TestStreamInfoTitleEditorKeys(t *testing.T) {
 
 			if got := h.m.streamInfo.editor.String(); got != tt.want {
 				t.Fatalf("title = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestStreamInfoFieldSelectionSharesTheListKeys covers FEAT-024: the Stream
+// Info fields move through the same list keys as the pickers. shift+tab used
+// to do nothing, so the only way back up was the arrow key.
+func TestStreamInfoFieldSelectionSharesTheListKeys(t *testing.T) {
+	tests := []struct {
+		name string
+		from streamInfoField
+		key  tea.KeyPressMsg
+		want streamInfoField
+	}{
+		{name: "shift+tab steps back", from: streamInfoFieldLanguage, key: tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, want: streamInfoFieldCategory},
+		{name: "shift+tab wraps to the last field", from: streamInfoFieldTitle, key: tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, want: streamInfoFieldTags},
+		{name: "end jumps to the last field", from: streamInfoFieldTitle, key: tea.KeyPressMsg{Code: tea.KeyEnd}, want: streamInfoFieldTags},
+		{name: "home jumps to the first field", from: streamInfoFieldTags, key: tea.KeyPressMsg{Code: tea.KeyHome}, want: streamInfoFieldTitle},
+		{name: "pgup reaches the first field", from: streamInfoFieldLanguage, key: tea.KeyPressMsg{Code: tea.KeyPgUp}, want: streamInfoFieldTitle},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMockHarness(t, "example", config.Default(), nil)
+			h.m.activeTab = tabStreamInfo
+			h.m.streamInfo.selected = tt.from
+
+			h.press(tt.key)
+
+			if got := h.m.streamInfo.selected; got != tt.want {
+				t.Fatalf("selected field = %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -114,7 +114,9 @@ func (m shellModel) handleChannelPickerKey(msg tea.KeyPressMsg) (shellModel, tea
 	// The rest are the keys every searchable overlay shares. Space is one of
 	// them here: display names can contain spaces even though logins cannot,
 	// so it types rather than acting as the leader key.
-	handleFilterListKey(msg, &m.overlays.channelPicker.filterList, func() int { return len(m.channelPickerEntries()) })
+	picker := &m.overlays.channelPicker
+	page := filterListPage(m.layout().overlay, filterListHeaderRows(picker.status()))
+	handleFilterListKey(msg, &picker.filterList, func() int { return len(m.channelPickerEntries()) }, page)
 	return m, nil
 }
 

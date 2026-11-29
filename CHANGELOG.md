@@ -13,6 +13,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- Every list in the chat UI takes the same keys: shift+tab steps back (tab
+  steps forward), home and end jump to the first and last row, and pgup and
+  pgdn move a page. That covers the command palette, the emote, channel and
+  category pickers, the theme page and the Stream Info fields; before, none
+  had shift+tab and only the theme page had home and end.
 - `twi logout [--account NAME] [--local-only]` revokes the saved Twitch token
   at Twitch, then deletes the saved credentials; when the access token has
   expired, the refresh token is redeemed once and the fresh access token is

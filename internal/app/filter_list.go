@@ -18,22 +18,38 @@ type filterList struct {
 	selected int
 }
 
-// move steps the highlight by delta rows, wrapping around both ends: pressing
-// up on the first row lands on the last one and down on the last row lands
-// back on the first. count is how many rows the overlay is showing right now;
-// when there are none the highlight is parked at 0.
-func (l *filterList) move(delta, count int) {
-	if count <= 0 {
-		l.selected = 0
-		return
+// stepSelection is where a list key moves a highlight at selected in a list
+// of count rows that shows page rows at a time. up/down and shift+tab/tab
+// step one row and wrap around both ends, so up on the first row lands on the
+// last; home and end jump to the ends; pgup and pgdown step a page and stop
+// at the ends. With no rows the highlight parks at 0. ok is false for any
+// other key. The pickers, the theme page and the Stream Info fields all move
+// through it, so the list keys mean the same everywhere.
+func stepSelection(key string, selected, count, page int) (next int, ok bool) {
+	last := count - 1
+	switch key {
+	case "up", "shift+tab":
+		next = selected - 1
+		if next < 0 {
+			next = last
+		}
+	case "down", "tab":
+		next = selected + 1
+		if next > last {
+			next = 0
+		}
+	case "home":
+		next = 0
+	case "end":
+		next = last
+	case "pgup":
+		next = selected - max(page, 1)
+	case "pgdown":
+		next = selected + max(page, 1)
+	default:
+		return selected, false
 	}
-	l.selected += delta
-	if l.selected < 0 {
-		l.selected = count - 1
-	}
-	if l.selected >= count {
-		l.selected = 0
-	}
+	return drawnSelection(next, count), true
 }
 
 // clamp pulls the highlight back inside the row list after the rows changed
@@ -92,27 +108,28 @@ func (l *filterList) paste(text string, rows func() int) filterListEffect {
 }
 
 // handleFilterListKey applies the keys that every searchable overlay treats
-// identically: up/down/tab move the highlight, backspace and ctrl+u edit the
-// query, and space or any other printable text is appended to it. A handled
-// key ends with apply.
+// identically: the list keys of stepSelection move the highlight, backspace
+// and ctrl+u edit the query, and space or any other printable text is
+// appended to it. A handled key ends with apply.
 //
 // rows counts the overlay's rows for the list's current query. It is read
 // before the key, so the highlight is first clamped onto the row the view
 // draws (the rows may have changed since the last key) and moves from there,
-// and again after a query edit.
+// and again after a query edit. page is how many entries the overlay shows,
+// the step of pgup and pgdown.
 //
 // The returned effect leaves each overlay's own handler the keys that are
 // specific to it (escape, enter) and tells it whether the query text changed,
 // which is when it has to start a new search.
-func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, rows func() int) filterListEffect {
+func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, rows func() int, page int) filterListEffect {
 	count := rows()
 	list.clamp(count)
 	before := list.query
+	if next, ok := stepSelection(msg.String(), list.selected, count, page); ok {
+		list.selected = next
+		return filterListEffect{handled: true}
+	}
 	switch msg.String() {
-	case "up":
-		list.move(-1, count)
-	case "down", "tab":
-		list.move(1, count)
 	case "backspace", "ctrl+h":
 		list.deleteGrapheme()
 	case "ctrl+u":

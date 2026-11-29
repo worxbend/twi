@@ -43,6 +43,12 @@ func filterListHeaderRows(status string) int {
 	return 2
 }
 
+// filterListPage is how many entries a strip overlay in pane shows under its
+// headerRows rows, which is the step of pgup and pgdown.
+func filterListPage(pane paneGeometry, headerRows int) int {
+	return max(pane.contentHeight-headerRows, 1)
+}
+
 // rows lays the view out in exactly height rows of width cells: the header,
 // the status row, the window of labels around the selection, then blank rows.
 func (v filterListView) rows(width, height int) filterListRows {

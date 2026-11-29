@@ -58,7 +58,7 @@
     "func:internal/twitch/irc.TestManagedAdapterRefreshesBeforeReportingAuthFailure": 82,
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
-    "package-lines:internal/app": 12644,
+    "package-lines:internal/app": 12672,
     "package-lines:internal/cli": 5060,
     "params:internal/app.gradientForegroundText": 6,
     "params:internal/app.paneWidthOrDefault": 6,
@@ -80,7 +80,7 @@
     "type-fields:internal/twitch/eventsub.actionPayload": 16,
     "type-fields:internal/twitch/irc.Client": 18,
     "type-fields:internal/twitch/irc.managedSession": 21,
-    "type-methods:internal/app.shellModel": 292,
+    "type-methods:internal/app.shellModel": 290,
     "type-methods:internal/history/sqlite.Store": 30
   },
   "reasons": {

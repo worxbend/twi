@@ -197,3 +197,34 @@ func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 		t.Fatalf("selected after home = %d, want 0", model.overlays.themeSettings.selected)
 	}
 }
+
+// TestThemeSettingsSharesTheListKeys covers FEAT-024: the theme page moves
+// through the same list keys as the pickers, so shift+tab steps back and the
+// page keys move a window's worth of themes, previewing where they land.
+func TestThemeSettingsSharesTheListKeys(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.resize(88, 24)
+	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyHome})
+	names := themeSettingsNames()
+
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	if got := h.m.overlays.themeSettings.selected; got != len(names)-1 {
+		t.Fatalf("selected after shift+tab from the first theme = %d, want %d (the last)", got, len(names)-1)
+	}
+
+	h.press(tea.KeyPressMsg{Code: tea.KeyHome}, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	page := h.m.overlays.themeSettings.selected
+	if page <= 1 || page >= len(names)-1 {
+		t.Fatalf("selected after pgdown from the first theme = %d, want a page down the list", page)
+	}
+	want, _ := theme.ResolvePalette(names[page], theme.Palette(cfg.UI.ThemeCustom))
+	if h.m.theme != want {
+		t.Fatalf("pgdown did not preview %q", names[page])
+	}
+	h.press(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if got := h.m.overlays.themeSettings.selected; got != 0 {
+		t.Fatalf("selected after pgup = %d, want 0", got)
+	}
+}

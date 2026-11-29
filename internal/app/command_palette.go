@@ -149,7 +149,8 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 	// filter runs per count check.
 	commands := m.commandPaletteCommands()
 	list := &m.overlays.palette.filterList
-	handleFilterListKey(msg, list, func() int { return len(filterCommandPaletteCommands(commands, list.query)) })
+	page := filterListPage(m.layout().overlay, filterListHeaderRows(""))
+	handleFilterListKey(msg, list, func() int { return len(filterCommandPaletteCommands(commands, list.query)) }, page)
 	m.refreshPaletteReveal(time.Now())
 	return m, nil
 }

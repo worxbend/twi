@@ -120,11 +120,13 @@ func (m shellModel) handleStreamInfoKey(msg tea.KeyPressMsg) (shellModel, tea.Cm
 		return m, nil
 	}
 
+	// Every field fits on the tab, so a page is the whole list.
+	count := int(streamInfoFieldCount)
+	if next, ok := stepSelection(msg.String(), int(m.streamInfo.selected), count, count); ok {
+		m.streamInfo.selected = streamInfoField(next)
+		return m, nil
+	}
 	switch msg.String() {
-	case "up":
-		m.moveStreamInfoSelection(-1)
-	case "down", "tab":
-		m.moveStreamInfoSelection(1)
 	case "enter":
 		if m.streamInfo.selected == streamInfoFieldCategory {
 			if !m.streamInfo.loaded || m.streamInfo.loading {
@@ -143,11 +145,6 @@ func (m shellModel) handleStreamInfoKey(msg tea.KeyPressMsg) (shellModel, tea.Cm
 		m.streamInfo.saveNoChanges = false
 	}
 	return m, nil
-}
-
-func (m *shellModel) moveStreamInfoSelection(delta int) {
-	selected := (int(m.streamInfo.selected) + delta + int(streamInfoFieldCount)) % int(streamInfoFieldCount)
-	m.streamInfo.selected = streamInfoField(selected)
 }
 
 func (m *shellModel) startStreamInfoEdit() {

@@ -77,8 +77,11 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 	case "enter":
 		return m.commitCategoryPickerSelection()
 	}
+	picker := &m.overlays.categoryPicker
+	status := picker.status(m.services.broadcast.Has(broadcast.FeatureCategories))
+	page := filterListPage(m.layout().overlay, filterListHeaderRows(status))
 	rows := func() int { return len(m.categoryPickerEntries()) }
-	if handleFilterListKey(msg, &m.overlays.categoryPicker.filterList, rows).queryChanged {
+	if handleFilterListKey(msg, &picker.filterList, rows, page).queryChanged {
 		return m, m.debounceCategorySearch()
 	}
 	return m, nil

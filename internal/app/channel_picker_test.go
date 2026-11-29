@@ -184,6 +184,32 @@ func TestClampChannelPickerSelectionPullsTheHighlightBackIn(t *testing.T) {
 	}
 }
 
+// TestChannelPickerPageKeysMoveAWindow covers FEAT-024 in a real picker: the
+// page keys move the highlight by the rows the strip shows, and end and home
+// reach the list's ends.
+func TestChannelPickerPageKeysMoveAWindow(t *testing.T) {
+	h := pickerPinHarness(t)
+	for _, login := range []string{"b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "b10"} {
+		h.m.followedChannelList = append(h.m.followedChannelList, broadcast.FollowedChannel{BroadcasterLogin: login})
+	}
+	h.m.overlays.active = overlayChannels
+	count := len(h.m.channelPickerEntries())
+	page := h.m.layout().overlay.contentHeight - 1
+
+	h.press(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	if got := h.m.overlays.channelPicker.selected; got != page {
+		t.Fatalf("selected after pgdown = %d, want %d (one window of entries)", got, page)
+	}
+	h.press(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if got := h.m.overlays.channelPicker.selected; got != count-1 {
+		t.Fatalf("selected after end = %d, want %d", got, count-1)
+	}
+	h.press(tea.KeyPressMsg{Code: tea.KeyHome})
+	if got := h.m.overlays.channelPicker.selected; got != 0 {
+		t.Fatalf("selected after home = %d, want 0", got)
+	}
+}
+
 // countingFollowLookup answers Get Followed Channels with channels and err,
 // and counts the requests.
 type countingFollowLookup struct {

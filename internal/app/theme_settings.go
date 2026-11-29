@@ -77,31 +77,14 @@ func (m shellModel) handleThemeSettingsKey(msg tea.KeyPressMsg) (shellModel, tea
 		return m, nil
 	case "enter":
 		return m.persistSelectedTheme()
-	case "up":
-		m.moveThemeSettingsSelection(-1)
-	case "down", "tab":
-		m.moveThemeSettingsSelection(1)
-	case "home":
-		m.setThemeSettingsSelection(0)
-	case "end":
-		m.setThemeSettingsSelection(len(themeSettingsNames()) - 1)
+	}
+	// The page is the list window themeSettingsPageView draws: the terminal
+	// minus the pane border.
+	page := themeSettingsListHeight(clampMin(m.height-2, 1))
+	if next, ok := stepSelection(msg.String(), m.overlays.themeSettings.selected, len(themeSettingsNames()), page); ok {
+		m.setThemeSettingsSelection(next)
 	}
 	return m, nil
-}
-
-func (m *shellModel) moveThemeSettingsSelection(delta int) {
-	names := themeSettingsNames()
-	if len(names) == 0 {
-		return
-	}
-	selected := m.overlays.themeSettings.selected + delta
-	if selected < 0 {
-		selected = len(names) - 1
-	}
-	if selected >= len(names) {
-		selected = 0
-	}
-	m.setThemeSettingsSelection(selected)
 }
 
 func (m *shellModel) setThemeSettingsSelection(selected int) {
@@ -175,7 +158,7 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 
 	blank := styledText(termtext.Fit("", width), m.theme.Muted, background, false)
 	footer := ""
-	if height >= 4 {
+	if height >= themeSettingsFooterMinHeight {
 		footer = styledText(
 			termtext.Fit("↑/↓ move · home/end jump · enter save · esc cancel", width),
 			m.theme.Muted,
@@ -183,14 +166,11 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 			false,
 		)
 	}
-	if height >= 7 {
+	if height >= themeSettingsGapMinHeight {
 		lines = append(lines, blank)
 	}
 
-	listHeight := height - len(lines)
-	if footer != "" {
-		listHeight--
-	}
+	listHeight := themeSettingsListHeight(height)
 	start := listWindowStart(selected, len(names), listHeight)
 	for i := start; i < len(names) && listHeight > 0; i++ {
 		lines = append(lines, m.themeSettingsEntryLine(names[i], width, i == selected, background))
@@ -204,6 +184,27 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 		lines = append(lines, footer)
 	}
 	return lines
+}
+
+// The theme page body drops its key-hint footer below
+// themeSettingsFooterMinHeight rows, and the blank row under its header
+// below themeSettingsGapMinHeight.
+const (
+	themeSettingsFooterMinHeight = 4
+	themeSettingsGapMinHeight    = 7
+)
+
+// themeSettingsListHeight is how many entries a theme page body height rows
+// tall shows: what the header, the blank row and the footer leave.
+func themeSettingsListHeight(height int) int {
+	rows := height - 1
+	if height >= themeSettingsFooterMinHeight {
+		rows--
+	}
+	if height >= themeSettingsGapMinHeight {
+		rows--
+	}
+	return max(rows, 0)
 }
 
 // themeSettingsEntryLine draws one row: selection marker, theme name, and a

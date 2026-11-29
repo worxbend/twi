@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
@@ -154,7 +155,7 @@ func sceneThemePicker(t *testing.T) string {
 	model := screenshotModel(t, "claude", "grouped", 132, 30)
 	model.toggleThemeSettings()
 	for i := 0; i < 9; i++ {
-		model.moveThemeSettingsSelection(1)
+		model, _ = model.handleThemeSettingsKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	return model.View().Content
 }
