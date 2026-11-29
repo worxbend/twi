@@ -19,11 +19,16 @@
 <title>twi — Twitch chat that lives in your terminal</title>
 <meta name="description" content="twi is a keyboard-first terminal Twitch chat client written in Go. 13 themes, grouped message layouts, @mention autocomplete, and OAuth tokens that never leak into logs.">
 <link rel="icon" href="assets/twi-logo.svg" type="image/svg+xml">
+<link rel="canonical" href="https://worxbend.github.io/twi/">
 
 <meta property="og:type" content="website">
 <meta property="og:title" content="twi — Twitch chat that lives in your terminal">
 <meta property="og:description" content="Keyboard-first terminal Twitch chat client. 13 themes, grouped layouts, @mention autocomplete, redacted secrets.">
-<meta property="og:image" content="assets/twi-banner.svg">
+<meta property="og:url" content="https://worxbend.github.io/twi/">
+<meta property="og:image" content="https://worxbend.github.io/twi/assets/twi-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The twi wordmark and tagline beside a terminal window of grouped Twitch chat">
 <meta name="twitter:card" content="summary_large_image">
 
 <link rel="stylesheet" href="styles.css">
@@ -66,7 +71,7 @@
     </div>
 
     <div class="hero-shot">
-      <img src="assets/screenshots/chat-grouped.svg" alt="twi running in a terminal, showing grouped chat messages with badges, per-user colors, an activity feed, and a channel sidebar">
+      <img src="assets/screenshots/chat-grouped.svg" width="1145" height="610" alt="twi running in a terminal, showing grouped chat messages with badges, per-user colors, an activity feed, and a channel sidebar">
     </div>
   </div>
 </section>
@@ -210,19 +215,19 @@
       </div>
       <div class="panelbox">
         <figure>
-          <img src="assets/screenshots/chat-grouped.svg" alt="Grouped layout: each author gets a header row with badges and metadata, with their consecutive messages indented beneath">
+          <img src="assets/screenshots/chat-grouped.svg" width="1145" height="610" alt="Grouped layout: each author gets a header row with badges and metadata, with their consecutive messages indented beneath">
           <figcaption><strong>Grouped layout</strong> — one header per author, consecutive messages collapsed underneath, tinted by that user's color. Theme: <code>claude</code>.</figcaption>
         </figure>
         <figure>
-          <img src="assets/screenshots/chat-inline.svg" alt="Inline layout: every message on a single row with timestamp, badges, username and text">
+          <img loading="lazy" src="assets/screenshots/chat-inline.svg" width="1145" height="610" alt="Inline layout: every message on a single row with timestamp, badges, username and text">
           <figcaption><strong>Inline layout</strong> — the dense classic view, every row self-describing. Theme: <code>tokyo-night</code>.</figcaption>
         </figure>
         <figure>
-          <img src="assets/screenshots/mention-autocomplete.svg" alt="The composer showing an @mention autocomplete strip with candidate usernames and role glyphs">
+          <img loading="lazy" src="assets/screenshots/mention-autocomplete.svg" width="1145" height="610" alt="The composer showing an @mention autocomplete strip with candidate usernames and role glyphs">
           <figcaption><strong>@mention autocomplete</strong> — candidates come from the live chatter roster, ranked by recency. Theme: <code>catppuccin-mocha</code>.</figcaption>
         </figure>
         <figure>
-          <img src="assets/screenshots/theme-picker.svg" alt="Full-screen theme picker listing every preset with a swatch strip of its own colors">
+          <img loading="lazy" src="assets/screenshots/theme-picker.svg" width="1145" height="610" alt="Full-screen theme picker listing every preset with a swatch strip of its own colors">
           <figcaption><strong>Theme picker</strong> (<kbd>ctrl+t</kbd>) — every preset with a swatch strip of its own palette, previewed live as you move.</figcaption>
         </figure>
       </div>
@@ -240,23 +245,23 @@
 
     <div class="gallery">
       <figure>
-        <a href="assets/screenshots/live-multichannel.png"><img loading="lazy" src="assets/screenshots/live-multichannel.png" alt="twi in a real Twitch session: a channel sidebar with two open channels, grouped chat messages tinted per author, and a right-hand activity column of joins, moderation actions and stream events"></a>
+        <a href="assets/screenshots/live-multichannel.png"><img loading="lazy" src="assets/screenshots/live-multichannel.png" width="1600" height="1494" alt="twi in a real Twitch session: a channel sidebar with two open channels, grouped chat messages tinted per author, and a right-hand activity column of joins, moderation actions and stream events"></a>
         <figcaption><strong>Two channels at once</strong> — sidebar on the left, activity column on the right, chat in the middle.</figcaption>
       </figure>
       <figure>
-        <a href="assets/screenshots/live-replies.png"><img loading="lazy" src="assets/screenshots/live-replies.png" alt="A live session in the solarized-dark theme showing a threaded reply quoting an earlier message, a highlighted mention, and emote names drawn on tinted chips"></a>
+        <a href="assets/screenshots/live-replies.png"><img loading="lazy" src="assets/screenshots/live-replies.png" width="1600" height="1430" alt="A live session in the solarized-dark theme showing a threaded reply quoting an earlier message, a highlighted mention, and emote names drawn on tinted chips"></a>
         <figcaption><strong>Replies and emotes</strong> — a reply quotes what it answers and emotes get a tinted chip. Theme: <code>solarized-dark</code>.</figcaption>
       </figure>
       <figure>
-        <a href="assets/screenshots/live-reply-mode.png"><img loading="lazy" src="assets/screenshots/live-reply-mode.png" alt="A single-channel live session with the composer in reply mode, showing a Replying to banner above the draft and a full activity column of joins and leaves"></a>
+        <a href="assets/screenshots/live-reply-mode.png"><img loading="lazy" src="assets/screenshots/live-reply-mode.png" width="1600" height="1437" alt="A single-channel live session with the composer in reply mode, showing a Replying to banner above the draft and a full activity column of joins and leaves"></a>
         <figcaption><strong>Reply mode</strong> — the composer banners what you are answering. One channel open, so activity rows fit in full.</figcaption>
       </figure>
       <figure>
-        <a href="assets/screenshots/live-emote-picker.png"><img loading="lazy" src="assets/screenshots/live-emote-picker.png" alt="The same live session with the emote search overlay open below chat, listing matching emote names"></a>
+        <a href="assets/screenshots/live-emote-picker.png"><img loading="lazy" src="assets/screenshots/live-emote-picker.png" width="1600" height="1494" alt="The same live session with the emote search overlay open below chat, listing matching emote names"></a>
         <figcaption><strong>Emote search</strong> (<kbd>ctrl+e</kbd>) — filter as you type, <kbd>enter</kbd> inserts into the composer.</figcaption>
       </figure>
       <figure>
-        <a href="assets/screenshots/live-theme-picker.png"><img loading="lazy" src="assets/screenshots/live-theme-picker.png" alt="The full-screen theme page listing every preset beside a swatch strip of its own colors, with one entry marked active and another highlighted for preview"></a>
+        <a href="assets/screenshots/live-theme-picker.png"><img loading="lazy" src="assets/screenshots/live-theme-picker.png" width="1600" height="1430" alt="The full-screen theme page listing every preset beside a swatch strip of its own colors, with one entry marked active and another highlighted for preview"></a>
         <figcaption><strong>Theme page</strong> (<kbd>ctrl+t</kbd>) — every preset with its own swatch strip, applied live as you move.</figcaption>
       </figure>
     </div>
@@ -285,6 +290,7 @@
       <div class="theme"><div class="name">btop</div><div class="sw"><span data-c="#000000"></span><span data-c="#101010"></span><span data-c="#d3d3d3"></span><span data-c="#00ff00"></span><span data-c="#00ff00"></span><span data-c="#ffdd33"></span><span data-c="#ff3333"></span></div></div>
       <div class="theme"><div class="name">mono</div><div class="sw"><span data-c="#000000"></span><span data-c="#1a1a1a"></span><span data-c="#ffffff"></span><span data-c="#ffffff"></span><span data-c="#ffffff"></span><span data-c="#c0c0c0"></span><span data-c="#ffffff"></span></div></div>
     </div>
+    <noscript><p class="note">The swatches are painted by script, so they stay blank with JavaScript off.</p></noscript>
   </div>
 </section>
 

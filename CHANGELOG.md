@@ -108,6 +108,11 @@ report their build revision and `development` unless an explicit version is supp
   "Get started" button is now solid purple), decorative emoji hidden from
   screen readers, install commands marked up as code, and no smooth scrolling
   or hover lifts under reduced motion.
+- The project website no longer shifts as its screenshots load, fetches the
+  three hidden screenshot tabs only when opened, and shows a 1200x630 PNG
+  card in link previews (regenerate it with `scripts/make-site-card.sh`). It
+  also names its canonical URL, and says that the theme swatches need
+  JavaScript when it is off.
 - `twi setup` drops repeated default channels, ignoring case and `#`, in the
   wizard and in channels it takes from the config file or environment, so
   `a,A,a` is saved as `a`. The first spelling and the order are kept, as the

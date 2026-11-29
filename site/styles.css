@@ -48,6 +48,9 @@ body {
 }
 a { color: inherit; }
 img, svg { max-width: 100%; }
+/* Every img carries width and height so the browser reserves its box before
+   it loads; height: auto keeps that ratio when CSS changes the width. */
+img { height: auto; }
 .wrap { width: min(100% - 2.5rem, var(--maxw)); margin-inline: auto; }
 
 /* ---------- keyboard focus ---------- */
