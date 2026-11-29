@@ -9,6 +9,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/livechat"
@@ -48,7 +49,7 @@ func newRunner() *runner {
 		},
 	}
 	r.chatDeps = chatDeps{
-		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder livechat.Recorder) (livechat.Source, error) {
+		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error) {
 			return livechat.NewIRCSource(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.Chat.DefaultChannels), recorder, logger)
 		},
 		newLiveClientOptionsWithHolder: newLiveClientOptions,

@@ -2,25 +2,14 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-type credentialLoadStatus struct {
-	Label               string
-	Location            string
-	Present             bool
-	AccessTokenShadowed bool
-	Err                 error
-	Store               storage.CredentialStore
-	Record              storage.CredentialRecord
-}
 
 // credentialStore opens the store of the named account, or the default store
 // when account is empty.
@@ -40,79 +29,12 @@ func validateAccount(name string) error {
 	return storage.ValidateAccountName(name)
 }
 
-// applyAccountCredentials loads the saved credentials of account (the default
-// store when empty) into cfg. A named account's record replaces every
-// configured credential; the default record only fills what is unset.
-func (d credentialDeps) applyAccountCredentials(ctx context.Context, cfg *config.Config, account string) (credentialLoadStatus, error) {
-	store, err := d.credentialStore(account)
-	status := credentialLoadStatus{}
-	if store != nil {
-		describeCredentialStore(&status, store)
-	}
-	if err != nil {
-		status.Err = err
-		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && account == "" {
-			return status, nil
-		}
-		return status, err
-	}
-	if store == nil {
-		if account != "" {
-			return status, errors.New("named account credential store unavailable")
-		}
-		return status, nil
-	}
-
-	record, ok, err := store.LoadCredentials(ctx)
-	if err != nil {
-		status.Err = err
-		if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && account == "" {
-			return status, nil
-		}
-		return status, err
-	}
-	status.Present = ok
-	if account != "" && !ok {
-		return status, errors.New("named account has no saved credentials; run twi login --account NAME")
-	}
-	if ok {
-		if account != "" {
-			cfg.Twitch.Username = ""
-			cfg.Twitch.OAuthToken = ""
-			cfg.Twitch.RefreshToken = ""
-			cfg.Twitch.ClientID = ""
-		}
-		status.Record = record.Clone()
-		status.AccessTokenShadowed = savedTokenShadowed(cfg.Twitch.OAuthToken, record.AccessToken)
-		applyCredentialRecord(cfg, record)
-	}
-	return status, nil
-}
-
-// savedTokenShadowed reports whether a configured token other than the saved
-// one takes precedence. The saved token itself, applied to cfg by an earlier
-// resolution, does not shadow the record it came from (CLI-005).
-func savedTokenShadowed(configured, saved secret.Secret) bool {
-	token := twitch.NormalizeIRCOAuthToken(configured.Reveal())
-	return saved.Present() && token != "" && token != twitch.NormalizeIRCOAuthToken(saved.Reveal())
-}
-
-func applyCredentialRecord(cfg *config.Config, record storage.CredentialRecord) {
-	if cfg == nil {
-		return
-	}
-	if strings.TrimSpace(cfg.Twitch.Username) == "" {
-		cfg.Twitch.Username = strings.TrimSpace(record.Login)
-	}
-	if !cfg.Twitch.OAuthToken.Present() {
-		cfg.Twitch.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(record.AccessToken.Reveal()))
-	}
-	if !cfg.Twitch.RefreshToken.Present() {
-		cfg.Twitch.RefreshToken = record.RefreshToken
-	}
-	if strings.TrimSpace(cfg.Twitch.ClientID) == "" {
-		cfg.Twitch.ClientID = strings.TrimSpace(record.ClientID)
-	}
+// applyAccountCredentials resolves the credentials of account (the default
+// store when empty) into cfg; see credentials.Resolve for the precedence.
+func (d credentialDeps) applyAccountCredentials(ctx context.Context, cfg *config.Config, account string) (credentials.Resolution, error) {
+	resolved, resolution, err := credentials.Resolve(ctx, cfg.Twitch, d.credentialStore, account)
+	cfg.Twitch = resolved
+	return resolution, err
 }
 
 // tokenCredentialsFromRecord is the runtime auth view of a saved record. The
@@ -143,27 +65,11 @@ func refreshCapabilityWarning(cfg config.TwitchConfig) string {
 		"Set TWI_TWITCH_CLIENT_ID to your Twitch application's client ID, or re-run `twi login` if chat drops."
 }
 
-func credentialPrecedenceHint(status credentialLoadStatus) string {
-	if !status.AccessTokenShadowed {
+func credentialPrecedenceHint(status credentials.Resolution) string {
+	if !status.Shadowed {
 		return ""
 	}
 	return "Saved login credentials are present but were not used because environment or flat-config token credentials take precedence; unset TWI_TWITCH_OAUTH_TOKEN/TWITCH_ACCESS_TOKEN or remove twitch_oauth_token from config.toml, then retry."
-}
-
-// genericCredentialStoreLabel names a store that does not describe itself.
-const genericCredentialStoreLabel = "credential store"
-
-// describeCredentialStore fills the store fields of status from store.
-func describeCredentialStore(status *credentialLoadStatus, store storage.CredentialStore) {
-	status.Store = store
-	describer, ok := store.(storage.Describer)
-	if !ok {
-		status.Label = genericCredentialStoreLabel
-		status.Location = genericCredentialStoreLabel
-		return
-	}
-	status.Label = strings.TrimSpace(describer.Label())
-	status.Location = strings.TrimSpace(describer.Location())
 }
 
 // credentialStoreUnavailableMsg is the shared detail for the cases where no

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/textsafe"
 )
@@ -60,7 +61,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 	logger.Log(ctx, "cli.doctor.start")
 
 	report := r.buildDoctorReport(ctx, cfg, loadErr)
-	if credentialStatus.reportable() {
+	if credentialReportable(credentialStatus) {
 		printDoctorCheck(stdout, credentialFileDoctorCheck(credentialStatus))
 	}
 	for _, check := range report.Checks {
@@ -78,13 +79,14 @@ func printDoctorCheck(stdout io.Writer, check doctor.Check) {
 	fmt.Fprintf(stdout, "[%s] %s: %s\n", check.Status, textsafe.Display(check.Name), textsafe.Display(check.Detail))
 }
 
-// reportable reports whether the credential load produced anything worth its
-// own doctor check line: a store identity, a found record, or a load error.
-func (s credentialLoadStatus) reportable() bool {
-	return s.Label != "" || s.Location != "" || s.Present || s.Err != nil
+// credentialReportable reports whether the credential load produced anything
+// worth its own doctor check line: a store identity, a found record, or a
+// load error.
+func credentialReportable(s credentials.Resolution) bool {
+	return s.Label != "" || s.Location != "" || s.Present || s.StoreErr != nil
 }
 
-func credentialFileDoctorCheck(status credentialLoadStatus) doctor.Check {
+func credentialFileDoctorCheck(status credentials.Resolution) doctor.Check {
 	label := strings.TrimSpace(status.Label)
 	if label == "" {
 		label = "credential store"
@@ -94,11 +96,11 @@ func credentialFileDoctorCheck(status credentialLoadStatus) doctor.Check {
 		location = label
 	}
 	displayLocation := config.RedactDisplayValue(location)
-	if status.Err != nil {
+	if status.StoreErr != nil {
 		return doctor.Check{
 			Name:   label,
 			Status: doctor.StatusWarn,
-			Detail: fmt.Sprintf("%s load failed: %s; using env/config/defaults", displayLocation, config.RedactDisplayValue(status.Err.Error())),
+			Detail: fmt.Sprintf("%s load failed: %s; using env/config/defaults", displayLocation, config.RedactDisplayValue(status.StoreErr.Error())),
 		}
 	}
 	if status.Present {

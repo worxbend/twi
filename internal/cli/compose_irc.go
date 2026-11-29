@@ -9,6 +9,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -28,7 +29,7 @@ import (
 //
 // One token manager serves every reconnect, so the account's validation and
 // refresh state outlives each connection.
-func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus) livechat.ChatTransportFactory {
+func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentials.Resolution) livechat.ChatTransportFactory {
 	account := liveIRCAuth(cfg, holder, credentialStatus)
 	return func(context.Context) (twitch.ChatClient, error) {
 		return irc.NewClient(liveIRCConfig(cfg, holder, account, logger))
@@ -36,7 +37,7 @@ func liveIRCTransportFactory(cfg config.Config, holder *credentialHolder, logger
 }
 
 // liveIRCAuth is the chat session's token upkeep over one runtimeauth manager.
-func liveIRCAuth(cfg config.Config, holder *credentialHolder, credentialStatus credentialLoadStatus) ircAuth {
+func liveIRCAuth(cfg config.Config, holder *credentialHolder, credentialStatus credentials.Resolution) ircAuth {
 	creds := auth.TokenCredentialsFor(holder.current())
 	return sharedIRCRefresh(newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder)
 }
@@ -63,7 +64,7 @@ func liveIRCConfig(cfg config.Config, holder *credentialHolder, account ircAuth,
 // newRuntimeAuthConfig is the runtimeauth setup every authenticated command
 // shares: the given credentials and scopes, plus saved-token reload and
 // persistence when the active token is the saved one.
-func newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status credentialLoadStatus, required ...auth.Scope) runtimeauth.Config {
+func newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status credentials.Resolution, required ...auth.Scope) runtimeauth.Config {
 	client := &http.Client{Timeout: 15 * time.Second}
 	authConfig := runtimeauth.Config{Credentials: creds, Required: required, Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{Client: client}),
 		Validator: helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{HTTPClient: client})}
@@ -72,8 +73,8 @@ func newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Config, status
 }
 
 // configureStoredRuntimeAuth enables coordinated refresh only for the active saved token.
-func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentialLoadStatus) {
-	if status.Store == nil || !status.Present || status.AccessTokenShadowed {
+func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentials.Resolution) {
+	if status.Source != credentials.SourceStore {
 		return
 	}
 	authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {

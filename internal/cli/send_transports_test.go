@@ -9,6 +9,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/sendquota"
 )
@@ -37,7 +38,7 @@ func TestIRCAutomationActionUsesUnconfirmedOutcome(t *testing.T) {
 	t.Parallel()
 	runner := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
 	requests := 0
-	runner.openDelivery = func(_ context.Context, _ config.Config, _ credentialLoadStatus, settings DeliverySettings) (*producer.Service, error) {
+	runner.openDelivery = func(_ context.Context, _ config.Config, _ credentials.Resolution, settings DeliverySettings) (*producer.Service, error) {
 		if settings.Transport != "irc" || settings.Auth != "user" {
 			t.Fatalf("wrong transport settings=%+v", settings)
 		}
@@ -67,7 +68,7 @@ func TestAppSendIsolationAndActionConflictsBeforeNetwork(t *testing.T) {
 	for _, args := range [][]string{{"produce", "-t", "alpha", "--auth", "app", "-m", "hi"}, {"produce", "-t", "alpha", "--sender", "bot", "-m", "hi"}, {"produce", "-t", "alpha", "--shared-chat", "source", "-m", "hi"}, {"produce", "-t", "alpha", "--auth", "app", "--sender", "bot", "--transport", "irc", "-m", "hi"}, {"produce", "-t", "alpha", "--action", "-m", "hi"}} {
 		var stdout, stderr bytes.Buffer
 		runner := newTestRunner(t)
-		runner.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
+		runner.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
 			t.Fatal("network factory reached on usage error")
 			return nil, nil
 		}

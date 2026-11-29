@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -75,7 +76,7 @@ var exitPins = []exitPin{
 	}},
 	{name: "chat IRC TUI failure fails internally", want: 1, stderr: "live chat: terminal gone", args: func(t *testing.T, r *runner) []string {
 		withLiveToken(t, r, auth.TokenValidationValid)
-		r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
+		r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
 			return livechattest.NewFake(1), nil
 		}
 		withFailingTUI(r)
@@ -100,7 +101,7 @@ var exitPins = []exitPin{
 	{name: "chat history send delivery failure is unavailable", want: 4, stderr: "delivery stopped by test", args: func(t *testing.T, r *runner) []string {
 		path, _, _ := historyFixture(t, 1)
 		installMemoryCredentialStore(r)
-		r.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
+		r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
 			return nil, errors.New("delivery stopped by test")
 		}
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--history", path, "--allow-send"}

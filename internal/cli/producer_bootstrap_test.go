@@ -12,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -37,7 +38,7 @@ func TestNewProducerDeliveryRejectsMissingTokenBeforeNetwork(t *testing.T) {
 			cfg := config.Default()
 			settings := DeliverySettings{Transport: transport, ConnectTimeout: time.Second, RequestTimeout: time.Second}
 
-			delivery, err := newProducerDelivery(context.Background(), cfg, credentialLoadStatus{}, settings)
+			delivery, err := newProducerDelivery(context.Background(), cfg, credentials.Resolution{}, settings)
 
 			if delivery != nil || !errors.Is(err, twitch.ErrAuthFailed) || !strings.Contains(err.Error(), "OAuth token invalid") {
 				t.Fatalf("newProducerDelivery = %v, %v; want nil and an invalid-token auth failure", delivery, err)
@@ -69,7 +70,7 @@ func TestNewProducerDeliveryAppModeStopsBeforeNetwork(t *testing.T) {
 			cfg.Twitch.ClientID, cfg.Twitch.ClientSecret = tt.clientID, secret.NewSecret(tt.secret)
 			settings := DeliverySettings{Auth: "app", SenderLogin: "bot", ConnectTimeout: tt.connectTimeout, RequestTimeout: time.Second}
 
-			delivery, err := newProducerDelivery(context.Background(), cfg, credentialLoadStatus{}, settings)
+			delivery, err := newProducerDelivery(context.Background(), cfg, credentials.Resolution{}, settings)
 
 			if delivery != nil || err == nil {
 				t.Fatalf("newProducerDelivery(app) = %v, %v; want nil and an error", delivery, err)
@@ -103,10 +104,10 @@ func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
 func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
 	t.Parallel()
 	deliveryErr := errors.New("delivery unavailable")
-	status := credentialLoadStatus{Present: true, Label: "saved login"}
-	var gotStatus credentialLoadStatus
+	status := credentials.Resolution{Present: true, Label: "saved login"}
+	var gotStatus credentials.Resolution
 	r := newTestRunner(t)
-	r.openDelivery = func(_ context.Context, _ config.Config, got credentialLoadStatus, _ DeliverySettings) (*producer.Service, error) {
+	r.openDelivery = func(_ context.Context, _ config.Config, got credentials.Resolution, _ DeliverySettings) (*producer.Service, error) {
 		gotStatus = got
 		return nil, deliveryErr
 	}
@@ -138,11 +139,11 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 			Scopes:   []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 		}})
 	}
-	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentialLoadStatus, livechat.Recorder) (livechat.Source, error) {
+	r.newChatSource = func(context.Context, config.Config, *credentialHolder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
 		return livechattest.NewFake(1), nil
 	}
 	var senderAuth runtimeauth.Config
-	r.openDelivery = func(_ context.Context, cfg config.Config, status credentialLoadStatus, _ DeliverySettings) (*producer.Service, error) {
+	r.openDelivery = func(_ context.Context, cfg config.Config, status credentials.Resolution, _ DeliverySettings) (*producer.Service, error) {
 		configureStoredRuntimeAuth(&senderAuth, cfg, status)
 		return nil, errors.New("delivery stopped by test")
 	}
@@ -198,7 +199,7 @@ func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 func TestIRCJoinRefusalIsARejection(t *testing.T) {
 	t.Parallel()
 	runner := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
-	runner.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
+	runner.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
 		return producer.New(producer.Config{Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 			return ircAcknowledgement(&irc.JoinRefusedError{Channel: "alpha", Notice: "msg_banned"})
 		})})

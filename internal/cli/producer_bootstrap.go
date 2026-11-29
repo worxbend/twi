@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeapp"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -20,7 +21,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
-func newProducerDelivery(ctx context.Context, cfg config.Config, status credentialLoadStatus, s DeliverySettings) (*producer.Service, error) {
+func newProducerDelivery(ctx context.Context, cfg config.Config, status credentials.Resolution, s DeliverySettings) (*producer.Service, error) {
 	if s.Auth == "app" {
 		return newAppProducerDelivery(ctx, cfg, s)
 	}

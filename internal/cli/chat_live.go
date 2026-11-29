@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
@@ -81,7 +82,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 // any warnings along the way. It returns exitOK when live chat can start;
 // otherwise the caller exits with the code: exitUsage for an invalid channel,
 // exitAuth for missing or rejected credentials.
-func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentialLoadStatus, logger debuglog.Logger, stderr io.Writer) exitCode {
+func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentials.Resolution, logger debuglog.Logger, stderr io.Writer) exitCode {
 	if _, err := twitch.ParseChannels(cfg.Chat.DefaultChannels); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage

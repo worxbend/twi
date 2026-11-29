@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/sendquota"
 )
@@ -22,7 +23,7 @@ import (
 func fakeProduceRunner(t *testing.T, quota error, atSetup func()) *runner {
 	t.Helper()
 	r := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
-	r.openDelivery = func(context.Context, config.Config, credentialLoadStatus, DeliverySettings) (*producer.Service, error) {
+	r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
 		atSetup()
 		return producer.New(producer.Config{Auth: transportAuth{},
 			Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),

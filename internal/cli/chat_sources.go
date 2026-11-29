@@ -12,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/twitch"
@@ -145,7 +146,7 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 // newAcknowledgedSender takes cfg and status from one credential resolution;
 // resolving again would mark the applied saved token as shadowed and drop the
 // sender's Reload and Persist (CLI-005).
-func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
+func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentials.Resolution) (*acknowledgedSender, error) {
 	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: "user", Rate: "wait", RequestTimeout: defaultRequestTimeout, ConnectTimeout: defaultConnectTimeout})
 	if err != nil {
 		return nil, err
@@ -158,7 +159,7 @@ func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, 
 // the concrete *livechat.IRCSource because the TUI probes its source for
 // optional capabilities (moderation, membership, reconnect, channel joins); a
 // wrapper around the livechat.Source interface would hide them.
-func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, cfg config.Config, status credentialLoadStatus, stderr io.Writer) (livechat.Source, exitCode) {
+func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, cfg config.Config, status credentials.Resolution, stderr io.Writer) (livechat.Source, exitCode) {
 	sender, err := d.newAcknowledgedSender(ctx, cfg, status)
 	if err != nil {
 		_ = source.Close()

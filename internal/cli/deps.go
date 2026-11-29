@@ -9,6 +9,7 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/livechat"
@@ -23,7 +24,7 @@ import (
 
 // dataDeps opens the headless chat reader and the producer delivery.
 type dataDeps struct {
-	openDelivery func(ctx context.Context, cfg config.Config, status credentialLoadStatus, settings DeliverySettings) (*producer.Service, error)
+	openDelivery func(ctx context.Context, cfg config.Config, status credentials.Resolution, settings DeliverySettings) (*producer.Service, error)
 	openReader   func(context.Context, ReaderRequest) (*chatservice.Service, error)
 }
 
@@ -35,7 +36,7 @@ type credentialDeps struct {
 
 // chatDeps builds the live IRC chat source and runs the TUI over a source.
 type chatDeps struct {
-	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder livechat.Recorder) (livechat.Source, error)
+	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error)
 	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentialHolder) app.ClientOptions
 	runLiveChat                    func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error
 	newLiveTokenValidator          func() auth.TokenValidator
