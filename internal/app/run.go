@@ -17,21 +17,15 @@ import (
 )
 
 type ClientOptions struct {
-	SourceDetail         string
-	Recorder             RecordingFailures
-	Context              context.Context
-	SystemNotifier       SystemNotifier
-	StreamStatusResolver broadcast.StreamLookup
-	EmoteIndex           *assets.EmoteIndex
-	DebugLogger          debuglog.Logger
-	ChannelManager       broadcast.ChannelManager
-	GameLookup           broadcast.GameLookup
-	UserLookup           broadcast.UserLookup
-	MarkerManager        broadcast.MarkerManager
-	FollowerLookup       broadcast.FollowerLookup
-	SubscriptionLookup   broadcast.SubscriptionLookup
-	ClipManager          broadcast.ClipManager
-	FollowedChannels     broadcast.FollowedChannelLookup
+	SourceDetail   string
+	Recorder       RecordingFailures
+	Context        context.Context
+	SystemNotifier SystemNotifier
+	EmoteIndex     *assets.EmoteIndex
+	DebugLogger    debuglog.Logger
+	// Broadcast backs every Helix feature; nil (or a nil port inside it)
+	// switches those features off.
+	Broadcast *broadcast.Session
 }
 
 type fdWriter interface {

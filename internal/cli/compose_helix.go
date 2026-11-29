@@ -22,18 +22,18 @@ import (
 // several unrelated features breaking at once.
 func newLiveClientOptions(cfg config.Config, holder *credentialHolder) app.ClientOptions {
 	tokenSource := holder.tokenSource()
-	return app.ClientOptions{
-		StreamStatusResolver: newStreamStatusResolver(cfg, tokenSource),
-		EmoteIndex:           newEmoteIndex(cfg, tokenSource),
-		ChannelManager:       newChannelManager(cfg, tokenSource),
-		GameLookup:           newGameLookup(cfg, tokenSource),
-		UserLookup:           newUserLookup(cfg, tokenSource),
-		MarkerManager:        newMarkerManager(cfg, tokenSource),
-		FollowerLookup:       newFollowerLookup(cfg, tokenSource),
-		SubscriptionLookup:   newSubscriptionLookup(cfg, tokenSource),
-		ClipManager:          newClipManager(cfg, tokenSource),
-		FollowedChannels:     newFollowedChannelLookup(cfg, tokenSource),
-	}
+	session := broadcast.NewSession(broadcast.Self{Login: cfg.Twitch.Username}, broadcast.Ports{
+		Streams:          newStreamStatusResolver(cfg, tokenSource),
+		Channels:         newChannelManager(cfg, tokenSource),
+		Games:            newGameLookup(cfg, tokenSource),
+		Users:            newUserLookup(cfg, tokenSource),
+		Markers:          newMarkerManager(cfg, tokenSource),
+		Followers:        newFollowerLookup(cfg, tokenSource),
+		Subscriptions:    newSubscriptionLookup(cfg, tokenSource),
+		Clips:            newClipManager(cfg, tokenSource),
+		FollowedChannels: newFollowedChannelLookup(cfg, tokenSource),
+	})
+	return app.ClientOptions{EmoteIndex: newEmoteIndex(cfg, tokenSource), Broadcast: session}
 }
 
 const (

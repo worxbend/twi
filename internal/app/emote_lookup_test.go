@@ -15,7 +15,7 @@ func TestScheduleBroadcasterIDLookupResolvesAndCaches(t *testing.T) {
 		{UserID: "100", Login: "alpha"},
 	}}
 	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{
-		UserLookup: lookup,
+		Broadcast: broadcast.NewSession(broadcast.Self{}, broadcast.Ports{Users: lookup}),
 	})
 
 	cmd := model.scheduleBroadcasterIDLookup()

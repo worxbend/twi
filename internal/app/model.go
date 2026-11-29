@@ -116,7 +116,7 @@ type shellModel struct {
 // `twi chat --mock`. Separating them makes the fields that remain on
 // shellModel recognisably the things that actually change as you use twi.
 //
-// The set mirrors ClientOptions, which is how they arrive.
+// They arrive through ClientOptions.
 type twitchServices struct {
 	// client is the chat transport events are read from and sends go to.
 	client livechat.Source
@@ -199,7 +199,7 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 	model.services = twitchServices{
 		client:         client,
 		systemNotifier: opts.SystemNotifier,
-		broadcast:      newBroadcastSession(cfg, opts),
+		broadcast:      opts.Broadcast,
 	}
 	model.emotes.emoteIndex = opts.EmoteIndex
 	model.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)

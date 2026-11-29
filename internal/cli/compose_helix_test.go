@@ -12,8 +12,8 @@ import (
 //
 // This is easy to break. Returning a typed nil pointer instead -- say
 // (*helix.ClipsClient)(nil) -- produces an interface that is not equal
-// to nil, so every `if m.clipManager == nil` guard in the app would silently
-// start passing and the feature would panic instead of staying switched off.
+// to nil, so broadcast.Session.Has would report the feature wired and the
+// feature would panic instead of staying switched off.
 func TestHelixFactoriesReturnNilWithoutCredentials(t *testing.T) {
 	var empty config.Config
 	tokenSource := func() string { return "" }
