@@ -13,11 +13,16 @@ func TestWireValues(t *testing.T) {
 		{"TransportIRC", string(TransportIRC), "irc"},
 		{"TransportEventSub", string(TransportEventSub), "eventsub"},
 		{"TransportHelix", string(TransportHelix), "helix"},
+		{"RecordTypeMessage", RecordTypeMessage, "message"},
+		{"RecordTypeNotice", RecordTypeNotice, "notice"},
+		{"RecordTypeUserNotice", RecordTypeUserNotice, "user_notice"},
 		{"RecordTypeSendResult", RecordTypeSendResult, "send_result"},
 		{"SourceLive", SourceLive, "live"},
 		{"SourceHistory", SourceHistory, "history"},
 		{"SourceLocal", SourceLocal, "local"},
 		{"TimeSourceReceived", TimeSourceReceived, "received"},
+		{"TimeSourceIRCServer", TimeSourceIRCServer, "irc_server"},
+		{"TimeSourceEventSubEnvelope", TimeSourceEventSubEnvelope, "eventsub_envelope"},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.wire {

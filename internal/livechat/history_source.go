@@ -185,7 +185,7 @@ func (c *HistorySource) deliver(ctx context.Context, feed historyFeed, stored hi
 		return true
 	}
 	record := current.Record
-	if record.Type == recordTypeMessage && record.Deleted {
+	if history.KindOf(record) == history.KindMessage && record.Deleted {
 		return true
 	}
 	if isModerationRecord(record) {

@@ -7,10 +7,6 @@ import (
 	"github.com/worxbend/twi/internal/history"
 )
 
-// recordTypeMessage is the record type a tail counts and a messages-only
-// query returns.
-const recordTypeMessage = "message"
-
 // selects reports whether q's channel, channel-start, event and time filters
 // keep r.
 func selects(q history.Query, r history.StoredRecord) bool {
@@ -34,7 +30,7 @@ func selects(q history.Query, r history.StoredRecord) bool {
 // visibleMessage reports whether r is a chat message moderation has not
 // removed.
 func visibleMessage(r history.StoredRecord) bool {
-	return r.Record.Type == recordTypeMessage && !r.Record.Deleted
+	return history.KindOf(r.Record) == history.KindMessage && !r.Record.Deleted
 }
 
 // lastPerChannel keeps the last n visible messages of each channel, in

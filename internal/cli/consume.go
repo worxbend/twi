@@ -71,7 +71,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 		}
 	}()
 	emit := func(r automation.Record) (exitCode, bool) {
-		if !o.eventsAll() && r.Type != "message" {
+		if !o.eventsAll() && r.Type != automation.RecordTypeMessage {
 			return exitOK, false
 		}
 		if err := output.Write(stdout, r, o.format, o.textOnly); err != nil {

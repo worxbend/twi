@@ -7,6 +7,13 @@ import "time"
 // match on them and history persists and filters on them, so a value never
 // changes.
 const (
+	// RecordTypeMessage is the type of a chat message.
+	RecordTypeMessage = "message"
+	// RecordTypeNotice is the type of a Twitch NOTICE.
+	RecordTypeNotice = "notice"
+	// RecordTypeUserNotice is the type of a Twitch USERNOTICE, such as a
+	// sub or a raid.
+	RecordTypeUserNotice = "user_notice"
 	// RecordTypeSendResult is the type of a producer's send receipt.
 	RecordTypeSendResult = "send_result"
 	// SourceLive marks a record read from a live chat reader.
@@ -19,6 +26,12 @@ const (
 	// TimeSourceReceived marks an event time copied from the local receive
 	// time because the platform supplied none.
 	TimeSourceReceived = "received"
+	// TimeSourceIRCServer marks an event time from the IRC server's
+	// tmi-sent-ts tag.
+	TimeSourceIRCServer = "irc_server"
+	// TimeSourceEventSubEnvelope marks an event time from the EventSub
+	// message envelope.
+	TimeSourceEventSubEnvelope = "eventsub_envelope"
 )
 
 type Channel struct {

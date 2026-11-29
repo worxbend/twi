@@ -35,7 +35,7 @@ func Record(e twitch.Event, received time.Time, transport automation.Transport) 
 }
 
 func withMessage(r automation.Record, m twitch.ChatMessage) automation.Record {
-	r.Type = "message"
+	r.Type = automation.RecordTypeMessage
 	r.MessageKind = string(m.Type)
 	r.AuthorColor = m.AuthorColor
 	r.Badges = publicBadges(m.Badges)
@@ -60,7 +60,7 @@ func withMessage(r automation.Record, m twitch.ChatMessage) automation.Record {
 }
 
 func withNotice(r automation.Record, n twitch.Notice) automation.Record {
-	r.Type = "notice"
+	r.Type = automation.RecordTypeNotice
 	r.Channel.Login = n.Channel
 	r.Reason = n.ID
 	r.Text = n.Text
@@ -68,7 +68,7 @@ func withNotice(r automation.Record, n twitch.Notice) automation.Record {
 }
 
 func withUserNotice(r automation.Record, n twitch.UserNotice) automation.Record {
-	r.Type = "user_notice"
+	r.Type = automation.RecordTypeUserNotice
 	r.Channel = automation.Channel{ID: n.RoomID, Login: n.Channel}
 	r.ID = n.ID
 	r.Reason = n.MessageID
@@ -121,9 +121,9 @@ func eventTime(timestamp, received time.Time, transport automation.Transport) (t
 	case timestamp.IsZero():
 		return received, automation.TimeSourceReceived
 	case transport == automation.TransportEventSub:
-		return timestamp, "eventsub_envelope"
+		return timestamp, automation.TimeSourceEventSubEnvelope
 	default:
-		return timestamp, "irc_server"
+		return timestamp, automation.TimeSourceIRCServer
 	}
 }
 

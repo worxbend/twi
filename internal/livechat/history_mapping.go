@@ -8,14 +8,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// Record types the history source maps: the automation.Record Type values
-// the recorder writes for chat lines.
-const (
-	recordTypeMessage    = "message"
-	recordTypeNotice     = "notice"
-	recordTypeUserNotice = "user_notice"
-)
-
 func isModerationRecord(record automation.Record) bool {
 	switch twitch.ModerationType(record.Type) {
 	case twitch.ModerationAction, twitch.ModerationChatCleared, twitch.ModerationUserMessagesCleared, twitch.ModerationUserBanned, twitch.ModerationUserTimedOut, twitch.ModerationMessageDeleted:
@@ -30,10 +22,10 @@ func historyChatMessage(record automation.Record) twitch.ChatMessage {
 	case twitch.MessageTypeAction, twitch.MessageTypeNotice, twitch.MessageTypeSystem:
 		kind = twitch.MessageType(record.MessageKind)
 	}
-	if record.Type == recordTypeNotice {
+	if record.Type == automation.RecordTypeNotice {
 		kind = twitch.MessageTypeNotice
 	}
-	if record.Type == recordTypeUserNotice {
+	if record.Type == automation.RecordTypeUserNotice {
 		kind = twitch.MessageTypeNotice
 		if record.SystemText != "" && record.Text != record.SystemText {
 			record.Text = strings.TrimSpace(strings.Join(nonEmptyStrings(record.SystemText, record.Text), " "))
@@ -78,7 +70,7 @@ func historyChatMessage(record automation.Record) twitch.ChatMessage {
 			Tier: fragment.Tier,
 		})
 	}
-	if record.Type == recordTypeUserNotice && record.SystemText != "" && record.SystemText != record.Text {
+	if record.Type == automation.RecordTypeUserNotice && record.SystemText != "" && record.SystemText != record.Text {
 		message.Fragments = noticeDisplayFragments(record.SystemText, record.Text, message.Fragments)
 	}
 	return message

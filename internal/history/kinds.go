@@ -11,8 +11,8 @@ import (
 type RecordKind string
 
 const (
-	KindMessage    RecordKind = "message"
-	KindUserNotice RecordKind = "user_notice"
+	KindMessage    RecordKind = automation.RecordTypeMessage
+	KindUserNotice RecordKind = automation.RecordTypeUserNotice
 	KindSendResult RecordKind = automation.RecordTypeSendResult
 )
 
