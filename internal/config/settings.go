@@ -25,8 +25,9 @@ type setting struct {
 	env string
 	// apply writes a text value, read from a file or the environment, into
 	// cfg. Each setting parses its own value, so the table also records
-	// which settings are booleans, integers or lists.
-	apply func(cfg *Config, value string)
+	// which settings are booleans, integers or lists. A value it cannot
+	// parse leaves cfg as it was and returns an error.
+	apply func(cfg *Config, value string) error
 	// format renders the setting's current value the way a config file
 	// spells it. It is nil for secrets, which are never written to a file.
 	format func(cfg Config) string
@@ -74,7 +75,7 @@ var settings = []setting{
 	stringSetting("twitch_redirect_url", func(c *Config) *string { return &c.Twitch.RedirectURL }, persisted(),
 		displayedAs(func(c Config) string { return quote(redactUnsafe(c.Twitch.RedirectURL)) })),
 	newSetting("default_channels",
-		func(c *Config, v string) { c.Chat.DefaultChannels = splitList(v) },
+		func(c *Config, v string) error { c.Chat.DefaultChannels = splitList(v); return nil },
 		func(c Config) string { return quote(strings.Join(normalizeChannels(c.Chat.DefaultChannels), ",")) },
 		persisted()),
 	boolSetting("enable_mouse", func(c *Config) *bool { return &c.UI.EnableMouse }, persisted()),
@@ -133,7 +134,7 @@ func displayedAs(show func(cfg Config) string) settingOption {
 
 // newSetting builds a setting whose environment variable is its key
 // uppercased behind a TWI_ prefix, unless an option names another.
-func newSetting(key string, apply func(*Config, string), format func(Config) string, opts ...settingOption) setting {
+func newSetting(key string, apply func(*Config, string) error, format func(Config) string, opts ...settingOption) setting {
 	s := setting{key: key, env: "TWI_" + strings.ToUpper(key), apply: apply, format: format}
 	for _, opt := range opts {
 		opt(&s)
@@ -144,7 +145,7 @@ func newSetting(key string, apply func(*Config, string), format func(Config) str
 // stringSetting is a free-form text setting, written back trimmed.
 func stringSetting(key string, field func(*Config) *string, opts ...settingOption) setting {
 	return newSetting(key,
-		func(cfg *Config, v string) { *field(cfg) = v },
+		func(cfg *Config, v string) error { *field(cfg) = v; return nil },
 		func(cfg Config) string { return quoteTrimmed(*field(&cfg)) },
 		opts...)
 }
@@ -161,7 +162,7 @@ func modeSetting(key string, field func(*Config) *string, vocabulary choices, op
 // secretSetting is a credential: never written to a file, and redacted in
 // `twi config show`.
 func secretSetting(key string, field func(*Config) *secret.Secret) setting {
-	s := newSetting(key, func(cfg *Config, v string) { *field(cfg) = secret.NewSecret(v) }, nil)
+	s := newSetting(key, func(cfg *Config, v string) error { *field(cfg) = secret.NewSecret(v); return nil }, nil)
 	s.display = func(cfg Config) string { return quote(redact(*field(&cfg))) }
 	return s
 }
@@ -169,19 +170,31 @@ func secretSetting(key string, field func(*Config) *secret.Secret) setting {
 // boolSetting is a true/false setting. A value that does not parse keeps the
 // field as it was.
 func boolSetting(key string, field func(*Config) *bool, opts ...settingOption) setting {
-	return newSetting(key,
-		func(cfg *Config, v string) { *field(cfg) = parseBool(v, *field(cfg)) },
-		func(cfg Config) string { return strconv.FormatBool(*field(&cfg)) },
-		opts...)
+	apply := func(cfg *Config, v string) error {
+		parsed, err := strconv.ParseBool(strings.TrimSpace(v))
+		if err != nil {
+			return errNotBool
+		}
+		*field(cfg) = parsed
+		return nil
+	}
+	return newSetting(key, apply, func(cfg Config) string { return strconv.FormatBool(*field(&cfg)) }, opts...)
 }
 
 // intSetting is a whole-number setting. A value that does not parse keeps
 // the field as it was; normalize then runs on the result either way.
 func intSetting(key string, field func(*Config) *int, normalize func(int) int, opts ...settingOption) setting {
-	return newSetting(key,
-		func(cfg *Config, v string) { *field(cfg) = normalize(parseInt(v, *field(cfg))) },
-		func(cfg Config) string { return strconv.Itoa(*field(&cfg)) },
-		opts...)
+	apply := func(cfg *Config, v string) error {
+		value := field(cfg)
+		parsed, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			*value = normalize(*value)
+			return errNotWholeNumber
+		}
+		*value = normalize(parsed)
+		return nil
+	}
+	return newSetting(key, apply, func(cfg Config) string { return strconv.Itoa(*field(&cfg)) }, opts...)
 }
 
 // asWritten keeps a width as configured; the UI clamps it to what the
@@ -197,16 +210,13 @@ func scrollbackOrDefault(n int) int {
 	return n
 }
 
-// settingsByKey and settingsByEnv index settings for lookup while reading a
-// config file and the environment.
-var settingsByKey, settingsByEnv = func() (map[string]setting, map[string]setting) {
+// settingsByKey indexes settings for lookup while reading a config file.
+var settingsByKey = func() map[string]setting {
 	byKey := make(map[string]setting, len(settings))
-	byEnv := make(map[string]setting, len(settings))
 	for _, s := range settings {
 		byKey[s.key] = s
-		byEnv[s.env] = s
 	}
-	return byKey, byEnv
+	return byKey
 }()
 
 // quoteTrimmed renders a string setting for a config file.

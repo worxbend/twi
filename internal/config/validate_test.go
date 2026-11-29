@@ -25,14 +25,14 @@ func TestValidateReportsEveryUnknownMode(t *testing.T) {
 	cfg.UI.MessageLayout = "nonsense-layout"
 	cfg.UI.BadgeMode = "nonsense-badge"
 
-	want := []Problem{
-		{Key: "avatar_mode", Value: "nonsense-avatar"},
-		{Key: "animation_mode", Value: "nonsense-animation"},
-		{Key: "theme_name", Value: "nonsense-theme"},
-		{Key: "stream_status_mode", Value: "nonsense-status"},
-		{Key: "emote_autocomplete_mode", Value: "nonsense-emote"},
-		{Key: "message_layout", Value: "nonsense-layout"},
-		{Key: "badge_mode", Value: "nonsense-badge"},
+	want := []Diagnostic{
+		{Key: "avatar_mode", Value: "nonsense-avatar", Problem: unknownValue},
+		{Key: "animation_mode", Value: "nonsense-animation", Problem: unknownValue},
+		{Key: "theme_name", Value: "nonsense-theme", Problem: unknownValue},
+		{Key: "stream_status_mode", Value: "nonsense-status", Problem: unknownValue},
+		{Key: "emote_autocomplete_mode", Value: "nonsense-emote", Problem: unknownValue},
+		{Key: "message_layout", Value: "nonsense-layout", Problem: unknownValue},
+		{Key: "badge_mode", Value: "nonsense-badge", Problem: unknownValue},
 	}
 	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
@@ -44,7 +44,7 @@ func TestValidateReportsEveryUnknownMode(t *testing.T) {
 func TestValidateMatchesValuesExactly(t *testing.T) {
 	cfg := Default()
 	cfg.UI.MessageLayout = " Grouped "
-	want := []Problem{{Key: "message_layout", Value: " Grouped "}}
+	want := []Diagnostic{{Key: "message_layout", Value: " Grouped ", Problem: unknownValue}}
 	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
 	}
@@ -56,7 +56,7 @@ func TestValidateAcceptsBlankThemeOnly(t *testing.T) {
 	cfg := Default()
 	cfg.UI.ThemeName = "  "
 	cfg.UI.AvatarMode = ""
-	want := []Problem{{Key: "avatar_mode", Value: ""}}
+	want := []Diagnostic{{Key: "avatar_mode", Value: "", Problem: unknownValue}}
 	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
 	}

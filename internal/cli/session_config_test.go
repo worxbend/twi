@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -57,8 +58,9 @@ func TestSessionCommandsWarnOnceAboutExposedConfigCredentials(t *testing.T) {
 	}
 }
 
-// DATA-021: `twi chat` starts with malformed and unknown setting values.
-// Pinned: it says nothing about them.
+// DATA-021: `twi chat` starts with malformed and unknown setting values, and
+// warns once about each on stderr: where a rejected value came from, and the
+// unknown mode. It used to say nothing.
 func TestSessionCommandsWarnAboutMalformedSettingValues(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.toml")
@@ -72,7 +74,32 @@ func TestSessionCommandsWarnAboutMalformedSettingValues(t *testing.T) {
 	if run.code != 0 {
 		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
 	}
-	if strings.Contains(run.stderr, "warning:") {
-		t.Fatalf("stderr = %q, want no warning", run.stderr)
+	want := "warning: " + path + `:1: enable_mouse = "ture": not true or false; keeping true` + "\n" +
+		`warning: env:TWI_SIDEBAR_WIDTH: sidebar_width = "abc": not a whole number; keeping 0` + "\n" +
+		`warning: avatar_mode = "bogus": unknown value` + "\n"
+	if run.stderr != want {
+		t.Fatalf("stderr =\n%q\nwant\n%q", run.stderr, want)
+	}
+}
+
+// DATA-021: doctor reports a rejected value on the config file line, next to
+// the other load warnings.
+func TestDoctorReportsMalformedSettingValues(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("enable_mouse = ture\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := newTestRunner(t)
+	r.doctorReachabilityProbe = func(context.Context) error { return nil }
+
+	run := runCLI(t, r, "doctor", "--config", path)
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	want := "[warn] config file: " + path + `:1: enable_mouse = "ture": not true or false; keeping true` + "\n"
+	if !strings.Contains(run.stdout, want) {
+		t.Fatalf("doctor output missing %q:\n%s", want, run.stdout)
 	}
 }

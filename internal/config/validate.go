@@ -5,30 +5,27 @@ import (
 	"strings"
 )
 
-// Problem is a setting whose value is not one the program understands.
-type Problem struct {
-	// Key names the setting in a config file, e.g. "badge_mode".
-	Key string
-	// Value is the setting's value exactly as loaded.
-	Value string
-}
+// unknownValue is the Problem of a value outside its setting's vocabulary.
+const unknownValue = "unknown value"
 
 // Validate reports every setting whose value is outside its vocabulary, in
-// the order a config file lists the settings. themeNames lists the legal
-// theme_name values (theme.Names); config does not import theme, so the
-// caller passes them.
+// the order a config file lists the settings, as Diagnostics without a
+// Source: it checks the effective value, after file, environment and
+// overrides. themeNames lists the legal theme_name values (theme.Names);
+// config does not import theme, so the caller passes them.
 //
 // Load keeps such values, and each consumer falls back to its default, so a
-// typo degrades instead of stopping twi. Callers that want to warn about one,
-// such as `twi doctor`, ask here rather than repeating the legal sets.
-func (c Config) Validate(themeNames []string) []Problem {
-	var problems []Problem
+// typo degrades instead of stopping twi. Callers that warn about one, such
+// as chat startup and `twi doctor`, ask here rather than repeating the legal
+// sets.
+func (c Config) Validate(themeNames []string) []Diagnostic {
+	var problems []Diagnostic
 	for _, s := range settings {
 		if s.oneOf == nil {
 			continue
 		}
 		if value := s.oneOf.value(c); !s.oneOf.accepts(value, themeNames) {
-			problems = append(problems, Problem{Key: s.key, Value: value})
+			problems = append(problems, Diagnostic{Key: s.key, Value: value, Problem: unknownValue})
 		}
 	}
 	return problems

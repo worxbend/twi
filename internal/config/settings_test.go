@@ -63,7 +63,9 @@ func TestEverySettingRoundTripsThroughAFile(t *testing.T) {
 		}
 		t.Run(s.key, func(t *testing.T) {
 			var cfg Config
-			s.apply(&cfg, sampleValueFor(s.key))
+			if err := s.apply(&cfg, sampleValueFor(s.key)); err != nil {
+				t.Fatalf("apply(%q): %v", sampleValueFor(s.key), err)
+			}
 			want := s.format(cfg)
 			// Guard against the test passing vacuously. A new bool or int
 			// setting that sampleValueFor does not know about gets a string
@@ -80,8 +82,9 @@ func TestEverySettingRoundTripsThroughAFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			var reloaded Config
-			if err := applyFile(&reloaded, path); err != nil {
-				t.Fatal(err)
+			diagnostics, err := applyFile(&reloaded, path)
+			if err != nil || len(diagnostics) != 0 {
+				t.Fatalf("applyFile: diagnostics %+v, err %v", diagnostics, err)
 			}
 			if got := s.format(reloaded); got != want {
 				t.Errorf("%s round-tripped as %s, want %s", s.key, got, want)
@@ -101,7 +104,9 @@ func TestEverySettingReadsItsEnvironmentVariable(t *testing.T) {
 			value := sampleValueFor(s.key)
 
 			var want Config
-			s.apply(&want, value)
+			if err := s.apply(&want, value); err != nil {
+				t.Fatalf("apply(%q): %v", value, err)
+			}
 			// Same vacuity guard as the file round-trip above.
 			if s.format(want) == s.format(Config{}) {
 				t.Fatalf("sampleValueFor(%q) does not change the setting from its zero value; "+
@@ -109,7 +114,9 @@ func TestEverySettingReadsItsEnvironmentVariable(t *testing.T) {
 			}
 
 			var got Config
-			applyEnv(&got, []string{s.env + "=" + value})
+			if diagnostics := applyEnv(&got, []string{s.env + "=" + value}); len(diagnostics) != 0 {
+				t.Fatalf("applyEnv: diagnostics %+v", diagnostics)
+			}
 
 			if s.format(got) != s.format(want) {
 				t.Errorf("%s set the field to %s, want %s", s.env, s.format(got), s.format(want))
@@ -155,7 +162,9 @@ func TestRedactedStringRedactsEverySecret(t *testing.T) {
 		}
 		t.Run(s.key, func(t *testing.T) {
 			var cfg Config
-			s.apply(&cfg, secret)
+			if err := s.apply(&cfg, secret); err != nil {
+				t.Fatalf("apply: %v", err)
+			}
 			if output := cfg.RedactedString(); strings.Contains(output, secret) {
 				t.Errorf("`twi config show` leaked %s:\n%s", s.key, output)
 			}

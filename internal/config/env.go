@@ -1,6 +1,8 @@
 package config
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/worxbend/twi/internal/twitch"
@@ -53,14 +55,16 @@ func EnvNamesFor(key string) []string {
 	return names
 }
 
-// applyEnv applies every recognized environment variable to cfg.
+// applyEnv applies every recognized environment variable to cfg and returns
+// a Diagnostic for each value a setting rejects.
 //
 // The legacy aliases are applied first and the TWI_-prefixed settings second,
 // which is what decides the winner when a setting is given both ways: the
 // modern name is applied last and wins. Blank values are skipped rather than
-// clearing a configured value. Within each pass the keys are independent
-// settings, so map iteration order cannot change the outcome.
-func applyEnv(cfg *Config, environ []string) {
+// clearing a configured value. Each pass runs in a fixed order (aliases by
+// name, settings in table order), so diagnostics come out the same way on
+// every run.
+func applyEnv(cfg *Config, environ []string) []Diagnostic {
 	env := map[string]string{}
 	for _, entry := range environ {
 		key, value, ok := strings.Cut(entry, "=")
@@ -69,16 +73,24 @@ func applyEnv(cfg *Config, environ []string) {
 		}
 	}
 
-	for name, alias := range legacyEnvAliases {
+	var diagnostics []Diagnostic
+	apply := func(s setting, value, name string) {
+		if diagnostic, rejected := applySetting(cfg, s, value, envSource(name)); rejected {
+			diagnostics = append(diagnostics, diagnostic)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(legacyEnvAliases)) {
 		if value, ok := env[name]; ok {
-			settingsByKey[alias.key].apply(cfg, alias.value(value))
+			alias := legacyEnvAliases[name]
+			apply(settingsByKey[alias.key], alias.value(value), name)
 		}
 	}
-	for key, s := range settingsByEnv {
-		if value, ok := env[key]; ok {
-			s.apply(cfg, value)
+	for _, s := range settings {
+		if value, ok := env[s.env]; ok {
+			apply(s, value, s.env)
 		}
 	}
+	return diagnostics
 }
 
 // value converts a legacy alias's value to its setting's spelling.

@@ -12,20 +12,25 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func applyFile(cfg *Config, path string) error {
+// applyFile applies the config file at path to cfg. A missing file applies
+// nothing. A malformed line fails the load; a value its setting rejects is
+// returned as a Diagnostic instead, and an unrecognized key is ignored, so a
+// config written by a newer twi still loads in an older one.
+func applyFile(cfg *Config, path string) ([]Diagnostic, error) {
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
+	var diagnostics []Diagnostic
 	holdsCredential := false
 	scanner := bufio.NewScanner(file)
 	lineNo := 0
@@ -44,22 +49,26 @@ func applyFile(cfg *Config, path string) error {
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return fmt.Errorf("%s:%d: expected key = value", path, lineNo)
+			return nil, fmt.Errorf("%s:%d: expected key = value", path, lineNo)
 		}
 		key = strings.TrimSpace(key)
 		value = trimValue(value)
-		applyKey(cfg, key, value)
+		if s, known := settingsByKey[key]; known {
+			if diagnostic, rejected := applySetting(cfg, s, value, fileSource(path, lineNo)); rejected {
+				diagnostics = append(diagnostics, diagnostic)
+			}
+		}
 		holdsCredential = holdsCredential || (value != "" && isCredentialKey(key))
 	}
 	if err := scanner.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	// A too-open mode is a warning, not an error, so a setup that works today
 	// keeps loading while it is told how to fix the mode.
 	if holdsCredential && privatefs.GroupOrOtherReadable(info.Mode()) {
 		cfg.Warnings = append(cfg.Warnings, exposedCredentialFileWarning(path))
 	}
-	return nil
+	return diagnostics, nil
 }
 
 // isCredentialKey reports whether key names a credential setting. Those are
@@ -174,22 +183,6 @@ func splitListItems(value string) []string {
 // line written `channels = alpha, #beta`.
 func normalizeChannels(values []string) []string {
 	return twitch.NormalizeChannels(values)
-}
-
-func parseInt(value string, fallback int) int {
-	parsed, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
-func parseBool(value string, fallback bool) bool {
-	parsed, err := strconv.ParseBool(strings.TrimSpace(value))
-	if err != nil {
-		return fallback
-	}
-	return parsed
 }
 
 func quote(value string) string {

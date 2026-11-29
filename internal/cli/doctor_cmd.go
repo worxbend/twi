@@ -40,7 +40,7 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 	}
 	overrides := config.Overrides{ConfigPath: cfgPath}
 	applyDebugFlagOverrides(&overrides, debugFlags)
-	cfg, loadErr := config.Load(r.environ, overrides)
+	cfg, diagnostics, loadErr := config.LoadWithDiagnostics(r.environ, overrides)
 	if loadErr != nil {
 		fallback, err := config.LoadEnvOnly(r.environ, overrides)
 		if err != nil {
@@ -49,7 +49,8 @@ func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, st
 		}
 		cfg = fallback
 	}
-	cfg = withThemeColorWarnings(cfg)
+	// Unknown modes are left to the feature modes check, which lists them.
+	cfg = withThemeColorWarnings(withDiagnosticWarnings(cfg, diagnostics))
 	// applyAccountCredentials already records any load error on the status it
 	// returns, so the error result itself is only a signal to skip ahead.
 	credentialStatus, _ := r.applyAccountCredentials(ctx, &cfg, account)

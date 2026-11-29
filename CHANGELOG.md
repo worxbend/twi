@@ -13,6 +13,12 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- `twi chat` and `twi login` warn on stderr about setting values twi cannot
+  use as written, and `twi doctor` reports them on its config file line. A
+  value its setting cannot parse (`enable_mouse = ture`, `sidebar_width =
+  abc`) names its file line or environment variable and the value kept
+  instead; an unknown mode (`avatar_mode = bogus`) names the setting. The
+  values still load with the same fallbacks.
 - The status bar shows `malformed=N` once EventSub has skipped notifications
   it could not decode, even when their `eventsub_malformed` notices were lost
   to a full buffer. It is kept apart from `dropped=N` and records no capture
