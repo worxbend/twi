@@ -48,7 +48,7 @@ func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code exi
 		}
 		return opts, exitUsage, false
 	}
-	if opts.transport != automation.TransportIRC && opts.transport != automation.TransportEventSub {
+	if !opts.transport.IsReader() {
 		fmt.Fprintln(stderr, "transport must be irc or eventsub")
 		return opts, exitUsage, false
 	}

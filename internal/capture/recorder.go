@@ -94,7 +94,7 @@ func Open(ctx context.Context, store Store, channels []string, transport automat
 }
 
 func selection(channels []string, transport automation.Transport) (map[string]bool, error) {
-	if len(channels) == 0 || len(channels) > twitch.MaxJoinedChannels || (transport != automation.TransportIRC && transport != automation.TransportEventSub) {
+	if len(channels) == 0 || len(channels) > twitch.MaxJoinedChannels || !transport.IsReader() {
 		return nil, errChannels
 	}
 	validated, err := twitch.ParseChannels(channels)

@@ -25,3 +25,22 @@ func TestWireValues(t *testing.T) {
 		}
 	}
 }
+
+func TestTransport_IsReader(t *testing.T) {
+	tests := []struct {
+		transport Transport
+		reader    bool
+	}{
+		{TransportIRC, true},
+		{TransportEventSub, true},
+		{TransportHelix, false},
+		{"", false},
+		{"IRC", false},
+		{"websocket", false},
+	}
+	for _, tt := range tests {
+		if got := tt.transport.IsReader(); got != tt.reader {
+			t.Errorf("Transport(%q).IsReader() = %v, want %v", tt.transport, got, tt.reader)
+		}
+	}
+}

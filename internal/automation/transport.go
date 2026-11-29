@@ -14,3 +14,9 @@ const (
 	// TransportHelix is the Helix Send Chat Message API.
 	TransportHelix Transport = "helix"
 )
+
+// IsReader reports whether t names a chat reader: IRC or EventSub. Helix only
+// sends.
+func (t Transport) IsReader() bool {
+	return t == TransportIRC || t == TransportEventSub
+}

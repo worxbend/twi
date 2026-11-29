@@ -138,7 +138,7 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) 
 	if o.textOnly && (o.format != "text" || o.events != "messages") {
 		return fail("text-only requires text message output")
 	}
-	if o.transport != automation.TransportIRC && o.transport != automation.TransportEventSub {
+	if !o.transport.IsReader() {
 		return fail("invalid transport")
 	}
 	if !o.historical && (len(o.channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels)) {
