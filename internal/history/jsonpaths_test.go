@@ -2,26 +2,35 @@ package history
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
 )
 
-// storedPayloadJSONPaths lists every payload path history SQL reads or writes.
-var storedPayloadJSONPaths = []string{
-	"$.text",
-	"$.fragments",
-	"$.system_text",
-	"$.notice_parameters",
-	"$.deleted",
-	"$.reason",
-	"$.target_user_id",
-	"$.author.id",
-	"$.author.login",
-	"$.reply",
-	"$.reply.parent_id",
-	"$.reply.text",
+// pathLiteral matches a payload JSON path spelled in Go source.
+var pathLiteral = regexp.MustCompile(`"\$\.[a-z_.]+"`)
+
+// storedPayloadJSONPaths returns every path jsonpaths.go names. Together with
+// TestPayloadPathsAreNamed it covers every path history SQL uses.
+func storedPayloadJSONPaths(t *testing.T) []string {
+	t.Helper()
+	source, err := os.ReadFile("jsonpaths.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, quoted := range pathLiteral.FindAll(source, -1) {
+		paths = append(paths, strings.Trim(string(quoted), `"`))
+	}
+	if len(paths) == 0 {
+		t.Fatal("jsonpaths.go names no payload path")
+	}
+	return paths
 }
 
 // populatedRecord sets every payload field history SQL reads or writes.
@@ -58,7 +67,7 @@ func TestStoredPayloadJSONPathsExist(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := fixture(t).db
-	for _, path := range storedPayloadJSONPaths {
+	for _, path := range storedPayloadJSONPaths(t) {
 		var resolved bool
 		if err := db.QueryRow("SELECT json_extract(?,?) IS NOT NULL", string(payload), path).Scan(&resolved); err != nil {
 			t.Fatalf("%s: %v", path, err)
@@ -66,5 +75,52 @@ func TestStoredPayloadJSONPathsExist(t *testing.T) {
 		if !resolved {
 			t.Errorf("%s does not resolve in the stored payload %s", path, payload)
 		}
+	}
+}
+
+// TestPayloadPathsAreNamed keeps every payload path in jsonpaths.go, so the
+// pin above covers each path history SQL uses.
+func TestPayloadPathsAreNamed(t *testing.T) {
+	spelled := regexp.MustCompile(`['"]\$\.`)
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range sources {
+		if strings.HasSuffix(path, "_test.go") || path == "jsonpaths.go" {
+			continue
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if spelled.Match(content) {
+			t.Errorf("%s spells a payload JSON path; name it in jsonpaths.go", path)
+		}
+	}
+}
+
+// TestRedactionJSONSetMatchesRedact links the two copies of the redaction
+// rule (DATA-008): the SQL that marks a stored row deleted and blanks its
+// reply preview clears exactly the fields redact clears in Go.
+func TestRedactionJSONSetMatchesRedact(t *testing.T) {
+	record := populatedRecord()
+	payload, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := fixture(t).db.QueryRow("SELECT "+markDeletedJSON(blankReplyTextJSON("?")), string(payload)).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	var got automation.Record
+	if err := json.Unmarshal([]byte(stored), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := record
+	redact(&want)
+	want.Deleted = true
+	if canonicalJSON(t, got) != canonicalJSON(t, want) {
+		t.Fatalf("SQL redaction and redact differ\nsql:  %s\ngo:   %s", canonicalJSON(t, got), canonicalJSON(t, want))
 	}
 }

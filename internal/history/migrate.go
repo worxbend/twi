@@ -153,9 +153,9 @@ func createStorePolicy(ctx context.Context, tx *sql.Tx) error {
 // moderation and reply redaction match on, with the JSON path each one is
 // backfilled from. The writer fills them on INSERT (PERF-001, PERF-002).
 var moderationColumns = []struct{ name, path string }{
-	{"author_id", "$.author.id"},
-	{"author_login", "$.author.login"},
-	{"reply_parent_id", "$.reply.parent_id"},
+	{"author_id", pathAuthorID},
+	{"author_login", pathAuthorLogin},
+	{"reply_parent_id", pathReplyParentID},
 }
 
 // moderationIndexesDDL indexes the schema 8 columns. Each partial index
@@ -243,7 +243,7 @@ func backfillModerationColumns(ctx context.Context, tx *sql.Tx) error {
 func backfillModerationColumnsSQL() string {
 	assignments := make([]string, len(moderationColumns))
 	for i, column := range moderationColumns {
-		assignments[i] = column.name + "=COALESCE(json_extract(payload,'" + column.path + "'),'')"
+		assignments[i] = column.name + "=COALESCE(" + jsonExtract("payload", column.path) + ",'')"
 	}
 	return "UPDATE events SET " + strings.Join(assignments, ",") + " WHERE seq>? AND seq<=?"
 }
@@ -256,4 +256,4 @@ func blankDeletedReplyPreviews(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-const blankDeletedReplyPreviewsSQL = "UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE deleted=1 AND json_type(payload,'$.reply')='object' AND json_extract(payload,'$.reply.text')<>''"
+var blankDeletedReplyPreviewsSQL = "UPDATE events SET payload=" + blankReplyTextJSON("payload") + " WHERE deleted=1 AND " + hasReplyObject("payload") + " AND " + payloadReplyText + "<>''"

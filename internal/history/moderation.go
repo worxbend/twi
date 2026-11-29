@@ -83,12 +83,13 @@ func replyParents(r automation.Record, predicate string, args []any) (string, []
 // redactRowsSQL marks the live rows predicate selects deleted and blanks
 // their bodies, including a populated reply preview. A null reply stays null.
 func redactRowsSQL(predicate string) string {
-	return "UPDATE events SET deleted=1,payload=json_set(CASE WHEN json_type(payload,'$.reply')='object' AND json_extract(payload,'$.reply.text')<>'' THEN json_set(payload,'$.reply.text','') ELSE payload END,'$.deleted',json('true'),'$.text','','$.fragments',json('null'),'$.system_text','','$.notice_parameters',json('null')) WHERE " + predicate + " AND deleted=0"
+	blankedReply := "CASE WHEN " + hasReplyObject("payload") + " AND " + payloadReplyText + "<>'' THEN " + blankReplyTextJSON("payload") + " ELSE payload END"
+	return "UPDATE events SET deleted=1,payload=" + markDeletedJSON(blankedReply) + " WHERE " + predicate + " AND deleted=0"
 }
 
 // replyPreviewsSQL blanks the populated preview of every stored reply in one
 // channel whose parent id is in parents. reply_parent_id is set only for a
 // reply object, so a null reply stays null.
 func replyPreviewsSQL(parents string) string {
-	return "UPDATE events SET payload=json_set(payload,'$.reply.text','') WHERE channel=? AND reply_parent_id IN (" + parents + ") AND reply_parent_id<>'' AND kind IN ('message','user_notice') AND json_extract(payload,'$.reply.text')<>''"
+	return "UPDATE events SET payload=" + blankReplyTextJSON("payload") + " WHERE channel=? AND reply_parent_id IN (" + parents + ") AND reply_parent_id<>'' AND kind IN ('message','user_notice') AND " + payloadReplyText + "<>''"
 }
