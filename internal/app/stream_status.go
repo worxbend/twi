@@ -22,7 +22,7 @@ type streamStatusPoll struct {
 func (m *shellModel) onStreamStatusResolved(msg streamStatusResolvedMsg) {
 	if msg.err != nil {
 		if m.streamStatus.errorStreak == 0 {
-			m.debugLogger.Log(context.Background(), "app.stream_status.resolve_failed",
+			m.debugLogger.Log(context.Background(), debugEventStreamStatusResolveFailed,
 				debuglog.Err(debugKeyError, msg.err),
 			)
 		}

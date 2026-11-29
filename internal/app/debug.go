@@ -23,8 +23,35 @@ const (
 	debugKeyBadgeCount  = "badge_count"
 )
 
+// Debug event names. Log readers and tests match these strings, so a rename
+// is a visible change.
+const (
+	debugEventAppStart                   = "app.start"
+	debugEventMessageReceived            = "app.message.received"
+	debugEventMessageStreamClosed        = "app.message_stream.closed"
+	debugEventConnectionStateReceived    = "app.connection_state.received"
+	debugEventConnectionStreamClosed     = "app.connection_stream.closed"
+	debugEventSendQueued                 = "app.send.queued"
+	debugEventSendStart                  = "app.send.start"
+	debugEventSendComplete               = "app.send.complete"
+	debugEventChannelOpened              = "app.channel.opened"
+	debugEventChannelClosed              = "app.channel.closed"
+	debugEventChannelJoinFailed          = "app.channel.join_failed"
+	debugEventChannelPartFailed          = "app.channel.part_failed"
+	debugEventChannelMetricsPollFailed   = "app.channel_metrics.poll_failed"
+	debugEventStreamStatusResolveFailed  = "app.stream_status.resolve_failed"
+	debugEventNotifyFailed               = "app.notify.failed"
+	debugEventPreferencesExitSaveFailed  = "app.preferences.exit_save_failed"
+	debugEventReconnectRequested         = "app.reconnect.requested"
+	debugEventReconnectAlreadyInProgress = "app.reconnect.already_in_progress"
+	debugEventReconnectUnavailable       = "app.reconnect.unavailable"
+	// debugEventReconnectCompleted is logged for every terminal outcome of a
+	// manual reconnect: success and each failure flavor.
+	debugEventReconnectCompleted = "app.reconnect.completed"
+)
+
 func (m shellModel) debugAppStart(source string, channels int) {
-	m.debugLogger.Log(context.Background(), "app.start",
+	m.debugLogger.Log(context.Background(), debugEventAppStart,
 		slog.String("source", source),
 		slog.Int("channels", channels),
 		slog.String("animation_mode", string(m.motion.mode())),
@@ -41,42 +68,42 @@ func (m shellModel) debugConnectionState(event string, state livechat.Connection
 }
 
 func (m shellModel) debugSendQueued(send queuedComposerSend) {
-	m.debugLogger.Log(context.Background(), "app.send.queued", queuedSendDebugAttrs(send)...)
+	m.debugLogger.Log(context.Background(), debugEventSendQueued, queuedSendDebugAttrs(send)...)
 }
 
 func (m shellModel) debugSendStart(send queuedComposerSend) {
-	m.debugLogger.Log(context.Background(), "app.send.start", queuedSendDebugAttrs(send)...)
+	m.debugLogger.Log(context.Background(), debugEventSendStart, queuedSendDebugAttrs(send)...)
 }
 
 func (m shellModel) debugSendComplete(send queuedComposerSend, result livechat.SendResult, err error) {
 	attrs := queuedSendDebugAttrs(send)
 	attrs = append(attrs, sendResultDebugAttrs(result, err)...)
-	m.debugLogger.Log(context.Background(), "app.send.complete", attrs...)
+	m.debugLogger.Log(context.Background(), debugEventSendComplete, attrs...)
 }
 
 func (m shellModel) debugChannelOpened(channel string) {
-	m.debugLogger.Log(context.Background(), "app.channel.opened",
+	m.debugLogger.Log(context.Background(), debugEventChannelOpened,
 		slog.String(debugKeyChannel, channel),
 		slog.Int("open_channels", len(m.channels.channelNames())),
 	)
 }
 
 func (m shellModel) debugChannelClosed(channel string) {
-	m.debugLogger.Log(context.Background(), "app.channel.closed",
+	m.debugLogger.Log(context.Background(), debugEventChannelClosed,
 		slog.String(debugKeyChannel, channel),
 		slog.Int("open_channels", len(m.channels.channelNames())),
 	)
 }
 
 func (m shellModel) debugChannelJoinFailed(channel string, err error) {
-	m.debugLogger.Log(context.Background(), "app.channel.join_failed",
+	m.debugLogger.Log(context.Background(), debugEventChannelJoinFailed,
 		slog.String(debugKeyChannel, channel),
 		debuglog.Err(debugKeyError, err),
 	)
 }
 
 func (m shellModel) debugChannelPartFailed(channel string, err error) {
-	m.debugLogger.Log(context.Background(), "app.channel.part_failed",
+	m.debugLogger.Log(context.Background(), debugEventChannelPartFailed,
 		slog.String(debugKeyChannel, channel),
 		debuglog.Err(debugKeyError, err),
 	)

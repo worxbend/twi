@@ -47,10 +47,10 @@ type reconnectCompletedMsg struct {
 // nothing further to listen for.
 func (m *shellModel) onChatMessage(msg chatClientMessageMsg) tea.Cmd {
 	if !msg.ok {
-		m.markStreamClosed("app.message_stream.closed", "chat message stream closed")
+		m.markStreamClosed(debugEventMessageStreamClosed, "chat message stream closed")
 		return nil
 	}
-	m.debugChatMessage("app.message.received", msg.message)
+	m.debugChatMessage(debugEventMessageReceived, msg.message)
 	cmds := m.ingestMessage(msg.message)
 	cmds = append(cmds, m.nextClientMessageCommand())
 	m.after.refreshActiveChannel()
@@ -65,12 +65,12 @@ func (m *shellModel) onConnectionState(msg chatClientConnectionStateMsg) tea.Cmd
 		// expected, and the status already says so, so only an
 		// unexpected close is worth reporting.
 		if m.activeChannelState().status.Status != livechat.ConnectionClosed {
-			m.markStreamClosed("app.connection_stream.closed", "connection state stream closed")
+			m.markStreamClosed(debugEventConnectionStreamClosed, "connection state stream closed")
 		}
 		return nil
 	}
 	m.channels.applyConnectionState(msg.state)
-	m.debugConnectionState("app.connection_state.received", msg.state)
+	m.debugConnectionState(debugEventConnectionStateReceived, msg.state)
 	return m.nextConnectionStateCommand()
 }
 

@@ -13,10 +13,6 @@ type reconnectingChatClient interface {
 	Reconnect(context.Context) error
 }
 
-// debugEventReconnectCompleted is logged for every terminal outcome of a
-// manual reconnect (success and each failure flavor), hence its own const.
-const debugEventReconnectCompleted = "app.reconnect.completed"
-
 func (m *shellModel) requestReconnect() tea.Cmd {
 	channel := m.activeChannelName()
 	if m.reconnectInFlight {
@@ -27,7 +23,7 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 			At:      time.Now(),
 		}
 		m.channels.applyConnectionState(state)
-		m.debugConnectionState("app.reconnect.already_in_progress", state)
+		m.debugConnectionState(debugEventReconnectAlreadyInProgress, state)
 		return nil
 	}
 	client, ok := m.services.client.(reconnectingChatClient)
@@ -40,7 +36,7 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 		state.Detail = "manual reconnect unavailable for this chat source"
 		state.At = time.Now()
 		m.channels.applyConnectionState(state)
-		m.debugConnectionState("app.reconnect.unavailable", state)
+		m.debugConnectionState(debugEventReconnectUnavailable, state)
 		return nil
 	}
 	m.reconnectInFlight = true
@@ -51,7 +47,7 @@ func (m *shellModel) requestReconnect() tea.Cmd {
 		At:      time.Now(),
 	}
 	m.channels.applyConnectionState(state)
-	m.debugConnectionState("app.reconnect.requested", state)
+	m.debugConnectionState(debugEventReconnectRequested, state)
 	lifetime := m.lifetimeContext()
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)

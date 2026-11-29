@@ -38,7 +38,7 @@ func systemNotificationCommand(lifetime context.Context, notifier SystemNotifier
 		if err == nil {
 			return nil
 		}
-		logger.Log(ctx, "app.notify.failed", debuglog.Err(debugKeyError, err))
+		logger.Log(ctx, debugEventNotifyFailed, debuglog.Err(debugKeyError, err))
 		if ctx.Err() != nil {
 			return nil
 		}

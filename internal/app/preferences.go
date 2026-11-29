@@ -114,7 +114,7 @@ func savePreferencesOnExit(ctx context.Context, final shellModel, terminal shell
 		return
 	}
 	reason := config.RedactDisplayValue(err.Error())
-	final.debugLogger.Log(ctx, "app.preferences.exit_save_failed", slog.String(debugKeyError, reason))
+	final.debugLogger.Log(ctx, debugEventPreferencesExitSaveFailed, slog.String(debugKeyError, reason))
 	fmt.Fprintf(terminal.stderr, "twi: UI preferences may not be saved: %s\n", reason)
 }
 
