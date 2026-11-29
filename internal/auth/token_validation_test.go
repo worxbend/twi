@@ -1,4 +1,4 @@
-package twitch
+package auth
 
 import (
 	"encoding/json"
@@ -21,7 +21,7 @@ func TestTokenValidationResultRepresentsCredentialStates(t *testing.T) {
 			result: TokenValidationResult{
 				Status:           TokenValidationValid,
 				Identity:         TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
-				Scopes:           RequiredIRCScopes(),
+				Scopes:           RequiredChatScopes(),
 				ExpiresAt:        expiresAt,
 				RefreshAvailable: true,
 			},
@@ -53,8 +53,8 @@ func TestTokenValidationResultRepresentsCredentialStates(t *testing.T) {
 			name: "missing scope",
 			result: TokenValidationResult{
 				Status:        TokenValidationMissingScope,
-				Scopes:        []TokenScope{ScopeChatRead},
-				MissingScopes: []TokenScope{ScopeChatEdit},
+				Scopes:        []Scope{ScopeChatRead},
+				MissingScopes: []Scope{ScopeChatEdit},
 			},
 		},
 	}
@@ -72,18 +72,18 @@ func TestTokenValidationResultRepresentsCredentialStates(t *testing.T) {
 }
 
 func TestRequiredIRCScopesAndMissingScopes(t *testing.T) {
-	required := RequiredIRCScopes()
-	if !reflect.DeepEqual(required, []TokenScope{ScopeChatRead, ScopeChatEdit}) {
+	required := RequiredChatScopes()
+	if !reflect.DeepEqual(required, []Scope{ScopeChatRead, ScopeChatEdit}) {
 		t.Fatalf("required IRC scopes = %#v, want chat read/edit", required)
 	}
 
 	required[0] = "mutated"
-	if got := RequiredIRCScopes()[0]; got != ScopeChatRead {
-		t.Fatalf("RequiredIRCScopes allowed mutation, first scope = %q", got)
+	if got := RequiredChatScopes()[0]; got != ScopeChatRead {
+		t.Fatalf("RequiredChatScopes allowed mutation, first scope = %q", got)
 	}
 
-	missing := MissingRequiredIRCScopes([]TokenScope{ScopeChatEdit})
-	if !reflect.DeepEqual(missing, []TokenScope{ScopeChatRead}) {
+	missing := MissingRequiredChatScopes([]Scope{ScopeChatEdit})
+	if !reflect.DeepEqual(missing, []Scope{ScopeChatRead}) {
 		t.Fatalf("missing = %#v, want chat:read", missing)
 	}
 }
