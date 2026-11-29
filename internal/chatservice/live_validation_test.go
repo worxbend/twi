@@ -11,7 +11,6 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
@@ -34,7 +33,7 @@ func TestLiveControlledEventSubReconnect(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	clientID := os.Getenv("TWITCH_CLIENT_ID")
 	token := strings.TrimPrefix(os.Getenv("TWITCH_ACCESS_TOKEN"), "oauth:")
-	identity, err := helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{}).ValidateToken(ctx, twitch.TokenCredentials{Username: channel, OAuthToken: secret.NewSecret(token), ClientID: clientID})
+	identity, err := helix.NewOAuthTokenValidator(helix.OAuthTokenValidatorConfig{}).ValidateToken(ctx, auth.TokenCredentials{Username: channel, OAuthToken: secret.NewSecret(token), ClientID: clientID})
 	if err != nil || identity.Identity.Login != channel || identity.ClientID != clientID || identity.Identity.UserID == "" {
 		t.Fatal("controlled live identity validation failed")
 	}

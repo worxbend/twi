@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -45,7 +46,7 @@ type Reader interface {
 }
 
 type Config struct {
-	Identity func() twitch.TokenIdentity
+	Identity func() auth.TokenIdentity
 	// ReaderChanged exposes optional outbound capabilities to the TUI adapter.
 	// The service remains the sole transport owner; nil marks teardown.
 	// It runs on the service goroutine and must not block: slow work such
@@ -111,11 +112,11 @@ func uniqueChannels(channels []twitch.Channel) ([]twitch.Channel, error) {
 
 // Identity returns the token identity from Config.Identity, or the zero
 // identity when none is configured.
-func (s *Service) Identity() twitch.TokenIdentity {
+func (s *Service) Identity() auth.TokenIdentity {
 	if s.config.Identity != nil {
 		return s.config.Identity()
 	}
-	return twitch.TokenIdentity{}
+	return auth.TokenIdentity{}
 }
 
 // SelectedChannels returns a copy of the capture selection.
