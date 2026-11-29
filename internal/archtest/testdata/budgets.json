@@ -68,7 +68,6 @@
     "func:internal/twitch/helix.(*OAuthTokenValidator).ValidateToken": 64,
     "func:internal/twitch/helix.TestHelixChatAssetsClientGlobalAndChannelMetadata": 82,
     "func:internal/twitch/helix.TestOAuthTokenValidatorMapsCredentialStates": 71,
-    "func:internal/twitch/irc.(*Client).Connect": 97,
     "func:internal/twitch/irc.(*managedSession).ConnectContext": 75,
     "func:internal/twitch/irc.TestEmitDropsOldestEventWhenTheConsumerFallsBehind": 69,
     "func:internal/twitch/irc.TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedToken": 90,
@@ -102,7 +101,7 @@
     "type-fields:internal/twitch.ModerationEvent": 21,
     "type-fields:internal/twitch.UserNotice": 17,
     "type-fields:internal/twitch/eventsub.actionPayload": 16,
-    "type-fields:internal/twitch/irc.Client": 20,
+    "type-fields:internal/twitch/irc.Client": 19,
     "type-fields:internal/twitch/irc.managedSession": 21,
     "type-methods:internal/app.shellModel": 299,
     "type-methods:internal/history.Store": 30

@@ -33,20 +33,19 @@ type chatSession interface {
 
 // Client adapts parsed IRC messages into twi's normalized event stream.
 type Client struct {
-	channelLease       *sendquota.ChannelLease
-	validateOAuth      func(context.Context) error
-	validationInterval time.Duration
-	ports              clientPorts
-	roles              roleTracker
-	client             chatSession
-	username           string
-	token              string
-	channels           []string
-	buffer             int
-	now                func() time.Time
-	recovery           authRecovery
-	logger             debuglog.Logger
-	mu                 sync.RWMutex
+	channelLease *sendquota.ChannelLease
+	validation   tokenValidation
+	ports        clientPorts
+	roles        roleTracker
+	client       chatSession
+	username     string
+	token        string
+	channels     []string
+	buffer       int
+	now          func() time.Time
+	recovery     authRecovery
+	logger       debuglog.Logger
+	mu           sync.RWMutex
 
 	done      chan struct{}
 	closeOnce sync.Once
@@ -108,14 +107,13 @@ func NewClient(cfg Config) (*Client, error) {
 	done := make(chan struct{})
 
 	c := &Client{
-		validateOAuth:      cfg.ValidateOAuth,
-		validationInterval: cfg.ValidationInterval,
-		ports:              portsFrom(cfg),
-		username:           username,
-		token:              token,
-		channels:           channels,
-		buffer:             buffer,
-		now:                now,
+		validation: tokenValidation{check: cfg.ValidateOAuth, interval: cfg.ValidationInterval},
+		ports:      portsFrom(cfg),
+		username:   username,
+		token:      token,
+		channels:   channels,
+		buffer:     buffer,
+		now:        now,
 		recovery: authRecovery{
 			refresh:   cfg.RefreshOAuth,
 			onRefresh: cfg.OnOAuthRefresh,
