@@ -109,6 +109,9 @@ report their build revision and `development` unless an explicit version is supp
   row under the header. The category picker hints "type to search Twitch
   categories" before anything is typed, and the channel picker says "no open
   or followed channels - type a name" when it has nothing to list.
+- The channel picker fetches the follow list again on the next open after a
+  failed fetch, so running `twi login` to grant `user:read:follows` no longer
+  needs a restart. A successful fetch is still cached for the session.
 - The chat UI saves display toggles (ctrl+g, ctrl+b, ctrl+y, ctrl+n) and the
   theme picker's choice in the background, so a slow or hung config file
   system no longer freezes input and drawing. Enter in the theme picker now

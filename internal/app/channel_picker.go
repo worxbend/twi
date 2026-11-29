@@ -68,8 +68,9 @@ func (m *shellModel) openChannelPicker() tea.Cmd {
 // scheduleFollowedChannelsLookup fetches the follow list once per session.
 // A missing lookup (no credentials) or a failed request is not an error the
 // user has to act on: the picker still lists open and configured channels
-// and accepts any typed name, so the failure is reported inline and the
-// request is not retried on every open.
+// and accepts any typed name, so the failure is reported inline. A failed
+// request is retried on the next open, not while the picker stays open, so
+// fixing the cause (`twi login`) needs no restart.
 func (m *shellModel) scheduleFollowedChannelsLookup() tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureFollowedChannels) || m.followedChannelsRequested {
 		return nil
@@ -88,6 +89,7 @@ func (m *shellModel) applyFollowedChannels(msg followedChannelsResolvedMsg) {
 		// Tokens issued before user:read:follows existed land here; say so
 		// rather than leaving an unexplained short list.
 		m.overlays.channelPicker.err = helixUserMessage(msg.err, "follow list unavailable (run `twi login` to grant user:read:follows)")
+		m.followedChannelsRequested = false
 		return
 	}
 	m.overlays.channelPicker.err = ""

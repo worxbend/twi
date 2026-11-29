@@ -1,8 +1,11 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,6 +181,59 @@ func TestClampChannelPickerSelectionPullsTheHighlightBackIn(t *testing.T) {
 	model.clampChannelPickerSelection()
 	if model.overlays.channelPicker.selected != 0 {
 		t.Fatalf("selected after clamping a negative index = %d, want 0", model.overlays.channelPicker.selected)
+	}
+}
+
+// countingFollowLookup answers Get Followed Channels with channels and err,
+// and counts the requests.
+type countingFollowLookup struct {
+	channels []broadcast.FollowedChannel
+	err      error
+	calls    int
+}
+
+func (f *countingFollowLookup) GetFollowedChannels(context.Context, string) ([]broadcast.FollowedChannel, error) {
+	f.calls++
+	return f.channels, f.err
+}
+
+// TestChannelPickerRetriesTheFollowListAfterAFailure covers FEAT-005: a
+// failed fetch used to stick for the session, so every later open showed a
+// short list with no explanation, even after `twi login` fixed the cause.
+func TestChannelPickerRetriesTheFollowListAfterAFailure(t *testing.T) {
+	h := pickerPinHarness(t)
+	follows := &countingFollowLookup{err: errors.New("twitch Get Followed Channels returned HTTP 503")}
+	useBroadcast(&h.m, "1", broadcast.Ports{FollowedChannels: follows})
+	openPicker := []tea.KeyPressMsg{{Code: tea.KeySpace}, {Text: "c"}}
+
+	h.run(h.press(openPicker...))
+	h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
+	follows.err = nil
+	follows.channels = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"}}
+	h.run(h.press(openPicker...))
+
+	if follows.calls != 2 {
+		t.Fatalf("follow list requested %d times, want 2 (the reopen retries the failed fetch)", follows.calls)
+	}
+	if view := h.view(); !strings.Contains(view, "#gamma") {
+		t.Fatalf("reopened picker lacks the fetched follow:\n%s", view)
+	}
+}
+
+// TestChannelPickerFetchesTheFollowListOnce keeps the cache: after a
+// successful fetch, reopening the picker sends no new request.
+func TestChannelPickerFetchesTheFollowListOnce(t *testing.T) {
+	h := pickerPinHarness(t)
+	follows := &countingFollowLookup{channels: []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}}
+	useBroadcast(&h.m, "1", broadcast.Ports{FollowedChannels: follows})
+	openPicker := []tea.KeyPressMsg{{Code: tea.KeySpace}, {Text: "c"}}
+
+	h.run(h.press(openPicker...))
+	h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
+	h.run(h.press(openPicker...))
+
+	if follows.calls != 1 {
+		t.Fatalf("follow list requested %d times, want 1", follows.calls)
 	}
 }
 
