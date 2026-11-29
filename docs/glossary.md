@@ -57,7 +57,7 @@ not as a sweep.
 | Outcome | Domain classification of a send: Sent, Unconfirmed, Invalid, AuthFailed, Unavailable, Rejected, LocalFailure. | `producer.Outcome` (T-110) |
 | Exit code | CLI-only mapping of outcomes and errors ([ADR 0007](adr/0007-automation-command-output-contract.md), PLAN §7). | `cli.exitCode` (T-087) |
 | Send receipt | What Twitch returned for a send. | `twitch.SendReceipt` (T-112) |
-| Permit | Cross-process rate-limit reservation. | `sendquota` permit journal (`quota.go`) |
+| Permit | Cross-process rate-limit reservation. | `sendquota` permit journal (`send_permits.go`) |
 | Lease | Cross-process record of joined channels per account. | `sendquota.ChannelLease` |
 
 ## Identity & Access context
