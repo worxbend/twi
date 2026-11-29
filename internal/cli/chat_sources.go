@@ -145,12 +145,33 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 // newAcknowledgedSender takes cfg and status from one credential resolution;
 // resolving again would mark the applied saved token as shadowed and drop the
 // sender's Reload and Persist (CLI-005).
-func (r *runner) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
-	delivery, err := r.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: defaultConnectTimeout}, timeout: defaultRequestTimeout, rate: "wait"})
+func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentialLoadStatus) (*acknowledgedSender, error) {
+	delivery, err := d.producerDelivery(ctx, cfg, status, producerOptions{dataOptions: dataOptions{connectTimeout: defaultConnectTimeout}, timeout: defaultRequestTimeout, rate: "wait"})
 	if err != nil {
 		return nil, err
 	}
 	return &acknowledgedSender{delivery: delivery}, nil
+}
+
+// withAcknowledgedSends routes the live IRC source's sends through the
+// acknowledged Helix sender, closing source when it fails. The wrapper embeds
+// the concrete *livechat.IRCSource because the TUI probes its source for
+// optional capabilities (moderation, membership, reconnect, channel joins); a
+// wrapper around the livechat.Source interface would hide them.
+func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, cfg config.Config, status credentialLoadStatus, stderr io.Writer) (livechat.Source, exitCode) {
+	sender, err := d.newAcknowledgedSender(ctx, cfg, status)
+	if err != nil {
+		_ = source.Close()
+		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		return nil, classifyProducerError(err)
+	}
+	ircSource, ok := source.(*livechat.IRCSource)
+	if !ok {
+		_ = source.Close()
+		fmt.Fprintln(stderr, "acknowledged sends require the shared IRC source")
+		return nil, exitUsage
+	}
+	return &ircSendingSource{IRCSource: ircSource, sender: sender}, exitOK
 }
 
 type historySendingSource struct {

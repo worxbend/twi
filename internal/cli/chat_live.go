@@ -12,7 +12,6 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -61,18 +60,9 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		return exitInternal
 	}
 	if opts.allowSend {
-		sender, err := r.newAcknowledgedSender(ctx, cfg, status)
-		if err != nil {
-			_ = client.Close()
-			fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
-			return classifyProducerError(err)
-		}
-		if ircSource, ok := client.(*livechat.IRCSource); ok {
-			client = &ircSendingSource{IRCSource: ircSource, sender: sender}
-		} else {
-			_ = client.Close()
-			fmt.Fprintln(stderr, "acknowledged sends require the shared IRC source")
-			return exitUsage
+		var code exitCode
+		if client, code = r.withAcknowledgedSends(ctx, client, cfg, status, stderr); code != exitOK {
+			return code
 		}
 	}
 	options := r.newLiveClientOptionsWithHolder(cfg, holder)
