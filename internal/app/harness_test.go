@@ -166,6 +166,28 @@ func (h *shellHarness) status() livechat.ConnectionState {
 	return h.m.activeChannelState().status
 }
 
+// openOverlays lists every overlay the shell reports open, in a fixed order.
+func (h *shellHarness) openOverlays() []overlayKind {
+	flags := []struct {
+		kind overlayKind
+		open bool
+	}{
+		{overlayPalette, h.m.palette.open},
+		{overlayInspect, h.m.inspectOpen},
+		{overlayTheme, h.m.themeSettings.open},
+		{overlayEmotes, h.m.emotePicker.open},
+		{overlayChannels, h.m.channelPicker.open},
+		{overlayCategory, h.m.categoryPicker.open},
+	}
+	var open []overlayKind
+	for _, flag := range flags {
+		if flag.open {
+			open = append(open, flag.kind)
+		}
+	}
+	return open
+}
+
 // channel returns the named channel's state, or nil when the shell has none.
 func (h *shellHarness) channel(name string) *channelState {
 	return h.m.channels.states[twitch.ChannelKey(name)]
