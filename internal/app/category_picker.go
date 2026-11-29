@@ -78,7 +78,7 @@ func (m shellModel) handleCategoryPickerKey(msg tea.KeyPressMsg) (shellModel, te
 		return m.commitCategoryPickerSelection()
 	}
 	picker := &m.overlays.categoryPicker
-	status := picker.status(m.services.broadcast.Has(broadcast.FeatureCategories))
+	status := picker.status(m.services.broadcast)
 	page := filterListPage(m.layout().overlay, filterListHeaderRows(status))
 	rows := func() int { return len(m.categoryPickerEntries()) }
 	if handleFilterListKey(msg, &picker.filterList, rows, page).queryChanged {
@@ -190,7 +190,7 @@ func (m shellModel) categoryPickerRows(width, height int) filterListRows {
 	}
 	view := filterListView{
 		header:   header,
-		status:   picker.status(m.services.broadcast.Has(broadcast.FeatureCategories)),
+		status:   picker.status(m.services.broadcast),
 		labels:   labels,
 		selected: picker.selected,
 	}
@@ -199,11 +199,11 @@ func (m shellModel) categoryPickerRows(width, height int) filterListRows {
 
 // status is the note the picker draws under its header, so the typed query
 // stays in the header: why there is no search, the search in flight or its
-// error, or a hint while nothing is typed. available reports whether the
-// session can search Twitch categories at all.
-func (s categoryPickerState) status(available bool) string {
+// error, or a hint while nothing is typed. session tells whether Twitch
+// categories can be searched at all.
+func (s categoryPickerState) status(session *broadcast.Session) string {
 	switch {
-	case !available:
+	case !session.Has(broadcast.FeatureCategories):
 		return "unavailable (missing Twitch API credentials)"
 	case s.loading:
 		return "searching..."
