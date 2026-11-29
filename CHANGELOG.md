@@ -103,6 +103,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- With `animation_mode = off`, chat timestamps and author ages ("now", "2m",
+  "seen 5m") advance as the chat repaints. They used to keep the value a
+  message was first drawn with.
 - The composer cursor no longer vanishes when the visible end of the draft
   holds a keycap emoji (a digit, `#` or `*` in a key frame) and the draft
   fills the input row.

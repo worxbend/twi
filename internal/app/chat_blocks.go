@@ -164,7 +164,14 @@ func (m shellModel) authorMeta(message twitch.ChatMessage) render.AuthorMeta {
 	// minute-granular at its finest: a raw clock would produce identical
 	// output while changing on every frame, which defeats row caching for
 	// every message twi renders.
-	now := m.metricsNow().Truncate(time.Minute)
+	now := m.metricsNow()
+	if now.IsZero() {
+		// The frame clock has not ticked: animation is off, or this is the
+		// first frame. Without a time, the cached rows would keep the
+		// relative timestamps they were first drawn with.
+		now = time.Now()
+	}
+	now = now.Truncate(time.Minute)
 	state := m.activeChannelState()
 	if state == nil {
 		return render.AuthorMeta{Now: now}
