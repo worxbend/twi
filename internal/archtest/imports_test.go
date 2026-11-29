@@ -177,6 +177,11 @@ var productionRules = []rule{
 		why: "ADR 0011 L2: replay reads through history ports, never the SQLite adapter",
 	},
 	{
+		pkgs: []string{"internal/history/historytest"}, allow: []string{"internal/history", "internal/automation"},
+		denyExternal: uiLibs, transitive: true,
+		why: "ADR 0011: the in-memory history store and reader contract; only tests import it",
+	},
+	{
 		pkgs:         []string{"internal/automation/fromtwitch"},
 		allow:        []string{"internal/automation", "internal/twitch", "internal/textsafe"},
 		denyExternal: innerLayerDeny, transitive: true,

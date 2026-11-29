@@ -1,0 +1,20 @@
+package history_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/historytest"
+)
+
+func TestStoreMeetsReaderContract(t *testing.T) {
+	historytest.RunReaderContract(t, func(t *testing.T) (history.Reader, history.Writer) {
+		s, err := history.OpenWriter(filepath.Join(t.TempDir(), "private", "history.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s, s
+	})
+}
