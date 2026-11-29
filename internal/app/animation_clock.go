@@ -61,7 +61,7 @@ func (m *shellModel) onFrame(msg frameMsg) tea.Cmd {
 	m.sampleResourceUsage(now)
 	m.trimChatByteSamples(now)
 	if m.overlays.active == overlayPalette {
-		m.refreshPaletteReveal(now)
+		m.refreshPaletteReveal(m.visibleCommandPaletteCommands(), now)
 	}
 	return m.scheduleFrameTick()
 }

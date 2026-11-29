@@ -22,8 +22,6 @@
     "func:internal/app.TestStreamInfoEditAndSaveUpdatesOnlyChangedFields": 63,
     "func:internal/app.ansiToSVG": 84,
     "func:internal/app.profileRuntimeWorkload": 125,
-    "func:internal/app.shellModel.commandPaletteCommands": 64,
-    "func:internal/app.shellModel.executeCommandPaletteCommand": 67,
     "func:internal/app.shellModel.handleKey": 101,
     "func:internal/app.shellModel.layout": 85,
     "func:internal/archtest.TestBudgetEngine": 127,
@@ -58,7 +56,7 @@
     "func:internal/twitch/irc.TestManagedAdapterRefreshesBeforeReportingAuthFailure": 82,
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
-    "package-lines:internal/app": 12745,
+    "package-lines:internal/app": 12731,
     "package-lines:internal/cli": 5060,
     "params:internal/app.gradientForegroundText": 6,
     "params:internal/app.paneWidthOrDefault": 6,
@@ -80,7 +78,7 @@
     "type-fields:internal/twitch/eventsub.actionPayload": 16,
     "type-fields:internal/twitch/irc.Client": 18,
     "type-fields:internal/twitch/irc.managedSession": 21,
-    "type-methods:internal/app.shellModel": 290,
+    "type-methods:internal/app.shellModel": 289,
     "type-methods:internal/history/sqlite.Store": 30
   },
   "reasons": {

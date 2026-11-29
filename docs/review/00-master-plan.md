@@ -3676,6 +3676,7 @@ Behaviour fixes and features shipped in phase 5, each with a CHANGELOG line:
 | Notify throttle per-key map never pruned (bounded by channels × kinds). | T-152 era |
 | Producer ignores `lease.Errors()`; lease leak window between opening and storing a lease. | T-174 |
 | Selection vs reply target (FEAT-026 step 4, §7.5): j/k selection sets `composer.replyTo`, so picking a message to inspect also arms reply mode. If selection should not imply reply, add `channelState.selectedMessageID`, have inspect read it, and have `r` copy it into `replyTo`. T-146 recorded it and changed nothing. | human decision, then a `feat(app)` task |
+| Palette "Clear local chat" vs ctrl+l (FEAT-010 step 5): ctrl+l asks before it clears, the palette row clears at once. T-147 kept that, treating "find the row, press enter" as the deliberate second step, and documented it beside the row in `command_registry.go`. For parity, route the row through the ctrl+l confirmation (note that `pendingClearChat` is disarmed by any key but ctrl+l). | human decision, then a `feat(app)` task if parity is wanted |
 
 #### Decisions recorded in phase 5
 

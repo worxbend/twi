@@ -46,6 +46,17 @@ func TestCommandPaletteKeyWrapsSelectionAroundTheResultList(t *testing.T) {
 	}
 }
 
+// TestEveryPaletteCommandHasARun guards the command registry: run is the
+// row's action, and a row without one would panic when chosen.
+func TestEveryPaletteCommandHasARun(t *testing.T) {
+	model := openPaletteModel(t)
+	for _, command := range model.commandPaletteCommands() {
+		if command.run == nil {
+			t.Errorf("palette command %q has no run", command.title)
+		}
+	}
+}
+
 func TestCommandPaletteTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 	model := openPaletteModel(t)
 	model.overlays.palette.selected = 3
@@ -60,7 +71,7 @@ func TestCommandPaletteTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 		t.Fatalf("selected after typing = %d, want 0", model.overlays.palette.selected)
 	}
 	commands := model.visibleCommandPaletteCommands()
-	if len(commands) == 0 || commands[0].action != commandPaletteQuit {
+	if len(commands) == 0 || commands[0].action != "quit" {
 		t.Fatalf("filtered commands = %#v, want the quit command first", commands)
 	}
 }

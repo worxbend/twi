@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -9,62 +8,12 @@ import (
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/termtext"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 type commandPaletteState struct {
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
 	filterList
-}
-
-type commandPaletteAction string
-
-const (
-	commandPaletteFocusChat     commandPaletteAction = "focus_chat"
-	commandPaletteFocusComposer commandPaletteAction = "focus_composer"
-	commandPaletteToggleHelp    commandPaletteAction = "toggle_help"
-	commandPaletteToggleInspect commandPaletteAction = "toggle_inspect"
-	commandPaletteStartReply    commandPaletteAction = "start_reply"
-	commandPaletteCancelReply   commandPaletteAction = "cancel_reply"
-	commandPalettePageUp        commandPaletteAction = "page_up"
-	commandPalettePageDown      commandPaletteAction = "page_down"
-	commandPalettePrevious      commandPaletteAction = "previous_channel"
-	commandPaletteNext          commandPaletteAction = "next_channel"
-	commandPaletteSwitch        commandPaletteAction = "switch_channel"
-	commandPaletteOpenChannel   commandPaletteAction = "open_channel"
-	commandPaletteCloseChannel  commandPaletteAction = "close_channel"
-	commandPaletteToggleSidebar commandPaletteAction = "toggle_sidebar"
-	commandPaletteReconnect     commandPaletteAction = "reconnect"
-	commandPaletteToggleFilter  commandPaletteAction = "toggle_filter"
-	commandPaletteResetFilters  commandPaletteAction = "reset_filters"
-	commandPaletteClearLocal    commandPaletteAction = "clear_local"
-	commandPaletteQuit          commandPaletteAction = "quit"
-	// These reach keys that were previously in no discoverable surface: the
-	// emote picker, the theme page, and the four display toggles were
-	// reachable only by already knowing the key.
-	commandPaletteOpenEmotes      commandPaletteAction = "open_emotes"
-	commandPaletteOpenTheme       commandPaletteAction = "open_theme"
-	commandPaletteCycleLayout     commandPaletteAction = "cycle_layout"
-	commandPaletteCycleBadges     commandPaletteAction = "cycle_badges"
-	commandPaletteToggleHighlight commandPaletteAction = "toggle_emote_highlight"
-	commandPaletteToggleFullNames commandPaletteAction = "toggle_full_names"
-	// Pane visibility and sizing. Chat competes with the activity column for
-	// horizontal room, so the palette exposes both the toggle and the resize
-	// rather than leaving them key-only.
-	commandPaletteToggleActivity commandPaletteAction = "toggle_activity"
-	commandPaletteWidenChat      commandPaletteAction = "widen_chat"
-	commandPaletteNarrowChat     commandPaletteAction = "narrow_chat"
-	commandPaletteResetPanes     commandPaletteAction = "reset_panes"
-)
-
-type commandPaletteCommand struct {
-	action   commandPaletteAction
-	title    string
-	shortcut string
-	keywords []string
-	channel  string
-	filter   messageFilter
 }
 
 func (m *shellModel) toggleCommandPalette() {
@@ -74,14 +23,16 @@ func (m *shellModel) toggleCommandPalette() {
 	}
 	m.openOverlay(overlayPalette)
 	m.overlays.palette = commandPaletteState{}
-	m.refreshPaletteReveal(time.Now())
+	m.refreshPaletteReveal(m.visibleCommandPaletteCommands(), time.Now())
 }
 
 // refreshPaletteReveal (re)builds the command-palette typewriter reveal
 // whenever the visible result lines change (query edits, selection moves,
-// resize) and advances it when the content is unchanged. Reuses the same
-// internal/animation Sequence machinery that reveals chat rows.
-func (m *shellModel) refreshPaletteReveal(now time.Time) {
+// resize) and advances it when the content is unchanged. visible is the
+// palette's filtered command list for the current query, which the key and
+// paste handlers have already computed. Reuses the same internal/animation
+// Sequence machinery that reveals chat rows.
+func (m *shellModel) refreshPaletteReveal(visible []commandPaletteCommand, now time.Time) {
 	if m.overlays.active != overlayPalette || m.motion.off() {
 		m.frames.paletteRevealSeq = reveal.Sequence{}
 		m.frames.paletteRevealKey = ""
@@ -95,7 +46,7 @@ func (m *shellModel) refreshPaletteReveal(now time.Time) {
 	if layout.overlay.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := m.commandPaletteRows(contentWidth, layout.overlay.contentHeight).lines
+	lines := paletteRows(visible, m.overlays.palette.filterList, contentWidth, layout.overlay.contentHeight).lines
 	key := strings.Join(lines, "\x00")
 	if key == m.frames.paletteRevealKey {
 		m.frames.paletteRevealSeq.Advance(now)
@@ -145,20 +96,30 @@ func (m shellModel) handleCommandPaletteKey(msg tea.KeyPressMsg) (shellModel, te
 		return m.executeCommandPaletteSelection()
 	}
 	// Everything else is either a key every searchable overlay shares or one
-	// the palette ignores. The command table is built once and only the cheap
-	// filter runs per count check.
+	// the palette ignores. The command table is built once per key. The
+	// shared handler counts the rows for the query it leaves behind last, so
+	// visible ends as the list the reveal draws.
 	commands := m.commandPaletteCommands()
 	list := &m.overlays.palette.filterList
+	var visible []commandPaletteCommand
+	countVisible := func() int {
+		visible = filterCommandPaletteCommands(commands, list.query)
+		return len(visible)
+	}
 	page := filterListPage(m.layout().overlay, filterListHeaderRows(""))
-	handleFilterListKey(msg, list, func() int { return len(filterCommandPaletteCommands(commands, list.query)) }, page)
-	m.refreshPaletteReveal(time.Now())
+	handleFilterListKey(msg, list, countVisible, page)
+	m.refreshPaletteReveal(visible, time.Now())
 	return m, nil
 }
 
 // pasteIntoCommandPalette adds pasted text to the palette's query.
 func pasteIntoCommandPalette(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.palette.paste(text, func() int { return len(m.visibleCommandPaletteCommands()) })
-	m.refreshPaletteReveal(time.Now())
+	var visible []commandPaletteCommand
+	m.overlays.palette.paste(text, func() int {
+		visible = m.visibleCommandPaletteCommands()
+		return len(visible)
+	})
+	m.refreshPaletteReveal(visible, time.Now())
 	return m, nil
 }
 
@@ -170,76 +131,10 @@ func (m shellModel) executeCommandPaletteSelection() (shellModel, tea.Cmd) {
 	}
 	command := commands[drawnSelection(m.overlays.palette.selected, len(commands))]
 	m.closeOverlay(overlayPalette)
-	return m.executeCommandPaletteCommand(command)
-}
-
-func (m shellModel) executeCommandPaletteCommand(command commandPaletteCommand) (shellModel, tea.Cmd) {
-	switch command.action {
-	case commandPaletteFocusChat:
-		m.focus = focusChat
-	case commandPaletteFocusComposer:
-		m.focus = focusComposer
-	case commandPaletteToggleHelp:
-		m.helpExpanded = !m.helpExpanded
-		m.after.clampScroll = true
-	case commandPaletteToggleInspect:
-		m.toggleInspect()
-	case commandPaletteOpenEmotes:
-		m.toggleEmotePicker()
-	case commandPaletteOpenTheme:
-		m.toggleThemeSettings()
-	case commandPaletteCycleLayout:
-		return m, m.cycleMessageLayout()
-	case commandPaletteCycleBadges:
-		return m, m.cycleBadgeMode()
-	case commandPaletteToggleHighlight:
-		return m, m.toggleEmoteHighlight()
-	case commandPaletteToggleFullNames:
-		return m, m.toggleFullUsername()
-	case commandPaletteToggleActivity:
-		m.toggleActivity()
-		m.after.clampScroll = true
-	case commandPaletteWidenChat:
-		m.resizeActivity(-paneResizeStep)
-		m.after.clampScroll = true
-	case commandPaletteNarrowChat:
-		m.resizeActivity(paneResizeStep)
-		m.after.clampScroll = true
-	case commandPaletteResetPanes:
-		m.resetPaneWidths()
-		m.after.clampScroll = true
-	case commandPaletteStartReply:
-		m.startReplyMode()
-	case commandPaletteCancelReply:
-		m.activeChannelState().composer.replyTo = nil
-	case commandPalettePageUp:
-		m.scrollBy(m.layout().chat.contentHeight)
-	case commandPalettePageDown:
-		m.scrollBy(-m.layout().chat.contentHeight)
-	case commandPalettePrevious:
-		m.switchChannelBy(-1)
-	case commandPaletteNext:
-		m.switchChannelBy(1)
-	case commandPaletteSwitch:
-		m.switchChannel(command.channel)
-	case commandPaletteOpenChannel:
-		return m, m.openChannelPicker()
-	case commandPaletteCloseChannel:
-		m.closeChannel(m.activeChannelName())
-	case commandPaletteToggleSidebar:
-		m.toggleSidebar()
-	case commandPaletteReconnect:
-		return m, m.requestReconnect()
-	case commandPaletteToggleFilter:
-		m.toggleActiveMessageFilter(command.filter)
-	case commandPaletteResetFilters:
-		m.resetActiveMessageFilters()
-	case commandPaletteClearLocal:
-		m.clearLocalChat()
-	case commandPaletteQuit:
-		return m, tea.Quit
-	}
-	return m, nil
+	// run mutates m, so it has to finish before m is returned: Go leaves the
+	// order of a plain operand and a call in one return list unspecified.
+	cmd := command.run(&m)
+	return m, cmd
 }
 
 func (m shellModel) visibleCommandPaletteCommands() []commandPaletteCommand {
@@ -278,72 +173,6 @@ func commandPaletteCommandMatches(command commandPaletteCommand, tokens []string
 	return true
 }
 
-func (m shellModel) commandPaletteCommands() []commandPaletteCommand {
-	commands := []commandPaletteCommand{
-		{action: commandPaletteFocusComposer, title: "Focus composer", shortcut: "tab", keywords: []string{"message", "input", "draft"}},
-		{action: commandPaletteFocusChat, title: "Focus chat", shortcut: "tab", keywords: []string{"messages", "timeline"}},
-		{action: commandPaletteStartReply, title: "Reply to selected message", shortcut: "r", keywords: []string{"reply", "selected", "latest"}},
-		{action: commandPaletteCancelReply, title: "Cancel reply mode", shortcut: "esc", keywords: []string{"reply", "clear", "cancel"}},
-		{action: commandPaletteToggleInspect, title: "Toggle inspect panel", shortcut: "K", keywords: []string{"inspect", "panel", "diagnostics"}},
-		{action: commandPaletteOpenChannel, title: "Open channel", shortcut: channelPickerKeyHint, keywords: []string{"channel", "channels", "join", "open", "follow", "follows"}},
-		{action: commandPaletteCloseChannel, title: "Close current channel", shortcut: "space x", keywords: []string{"channel", "close", "leave", "part"}},
-		{action: commandPaletteToggleSidebar, title: "Toggle channel sidebar", shortcut: "space e", keywords: []string{"channel", "sidebar", "list", "panel"}},
-		{action: commandPaletteToggleActivity, title: "Toggle activity column", shortcut: "space a", keywords: []string{"activity", "log", "events", "raids", "subs", "panel", "hide", "show"}},
-		{action: commandPaletteWidenChat, title: "Widen chat", shortcut: "<", keywords: []string{"pane", "resize", "wider", "chat", "messages", "activity", "narrow"}},
-		{action: commandPaletteNarrowChat, title: "Narrow chat", shortcut: ">", keywords: []string{"pane", "resize", "narrower", "chat", "messages", "activity", "wider"}},
-		{action: commandPaletteResetPanes, title: "Reset pane sizes", shortcut: "=", keywords: []string{"pane", "resize", "reset", "default", "auto", "layout"}},
-		{action: commandPaletteToggleHelp, title: "Toggle help panel", shortcut: "?", keywords: []string{"help", "panel"}},
-		{action: commandPaletteNext, title: "Next channel", shortcut: "]", keywords: []string{"channel", "switch"}},
-		{action: commandPalettePrevious, title: "Previous channel", shortcut: "[", keywords: []string{"channel", "switch"}},
-		{action: commandPaletteReconnect, title: "Reconnect chat", shortcut: "ctrl+r", keywords: []string{"connection", "irc", "retry"}},
-		{action: commandPaletteResetFilters, title: "Reset message filters", shortcut: "0", keywords: []string{"filter", "filters", "all", "reset", "clear"}},
-		{action: commandPaletteClearLocal, title: "Clear local chat", shortcut: "ctrl+l", keywords: []string{"history", "messages", "local"}},
-		{action: commandPalettePageUp, title: "Scroll page up", shortcut: "pgup", keywords: []string{"scroll", "history"}},
-		{action: commandPalettePageDown, title: "Scroll page down", shortcut: "pgdn", keywords: []string{"scroll", "latest"}},
-		{action: commandPaletteOpenEmotes, title: "Open emote picker", shortcut: "ctrl+e", keywords: []string{"emote", "emotes", "emoji", "picker", "insert"}},
-		{action: commandPaletteOpenTheme, title: "Choose a theme", shortcut: "ctrl+t", keywords: []string{"theme", "themes", "colors", "colour", "palette", "appearance"}},
-		{action: commandPaletteCycleLayout, title: "Change message layout", shortcut: "ctrl+g", keywords: []string{"layout", "grouped", "inline", "compact", "display"}},
-		{action: commandPaletteCycleBadges, title: "Change badge display", shortcut: "ctrl+b", keywords: []string{"badge", "badges", "glyph", "text", "display"}},
-		{action: commandPaletteToggleHighlight, title: "Toggle emote highlighting", shortcut: "ctrl+y", keywords: []string{"emote", "highlight", "chip", "display"}},
-		{action: commandPaletteToggleFullNames, title: "Toggle full usernames", shortcut: "ctrl+n", keywords: []string{"username", "login", "display", "names"}},
-		{action: commandPaletteQuit, title: "Quit", shortcut: "q / ctrl+c", keywords: []string{"exit"}},
-	}
-
-	active := m.activeChannelState()
-	for _, def := range messageFilterDefinitions {
-		title := "Filter " + def.label
-		shortcut := def.shortcut
-		if active.messageFilters.enabled(def.filter) {
-			title = "Stop filtering " + def.label
-			shortcut += " active"
-		}
-		keywords := append([]string{"filter", "filters", "messages", "local"}, def.keywords...)
-		commands = append(commands, commandPaletteCommand{
-			action:   commandPaletteToggleFilter,
-			title:    title,
-			shortcut: shortcut,
-			keywords: keywords,
-			filter:   def.filter,
-		})
-	}
-
-	for _, channel := range m.channels.channelNames() {
-		title := fmt.Sprintf("Switch to #%s", channel)
-		shortcut := "#" + channel
-		if twitch.ChannelKey(channel) == twitch.ChannelKey(m.activeChannelName()) {
-			shortcut = "active"
-		}
-		commands = append(commands, commandPaletteCommand{
-			action:   commandPaletteSwitch,
-			title:    title,
-			shortcut: shortcut,
-			keywords: []string{"channel", "switch", channel},
-			channel:  channel,
-		})
-	}
-	return commands
-}
-
 func (m shellModel) commandPaletteView(layout shellLayout) string {
 	return m.renderOverlayPane(overlayPaneSpec{
 		icon:   "⌘",
@@ -359,11 +188,16 @@ func (m shellModel) commandPaletteView(layout shellLayout) string {
 }
 
 func (m shellModel) commandPaletteRows(width, height int) filterListRows {
+	return paletteRows(m.visibleCommandPaletteCommands(), m.overlays.palette.filterList, width, height)
+}
+
+// paletteRows lays out commands, the palette's visible rows, under a header
+// that shows list's query, with list's selection marked.
+func paletteRows(commands []commandPaletteCommand, list filterList, width, height int) filterListRows {
 	header := " Command"
-	if query := m.overlays.palette.query; query != "" {
-		header += ": " + query
+	if list.query != "" {
+		header += ": " + list.query
 	}
-	commands := m.visibleCommandPaletteCommands()
 	labels := make([]string, len(commands))
 	for i, command := range commands {
 		labels[i] = command.title
@@ -371,6 +205,6 @@ func (m shellModel) commandPaletteRows(width, height int) filterListRows {
 			labels[i] += "  " + command.shortcut
 		}
 	}
-	view := filterListView{header: header, labels: labels, selected: m.overlays.palette.selected, empty: filterListEmptyRow}
+	view := filterListView{header: header, labels: labels, selected: list.selected, empty: filterListEmptyRow}
 	return view.rows(width, height)
 }
