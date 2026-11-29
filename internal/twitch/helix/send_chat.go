@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
@@ -102,7 +103,7 @@ func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (t
 		return twitch.SendReceipt{}, classifiedSendError(errInvalidSendResponse, twitch.ErrSendOutcomeUnknown)
 	}
 	if reason := payload.Data[0].DropReason; reason != nil {
-		credentials := twitch.TokenCredentials{OAuthToken: c.token()}
+		credentials := twitch.TokenCredentials{OAuthToken: secret.NewSecret(c.token())}
 		reason.Code = redactCredentials(reason.Code, credentials)
 		reason.Message = redactCredentials(reason.Message, credentials)
 	}

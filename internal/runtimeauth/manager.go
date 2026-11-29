@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
@@ -53,7 +54,7 @@ func New(cfg Config) *Manager {
 func (m *Manager) Token() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.config.Credentials.OAuthToken
+	return m.config.Credentials.OAuthToken.Reveal()
 }
 func (m *Manager) Identity() twitch.TokenIdentity {
 	m.mu.RLock()
@@ -141,7 +142,7 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 				return nil
 			}
 		}
-		values := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {previous.RefreshToken}, "client_id": {previous.ClientID}, "client_secret": {previous.ClientSecret}}
+		values := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {previous.RefreshToken.Reveal()}, "client_id": {previous.ClientID}, "client_secret": {previous.ClientSecret.Reveal()}}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.config.TokenURL, strings.NewReader(values.Encode()))
 		if err != nil {
 			return twitch.NewSafeError("cannot create OAuth refresh request", err)
@@ -170,9 +171,9 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 			return twitch.NewSafeError("invalid OAuth refresh response", err)
 		}
 		refreshed := previous
-		refreshed.OAuthToken = twitch.NormalizeIRCOAuthToken(result.AccessToken)
+		refreshed.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(result.AccessToken))
 		if result.RefreshToken != "" {
-			refreshed.RefreshToken = result.RefreshToken
+			refreshed.RefreshToken = secret.NewSecret(result.RefreshToken)
 		}
 		m.config.Credentials = refreshed
 		if m.config.Persist != nil {

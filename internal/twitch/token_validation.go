@@ -25,14 +25,15 @@ type TokenValidator interface {
 }
 
 // TokenCredentials contains the credential metadata a validator needs. The
-// token and client secret fields are sensitive and must not be included in
-// user-facing errors or diagnostic details.
+// token and client secret fields are secret.Secret, so formatting or encoding
+// TokenCredentials never prints them; adapters Reveal them only as they hand
+// them to Twitch.
 type TokenCredentials struct {
 	Username     string
-	OAuthToken   string
-	RefreshToken string
+	OAuthToken   secret.Secret
+	RefreshToken secret.Secret
 	ClientID     string
-	ClientSecret string
+	ClientSecret secret.Secret
 }
 
 // TokenCredentialsFor returns the runtime view of credential, the inverse of
@@ -40,10 +41,10 @@ type TokenCredentials struct {
 func TokenCredentialsFor(credential auth.Credential) TokenCredentials {
 	return TokenCredentials{
 		Username:     credential.Login,
-		OAuthToken:   credential.Access.Reveal(),
-		RefreshToken: credential.Refresh.Reveal(),
+		OAuthToken:   credential.Access,
+		RefreshToken: credential.Refresh,
 		ClientID:     credential.Client.ID,
-		ClientSecret: credential.Client.Secret.Reveal(),
+		ClientSecret: credential.Client.Secret,
 	}
 }
 
@@ -51,9 +52,9 @@ func TokenCredentialsFor(credential auth.Credential) TokenCredentials {
 func (c TokenCredentials) Credential() auth.Credential {
 	return auth.Credential{
 		Login:   c.Username,
-		Client:  auth.ClientApp{ID: c.ClientID, Secret: secret.NewSecret(c.ClientSecret)},
-		Access:  secret.NewSecret(c.OAuthToken),
-		Refresh: secret.NewSecret(c.RefreshToken),
+		Client:  auth.ClientApp{ID: c.ClientID, Secret: c.ClientSecret},
+		Access:  c.OAuthToken,
+		Refresh: c.RefreshToken,
 	}
 }
 

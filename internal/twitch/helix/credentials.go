@@ -38,7 +38,7 @@ func credentialSafeError(action string, err error, credentials twitch.TokenCrede
 // call site differs, so the shorter one is now an adapter over the other and
 // the redaction rules have a single implementation.
 func credentialSafeUserError(action string, err error, oauthToken string) error {
-	return credentialSafeError(action, err, twitch.TokenCredentials{OAuthToken: oauthToken})
+	return credentialSafeError(action, err, twitch.TokenCredentials{OAuthToken: secret.NewSecret(oauthToken)})
 }
 
 // redactCredentials makes a Helix response or error safe to show and to log.
@@ -61,10 +61,10 @@ func redactCredentials(value string, credentials twitch.TokenCredentials) string
 // credentials, so each of them can be redacted out of a message.
 func credentialSecrets(credentials twitch.TokenCredentials) []string {
 	values := []string{
-		strings.TrimSpace(credentials.OAuthToken),
-		strings.TrimSpace(twitch.BareAccessToken(credentials.OAuthToken)),
-		strings.TrimSpace(credentials.RefreshToken),
-		strings.TrimSpace(credentials.ClientSecret),
+		strings.TrimSpace(credentials.OAuthToken.Reveal()),
+		strings.TrimSpace(twitch.BareAccessToken(credentials.OAuthToken.Reveal())),
+		strings.TrimSpace(credentials.RefreshToken.Reveal()),
+		strings.TrimSpace(credentials.ClientSecret.Reveal()),
 	}
 	seen := make(map[string]bool, len(values))
 	secrets := make([]string, 0, len(values))

@@ -78,7 +78,7 @@ func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Conf
 				return auth.RefreshResult{}, err
 			}
 			refreshed := manager.Credentials()
-			return auth.RefreshResult{AccessToken: secret.NewSecret(twitch.NormalizeIRCOAuthToken(refreshed.OAuthToken)), RefreshToken: secret.NewSecret(refreshed.RefreshToken), RefreshedAt: at, RefreshTokenUpdated: refreshed.RefreshToken != credentials.RefreshToken}, nil
+			return auth.RefreshResult{AccessToken: secret.NewSecret(twitch.NormalizeIRCOAuthToken(refreshed.OAuthToken.Reveal())), RefreshToken: refreshed.RefreshToken, RefreshedAt: at, RefreshTokenUpdated: refreshed.RefreshToken != credentials.RefreshToken}, nil
 		}
 	}
 	return ircCfg

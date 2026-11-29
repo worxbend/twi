@@ -48,10 +48,10 @@ type TwitchConfig struct {
 func (c TwitchConfig) TokenCredentials() twitch.TokenCredentials {
 	return twitch.TokenCredentials{
 		Username:     c.Username,
-		OAuthToken:   c.OAuthToken.Reveal(),
-		RefreshToken: c.RefreshToken.Reveal(),
+		OAuthToken:   c.OAuthToken,
+		RefreshToken: c.RefreshToken,
 		ClientID:     c.ClientID,
-		ClientSecret: c.ClientSecret.Reveal(),
+		ClientSecret: c.ClientSecret,
 	}
 }
 

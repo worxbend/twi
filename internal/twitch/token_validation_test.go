@@ -1,7 +1,10 @@
 package twitch
 
 import (
+	"encoding/json"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -111,5 +114,30 @@ func TestTokenCredentialsAuthRoundTrip(t *testing.T) {
 	}
 	if got := TokenCredentialsFor(credential); got != credentials {
 		t.Fatalf("TokenCredentialsFor(Credential()) = %+v, want %+v", got, credentials)
+	}
+}
+
+func TestTokenCredentialsOutputNeverContainsSecrets(t *testing.T) {
+	const access, refresh, clientSecret = "oauth:tokenaccessfixture", "tokenrefreshfixture", "tokenclientsecretfixture"
+	credentials := TokenCredentials{Username: "viewer", OAuthToken: access, RefreshToken: refresh, ClientID: "client", ClientSecret: clientSecret}
+	encoded, err := json.Marshal(credentials)
+	if err != nil {
+		t.Fatalf("json.Marshal credentials returned error: %v", err)
+	}
+	outputs := map[string]string{
+		"%v":   fmt.Sprintf("%v", credentials),
+		"%+v":  fmt.Sprintf("%+v", credentials),
+		"%#v":  fmt.Sprintf("%#v", credentials),
+		"json": string(encoded),
+	}
+	for name, output := range outputs {
+		for _, raw := range []string{access, "tokenaccessfixture", refresh, clientSecret} {
+			if strings.Contains(output, raw) {
+				t.Errorf("%s output leaked %q: %s", name, raw, output)
+			}
+		}
+		if !strings.Contains(output, "viewer") || !strings.Contains(output, "client") {
+			t.Errorf("%s output lost a non-secret field: %s", name, output)
+		}
 	}
 }

@@ -118,7 +118,7 @@ func tokenCredentialsFromRecord(r storage.CredentialRecord, clientSecret secret.
 	saved := r.ToAuth()
 	saved.Client.Secret = clientSecret
 	credentials := twitch.TokenCredentialsFor(saved)
-	credentials.OAuthToken = twitch.NormalizeIRCOAuthToken(credentials.OAuthToken)
+	credentials.OAuthToken = secret.NewSecret(twitch.NormalizeIRCOAuthToken(credentials.OAuthToken.Reveal()))
 	return credentials
 }
 
