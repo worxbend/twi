@@ -212,15 +212,24 @@ func TestFutureUntilFollowDrainsFinalInterval(t *testing.T) {
 	// On the wall clock a snapshot slower than 60 ms stamped the appended
 	// record past the exclusive until, so the replay rightly dropped it. The
 	// fake clock stands still while the replay works and moves only on its
-	// poll ticker, so the record always falls inside the interval.
+	// poll ticker, so the record always falls inside the interval. The
+	// follow ends once the live recorder heartbeats past until (T-209).
 	synctest.Test(t, func(t *testing.T) {
 		path, s, at := historyFixture(t, 1)
 		o := historyOptions(path)
 		o.follow = true
 		o.until = at.Add(60 * time.Millisecond).Format(time.RFC3339Nano)
 		out := &appendDuringReplay{store: s}
+		beat := make(chan error, 1)
+		timer := time.AfterFunc(150*time.Millisecond, func() { beat <- s.Heartbeat(context.Background(), "session", time.Now().UTC()) })
 		var diagnostics bytes.Buffer
-		if code := sqliteHistory.consumeHistory(context.Background(), o, at, out, &diagnostics); code != 0 {
+		code := sqliteHistory.consumeHistory(context.Background(), o, at, out, &diagnostics)
+		if !timer.Stop() {
+			if e := <-beat; e != nil {
+				t.Fatal(e)
+			}
+		}
+		if code != 0 {
 			t.Fatal(code, diagnostics.String())
 		}
 		if out.err != nil {
@@ -228,6 +237,45 @@ func TestFutureUntilFollowDrainsFinalInterval(t *testing.T) {
 		}
 		if got := strings.Count(out.String(), "\n"); got != 2 {
 			t.Fatal(got, out.String(), diagnostics.String())
+		}
+	})
+}
+
+// TestHistoryFollowUntilWaitsForLateCommit: a recorder commits its batches
+// asynchronously, so a record received before until can become durable after
+// until has passed. On the fake clock the 200 ms poll is the first to see
+// until (150 ms) passed; the record received at 140 ms commits at 250 ms, and
+// the recorder then heartbeats, as it does once everything it received is
+// durable. The replay must deliver the record, not exit 0 without it.
+func TestHistoryFollowUntilWaitsForLateCommit(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		path, s, start := historyFixture(t, 1)
+		o := historyOptions(path)
+		o.offset = "end"
+		o.follow = true
+		o.until = start.Add(150 * time.Millisecond).Format(time.RFC3339Nano)
+		received := start.Add(140 * time.Millisecond)
+		committed := make(chan error, 1)
+		timer := time.AfterFunc(250*time.Millisecond, func() {
+			late := automation.Record{Type: "message", ID: "late-commit", Channel: automation.Channel{ID: "1", Login: "alpha"}, Text: "late", EventAt: received, ReceivedAt: received}
+			_, _, e := s.Append(context.Background(), late)
+			if e == nil {
+				e = s.Heartbeat(context.Background(), "session", start.Add(250*time.Millisecond))
+			}
+			committed <- e
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		var out, diagnostics bytes.Buffer
+		code := sqliteHistory.consumeHistory(ctx, o, start, &out, &diagnostics)
+		if !timer.Stop() {
+			if e := <-committed; e != nil {
+				t.Fatal(e)
+			}
+		}
+		if code != 0 || strings.Count(out.String(), "late-commit") != 1 {
+			t.Fatalf("code %d, want 0 and the late record once; out %q diagnostics %q", code, out.String(), diagnostics.String())
 		}
 	})
 }

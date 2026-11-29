@@ -9,7 +9,8 @@ import (
 )
 
 // follow polls for records appended after the snapshot until ctx ends, the
-// sink stops, Idle passes without a delivery, or Until is reached.
+// sink stops, Idle passes without a delivery, or Until is reached and
+// settled.
 func (s *session) follow(ctx context.Context) error {
 	s.q.Last = 0
 	s.q.ChannelStarts = nil
@@ -32,8 +33,8 @@ func (s *session) poll(ctx context.Context) (done bool, err error) {
 	if s.req.Idle > 0 && s.now().Sub(s.lastOutput) >= s.req.Idle {
 		return true, nil
 	}
-	if !s.q.Until.IsZero() && !s.now().Before(s.q.Until) {
-		return true, s.finish(ctx)
+	if done, err = s.atUntil(ctx); done || err != nil {
+		return true, err
 	}
 	if err = s.r.ValidatePosition(ctx, s.position); err != nil {
 		return true, fail(CauseCursor, err)
@@ -79,8 +80,63 @@ func (s *session) checkCapture(ctx context.Context) error {
 	return nil
 }
 
-// finish ends a follow at Until: it checks coverage of the whole followed
-// interval, then drains the records appended up to now.
+// atUntil ends the follow once Until has passed and no live recorder can
+// still store a record received before it. Until then the follow goes on:
+// a recorder commits its batches asynchronously, so such a record can
+// become durable after Until.
+func (s *session) atUntil(ctx context.Context) (done bool, err error) {
+	if s.q.Until.IsZero() || s.now().Before(s.q.Until) {
+		return false, nil
+	}
+	settled, err := s.settled(ctx)
+	if err != nil {
+		return true, err
+	}
+	if !settled {
+		return false, nil
+	}
+	return true, s.finish(ctx)
+}
+
+// settled reports whether each channel's recorder has heartbeated at or
+// after Until, or no recorder of it is live any more. A recorder
+// heartbeats only once every record handed to it before the heartbeat is
+// durable, and ends coverage only after storing what it holds (ADR 0008),
+// so neither can still store a record received before Until. Healthy at
+// Until+HeartbeatFreshness counts exactly the recorders that heartbeated at
+// or after Until.
+func (s *session) settled(ctx context.Context) (bool, error) {
+	for _, channel := range s.q.Channels {
+		past, err := s.healthy(ctx, channel, s.q.Until.Add(history.HeartbeatFreshness))
+		if err != nil {
+			return false, err
+		}
+		if past {
+			continue
+		}
+		live, err := s.healthy(ctx, channel, s.now())
+		if err != nil || live {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// healthy is Healthy for one channel. An incomplete answer is false, not
+// an error.
+func (s *session) healthy(ctx context.Context, channel string, at time.Time) (bool, error) {
+	err := s.cov.Healthy(ctx, []string{channel}, at)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, history.ErrIncomplete) {
+		return false, nil
+	}
+	return false, fail(CauseRead, err)
+}
+
+// finish ends a settled follow at Until: it checks coverage of the whole
+// followed interval, then drains the records appended up to now.
 func (s *session) finish(ctx context.Context) error {
 	if err := s.cov.CheckCoverage(ctx, s.q.Channels, s.req.Start, s.q.Until); err != nil {
 		if !errors.Is(err, history.ErrIncomplete) {

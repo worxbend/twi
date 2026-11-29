@@ -84,3 +84,29 @@ Consequences: a `twi record` capture keeps one interval across an upstream
 overflow, and its overflow gap now carries the lost count when exactly one
 channel is ready. Coverage and replay answers do not change, because a gap
 row already made the overflow window incomplete for every ready channel.
+
+## Addendum (2026-11-29): a heartbeat vouches for durable records
+
+Context (T-209): a recorder commits batches asynchronously, so a record
+received before a follow's `--until` could become durable after the until
+had passed. The follow read the high-water mark once at the until, drained
+up to it, and exited 0 without that record. Coverage could not catch it:
+it proves a recorder was live, not that it had stored what it received.
+
+Decision:
+
+1. A recorder heartbeats at time T only after every record handed to it
+   before T is durable: it applies the commands already queued, flushes,
+   then writes the heartbeat with the time it started. It ends a channel's
+   or a session's coverage only after storing what it holds.
+2. A follow with an until ends only once the until has passed and, for
+   every channel, the live recorder has heartbeated at or after the until,
+   or no recorder is live any more. Until then it keeps following. It then
+   checks coverage and drains to the high-water mark as before.
+
+Consequences: `consume --history --follow --until` ends up to one
+heartbeat interval (2 s) after the until while a recorder runs. A record
+still in the reader's own buffer, not yet handed to the recorder, is not
+covered by rule 1. With `--time-field event` a record whose event time is
+before the until can still be received after it; coverage describes
+observation time, so the follow cannot vouch for such late events.

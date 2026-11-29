@@ -193,3 +193,80 @@ func TestFollowEndsAfterIdle(t *testing.T) {
 		t.Fatalf("Run = %v, ctx %v; want a clean idle end", err, ctx.Err())
 	}
 }
+
+// followPastUntil is a follow from the snapshot's end whose Until passed
+// just before it started.
+func followPastUntil() Request {
+	req := request()
+	req.Follow = true
+	req.FromEnd = true
+	req.Query.Until = req.Start.Add(-time.Millisecond)
+	return req
+}
+
+// TestFollowPastUntilWaitsForALiveRecorder pins T-209: once Until has
+// passed, a follow goes on while a live recorder has not heartbeated past
+// Until, since its batch of earlier records may still commit. Healthy call
+// 2 asks for a heartbeat past Until and call 3 for a live recorder; the
+// recorder commits a record received before Until meanwhile, and its next
+// heartbeat (call 5) passes Until.
+func TestFollowPastUntilWaitsForALiveRecorder(t *testing.T) {
+	m := memoryWith(t, 1)
+	req := followPastUntil()
+	notYet := fmt.Errorf("%w: no heartbeat past until", history.ErrIncomplete)
+	var commitErr error
+	cov := &coverage{healthy: func(call int) error {
+		switch call {
+		case 2:
+			return notYet
+		case 3:
+			late := automation.Record{Type: "message", ID: "late", Channel: automation.Channel{Login: "alpha"}, EventAt: req.Query.Until.Add(-time.Millisecond)}
+			_, commitErr = m.AppendBatch(context.Background(), []automation.Record{late})
+		}
+		return nil
+	}}
+	out := &sink{}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := New(m, cov).Run(ctx, req, out); err != nil || ctx.Err() != nil || commitErr != nil {
+		t.Fatalf("Run = %v, ctx %v, commit %v; want a clean end at Until", err, ctx.Err(), commitErr)
+	}
+	if !slices.Equal(out.delivered, []int64{2}) || cov.calls != 5 {
+		t.Fatalf("delivered %v after %d health checks, want the late record after 5", out.delivered, cov.calls)
+	}
+}
+
+// TestFollowPastUntilEndsWhenNoRecorderIsLive: a recorder that stopped
+// stored what it held first, so nothing can still commit and the follow
+// ends at once instead of waiting for a heartbeat that never comes.
+func TestFollowPastUntilEndsWhenNoRecorderIsLive(t *testing.T) {
+	stopped := fmt.Errorf("%w: no healthy recorder for #alpha", history.ErrIncomplete)
+	cov := &coverage{healthy: func(call int) error {
+		if call == 1 {
+			return nil
+		}
+		return stopped
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := New(memoryWith(t, 1), cov).Run(ctx, followPastUntil(), &sink{}); err != nil || ctx.Err() != nil || cov.calls != 3 {
+		t.Fatalf("Run = %v, ctx %v after %d health checks; want a clean end after 3", err, ctx.Err(), cov.calls)
+	}
+}
+
+func TestFollowPastUntilFailsOnAHealthReadError(t *testing.T) {
+	broken := errors.New("database is locked")
+	cov := &coverage{healthy: func(call int) error {
+		if call == 1 {
+			return nil
+		}
+		return broken
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err := New(memoryWith(t, 1), cov).Run(ctx, followPastUntil(), &sink{})
+	var failure *Error
+	if !errors.As(err, &failure) || failure.Cause != CauseRead || !errors.Is(err, broken) {
+		t.Fatalf("Run = %v, want the read failure", err)
+	}
+}

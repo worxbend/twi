@@ -115,6 +115,11 @@ report their build revision and `development` unless an explicit version is supp
   stop ends coverage. A heartbeat now proves that every record handed to the
   recorder before it is on disk; before, a batch still waiting for its flush
   could land after a heartbeat or after the channel's coverage had ended.
+- `twi consume --history --follow --until` no longer exits 0 without a
+  record received before the until whose batch was stored just after it.
+  The follow now ends once each channel's running recorder has heartbeated
+  past the until, or no recorder runs any more, so it can end up to 2
+  seconds after the until.
 - `twi account list` no longer fails on one stray `*.json` entry in the
   accounts directory. It prints the usable accounts and warns on stderr about
   each entry it skips: an invalid name, a symlink or non-file, a mode wider
