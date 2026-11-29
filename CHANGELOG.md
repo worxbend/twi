@@ -480,6 +480,9 @@ report their build revision and `development` unless an explicit version is supp
 - `twi chat` exits 3 (authorization), instead of 2, when the OAuth token is
   missing, expired, malformed or lacks a required scope, or its login cannot
   be determined. An invalid channel still exits 2.
+- Laying out a chat message takes about half the time and a sixth of the
+  allocations, so a resize or theme switch that re-renders the whole
+  scrollback finishes sooner. Rendered text is unchanged.
 
 ## [0.19.0] — 2026-10-12
 

@@ -98,6 +98,18 @@ go test -run '^$' -bench . -benchmem -count 10 ./internal/render ./internal/them
 
 Compare two runs with `benchstat` on the same machine and toolchain. The render golden (`internal/render/testdata/rows.golden`) and the cross-preset contrast matrix (`TestTokenPairsReadable`) are the matching correctness pins.
 
+T-163 (render cache-miss path, 2026-11-29, Ryzen 7 5700X, Go 1.27, `GOMAXPROCS=2`). The tokenizer walks the grapheme clusters once and classifies each emoji once. The wrapper segments each fragment once and appends whole runs sliced from the source text instead of one cluster at a time. `emoji.AssetID` builds its ID in one allocation. The host was shared (load average 10 to 40), so the before and after test binaries ran interleaved, ten one-second samples each. Allocations do not depend on load:
+
+| Benchmark | Before µs/op | After µs/op | Before B/op | After B/op | Before allocs/op | After allocs/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RowsASCII | 35.3 | 13.9 | 23,954 | 7,536 | 319 | 35 |
+| RowsCJK | 35.1 | 19.0 | 23,450 | 11,649 | 147 | 35 |
+| RowsEmoji | 34.1 | 20.3 | 64,984 | 56,583 | 379 | 71 |
+| RowsMention | 29.8 | 18.9 | 36,564 | 28,995 | 257 | 49 |
+| RowsGrouped | 35.8 | 15.1 | 26,307 | 8,240 | 331 | 42 |
+
+Geomean: -49% time, -49% bytes, -84% allocations. `BenchmarkAssetID` (nine clusters, emoji and text mixed) went from 19 to 6 allocations per op.
+
 ### Warm model benchmarks
 
 `BenchmarkView`, `BenchmarkMaxScrollOffset` and `BenchmarkTUIWorkload` run one `View()` and one `maxScrollOffset()` before `b.Loop`. `b.Loop` times its first iteration, so without the warm-up a short run reported the cold row-cache fill (527 ms for the 5,000-message View) instead of a steady frame.
