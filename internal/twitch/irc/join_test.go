@@ -130,3 +130,45 @@ func TestJoinKeepsDepartThatLandsDuringLeaseAdd(t *testing.T) {
 		t.Fatalf("session joins = %v, want [beta]", got)
 	}
 }
+
+// Join and Depart also maintain the reconnect channel list, so a reconnect
+// rejoins what is open now rather than what was configured at startup.
+func TestIRCClientJoinAndDepartTrackChannels(t *testing.T) {
+	t.Parallel()
+	session := &fakeIRCSession{}
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
+		Username:   "viewer",
+		OAuthToken: "oauth:secret-token",
+		Channels:   []string{"alpha"},
+		sessionFactory: func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+			session.username, session.token, session.channels = username, token, channels
+			session.bind(onConnect, onMessage)
+			return session
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewClient error = %v", err)
+	}
+	if err := client.Join(context.Background(), "#Beta"); err != nil {
+		t.Fatalf("Join error = %v", err)
+	}
+	if got := client.channels; len(got) != 2 || got[1] != "beta" {
+		t.Fatalf("channels after join = %#v, want [alpha beta]", got)
+	}
+	// Joining an open channel again must not duplicate it in the list.
+	if err := client.Join(context.Background(), "beta"); err != nil {
+		t.Fatalf("second Join error = %v", err)
+	}
+	if got := client.channels; len(got) != 2 {
+		t.Fatalf("channels after duplicate join = %#v, want 2 entries", got)
+	}
+	if err := client.Depart(context.Background(), "alpha"); err != nil {
+		t.Fatalf("Depart error = %v", err)
+	}
+	if got := client.channels; len(got) != 1 || got[0] != "beta" {
+		t.Fatalf("channels after depart = %#v, want [beta]", got)
+	}
+	if got := session.departed; len(got) != 1 || got[0] != "alpha" {
+		t.Fatalf("session departed = %#v, want [alpha]", got)
+	}
+}
