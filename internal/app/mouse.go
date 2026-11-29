@@ -154,7 +154,7 @@ func messageAtVisibleChatRow(m shellModel, layout shellLayout, contentRow int) (
 		}
 		next := cursor + chatRowBlockRowCount(block)
 		if target >= cursor && target < next {
-			return selectableMessage(block.message)
+			return selectableMessage(blockMessage(block))
 		}
 		cursor = next
 	}

@@ -40,6 +40,19 @@ func newChatRowCache() *chatRowCache {
 	return &chatRowCache{entries: make(map[string]chatRowCacheEntry)}
 }
 
+// lookup reports cached rows without rendering or mutating the cache.
+// A miss, a settings change, an empty id, and a nil cache are all false.
+func (c *chatRowCache) lookup(message twitch.ChatMessage, opts render.Options) ([]render.Row, bool) {
+	if c == nil || message.ID == "" || c.entries == nil || c.settings != opts.Settings {
+		return nil, false
+	}
+	entry, ok := c.entries[message.ID]
+	if !ok || entry.context != opts.MessageContext || entry.deleted != message.Deleted {
+		return nil, false
+	}
+	return entry.rows, true
+}
+
 // rows returns cached rows for message rendered with opts, calling renderRows
 // on a miss.
 //
@@ -56,11 +69,8 @@ func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, ren
 	if c.entries == nil || c.settings != opts.Settings {
 		c.settings = opts.Settings
 		c.entries = make(map[string]chatRowCacheEntry)
-	}
-	if entry, ok := c.entries[message.ID]; ok &&
-		entry.context == opts.MessageContext &&
-		entry.deleted == message.Deleted {
-		return entry.rows
+	} else if rows, ok := c.lookup(message, opts); ok {
+		return rows
 	}
 	rows := renderRows()
 	if len(c.entries) >= chatRowCacheLimit {

@@ -160,7 +160,7 @@ func messageGroupBackground(m shellModel, block chatRowBlock, blockIndex int) st
 	if blockIndex%2 == 1 {
 		background = m.theme.Surface
 	}
-	color := messageAuthorColor(m, block.message)
+	color := messageAuthorColor(m, blockMessage(block))
 	if color == "" {
 		return background
 	}
@@ -177,7 +177,7 @@ func messageRailColor(m shellModel, block chatRowBlock, blockIndex int) string {
 		index := (blockIndex + gradientPhase(m, len(railColors))) % len(railColors)
 		return railColors[index]
 	}
-	color := messageAuthorColor(m, block.message)
+	color := messageAuthorColor(m, blockMessage(block))
 	if color == "" {
 		railColors := theme.Gradient(m.theme.Accent, gradientEndColor(m), 8)
 		return railColors[blockIndex%len(railColors)]
@@ -236,8 +236,9 @@ func messageGroupSeparatorString(m shellModel, block chatRowBlock, blockIndex, r
 	if rowWidth <= 0 {
 		return ""
 	}
-	label := messageGroupAuthorLabel(block.message)
-	color := messageAuthorColor(m, block.message)
+	message := blockMessage(block)
+	label := messageGroupAuthorLabel(message)
+	color := messageAuthorColor(m, message)
 	if label == "" || color == "" {
 		return messageGroupPlainRuleString(m, rowWidth)
 	}

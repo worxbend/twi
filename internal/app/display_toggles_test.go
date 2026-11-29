@@ -204,8 +204,8 @@ func TestDisplayToggleSaveErrorIsReportedAsync(t *testing.T) {
 func TestMessageGroupSurfaceAndRailFollowAuthorColor(t *testing.T) {
 	model := displayTestModel(t)
 
-	alice := chatRowBlock{message: activeChannelState(model).timeline.messages[0]}
-	bobby := chatRowBlock{message: activeChannelState(model).timeline.messages[2]}
+	alice := chatRowBlock{message: &activeChannelState(model).timeline.messages[0]}
+	bobby := chatRowBlock{message: &activeChannelState(model).timeline.messages[2]}
 
 	// Two different authors at the same stripe parity must still be
 	// distinguishable, which is the whole point of tinting by identity.
@@ -224,7 +224,7 @@ func TestMessageGroupSurfaceAndRailFollowAuthorColor(t *testing.T) {
 
 func TestNoticeRowsKeepNeutralAccentTreatment(t *testing.T) {
 	model := displayTestModel(t)
-	notice := chatRowBlock{message: twitch.ChatMessage{
+	notice := chatRowBlock{message: &twitch.ChatMessage{
 		ID: "n1", Channel: "alpha", Type: twitch.MessageTypeNotice, Text: "system notice",
 	}}
 

@@ -83,8 +83,8 @@ func TestAuthorSeparatorRowsAreNotMouseSelectable(t *testing.T) {
 
 func TestAuthorGroupingPrefersStableUserIDOverSharedDisplayName(t *testing.T) {
 	blocks := []chatRowBlock{
-		{message: twitch.ChatMessage{AuthorID: "user-1", DisplayName: "Viewer", Type: twitch.MessageTypeChat}},
-		{message: twitch.ChatMessage{AuthorID: "user-2", DisplayName: "Viewer", Type: twitch.MessageTypeChat}},
+		{message: &twitch.ChatMessage{AuthorID: "user-1", DisplayName: "Viewer", Type: twitch.MessageTypeChat}},
+		{message: &twitch.ChatMessage{AuthorID: "user-2", DisplayName: "Viewer", Type: twitch.MessageTypeChat}},
 	}
 	assignChatAuthorGroups(blocks)
 	if !blocks[1].separatorBefore || blocks[1].continuesGroup {
@@ -94,15 +94,15 @@ func TestAuthorGroupingPrefersStableUserIDOverSharedDisplayName(t *testing.T) {
 
 func TestAuthorlessEventsRemainSeparateGroups(t *testing.T) {
 	blocks := []chatRowBlock{
-		{message: twitch.ChatMessage{ID: "notice-1", Type: twitch.MessageTypeNotice, SystemEventID: "raid"}},
-		{message: twitch.ChatMessage{ID: "notice-2", Type: twitch.MessageTypeNotice, SystemEventID: "raid"}},
-		{message: twitch.ChatMessage{Type: twitch.MessageTypeSystem, SystemEventID: "status"}},
-		{message: twitch.ChatMessage{Type: twitch.MessageTypeSystem, SystemEventID: "status"}},
+		{message: &twitch.ChatMessage{ID: "notice-1", Type: twitch.MessageTypeNotice, SystemEventID: "raid"}},
+		{message: &twitch.ChatMessage{ID: "notice-2", Type: twitch.MessageTypeNotice, SystemEventID: "raid"}},
+		{message: &twitch.ChatMessage{Type: twitch.MessageTypeSystem, SystemEventID: "status"}},
+		{message: &twitch.ChatMessage{Type: twitch.MessageTypeSystem, SystemEventID: "status"}},
 	}
 	assignChatAuthorGroups(blocks)
 	var groups chatGroupCounter
 	for index, block := range blocks {
-		if got := groups.next(block.message); got != index {
+		if got := groups.next(blockMessage(block)); got != index {
 			t.Errorf("authorless block %d group = %d, want its own group %d", index, got, index)
 		}
 		if block.continuesGroup {
@@ -188,8 +188,8 @@ func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
 
 func TestMessageGroupSeparatorPreservesResponsiveWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	notice := chatRowBlock{message: twitch.ChatMessage{Type: twitch.MessageTypeNotice}}
-	named := chatRowBlock{message: twitch.ChatMessage{AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat}}
+	notice := chatRowBlock{message: &twitch.ChatMessage{Type: twitch.MessageTypeNotice}}
+	named := chatRowBlock{message: &twitch.ChatMessage{AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat}}
 	for width := 1; width <= 60; width++ {
 		plain := messageGroupSeparatorString(model, notice, 0, width)
 		if got := lipgloss.Width(plain); got != width {

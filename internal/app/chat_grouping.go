@@ -17,20 +17,29 @@ import (
 func assignChatAuthorGroups(blocks []chatRowBlock) {
 	var previous chatGroupIdentity
 	for index := range blocks {
-		identity := chatGroupIdentityOf(blocks[index].message)
-		if index == 0 || !chatGroupIdentityEqual(identity, previous) {
-			blocks[index].separatorBefore = index > 0
-			if index > 0 {
-				blocks[index-1].groupEnd = true
-			}
-		} else {
-			blocks[index].continuesGroup = true
+		identity := chatGroupIdentityOf(blockMessage(blocks[index]))
+		separator, continues := visibleGroupLink(index, identity, previous)
+		blocks[index].separatorBefore = separator
+		blocks[index].continuesGroup = continues
+		if separator && index > 0 {
+			blocks[index-1].groupEnd = true
 		}
 		previous = identity
 	}
 	if len(blocks) > 0 {
 		blocks[len(blocks)-1].groupEnd = true
 	}
+}
+
+// visibleGroupLink is how the visible message at index joins the previous
+// visible message. The first message neither continues nor opens a separator.
+// chatRowCount and assignChatAuthorGroups both use it, so a separator cannot
+// be counted in one path and drawn in the other.
+func visibleGroupLink(index int, identity, previous chatGroupIdentity) (separatorBefore, continuesGroup bool) {
+	if index == 0 || !chatGroupIdentityEqual(identity, previous) {
+		return index > 0, false
+	}
+	return false, true
 }
 
 // chatGroupIdentity is who a message is grouped by: its AuthorKey, else the

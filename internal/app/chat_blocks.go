@@ -9,7 +9,12 @@ import (
 )
 
 type chatRowBlock struct {
-	message         twitch.ChatMessage
+	// message points at a settled timeline entry, or at a copy of an
+	// animating map value. Nil is a block with no message. Do not keep a
+	// block past the Update or View that built it: a later append can move
+	// the settled slice, and the animating copy lives only as long as the
+	// block slice that points at it.
+	message         *twitch.ChatMessage
 	rows            []render.Row
 	groupIndex      int // chatGroupCounter number; its parity picks the stripe
 	separatorBefore bool
@@ -75,12 +80,94 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 	if m.channels.empty() {
 		return len(noChannelRows(m, chatRowWidth(m, layout)))
 	}
-	blocks := visibleChatRowBlocks(m, layout)
-	count := chatRowBlockCount(blocks)
-	if count == 0 && activeChannelState(m).messageFilters.active() {
+	active := activeChannelState(m)
+	count := countVisibleChatRows(m, active, chatMessageContentWidth(m, layout))
+	if count == 0 && active.messageFilters.active() {
 		return 1
 	}
 	return count
+}
+
+// countVisibleChatRows walks the same visible messages and separator rule as
+// visibleChatRowBlocks. It reads row lengths from the cache instead of
+// building a block per message. TestChatRowCountMatchesChatRows pins the two.
+func countVisibleChatRows(m shellModel, active *channelState, contentWidth int) int {
+	counter := chatRowCounter{
+		inputs: settledRowInputs{
+			cache:    m.rowCache,
+			active:   active,
+			now:      chatMetaNow(m),
+			paneOpts: renderOptions(m, contentWidth),
+		},
+	}
+	mention := m.settings.identity.Login
+	for index := range active.timeline.messages {
+		message := &active.timeline.messages[index]
+		if !active.messageFilters.matches(*message, mention) {
+			continue
+		}
+		counter.addSettled(message)
+	}
+	for _, id := range active.timeline.activeOrder {
+		message, ok := active.timeline.activeMessages[id]
+		if !ok || !active.messageFilters.matches(message, mention) {
+			continue
+		}
+		rows, _ := active.timeline.revealQueue.FrameOf(id)
+		counter.addRevealed(&message, rows)
+	}
+	return counter.total
+}
+
+// settledRowInputs is the pane-wide render context shared by every settled
+// message in one count. Now and the channel are resolved once, not per row.
+type settledRowInputs struct {
+	cache    *chatRowCache
+	active   *channelState
+	now      time.Time
+	paneOpts render.Options
+}
+
+// chatRowCounter is the separator-and-length walk for one count.
+type chatRowCounter struct {
+	inputs   settledRowInputs
+	total    int
+	index    int
+	previous chatGroupIdentity
+}
+
+func (c *chatRowCounter) addSettled(message *twitch.ChatMessage) {
+	identity := chatGroupIdentityOf(*message)
+	_, continues := visibleGroupLink(c.index, identity, c.previous)
+	c.commit(identity, settledRowLen(c.inputs, message, continues))
+}
+
+func (c *chatRowCounter) addRevealed(message *twitch.ChatMessage, rows []render.Row) {
+	n := len(rows)
+	if n == 0 {
+		n = 1
+	}
+	c.commit(chatGroupIdentityOf(*message), n)
+}
+
+func (c *chatRowCounter) commit(identity chatGroupIdentity, rowLen int) {
+	if separator, _ := visibleGroupLink(c.index, identity, c.previous); separator {
+		c.total++
+	}
+	c.total += rowLen
+	c.previous = identity
+	c.index++
+}
+
+func settledRowLen(inputs settledRowInputs, message *twitch.ChatMessage, continues bool) int {
+	opts := inputs.paneOpts
+	opts.ContinuesGroup = continues
+	opts.Meta = authorMetaAt(inputs.active, inputs.now, *message)
+	n := len(cachedMessageRows(inputs.cache, message, opts))
+	if n == 0 {
+		return 1
+	}
+	return n
 }
 
 func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
@@ -92,20 +179,39 @@ func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
 	// Rendering happens after grouping because LayoutGrouped needs to know
 	// whether a message continues the previous author's block. Reveal frames
 	// are already-rendered partial rows, so they are left as-is.
+	now := chatMetaNow(m)
 	paneOpts := renderOptions(m, rowWidth)
 	for index := range blocks {
 		if blocks[index].revealed {
 			continue
 		}
-		message := blocks[index].message
 		opts := paneOpts
 		opts.ContinuesGroup = blocks[index].continuesGroup
-		opts.Meta = authorMeta(m, message)
-		blocks[index].rows = m.rowCache.rows(message, opts, func() []render.Row {
-			return render.Rows(message, opts)
-		})
+		opts.Meta = authorMetaAt(active, now, blockMessage(blocks[index]))
+		blocks[index].rows = cachedMessageRows(m.rowCache, blocks[index].message, opts)
 	}
 	return blocks
+}
+
+func blockMessage(block chatRowBlock) twitch.ChatMessage {
+	if block.message == nil {
+		return twitch.ChatMessage{}
+	}
+	return *block.message
+}
+
+// cachedMessageRows returns cached rows, rendering only on a miss so a hit
+// does not allocate a closure over the message.
+func cachedMessageRows(cache *chatRowCache, message *twitch.ChatMessage, opts render.Options) []render.Row {
+	if message == nil {
+		message = &twitch.ChatMessage{}
+	}
+	if rows, ok := cache.lookup(*message, opts); ok {
+		return rows
+	}
+	return cache.rows(*message, opts, func() []render.Row {
+		return render.Rows(*message, opts)
+	})
 }
 
 func messageVisibleForState(m shellModel, state *channelState, message twitch.ChatMessage) bool {
@@ -156,23 +262,31 @@ func messageRenderOptions(m shellModel, width int, message twitch.ChatMessage, c
 }
 
 // authorMeta resolves roster context for a message's author. An author twi
-// has never recorded yields an AuthorMeta with no claims - Now is still set,
+// has never recorded yields an AuthorMeta with no claims. Now is still set,
 // since render.timestampText needs it for every message's relative/absolute
 // timestamp decision, not just ones with roster context to show.
 func authorMeta(m shellModel, message twitch.ChatMessage) render.AuthorMeta {
-	// Truncated to the minute because render.humanizeDuration is
-	// minute-granular at its finest: a raw clock would produce identical
-	// output while changing on every frame, which defeats row caching for
-	// every message twi renders.
+	return authorMetaAt(activeChannelState(m), chatMetaNow(m), message)
+}
+
+// chatMetaNow is the clock shared by every message in one pass.
+//
+// Truncated to the minute because render.humanizeDuration is minute-granular
+// at its finest: a raw clock would produce identical output while changing
+// on every frame, which defeats row caching for every message twi renders.
+//
+// The frame clock has not ticked when the result would otherwise be zero:
+// animation is off, or this is the first frame. Without a time, the cached
+// rows would keep the relative timestamps they were first drawn with.
+func chatMetaNow(m shellModel) time.Time {
 	now := metricsNow(m)
 	if now.IsZero() {
-		// The frame clock has not ticked: animation is off, or this is the
-		// first frame. Without a time, the cached rows would keep the
-		// relative timestamps they were first drawn with.
 		now = time.Now()
 	}
-	now = now.Truncate(time.Minute)
-	state := activeChannelState(m)
+	return now.Truncate(time.Minute)
+}
+
+func authorMetaAt(state *channelState, now time.Time, message twitch.ChatMessage) render.AuthorMeta {
 	login := message.AuthorLogin
 	if strings.TrimSpace(login) == "" {
 		login = message.DisplayName

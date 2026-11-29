@@ -1,6 +1,9 @@
 package app
 
-import "github.com/worxbend/twi/internal/twitch"
+import (
+	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/twitch"
+)
 
 // chatGroupCounter numbers author groups in arrival order: a message starts a
 // new group unless chatGroupIdentityEqual matches it to the message before.
@@ -32,28 +35,49 @@ func (c *chatGroupCounter) next(message twitch.ChatMessage) int {
 func (s *channelState) visibleMessageBlocks(mentionLogin string) []chatRowBlock {
 	blocks := make([]chatRowBlock, 0, len(s.timeline.messages)+len(s.timeline.activeOrder))
 	groups := chatGroupCounter{seq: s.timeline.headGroupSeq}
-	for _, message := range s.timeline.messages {
-		groupIndex := groups.next(message)
-		if s.messageFilters.matches(message, mentionLogin) {
+	for index := range s.timeline.messages {
+		message := &s.timeline.messages[index]
+		groupIndex := groups.next(*message)
+		if s.messageFilters.matches(*message, mentionLogin) {
 			blocks = append(blocks, chatRowBlock{message: message, groupIndex: groupIndex})
 		}
 	}
-	for _, id := range s.timeline.activeOrder {
-		message, ok := s.timeline.activeMessages[id]
+	return appendAnimatingBlocks(blocks, &groups, s, mentionLogin)
+}
+
+// animatingCopy is the addressable copy of one reveal. Map values are not
+// addressable, so the copies live in one slice and the blocks point into it.
+type animatingCopy struct {
+	message    twitch.ChatMessage
+	rows       []render.Row
+	groupIndex int
+}
+
+func appendAnimatingBlocks(blocks []chatRowBlock, groups *chatGroupCounter, state *channelState, mentionLogin string) []chatRowBlock {
+	if len(state.timeline.activeOrder) == 0 {
+		return blocks
+	}
+	pending := make([]animatingCopy, 0, len(state.timeline.activeOrder))
+	for _, id := range state.timeline.activeOrder {
+		message, ok := state.timeline.activeMessages[id]
 		if !ok {
 			continue
 		}
 		groupIndex := groups.next(message)
-		if s.messageFilters.matches(message, mentionLogin) {
-			rows, _ := s.timeline.revealQueue.FrameOf(id)
-			blocks = append(blocks, chatRowBlock{
-				message:    message,
-				rows:       rows,
-				groupIndex: groupIndex,
-				animating:  true,
-				revealed:   true,
-			})
+		if !state.messageFilters.matches(message, mentionLogin) {
+			continue
 		}
+		rows, _ := state.timeline.revealQueue.FrameOf(id)
+		pending = append(pending, animatingCopy{message: message, rows: rows, groupIndex: groupIndex})
+	}
+	for index := range pending {
+		blocks = append(blocks, chatRowBlock{
+			message:    &pending[index].message,
+			rows:       pending[index].rows,
+			groupIndex: pending[index].groupIndex,
+			animating:  true,
+			revealed:   true,
+		})
 	}
 	return blocks
 }

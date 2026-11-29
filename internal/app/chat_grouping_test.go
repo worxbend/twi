@@ -57,7 +57,7 @@ func TestContinuesActiveGroupAgreesWithAssignChatAuthorGroups(t *testing.T) {
 			state.timeline.dropReveals()
 
 			predicted := continuesActiveGroup(h.m, test.message)
-			blocks := []chatRowBlock{{message: test.previous}, {message: test.message}}
+			blocks := []chatRowBlock{{message: &test.previous}, {message: &test.message}}
 			assignChatAuthorGroups(blocks)
 			settled := blocks[1].continuesGroup
 

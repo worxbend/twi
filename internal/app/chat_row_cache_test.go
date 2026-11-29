@@ -73,15 +73,103 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 	}
 }
 
-// TestChatRowCountMatchesChatRows guards the count used for scroll clamping,
-// which no longer renders the rows it is counting.
+// TestChatRowCountMatchesChatRows guards the count used for scroll clamping.
+// chatRowCount must equal len(chatRows) without the two paths drifting across
+// filters, grouped layout, and reveals still in flight.
 func TestChatRowCountMatchesChatRows(t *testing.T) {
-	for _, count := range []int{0, 1, 40} {
-		model := chatModelWithMessages(t, count, nil)
-		layout := model.layout()
-		if got, want := chatRowCount(model, layout), len(chatRows(model, layout)); got != want {
-			t.Fatalf("messages=%d: chatRowCount = %d, want %d", count, got, want)
+	t.Run("backlog", func(t *testing.T) {
+		for _, count := range []int{0, 1, 40} {
+			model := chatModelWithMessages(t, count, nil)
+			assertChatRowCountMatchesRows(t, model)
 		}
+	})
+	t.Run("grouped", func(t *testing.T) {
+		model := chatModelWithMessages(t, 40, func(cfg *config.Config) {
+			cfg.UI.MessageLayout = display.LayoutGrouped
+		})
+		assertChatRowCountMatchesRows(t, model)
+	})
+	t.Run("mentions filter", func(t *testing.T) {
+		model := chatModelWithMessages(t, 12, nil)
+		model.settings.identity.Login = "viewer"
+		state := activeChannelState(model)
+		state.timeline.messages[1].Text = "hello @viewer"
+		state.timeline.messages[4].Text = "@viewer again"
+		state.messageFilters.toggle(messageFilterMentions)
+		assertChatRowCountMatchesRows(t, model)
+	})
+	t.Run("grouped mentions", func(t *testing.T) {
+		model := chatModelWithMessages(t, 12, func(cfg *config.Config) {
+			cfg.UI.MessageLayout = display.LayoutGrouped
+		})
+		model.settings.identity.Login = "viewer"
+		state := activeChannelState(model)
+		state.timeline.messages[2].Text = "@viewer"
+		state.timeline.messages[3].AuthorLogin = state.timeline.messages[2].AuthorLogin
+		state.timeline.messages[3].DisplayName = state.timeline.messages[2].DisplayName
+		state.timeline.messages[3].Text = "also @viewer"
+		state.messageFilters.toggle(messageFilterMentions)
+		assertChatRowCountMatchesRows(t, model)
+	})
+	t.Run("filter hides everything", func(t *testing.T) {
+		model := chatModelWithMessages(t, 8, nil)
+		activeChannelState(model).messageFilters.toggle(messageFilterErrors)
+		assertChatRowCountMatchesRows(t, model)
+	})
+	t.Run("reveals", func(t *testing.T) {
+		cfg := config.Default()
+		cfg.UI.AnimationMode = "fast"
+		cfg.UI.MessageLayout = display.LayoutGrouped
+		clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
+		model := newMockModelWithClock("example", cfg, clock)
+		updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+		model = updated.(shellModel)
+		state := activeChannelState(model)
+		state.timeline.seedSettled([]twitch.ChatMessage{{
+			ID: "settled", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice",
+			Timestamp: clock.now, Type: twitch.MessageTypeChat, Text: "already here",
+		}})
+		state.timeline.dropReveals()
+		incoming := mockIncomingMessage("example", "live", "still arriving from someone else")
+		incoming.AuthorLogin = "bob"
+		incoming.DisplayName = "Bob"
+		updated, cmd := model.Update(chatArrived(incoming))
+		model = updated.(shellModel)
+		if cmd == nil {
+			t.Fatal("incoming fast message returned no reveal tick")
+		}
+		clock.Add(revealTickInterval)
+		updated, _ = model.Update(revealTickMsg{})
+		model = updated.(shellModel)
+		if got := activeChannelState(model).timeline.revealQueue.Len(); got == 0 {
+			t.Fatal("reveal finished before the row-count check")
+		}
+		assertChatRowCountMatchesRows(t, model)
+	})
+}
+
+func TestVisibleChatRowBlocksPointAtRetainedMessages(t *testing.T) {
+	model := chatModelWithMessages(t, 3, nil)
+	blocks := visibleChatRowBlocks(model, model.layout())
+	messages := activeChannelState(model).timeline.messages
+	if len(blocks) != len(messages) {
+		t.Fatalf("blocks = %d, messages = %d", len(blocks), len(messages))
+	}
+	for index := range messages {
+		if blocks[index].message != &messages[index] {
+			t.Fatalf("block %d does not point at the retained message", index)
+		}
+	}
+}
+
+func assertChatRowCountMatchesRows(t *testing.T, model shellModel) {
+	t.Helper()
+	layout := model.layout()
+	before := chatRowCount(model, layout)
+	rows := chatRows(model, layout)
+	after := chatRowCount(model, layout)
+	if before != len(rows) || after != len(rows) {
+		t.Fatalf("chatRowCount = %d then %d, len(chatRows) = %d", before, after, len(rows))
 	}
 }
 
