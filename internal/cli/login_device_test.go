@@ -158,7 +158,7 @@ func TestDeviceLoginDryRunLogsComplete(t *testing.T) {
 func TestDeviceFlagConflictAndDryRun(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	if _, code, ok := parseLoginFlags([]string{"--device", "--redirect-uri", defaultLoginRedirectURI}, &stdout, &stderr); ok || code != 2 {
+	if _, err := parseLoginFlags([]string{"--device", "--redirect-uri", defaultLoginRedirectURI}, &stdout, &stderr); err == nil || parseExit(err) != exitUsage {
 		t.Fatal("callback and device flags accepted")
 	}
 	r := newTestRunner(t)

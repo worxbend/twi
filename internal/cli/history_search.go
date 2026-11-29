@@ -13,15 +13,11 @@ import (
 func runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	var o dataOptions
 	fs := flag.NewFlagSet("history search", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	addDataFlags(fs, &o, true)
 	phrase := fs.String("query", "", "literal phrase to search in captured messages")
 	limit := fs.Int("limit", 100, "maximum results, 1 to 1000")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitUsage
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return parseExit(err)
 	}
 	if err := validateDataOptions(&o); err != nil {
 		dataDiagnostic(stderr, o, "invalid_arguments", err)

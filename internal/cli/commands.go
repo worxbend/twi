@@ -17,8 +17,8 @@ Usage:
   twi history status|prune|search|upgrade [--history PATH]
   twi version
   twi completion bash|zsh|fish
-  twi config show
-  twi config path
+  twi account list|show NAME|remove NAME
+  twi config show|path
   twi doctor
   twi login [--dry-run]
   twi profile list|show|set <name>

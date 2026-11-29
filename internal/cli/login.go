@@ -23,9 +23,9 @@ const (
 )
 
 func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
-	opts, code, ok := parseLoginFlags(args, stdout, stderr)
-	if !ok {
-		return code
+	opts, err := parseLoginFlags(args, stdout, stderr)
+	if err != nil {
+		return parseExit(err)
 	}
 	if err := validateAccount(opts.account); err != nil {
 		fmt.Fprintln(stderr, err)

@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"bytes"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -72,12 +70,10 @@ type loginOptions struct {
 	debugFlags          debugFlagOptions
 }
 
-// parseLoginFlags parses the `twi login` command line. ok is false when the
-// caller should return code immediately -- because --help was asked for, or
-// because the arguments were rejected.
-func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions, code exitCode, ok bool) {
+// parseLoginFlags parses the `twi login` command line. A non-nil error has
+// already been reported: errHelp after help, any other after a usage error.
+func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions, err error) {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	addConfigFlag(fs, &opts.configPath)
 	fs.BoolVar(&opts.device, "device", false, "authorize on another browser using Twitch's device code flow; no localhost callback")
 	fs.StringVar(&opts.capability, "capability", "tui", "authorization capability: tui, chat-read, chat-send, eventsub-read, moderation-read, validation")
@@ -91,29 +87,19 @@ func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions
 		fmt.Fprint(fs.Output(), loginUsage)
 		fs.PrintDefaults()
 	}
-
-	var parseOutput bytes.Buffer
-	fs.SetOutput(&parseOutput)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fs.SetOutput(stdout)
-			fs.Usage()
-			return opts, exitOK, false
-		}
-		_, _ = io.Copy(stderr, &parseOutput)
-		return opts, exitUsage, false
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return opts, err
 	}
-	fs.SetOutput(stderr)
 	if rejectPositionalArgs(fs, "login", stderr) {
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
 	if _, valid := auth.CapabilityScopes(opts.capability); !valid {
 		fmt.Fprintln(stderr, "unknown login capability")
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
 	if opts.timeout <= 0 {
 		fmt.Fprintln(stderr, "login timeout must be greater than zero")
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "redirect-uri" {
@@ -122,7 +108,7 @@ func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions
 	})
 	if opts.device && opts.redirectURIExplicit {
 		fmt.Fprintln(stderr, "--device cannot be combined with --redirect-uri")
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
-	return opts, exitOK, true
+	return opts, nil
 }

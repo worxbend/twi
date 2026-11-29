@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -17,17 +16,13 @@ import (
 
 func (r *runner) runDoctorContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	var cfgPath, account string
 	fs.StringVar(&account, "account", "", "explicit named credential account")
 	var debugFlags debugFlagOptions
 	addConfigFlag(fs, &cfgPath)
 	addDebugFlags(fs, &debugFlags)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitUsage
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return parseExit(err)
 	}
 
 	if fs.NArg() != 0 {

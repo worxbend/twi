@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
--- stderr --
 Usage of profile list:
   -config string
     	config file path
+-- stderr --

@@ -1,6 +1,5 @@
 exit 0
 -- stdout --
--- stderr --
 Usage of doctor:
   -account string
     	explicit named credential account
@@ -10,3 +9,4 @@ Usage of doctor:
     	enable redacted structured debug logging
   -debug-log-path string
     	debug log file path; defaults to the twi cache directory
+-- stderr --

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/history"
@@ -37,7 +36,6 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) ex
 	}
 	o := dataOptions{format: "jsonl", diagnosticFormat: "text", connectTimeout: defaultConnectTimeout}
 	fs := flag.NewFlagSet("history "+args[0], flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	fs.StringVar(&o.historyPath, "history", "", "history database path")
 	fs.StringVar(&o.format, "format", "jsonl", "jsonl or text")
 	fs.StringVar(&o.diagnosticFormat, "diagnostic-format", "text", "text or jsonl")
@@ -50,15 +48,11 @@ func runHistory(ctx context.Context, args []string, stdout, stderr io.Writer) ex
 		fs.BoolVar(&dry, "dry-run", false, "preview pruning")
 	}
 	fs.Usage = func() {
-		fmt.Fprintf(stdout, "Usage: twi history %s [--history PATH]\n", args[0])
-		fs.SetOutput(stdout)
+		fmt.Fprintf(fs.Output(), "Usage: twi history %s [--history PATH]\n", args[0])
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitUsage
+	if err := parseFlags(fs, args[1:], stdout, stderr); err != nil {
+		return parseExit(err)
 	}
 	maxBytes, err := parseByteBudget(budget)
 	if err != nil || age <= 0 || fs.NArg() > 0 {

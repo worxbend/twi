@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -37,9 +36,9 @@ func runProfile(environ, args []string, stdout, stderr io.Writer) exitCode {
 }
 
 func runProfileList(environ, args []string, stdout, stderr io.Writer) exitCode {
-	cfgPath, code, ok := parseConfigPathFlag("profile list", args, stderr)
-	if !ok {
-		return code
+	cfgPath, err := parseConfigPathFlag("profile list", args, stdout, stderr)
+	if err != nil {
+		return parseExit(err)
 	}
 	cfg, ok := loadConfigOrReport(environ, cfgPath, stderr)
 	if !ok {
@@ -57,9 +56,9 @@ func runProfileList(environ, args []string, stdout, stderr io.Writer) exitCode {
 }
 
 func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
-	cfgPath, code, ok := parseConfigPathFlag("profile show", args, stderr)
-	if !ok {
-		return code
+	cfgPath, err := parseConfigPathFlag("profile show", args, stdout, stderr)
+	if err != nil {
+		return parseExit(err)
 	}
 	cfg, ok := loadConfigOrReport(environ, cfgPath, stderr)
 	if !ok {
@@ -81,7 +80,6 @@ func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
 
 func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
 	fs := flag.NewFlagSet("profile set", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	var cfgPath string
 	var background, foreground, accent, muted, border, surface, warning, errorColor, success string
 	addConfigFlag(fs, &cfgPath)
@@ -96,22 +94,16 @@ func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
 	fs.StringVar(&success, "success", "", "custom theme success hex")
 	// The theme name is positional and flags may come before or after it:
 	// parse the leading flags, take the name, then parse what follows it.
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitUsage
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return parseExit(err)
 	}
 	if fs.NArg() == 0 {
 		fmt.Fprintln(stderr, "usage: twi profile set <name> [--background '#rrggbb' --foreground '#rrggbb' --accent '#rrggbb' --muted '#rrggbb' --border '#rrggbb' --surface '#rrggbb' --warning '#rrggbb' --error '#rrggbb' --success '#rrggbb']")
 		return exitUsage
 	}
 	name := strings.ToLower(strings.TrimSpace(fs.Arg(0)))
-	if err := fs.Parse(fs.Args()[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitUsage
+	if err := parseFlags(fs, fs.Args()[1:], stdout, stderr); err != nil {
+		return parseExit(err)
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintf(stderr, "unexpected profile set argument %q\n", fs.Arg(0))

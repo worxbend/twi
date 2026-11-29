@@ -77,6 +77,14 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- `--help` prints to stdout and exits 0 in every command, so
+  `twi consume --help | less` shows it. `chat`, `consume`, `record`,
+  `doctor`, `history search`, `config show|path` and `profile list|show|set`
+  printed their help to stderr. A flag error and the usage after it go to
+  stderr everywhere; `history status|prune|upgrade` printed that usage to
+  stdout. `twi --help` now lists `twi account`, and `twi config path` with
+  an extra argument says "unexpected positional arguments" like
+  `twi config show`.
 - A token refresh now saves the new token's expiry, token type, scopes and
   update time in the saved login, not only the two tokens. The credential
   file used to keep the replaced token's `expires_at` and `updated_at`, and

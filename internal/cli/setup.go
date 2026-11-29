@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -60,16 +59,14 @@ type setupFlagOptions struct {
 	loginDryRun    bool
 }
 
-// parseSetupFlags parses the `twi setup` command line. ok is false when the
-// caller should return code immediately -- because --help was asked for, or
-// because the arguments were rejected.
-func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOptions, code exitCode, ok bool) {
+// parseSetupFlags parses the `twi setup` command line. A non-nil error has
+// already been reported: errHelp after help, any other after a usage error.
+func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOptions, err error) {
 	opts = setupFlagOptions{
 		avatarMode:    newEnumFlag("avatar mode", setupAvatarModes),
 		animationMode: newEnumFlag("animation mode", setupAnimationModes),
 	}
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	addConfigFlag(fs, &opts.cfgPath)
 	fs.BoolVar(&opts.nonInteractive, "non-interactive", false, "write config from flags and current defaults without prompts")
 	fs.Var(&opts.username, "username", "Twitch login name to write to config")
@@ -85,27 +82,17 @@ func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOpt
 		fmt.Fprint(fs.Output(), setupUsage)
 		fs.PrintDefaults()
 	}
-
-	var parseOutput bytes.Buffer
-	fs.SetOutput(&parseOutput)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fs.SetOutput(stdout)
-			fs.Usage()
-			return opts, exitOK, false
-		}
-		_, _ = io.Copy(stderr, &parseOutput)
-		return opts, exitUsage, false
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return opts, err
 	}
-	fs.SetOutput(stderr)
 	if rejectPositionalArgs(fs, "setup", stderr) {
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
 	if opts.login && opts.loginDryRun {
 		fmt.Fprintln(stderr, "choose only one of --login or --login-dry-run")
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
-	return opts, exitOK, true
+	return opts, nil
 }
 
 // setupCredentialAction is what setup should do about credentials once the
@@ -123,9 +110,9 @@ func setupCredentialActionFor(opts setupFlagOptions) setupCredentialAction {
 }
 
 func (r *runner) runSetupContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) exitCode {
-	opts, code, ok := parseSetupFlags(args, stdout, stderr)
-	if !ok {
-		return code
+	opts, err := parseSetupFlags(args, stdout, stderr)
+	if err != nil {
+		return parseExit(err)
 	}
 
 	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: opts.cfgPath})

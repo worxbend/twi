@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/automation/fromtwitch"
@@ -16,12 +15,12 @@ import (
 
 func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	start := time.Now()
-	o, code, err := parseConsume(args, stderr)
+	o, err := parseConsume(args, stdout, stderr)
 	if err != nil {
-		if !errors.Is(err, flag.ErrHelp) {
+		if !errors.Is(err, errHelp) {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		}
-		return code
+		return parseExit(err)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -39,7 +38,7 @@ func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr i
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 			return exitOK
 		}
-		code = classifyDataError(err)
+		code := classifyDataError(err)
 		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
 		return code
 	}

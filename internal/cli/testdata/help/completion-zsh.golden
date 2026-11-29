@@ -1,5 +1,5 @@
 exit 0
 -- stdout --
 #compdef twi
-_arguments '1:command:(chat produce consume record history account config doctor login profile setup version completion)'
+_arguments '1:command:(chat produce consume record history version completion account config doctor login profile setup)'
 -- stderr --

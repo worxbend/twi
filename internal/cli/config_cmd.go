@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -24,23 +22,12 @@ func (r *runner) runConfig(args []string, stdout, stderr io.Writer) exitCode {
 
 	switch args[0] {
 	case "path":
-		fs := flag.NewFlagSet("config path", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		var cfgPath string
-		addConfigFlag(fs, &cfgPath)
-		if err := fs.Parse(args[1:]); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return exitOK
-			}
-			return exitUsage
-		}
-		if fs.NArg() != 0 {
-			fmt.Fprintf(stderr, "unexpected config path argument %q\n", fs.Arg(0))
-			return exitUsage
+		cfgPath, err := parseConfigPathFlag("config path", args[1:], stdout, stderr)
+		if err != nil {
+			return parseExit(err)
 		}
 		path := strings.TrimSpace(cfgPath)
 		if path == "" {
-			var err error
 			path, err = paths.FromEnviron(r.environ).ConfigFile()
 			if err != nil {
 				fmt.Fprintf(stderr, "config path: %s\n", config.RedactDisplayValue(err.Error()))
@@ -50,9 +37,9 @@ func (r *runner) runConfig(args []string, stdout, stderr io.Writer) exitCode {
 		fmt.Fprintln(stdout, config.RedactDisplayValue(path))
 		return exitOK
 	case "show":
-		cfgPath, code, ok := parseConfigPathFlag("config show", args[1:], stderr)
-		if !ok {
-			return code
+		cfgPath, err := parseConfigPathFlag("config show", args[1:], stdout, stderr)
+		if err != nil {
+			return parseExit(err)
 		}
 		cfg, ok := loadConfigOrReport(r.environ, cfgPath, stderr)
 		if !ok {

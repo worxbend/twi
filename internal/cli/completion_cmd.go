@@ -14,7 +14,7 @@ func runCompletion(args []string, out, errout io.Writer) exitCode {
 		fmt.Fprintln(errout, "usage: twi completion bash|zsh|fish")
 		return exitUsage
 	}
-	commands := "chat produce consume record history account config doctor login profile setup version completion"
+	commands := "chat produce consume record history version completion account config doctor login profile setup"
 	var script string
 	switch args[0] {
 	case "bash":

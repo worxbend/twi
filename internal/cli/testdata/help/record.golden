@@ -1,6 +1,5 @@
 exit 0
 -- stdout --
--- stderr --
 Usage of record:
   -J	JSONL output
   -account string
@@ -30,3 +29,4 @@ Usage of record:
     	channel login; repeatable
   -transport string
     	irc or eventsub (default "irc")
+-- stderr --

@@ -1,6 +1,5 @@
 exit 0
 -- stdout --
--- stderr --
 Usage of consume:
   -J	JSONL output
   -account string
@@ -64,3 +63,4 @@ Usage of consume:
     	irc or eventsub (default "irc")
   -until string
     	exclusive upper time bound
+-- stderr --

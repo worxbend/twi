@@ -43,10 +43,11 @@ type producerInput struct {
 	Action   bool   `json:"action,omitempty"`
 }
 
-func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, exitCode, bool) {
+// parseProducer parses the `twi produce` command line. A non-nil error has
+// already been reported: errHelp after help, any other after a usage error.
+func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, error) {
 	var o producerOptions
 	fs := flag.NewFlagSet("produce", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	addDataFlags(fs, &o.dataOptions, false)
 	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportHelix), "send transport: helix or explicit unconfirmed irc")
 	fs.StringVar(&o.authMode, "auth", "user", "authorization: user or app")
@@ -71,22 +72,12 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, ex
 		fmt.Fprintln(fs.Output(), "Usage: twi produce -t CHANNEL [-m TEXT | --file PATH] [--dry-run]")
 		fs.PrintDefaults()
 	}
-
-	var parseOutput bytes.Buffer
-	fs.SetOutput(&parseOutput)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fs.SetOutput(stdout)
-			fs.Usage()
-			return o, exitOK, false
-		}
-		_, _ = io.Copy(stderr, &parseOutput)
-		return o, exitUsage, false
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return o, err
 	}
-	fs.SetOutput(stderr)
-	invalid := func(message string) (producerOptions, exitCode, bool) {
+	invalid := func(message string) (producerOptions, error) {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New(message))
-		return o, exitUsage, false
+		return o, errUsage
 	}
 	if fs.NArg() != 0 {
 		return invalid("stray positional arguments")
@@ -139,7 +130,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, ex
 	if first := slices.Index(o.files, "-"); first >= 0 && slices.Contains(o.files[first+1:], "-") {
 		return invalid("stdin may appear only once")
 	}
-	return o, exitOK, true
+	return o, nil
 }
 func validateProducerInput(raw []byte, o producerOptions) (producerInput, []string, error) {
 	var input producerInput
@@ -196,9 +187,9 @@ func validateProducerInput(raw []byte, o producerOptions) (producerInput, []stri
 func (r *runner) runProduce(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) exitCode {
 	ctx, stopReading := context.WithCancel(ctx)
 	defer stopReading()
-	o, code, ok := parseProducer(args, stdout, stderr)
-	if !ok {
-		return code
+	o, err := parseProducer(args, stdout, stderr)
+	if err != nil {
+		return parseExit(err)
 	}
 	if err := validateAccount(o.account); err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)

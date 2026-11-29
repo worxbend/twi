@@ -1,6 +1,5 @@
 exit 0
 -- stdout --
--- stderr --
 Usage of chat:
   -account string
     	explicit named credential account
@@ -24,3 +23,4 @@ Usage of chat:
     	record observed TUI chat to a private history database
   -transport string
     	live reader transport: irc or eventsub (default "irc")
+-- stderr --

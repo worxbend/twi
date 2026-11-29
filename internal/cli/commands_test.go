@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,76 @@ func TestHelp(t *testing.T) {
 	}
 	if run.stderr != "" {
 		t.Fatalf("stderr = %q, want empty", run.stderr)
+	}
+}
+
+// dispatchableCommands is every first argument RunContext dispatches,
+// aliases included. It is written out rather than read from the command
+// table, so dropping a row fails these tests.
+var dispatchableCommands = []string{
+	"chat", "produce", "-P", "consume", "-C", "record", "history", "version",
+	"completion", "account", "config", "doctor", "login", "profile", "setup",
+}
+
+// CLI-016: usage names every command, and each completion script offers
+// every command name except the -P and -C aliases.
+func TestUsageAndCompletionNameEveryCommand(t *testing.T) {
+	t.Parallel()
+	usage := runCLI(t, newTestRunner(t), "--help").stdout
+	for _, name := range dispatchableCommands {
+		if !strings.Contains(usage, name) {
+			t.Errorf("usage does not name %q:\n%s", name, usage)
+		}
+	}
+	for _, shell := range []string{"bash", "zsh", "fish"} {
+		script := runCLI(t, newTestRunner(t), "completion", shell).stdout
+		words := strings.Fields(strings.NewReplacer("'", " ", "(", " ", ")", " ").Replace(script))
+		for _, name := range dispatchableCommands {
+			if !strings.HasPrefix(name, "-") && !slices.Contains(words, name) {
+				t.Errorf("%s completion does not offer %q:\n%s", shell, name, script)
+			}
+		}
+	}
+}
+
+// CLI-027: every help request exits 0 and writes its text to stdout alone,
+// so `twi consume --help | less` shows it.
+func TestHelpWritesOnlyStdout(t *testing.T) {
+	t.Parallel()
+	commandLines := [][]string{
+		{"history", "status"}, {"history", "prune"}, {"history", "upgrade"}, {"history", "search"},
+		{"config", "show"}, {"config", "path"}, {"profile", "list"}, {"profile", "show"}, {"profile", "set"},
+	}
+	for _, name := range dispatchableCommands {
+		commandLines = append(commandLines, []string{name})
+	}
+	for _, line := range commandLines {
+		for _, help := range []string{"--help", "-h"} {
+			args := append(slices.Clone(line), help)
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				t.Parallel()
+				run := runCLI(t, newTestRunner(t), args...)
+
+				if run.code != 0 || run.stdout == "" || run.stderr != "" {
+					t.Fatalf("exit %d, stdout %q, stderr %q; want exit 0 with help on stdout only", run.code, run.stdout, run.stderr)
+				}
+			})
+		}
+	}
+}
+
+// A flag error still goes to stderr, followed by the usage, and exits 2.
+func TestFlagErrorWritesUsageToStderr(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"chat", "--nope"}, {"history", "status", "--nope"}, {"consume", "--nope"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Parallel()
+			run := runCLI(t, newTestRunner(t), args...)
+
+			if run.code != 2 || run.stdout != "" || !strings.Contains(run.stderr, "flag provided but not defined: -nope") || !strings.Contains(run.stderr, "Usage") {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want exit 2 with the error and usage on stderr", run.code, run.stdout, run.stderr)
+			}
+		})
 	}
 }
 

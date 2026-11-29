@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
@@ -23,10 +22,11 @@ type consumeOptions struct {
 	historical                                                         bool
 }
 
-func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) {
+// parseConsume parses the `twi consume` command line. It reports help and
+// flag syntax errors itself; the caller reports any other error.
+func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, error) {
 	o := consumeOptions{}
 	fs := flag.NewFlagSet("consume", flag.ContinueOnError)
-	fs.SetOutput(w)
 	addDataFlags(fs, &o.dataOptions, true)
 	fs.StringVar(&o.source, "source", "auto", "auto, live, or history")
 	fs.StringVar(&o.offset, "offset", "", "beginning, end, or -N")
@@ -49,15 +49,12 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) 
 	fs.StringVar(&o.events, "events", "messages", "messages or all")
 	fs.BoolVar(&o.textOnly, "text-only", false, "text bodies only")
 	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportIRC), "irc or eventsub")
-	if e := fs.Parse(args); e != nil {
-		if errors.Is(e, flag.ErrHelp) {
-			return o, 0, e
-		}
-		return o, 2, e
+	if e := parseFlags(fs, args, stdout, stderr); e != nil {
+		return o, e
 	}
-	fail := func(s string) (consumeOptions, exitCode, error) { return o, exitUsage, fmt.Errorf("%s", s) }
+	fail := func(s string) (consumeOptions, error) { return o, errors.New(s) }
 	if e := validateDataOptions(&o.dataOptions); e != nil {
-		return o, 2, e
+		return o, e
 	}
 	if fs.NArg() != 0 {
 		return fail("unexpected positional arguments")
@@ -144,5 +141,5 @@ func parseConsume(args []string, w io.Writer) (consumeOptions, exitCode, error) 
 	if !o.historical && (len(o.channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels)) {
 		return fail("too many selected channels for reader transport")
 	}
-	return o, 0, nil
+	return o, nil
 }

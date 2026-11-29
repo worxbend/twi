@@ -39,16 +39,12 @@ func parseByteBudget(s string) (int64, error) {
 func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	o := dataOptions{}
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	addDataFlags(fs, &o, true)
 	retention := fs.Duration("retention", history.DefaultRetentionAge, "retained age")
 	budget := fs.String("max-bytes", defaultHistoryBudget, "target total store budget including WAL")
 	transport := (*automation.Transport)(fs.String("transport", string(automation.TransportIRC), "irc or eventsub"))
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitUsage
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return parseExit(err)
 	}
 	if err := validateDataOptions(&o); err != nil {
 		dataDiagnostic(stderr, o, "invalid_arguments", err)

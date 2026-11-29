@@ -1,6 +1,5 @@
 exit 0
 -- stdout --
--- stderr --
 Usage of profile set:
   -accent string
     	custom theme accent hex
@@ -22,3 +21,4 @@ Usage of profile set:
     	custom theme surface hex
   -warning string
     	custom theme warning hex
+-- stderr --

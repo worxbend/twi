@@ -1,6 +1,5 @@
 exit 0
 -- stdout --
--- stderr --
 Usage of history search:
   -J	JSONL output
   -account string
@@ -28,3 +27,4 @@ Usage of history search:
     	suppress informational diagnostics
   -t value
     	channel login; repeatable
+-- stderr --

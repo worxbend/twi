@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,24 +22,57 @@ func addConfigFlag(fs *flag.FlagSet, dst *string) {
 	fs.StringVar(dst, "config", "", configFlagUsage)
 }
 
+// errHelp is what a parse helper returns once it has printed the help text
+// to stdout; the command then exits 0.
+var errHelp = errors.New("help requested")
+
+// errUsage is what a parse helper returns once it has reported a usage
+// error on stderr.
+var errUsage = errors.New("usage error")
+
+// parseExit is the exit code for a parse helper's error: 0 after help, and
+// a usage error otherwise.
+func parseExit(err error) exitCode {
+	if errors.Is(err, errHelp) {
+		return exitOK
+	}
+	return exitUsage
+}
+
+// parseFlags parses args into fs and puts each outcome on its stream: help
+// goes to stdout and returns errHelp; a flag error goes to stderr with the
+// usage after it and is returned. fs writes to stderr afterwards, so a
+// caller's later fs.Usage call reports a usage error.
+func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error {
+	var parseOutput bytes.Buffer
+	fs.SetOutput(&parseOutput)
+	err := fs.Parse(args)
+	fs.SetOutput(stderr)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		_, _ = io.Copy(stdout, &parseOutput)
+		return errHelp
+	case err != nil:
+		_, _ = io.Copy(stderr, &parseOutput)
+		return err
+	}
+	return nil
+}
+
 // parseConfigPathFlag parses args with a flag set carrying only --config,
 // which is all the read-only config and profile subcommands accept.
-func parseConfigPathFlag(name string, args []string, stderr io.Writer) (string, exitCode, bool) {
+func parseConfigPathFlag(name string, args []string, stdout, stderr io.Writer) (string, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	var cfgPath string
 	addConfigFlag(fs, &cfgPath)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return "", exitOK, false
-		}
-		return "", exitUsage, false
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return "", err
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintln(stderr, "unexpected positional arguments")
-		return "", exitUsage, false
+		return "", errUsage
 	}
-	return cfgPath, exitOK, true
+	return cfgPath, nil
 }
 
 // loadConfigOrReport loads the env-merged config for a read-only subcommand,

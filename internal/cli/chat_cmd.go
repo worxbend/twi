@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -26,11 +25,10 @@ type chatOptions struct {
 	debugFlags    debugFlagOptions
 }
 
-// parseChatFlags parses the `twi chat` command line. ok is false when the
-// caller should return code immediately.
-func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code exitCode, ok bool) {
+// parseChatFlags parses the `twi chat` command line. A non-nil error has
+// already been reported: errHelp after help, any other after a usage error.
+func parseChatFlags(args []string, stdout, stderr io.Writer) (opts chatOptions, err error) {
 	fs := flag.NewFlagSet("chat", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	fs.Var(&opts.channels, "channel", "Twitch channel to join; repeat for multiple channels")
 	fs.Var(&opts.channels, "channels", "comma-separated Twitch channels to join (adds to --channel)")
 	addConfigFlag(fs, &opts.configPath)
@@ -42,21 +40,18 @@ func parseChatFlags(args []string, stderr io.Writer) (opts chatOptions, code exi
 	fs.BoolVar(&opts.mock, "mock", false, "run against the built-in mock chat source")
 	addDebugFlags(fs, &opts.debugFlags)
 
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return opts, exitOK, false
-		}
-		return opts, exitUsage, false
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return opts, err
 	}
 	if !opts.transport.IsReader() {
 		fmt.Fprintln(stderr, "transport must be irc or eventsub")
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "unexpected chat positional arguments")
-		return opts, exitUsage, false
+		return opts, errUsage
 	}
-	return opts, exitOK, true
+	return opts, nil
 }
 
 // chatConfig loads the effective configuration for `twi chat`; config.Load
@@ -71,9 +66,9 @@ func chatConfig(environ []string, opts chatOptions, stderr io.Writer) (config.Co
 }
 
 func (r *runner) runChatContext(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
-	opts, code, ok := parseChatFlags(args, stderr)
-	if !ok {
-		return code
+	opts, err := parseChatFlags(args, stdout, stderr)
+	if err != nil {
+		return parseExit(err)
 	}
 	if err := validateAccount(opts.account); err != nil {
 		fmt.Fprintln(stderr, err)
