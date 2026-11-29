@@ -227,8 +227,8 @@ var productionRules = []rule{
 		why: "ADR 0011 L3: output encodes the published record only; the text format sanitises through textsafe",
 	},
 	{
-		pkgs: []string{"internal/config"}, allow: []string{"internal/display", "internal/secret", "internal/auth", "internal/privatefs", "internal/paths"},
-		why: "ADR 0011 L3: config parses files and env; it imports no UI packages and, after T-121, not twitch",
+		pkgs: []string{"internal/config"}, allow: []string{"internal/display", "internal/secret", "internal/auth", "internal/twitch", "internal/privatefs", "internal/paths"},
+		why: "ADR 0011 L3: config parses files and env; it imports no UI packages, and twitch only for its L1 value kernel",
 	},
 	{
 		pkgs: []string{"internal/debuglog"}, allow: []string{"internal/secret", "internal/privatefs"},

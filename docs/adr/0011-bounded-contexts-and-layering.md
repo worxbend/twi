@@ -156,7 +156,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `sendquota` | `twitch`, `privatefs`, `paths` | x/sys | `auth`, UI, L2 |
 | `output` | `automation`, `textsafe` (the text format sanitises fields) | none | `twitch`, UI |
 | `automation/fromtwitch` | `automation`, `twitch`, `textsafe` | none | UI, L2 |
-| `config` | `display`, `secret`, `auth` (`TokenCredentials`, T-120), `privatefs`, `paths` | none | `theme`, `twitch` (documented edge until T-121), UI, `cli` |
+| `config` | `display`, `secret`, `auth` (`TokenCredentials`, T-120), `twitch` (root only: the L1 channel and IRC token rules, T-122), `privatefs`, `paths` | none | `theme`, `twitch/irc\|helix\|eventsub`, UI, `cli` |
 | `debuglog` | `secret`, `privatefs` | none | `auth` (after T-079) |
 | `notify` | `termtext`, `secret` (redacts notification text before it leaves the process, T-125) | none | UI, L2 |
 | `assets` | `twitch` | none | UI, L2, `cli` |
@@ -177,7 +177,7 @@ each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `animation -> render`, `animation -> charm.land/bubbletea` (T-123),
 `cli -> animation` (T-078),
 `cli -> assets|sendquota|storage|twitch/irc|twitch/helix|twitch/eventsub`
-(T-132), `config -> theme`, `config -> twitch` (T-121), `debuglog -> auth`
+(T-132), `config -> theme` (T-121), `debuglog -> auth`
 (T-079), `doctor -> render|animation|theme` (T-078),
 `history -> database/sql`, `history -> modernc.org/sqlite`,
 `history -> paths` (T-102),
@@ -235,7 +235,12 @@ predicates, `NormalizeObserved`, `Redact`, `CheckFile`, `TimeField.Column`,
 `Retention.Cutoff`). The known violations `history -> database/sql`,
 `history -> modernc.org/sqlite`, `history -> paths` and
 `history/replay -> history` are gone, and `capture` has the full deny list
-again. Until T-132 creates `bootstrap`, `cli` opens the stores in
+again. `config -> twitch` was not removed but allowed (T-122): once T-120
+left `twitch` importing no internal package, its root became the L1 value
+kernel, and config uses it to normalize channel names and the IRC OAuth
+token form the same way the chat adapters do. Copying those rules into
+config would let them drift; the adapters `twitch/irc|helix|eventsub` stay
+denied. Until T-132 creates `bootstrap`, `cli` opens the stores in
 `compose_history.go`, its only file that names the adapter, so the `cli`
 row allows `history/sqlite` as a declared temporary edge; T-132 moves the
 file and removes the edge.
