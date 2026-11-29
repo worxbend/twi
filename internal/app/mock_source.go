@@ -46,7 +46,7 @@ func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) erro
 	model.frames.splashUntil = splashDeadline(model.animationMode)
 	model.terminalOutput = w
 
-	options := programOptions(w, cfg)
+	options := []tea.ProgramOption{tea.WithOutput(w)}
 	if opts.Context != nil {
 		options = append(options, tea.WithContext(opts.Context))
 	}

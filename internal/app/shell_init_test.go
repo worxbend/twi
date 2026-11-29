@@ -202,11 +202,3 @@ func TestRunClientRejectsNilClient(t *testing.T) {
 		t.Fatalf("error = %v, want missing chat client", err)
 	}
 }
-
-// programOptions sets only the output writer; RunClientWithOptions adds the
-// lifetime context itself.
-func TestProgramOptionsConfiguresOnlyTheOutput(t *testing.T) {
-	if got := programOptions(&bytes.Buffer{}, config.Default()); len(got) != 1 {
-		t.Fatalf("programOptions returned %d options, want 1", len(got))
-	}
-}

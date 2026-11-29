@@ -53,10 +53,16 @@ func RunClientWithOptions(w io.Writer, cfg config.Config, client livechat.Source
 		channel = cfg.Chat.DefaultChannels[0]
 	}
 
-	interactive := isInteractiveTerminal(w)
 	model := newLiveModelWithClockAndOptions(channel, cfg, client, nil, opts)
 	model.debugAppStart("live", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
-	if !interactive {
+	return runShell(w, model, opts)
+}
+
+// runShell runs a built shell. Without an interactive terminal it prints one
+// frame and returns, so tests and redirected commands do not block waiting
+// for keyboard input.
+func runShell(w io.Writer, model shellModel, opts ClientOptions) error {
+	if !isInteractiveTerminal(w) {
 		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
 		return err
 	}
@@ -74,15 +80,8 @@ func RunClientWithOptions(w io.Writer, cfg config.Config, client livechat.Source
 	defer stop()
 	model.lifetime = lifetime
 
-	options := append(programOptions(w, cfg), tea.WithContext(lifetime))
-	program := tea.NewProgram(model, options...)
-	_, err := program.Run()
-	stop()
+	_, err := tea.NewProgram(model, tea.WithOutput(w), tea.WithContext(lifetime)).Run()
 	return err
-}
-
-func programOptions(w io.Writer, cfg config.Config) []tea.ProgramOption {
-	return []tea.ProgramOption{tea.WithOutput(w)}
 }
 
 func isInteractiveTerminal(w io.Writer) bool {
