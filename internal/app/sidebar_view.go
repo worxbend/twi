@@ -147,7 +147,7 @@ func (m shellModel) sidebarChannelLine(state *channelState, active bool, content
 		if value == "" {
 			return
 		}
-		b.WriteString(paneStyledText(value, foreground, m.theme.Surface, bold))
+		b.WriteString(styledText(value, foreground, m.theme.Surface, bold))
 		used += termtext.Width(value)
 	}
 
@@ -157,7 +157,7 @@ func (m shellModel) sidebarChannelLine(state *channelState, active bool, content
 	write(suffix, m.theme.Muted, false)
 
 	if showClose {
-		b.WriteString(paneStyledText(sidebarCloseAffordance, m.theme.Muted, m.theme.Surface, false))
+		b.WriteString(styledText(sidebarCloseAffordance, m.theme.Muted, m.theme.Surface, false))
 	}
 	return b.String()
 }

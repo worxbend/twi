@@ -69,7 +69,7 @@ func (m shellModel) activityLogLine(entry activityEntry, width int) string {
 		if value == "" {
 			return
 		}
-		builder.WriteString(paneStyledText(value, foreground, m.theme.Surface, bold))
+		builder.WriteString(styledText(value, foreground, m.theme.Surface, bold))
 		used += termtext.Width(value)
 	}
 
@@ -81,7 +81,7 @@ func (m shellModel) activityLogLine(entry activityEntry, width int) string {
 	}
 	write(" "+text, m.theme.Foreground, false)
 	if used < width {
-		builder.WriteString(paneStyledText(strings.Repeat(" ", width-used), m.theme.Muted, m.theme.Surface, false))
+		builder.WriteString(styledText(strings.Repeat(" ", width-used), m.theme.Muted, m.theme.Surface, false))
 	}
 	return builder.String()
 }

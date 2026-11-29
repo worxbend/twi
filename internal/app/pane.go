@@ -81,7 +81,7 @@ func (m shellModel) paneTitleLine(width int, icon, title, accent, railColor, fra
 		return ""
 	}
 	if width == 1 {
-		return paneStyledText("│", railColor, m.canvasBackground(), true)
+		return styledText("│", railColor, m.canvasBackground(), true)
 	}
 
 	innerWidth := width - 2
@@ -95,7 +95,7 @@ func (m shellModel) paneTitleLine(width int, icon, title, accent, railColor, fra
 	labelWidth := termtext.Width(labelText)
 	remainder := strings.Repeat("─", clampMin(innerWidth-labelWidth, 0))
 
-	left := paneStyledText("┌", railColor, m.canvasBackground(), true)
+	left := styledText("┌", railColor, m.canvasBackground(), true)
 	var styledLabel string
 	if focused {
 		styledLabel = gradientForegroundText(
@@ -107,9 +107,9 @@ func (m shellModel) paneTitleLine(width int, icon, title, accent, railColor, fra
 			true,
 		)
 	} else {
-		styledLabel = paneStyledText(labelText, accent, m.canvasBackground(), true)
+		styledLabel = styledText(labelText, accent, m.canvasBackground(), true)
 	}
-	border := paneStyledText(remainder+"┐", frameColor, m.canvasBackground(), false)
+	border := styledText(remainder+"┐", frameColor, m.canvasBackground(), false)
 	return left + styledLabel + border
 }
 
@@ -126,12 +126,4 @@ func (m shellModel) paneGradientEnd(start string) string {
 		}
 	}
 	return start
-}
-
-func paneStyledText(text, foreground, background string, bold bool) string {
-	return lipgloss.NewStyle().
-		Foreground(lipgloss.Color(foreground)).
-		Background(lipgloss.Color(background)).
-		Bold(bold).
-		Render(text)
 }

@@ -171,15 +171,15 @@ func (m shellModel) themeSettingsLines(width, height int, background string) []s
 	if m.themeSettings.saveError != "" {
 		header, headerColor = m.themeSettings.saveError, m.theme.Error
 	}
-	lines := []string{paneStyledText(termtext.Fit(header, width), headerColor, background, false)}
+	lines := []string{styledText(termtext.Fit(header, width), headerColor, background, false)}
 	if height == 1 {
 		return lines
 	}
 
-	blank := paneStyledText(termtext.Fit("", width), m.theme.Muted, background, false)
+	blank := styledText(termtext.Fit("", width), m.theme.Muted, background, false)
 	footer := ""
 	if height >= 4 {
-		footer = paneStyledText(
+		footer = styledText(
 			termtext.Fit("↑/↓ move · home/end jump · enter save · esc cancel", width),
 			m.theme.Muted,
 			background,
@@ -239,7 +239,7 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 		if text == "" {
 			return
 		}
-		builder.WriteString(paneStyledText(text, color, rowBackground, bold))
+		builder.WriteString(styledText(text, color, rowBackground, bold))
 		used += termtext.Width(text)
 	}
 
@@ -260,7 +260,7 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 		}
 	}
 	if used < width {
-		builder.WriteString(paneStyledText(strings.Repeat(" ", width-used), m.theme.Muted, rowBackground, false))
+		builder.WriteString(styledText(strings.Repeat(" ", width-used), m.theme.Muted, rowBackground, false))
 	}
 	return builder.String()
 }

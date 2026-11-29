@@ -81,14 +81,14 @@ func (m shellModel) splashViewAt(now time.Time) string {
 	elapsed := m.splashElapsed(now)
 	taglineLine := m.splashTaglineLine(contentWidth, elapsed, canvas)
 	decorativeLine := m.splashDecorativeLine(contentWidth, elapsed, canvas)
-	blankLine := splashStyledLine(centeredFittedLine("", contentWidth), m.theme.Muted, canvas, false)
+	blankLine := styledText(centeredFittedLine("", contentWidth), m.theme.Muted, canvas, false)
 	progressWidth := min(splashProgressWidth, clampMin(contentWidth-2, 0))
 	// The boot meter is the design system's sub-cell progress bar: a gradient
 	// fill advancing in eighth-cell steps over a dim track, bracketed in mute.
 	progressLine := centeredEffectLine(
-		splashStyledLine("[", m.theme.Muted, canvas, false)+
+		styledText("[", m.theme.Muted, canvas, false)+
 			m.progressBar(progressWidth, fraction, canvas, phase)+
-			splashStyledLine("]", m.theme.Muted, canvas, false),
+			styledText("]", m.theme.Muted, canvas, false),
 		contentWidth,
 		canvas,
 	)
@@ -96,7 +96,7 @@ func (m shellModel) splashViewAt(now time.Time) string {
 	if hint := splashSkipHint(fraction); hint != "" && contentWidth >= termtext.Width(phaseLabel)+termtext.Width(hint)+5 {
 		phaseLabel += "   ·   " + hint
 	}
-	phaseLine := splashStyledLine(centeredFittedLine(phaseLabel, contentWidth), m.theme.Muted, canvas, false)
+	phaseLine := styledText(centeredFittedLine(phaseLabel, contentWidth), m.theme.Muted, canvas, false)
 	// The chat gets whatever vertical room is left after everything else has
 	// been placed, so it never pushes the logo or the progress bar off a
 	// short terminal.
@@ -231,14 +231,6 @@ func widestLine(lines []string) int {
 		widest = max(widest, termtext.Width(line))
 	}
 	return widest
-}
-
-func splashStyledLine(text, foreground, background string, bold bool) string {
-	return lipgloss.NewStyle().
-		Foreground(lipgloss.Color(foreground)).
-		Background(lipgloss.Color(background)).
-		Bold(bold).
-		Render(text)
 }
 
 func clampFraction(value float64) float64 {

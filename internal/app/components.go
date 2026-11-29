@@ -35,6 +35,17 @@ func (m shellModel) tokens() theme.Tokens {
 	return theme.For(m.theme)
 }
 
+// styledText draws text in one foreground on an explicit background, the
+// single-style counterpart to renderRuns for callers that do their own width
+// math.
+func styledText(text, foreground, background string, bold bool) string {
+	return lipgloss.NewStyle().
+		Foreground(lipgloss.Color(foreground)).
+		Background(lipgloss.Color(background)).
+		Bold(bold).
+		Render(text)
+}
+
 // renderRuns draws runs left to right on background, padded or truncated to
 // exactly width cells. Every cell leaves with an explicit background: the
 // panes embed these lines inside an outer lipgloss style, and the first inner
