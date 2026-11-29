@@ -33,7 +33,7 @@ func (r *runner) deviceLoginAndSave(parent context.Context, login deviceLogin, s
 	// fail logs the failed step, then prints the error redacted with every
 	// secret the flow has learned so far.
 	fail := func(event, action string, err error, code exitCode) exitCode {
-		logger.Log(context.Background(), "cli.login.device."+event, slog.String("error", redactor.Redact(err.Error())))
+		logger.Log(parent, "cli.login.device."+event, slog.String("error", redactor.Redact(err.Error())))
 		printLoginError(stderr, action, err, redactor)
 		return code
 	}
@@ -45,7 +45,7 @@ func (r *runner) deviceLoginAndSave(parent context.Context, login deviceLogin, s
 		fmt.Fprintln(stderr, "device login: private credential storage unavailable")
 		return exitLocalIO
 	}
-	ctx, cancel := context.WithTimeout(parent, login.opts.timeout)
+	ctx, cancel := r.newLoginContext(parent, login.opts.timeout)
 	defer cancel()
 	flow := r.newDeviceLoginFlow()
 	challenge, err := flow.BeginDevice(ctx, request)
@@ -53,7 +53,7 @@ func (r *runner) deviceLoginAndSave(parent context.Context, login deviceLogin, s
 		return fail("begin_failed", "start device login", err, exitInternal)
 	}
 	logger, redactor = logger.WithSecrets(challenge.DeviceCode, challenge.UserCode), redactor.With(challenge.DeviceCode, challenge.UserCode)
-	logger.Log(context.Background(), "cli.login.device.begin_succeeded", slog.Int("scope_count", len(request.Scopes)), slog.Time("expires_at", challenge.ExpiresAt))
+	logger.Log(ctx, "cli.login.device.begin_succeeded", slog.Int("scope_count", len(request.Scopes)), slog.Time("expires_at", challenge.ExpiresAt))
 	// This challenge is intentionally shown to the authorizing user. The private
 	// device code and tokens never reach stdout or debug logging.
 	if _, err := fmt.Fprintf(stdout, "Authorize Twitch at %s\nUser code: %s\nRequested scopes: %s\nWaiting for consent; tokens will be saved privately.\n", challenge.VerificationURI, challenge.UserCode.Reveal(), strings.Join(auth.ScopeValues(request.Scopes), ", ")); err != nil {
@@ -65,11 +65,11 @@ func (r *runner) deviceLoginAndSave(parent context.Context, login deviceLogin, s
 		return fail("wait_failed", "complete device login", err, exitInternal)
 	}
 	logger, redactor = logger.WithSecrets(result.Tokens.AccessToken, result.Tokens.RefreshToken), redactor.With(result.Tokens.AccessToken, result.Tokens.RefreshToken)
-	logger.Log(context.Background(), "cli.login.device.wait_succeeded", slog.String("login", result.Identity.Login), slog.Int("scope_count", len(result.Scopes)))
+	logger.Log(ctx, "cli.login.device.wait_succeeded", slog.String("login", result.Identity.Login), slog.Int("scope_count", len(result.Scopes)))
 	if err := store.SaveCredentials(ctx, storage.CredentialRecordFromLoginResult(result, request.ClientID, time.Now().UTC())); err != nil {
 		return fail("save_failed", "save device credentials", err, exitLocalIO)
 	}
-	logger.Log(context.Background(), "cli.login.device.save_succeeded")
+	logger.Log(ctx, "cli.login.device.save_succeeded")
 	printLoginSuccess(stdout, result, redactor, r.account)
 	return exitOK
 }

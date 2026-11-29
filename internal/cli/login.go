@@ -63,7 +63,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 		return exitInternal
 	}
 	defer closeLog()
-	logger.Log(context.Background(), "cli.login.start",
+	logger.Log(ctx, "cli.login.start",
 		slog.Bool("dry_run", opts.dryRun),
 		slog.String("redirect_uri", redirectURI),
 		slog.Int64("timeout_ms", int64(opts.timeout/time.Millisecond)),
@@ -75,7 +75,7 @@ func (r *runner) runLoginContext(ctx context.Context, args []string, stdout, std
 			return exitOK
 		}
 		printLoginDryRun(stdout, cfg, redirectURI, opts.timeout, opts.capability)
-		logger.Log(context.Background(), "cli.login.complete", slog.Bool("dry_run", true))
+		logger.Log(ctx, "cli.login.complete", slog.Bool("dry_run", true))
 		return exitOK
 	}
 
@@ -109,7 +109,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	// over logger and redactor so each failure reports with the secrets known
 	// at that point.
 	reportFailure := func(event, action string, err error) {
-		logger.Log(context.Background(), event, slog.String("error", redactor.Redact(err.Error())))
+		logger.Log(parent, event, slog.String("error", redactor.Redact(err.Error())))
 		printLoginError(stderr, action, err, redactor)
 	}
 	if err := validateLoginConfig(request); err != nil {
@@ -126,9 +126,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		return exitLocalIO
 	}
 
-	ctx, cancel := r.newLoginContext(opts.timeout)
-	stopParent := context.AfterFunc(parent, cancel)
-	defer stopParent()
+	ctx, cancel := r.newLoginContext(parent, opts.timeout)
 	defer cancel()
 
 	flow := r.newLoginFlow()
@@ -144,7 +142,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 	}
 	defer waiter.Close()
 	logger = logger.WithSecrets(challenge.AuthorizationURL, challenge.State)
-	logger.Log(context.Background(), "cli.login.begin_succeeded",
+	logger.Log(ctx, "cli.login.begin_succeeded",
 		slog.Int("scope_count", len(challenge.Scopes)),
 		slog.Time("expires_at", challenge.ExpiresAt),
 	)
@@ -159,7 +157,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		reportFailure("cli.login.browser_failed", "open browser", err)
 		return exitInternal
 	}
-	logger.Log(context.Background(), "cli.login.browser_opened")
+	logger.Log(ctx, "cli.login.browser_opened")
 
 	callback, err := waiter.Wait(ctx)
 	if err != nil {
@@ -167,7 +165,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		return exitInternal
 	}
 	logger = logger.WithSecrets(callback.Code, callback.State, callback.ExpectedState)
-	logger.Log(context.Background(), "cli.login.callback_received",
+	logger.Log(ctx, "cli.login.callback_received",
 		slog.Bool("has_code", callback.Code.Present()),
 		slog.Bool("state_present", callback.State.Present()),
 	)
@@ -179,7 +177,7 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		return exitInternal
 	}
 	logger = logger.WithSecrets(result.Tokens.AccessToken, result.Tokens.RefreshToken)
-	logger.Log(context.Background(), "cli.login.complete_succeeded",
+	logger.Log(ctx, "cli.login.complete_succeeded",
 		slog.String("login", result.Identity.Login),
 		slog.Int("scope_count", len(result.Scopes)),
 		slog.Bool("refresh_available", result.Tokens.RefreshAvailable()),
@@ -191,9 +189,9 @@ func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg conf
 		reportFailure("cli.login.save_failed", "save credentials", err)
 		return exitLocalIO
 	}
-	logger.Log(context.Background(), "cli.login.save_succeeded")
+	logger.Log(ctx, "cli.login.save_succeeded")
 	printLoginSuccess(stdout, result, redactor, r.account)
-	logger.Log(context.Background(), "cli.login.complete", slog.Bool("dry_run", false))
+	logger.Log(ctx, "cli.login.complete", slog.Bool("dry_run", false))
 	return exitOK
 }
 

@@ -38,7 +38,7 @@ type runner struct {
 	newCredentialStore             func() (storage.CredentialStore, error)
 	newLoginFlow                   func() auth.LoginFlow
 	newDeviceLoginFlow             func() auth.DeviceLoginFlow
-	newLoginContext                func(timeout time.Duration) (context.Context, context.CancelFunc)
+	newLoginContext                func(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	newLoginCallbackWaiter         func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error)
 	openLoginBrowser               func(context.Context, string) error
 	setupInput                     io.Reader
@@ -91,9 +91,7 @@ func newRunner() *runner {
 	r.newDeviceLoginFlow = func() auth.DeviceLoginFlow {
 		return auth.NewTwitchDeviceLogin(auth.DeviceLoginConfig{})
 	}
-	r.newLoginContext = func(timeout time.Duration) (context.Context, context.CancelFunc) {
-		return context.WithTimeout(context.Background(), timeout)
-	}
+	r.newLoginContext = context.WithTimeout
 	r.newLoginCallbackWaiter = func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error) {
 		return newLocalLoginCallbackWaiter(redirectURI, expectedState)
 	}

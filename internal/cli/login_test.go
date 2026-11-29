@@ -418,7 +418,7 @@ func TestLoginCancellationIsClearAndRedacted(t *testing.T) {
 	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
 
 	installFakeLogin(t, r)
-	r.newLoginContext = func(time.Duration) (context.Context, context.CancelFunc) {
+	r.newLoginContext = func(context.Context, time.Duration) (context.Context, context.CancelFunc) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		return ctx, func() {}
@@ -433,6 +433,29 @@ func TestLoginCancellationIsClearAndRedacted(t *testing.T) {
 		t.Fatalf("stderr missing cancellation: %q", run.stderr)
 	}
 	assertOutputDoesNotContain(t, run.stdout+run.stderr, "client-secret")
+}
+
+// CLI-021: the login deadline derives from the command context, so an
+// interrupted command stops the OAuth flow before it starts.
+func TestLoginCanceledParentNeverStartsFlow(t *testing.T) {
+	r := newRunner()
+	t.Setenv("TWI_TWITCH_CLIENT_ID", "client-id")
+	t.Setenv("TWI_TWITCH_CLIENT_SECRET", "client-secret")
+	store := installMemoryCredentialStore(r)
+	login := installFakeLogin(t, r)
+	login.flow.QueueComplete(fakeLoginSuccess("access", "refresh"), nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var stdout, stderr bytes.Buffer
+
+	code := r.runLoginContext(ctx, []string{"--config", t.TempDir() + "/missing.toml"}, &stdout, &stderr)
+
+	if code != 1 || len(store.SavedRecords()) != 0 {
+		t.Fatalf("Run returned %d with %d saved records, want 1 and none; stderr=%q", code, len(store.SavedRecords()), stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "start login: login canceled") {
+		t.Fatalf("stderr missing cancellation: %q", stderr.String())
+	}
 }
 
 func TestLoginUnsupportedCallbackFailsClearly(t *testing.T) {
