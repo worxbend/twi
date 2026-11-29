@@ -35,6 +35,33 @@ func TestSecretFormatsRedacted(t *testing.T) {
 	}
 }
 
+// TestSecretGoStringNeverLeaks pins %#v, which prints Go syntax and so is
+// the verb most likely to end up in a debug dump. It must name this package
+// and never print the raw value, also when the Secret sits inside a
+// container.
+func TestSecretGoStringNeverLeaks(t *testing.T) {
+	value := NewSecret("oauth:gostring-secret")
+	holder := struct{ Token Secret }{Token: value}
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"value", fmt.Sprintf("%#v", value), "secret.Secret(<redacted>)"},
+		{"pointer", fmt.Sprintf("%#v", &value), "secret.Secret(<redacted>)"},
+		{"blank", fmt.Sprintf("%#v", NewSecret(" ")), `secret.Secret("")`},
+		{"slice", fmt.Sprintf("%#v", []Secret{value}), "[]secret.Secret{secret.Secret(<redacted>)}"},
+		{"struct field", fmt.Sprintf("%#v", holder), "struct { Token secret.Secret }{Token:secret.Secret(<redacted>)}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if strings.Contains(tt.got, "gostring-secret") || tt.got != tt.want {
+				t.Errorf("%%#v = %q, want %q", tt.got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRedactorRedactsPatternsAndExplicitSecrets(t *testing.T) {
 	redactor := NewRedactor(
 		NewSecret("oauth:explicit-access"),

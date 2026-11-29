@@ -86,9 +86,9 @@ func (s Secret) String() string {
 // GoString returns a redacted representation used by %#v formatting.
 func (s Secret) GoString() string {
 	if !s.Present() {
-		return "auth.Secret(\"\")"
+		return `secret.Secret("")`
 	}
-	return "auth.Secret(" + RedactedSecret + ")"
+	return "secret.Secret(" + RedactedSecret + ")"
 }
 
 // MarshalJSON encodes the redacted representation so accidental structured
