@@ -13,6 +13,11 @@ import (
 
 const maxPendingComposerSends = 100
 
+// defaultSelfColor colours the user's local echo until USERSTATE reports a
+// colour of their own. It is Twitch's brand purple, which the mock seed's
+// bot wears too.
+const defaultSelfColor = "#9146ff"
+
 // This file holds the composer's send queue. Sending a chat message is not
 // instant: the request goes out to Twitch and the answer comes back later as
 // a composerSendCompletedMsg. Each channel therefore keeps a queue of what
@@ -198,7 +203,7 @@ func (m shellModel) localEchoMessage(sent queuedComposerSend, result livechat.Se
 	// USERSTATE reported, or the user is the one person in chat whose own
 	// broadcaster/mod badge never appears.
 	display := author
-	color := "#9146ff"
+	color := defaultSelfColor
 	var badges []twitch.Badge
 	if state := m.channels.ensure(channel); state != nil { // channel is the open echo target's name
 		badges = state.self.badges

@@ -101,7 +101,7 @@ func seededMockMessages(channel string, startedAt time.Time) []twitch.ChatMessag
 			Timestamp:   startedAt.Add(time.Second),
 			AuthorLogin: "twi_bot",
 			DisplayName: "twi_bot",
-			AuthorColor: "#9146ff",
+			AuthorColor: defaultSelfColor,
 			Text:        "✨ Mock chat is ready in the Bubble Tea shell. 💜",
 			Type:        twitch.MessageTypeChat,
 		},
