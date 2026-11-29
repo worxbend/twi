@@ -180,6 +180,13 @@ each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `runtimeauth -> twitch/helix`, `runtimeauth -> twitch/jsonbody` (T-108),
 `twitch -> auth` (T-120).
 
+T-099 moved the record translation from `output` to `automation/fromtwitch`.
+The one caller in `app` (`service_chat.go`, the recorder hand-off) now
+imports `automation/fromtwitch` instead of `output`, so the known violation
+`app -> output` became `app -> automation/fromtwitch`. It leaves `app` with
+`service_chat.go` (T-095), which decides whether the translation sits in
+`livechat` (amend its row) or behind `capture`.
+
 ### Enforcement
 
 `internal/archtest` (test-only, run by plain `go test ./...`) enforces this
