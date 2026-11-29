@@ -19,6 +19,10 @@ var ErrIncomplete = errors.New("history_incomplete")
 var ErrCursorExpired = errors.New("cursor_expired")
 var ErrWriterBusy = errors.New("history writer already active")
 
+// ErrReadOnly is the error of every write to a store opened without the
+// writer lock (Open).
+var ErrReadOnly = errors.New("history opened read-only")
+
 type Store struct {
 	db         *sql.DB
 	path, uuid string
@@ -36,6 +40,17 @@ type Query struct {
 	ChannelStarts           map[string]int64
 }
 
+// requireWriter refuses a write to a store that does not hold the writer lock.
+// It is a function, not a method, to keep Store within its method budget.
+func requireWriter(s *Store) error {
+	if s.lock == nil {
+		return ErrReadOnly
+	}
+	return nil
+}
+
+// Close releases the database and the writer lock. No other method may be
+// called after Close.
 func (s *Store) Close() error {
 	if s == nil {
 		return nil

@@ -252,6 +252,10 @@ report their build revision and `development` unless an explicit version is supp
   since, an unknown time field) with a plain error. Before, channel starts
   without channels failed with a SQLite syntax error and the retention check
   treated an unknown time field as event time.
+- A history store opened read-only refuses every write, including capture
+  start, heartbeat, end and gap records, with "history opened read-only".
+  Before, capture writes failed with a raw SQLite error and a non-dry-run
+  prune said "prune requires writer lock".
 
 ### Changed
 

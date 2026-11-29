@@ -19,18 +19,30 @@ type Gap struct {
 }
 
 func (s *Store) BeginCapture(ctx context.Context, channel, session string, transport automation.Transport, at time.Time) error {
+	if e := requireWriter(s); e != nil {
+		return e
+	}
 	_, e := s.db.ExecContext(ctx, "INSERT INTO capture_intervals(channel,session,transport,started,heartbeat) VALUES(?,?,?,?,?)", channel, session, string(transport), at.UnixNano(), at.UnixNano())
 	return e
 }
 func (s *Store) Heartbeat(ctx context.Context, session string, at time.Time) error {
+	if e := requireWriter(s); e != nil {
+		return e
+	}
 	_, e := s.db.ExecContext(ctx, "UPDATE capture_intervals SET heartbeat=? WHERE session=? AND ended IS NULL", at.UnixNano(), session)
 	return e
 }
 func (s *Store) EndCapture(ctx context.Context, session string, at time.Time, clean bool) error {
+	if e := requireWriter(s); e != nil {
+		return e
+	}
 	_, e := s.db.ExecContext(ctx, "UPDATE capture_intervals SET ended=?,heartbeat=?,clean=? WHERE session=? AND ended IS NULL", at.UnixNano(), at.UnixNano(), clean, session)
 	return e
 }
 func (s *Store) AddGap(ctx context.Context, g Gap) error {
+	if e := requireWriter(s); e != nil {
+		return e
+	}
 	_, e := s.db.ExecContext(ctx, "INSERT INTO capture_gaps(channel,started,ended,cause,lost) VALUES(?,?,?,?,?)", g.Channel, g.Start.UnixNano(), g.End.UnixNano(), g.Cause, g.Lost)
 	return e
 }
@@ -155,6 +167,9 @@ func (s *Store) CheckRetention(ctx context.Context, q Query) error {
 
 // EndChannelCapture closes only one channel's intervals for a writer session.
 func (s *Store) EndChannelCapture(ctx context.Context, channel, session string, at time.Time, clean bool) error {
+	if e := requireWriter(s); e != nil {
+		return e
+	}
 	_, err := s.db.ExecContext(ctx, "UPDATE capture_intervals SET ended=?,heartbeat=?,clean=? WHERE channel=? AND session=? AND ended IS NULL", at.UnixNano(), at.UnixNano(), clean, channel, session)
 	return err
 }

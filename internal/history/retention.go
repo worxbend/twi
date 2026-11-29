@@ -41,8 +41,8 @@ func (s *Store) Prune(ctx context.Context, r Retention, dry bool) (PruneReport, 
 	if out.Through, out.Records, e = planPrune(ctx, s.db, r, bytes); e != nil || dry {
 		return out, e
 	}
-	if s.lock == nil {
-		return out, errors.New("prune requires writer lock")
+	if e = requireWriter(s); e != nil {
+		return out, e
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

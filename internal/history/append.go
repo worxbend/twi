@@ -28,8 +28,8 @@ func (s *Store) Append(ctx context.Context, r automation.Record) (automation.Rec
 // AppendBatch atomically commits at most 100 observed records, in input order.
 // Moderation in a batch affects earlier records and prevents later resurrection.
 func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([]AppendResult, error) {
-	if s.lock == nil {
-		return nil, errors.New("history opened read-only")
+	if err := requireWriter(s); err != nil {
+		return nil, err
 	}
 	if len(records) == 0 || len(records) > 100 {
 		return nil, errors.New("history batch requires 1 to 100 records")
