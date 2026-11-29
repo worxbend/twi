@@ -175,6 +175,19 @@ func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Sou
 	return &ircSendingSource{IRCSource: ircSource, sender: sender}, exitOK
 }
 
+// historySourceOpener opens the local history at path read-only for the chat
+// UI's history source.
+func (d historyDeps) historySourceOpener(path string) livechat.HistoryOpener {
+	return func() (livechat.HistoryStore, error) {
+		store, err := d.openHistoryReader(path)
+		if err != nil {
+			// A nil HistoryReadStore must stay a nil HistoryStore.
+			return nil, err
+		}
+		return store, nil
+	}
+}
+
 type historySendingSource struct {
 	*livechat.HistorySource
 	*acknowledgedSender

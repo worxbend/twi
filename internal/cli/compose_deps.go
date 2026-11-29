@@ -21,9 +21,6 @@ func LegacyDependencies() Dependencies {
 				HTTPClient: &http.Client{Timeout: 2 * time.Second},
 			})
 		},
-		Notifier:                  desktopSystemNotifier{},
-		OpenHistoryReader:         openSQLiteHistoryReader,
-		OpenHistoryWriter:         openSQLiteHistoryWriter,
-		OpenExistingHistoryWriter: openExistingSQLiteHistoryWriter,
+		Notifier: desktopSystemNotifier{},
 	}
 }

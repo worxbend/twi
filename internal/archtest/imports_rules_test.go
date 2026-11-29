@@ -42,9 +42,6 @@ var (
 	cliAllow = slices.Concat(kernel, []string{"internal/twitch", "internal/auth"}, application, []string{
 		"internal/app", "internal/theme", "internal/config", "internal/output",
 		"internal/debuglog", "internal/doctor", "internal/notify",
-		// compose_history.go opens the SQLite stores until T-132 moves it to
-		// bootstrap (ADR 0011).
-		"internal/history/sqlite",
 	})
 )
 

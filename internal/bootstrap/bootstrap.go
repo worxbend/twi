@@ -9,5 +9,8 @@ import "github.com/worxbend/twi/internal/cli"
 func Dependencies() cli.Dependencies {
 	deps := cli.LegacyDependencies()
 	deps.NewLiveClientOptions = newLiveClientOptions
+	deps.OpenHistoryReader = openSQLiteHistoryReader
+	deps.OpenHistoryWriter = openSQLiteHistoryWriter
+	deps.OpenExistingHistoryWriter = openExistingSQLiteHistoryWriter
 	return deps
 }
