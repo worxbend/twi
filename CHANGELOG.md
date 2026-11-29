@@ -266,6 +266,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- `twi chat` raises at most one desktop notification per event kind and
+  channel every 5 seconds. A burst, such as a gift bomb, notifies once at
+  once and once more with a count when the 5 seconds end ("Gift subscription
+  x11 in #chan"), instead of one notification per event.
 - `twi record` handles an `upstream_overflow` gap like `--record-history`
   does: the capture interval no longer ends and restarts, the gap is written
   only for channels that have joined, and it carries the lost count when

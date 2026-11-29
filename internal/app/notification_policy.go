@@ -1,15 +1,21 @@
 package app
 
 import (
-	"context"
 	"fmt"
-	"log/slog"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/notify"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+// systemNotificationWindow is how often one kind of event may notify per
+// channel. More of the same kind inside it are counted, and one summary
+// reports them when it closes.
+const systemNotificationWindow = 5 * time.Second
 
 func systemNotificationFromMessage(message twitch.ChatMessage) (SystemNotification, bool) {
 	eventID := normalizedSystemEventID(message)
@@ -18,20 +24,28 @@ func systemNotificationFromMessage(message twitch.ChatMessage) (SystemNotificati
 	}
 
 	channel := twitch.NormalizeChannel(message.Channel)
-	title := systemEventLabel(eventID)
-	if title == "" {
-		title = "Twitch event"
-	}
-	if channel != "" {
-		title = fmt.Sprintf("%s in #%s", title, channel)
-	}
-
 	return SystemNotification{
-		Title:   title,
+		Title:   systemNotificationTitle(eventID, channel, 1),
 		Body:    strings.TrimSpace(message.Text),
 		Channel: channel,
 		EventID: eventID,
 	}, true
+}
+
+// systemNotificationTitle names the kind of event, how many when a summary
+// covers more than one, and the channel: "Gift subscription x12 in #chan".
+func systemNotificationTitle(eventID, channel string, count int) string {
+	title := systemEventLabel(eventID)
+	if title == "" {
+		title = "Twitch event"
+	}
+	if count > 1 {
+		title = fmt.Sprintf("%s x%d", title, count)
+	}
+	if channel != "" {
+		title = fmt.Sprintf("%s in #%s", title, channel)
+	}
+	return title
 }
 
 func normalizedSystemEventID(message twitch.ChatMessage) string {
@@ -119,29 +133,11 @@ func (m *shellModel) maybeNotifyForSystemEvent(message twitch.ChatMessage) tea.C
 	if !ok {
 		return nil
 	}
-	m.lastSystemNotification = &notification
-	if m.services.systemNotifier == nil {
-		return nil
+	deliver, ok, flush := m.notifications.admit(notification)
+	if !ok {
+		return flush
 	}
-	notifier := m.services.systemNotifier
-	logger := m.debugLogger
-	lifetime := m.lifetimeContext()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		err := notifier.Notify(ctx, notification)
-		if err == nil {
-			return nil
-		}
-		logger.Log(ctx, "app.notify.failed", slog.String("error", err.Error()))
-		if ctx.Err() != nil {
-			return nil
-		}
-		// The bell goes out as raw output so the runtime writes it between
-		// frames, never inside one of the renderer's escape sequences.
-		return tea.RawMsg{Msg: terminalBell}
-	}
+	return systemNotificationCommand(m.lifetimeContext(), m.services.systemNotifier, m.debugLogger, deliver)
 }
 
 func (m shellModel) shouldNotifyForSystemEvent(message twitch.ChatMessage) bool {
@@ -155,4 +151,64 @@ func (m shellModel) shouldNotifyForSystemEvent(message twitch.ChatMessage) bool 
 		return true
 	}
 	return m.focus != focusChat || m.anyOverlayOpen()
+}
+
+// systemNotificationFlushMsg arrives when a window that held events back
+// closes. held is the first event it held.
+type systemNotificationFlushMsg struct {
+	held SystemNotification
+}
+
+// systemNotifications throttles system-event notifications per kind and
+// channel, and keeps the last one delivered for the status line.
+type systemNotifications struct {
+	last     *SystemNotification
+	throttle *notify.Throttle
+}
+
+func newSystemNotifications(clock reveal.Clock) systemNotifications {
+	now := time.Now
+	if clock != nil {
+		now = clock.Now
+	}
+	return systemNotifications{throttle: notify.NewThrottle(systemNotificationWindow, now)}
+}
+
+// admit passes one event's notification through the throttle. ok reports
+// that deliver goes out now. Otherwise the event is held, and flush, when
+// not nil, reports the held events once the window closes.
+func (n *systemNotifications) admit(notification SystemNotification) (deliver SystemNotification, ok bool, flush tea.Cmd) {
+	// The count-1 title names the kind and the channel: the throttle key.
+	admission := n.throttle.Admit(notification.Title)
+	if admission.Count > 0 {
+		return n.record(notification, admission.Count), true, nil
+	}
+	if admission.FlushAfter <= 0 {
+		return SystemNotification{}, false, nil
+	}
+	return SystemNotification{}, false, tea.Tick(admission.FlushAfter, func(time.Time) tea.Msg {
+		return systemNotificationFlushMsg{held: notification}
+	})
+}
+
+// release returns the summary of the events held in a closed window, if
+// any are still held.
+func (n *systemNotifications) release(msg systemNotificationFlushMsg) (SystemNotification, bool) {
+	count := n.throttle.Flush(msg.held.Title)
+	if count == 0 {
+		return SystemNotification{}, false
+	}
+	return n.record(msg.held, count), true
+}
+
+// record makes notification cover count events and remembers it as the
+// last one delivered. A summary drops the body: one event's text cannot
+// speak for the others.
+func (n *systemNotifications) record(notification SystemNotification, count int) SystemNotification {
+	if count > 1 {
+		notification.Title = systemNotificationTitle(notification.EventID, notification.Channel, count)
+		notification.Body = ""
+	}
+	n.last = &notification
+	return notification
 }

@@ -97,8 +97,8 @@ func (m shellModel) statusLine(width int) string {
 	if m.pendingClearChat {
 		appendSeparated(run{text: "clear chat? ctrl+L again to confirm", foreground: tokens.Warning, bold: true})
 	}
-	if m.lastSystemNotification != nil && width >= statusWidthNotification {
-		appendSeparated(run{text: "notify: " + systemNotificationSummary(*m.lastSystemNotification), foreground: tokens.Muted})
+	if m.notifications.last != nil && width >= statusWidthNotification {
+		appendSeparated(run{text: "notify: " + systemNotificationSummary(*m.notifications.last), foreground: tokens.Muted})
 	}
 	if summary := active.messageFilters.summary(); summary != "" && width >= statusWidthFilterSummary {
 		appendSeparated(run{text: "filter=" + summary, foreground: tokens.Info})

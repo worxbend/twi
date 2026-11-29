@@ -52,6 +52,12 @@ func (m *shellModel) updateTimers(msg tea.Msg) (shellModel, tea.Cmd, bool) {
 		m.metrics.channelMetricsTickScheduled = false
 		cmd := tea.Batch(m.resolveChannelMetricsCommand(), m.scheduleChannelMetricsTick())
 		return *m, cmd, true
+	case systemNotificationFlushMsg:
+		summary, ok := m.notifications.release(msg)
+		if !ok {
+			return *m, nil, true
+		}
+		return *m, systemNotificationCommand(m.lifetimeContext(), m.services.systemNotifier, m.debugLogger, summary), true
 	case revealTickMsg:
 		m.frames.revealTickScheduled = false
 		// Every channel's queue advances, not just the active one: a reveal

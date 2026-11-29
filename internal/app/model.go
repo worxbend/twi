@@ -99,7 +99,7 @@ type shellModel struct {
 	// streamStatusErrorStreak counts consecutive stream-status poll failures
 	// so only the first of a streak is logged (the poll repeats every tick).
 	streamStatusErrorStreak   int
-	lastSystemNotification    *SystemNotification
+	notifications             systemNotifications
 	followedChannelList       []twitch.FollowedChannel
 	followedChannelsRequested bool
 	// selfBroadcasterID is the token owner's Twitch user ID, resolved once
@@ -191,6 +191,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		height:          defaultShellHeight,
 		focus:           focusChat,
 		terminalFocused: true,
+		notifications:   newSystemNotifications(clock),
 	}
 }
 

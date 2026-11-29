@@ -2,9 +2,11 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -32,8 +34,8 @@ func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 	if got, want := notifier.notifications[0].EventID, "raid"; got != want {
 		t.Fatalf("notification event = %q, want %q", got, want)
 	}
-	if model.lastSystemNotification == nil || model.lastSystemNotification.Title != "Raid in #example" {
-		t.Fatalf("last notification = %#v, want raid summary", model.lastSystemNotification)
+	if model.notifications.last == nil || model.notifications.last.Title != "Raid in #example" {
+		t.Fatalf("last notification = %#v, want raid summary", model.notifications.last)
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "notify: Raid in #example") {
 		t.Fatalf("view missing notification summary:\n%s", ansi.Strip(model.View().Content))
@@ -106,8 +108,8 @@ func TestLiveShellDoesNotNotifyActiveSystemEventWhenChatFocused(t *testing.T) {
 	if len(notifier.notifications) != 0 {
 		t.Fatalf("notifications = %#v, want none", notifier.notifications)
 	}
-	if model.lastSystemNotification != nil {
-		t.Fatalf("last notification = %#v, want nil", model.lastSystemNotification)
+	if model.notifications.last != nil {
+		t.Fatalf("last notification = %#v, want nil", model.notifications.last)
 	}
 }
 
@@ -165,5 +167,76 @@ func TestLiveShellDoesNotRingBellWhenNotifierSucceeds(t *testing.T) {
 	}
 	if slices.Contains(h.delivered, tea.Msg(tea.RawMsg{Msg: terminalBell})) {
 		t.Fatalf("delivered = %#v, want no bell after a desktop notification", h.delivered)
+	}
+}
+
+func giftSystemEventMessage(channel string, n int) twitch.ChatMessage {
+	return twitch.ChatMessage{
+		ID:            fmt.Sprintf("gift-%d", n),
+		Channel:       channel,
+		Text:          fmt.Sprintf("gifter gifted a sub to viewer%d", n),
+		Type:          twitch.MessageTypeNotice,
+		SystemEventID: "subgift",
+	}
+}
+
+func newBurstHarness(t *testing.T, clock *appFakeClock, notifier SystemNotifier) *shellHarness {
+	t.Helper()
+	cfg := config.Default()
+	cfg.Features.AnimationMode = "off"
+	cfg.DefaultChannels = []string{"alpha", "beta", "gamma"}
+	h := newLiveHarnessWithOptions(t, "alpha", cfg, clock, ClientOptions{SystemNotifier: notifier})
+	h.resize(160, 30)
+	return h
+}
+
+// A gift bomb sends one USERNOTICE per gift. The first notifies at once; the
+// rest of the burst becomes one summary when the window closes.
+func TestLiveShellCoalescesABurstOfOneEventKind(t *testing.T) {
+	clock := &appFakeClock{now: time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)}
+	notifier := &appFakeSystemNotifier{}
+	h := newBurstHarness(t, clock, notifier)
+
+	h.run(h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("beta", 1)}))
+	for n := 2; n <= 12; n++ {
+		h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("beta", n)})
+	}
+	if got, want := len(notifier.notifications), 1; got != want {
+		t.Fatalf("notifications during burst = %d, want %d", got, want)
+	}
+	if got, want := notifier.notifications[0].Title, "Gift subscription in #beta"; got != want {
+		t.Fatalf("first notification title = %q, want %q", got, want)
+	}
+
+	clock.Add(systemNotificationWindow)
+	held, _ := systemNotificationFromMessage(giftSystemEventMessage("beta", 2))
+	h.run(h.send(systemNotificationFlushMsg{held: held}))
+
+	if got, want := len(notifier.notifications), 2; got != want {
+		t.Fatalf("notifications after window = %d, want %d", got, want)
+	}
+	summary := notifier.notifications[1]
+	if got, want := summary.Title, "Gift subscription x11 in #beta"; got != want {
+		t.Fatalf("summary title = %q, want %q", got, want)
+	}
+	if summary.Body != "" {
+		t.Fatalf("summary body = %q, want empty: one body cannot speak for 11 events", summary.Body)
+	}
+	if !strings.Contains(h.view(), "notify: Gift subscription x11 in #beta") {
+		t.Fatalf("status line missing summary:\n%s", h.view())
+	}
+}
+
+func TestLiveShellDoesNotThrottleDifferentEventKinds(t *testing.T) {
+	clock := &appFakeClock{now: time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)}
+	notifier := &appFakeSystemNotifier{}
+	h := newBurstHarness(t, clock, notifier)
+
+	h.run(h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("beta", 1)}))
+	h.run(h.send(mockIncomingMessageMsg{message: raidSystemEventMessage("beta")}))
+	h.run(h.send(mockIncomingMessageMsg{message: giftSystemEventMessage("gamma", 1)}))
+
+	if got, want := len(notifier.notifications), 3; got != want {
+		t.Fatalf("notifications = %d, want %d (one per kind and channel)", got, want)
 	}
 }
