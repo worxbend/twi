@@ -62,7 +62,7 @@ func (r *runner) runRecord(ctx context.Context, args []string, stdout, stderr io
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	_, stderr = dataStreams(ctx, stdout, stderr)
-	service, err := r.dataReader(ctx, o, *transport)
+	service, err := r.openReader(ctx, o.readerRequest(*transport, false))
 	if err != nil {
 		dataDiagnostic(stderr, o, "setup_failed", err)
 		return classifyDataError(err)

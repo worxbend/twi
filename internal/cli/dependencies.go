@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
@@ -40,9 +38,7 @@ func newRunner() *runner {
 	r := &runner{environ: os.Environ(), setupInput: os.Stdin}
 	r.dataDeps = dataDeps{
 		producerDelivery: newProducerDelivery,
-		dataReader: func(ctx context.Context, o dataOptions, transport automation.Transport) (*chatservice.Service, error) {
-			return r.makeDataReader(ctx, o, transport)
-		},
+		openReader:       r.makeDataReader,
 	}
 	r.credentialDeps = credentialDeps{
 		newCredentialStore: func() (storage.CredentialStore, error) {

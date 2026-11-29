@@ -13,7 +13,6 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -117,7 +116,7 @@ var exitPins = []exitPin{
 	// T-110: the EventSub reader is up; only the sender's credential load
 	// fails (was 4).
 	{name: "chat eventsub send credential store failure is local storage", want: 7, stderr: "load credentials: store broken", args: func(t *testing.T, r *runner) []string {
-		r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+		r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
 			return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
 		}
 		r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, errors.New("store broken") }

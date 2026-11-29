@@ -122,7 +122,7 @@ func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
 			r := newTestRunner(t, "TWI_TWITCH_OAUTH_TOKEN="+tt.token)
 			r.newCredentialStore = func() (storage.CredentialStore, error) { return nil, nil }
 
-			service, err := r.makeDataReader(context.Background(), tt.options(t), tt.transport)
+			service, err := r.makeDataReader(context.Background(), tt.options(t).readerRequest(tt.transport, false))
 
 			if tt.wantCode != 0 {
 				if service != nil || err == nil || !strings.Contains(err.Error(), tt.wantErr) || classifyDataError(err) != tt.wantCode {

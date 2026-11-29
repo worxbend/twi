@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/history/sqlite"
@@ -130,7 +129,7 @@ func runRecordOverflowScript(t *testing.T, selected, ready []string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
 	r := newTestRunner(t)
-	r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+	r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
 		dials := 0
 		return chatservice.New(chatservice.Config{
 			Channels:      twitchtest.MustChannels(selected...),
@@ -252,7 +251,7 @@ func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
 	r := newTestRunner(t)
-	r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+	r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
 		return chatservice.New(chatservice.Config{
 			Channels: twitchtest.MustChannels("alpha", "beta"),
 			Factory:  func(context.Context) (chatservice.Reader, error) { return storageFailureReader{}, nil },

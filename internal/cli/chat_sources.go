@@ -55,7 +55,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		}
 	}()
 	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.dataReader(parent, dataOptions{account: opts.account, channels: stringList(cfg.DefaultChannels), configPath: opts.configPath, connectTimeout: defaultConnectTimeout}, opts.transport)
+		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: defaultConnectTimeout})
 	}, opts.transport, recorder)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history/sqlite"
 	"github.com/worxbend/twi/internal/twitch"
@@ -117,7 +116,7 @@ func TestRecordPersistsGapReasonsVerbatim(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "private", "history.db")
 			r := newTestRunner(t)
-			r.dataReader = func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error) {
+			r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
 				cfg := tt.config()
 				cfg.Channels = twitchtest.MustChannels("alpha")
 				return chatservice.New(cfg)

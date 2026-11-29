@@ -16,19 +16,20 @@ import (
 	"time"
 )
 
-func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport automation.Transport, partial ...bool) (*chatservice.Service, error) {
-	if transport == automation.TransportEventSub && len(o.channels) > eventsub.MaxReadChannels {
+// makeDataReader opens the headless reader req selects, with the saved
+// credentials of req.Account.
+func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatservice.Service, error) {
+	if req.Transport == automation.TransportEventSub && len(req.Channels) > eventsub.MaxReadChannels {
 		return nil, fmt.Errorf("EventSub supports up to %d selected channels", eventsub.MaxReadChannels)
 	}
-	allowPartial := len(partial) > 0 && partial[0]
-	if err := validateAccount(o.account); err != nil {
+	if err := validateAccount(req.Account); err != nil {
 		return nil, err
 	}
-	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: o.configPath})
+	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: req.ConfigPath})
 	if err != nil {
 		return nil, dataLocalError{err}
 	}
-	credentialStatus, err := r.applyAccountCredentials(ctx, &cfg, o.account)
+	credentialStatus, err := r.applyAccountCredentials(ctx, &cfg, req.Account)
 	if err != nil {
 		return nil, dataLocalError{err}
 	}
@@ -36,15 +37,15 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport au
 		return nil, fmt.Errorf("auth_scope_missing: missing credentials; run twi login --capability chat-read: %w", twitch.ErrAuthFailed)
 	}
 	required := []auth.Scope{auth.ScopeChatRead}
-	if transport == automation.TransportEventSub {
+	if req.Transport == automation.TransportEventSub {
 		required = []auth.Scope{auth.ScopeUserReadChat}
 	}
 	manager := runtimeauth.New(newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...))
 	factory := func(context.Context) (chatservice.Reader, error) {
-		return irc.NewClient(headlessIRCConfig(manager, []string(o.channels)))
+		return irc.NewClient(headlessIRCConfig(manager, req.Channels))
 	}
-	if transport == automation.TransportEventSub {
-		factory, err = eventSubFactory(cfg, manager, []string(o.channels), allowPartial, o.connectTimeout)
+	if req.Transport == automation.TransportEventSub {
+		factory, err = eventSubFactory(cfg, manager, req.Channels, req.AllowPartial, req.ConnectTimeout)
 		if err != nil {
 			return nil, err
 		}
@@ -56,11 +57,11 @@ func (r *runner) makeDataReader(ctx context.Context, o dataOptions, transport au
 		}
 		return readerFactory(ctx)
 	}
-	selected, err := twitch.ParseChannels(o.channels)
+	selected, err := twitch.ParseChannels(req.Channels)
 	if err != nil {
 		return nil, err
 	}
-	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: allowPartial, Factory: factory, Channels: selected, ConnectTimeout: o.connectTimeout, Validate: manager.Validate})
+	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: req.AllowPartial, Factory: factory, Channels: selected, ConnectTimeout: req.ConnectTimeout, Validate: manager.Validate})
 }
 func isAuthDataError(err error) bool { return errors.Is(err, twitch.ErrAuthFailed) }
 

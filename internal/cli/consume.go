@@ -34,7 +34,7 @@ func (r *runner) runConsume(ctx context.Context, args []string, stdout, stderr i
 	if o.historical {
 		return consumeHistory(ctx, o, start, stdout, stderr)
 	}
-	service, err := r.makeDataReader(ctx, o.dataOptions, o.transport, o.allowPartial)
+	service, err := r.openReader(ctx, o.readerRequest(o.transport, o.allowPartial))
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 			return exitOK

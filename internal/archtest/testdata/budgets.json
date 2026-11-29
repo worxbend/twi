@@ -66,7 +66,7 @@
     "func:internal/twitch/irc.TestNormalizeIRCPrivateMessage": 81,
     "func:internal/twitch/irc.TestNormalizeIRCProtocolEvents": 136,
     "package-lines:internal/app": 12782,
-    "package-lines:internal/cli": 5583,
+    "package-lines:internal/cli": 5603,
     "params:internal/app.gradientForegroundText": 6,
     "params:internal/app.paneWidthOrDefault": 6,
     "params:internal/app.shellModel.paneTitleLine": 7,

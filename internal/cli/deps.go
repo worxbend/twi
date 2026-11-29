@@ -7,7 +7,6 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -25,7 +24,7 @@ import (
 // dataDeps opens the headless chat reader and the producer delivery.
 type dataDeps struct {
 	producerDelivery func(context.Context, config.Config, credentialLoadStatus, producerOptions) (*producer.Service, error)
-	dataReader       func(context.Context, dataOptions, automation.Transport) (*chatservice.Service, error)
+	openReader       func(context.Context, ReaderRequest) (*chatservice.Service, error)
 }
 
 // credentialDeps opens the default and the named credential stores.
