@@ -104,7 +104,7 @@ func splitMentionFragments(raw string) []twitch.MessageFragment {
 }
 
 func isMentionRune(r rune) bool {
-	return twitch.IsLoginRune(r)
+	return twitch.IsMentionRune(r)
 }
 
 func coalesceMessageFragments(in []twitch.MessageFragment) []twitch.MessageFragment {

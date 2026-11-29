@@ -136,12 +136,12 @@ func mentionTextMatches(text, target string) bool {
 func textHasMention(text, target string) bool {
 	runes := []rune(text)
 	for i := 0; i < len(runes); i++ {
-		if runes[i] != '@' || i+1 >= len(runes) || !twitch.IsLoginRune(runes[i+1]) {
+		if runes[i] != '@' || i+1 >= len(runes) || !twitch.IsMentionRune(runes[i+1]) {
 			continue
 		}
 		start := i + 1
 		end := start + 1
-		for end < len(runes) && twitch.IsLoginRune(runes[end]) {
+		for end < len(runes) && twitch.IsMentionRune(runes[end]) {
 			end++
 		}
 		mention := strings.ToLower(string(runes[start:end]))
@@ -164,7 +164,7 @@ func normalizeMentionLogin(value string) string {
 	}
 	runes := []rune(value)
 	end := 0
-	for end < len(runes) && twitch.IsLoginRune(runes[end]) {
+	for end < len(runes) && twitch.IsMentionRune(runes[end]) {
 		end++
 	}
 	if end == 0 {

@@ -49,7 +49,7 @@ func TestBareAccessToken(t *testing.T) {
 	}
 }
 
-func TestIsLoginRune(t *testing.T) {
+func TestIsMentionRune(t *testing.T) {
 	tests := []struct {
 		name string
 		r    rune
@@ -68,8 +68,8 @@ func TestIsLoginRune(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := twitch.IsLoginRune(tt.r); got != tt.want {
-				t.Fatalf("IsLoginRune(%q) = %v, want %v", tt.r, got, tt.want)
+			if got := twitch.IsMentionRune(tt.r); got != tt.want {
+				t.Fatalf("IsMentionRune(%q) = %v, want %v", tt.r, got, tt.want)
 			}
 		})
 	}

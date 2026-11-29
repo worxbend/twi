@@ -61,7 +61,7 @@ func composerMentionPrefix(text string) (string, bool) {
 	}
 	prefix := text[index+1:]
 	for _, r := range prefix {
-		if !twitch.IsLoginRune(r) {
+		if !twitch.IsMentionRune(r) {
 			return "", false
 		}
 	}

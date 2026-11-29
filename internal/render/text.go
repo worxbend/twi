@@ -31,7 +31,7 @@ func fragmentsWidth(fragments []Fragment) int {
 // is how the renderer finds where an "@name" mention ends.
 func isMentionPart(cluster string) bool {
 	for _, r := range cluster {
-		return twitch.IsLoginRune(r)
+		return twitch.IsMentionRune(r)
 	}
 	return false
 }

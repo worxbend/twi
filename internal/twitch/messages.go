@@ -40,18 +40,20 @@ func BareAccessToken(value string) string {
 	return value
 }
 
-// IsLoginRune reports whether r can appear in a Twitch login name.
+// IsMentionRune reports whether r can continue an "@name" mention in chat
+// text: letters, digits and underscore, in any script.
 //
-// Twitch logins are letters, digits and underscore. Four packages needed to
-// know this -- the IRC normalizer splitting mentions out of message text, the
-// renderer doing the same for display, the message filter, and mention
-// autocomplete -- and each had written the predicate out itself. What a login
-// is made of is a fact about Twitch, so it belongs with the rest of the model.
+// This is deliberately wider than a login. A channel login is ASCII
+// [a-z0-9_] (ParseChannel), but mentions are found in what people type, so
+// "@Zoë" stays one mention rather than ending at the "ë". Four packages need
+// the predicate -- the IRC normalizer splitting mentions out of message text,
+// the renderer doing the same for display, the message filter, and mention
+// autocomplete -- so it lives with the rest of the model.
 //
 // Only the predicate is shared. The loops that use it genuinely differ: one
 // stops at the first non-login rune, another strips a leading "@", another
 // truncates. Sharing those would merge behaviors that are not the same.
-func IsLoginRune(r rune) bool {
+func IsMentionRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
