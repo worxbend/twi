@@ -12,7 +12,7 @@ import (
 
 func TestRunMockRendersInitialShellForNonInteractiveOutput(t *testing.T) {
 	cfg := config.Default()
-	cfg.DefaultChannels = []string{"example"}
+	cfg.Chat.DefaultChannels = []string{"example"}
 
 	var out bytes.Buffer
 	if err := RunMock(&out, cfg); err != nil {

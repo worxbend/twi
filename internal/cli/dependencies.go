@@ -49,7 +49,7 @@ func newRunner() *runner {
 	}
 	r.chatDeps = chatDeps{
 		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentialHolder, logger debuglog.Logger, credentialStatus credentialLoadStatus, recorder livechat.Recorder) (livechat.Source, error) {
-			return livechat.NewIRCSource(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.DefaultChannels), recorder, logger)
+			return livechat.NewIRCSource(ctx, liveIRCTransportFactory(cfg, holder, logger, credentialStatus), channelKeys(cfg.Chat.DefaultChannels), recorder, logger)
 		},
 		newLiveClientOptionsWithHolder: newLiveClientOptions,
 		runLiveChat:                    runClientWithDesktopNotifier,

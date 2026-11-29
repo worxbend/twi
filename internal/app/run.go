@@ -49,13 +49,13 @@ func RunClientWithOptions(w io.Writer, cfg config.Config, client livechat.Source
 	// No configured channel is a supported start: the shell opens on the
 	// empty state and waits for the /channels picker.
 	channel := ""
-	if len(cfg.DefaultChannels) > 0 {
-		channel = cfg.DefaultChannels[0]
+	if len(cfg.Chat.DefaultChannels) > 0 {
+		channel = cfg.Chat.DefaultChannels[0]
 	}
 
 	interactive := isInteractiveTerminal(w)
 	model := newLiveModelWithClockAndOptions(channel, cfg, client, nil, opts)
-	model.debugAppStart("live", len(configuredChannels(channel, cfg.DefaultChannels)))
+	model.debugAppStart("live", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
 	if !interactive {
 		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
 		return err

@@ -17,13 +17,13 @@ func TestDefaultConfigValidates(t *testing.T) {
 // loaded, in the order a config file lists the settings.
 func TestValidateReportsEveryUnknownMode(t *testing.T) {
 	cfg := Default()
-	cfg.Features.AvatarMode = "nonsense-avatar"
-	cfg.Features.AnimationMode = "nonsense-animation"
-	cfg.Features.ThemeName = "nonsense-theme"
-	cfg.Features.StreamStatusMode = "nonsense-status"
-	cfg.Features.EmoteAutocompleteMode = "nonsense-emote"
-	cfg.Features.MessageLayout = "nonsense-layout"
-	cfg.Features.BadgeMode = "nonsense-badge"
+	cfg.UI.AvatarMode = "nonsense-avatar"
+	cfg.UI.AnimationMode = "nonsense-animation"
+	cfg.UI.ThemeName = "nonsense-theme"
+	cfg.UI.StreamStatusMode = "nonsense-status"
+	cfg.UI.EmoteAutocompleteMode = "nonsense-emote"
+	cfg.UI.MessageLayout = "nonsense-layout"
+	cfg.UI.BadgeMode = "nonsense-badge"
 
 	want := []Problem{
 		{Key: "avatar_mode", Value: "nonsense-avatar"},
@@ -43,7 +43,7 @@ func TestValidateReportsEveryUnknownMode(t *testing.T) {
 // display, but doctor has always called such a value unknown.
 func TestValidateMatchesValuesExactly(t *testing.T) {
 	cfg := Default()
-	cfg.Features.MessageLayout = " Grouped "
+	cfg.UI.MessageLayout = " Grouped "
 	want := []Problem{{Key: "message_layout", Value: " Grouped "}}
 	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
@@ -54,8 +54,8 @@ func TestValidateMatchesValuesExactly(t *testing.T) {
 // problem; a blank mode elsewhere is.
 func TestValidateAcceptsBlankThemeOnly(t *testing.T) {
 	cfg := Default()
-	cfg.Features.ThemeName = "  "
-	cfg.Features.AvatarMode = ""
+	cfg.UI.ThemeName = "  "
+	cfg.UI.AvatarMode = ""
 	want := []Problem{{Key: "avatar_mode", Value: ""}}
 	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)
@@ -72,7 +72,7 @@ func TestEveryAcceptedThemeNameResolves(t *testing.T) {
 	}
 	for _, name := range names {
 		cfg := Default()
-		cfg.Features.ThemeName = name
+		cfg.UI.ThemeName = name
 		if problems := cfg.Validate(theme.Names()); len(problems) != 0 {
 			t.Errorf("theme_name %q: Validate() = %+v, want no problems", name, problems)
 		}

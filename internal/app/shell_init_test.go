@@ -179,7 +179,7 @@ func TestNextClientModerationCommandIsNilForSourcesWithoutModeration(t *testing.
 // and closes the client.
 func TestRunClientWithoutTerminalPrintsOneFrameAndClosesClient(t *testing.T) {
 	cfg := config.Default()
-	cfg.DefaultChannels = []string{"example"}
+	cfg.Chat.DefaultChannels = []string{"example"}
 	client := livechattest.NewFake(1)
 	var out bytes.Buffer
 

@@ -184,7 +184,7 @@ func TestSplashAdvertisesTheSkip(t *testing.T) {
 // anyone who has already asked for no motion.
 func TestSplashDisabledWhenAnimationIsOff(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	if model.splashActive() {
 		t.Fatal("splash is active with animation_mode=off")
@@ -237,7 +237,7 @@ func splashChatRowsPlain(t *testing.T, fraction float64) []string {
 
 func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
+	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
 	model.frames.splashUntil = time.Now().Add(splashDuration)
@@ -262,7 +262,7 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 
 func TestSplashClearsAfterDeadlineWithoutKeypress(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
+	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
 	model.frames.splashUntil = time.Now().Add(-time.Millisecond)

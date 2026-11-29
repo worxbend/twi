@@ -41,7 +41,7 @@ func TestComposerMentionPrefixOnlyMatchesWordLeadingAt(t *testing.T) {
 func mentionTestModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 90, 22
 	model.focus = focusComposer

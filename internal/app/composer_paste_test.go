@@ -13,7 +13,7 @@ import (
 func composerTestModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
 	model.focus = focusComposer

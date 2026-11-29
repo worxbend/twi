@@ -13,8 +13,8 @@ import (
 
 func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 	model.width = 88
@@ -72,8 +72,8 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 
 func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta", "gamma"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	model := newMockModel("alpha", cfg)
 	model.channels.ensure("alpha").status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: "alpha"}
 	model.channels.ensure("beta").status = livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: "beta"}

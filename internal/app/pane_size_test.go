@@ -14,8 +14,8 @@ import (
 func paneTestModel(t *testing.T, width, height int) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModelWithClock("alpha", cfg, &appFakeClock{now: time.Now()})
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	return updated.(shellModel)
@@ -208,10 +208,10 @@ func TestHiddenActivityStaysHiddenAcrossResize(t *testing.T) {
 
 func TestConfiguredPaneWidthsApply(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
-	cfg.Features.SidebarWidth = 30
-	cfg.Features.ActivityWidth = 40
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.SidebarWidth = 30
+	cfg.UI.ActivityWidth = 40
 	model := newMockModelWithClock("alpha", cfg, &appFakeClock{now: time.Now()})
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	model = updated.(shellModel)
@@ -233,8 +233,8 @@ func TestConfiguredPaneWidthsApply(t *testing.T) {
 // with no chat in it.
 func TestConfiguredPaneWidthsAreClampedNotHonoredBlindly(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.ActivityWidth = 500
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.ActivityWidth = 500
 	model := newMockModelWithClock("alpha", cfg, &appFakeClock{now: time.Now()})
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	model = updated.(shellModel)

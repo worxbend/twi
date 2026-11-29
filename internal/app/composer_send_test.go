@@ -175,7 +175,7 @@ func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testi
 
 func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	cfg.Twitch.Username = "self_user"
 	client := livechattest.NewFake(1)
 	acceptedAt := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
@@ -376,8 +376,8 @@ func TestLiveShellRateLimitedSendShowsReasonAndRestoresComposer(t *testing.T) {
 
 func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(3)
 	for _, queued := range []struct {
 		result livechat.SendResult

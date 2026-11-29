@@ -42,13 +42,13 @@ func TestLoadPrecedence(t *testing.T) {
 	if cfg.Twitch.OAuthToken != "file_token" {
 		t.Fatalf("token = %q, want file_token", cfg.Twitch.OAuthToken)
 	}
-	if !reflect.DeepEqual(cfg.DefaultChannels, []string{"cli"}) {
-		t.Fatalf("channels = %#v, want cli override", cfg.DefaultChannels)
+	if !reflect.DeepEqual(cfg.Chat.DefaultChannels, []string{"cli"}) {
+		t.Fatalf("channels = %#v, want cli override", cfg.Chat.DefaultChannels)
 	}
-	if cfg.Features.AnimationMode != "reduced" {
-		t.Fatalf("animation mode = %q, want reduced", cfg.Features.AnimationMode)
+	if cfg.UI.AnimationMode != "reduced" {
+		t.Fatalf("animation mode = %q, want reduced", cfg.UI.AnimationMode)
 	}
-	if cfg.Features.EnableMouse {
+	if cfg.UI.EnableMouse {
 		t.Fatal("enable mouse = true, want file value false")
 	}
 }
@@ -59,7 +59,7 @@ func TestLoadMouseFeatureFromEnvAndConfigShow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if cfg.Features.EnableMouse {
+	if cfg.UI.EnableMouse {
 		t.Fatal("EnableMouse = true, want false from env")
 	}
 	if !strings.Contains(cfg.RedactedString(), "enable_mouse = false") {

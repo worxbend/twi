@@ -45,7 +45,7 @@ func runProfileList(environ, args []string, stdout, stderr io.Writer) exitCode {
 	if !ok {
 		return exitInternal
 	}
-	active := strings.ToLower(strings.TrimSpace(cfg.Features.ThemeName))
+	active := strings.ToLower(strings.TrimSpace(cfg.UI.ThemeName))
 	for _, name := range theme.Names() {
 		marker := "  "
 		if name == active {
@@ -65,8 +65,8 @@ func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
 	if !ok {
 		return exitInternal
 	}
-	palette := theme.Resolve(cfg.Features.ThemeName, theme.Palette(cfg.Features.ThemeCustom))
-	fmt.Fprintf(stdout, "theme_name = %s\n", cfg.Features.ThemeName)
+	palette := theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom))
+	fmt.Fprintf(stdout, "theme_name = %s\n", cfg.UI.ThemeName)
 	fmt.Fprintf(stdout, "background = %s\n", palette.Background)
 	fmt.Fprintf(stdout, "foreground = %s\n", palette.Foreground)
 	fmt.Fprintf(stdout, "accent = %s\n", palette.Accent)
@@ -133,18 +133,18 @@ func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
 		reportLoadConfigError(stderr, err)
 		return exitInternal
 	}
-	cfg.Features.ThemeName = name
+	cfg.UI.ThemeName = name
 	if name == theme.ThemeCustom {
 		colors := []colorFlag{
-			{"background", &cfg.Features.ThemeCustom.Background, background},
-			{"foreground", &cfg.Features.ThemeCustom.Foreground, foreground},
-			{"accent", &cfg.Features.ThemeCustom.Accent, accent},
-			{"muted", &cfg.Features.ThemeCustom.Muted, muted},
-			{"border", &cfg.Features.ThemeCustom.Border, border},
-			{"surface", &cfg.Features.ThemeCustom.Surface, surface},
-			{"warning", &cfg.Features.ThemeCustom.Warning, warning},
-			{"error", &cfg.Features.ThemeCustom.Error, errorColor},
-			{"success", &cfg.Features.ThemeCustom.Success, success},
+			{"background", &cfg.UI.ThemeCustom.Background, background},
+			{"foreground", &cfg.UI.ThemeCustom.Foreground, foreground},
+			{"accent", &cfg.UI.ThemeCustom.Accent, accent},
+			{"muted", &cfg.UI.ThemeCustom.Muted, muted},
+			{"border", &cfg.UI.ThemeCustom.Border, border},
+			{"surface", &cfg.UI.ThemeCustom.Surface, surface},
+			{"warning", &cfg.UI.ThemeCustom.Warning, warning},
+			{"error", &cfg.UI.ThemeCustom.Error, errorColor},
+			{"success", &cfg.UI.ThemeCustom.Success, success},
 		}
 		if err := applyColorFlags(colors); err != nil {
 			fmt.Fprintln(stderr, err)

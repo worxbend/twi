@@ -50,7 +50,7 @@ func liveIRCConfig(cfg config.Config, holder *credentialHolder, account ircAuth,
 		Username:       creds.Username,
 		OAuthToken:     creds.OAuthToken.Reveal(),
 		Secrets:        ircSecrets(creds),
-		Channels:       cfg.DefaultChannels,
+		Channels:       cfg.Chat.DefaultChannels,
 		DebugLogger:    logger,
 		OnOAuthRefresh: account.onRefresh,
 	}

@@ -14,7 +14,7 @@ import (
 func clearTestModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 	state := model.activeChannelState()
 	state.messages = []twitch.ChatMessage{

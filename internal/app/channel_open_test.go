@@ -40,8 +40,8 @@ func (c *joiningChatClient) PartChannel(_ context.Context, channel string) error
 func emptyChannelModel(t *testing.T, client livechat.Source) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = nil
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = nil
 	model := newLiveModelWithClockAndOptions("", cfg, client, nil, ClientOptions{})
 	model.width, model.height = 96, 24
 	return model
@@ -145,8 +145,8 @@ func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
 
 func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha"}
 	model := newMockModel("alpha", cfg)
 	model.followedChannelList = []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
@@ -211,8 +211,8 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 func twoChannelHarness(t *testing.T, client livechat.Source) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	return newLiveHarness(t, "alpha", cfg, client)
 }
 
@@ -274,8 +274,8 @@ func TestReconnectCompletionAfterCloseDoesNotResurrectChannel(t *testing.T) {
 
 func TestReconnectWithNoChannelOpenReportsOnEmptyState(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = nil
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = nil
 	h := newLiveHarness(t, "", cfg, livechattest.NewFake(1))
 
 	h.run(h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}))

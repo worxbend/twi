@@ -12,7 +12,7 @@ import (
 func TestTabBarShowsConfiguredUsernameAndActiveChat(t *testing.T) {
 	cfg := config.Default()
 	cfg.Twitch.Username = "viewer"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
 
 	line := ansi.Strip(model.tabBarLine(88))

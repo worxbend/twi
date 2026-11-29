@@ -31,7 +31,7 @@ const (
 
 // themeSettingsNames lists the selectable entries: every built-in preset in
 // stable order, plus a trailing "custom" entry that previews whatever
-// cfg.Features.ThemeCustom currently holds. The preset list is static, so it
+// cfg.UI.ThemeCustom currently holds. The preset list is static, so it
 // is computed once instead of being re-copied on every render.
 var themeSettingsNames = sync.OnceValue(theme.Names)
 
@@ -45,7 +45,7 @@ func (m *shellModel) toggleThemeSettings() {
 	names := themeSettingsNames()
 	selected := 0
 	for i, name := range names {
-		if strings.EqualFold(name, m.effectiveConfig.Features.ThemeName) {
+		if strings.EqualFold(name, m.effectiveConfig.UI.ThemeName) {
 			selected = i
 			break
 		}
@@ -53,7 +53,7 @@ func (m *shellModel) toggleThemeSettings() {
 	m.themeSettings = themeSettingsState{
 		open:            true,
 		selected:        selected,
-		originalName:    m.effectiveConfig.Features.ThemeName,
+		originalName:    m.effectiveConfig.UI.ThemeName,
 		originalPalette: m.theme,
 	}
 }
@@ -103,7 +103,7 @@ func (m *shellModel) setThemeSettingsSelection(selected int) {
 		return
 	}
 	m.themeSettings.selected = selected
-	m.theme = theme.Resolve(names[selected], theme.Palette(m.effectiveConfig.Features.ThemeCustom))
+	m.theme = theme.Resolve(names[selected], theme.Palette(m.effectiveConfig.UI.ThemeCustom))
 }
 
 // persistSelectedTheme writes the previewed theme to the effective config
@@ -117,7 +117,7 @@ func (m shellModel) persistSelectedTheme() (shellModel, tea.Cmd) {
 		return m, nil
 	}
 	cfg := m.effectiveConfig
-	cfg.Features.ThemeName = names[selected]
+	cfg.UI.ThemeName = names[selected]
 	if err := config.WriteNonSecretFile(cfg.Path, cfg); err != nil {
 		m.themeSettings.saveError = "save failed: " + config.RedactDisplayValue(err.Error())
 		return m, nil
@@ -228,7 +228,7 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 		prefix, prefixColor = "❯ ", m.theme.Accent
 	}
 	label := name
-	if strings.EqualFold(name, m.effectiveConfig.Features.ThemeName) {
+	if strings.EqualFold(name, m.effectiveConfig.UI.ThemeName) {
 		label += " (active)"
 	}
 
@@ -244,10 +244,10 @@ func (m shellModel) themeSettingsEntryLine(name string, width int, selected bool
 	}
 
 	write(prefix, prefixColor, selected)
-	write(termtext.Fit(label, themeSettingsLabelWidth(m.effectiveConfig.Features.ThemeName)), m.theme.Foreground, selected)
+	write(termtext.Fit(label, themeSettingsLabelWidth(m.effectiveConfig.UI.ThemeName)), m.theme.Foreground, selected)
 	if width-used >= themeSwatchWidth()+2 {
 		write("  ", m.theme.Muted, false)
-		palette := theme.Resolve(name, theme.Palette(m.effectiveConfig.Features.ThemeCustom))
+		palette := theme.Resolve(name, theme.Palette(m.effectiveConfig.UI.ThemeCustom))
 		for _, color := range themeSwatchColors(palette) {
 			// An unset slot (an empty "custom" palette) would otherwise paint a
 			// solid block in the terminal's default foreground and read as a

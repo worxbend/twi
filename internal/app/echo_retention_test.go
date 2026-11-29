@@ -12,9 +12,9 @@ import (
 
 func echoRetentionModel() shellModel {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.ScrollbackLimit = 32
-	cfg.DefaultChannels = []string{"alpha"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.ScrollbackLimit = 32
+	cfg.Chat.DefaultChannels = []string{"alpha"}
 	return newShellModel("alpha", cfg, nil)
 }
 func TestLocalEchoTrackingRemainsBounded(t *testing.T) {

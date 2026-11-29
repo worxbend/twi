@@ -14,7 +14,7 @@ import (
 // 498 runes stops at the 500-rune cap, and the composer says so.
 func TestEmotePickerSelectionAtTheDraftCap(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
 	draft := strings.Repeat("x", twitch.MaxChatMessageRunes-2)
 	h.channel("alpha").composerText = draft
@@ -31,7 +31,7 @@ func TestEmotePickerSelectionAtTheDraftCap(t *testing.T) {
 
 func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 18
 
@@ -72,7 +72,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 
 func TestEmotePickerEscCancelsWithoutInserting(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 18
 
@@ -90,7 +90,7 @@ func TestEmotePickerEscCancelsWithoutInserting(t *testing.T) {
 
 func TestEmotePickerAndCommandPaletteAreMutuallyExclusive(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 18
 

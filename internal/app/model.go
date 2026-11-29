@@ -136,36 +136,36 @@ var _ tea.Model = shellModel{}
 // which is everything both the mock and live sources share.
 //
 // It exists because the two constructors were maintained by hand and drifted:
-// the live one silently never read cfg.Features.MessageLayout, BadgeMode,
+// the live one silently never read cfg.UI.MessageLayout, BadgeMode,
 // HighlightEmotes or FullUsername, so four settings that config parses,
 // doctor validates and the display toggles persist to disk did nothing in the
 // only mode that talks to Twitch. Callers add only their source-specific
 // tail, so a new feature flag cannot be wired into one path and not the other.
 func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellModel {
-	animationConfig := animationConfigFor(cfg.Features.AnimationMode)
+	animationConfig := animationConfigFor(cfg.UI.AnimationMode)
 	channels := newChannelStateSet(
-		configuredChannels(channel, cfg.DefaultChannels),
+		configuredChannels(channel, cfg.Chat.DefaultChannels),
 		animationConfig,
 		clock,
-		cfg.Features.ScrollbackLimit,
+		cfg.Chat.ScrollbackLimit,
 	)
 	return shellModel{
 		channels:      channels,
 		rowCache:      newChatRowCache(),
-		theme:         theme.Resolve(cfg.Features.ThemeName, theme.Palette(cfg.Features.ThemeCustom)),
+		theme:         theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
 		mentionLogin:  cfg.Twitch.Username,
 		animationMode: string(animationConfig.Mode),
-		mouseEnabled:  cfg.Features.EnableMouse,
-		avatarMode:    cfg.Features.AvatarMode,
+		mouseEnabled:  cfg.UI.EnableMouse,
+		avatarMode:    cfg.UI.AvatarMode,
 		display: displayState{
-			messageLayout:   display.NormalizeLayoutMode(cfg.Features.MessageLayout),
-			badgeMode:       display.NormalizeBadgeMode(cfg.Features.BadgeMode),
-			highlightEmotes: cfg.Features.HighlightEmotes,
-			fullUsername:    cfg.Features.FullUsername,
+			messageLayout:   display.NormalizeLayoutMode(cfg.UI.MessageLayout),
+			badgeMode:       display.NormalizeBadgeMode(cfg.UI.BadgeMode),
+			highlightEmotes: cfg.UI.HighlightEmotes,
+			fullUsername:    cfg.UI.FullUsername,
 		},
 		panes: paneState{
-			sidebarWidthOverride:  cfg.Features.SidebarWidth,
-			activityWidthOverride: cfg.Features.ActivityWidth,
+			sidebarWidthOverride:  cfg.UI.SidebarWidth,
+			activityWidthOverride: cfg.UI.ActivityWidth,
 		},
 		debugRecording:  cfg.Debug.Enabled,
 		effectiveConfig: cfg,

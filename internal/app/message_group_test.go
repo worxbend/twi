@@ -116,7 +116,7 @@ func TestAuthorlessEventsRemainSeparateGroups(t *testing.T) {
 
 func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 12
 	state := model.activeChannelState()
@@ -212,7 +212,7 @@ func TestMessageGroupSeparatorPreservesResponsiveWidth(t *testing.T) {
 
 func groupedChatTestModel() shellModel {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
 	model.activeChannelState().messages = []twitch.ChatMessage{

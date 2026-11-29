@@ -16,8 +16,8 @@ import (
 func openChannelPickerModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha"}
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 96, 24
 	model.followedChannelList = []broadcast.FollowedChannel{
@@ -181,8 +181,8 @@ func TestChannelPickerViewGolden(t *testing.T) {
 		name := fmt.Sprintf("channel-picker-follows-%d", count)
 		t.Run(name, func(t *testing.T) {
 			cfg := config.Default()
-			cfg.Features.AnimationMode = "off"
-			cfg.DefaultChannels = []string{"alpha"}
+			cfg.UI.AnimationMode = "off"
+			cfg.Chat.DefaultChannels = []string{"alpha"}
 			h := newMockHarness(t, "alpha", cfg, nil)
 			h.resize(96, 24)
 			h.m.followedChannelList = follows[:count]

@@ -26,7 +26,7 @@ func (m *shellModel) cycleMessageLayout() {
 		m.display.messageLayout = display.LayoutInline
 	}
 	m.persistDisplayPreference("layout "+string(m.display.messageLayout), func(cfg *config.Config) {
-		cfg.Features.MessageLayout = string(m.display.messageLayout)
+		cfg.UI.MessageLayout = string(m.display.messageLayout)
 	})
 }
 
@@ -41,7 +41,7 @@ func (m *shellModel) cycleBadgeMode() {
 		m.display.badgeMode = display.BadgeModeGlyph
 	}
 	m.persistDisplayPreference("badges "+string(m.display.badgeMode), func(cfg *config.Config) {
-		cfg.Features.BadgeMode = string(m.display.badgeMode)
+		cfg.UI.BadgeMode = string(m.display.badgeMode)
 	})
 }
 
@@ -49,7 +49,7 @@ func (m *shellModel) cycleBadgeMode() {
 func (m *shellModel) toggleEmoteHighlight() {
 	m.display.highlightEmotes = !m.display.highlightEmotes
 	m.persistDisplayPreference(onOffLabel("emote highlight", m.display.highlightEmotes), func(cfg *config.Config) {
-		cfg.Features.HighlightEmotes = m.display.highlightEmotes
+		cfg.UI.HighlightEmotes = m.display.highlightEmotes
 	})
 }
 
@@ -57,7 +57,7 @@ func (m *shellModel) toggleEmoteHighlight() {
 func (m *shellModel) toggleFullUsername() {
 	m.display.fullUsername = !m.display.fullUsername
 	m.persistDisplayPreference(onOffLabel("full usernames", m.display.fullUsername), func(cfg *config.Config) {
-		cfg.Features.FullUsername = m.display.fullUsername
+		cfg.UI.FullUsername = m.display.fullUsername
 	})
 }
 

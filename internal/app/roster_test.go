@@ -142,7 +142,7 @@ func TestRosterEvictionIsBatchedPastTheCap(t *testing.T) {
 
 func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 120, 24
 	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
@@ -177,7 +177,7 @@ func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 
 func TestMembershipBurstCollapsesIntoOneSummaryRow(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 
@@ -209,7 +209,7 @@ func TestMembershipBurstCollapsesIntoOneSummaryRow(t *testing.T) {
 
 func TestChatPaneTitleAlwaysShowsActiveChatterCount(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 100, 24
 
@@ -232,7 +232,7 @@ func TestChatPaneTitleAlwaysShowsActiveChatterCount(t *testing.T) {
 
 func TestClosedMembershipStreamDoesNotReportDisconnect(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	before := model.activeChannelState().status.Status
 
@@ -253,7 +253,7 @@ func TestClosedMembershipStreamDoesNotReportDisconnect(t *testing.T) {
 // place in chat where the user's own broadcaster/mod badge is missing.
 func TestOwnBadgesFromUserStateAppearOnLocalEcho(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	cfg.Twitch.Username = "streamerguy"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 100, 24
@@ -281,7 +281,7 @@ func TestOwnBadgesFromUserStateAppearOnLocalEcho(t *testing.T) {
 
 func TestUserStateRecordsOwnRoleWithoutInventingMessages(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	cfg.Twitch.Username = "streamerguy"
 	model := newMockModel("alpha", cfg)
 
@@ -308,7 +308,7 @@ func TestUserStateRecordsOwnRoleWithoutInventingMessages(t *testing.T) {
 
 func TestClosedUserStateStreamIsNotAFailure(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	before := model.activeChannelState().status.Status
 

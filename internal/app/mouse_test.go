@@ -91,8 +91,8 @@ func TestWheelStillScrollsChatWithNoOverlayOpen(t *testing.T) {
 
 func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
 	model.channels.ensure("alpha").messages = numberedMockMessages("alpha", 12)
 	model.channels.ensure("beta").messages = numberedMockMessages("beta", 3)
@@ -177,8 +177,8 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 
 func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.EnableMouse = false
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.EnableMouse = false
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
 	model.channels.ensure("alpha").messages = numberedMockMessages("alpha", 12)
 
@@ -216,9 +216,9 @@ func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 
 func TestClickTabBarWithCompactFallback(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.EnableMouse = true
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.EnableMouse = true
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 20, Height: 16})
 	model = updated.(shellModel)

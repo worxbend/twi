@@ -18,11 +18,11 @@ func EmoteAutocompleteModes() []string { return []string{"auto", "off"} }
 // Config is the effective application configuration after merging defaults,
 // config file values, environment variables, and CLI overrides.
 type Config struct {
-	Path            string
-	Twitch          TwitchConfig
-	DefaultChannels []string
-	Features        FeatureConfig
-	Debug           DebugConfig
+	Path   string
+	Twitch TwitchConfig
+	Chat   ChatSettings
+	UI     UIPreferences
+	Debug  DebugConfig
 	// Warnings are problems found while loading that do not stop twi, such
 	// as a config file that holds credentials but is readable by other
 	// users. Commands print them to stderr and doctor reports them.
@@ -55,32 +55,10 @@ func (c TwitchConfig) TokenCredentials() auth.TokenCredentials {
 	}
 }
 
-type FeatureConfig struct {
-	EnableMouse           bool
-	AvatarMode            string
-	AnimationMode         string
-	ThemeName             string
-	ThemeCustom           ThemeColors
-	StreamStatusMode      string
-	EmoteAutocompleteMode string
-	// MessageLayout selects the chat message arrangement: "inline",
-	// "grouped", or "compact". See internal/display.LayoutMode.
-	MessageLayout string
-	// BadgeMode selects how badges render beside a username: "glyph",
-	// "text", or "off". See internal/display.BadgeMode.
-	BadgeMode string
-	// HighlightEmotes draws emotes and emoji on a tinted chip background.
-	HighlightEmotes bool
-	// FullUsername appends the login when it differs from the display name.
-	FullUsername bool
-	// SidebarWidth and ActivityWidth override the responsive default width
-	// of the channel sidebar and the activity column, in terminal cells.
-	// Zero means "size automatically from the terminal width", which is the
-	// default and what most terminals want. Values are clamped to a usable
-	// range rather than rejected, so a config that asks for something the
-	// terminal cannot afford degrades instead of failing.
-	SidebarWidth  int
-	ActivityWidth int
+// ChatSettings are the chat session settings that are not presentation:
+// which channels to open and how much of each to keep.
+type ChatSettings struct {
+	DefaultChannels []string
 	// ScrollbackLimit caps how many messages each channel retains. Chat is
 	// unbounded upstream, and every retained message is re-rendered on each
 	// repaint, so an uncapped buffer degrades the frame time of a long
@@ -110,7 +88,8 @@ const DefaultScrollbackLimit = 2000
 
 func Default() Config {
 	return Config{
-		Features: FeatureConfig{
+		Chat: ChatSettings{ScrollbackLimit: DefaultScrollbackLimit},
+		UI: UIPreferences{
 			EnableMouse:           true,
 			AvatarMode:            "initials",
 			AnimationMode:         string(display.DefaultMotionMode),
@@ -121,7 +100,6 @@ func Default() Config {
 			BadgeMode:             string(display.DefaultBadgeMode),
 			HighlightEmotes:       true,
 			FullUsername:          false,
-			ScrollbackLimit:       DefaultScrollbackLimit,
 		},
 	}
 }

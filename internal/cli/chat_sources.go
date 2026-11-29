@@ -20,7 +20,7 @@ import (
 // runHistoryChat runs the TUI over the recorded history at opts.historyPath;
 // opts.allowSend adds the acknowledged sender of opts.account.
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) exitCode {
-	source, err := livechat.NewHistorySource(ctx, historySourceOpener(opts.historyPath), cfg.DefaultChannels, cfg.Features.ScrollbackLimit)
+	source, err := livechat.NewHistorySource(ctx, historySourceOpener(opts.historyPath), cfg.Chat.DefaultChannels, cfg.Chat.ScrollbackLimit)
 	if err != nil {
 		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -43,7 +43,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 }
 
 func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
-	recorder, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), opts.transport)
+	recorder, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), opts.transport)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -55,7 +55,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		}
 	}()
 	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: defaultConnectTimeout})
+		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: defaultConnectTimeout})
 	}, opts.transport, recorder)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))

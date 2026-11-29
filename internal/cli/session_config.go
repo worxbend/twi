@@ -29,6 +29,6 @@ func loadSessionConfigOrReport(environ []string, overrides config.Overrides, std
 // withThemeColorWarnings adds a load warning per custom theme color that is
 // not a hex color: theme owns that rule, so config cannot add it itself.
 func withThemeColorWarnings(cfg config.Config) config.Config {
-	cfg.Warnings = append(cfg.Warnings, theme.CustomColorWarnings(theme.Palette(cfg.Features.ThemeCustom))...)
+	cfg.Warnings = append(cfg.Warnings, theme.CustomColorWarnings(theme.Palette(cfg.UI.ThemeCustom))...)
 	return cfg
 }

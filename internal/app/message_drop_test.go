@@ -23,7 +23,7 @@ func (f *fakeDropCounter) DroppedMessages() uint64 { return f.dropped }
 // viewer asking why their message was ignored.
 func TestStatusLineShowsDroppedMessages(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 	model.services.client = &fakeDropCounter{dropped: 143}
 
@@ -35,7 +35,7 @@ func TestStatusLineShowsDroppedMessages(t *testing.T) {
 
 func TestStatusLineOmitsDropCounterWhenNothingDropped(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 	model.services.client = &fakeDropCounter{dropped: 0}
 
@@ -48,7 +48,7 @@ func TestStatusLineOmitsDropCounterWhenNothingDropped(t *testing.T) {
 // do not implement the capability at all.
 func TestStatusLineHandlesSourcesThatCannotDrop(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 
 	if got := model.droppedMessageCount(); got != 0 {

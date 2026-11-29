@@ -56,7 +56,7 @@ func TestFocusedPaneChromeAnimatesFromSharedFrame(t *testing.T) {
 
 func TestChatPaneChromeIsStaticWhenNotFocused(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
+	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
 	model.focus = focusSidebar
@@ -78,7 +78,7 @@ func TestChatPaneChromeIsStaticWhenNotFocused(t *testing.T) {
 // TestFocusedPaneChromeAnimatesFromSharedFrame).
 func TestChatPaneChromeAnimatesWhenFocused(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
+	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
 	model.focus = focusChat

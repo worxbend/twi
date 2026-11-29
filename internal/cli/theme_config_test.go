@@ -26,7 +26,7 @@ func TestHandEditedCustomThemeColorsResolveWithoutWarnings(t *testing.T) {
 		t.Fatalf("loadSessionConfigOrReport failed: %s", stderr.String())
 	}
 
-	palette := theme.Resolve(cfg.Features.ThemeName, theme.Palette(cfg.Features.ThemeCustom))
+	palette := theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom))
 	if palette.Accent != "#ffffff" || palette.Background != "#123456" {
 		t.Fatalf("accent, background = %q, %q; want %q, %q", palette.Accent, palette.Background, "#ffffff", "#123456")
 	}

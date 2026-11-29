@@ -55,9 +55,9 @@ func TestGroupStripeSurvivesFilterHidingAnOlderGroup(t *testing.T) {
 func newStripeHarness(t *testing.T, scrollbackLimit int) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	if scrollbackLimit > 0 {
-		cfg.Features.ScrollbackLimit = scrollbackLimit
+		cfg.Chat.ScrollbackLimit = scrollbackLimit
 	}
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.resize(100, 60)

@@ -111,10 +111,10 @@ func TestLoadIgnoresEmptyEnvValues(t *testing.T) {
 	if cfg.Twitch.ClientID != "file-client-id" {
 		t.Fatalf("client ID = %q, want file-client-id", cfg.Twitch.ClientID)
 	}
-	if !reflect.DeepEqual(cfg.DefaultChannels, []string{"fileone"}) {
-		t.Fatalf("channels = %#v, want fileone", cfg.DefaultChannels)
+	if !reflect.DeepEqual(cfg.Chat.DefaultChannels, []string{"fileone"}) {
+		t.Fatalf("channels = %#v, want fileone", cfg.Chat.DefaultChannels)
 	}
-	if cfg.Features.AnimationMode != "reduced" {
-		t.Fatalf("animation mode = %q, want reduced", cfg.Features.AnimationMode)
+	if cfg.UI.AnimationMode != "reduced" {
+		t.Fatalf("animation mode = %q, want reduced", cfg.UI.AnimationMode)
 	}
 }

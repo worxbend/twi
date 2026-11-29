@@ -61,13 +61,13 @@ func TestDoctorConfigFileCheckWarnsWhenCredentialsAreExposed(t *testing.T) {
 // the short labels, in config-file order, with each value exactly as loaded.
 func TestDoctorNamesEveryUnknownModeWithItsLabel(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AvatarMode = "a"
-	cfg.Features.AnimationMode = "b"
-	cfg.Features.ThemeName = "c"
-	cfg.Features.StreamStatusMode = "d"
-	cfg.Features.EmoteAutocompleteMode = "e"
-	cfg.Features.MessageLayout = "f"
-	cfg.Features.BadgeMode = "g"
+	cfg.UI.AvatarMode = "a"
+	cfg.UI.AnimationMode = "b"
+	cfg.UI.ThemeName = "c"
+	cfg.UI.StreamStatusMode = "d"
+	cfg.UI.EmoteAutocompleteMode = "e"
+	cfg.UI.MessageLayout = "f"
+	cfg.UI.BadgeMode = "g"
 
 	check := featureModesCheck(cfg, theme.Names())
 	const want = "; unknown: avatar=a, animation=b, theme=c, stream_status=d, " +

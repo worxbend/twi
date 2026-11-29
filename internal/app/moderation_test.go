@@ -14,7 +14,7 @@ import (
 func moderationTestModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
 
@@ -142,8 +142,8 @@ func TestModerationChatClearedEmptiesBuffer(t *testing.T) {
 // deletion in a background channel must not redact the channel on screen.
 func TestModerationTargetsNamedChannelNotActive(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"example", "other"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"example", "other"}
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
 

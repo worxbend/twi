@@ -94,7 +94,7 @@ func clientSecretCheck(cfg config.TwitchConfig) Check {
 }
 
 func featureModesCheck(cfg config.Config, themeNames []string) Check {
-	features := cfg.Features
+	features := cfg.UI
 	detail := fmt.Sprintf(
 		"avatar=%s animation=%s theme=%s stream_status=%s emote_autocomplete=%s mouse=%t layout=%s badges=%s highlight_emotes=%t full_username=%t",
 		features.AvatarMode,
@@ -150,7 +150,7 @@ func featureModeLabel(key string) string {
 // needs stream_status_mode enabled plus a Client ID and OAuth token.
 func streamStatusCheck(cfg config.Config) Check {
 	const name = "stream status polling"
-	if strings.EqualFold(strings.TrimSpace(cfg.Features.StreamStatusMode), "off") {
+	if strings.EqualFold(strings.TrimSpace(cfg.UI.StreamStatusMode), "off") {
 		return warnCheck(name, "disabled by stream_status_mode=off; the LIVE indicator will show OFFLINE")
 	}
 	var missing []string

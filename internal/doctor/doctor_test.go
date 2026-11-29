@@ -110,7 +110,7 @@ func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T
 
 func TestDoctorReportsMultipleChannelsAsConfigured(t *testing.T) {
 	cfg := config.Default()
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 
 	report := RunWithOptions(context.Background(), cfg, Options{
 		Environ:  []string{"TERM=xterm-256color"},
@@ -403,9 +403,9 @@ func TestDoctorLeftoverAssetCachePathDoesNotLeakSecrets(t *testing.T) {
 
 func TestDoctorWarnsOnUnknownThemeAndStreamStatusModes(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.ThemeName = "not-a-theme"
-	cfg.Features.StreamStatusMode = "sometimes"
-	cfg.Features.EmoteAutocompleteMode = "sometimes"
+	cfg.UI.ThemeName = "not-a-theme"
+	cfg.UI.StreamStatusMode = "sometimes"
+	cfg.UI.EmoteAutocompleteMode = "sometimes"
 
 	report := RunWithOptions(context.Background(), cfg, Options{
 		Environ:    []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
@@ -428,7 +428,7 @@ func TestDoctorStreamStatusCheckStates(t *testing.T) {
 	cacheDir := filepath.Join(t.TempDir(), "cache")
 
 	off := config.Default()
-	off.Features.StreamStatusMode = "off"
+	off.UI.StreamStatusMode = "off"
 	report := RunWithOptions(context.Background(), off, Options{CacheDir: cacheDir})
 	if check := doctorCheck(t, report, "stream status polling"); check.Status != StatusWarn {
 		t.Fatalf("stream status check with mode off = %q, want warn; detail=%q", check.Status, check.Detail)
@@ -477,8 +477,8 @@ func assertDoctorDoesNotLeak(t *testing.T, report Report, secrets ...string) {
 
 func TestDoctorWarnsOnUnknownLayoutAndBadgeModes(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.MessageLayout = "sideways"
-	cfg.Features.BadgeMode = "sparkles"
+	cfg.UI.MessageLayout = "sideways"
+	cfg.UI.BadgeMode = "sparkles"
 
 	check := featureModesCheck(cfg, theme.Names())
 	if check.Status != StatusWarn {
@@ -495,8 +495,8 @@ func TestDoctorAcceptsEveryValidLayoutAndBadgeMode(t *testing.T) {
 	for _, layout := range []string{"inline", "grouped", "compact"} {
 		for _, badges := range []string{"glyph", "text", "off"} {
 			cfg := config.Default()
-			cfg.Features.MessageLayout = layout
-			cfg.Features.BadgeMode = badges
+			cfg.UI.MessageLayout = layout
+			cfg.UI.BadgeMode = badges
 			if check := featureModesCheck(cfg, theme.Names()); check.Status != StatusOK {
 				t.Errorf("layout=%s badges=%s reported %v: %s", layout, badges, check.Status, check.Detail)
 			}

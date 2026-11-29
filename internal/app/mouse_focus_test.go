@@ -10,8 +10,8 @@ import (
 func mouseFocusModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.EnableMouse = true
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.EnableMouse = true
 	model := newMockModel("alpha", cfg)
 
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 26})
@@ -54,8 +54,8 @@ func TestClickFocusesComposerAndChat(t *testing.T) {
 
 func TestMouseFocusIgnoredWhenMouseDisabled(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.EnableMouse = false
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.EnableMouse = false
 	model := newMockModel("alpha", cfg)
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 26})
 	model = updated.(shellModel)

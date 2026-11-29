@@ -18,7 +18,7 @@ import (
 func openPaletteModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 96, 24
 	model.palette = commandPaletteState{open: true}
@@ -144,8 +144,8 @@ func TestCommandPaletteEscAndEnterStillEndTheOverlay(t *testing.T) {
 
 func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta", "gamma"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	model := newMockModel("alpha", cfg)
 	model.width = 88
 	model.height = 15
@@ -360,7 +360,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 
 func TestCommandPaletteRevealProgressesThenSettles(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
+	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 18
 
@@ -389,7 +389,7 @@ func TestCommandPaletteRevealProgressesThenSettles(t *testing.T) {
 
 func TestCommandPaletteFullyRevealedImmediatelyWhenAnimationOff(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 18
 

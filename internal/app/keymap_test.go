@@ -11,9 +11,9 @@ import (
 func keymapModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.EnableMouse = true
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.EnableMouse = true
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
 	updated, _ := model.Update(tea.WindowSizeMsg{Width: 120, Height: 26})
 	return updated.(shellModel)

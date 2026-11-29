@@ -62,11 +62,11 @@ func screenshotScenes() []screenshotScene {
 func screenshotModel(t *testing.T, theme string, layout string, width, height int) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.ThemeName = theme
-	cfg.Features.MessageLayout = layout
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.ThemeName = theme
+	cfg.UI.MessageLayout = layout
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
-	cfg.DefaultChannels = []string{"pixelforge", "synthwave", "codegolf"}
+	cfg.Chat.DefaultChannels = []string{"pixelforge", "synthwave", "codegolf"}
 
 	at := time.Date(2026, 8, 1, 20, 14, 0, 0, time.UTC)
 	now := at.Add(8 * time.Minute)

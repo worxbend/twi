@@ -39,15 +39,15 @@ func newWorkloadModel(workload tuiWorkload) (shellModel, *appFakeClock) {
 
 func buildWorkloadModel(workload tuiWorkload, clock reveal.Clock, at time.Time) shellModel {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = workload.animation
-	cfg.DefaultChannels = make([]string, workload.channels)
+	cfg.UI.AnimationMode = workload.animation
+	cfg.Chat.DefaultChannels = make([]string, workload.channels)
 	for i := range workload.channels {
-		cfg.DefaultChannels[i] = fmt.Sprintf("channel%d", i)
+		cfg.Chat.DefaultChannels[i] = fmt.Sprintf("channel%d", i)
 	}
-	model := newShellModel(cfg.DefaultChannels[0], cfg, clock)
+	model := newShellModel(cfg.Chat.DefaultChannels[0], cfg, clock)
 	model.width, model.height = 120, 40
 	model.frames.lastFrameAt = at
-	for _, channel := range cfg.DefaultChannels {
+	for _, channel := range cfg.Chat.DefaultChannels {
 		state := model.channels.ensure(channel)
 		state.status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: channel, At: at}
 		state.messages = make([]twitch.ChatMessage, workload.backlog)

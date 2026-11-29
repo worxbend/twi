@@ -10,8 +10,8 @@ import (
 
 func TestDashboardPanesExposeIconTitlesAndComposerIdentity(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta", "gamma"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 140, 24
 	model.appendActivity(activityEntry{Kind: activityFollow, Text: "NewViewer followed"})

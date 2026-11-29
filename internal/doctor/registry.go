@@ -35,7 +35,7 @@ var checks = []checker{
 		return credentialCheck("client id", strings.TrimSpace(e.cfg.Twitch.ClientID) != "", "optional Helix/API features unavailable")
 	},
 	func(_ context.Context, e checkEnv) Check { return clientSecretCheck(e.cfg.Twitch) },
-	func(_ context.Context, e checkEnv) Check { return channelsCheck(e.cfg.DefaultChannels) },
+	func(_ context.Context, e checkEnv) Check { return channelsCheck(e.cfg.Chat.DefaultChannels) },
 	func(ctx context.Context, e checkEnv) Check {
 		return tokenValidationCheck(ctx, e.cfg, e.opts.TokenValidator)
 	},

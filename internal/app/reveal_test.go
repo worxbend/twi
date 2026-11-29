@@ -52,7 +52,7 @@ func TestMockShellFastModeRevealsIncomingMessage(t *testing.T) {
 
 func TestMockShellOffModeRendersIncomingMessageWithoutRevealTick(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
 	message := mockIncomingMessage("example", "animated-off", "off mode is immediate")
@@ -89,7 +89,7 @@ func TestRevealTickFollowsTheMotionModeStep(t *testing.T) {
 		"reduced": reveal.DefaultConfig().ReducedInterval,
 	} {
 		cfg := config.Default()
-		cfg.Features.AnimationMode = mode
+		cfg.UI.AnimationMode = mode
 		h := newMockHarness(t, "example", cfg, &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)})
 		if _, pending := revealTickStep(h.m.revealQueueStates()); pending {
 			t.Fatalf("%s: tick step pending before any message", mode)
@@ -501,7 +501,7 @@ func changedRevealFrames(t *testing.T, mode, text string) int {
 	t.Helper()
 
 	cfg := config.Default()
-	cfg.Features.AnimationMode = mode
+	cfg.UI.AnimationMode = mode
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
 	updated, _ := model.Update(mockIncomingMessageMsg{

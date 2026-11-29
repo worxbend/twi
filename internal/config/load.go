@@ -53,7 +53,7 @@ func load(environ []string, overrides Overrides, fileStep func(*Config, string) 
 	}
 	applyEnv(&cfg, environ)
 	if len(overrides.Channels) > 0 {
-		cfg.DefaultChannels = normalizeChannels(overrides.Channels)
+		cfg.Chat.DefaultChannels = normalizeChannels(overrides.Channels)
 	}
 	applyOverrides(&cfg, overrides)
 	return cfg, nil

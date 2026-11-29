@@ -59,8 +59,8 @@ func TestCompleteReconnectOutcomes(t *testing.T) {
 
 func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(1)
 	if err := client.QueueReconnectError(errors.New("dial failed for oauth:secret-token")); err != nil {
 		t.Fatalf("QueueReconnectError returned error: %v", err)

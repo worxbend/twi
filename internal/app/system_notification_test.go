@@ -16,7 +16,7 @@ import (
 
 func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.width = 120
@@ -44,7 +44,7 @@ func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 
 func TestLiveShellNotifiesSystemEventWhenTerminalBlurred(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.focus = focusChat
@@ -70,8 +70,8 @@ func TestLiveShellNotifiesSystemEventWhenTerminalBlurred(t *testing.T) {
 
 func TestLiveShellNotifiesSystemEventForInactiveChannel(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	notifier := &appFakeSystemNotifier{}
 	model := newLiveModelWithClockAndOptions("alpha", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.focus = focusChat
@@ -95,7 +95,7 @@ func TestLiveShellNotifiesSystemEventForInactiveChannel(t *testing.T) {
 
 func TestLiveShellDoesNotNotifyActiveSystemEventWhenChatFocused(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.focus = focusChat
@@ -115,7 +115,7 @@ func TestLiveShellDoesNotNotifyActiveSystemEventWhenChatFocused(t *testing.T) {
 
 func TestLiveShellDoesNotNotifyPlainNoticeWhenComposerFocused(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
 	model.focus = focusComposer
@@ -140,7 +140,7 @@ func TestLiveShellDoesNotNotifyPlainNoticeWhenComposerFocused(t *testing.T) {
 // goroutine it could land inside a frame's escape sequence.
 func TestLiveShellRingsBellThroughProgramWhenNotifierFails(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{err: errors.New("notify-send missing")}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
 
@@ -156,7 +156,7 @@ func TestLiveShellRingsBellThroughProgramWhenNotifierFails(t *testing.T) {
 
 func TestLiveShellDoesNotRingBellWhenNotifierSucceeds(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
 
@@ -183,8 +183,8 @@ func giftSystemEventMessage(channel string, n int) twitch.ChatMessage {
 func newBurstHarness(t *testing.T, clock *appFakeClock, notifier SystemNotifier) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta", "gamma"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	h := newLiveHarnessWithOptions(t, "alpha", cfg, clock, ClientOptions{SystemNotifier: notifier})
 	h.resize(160, 30)
 	return h

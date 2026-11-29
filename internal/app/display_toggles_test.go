@@ -20,7 +20,7 @@ import (
 func displayTestModel(t *testing.T) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 
 	model := newMockModel("alpha", cfg)
@@ -236,8 +236,8 @@ func TestNoticeRowsKeepNeutralAccentTreatment(t *testing.T) {
 // that the message above it already shows.
 func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
-	cfg.Features.MessageLayout = "grouped"
+	cfg.UI.AnimationMode = "fast"
+	cfg.UI.MessageLayout = "grouped"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 
 	model := newMockModel("alpha", cfg)

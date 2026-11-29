@@ -40,17 +40,17 @@ func TestLoadStripsInlineCommentsOutsideQuotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Features.ThemeName != "nord" {
-		t.Fatalf("theme name = %q, want nord", cfg.Features.ThemeName)
+	if cfg.UI.ThemeName != "nord" {
+		t.Fatalf("theme name = %q, want nord", cfg.UI.ThemeName)
 	}
 	if cfg.Twitch.Username != "file_user" {
 		t.Fatalf("username = %q, want file_user", cfg.Twitch.Username)
 	}
-	if !reflect.DeepEqual(cfg.DefaultChannels, []string{"beta"}) {
-		t.Fatalf("channels = %#v, want [beta]", cfg.DefaultChannels)
+	if !reflect.DeepEqual(cfg.Chat.DefaultChannels, []string{"beta"}) {
+		t.Fatalf("channels = %#v, want [beta]", cfg.Chat.DefaultChannels)
 	}
-	if cfg.Features.AnimationMode != "reduced" {
-		t.Fatalf("animation mode = %q, want reduced", cfg.Features.AnimationMode)
+	if cfg.UI.AnimationMode != "reduced" {
+		t.Fatalf("animation mode = %q, want reduced", cfg.UI.AnimationMode)
 	}
 }
 
@@ -75,8 +75,8 @@ func TestLoadSkipsSectionHeaders(t *testing.T) {
 	if cfg.Twitch.Username != "file_user" {
 		t.Fatalf("username = %q, want file_user", cfg.Twitch.Username)
 	}
-	if cfg.Features.AnimationMode != "reduced" {
-		t.Fatalf("animation mode = %q, want reduced", cfg.Features.AnimationMode)
+	if cfg.UI.AnimationMode != "reduced" {
+		t.Fatalf("animation mode = %q, want reduced", cfg.UI.AnimationMode)
 	}
 }
 
@@ -92,8 +92,8 @@ func TestLoadBracketListKeepsQuotedCommasTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"a, b", "c"}; !reflect.DeepEqual(cfg.DefaultChannels, want) {
-		t.Fatalf("channels = %#v, want %#v", cfg.DefaultChannels, want)
+	if want := []string{"a, b", "c"}; !reflect.DeepEqual(cfg.Chat.DefaultChannels, want) {
+		t.Fatalf("channels = %#v, want %#v", cfg.Chat.DefaultChannels, want)
 	}
 }
 

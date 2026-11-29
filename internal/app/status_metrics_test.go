@@ -221,7 +221,7 @@ func TestRecordChatBytesTrimsWithoutFrameTick(t *testing.T) {
 
 func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 	cfg := config.Default()
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newUnpolledModel("alpha", cfg)
 
 	startedAt := time.Date(2026, 7, 12, 18, 0, 0, 0, time.UTC)
@@ -245,7 +245,7 @@ func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 
 func TestApplyStreamStatusResultsLogsLiveOfflineTransitionsAfterBaseline(t *testing.T) {
 	cfg := config.Default()
-	cfg.DefaultChannels = []string{"alpha"}
+	cfg.Chat.DefaultChannels = []string{"alpha"}
 	model := newUnpolledModel("alpha", cfg)
 
 	model.applyStreamStatusResults([]broadcast.StreamInfo{{UserLogin: "alpha", Live: false}})

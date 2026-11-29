@@ -32,7 +32,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	defer closeLog()
 	logger.Log(ctx, "cli.chat.start",
 		slog.Bool("mock", false),
-		slog.Int("channel_count", len(cfg.DefaultChannels)),
+		slog.Int("channel_count", len(cfg.Chat.DefaultChannels)),
 	)
 	if code := r.resolveLiveChatIdentityContext(ctx, &cfg, status, logger, stderr); code != exitOK {
 		return code
@@ -42,7 +42,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	// refresh reaches all of them rather than only the connection that
 	// performed it. The logger learns each rotated token through it.
 	holder := &credentialHolder{creds: cfg.Twitch.TokenCredentials().Credential(), debugLog: logger}
-	capture, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.DefaultChannels), automation.TransportIRC)
+	capture, closeRecorder, err := openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), automation.TransportIRC)
 	if err != nil {
 		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -82,7 +82,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 // otherwise the caller exits with the code: exitUsage for an invalid channel,
 // exitAuth for missing or rejected credentials.
 func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentialLoadStatus, logger debuglog.Logger, stderr io.Writer) exitCode {
-	if _, err := twitch.ParseChannels(cfg.DefaultChannels); err != nil {
+	if _, err := twitch.ParseChannels(cfg.Chat.DefaultChannels); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}

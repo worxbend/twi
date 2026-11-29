@@ -14,7 +14,7 @@ import (
 
 func TestLiveShellConsumesClientMessagesAndConnectionStates(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", cfg, client, nil)
 
@@ -56,8 +56,8 @@ func TestLiveShellConsumesClientMessagesAndConnectionStates(t *testing.T) {
 
 func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 
@@ -148,8 +148,8 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 
 func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 	alpha := model.channels.ensure("alpha")
@@ -199,7 +199,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 
 func TestLiveShellAppliesGlobalConnectionEventsToConfiguredChannels(t *testing.T) {
 	cfg := config.Default()
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
 

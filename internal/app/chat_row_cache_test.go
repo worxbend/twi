@@ -14,8 +14,8 @@ import (
 func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config)) shellModel {
 	t.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.ScrollbackLimit = 0
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.ScrollbackLimit = 0
 	if mutate != nil {
 		mutate(&cfg)
 	}
@@ -50,7 +50,7 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 	for _, layoutMode := range []string{"inline", "grouped", "compact"} {
 		t.Run(layoutMode, func(t *testing.T) {
 			model := chatModelWithMessages(t, 60, func(cfg *config.Config) {
-				cfg.Features.MessageLayout = layoutMode
+				cfg.UI.MessageLayout = layoutMode
 			})
 			layout := model.layout()
 			state := model.activeChannelState()

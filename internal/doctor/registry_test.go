@@ -125,10 +125,10 @@ func environmentScenarios() []goldenScenario {
 			cfg.Path = filepath.Join(root, "config.toml")
 			cfg.Twitch.ClientID = "client-id"
 			cfg.Twitch.RefreshToken = "refresh-secret"
-			cfg.DefaultChannels = []string{"alpha"}
-			cfg.Features.ThemeName = "bogus"
-			cfg.Features.MessageLayout = "sideways"
-			cfg.Features.StreamStatusMode = "off"
+			cfg.Chat.DefaultChannels = []string{"alpha"}
+			cfg.UI.ThemeName = "bogus"
+			cfg.UI.MessageLayout = "sideways"
+			cfg.UI.StreamStatusMode = "off"
 			writeFixture(t, filepath.Join(root, "cache"), "not a directory")
 			opts.Environ = []string{"TERM=xterm"}
 			opts.ReachabilityProbe = nil
@@ -160,7 +160,7 @@ func fullSetup(t *testing.T, root string, cfg *config.Config, opts *Options) {
 	cfg.Twitch.RefreshToken = "refresh-secret"
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.ClientSecret = "client-secret"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	writeFixture(t, filepath.Join(root, "cache", "assets", "emote.png"), "12345")
 	opts.Environ = []string{"TERM=xterm-256color", "COLORTERM=truecolor"}
 	opts.TokenValidator = fakeValidator(auth.TokenValidationResult{

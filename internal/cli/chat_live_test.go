@@ -55,7 +55,7 @@ func TestLiveChatConfiguredStartsClient(t *testing.T) {
 	var gotChannels []string
 	fake := livechattest.NewFake(1)
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
-		gotChannels = append([]string(nil), cfg.DefaultChannels...)
+		gotChannels = append([]string(nil), cfg.Chat.DefaultChannels...)
 		return fake, nil
 	}
 	r.runLiveChat = func(stdout io.Writer, cfg config.Config, client livechat.Source, opts app.ClientOptions) error {
@@ -374,14 +374,14 @@ func TestLiveChatConfiguredStartsClientWithMultipleChannels(t *testing.T) {
 	var gotRunChannels []string
 	fake := livechattest.NewFake(1)
 	r.newChatSource = func(_ context.Context, cfg config.Config, _ *credentialHolder, _ debuglog.Logger, _ credentialLoadStatus, _ livechat.Recorder) (livechat.Source, error) {
-		gotFactoryChannels = append([]string(nil), cfg.DefaultChannels...)
+		gotFactoryChannels = append([]string(nil), cfg.Chat.DefaultChannels...)
 		return fake, nil
 	}
 	r.runLiveChat = func(_ io.Writer, cfg config.Config, client livechat.Source, _ app.ClientOptions) error {
 		if client != fake {
 			t.Fatalf("runLiveChat client = %#v, want fake", client)
 		}
-		gotRunChannels = append([]string(nil), cfg.DefaultChannels...)
+		gotRunChannels = append([]string(nil), cfg.Chat.DefaultChannels...)
 		return nil
 	}
 

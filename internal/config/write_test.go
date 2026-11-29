@@ -15,10 +15,10 @@ func TestWriteNonSecretFileCreatesConfigWithoutSecrets(t *testing.T) {
 	cfg.Twitch.RefreshToken = "refresh-private"
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.ClientSecret = "client-private"
-	cfg.DefaultChannels = []string{"one", "#two"}
-	cfg.Features.EnableMouse = false
-	cfg.Features.AvatarMode = "off"
-	cfg.Features.AnimationMode = "reduced"
+	cfg.Chat.DefaultChannels = []string{"one", "#two"}
+	cfg.UI.EnableMouse = false
+	cfg.UI.AvatarMode = "off"
+	cfg.UI.AnimationMode = "reduced"
 
 	if err := WriteNonSecretFile(path, cfg); err != nil {
 		t.Fatalf("WriteNonSecretFile returned error: %v", err)
@@ -67,8 +67,8 @@ func TestWriteNonSecretFileRoundTripsRedirectURL(t *testing.T) {
 func TestWriteNonSecretFileRoundTripsThemeAndFeatureKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "twi", "config.toml")
 	cfg := Default()
-	cfg.Features.ThemeName = "custom"
-	cfg.Features.ThemeCustom = ThemeColors{
+	cfg.UI.ThemeName = "custom"
+	cfg.UI.ThemeCustom = ThemeColors{
 		Background: "#010101",
 		Foreground: "#fefefe",
 		Accent:     "#abcdef",
@@ -79,8 +79,8 @@ func TestWriteNonSecretFileRoundTripsThemeAndFeatureKeys(t *testing.T) {
 		Error:      "#666666",
 		Success:    "#777777",
 	}
-	cfg.Features.StreamStatusMode = "off"
-	cfg.Features.EmoteAutocompleteMode = "off"
+	cfg.UI.StreamStatusMode = "off"
+	cfg.UI.EmoteAutocompleteMode = "off"
 
 	if err := WriteNonSecretFile(path, cfg); err != nil {
 		t.Fatalf("WriteNonSecretFile returned error: %v", err)
@@ -90,17 +90,17 @@ func TestWriteNonSecretFileRoundTripsThemeAndFeatureKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load returned error: %v", err)
 	}
-	if loaded.Features.ThemeName != "custom" {
-		t.Fatalf("ThemeName = %q, want %q", loaded.Features.ThemeName, "custom")
+	if loaded.UI.ThemeName != "custom" {
+		t.Fatalf("ThemeName = %q, want %q", loaded.UI.ThemeName, "custom")
 	}
-	if loaded.Features.ThemeCustom != cfg.Features.ThemeCustom {
-		t.Fatalf("ThemeCustom = %+v, want %+v", loaded.Features.ThemeCustom, cfg.Features.ThemeCustom)
+	if loaded.UI.ThemeCustom != cfg.UI.ThemeCustom {
+		t.Fatalf("ThemeCustom = %+v, want %+v", loaded.UI.ThemeCustom, cfg.UI.ThemeCustom)
 	}
-	if loaded.Features.StreamStatusMode != "off" {
-		t.Fatalf("StreamStatusMode = %q, want %q", loaded.Features.StreamStatusMode, "off")
+	if loaded.UI.StreamStatusMode != "off" {
+		t.Fatalf("StreamStatusMode = %q, want %q", loaded.UI.StreamStatusMode, "off")
 	}
-	if loaded.Features.EmoteAutocompleteMode != "off" {
-		t.Fatalf("EmoteAutocompleteMode = %q, want %q", loaded.Features.EmoteAutocompleteMode, "off")
+	if loaded.UI.EmoteAutocompleteMode != "off" {
+		t.Fatalf("EmoteAutocompleteMode = %q, want %q", loaded.UI.EmoteAutocompleteMode, "off")
 	}
 }
 
@@ -124,8 +124,8 @@ func TestWriteNonSecretFileUpdatesAllowedKeysAndPreservesExistingSecrets(t *test
 	cfg.Twitch.RefreshToken = "refresh-new-private"
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.ClientSecret = "client-new-private"
-	cfg.DefaultChannels = []string{"newchan"}
-	cfg.Features.EnableMouse = false
+	cfg.Chat.DefaultChannels = []string{"newchan"}
+	cfg.UI.EnableMouse = false
 
 	if err := WriteNonSecretFile(path, cfg); err != nil {
 		t.Fatalf("WriteNonSecretFile returned error: %v", err)

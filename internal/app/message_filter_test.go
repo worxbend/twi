@@ -358,7 +358,7 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 	cfg := config.Default()
 	cfg.Twitch.Username = "twi_bot"
-	cfg.DefaultChannels = []string{"alpha", "beta"}
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	model := newMockModel("alpha", cfg)
 	alpha := model.channels.ensure("alpha")
 	beta := model.channels.ensure("beta")

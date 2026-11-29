@@ -10,7 +10,7 @@ import (
 
 func TestActivityLogColumnAppearsAboveMinWidthAndRenders(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("example", cfg)
 	model.width, model.height = 140, 20
 	model.appendActivity(activityEntry{Kind: activityFollow, Text: "NewViewer followed"})
@@ -58,7 +58,7 @@ func TestActivityLogColumnHiddenOnStreamInfoAndMiscTabs(t *testing.T) {
 
 func TestMouseInChatRegionExcludesActivityLogColumn(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("example", cfg)
 	model.width, model.height = 140, 20
 	layout := model.layout()
@@ -96,7 +96,7 @@ func TestSidePanesNeverStarveChatBelowFloor(t *testing.T) {
 		for _, visibility := range []activityVisibility{activityAuto, activityShown} {
 			for _, sidebar := range []sidebarVisibility{sidebarAuto, sidebarShown} {
 				cfg := config.Default()
-				cfg.Features.AnimationMode = "off"
+				cfg.UI.AnimationMode = "off"
 				model := newMockModel("example", cfg)
 				model.width, model.height = width, 30
 				model.panes.activityVisibility = visibility

@@ -43,7 +43,7 @@ func TestSplashTaglineTypesInWithoutMovingSideways(t *testing.T) {
 func TestSplashTaglineFinishesBeforeTheSplashLifts(t *testing.T) {
 	for _, mode := range []display.MotionMode{display.MotionFast, display.MotionReduced} {
 		cfg := config.Default()
-		cfg.Features.AnimationMode = string(mode)
+		cfg.UI.AnimationMode = string(mode)
 		model := newMockModel("alpha", cfg)
 
 		textCfg := model.textEffectConfig(animation.EffectTypewriter)
@@ -95,7 +95,7 @@ func TestEmptyStateAnimatesOnTheSharedFrameClock(t *testing.T) {
 
 func TestEmptyStateHoldsStillWhenAnimationIsOff(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = string(display.MotionOff)
+	cfg.UI.AnimationMode = string(display.MotionOff)
 	model := newMockModel("alpha", cfg)
 
 	model.frames.lastFrameAt = time.UnixMilli(1000)

@@ -98,134 +98,134 @@ var settings = []setting{
 	},
 	{
 		key: "default_channels", env: "TWI_DEFAULT_CHANNELS", persisted: true,
-		apply: func(cfg *Config, v string) { cfg.DefaultChannels = splitList(v) },
+		apply: func(cfg *Config, v string) { cfg.Chat.DefaultChannels = splitList(v) },
 		format: func(cfg Config) string {
-			return quote(strings.Join(normalizeChannels(cfg.DefaultChannels), ","))
+			return quote(strings.Join(normalizeChannels(cfg.Chat.DefaultChannels), ","))
 		},
 	},
 	{
 		key: "enable_mouse", env: "TWI_ENABLE_MOUSE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.EnableMouse = parseBool(v, cfg.Features.EnableMouse) },
-		format: func(cfg Config) string { return strconv.FormatBool(cfg.Features.EnableMouse) },
+		apply:  func(cfg *Config, v string) { cfg.UI.EnableMouse = parseBool(v, cfg.UI.EnableMouse) },
+		format: func(cfg Config) string { return strconv.FormatBool(cfg.UI.EnableMouse) },
 	},
 	{
 		key: "avatar_mode", env: "TWI_AVATAR_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.AvatarMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.AvatarMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.AvatarMode }, allowed: fixedChoices(AvatarModes)},
+		apply:  func(cfg *Config, v string) { cfg.UI.AvatarMode = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.AvatarMode) },
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.AvatarMode }, allowed: fixedChoices(AvatarModes)},
 	},
 	{
 		key: "animation_mode", env: "TWI_ANIMATION_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.AnimationMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.AnimationMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.AnimationMode }, allowed: fixedChoices(display.MotionModes)},
+		apply:  func(cfg *Config, v string) { cfg.UI.AnimationMode = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.AnimationMode) },
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.AnimationMode }, allowed: fixedChoices(display.MotionModes)},
 	},
 	{
 		key: "theme_name", env: "TWI_THEME_NAME", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeName = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeName) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.ThemeName }, allowed: passedThemeNames, blankOK: true},
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeName = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeName) },
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.ThemeName }, allowed: passedThemeNames, blankOK: true},
 	},
 	{
 		key: "theme_background", env: "TWI_THEME_BACKGROUND", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Background = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Background) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Background = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Background) },
 	},
 	{
 		key: "theme_foreground", env: "TWI_THEME_FOREGROUND", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Foreground = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Foreground) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Foreground = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Foreground) },
 	},
 	{
 		key: "theme_accent", env: "TWI_THEME_ACCENT", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Accent = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Accent) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Accent = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Accent) },
 	},
 	{
 		key: "theme_muted", env: "TWI_THEME_MUTED", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Muted = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Muted) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Muted = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Muted) },
 	},
 	{
 		key: "theme_border", env: "TWI_THEME_BORDER", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Border = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Border) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Border = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Border) },
 	},
 	{
 		key: "theme_surface", env: "TWI_THEME_SURFACE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Surface = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Surface) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Surface = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Surface) },
 	},
 	{
 		key: "theme_warning", env: "TWI_THEME_WARNING", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Warning = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Warning) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Warning = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Warning) },
 	},
 	{
 		key: "theme_error", env: "TWI_THEME_ERROR", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Error = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Error) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Error = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Error) },
 	},
 	{
 		key: "theme_success", env: "TWI_THEME_SUCCESS", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.ThemeCustom.Success = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.ThemeCustom.Success) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ThemeCustom.Success = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.ThemeCustom.Success) },
 	},
 	{
 		key: "stream_status_mode", env: "TWI_STREAM_STATUS_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.StreamStatusMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.StreamStatusMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.StreamStatusMode }, allowed: fixedChoices(StreamStatusModes)},
+		apply:  func(cfg *Config, v string) { cfg.UI.StreamStatusMode = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.StreamStatusMode) },
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.StreamStatusMode }, allowed: fixedChoices(StreamStatusModes)},
 	},
 	{
 		key: "emote_autocomplete_mode", env: "TWI_EMOTE_AUTOCOMPLETE_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.EmoteAutocompleteMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.EmoteAutocompleteMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.EmoteAutocompleteMode }, allowed: fixedChoices(EmoteAutocompleteModes)},
+		apply:  func(cfg *Config, v string) { cfg.UI.EmoteAutocompleteMode = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.EmoteAutocompleteMode) },
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.EmoteAutocompleteMode }, allowed: fixedChoices(EmoteAutocompleteModes)},
 	},
 	{
 		key: "message_layout", env: "TWI_MESSAGE_LAYOUT", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.MessageLayout = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.MessageLayout) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.MessageLayout }, allowed: fixedChoices(display.LayoutModes)},
+		apply:  func(cfg *Config, v string) { cfg.UI.MessageLayout = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.MessageLayout) },
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.MessageLayout }, allowed: fixedChoices(display.LayoutModes)},
 	},
 	{
 		key: "badge_mode", env: "TWI_BADGE_MODE", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.BadgeMode = v },
-		format: func(cfg Config) string { return quoteTrimmed(cfg.Features.BadgeMode) },
-		oneOf:  &choices{value: func(cfg Config) string { return cfg.Features.BadgeMode }, allowed: fixedChoices(display.BadgeModes)},
+		apply:  func(cfg *Config, v string) { cfg.UI.BadgeMode = v },
+		format: func(cfg Config) string { return quoteTrimmed(cfg.UI.BadgeMode) },
+		oneOf:  &choices{value: func(cfg Config) string { return cfg.UI.BadgeMode }, allowed: fixedChoices(display.BadgeModes)},
 	},
 	{
 		key: "highlight_emotes", env: "TWI_HIGHLIGHT_EMOTES", persisted: true,
 		apply: func(cfg *Config, v string) {
-			cfg.Features.HighlightEmotes = parseBool(v, cfg.Features.HighlightEmotes)
+			cfg.UI.HighlightEmotes = parseBool(v, cfg.UI.HighlightEmotes)
 		},
-		format: func(cfg Config) string { return strconv.FormatBool(cfg.Features.HighlightEmotes) },
+		format: func(cfg Config) string { return strconv.FormatBool(cfg.UI.HighlightEmotes) },
 	},
 	{
 		key: "full_username", env: "TWI_FULL_USERNAME", persisted: true,
-		apply:  func(cfg *Config, v string) { cfg.Features.FullUsername = parseBool(v, cfg.Features.FullUsername) },
-		format: func(cfg Config) string { return strconv.FormatBool(cfg.Features.FullUsername) },
+		apply:  func(cfg *Config, v string) { cfg.UI.FullUsername = parseBool(v, cfg.UI.FullUsername) },
+		format: func(cfg Config) string { return strconv.FormatBool(cfg.UI.FullUsername) },
 	},
 	{
 		key: "sidebar_width", env: "TWI_SIDEBAR_WIDTH",
-		apply:  func(cfg *Config, v string) { cfg.Features.SidebarWidth = parseInt(v, cfg.Features.SidebarWidth) },
-		format: func(cfg Config) string { return strconv.Itoa(cfg.Features.SidebarWidth) },
+		apply:  func(cfg *Config, v string) { cfg.UI.SidebarWidth = parseInt(v, cfg.UI.SidebarWidth) },
+		format: func(cfg Config) string { return strconv.Itoa(cfg.UI.SidebarWidth) },
 	},
 	{
 		key: "activity_width", env: "TWI_ACTIVITY_WIDTH",
-		apply:  func(cfg *Config, v string) { cfg.Features.ActivityWidth = parseInt(v, cfg.Features.ActivityWidth) },
-		format: func(cfg Config) string { return strconv.Itoa(cfg.Features.ActivityWidth) },
+		apply:  func(cfg *Config, v string) { cfg.UI.ActivityWidth = parseInt(v, cfg.UI.ActivityWidth) },
+		format: func(cfg Config) string { return strconv.Itoa(cfg.UI.ActivityWidth) },
 	},
 	{
 		key: "scrollback_limit", env: "TWI_SCROLLBACK_LIMIT",
 		apply: func(cfg *Config, v string) {
-			cfg.Features.ScrollbackLimit = parseInt(v, cfg.Features.ScrollbackLimit)
-			if cfg.Features.ScrollbackLimit <= 0 {
-				cfg.Features.ScrollbackLimit = DefaultScrollbackLimit
+			cfg.Chat.ScrollbackLimit = parseInt(v, cfg.Chat.ScrollbackLimit)
+			if cfg.Chat.ScrollbackLimit <= 0 {
+				cfg.Chat.ScrollbackLimit = DefaultScrollbackLimit
 			}
 		},
-		format: func(cfg Config) string { return strconv.Itoa(cfg.Features.ScrollbackLimit) },
+		format: func(cfg Config) string { return strconv.Itoa(cfg.Chat.ScrollbackLimit) },
 	},
 	{
 		key: "debug_logging", env: "TWI_DEBUG_LOG",

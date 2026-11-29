@@ -18,21 +18,21 @@ import (
 // doing nothing at all in the only mode that connects to Twitch. Nothing
 // failed; the settings were simply ignored.
 //
-// This sets every FeatureConfig field to a non-default value and asserts the
+// This sets every UIPreferences field to a non-default value and asserts the
 // live model reflects it, so the next setting wired into one path and not the
 // other fails here instead of shipping.
 func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.MessageLayout = "grouped"
-	cfg.Features.BadgeMode = "text"
-	cfg.Features.HighlightEmotes = false
-	cfg.Features.FullUsername = true
-	cfg.Features.EnableMouse = false
-	cfg.Features.AvatarMode = "off"
-	cfg.Features.AnimationMode = "off"
-	cfg.Features.ScrollbackLimit = 321
-	cfg.Features.SidebarWidth = 20
-	cfg.Features.ActivityWidth = 30
+	cfg.UI.MessageLayout = "grouped"
+	cfg.UI.BadgeMode = "text"
+	cfg.UI.HighlightEmotes = false
+	cfg.UI.FullUsername = true
+	cfg.UI.EnableMouse = false
+	cfg.UI.AvatarMode = "off"
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.ScrollbackLimit = 321
+	cfg.UI.SidebarWidth = 20
+	cfg.UI.ActivityWidth = 30
 
 	live := newLiveModelWithClock("example", cfg, nil, nil)
 
@@ -53,15 +53,15 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 	}
 	for _, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
-			t.Errorf("live model ignored cfg.Features.%s: got %v, want %v", c.field, c.got, c.want)
+			t.Errorf("live model ignored cfg.UI.%s: got %v, want %v", c.field, c.got, c.want)
 		}
 	}
 }
 
-// TestFeatureConfigFieldsAreAllCovered fails when a field is added to
-// FeatureConfig without a corresponding assertion above, so the guard cannot
+// TestUIPreferencesFieldsAreAllCovered fails when a field is added to
+// UIPreferences without a corresponding assertion above, so the guard cannot
 // quietly fall behind the struct it is guarding.
-func TestFeatureConfigFieldsAreAllCovered(t *testing.T) {
+func TestUIPreferencesFieldsAreAllCovered(t *testing.T) {
 	covered := map[string]bool{
 		"MessageLayout":   true,
 		"BadgeMode":       true,
@@ -69,7 +69,6 @@ func TestFeatureConfigFieldsAreAllCovered(t *testing.T) {
 		"FullUsername":    true,
 		"EnableMouse":     true,
 		"AvatarMode":      true,
-		"ScrollbackLimit": true,
 		"SidebarWidth":    true,
 		"ActivityWidth":   true,
 		// Resolved into the model's palette rather than stored as a name.
@@ -82,11 +81,11 @@ func TestFeatureConfigFieldsAreAllCovered(t *testing.T) {
 		"EmoteAutocompleteMode": true,
 	}
 
-	features := reflect.TypeOf(config.FeatureConfig{})
+	features := reflect.TypeOf(config.UIPreferences{})
 	for i := range features.NumField() {
 		name := features.Field(i).Name
 		if !covered[name] {
-			t.Errorf("config.FeatureConfig.%s is not covered by TestLiveModelReadsEveryFeatureSetting; "+
+			t.Errorf("config.UIPreferences.%s is not covered by TestLiveModelReadsEveryFeatureSetting; "+
 				"add an assertion there (or mark it here) so live/mock drift stays caught", name)
 		}
 	}
@@ -96,11 +95,11 @@ func TestFeatureConfigFieldsAreAllCovered(t *testing.T) {
 // each other for everything that comes from configuration alone.
 func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.MessageLayout = "compact"
-	cfg.Features.BadgeMode = "off"
-	cfg.Features.HighlightEmotes = false
-	cfg.Features.FullUsername = true
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.MessageLayout = "compact"
+	cfg.UI.BadgeMode = "off"
+	cfg.UI.HighlightEmotes = false
+	cfg.UI.FullUsername = true
+	cfg.UI.AnimationMode = "off"
 
 	mock := newMockModelWithClock("example", cfg, nil)
 	live := newLiveModelWithClock("example", cfg, nil, nil)

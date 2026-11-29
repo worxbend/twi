@@ -16,10 +16,10 @@ import (
 func benchModel(b *testing.B, count int) shellModel {
 	b.Helper()
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	// Trimming is what the cap change adds; disable it here so the benchmark
 	// can still measure the cost of a large backlog directly.
-	cfg.Features.ScrollbackLimit = 0
+	cfg.Chat.ScrollbackLimit = 0
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	model := newMockModelWithClock("example", cfg, clock)
 

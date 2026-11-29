@@ -191,28 +191,28 @@ func applySetupFlagOptions(cfg *config.Config, opts setupFlagOptions) {
 		cfg.Twitch.ClientID = strings.TrimSpace(opts.clientID.value)
 	}
 	if len(opts.channels) > 0 {
-		cfg.DefaultChannels = slices.Clone([]string(opts.channels))
+		cfg.Chat.DefaultChannels = slices.Clone([]string(opts.channels))
 	}
 	if opts.enableMouse.set {
-		cfg.Features.EnableMouse = opts.enableMouse.value
+		cfg.UI.EnableMouse = opts.enableMouse.value
 	}
 	if opts.avatarMode.set {
-		cfg.Features.AvatarMode = opts.avatarMode.value
+		cfg.UI.AvatarMode = opts.avatarMode.value
 	}
 	if opts.animationMode.set {
-		cfg.Features.AnimationMode = opts.animationMode.value
+		cfg.UI.AnimationMode = opts.animationMode.value
 	}
 }
 
 func validateAndNormalizeSetupConfig(cfg *config.Config) error {
 	var err error
-	if cfg.DefaultChannels, err = validateSetupChannels(cfg.DefaultChannels); err != nil {
+	if cfg.Chat.DefaultChannels, err = validateSetupChannels(cfg.Chat.DefaultChannels); err != nil {
 		return err
 	}
-	if cfg.Features.AvatarMode, err = normalizeSetupEnum("avatar mode", cfg.Features.AvatarMode, setupAvatarModes); err != nil {
+	if cfg.UI.AvatarMode, err = normalizeSetupEnum("avatar mode", cfg.UI.AvatarMode, setupAvatarModes); err != nil {
 		return err
 	}
-	if cfg.Features.AnimationMode, err = normalizeSetupEnum("animation mode", cfg.Features.AnimationMode, setupAnimationModes); err != nil {
+	if cfg.UI.AnimationMode, err = normalizeSetupEnum("animation mode", cfg.UI.AnimationMode, setupAnimationModes); err != nil {
 		return err
 	}
 	return nil
@@ -248,29 +248,29 @@ func (w setupWizard) Run(cfg *config.Config, defaultAction setupCredentialAction
 	}
 	cfg.Twitch.ClientID = clientID
 
-	channels, err := w.promptChannels("Default channels", cfg.DefaultChannels)
+	channels, err := w.promptChannels("Default channels", cfg.Chat.DefaultChannels)
 	if err != nil {
 		return "", err
 	}
-	cfg.DefaultChannels = channels
+	cfg.Chat.DefaultChannels = channels
 
-	avatarMode, err := w.promptEnum("Avatar mode", cfg.Features.AvatarMode, setupAvatarModes)
+	avatarMode, err := w.promptEnum("Avatar mode", cfg.UI.AvatarMode, setupAvatarModes)
 	if err != nil {
 		return "", err
 	}
-	cfg.Features.AvatarMode = avatarMode
+	cfg.UI.AvatarMode = avatarMode
 
-	animationMode, err := w.promptEnum("Animation mode", cfg.Features.AnimationMode, setupAnimationModes)
+	animationMode, err := w.promptEnum("Animation mode", cfg.UI.AnimationMode, setupAnimationModes)
 	if err != nil {
 		return "", err
 	}
-	cfg.Features.AnimationMode = animationMode
+	cfg.UI.AnimationMode = animationMode
 
-	enableMouse, err := w.promptBool("Enable mouse", cfg.Features.EnableMouse)
+	enableMouse, err := w.promptBool("Enable mouse", cfg.UI.EnableMouse)
 	if err != nil {
 		return "", err
 	}
-	cfg.Features.EnableMouse = enableMouse
+	cfg.UI.EnableMouse = enableMouse
 
 	action, err := w.promptCredentialAction(defaultAction)
 	if err != nil {

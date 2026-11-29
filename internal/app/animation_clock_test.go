@@ -9,7 +9,7 @@ import (
 
 func TestScheduleFrameTickRunsContinuouslyWhenAnimationEnabled(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
+	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 
 	cmd := model.scheduleFrameTick()
@@ -26,7 +26,7 @@ func TestScheduleFrameTickRunsContinuouslyWhenAnimationEnabled(t *testing.T) {
 
 func TestScheduleFrameTickDisabledWhenAnimationOff(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "off"
+	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 
 	if cmd := model.scheduleFrameTick(); cmd != nil {
@@ -36,7 +36,7 @@ func TestScheduleFrameTickDisabledWhenAnimationOff(t *testing.T) {
 
 func TestUpdateFrameMsgAdvancesAndReschedules(t *testing.T) {
 	cfg := config.Default()
-	cfg.Features.AnimationMode = "fast"
+	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 	model.frames.frameTickScheduled = true
 
