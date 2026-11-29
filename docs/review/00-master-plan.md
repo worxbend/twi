@@ -3533,3 +3533,73 @@ God files removed in phases 2–3: `app/shell.go`, `app/live_chat.go`, `cli/cli.
   - the `http.Header` `%v` form (`map[Authorization:[OAuth x]]`) is not redacted;
   - a letters-only `code: value` is not caught by the redaction pattern (explicit secrets still are).
 - **Process.** A `refactor` commit may raise `package-lines:` by the header overhead of new files, and by the const-block and import lines that a move needs. A behaviour step that needs test edits is split out of a move task into its own task.
+
+### 10.7 Phase 4 (2026-11-29)
+
+#### Exit check: passed
+
+Phase 4 (T-074..T-092) is done, plus the follow-up T-078b. Exit criteria:
+- **No Phase 4 alias remains.** The only `type X = Y` in production is `twitch.TokenScope = auth.Scope`, which predates the review.
+- **knownViolations removed:** doctor → render/animation/theme, debuglog → auth, app → auth, cli → animation and runtimeauth → sendquota.
+- **No `Flock` outside `privatefs`.** `knownFlockSites` is empty.
+- The full suite is green.
+
+New kernel packages:
+- `privatefs`, with ADR 0013 and the trusted-symlink-ancestor rule after an adversarial review;
+- `termtext`;
+- `display`;
+- `secret`;
+- `twitch/eventstream`, with one drop-oldest Sink.
+
+New typed vocabularies:
+- `chatservice.GapReason`
+- `automation.Transport`
+- `twitch.AssetKind`
+- `twitch.Role`
+- the `twitch.Channel` cap and `ErrInvalidChannel`
+- the auth scope constants
+- the cli exit codes
+
+Behaviour fixes shipped in phase 4, each with a CHANGELOG line:
+- EventSub overflow drops the oldest event.
+- EventSub emote and badge asset refs now match IRC.
+- Login-less authors are coloured by user ID, and labels are trimmed.
+- State directories behind a trusted symlink work again; untrusted ancestry and `..` targets are refused.
+- `--request-timeout` bounds every Helix call; a repeated pagination cursor stops the walk.
+- EventSub subscriptions are created through Helix, four at a time.
+- `twi login` exits 7 when the credential store fails; chat UI and authorization exit codes are consistent.
+- The `--request-timeout` help text is accurate.
+
+#### New tasks
+
+| Task | Type | Lane | Depends on | What |
+| --- | --- | --- | --- | --- |
+| T-198 | feat(chatservice,app) | LK + LA | T-080 | Surface `eventsub.MalformedNotifications()` through a capability interface that chatservice reads and the app status line or debug log shows. Never route it through `DroppedEvents`, which would report false `upstream_overflow` gaps. |
+| T-199 | fix(cli) | LC | T-087 | Pass the IRC chat `live chat: %v` and `start Twitch IRC chat: %v` prints through `config.RedactDisplayValue`. Chat exits 7, not 1, when saved credentials fail to load, as produce and consume do. consume/record keep exit 4 for a runtimeauth store failure: that is the ADR 0007 contract, so document it rather than change it. |
+| T-200 | refactor | LK + LG + LI | T-081, T-079 | Domain cleanup bundle: `automation.Transport.IsReader()` replaces the 4 hand-written checks; constants for the time sources (`irc_server`, `eventsub_envelope`) and record types (`message`, `notice`, `user_notice`); a `secret.Secret` GoString that prints `secret.Secret(<redacted>)`; the glossary says `AuthorKey` is trimmed and compared with EqualFold, not lowercased; `docs/development.md` drops "filesystem probes used by diagnostics" for storage. |
+
+#### Folded into existing tasks
+
+- **T-098/T-100:** `history.Query.Channels` stays `[]string` because of the cursor fingerprint (ADR 0008); type it with the history ports.
+- **T-121:** config channel parse-once, and removing `config -> twitch`.
+- **T-128:** the cli double parse in `validateDataOptions` and `makeDataReader`.
+- **T-131/T-159:**
+  - type `animationMode` as `display.MotionMode`;
+  - `defaultTextStep` now lives in `animation/text_step.go`.
+- **T-114/T-116 (irc split):**
+  - the irc and sendquota `io.ErrShortWrite` checks could share a helper;
+  - consider a compile-time check that `irc.Client` implements the chatservice reader capabilities.
+- **T-147:** followed-channels does not mark an incomplete list.
+- **T-173 (docs):** ADR 0013 records the credential owner check as an open change.
+
+#### Decisions recorded in phase 4
+
+- **privatefs ancestry rule:**
+  - every directory holding a path component must be owned by the user or root, and not other-writable unless sticky;
+  - group write is allowed (user-private-group umask 0002);
+  - a `..` after a name in a symlink target is refused;
+  - a relative path is joined onto the real working directory.
+  - The group-write swap risk remains documented in ADR 0013.
+- **Redaction:** SEC-016 over-redaction (`authcode:`, `unicode: y`, `status code: 500`) is kept as the secure default.
+- **CLI-004:** the pin is satisfied at command level; every command rejects an invalid `--account` with exit 2.
+- **Budgets:** besides new-file headers, a `refactor` may raise `package-lines:` by the import lines that a retype or a move needs, stated in the commit body.
