@@ -12,6 +12,24 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+func TestIdleChannelDefersViewport(t *testing.T) {
+	set := newChannelStateSet([]string{"alpha", "beta"}, animationConfigFor("off"), nil, 4)
+	beta := set.ensure("beta")
+	if beta.viewport != nil || beta.timeline.viewport != nil {
+		t.Fatal("idle channel allocated a viewport")
+	}
+	if (&channelState{}).ensureViewport() != nil {
+		t.Fatal("bare timeline allocated a viewport")
+	}
+	got := beta.ensureViewport()
+	if got == nil || beta.viewport != got || beta.timeline.viewport != got {
+		t.Fatal("ensureViewport did not wire the channel and the timeline to one projection")
+	}
+	if beta.ensureViewport() != got {
+		t.Fatal("ensureViewport allocated a second projection")
+	}
+}
+
 // TestViewportMatchesFullRebuild pins the retained projection to the
 // full-backlog walk it replaces. Append, trim, delete, filter, and resize
 // have to leave the same rows the reference builder produces.

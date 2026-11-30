@@ -218,24 +218,37 @@ func (s *channelStateSet) ensure(channel string) *channelState {
 
 func (s *channelStateSet) newState(name string) *channelState {
 	cache := newChatRowCache()
-	viewport := &chatViewport{}
-	state := &channelState{
+	return &channelState{
 		name:     name,
 		status:   livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
 		rowCache: cache,
-		viewport: viewport,
 		timeline: chatTimeline{
 			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 			activeMessages: make(map[string]twitch.ChatMessage),
 			localEchoes:    make(map[string]struct{}),
 			scrollback:     s.scrollbackLimit,
 			rowCache:       cache,
-			viewport:       viewport,
 		},
 		roster: timeline.NewRoster(),
 	}
-	viewport.state = state
-	return state
+}
+
+// ensureViewport returns the channel's chat projection, creating it on the
+// first read. An idle channel keeps a nil viewport: the zero value embeds
+// two copies of the theme tokens, and a list of quiet channels would retain
+// that for every tab it has not drawn. A nil row cache is a bare test
+// timeline and stays on the full walk.
+func (s *channelState) ensureViewport() *chatViewport {
+	if s == nil || s.rowCache == nil {
+		return nil
+	}
+	if s.viewport != nil {
+		return s.viewport
+	}
+	viewport := &chatViewport{state: s}
+	s.viewport = viewport
+	s.timeline.viewport = viewport
+	return viewport
 }
 
 func (s *channelStateSet) setActive(channel string) bool {

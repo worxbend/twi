@@ -48,23 +48,24 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 		return visibleRows(noChannelRows(m, rowWidth), height, active.timeline.scrollOffset)
 	}
 
-	if active.viewport == nil {
+	viewport := active.ensureViewport()
+	if viewport == nil {
 		return visibleChatRowsFromBlocks(m, layout, active, rowWidth, height)
 	}
-	active.viewport.ensure(m, active, layout)
-	total := active.viewport.TotalRows()
+	viewport.ensure(m, active, layout)
+	total := viewport.TotalRows()
 	if total == 0 && active.messageFilters.active() {
 		return []string{backgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
 	}
 	if total <= height {
-		blocks, rel := active.viewport.Window(0, total)
+		blocks, rel := viewport.Window(0, total)
 		return styleChatRowWindow(m, blocks, rowWidth, rel, -1)
 	}
 
 	// Mirrors visibleRows: scrollOffset counts rows hidden below the
 	// viewport, so the window ends that far from the bottom.
 	start := chatWindowStart(total, height, active.timeline.scrollOffset)
-	blocks, rel := active.viewport.Window(start, height)
+	blocks, rel := viewport.Window(start, height)
 	return styleChatRowWindow(m, blocks, rowWidth, rel, height)
 }
 
@@ -108,9 +109,9 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 	}
 	active := activeChannelState(m)
 	var count int
-	if active.viewport != nil {
-		active.viewport.ensure(m, active, layout)
-		count = active.viewport.TotalRows()
+	if viewport := active.ensureViewport(); viewport != nil {
+		viewport.ensure(m, active, layout)
+		count = viewport.TotalRows()
 	} else {
 		count = countVisibleChatRows(m, active, chatMessageContentWidth(m, layout))
 	}
