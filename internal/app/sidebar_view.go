@@ -125,9 +125,10 @@ func channelStatusColor(status livechat.ConnectionStatus, palette theme.Palette)
 // sidebar has focus, the close affordance. Segments are styled individually
 // with an explicit Surface background (matching activityLogLine's own
 // reasoning): renderPane wraps the joined content in one outer Background()
-// call, which in lipgloss v1.1.0 only colors text up to its first embedded
-// reset, so every segment after the glyph would otherwise fall through to
-// the terminal's own default background.
+// call, which only colors text up to its first embedded reset
+// (render.TestOuterBackgroundStopsAtFirstInnerReset), so every segment after
+// the glyph would otherwise fall through to the terminal's own default
+// background.
 func sidebarChannelLine(m shellModel, state *channelState, active bool, contentWidth int, showClose bool) string {
 	marker := " "
 	if active {

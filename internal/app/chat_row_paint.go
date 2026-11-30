@@ -114,6 +114,15 @@ func paintBlock(m shellModel, block chatRowBlock, blockIndex, phase int) blockCo
 	}
 }
 
+// tooNarrowChatText is what the chat pane shows when the content column is
+// narrower than render.MinimumWidth. Rows will not lay out below that, and
+// painting them anyway drops every colour.
+const tooNarrowChatText = "too narrow"
+
+func tooNarrowChatRow(m shellModel, width int) string {
+	return backgroundStyledLine(termtext.Fit(tooNarrowChatText, width), m.theme.Background)
+}
+
 // terminalRowString renders row to an exact-width terminal line. background
 // (the active theme's background) is applied explicitly to every fragment
 // and to the trailing width-padding, rather than relying on an outer

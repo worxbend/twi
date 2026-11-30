@@ -79,13 +79,25 @@ func TestTabBarContextSanitizesTerminalControlCharacters(t *testing.T) {
 	model := newMockModel("room\r\nname", cfg)
 
 	username, channel := tabBarContextParts(model)
-	context := username + channel
-	for _, control := range []string{"\x1b", "\n", "\r"} {
-		if strings.Contains(context, control) {
-			t.Fatalf("tab bar context retained control %q: %q", control, context)
-		}
+	if username != "@view[31mername" || channel != "#roomname" {
+		t.Fatalf("tab bar context = %q %q, want controls dropped and the printable text kept", username, channel)
 	}
-	if !strings.Contains(username, "�") || !strings.Contains(channel, "�") {
-		t.Fatalf("tab bar context did not visibly replace controls: %q %q", username, channel)
+}
+
+func TestTabBarContextDropsRLOAndEscape(t *testing.T) {
+	cfg := config.Default()
+	cfg.Twitch.Username = "  a\x1b[2Jb  "
+	model := newMockModel(" \u202eevil ", cfg)
+
+	username, channel := tabBarContextParts(model)
+	if username != "@a[2Jb" {
+		t.Fatalf("username = %q, want @a[2Jb", username)
+	}
+	if channel != "#evil" {
+		t.Fatalf("channel = %q, want #evil", channel)
+	}
+	line := tabBarLine(model, 88)
+	if strings.Contains(line, "\x1b[2J") || strings.Contains(line, "\u202e") {
+		t.Fatalf("tab bar line kept ESC or RLO: %q", line)
 	}
 }

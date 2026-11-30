@@ -62,9 +62,8 @@ func timestampText(timestamp, now time.Time) string {
 }
 
 // relativeMessageAge renders an age under relativeTimestampWindow as "now"
-// for the first minute, then "Nm" - humanizeDuration's format for its own
-// under-an-hour case, kept separate because that function only fires past a
-// courtesy no-claims floor this one does not need.
+// for the first minute, then "Nm". It differs from humanizeDuration only in
+// printing "now" under one minute.
 func relativeMessageAge(age time.Duration) string {
 	minutes := int(age.Minutes())
 	if minutes <= 0 {

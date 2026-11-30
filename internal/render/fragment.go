@@ -142,8 +142,8 @@ func (r Row) Width() int {
 // Each fragment renders through its own independent lipgloss.Style.Render
 // call and ends in its own ANSI reset. Wrapping the fully-assembled row in an
 // outer Background() style afterward (as View() does for the whole screen)
-// only colors text up to that row's first embedded reset — verified
-// empirically against lipgloss v1.1.0 — so every fragment after the first
+// only colors text up to that row's first embedded reset
+// (TestOuterBackgroundStopsAtFirstInnerReset) — so every fragment after the first
 // falls back to the terminal's own default background, which many terminals
 // render with the user's configured transparency/blur even after an OSC 11
 // default-background override. Setting an explicit background on every

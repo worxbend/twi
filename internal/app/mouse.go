@@ -134,6 +134,9 @@ func messageAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (twitch.C
 // that produced it. It replays the same windowing arithmetic the renderer
 // uses, so the hit boxes cannot drift from what is drawn.
 func messageAtVisibleChatRow(m shellModel, layout shellLayout, contentRow int) (twitch.ChatMessage, bool) {
+	if chatContentTooNarrow(m, layout) {
+		return twitch.ChatMessage{}, false
+	}
 	active := activeChannelState(m)
 	blocks := visibleChatRowBlocks(m, layout)
 	totalRows := chatRowBlockCount(blocks)

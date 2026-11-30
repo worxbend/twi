@@ -61,6 +61,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- A chat column narrower than 8 cells shows "too narrow" instead of the
+  transcript. The renderer cannot keep colours below that width, and the
+  pane was drawing the messages as plain text.
 - Pane frames use the accent colour, so an emote or category picker no longer
   looks like an error or a warning. Composer focus is a glyph (▌ when the
   composer has the keystrokes, │ when it does not) as well as a colour. A
@@ -74,6 +77,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Security
 
+- The tab bar drops the same control and bidi characters as chat text. A
+  right-to-left override in the signed-in login or the channel name no longer
+  reaches the terminal, and control bytes are removed rather than shown as a
+  replacement character.
 - Saved credentials are refused when the credential file or its directory
   belongs to another user, root included (unless twi runs as root): loading
   fails before reading, and the error prints the `sudo chown` fix. `twi

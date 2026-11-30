@@ -3,10 +3,10 @@ package app
 import (
 	"fmt"
 	"strings"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -200,13 +200,7 @@ func tabBarContextForWidth(username, channel string, width int) string {
 }
 
 func sanitizeTabBarValue(value string) string {
-	value = strings.TrimSpace(value)
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return '\uFFFD'
-		}
-		return r
-	}, value)
+	return textsafe.Display(strings.TrimSpace(value))
 }
 
 // shellTab is a top-level screen selectable from the tab bar. tabChat is the

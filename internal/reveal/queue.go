@@ -161,8 +161,8 @@ func (q *Queue) TickInterval() time.Duration {
 }
 
 // ReplaceRows updates the rendered rows for an active reveal while preserving
-// visible progress. It is intended for layout-stable asset updates, such as
-// prepared image cells replacing fixed-width text fallbacks.
+// visible progress. It is intended for layout-stable re-renders, such as a
+// theme or width change.
 func (q *Queue) ReplaceRows(id string, rows []render.Row) bool {
 	for i := range q.items {
 		if q.items[i].id != id {

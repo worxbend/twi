@@ -3,6 +3,11 @@ package render
 import (
 	"strings"
 	"testing"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestFragmentWithDefaultBackgroundFillsOnlyWhenUnset(t *testing.T) {
@@ -63,6 +68,63 @@ func TestTerminalStringWithBackgroundAppliesPastEmbeddedResets(t *testing.T) {
 	backgroundCount := strings.Count(withBg, backgroundCode+"m")
 	if backgroundCount < 3 {
 		t.Fatalf("TerminalStringWithBackground(%s) applied background %d times, want at least 3 (once per fragment):\n%q", background, backgroundCount, withBg)
+	}
+}
+
+// TestOuterBackgroundStopsAtFirstInnerReset pins what an outer lipgloss
+// Background does to two already-styled spans. Row.TerminalStringWithBackground
+// exists because that wrap does not survive the first span's reset.
+func TestOuterBackgroundStopsAtFirstInnerReset(t *testing.T) {
+	const bg = "#111018"
+	code := backgroundOnlySGRCode(t, bg)
+	a := lipgloss.NewStyle().Foreground(lipgloss.Color("#ff0000")).Render("AAA")
+	b := lipgloss.NewStyle().Foreground(lipgloss.Color("#00ff00")).Render("BBB")
+	out := lipgloss.NewStyle().Background(lipgloss.Color(bg)).Render(a + b)
+
+	bAt := strings.Index(out, "BBB")
+	if bAt < 0 {
+		t.Fatalf("second span missing from %q", out)
+	}
+	// The second span is drawn only after a reset, and the SGR that opens it
+	// does not repeat the outer background.
+	before := out[:bAt]
+	reset := strings.LastIndex(before, "\x1b[m")
+	if reset < 0 {
+		t.Fatalf("no reset before the second span: %q", out)
+	}
+	if strings.Contains(before[reset:], code) {
+		t.Fatalf("outer background %q reaches the second span: %q", code, out)
+	}
+}
+
+// TestRowWidthMatchesPrintedWidthWithControls pins that ESC and RLO, which
+// the terminal never prints, do not make Row.Width disagree with the cells
+// the printed row occupies.
+func TestRowWidthMatchesPrintedWidthWithControls(t *testing.T) {
+	msg := twitch.ChatMessage{
+		DisplayName: "alice",
+		AuthorLogin: "alice",
+		Type:        twitch.MessageTypeChat,
+		Text:        "a\x1b[2Jb \u202eevil",
+	}
+	rows := Rows(msg, DefaultOptions(40))
+	if len(rows) == 0 {
+		t.Fatal("Rows returned no rows")
+	}
+	var plain string
+	for _, row := range rows {
+		plain += row.Plain()
+		printed := uniseg.StringWidth(ansi.Strip(row.TerminalString()))
+		if got := row.Width(); got != printed {
+			t.Fatalf("Row.Width() = %d, printed width = %d\nplain: %q\nstyled: %q",
+				got, printed, row.Plain(), row.TerminalString())
+		}
+	}
+	if strings.ContainsAny(plain, "\x1b\u202e") {
+		t.Fatalf("printed row kept ESC or RLO: %q", plain)
+	}
+	if !strings.Contains(plain, "a[2Jb") || !strings.Contains(plain, "evil") {
+		t.Fatalf("printed row dropped the visible text: %q", plain)
 	}
 }
 

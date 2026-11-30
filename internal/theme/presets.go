@@ -30,10 +30,9 @@ var claudePalette = Palette{
 // the scheme's own ramp rather than inventing a new hue.
 //
 // Light schemes map Background to the scheme's lightest base and Surface to
-// the next one up the ramp. internal/app derives the application canvas by
-// darkening Background (canvasDarkenAmount), so a Surface at or above
-// Background keeps panes reading as raised above the canvas in both light and
-// dark palettes.
+// the next one up the ramp. theme.For darkens Background by canvasDarken to
+// derive Tokens.Canvas, so a Surface at or above Background keeps panes
+// reading as raised above the canvas in both light and dark palettes.
 var presets = map[string]Palette{
 	DefaultThemeName: claudePalette,
 	"codex": {

@@ -267,7 +267,7 @@ func TestAllLayoutsRespectWidthBudget(t *testing.T) {
 	msg.DisplayName = "AVeryLongDisplayNameIndeed"
 
 	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
-		for width := minimumRenderWidth; width <= 100; width++ {
+		for width := MinimumWidth; width <= 100; width++ {
 			opts := Options{Settings: Settings{
 				Width:           width,
 				Palette:         theme.DefaultPalette(),

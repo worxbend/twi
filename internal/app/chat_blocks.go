@@ -41,6 +41,9 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 	}
 	active := activeChannelState(m)
 	rowWidth := chatRowWidth(m, layout)
+	if chatContentTooNarrow(m, layout) {
+		return []string{tooNarrowChatRow(m, rowWidth)}
+	}
 	if m.channels.empty() {
 		return visibleRows(noChannelRows(m, rowWidth), height, active.timeline.scrollOffset)
 	}
@@ -77,6 +80,9 @@ func chatWindowStart(total, height, scrollOffset int) int {
 // for the string styling of every row. Scroll clamping needs only the count,
 // and it runs from several Update paths per arriving message.
 func chatRowCount(m shellModel, layout shellLayout) int {
+	if chatContentTooNarrow(m, layout) {
+		return 1
+	}
 	if m.channels.empty() {
 		return len(noChannelRows(m, chatRowWidth(m, layout)))
 	}

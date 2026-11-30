@@ -113,8 +113,7 @@ func For(p Palette) Tokens {
 	}
 }
 
-// canvasDarken is the single canvas depth, shared with the app package's
-// historical canvasBackground() so both compute the same value.
+// canvasDarken is how far Canvas sits below Background.
 const canvasDarken = 0.14
 
 // Color returns the Kind's hue. KindNeutral and KindInfo resolve to Muted and

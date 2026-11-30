@@ -122,6 +122,9 @@ func (h *shellHarness) chatRows() []string {
 func chatRows(m shellModel, layout shellLayout) []string {
 	active := activeChannelState(m)
 	rowWidth := chatRowWidth(m, layout)
+	if chatContentTooNarrow(m, layout) {
+		return []string{tooNarrowChatRow(m, rowWidth)}
+	}
 	if m.channels.empty() {
 		return noChannelRows(m, rowWidth)
 	}

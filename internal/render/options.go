@@ -108,8 +108,8 @@ func (o Options) normalized() Options {
 	if o.Width <= 0 {
 		o.Width = defaultWidth
 	}
-	if o.Width < minimumRenderWidth {
-		o.Width = minimumRenderWidth
+	if o.Width < MinimumWidth {
+		o.Width = MinimumWidth
 	}
 	if o.Palette == (theme.Palette{}) {
 		o.Palette = theme.DefaultPalette()

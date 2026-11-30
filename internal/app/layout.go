@@ -1,5 +1,7 @@
 package app
 
+import "github.com/worxbend/twi/internal/render"
+
 // This file holds the shell's layout pass. Everything the shell draws is
 // sized once per frame, before any rendering happens, by shellModel.layout.
 // Keeping that measurement apart from the drawing gives one answer to "how
@@ -226,6 +228,13 @@ func chatRowWidth(m shellModel, layout shellLayout) int {
 		rowWidth = layout.chatWidth - 4
 	}
 	return clampMin(rowWidth, 1)
+}
+
+// chatContentTooNarrow reports that the message column is below
+// render.MinimumWidth. Rows clamps up to that width, so painting the
+// transcript here would drop every colour.
+func chatContentTooNarrow(m shellModel, layout shellLayout) bool {
+	return chatMessageContentWidth(m, layout) < render.MinimumWidth
 }
 
 func chatMessageContentWidth(m shellModel, layout shellLayout) int {

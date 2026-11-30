@@ -47,6 +47,25 @@ func TestRowsGolden(t *testing.T) {
 	assertGolden(t, rowsGoldenPath, out.String())
 }
 
+// TestRowsFitRequestedWidth pins the UI-023 width budget: every layout, every
+// golden fixture, and every width Rows is willing to lay out. A row wider
+// than the request is what makes the app drop colours.
+func TestRowsFitRequestedWidth(t *testing.T) {
+	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
+		for width := MinimumWidth; width <= 30; width++ {
+			for _, fixture := range goldenFixtures() {
+				opts := goldenOptions(layout, width, fixture)
+				for _, row := range Rows(fixture.msg, opts) {
+					if got := row.Width(); got > width {
+						t.Fatalf("layout %s width %d fixture %s: row width %d > %d: %q",
+							layout, width, fixture.name, got, width, row.Plain())
+					}
+				}
+			}
+		}
+	}
+}
+
 func goldenOptions(layout display.LayoutMode, width int, fixture goldenFixture) Options {
 	opts := DefaultOptions(width)
 	opts.Layout = layout

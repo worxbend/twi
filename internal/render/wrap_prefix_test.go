@@ -182,7 +182,7 @@ func TestOverlongAuthorNameStillWraps(t *testing.T) {
 	}
 	for _, name := range names {
 		for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
-			for width := minimumRenderWidth; width <= 44; width++ {
+			for width := MinimumWidth; width <= 44; width++ {
 				msg := twitch.ChatMessage{
 					AuthorLogin: "login",
 					DisplayName: name,
