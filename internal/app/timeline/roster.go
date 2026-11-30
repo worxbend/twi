@@ -275,30 +275,60 @@ func (r *Roster) ActiveCount(now time.Time) int {
 // Completions returns logins matching prefix for @mention autocomplete,
 // ranked by how recently each chatter was seen so the people currently
 // talking come first. An empty prefix lists everyone, most recent first.
+//
+// The strip shows at most limit names, so the scan keeps that many. Sorting
+// every match was a large part of a composer frame on a full roster.
 func (r *Roster) Completions(prefix string, limit int) []*Chatter {
 	if r == nil || limit <= 0 {
 		return nil
 	}
 	prefix = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(prefix, "@")))
-	matches := make([]*Chatter, 0, len(r.entries))
+	ranked := make([]*Chatter, 0, limit)
 	for _, entry := range r.entries {
-		if prefix != "" &&
-			!strings.HasPrefix(entry.Login, prefix) &&
-			!strings.HasPrefix(strings.ToLower(entry.DisplayName), prefix) {
+		if !completionMatches(entry, prefix) {
 			continue
 		}
-		matches = append(matches, entry)
+		ranked = insertRankedCompletion(ranked, entry, limit)
 	}
-	sort.Slice(matches, func(i, j int) bool {
-		if !matches[i].LastSeen.Equal(matches[j].LastSeen) {
-			return matches[i].LastSeen.After(matches[j].LastSeen)
+	return ranked
+}
+
+func completionMatches(entry *Chatter, prefix string) bool {
+	if prefix == "" {
+		return true
+	}
+	if strings.HasPrefix(entry.Login, prefix) {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(entry.DisplayName), prefix)
+}
+
+// insertRankedCompletion puts entry into ranked, which is ordered newest
+// first and by login when the times match, and drops the tail past limit.
+func insertRankedCompletion(ranked []*Chatter, entry *Chatter, limit int) []*Chatter {
+	if len(ranked) == limit && !completionRanksBefore(entry, ranked[limit-1]) {
+		return ranked
+	}
+	index := len(ranked)
+	for i, current := range ranked {
+		if completionRanksBefore(entry, current) {
+			index = i
+			break
 		}
-		return matches[i].Login < matches[j].Login
-	})
-	if len(matches) > limit {
-		matches = matches[:limit]
 	}
-	return matches
+	if len(ranked) < limit {
+		ranked = append(ranked, nil)
+	}
+	copy(ranked[index+1:], ranked[index:len(ranked)-1])
+	ranked[index] = entry
+	return ranked
+}
+
+func completionRanksBefore(left, right *Chatter) bool {
+	if !left.LastSeen.Equal(right.LastSeen) {
+		return left.LastSeen.After(right.LastSeen)
+	}
+	return left.Login < right.Login
 }
 
 // Name returns the best display form for a chatter: the Twitch display name

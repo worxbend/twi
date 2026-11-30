@@ -1,6 +1,7 @@
 package timeline
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -118,9 +119,51 @@ func TestRosterCompletionsRankRecentChattersFirst(t *testing.T) {
 	if got := roster.Completions("@STREAM", 10); len(got) != 2 {
 		t.Fatalf("Completions ignored @ prefix or case: got %d entries, want 2", len(got))
 	}
-	if got := roster.Completions("stream", 1); len(got) != 1 {
-		t.Fatalf("Completions did not honor limit: got %d entries, want 1", len(got))
+	limited := roster.Completions("stream", 1)
+	if len(limited) != 1 || limited[0].Login != "streamer" {
+		t.Fatalf("Completions(stream, 1) = %v, want only streamer", loginNames(limited))
 	}
+}
+
+// TestRosterCompletionsLimitKeepsRank pins the order a short suggestion list
+// must keep when more chatters match than it can show: newest first, and
+// login ascending when two were seen together. A display name matches even
+// when the login does not share the prefix.
+func TestRosterCompletionsLimitKeepsRank(t *testing.T) {
+	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	roster := NewRoster()
+	for _, chatter := range []twitch.ChatMessage{
+		{AuthorLogin: "amy", Timestamp: now.Add(-time.Minute)},
+		{AuthorLogin: "ada", Timestamp: now},
+		{AuthorLogin: "ann", Timestamp: now},
+		{AuthorLogin: "bea", DisplayName: "Annabelle", Timestamp: now.Add(time.Minute)},
+		{AuthorLogin: "zed", Timestamp: now.Add(time.Hour)},
+		{AuthorLogin: "tanaka", DisplayName: "田中", Timestamp: now.Add(2 * time.Hour)},
+		{AuthorLogin: "de", DisplayName: "Straße", Timestamp: now.Add(-2 * time.Hour)},
+	} {
+		roster.ObserveMessage(chatter)
+	}
+
+	if got, want := loginNames(roster.Completions("a", 3)), []string{"bea", "ada", "ann"}; !slices.Equal(got, want) {
+		t.Fatalf("Completions(a, 3) = %v, want %v", got, want)
+	}
+	if got := loginNames(roster.Completions("ann", 5)); len(got) != 2 || got[0] != "bea" || got[1] != "ann" {
+		t.Fatalf("Completions(ann) = %v, want [bea ann]", got)
+	}
+	if got := loginNames(roster.Completions("田", 5)); !slices.Equal(got, []string{"tanaka"}) {
+		t.Fatalf("Completions(田) = %v, want [tanaka]", got)
+	}
+	if got := loginNames(roster.Completions("stra", 5)); !slices.Equal(got, []string{"de"}) {
+		t.Fatalf("Completions(stra) = %v, want [de]", got)
+	}
+}
+
+func loginNames(matches []*Chatter) []string {
+	names := make([]string, len(matches))
+	for i, match := range matches {
+		names[i] = match.Login
+	}
+	return names
 }
 
 func TestRosterApplyFollowersOnlyAnnotatesKnownChatters(t *testing.T) {
