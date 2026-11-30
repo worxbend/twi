@@ -183,6 +183,14 @@ sequences, keeping the package free of terminal I/O; `internal/app`
 them. Every effect preserves its label's display width on every frame, so an
 animated label cannot reflow the pane around it, and `animation_mode = "off"`
 collapses each one to its static frame with the wording and layout unchanged.
+`animation_mode = "reduced"` keeps those effects and still moves them: it
+slows each step instead of freezing the frame. `gradientPhase`
+(`internal/app/gradient.go`) does not return 0 for reduced motion. It returns
+0 only when motion is off, the painted width is not positive, or the shared
+clock has not started. Reduced gradients rotate on a 400 ms period
+(`gradientPeriodReduced`) instead of the 200 ms fast period. The alternative,
+stopping continuous decorative motion and returning 0 from `gradientPhase`
+under reduced mode, was rejected (UI-024). `off` is the static setting.
 The splash tagline and strapline and the no-channels-open empty state are
 drawn this way. Chat message text stays on `Sequence`, which keeps chat
 readable and scroll-stable. After local filtering, adjacent
