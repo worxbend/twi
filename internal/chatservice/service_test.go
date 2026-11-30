@@ -149,27 +149,29 @@ type partiallyResolvedReader struct {
 
 func (p *partiallyResolvedReader) UnavailableChannels() []string { return p.unavailable }
 func TestIdentityExclusionDoesNotWaitForReadinessTimeout(t *testing.T) {
-	client := &partiallyResolvedReader{fakeClient: &fakeClient{events: make(chan twitch.Event, 8)}, unavailable: []string{"missing"}}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "missing"), AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, err := service.Run(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e := receive(t, events); e.Kind != EventUnavailable || e.Channel != "missing" {
-		t.Fatalf("exclusion=%+v", e)
-	}
-	client.events <- twitch.Event{Kind: twitch.EventChannelReady, RoomState: twitch.RoomState{Channel: "alpha"}}
-	if e := receive(t, events); e.Kind != EventReady {
-		t.Fatalf("healthy channel=%+v", e)
-	}
-	receive(t, events)
-	time.Sleep(15 * time.Millisecond)
-	client.events <- twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{Channel: "alpha", Text: "ready after deadline"}}
-	if e := receive(t, events); e.Kind != EventReceived || e.Twitch.Message.Text != "ready after deadline" {
-		t.Fatalf("excluded identity blocked readiness=%+v", e)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		client := &partiallyResolvedReader{fakeClient: &fakeClient{events: make(chan twitch.Event, 8)}, unavailable: []string{"missing"}}
+		service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "missing"), AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		events, err := service.Run(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e := receive(t, events); e.Kind != EventUnavailable || e.Channel != "missing" {
+			t.Fatalf("exclusion=%+v", e)
+		}
+		client.events <- twitch.Event{Kind: twitch.EventChannelReady, RoomState: twitch.RoomState{Channel: "alpha"}}
+		if e := receive(t, events); e.Kind != EventReady {
+			t.Fatalf("healthy channel=%+v", e)
+		}
+		receive(t, events)
+		synctest.Sleep(15 * time.Millisecond)
+		client.events <- twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{Channel: "alpha", Text: "ready after deadline"}}
+		if e := receive(t, events); e.Kind != EventReceived || e.Twitch.Message.Text != "ready after deadline" {
+			t.Fatalf("excluded identity blocked readiness=%+v", e)
+		}
+	})
 }
 
 func TestStartupAuthRetriesPreserveInitialReadinessDeadline(t *testing.T) {

@@ -482,8 +482,7 @@ func TestServiceIRCClientRejoinRunsOffReconnectAndReportsTimeout(t *testing.T) {
 			t.Error("no message delivered while the rejoin hung (SHELL-028)")
 		}
 		drainStates(client)
-		time.Sleep(rejoinTimeout)
-		synctest.Wait()
+		synctest.Sleep(rejoinTimeout)
 		want := "failed|beta|rejoin failed: context deadline exceeded"
 		if got := drainStates(client); !slices.Contains(got, want) {
 			t.Errorf("states after rejoinTimeout = %q, want %q (SHELL-008)", got, want)
@@ -583,8 +582,7 @@ func TestServiceIRCClientSupersededRejoinStaysSilent(t *testing.T) {
 			}
 		}
 		third.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
-		time.Sleep(rejoinTimeout)
-		synctest.Wait()
+		synctest.Sleep(rejoinTimeout)
 
 		for _, state := range drainStates(client) {
 			if strings.HasPrefix(state, string(ConnectionFailed)) {
