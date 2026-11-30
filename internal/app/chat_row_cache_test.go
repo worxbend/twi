@@ -271,6 +271,44 @@ func changeLeaf(t *testing.T, field reflect.Value) {
 	}
 }
 
+func TestRowCacheIsPerChannel(t *testing.T) {
+	set := newChannelStateSet([]string{"alpha", "beta"}, animationConfigFor("off"), nil, 4)
+	alpha := set.ensure("alpha")
+	beta := set.ensure("beta")
+	if alpha.rowCache == nil || beta.rowCache == nil || alpha.rowCache == beta.rowCache {
+		t.Fatal("each channel needs its own row cache")
+	}
+	if alpha.timeline.rowCache != alpha.rowCache || beta.timeline.rowCache != beta.rowCache {
+		t.Fatal("timeline trim cannot see the channel row cache")
+	}
+}
+
+func TestRowCacheDropsTrimmedAndClearedMessages(t *testing.T) {
+	set := newChannelStateSet([]string{"alpha"}, animationConfigFor("off"), nil, 4)
+	state := set.ensure("alpha")
+	for i := range 10 {
+		id := fmt.Sprintf("m-%d", i)
+		state.timeline.seedSettled(append(state.timeline.messages, twitch.ChatMessage{ID: id}))
+		state.rowCache.entries[id] = chatRowCacheEntry{}
+	}
+	state.timeline.trimScrollback(4)
+	for i := range 6 {
+		id := fmt.Sprintf("m-%d", i)
+		if _, ok := state.rowCache.entries[id]; ok {
+			t.Fatalf("trimmed id %s still cached", id)
+		}
+	}
+	for _, id := range []string{"m-6", "m-7", "m-8", "m-9"} {
+		if _, ok := state.rowCache.entries[id]; !ok {
+			t.Fatalf("kept id %s left the cache", id)
+		}
+	}
+	state.timeline.Clear()
+	if len(state.rowCache.entries) != 0 {
+		t.Fatalf("chat clear left %d cache entries", len(state.rowCache.entries))
+	}
+}
+
 func TestTrimScrollbackDropsOldestAndKeepsNewest(t *testing.T) {
 	state := &channelState{name: "example"}
 	for i := range 10 {

@@ -94,7 +94,7 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 func countVisibleChatRows(m shellModel, active *channelState, contentWidth int) int {
 	counter := chatRowCounter{
 		inputs: settledRowInputs{
-			cache:    m.rowCache,
+			cache:    active.rowCache,
 			active:   active,
 			now:      chatMetaNow(m),
 			paneOpts: renderOptions(m, contentWidth),
@@ -188,7 +188,7 @@ func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
 		opts := paneOpts
 		opts.ContinuesGroup = blocks[index].continuesGroup
 		opts.Meta = authorMetaAt(active, now, blockMessage(blocks[index]))
-		blocks[index].rows = cachedMessageRows(m.rowCache, blocks[index].message, opts)
+		blocks[index].rows = cachedMessageRows(active.rowCache, blocks[index].message, opts)
 	}
 	return blocks
 }
@@ -271,17 +271,22 @@ func authorMeta(m shellModel, message twitch.ChatMessage) render.AuthorMeta {
 
 // chatMetaNow is the clock shared by every message in one pass.
 //
-// Truncated to the minute because render.humanizeDuration is minute-granular
-// at its finest: a raw clock would produce identical output while changing
-// on every frame, which defeats row caching for every message twi renders.
+// Truncated to the minute because rendered ages change at minute granularity
+// at their finest. The row cache keys on that rendered text, not on this
+// clock, so a later minute misses only rows whose text changed.
 //
 // The frame clock has not ticked when the result would otherwise be zero:
-// animation is off, or this is the first frame. Without a time, the cached
-// rows would keep the relative timestamps they were first drawn with.
+// animation is off, or this is the first frame. Use the injected clock, then
+// the wall clock, so that window still has a time to measure ages from.
 func chatMetaNow(m shellModel) time.Time {
 	now := metricsNow(m)
 	if now.IsZero() {
-		now = time.Now()
+		if m.channels != nil && m.channels.clock != nil {
+			now = m.channels.clock.Now()
+		}
+		if now.IsZero() {
+			now = time.Now()
+		}
 	}
 	return now.Truncate(time.Minute)
 }

@@ -97,6 +97,51 @@ func BenchmarkTUIWorkload(b *testing.B) {
 	}
 }
 
+// BenchmarkMinuteBoundaryFrame measures a busy-one redraw whose clock crosses
+// a minute, against the same redraw one frame later. The row cache keys on
+// rendered time text, so the boundary frame must stay near the steady one:
+// the budget is 2x (docs/tui-performance.md). Each op rewinds off the clock
+// so every measured op pays the crossing, not just the first.
+func BenchmarkMinuteBoundaryFrame(b *testing.B) {
+	var workload tuiWorkload
+	for _, candidate := range tuiWorkloads {
+		if candidate.name == "busy-one" {
+			workload = candidate
+			break
+		}
+	}
+	if workload.channels == 0 {
+		b.Fatal("busy-one workload missing")
+	}
+	for _, step := range []struct {
+		name string
+		d    time.Duration
+	}{
+		{name: "steady", d: defaultFrameInterval},
+		{name: "boundary", d: 61 * time.Second},
+	} {
+		b.Run(step.name, func(b *testing.B) {
+			model, clock := newWorkloadModel(workload)
+			base := clock.now
+			paint := func(at time.Time) {
+				clock.now = at
+				model = applyWorkloadMsg(model, frameMsg{At: at})
+				_ = model.View()
+			}
+			paint(base)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				paint(base.Add(step.d))
+				b.StopTimer()
+				paint(base)
+				b.StartTimer()
+			}
+			runtime.KeepAlive(&model)
+		})
+	}
+}
+
 // BenchmarkIngestScrolled measures chat ingestion while the reader is scrolled
 // back from the live tail, the path that must keep the visible page still.
 // Each op ingests 100 new messages into a 1000-message backlog, then redraws.

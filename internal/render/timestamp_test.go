@@ -29,6 +29,31 @@ func TestTimestampTextUsesRelativeAgeWithinFiveMinutes(t *testing.T) {
 	}
 }
 
+func TestTimeDependentKeyFollowsRenderedText(t *testing.T) {
+	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	later := now.Add(61 * time.Second)
+	old := twitch.ChatMessage{Timestamp: now.Add(-2 * time.Hour)}
+	recent := twitch.ChatMessage{Timestamp: now.Add(-2 * time.Minute)}
+	if TimeDependentKey(old, AuthorMeta{Now: now}) != TimeDependentKey(old, AuthorMeta{Now: later}) {
+		t.Fatal("hour-old timestamp changed across a minute")
+	}
+	if TimeDependentKey(recent, AuthorMeta{Now: now}) == TimeDependentKey(recent, AuthorMeta{Now: later}) {
+		t.Fatal("two-minute-old timestamp did not change across a minute")
+	}
+	followed := AuthorMeta{FollowKnown: true, FollowsSince: now.Add(-72 * time.Hour), Now: now}
+	followedLater := followed
+	followedLater.Now = later
+	if TimeDependentKey(old, followed) != TimeDependentKey(old, followedLater) {
+		t.Fatal("day-scale follow age changed across a minute")
+	}
+	minutes := AuthorMeta{FollowKnown: true, FollowsSince: now.Add(-30 * time.Minute), Now: now}
+	minutesLater := minutes
+	minutesLater.Now = later
+	if TimeDependentKey(old, minutes) == TimeDependentKey(old, minutesLater) {
+		t.Fatal("minute-scale follow age did not change across a minute")
+	}
+}
+
 func TestTimestampTextFallsBackToClockTimeAtAndPastTheWindow(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.Local)
 	for _, test := range []struct {

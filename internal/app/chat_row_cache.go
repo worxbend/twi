@@ -5,28 +5,43 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// chatRowCacheLimit bounds the entry map. The backlog is capped per channel,
-// but switching channels and trimming both leave entries behind, so the map
-// is cleared wholesale once it outgrows a few channels' worth of history.
-const chatRowCacheLimit = 8192
-
-type chatRowCacheEntry struct {
-	context render.MessageContext
-	deleted bool
-	rows    []render.Row
+// authorMetaKey is the author context that changes rendered rows, minus the
+// raw clock. timeText is the rendered timestamp and duration text, so a
+// minute tick hits when that text is unchanged.
+type authorMetaKey struct {
+	Role             string
+	SubscribedMonths int
+	FollowKnown      bool
+	timeText         string
 }
 
-// chatRowCache memoizes render.Rows per message.
+func authorMetaKeyOf(message twitch.ChatMessage, meta render.AuthorMeta) authorMetaKey {
+	return authorMetaKey{
+		Role:             meta.Role,
+		SubscribedMonths: meta.SubscribedMonths,
+		FollowKnown:      meta.FollowKnown,
+		timeText:         render.TimeDependentKey(message, meta),
+	}
+}
+
+type chatRowCacheEntry struct {
+	continuesGroup bool
+	meta           authorMetaKey
+	deleted        bool
+	rows           []render.Row
+}
+
+// chatRowCache memoizes render.Rows per message for one channel.
 //
 // Rendering the backlog is the dominant cost of a repaint, and the same
 // messages render identically frame after frame: only the newest message and
 // anything still animating actually change. Without this, frame time grows
 // linearly with retained history.
 //
-// shellModel is copied by value on every Update, so the cache is held
-// behind a pointer that every copy shares; it would otherwise be discarded on
-// each keystroke. Sharing is safe because Bubble Tea runs Update and View on
-// a single goroutine.
+// The cache lives on channelState, which the model already shares by pointer,
+// so a copied shellModel keeps the entries. Bubble Tea runs Update and View
+// on one goroutine. Scrollback bounds the map: trimmed and cleared messages
+// drop their entries, so there is no separate cap.
 type chatRowCache struct {
 	// settings are what every entry was rendered with. Any difference
 	// invalidates the whole cache, because these change together rarely
@@ -47,10 +62,16 @@ func (c *chatRowCache) lookup(message twitch.ChatMessage, opts render.Options) (
 		return nil, false
 	}
 	entry, ok := c.entries[message.ID]
-	if !ok || entry.context != opts.MessageContext || entry.deleted != message.Deleted {
+	if !ok || !entry.matches(message, opts) {
 		return nil, false
 	}
 	return entry.rows, true
+}
+
+func (e chatRowCacheEntry) matches(message twitch.ChatMessage, opts render.Options) bool {
+	return e.continuesGroup == opts.ContinuesGroup &&
+		e.deleted == message.Deleted &&
+		e.meta == authorMetaKeyOf(message, opts.Meta)
 }
 
 // rows returns cached rows for message rendered with opts, calling renderRows
@@ -58,10 +79,8 @@ func (c *chatRowCache) lookup(message twitch.ChatMessage, opts render.Options) (
 //
 // Messages without a stable ID bypass the cache: local echoes and system
 // notices reuse or omit IDs, so keying on one risks serving another message's
-// rows. The message context is compared in full because author context
-// (role, sub tenure, follow age) changes as the roster learns more, and
-// because its Meta.Now is quantized by the caller to the granularity the
-// renderer actually displays.
+// rows. The author key uses the rendered time text, not Now, so a minute
+// boundary re-renders only messages whose timestamp or duration text changed.
 func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, renderRows func() []render.Row) []render.Row {
 	if c == nil || message.ID == "" {
 		return renderRows()
@@ -73,13 +92,27 @@ func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, ren
 		return rows
 	}
 	rows := renderRows()
-	if len(c.entries) >= chatRowCacheLimit {
-		c.entries = make(map[string]chatRowCacheEntry)
-	}
 	c.entries[message.ID] = chatRowCacheEntry{
-		context: opts.MessageContext,
-		deleted: message.Deleted,
-		rows:    rows,
+		continuesGroup: opts.ContinuesGroup,
+		meta:           authorMetaKeyOf(message, opts.Meta),
+		deleted:        message.Deleted,
+		rows:           rows,
 	}
 	return rows
+}
+
+// forget drops one message's rows. A trimmed id must not keep its render.
+func (c *chatRowCache) forget(id string) {
+	if c == nil || id == "" {
+		return
+	}
+	delete(c.entries, id)
+}
+
+// clear drops every entry. Chat-cleared removes the messages the keys name.
+func (c *chatRowCache) clear() {
+	if c == nil {
+		return
+	}
+	c.entries = make(map[string]chatRowCacheEntry)
 }

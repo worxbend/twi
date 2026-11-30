@@ -23,7 +23,8 @@ type viewEnv struct {
 	overlayOpen  bool
 }
 
-// shellEnv is embedded on shellModel. channels and rowCache are pointers so copies share one set.
+// shellEnv is embedded on shellModel. channels is a pointer so copies share one set.
+// Each channel holds its own row cache on that shared set.
 type shellEnv struct {
 	services                  twitchServices
 	settings                  shellSettings
@@ -34,7 +35,6 @@ type shellEnv struct {
 	recorderError             error
 	sourceDetail              string
 	channels                  *channelStateSet
-	rowCache                  *chatRowCache
 	timelines                 timeline.Service
 	notifications             systemNotifications
 	followedChannels          broadcast.FollowedChannelList

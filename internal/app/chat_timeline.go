@@ -27,6 +27,9 @@ type chatTimeline struct {
 	unread         int
 	// scrollback caps the settled messages; nonpositive means the default.
 	scrollback int
+	// rowCache is the channel's row cache, the same pointer as
+	// channelState.rowCache. Nil when a test builds a bare timeline.
+	rowCache *chatRowCache
 }
 
 var (
@@ -46,10 +49,12 @@ func (t *chatTimeline) Reveals() *reveal.Queue { return t.revealQueue }
 // Clear empties the settled history and the reveals in flight and returns
 // the view to the live tail, as a CLEARCHAT asks. The reveal queue and the
 // local echoes stay: a reveal this orphans completes without reappearing.
+// Cached rows drop with the messages, so a reused id cannot show a stale row.
 func (t *chatTimeline) Clear() {
 	t.messages = nil
 	t.dropReveals()
 	t.scrollOffset = 0
+	t.rowCache.clear()
 }
 
 // dropReveals forgets the reveals in flight. Their queue entries stay, and
@@ -209,11 +214,13 @@ func scrollbackTrimMargin(limit int) int {
 }
 
 // forgetHead drops the per-message bookkeeping of messages[:drop] before the
-// caller removes them: their local-echo marks, and the head group number,
-// which moves on to the group of messages[drop] so it keeps its stripe.
+// caller removes them: their local-echo marks, their cached rows, and the
+// head group number, which moves on to the group of messages[drop] so it
+// keeps its stripe.
 func (t *chatTimeline) forgetHead(drop int) {
 	for _, message := range t.messages[:drop] {
 		delete(t.localEchoes, message.ID)
+		t.rowCache.forget(message.ID)
 	}
 	if drop <= 0 || drop >= len(t.messages) {
 		return

@@ -2,9 +2,11 @@ package render
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // humanizeDuration renders an age at one significant unit ("3mo", "5d",
@@ -69,4 +71,12 @@ func relativeMessageAge(age time.Duration) string {
 		return "now"
 	}
 	return fmt.Sprintf("%dm", minutes)
+}
+
+// TimeDependentKey is the clock-dependent text of one rendered message: the
+// timestamp label plus the follow and seen ages. A row cache keys on this
+// instead of Now, so a minute passing misses only rows whose text changed.
+// It has to stay in step with timestampText and authorMetaFragments.
+func TimeDependentKey(msg twitch.ChatMessage, meta AuthorMeta) string {
+	return timestampText(msg.Timestamp, meta.Now) + "\x00" + strings.Join(authorTimeParts(meta), "\x00")
 }

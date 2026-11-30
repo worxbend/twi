@@ -67,7 +67,6 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		shellEnv: shellEnv{
 			lifetime:      context.Background(),
 			channels:      channels,
-			rowCache:      newChatRowCache(),
 			settings:      shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
 			notifications: newSystemNotifications(clock),
 		},

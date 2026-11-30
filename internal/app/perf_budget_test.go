@@ -57,7 +57,6 @@ func scrolledIngestBytes(t *testing.T, backlog int) float64 {
 // TestMinuteBoundaryDoesNotRerenderOldMessages pins PERF-006: crossing a
 // minute must re-render only rows whose displayed time text changed.
 func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
-	t.Skip("enabled by T-153")
 	const oldCount = 500
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "minute", channels: 1, animation: "off"})
 	state := h.channel(activeChannelName(h.m))
@@ -113,8 +112,9 @@ func advanceFrame(h *shellHarness, clock *appFakeClock, step time.Duration) {
 // rowCacheSnapshot records the identity of each cached row slice; an entry
 // whose first row moved was re-rendered (a cache miss).
 func rowCacheSnapshot(model shellModel) map[string]*render.Row {
-	identities := make(map[string]*render.Row, len(model.rowCache.entries))
-	for id, entry := range model.rowCache.entries {
+	cache := activeChannelState(model).rowCache
+	identities := make(map[string]*render.Row, len(cache.entries))
+	for id, entry := range cache.entries {
 		if len(entry.rows) > 0 {
 			identities[id] = &entry.rows[0]
 		}

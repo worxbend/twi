@@ -30,6 +30,7 @@ type channelState struct {
 	name           string
 	status         livechat.ConnectionState
 	timeline       chatTimeline
+	rowCache       *chatRowCache
 	messageFilters messageFilterSet
 	roster         *timeline.Roster
 	self           selfIdentity
@@ -202,14 +203,17 @@ func (s *channelStateSet) ensure(channel string) *channelState {
 }
 
 func (s *channelStateSet) newState(name string) *channelState {
+	cache := newChatRowCache()
 	return &channelState{
-		name:   name,
-		status: livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
+		name:     name,
+		status:   livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
+		rowCache: cache,
 		timeline: chatTimeline{
 			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 			activeMessages: make(map[string]twitch.ChatMessage),
 			localEchoes:    make(map[string]struct{}),
 			scrollback:     s.scrollbackLimit,
+			rowCache:       cache,
 		},
 		roster: timeline.NewRoster(),
 	}

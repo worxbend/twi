@@ -90,16 +90,7 @@ func authorMetaFragments(opts Options) []Fragment {
 	if meta.SubscribedMonths > 0 {
 		parts = append(parts, fmt.Sprintf("sub %dmo", meta.SubscribedMonths))
 	}
-	if meta.FollowKnown {
-		if meta.FollowsSince.IsZero() || meta.Now.IsZero() {
-			parts = append(parts, "follows")
-		} else {
-			parts = append(parts, "follows "+humanizeDuration(meta.Now.Sub(meta.FollowsSince)))
-		}
-	}
-	if !meta.FirstSeen.IsZero() && !meta.Now.IsZero() {
-		parts = append(parts, "seen "+humanizeDuration(meta.Now.Sub(meta.FirstSeen)))
-	}
+	parts = append(parts, authorTimeParts(meta)...)
 	if len(parts) == 0 {
 		return nil
 	}
@@ -108,6 +99,28 @@ func authorMetaFragments(opts Options) []Fragment {
 		Text:  " · " + strings.Join(parts, " · "),
 		Style: opts.styles.meta,
 	}}
+}
+
+// authorTimeParts is the follow and seen text authorMetaFragments draws.
+// Role and sub tenure are not here: they do not depend on the clock.
+// A nil slice means there is no clock-dependent author text.
+func authorTimeParts(meta AuthorMeta) []string {
+	seen := !meta.FirstSeen.IsZero() && !meta.Now.IsZero()
+	if !meta.FollowKnown && !seen {
+		return nil
+	}
+	parts := make([]string, 0, 2)
+	if meta.FollowKnown {
+		if meta.FollowsSince.IsZero() || meta.Now.IsZero() {
+			parts = append(parts, "follows")
+		} else {
+			parts = append(parts, "follows "+humanizeDuration(meta.Now.Sub(meta.FollowsSince)))
+		}
+	}
+	if seen {
+		parts = append(parts, "seen "+humanizeDuration(meta.Now.Sub(meta.FirstSeen)))
+	}
+	return parts
 }
 
 func usernameColor(msg twitch.ChatMessage, palette theme.Palette) string {
