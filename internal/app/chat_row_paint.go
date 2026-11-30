@@ -62,7 +62,8 @@ func walkStyledBlocks(m shellModel, blocks []chatRowBlock, rowWidth, start, coun
 					colors = paintBlock(m, block, block.groupIndex, phase)
 					ready = true
 				}
-				rows = append(rows, messageRowColored(block, 0, render.Row{}, rowWidth, colors, muted))
+				rows = append(rows, styledChatLine(m, block, 0, render.Row{},
+					chatLineStyle{rowWidth: rowWidth, colors: colors, muted: muted}))
 			}
 			index++
 			continue
@@ -77,7 +78,8 @@ func walkStyledBlocks(m shellModel, blocks []chatRowBlock, rowWidth, start, coun
 					colors = paintBlock(m, block, block.groupIndex, phase)
 					ready = true
 				}
-				rows = append(rows, messageRowColored(block, rowIndex, row, rowWidth, colors, muted))
+				rows = append(rows, styledChatLine(m, block, rowIndex, row,
+					chatLineStyle{rowWidth: rowWidth, colors: colors, muted: muted}))
 			}
 			index++
 		}
@@ -135,11 +137,12 @@ func terminalRowString(row render.Row, width int, background string) string {
 	if width <= 0 {
 		return ""
 	}
-	if row.Width() > width {
+	cells := row.Width()
+	if cells > width {
 		return backgroundStyledLine(termtext.Fit(row.Plain(), width), background)
 	}
 	out := row.TerminalStringWithBackground(background)
-	if padding := width - row.Width(); padding > 0 {
+	if padding := width - cells; padding > 0 {
 		out += backgroundStyledLine(strings.Repeat(" ", padding), background)
 	}
 	return out

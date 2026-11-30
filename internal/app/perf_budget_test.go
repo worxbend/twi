@@ -152,15 +152,14 @@ func installRowRenderCounter(t *testing.T) *int {
 	return &renders
 }
 
-// viewAllocBudget is the warm 120x40 busy-one View allocation ceiling. T-158
-// sets it to its post-fix baseline times two; the pre-fix warm baseline at
-// T-010 is recorded in docs/tui-performance.md.
-const viewAllocBudget = 0
+// viewAllocBudget is the warm 120x40 busy-one View allocation ceiling:
+// twice the post-fix baseline of 14,045. The pre-fix warm baseline at
+// T-010 is 41,248, recorded in docs/tui-performance.md.
+const viewAllocBudget = 28090
 
 // TestViewAllocBudget pins PERF-012: a warm frame of a busy channel stays
 // within a fixed allocation budget.
 func TestViewAllocBudget(t *testing.T) {
-	t.Skip("enabled by T-158")
 	model, _ := newWorkloadModel(workloadNamed(t, "busy-one"))
 	warmRenderCaches(model)
 	allocs := testing.AllocsPerRun(10, func() { _ = model.View() })

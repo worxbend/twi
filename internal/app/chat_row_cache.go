@@ -35,6 +35,32 @@ type chatRowCacheEntry struct {
 	meta           authorMetaKey
 	deleted        bool
 	rows           []render.Row
+	// styled is the terminal line for one painted row. It dies with the
+	// entry, so a settings, meta, continuesGroup, or deleted change drops
+	// it. Animating frames never write it: their text changes while the
+	// key stays put.
+	styled map[styledRowKey]string
+}
+
+// styledRowKey is what can change a painted line without replacing the row
+// entry. gutter is the gutter width in cells. separatorBefore is the rail
+// corner: trim clears it on the new head while the wrapped rows stay cached.
+type styledRowKey struct {
+	row             int
+	rowWidth        int
+	background      string
+	rail            string
+	gutter          int
+	groupEnd        bool
+	separatorBefore bool
+}
+
+// chatLineStyle groups the width and colours for one content row so
+// styledChatLine stays within the parameter budget.
+type chatLineStyle struct {
+	rowWidth int
+	colors   blockColors
+	muted    string
 }
 
 // chatRowCache memoizes render.Rows per message for one channel.
@@ -173,4 +199,56 @@ func (c *chatRowCache) clear() {
 		return
 	}
 	c.entries = make(map[string]chatRowCacheEntry)
+}
+
+// styledChatLine returns the terminal line for one content row.
+// A settled message with an ID reuses the line stored on its row entry.
+// Animating rows and rows with no ID are painted every time.
+func styledChatLine(m shellModel, block chatRowBlock, rowIndex int, row render.Row, style chatLineStyle) string {
+	if block.animating || block.message == nil || block.message.ID == "" {
+		return messageRowColored(block, rowIndex, row, style.rowWidth, style.colors, style.muted)
+	}
+	key := styledRowKey{
+		row:             rowIndex,
+		rowWidth:        style.rowWidth,
+		background:      style.colors.background,
+		rail:            style.colors.rail,
+		gutter:          messageGutterWidth(style.rowWidth),
+		groupEnd:        block.groupEnd,
+		separatorBefore: block.separatorBefore,
+	}
+	cache := rowCacheOf(m)
+	if line, ok := cache.lookupStyled(block.message.ID, key); ok {
+		return line
+	}
+	line := messageRowColored(block, rowIndex, row, style.rowWidth, style.colors, style.muted)
+	cache.storeStyled(block.message.ID, key, line)
+	return line
+}
+
+func (c *chatRowCache) lookupStyled(id string, key styledRowKey) (string, bool) {
+	if c == nil || id == "" {
+		return "", false
+	}
+	entry, ok := c.entries[id]
+	if !ok {
+		return "", false
+	}
+	line, ok := entry.styled[key]
+	return line, ok
+}
+
+func (c *chatRowCache) storeStyled(id string, key styledRowKey, line string) {
+	if c == nil || id == "" {
+		return
+	}
+	entry, ok := c.entries[id]
+	if !ok {
+		return
+	}
+	if entry.styled == nil {
+		entry.styled = make(map[styledRowKey]string)
+	}
+	entry.styled[key] = line
+	c.entries[id] = entry
 }
