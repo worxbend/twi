@@ -73,6 +73,8 @@ func route(m *shellModel, msg tea.Msg) tea.Cmd {
 		m.terminalFocused = false
 	case chatClientMessageMsg:
 		cmd = onChatMessage(m, msg)
+	case chatClientMessageBatchMsg:
+		cmd = onChatMessageBatch(m, msg)
 	case chatClientConnectionStateMsg:
 		cmd = onConnectionState(m, msg)
 	case chatClientMembershipMsg:

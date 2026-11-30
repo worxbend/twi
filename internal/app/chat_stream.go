@@ -13,6 +13,21 @@ type chatClientMessageMsg struct {
 	ok      bool
 }
 
+// chatMessageBatchLimit is how many ready chat messages one Update ingests.
+// Each Update is followed by a full View, and the transport drops the newest
+// message once its buffer is full, so a raid is read in chunks of this size
+// instead of one command per message.
+const chatMessageBatchLimit = 64
+
+// chatClientMessageBatchMsg is one read from the live chat stream: the
+// messages already waiting, at most chatMessageBatchLimit, and whether the
+// stream is still open. ok is false when the stream closed, including when
+// messages holds values read before that close.
+type chatClientMessageBatchMsg struct {
+	messages []twitch.ChatMessage
+	ok       bool
+}
+
 type chatClientConnectionStateMsg struct {
 	state livechat.ConnectionState
 	ok    bool
@@ -38,22 +53,38 @@ type reconnectCompletedMsg struct {
 	err     error
 }
 
-// onChatMessage folds one chat message from the connected source into the
-// shell and asks for the next one.
-//
-// Every chat-stream message is delivered by a command that read a single
-// value off a channel, so each handler asks for the next read and the stream
-// keeps flowing. An ok of false means that channel closed and there is
-// nothing further to listen for.
+// onChatMessage folds one chat message into the shell. Tests and any caller
+// that already holds one message use it. The live read uses
+// onChatMessageBatch so a burst does not cost one Update per message.
 func onChatMessage(m *shellModel, msg chatClientMessageMsg) tea.Cmd {
-	if !msg.ok {
+	batch := chatClientMessageBatchMsg{ok: msg.ok}
+	if msg.ok {
+		batch.messages = []twitch.ChatMessage{msg.message}
+	}
+	return onChatMessageBatch(m, batch)
+}
+
+// onChatMessageBatch folds every message in msg into the shell, then asks
+// for the scroll clamp and the emote lookups once. A batch that ends on a
+// closed stream is not re-armed: there is nothing further to read.
+func onChatMessageBatch(m *shellModel, msg chatClientMessageBatchMsg) tea.Cmd {
+	if !msg.ok && len(msg.messages) == 0 {
 		markStreamClosed(m, debugEventMessageStreamClosed, "chat message stream closed")
 		return nil
 	}
-	debugChatMessage(*m, debugEventMessageReceived, msg.message)
-	cmds := ingestMessage(m, msg.message)
-	cmds = append(cmds, nextClientMessageCommand(*m))
-	m.after.refreshActiveChannel()
+	var cmds []tea.Cmd
+	for _, message := range msg.messages {
+		debugChatMessage(*m, debugEventMessageReceived, message)
+		cmds = append(cmds, ingestMessage(m, message)...)
+	}
+	if msg.ok {
+		cmds = append(cmds, nextClientMessageCommand(*m))
+	} else {
+		markStreamClosed(m, debugEventMessageStreamClosed, "chat message stream closed")
+	}
+	if len(msg.messages) > 0 {
+		m.after.refreshActiveChannel()
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -134,15 +165,50 @@ func receiveCommand[T any](ch <-chan T, wrap func(value T, ok bool) tea.Msg) tea
 	}
 }
 
-// nextClientMessageCommand waits for the next chat message from the
-// transport.
+// receiveBatch reads up to max values from ch into one command. max is at
+// least 1. The read blocks for the first value, then takes only values
+// already waiting, so a quiet stream still returns one message and a burst
+// returns one batch. ok is false when ch closed, including when that close
+// follows values already taken. A nil ch returns no command.
+func receiveBatch[T any](ch <-chan T, max int, wrap func([]T, bool) tea.Msg) tea.Cmd {
+	if ch == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		first, ok := <-ch
+		if !ok {
+			return wrap(nil, false)
+		}
+		batch := make([]T, 1, max)
+		batch[0] = first
+		for len(batch) < max {
+			select {
+			case next, open := <-ch:
+				if !open {
+					return wrap(batch, false)
+				}
+				batch = append(batch, next)
+			default:
+				return wrap(batch, true)
+			}
+		}
+		return wrap(batch, true)
+	}
+}
+
+// nextClientMessageCommand waits for the next chat messages from the
+// transport and returns them as one batch.
 func nextClientMessageCommand(m shellModel) tea.Cmd {
 	if m.services.client == nil {
 		return nil
 	}
-	return receiveCommand(m.services.client.Messages(), func(message twitch.ChatMessage, ok bool) tea.Msg {
-		return chatClientMessageMsg{message: message, ok: ok}
-	})
+	return receiveBatch(
+		m.services.client.Messages(),
+		chatMessageBatchLimit,
+		func(messages []twitch.ChatMessage, ok bool) tea.Msg {
+			return chatClientMessageBatchMsg{messages: messages, ok: ok}
+		},
+	)
 }
 
 // nextConnectionStateCommand waits for the transport's next report of whether

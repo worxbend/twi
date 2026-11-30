@@ -81,7 +81,7 @@ func TestInitReturnsSubscriptionBatchForLiveSource(t *testing.T) {
 		want := []string{
 			"app.chatClientConnectionStateMsg",
 			"app.chatClientMembershipMsg",
-			"app.chatClientMessageMsg",
+			"app.chatClientMessageBatchMsg",
 			"app.chatClientModerationMsg",
 			"app.chatClientUserStateMsg",
 			"app.frameMsg",
@@ -115,10 +115,10 @@ func TestNextClientMessageCommandDeliversFedMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, ok := nextClientMessageCommand(h.m)().(chatClientMessageMsg)
+	got, ok := nextClientMessageCommand(h.m)().(chatClientMessageBatchMsg)
 
-	if !ok || !got.ok || got.message.ID != "fed" {
-		t.Fatalf("msg = %#v, want chatClientMessageMsg{ok: true} carrying fed", got)
+	if !ok || !got.ok || len(got.messages) != 1 || got.messages[0].ID != "fed" {
+		t.Fatalf("msg = %#v, want one open batch carrying fed", got)
 	}
 }
 
@@ -127,10 +127,10 @@ func TestNextClientMessageCommandReportsClosedStream(t *testing.T) {
 	h := newLiveHarness(t, "example", config.Default(), client)
 	client.Close()
 
-	got, ok := nextClientMessageCommand(h.m)().(chatClientMessageMsg)
+	got, ok := nextClientMessageCommand(h.m)().(chatClientMessageBatchMsg)
 
-	if !ok || got.ok {
-		t.Fatalf("msg = %#v, want chatClientMessageMsg{ok: false}", got)
+	if !ok || got.ok || len(got.messages) != 0 {
+		t.Fatalf("msg = %#v, want chatClientMessageBatchMsg{ok: false}", got)
 	}
 }
 

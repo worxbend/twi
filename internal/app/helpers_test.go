@@ -30,8 +30,8 @@ func newMockModel(channel string, cfg config.Config) shellModel {
 	return newMockModelWithClock(channel, cfg, nil)
 }
 
-// chatArrived is the message the shell gets when its chat source delivers
-// message, as nextClientMessageCommand would produce it.
+// chatArrived is one chat message delivered to Update. The live read batches
+// messages; tests still deliver them one at a time.
 func chatArrived(message twitch.ChatMessage) chatClientMessageMsg {
 	return chatClientMessageMsg{message: message, ok: true}
 }

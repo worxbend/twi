@@ -62,7 +62,8 @@ func buildWorkloadModel(workload tuiWorkload, clock reveal.Clock, at time.Time) 
 
 // BenchmarkTUIWorkload measures complete model updates and a redraw. A busy
 // frame supplies ten messages across the selected channels, then advances the
-// shared 100ms chrome clock and the 20ms reveal clock five times. No commands
+// shared 100ms chrome clock and the 20ms reveal clock five times.
+// busy-many-batched delivers those ten arrivals as one batch. No commands
 // open network connections or system notification processes in this fixture.
 func BenchmarkTUIWorkload(b *testing.B) {
 	for _, workload := range tuiWorkloads {
@@ -95,6 +96,37 @@ func BenchmarkTUIWorkload(b *testing.B) {
 			runtime.KeepAlive(&model)
 		})
 	}
+	batched := tuiWorkload{
+		name:      "busy-many-batched",
+		channels:  10,
+		backlog:   config.DefaultScrollbackLimit,
+		arrivals:  10,
+		animation: "off",
+	}
+	b.Run(batched.name, func(b *testing.B) {
+		model, clock := newWorkloadModel(batched)
+		channels := model.channels.channelNames()
+		next := batched.backlog
+		warmRenderCaches(model)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			messages := make([]twitch.ChatMessage, batched.arrivals)
+			for arrival := range batched.arrivals {
+				messages[arrival] = workloadMessage(channels[arrival%len(channels)], next, clock.now)
+				next++
+			}
+			model = applyWorkloadMsg(model, chatClientMessageBatchMsg{messages: messages, ok: true})
+			clock.now = clock.now.Add(defaultFrameInterval)
+			model = applyWorkloadMsg(model, frameMsg{At: clock.now})
+			_ = model.View()
+		}
+		b.StopTimer()
+		b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "frames/s")
+		b.ReportMetric(float64(batched.arrivals)*float64(b.N)/b.Elapsed().Seconds(), "messages/s")
+		b.ReportMetric(float64(len(activeChannelState(model).timeline.messages)), "backlog/channel")
+		runtime.KeepAlive(&model)
+	})
 }
 
 // BenchmarkMinuteBoundaryFrame measures a busy-one redraw whose clock crosses
