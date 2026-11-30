@@ -65,6 +65,7 @@ func ingestMessage(m *shellModel, message twitch.ChatMessage) []tea.Cmd {
 // hands it to the timeline rules. It returns the reveal timer to arm, if any.
 func enqueueMessage(m *shellModel, message twitch.ChatMessage) tea.Cmd {
 	if state := m.channels.ensure(message.Channel); state != nil { // message arrival may open its channel
+		noteMentionLogin(m, state)
 		state.timeline.removeLocalEcho(message.ID)
 	}
 	recordChatBytes(m, message, m.now())
@@ -105,6 +106,7 @@ func appendStaticMessage(m *shellModel, message twitch.ChatMessage, preserveScro
 	if message.Channel == "" {
 		message.Channel = state.name
 	}
+	noteMentionLogin(m, state)
 	var rows timeline.RowCounter = offscreenRows{}
 	if preserveScrolledView {
 		rows = chatTimelineView{m}

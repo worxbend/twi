@@ -33,16 +33,17 @@ func (c *chatGroupCounter) next(message twitch.ChatMessage) int {
 // numbered by chatGroupCounter. Hidden messages are numbered too, so
 // turning a filter on does not renumber the groups that stay visible.
 func (s *channelState) visibleMessageBlocks(mentionLogin string) []chatRowBlock {
+	s.timeline.syncMentionLogin(mentionLogin)
 	blocks := make([]chatRowBlock, 0, len(s.timeline.messages)+len(s.timeline.activeOrder))
 	groups := chatGroupCounter{seq: s.timeline.headGroupSeq}
 	for index := range s.timeline.messages {
 		message := &s.timeline.messages[index]
 		groupIndex := groups.next(*message)
-		if s.messageFilters.matches(*message, mentionLogin) {
+		if s.messageFilters.matches(s.timeline.traits[index]) {
 			blocks = append(blocks, chatRowBlock{message: message, groupIndex: groupIndex})
 		}
 	}
-	return appendAnimatingBlocks(blocks, &groups, s, mentionLogin)
+	return appendAnimatingBlocks(blocks, &groups, s)
 }
 
 // animatingCopy is the addressable copy of one reveal. Map values are not
@@ -53,7 +54,7 @@ type animatingCopy struct {
 	groupIndex int
 }
 
-func appendAnimatingBlocks(blocks []chatRowBlock, groups *chatGroupCounter, state *channelState, mentionLogin string) []chatRowBlock {
+func appendAnimatingBlocks(blocks []chatRowBlock, groups *chatGroupCounter, state *channelState) []chatRowBlock {
 	if len(state.timeline.activeOrder) == 0 {
 		return blocks
 	}
@@ -64,7 +65,7 @@ func appendAnimatingBlocks(blocks []chatRowBlock, groups *chatGroupCounter, stat
 			continue
 		}
 		groupIndex := groups.next(message)
-		if !state.messageFilters.matches(message, mentionLogin) {
+		if !state.messageFilters.matches(state.timeline.activeTraits[id]) {
 			continue
 		}
 		rows, _ := state.timeline.revealQueue.FrameOf(id)

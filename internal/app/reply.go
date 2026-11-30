@@ -59,8 +59,9 @@ func startReplyMode(m *shellModel) {
 
 func replyableMessages(m shellModel) []twitch.ChatMessage {
 	active := activeChannelState(m)
-	return active.timeline.replyable(func(message twitch.ChatMessage) bool {
-		return messageVisibleForState(m, active, message)
+	active.timeline.syncMentionLogin(m.settings.identity.Login)
+	return active.timeline.replyable(func(_ twitch.ChatMessage, traits messageTraits) bool {
+		return active.messageFilters.matches(traits)
 	})
 }
 

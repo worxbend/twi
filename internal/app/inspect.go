@@ -55,7 +55,7 @@ func inspectLines(m shellModel, width, height int) []string {
 		inspectMessageLine(message),
 		inspectAuthorLine(message),
 		inspectBadgesLine(message.Badges),
-		inspectRawTagsLine(message.RawTags),
+		inspectRawTagsLine(activeChannelState(m).timeline.tagsForInspect(message)),
 	)
 	if message.Reply != nil {
 		lines = append(lines, inspectReplyLine(message.Reply))

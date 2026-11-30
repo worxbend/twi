@@ -6,10 +6,21 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// MentionTarget normalizes login once for a batch of mention checks.
+// An empty result matches any @mention.
+func MentionTarget(login string) string {
+	return normalizeMentionLogin(login)
+}
+
 // MessageMentionsLogin reports whether message @mentions mentionLogin, or
 // mentions anyone when mentionLogin is empty.
 func MessageMentionsLogin(message twitch.ChatMessage, mentionLogin string) bool {
-	target := normalizeMentionLogin(mentionLogin)
+	return MessageMentionsTarget(message, MentionTarget(mentionLogin))
+}
+
+// MessageMentionsTarget reports whether message @mentions target.
+// target is a MentionTarget result; an empty target matches any mention.
+func MessageMentionsTarget(message twitch.ChatMessage, target string) bool {
 	for _, fragment := range message.Fragments {
 		if fragment.Type == twitch.FragmentMention && mentionTextMatches(fragment.Text, target) {
 			return true

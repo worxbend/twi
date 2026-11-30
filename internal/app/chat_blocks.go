@@ -133,17 +133,17 @@ func countVisibleChatRows(m shellModel, active *channelState, contentWidth int) 
 			paneOpts: renderOptions(m, contentWidth),
 		},
 	}
-	mention := m.settings.identity.Login
+	active.timeline.syncMentionLogin(m.settings.identity.Login)
 	for index := range active.timeline.messages {
 		message := &active.timeline.messages[index]
-		if !active.messageFilters.matches(*message, mention) {
+		if !active.messageFilters.matches(active.timeline.traits[index]) {
 			continue
 		}
 		counter.addSettled(message)
 	}
 	for _, id := range active.timeline.activeOrder {
 		message, ok := active.timeline.activeMessages[id]
-		if !ok || !active.messageFilters.matches(message, mention) {
+		if !ok || !active.messageFilters.matches(active.timeline.activeTraits[id]) {
 			continue
 		}
 		rows, _ := active.timeline.revealQueue.FrameOf(id)
@@ -245,13 +245,6 @@ func cachedMessageRows(cache *chatRowCache, message *twitch.ChatMessage, opts re
 	return cache.rows(*message, opts, func() []render.Row {
 		return renderRows(*message, opts)
 	})
-}
-
-func messageVisibleForState(m shellModel, state *channelState, message twitch.ChatMessage) bool {
-	if state == nil {
-		return true
-	}
-	return state.messageFilters.matches(message, m.settings.identity.Login)
 }
 
 func chatRowBlockCount(blocks []chatRowBlock) int {

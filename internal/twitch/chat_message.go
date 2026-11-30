@@ -79,8 +79,11 @@ type ChatMessage struct {
 	// SystemEventID identifies a normalized non-chat event associated with a
 	// notice/system row, such as "raid" from a Twitch USERNOTICE msg-id.
 	SystemEventID string
-	// RawTags is retained only for diagnostics/debug views. UI and renderer
-	// behavior should use normalized fields above instead of transport tags.
+	// RawTags is for diagnostics and the inspect pane. The chat timeline
+	// keeps the map for the newest 200 settled messages in a channel and
+	// drops it from older scrollback; the error filter reads it once, at
+	// ingest. UI and renderer behavior should use normalized fields above
+	// instead of transport tags.
 	RawTags map[string]string
 }
 

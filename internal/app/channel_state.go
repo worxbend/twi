@@ -225,6 +225,7 @@ func (s *channelStateSet) newState(name string) *channelState {
 		timeline: chatTimeline{
 			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 			activeMessages: make(map[string]twitch.ChatMessage),
+			activeTraits:   make(map[string]messageTraits),
 			localEchoes:    make(map[string]struct{}),
 			scrollback:     s.scrollbackLimit,
 			rowCache:       cache,

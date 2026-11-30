@@ -13,6 +13,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- Inspecting a chat message older than the newest 200 in that channel no
+  longer shows its raw IRC tags. The error filter still matches those
+  messages.
 - The startup splash expires on the frame clock once a frame has ticked, and
   on an injected clock before that, instead of the wall clock at render. The
   status-bar chat rate counts five one-second buckets, and its memory figure

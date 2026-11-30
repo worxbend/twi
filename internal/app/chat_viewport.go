@@ -306,7 +306,7 @@ func (v *chatViewport) Append(message *twitch.ChatMessage) {
 		return
 	}
 	groupIndex := v.tailGroup.next(*message)
-	if !v.state.messageFilters.matches(*message, v.mention) {
+	if !v.state.messageFilters.matches(v.state.timeline.traits[len(messages)-1]) {
 		return
 	}
 	separator := false
@@ -447,7 +447,7 @@ func (v *chatViewport) collectAnimating() []animBlock {
 			continue
 		}
 		groupIndex := groups.next(message)
-		if !state.messageFilters.matches(message, v.mention) {
+		if !state.messageFilters.matches(state.timeline.activeTraits[id]) {
 			continue
 		}
 		identity := chatGroupIdentityOf(message)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -39,6 +40,15 @@ func newWorkloadModel(workload tuiWorkload) (shellModel, *appFakeClock) {
 }
 
 func buildWorkloadModel(workload tuiWorkload, clock reveal.Clock, at time.Time) shellModel {
+	return buildWorkloadFrom(workload, clock, at, workloadMessage)
+}
+
+func buildWorkloadFrom(
+	workload tuiWorkload,
+	clock reveal.Clock,
+	at time.Time,
+	message func(string, int, time.Time) twitch.ChatMessage,
+) shellModel {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = display.MotionMode(workload.animation)
 	cfg.Chat.DefaultChannels = make([]string, workload.channels)
@@ -53,8 +63,13 @@ func buildWorkloadModel(workload tuiWorkload, clock reveal.Clock, at time.Time) 
 		state.status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: channel, At: at}
 		state.timeline.seedSettled(make([]twitch.ChatMessage, workload.backlog))
 		for index := range workload.backlog {
-			state.timeline.messages[index] = workloadMessage(channel, index, at.Add(-time.Duration(workload.backlog-index)*time.Second))
+			state.timeline.messages[index] = message(channel, index, at.Add(-time.Duration(workload.backlog-index)*time.Second))
 		}
+		// seedSettled classified the empty placeholders. Classify the
+		// messages just written while their tags are still on the struct.
+		state.timeline.traits = nil
+		state.timeline.reclassify()
+		state.timeline.parkSettledRawTags()
 	}
 	_ = model.View()
 	return model
@@ -226,27 +241,76 @@ func applyWorkloadMsg(model shellModel, msg tea.Msg) shellModel {
 func BenchmarkTUIRetainedMemory(b *testing.B) {
 	for _, workload := range tuiWorkloads {
 		b.Run(workload.name, func(b *testing.B) {
-			runtime.GC()
-			var before runtime.MemStats
-			runtime.ReadMemStats(&before)
-			model, _ := newWorkloadModel(workload)
-			runtime.GC()
-			var after runtime.MemStats
-			runtime.ReadMemStats(&after)
-			live := int64(after.HeapAlloc) - int64(before.HeapAlloc)
-			if live < 0 {
-				live = 0
-			}
-			b.ResetTimer()
-			for b.Loop() {
-			}
-			b.StopTimer()
-			b.ReportMetric(float64(live), "retained-B")
-			b.ReportMetric(float64(live)/float64(workload.channels), "retained-B/channel")
-			b.ReportMetric(float64(workload.channels), "channels")
-			runtime.KeepAlive(&model)
+			reportRetainedMemory(b, workload.channels, func() shellModel {
+				model, _ := newWorkloadModel(workload)
+				return model
+			})
 		})
 	}
+	// busy-one-tags is the PERF-022 check: the same backlog with 20 IRC tags
+	// on every message. Compare retained-B/channel with busy-one.
+	tagged := tuiWorkload{name: "busy-one-tags", channels: 1, backlog: config.DefaultScrollbackLimit, animation: "off"}
+	b.Run(tagged.name, func(b *testing.B) {
+		reportRetainedMemory(b, tagged.channels, func() shellModel {
+			at := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
+			return buildWorkloadFrom(tagged, &appFakeClock{now: at}, at, workloadMessageWithTags)
+		})
+	})
+}
+
+func reportRetainedMemory(b *testing.B, channels int, build func() shellModel) {
+	b.Helper()
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+	model := build()
+	runtime.GC()
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	live := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	if live < 0 {
+		live = 0
+	}
+	b.ResetTimer()
+	for b.Loop() {
+	}
+	b.StopTimer()
+	b.ReportMetric(float64(live), "retained-B")
+	if channels > 0 {
+		b.ReportMetric(float64(live)/float64(channels), "retained-B/channel")
+	}
+	b.ReportMetric(float64(channels), "channels")
+	runtime.KeepAlive(&model)
+}
+
+// workloadMessageWithTags is workloadMessage plus 20 realistic PRIVMSG tags.
+// Each message owns its map. id and tmi-sent-ts differ per message, as they
+// do on the wire; the other values are the repeated ones a real PRIVMSG carries.
+func workloadMessageWithTags(channel string, index int, at time.Time) twitch.ChatMessage {
+	message := workloadMessage(channel, index, at)
+	message.RawTags = map[string]string{
+		"badge-info":              "subscriber/24",
+		"badges":                  "moderator/1,subscriber/24",
+		"client-nonce":            "0123456789abcdef0123456789abcdef",
+		"color":                   "#1FD2FF",
+		"display-name":            "Karl_Kons",
+		"emotes":                  "28087:0-6",
+		"first-msg":               "0",
+		"flags":                   "",
+		"id":                      message.ID,
+		"login":                   "karl_kons",
+		"mod":                     "1",
+		"reply-parent-msg-id":     "",
+		"reply-parent-user-login": "",
+		"returning-chatter":       "0",
+		"room-id":                 "11148817",
+		"subscriber":              "1",
+		"tmi-sent-ts":             strconv.FormatInt(at.UnixMilli(), 10),
+		"turbo":                   "0",
+		"user-id":                 "68706331",
+		"user-type":               "mod",
+	}
+	return message
 }
 
 func TestQuietOffDoesNotScheduleRedraw(t *testing.T) {

@@ -71,12 +71,20 @@ func TestRevealOrderStaysConsistentAcrossClear(t *testing.T) {
 
 func assertRevealOrderConsistent(t *testing.T, state *channelState) {
 	t.Helper()
-	if len(state.timeline.activeOrder) != len(state.timeline.activeMessages) {
-		t.Fatalf("len(activeOrder) = %d, len(activeMessages) = %d, want equal", len(state.timeline.activeOrder), len(state.timeline.activeMessages))
+	order := len(state.timeline.activeOrder)
+	if order != len(state.timeline.activeMessages) || order != len(state.timeline.activeTraits) {
+		t.Fatalf("reveals: order %d, messages %d, traits %d, want equal",
+			order, len(state.timeline.activeMessages), len(state.timeline.activeTraits))
+	}
+	if len(state.timeline.traits) != len(state.timeline.messages) {
+		t.Fatalf("len(traits) = %d, len(messages) = %d, want equal", len(state.timeline.traits), len(state.timeline.messages))
 	}
 	for _, id := range state.timeline.activeOrder {
 		if _, ok := state.timeline.activeMessages[id]; !ok {
 			t.Fatalf("activeOrder id %q has no activeMessages entry", id)
+		}
+		if _, ok := state.timeline.activeTraits[id]; !ok {
+			t.Fatalf("activeOrder id %q has no activeTraits entry", id)
 		}
 	}
 }

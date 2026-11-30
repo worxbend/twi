@@ -36,29 +36,50 @@ func (s *messageFilterSet) reset() {
 	*s = 0
 }
 
-func (s messageFilterSet) matches(message twitch.ChatMessage, mentionLogin string) bool {
+func (s messageFilterSet) matches(traits messageTraits) bool {
 	if !s.active() {
 		return true
 	}
-	for _, def := range messageFilterDefinitions {
-		if s.enabled(def.filter) && messageMatchesFilter(message, def.filter, mentionLogin) {
-			return true
-		}
-	}
-	return false
+	return traits&messageTraits(s) != 0
 }
 
-func messageMatchesFilter(message twitch.ChatMessage, filter messageFilter, mentionLogin string) bool {
-	switch filter {
-	case messageFilterMentions:
-		return timeline.MessageMentionsLogin(message, mentionLogin)
-	case messageFilterRoles:
-		return timeline.MessageHasRoleBadge(message)
-	case messageFilterNotices:
-		return timeline.MessageIsSystemNotice(message)
-	case messageFilterErrors:
-		return timeline.MessageIsError(message)
-	default:
-		return false
+// messageTraits is the filter-relevant shape of one message, classified once
+// at ingest. The bits match messageFilter so a filter set is one mask.
+type messageTraits uint8
+
+const (
+	traitMentionsSelf messageTraits = 1 << iota
+	traitHasRole
+	traitIsNotice
+	traitIsError
+)
+
+// classifyMessage reads the traits of msg. mentionTarget is a
+// timeline.MentionTarget result, so a channel walk normalizes the login once.
+func classifyMessage(msg twitch.ChatMessage, mentionTarget string) messageTraits {
+	var traits messageTraits
+	if timeline.MessageMentionsTarget(msg, mentionTarget) {
+		traits |= traitMentionsSelf
+	}
+	if timeline.MessageHasRoleBadge(msg) {
+		traits |= traitHasRole
+	}
+	if timeline.MessageIsSystemNotice(msg) {
+		traits |= traitIsNotice
+	}
+	if timeline.MessageIsError(msg) {
+		traits |= traitIsError
+	}
+	return traits
+}
+
+// noteMentionLogin classifies state against the signed-in login. A login
+// change drops the retained row projection; the same login does not.
+func noteMentionLogin(m *shellModel, state *channelState) {
+	if state == nil {
+		return
+	}
+	if state.timeline.syncMentionLogin(m.settings.identity.Login) {
+		state.viewport.Invalidate()
 	}
 }
