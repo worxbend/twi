@@ -272,6 +272,39 @@ func changeLeaf(t *testing.T, field reflect.Value) {
 	}
 }
 
+func TestRowCacheSeedSkipsRevealRerender(t *testing.T) {
+	cache := newChatRowCache()
+	message := twitch.ChatMessage{ID: "m-1", Text: "hello"}
+	opts := render.DefaultOptions(40)
+	seeded := []render.Row{{Fragments: []render.Fragment{{Text: "hello"}}}}
+	cache.seed(message, opts, seeded)
+
+	renders := 0
+	got := cache.rows(message, opts, func() []render.Row {
+		renders++
+		return nil
+	})
+	if renders != 0 {
+		t.Fatalf("seeded message rendered %d times, want 0", renders)
+	}
+	if len(got) != 1 || got[0].Fragments[0].Text != "hello" {
+		t.Fatalf("rows = %#v, want the seeded row", got)
+	}
+
+	filled := newChatRowCache()
+	filled.rows(message, opts, func() []render.Row { return seeded })
+	wider := opts
+	wider.Width = 80
+	filled.seed(message, wider, []render.Row{{Fragments: []render.Fragment{{Text: "stale"}}}})
+	kept := filled.rows(message, opts, func() []render.Row {
+		t.Fatal("matching settings missed after a seed for other settings")
+		return nil
+	})
+	if len(kept) != 1 || kept[0].Fragments[0].Text != "hello" {
+		t.Fatalf("rows after rejected seed = %#v, want the original row", kept)
+	}
+}
+
 func TestRowCacheIsPerChannel(t *testing.T) {
 	set := newChannelStateSet([]string{"alpha", "beta"}, animationConfigFor("off"), nil, 4)
 	alpha := set.ensure("alpha")

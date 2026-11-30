@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // These budget tests pin the scaling contracts of the phase 7 performance
@@ -124,7 +125,6 @@ func rowCacheSnapshot(model shellModel) map[string]*render.Row {
 // TestAnimationOffRendersOnce pins PERF-007: with motion off, a message is
 // rendered once, not once for a discarded reveal and again for the backlog.
 func TestAnimationOffRendersOnce(t *testing.T) {
-	t.Skip("enabled by T-156")
 	renders := installRowRenderCounter(t)
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "off", channels: 1, animation: "off"})
 	const arrivals = 10
@@ -138,13 +138,18 @@ func TestAnimationOffRendersOnce(t *testing.T) {
 	}
 }
 
-// installRowRenderCounter counts render.Rows calls made by the shell. It needs
-// the `var renderRows = render.Rows` seam that T-156 adds; until then it fails
-// loudly so an enabled stub can never pass without counting anything.
+// installRowRenderCounter counts render.Rows calls made by the shell and
+// restores the real renderer when the test ends.
 func installRowRenderCounter(t *testing.T) *int {
 	t.Helper()
-	t.Fatal("renderRows seam missing: T-156 adds `var renderRows = render.Rows`, routes shell rendering through it and wraps it here with a counter restored by t.Cleanup")
-	return nil
+	var renders int
+	previous := renderRows
+	renderRows = func(message twitch.ChatMessage, opts render.Options) []render.Row {
+		renders++
+		return previous(message, opts)
+	}
+	t.Cleanup(func() { renderRows = previous })
+	return &renders
 }
 
 // viewAllocBudget is the warm 120x40 busy-one View allocation ceiling. T-158

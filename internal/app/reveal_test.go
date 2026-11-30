@@ -51,6 +51,27 @@ func TestMockShellFastModeRevealsIncomingMessage(t *testing.T) {
 	}
 }
 
+// TestRevealOptionsMatchMessageRenderOptions pins the options a reveal is
+// painted with to the options the settled row cache looks up. They are
+// renderOptions plus the message's group flag and author meta; if they
+// drift, a finished reveal is painted a second time or stored under a key
+// the viewport will not hit.
+func TestRevealOptionsMatchMessageRenderOptions(t *testing.T) {
+	h := newMockHarness(t, "example", config.Default(), nil)
+	h.resize(100, 30)
+	message := mockIncomingMessage("example", "m-1", "hello")
+	width := chatMessageContentWidth(h.m, h.m.layout())
+	continues := continuesActiveGroup(h.m, message)
+
+	got := messageRenderOptions(h.m, width, message, continues)
+	want := renderOptions(h.m, width)
+	want.ContinuesGroup = continues
+	want.Meta = authorMeta(h.m, message)
+	if got != want {
+		t.Fatalf("messageRenderOptions = %+v, want %+v", got, want)
+	}
+}
+
 func TestMockShellOffModeRendersIncomingMessageWithoutRevealTick(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"

@@ -76,6 +76,13 @@ func enqueueMessage(m *shellModel, message twitch.ChatMessage) tea.Cmd {
 		return nil
 	}
 	message.Channel = state.name
+	// Motion off paints the settled row once. Queueing a reveal would render
+	// the same message and discard it. A reader scrolled up still keeps their
+	// place; at the tail there is no place to keep.
+	if m.motion.off() {
+		appendStaticMessage(m, message, state.timeline.scrollOffset > 0)
+		return nil
+	}
 	if m.timelines.Ingest(&state.timeline, message, chatTimelineView{m}).RevealQueued {
 		return scheduleRevealTick(m)
 	}
@@ -111,9 +118,19 @@ type chatTimelineView struct{ m *shellModel }
 
 func (v chatTimelineView) RowCount() int { return chatRowCount(*v.m, v.m.layout()) }
 
+// renderRows is the shell's render.Rows. Tests replace it to count paints.
+var renderRows = render.Rows
+
 func (v chatTimelineView) RenderRows(message twitch.ChatMessage) []render.Row {
 	width := chatMessageContentWidth(*v.m, v.m.layout())
-	return render.Rows(message, messageRenderOptions(*v.m, width, message, continuesActiveGroup(*v.m, message)))
+	continues := continuesActiveGroup(*v.m, message)
+	opts := messageRenderOptions(*v.m, width, message, continues)
+	rows := renderRows(message, opts)
+	// The queue clones these rows for the animation. The cache keeps the
+	// original so the settled paint does not render the message again when
+	// the reveal finishes with the same options.
+	activeChannelState(*v.m).rowCache.seed(message, opts, rows)
+	return rows
 }
 
 // offscreenRows measures a timeline that is not on screen. It counts no

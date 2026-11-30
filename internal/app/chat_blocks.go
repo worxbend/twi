@@ -242,7 +242,7 @@ func cachedMessageRows(cache *chatRowCache, message *twitch.ChatMessage, opts re
 		return rows
 	}
 	return cache.rows(*message, opts, func() []render.Row {
-		return render.Rows(*message, opts)
+		return renderRows(*message, opts)
 	})
 }
 

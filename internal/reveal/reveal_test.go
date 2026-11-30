@@ -194,6 +194,29 @@ func TestEmojiPlaceholderAndNativeFallbackRevealConsistently(t *testing.T) {
 	}
 }
 
+func TestRevealOffModeSkipsUnitSplit(t *testing.T) {
+	now := time.Unix(0, 0)
+	rows := textRows("abcd")
+	off := newSequence(rows, Config{Mode: display.MotionOff}.resolve(), now)
+	if !off.Done() {
+		t.Fatal("Done() = false, want true without a unit split")
+	}
+	if len(off.units) != 0 {
+		t.Fatalf("units = %d, want 0", len(off.units))
+	}
+	if got, want := plainFrame(off.Frame()), []string{"abcd"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("frame = %#v, want %#v", got, want)
+	}
+
+	fast := newSequence(rows, DefaultConfig().resolve(), now)
+	if fast.Done() {
+		t.Fatal("fast mode Done() = true, want the units still hidden")
+	}
+	if len(fast.units) == 0 {
+		t.Fatal("fast mode skipped the unit split")
+	}
+}
+
 func TestModesProduceDeterministicFrames(t *testing.T) {
 	now := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	rows := []render.Row{{Fragments: []render.Fragment{{

@@ -140,7 +140,7 @@ Times spread up to 100% between samples on that host; allocated bytes stayed wit
 | --- | --- | --- | --- |
 | `TestIngestAllocsIndependentOfBacklog` | Scrolled Update+View allocated bytes at backlog 2,000 < 1.5x backlog 200 | T-154 | 1.76 MB/op vs 5.40 MB/op, ratio 3.07 |
 | `TestMinuteBoundaryDoesNotRerenderOldMessages` | Crossing a minute re-renders 0 of 500 messages older than an hour; a 2-minute-old one re-renders once | T-153 | 500 of 500 re-rendered |
-| `TestAnimationOffRendersOnce` | With motion off, `render.Rows` runs once per message | T-156 | needs the `renderRows` seam T-156 adds |
+| `TestAnimationOffRendersOnce` | With motion off, `render.Rows` runs once per message | T-156 | passes: one render per message |
 | `TestViewAllocBudget` | Warm 120x40 busy-one View <= post-fix allocations x2 | T-158 | 41,248 allocations per warm View |
 
 The ingest test compares allocated bytes because the per-message backlog rebuild is a few large slices: the allocation count barely moves (about 42,000 vs 47,000) while the bytes triple.

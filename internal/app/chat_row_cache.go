@@ -85,16 +85,16 @@ func (e chatRowCacheEntry) matches(message twitch.ChatMessage, opts render.Optio
 		e.meta == authorMetaKeyOf(message, opts.Meta)
 }
 
-// rows returns cached rows for message rendered with opts, calling renderRows
+// rows returns cached rows for message rendered with opts, calling onMiss
 // on a miss.
 //
 // Messages without a stable ID bypass the cache: local echoes and system
 // notices reuse or omit IDs, so keying on one risks serving another message's
 // rows. The author key uses the rendered time text, not Now, so a minute
 // boundary re-renders only messages whose timestamp or duration text changed.
-func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, renderRows func() []render.Row) []render.Row {
+func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, onMiss func() []render.Row) []render.Row {
 	if c == nil || message.ID == "" {
-		return renderRows()
+		return onMiss()
 	}
 	if c.entries == nil || c.settings != opts.Settings {
 		c.settings = opts.Settings
@@ -102,7 +102,7 @@ func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, ren
 	} else if rows, ok := c.lookup(message, opts); ok {
 		return rows
 	}
-	rows := renderRows()
+	rows := onMiss()
 	c.entries[message.ID] = chatRowCacheEntry{
 		continuesGroup: opts.ContinuesGroup,
 		meta:           authorMetaKeyOf(message, opts.Meta),
@@ -110,6 +110,31 @@ func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, ren
 		rows:           rows,
 	}
 	return rows
+}
+
+// seed remembers rows already rendered with opts. A later lookup with the
+// same options does not render the message again. A cache that already holds
+// rows for different settings is left alone, so a reveal painted for another
+// layout cannot replace the pane the viewer is looking at.
+func (c *chatRowCache) seed(message twitch.ChatMessage, opts render.Options, rows []render.Row) {
+	if c == nil || message.ID == "" {
+		return
+	}
+	switch {
+	case c.entries == nil:
+		c.entries = make(map[string]chatRowCacheEntry)
+		c.settings = opts.Settings
+	case len(c.entries) == 0:
+		c.settings = opts.Settings
+	case c.settings != opts.Settings:
+		return
+	}
+	c.entries[message.ID] = chatRowCacheEntry{
+		continuesGroup: opts.ContinuesGroup,
+		meta:           authorMetaKeyOf(message, opts.Meta),
+		deleted:        message.Deleted,
+		rows:           rows,
+	}
 }
 
 // forget drops one message's rows. A trimmed id must not keep its render.

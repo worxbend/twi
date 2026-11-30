@@ -63,6 +63,9 @@ type Sequence struct {
 	rows         []render.Row
 	units        []revealUnit
 	visibleUnits int
+	// complete marks a sequence that is finished without a unit list. Off
+	// mode sets it so the grapheme split is skipped, and Done honours it.
+	complete     bool
 	lastAdvance  time.Time
 	interval     time.Duration
 	unitsPerTick int
@@ -82,22 +85,27 @@ func NewSequence(rows []render.Row, cfg Config, now time.Time) Sequence {
 // its config in that form, so enqueuing a message does not re-derive the same
 // timings for every message that arrives.
 func newSequence(rows []render.Row, cfg resolvedConfig, now time.Time) Sequence {
-	sequence := Sequence{
+	if cfg.mode == display.MotionOff {
+		return Sequence{
+			rows:         cloneRows(rows),
+			complete:     true,
+			lastAdvance:  now,
+			interval:     cfg.interval,
+			unitsPerTick: cfg.unitsPerTick,
+		}
+	}
+	return Sequence{
 		rows:         cloneRows(rows),
 		units:        splitUnits(rows),
 		lastAdvance:  now,
 		interval:     cfg.interval,
 		unitsPerTick: cfg.unitsPerTick,
 	}
-	if cfg.mode == display.MotionOff || len(sequence.units) == 0 {
-		sequence.visibleUnits = len(sequence.units)
-	}
-	return sequence
 }
 
 // Done reports whether every reveal unit is visible.
 func (s Sequence) Done() bool {
-	return s.visibleUnits >= len(s.units)
+	return s.complete || s.visibleUnits >= len(s.units)
 }
 
 // Advance moves the reveal forward according to now and returns true when the
@@ -125,6 +133,7 @@ func (s *Sequence) Advance(now time.Time) bool {
 
 // Complete makes every reveal unit visible immediately.
 func (s *Sequence) Complete() {
+	s.complete = true
 	s.visibleUnits = len(s.units)
 }
 
