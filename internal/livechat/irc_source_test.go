@@ -490,6 +490,31 @@ func TestServiceIRCClientRejoinRunsOffReconnectAndReportsTimeout(t *testing.T) {
 	})
 }
 
+// TestServiceIRCClientCloseDuringRejoinLeavesNoGoroutines is the leak check
+// for a replay still blocked in Join. Restartable live chat is gone; this
+// rejoin goroutine is the owner that Close must stop. The bubble deadlocks
+// if that goroutine is still blocked after Close.
+func TestServiceIRCClientCloseDuringRejoinLeavesNoGoroutines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := startServiceIRCClient(t, nil, newFakeTwitchTransport(4), hangingJoinTransport{newFakeTwitchTransport(4)})
+		if err := client.JoinChannel(context.Background(), "beta"); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Reconnect(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		if err := client.Close(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		// Close closes this stream. A send still blocked on it deadlocks the bubble.
+		for range client.ConnectionStates() {
+		}
+	})
+}
+
 // TestServiceIRCClientCloseDoesNotWaitForAHangingRejoin: Close cancels the
 // replay through the source lifetime instead of waiting out rejoinTimeout,
 // and the cancelled replay reports nothing.

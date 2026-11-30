@@ -451,3 +451,22 @@ func TestRecorderHeartbeatFollowsDurableRecords(t *testing.T) {
 		}
 	})
 }
+
+// TestCaptureRecorderCloseStopsFlusher is the leak check for the commit
+// goroutine the flush ticker starts. The bubble deadlocks if Close leaves
+// that goroutine blocked in AppendBatch.
+func TestCaptureRecorderCloseStopsFlusher(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{commitDelay: time.Second}
+		recorder := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		recorder.Offer(readyEvent("alpha", at))
+		recorder.Offer(messageEvent("alpha", "m1", at))
+		synctest.Sleep(FlushInterval)
+
+		if err := recorder.Close(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+	})
+}

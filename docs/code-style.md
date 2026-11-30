@@ -71,6 +71,8 @@ Package comments should explain the package responsibility and its boundary. Exp
 
 Prefer focused table tests and deterministic fakes. Do not use wall-clock sleeps when a fake clock or explicit message can drive the behavior. For high-throughput chat and animation, assert queue bounds, overflow behavior, stable layout, and input responsiveness.
 
+Every goroutine has one owner whose Close waits for it. When the owner is a context, cancel is that Close and the caller waits until the goroutine returns. Prove it in `testing/synctest`: a goroutine still blocked after Close deadlocks the bubble.
+
 Use real files only when filesystem permissions, symlink rejection, cache paths, or atomic replacement behavior are under test. Keep test temp directories isolated and credential-free.
 
 ## Documentation Style

@@ -704,3 +704,40 @@ func runPinned(t *testing.T, sc runScenario) runTrace {
 	<-done
 	return trace
 }
+
+// TestChatServiceCloseStopsWorkers cancels a run blocked in reconnect backoff.
+// The service has no Close: cancel is that Close, and the run must return.
+// The bubble deadlocks if the run is still blocked after cancel.
+func TestChatServiceCloseStopsWorkers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader := &fakeClient{events: make(chan twitch.Event, 1)}
+		service, err := New(Config{
+			Factory:        func(context.Context) (Reader, error) { return reader, nil },
+			Channels:       twitchtest.MustChannels("alpha"),
+			ConnectTimeout: time.Hour,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		events, err := service.Run(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		close(reader.events)
+		synctest.Wait()
+
+		cancel()
+		synctest.Wait()
+		for {
+			select {
+			case _, open := <-events:
+				if !open {
+					return
+				}
+			default:
+				t.Fatal("cancel left the run goroutine blocked")
+			}
+		}
+	})
+}

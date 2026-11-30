@@ -360,3 +360,29 @@ func TestServiceReadinessStatesAreNotDuplicated(t *testing.T) {
 		t.Fatalf("readiness queue=%d want100", len(source.states))
 	}
 }
+
+// TestServiceSourceCloseLeavesNoGoroutines is the leak check for the event
+// goroutine ServiceSource starts. The bubble deadlocks if Close leaves it blocked.
+func TestServiceSourceCloseLeavesNoGoroutines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader := newFakeTwitchTransport(4)
+		source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{
+				Channels: twitchtest.MustChannels("alpha"),
+				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
+			})
+		}, "eventsub", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		if err := source.Close(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if _, open := <-source.Messages(); open {
+			t.Fatal("Close left Messages open")
+		}
+	})
+}
