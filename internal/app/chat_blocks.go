@@ -241,7 +241,7 @@ func chatRowBlockRowCount(block chatRowBlock) int {
 
 func renderOptions(m shellModel, width int) render.Options {
 	opts := render.DefaultOptions(width)
-	opts.Palette = m.theme
+	opts.Palette = m.theme.Palette
 	opts.Assets = render.FallbackAssetOptions()
 	opts.Assets.ShowAvatars = m.showAvatars
 	opts.Layout = m.display.messageLayout

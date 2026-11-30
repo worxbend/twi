@@ -63,7 +63,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		clock,
 		cfg.Chat.ScrollbackLimit,
 	)
-	return shellModel{
+	model := shellModel{
 		shellEnv: shellEnv{
 			lifetime:      context.Background(),
 			channels:      channels,
@@ -71,7 +71,6 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			notifications: newSystemNotifications(clock),
 		},
 		lookState: lookState{
-			theme:          theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)),
 			motion:         motionSetting{config: animationConfig},
 			mouseEnabled:   cfg.UI.EnableMouse,
 			showAvatars:    cfg.UI.AvatarMode.ShowsAvatars(),
@@ -95,6 +94,8 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			terminalFocused: true,
 		},
 	}
+	model.setTheme(theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)))
+	return model
 }
 
 func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client livechat.Source, clock reveal.Clock, opts ClientOptions) shellModel {

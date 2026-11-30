@@ -2,8 +2,14 @@ package app
 
 import (
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+// identityColorCap bounds the per-channel author-color memo. Past it the
+// map is cleared rather than grown: a raid can introduce thousands of
+// names, and the next frames refill the map from the visible window.
+const identityColorCap = 4096
 
 // authorMetaKey is the author context that changes rendered rows, minus the
 // raw clock. timeText is the rendered timestamp and duration text, so a
@@ -49,6 +55,11 @@ type chatRowCache struct {
 	// is cheaper than working out which messages a given change affected.
 	settings render.Settings
 	entries  map[string]chatRowCacheEntry
+	// identityColors memoizes IdentityColor by author key for identityPalette.
+	// The cache is shared by the model copies that share this pointer.
+	// A palette change drops the map. At identityColorCap it is cleared.
+	identityColors  map[string]string
+	identityPalette theme.Palette
 }
 
 func newChatRowCache() *chatRowCache {
@@ -107,6 +118,28 @@ func (c *chatRowCache) forget(id string) {
 		return
 	}
 	delete(c.entries, id)
+}
+
+// cachedIdentityColor returns the stable identity color for key on palette.
+// A nil cache computes it directly. The map is dropped when the palette
+// changes and when it reaches identityColorCap.
+func cachedIdentityColor(c *chatRowCache, key string, palette theme.Palette) string {
+	if c == nil || key == "" {
+		return theme.IdentityColor(key, []string{palette.Background, palette.Surface}, palette.Foreground)
+	}
+	if c.identityColors == nil || c.identityPalette != palette {
+		c.identityColors = make(map[string]string)
+		c.identityPalette = palette
+	}
+	if cached, ok := c.identityColors[key]; ok {
+		return cached
+	}
+	if len(c.identityColors) >= identityColorCap {
+		clear(c.identityColors)
+	}
+	computed := theme.IdentityColor(key, []string{palette.Background, palette.Surface}, palette.Foreground)
+	c.identityColors[key] = computed
+	return computed
 }
 
 // clear drops every entry. Chat-cleared removes the messages the keys name.

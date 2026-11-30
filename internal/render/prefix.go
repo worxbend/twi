@@ -102,7 +102,7 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 
 	var fragments []Fragment
 	if decorations.avatar {
-		fragments = append(fragments, avatarFallbackFragmentWithColor(msg, opts, author, identityColor))
+		fragments = append(fragments, avatarFallbackFragment(msg, opts, author, identityColor))
 	}
 	if decorations.timestamp {
 		fragments = append(fragments, Fragment{
@@ -125,7 +125,7 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 		})
 	}
 
-	fragments = append(fragments, usernameFragmentWithColor(msg, opts, identityColor))
+	fragments = append(fragments, usernameFragment(msg, opts, identityColor))
 
 	separator := messageSeparator
 	if msg.Type == twitch.MessageTypeAction {

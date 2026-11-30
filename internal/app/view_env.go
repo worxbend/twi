@@ -48,7 +48,7 @@ type termState struct {
 	activeTab       shellTab
 }
 type lookState struct {
-	theme          theme.Palette
+	theme          activeTheme
 	motion         motionSetting
 	showAvatars    bool
 	mouseEnabled   bool
@@ -72,8 +72,8 @@ type flightState struct {
 
 func makeViewEnv(m shellModel, layout shellLayout) viewEnv {
 	return viewEnv{
-		tokens:       theme.For(m.theme),
-		palette:      m.theme,
+		tokens:       m.theme.tokens,
+		palette:      m.theme.Palette,
 		layout:       layout,
 		now:          metricsNow(m),
 		frameElapsed: frameElapsed(m),

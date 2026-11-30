@@ -47,7 +47,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 		updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 		model = updated.(shellModel)
 	}
-	if model.theme != theme.Presets()["nord"] {
+	if model.theme.Palette != theme.Presets()["nord"] {
 		t.Fatalf("live preview theme = %+v, want nord preset", model.theme)
 	}
 	if model.settings.prefs.ThemeName == "nord" {
@@ -187,7 +187,7 @@ func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 		t.Fatalf("selected after end = %d, want %d", model.overlays.themeSettings.selected, len(names)-1)
 	}
 	last, _ := theme.ResolvePalette(names[len(names)-1], theme.Palette(cfg.UI.ThemeCustom))
-	if model.theme != last {
+	if model.theme.Palette != last {
 		t.Fatalf("theme after end = %+v, want %+v", model.theme, last)
 	}
 
@@ -220,11 +220,55 @@ func TestThemeSettingsSharesTheListKeys(t *testing.T) {
 		t.Fatalf("selected after pgdown from the first theme = %d, want a page down the list", page)
 	}
 	want, _ := theme.ResolvePalette(names[page], theme.Palette(cfg.UI.ThemeCustom))
-	if h.m.theme != want {
+	if h.m.theme.Palette != want {
 		t.Fatalf("pgdown did not preview %q", names[page])
 	}
 	h.press(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	if got := h.m.overlays.themeSettings.selected; got != 0 {
 		t.Fatalf("selected after pgup = %d, want 0", got)
 	}
+}
+
+// TestActiveThemeTracksPalette pins that preview, apply, cancel, and closing
+// the picker over another overlay keep tokens equal to theme.For(palette).
+func TestActiveThemeTracksPalette(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
+	model := newMockModel("alpha", cfg)
+	model.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
+	model.width, model.height = 88, 18
+
+	check := func(where string) {
+		t.Helper()
+		if got, want := model.theme.tokens, theme.For(model.theme.Palette); got != want {
+			t.Fatalf("%s: stored tokens diverged from theme.For(palette)", where)
+		}
+	}
+	check("start")
+
+	updated, _ := model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	model = updated.(shellModel)
+	check("preview")
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	model = updated.(shellModel)
+	check("cancel")
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	model = updated.(shellModel)
+	model = pressAndSave(t, model, tea.KeyPressMsg{Code: tea.KeyEnter})
+	check("apply")
+
+	updated, _ = model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	model = updated.(shellModel)
+	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	model = updated.(shellModel)
+	check("close")
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -402,5 +403,40 @@ func TestNonpositiveScrollbackStaysBounded(t *testing.T) {
 		if len(state.timeline.messages) != config.DefaultScrollbackLimit {
 			t.Fatal(limit, len(state.timeline.messages))
 		}
+	}
+}
+
+func TestIdentityColorCacheClearsOnPaletteChangeAndAtCap(t *testing.T) {
+	palette := theme.DefaultPalette()
+	cache := newChatRowCache()
+	first := cachedIdentityColor(cache, "alice", palette)
+	if cachedIdentityColor(cache, "alice", palette) != first {
+		t.Fatal("cached identity color changed for the same palette")
+	}
+
+	nord := theme.Presets()["nord"]
+	if nord == palette {
+		t.Fatal("nord matches the default palette, so a palette change is invisible")
+	}
+	cache.identityColors["alice"] = "stale"
+	got := cachedIdentityColor(cache, "alice", nord)
+	want := theme.IdentityColor("alice", []string{nord.Background, nord.Surface}, nord.Foreground)
+	if got != want {
+		t.Fatalf("after palette change = %q, want %q", got, want)
+	}
+
+	capped := newChatRowCache()
+	for i := range identityColorCap {
+		cachedIdentityColor(capped, fmt.Sprintf("user-%d", i), palette)
+	}
+	if len(capped.identityColors) != identityColorCap {
+		t.Fatalf("len = %d, want %d", len(capped.identityColors), identityColorCap)
+	}
+	cachedIdentityColor(capped, "overflow", palette)
+	if len(capped.identityColors) != 1 {
+		t.Fatalf("len after cap = %d, want 1 (cleared, then the new key)", len(capped.identityColors))
+	}
+	if _, ok := capped.identityColors["overflow"]; !ok {
+		t.Fatal("overflow key missing after the cap clear")
 	}
 }

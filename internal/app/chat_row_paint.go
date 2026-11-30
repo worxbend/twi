@@ -20,57 +20,98 @@ func styleChatRowWindow(m shellModel, blocks []chatRowBlock, rowWidth, start, co
 	if start < 0 {
 		start = 0
 	}
+	return walkStyledBlocks(m, blocks, rowWidth, start, count)
+}
+
+// walkStyledBlocks styles only the rows inside [start, start+count).
+// Colors are derived on the first kept row of a block and reused for the
+// rest of that block. Off-screen blocks do not derive them.
+func walkStyledBlocks(m shellModel, blocks []chatRowBlock, rowWidth, start, count int) []string {
 	capacity := count
 	if capacity < 0 {
 		capacity = chatRowBlockCount(blocks)
 	}
 	rows := make([]string, 0, clampMin(capacity, 0))
 	index := 0
-	// want reports whether the row at the current global index falls inside
-	// the requested window, and stops the walk once it is past the end.
-	want := func() (keep, done bool) {
-		if index < start {
-			return false, false
-		}
-		if count >= 0 && len(rows) >= count {
-			return false, true
-		}
-		return true, false
-	}
+	phase := gradientPhase(m, railGradientSteps)
+	muted := m.theme.Muted
 	for _, block := range blocks {
+		var colors blockColors
+		ready := false
 		if block.separatorBefore {
-			keep, done := want()
+			keep, done := rowInWindow(index, start, count, len(rows))
 			if done {
 				return rows
 			}
 			if keep {
-				rows = append(rows, messageGroupSeparatorString(m, block, block.groupIndex, rowWidth))
+				if !ready {
+					colors = paintBlock(m, block, block.groupIndex, phase)
+					ready = true
+				}
+				rows = append(rows, messageGroupSeparatorColored(m, block, colors, rowWidth))
 			}
 			index++
 		}
 		if len(block.rows) == 0 {
-			keep, done := want()
+			keep, done := rowInWindow(index, start, count, len(rows))
 			if done {
 				return rows
 			}
 			if keep {
-				rows = append(rows, m.messageRowString(block, block.groupIndex, 0, render.Row{}, rowWidth))
+				if !ready {
+					colors = paintBlock(m, block, block.groupIndex, phase)
+					ready = true
+				}
+				rows = append(rows, messageRowColored(block, 0, render.Row{}, rowWidth, colors, muted))
 			}
 			index++
 			continue
 		}
 		for rowIndex, row := range block.rows {
-			keep, done := want()
+			keep, done := rowInWindow(index, start, count, len(rows))
 			if done {
 				return rows
 			}
 			if keep {
-				rows = append(rows, m.messageRowString(block, block.groupIndex, rowIndex, row, rowWidth))
+				if !ready {
+					colors = paintBlock(m, block, block.groupIndex, phase)
+					ready = true
+				}
+				rows = append(rows, messageRowColored(block, rowIndex, row, rowWidth, colors, muted))
 			}
 			index++
 		}
 	}
 	return rows
+}
+
+// rowInWindow reports whether the row at index is inside the requested
+// window, and whether the walk is already past the end of that window.
+func rowInWindow(index, start, count, nRows int) (keep, done bool) {
+	if index < start {
+		return false, false
+	}
+	if count >= 0 && nRows >= count {
+		return false, true
+	}
+	return true, false
+}
+
+// blockColors is the author tint for one message group, computed once and
+// shared by that group's header and every visible row.
+type blockColors struct {
+	background  string
+	rail        string
+	authorColor string
+}
+
+func paintBlock(m shellModel, block chatRowBlock, blockIndex, phase int) blockColors {
+	authorColor := messageAuthorColor(m, blockMessage(block))
+	return blockColors{
+		background:  groupBackground(m, blockIndex, authorColor),
+		rail:        railColor(m, block, blockIndex, authorColor, phase),
+		authorColor: authorColor,
+	}
 }
 
 // terminalRowString renders row to an exact-width terminal line. background
@@ -108,18 +149,22 @@ func backgroundStyledLine(text string, background string) string {
 }
 
 func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex int, row render.Row, rowWidth int) string {
+	colors := paintBlock(m, block, blockIndex, gradientPhase(m, railGradientSteps))
+	return messageRowColored(block, rowIndex, row, rowWidth, colors, m.theme.Muted)
+}
+
+func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidth int, colors blockColors, muted string) string {
 	gutterWidth := messageGutterWidth(rowWidth)
-	background := messageGroupBackground(m, block, blockIndex)
+	background := colors.background
 	contentWidth := clampMin(rowWidth-gutterWidth, 1)
 	content := terminalRowString(row, contentWidth, background)
 	if gutterWidth == 0 {
 		return content
 	}
 
-	railColor := messageRailColor(m, block, blockIndex)
 	glyph := railGlyph(block, rowIndex, chatRowBlockRowCount(block))
 	rail := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(railColor)).
+		Foreground(lipgloss.Color(colors.rail)).
 		Background(lipgloss.Color(background)).
 		Bold(block.animating).
 		Render(glyph + " ")
@@ -130,9 +175,9 @@ func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex in
 	if rowIndex == 0 {
 		icon = "✉ "
 	}
-	iconColor := railColor
+	iconColor := colors.rail
 	if !block.animating {
-		iconColor = m.theme.Muted
+		iconColor = muted
 	}
 	return rail + lipgloss.NewStyle().
 		Foreground(lipgloss.Color(iconColor)).
@@ -156,15 +201,18 @@ const messageRailTint = 0.65
 // the alternating base/surface stripe, tinted toward the author's stable
 // identity color so consecutive messages from one person read as one block.
 func messageGroupBackground(m shellModel, block chatRowBlock, blockIndex int) string {
+	return groupBackground(m, blockIndex, messageAuthorColor(m, blockMessage(block)))
+}
+
+func groupBackground(m shellModel, blockIndex int, authorColor string) string {
 	background := m.theme.Background
 	if blockIndex%2 == 1 {
 		background = m.theme.Surface
 	}
-	color := messageAuthorColor(m, blockMessage(block))
-	if color == "" {
+	if authorColor == "" {
 		return background
 	}
-	return theme.Mix(background, color, messageGroupTint)
+	return theme.Mix(background, authorColor, messageGroupTint)
 }
 
 // messageRailColor returns the left rail color for a message group. The rail
@@ -172,17 +220,17 @@ func messageGroupBackground(m shellModel, block chatRowBlock, blockIndex int) st
 // down the gutter; animating messages keep the shared-clock gradient shimmer
 // that marks a message as still arriving.
 func messageRailColor(m shellModel, block chatRowBlock, blockIndex int) string {
+	return railColor(m, block, blockIndex, messageAuthorColor(m, blockMessage(block)), gradientPhase(m, railGradientSteps))
+}
+
+func railColor(m shellModel, block chatRowBlock, blockIndex int, authorColor string, phase int) string {
 	if block.animating {
-		railColors := theme.SeamlessGradient(m.theme.Accent, gradientEndColor(m), 8)
-		index := (blockIndex + gradientPhase(m, len(railColors))) % len(railColors)
-		return railColors[index]
+		return m.theme.rails.seamless[(blockIndex+phase)%railGradientSteps]
 	}
-	color := messageAuthorColor(m, blockMessage(block))
-	if color == "" {
-		railColors := theme.Gradient(m.theme.Accent, gradientEndColor(m), 8)
-		return railColors[blockIndex%len(railColors)]
+	if authorColor == "" {
+		return m.theme.rails.plain[blockIndex%railGradientSteps]
 	}
-	return theme.Mix(m.theme.Border, color, messageRailTint)
+	return theme.Mix(m.theme.Border, authorColor, messageRailTint)
 }
 
 // messageAuthorColor returns a message author's stable identity color, or ""
@@ -192,7 +240,14 @@ func messageAuthorColor(m shellModel, message twitch.ChatMessage) string {
 	if !message.HasAuthor() {
 		return ""
 	}
-	return theme.IdentityColor(message.AuthorKey(), []string{m.theme.Background, m.theme.Surface}, m.theme.Foreground)
+	return cachedIdentityColor(rowCacheOf(m), message.AuthorKey(), m.theme.Palette)
+}
+
+func rowCacheOf(m shellModel) *chatRowCache {
+	if m.channels.empty() {
+		return nil
+	}
+	return activeChannelState(m).rowCache
 }
 
 // railGlyph picks the left-rail glyph for one content row of a message
@@ -233,16 +288,19 @@ func messageGroupAuthorLabel(message twitch.ChatMessage) string {
 // box names whose conversation this is at a glance while scrolling past it,
 // and the row beneath answers "who are they" once you stop on it.
 func messageGroupSeparatorString(m shellModel, block chatRowBlock, blockIndex, rowWidth int) string {
+	colors := paintBlock(m, block, blockIndex, gradientPhase(m, railGradientSteps))
+	return messageGroupSeparatorColored(m, block, colors, rowWidth)
+}
+
+func messageGroupSeparatorColored(m shellModel, block chatRowBlock, colors blockColors, rowWidth int) string {
 	if rowWidth <= 0 {
 		return ""
 	}
-	message := blockMessage(block)
-	label := messageGroupAuthorLabel(message)
-	color := messageAuthorColor(m, message)
-	if label == "" || color == "" {
+	label := messageGroupAuthorLabel(blockMessage(block))
+	if label == "" || colors.authorColor == "" {
 		return messageGroupPlainRuleString(m, rowWidth)
 	}
-	return m.messageGroupHeaderString(label, color, block, blockIndex, rowWidth)
+	return m.messageGroupHeaderString(label, colors.authorColor, colors.background, rowWidth)
 }
 
 // messageGroupPlainRuleString is the bare horizontal rule drawn when a group
@@ -266,7 +324,7 @@ func messageGroupPlainRuleString(m shellModel, rowWidth int) string {
 // the same column the rail draws its own glyph in; below messageGutterWidth's
 // narrowest breakpoint there is no rail to cap, so this falls back to the
 // plain rule instead of drawing a corner that floats over nothing.
-func (m shellModel) messageGroupHeaderString(label, color string, block chatRowBlock, blockIndex, rowWidth int) string {
+func (m shellModel) messageGroupHeaderString(label, color, background string, rowWidth int) string {
 	leftWidth := messageGutterWidth(rowWidth)
 	if leftWidth < 2 {
 		return messageGroupPlainRuleString(m, rowWidth)
@@ -281,7 +339,6 @@ func (m shellModel) messageGroupHeaderString(label, color string, block chatRowB
 		return messageGroupPlainRuleString(m, rowWidth)
 	}
 
-	background := messageGroupBackground(m, block, blockIndex)
 	name := termtext.Fit(label, rowWidth-fixed)
 	fillWidth := rowWidth - fixed - termtext.Width(name)
 

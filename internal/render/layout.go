@@ -85,11 +85,13 @@ const (
 // size, so the visual hierarchy between "who" and "what" comes from putting
 // the name on its own bold, colored row above unemphasized body text.
 func groupedHeaderFragments(msg twitch.ChatMessage, opts Options) []Fragment {
+	author := displayAuthor(msg)
+	color := usernameColor(msg, opts.Palette)
 	var fragments []Fragment
 	if opts.Assets.ShowAvatars && opts.Width >= groupedMinWidthForAvatar {
-		fragments = append(fragments, avatarFallbackFragment(msg, opts, displayAuthor(msg)))
+		fragments = append(fragments, avatarFallbackFragment(msg, opts, author, color))
 	}
-	fragments = append(fragments, usernameFragment(msg, opts))
+	fragments = append(fragments, usernameFragment(msg, opts, color))
 	if badges := badgeFragments(msg, opts); len(badges) > 0 && opts.Width >= groupedMinWidthForBadges {
 		fragments = append(fragments, Fragment{Kind: FragmentText, Text: " "})
 		fragments = append(fragments, badges...)

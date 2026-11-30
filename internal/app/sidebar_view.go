@@ -134,7 +134,7 @@ func sidebarChannelLine(m shellModel, state *channelState, active bool, contentW
 		marker = ">"
 	}
 	status := channelStatusIndicator(state.status.Status)
-	statusColor := channelStatusColor(state.status.Status, m.theme)
+	statusColor := channelStatusColor(state.status.Status, m.theme.Palette)
 	suffix := ""
 	if state.timeline.unread > 0 {
 		suffix += fmt.Sprintf(" %d", state.timeline.unread)

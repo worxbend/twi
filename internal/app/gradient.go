@@ -19,13 +19,17 @@ func gradientPhase(m shellModel, width int) int {
 // intentionally reuses Accent for Success. Monochrome palettes remain solid
 // so their absence of hue is preserved rather than silently colorized.
 func gradientEndColor(m shellModel) string {
-	if !strings.EqualFold(m.theme.Accent, m.theme.Success) {
-		return m.theme.Success
+	return gradientEndFor(m.theme.Palette)
+}
+
+func gradientEndFor(p theme.Palette) string {
+	if !strings.EqualFold(p.Accent, p.Success) {
+		return p.Success
 	}
-	if !strings.EqualFold(m.theme.Accent, m.theme.Foreground) {
-		return m.theme.Warning
+	if !strings.EqualFold(p.Accent, p.Foreground) {
+		return p.Warning
 	}
-	return m.theme.Success
+	return p.Success
 }
 
 func gradientForegroundText(value, start, end, background string, phase int, bold bool) string {

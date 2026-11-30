@@ -30,7 +30,7 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 			t.Fatalf("theme.ResolvePalette(%q) was not found", name)
 		}
 		model := newTestShellModel()
-		model.theme = palette
+		model.setTheme(palette)
 		if strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
 			t.Fatalf("%s gradient endpoint = accent %q, want a distinct theme color", name, model.theme.Accent)
 		}
@@ -41,7 +41,7 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 		t.Fatal("theme.ResolvePalette(\"mono\") was not found")
 	}
 	model := newTestShellModel()
-	model.theme = mono
+	model.setTheme(mono)
 	if !strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
 		t.Fatalf("mono gradient endpoint = %q, want solid accent %q", gradientEndColor(model), model.theme.Accent)
 	}

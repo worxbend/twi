@@ -40,20 +40,14 @@ func (a AuthorMeta) empty() bool {
 	return a.Role == "" && a.SubscribedMonths == 0 && !a.FollowKnown && a.FirstSeen.IsZero()
 }
 
-// usernameFragment renders the author name in their stable identity color.
+// usernameFragment renders the author name in color.
 //
-// FullUsername appends the login when the display name is not simply a
-// recapitalization of it - Twitch allows CJK and stylized display names that
-// are otherwise impossible to tie back to an account you can mention.
-func usernameFragment(msg twitch.ChatMessage, opts Options) Fragment {
-	return usernameFragmentWithColor(msg, opts, usernameColor(msg, opts.Palette))
-}
-
-// usernameFragmentWithColor renders the author name using an already-computed
-// identity color. It lets callers that also need the color for something else
-// (messagePrefix's avatar chip) compute it once and share it instead of each
-// fragment hashing the identity independently.
-func usernameFragmentWithColor(msg twitch.ChatMessage, opts Options, color string) Fragment {
+// Callers that also color an avatar chip pass the same color so the identity
+// is hashed once per message. FullUsername appends the login when the display
+// name is not simply a recapitalization of it - Twitch allows CJK and
+// stylized display names that are otherwise impossible to tie back to an
+// account you can mention.
+func usernameFragment(msg twitch.ChatMessage, opts Options, color string) Fragment {
 	author := displayAuthor(msg)
 	if opts.FullUsername {
 		login := strings.TrimSpace(msg.AuthorLogin)
@@ -140,13 +134,9 @@ func displayAuthor(msg twitch.ChatMessage) string {
 	return "unknown"
 }
 
-func avatarFallbackFragment(msg twitch.ChatMessage, opts Options, author string) Fragment {
-	return avatarFallbackFragmentWithColor(msg, opts, author, usernameColor(msg, opts.Palette))
-}
-
-// avatarFallbackFragmentWithColor renders the avatar chip using an
-// already-computed identity color. See usernameFragmentWithColor.
-func avatarFallbackFragmentWithColor(msg twitch.ChatMessage, opts Options, author string, color string) Fragment {
+// avatarFallbackFragment renders the avatar chip filled with color.
+// color is the author's identity color, already computed by the caller.
+func avatarFallbackFragment(msg twitch.ChatMessage, opts Options, author, color string) Fragment {
 	style := opts.styles.avatar
 	style.Background = color
 	return Fragment{

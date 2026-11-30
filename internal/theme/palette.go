@@ -1,7 +1,6 @@
 package theme
 
 import (
-	"fmt"
 	"hash/fnv"
 	"math"
 	"strconv"
@@ -133,8 +132,19 @@ func parseHexColor(value string) (rgb, bool) {
 	}, true
 }
 
+// canonicalHex formats color as #rrggbb. Mix and IdentityColor call this for
+// every candidate, so the formatting stays a fixed buffer instead of fmt.
 func canonicalHex(color rgb) string {
-	return fmt.Sprintf("#%02x%02x%02x", color.r, color.g, color.b)
+	const digits = "0123456789abcdef"
+	var buf [7]byte
+	buf[0] = '#'
+	buf[1] = digits[color.r>>4]
+	buf[2] = digits[color.r&0x0f]
+	buf[3] = digits[color.g>>4]
+	buf[4] = digits[color.g&0x0f]
+	buf[5] = digits[color.b>>4]
+	buf[6] = digits[color.b&0x0f]
+	return string(buf[:])
 }
 
 // NormalizeHex reports whether value is a color this package parses (#rgb,
@@ -432,10 +442,19 @@ func contrastRatio(a, b rgb) float64 {
 }
 
 func relativeLuminance(color rgb) float64 {
-	return 0.2126*linearized(color.r) + 0.7152*linearized(color.g) + 0.0722*linearized(color.b)
+	return 0.2126*linearSRGB[color.r] + 0.7152*linearSRGB[color.g] + 0.0722*linearSRGB[color.b]
 }
 
-func linearized(component uint8) float64 {
+// linearSRGB is the WCAG sRGB linearization of every 8-bit channel.
+// Contrast checks used to call math.Pow once per channel per candidate.
+var linearSRGB = func() (table [256]float64) {
+	for channel := range table {
+		table[channel] = linearizeSRGB(uint8(channel))
+	}
+	return table
+}()
+
+func linearizeSRGB(component uint8) float64 {
 	value := float64(component) / 255
 	if value <= 0.04045 {
 		return value / 12.92

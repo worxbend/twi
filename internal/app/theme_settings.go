@@ -54,7 +54,7 @@ func toggleThemeSettings(m *shellModel) {
 	m.overlays.themeSettings = themeSettingsState{
 		selected:        selected,
 		originalName:    m.settings.prefs.ThemeName,
-		originalPalette: m.theme,
+		originalPalette: m.theme.Palette,
 	}
 }
 
@@ -62,7 +62,7 @@ func toggleThemeSettings(m *shellModel) {
 // without Enter reverts the live preview, the same as Esc; otherwise the
 // unsaved theme would stick.
 func resetThemeSettings(m *shellModel) {
-	m.theme = m.overlays.themeSettings.originalPalette
+	m.setTheme(m.overlays.themeSettings.originalPalette)
 	m.overlays.themeSettings = themeSettingsState{}
 }
 
@@ -93,7 +93,7 @@ func setThemeSettingsSelection(m *shellModel, selected int) {
 		return
 	}
 	m.overlays.themeSettings.selected = selected
-	m.theme = theme.Resolve(names[selected], theme.Palette(m.settings.prefs.ThemeCustom))
+	m.setTheme(theme.Resolve(names[selected], theme.Palette(m.settings.prefs.ThemeCustom)))
 }
 
 // persistSelectedTheme keeps the previewed theme, closes the picker, and
@@ -104,7 +104,7 @@ func persistSelectedTheme(m shellModel) (shellModel, tea.Cmd) {
 	names := themeSettingsNames()
 	selected := m.overlays.themeSettings.selected
 	// Enter keeps the preview, so it becomes the palette closing returns to.
-	m.overlays.themeSettings.originalPalette = m.theme
+	m.overlays.themeSettings.originalPalette = m.theme.Palette
 	closeOverlay(&m, overlayTheme)
 	if selected < 0 || selected >= len(names) {
 		return m, nil

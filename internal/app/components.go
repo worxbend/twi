@@ -31,9 +31,10 @@ type run struct {
 	italic     bool
 }
 
-// tokens derives the semantic token set for the model's active theme.
+// tokens returns the semantic token set stored for the active palette.
+// newActiveTheme fills it, so a frame does not derive the set again.
 func tokens(m shellModel) theme.Tokens {
-	return theme.For(m.theme)
+	return m.theme.tokens
 }
 
 // styledText draws text in one foreground on an explicit background, the

@@ -54,7 +54,7 @@ func activityLogLine(m shellModel, entry activityEntry, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	glyph, color := activityKindGlyph(entry.Kind, m.theme)
+	glyph, color := activityKindGlyph(entry.Kind, m.theme.Palette)
 	text := entry.Text
 	// The channel prefix only disambiguates when more than one channel is
 	// joined; with a single channel it just eats width in a narrow pane.
