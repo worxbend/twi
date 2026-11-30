@@ -163,8 +163,8 @@ func chatBitrateBps(m shellModel) float64 {
 	return float64(total) / chatBitrateWindow.Seconds()
 }
 
-// fps returns the shared animation clock's achieved frame rate over the last
-// second (see advanceFrame's frameTimestamps bookkeeping).
+// fps is how many animation ticks landed in the last second. The label prints
+// that count, so a 200ms rail tick reports about 5 rather than a fixed 10.
 func fps(m shellModel) float64 {
 	return float64(len(m.frames.frameTimestamps))
 }

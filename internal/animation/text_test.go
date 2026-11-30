@@ -239,8 +239,8 @@ func TestModeOffRendersTheStaticFrameForEveryEffect(t *testing.T) {
 
 func TestReducedModeSlowsEveryEffectDown(t *testing.T) {
 	for _, effect := range []TextEffect{EffectTypewriter, EffectGradientWave, EffectShimmer, EffectBounce} {
-		fast := defaultTextStep(effect, display.MotionFast)
-		reduced := defaultTextStep(effect, display.MotionReduced)
+		fast := Step(effect, display.MotionFast)
+		reduced := Step(effect, display.MotionReduced)
 		if reduced <= fast {
 			t.Fatalf("%s reduced step = %s, want slower than the fast step %s", effect, reduced, fast)
 		}

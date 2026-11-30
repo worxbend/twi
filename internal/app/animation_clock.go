@@ -27,16 +27,18 @@ type frameState struct {
 	paletteRevealKey    string
 }
 
-// scheduleFrameTick starts the shared animation clock. It runs continuously
-// (not just while something is mid-animation) whenever animation is enabled,
-// driving the pulsing status indicators, startup splash,
-// and command-palette typewriter reveal from one ticker.
+// scheduleFrameTick arms one chrome tick at the current frameInterval. A tick
+// already in flight is left alone, so the clock cannot run twice.
 func scheduleFrameTick(m *shellModel) tea.Cmd {
-	if m.frames.frameTickScheduled || m.motion.off() {
+	if m.frames.frameTickScheduled {
+		return nil
+	}
+	interval := m.frameInterval()
+	if interval <= 0 {
 		return nil
 	}
 	m.frames.frameTickScheduled = true
-	return scheduleFrame(defaultFrameInterval)
+	return scheduleFrame(interval)
 }
 
 // onFrame runs once per animation-clock tick. It records the frame for

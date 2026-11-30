@@ -428,7 +428,7 @@ func (c TextConfig) withTextDefaults() TextConfig {
 		c.Trail = c.Base
 	}
 	if c.Step <= 0 {
-		c.Step = defaultTextStep(c.Effect, c.Mode)
+		c.Step = Step(c.Effect, c.Mode)
 	}
 	return c
 }

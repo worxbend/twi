@@ -11,6 +11,14 @@ report their build revision and `development` unless an explicit version is supp
 
 ## [Unreleased]
 
+### Changed
+
+- The chat frame clock ticks only as fast as the motion on screen. An open
+  channel with nothing else animating repaints with the gradient rail (5fps,
+  or 2.5fps when animation is reduced) instead of a fixed 10fps. The splash,
+  the no-channels empty state, and a command-palette typewriter still tick at
+  their own step. `animation_mode = "off"` still does not tick.
+
 ### Added
 
 - Every list in the chat UI takes the same keys: shift+tab steps back (tab

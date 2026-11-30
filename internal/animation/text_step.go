@@ -6,10 +6,10 @@ import (
 	"github.com/worxbend/twi/internal/display"
 )
 
-// defaultTextStep keeps every effect readable at the shared frame clock's
-// rate. Reduced mode roughly halves the motion instead of disabling it, which
-// matches how the reveal queue treats the same setting.
-func defaultTextStep(effect TextEffect, mode display.MotionMode) time.Duration {
+// Step is how long one frame of effect lasts in mode. Reduced mode slows the
+// motion instead of stopping it. The chrome clock uses this when effect is
+// the fastest motion on screen. An unknown effect does not move.
+func Step(effect TextEffect, mode display.MotionMode) time.Duration {
 	reduced := mode == display.MotionReduced
 	switch effect {
 	case EffectTypewriter:

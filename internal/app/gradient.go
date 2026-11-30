@@ -12,11 +12,7 @@ func gradientPhase(m shellModel, width int) int {
 	if width <= 0 || m.motion.off() || m.frames.lastFrameAt.IsZero() {
 		return 0
 	}
-	frameMillis := int64(200)
-	if m.motion.reduced() {
-		frameMillis = 400
-	}
-	return int(m.frames.lastFrameAt.UnixMilli()/frameMillis) % width
+	return int(m.frames.lastFrameAt.UnixMilli()/gradientPeriod(m).Milliseconds()) % width
 }
 
 // gradientEndColor keeps decorative gradients visible when a colorful theme

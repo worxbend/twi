@@ -219,6 +219,28 @@ func TestRecordChatBytesTrimsWithoutFrameTick(t *testing.T) {
 	}
 }
 
+// A 200ms chrome tick still samples CPU every tick and memory once a second.
+func TestFrameCadenceSamplesResources(t *testing.T) {
+	var model shellModel
+	start := time.Unix(1_700_000_000, 0)
+
+	sampleResourceUsage(&model, start)
+	if !model.runtime.memSampleAt.Equal(start) {
+		t.Fatalf("memSampleAt = %v, want the first tick %v", model.runtime.memSampleAt, start)
+	}
+	sampleResourceUsage(&model, start.Add(gradientPeriodFast))
+	if !model.runtime.memSampleAt.Equal(start) {
+		t.Fatal("memory was read again inside memSampleInterval")
+	}
+	if !model.runtime.cpuSampleAt.IsZero() && !model.runtime.cpuSampleAt.Equal(start.Add(gradientPeriodFast)) {
+		t.Fatalf("cpuSampleAt = %v, want the 200ms tick", model.runtime.cpuSampleAt)
+	}
+	sampleResourceUsage(&model, start.Add(memSampleInterval))
+	if !model.runtime.memSampleAt.Equal(start.Add(memSampleInterval)) {
+		t.Fatalf("memSampleAt = %v, want the 1s tick", model.runtime.memSampleAt)
+	}
+}
+
 func TestApplyStreamStatusResultsUpdatesLiveOfflineAndViewers(t *testing.T) {
 	cfg := config.Default()
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}

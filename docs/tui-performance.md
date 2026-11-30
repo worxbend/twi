@@ -158,3 +158,5 @@ These targets apply to the model benchmark on the reference machine with `GOMAXP
 | busy-one Update+View | <= 12 ms/op | PERF-003 step 1 (T-018), then T-154 |
 | Minute-boundary frame | <= 2x a normal frame | T-153 (`BenchmarkMinuteBoundaryFrame`) |
 | quiet-many Update+View | <= 3 ms/op | T-159 |
+
+T-159 (2026-11-30, Ryzen 7 5700X, Go 1.27.4, `GOMAXPROCS=2`, `scripts/profile-tui.py --check`). The chrome clock follows the fastest motion on screen, and the sidebar styles only the lines its pane keeps. quiet-many model median 2.77 ms/op, 1.30 MB/op, 36,914 allocs/op. Native quiet-many: 5.3 views/s at 2.8% CPU/core (October baseline 10.3 views/s at 5.9%).

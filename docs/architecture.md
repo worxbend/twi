@@ -166,7 +166,7 @@ quiet frame, and role-colored left rail. Adding a widget therefore means reading
 `m.theme` and using the shared pane primitive rather than adding new literals.
 
 A single shared `frameMsg` tick (`internal/app/frame_clock.go`,
-~10fps, skipped when `animation_mode = "off"`) drives every chrome animation
+as fast as the fastest motion on screen and skipped when `animation_mode = "off"`) drives every chrome animation
 effect — the theme-derived top-bar, auxiliary focused pane-title/rail, and
 splash gradients, pulsing status-bar LIVE/REC and incoming-message rails, the staged
 block-logo splash, and a command-palette typewriter reveal that reuses the same

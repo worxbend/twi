@@ -45,8 +45,13 @@ func sidebarView(m shellModel, layout shellLayout) string {
 	rows := layout.columnContentHeight()
 	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
 	selected := m.panes.sidebarSelected
+	// renderPane clips to rows lines. Stop once that many exist so the rest
+	// of a long channel list is not styled.
 	lines := make([]string, 0, rows)
 	for index, key := range m.channels.order {
+		if len(lines) >= rows {
+			break
+		}
 		state := m.channels.states[key]
 		if state == nil {
 			continue
