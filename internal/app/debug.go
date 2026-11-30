@@ -60,10 +60,16 @@ func debugAppStart(m shellModel, source string, channels int) {
 }
 
 func debugChatMessage(m shellModel, event string, msg twitch.ChatMessage) {
+	if !m.debugLogger.Enabled() {
+		return
+	}
 	m.debugLogger.Log(context.Background(), event, chatMessageDebugAttrs(msg)...)
 }
 
 func debugConnectionState(m shellModel, event string, state livechat.ConnectionState) {
+	if !m.debugLogger.Enabled() {
+		return
+	}
 	m.debugLogger.Log(context.Background(), event, connectionStateDebugAttrs(state)...)
 }
 

@@ -57,10 +57,8 @@ func TestFormatStatusMetrics(t *testing.T) {
 				model.runtime.cpuPercent = 25
 				model.runtime.memoryMB = 64
 				model.frames.frameTimestamps = make([]time.Time, 30)
-				model.runtime.chatByteSamples = []chatByteSample{
-					{at: now, bytes: 512},
-					{at: now, bytes: 512},
-				}
+				model.frames.lastFrameAt = now
+				model.runtime.chatRate.Add(now, 1024)
 			},
 			now:         func(liveSince time.Time) time.Time { return liveSince.Add(90 * time.Second) },
 			recording:   true,
@@ -166,56 +164,75 @@ func TestStatusPulse(t *testing.T) {
 	}
 }
 
-func TestTrimChatByteSamples(t *testing.T) {
-	now := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+func TestRateWindow(t *testing.T) {
+	base := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+	type sample struct {
+		at    time.Time
+		bytes int
+	}
 	tests := []struct {
 		name    string
-		samples []chatByteSample
+		samples []sample
+		at      time.Time
 		want    int
 	}{
-		{name: "empty stays empty", samples: nil, want: 0},
 		{
-			name: "all inside window kept",
-			samples: []chatByteSample{
-				{at: now.Add(-time.Second), bytes: 10},
-				{at: now, bytes: 20},
+			name: "accumulate inside one second and the next",
+			samples: []sample{
+				{at: base, bytes: 10},
+				{at: base.Add(200 * time.Millisecond), bytes: 15},
+				{at: base.Add(time.Second), bytes: 7},
 			},
-			want: 2,
+			at:   base.Add(time.Second + 100*time.Millisecond),
+			want: 32,
 		},
 		{
-			name: "expired and boundary samples dropped",
-			samples: []chatByteSample{
-				{at: now.Add(-chatBitrateWindow - time.Second), bytes: 10},
-				{at: now.Add(-chatBitrateWindow), bytes: 20},
-				{at: now.Add(-chatBitrateWindow + time.Millisecond), bytes: 30},
-				{at: now, bytes: 40},
+			name: "expire the bucket five seconds behind",
+			samples: []sample{
+				{at: base, bytes: 10},
+				{at: base.Add(4 * time.Second), bytes: 7},
 			},
-			want: 2,
+			at:   base.Add(5 * time.Second),
+			want: 7,
+		},
+		{
+			name: "long gap keeps only the new second",
+			samples: []sample{
+				{at: base, bytes: 40},
+				{at: base.Add(time.Minute), bytes: 3},
+			},
+			at:   base.Add(time.Minute),
+			want: 3,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			model := newTestShellModel()
-			model.runtime.chatByteSamples = tt.samples
-			trimChatByteSamples(&model, now)
-			if len(model.runtime.chatByteSamples) != tt.want {
-				t.Fatalf("trimChatByteSamples kept %d samples, want %d", len(model.runtime.chatByteSamples), tt.want)
+			var window rateWindow
+			for _, sample := range tt.samples {
+				window.Add(sample.at, sample.bytes)
+			}
+			if got := window.Sum(tt.at); got != tt.want {
+				t.Fatalf("Sum = %d, want %d", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestRecordChatBytesTrimsWithoutFrameTick(t *testing.T) {
+func TestRateRecordChatBytesDropsSamplesOlderThanTheWindow(t *testing.T) {
 	model := newTestShellModel()
-	model.runtime.chatByteSamples = []chatByteSample{
-		{at: time.Now().Add(-time.Minute), bytes: 100},
+	at := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+	model.runtime.chatRate.Add(at.Add(-time.Minute), 100)
+	recordChatBytes(&model, twitch.ChatMessage{Text: "hello"}, at)
+	if got := model.runtime.chatRate.Sum(at); got != len("hello") {
+		t.Fatalf("Sum = %d, want %d", got, len("hello"))
 	}
-	recordChatBytes(&model, twitch.ChatMessage{Text: "hello"})
-	if len(model.runtime.chatByteSamples) != 1 {
-		t.Fatalf("chatByteSamples = %d entries, want 1 (stale sample trimmed without a frame tick)", len(model.runtime.chatByteSamples))
-	}
-	if model.runtime.chatByteSamples[0].bytes != len("hello") {
-		t.Fatalf("sample bytes = %d, want %d", model.runtime.chatByteSamples[0].bytes, len("hello"))
+}
+
+func TestStatusMemorySampleIsPositive(t *testing.T) {
+	var model shellModel
+	sampleResourceUsage(&model, time.Unix(1_700_000_000, 0))
+	if model.runtime.memoryMB <= 0 {
+		t.Fatalf("memoryMB = %v, want > 0 after one sample", model.runtime.memoryMB)
 	}
 }
 

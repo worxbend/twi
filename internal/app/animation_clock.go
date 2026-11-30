@@ -43,10 +43,10 @@ func scheduleFrameTick(m *shellModel) tea.Cmd {
 
 // onFrame runs once per animation-clock tick. It records the frame for
 // FPS measurement and advances the command-palette typewriter reveal. The
-// splash expires based on a wall-clock deadline checked at render time, so it
-// needs no per-tick bookkeeping here. The tick clears the "already
-// scheduled" flag it was armed with and asks for the next one, so only one
-// is ever in flight.
+// splash expires when now() passes splashUntil, and this tick is what now()
+// prefers, so the splash needs no other per-tick bookkeeping. The tick
+// clears the "already scheduled" flag it was armed with and asks for the
+// next one, so only one is ever in flight.
 func onFrame(m *shellModel, msg frameMsg) tea.Cmd {
 	m.frames.frameTickScheduled = false
 	now := msg.At
@@ -61,11 +61,23 @@ func onFrame(m *shellModel, msg frameMsg) tea.Cmd {
 	}
 	m.frames.frameTimestamps = trimmed
 	sampleResourceUsage(m, now)
-	trimChatByteSamples(m, now)
 	if m.overlays.active == overlayPalette {
 		refreshPaletteReveal(m, visibleCommandPaletteCommands(*m), now)
 	}
 	return scheduleFrameTick(m)
+}
+
+// now is the clock splash expiry and chat-rate sampling share. A frame tick
+// wins, then an injected clock, then the wall clock. Once a frame has
+// landed, View follows that tick instead of reading the wall clock.
+func (m shellModel) now() time.Time {
+	if !m.frames.lastFrameAt.IsZero() {
+		return m.frames.lastFrameAt
+	}
+	if m.channels != nil && m.channels.clock != nil {
+		return m.channels.clock.Now()
+	}
+	return time.Now()
 }
 
 // motionSetting is the motion mode and reveal timing the shell was built with.

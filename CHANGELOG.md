@@ -13,6 +13,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- The startup splash expires on the frame clock once a frame has ticked, and
+  on an injected clock before that, instead of the wall clock at render. The
+  status-bar chat rate counts five one-second buckets, and its memory figure
+  is read without pausing the process.
 - The chat frame clock ticks only as fast as the motion on screen. An open
   channel with nothing else animating repaints with the gradient rail (5fps,
   or 2.5fps when animation is reduced) instead of a fixed 10fps. The splash,

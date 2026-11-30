@@ -159,8 +159,8 @@ func TestSplashChatIsDeterministic(t *testing.T) {
 // should be stuck watching it.
 func TestSplashIsSkippable(t *testing.T) {
 	model, _ := splashTestModel(t, 80, 24)
-	// splashActive consults the wall clock, so the deadline has to be ahead
-	// of real now rather than the fixed instant the render tests use.
+	// No frame has ticked and no clock is injected, so the shell clock falls
+	// back to the wall clock. The deadline has to lead real now.
 	model.frames.splashUntil = time.Now().Add(splashDuration)
 	if !splashActive(model) {
 		t.Fatal("test setup: splash is not active")
@@ -272,5 +272,45 @@ func TestSplashClearsAfterDeadlineWithoutKeypress(t *testing.T) {
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
 		t.Fatalf("view after splash deadline missing normal dashboard content:\n%s", ansi.Strip(model.View().Content))
+	}
+}
+
+func TestSplashExpiresWithInjectedClock(t *testing.T) {
+	start := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
+	clock := &appFakeClock{now: start}
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "fast"
+	model := newMockModelWithClock("alpha", cfg, clock)
+	model.width, model.height = 88, 22
+	model.frames.splashUntil = start.Add(splashDuration)
+
+	if !splashActive(model) {
+		t.Fatal("splashActive() = false at the injected start, want true")
+	}
+	if !strings.Contains(ansi.Strip(model.View().Content), "twi") {
+		t.Fatal("splash view missing wordmark at the injected start")
+	}
+
+	clock.Add(splashDuration - time.Millisecond)
+	if !splashActive(model) {
+		t.Fatal("splashActive() = false before the deadline, want true")
+	}
+	clock.Add(time.Millisecond)
+	if splashActive(model) {
+		t.Fatal("splashActive() = true at the deadline, want false")
+	}
+	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
+		t.Fatal("view after the injected deadline missing the dashboard")
+	}
+}
+
+func TestSplashClockPrefersTheFrame(t *testing.T) {
+	start := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
+	clock := &appFakeClock{now: start.Add(splashDuration)}
+	model := newMockModelWithClock("alpha", config.Default(), clock)
+	model.frames.splashUntil = start.Add(splashDuration)
+	model.frames.lastFrameAt = start
+	if !splashActive(model) {
+		t.Fatal("splashActive() followed the injected clock, want the frame clock")
 	}
 }

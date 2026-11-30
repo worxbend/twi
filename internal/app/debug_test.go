@@ -12,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
@@ -67,5 +68,33 @@ func TestAppDebugLogsSanitizeConnectionStateAndSendResult(t *testing.T) {
 		if strings.Contains(output, forbidden) {
 			t.Fatalf("debug log leaked %q:\n%s", forbidden, output)
 		}
+	}
+}
+
+func TestDebugHelpersAllocFreeWhenDisabled(t *testing.T) {
+	model := shellModel{}
+	msg := twitch.ChatMessage{
+		ID:      "id",
+		Channel: "example",
+		Text:    "hello",
+		RawTags: map[string]string{"room-id": "1"},
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		debugChatMessage(model, debugEventMessageReceived, msg)
+	})
+	if allocs != 0 {
+		t.Fatalf("debugChatMessage allocs/run = %v, want 0", allocs)
+	}
+	state := livechat.ConnectionState{
+		Status:  livechat.ConnectionFailed,
+		Channel: "example",
+		Detail:  "down",
+		Err:     errors.New("connection failed"),
+	}
+	allocs = testing.AllocsPerRun(100, func() {
+		debugConnectionState(model, debugEventConnectionStateReceived, state)
+	})
+	if allocs != 0 {
+		t.Fatalf("debugConnectionState allocs/run = %v, want 0", allocs)
 	}
 }

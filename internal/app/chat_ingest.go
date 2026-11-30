@@ -67,7 +67,7 @@ func enqueueMessage(m *shellModel, message twitch.ChatMessage) tea.Cmd {
 	if state := m.channels.ensure(message.Channel); state != nil { // message arrival may open its channel
 		state.timeline.removeLocalEcho(message.ID)
 	}
-	recordChatBytes(m, message)
+	recordChatBytes(m, message, m.now())
 	state, activeChannel := m.channels.applyMessage(message)
 	if state == nil {
 		return nil

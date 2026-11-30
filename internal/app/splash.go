@@ -39,18 +39,18 @@ func splashActive(m shellModel) bool {
 	if m.frames.splashUntil.IsZero() || m.frames.splashSkipped {
 		return false
 	}
-	return time.Now().Before(m.frames.splashUntil)
+	return m.now().Before(m.frames.splashUntil)
 }
 
 func splashView(m shellModel) string {
-	return splashViewAt(m, time.Now())
+	return splashViewAt(m, m.now())
 }
 
 // splashViewAt renders a staged, terminal-native boot sequence. The logo's
 // accent gradient shimmers with the shared frame clock while the tagline types
 // in and the progress head moves through named initialization phases. Keeping
-// now explicit makes every animation state deterministic in tests while
-// splashView remains the production wall-clock adapter.
+// now explicit makes every animation state deterministic in tests. splashView
+// passes the shell clock so production does not read the wall clock itself.
 func splashViewAt(m shellModel, now time.Time) string {
 	width := clampMin(m.width, 1)
 	height := clampMin(m.height, 1)
