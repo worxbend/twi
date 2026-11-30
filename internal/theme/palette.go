@@ -89,6 +89,19 @@ func ContrastCorrectedForeground(foreground, background, fallback string) string
 	return canonicalHex(white)
 }
 
+// Contrast reports the WCAG contrast ratio of two hex colors. The ratio is
+// symmetric and at least 1 for any pair this package can parse. A color it
+// cannot parse yields 1, so a floor check treats that pair as unreadable
+// instead of as a computed ratio.
+func Contrast(a, b string) float64 {
+	left, leftOK := parseHexColor(a)
+	right, rightOK := parseHexColor(b)
+	if !leftOK || !rightOK {
+		return 1
+	}
+	return contrastRatio(left, right)
+}
+
 type rgb struct {
 	r uint8
 	g uint8
@@ -273,6 +286,59 @@ func Mix(base, overlay string, amount float64) string {
 		g: blend(baseRGB.g, overlayRGB.g),
 		b: blend(baseRGB.b, overlayRGB.b),
 	})
+}
+
+// readableTint walks base toward toward in tenths of Mix until the blend
+// meets minRatio on every background. Tenths stay on blends Mix already
+// publishes, rather than an arbitrary point on the line. A base that already
+// meets the bar comes back canonicalized. A hex this package cannot parse
+// comes back as base, the same degrade Mix and Darken use. When no tenth
+// meets the bar, the original toward is returned.
+func readableTint(base, toward string, against []string, minRatio float64) string {
+	baseColor, baseOK := parseHexColor(base)
+	if !baseOK {
+		return base
+	}
+	if _, towardOK := parseHexColor(toward); !towardOK {
+		return base
+	}
+	backgrounds, ok := parseBackgrounds(against)
+	if !ok {
+		return base
+	}
+	if meetsContrast(baseColor, backgrounds, minRatio) {
+		return canonicalHex(baseColor)
+	}
+	const tenths = 10
+	for step := 1; step <= tenths; step++ {
+		blended := Mix(base, toward, float64(step)/tenths)
+		blendedColor, blendedOK := parseHexColor(blended)
+		if blendedOK && meetsContrast(blendedColor, backgrounds, minRatio) {
+			return blended
+		}
+	}
+	return toward
+}
+
+func parseBackgrounds(colors []string) ([]rgb, bool) {
+	parsed := make([]rgb, len(colors))
+	for i, color := range colors {
+		background, ok := parseHexColor(color)
+		if !ok {
+			return nil, false
+		}
+		parsed[i] = background
+	}
+	return parsed, true
+}
+
+func meetsContrast(foreground rgb, backgrounds []rgb, minRatio float64) bool {
+	for _, background := range backgrounds {
+		if contrastRatio(foreground, background) < minRatio {
+			return false
+		}
+	}
+	return true
 }
 
 // IdentityColor returns a deterministic, random-looking color for identity

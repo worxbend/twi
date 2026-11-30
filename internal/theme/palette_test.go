@@ -288,6 +288,115 @@ func TestDarkenAdjustsValidColorsAndPreservesInvalidValues(t *testing.T) {
 	}
 }
 
+func TestReadableTintStepsByTenthsUntilTheFloor(t *testing.T) {
+	tests := []struct {
+		name    string
+		base    string
+		toward  string
+		against []string
+		floor   float64
+		want    string
+	}{
+		{
+			name:    "already readable returns canonical base",
+			base:    "#000",
+			toward:  "#ffffff",
+			against: []string{"#ffffff"},
+			floor:   4.5,
+			want:    "#000000",
+		},
+		{
+			name:    "first tenth that clears the floor",
+			base:    "#888888",
+			toward:  "#000000",
+			against: []string{"#ffffff"},
+			floor:   4.5,
+			want:    "#6d6d6d",
+		},
+		{
+			name:    "every background must clear",
+			base:    "#eeeeee",
+			toward:  "#000000",
+			against: []string{"#ffffff", "#cccccc"},
+			floor:   4.5,
+			want:    "#474747",
+		},
+		{
+			name:    "tenth that lands on toward is canonical",
+			base:    "#ffffff",
+			toward:  "000",
+			against: []string{"#ffffff"},
+			floor:   21,
+			want:    "#000000",
+		},
+		{
+			name:    "no tenth clears so the original toward is kept",
+			base:    "#ffffff",
+			toward:  "010101",
+			against: []string{"#ffffff"},
+			floor:   21,
+			want:    "010101",
+		},
+		{
+			name:    "invalid base",
+			base:    "nope",
+			toward:  "#000000",
+			against: []string{"#ffffff"},
+			floor:   4.5,
+			want:    "nope",
+		},
+		{
+			name:    "invalid toward",
+			base:    "#fff",
+			toward:  "nope",
+			against: []string{"#ffffff"},
+			floor:   4.5,
+			want:    "#fff",
+		},
+		{
+			name:    "invalid background",
+			base:    "#000000",
+			toward:  "#ffffff",
+			against: []string{"#ffffff", "nope"},
+			floor:   4.5,
+			want:    "#000000",
+		},
+		{
+			name:    "no backgrounds returns canonical base",
+			base:    "#abc",
+			toward:  "#000000",
+			against: nil,
+			floor:   4.5,
+			want:    "#aabbcc",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := readableTint(tt.base, tt.toward, tt.against, tt.floor)
+			if got != tt.want {
+				t.Fatalf("readableTint(%q, %q, %q, %v) = %q, want %q", tt.base, tt.toward, tt.against, tt.floor, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContrastReportsParsedPairsAndOneForInvalidHex(t *testing.T) {
+	left, _ := parseHexColor("#000000")
+	right, _ := parseHexColor("#ffffff")
+	if got, want := Contrast("#000", "fff"), contrastRatio(left, right); got != want {
+		t.Fatalf("Contrast(%q, %q) = %v, want %v", "#000", "fff", got, want)
+	}
+	if got, want := Contrast("#ffffff", "#000000"), Contrast("#000000", "#ffffff"); got != want {
+		t.Fatalf("Contrast is not symmetric: %v vs %v", got, want)
+	}
+	if got := Contrast("nope", "#ffffff"); got != 1 {
+		t.Fatalf("Contrast(%q, %q) = %v, want 1", "nope", "#ffffff", got)
+	}
+	if got := Contrast("#ffffff", "nope"); got != 1 {
+		t.Fatalf("Contrast(%q, %q) = %v, want 1", "#ffffff", "nope", got)
+	}
+}
+
 func TestIdentityColorIsStableDistinctAndReadable(t *testing.T) {
 	palette := DefaultPalette()
 	backgrounds := []string{palette.Background, palette.Surface}
