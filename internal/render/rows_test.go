@@ -7,10 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
-	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
 func TestRowsSnapshotNormalWidth(t *testing.T) {
@@ -209,45 +207,42 @@ func countKind(rows []Row, kind FragmentKind) int {
 	return count
 }
 
-// TestChatMessageEscapeSequencesNeverReachTheTerminal covers the whole path a
-// hostile chat message takes: an IRC PRIVMSG carrying raw ANSI escape
-// sequences, normalized into a ChatMessage, then rendered.
+// TestChatMessageEscapeSequencesNeverReachTheTerminal covers the render
+// funnel. Adapters strip terminal controls before a ChatMessage exists;
+// render strips again because every visible fragment passes through
+// textsafe.Display on the way to the terminal. The fixture still contains
+// the sequences, so this fails if that funnel stops stripping.
 //
-// A terminal treats ESC (0x1b) in printed text as the start of a command, not
-// as a character to show, so a chatter used to be able to clear every
-// viewer's screen or rewrite their window title just by typing the right
-// bytes into chat -- no interaction needed beyond the message being
-// displayed. Both the normalizer and the render funnel strip these now.
+// A terminal treats ESC (0x1b) as a command, not a character. A chatter used
+// to be able to clear every viewer's screen or rewrite their window title
+// just by typing the bytes into chat.
 func TestChatMessageEscapeSequencesNeverReachTheTerminal(t *testing.T) {
 	hostile := "hey \x1b[2J\x1b]0;pwned\x07 there\x1b[31m"
-
-	event := irc.NormalizePrivateMessage(gempir.PrivateMessage{
-		ID:      "abc",
-		Channel: "example",
-		User:    gempir.User{Name: "chatter", DisplayName: "chat\x1b[5Bter"},
-		Message: hostile,
-		Time:    time.Date(2026, 7, 3, 9, 0, 0, 0, time.UTC),
-	})
-
-	msg := event.Message
-	if strings.ContainsRune(msg.Text, 0x1b) {
-		t.Fatalf("normalized message text still contains ESC: %q", msg.Text)
+	msg := twitch.ChatMessage{
+		Timestamp:   time.Date(2026, 7, 3, 9, 0, 0, 0, time.UTC),
+		ID:          "abc",
+		Channel:     "example",
+		AuthorLogin: "chatter",
+		DisplayName: "chat\x1b[5Bter",
+		Type:        twitch.MessageTypeChat,
+		Text:        hostile,
+		Fragments: []twitch.MessageFragment{
+			{Type: twitch.FragmentText, Text: hostile},
+		},
 	}
-	if strings.ContainsRune(msg.DisplayName, 0x1b) {
-		t.Fatalf("normalized display name still contains ESC: %q", msg.DisplayName)
-	}
-	for _, fragment := range msg.Fragments {
-		if strings.ContainsRune(fragment.Text, 0x1b) {
-			t.Fatalf("fragment still contains ESC: %q", fragment.Text)
-		}
+	if !strings.ContainsRune(msg.DisplayName, 0x1b) || !strings.ContainsRune(msg.Fragments[0].Text, 0x1b) {
+		t.Fatal("fixture lost its ESC bytes; this test is the render funnel, not a pre-stripped message")
 	}
 
-	// The rendered rows carry styling escapes of their own, so the check is
-	// that none of the attacker's sequences survive, not that no ESC does.
+	// Rows carry styling escapes of their own, so the check is that none of
+	// the attacker's sequences survive, not that no ESC does.
 	for _, row := range Rows(msg, DefaultOptions(80)) {
 		plain := row.Plain()
 		if strings.ContainsRune(plain, 0x1b) || strings.ContainsRune(plain, 0x07) {
 			t.Fatalf("rendered row text contains a control character: %q", plain)
+		}
+		if !strings.Contains(plain, "chat[5Bter") || !strings.Contains(plain, "hey ") || !strings.Contains(plain, " there") {
+			t.Fatalf("rendered row dropped the printable text: %q", plain)
 		}
 		styled := row.TerminalString()
 		for _, injected := range []string{"\x1b[2J", "\x1b]0;", "\x1b[5B"} {

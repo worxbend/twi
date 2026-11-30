@@ -1,17 +1,15 @@
 package app
 
 import (
-	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"errors"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/broadcast/broadcasttest"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
-	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 func TestLiveShellClipInputCreatesClip(t *testing.T) {
@@ -93,15 +91,12 @@ func TestLiveShellClipInputUnavailableWithoutClipManager(t *testing.T) {
 }
 
 func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: clips:edit"}`)
-	}))
-	defer server.Close()
-
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	useBroadcast(&model, "", broadcast.Ports{Clips: helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})})
+	useBroadcast(&model, "", broadcast.Ports{Clips: &broadcasttest.Clips{
+		Err: broadcast.NewChannelAPIError(
+			broadcast.ChannelAPIMissingScope, 401, errors.New("twitch Create Clip returned HTTP 401")),
+	}})
 	state := model.channels.ensure("example")
 	state.broadcaster.id = "123"
 	model.channels.active = "example"
@@ -118,15 +113,12 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 }
 
 func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"error":"Not Found","status":404,"message":"broadcaster not streaming"}`)
-	}))
-	defer server.Close()
-
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	useBroadcast(&model, "", broadcast.Ports{Clips: helix.NewClipsClient(helix.ClipsClientConfig{Endpoint: server.URL})})
+	useBroadcast(&model, "", broadcast.Ports{Clips: &broadcasttest.Clips{
+		Err: broadcast.NewChannelAPIError(
+			broadcast.ChannelAPINoVideoFound, 404, errors.New("twitch Create Clip returned HTTP 404")),
+	}})
 	state := model.channels.ensure("example")
 	state.broadcaster.id = "123"
 	model.channels.active = "example"

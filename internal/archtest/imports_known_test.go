@@ -8,12 +8,9 @@ var knownViolations = map[string]string{
 	"internal/producer -> internal/sendquota": "T-110",
 }
 
-// knownTestViolations lists test-file edges that break testFileRules today.
-var knownTestViolations = map[string]string{
-	"internal/app (test) -> internal/twitch/helix":                 "T-178",
-	"internal/render (test) -> github.com/gempir/go-twitch-irc/v4": "T-178",
-	"internal/render (test) -> internal/twitch/irc":                "T-178",
-}
+// knownTestViolations lists test-file edges that break testFileRules.
+// Empty since T-178: a new edge fails instead of being grandfathered.
+var knownTestViolations = map[string]string{}
 
 // knownFlockSites lists files outside internal/privatefs that still take
 // file locks themselves (ARCH-022).

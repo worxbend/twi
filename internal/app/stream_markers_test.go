@@ -2,16 +2,13 @@ package app
 
 import (
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/broadcast/broadcasttest"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 func TestTabSwitchAltThreeOpensMiscTab(t *testing.T) {
@@ -137,15 +134,12 @@ func TestStreamMarkersCreateMarkerFlow(t *testing.T) {
 }
 
 func TestStreamMarkersCreateMarkerFailureIsUserFriendlyOnMissingScope(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: channel:manage:broadcast"}`)
-	}))
-	defer server.Close()
-
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
-	useBroadcast(&model, "123", broadcast.Ports{Markers: helix.NewMarkersClient(helix.MarkersClientConfig{Endpoint: server.URL})})
+	useBroadcast(&model, "123", broadcast.Ports{Markers: &broadcasttest.Markers{
+		Err: broadcast.NewChannelAPIError(
+			broadcast.ChannelAPIMissingScope, 401, errors.New("twitch Create Stream Marker returned HTTP 401")),
+	}})
 
 	cmd := scheduleCreateMarker(&model, "")
 	msg := cmd().(streamMarkerCreatedMsg)
@@ -159,17 +153,14 @@ func TestStreamMarkersCreateMarkerFailureIsUserFriendlyOnMissingScope(t *testing
 }
 
 func TestStreamMarkersLoadFailureShowsNotLiveHintOnNoVideoFound(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"error":"Not Found","status":404,"message":"Unable to find user's most recent Video/VOD ID. Please ensure you are passing the correct user ID!"}`)
-	}))
-	defer server.Close()
-
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabMarkers
-	useBroadcast(&model, "123", broadcast.Ports{Markers: helix.NewMarkersClient(helix.MarkersClientConfig{Endpoint: server.URL})})
+	useBroadcast(&model, "123", broadcast.Ports{Markers: &broadcasttest.Markers{
+		Err: broadcast.NewChannelAPIError(
+			broadcast.ChannelAPINoVideoFound, 404, errors.New("twitch Get Stream Markers returned HTTP 404")),
+	}})
 
 	loaded := scheduleMarkersLoad(&model)().(streamMarkersLoadedMsg)
 	if !broadcast.IsNoVideoFound(loaded.err) {

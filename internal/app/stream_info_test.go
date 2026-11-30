@@ -2,16 +2,13 @@ package app
 
 import (
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/broadcast/broadcasttest"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
@@ -333,17 +330,14 @@ func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
 }
 
 func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: channel:manage:broadcast"}`)
-	}))
-	defer server.Close()
-
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
 	model.width, model.height = 88, 20
 	model.activeTab = tabStreamInfo
-	useBroadcast(&model, "123", broadcast.Ports{Channels: helix.NewChannelsClient(helix.ChannelsClientConfig{Endpoint: server.URL})})
+	useBroadcast(&model, "123", broadcast.Ports{Channels: &broadcasttest.Channels{
+		GetErr: broadcast.NewChannelAPIError(
+			broadcast.ChannelAPIMissingScope, 401, errors.New("twitch Get Channel Information returned HTTP 401")),
+	}})
 
 	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
 	if !broadcast.IsMissingScope(loaded.err) {
