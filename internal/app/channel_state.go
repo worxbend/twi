@@ -24,6 +24,19 @@ type channelStateSet struct {
 	// sidebar; it exists only so every view and key handler still has a
 	// *channelState to read from while nothing is open.
 	placeholder *channelState
+	// ink is the SGR lipgloss would wrap around an already-sized frame.
+	// View copies share this set, so the pair survives an Update.
+	ink *canvasInk
+	// help is the last help strip. It changes with the theme, focus, and
+	// size, not with incoming chat, so a steady frame can reuse it.
+	help helpMemo
+}
+
+// canvasInk is the foreground/background wrap for one theme.
+type canvasInk struct {
+	fg, bg string
+	prefix string
+	suffix string
 }
 
 type channelState struct {
@@ -31,6 +44,7 @@ type channelState struct {
 	status         livechat.ConnectionState
 	timeline       chatTimeline
 	rowCache       *chatRowCache
+	viewport       *chatViewport
 	messageFilters messageFilterSet
 	roster         *timeline.Roster
 	self           selfIdentity
@@ -204,19 +218,24 @@ func (s *channelStateSet) ensure(channel string) *channelState {
 
 func (s *channelStateSet) newState(name string) *channelState {
 	cache := newChatRowCache()
-	return &channelState{
+	viewport := &chatViewport{}
+	state := &channelState{
 		name:     name,
 		status:   livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
 		rowCache: cache,
+		viewport: viewport,
 		timeline: chatTimeline{
 			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 			activeMessages: make(map[string]twitch.ChatMessage),
 			localEchoes:    make(map[string]struct{}),
 			scrollback:     s.scrollbackLimit,
 			rowCache:       cache,
+			viewport:       viewport,
 		},
 		roster: timeline.NewRoster(),
 	}
+	viewport.state = state
+	return state
 }
 
 func (s *channelStateSet) setActive(channel string) bool {

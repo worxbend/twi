@@ -48,6 +48,29 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 		return visibleRows(noChannelRows(m, rowWidth), height, active.timeline.scrollOffset)
 	}
 
+	if active.viewport == nil {
+		return visibleChatRowsFromBlocks(m, layout, active, rowWidth, height)
+	}
+	active.viewport.ensure(m, active, layout)
+	total := active.viewport.TotalRows()
+	if total == 0 && active.messageFilters.active() {
+		return []string{backgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
+	}
+	if total <= height {
+		blocks, rel := active.viewport.Window(0, total)
+		return styleChatRowWindow(m, blocks, rowWidth, rel, -1)
+	}
+
+	// Mirrors visibleRows: scrollOffset counts rows hidden below the
+	// viewport, so the window ends that far from the bottom.
+	start := chatWindowStart(total, height, active.timeline.scrollOffset)
+	blocks, rel := active.viewport.Window(start, height)
+	return styleChatRowWindow(m, blocks, rowWidth, rel, height)
+}
+
+// visibleChatRowsFromBlocks is the pre-viewport window. A channel built
+// without a viewport (a bare test timeline) still has to draw.
+func visibleChatRowsFromBlocks(m shellModel, layout shellLayout, active *channelState, rowWidth, height int) []string {
 	blocks := visibleChatRowBlocks(m, layout)
 	total := chatRowBlockCount(blocks)
 	if total == 0 && active.messageFilters.active() {
@@ -56,9 +79,6 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 	if total <= height {
 		return styleChatRowWindow(m, blocks, rowWidth, 0, -1)
 	}
-
-	// Mirrors visibleRows: scrollOffset counts rows hidden below the
-	// viewport, so the window ends that far from the bottom.
 	start := chatWindowStart(total, height, active.timeline.scrollOffset)
 	return styleChatRowWindow(m, blocks, rowWidth, start, height)
 }
@@ -87,7 +107,13 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 		return len(noChannelRows(m, chatRowWidth(m, layout)))
 	}
 	active := activeChannelState(m)
-	count := countVisibleChatRows(m, active, chatMessageContentWidth(m, layout))
+	var count int
+	if active.viewport != nil {
+		active.viewport.ensure(m, active, layout)
+		count = active.viewport.TotalRows()
+	} else {
+		count = countVisibleChatRows(m, active, chatMessageContentWidth(m, layout))
+	}
 	if count == 0 && active.messageFilters.active() {
 		return 1
 	}

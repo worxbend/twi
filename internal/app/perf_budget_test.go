@@ -20,7 +20,6 @@ import (
 // rebuild is a few large slices, so the count barely moves with backlog size
 // (about 42k vs 47k at T-010) while the bytes triple.
 func TestIngestAllocsIndependentOfBacklog(t *testing.T) {
-	t.Skip("enabled by T-154")
 	small := scrolledIngestBytes(t, 200)
 	large := scrolledIngestBytes(t, 2000)
 	if ratio := large / small; ratio >= 1.5 {

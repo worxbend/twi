@@ -8,9 +8,26 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
+
+func TestPaintCanvasMatchesLipgloss(t *testing.T) {
+	channels := newChannelStateSet(nil, reveal.Config{}, nil, 0)
+	fg, bg := "#F2EDE4", "#16121E"
+	content := "abc\ndef"
+	got := paintCanvas(content, 3, 2, fg, bg, channels)
+	want := lipgloss.NewStyle().Width(3).Height(2).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(content)
+	if got != want {
+		t.Fatalf("paintCanvas = %q, lipgloss = %q", got, want)
+	}
+	short := paintCanvas("x", 4, 1, fg, bg, channels)
+	wantShort := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("x")
+	if short != wantShort {
+		t.Fatalf("short paintCanvas = %q, lipgloss = %q", short, wantShort)
+	}
+}
 
 func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
 	model := newMockModel("alpha", config.Default())

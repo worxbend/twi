@@ -6,7 +6,45 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
+// helpKey is every input helpView renders. A matching memo is the same text.
+type helpKey struct {
+	width, height int
+	expanded      bool
+	source        string
+	overlay       overlayKind
+	tab           shellTab
+	focus         shellFocus
+	tokens        theme.Tokens
+}
+
+type helpMemo struct {
+	key  helpKey
+	text string
+	ok   bool
+}
+
 func helpView(m shellModel, width, height int) string {
+	if m.channels == nil {
+		return renderHelp(m, width, height)
+	}
+	key := helpKey{
+		width: width, height: height,
+		expanded: m.helpExpanded,
+		source:   m.sourceDetail,
+		overlay:  m.overlays.active,
+		tab:      m.activeTab,
+		focus:    m.focus,
+		tokens:   tokens(m),
+	}
+	if m.channels.help.ok && m.channels.help.key == key {
+		return m.channels.help.text
+	}
+	text := renderHelp(m, width, height)
+	m.channels.help = helpMemo{key: key, text: text, ok: true}
+	return text
+}
+
+func renderHelp(m shellModel, width, height int) string {
 	lines := helpLines(m, width, height)
 	if len(lines) > 0 && width >= 6 {
 		lines[0] = "⌨ " + strings.TrimLeft(lines[0], " ")

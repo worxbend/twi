@@ -30,6 +30,14 @@ type chatTimeline struct {
 	// rowCache is the channel's row cache, the same pointer as
 	// channelState.rowCache. Nil when a test builds a bare timeline.
 	rowCache *chatRowCache
+	// viewport is the channel's retained row projection, the same pointer as
+	// channelState.viewport. Nil when a test builds a bare timeline.
+	viewport *chatViewport
+	// version counts settled-history mutations. The viewport memoizes its
+	// row count at one version and rebuilds when they differ, so a second
+	// chatRowCount in the same update does not walk the backlog. Reveal
+	// frames are not settled history; their rows are read from the queue.
+	version uint64
 }
 
 var (
@@ -55,6 +63,10 @@ func (t *chatTimeline) Clear() {
 	t.dropReveals()
 	t.scrollOffset = 0
 	t.rowCache.clear()
+	t.bump()
+	if t.viewport != nil {
+		t.viewport.cleared(t)
+	}
 }
 
 // dropReveals forgets the reveals in flight. Their queue entries stay, and
@@ -77,13 +89,44 @@ func (t *chatTimeline) clearLocal(cfg reveal.Config, clock reveal.Clock) {
 // starts with history (the mock source's seeded backlog).
 func (t *chatTimeline) seedSettled(messages []twitch.ChatMessage) {
 	t.messages = messages
+	t.bump()
+	if t.viewport != nil {
+		t.viewport.Invalidate()
+	}
 }
 
 // AppendSettled adds message to the settled history and trims it to the
 // scrollback limit.
 func (t *chatTimeline) AppendSettled(message twitch.ChatMessage) {
 	t.messages = append(t.messages, message)
-	t.trimScrollback(t.scrollback)
+	t.bump()
+	drop := t.trimScrollback(t.scrollback)
+	t.noteViewportAppend(drop)
+}
+
+func (t *chatTimeline) bump() {
+	if t == nil {
+		return
+	}
+	t.version++
+}
+
+// noteViewportAppend keeps the retained projection aligned with an append
+// that may also have trimmed the head. A viewport that is already dirty or
+// not yet built learns the change on its next full read.
+func (t *chatTimeline) noteViewportAppend(drop int) {
+	vp := t.viewport
+	if vp == nil || !vp.ready || vp.dirty {
+		return
+	}
+	if drop > 0 {
+		vp.TrimHead(drop)
+	}
+	if vp.dirty || len(t.messages) == 0 {
+		return
+	}
+	vp.Append(&t.messages[len(t.messages)-1])
+	vp.noteSynced(t.version)
 }
 
 // QueueReveal records message as animating in under id, the id its rows
@@ -183,12 +226,12 @@ func (t *chatTimeline) markLocalEcho(id string) {
 // offset is deliberately left alone. It is only clamped, by the caller's
 // clampScroll, once the buffer is short enough that the old offset would
 // scroll past the top.
-func (t *chatTimeline) trimScrollback(limit int) {
+func (t *chatTimeline) trimScrollback(limit int) int {
 	if limit <= 0 {
 		limit = config.DefaultScrollbackLimit
 	}
 	if t == nil || len(t.messages) <= limit+scrollbackTrimMargin(limit) {
-		return
+		return 0
 	}
 	drop := len(t.messages) - limit
 	t.forgetHead(drop)
@@ -198,6 +241,7 @@ func (t *chatTimeline) trimScrollback(limit int) {
 	kept := make([]twitch.ChatMessage, limit)
 	copy(kept, t.messages[drop:])
 	t.messages = kept
+	return drop
 }
 
 // scrollbackTrimMargin caps how far a channel's buffer may overshoot limit
@@ -239,6 +283,10 @@ func (t *chatTimeline) removeMessageAt(index int) {
 	}
 	copy(t.messages[index:], t.messages[index+1:])
 	t.messages = t.messages[:len(t.messages)-1]
+	t.bump()
+	if t.viewport != nil {
+		t.viewport.Invalidate()
+	}
 }
 
 // MarkDeleted marks every message matching pred as deleted, in both the
@@ -250,17 +298,43 @@ func (t *chatTimeline) MarkDeleted(pred func(twitch.ChatMessage) bool) {
 	if t == nil || pred == nil {
 		return
 	}
+	var changed []string
 	for i := range t.messages {
-		if pred(t.messages[i]) {
-			t.messages[i].Deleted = true
+		if !pred(t.messages[i]) {
+			continue
 		}
+		if t.messages[i].Deleted {
+			continue
+		}
+		t.messages[i].Deleted = true
+		changed = append(changed, t.messages[i].ID)
 	}
 	for id, msg := range t.activeMessages {
-		if pred(msg) {
-			msg.Deleted = true
-			t.activeMessages[id] = msg
+		if !pred(msg) {
+			continue
+		}
+		msg.Deleted = true
+		t.activeMessages[id] = msg
+	}
+	if len(changed) == 0 {
+		return
+	}
+	t.bump()
+	if t.viewport == nil {
+		return
+	}
+	for _, id := range changed {
+		if id == "" {
+			t.viewport.Invalidate()
+			return
 		}
 	}
+	if !t.viewport.ready || t.viewport.dirty {
+		t.viewport.Invalidate()
+		return
+	}
+	t.viewport.MarkChanged(changed...)
+	t.viewport.noteSynced(t.version)
 }
 
 // removeActiveRevealID drops one ID from the reveal order. activeOrder is the

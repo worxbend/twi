@@ -117,6 +117,7 @@ func onWindowSize(m *shellModel, msg tea.WindowSizeMsg) {
 	m.width = msg.Width
 	m.height = msg.Height
 	refreshActiveRevealRows(m)
+	invalidateChatViewports(m)
 	m.after.refreshActiveChannel()
 }
 

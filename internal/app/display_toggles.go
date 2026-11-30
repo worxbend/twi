@@ -74,6 +74,7 @@ func onOffLabel(name string, on bool) string {
 // them. A failed save replaces the notice when its result arrives.
 func persistDisplayPreference(m *shellModel, label string, mutate func(*config.UIPreferences)) tea.Cmd {
 	mutate(&m.settings.prefs)
+	invalidateChatViewports(m)
 	m.settings.notice = statusNotice{kind: noticeInfo, text: label, at: m.frames.lastFrameAt}
 	return m.settings.saving.save(label, m.settings.prefs)
 }

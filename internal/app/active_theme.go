@@ -37,4 +37,5 @@ func newActiveTheme(p theme.Palette) activeTheme {
 // setTheme replaces the active palette and everything derived from it.
 func (m *shellModel) setTheme(p theme.Palette) {
 	m.theme = newActiveTheme(p)
+	invalidateChatViewports(m)
 }
