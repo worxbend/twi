@@ -37,11 +37,14 @@ func composerView(m shellModel, layout shellLayout) string {
 
 	lines := make([]string, 0, layout.composerHeight)
 	panelLines := composerPanelLines(m, panelHeight, contentWidth)
-	// The focus rail carries the same shimmering gradient the pane frames
-	// use, so "where does my next keystroke go" reads identically on the
-	// composer and on every panel. Unfocused it recedes to the quiet border.
+	// Focus is a glyph, not only a colour: ▌ while this composer has the
+	// keystrokes, │ while it does not. A monochrome terminal still shows which
+	// surface will take the next key. The colour still follows the pane rail.
+	focused := composerFocused(m)
+	railGlyph := "│"
 	railColor := m.theme.Border
-	if composerFocused(m) {
+	if focused {
+		railGlyph = "▌"
 		if colors := theme.SeamlessGradient(m.theme.Accent, gradientEndColor(m), 12); len(colors) > 0 {
 			railColor = colors[gradientPhase(m, len(colors))%len(colors)]
 		} else {
@@ -55,8 +58,8 @@ func composerView(m shellModel, layout shellLayout) string {
 		panel := lipgloss.NewStyle().
 			Foreground(lipgloss.Color(railColor)).
 			Background(lipgloss.Color(m.theme.Surface)).
-			Bold(composerFocused(m)).
-			Render("▌") + body
+			Bold(focused).
+			Render(railGlyph) + body
 		line := backgroundSpaces(1, canvasBackground(m)) + panel
 		line += backgroundSpaces(layout.width-lipgloss.Width(line), canvasBackground(m))
 		lines = append(lines, line)

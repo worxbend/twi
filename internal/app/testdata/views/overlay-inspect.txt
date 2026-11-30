@@ -22,9 +22,9 @@
 │ badges: none                                                                                                                     │
 │ raw tags: none                                                                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- ▌  ↳ Replying to lurkbot · no browser tab, no problem ✨                                                                           
- ▌  Message #pixelforge…                                                                                                            
- ▌                                                                                                                                  
- ▌                                                                                                                                  
- ▌  ✉ Chat · #pixelforge · ready                                                                                                    
+ │  ↳ Replying to lurkbot · no browser tab, no problem ✨                                                                           
+ │  Message #pixelforge…                                                                                                            
+ │                                                                                                                                  
+ │                                                                                                                                  
+ │  ✉ Chat · #pixelforge · ready                                                                                                    
 ⌨ ctrl+p | i/esc | jk | space e/c | [] | 1-4/0 | ? | r/K | ctrl+e | q quit/ctrl+c quit | mock source: no network                    

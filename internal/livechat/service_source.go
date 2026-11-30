@@ -193,6 +193,9 @@ func (c *ServiceSource) runLoop(run context.Context, events <-chan chatservice.E
 			c.recorder.Stop(time.Now().UTC())
 		}
 	}()
+	defer func() {
+		noteConnectionPanic(recover(), func(state ConnectionState) { c.emitState(run, state) })
+	}()
 	for {
 		select {
 		case <-run.Done():

@@ -23,13 +23,13 @@ func streamInfoView(m shellModel, layout shellLayout) string {
 		return fitBlock(content, layout.width, layout.body.height)
 	}
 	return renderPane(m, paneSpec{
-		icon:          "📺",
+		icon:          m.paneIcon(paneStreamInfo),
 		title:         "Stream Info",
 		content:       content,
 		width:         layout.width,
 		contentHeight: layout.body.contentHeight,
 		padding:       1,
-		accent:        m.theme.Success,
+		accent:        m.frameAccent(),
 		focused:       true,
 	})
 }

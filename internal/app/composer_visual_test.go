@@ -36,6 +36,22 @@ func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
 	}
 }
 
+func TestComposerFocusCueIsAGlyph(t *testing.T) {
+	model := newMockModel("alpha", config.Default())
+	model.width, model.height = 72, 18
+	layout := model.layout()
+
+	unfocused := ansi.Strip(composerView(model, layout))
+	if strings.Contains(unfocused, "▌") || !strings.Contains(unfocused, "│") {
+		t.Fatalf("unfocused composer rail = %q, want │ and not ▌", unfocused)
+	}
+	model.focus = focusComposer
+	focused := ansi.Strip(composerView(model, layout))
+	if !strings.Contains(focused, "▌") || strings.Contains(focused, "│") {
+		t.Fatalf("focused composer rail = %q, want ▌ and not │", focused)
+	}
+}
+
 func TestComposerFocusSwapsPlaceholderForBlockCursor(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 72, 18

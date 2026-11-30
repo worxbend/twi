@@ -2,8 +2,10 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -230,6 +232,27 @@ type hungPreferencesStore struct{ release chan struct{} }
 func (s hungPreferencesStore) Save(config.UIPreferences) error {
 	<-s.release
 	return nil
+}
+
+type panickingPreferencesStore struct{}
+
+func (panickingPreferencesStore) Save(config.UIPreferences) error { panic("save boom") }
+
+func TestPreferencesFlushSurvivesStorePanic(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	saving := newPreferenceSaving(panickingPreferencesStore{})
+	saving.seq = 1
+	err := saving.flush(context.Background(), config.Default().UI)
+	if err == nil || err.Error() != "internal error" {
+		t.Fatalf("flush = %v, want internal error", err)
+	}
+	if !strings.Contains(logs.String(), "save boom") {
+		t.Fatalf("panic log = %q, want the recovered value", logs.String())
+	}
 }
 
 func TestQuitGivesUpOnAHungPreferencesSave(t *testing.T) {

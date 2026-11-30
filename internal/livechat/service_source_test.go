@@ -1,9 +1,11 @@
 package livechat
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -324,6 +326,106 @@ func TestNewServiceChatSourceKeepsAuthStartErrorHint(t *testing.T) {
 
 	if err == nil || err.Error() != authErr.Error() || !twitch.IsAuthError(err) {
 		t.Fatalf("NewServiceSource = %v, want %q kept as an auth error", err, authErr)
+	}
+}
+
+type panickingRecorder struct{}
+
+func (panickingRecorder) Offer(chatservice.Event)       { panic("service loop boom") }
+func (panickingRecorder) PartChannel(string, time.Time) {}
+func (panickingRecorder) JoinChannel(string)            {}
+func (panickingRecorder) Stop(time.Time)                {}
+func (panickingRecorder) Errors() <-chan error          { return nil }
+
+func TestServiceSourcePanicBecomesConnectionFailure(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	reader := newFakeTwitchTransport(4)
+	source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+		return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return reader, nil }})
+	}, "eventsub", panickingRecorder{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	reader.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "boom", Channel: "alpha", Text: "hi"}})
+
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case state := <-source.ConnectionStates():
+			if state.Status == ConnectionFailed && state.Detail == connectionInternalError && state.Err == nil {
+				if !strings.Contains(logs.String(), "service loop boom") {
+					t.Fatalf("panic log = %q, want the recovered value", logs.String())
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("panic in the service loop did not report a connection failure")
+		}
+	}
+}
+
+type panickingJoinTransport struct{ *fakeTwitchTransport }
+
+func (panickingJoinTransport) Join(context.Context, ...string) error { panic("rejoin boom") }
+
+func TestIRCRejoinPanicBecomesConnectionFailure(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	initial := newFakeTwitchTransport(4)
+	replacement := panickingJoinTransport{fakeTwitchTransport: newFakeTwitchTransport(4)}
+	calls := 0
+	var mu sync.Mutex
+	factory := func(context.Context) (twitch.ChatClient, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if calls == 1 {
+			return initial, nil
+		}
+		return replacement, nil
+	}
+	client, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	initial.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "before", Channel: "alpha", Text: "observed"}})
+	select {
+	case message := <-client.Messages():
+		if message.ID != "before" {
+			t.Fatal(message)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("shared service did not receive")
+	}
+	if err := client.JoinChannel(context.Background(), "beta"); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Reconnect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case state := <-client.ConnectionStates():
+			if state.Detail == connectionInternalError {
+				if !strings.Contains(logs.String(), "rejoin boom") {
+					t.Fatalf("panic log = %q, want the recovered value", logs.String())
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("panic in rejoin did not report a connection failure")
+		}
 	}
 }
 

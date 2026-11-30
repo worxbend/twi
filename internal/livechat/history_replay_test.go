@@ -1,7 +1,10 @@
 package livechat
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +35,46 @@ func (stalledStore) Refresh(_ context.Context, record history.StoredRecord, _ bo
 func (stalledStore) Healthy(context.Context, []string, time.Time) error { return nil }
 
 func (stalledStore) Close() error { return nil }
+
+// panickingStore fails the replay by panicking, the way a store bug would.
+type panickingStore struct{ history.Reader }
+
+func (panickingStore) TailBoundary(context.Context, history.Query) (history.TailSelection, error) {
+	return history.TailSelection{HighWater: 10}, nil
+}
+
+func (panickingStore) ReadThrough(context.Context, history.Query, int64, int64, int) ([]history.StoredRecord, int64, error) {
+	panic("history replay boom")
+}
+
+func (panickingStore) Healthy(context.Context, []string, time.Time) error { return nil }
+
+func (panickingStore) Close() error { return nil }
+
+func TestHistorySourcePanicBecomesConnectionFailure(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	source, err := NewHistorySource(context.Background(), func() (HistoryStore, error) { return panickingStore{}, nil }, []string{"alpha"}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+
+	select {
+	case state := <-source.ConnectionStates():
+		if state.Status != ConnectionFailed || state.Detail != connectionInternalError || state.Err != nil {
+			t.Fatalf("state = %+v, want failed %q without the panic value", state, connectionInternalError)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("panic in history replay did not report a connection failure")
+	}
+	if !strings.Contains(logs.String(), "history replay boom") {
+		t.Fatalf("panic log = %q, want the recovered value", logs.String())
+	}
+}
 
 // TestHistorySourceFailsWhenReplayMakesNoProgress: FEAT-017 asked for a guard
 // on the replay loop. A feed whose page does not move past after would spin

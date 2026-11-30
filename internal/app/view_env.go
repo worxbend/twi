@@ -54,6 +54,10 @@ type lookState struct {
 	mouseEnabled   bool
 	debugRecording bool
 	display        displayState
+	// emojiIcons is the pane-title glyph set. On, titles use the emoji they
+	// have always used. Off, they use one-cell glyphs, because some terminals
+	// draw emoji at one cell and shift the frame.
+	emojiIcons bool
 }
 type surfaceState struct {
 	mentionAutocomplete mentionAutocompleteState

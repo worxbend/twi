@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -94,7 +95,17 @@ func (s preferenceSaving) flush(ctx context.Context, prefs config.UIPreferences)
 		return nil
 	}
 	done := make(chan error, 1)
-	go func() { done <- s.writer.write(s.seq, prefs) }()
+	go func() {
+		defer func() {
+			recovered := recover()
+			if recovered == nil {
+				return
+			}
+			slog.Default().Error("preferences save panicked", slog.String("panic", fmt.Sprint(recovered)))
+			done <- errors.New("internal error")
+		}()
+		done <- s.writer.write(s.seq, prefs)
+	}()
 	select {
 	case err := <-done:
 		return err

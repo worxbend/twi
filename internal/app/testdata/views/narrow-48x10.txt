@@ -3,8 +3,8 @@
 ┌─ 💬 Chat · #pixelforge · 👥 6 ───────────────┐
 │ ╰      no browser tab, no problem ✨         │
 └──────────────────────────────────────────────┘
- ▌  Message #pixelforge…                        
- ▌                                              
- ▌                                              
- ▌  ✉ Chat · #pixelforge · ready                
+ │  Message #pixelforge…                        
+ │                                              
+ │                                              
+ │  ✉ Chat · #pixelforge · ready                
 ⌨ ctrl+p | i/esc | jk | space e/c | [] | 1-4/0 |

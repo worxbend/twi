@@ -175,9 +175,9 @@ func commandPaletteCommandMatches(command commandPaletteCommand, tokens []string
 
 func commandPaletteView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, overlayPaneSpec{
-		icon:   "⌘",
+		icon:   m.paneIcon(panePalette),
 		title:  "Command Palette",
-		accent: m.theme.Accent,
+		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			rows := commandPaletteRows(m, width, height)

@@ -8,6 +8,58 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
+// paneKind names a framed surface so its title glyph has one owner.
+type paneKind int
+
+const (
+	paneChat paneKind = iota
+	paneChannels
+	paneActivity
+	paneStreamInfo
+	paneMarkers
+	paneThemes
+	paneEmotes
+	paneCategory
+	paneInspect
+	panePalette
+)
+
+type paneGlyphs struct {
+	emoji  string
+	narrow string
+}
+
+// paneIconGlyphs is the emoji title used today and the one-cell fallback.
+// The fallback is ASCII so its width does not depend on the terminal.
+var paneIconGlyphs = map[paneKind]paneGlyphs{
+	paneChat:       {emoji: "💬", narrow: "#"},
+	paneChannels:   {emoji: "📡", narrow: "@"},
+	paneActivity:   {emoji: "⚡", narrow: "!"},
+	paneStreamInfo: {emoji: "📺", narrow: "i"},
+	paneMarkers:    {emoji: "⏺", narrow: "o"},
+	paneThemes:     {emoji: "🎨", narrow: "*"},
+	paneEmotes:     {emoji: "😀", narrow: ":"},
+	paneCategory:   {emoji: "🎮", narrow: "g"},
+	paneInspect:    {emoji: "🔎", narrow: "?"},
+	panePalette:    {emoji: "⌘", narrow: ">"},
+}
+
+// paneIcon returns the title glyph for kind. Emoji is the default; the narrow
+// glyph is for terminals that cannot keep emoji on a two-cell width.
+func (m shellModel) paneIcon(kind paneKind) string {
+	glyphs, ok := paneIconGlyphs[kind]
+	if !ok {
+		return ""
+	}
+	if m.emojiIcons {
+		return glyphs.emoji
+	}
+	return glyphs.narrow
+}
+
+// frameAccent is the colour of a pane frame. Status colours stay on state.
+func (m shellModel) frameAccent() string { return m.theme.Accent }
+
 type paneSpec struct {
 	icon          string
 	title         string

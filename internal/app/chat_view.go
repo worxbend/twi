@@ -26,13 +26,13 @@ func chatView(m shellModel, layout shellLayout) string {
 		title = "Chat"
 	}
 	return renderPane(m, paneSpec{
-		icon:          "💬",
+		icon:          m.paneIcon(paneChat),
 		title:         title,
 		content:       content,
 		width:         layout.chatWidth,
 		contentHeight: layout.chat.contentHeight,
 		padding:       1,
-		accent:        m.theme.Accent,
+		accent:        m.frameAccent(),
 		focused:       m.focus == focusChat && !anyOverlayOpen(m),
 	})
 }

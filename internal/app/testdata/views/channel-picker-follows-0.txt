@@ -17,8 +17,8 @@
 │                                                                                              │
 │                                                                                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
- ▌  Message #alpha…                                                                             
- ▌                                                                                              
- ▌                                                                                              
- ▌  ✉ Chat · #alpha · ready                                                                     
+ │  Message #alpha…                                                                             
+ │                                                                                              
+ │                                                                                              
+ │  ✉ Chat · #alpha · ready                                                                     
 ⌨ enter: choose | esc: cancel | tab/shift+tab: next/prev | home/end: ends | pgup/pgdn: page     

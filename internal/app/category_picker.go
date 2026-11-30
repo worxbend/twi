@@ -167,9 +167,9 @@ func onCategoryPickerResults(m *shellModel, msg categoryPickerResultsMsg) {
 
 func categoryPickerView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, overlayPaneSpec{
-		icon:   "🎮",
+		icon:   m.paneIcon(paneCategory),
 		title:  "Category Search",
-		accent: m.theme.Warning,
+		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			return stylePickerLines(m, categoryPickerRows(m, width, height), width)

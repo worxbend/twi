@@ -50,3 +50,26 @@ at120x30. No composer sends were performed. The test verifies launch/input and
 terminal lifecycle; it does not independently assert subscription readiness.
 The separate live recorder/producer suite did verify EventSub readiness and
 message delivery. See [automation validation](automation-validation.md).
+
+## NO_COLOR and pane glyphs (2026-11-30)
+
+Checked `twi chat --mock --channel alpha` in a Unix PTY at 100×24 with
+`TERM=xterm-256color` and `COLORTERM=truecolor`. Space skipped the splash,
+then `q` quit. The same run with `NO_COLOR=1` is the monochrome case.
+
+`NO_COLOR` does not suppress OSC 11. Both runs sent one background set,
+`\x1b]11;#16121e\x07` (the theme background), and one reset, `\x1b]111\x07`,
+after `q`. Bubble Tea writes that set from `View.BackgroundColor` and the
+reset on exit; colour-profile detection is separate. Direct colour SGR
+(`38;2`, `48;2`, `38;5`, `48;5`) was 6566 sequences in the colour run and 0
+with `NO_COLOR=1`. The colour capture was 155696 bytes; the `NO_COLOR=1`
+capture was 38396. Bold and cursor movement remain. The idle composer still
+drew `│` before `Message #alpha…` and `✉ Chat · #alpha · ready`. Frame
+titles still used emoji: `💬` on Chat and `⚡` on Activity. One channel at
+100 columns does not open the sidebar, and this pass did not open overlays,
+so the other pane emoji were not on screen. The focused composer glyph `▌`
+is covered by `TestComposerFocusCueIsAGlyph`, not by this quit-from-idle PTY.
+
+`termtext.Width` (uniseg), not the PTY, measures the glyphs. A PTY does not
+report how a real terminal paints them. Two cells: 💬 📡 ⚡ 📺 🎨 😀 🎮 🔎 👥.
+One cell: ⏺ ⌘ ▌ │, and the narrow fallbacks `# @ ! i o * : g ? >`.

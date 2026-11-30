@@ -97,6 +97,9 @@ func (c *IRCSource) readerChanged(reader chatservice.Reader) {
 	c.stopRejoin = cancel
 	c.rejoins.Go(func() {
 		defer cancel()
+		defer func() {
+			noteConnectionPanic(recover(), func(state ConnectionState) { c.source.emitState(ctx, state) })
+		}()
 		c.rejoin(ctx, joiner, replay)
 	})
 }

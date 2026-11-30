@@ -8,6 +8,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/theme"
 )
 
 func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
@@ -97,6 +99,94 @@ func TestCanvasBackgroundIsDarkerThanThemeBackground(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	if got := canvasBackground(model); got == model.theme.Background {
 		t.Fatalf("canvas background = pane base %q, want a darker derived color", got)
+	}
+}
+
+func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	model := newMockModel("alpha", cfg)
+	model.width, model.height = 140, 24
+	model.setTheme(theme.Palette{
+		Background: "#111111",
+		Foreground: "#eeeeee",
+		Accent:     "#0000ff",
+		Muted:      "#888888",
+		Border:     "#444444",
+		Surface:    "#222222",
+		Warning:    "#ffff00",
+		Error:      "#ff0000",
+		Success:    "#00ff00",
+	})
+	layout := model.layout()
+	if layout.sidebarWidth == 0 {
+		layout.sidebarWidth = 24
+	}
+	if layout.activityWidth == 0 {
+		layout.activityWidth = 24
+	}
+	overlay := shellLayout{
+		width:         model.width,
+		overlay:       paneGeometry{height: 8, contentHeight: 6, framed: true},
+		body:          paneGeometry{height: 8, contentHeight: 6, framed: true},
+		chat:          layout.chat,
+		chatWidth:     layout.chatWidth,
+		sidebarWidth:  layout.sidebarWidth,
+		activityWidth: layout.activityWidth,
+	}
+	accentCorner := styledText("┌", model.theme.Accent, canvasBackground(model), true)
+	views := []struct {
+		name string
+		view string
+	}{
+		{name: "chat", view: chatView(model, overlay)},
+		{name: "sidebar", view: sidebarView(model, overlay)},
+		{name: "activity", view: activityLogView(model, overlay)},
+		{name: "emote picker", view: emotePickerView(model, overlay)},
+		{name: "category picker", view: categoryPickerView(model, overlay)},
+		{name: "inspect", view: inspectView(model, overlay)},
+		{name: "channel picker", view: channelPickerView(model, overlay)},
+		{name: "stream info", view: streamInfoView(model, overlay)},
+		{name: "stream markers", view: streamMarkersView(model, overlay)},
+		{name: "command palette", view: commandPaletteView(model, overlay)},
+		{name: "themes", view: themeSettingsPageView(model)},
+	}
+	for _, status := range []string{model.theme.Error, model.theme.Warning, model.theme.Success} {
+		corner := styledText("┌", status, canvasBackground(model), true)
+		for _, view := range views {
+			line := strings.SplitN(view.view, "\n", 2)[0]
+			if strings.Contains(line, corner) {
+				t.Errorf("%s frame corner uses status colour %s", view.name, status)
+			}
+		}
+	}
+	for _, view := range views {
+		line := strings.SplitN(view.view, "\n", 2)[0]
+		if !strings.Contains(line, accentCorner) {
+			t.Errorf("%s frame corner is not Accent", view.name)
+		}
+	}
+}
+
+func TestPaneIconDefaultsToEmojiAndNarrowsBehindTheFlag(t *testing.T) {
+	model := newMockModel("alpha", config.Default())
+	model.width, model.height = 88, 22
+	if got := model.paneIcon(paneChat); got != "💬" {
+		t.Fatalf("paneIcon(chat) = %q, want the emoji used today", got)
+	}
+	model.emojiIcons = false
+	for _, kind := range []paneKind{
+		paneChat, paneChannels, paneActivity, paneStreamInfo, paneMarkers,
+		paneThemes, paneEmotes, paneCategory, paneInspect, panePalette,
+	} {
+		icon := model.paneIcon(kind)
+		if got := termtext.Width(icon); got != 1 {
+			t.Errorf("paneIcon(%d) = %q width %d, want 1", kind, icon, got)
+		}
+	}
+	plain := ansi.Strip(chatView(model, model.layout()))
+	if strings.Contains(plain, "💬") || !strings.Contains(plain, model.paneIcon(paneChat)+" Chat") {
+		t.Fatalf("chat title did not use the narrow icon:\n%s", plain)
 	}
 }
 

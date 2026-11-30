@@ -37,12 +37,12 @@ func activityLogView(m shellModel, layout shellLayout) string {
 	}
 
 	return renderPane(m, paneSpec{
-		icon:          "⚡",
+		icon:          m.paneIcon(paneActivity),
 		title:         fmt.Sprintf("Activity · %02d", len(m.activity.entries)),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.activityWidth,
 		contentHeight: rows,
-		accent:        m.theme.Warning,
+		accent:        m.frameAccent(),
 	})
 }
 

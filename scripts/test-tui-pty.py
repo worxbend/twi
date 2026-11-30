@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Exercise native terminal input and verify restoration on normal/signal exits.
 
-Usage: python3 scripts/test-tui-pty.py /path/to/twi
-Requires Python's standard library and a Unix PTY. Model-level tests verify
-input behavior; this smoke verifies the actual terminal protocol and lifecycle.
+Usage: python3 scripts/test-tui-pty.py [/path/to/twi]
+
+Without a path, builds ./cmd/twi (run from the module root) and exercises
+that binary. Requires Python's standard library and a Unix PTY. Model-level
+tests verify input behavior; this smoke verifies the actual terminal protocol
+and lifecycle.
 """
 import errno
 import fcntl
@@ -12,6 +15,7 @@ import pty
 import select
 import signal
 import struct
+import subprocess
 import sys
 import tempfile
 import termios
@@ -111,7 +115,26 @@ def run(binary, exit_mode, columns, rows):
             os.close(slave)
 
 
+def built_binary():
+    handle = tempfile.NamedTemporaryFile(prefix="twi-pty-", delete=False)
+    handle.close()
+    build = subprocess.run(["go", "build", "-o", handle.name, "./cmd/twi"], check=False)
+    if build.returncode != 0:
+        os.unlink(handle.name)
+        raise SystemExit(build.returncode)
+    return handle.name
+
+
 if __name__ == "__main__":
-    executable = os.path.abspath(sys.argv[1])
-    for mode, width, height in (("q", 80, 24), ("ctrl+c", 32, 12), ("SIGTERM", 120, 30)):
-        run(executable, mode, width, height)
+    temporary = ""
+    if len(sys.argv) > 1:
+        executable = os.path.abspath(sys.argv[1])
+    else:
+        temporary = built_binary()
+        executable = temporary
+    try:
+        for mode, width, height in (("q", 80, 24), ("ctrl+c", 32, 12), ("SIGTERM", 120, 30)):
+            run(executable, mode, width, height)
+    finally:
+        if temporary:
+            os.unlink(temporary)

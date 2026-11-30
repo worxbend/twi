@@ -23,8 +23,8 @@
 │                      ││                                                                              ││                          │
 │                      ││                                                                              ││                          │
 └──────────────────────┘└──────────────────────────────────────────────────────────────────────────────┘└──────────────────────────┘
- ▌  Message #pixelforge…                                                                                                            
- ▌                                                                                                                                  
- ▌                                                                                                                                  
- ▌  ✉ Chat · #pixelforge · ready                                                                                                    
+ │  Message #pixelforge…                                                                                                            
+ │                                                                                                                                  
+ │                                                                                                                                  
+ │  ✉ Chat · #pixelforge · ready                                                                                                    
 ⌨ ctrl+p | i/esc | jk | space e/c | [] | 1-4/0 | ? | r/K | ctrl+e | q quit/ctrl+c quit | mock source: no network                    

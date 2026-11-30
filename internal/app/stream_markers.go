@@ -187,13 +187,13 @@ func streamMarkersView(m shellModel, layout shellLayout) string {
 		return fitBlock(content, layout.width, layout.body.height)
 	}
 	return renderPane(m, paneSpec{
-		icon:          "⏺",
+		icon:          m.paneIcon(paneMarkers),
 		title:         "Stream Markers",
 		content:       content,
 		width:         layout.width,
 		contentHeight: layout.body.contentHeight,
 		padding:       1,
-		accent:        m.theme.Warning,
+		accent:        m.frameAccent(),
 		focused:       true,
 	})
 }

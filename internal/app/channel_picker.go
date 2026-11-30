@@ -209,9 +209,9 @@ func channelPickerEntries(m shellModel) []channelPickerEntry {
 
 func channelPickerView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, overlayPaneSpec{
-		icon:   "📡",
+		icon:   m.paneIcon(paneChannels),
 		title:  "Open Channel",
-		accent: m.theme.Success,
+		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			return stylePickerLines(m, channelPickerRows(m, width, height), width)

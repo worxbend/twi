@@ -128,13 +128,13 @@ func themeSettingsPageView(m shellModel) string {
 	contentHeight := height - 2
 	lines := themeSettingsLines(m, clampMin(width-4, 1), contentHeight, m.theme.Surface)
 	return renderPane(m, paneSpec{
-		icon:          "🎨",
+		icon:          m.paneIcon(paneThemes),
 		title:         "Themes",
 		content:       strings.Join(lines, "\n"),
 		width:         width,
 		contentHeight: contentHeight,
 		padding:       1,
-		accent:        m.theme.Accent,
+		accent:        m.frameAccent(),
 		focused:       true,
 	})
 }

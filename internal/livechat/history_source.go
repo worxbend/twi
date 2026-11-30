@@ -86,6 +86,9 @@ func (c *HistorySource) run(ctx context.Context, feed historyFeed, channels []st
 	defer close(c.states)
 	defer close(c.moderations)
 	defer feed.Close()
+	defer func() {
+		noteConnectionPanic(recover(), func(state ConnectionState) { c.emitState(ctx, state) })
+	}()
 	if !c.replay(ctx, feed, boundary) {
 		return
 	}

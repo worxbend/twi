@@ -23,8 +23,8 @@
 │   Reply to selected message  r                                                                                                   │
 │   Cancel reply mode  esc                                                                                                         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- ▌  Message #pixelforge…                                                                                                            
- ▌                                                                                                                                  
- ▌                                                                                                                                  
- ▌  ✉ Chat · #pixelforge · ready                                                                                                    
+ │  Message #pixelforge…                                                                                                            
+ │                                                                                                                                  
+ │                                                                                                                                  
+ │  ✉ Chat · #pixelforge · ready                                                                                                    
 ⌨ enter: choose | esc: cancel | tab/shift+tab: next/prev | home/end: ends | pgup/pgdn: page                                         

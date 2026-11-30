@@ -61,6 +61,12 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- Pane frames use the accent colour, so an emote or category picker no longer
+  looks like an error or a warning. Composer focus is a glyph (▌ when the
+  composer has the keystrokes, │ when it does not) as well as a colour. A
+  panic in a chat source or in the preference save is logged and surfaced as
+  "internal error" instead of leaving the terminal unrestored. Pane titles
+  keep their emoji; one-cell glyphs are used when emoji icons are off.
 - The channel sidebar keeps the highlighted channel on screen when more
   channels are open than the pane can show, and a click selects the channel
   drawn under the cursor. Before, only the first screenful was drawn, so the

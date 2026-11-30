@@ -71,12 +71,12 @@ func sidebarView(m shellModel, layout shellLayout) string {
 	}
 
 	return renderPane(m, paneSpec{
-		icon:          "📡",
+		icon:          m.paneIcon(paneChannels),
 		title:         fmt.Sprintf("Channels · %02d", m.channels.channelCount()),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.sidebarWidth,
 		contentHeight: rows,
-		accent:        m.theme.Success,
+		accent:        m.frameAccent(),
 		focused:       focused,
 	})
 }

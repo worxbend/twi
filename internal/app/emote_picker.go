@@ -78,9 +78,9 @@ func executeEmotePickerSelection(m shellModel) (shellModel, tea.Cmd) {
 
 func emotePickerView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, overlayPaneSpec{
-		icon:   "😀",
+		icon:   m.paneIcon(paneEmotes),
 		title:  "Emote Search",
-		accent: m.theme.Error,
+		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			return stylePickerLines(m, emotePickerRows(m, width, height), width)
