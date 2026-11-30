@@ -264,22 +264,30 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	}
 }
 
-func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
+func liveModelWithComposerDraft(t *testing.T) (shellModel, *livechattest.Fake, composerReplyContext) {
+	t.Helper()
 	client := livechattest.NewFake(1)
 	model := newLiveModelWithClock("example", config.Default(), client, nil)
 	state := activeChannelState(model)
 	state.timeline.seedSettled(numberedMockMessages("example", 3))
 	state.composer.text = "draft text"
 	state.composer.replyTo = replyContextFromMessage(state.timeline.messages[1])
-	beforeReply := *state.composer.replyTo
 	model.focus = focusComposer
+	return model, client, *state.composer.replyTo
+}
 
+func executePaletteQuery(model shellModel, query string) (shellModel, tea.Cmd) {
 	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune("clear local"))})
+	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune(query))})
 	model = updated.(shellModel)
 	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+	return updated.(shellModel), cmd
+}
+
+func TestPaletteClearLocalKeepsDraft(t *testing.T) {
+	model, _, beforeReply := liveModelWithComposerDraft(t)
+	model, cmd := executePaletteQuery(model, "clear local")
 	if cmd != nil {
 		t.Fatalf("clear local command returned command %#v, want nil", cmd)
 	}
@@ -292,11 +300,15 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
 		t.Fatalf("replyTo after palette clear = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
-	activeChannelState( // ctrl+l asks before discarding the backlog; see
-		// TestClearChatAsksBeforeDiscardingHistory. The palette entry above does
-		// not, because choosing it from a list is already deliberate.
-		model).timeline.seedSettled(numberedMockMessages("example", 2))
-	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+}
+
+// ctrl+l asks before discarding the backlog; see
+// TestClearChatAsksBeforeDiscardingHistory. The palette clear does not,
+// because choosing it from a list is already deliberate.
+func TestCtrlLRequiresConfirm(t *testing.T) {
+	model, _, _ := liveModelWithComposerDraft(t)
+	activeChannelState(model).timeline.seedSettled(numberedMockMessages("example", 2))
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("ctrl+l returned command %#v, want nil", cmd)
@@ -309,13 +321,11 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if got := len(activeChannelState(model).timeline.messages); got != 0 {
 		t.Fatalf("messages after confirmed ctrl+l = %d, want 0", got)
 	}
+}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune("reconnect"))})
-	model = updated.(shellModel)
-	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+func TestPaletteReconnect(t *testing.T) {
+	model, client, _ := liveModelWithComposerDraft(t)
+	model, cmd := executePaletteQuery(model, "reconnect")
 	if cmd == nil {
 		t.Fatal("palette reconnect returned nil command, want reconnect command")
 	}
@@ -325,7 +335,7 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if got, want := activeChannelState(model).status.Status, livechat.ConnectionReconnecting; got != want {
 		t.Fatalf("status after reconnect request = %q, want %q", got, want)
 	}
-	updated, _ = model.Update(cmd().(reconnectCompletedMsg))
+	updated, _ := model.Update(cmd().(reconnectCompletedMsg))
 	model = updated.(shellModel)
 	if got, want := client.ReconnectCount(), 1; got != want {
 		t.Fatalf("reconnect count = %d, want %d", got, want)
@@ -336,6 +346,16 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if !strings.Contains(activeChannelState(model).status.Detail, "waiting for Twitch IRC") {
 		t.Fatalf("status detail after reconnect completion = %q, want waiting feedback", activeChannelState(model).status.Detail)
 	}
+}
+
+func TestCtrlRReconnectPreservesDraft(t *testing.T) {
+	model, client, beforeReply := liveModelWithComposerDraft(t)
+	model, cmd := executePaletteQuery(model, "reconnect")
+	if cmd == nil {
+		t.Fatal("palette reconnect returned nil command, want reconnect command")
+	}
+	updated, _ := model.Update(cmd().(reconnectCompletedMsg))
+	model = updated.(shellModel)
 
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	model = updated.(shellModel)
@@ -353,9 +373,11 @@ func TestCommandPaletteAndKeyboardShortcutsClearAndReconnect(t *testing.T) {
 	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
 		t.Fatalf("replyTo after reconnect = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
 	}
+}
 
+func TestReconnectUnavailableInMock(t *testing.T) {
 	mockModel := newMockModel("example", config.Default())
-	updated, cmd = mockModel.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	updated, cmd := mockModel.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	mockModel = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("unsupported ctrl+r returned command %#v, want nil", cmd)

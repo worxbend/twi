@@ -69,42 +69,50 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 	mu.Lock()
 	gotSessions := append([]*fakeIRCSession(nil), sessions...)
 	mu.Unlock()
-	if len(gotSessions) != 2 {
-		t.Fatalf("sessions = %d, want initial plus refreshed reconnect", len(gotSessions))
-	}
-	if gotSessions[1].token != "oauth:new-access-token" {
-		t.Fatalf("replacement token = %q, want refreshed token", gotSessions[1].token)
-	}
-	if gotSessions[1].connectCalls() != 1 {
-		t.Fatalf("replacement connect calls = %d, want 1", gotSessions[1].connectCalls())
-	}
-	if len(persisted) != 1 {
-		t.Fatalf("persisted refresh callbacks = %d, want 1", len(persisted))
-	}
-	if persisted[0].AccessToken.Reveal() != "oauth:new-access-token" || persisted[0].RefreshToken.Reveal() != "new-refresh-token" {
-		t.Fatalf("persisted tokens = (%q, %q), want refreshed tokens", persisted[0].AccessToken.Reveal(), persisted[0].RefreshToken.Reveal())
-	}
 
-	warning := ""
-	for _, event := range gotEvents {
-		if event.Kind == twitch.EventConnection && event.Connection.Type == twitch.ConnectionEventReconnect && strings.Contains(event.Connection.Reason, "could not save") {
-			warning = event.Connection.Reason
-			break
+	t.Run("reconnects with the refreshed token", func(t *testing.T) {
+		if len(gotSessions) != 2 {
+			t.Fatalf("sessions = %d, want initial plus refreshed reconnect", len(gotSessions))
 		}
-	}
-	if warning == "" {
-		t.Fatalf("events missing refresh persistence warning: %#v", gotEvents)
-	}
-	for _, want := range []string{"warning:", "using refreshed credentials in memory", "twi login", "env/config"} {
-		if !strings.Contains(warning, want) {
-			t.Fatalf("warning missing %q: %q", want, warning)
+		if gotSessions[1].token != "oauth:new-access-token" {
+			t.Fatalf("replacement token = %q, want refreshed token", gotSessions[1].token)
 		}
-	}
-	for _, forbidden := range []string{"old-access-token", "new-access-token", "old-refresh-token", "new-refresh-token", "client-secret"} {
-		if strings.Contains(warning, forbidden) {
-			t.Fatalf("warning leaked %q: %q", forbidden, warning)
+		if gotSessions[1].connectCalls() != 1 {
+			t.Fatalf("replacement connect calls = %d, want 1", gotSessions[1].connectCalls())
 		}
-	}
+	})
+
+	t.Run("persists the refresh once", func(t *testing.T) {
+		if len(persisted) != 1 {
+			t.Fatalf("persisted refresh callbacks = %d, want 1", len(persisted))
+		}
+		if persisted[0].AccessToken.Reveal() != "oauth:new-access-token" || persisted[0].RefreshToken.Reveal() != "new-refresh-token" {
+			t.Fatalf("persisted tokens = (%q, %q), want refreshed tokens", persisted[0].AccessToken.Reveal(), persisted[0].RefreshToken.Reveal())
+		}
+	})
+
+	t.Run("warns without leaking secrets", func(t *testing.T) {
+		warning := ""
+		for _, event := range gotEvents {
+			if event.Kind == twitch.EventConnection && event.Connection.Type == twitch.ConnectionEventReconnect && strings.Contains(event.Connection.Reason, "could not save") {
+				warning = event.Connection.Reason
+				break
+			}
+		}
+		if warning == "" {
+			t.Fatalf("events missing refresh persistence warning: %#v", gotEvents)
+		}
+		for _, want := range []string{"warning:", "using refreshed credentials in memory", "twi login", "env/config"} {
+			if !strings.Contains(warning, want) {
+				t.Fatalf("warning missing %q: %q", want, warning)
+			}
+		}
+		for _, forbidden := range []string{"old-access-token", "new-access-token", "old-refresh-token", "new-refresh-token", "client-secret"} {
+			if strings.Contains(warning, forbidden) {
+				t.Fatalf("warning leaked %q: %q", forbidden, warning)
+			}
+		}
+	})
 }
 
 // TestIRCClientRefreshesMoreThanOnce covers a session that outlives two token

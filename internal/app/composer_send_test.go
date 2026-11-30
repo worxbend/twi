@@ -373,7 +373,8 @@ func TestLiveShellRateLimitedSendShowsReasonAndRestoresComposer(t *testing.T) {
 	}
 }
 
-func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
+func perChannelSendFixture(t *testing.T) (shellModel, *livechattest.Fake) {
+	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
@@ -391,145 +392,165 @@ func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 		}
 	}
 	model := newLiveModelWithClock("alpha", cfg, client, nil)
-	alpha := model.channels.ensure("alpha")
-	beta := model.channels.ensure("beta")
-	alpha.timeline.seedSettled([]twitch.ChatMessage{
+	model.channels.ensure("alpha").timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "alpha-parent", Channel: "alpha", Timestamp: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), DisplayName: "alpha_viewer", Text: "alpha question", Type: twitch.MessageTypeChat},
 	})
-	beta.timeline.seedSettled([]twitch.ChatMessage{
+	model.channels.ensure("beta").timeline.seedSettled([]twitch.ChatMessage{
 		{ID: "beta-parent", Channel: "beta", Timestamp: time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC), DisplayName: "beta_viewer", Text: "beta question", Type: twitch.MessageTypeChat},
 	})
+	return model, client
+}
 
+func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
+	model, client := perChannelSendFixture(t)
+	alpha := model.channels.ensure("alpha")
+	beta := model.channels.ensure("beta")
 	alpha.composer.text = "alpha draft"
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	model = updated.(shellModel)
-	if cmd != nil {
-		t.Fatalf("alpha reply selection returned command %#v, want nil", cmd)
-	}
-	if alpha.composer.replyTo == nil || alpha.composer.replyTo.MessageID != "alpha-parent" {
-		t.Fatalf("alpha replyTo = %#v, want alpha-parent", alpha.composer.replyTo)
-	}
 
-	updated, cmd = model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
-	model = updated.(shellModel)
-	if cmd != nil {
-		t.Fatalf("switch to beta returned command %#v, want nil", cmd)
-	}
-	if got, want := activeChannelName(model), "beta"; got != want {
-		t.Fatalf("active channel = %q, want %q", got, want)
-	}
-	if got, want := alpha.composer.text, "alpha draft"; got != want {
-		t.Fatalf("alpha draft after switching = %q, want %q", got, want)
-	}
-	if got := beta.composer.text; got != "" {
-		t.Fatalf("beta draft after switching = %q, want empty", got)
-	}
+	t.Run("alpha reply selection", func(t *testing.T) {
+		updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+		model = updated.(shellModel)
+		if cmd != nil {
+			t.Fatalf("alpha reply selection returned command %#v, want nil", cmd)
+		}
+		if alpha.composer.replyTo == nil || alpha.composer.replyTo.MessageID != "alpha-parent" {
+			t.Fatalf("alpha replyTo = %#v, want alpha-parent", alpha.composer.replyTo)
+		}
+	})
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	model = updated.(shellModel)
-	if beta.composer.replyTo == nil || beta.composer.replyTo.MessageID != "beta-parent" {
-		t.Fatalf("beta replyTo = %#v, want beta-parent", beta.composer.replyTo)
-	}
-	model.focus = focusComposer
-	beta.composer.text = " /me beta waves "
-	updated, betaActionCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if betaActionCmd == nil {
-		t.Fatal("beta /me Enter returned nil command, want send command")
-	}
-	if beta.composer.replyTo != nil || beta.composer.text != "" {
-		t.Fatalf("beta composer after queue = text %q reply %#v, want cleared", beta.composer.text, beta.composer.replyTo)
-	}
+	t.Run("switch to beta keeps drafts", func(t *testing.T) {
+		updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
+		model = updated.(shellModel)
+		if cmd != nil {
+			t.Fatalf("switch to beta returned command %#v, want nil", cmd)
+		}
+		if got, want := activeChannelName(model), "beta"; got != want {
+			t.Fatalf("active channel = %q, want %q", got, want)
+		}
+		if got, want := alpha.composer.text, "alpha draft"; got != want {
+			t.Fatalf("alpha draft after switching = %q, want %q", got, want)
+		}
+		if got := beta.composer.text; got != "" {
+			t.Fatalf("beta draft after switching = %q, want empty", got)
+		}
+	})
 
-	model.focus = focusChat
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
-	model = updated.(shellModel)
-	if got, want := activeChannelName(model), "alpha"; got != want {
-		t.Fatalf("active channel = %q, want %q", got, want)
-	}
-	if alpha.composer.replyTo == nil || alpha.composer.replyTo.MessageID != "alpha-parent" || alpha.composer.text != "alpha draft" {
-		t.Fatalf("alpha state after beta queue = text %q reply %#v, want preserved", alpha.composer.text, alpha.composer.replyTo)
-	}
-	updated, _ = model.Update(betaActionCmd().(composerSendCompletedMsg))
-	model = updated.(shellModel)
-	if got, want := alpha.composer.text, "alpha draft"; got != want {
-		t.Fatalf("alpha draft after off-channel beta completion = %q, want %q", got, want)
-	}
-	if got, want := beta.sending.state, composerSendSucceeded; got != want {
-		t.Fatalf("beta sendState after action success = %q, want %q", got, want)
-	}
+	t.Run("beta action succeeds off-channel", func(t *testing.T) {
+		updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+		model = updated.(shellModel)
+		if beta.composer.replyTo == nil || beta.composer.replyTo.MessageID != "beta-parent" {
+			t.Fatalf("beta replyTo = %#v, want beta-parent", beta.composer.replyTo)
+		}
+		model.focus = focusComposer
+		beta.composer.text = " /me beta waves "
+		updated, betaActionCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		model = updated.(shellModel)
+		if betaActionCmd == nil {
+			t.Fatal("beta /me Enter returned nil command, want send command")
+		}
+		if beta.composer.replyTo != nil || beta.composer.text != "" {
+			t.Fatalf("beta composer after queue = text %q reply %#v, want cleared", beta.composer.text, beta.composer.replyTo)
+		}
 
-	model.focus = focusComposer
-	alpha.composer.text = "alpha reply body"
-	updated, alphaRateLimitCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if alphaRateLimitCmd == nil {
-		t.Fatal("alpha reply Enter returned nil command, want send command")
-	}
-	updated, _ = model.Update(alphaRateLimitCmd().(composerSendCompletedMsg))
-	model = updated.(shellModel)
-	if got, want := alpha.composer.text, "alpha reply body"; got != want {
-		t.Fatalf("alpha draft after rate limit = %q, want %q", got, want)
-	}
-	if alpha.composer.replyTo == nil || alpha.composer.replyTo.MessageID != "alpha-parent" {
-		t.Fatalf("alpha replyTo after rate limit = %#v, want alpha-parent", alpha.composer.replyTo)
-	}
-	if got, want := alpha.sending.state, composerSendRateLimited; got != want {
-		t.Fatalf("alpha sendState after rate limit = %q, want %q", got, want)
-	}
-	if !strings.Contains(alpha.sending.feedback, "alpha cooldown") {
-		t.Fatalf("alpha sendFeedback = %q, want rate-limit detail", alpha.sending.feedback)
-	}
+		model.focus = focusChat
+		updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
+		model = updated.(shellModel)
+		if got, want := activeChannelName(model), "alpha"; got != want {
+			t.Fatalf("active channel = %q, want %q", got, want)
+		}
+		if alpha.composer.replyTo == nil || alpha.composer.replyTo.MessageID != "alpha-parent" || alpha.composer.text != "alpha draft" {
+			t.Fatalf("alpha state after beta queue = text %q reply %#v, want preserved", alpha.composer.text, alpha.composer.replyTo)
+		}
+		updated, _ = model.Update(betaActionCmd().(composerSendCompletedMsg))
+		model = updated.(shellModel)
+		if got, want := alpha.composer.text, "alpha draft"; got != want {
+			t.Fatalf("alpha draft after off-channel beta completion = %q, want %q", got, want)
+		}
+		if got, want := beta.sending.state, composerSendSucceeded; got != want {
+			t.Fatalf("beta sendState after action success = %q, want %q", got, want)
+		}
+	})
 
-	model.focus = focusChat
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
-	model = updated.(shellModel)
-	if got, want := activeChannelName(model), "beta"; got != want {
-		t.Fatalf("active channel = %q, want %q", got, want)
-	}
-	if strings.Contains(ansi.Strip(model.View().Content), "alpha cooldown") {
-		t.Fatalf("beta view leaked alpha rate-limit feedback:\n%s", ansi.Strip(model.View().Content))
-	}
-	model.focus = focusComposer
-	beta.composer.text = "beta failed send"
-	updated, betaFailureCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if betaFailureCmd == nil {
-		t.Fatal("beta failed-send Enter returned nil command, want send command")
-	}
+	t.Run("alpha reply rate-limited keeps draft and reply", func(t *testing.T) {
+		model.focus = focusComposer
+		alpha.composer.text = "alpha reply body"
+		updated, alphaRateLimitCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		model = updated.(shellModel)
+		if alphaRateLimitCmd == nil {
+			t.Fatal("alpha reply Enter returned nil command, want send command")
+		}
+		updated, _ = model.Update(alphaRateLimitCmd().(composerSendCompletedMsg))
+		model = updated.(shellModel)
+		if got, want := alpha.composer.text, "alpha reply body"; got != want {
+			t.Fatalf("alpha draft after rate limit = %q, want %q", got, want)
+		}
+		if alpha.composer.replyTo == nil || alpha.composer.replyTo.MessageID != "alpha-parent" {
+			t.Fatalf("alpha replyTo after rate limit = %#v, want alpha-parent", alpha.composer.replyTo)
+		}
+		if got, want := alpha.sending.state, composerSendRateLimited; got != want {
+			t.Fatalf("alpha sendState after rate limit = %q, want %q", got, want)
+		}
+		if !strings.Contains(alpha.sending.feedback, "alpha cooldown") {
+			t.Fatalf("alpha sendFeedback = %q, want rate-limit detail", alpha.sending.feedback)
+		}
+	})
 
-	model.focus = focusChat
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
-	model = updated.(shellModel)
-	alpha.composer.text = "alpha fresh draft"
-	updated, _ = model.Update(betaFailureCmd().(composerSendCompletedMsg))
-	model = updated.(shellModel)
-	if got, want := beta.composer.text, "beta failed send"; got != want {
-		t.Fatalf("beta draft after off-channel failure = %q, want %q", got, want)
-	}
-	if got, want := alpha.composer.text, "alpha fresh draft"; got != want {
-		t.Fatalf("alpha draft after off-channel beta failure = %q, want %q", got, want)
-	}
-	if got, want := beta.sending.state, composerSendFailed; got != want {
-		t.Fatalf("beta sendState after failure = %q, want %q", got, want)
-	}
-	if !strings.Contains(beta.sending.feedback, errNetworkUnavailable.Error()) {
-		t.Fatalf("beta sendFeedback = %q, want failure detail", beta.sending.feedback)
-	}
+	t.Run("beta view hides alpha rate limit", func(t *testing.T) {
+		model.focus = focusChat
+		updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
+		model = updated.(shellModel)
+		if got, want := activeChannelName(model), "beta"; got != want {
+			t.Fatalf("active channel = %q, want %q", got, want)
+		}
+		if strings.Contains(ansi.Strip(model.View().Content), "alpha cooldown") {
+			t.Fatalf("beta view leaked alpha rate-limit feedback:\n%s", ansi.Strip(model.View().Content))
+		}
+	})
 
-	sent := client.SentRequests()
-	if got, want := len(sent), 3; got != want {
-		t.Fatalf("SentRequests length = %d, want %d: %#v", got, want, sent)
-	}
-	if sent[0].Channel != "beta" || !sent[0].Action || sent[0].Text != "beta waves" {
-		t.Fatalf("first send = %#v, want beta /me action", sent[0])
-	}
-	if sent[1].Channel != "alpha" || sent[1].ReplyToMessageID != "alpha-parent" || sent[1].Text != "alpha reply body" {
-		t.Fatalf("second send = %#v, want alpha reply", sent[1])
-	}
-	if sent[2].Channel != "beta" || sent[2].Text != "beta failed send" {
-		t.Fatalf("third send = %#v, want beta failed send", sent[2])
-	}
+	t.Run("beta failure restores only beta draft", func(t *testing.T) {
+		model.focus = focusComposer
+		beta.composer.text = "beta failed send"
+		updated, betaFailureCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		model = updated.(shellModel)
+		if betaFailureCmd == nil {
+			t.Fatal("beta failed-send Enter returned nil command, want send command")
+		}
+
+		model.focus = focusChat
+		updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
+		model = updated.(shellModel)
+		alpha.composer.text = "alpha fresh draft"
+		updated, _ = model.Update(betaFailureCmd().(composerSendCompletedMsg))
+		model = updated.(shellModel)
+		if got, want := beta.composer.text, "beta failed send"; got != want {
+			t.Fatalf("beta draft after off-channel failure = %q, want %q", got, want)
+		}
+		if got, want := alpha.composer.text, "alpha fresh draft"; got != want {
+			t.Fatalf("alpha draft after off-channel beta failure = %q, want %q", got, want)
+		}
+		if got, want := beta.sending.state, composerSendFailed; got != want {
+			t.Fatalf("beta sendState after failure = %q, want %q", got, want)
+		}
+		if !strings.Contains(beta.sending.feedback, errNetworkUnavailable.Error()) {
+			t.Fatalf("beta sendFeedback = %q, want failure detail", beta.sending.feedback)
+		}
+	})
+
+	t.Run("sends are ordered", func(t *testing.T) {
+		sent := client.SentRequests()
+		if got, want := len(sent), 3; got != want {
+			t.Fatalf("SentRequests length = %d, want %d: %#v", got, want, sent)
+		}
+		if sent[0].Channel != "beta" || !sent[0].Action || sent[0].Text != "beta waves" {
+			t.Fatalf("first send = %#v, want beta /me action", sent[0])
+		}
+		if sent[1].Channel != "alpha" || sent[1].ReplyToMessageID != "alpha-parent" || sent[1].Text != "alpha reply body" {
+			t.Fatalf("second send = %#v, want alpha reply", sent[1])
+		}
+		if sent[2].Channel != "beta" || sent[2].Text != "beta failed send" {
+			t.Fatalf("third send = %#v, want beta failed send", sent[2])
+		}
+	})
 }
 
 func TestLiveShellMeInputQueuesActionSend(t *testing.T) {
