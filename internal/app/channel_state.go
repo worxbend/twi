@@ -289,6 +289,21 @@ func (s *channelStateSet) totalUnread() int {
 	return total
 }
 
+// channelCount is the number of open channels. It matches channelNames
+// without allocating the name slice those counts used to build.
+func (s *channelStateSet) channelCount() int {
+	if s == nil {
+		return 0
+	}
+	count := 0
+	for _, key := range s.order {
+		if s.states[key] != nil {
+			count++
+		}
+	}
+	return count
+}
+
 func (s *channelStateSet) channelNames() []string {
 	if s == nil {
 		return nil

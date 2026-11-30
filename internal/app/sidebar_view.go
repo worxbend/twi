@@ -45,13 +45,11 @@ func sidebarView(m shellModel, layout shellLayout) string {
 	rows := layout.columnContentHeight()
 	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
 	selected := m.panes.sidebarSelected
-	// renderPane clips to rows lines. Stop once that many exist so the rest
-	// of a long channel list is not styled.
 	lines := make([]string, 0, rows)
-	for index, key := range m.channels.order {
-		if len(lines) >= rows {
-			break
-		}
+	total := len(m.channels.order)
+	start := sidebarWindowStart(total, rows, selected)
+	for index := start; index < min(start+rows, total); index++ {
+		key := m.channels.order[index]
 		state := m.channels.states[key]
 		if state == nil {
 			continue
@@ -62,7 +60,7 @@ func sidebarView(m shellModel, layout shellLayout) string {
 		showClose := focused && index == selected
 		lines = append(lines, sidebarChannelLine(m, state, key == m.channels.active, contentWidth, showClose))
 	}
-	if len(m.channels.order) == 0 {
+	if total == 0 {
 		lines = append(lines, termtext.Fit(" (none open)", contentWidth))
 	}
 	for len(lines) < rows {
@@ -74,13 +72,21 @@ func sidebarView(m shellModel, layout shellLayout) string {
 
 	return renderPane(m, paneSpec{
 		icon:          "📡",
-		title:         fmt.Sprintf("Channels · %02d", len(m.channels.channelNames())),
+		title:         fmt.Sprintf("Channels · %02d", m.channels.channelCount()),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.sidebarWidth,
 		contentHeight: rows,
 		accent:        m.theme.Success,
 		focused:       focused,
 	})
+}
+
+// sidebarWindowStart is the first channel a sidebar of height rows draws so
+// the highlighted channel stays on screen, centered the way the other lists
+// are. sidebarRowAtMouse uses the same window, so a click lands on the
+// channel the pane actually drew.
+func sidebarWindowStart(total, height, selected int) int {
+	return listWindowStart(selected, total, height)
 }
 
 func channelStatusIndicator(status livechat.ConnectionStatus) string {

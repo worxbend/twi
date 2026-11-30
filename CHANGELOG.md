@@ -55,6 +55,13 @@ report their build revision and `development` unless an explicit version is supp
   missing secret; it warns only when no client ID is set. `twi doctor`
   reports a missing secret with a refresh token as ok (public client).
 
+### Fixed
+
+- The channel sidebar keeps the highlighted channel on screen when more
+  channels are open than the pane can show, and a click selects the channel
+  drawn under the cursor. Before, only the first screenful was drawn, so the
+  highlight could move off screen.
+
 ### Security
 
 - Saved credentials are refused when the credential file or its directory

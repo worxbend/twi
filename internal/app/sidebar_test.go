@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -67,6 +68,92 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	}
 	if got, want := activeChannelState(model).composer.text, "alpha draft"; got != want {
 		t.Fatalf("restored alpha draft = %q, want %q", got, want)
+	}
+}
+
+func TestSidebarKeepsTheSelectedChannelVisible(t *testing.T) {
+	const channelCount = 100
+	const selected = 80
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = make([]string, channelCount)
+	for i := range cfg.Chat.DefaultChannels {
+		cfg.Chat.DefaultChannels[i] = fmt.Sprintf("channel%d", i)
+	}
+	model := newShellModel("channel0", cfg, nil)
+	updated, _ := model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	model = updated.(shellModel)
+	model.panes.sidebarSelected = selected
+
+	layout := model.layout()
+	if layout.columnContentHeight() >= selected {
+		t.Fatalf("test setup: sidebar shows %d rows, so selection %d needs no window", layout.columnContentHeight(), selected)
+	}
+	sidebar := ansi.Strip(sidebarView(model, layout))
+	if !strings.Contains(sidebar, "#channel80") {
+		t.Fatalf("sidebar missing selected channel:\n%s", sidebar)
+	}
+	if strings.Contains(sidebar, "#channel0") {
+		t.Fatalf("sidebar rendered a channel above the window:\n%s", sidebar)
+	}
+	if got := model.statusSnapshot().channel.count; got != channelCount {
+		t.Fatalf("status channel count = %d, want %d", got, channelCount)
+	}
+
+	top := layout.tabBarHeight + layout.statusHeight + 1
+	hitSelected := false
+	for row := range layout.columnContentHeight() {
+		index, _, ok := sidebarRowAtMouse(model, tea.Mouse{X: 2, Y: top + row, Button: tea.MouseLeft}, layout)
+		if !ok {
+			continue
+		}
+		state := model.channels.states[model.channels.order[index]]
+		if state == nil {
+			t.Fatalf("row %d hit index %d with no channel", row, index)
+		}
+		if state.name == "channel0" {
+			t.Fatalf("row %d hit channel0, which is outside the window", row)
+		}
+		if state.name == "channel80" {
+			if index != selected {
+				t.Fatalf("channel80 hit index = %d, want %d", index, selected)
+			}
+			hitSelected = true
+		}
+	}
+	if !hitSelected {
+		t.Fatal("no sidebar row hit-tests channel80")
+	}
+}
+
+func TestSidebarWindowStartKeepsSelectionInView(t *testing.T) {
+	tests := []struct {
+		name                    string
+		total, height, selected int
+	}{
+		{name: "empty", total: 0, height: 10, selected: 0},
+		{name: "list shorter than the pane", total: 4, height: 10, selected: 3},
+		{name: "selection at the top", total: 100, height: 10, selected: 0},
+		{name: "selection in the middle", total: 100, height: 10, selected: 80},
+		{name: "selection at the end", total: 100, height: 10, selected: 99},
+		{name: "zero height", total: 100, height: 0, selected: 80},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			start := sidebarWindowStart(tt.total, tt.height, tt.selected)
+			if tt.height <= 0 || tt.total <= tt.height {
+				if start != 0 {
+					t.Fatalf("start = %d, want 0", start)
+				}
+				return
+			}
+			if start < 0 || start+tt.height > tt.total {
+				t.Fatalf("window [%d,%d) outside [0,%d)", start, start+tt.height, tt.total)
+			}
+			if tt.selected < start || tt.selected >= start+tt.height {
+				t.Fatalf("selected %d outside window [%d,%d)", tt.selected, start, start+tt.height)
+			}
+		})
 	}
 }
 

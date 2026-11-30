@@ -88,7 +88,7 @@ func (m shellModel) statusSnapshot() statusSnapshot {
 			name:   active.name,
 			status: active.status.Status,
 			detail: active.status.Detail,
-			count:  len(m.channels.channelNames()),
+			count:  m.channels.channelCount(),
 			unread: m.channels.totalUnread(),
 		},
 		alerts: statusAlerts{

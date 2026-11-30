@@ -214,10 +214,11 @@ func tabAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellTab, bo
 	return 0, false
 }
 
-// sidebarRowAtMouse resolves the sidebar row under the cursor and reports
+// sidebarRowAtMouse resolves the channel under the cursor and reports
 // whether the click landed on that row's close affordance rather than its
-// name. The affordance is only drawn on the focused, highlighted row, so a
-// click can only close what the user can see is closable.
+// name. The row is an offset into the window sidebarView draws. The
+// affordance is only drawn on the focused, highlighted row, so a click can
+// only close what the user can see is closable.
 func sidebarRowAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (index int, closeHit bool, ok bool) {
 	if layout.sidebarWidth <= 0 || event.X < 0 || event.X >= layout.sidebarWidth {
 		return 0, false, false
@@ -226,8 +227,10 @@ func sidebarRowAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (index
 	if event.Y < chatTop+1 || event.Y >= chatTop+layout.chat.height-1 {
 		return 0, false, false
 	}
-	index = event.Y - chatTop - 1
-	if index < 0 || index >= len(m.channels.order) {
+	row := event.Y - chatTop - 1
+	total := len(m.channels.order)
+	index = sidebarWindowStart(total, layout.columnContentHeight(), m.panes.sidebarSelected) + row
+	if index < 0 || index >= total {
 		return 0, false, false
 	}
 	// The affordance occupies the last two content cells of the row, inside
