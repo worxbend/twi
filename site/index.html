@@ -17,13 +17,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>twi — Twitch chat that lives in your terminal</title>
-<meta name="description" content="twi is a keyboard-first terminal Twitch chat client written in Go. 13 themes, grouped message layouts, @mention autocomplete, and OAuth tokens that never leak into logs.">
+<meta name="description" content="twi is a keyboard-first terminal Twitch chat client written in Go. 57 themes, grouped message layouts, @mention autocomplete, and OAuth tokens that never leak into logs.">
 <link rel="icon" href="assets/twi-logo.svg" type="image/svg+xml">
 <link rel="canonical" href="https://worxbend.github.io/twi/">
 
 <meta property="og:type" content="website">
 <meta property="og:title" content="twi — Twitch chat that lives in your terminal">
-<meta property="og:description" content="Keyboard-first terminal Twitch chat client. 13 themes, grouped layouts, @mention autocomplete, redacted secrets.">
+<meta property="og:description" content="Keyboard-first terminal Twitch chat client. 57 themes, grouped layouts, @mention autocomplete, redacted secrets.">
 <meta property="og:url" content="https://worxbend.github.io/twi/">
 <meta property="og:image" content="https://worxbend.github.io/twi/assets/twi-card.png">
 <meta property="og:image:width" content="1200">
@@ -272,8 +272,8 @@
   <div class="wrap">
     <div class="section-head">
       <span class="kicker">Themes</span>
-      <h2>Thirteen presets, or bring your own hex</h2>
-      <p>Press <kbd>ctrl+t</kbd> to preview live and <kbd>enter</kbd> to save, or set <code>theme_name</code> in config. Swatches below are the real palette values.</p>
+      <h2>57 themes, or bring your own hex</h2>
+      <p>Press <kbd>ctrl+t</kbd> to preview all 57 themes live and <kbd>enter</kbd> to save, or set <code>theme_name</code> in config. The swatches below are a sample of the real palette values.</p>
     </div>
     <div class="themes">
       <div class="theme"><div class="name">claude <span class="tag">default</span></div><div class="sw"><span data-c="#1a1523"></span><span data-c="#241d30"></span><span data-c="#f2ede4"></span><span data-c="#d97757"></span><span data-c="#7fbf8e"></span><span data-c="#e0a72e"></span><span data-c="#e0685a"></span></div></div>
@@ -358,18 +358,31 @@
       <p>Press <kbd>?</kbd> in the app for expanded help — unless you're typing a message, in which case it's just a question mark.</p>
     </div>
     <div class="keys">
-      <div class="keyrow"><kbd>ctrl+p</kbd><span>Command palette</span></div>
+      <div class="keyrow"><kbd>i</kbd><span>Write a message</span></div>
+      <div class="keyrow"><kbd>r</kbd><span>Reply</span></div>
+      <div class="keyrow"><kbd>K</kbd><span>Inspect message</span></div>
+      <div class="keyrow"><kbd>@</kbd> + <kbd>tab</kbd><span>Complete a chatter's name</span></div>
+      <div class="keyrow"><kbd>ctrl+e</kbd><span>Searchable emote picker</span></div>
+      <div class="keyrow"><kbd>space e</kbd><span>Channel sidebar</span></div>
+      <div class="keyrow"><kbd>space c</kbd><span>Open channel</span></div>
+      <div class="keyrow"><kbd>space x</kbd><span>Close channel</span></div>
+      <div class="keyrow"><kbd>space a</kbd><span>Activity column</span></div>
+      <div class="keyrow"><kbd>space i</kbd><span>Inspect</span></div>
+      <div class="keyrow"><kbd>[</kbd> <kbd>]</kbd><span>Switch channel</span></div>
+      <div class="keyrow"><kbd>1-4</kbd><span>Filters</span></div>
+      <div class="keyrow"><kbd>0</kbd><span>Reset filters</span></div>
+      <div class="keyrow"><kbd>alt+1/2/3</kbd><span>Tabs</span></div>
+      <div class="keyrow"><kbd>tab</kbd><span>Cycle focus</span></div>
+      <div class="keyrow"><kbd>&lt;/&gt;</kbd><span>Resize pane</span></div>
+      <div class="keyrow"><kbd>=</kbd><span>Reset pane sizes</span></div>
       <div class="keyrow"><kbd>ctrl+t</kbd><span>Theme picker (live preview)</span></div>
       <div class="keyrow"><kbd>ctrl+g</kbd><span>Cycle message layout</span></div>
       <div class="keyrow"><kbd>ctrl+b</kbd><span>Cycle badge style</span></div>
       <div class="keyrow"><kbd>ctrl+y</kbd><span>Toggle emote highlight</span></div>
       <div class="keyrow"><kbd>ctrl+n</kbd><span>Toggle full usernames</span></div>
-      <div class="keyrow"><kbd>ctrl+e</kbd><span>Searchable emote picker</span></div>
-      <div class="keyrow"><kbd>@</kbd> + <kbd>tab</kbd><span>Complete a chatter's name</span></div>
-      <div class="keyrow"><kbd>[</kbd> <kbd>]</kbd><span>Switch channel</span></div>
-      <div class="keyrow"><kbd>tab</kbd><span>Cycle focus</span></div>
-      <div class="keyrow"><kbd>r</kbd> / <kbd>i</kbd><span>Reply / inspect message</span></div>
+      <div class="keyrow"><kbd>ctrl+p</kbd><span>Command palette</span></div>
       <div class="keyrow"><kbd>ctrl+r</kbd><span>Reconnect</span></div>
+      <div class="keyrow"><kbd>ctrl+l</kbd><span>Clear (asks first)</span></div>
     </div>
   </div>
 </section>
@@ -379,68 +392,7 @@
     <div class="section-head">
       <span class="kicker">Release notes</span>
       <h2>What's new</h2>
-      <p>Full history in the <a href="https://github.com/worxbend/twi/blob/main/CHANGELOG.md">changelog</a>.</p>
-    </div>
-
-    <div class="grid">
-      <article class="card">
-        <span class="ico" aria-hidden="true">🎨</span>
-        <h3>v0.14 · Twenty more themes</h3>
-        <p>
-          The built-in set went from 13 to 33: Catppuccin Macchiato and Frappé, Rosé Pine Moon,
-          Everforest, Kanagawa, Ayu, Night Owl, Palenight, Synthwave '84, Oceanic Next, Nightfox,
-          Zenburn, Cobalt2, Horizon — plus twi's first five light palettes. Every preset is
-          contrast-tested against its own background and pane surface.
-        </p>
-      </article>
-      <article class="card">
-        <span class="ico" aria-hidden="true">✨</span>
-        <h3>v0.14 · Text that moves</h3>
-        <p>
-          A shared text-effect engine — typewriter, gradient wave, shimmer, and a bouncing marker
-          with a fading trail — drives the splash tagline and the empty state off the same ~10fps
-          clock. Every effect holds its label's width, so nothing reflows, and
-          <code>animation_mode = "off"</code> renders the same words statically.
-        </p>
-      </article>
-      <article class="card">
-        <span class="ico" aria-hidden="true">📡</span>
-        <h3>v0.13 · Open any channel, any time</h3>
-        <p>
-          <code>/channels</code> (or <kbd>space</kbd> <kbd>c</kbd>) opens a picker that autocompletes
-          from the channels you follow and accepts any name you type. Channels join and part on the
-          live connection, <code>--channels a,b</code> opens several at once, and starting with none
-          at all is fine.
-        </p>
-      </article>
-      <article class="card">
-        <span class="ico" aria-hidden="true">⌨️</span>
-        <h3>v0.13 · Vim keys and a leader chord</h3>
-        <p>
-          <kbd>i</kbd>/<kbd>o</kbd>/<kbd>a</kbd> start typing, <kbd>esc</kbd> returns to chat,
-          <kbd>j</kbd>/<kbd>k</kbd> select messages, and <kbd>space</kbd> is a leader:
-          <kbd>e</kbd> for the channel sidebar, <kbd>c</kbd> to open a channel, <kbd>x</kbd> to close
-          one. Inspect moved to <kbd>K</kbd>. The mouse reaches tabs, the sidebar, and picker rows.
-        </p>
-      </article>
-      <article class="card">
-        <span class="ico" aria-hidden="true">🔑</span>
-        <h3>v0.12 · Sign in once, chat anywhere</h3>
-        <p>
-          The IRC login is now derived from your OAuth token instead of config, so
-          <code>twitch_username</code> is optional. Signing in as one account and chatting in another
-          channel just works — a stale username is a warning, not a startup failure.
-        </p>
-      </article>
-      <article class="card">
-        <span class="ico" aria-hidden="true">👥</span>
-        <h3>v0.11 · Chat roster</h3>
-        <p>
-          Membership tracking powers <code>@mention</code> autocomplete, per-author context
-          (role, sub tenure, follow age), a live chatter count, and join/leave rows in the
-          activity column.
-        </p>
-      </article>
+      <p>Release notes live in the <a href="https://github.com/worxbend/twi/blob/main/CHANGELOG.md">changelog</a>.</p>
     </div>
   </div>
 </section>
