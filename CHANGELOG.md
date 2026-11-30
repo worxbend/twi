@@ -195,6 +195,9 @@ report their build revision and `development` unless an explicit version is supp
 - The website walkthrough's Pause button pauses when pressed while the demo
   is scrolled out of view, instead of starting it, and the note beside it
   says "Paused while off-screen." when scrolling away stopped it.
+- The website walkthrough's Play/Pause button sets `aria-pressed` from the
+  reader's pause, so a screen reader can tell that latch from a stop that
+  happened only because the demo scrolled out of view.
 - `twi setup` drops repeated default channels, ignoring case and `#`, in the
   wizard and in channels it takes from the config file or environment, so
   `a,A,a` is saved as `a`. The first spelling and the order are kept, as the

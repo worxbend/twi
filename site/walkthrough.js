@@ -254,10 +254,12 @@
   }
 
   /* The label names the action the button takes, so it follows userPaused,
-     not playing: while the demo is off-screen it still offers Pause. */
+     not playing: while the demo is off-screen it still offers Pause.
+     aria-pressed follows that same latch, not whether frames are moving. */
   function setUserPaused(paused) {
     userPaused = paused;
     toggle.textContent = paused ? 'Play' : 'Pause';
+    toggle.setAttribute('aria-pressed', paused ? 'true' : 'false');
   }
 
   toggle.addEventListener('click', function () {
