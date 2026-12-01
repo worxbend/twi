@@ -124,10 +124,10 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	model.activeTab = tabStreamInfo
 
 	// Edit only the title field; category/language/tags stay untouched.
-	model.streamInfo.selected = streamInfoFieldTitle
+	selectStreamInfoField(&model, streamInfoFieldTitle)
 	updated, _ := handleStreamInfoKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
-	if !model.streamInfo.editing {
+	if !streamInfoEditing(model) {
 		t.Fatal("editing = false after enter on unedited field, want true")
 	}
 	model, _ = handleStreamInfoKey(model, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
@@ -137,7 +137,7 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	}
 	updated, _ = handleStreamInfoKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
-	if model.streamInfo.editing {
+	if streamInfoEditing(model) {
 		t.Fatal("editing = true after commit, want false")
 	}
 	if got := streamInfoValue(model, streamInfoFieldTitle); got != "New title" {
@@ -216,7 +216,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
 	onStreamInfoLoaded(&model, loaded)
 
-	model.streamInfo.selected = streamInfoFieldCategory
+	selectStreamInfoField(&model, streamInfoFieldCategory)
 	updated, cmd := handleStreamInfoKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated
 	if model.overlays.active != overlayCategory {
@@ -374,11 +374,11 @@ func TestStreamInfoTitleEditorKeys(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			h.m.activeTab = tabStreamInfo
 			loadStreamInfo(&h.m, broadcast.ChannelInfo{})
-			h.m.streamInfo.selected = streamInfoFieldTitle
+			selectStreamInfoField(&h.m, streamInfoFieldTitle)
 
 			h.press(tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Text: tt.typed}, tt.key)
 
-			if got := h.m.streamInfo.editor.String(); got != tt.want {
+			if got := streamInfoEditorText(h.m); got != tt.want {
 				t.Fatalf("title = %q, want %q", got, tt.want)
 			}
 		})
@@ -405,11 +405,11 @@ func TestStreamInfoFieldSelectionSharesTheListKeys(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			h.m.activeTab = tabStreamInfo
-			h.m.streamInfo.selected = tt.from
+			selectStreamInfoField(&h.m, tt.from)
 
 			h.press(tt.key)
 
-			if got := h.m.streamInfo.selected; got != tt.want {
+			if got := streamInfoSelected(h.m); got != tt.want {
 				t.Fatalf("selected field = %v, want %v", got, tt.want)
 			}
 		})

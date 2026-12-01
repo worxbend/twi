@@ -246,6 +246,26 @@ func streamInfoSaved(m shellModel) bool {
 	return m.streamInfo.save.status == asyncSucceeded
 }
 
+// selectStreamInfoField moves the highlight to field, as the list keys do.
+func selectStreamInfoField(m *shellModel, field streamInfoField) {
+	m.streamInfo.selected = field
+}
+
+// streamInfoSelected is the highlighted Stream Info field.
+func streamInfoSelected(m shellModel) streamInfoField {
+	return m.streamInfo.selected
+}
+
+// streamInfoEditing reports whether a field editor is open.
+func streamInfoEditing(m shellModel) bool {
+	return m.streamInfo.editing
+}
+
+// streamInfoEditorText is the text in the open field editor, before commit.
+func streamInfoEditorText(m shellModel) string {
+	return m.streamInfo.editor.String()
+}
+
 func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
 

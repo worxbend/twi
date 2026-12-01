@@ -190,7 +190,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				loadStreamInfo(&m, broadcast.ChannelInfo{Title: "run failed"})
-				m.streamInfo.selected = streamInfoFieldLanguage
+				selectStreamInfoField(&m, streamInfoFieldLanguage)
 				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
 			},
 			row:  1,
@@ -201,7 +201,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				loadStreamInfo(&m, broadcast.ChannelInfo{Tags: []string{"saved", "chill"}})
-				m.streamInfo.selected = streamInfoFieldTitle
+				selectStreamInfoField(&m, streamInfoFieldTitle)
 				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
 			},
 			row:  4,

@@ -87,12 +87,12 @@ func TestStreamInfoEditWaitsForTheReload(t *testing.T) {
 	reload := h.press(keyChatTab, keyStreamInfoTab)
 
 	h.press(keyEnter)
-	if h.m.streamInfo.editing {
+	if streamInfoEditing(h.m) {
 		t.Fatal("enter opened the editor while a reload was in flight")
 	}
 	h.run(reload)
 	h.press(keyEnter)
-	if !h.m.streamInfo.editing {
+	if !streamInfoEditing(h.m) {
 		t.Fatal("enter opened no editor after the reload landed")
 	}
 }
