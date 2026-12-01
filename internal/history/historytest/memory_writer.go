@@ -32,13 +32,6 @@ func (m *Memory) EndChannelCapture(_ context.Context, channel, session string, a
 	return nil
 }
 
-func (m *Memory) AddGap(_ context.Context, g history.Gap) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.gaps = append(m.gaps, g)
-	return nil
-}
-
 // Prune removes the oldest records received before r.Now minus r.Age, or
 // only reports them when dry is set. It has no byte budget to enforce.
 func (m *Memory) Prune(_ context.Context, r history.Retention, dry bool) (history.PruneReport, error) {

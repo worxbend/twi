@@ -49,14 +49,14 @@ type CoverageReader interface {
 }
 
 // Writer persists observed records and the capture coverage that vouches
-// for them.
+// for them. Gap rows are written through capture.Store, so that signature
+// stays in one place.
 type Writer interface {
 	AppendBatch(ctx context.Context, records []automation.Record) ([]AppendResult, error)
 	BeginCapture(ctx context.Context, channel, session string, transport automation.Transport, at time.Time) error
 	Heartbeat(ctx context.Context, session string, at time.Time) error
 	EndCapture(ctx context.Context, session string, at time.Time, clean bool) error
 	EndChannelCapture(ctx context.Context, channel, session string, at time.Time, clean bool) error
-	AddGap(ctx context.Context, g Gap) error
 	Prune(ctx context.Context, r Retention, dry bool) (PruneReport, error)
 	Close() error
 }

@@ -74,3 +74,10 @@ func TestMemoryPruneExpiresOldestByReceiveTime(t *testing.T) {
 		t.Fatal("Prune accepted a zero retention")
 	}
 }
+
+func (m *Memory) AddGap(_ context.Context, g history.Gap) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.gaps = append(m.gaps, g)
+	return nil
+}
