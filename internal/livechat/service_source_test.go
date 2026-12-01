@@ -188,7 +188,7 @@ func TestSharedSourceCloseCancelsBlockedManualReconnect(t *testing.T) {
 }
 
 // TestServiceChatSourceReconnectWithCancelledContextKeepsSession covers a
-// regression from deleting LiveChatClient: Reconnect tore the live session
+// regression from the deleted chat client: Reconnect tore the live session
 // down before noticing its context was already cancelled, so a dead request
 // left chat stopped and reported "failed: context canceled".
 func TestServiceChatSourceReconnectWithCancelledContextKeepsSession(t *testing.T) {
