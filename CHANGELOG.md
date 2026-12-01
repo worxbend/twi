@@ -64,6 +64,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- The channel and category picker headers always show the prompt and the
+  typed query (`Open channel: …`, `Category search: …`), including while the
+  query is empty and while a follow list or search is loading or has failed.
+  The key hints stay in the footer. A loading, error or empty hint stays on
+  the muted row under the header.
 - A chat column narrower than 8 cells shows "too narrow" instead of the
   transcript. The renderer cannot keep colours below that width, and the
   pane was drawing the messages as plain text.

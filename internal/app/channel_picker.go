@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	// channelPickerKeyHint names the key that opens the picker. It appears in
-	// the empty state, the help strip, and the picker's own header, so the
-	// three can never drift apart.
+	// channelPickerKeyHint names the key that opens the picker. The empty chat
+	// state, the no-channel notice and the command palette share it. The
+	// picker header does not: it always shows the prompt and the typed query.
 	channelPickerKeyHint = "space c"
 	// channelPickerTallHeight is two rows taller than the other strips: the
 	// picker lists channels rather than a few commands, so it takes the extra
@@ -221,10 +221,7 @@ func channelPickerView(m shellModel, layout shellLayout) string {
 
 func channelPickerRows(m shellModel, width, height int) filterListRows {
 	picker := m.overlays.channelPicker
-	header := " Open channel (enter=open, esc=cancel)"
-	if picker.query != "" {
-		header = " Open channel: " + picker.query
-	}
+	header := queryHeader("Open channel", picker.query)
 	entries := channelPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {

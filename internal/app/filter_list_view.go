@@ -4,6 +4,13 @@ package app
 // when its query matches nothing.
 const filterListEmptyRow = "no matches"
 
+// queryHeader is the header row of a searchable overlay: " <prompt>: <query>",
+// including when query is empty. A request in flight, a failure or a hint is
+// a status row under it, so that note never replaces the typed text.
+func queryHeader(prompt, query string) string {
+	return " " + prompt + ": " + query
+}
+
 // filterListView is what a searchable overlay draws: a header row holding
 // the prompt and query, an optional status row, then a window of entry labels
 // with the highlighted one marked. The command palette and the emote, channel

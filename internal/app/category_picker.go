@@ -179,10 +179,7 @@ func categoryPickerView(m shellModel, layout shellLayout) string {
 
 func categoryPickerRows(m shellModel, width, height int) filterListRows {
 	picker := m.overlays.categoryPicker
-	header := " Category search (enter=select, esc=cancel)"
-	if picker.query != "" {
-		header = " Category search: " + picker.query
-	}
+	header := queryHeader("Category search", picker.query)
 	entries := categoryPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {

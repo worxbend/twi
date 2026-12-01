@@ -156,7 +156,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 	}
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
-		{name: "height 1 is the header alone", height: 1, want: []string{" Open channel (enter=open, esc=cancel)"}},
+		{name: "height 1 is the header alone", height: 1, want: []string{" Open channel:"}},
 		{
 			name:   "no channel to offer",
 			height: 3,
@@ -166,7 +166,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				cfg.Chat.DefaultChannels = nil
 				h.m = newMockModel("", cfg)
 			},
-			want: []string{" Open channel (enter=open, esc=cancel)", "  no open or followed channels - type a name", ""},
+			want: []string{" Open channel:", "  no open or followed channels - type a name", ""},
 		},
 		{
 			name:   "scrolled selection",
@@ -176,7 +176,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				h.m.overlays.channelPicker.selected = 4
 			},
 			want: []string{
-				" Open channel (enter=open, esc=cancel)",
+				" Open channel:",
 				"  #epsilon · followed",
 				"> #zeta · followed",
 				"  #eta · followed",
@@ -191,7 +191,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				h.m.followedChannels = broadcast.FollowedChannelList{Channels: follows[:2], Partial: true}
 			},
 			want: []string{
-				" Open channel (enter=open, esc=cancel)",
+				" Open channel:",
 				"  showing first 2 followed channels",
 				"> #alpha · open",
 				"  #gamma (GammaTV) · followed",
@@ -216,7 +216,7 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 		{
 			name:   "height 1 is the header alone",
 			height: 1,
-			want:   []string{" Category search (enter=select, esc=cancel)"},
+			want:   []string{" Category search:"},
 		},
 		{
 			name:   "scrolled selection",
@@ -243,7 +243,7 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 			name:   "loading status sits under the header",
 			height: 3,
 			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
-			want:   []string{" Open channel (enter=open, esc=cancel)", "  loading follows...", "> #alpha · open"},
+			want:   []string{" Open channel:", "  loading follows...", "> #alpha · open"},
 		},
 		{
 			name:   "the query survives loading",
@@ -267,7 +267,7 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 			name:   "a status row leaves no room at height 2",
 			height: 2,
 			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
-			want:   []string{" Open channel (enter=open, esc=cancel)", "  loading follows..."},
+			want:   []string{" Open channel:", "  loading follows..."},
 		},
 	}, pickerRowLines(channelPickerRows))
 }
@@ -282,7 +282,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 			name:   "unavailable status sits under the header",
 			height: 3,
 			want: []string{
-				" Category search (enter=select, esc=cancel)",
+				" Category search:",
 				"  unavailable (missing Twitch API credentials)",
 				"> (no category)",
 			},
@@ -291,7 +291,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 			name:   "an empty query shows a hint",
 			height: 3,
 			setup:  available,
-			want:   []string{" Category search (enter=select, esc=cancel)", "  type to search Twitch categories", "> (no category)"},
+			want:   []string{" Category search:", "  type to search Twitch categories", "> (no category)"},
 		},
 		{
 			name:   "the query survives a search",
