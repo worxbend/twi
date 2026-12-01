@@ -1,4 +1,4 @@
-package cli
+package account
 
 import (
 	"context"
@@ -21,14 +21,14 @@ import (
 // the state could race the real redirect with their own code and get their
 // account saved (login CSRF). twi prints the logged-in user on success, so
 // the victim can see it and log in again.
-func (r *runner) openBrowser(ctx context.Context, targetURL string) error {
+func OpenBrowser(ctx context.Context, environ []string, grace time.Duration, targetURL string) error {
 	targetURL = strings.TrimSpace(targetURL)
 	if targetURL == "" {
 		return errors.New("authorization URL is empty")
 	}
 
 	var candidates [][]string
-	browser, _ := paths.FromEnviron(r.environ).LookupEnv("BROWSER")
+	browser, _ := paths.FromEnviron(environ).LookupEnv("BROWSER")
 	if browser = strings.TrimSpace(browser); browser != "" {
 		candidates = append(candidates, append(strings.Fields(browser), targetURL))
 	}
@@ -64,7 +64,7 @@ func (r *runner) openBrowser(ctx context.Context, targetURL string) error {
 				return fmt.Errorf("browser command %s: %w", candidate[0], err)
 			}
 			return nil
-		case <-time.After(r.browserExitGracePeriod):
+		case <-time.After(grace):
 			// Still running: it is a real browser holding the window open.
 			return nil
 		case <-ctx.Done():

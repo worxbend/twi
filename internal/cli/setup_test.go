@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/cli/account"
 	"github.com/worxbend/twi/internal/config"
 )
 
-func newTestSetupWizard(input string, stdout io.Writer) setupWizard {
-	return setupWizard{reader: bufio.NewReader(strings.NewReader(input)), stdout: stdout}
+func newTestSetupWizard(input string, stdout io.Writer) account.Wizard {
+	return account.NewWizard(bufio.NewReader(strings.NewReader(input)), stdout)
 }
 
 func TestSetupWizardRedactsConfigPath(t *testing.T) {
@@ -24,7 +25,7 @@ func TestSetupWizardRedactsConfigPath(t *testing.T) {
 	wizard := newTestSetupWizard("", &out)
 	cfg := config.Config{Path: "/tmp/oauth:path-secret/config.toml"}
 
-	_, err := wizard.Run(&cfg, setupCredentialSkip)
+	_, err := wizard.Run(&cfg, account.CredentialSkip)
 
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("Run error = %v, want io.EOF", err)
@@ -60,7 +61,7 @@ func TestSetupWizardPromptChannels(t *testing.T) {
 			var out strings.Builder
 			wizard := newTestSetupWizard(tt.input, &out)
 
-			got, err := wizard.promptChannels("Default channels", tt.current)
+			got, err := wizard.PromptChannels("Default channels", tt.current)
 
 			if err != nil {
 				t.Fatalf("promptChannels error = %v", err)
@@ -83,7 +84,7 @@ func TestSetupWizardPromptChannelsRedactsInvalidInput(t *testing.T) {
 	var out strings.Builder
 	wizard := newTestSetupWizard("oauth:echo-secret\nbeta\n", &out)
 
-	got, err := wizard.promptChannels("Default channels", nil)
+	got, err := wizard.PromptChannels("Default channels", nil)
 
 	if err != nil {
 		t.Fatalf("promptChannels error = %v", err)
@@ -168,7 +169,7 @@ func TestSetupWizardPromptChannelsReturnsEOF(t *testing.T) {
 	var out strings.Builder
 	wizard := newTestSetupWizard("Bad Name!\n", &out)
 
-	_, err := wizard.promptChannels("Default channels", nil)
+	_, err := wizard.PromptChannels("Default channels", nil)
 
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("promptChannels error = %v, want io.EOF after an invalid answer", err)

@@ -1,4 +1,4 @@
-package cli
+package parse
 
 import (
 	"bytes"
@@ -18,32 +18,32 @@ import (
 // identically by every subcommand through addConfigFlag.
 const configFlagUsage = "config file path"
 
-func addConfigFlag(fs *flag.FlagSet, dst *string) {
+func AddConfig(fs *flag.FlagSet, dst *string) {
 	fs.StringVar(dst, "config", "", configFlagUsage)
 }
 
-// errHelp is what a parse helper returns once it has printed the help text
+// ErrHelp is what a parse helper returns once it has printed the help text
 // to stdout; the command then exits 0.
-var errHelp = errors.New("help requested")
+var ErrHelp = errors.New("help requested")
 
-// errUsage is what a parse helper returns once it has reported a usage
+// ErrUsage is what a parse helper returns once it has reported a usage
 // error on stderr.
-var errUsage = errors.New("usage error")
+var ErrUsage = errors.New("usage error")
 
-// parseExit is the exit code for a parse helper's error: 0 after help, and
+// Exit is the exit code for a parse helper's error: 0 after help, and
 // a usage error otherwise.
-func parseExit(err error) exitCode {
-	if errors.Is(err, errHelp) {
-		return exitOK
+func Exit(err error) Code {
+	if errors.Is(err, ErrHelp) {
+		return OK
 	}
-	return exitUsage
+	return Usage
 }
 
-// parseFlags parses args into fs and puts each outcome on its stream: help
-// goes to stdout and returns errHelp; a flag error goes to stderr with the
+// Flags parses args into fs and puts each outcome on its stream: help
+// goes to stdout and returns ErrHelp; a flag error goes to stderr with the
 // usage after it and is returned. fs writes to stderr afterwards, so a
 // caller's later fs.Usage call reports a usage error.
-func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error {
+func Flags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error {
 	var parseOutput bytes.Buffer
 	fs.SetOutput(&parseOutput)
 	err := fs.Parse(args)
@@ -51,7 +51,7 @@ func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error
 	switch {
 	case errors.Is(err, flag.ErrHelp):
 		_, _ = io.Copy(stdout, &parseOutput)
-		return errHelp
+		return ErrHelp
 	case err != nil:
 		_, _ = io.Copy(stderr, &parseOutput)
 		return err
@@ -59,48 +59,48 @@ func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error
 	return nil
 }
 
-// parseConfigPathFlag parses args with a flag set carrying only --config,
+// ConfigPath parses args with a flag set carrying only --config,
 // which is all the read-only config and profile subcommands accept.
-func parseConfigPathFlag(name string, args []string, stdout, stderr io.Writer) (string, error) {
+func ConfigPath(name string, args []string, stdout, stderr io.Writer) (string, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	var cfgPath string
-	addConfigFlag(fs, &cfgPath)
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+	AddConfig(fs, &cfgPath)
+	if err := Flags(fs, args, stdout, stderr); err != nil {
 		return "", err
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintln(stderr, "unexpected positional arguments")
-		return "", errUsage
+		return "", ErrUsage
 	}
 	return cfgPath, nil
 }
 
-// loadConfigOrReport loads the env-merged config for a read-only subcommand,
+// LoadConfig loads the env-merged config for a read-only subcommand,
 // reporting a load failure to stderr.
-func loadConfigOrReport(environ []string, cfgPath string, stderr io.Writer) (config.Config, bool) {
+func LoadConfig(environ []string, cfgPath string, stderr io.Writer) (config.Config, bool) {
 	cfg, err := config.Load(environ, config.Overrides{ConfigPath: cfgPath})
 	if err != nil {
-		reportLoadConfigError(stderr, err)
+		ReportConfigError(stderr, err)
 		return config.Config{}, false
 	}
 	return cfg, true
 }
 
-func reportLoadConfigError(stderr io.Writer, err error) {
+func ReportConfigError(stderr io.Writer, err error) {
 	fmt.Fprintf(stderr, "load config: %s\n", config.RedactDisplayValue(err.Error()))
 }
 
-// parseChannelList is the channel-list rule of chat and setup: trim each value
+// ParseChannels is the channel-list rule of chat and setup: trim each value
 // and drop its "#", skip blank entries, and require a Twitch login for the
 // rest, which keep their spelling and order. A repeat by twitch.ChannelKey is
-// dropped, so the first spelling wins. The error is invalidChannelError.
-func parseChannelList(values []string) ([]string, error) {
+// dropped, so the first spelling wins. The error is InvalidChannelError.
+func ParseChannels(values []string) ([]string, error) {
 	normalized := twitch.NormalizeChannels(values)
 	channels := make([]string, 0, len(normalized))
 	seen := make(map[string]bool, len(normalized))
 	for _, channel := range normalized {
 		if _, err := twitch.ParseChannel(channel); err != nil {
-			return nil, invalidChannelError{channel: channel}
+			return nil, InvalidChannelError{channel: channel}
 		}
 		if key := twitch.ChannelKey(channel); !seen[key] {
 			seen[key] = true
@@ -110,13 +110,13 @@ func parseChannelList(values []string) ([]string, error) {
 	return channels, nil
 }
 
-// invalidChannelError reports the first entry of a channel list that is not
+// InvalidChannelError reports the first entry of a channel list that is not
 // a Twitch login. It reads as twitch.ErrInvalidChannel, so a flag error keeps
 // its text, and carries the entry for the setup messages that name it.
-type invalidChannelError struct{ channel string }
+type InvalidChannelError struct{ channel string }
 
-func (e invalidChannelError) Error() string { return twitch.ErrInvalidChannel.Error() }
-func (e invalidChannelError) Unwrap() error { return twitch.ErrInvalidChannel }
+func (e InvalidChannelError) Error() string { return twitch.ErrInvalidChannel.Error() }
+func (e InvalidChannelError) Unwrap() error { return twitch.ErrInvalidChannel }
 
 // channelListFlag is the --channel and --channels value of chat and setup.
 // Set accepts one channel or a comma-separated list, so both flags can share
@@ -132,7 +132,7 @@ func (f channelListFlag) String() string {
 
 // Set appends the channels of value dst lacks by twitch.ChannelKey; the first spelling wins.
 func (f channelListFlag) Set(value string) error {
-	channels, err := parseChannelList(strings.Split(value, ","))
+	channels, err := ParseChannels(strings.Split(value, ","))
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func (f channelListFlag) Set(value string) error {
 	return nil
 }
 
-func channelKeys(channels []string) []string {
+func ChannelKeys(channels []string) []string {
 	keys := make([]string, len(channels))
 	for i, c := range channels {
 		keys[i] = twitch.ChannelKey(c)
@@ -156,12 +156,12 @@ func channelKeys(channels []string) []string {
 	return keys
 }
 
-type stringList []string
+type StringList []string
 
-func (s *stringList) String() string     { return strings.Join(*s, ",") }
-func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
+func (s *StringList) String() string     { return strings.Join(*s, ",") }
+func (s *StringList) Set(v string) error { *s = append(*s, v); return nil }
 
-type csvChannels struct{ channels *stringList }
+type csvChannels struct{ channels *StringList }
 
 func (c csvChannels) String() string {
 	if c.channels == nil {
@@ -174,12 +174,12 @@ func (c csvChannels) Set(value string) error {
 	return nil
 }
 
-type optionalTextFlag struct {
+type OptionalText struct {
 	value string
 	set   bool
 }
 
-func (f *optionalTextFlag) Set(value string) error {
+func (f *OptionalText) Set(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return errors.New("value cannot be empty")
@@ -189,16 +189,16 @@ func (f *optionalTextFlag) Set(value string) error {
 	return nil
 }
 
-func (f *optionalTextFlag) String() string {
+func (f *OptionalText) String() string {
 	return f.value
 }
 
-type optionalBoolFlag struct {
+type OptionalBool struct {
 	value bool
 	set   bool
 }
 
-func (f *optionalBoolFlag) Set(value string) error {
+func (f *OptionalBool) Set(value string) error {
 	parsed, err := strconv.ParseBool(strings.TrimSpace(value))
 	if err != nil {
 		return err
@@ -208,29 +208,29 @@ func (f *optionalBoolFlag) Set(value string) error {
 	return nil
 }
 
-func (f *optionalBoolFlag) String() string {
+func (f *OptionalBool) String() string {
 	if !f.set {
 		return ""
 	}
 	return strconv.FormatBool(f.value)
 }
 
-func (f *optionalBoolFlag) IsBoolFlag() bool {
+func (f *OptionalBool) IsBoolFlag() bool {
 	return true
 }
 
-type enumFlag struct {
+type Enum struct {
 	name    string
 	allowed []string
 	value   string
 	set     bool
 }
 
-func newEnumFlag(name string, allowed []string) enumFlag {
-	return enumFlag{name: name, allowed: allowed}
+func NewEnum(name string, allowed []string) Enum {
+	return Enum{name: name, allowed: allowed}
 }
 
-func (f *enumFlag) Set(value string) error {
+func (f *Enum) Set(value string) error {
 	value = strings.ToLower(strings.TrimSpace(value))
 	if !slices.Contains(f.allowed, value) {
 		return fmt.Errorf("%s must be one of: %s", f.name, strings.Join(f.allowed, ", "))
@@ -240,13 +240,13 @@ func (f *enumFlag) Set(value string) error {
 	return nil
 }
 
-func (f *enumFlag) String() string {
+func (f *Enum) String() string {
 	return f.value
 }
 
-// rejectPositionalArgs reports and rejects leftover positional arguments,
+// RejectArgs reports and rejects leftover positional arguments,
 // which neither `twi login` nor `twi setup` accepts.
-func rejectPositionalArgs(fs *flag.FlagSet, command string, stderr io.Writer) bool {
+func RejectArgs(fs *flag.FlagSet, command string, stderr io.Writer) bool {
 	if fs.NArg() == 0 {
 		return false
 	}
@@ -254,3 +254,30 @@ func rejectPositionalArgs(fs *flag.FlagSet, command string, stderr io.Writer) bo
 	fs.Usage()
 	return true
 }
+
+// Channel reports the list entry that is not a Twitch login.
+func (e InvalidChannelError) Channel() string { return e.channel }
+
+// ChannelList is the --channel and --channels flag value. Set appends.
+func ChannelList(dst *[]string) flag.Value { return channelListFlag{dst} }
+
+// CSV appends comma-separated values to dst.
+func CSV(dst *StringList) flag.Value { return csvChannels{channels: dst} }
+
+// IsSet reports whether the flag was present on the command line.
+func (f OptionalText) IsSet() bool { return f.set }
+
+// Value is the text the flag accepted.
+func (f OptionalText) Value() string { return f.value }
+
+// IsSet reports whether the flag was present on the command line.
+func (f OptionalBool) IsSet() bool { return f.set }
+
+// Value is the boolean the flag accepted.
+func (f OptionalBool) Value() bool { return f.value }
+
+// IsSet reports whether the flag was present on the command line.
+func (f Enum) IsSet() bool { return f.set }
+
+// Value is the accepted enumeration value.
+func (f Enum) Value() string { return f.value }

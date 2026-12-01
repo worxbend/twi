@@ -1,4 +1,4 @@
-package cli
+package account
 
 import (
 	"context"
@@ -20,11 +20,6 @@ import (
 // the loopback callback server, so a stalled local client cannot hold it open.
 const loginCallbackServerTimeout = 10 * time.Second
 
-type loginCallbackWaiter interface {
-	Wait(context.Context) (auth.LoginCallback, error)
-	Close() error
-}
-
 // localLoginCallbackWaiter serves the OAuth redirect on the loopback address
 // and hands exactly one callback whose state matches expectedState to Wait.
 // Requests with any other state are rejected without taking the slot, so a
@@ -41,10 +36,10 @@ type localLoginCallbackWaiter struct {
 	closeErr  error
 }
 
-// newLocalLoginCallbackWaiter starts listening before the browser opens. It
+// NewCallbackWaiter starts listening before the browser opens. It
 // takes the login's state up front because Twitch may redirect at once when
 // the user has already authorized the app.
-func newLocalLoginCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*localLoginCallbackWaiter, error) {
+func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*localLoginCallbackWaiter, error) {
 	// An empty expected state would make an empty received state match.
 	if !expectedState.Present() {
 		return nil, errors.New("OAuth callback requires the login state")

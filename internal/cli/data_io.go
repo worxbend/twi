@@ -46,28 +46,6 @@ func dataStreams(ctx context.Context, stdout, stderr io.Writer) (io.Writer, io.W
 	return contextWriter{ctx, stdout}, contextWriter{ctx, stderr}
 }
 
-// contextReader owns its temporary buffer so cancellation cannot race caller reuse.
-type contextReader struct {
-	ctx    context.Context
-	reader io.Reader
-}
-
-func (r contextReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	owned := make([]byte, len(p))
-	result := make(chan writeResult, 1)
-	go func() { n, err := r.reader.Read(owned); result <- writeResult{n, err} }()
-	select {
-	case v := <-result:
-		copy(p, owned[:v.n])
-		return v.n, v.err
-	case <-r.ctx.Done():
-		return 0, r.ctx.Err()
-	}
-}
-
 // trackedWriter preserves output failure precedence for legacy command adapters.
 type trackedWriter struct {
 	writer io.Writer

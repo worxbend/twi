@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/producer"
 )
@@ -11,33 +12,33 @@ import (
 // exitCode is a twi process exit status. The meanings are the automation
 // contract (PLAN.md §7 "Exit status and signals", ADR 0007); interactive
 // commands reuse them as docs/automation.md lists. RunContext returns it as
-// an int. cmd/twi owns 130 and 143 (SIGINT, SIGTERM).
-type exitCode int
+// an int. cmd/twi owns 130 and 143 (SIGINT, SIGTERM). The values live in parse.
+type exitCode = parse.Code
 
 const (
 	// exitOK: "Successful bounded read, normal EOF, or all requested sends
 	// accepted/validated."
-	exitOK exitCode = 0
+	exitOK = parse.OK
 	// exitInternal: "Unexpected internal failure."
-	exitInternal exitCode = 1
+	exitInternal = parse.Internal
 	// exitUsage: "Invalid arguments, record syntax, or option combination
 	// before any successful send."
-	exitUsage exitCode = 2
+	exitUsage = parse.Usage
 	// exitAuth: "Missing/invalid credentials or required authorization."
-	exitAuth exitCode = 3
+	exitAuth = parse.Auth
 	// exitUnavailable: "Network/readiness failure, exhausted reconnect
 	// policy, or unknown send outcome."
-	exitUnavailable exitCode = 4
+	exitUnavailable = parse.Unavailable
 	// exitRejected: "Explicit send rejection, including configured
 	// fail-fast rate refusal."
-	exitRejected exitCode = 5
+	exitRejected = parse.Rejected
 	// exitCoverage: "History/capture coverage or cursor validity failure."
-	exitCoverage exitCode = 6
+	exitCoverage = parse.Coverage
 	// exitLocalIO: "Local input/output, checkpoint, or storage failure."
-	exitLocalIO exitCode = 7
+	exitLocalIO = parse.LocalIO
 	// exitPartialBatch: "Mixed producer batch: at least one success and at
 	// least one failed/unknown/unprocessed record due to failure."
-	exitPartialBatch exitCode = 8
+	exitPartialBatch = parse.PartialBatch
 )
 
 // classifyDataError maps a live reader failure: authorization, then local

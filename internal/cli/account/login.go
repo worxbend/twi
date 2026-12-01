@@ -1,9 +1,10 @@
-package cli
+package account
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
 	"log/slog"
 	"os"
@@ -13,27 +14,26 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
-	"github.com/worxbend/twi/internal/secret"
 )
 
 const (
-	defaultLoginRedirectURI = "http://localhost:1337/api/connect/twitch/callback"
-	defaultLoginTimeout     = 5 * time.Minute
+	DefaultRedirectURI  = "http://localhost:1337/api/connect/twitch/callback"
+	defaultLoginTimeout = 5 * time.Minute
 )
 
-func (r *runner) runLoginContext(ctx context.Context, in invocation) exitCode {
-	stdout, stderr := in.stdout, in.stderr
-	opts, err := parseLoginFlags(in.args, stdout, stderr)
+func (h Hooks) Login(ctx context.Context, in Invocation) exitCode {
+	stdout, stderr := in.Stdout, in.Stderr
+	opts, err := ParseLoginFlags(in.Args, stdout, stderr)
 	if err != nil {
-		return parseExit(err)
+		return parse.Exit(err)
 	}
-	if err := validateAccount(opts.account); err != nil {
+	if err := parse.ValidateAccount(opts.Account); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
 	overrides := config.Overrides{ConfigPath: opts.configPath}
-	applyDebugFlagOverrides(&overrides, opts.debugFlags)
-	cfg, ok := loadSessionConfigOrReport(r.environ, overrides, stderr)
+	parse.ApplyDebug(&overrides, opts.debugFlags)
+	cfg, ok := parse.LoadSession(h.Environ, overrides, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -58,16 +58,16 @@ func (r *runner) runLoginContext(ctx context.Context, in invocation) exitCode {
 			fmt.Fprintf(stdout, "Config already exists at %s; left unchanged.\n", config.RedactDisplayValue(cfg.Path))
 		}
 	}
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
+	logger, closeLog, ok := parse.OpenDebug(cfg, h.Environ, stderr)
 	if !ok {
 		return exitInternal
 	}
 	defer closeLog()
-	report := &loginReporter{stdout: stdout, stderr: stderr, logger: logger, redactor: newTwitchSecretRedactor(cfg), flow: opts.flow(), account: opts.account}
+	report := &Reporter{Stdout: stdout, Stderr: stderr, logger: logger, redactor: parse.TwitchRedactor(cfg), Flow: opts.flow(), Account: opts.Account}
 	report.event(ctx, "start",
 		slog.Bool("dry_run", opts.dryRun),
 		slog.String("redirect_uri", redirectURI),
-		slog.Int64("timeout_ms", int64(opts.timeout/time.Millisecond)),
+		slog.Int64("timeout_ms", int64(opts.Timeout/time.Millisecond)),
 	)
 
 	if opts.dryRun {
@@ -77,19 +77,19 @@ func (r *runner) runLoginContext(ctx context.Context, in invocation) exitCode {
 	}
 
 	if opts.device {
-		return r.deviceLoginAndSave(ctx, cfg, opts, report)
+		return h.DeviceLogin(ctx, cfg, opts, report)
 	}
-	return r.loginAndSaveCredentialsContext(ctx, cfg, opts, redirectURI, report)
+	return h.loginAndSave(ctx, cfg, opts, redirectURI, report)
 }
 
 // printFlowDryRun prints what the selected login flow would do. Neither flow
 // opens a browser, a callback listener or a network connection in a dry run.
-func printFlowDryRun(stdout io.Writer, cfg config.Config, opts loginOptions, redirectURI string) {
+func printFlowDryRun(stdout io.Writer, cfg config.Config, opts Options, redirectURI string) {
 	if opts.device {
-		fmt.Fprintf(stdout, "Device login for scopes: %s\nNo browser, callback listener, or network request during dry-run.\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(opts.capability)), ", "))
+		fmt.Fprintf(stdout, "Device login for scopes: %s\nNo browser, callback listener, or network request during dry-run.\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(opts.Capability)), ", "))
 		return
 	}
-	printLoginDryRun(stdout, cfg, redirectURI, opts.timeout, opts.capability)
+	printLoginDryRun(stdout, cfg, redirectURI, opts.Timeout, opts.Capability)
 }
 
 // loginAndSaveCredentials performs the interactive half of `twi login`
@@ -100,58 +100,53 @@ func printFlowDryRun(stdout io.Writer, cfg config.Config, opts loginOptions, red
 //
 // It is separate from runLogin so the command's setup -- flags, config, the
 // debug log, --dry-run -- can be read without the OAuth handshake in the way.
-func (r *runner) loginAndSaveCredentialsContext(parent context.Context, cfg config.Config, opts loginOptions, redirectURI string, report *loginReporter) exitCode {
+func (h Hooks) loginAndSave(parent context.Context, cfg config.Config, opts Options, redirectURI string, report *Reporter) exitCode {
 	request := auth.LoginRequest{
 		ClientID:     strings.TrimSpace(cfg.Twitch.ClientID),
 		ClientSecret: cfg.Twitch.ClientSecret,
 		RedirectURI:  strings.TrimSpace(redirectURI),
-		Scopes:       loginCapabilityScopes(opts.capability),
+		Scopes:       loginCapabilityScopes(opts.Capability),
 	}
 	if err := validateLoginConfig(request); err != nil {
 		report.failure(parent, "config_invalid", "validate login config", err)
 		return exitUsage
 	}
 
-	session, ok := r.loginSession(parent, opts, report, r.newLoginContext)
+	session, ok := h.LoginSession(parent, opts, report)
 	if !ok {
 		return exitLocalIO
 	}
-	login := credentials.LoginService{LoginSession: session, Flow: r.newLoginFlow(), Callback: r.loginCallback, OpenBrowser: r.openLoginBrowser}
+	login := credentials.LoginService{LoginSession: session, Flow: h.NewLoginFlow(), Callback: h.NewCallbackWaiter, OpenBrowser: h.OpenBrowser}
 	result, err := login.Run(parent, request)
 	return report.finish(parent, result, err)
 }
 
-// loginCallback starts the localhost callback listener of one browser login.
-func (d loginDeps) loginCallback(redirectURI string, state secret.Secret) (credentials.CallbackWaiter, error) {
-	return d.newLoginCallbackWaiter(redirectURI, state)
-}
-
-// loginSession opens the store a login of opts.account saves to. Both flows
+// loginSession opens the store a login of opts.Account saves to. Both flows
 // call it before any network step, so a broken store stops the login before
 // the user authorizes anything. withTimeout bounds the login by
-// opts.timeout. On failure it reports and returns false.
-func (d credentialDeps) loginSession(ctx context.Context, opts loginOptions, report *loginReporter, withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)) (credentials.LoginSession, bool) {
-	store, err := d.prepareLoginStore(opts.account)
+// opts.Timeout. On failure it reports and returns false.
+func (h Hooks) LoginSession(ctx context.Context, opts Options, report *Reporter) (credentials.LoginSession, bool) {
+	store, err := h.prepareLoginStore(opts.Account)
 	if err != nil {
 		report.failure(ctx, "storage_failed", "prepare credential storage", err)
 		return credentials.LoginSession{}, false
 	}
-	lock := func(ctx context.Context, action func() error) error { return d.lockCredentials(ctx, store, action) }
-	return credentials.LoginSession{Store: store, Timeout: opts.timeout, WithTimeout: withTimeout, Events: report, Lock: lock}, true
+	lock := func(ctx context.Context, action func() error) error { return h.Lock(ctx, store, action) }
+	return credentials.LoginSession{Store: store, Timeout: opts.Timeout, WithTimeout: h.NewLoginContext, Events: report, Lock: lock}, true
 }
 
 // prepareLoginStore opens the credential store a login of account saves to.
-func (d credentialDeps) prepareLoginStore(account string) (credentials.Store, error) {
-	store, err := d.credentialStore(account)
+func (h Hooks) prepareLoginStore(account string) (credentials.Store, error) {
+	store, err := h.Store(account)
 	if err == nil && store == nil {
-		err = errors.New(credentialStoreUnavailableMsg)
+		err = errors.New(storeUnavailable)
 	}
 	return store, err
 }
 
 // flow names the login flow in the "flow" attribute of every cli.login.*
 // debug event, so both flows share event names.
-func (o loginOptions) flow() string {
+func (o Options) flow() string {
 	if o.device {
 		return "device"
 	}

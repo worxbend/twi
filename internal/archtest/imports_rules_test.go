@@ -42,7 +42,7 @@ var (
 	}
 	cliAllow = slices.Concat(kernel, []string{"internal/twitch", "internal/auth"}, application, []string{
 		"internal/app", "internal/theme", "internal/config", "internal/output",
-		"internal/debuglog", "internal/doctor",
+		"internal/debuglog", "internal/doctor", "internal/cli/parse", "internal/cli/account",
 	})
 )
 
@@ -281,6 +281,23 @@ var productionRules = []rule{
 		pkgs: []string{"internal/cli"}, allow: cliAllow,
 		why: "ADR 0011 L5: cli maps flags to application entry points and takes adapters from bootstrap " +
 			"through cli.Dependencies (T-132); cli never imports bootstrap",
+	},
+	{
+		pkgs: []string{"internal/cli/parse"},
+		allow: []string{
+			"internal/config", "internal/twitch", "internal/debuglog", "internal/paths",
+			"internal/secret", "internal/auth", "internal/theme",
+		},
+		why: "ADR 0011 L5: shared flag, config and exit-code helpers (T-132). theme supplies the " +
+			"session-config color warnings. parse never imports cli or bootstrap",
+	},
+	{
+		pkgs: []string{"internal/cli/account"},
+		allow: []string{
+			"internal/cli/parse", "internal/config", "internal/auth", "internal/credentials",
+			"internal/secret", "internal/debuglog", "internal/display", "internal/paths",
+		},
+		why: "ADR 0011 L5: login, logout, account and setup (T-132). No cli, bootstrap, theme or transport adapters",
 	},
 	{
 		pkgs: []string{"internal/bootstrap"}, allow: []string{"internal/..."},

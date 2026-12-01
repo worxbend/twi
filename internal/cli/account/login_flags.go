@@ -1,8 +1,9 @@
-package cli
+package account
 
 import (
 	"flag"
 	"fmt"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
 	"time"
 
@@ -53,53 +54,53 @@ Behavior:
 Flags:
 `
 
-// loginOptions is the parsed command line of `twi login`.
-type loginOptions struct {
+// Options is the parsed command line of `twi login`.
+type Options struct {
 	device      bool
-	account     string
-	capability  string
+	Account     string
+	Capability  string
 	configPath  string
 	redirectURI string
 	// redirectURIExplicit records whether --redirect-uri was actually
 	// given, which is how runLogin knows it may fall back to the value in
 	// the config file instead.
 	redirectURIExplicit bool
-	timeout             time.Duration
+	Timeout             time.Duration
 	dryRun              bool
 	writeDefaultConfig  bool
-	debugFlags          debugFlagOptions
+	debugFlags          parse.DebugFlags
 }
 
-// parseLoginFlags parses the `twi login` command line. A non-nil error has
-// already been reported: errHelp after help, any other after a usage error.
-func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions, err error) {
+// ParseLoginFlags parses the `twi login` command line. A non-nil error has
+// already been reported: parse.ErrHelp after help, any other after a usage error.
+func ParseLoginFlags(args []string, stdout, stderr io.Writer) (opts Options, err error) {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
-	addConfigFlag(fs, &opts.configPath)
+	parse.AddConfig(fs, &opts.configPath)
 	fs.BoolVar(&opts.device, "device", false, "authorize on another browser using Twitch's device code flow; no localhost callback")
-	fs.StringVar(&opts.capability, "capability", "tui", "authorization capability: tui, chat-read, chat-send, eventsub-read, moderation-read, validation")
-	fs.StringVar(&opts.redirectURI, "redirect-uri", defaultLoginRedirectURI, "localhost OAuth callback URL registered for the Twitch app")
-	fs.StringVar(&opts.account, "account", "", "save credentials to an explicit named account")
-	fs.DurationVar(&opts.timeout, "timeout", defaultLoginTimeout, "maximum time to wait for browser authorization and callback")
+	fs.StringVar(&opts.Capability, "capability", "tui", "authorization capability: tui, chat-read, chat-send, eventsub-read, moderation-read, validation")
+	fs.StringVar(&opts.redirectURI, "redirect-uri", DefaultRedirectURI, "localhost OAuth callback URL registered for the Twitch app")
+	fs.StringVar(&opts.Account, "account", "", "save credentials to an explicit named account")
+	fs.DurationVar(&opts.Timeout, "timeout", defaultLoginTimeout, "maximum time to wait for browser authorization and callback")
 	fs.BoolVar(&opts.dryRun, "dry-run", false, "explain login requirements without opening a browser, listening for a callback, or contacting Twitch")
 	fs.BoolVar(&opts.writeDefaultConfig, "write-default-config", false, "write a starter config.toml at the effective config path first, only if it does not already exist (skipped during --dry-run)")
-	addDebugFlags(fs, &opts.debugFlags)
+	parse.AddDebug(fs, &opts.debugFlags)
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), loginUsage)
 		fs.PrintDefaults()
 	}
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return opts, err
 	}
-	if rejectPositionalArgs(fs, "login", stderr) {
-		return opts, errUsage
+	if parse.RejectArgs(fs, "login", stderr) {
+		return opts, parse.ErrUsage
 	}
-	if _, valid := auth.CapabilityScopes(opts.capability); !valid {
+	if _, valid := auth.CapabilityScopes(opts.Capability); !valid {
 		fmt.Fprintln(stderr, "unknown login capability")
-		return opts, errUsage
+		return opts, parse.ErrUsage
 	}
-	if opts.timeout <= 0 {
+	if opts.Timeout <= 0 {
 		fmt.Fprintln(stderr, "login timeout must be greater than zero")
-		return opts, errUsage
+		return opts, parse.ErrUsage
 	}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "redirect-uri" {
@@ -108,7 +109,7 @@ func parseLoginFlags(args []string, stdout, stderr io.Writer) (opts loginOptions
 	})
 	if opts.device && opts.redirectURIExplicit {
 		fmt.Fprintln(stderr, "--device cannot be combined with --redirect-uri")
-		return opts, errUsage
+		return opts, parse.ErrUsage
 	}
 	return opts, nil
 }

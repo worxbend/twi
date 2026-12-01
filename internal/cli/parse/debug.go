@@ -1,4 +1,4 @@
-package cli
+package parse
 
 import (
 	"context"
@@ -14,17 +14,17 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
-type debugFlagOptions struct {
-	enabled optionalBoolFlag
+type DebugFlags struct {
+	enabled OptionalBool
 	path    string
 }
 
-func addDebugFlags(fs *flag.FlagSet, opts *debugFlagOptions) {
+func AddDebug(fs *flag.FlagSet, opts *DebugFlags) {
 	fs.Var(&opts.enabled, "debug-log", "enable redacted structured debug logging")
 	fs.StringVar(&opts.path, "debug-log-path", "", "debug log file path; defaults to the twi cache directory")
 }
 
-func applyDebugFlagOverrides(overrides *config.Overrides, opts debugFlagOptions) {
+func ApplyDebug(overrides *config.Overrides, opts DebugFlags) {
 	if opts.enabled.set {
 		overrides.DebugLogSet = true
 		overrides.DebugLogEnabled = opts.enabled.value
@@ -58,13 +58,13 @@ func openDebugLogger(cfg config.Config, environ []string) (debuglog.Logger, func
 	return logger, closeLog, nil
 }
 
-// openDebugLoggerOrReport opens the debug logger for a command, reporting any
+// OpenDebug opens the debug logger for a command, reporting any
 // failure to stderr. ok is false when the command should exit with status 1.
 //
 // The close function is returned for the caller to defer rather than deferred
 // here: a defer runs when this function returns, which would close the log
 // before the command had written anything to it.
-func openDebugLoggerOrReport(cfg config.Config, environ []string, stderr io.Writer) (logger debuglog.Logger, closeLog func(), ok bool) {
+func OpenDebug(cfg config.Config, environ []string, stderr io.Writer) (logger debuglog.Logger, closeLog func(), ok bool) {
 	logger, closeLog, err := openDebugLogger(cfg, environ)
 	if err != nil {
 		fmt.Fprintf(stderr, "open debug log: %s\n", config.RedactDisplayValue(err.Error()))

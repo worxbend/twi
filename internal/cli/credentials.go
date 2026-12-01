@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/paths"
@@ -27,15 +26,6 @@ func lockCredentialStore(ctx context.Context, env paths.Env, store credentials.S
 		return action()
 	}
 	return runtimeauth.WithCredentialLock(ctx, env, key, action)
-}
-
-// validateAccount rejects an invalid --account name; empty selects the
-// default store.
-func validateAccount(name string) error {
-	if name == "" {
-		return nil
-	}
-	return auth.ValidateAccountName(name)
 }
 
 // applyAccountCredentials resolves the credentials of account (the default
@@ -69,8 +59,3 @@ func credentialPrecedenceHint(status credentials.Resolution) string {
 	}
 	return "Saved login credentials are present but were not used because environment or flat-config token credentials take precedence; unset TWI_TWITCH_OAUTH_TOKEN/TWITCH_ACCESS_TOKEN or remove twitch_oauth_token from config.toml, then retry."
 }
-
-// credentialStoreUnavailableMsg is the shared detail for the cases where no
-// credential store can serve the process, kept identical so login, chat, and
-// doctor all name the same failure the same way.
-const credentialStoreUnavailableMsg = "credential store unavailable"

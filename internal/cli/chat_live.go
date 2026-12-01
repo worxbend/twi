@@ -10,6 +10,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -150,7 +151,7 @@ func validateLiveChatToken(ctx context.Context, cfg config.Config, validator aut
 	}
 
 	validation, err := validator.ValidateToken(ctx, cfg.Twitch.TokenCredentials())
-	redactor := newTwitchSecretRedactor(cfg)
+	redactor := parse.TwitchRedactor(cfg)
 	if err != nil {
 		detail := config.RedactDisplayValue(redactor.Redact(err.Error()))
 		return "", "warning: Twitch OAuth token validation failed (" + detail + "); continuing to IRC authentication. Run `twi doctor` to verify token identity, expiry, and scopes.", nil
@@ -191,13 +192,6 @@ func staleUsernameWarning(configured, resolved string) string {
 		"warning: configured twitch_username %q is not the OAuth token's account; connecting as %q instead. Update or remove twitch_username to silence this.",
 		configured, resolved,
 	)
-}
-
-// newTwitchSecretRedactor redacts the Twitch secrets a loaded config can
-// already carry. Login flows extend the result with With as the OAuth
-// handshake teaches them new secrets.
-func newTwitchSecretRedactor(cfg config.Config) secret.Redactor {
-	return secret.NewRedactor(cfg.Twitch.OAuthToken, cfg.Twitch.RefreshToken, cfg.Twitch.ClientSecret)
 }
 
 func liveTokenValidationError(redactor secret.Redactor, detail string) error {

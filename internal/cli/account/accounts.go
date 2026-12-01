@@ -1,18 +1,19 @@
-package cli
+package account
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/worxbend/twi/internal/cli/parse"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/paths"
 )
 
-func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
-	args, stdout, stderr := in.args, in.stdout, in.stderr
+func (h Hooks) Accounts(ctx context.Context, in Invocation) exitCode {
+	args, stdout, stderr := in.Args, in.Stdout, in.Stderr
 	fail := func(err error) exitCode {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -22,7 +23,7 @@ func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
 		return exitOK
 	}
 	if len(args) == 1 && args[0] == "list" {
-		names, skipped, err := r.listAccounts(paths.FromEnviron(r.environ))
+		names, skipped, err := h.ListAccounts(paths.FromEnviron(h.Environ))
 		if err != nil {
 			return fail(err)
 		}
@@ -41,14 +42,14 @@ func (r *runner) runAccount(ctx context.Context, in invocation) exitCode {
 		return exitUsage
 	}
 	account := args[1]
-	if err := validateAccount(account); err != nil {
+	if err := parse.ValidateAccount(account); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
 	if args[0] == "remove" {
-		return r.logout(ctx, logoutOptions{account: account}, in)
+		return h.deleteSaved(ctx, logoutOptions{account: account}, in)
 	}
-	store, err := r.credentialStore(account)
+	store, err := h.Store(account)
 	if err != nil {
 		return fail(err)
 	}

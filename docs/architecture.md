@@ -52,6 +52,8 @@ support package; production code must not import it.
 | `cmd/twi` | Composition | L5 | Process entrypoint, signals, exit code. |
 | `internal/bootstrap` | Composition | L5 | Composition root: builds transports, API clients and stores, and hands them to commands as `cli.Dependencies`. Only `cmd/twi` imports it. |
 | `internal/cli` | Composition | L5 | Command parsing, dispatch, and exit codes. It does not wire adapters. |
+| `internal/cli/parse` | Composition | L5 | Shared flag parsing, exit-code values, and session-config loading. |
+| `internal/cli/account` | Composition | L5 | `login`, `logout`, `account`, and `setup`. |
 | `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state. |
 | `internal/app/timeline` | Presentation | L4 | One channel's chat timeline: ingest, reveal settling, moderation redaction, the chatter roster, and filter predicates. No Bubble Tea types. |
 | `internal/render` | Presentation | L4 | Normalized messages to width-bounded terminal rows. |

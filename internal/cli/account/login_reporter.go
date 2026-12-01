@@ -1,4 +1,4 @@
-package cli
+package account
 
 import (
 	"context"
@@ -14,30 +14,30 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
-// loginReporter writes one login's debug events and user-facing messages;
+// Reporter writes one login's debug events and user-facing messages;
 // it is the credentials.LoginEvents of both flows. account is the selected
 // --account, named in the success summary.
 //
 // The redactor starts with the secrets already in the config and is
 // extended as the login learns more of them, so every message printed or
 // logged from here on redacts everything known at that point.
-type loginReporter struct {
-	stdout, stderr io.Writer
+type Reporter struct {
+	Stdout, Stderr io.Writer
 	logger         debuglog.Logger
 	redactor       secret.Redactor
-	flow           string
-	account        string
+	Flow           string
+	Account        string
 }
 
 // Learn registers secrets the login has just obtained with both the debug
 // logger and the redactor.
-func (l *loginReporter) Learn(secrets ...secret.Secret) {
+func (l *Reporter) Learn(secrets ...secret.Secret) {
 	l.logger.AddSecrets(secrets...)
 	l.redactor = l.redactor.With(secrets...)
 }
 
 // Reached logs a step that succeeded as its cli.login.* event.
-func (l *loginReporter) Reached(ctx context.Context, e credentials.LoginEvent) {
+func (l *Reporter) Reached(ctx context.Context, e credentials.LoginEvent) {
 	switch e.Step {
 	case credentials.StepBegin:
 		l.event(ctx, "begin_succeeded",
@@ -65,17 +65,17 @@ func (l *loginReporter) Reached(ctx context.Context, e credentials.LoginEvent) {
 // Prompt tells the user how to authorize. A browser prompt is advisory, so
 // its write errors are ignored; a device prompt carries the user code, so a
 // failed write stops the login.
-func (l *loginReporter) Prompt(p credentials.LoginPrompt) error {
+func (l *Reporter) Prompt(p credentials.LoginPrompt) error {
 	scopes := strings.Join(auth.ScopeValues(p.Scopes), ", ")
-	if l.flow != "device" {
-		fmt.Fprintf(l.stdout, "Starting Twitch OAuth login for scopes: %s\n", scopes)
-		fmt.Fprintln(l.stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
-		fmt.Fprintln(l.stdout, "Tokens will be validated, saved privately, and never printed.")
+	if l.Flow != "device" {
+		fmt.Fprintf(l.Stdout, "Starting Twitch OAuth login for scopes: %s\n", scopes)
+		fmt.Fprintln(l.Stdout, "A browser window will open. Approve the requested scopes, then return to this terminal.")
+		fmt.Fprintln(l.Stdout, "Tokens will be validated, saved privately, and never printed.")
 		return nil
 	}
 	// This challenge is intentionally shown to the authorizing user. The private
 	// device code and tokens never reach stdout or debug logging.
-	_, err := fmt.Fprintf(l.stdout,
+	_, err := fmt.Fprintf(l.Stdout,
 		"Authorize Twitch at %s\nUser code: %s\nRequested scopes: %s\nWaiting for consent; tokens will be saved privately.\n",
 		p.Device.VerificationURI,
 		p.Device.UserCode.Reveal(),
@@ -86,26 +86,26 @@ func (l *loginReporter) Prompt(p credentials.LoginPrompt) error {
 
 // finish reports how a login run ended: the success summary, or the failed
 // step's error. It returns the exit code.
-func (l *loginReporter) finish(ctx context.Context, result auth.LoginResult, err error) exitCode {
+func (l *Reporter) finish(ctx context.Context, result auth.LoginResult, err error) exitCode {
 	if err != nil {
 		return l.failed(ctx, err)
 	}
-	printLoginSuccess(l.stdout, result, l.redactor, l.account)
+	PrintSuccess(l.Stdout, result, l.redactor, l.Account)
 	l.event(ctx, "complete", slog.Bool("dry_run", false))
 	return exitOK
 }
 
 // failed reports the step err names and returns its exit code.
-func (l *loginReporter) failed(ctx context.Context, err error) exitCode {
+func (l *Reporter) failed(ctx context.Context, err error) exitCode {
 	var failure *credentials.LoginError
 	if !errors.As(err, &failure) {
 		failure = &credentials.LoginError{Err: err}
 	}
 	if failure.Step == credentials.StepPrompt {
-		fmt.Fprintln(l.stderr, "device login: cannot write authorization challenge")
+		fmt.Fprintln(l.Stderr, "device login: cannot write authorization challenge")
 		return exitLocalIO
 	}
-	mapped := loginFailureOf(failure.Step, l.flow == "device")
+	mapped := loginFailureOf(failure.Step, l.Flow == "device")
 	l.failure(ctx, mapped.event, mapped.action, failure.Err)
 	return mapped.code
 }
@@ -145,14 +145,14 @@ func flowAction(verb string, device bool) string {
 }
 
 // event logs the login step as cli.login.<step>, tagged with the flow.
-func (l *loginReporter) event(ctx context.Context, step string, attrs ...slog.Attr) {
-	l.logger.Log(ctx, "cli.login."+step, append([]slog.Attr{slog.String("flow", l.flow)}, attrs...)...)
+func (l *Reporter) event(ctx context.Context, step string, attrs ...slog.Attr) {
+	l.logger.Log(ctx, "cli.login."+step, append([]slog.Attr{slog.String("flow", l.Flow)}, attrs...)...)
 }
 
 // failure performs the pair every failure path does -- log the failed step
 // to the debug log, then print the redacted error -- with the secrets known
 // at that point.
-func (l *loginReporter) failure(ctx context.Context, step, action string, err error) {
+func (l *Reporter) failure(ctx context.Context, step, action string, err error) {
 	l.event(ctx, step, slog.String("error", l.redactor.Redact(err.Error())))
-	printLoginError(l.stderr, action, err, l.redactor)
+	PrintError(l.Stderr, action, err, l.redactor)
 }

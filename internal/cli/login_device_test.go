@@ -48,7 +48,7 @@ func TestDeviceLoginStoresSelectedAccountAndPrintsOnlyUserChallenge(t *testing.T
 	cfg := config.Config{}
 	cfg.Twitch.ClientID = "client"
 	cfg.Twitch.ClientSecret = "private-client"
-	if code := r.deviceLoginAndSave(context.Background(), cfg, loginOptions{timeout: time.Second, capability: "chat-read", account: "validation"}, &loginReporter{stdout: &stdout, stderr: &stderr, flow: "device", account: "validation"}); code != 0 {
+	if code := r.deviceLoginAndSave(context.Background(), cfg, loginOptions{Timeout: time.Second, Capability: "chat-read", Account: "validation"}, &loginReporter{Stdout: &stdout, Stderr: &stderr, Flow: "device", Account: "validation"}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	if len(store.SavedRecords()) != 1 || !strings.Contains(stdout.String(), "USERCODE") {
@@ -72,7 +72,7 @@ func TestDeviceLoginCanceledParentNeverSaves(t *testing.T) {
 	cfg := config.Config{}
 	cfg.Twitch.ClientID = "client"
 	var output bytes.Buffer
-	if code := r.deviceLoginAndSave(ctx, cfg, loginOptions{timeout: time.Second, capability: "chat-read"}, &loginReporter{stdout: &output, stderr: &output, flow: "device"}); code == 0 || len(store.SavedRecords()) != 0 {
+	if code := r.deviceLoginAndSave(ctx, cfg, loginOptions{Timeout: time.Second, Capability: "chat-read"}, &loginReporter{Stdout: &output, Stderr: &output, Flow: "device"}); code == 0 || len(store.SavedRecords()) != 0 {
 		t.Fatal("canceled login saved tokens")
 	}
 }

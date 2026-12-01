@@ -1,4 +1,4 @@
-package cli
+package account
 
 import (
 	"bufio"
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
 	"slices"
 	"strings"
@@ -33,9 +34,9 @@ Flags:
 type setupCredentialAction string
 
 const (
-	setupCredentialSkip   setupCredentialAction = "skip"
-	setupCredentialLogin  setupCredentialAction = "login"
-	setupCredentialDryRun setupCredentialAction = "dry-run"
+	CredentialSkip   setupCredentialAction = "skip"
+	CredentialLogin  setupCredentialAction = "login"
+	CredentialDryRun setupCredentialAction = "dry-run"
 )
 
 // The modes `twi setup` will accept, taken from the packages that own them so
@@ -48,30 +49,30 @@ var (
 type setupFlagOptions struct {
 	cfgPath        string
 	nonInteractive bool
-	username       optionalTextFlag
-	clientID       optionalTextFlag
+	username       parse.OptionalText
+	clientID       parse.OptionalText
 	channels       []string
-	enableMouse    optionalBoolFlag
-	avatarMode     enumFlag
-	animationMode  enumFlag
+	enableMouse    parse.OptionalBool
+	avatarMode     parse.Enum
+	animationMode  parse.Enum
 	login          bool
 	loginDryRun    bool
 }
 
-// parseSetupFlags parses the `twi setup` command line. A non-nil error has
-// already been reported: errHelp after help, any other after a usage error.
-func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOptions, err error) {
+// ParseSetupFlags parses the `twi setup` command line. A non-nil error has
+// already been reported: parse.ErrHelp after help, any other after a usage error.
+func ParseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOptions, err error) {
 	opts = setupFlagOptions{
-		avatarMode:    newEnumFlag("avatar mode", setupAvatarModes),
-		animationMode: newEnumFlag("animation mode", setupAnimationModes),
+		avatarMode:    parse.NewEnum("avatar mode", setupAvatarModes),
+		animationMode: parse.NewEnum("animation mode", setupAnimationModes),
 	}
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
-	addConfigFlag(fs, &opts.cfgPath)
+	parse.AddConfig(fs, &opts.cfgPath)
 	fs.BoolVar(&opts.nonInteractive, "non-interactive", false, "write config from flags and current defaults without prompts")
 	fs.Var(&opts.username, "username", "Twitch login name to write to config")
 	fs.Var(&opts.clientID, "client-id", "Twitch app client ID to write to config")
-	fs.Var(channelListFlag{&opts.channels}, "channel", "default Twitch channel; repeat for multiple channels")
-	fs.Var(channelListFlag{&opts.channels}, "channels", "comma-separated default Twitch channels (adds to --channel)")
+	fs.Var(parse.ChannelList(&opts.channels), "channel", "default Twitch channel; repeat for multiple channels")
+	fs.Var(parse.ChannelList(&opts.channels), "channels", "comma-separated default Twitch channels (adds to --channel)")
 	fs.Var(&opts.enableMouse, "enable-mouse", "enable terminal mouse support")
 	fs.Var(&opts.avatarMode, "avatar-mode", "avatar mode: off or initials")
 	fs.Var(&opts.animationMode, "animation-mode", "animation mode: off, reduced, or fast")
@@ -81,15 +82,15 @@ func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOpt
 		fmt.Fprint(fs.Output(), setupUsage)
 		fs.PrintDefaults()
 	}
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return opts, err
 	}
-	if rejectPositionalArgs(fs, "setup", stderr) {
-		return opts, errUsage
+	if parse.RejectArgs(fs, "setup", stderr) {
+		return opts, parse.ErrUsage
 	}
 	if opts.login && opts.loginDryRun {
 		fmt.Fprintln(stderr, "choose only one of --login or --login-dry-run")
-		return opts, errUsage
+		return opts, parse.ErrUsage
 	}
 	return opts, nil
 }
@@ -100,31 +101,31 @@ func parseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOpt
 func setupCredentialActionFor(opts setupFlagOptions) setupCredentialAction {
 	switch {
 	case opts.loginDryRun:
-		return setupCredentialDryRun
+		return CredentialDryRun
 	case opts.login:
-		return setupCredentialLogin
+		return CredentialLogin
 	default:
-		return setupCredentialSkip
+		return CredentialSkip
 	}
 }
 
-func (r *runner) runSetupContext(ctx context.Context, in invocation) exitCode {
-	stdin, stdout, stderr := in.stdin, in.stdout, in.stderr
-	opts, err := parseSetupFlags(in.args, stdout, stderr)
+func (h Hooks) Setup(ctx context.Context, in Invocation) exitCode {
+	stdin, stdout, stderr := in.Stdin, in.Stdout, in.Stderr
+	opts, err := ParseSetupFlags(in.Args, stdout, stderr)
 	if err != nil {
-		return parseExit(err)
+		return parse.Exit(err)
 	}
 
-	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: opts.cfgPath})
+	cfg, err := config.Load(h.Environ, config.Overrides{ConfigPath: opts.cfgPath})
 	if err != nil {
-		reportLoadConfigError(stderr, err)
+		parse.ReportConfigError(stderr, err)
 		return exitInternal
 	}
 	applySetupFlagOptions(&cfg, opts)
 
 	action := setupCredentialActionFor(opts)
 	if !opts.nonInteractive {
-		wizard := setupWizard{
+		wizard := Wizard{
 			reader: bufio.NewReader(contextReader{ctx, stdin}),
 			stdout: stdout,
 		}
@@ -158,12 +159,12 @@ func (r *runner) runSetupContext(ctx context.Context, in invocation) exitCode {
 	fmt.Fprintln(stdout, "Credential values stay outside config setup. On supported Unix platforms, use `twi login` to save tokens privately.")
 
 	switch action {
-	case setupCredentialLogin:
+	case CredentialLogin:
 		fmt.Fprintln(stdout, "Starting login handoff.")
-		return r.runLoginContext(ctx, invocation{args: []string{"--config", cfg.Path}, stdout: stdout, stderr: stderr})
-	case setupCredentialDryRun:
+		return h.Login(ctx, Invocation{Args: []string{"--config", cfg.Path}, Stdout: stdout, Stderr: stderr})
+	case CredentialDryRun:
 		fmt.Fprintln(stdout, "Starting login dry run.")
-		return r.runLoginContext(ctx, invocation{args: []string{"--config", cfg.Path, "--dry-run"}, stdout: stdout, stderr: stderr})
+		return h.Login(ctx, Invocation{Args: []string{"--config", cfg.Path, "--dry-run"}, Stdout: stdout, Stderr: stderr})
 	default:
 		fmt.Fprintf(stdout, "Next: run `twi login --config %s` when your Twitch app client ID and client secret are ready.\n", displayPath)
 		return exitOK
@@ -171,29 +172,29 @@ func (r *runner) runSetupContext(ctx context.Context, in invocation) exitCode {
 }
 
 func applySetupFlagOptions(cfg *config.Config, opts setupFlagOptions) {
-	if opts.username.set {
-		cfg.Twitch.Username = strings.TrimSpace(opts.username.value)
+	if opts.username.IsSet() {
+		cfg.Twitch.Username = strings.TrimSpace(opts.username.Value())
 	}
-	if opts.clientID.set {
-		cfg.Twitch.ClientID = strings.TrimSpace(opts.clientID.value)
+	if opts.clientID.IsSet() {
+		cfg.Twitch.ClientID = strings.TrimSpace(opts.clientID.Value())
 	}
 	if len(opts.channels) > 0 {
 		cfg.Chat.DefaultChannels = slices.Clone(opts.channels)
 	}
-	if opts.enableMouse.set {
-		cfg.UI.EnableMouse = opts.enableMouse.value
+	if opts.enableMouse.IsSet() {
+		cfg.UI.EnableMouse = opts.enableMouse.Value()
 	}
-	if opts.avatarMode.set {
-		cfg.UI.AvatarMode = config.AvatarMode(opts.avatarMode.value)
+	if opts.avatarMode.IsSet() {
+		cfg.UI.AvatarMode = config.AvatarMode(opts.avatarMode.Value())
 	}
-	if opts.animationMode.set {
-		cfg.UI.AnimationMode = display.MotionMode(opts.animationMode.value)
+	if opts.animationMode.IsSet() {
+		cfg.UI.AnimationMode = display.MotionMode(opts.animationMode.Value())
 	}
 }
 
 func validateAndNormalizeSetupConfig(cfg *config.Config) error {
 	var err error
-	if cfg.Chat.DefaultChannels, err = validateSetupChannels(cfg.Chat.DefaultChannels); err != nil {
+	if cfg.Chat.DefaultChannels, err = ValidateChannels(cfg.Chat.DefaultChannels); err != nil {
 		return err
 	}
 	if cfg.UI.AvatarMode, err = normalizeSetupEnum("avatar mode", cfg.UI.AvatarMode, setupAvatarModes); err != nil {
@@ -213,12 +214,12 @@ func normalizeSetupEnum[M ~string](name string, value M, allowed []string) (M, e
 	return "", fmt.Errorf("%s must be one of: %s", name, strings.Join(allowed, ", "))
 }
 
-type setupWizard struct {
+type Wizard struct {
 	reader *bufio.Reader
 	stdout io.Writer
 }
 
-func (w setupWizard) Run(cfg *config.Config, defaultAction setupCredentialAction) (setupCredentialAction, error) {
+func (w Wizard) Run(cfg *config.Config, defaultAction setupCredentialAction) (setupCredentialAction, error) {
 	fmt.Fprintln(w.stdout, "twi setup")
 	fmt.Fprintf(w.stdout, "Config file: %s\n", config.RedactDisplayValue(cfg.Path))
 	fmt.Fprintln(w.stdout, "Setup writes non-secret settings only. It never asks for OAuth tokens or client secrets.")
@@ -235,7 +236,7 @@ func (w setupWizard) Run(cfg *config.Config, defaultAction setupCredentialAction
 	}
 	cfg.Twitch.ClientID = clientID
 
-	channels, err := w.promptChannels("Default channels", cfg.Chat.DefaultChannels)
+	channels, err := w.PromptChannels("Default channels", cfg.Chat.DefaultChannels)
 	if err != nil {
 		return "", err
 	}
@@ -266,7 +267,7 @@ func (w setupWizard) Run(cfg *config.Config, defaultAction setupCredentialAction
 	return action, nil
 }
 
-func (w setupWizard) promptText(label, current string) (string, error) {
+func (w Wizard) promptText(label, current string) (string, error) {
 	fmt.Fprintf(w.stdout, "%s [%s]: ", label, current)
 	value, err := w.readLine()
 	if err != nil {
@@ -278,7 +279,7 @@ func (w setupWizard) promptText(label, current string) (string, error) {
 	return strings.TrimSpace(value), nil
 }
 
-func (w setupWizard) promptChannels(label string, current []string) ([]string, error) {
+func (w Wizard) PromptChannels(label string, current []string) ([]string, error) {
 	defaultValue := strings.Join(current, ",")
 	for {
 		fmt.Fprintf(w.stdout, "%s [%s]: ", label, defaultValue)
@@ -286,16 +287,16 @@ func (w setupWizard) promptChannels(label string, current []string) ([]string, e
 		if err != nil {
 			return nil, err
 		}
-		channels, err := parseChannelList(strings.Split(cmp.Or(value, defaultValue), ","))
-		var invalid invalidChannelError
+		channels, err := parse.ParseChannels(strings.Split(cmp.Or(value, defaultValue), ","))
+		var invalid parse.InvalidChannelError
 		if !errors.As(err, &invalid) {
 			return channels, err
 		}
-		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", config.RedactDisplayValue(invalid.channel))
+		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", config.RedactDisplayValue(invalid.Channel()))
 	}
 }
 
-func (w setupWizard) promptBool(label string, current bool) (bool, error) {
+func (w Wizard) promptBool(label string, current bool) (bool, error) {
 	defaultValue := "n"
 	if current {
 		defaultValue = "y"
@@ -320,7 +321,7 @@ func (w setupWizard) promptBool(label string, current bool) (bool, error) {
 	}
 }
 
-func (w setupWizard) promptEnum(label, current string, allowed []string) (string, error) {
+func (w Wizard) promptEnum(label, current string, allowed []string) (string, error) {
 	current = strings.ToLower(strings.TrimSpace(current))
 	currentAllowed := slices.Contains(allowed, current)
 	for {
@@ -348,11 +349,11 @@ func (w setupWizard) promptEnum(label, current string, allowed []string) (string
 	}
 }
 
-func (w setupWizard) promptCredentialAction(current setupCredentialAction) (setupCredentialAction, error) {
+func (w Wizard) promptCredentialAction(current setupCredentialAction) (setupCredentialAction, error) {
 	if current == "" {
-		current = setupCredentialSkip
+		current = CredentialSkip
 	}
-	allowed := []string{string(setupCredentialSkip), string(setupCredentialLogin), string(setupCredentialDryRun)}
+	allowed := []string{string(CredentialSkip), string(CredentialLogin), string(CredentialDryRun)}
 	for {
 		fmt.Fprintf(w.stdout, "Credential setup (%s) [%s]: ", strings.Join(allowed, "/"), current)
 		value, err := w.readLine()
@@ -370,11 +371,11 @@ func (w setupWizard) promptCredentialAction(current setupCredentialAction) (setu
 	}
 }
 
-func (w setupWizard) printChooseOneOf(allowed []string) {
+func (w Wizard) printChooseOneOf(allowed []string) {
 	fmt.Fprintf(w.stdout, "Choose one of: %s.\n", strings.Join(allowed, ", "))
 }
 
-func (w setupWizard) readLine() (string, error) {
+func (w Wizard) readLine() (string, error) {
 	line, err := w.reader.ReadString('\n')
 	if err != nil {
 		if errors.Is(err, io.EOF) && line != "" {

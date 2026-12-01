@@ -25,7 +25,7 @@ type dataOptions struct {
 func addDataFlags(fs *flag.FlagSet, o *dataOptions, history bool) {
 	fs.Var(&o.channels, "channel", "channel login; repeatable")
 	fs.Var(&o.channels, "t", "channel login; repeatable")
-	fs.Var(csvChannels{&o.channels}, "channels", "comma-separated channels")
+	fs.Var(csvChannels(&o.channels), "channels", "comma-separated channels")
 	fs.StringVar(&o.configPath, "config", "", "config path")
 	fs.StringVar(&o.account, "account", "", "explicit named credential account")
 	fs.StringVar(&o.format, "format", "jsonl", "jsonl or text")

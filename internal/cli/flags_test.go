@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/account"
 )
 
 // --channel and --channels accumulate into one list, so a comma-separated
@@ -17,7 +18,7 @@ import (
 func TestChatChannelFlagsAccumulateAndSplitCommas(t *testing.T) {
 	t.Parallel()
 	var channels []string
-	flags := channelListFlag{&channels}
+	flags := channelListFlag(&channels)
 	for _, value := range []string{"one", "#two,three", " four "} {
 		if err := flags.Set(value); err != nil {
 			t.Fatalf("Set(%q) error = %v", value, err)
@@ -61,11 +62,11 @@ var channelListPaths = map[string]func(t *testing.T, value string) string{
 	},
 	"setup --channels": func(t *testing.T, value string) string {
 		var stderr bytes.Buffer
-		opts, err := parseSetupFlags([]string{"--channels", value}, io.Discard, &stderr)
+		opts, err := account.ParseSetupFlags([]string{"--channels", value}, io.Discard, &stderr)
 		if err != nil {
 			return "error: " + firstLine(stderr.String())
 		}
-		return channelListResult(opts.channels, nil)
+		return channelListResult(opts.Channels(), nil)
 	},
 	"data --channel": func(t *testing.T, value string) string {
 		return parseDataChannels(t, "--channel", value)
@@ -75,14 +76,14 @@ var channelListPaths = map[string]func(t *testing.T, value string) string{
 	},
 	"setup wizard": func(t *testing.T, value string) string {
 		var out strings.Builder
-		channels, err := newTestSetupWizard(value+"\n", &out).promptChannels("Default channels", nil)
+		channels, err := newTestSetupWizard(value+"\n", &out).PromptChannels("Default channels", nil)
 		if _, notice, found := strings.Cut(out.String(), "Invalid channel"); found {
 			return "reprompt: Invalid channel" + firstLine(notice)
 		}
 		return channelListResult(channels, err)
 	},
 	"setup config": func(t *testing.T, value string) string {
-		return channelListResult(validateSetupChannels(strings.Split(value, ",")))
+		return channelListResult(account.ValidateChannels(strings.Split(value, ",")))
 	},
 	"produce JSONL record": func(t *testing.T, value string) string {
 		o := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl"}

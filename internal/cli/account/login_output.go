@@ -1,9 +1,10 @@
-package cli
+package account
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
 	"strings"
 	"time"
@@ -14,7 +15,7 @@ import (
 )
 
 func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, timeout time.Duration, capability string) {
-	redactor := newTwitchSecretRedactor(cfg)
+	redactor := parse.TwitchRedactor(cfg)
 
 	fmt.Fprintln(stdout, "Twitch OAuth login dry run")
 	fmt.Fprintf(stdout, "Requested scopes: %s\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(capability)), ", "))
@@ -34,7 +35,7 @@ func presentMissing(present bool) string {
 	return "present"
 }
 
-func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor secret.Redactor, account string) {
+func PrintSuccess(stdout io.Writer, result auth.LoginResult, redactor secret.Redactor, account string) {
 	login := strings.TrimSpace(result.Identity.Login)
 	if login == "" {
 		login = strings.TrimSpace(result.Identity.DisplayName)
@@ -57,7 +58,7 @@ func printLoginSuccess(stdout io.Writer, result auth.LoginResult, redactor secre
 	}
 }
 
-func printLoginError(stderr io.Writer, action string, err error, redactor secret.Redactor) {
+func PrintError(stderr io.Writer, action string, err error, redactor secret.Redactor) {
 	switch {
 	case errors.Is(err, context.Canceled):
 		fmt.Fprintf(stderr, "%s: login canceled\n", action)
