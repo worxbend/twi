@@ -43,7 +43,7 @@ func TestRecorderSurvivesBurst(t *testing.T) {
 	defer store.Close()
 	at := time.Now().UTC().Add(-time.Hour)
 	seedBurstStore(t, store, seeded, at)
-	r, err := Open(context.Background(), store, []string{burstChannel}, automation.TransportIRC, Options{SessionPrefix: "tui-"})
+	r, err := Open(context.Background(), store, mustChannels(t, burstChannel), automation.TransportIRC, Options{SessionPrefix: "tui-"})
 	if err != nil {
 		t.Fatal(err)
 	}

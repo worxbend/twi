@@ -71,7 +71,7 @@ func TestServiceSourceCaptureFollowsADR0008(t *testing.T) {
 		t.Fatal(err)
 	}
 	selected := []string{"alpha", "beta", "gamma"}
-	rec, err := capture.Open(context.Background(), store, selected, automation.TransportIRC, capture.Options{SessionPrefix: "tui-"})
+	rec, err := capture.Open(context.Background(), store, twitchtest.MustChannels(selected...), automation.TransportIRC, capture.Options{SessionPrefix: "tui-"})
 	if err != nil {
 		t.Fatal(err)
 	}

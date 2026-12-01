@@ -20,6 +20,9 @@ type dataOptions struct {
 	configPath, format, diagnosticFormat, historyPath string
 	quiet, json                                       bool
 	connectTimeout                                    time.Duration
+	// selected is the capture selection. validateDataOptions parses channels
+	// once into it. History queries keep the canonical logins in channels.
+	selected []twitch.Channel
 }
 
 func addDataFlags(fs *flag.FlagSet, o *dataOptions, history bool) {
@@ -47,6 +50,7 @@ func validateDataOptions(o *dataOptions) error {
 		return err
 	}
 	o.channels = twitch.ChannelLogins(channels)
+	o.selected = channels
 	if o.format != "jsonl" && o.format != "text" {
 		return fmt.Errorf("format must be jsonl or text")
 	}

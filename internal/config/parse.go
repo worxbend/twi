@@ -185,6 +185,22 @@ func normalizeChannels(values []string) []string {
 	return twitch.NormalizeChannels(values)
 }
 
+// Channels is the one validation of the configured selection. Callers pass
+// the result to typed boundaries; they do not parse DefaultChannels again.
+// Repeats stay, because capture counts the configured list toward the join
+// cap. The stored strings keep the spelling a rewrite writes back.
+func (s ChatSettings) Channels() ([]twitch.Channel, error) {
+	channels := make([]twitch.Channel, 0, len(s.DefaultChannels))
+	for _, value := range s.DefaultChannels {
+		channel, err := twitch.ParseChannel(value)
+		if err != nil {
+			return nil, err
+		}
+		channels = append(channels, channel)
+	}
+	return channels, nil
+}
+
 func quote(value string) string {
 	return strconv.Quote(value)
 }

@@ -79,7 +79,7 @@ func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
 		dataDiagnostic(stderr, o, "storage_failed", err)
 		return exitLocalIO
 	}
-	rec, err := capture.Open(ctx, store, o.channels, *transport, capture.Options{
+	rec, err := capture.Open(ctx, store, o.selected, *transport, capture.Options{
 		Maintenance: &capture.Maintenance{Store: store, Retention: policy, Interval: recordMaintenanceInterval},
 	})
 	if err != nil {

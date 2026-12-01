@@ -32,7 +32,7 @@ func openHistory(t *testing.T, channels ...string) *historyRecorder {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(context.Background(), store, channels, automation.TransportIRC, Options{SessionPrefix: "tui-"})
+	r, err := Open(context.Background(), store, mustChannels(t, channels...), automation.TransportIRC, Options{SessionPrefix: "tui-"})
 	if err != nil {
 		store.Close()
 		t.Fatal(err)

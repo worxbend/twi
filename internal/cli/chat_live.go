@@ -36,7 +36,8 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		slog.Bool("mock", false),
 		slog.Int("channel_count", len(cfg.Chat.DefaultChannels)),
 	)
-	if code := r.resolveLiveChatIdentityContext(ctx, &cfg, status, logger, stderr); code != exitOK {
+	channels, code := r.resolveLiveChatIdentityContext(ctx, &cfg, status, logger, stderr)
+	if code != exitOK {
 		return code
 	}
 
@@ -44,7 +45,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	// refresh reaches all of them rather than only the connection that
 	// performed it. The logger learns each rotated token through it.
 	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), logger)
-	capture, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), automation.TransportIRC)
+	capture, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, automation.TransportIRC)
 	if err != nil {
 		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -80,17 +81,18 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 
 // resolveLiveChatIdentityContext validates the configured credentials and
 // token and resolves the login IRC should authenticate as into cfg, printing
-// any warnings along the way. It returns exitOK when live chat can start;
-// otherwise the caller exits with the code: exitUsage for an invalid channel,
-// exitAuth for missing or rejected credentials.
-func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentials.Resolution, logger debuglog.Logger, stderr io.Writer) exitCode {
-	if _, err := twitch.ParseChannels(cfg.Chat.DefaultChannels); err != nil {
+// any warnings along the way. It returns the parsed channel selection and
+// exitOK when live chat can start; otherwise the caller exits with the code:
+// exitUsage for an invalid channel, exitAuth for missing or rejected credentials.
+func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentials.Resolution, logger debuglog.Logger, stderr io.Writer) ([]twitch.Channel, exitCode) {
+	channels, err := cfg.Chat.Channels()
+	if err != nil {
 		fmt.Fprintln(stderr, err)
-		return exitUsage
+		return nil, exitUsage
 	}
 	if err := validateLiveChatConfig(*cfg); err != nil {
 		fmt.Fprintln(stderr, err)
-		return exitAuth
+		return nil, exitAuth
 	}
 	resolvedLogin, warning, err := validateLiveChatToken(ctx, *cfg, r.newLiveTokenValidator())
 	if err != nil {
@@ -99,7 +101,7 @@ func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config
 			err = fmt.Errorf("%w %s", err, hint)
 		}
 		fmt.Fprintln(stderr, err)
-		return exitAuth
+		return nil, exitAuth
 	}
 	if warning != "" {
 		logger.Log(ctx, "cli.chat.token_validation_warning", slog.String("warning", warning))
@@ -112,13 +114,13 @@ func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config
 	}
 	if strings.TrimSpace(cfg.Twitch.Username) == "" {
 		fmt.Fprintln(stderr, "could not determine the Twitch login for this token; run `twi doctor`, or set TWI_TWITCH_USERNAME to the account the token belongs to")
-		return exitAuth
+		return nil, exitAuth
 	}
 	if notice := refreshCapabilityWarning(cfg.Twitch); notice != "" {
 		logger.Log(ctx, "cli.chat.refresh_unavailable")
 		fmt.Fprintln(stderr, notice)
 	}
-	return exitOK
+	return channels, exitOK
 }
 
 // validateLiveChatConfig checks the credentials live chat cannot start

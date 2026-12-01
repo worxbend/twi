@@ -11,15 +11,25 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func openFake(t *testing.T, store *fakeStore, channels ...string) *Recorder {
 	t.Helper()
-	r, err := Open(context.Background(), store, channels, automation.TransportIRC, Options{})
+	r, err := Open(context.Background(), store, mustChannels(t, channels...), automation.TransportIRC, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return r
+}
+
+func mustChannels(t *testing.T, names ...string) []twitch.Channel {
+	t.Helper()
+	channels, err := twitch.ParseChannels(names)
+	if err != nil {
+		t.Fatalf("channels %q: %v", names, err)
+	}
+	return channels
 }
 
 var scriptAt = time.Now().UTC()
@@ -406,10 +416,11 @@ func TestRecorderObserveWaitsForRoom(t *testing.T) {
 // TestRecorderChannelCapKeepsItsText pins the 100-channel cap and its
 // wording (NET-017).
 func TestRecorderChannelCapKeepsItsText(t *testing.T) {
-	channels := make([]string, 101)
-	for i := range channels {
-		channels[i] = fmt.Sprintf("channel%d", i)
+	names := make([]string, 101)
+	for i := range names {
+		names[i] = fmt.Sprintf("channel%d", i)
 	}
+	channels := mustChannels(t, names...)
 	const want = "recorder attachment requires explicit channels"
 	if _, err := Open(context.Background(), &fakeStore{}, channels, automation.TransportIRC, Options{}); err == nil || err.Error() != want {
 		t.Fatalf("recorder over the cap: %v", err)

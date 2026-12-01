@@ -73,10 +73,11 @@ type Recorder struct {
 	failedAt time.Time
 }
 
-// Open starts a recorder over store for explicit channels. ctx bounds its
+// Open starts a recorder over store for an explicit selection. channels are
+// already parsed; Open does not parse them again. ctx bounds the recorder's
 // lifetime; Close ends it earlier. The caller keeps owning store and closes
 // it after Close returns.
-func Open(ctx context.Context, store Store, channels []string, transport automation.Transport, opts Options) (*Recorder, error) {
+func Open(ctx context.Context, store Store, channels []twitch.Channel, transport automation.Transport, opts Options) (*Recorder, error) {
 	selected, err := selection(channels, transport)
 	if err != nil {
 		return nil, err
@@ -93,17 +94,16 @@ func Open(ctx context.Context, store Store, channels []string, transport automat
 	return r, nil
 }
 
-func selection(channels []string, transport automation.Transport) (map[string]bool, error) {
+func selection(channels []twitch.Channel, transport automation.Transport) (map[string]bool, error) {
 	if len(channels) == 0 || len(channels) > twitch.MaxJoinedChannels || !transport.IsReader() {
 		return nil, errChannels
 	}
-	validated, err := twitch.ParseChannels(channels)
-	if err != nil {
-		return nil, err
-	}
-	selected := make(map[string]bool, len(validated))
-	for _, login := range twitch.ChannelLogins(validated) {
-		selected[login] = true
+	selected := make(map[string]bool, len(channels))
+	for _, channel := range channels {
+		if !channel.Valid() {
+			return nil, twitch.ErrInvalidChannel
+		}
+		selected[channel.String()] = true
 	}
 	return selected, nil
 }

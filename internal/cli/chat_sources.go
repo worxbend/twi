@@ -44,7 +44,12 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 }
 
 func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
-	recorder, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channelKeys(cfg.Chat.DefaultChannels), opts.transport)
+	channels, err := recordedChannels(cfg, opts.recordHistory)
+	if err != nil {
+		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		return exitLocalIO
+	}
+	recorder, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, opts.transport)
 	if err != nil {
 		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
@@ -81,10 +86,19 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	return exitOK
 }
 
+// recordedChannels parses the configured selection when path records.
+// An empty path records nothing, so the names stay unparsed.
+func recordedChannels(cfg config.Config, path string) ([]twitch.Channel, error) {
+	if path == "" {
+		return nil, nil
+	}
+	return cfg.Chat.Channels()
+}
+
 // openChatRecorder opens the --record-history store at path and a capture
 // recorder over it. It returns a nil recorder and a no-op close when path is
 // empty. closeRecorder ends capture, then closes the store.
-func (d historyDeps) openChatRecorder(ctx context.Context, path string, channels []string, transport automation.Transport) (recorder livechat.Recorder, closeRecorder func() error, err error) {
+func (d historyDeps) openChatRecorder(ctx context.Context, path string, channels []twitch.Channel, transport automation.Transport) (recorder livechat.Recorder, closeRecorder func() error, err error) {
 	if path == "" {
 		return nil, func() error { return nil }, nil
 	}
