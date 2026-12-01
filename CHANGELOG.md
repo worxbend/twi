@@ -64,6 +64,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- A token refresh that Twitch answers with an HTTP status keeps that status
+  error for diagnosis. The message stays the same redacted text, so a body
+  that echoes the refresh token is not printed.
 - Timestamps, "[message deleted]", reply quotes, and the author details
   beside a name stay readable on every theme. A theme whose muted color was
   below 4.5:1 against the background or the surface now draws that text in a

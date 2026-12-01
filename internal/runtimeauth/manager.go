@@ -353,20 +353,21 @@ func (m *Manager) install(creds auth.TokenCredentials) {
 	m.creds = creds
 }
 
-// refreshFailure is the session error for a failed refresh_token grant. Only
-// a refusal of the grant itself (400, 401, 403) is an auth failure; the
-// cause's text can carry tokens, so it stays behind a safe message. A refused
-// secretless refresh names the secret: twi cannot know whether app is a
-// public client, and a confidential one needs it.
+// refreshFailure hides cause text (it can carry tokens). A 400, 401 or 403
+// is an auth failure; without a client secret the message says a confidential client needs one.
 func refreshFailure(err error, app auth.ClientApp) error {
 	var refusal *auth.TokenStatusError
 	switch {
 	case errors.As(err, &refusal) && isGrantRefusal(refusal.Status) && !app.Secret.Present():
-		return fmt.Errorf("OAuth refresh rejected (HTTP %d); a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET, else run twi login: %w", refusal.Status, twitch.ErrAuthFailed)
+		return twitch.NewSafeError(fmt.Sprintf("OAuth refresh rejected (HTTP %d); %s: %s",
+			refusal.Status,
+			"a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET, else run twi login",
+			twitch.ErrAuthFailed), errors.Join(twitch.ErrAuthFailed, err))
 	case errors.As(err, &refusal) && isGrantRefusal(refusal.Status):
-		return fmt.Errorf("OAuth refresh rejected (HTTP %d); run twi login: %w", refusal.Status, twitch.ErrAuthFailed)
+		return twitch.NewSafeError(fmt.Sprintf("OAuth refresh rejected (HTTP %d); run twi login: %s",
+			refusal.Status, twitch.ErrAuthFailed), errors.Join(twitch.ErrAuthFailed, err))
 	case errors.As(err, &refusal):
-		return fmt.Errorf("OAuth refresh endpoint unavailable (HTTP %d)", refusal.Status)
+		return twitch.NewSafeError(fmt.Sprintf("OAuth refresh endpoint unavailable (HTTP %d)", refusal.Status), err)
 	case errors.Is(err, auth.ErrTokenResponseInvalid), errors.Is(err, auth.ErrTokenResponseUnreadable):
 		return twitch.NewSafeError("invalid OAuth refresh response", err)
 	default:

@@ -13,9 +13,23 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 const causeSecret = "leaked-secret-token"
+
+// statusCause is a token-endpoint HTTP failure whose text carries a
+// credential. The status stays reachable; the text must not.
+type statusCause struct {
+	status *auth.TokenStatusError
+	token  string
+}
+
+func (e *statusCause) Error() string {
+	return fmt.Sprintf("Twitch returned HTTP %d near %s", e.status.Status, e.token)
+}
+
+func (e *statusCause) Unwrap() error { return e.status }
 
 // tokenBearingError stands in for a store or transport failure whose text
 // carries a credential, as raw transport and keyring errors can.
@@ -141,6 +155,68 @@ func TestRefreshMalformedResponseKeepsCauseBehindRedactedText(t *testing.T) {
 	var syntax *json.SyntaxError
 	if !errors.As(err, &syntax) {
 		t.Fatalf("cause unreachable: %v", err)
+	}
+}
+
+func TestRefreshHTTPStatusKeepsCauseBehindRedactedText(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	cases := []struct {
+		name     string
+		status   int
+		secret   string
+		wantAuth bool
+		wantText string
+	}{
+		{
+			name:     "grant refused",
+			status:   http.StatusBadRequest,
+			secret:   "secret",
+			wantAuth: true,
+			wantText: "OAuth refresh rejected (HTTP 400); run twi login: twitch authentication failed",
+		},
+		{
+			name:     "grant refused without secret",
+			status:   http.StatusUnauthorized,
+			wantAuth: true,
+			wantText: "OAuth refresh rejected (HTTP 401); a confidential Twitch application " +
+				"also needs TWI_TWITCH_CLIENT_SECRET, else run twi login: twitch authentication failed",
+		},
+		{
+			name:     "endpoint unavailable",
+			status:   http.StatusServiceUnavailable,
+			secret:   "secret",
+			wantText: "OAuth refresh endpoint unavailable (HTTP 503)",
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			credentials := refreshCredentials()
+			credentials.ClientSecret = secret.NewSecret(tt.secret)
+			cause := &statusCause{
+				status: &auth.TokenStatusError{Status: tt.status, Detail: "bad " + causeSecret},
+				token:  causeSecret,
+			}
+			refresh := func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+				return auth.RefreshResult{}, cause
+			}
+			cfg := Config{Credentials: credentials, Validator: noValidation(), Refresh: refresh}
+			err := New(cfg).Refresh(context.Background())
+			if err == nil || err.Error() != tt.wantText {
+				t.Fatalf("Refresh error = %v, want %q", err, tt.wantText)
+			}
+			assertRedactedText(t, err)
+			if errors.Is(err, twitch.ErrAuthFailed) != tt.wantAuth {
+				t.Fatalf("ErrAuthFailed = %t, want %t (%v)", errors.Is(err, twitch.ErrAuthFailed), tt.wantAuth, err)
+			}
+			var leaked *statusCause
+			var refusal *auth.TokenStatusError
+			causeKept := errors.As(err, &leaked) && leaked.token == causeSecret
+			causeKept = causeKept && errors.As(err, &refusal) && refusal.Status == tt.status
+			causeKept = causeKept && strings.Contains(refusal.Detail, causeSecret)
+			if !causeKept {
+				t.Fatalf("HTTP status cause unreachable: %v", err)
+			}
+		})
 	}
 }
 
