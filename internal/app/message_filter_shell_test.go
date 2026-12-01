@@ -173,7 +173,7 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 	queuedID := before.sending.queue[0].ID
 	queuedText := before.sending.queue[0].Text
 	sendState := before.sending.state
-	sendFeedback := before.sending.feedback
+	feedback := before.sending.feedback
 
 	model.focus = focusChat
 	for _, r := range []rune{'1', '1'} {
@@ -189,8 +189,8 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 		if len(after.sending.queue) != 1 || after.sending.queue[0].ID != queuedID || after.sending.queue[0].Text != queuedText {
 			t.Fatalf("sendQueue after filter toggle %q = %#v, want id=%d text=%q", r, after.sending.queue, queuedID, queuedText)
 		}
-		if after.sending.state != sendState || after.sending.feedback != sendFeedback {
-			t.Fatalf("send status after filter toggle %q = %q/%q, want %q/%q", r, after.sending.state, after.sending.feedback, sendState, sendFeedback)
+		if after.sending.state != sendState || after.sending.feedback != feedback {
+			t.Fatalf("send status after filter toggle %q = %q/%q, want %q/%q", r, after.sending.state, after.sending.feedback, sendState, feedback)
 		}
 	}
 }

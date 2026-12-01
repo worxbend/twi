@@ -236,7 +236,7 @@ func TestLiveShellHighThroughputChatStressHarness(t *testing.T) {
 		t.Fatalf("sendState after burst send = %q, want %q", got, want)
 	}
 	if !strings.Contains(activeChannelState(model).sending.feedback, "accepted during burst") {
-		t.Fatalf("sendFeedback after burst = %q, want accepted detail", activeChannelState(model).sending.feedback)
+		t.Fatalf("send feedback after burst = %q, want accepted detail", activeChannelState(model).sending.feedback)
 	}
 }
 
