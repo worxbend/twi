@@ -1,6 +1,10 @@
 package storage
 
 import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,5 +77,50 @@ func TestLoginSavedCredentialFileBytesArePinned(t *testing.T) {
 	}
 	if string(data) != credentialFileGolden {
 		t.Fatalf("login credential file bytes changed:\n%s\nwant:\n%s", data, credentialFileGolden)
+	}
+}
+
+func TestLoginSavedCredentialAndRedaction(t *testing.T) {
+	updatedAt := time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC)
+	expiresAt := updatedAt.Add(time.Hour)
+	record := auth.LoginResult{
+		Identity: auth.Identity{
+			UserID:      "42",
+			Login:       "viewer",
+			DisplayName: "Viewer",
+		},
+		Tokens: auth.TokenSet{
+			AccessToken:  secret.NewSecret("oauth:access-secret"),
+			RefreshToken: secret.NewSecret("refresh-secret"),
+			TokenType:    "bearer",
+			Scopes:       auth.RequiredChatScopes(),
+			ExpiresAt:    expiresAt,
+		},
+	}.SavedCredential("client-id", updatedAt)
+
+	if record.UserID != "42" || record.Login != "viewer" || record.ClientID != "client-id" {
+		t.Fatalf("record identity = %#v, want login result fields", record)
+	}
+	if record.AccessToken.Reveal() != "oauth:access-secret" || record.RefreshToken.Reveal() != "refresh-secret" {
+		t.Fatalf("record token fields were not preserved")
+	}
+	if !reflect.DeepEqual(record.Scopes, auth.RequiredChatScopes()) {
+		t.Fatalf("scopes = %#v, want required chat scopes", record.Scopes)
+	}
+
+	formatted := fmt.Sprintf("%+v %#v", record, record)
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		t.Fatalf("json.Marshal record returned error: %v", err)
+	}
+	for _, output := range []string{formatted, string(encoded)} {
+		for _, raw := range []string{"oauth:access-secret", "access-secret", "refresh-secret"} {
+			if strings.Contains(output, raw) {
+				t.Fatalf("default credential output leaked %q: %s", raw, output)
+			}
+		}
+		if !strings.Contains(output, "redacted") {
+			t.Fatalf("default credential output missing redaction marker: %s", output)
+		}
 	}
 }
