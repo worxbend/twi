@@ -17,12 +17,17 @@ type tokenPair struct {
 	roles func(p Palette, t Tokens) (foreground, background string)
 }
 
-// tokenPairs is the cross-preset contrast matrix. It names the roles as they
-// are drawn at b7702a9; T-165 swaps in the readable text tokens.
+// tokenPairs is the cross-preset contrast matrix. MutedText is the readable
+// color for timestamp, deleted, reply, and author-meta text. The other pairs
+// still name the colors drawn at b7702a9.
 var tokenPairs = []tokenPair{
 	{"Text/Canvas", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Canvas }},
-	{"Muted/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Muted, p.Background }},
-	{"Muted/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Muted, t.Surface }},
+	{"MutedText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
+		return t.MutedText, p.Background
+	}},
+	{"MutedText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.MutedText, t.Surface
+	}},
 	{"Faint/Surface", nonTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Faint, t.Surface }},
 	{"Success/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Success, p.Background }},
 	{"Warning/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Warning, p.Background }},
@@ -53,20 +58,6 @@ var knownLow = map[string]knownLowPair{
 	// dark body text. No review finding covers this pair yet.
 	"Text/Canvas": {finding: "unfiled (found by T-009)", presets: []string{
 		"solarized-light",
-	}},
-	"Muted/Background": {finding: "UI-011", presets: []string{
-		"btop", "catppuccin-latte", "dracula", "everforest", "gruvbox", "gruvbox-light",
-		"kanagawa", "monokai", "nightfox", "nord", "one-dark", "palenight", "plasma",
-		"rose-pine", "rose-pine-dawn", "rose-pine-moon", "solarized-dark",
-		"solarized-light", "tokyo-night", "ultraviolet", "zenburn",
-	}},
-	"Muted/Surface": {finding: "UI-011", presets: []string{
-		"btop", "catppuccin-frappe", "catppuccin-latte", "deep-ocean", "dracula",
-		"everforest", "gruvbox", "gruvbox-light", "kanagawa", "mono", "monokai",
-		"neon-tokyo", "nightfox", "nord", "oceanic-next", "one-dark", "orchid",
-		"palenight", "plasma", "rose-pine", "rose-pine-dawn", "rose-pine-moon",
-		"sapphire", "solarized-dark", "solarized-light", "tokyo-night", "ultraviolet",
-		"zenburn",
 	}},
 	"Faint/Surface": {finding: "UI-012", presets: []string{
 		"abyss", "amber-crt", "arctic-neon", "ayu-dark", "ayu-mirage", "blood-moon",
@@ -130,6 +121,23 @@ var knownLow = map[string]knownLowPair{
 		"one-dark", "palenight", "rose-pine", "rose-pine-dawn", "rose-pine-moon",
 		"solarized-dark", "solarized-light", "synthwave-84", "tokyo-night", "zenburn",
 	}},
+}
+
+// TestMutedTextPreservesReadableMuted pins the "passing presets keep their
+// exact color" rule: a muted color that already clears 4.5:1 on both
+// backgrounds is not walked toward the foreground.
+func TestMutedTextPreservesReadableMuted(t *testing.T) {
+	for _, name := range PresetNames() {
+		palette := Presets()[name]
+		if Contrast(palette.Muted, palette.Background) < minimumTextContrast ||
+			Contrast(palette.Muted, palette.Surface) < minimumTextContrast {
+			continue
+		}
+		tokens := For(palette)
+		if tokens.MutedText != tokens.Muted {
+			t.Errorf("%s MutedText = %q, want the already-readable Muted %q", name, tokens.MutedText, tokens.Muted)
+		}
+	}
 }
 
 func TestTokenPairsReadable(t *testing.T) {

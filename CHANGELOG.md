@@ -64,6 +64,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- Timestamps, "[message deleted]", reply quotes, and the author details
+  beside a name stay readable on every theme. A theme whose muted color was
+  below 4.5:1 against the background or the surface now draws that text in a
+  mix toward the foreground. A theme that already cleared the bar keeps its
+  muted color.
 - The channel and category picker headers always show the prompt and the
   typed query (`Open channel: …`, `Category search: …`), including while the
   query is empty and while a follow list or search is loading or has failed.

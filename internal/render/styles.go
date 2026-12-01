@@ -49,7 +49,7 @@ func newStyleSheet(t theme.Tokens, p theme.Palette, highlight bool) styleSheet {
 		emote.Background = theme.Mix(t.Surface, t.Accent, emoteHighlightBlend)
 		emoji.Background = theme.Mix(t.Surface, t.Warning, emoteHighlightBlend)
 	}
-	aside := FragmentStyle{Foreground: t.Muted, Italic: true}
+	aside := FragmentStyle{Foreground: t.MutedText, Italic: true}
 	return styleSheet{
 		text:         FragmentStyle{Foreground: t.Text},
 		mention:      FragmentStyle{Foreground: t.Accent, Bold: true},
@@ -58,10 +58,10 @@ func newStyleSheet(t theme.Tokens, p theme.Palette, highlight bool) styleSheet {
 		notice:       FragmentStyle{Foreground: t.Warning, Bold: true},
 		bits:         FragmentStyle{Foreground: t.Warning, Bold: true},
 		firstMessage: FragmentStyle{Foreground: t.Success, Bold: true},
-		deleted:      FragmentStyle{Foreground: t.Muted, Italic: true, Strikethrough: true},
+		deleted:      FragmentStyle{Foreground: t.MutedText, Italic: true, Strikethrough: true},
 		reply:        aside,
 		meta:         aside,
-		timestamp:    FragmentStyle{Foreground: t.Muted},
+		timestamp:    FragmentStyle{Foreground: t.MutedText},
 		action:       FragmentStyle{Foreground: t.Accent, Bold: true},
 		separator:    FragmentStyle{Foreground: t.Text},
 		badge:        FragmentStyle{Foreground: t.Accent, Bold: true},

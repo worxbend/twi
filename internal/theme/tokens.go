@@ -45,9 +45,12 @@ type Tokens struct {
 	Track string
 
 	// Text and Muted are the palette's own foreground roles, re-anchored so
-	// components need one import.
-	Text  string
-	Muted string
+	// components need one import. MutedText keeps timestamp, deleted, reply,
+	// and author-meta text at 4.5:1 on Background and Surface. Muted stays
+	// the raw color for decoration.
+	Text      string
+	Muted     string
+	MutedText string
 	// Faint is the tertiary role: separators, track glyphs, hint text that
 	// should recede further than Muted.
 	Faint string
@@ -89,9 +92,10 @@ func For(p Palette) Tokens {
 		SurfaceHi: Mix(p.Surface, p.Foreground, 0.07),
 		Track:     Mix(canvas, p.Surface, 0.55),
 
-		Text:  p.Foreground,
-		Muted: p.Muted,
-		Faint: Mix(p.Muted, p.Background, 0.45),
+		Text:      p.Foreground,
+		Muted:     p.Muted,
+		MutedText: mutedTextColor(p),
+		Faint:     Mix(p.Muted, p.Background, 0.45),
 
 		Accent:     p.Accent,
 		AccentSoft: Mix(p.Surface, p.Accent, 0.25),
@@ -111,6 +115,47 @@ func For(p Palette) Tokens {
 
 		Selection: Mix(p.Surface, p.Accent, 0.25),
 	}
+}
+
+// mutedTextColor walks Muted toward the foreground until timestamp, deleted,
+// reply, and author-meta text clears minimumTextContrast on Background and
+// Surface. Solarized Dark's own foreground is only 4.11:1 on its surface, so
+// that walk ends on a color that still misses; it then continues toward
+// black or white, whichever contrasts more. An unparseable foreground stays
+// on the first result, the same degrade readableTint uses.
+func mutedTextColor(p Palette) string {
+	backgrounds := []string{p.Background, p.Surface}
+	tinted := readableTint(p.Muted, p.Foreground, backgrounds, minimumTextContrast)
+	if hexClears(tinted, backgrounds, minimumTextContrast) {
+		return tinted
+	}
+	if _, ok := parseHexColor(p.Foreground); !ok {
+		return tinted
+	}
+	pole := "#ffffff"
+	if worstContrast("#000000", backgrounds) > worstContrast("#ffffff", backgrounds) {
+		pole = "#000000"
+	}
+	return readableTint(tinted, pole, backgrounds, minimumTextContrast)
+}
+
+func hexClears(foreground string, backgrounds []string, floor float64) bool {
+	for _, background := range backgrounds {
+		if Contrast(foreground, background) < floor {
+			return false
+		}
+	}
+	return true
+}
+
+func worstContrast(foreground string, backgrounds []string) float64 {
+	worst := Contrast(foreground, backgrounds[0])
+	for _, background := range backgrounds[1:] {
+		if ratio := Contrast(foreground, background); ratio < worst {
+			worst = ratio
+		}
+	}
+	return worst
 }
 
 // canvasDarken is how far Canvas sits below Background.

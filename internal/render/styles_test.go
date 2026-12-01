@@ -3,7 +3,9 @@ package render
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -33,6 +35,77 @@ func TestRowsStyleFollowsPaletteChanges(t *testing.T) {
 			t.Fatalf("body foreground = %q, want the palette foreground %q", got, palette.Foreground)
 		}
 	}
+}
+
+// TestMutedInformationUsesMutedText pins the four information roles that
+// used to draw the raw muted color: timestamp, deleted, reply, and author
+// meta. Nord's muted color misses 4.5:1, so a stylesheet that still uses
+// Muted fails this.
+func TestMutedInformationUsesMutedText(t *testing.T) {
+	palette, ok := theme.ResolvePalette("nord", theme.Palette{})
+	if !ok {
+		t.Fatal("nord preset missing")
+	}
+	tokens := theme.For(palette)
+	if tokens.MutedText == tokens.Muted {
+		t.Fatal("nord fixture no longer separates MutedText from Muted")
+	}
+
+	now := time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC)
+	base := twitch.ChatMessage{
+		Timestamp:   now,
+		DisplayName: "alice",
+		Type:        twitch.MessageTypeChat,
+		Text:        "hello",
+	}
+	deleted := base
+	deleted.Deleted = true
+	reply := base
+	reply.Reply = &twitch.Reply{ParentAuthor: "bob", ParentText: "hi"}
+
+	opts := DefaultOptions(80)
+	opts.Palette = palette
+	opts.Layout = display.LayoutGrouped
+	opts.Meta = AuthorMeta{Role: "mod", Now: now}
+
+	checks := []struct {
+		name string
+		msg  twitch.ChatMessage
+		kind FragmentKind
+		text string
+	}{
+		{name: "timestamp", msg: base, kind: FragmentTimestamp},
+		{name: "deleted", msg: deleted, kind: FragmentDeleted},
+		{name: "reply", msg: reply, kind: FragmentReply},
+		{name: "meta", msg: base, kind: FragmentText, text: "mod"},
+	}
+	for _, check := range checks {
+		t.Run(check.name, func(t *testing.T) {
+			got := styledFragmentForeground(t, Rows(check.msg, opts), check.kind, check.text)
+			if got != tokens.MutedText {
+				t.Fatalf("foreground = %q, want MutedText %q (Muted is %q)", got, tokens.MutedText, tokens.Muted)
+			}
+		})
+	}
+}
+
+func styledFragmentForeground(t *testing.T, rows []Row, kind FragmentKind, text string) string {
+	t.Helper()
+	for _, row := range rows {
+		for _, fragment := range row.Fragments {
+			if fragment.Kind != kind {
+				continue
+			}
+			if text != "" && !strings.Contains(fragment.Text, text) {
+				continue
+			}
+			if fragment.Style.Foreground != "" {
+				return fragment.Style.Foreground
+			}
+		}
+	}
+	t.Fatalf("no %s fragment containing %q", kind, text)
+	return ""
 }
 
 func stylesTestMessage() twitch.ChatMessage {

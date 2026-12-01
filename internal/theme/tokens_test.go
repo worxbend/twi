@@ -17,7 +17,8 @@ func TestForDerivesEveryTokenFromThePalette(t *testing.T) {
 		tokens := For(palette)
 		for field, value := range map[string]string{
 			"Canvas": tokens.Canvas, "Surface": tokens.Surface, "SurfaceHi": tokens.SurfaceHi,
-			"Track": tokens.Track, "Text": tokens.Text, "Muted": tokens.Muted, "Faint": tokens.Faint,
+			"Track": tokens.Track, "Text": tokens.Text, "Muted": tokens.Muted,
+			"MutedText": tokens.MutedText, "Faint": tokens.Faint,
 			"Accent": tokens.Accent, "AccentSoft": tokens.AccentSoft, "OnAccent": tokens.OnAccent,
 			"Border": tokens.Border, "BorderSoft": tokens.BorderSoft,
 			"Success": tokens.Success, "Warning": tokens.Warning, "Error": tokens.Error, "Info": tokens.Info,
@@ -69,6 +70,12 @@ func TestForDegradesInvalidHexQuietly(t *testing.T) {
 	}
 	if tokens.Canvas != "not-a-color" {
 		t.Fatalf("For(broken).Canvas = %q, want the broken background passed through unchanged", tokens.Canvas)
+	}
+	// An unreadable muted color must not be replaced when the foreground
+	// itself cannot be parsed: that is a broken theme, not a low-contrast one.
+	unreadable := Palette{Background: "#000000", Surface: "#000000", Foreground: "nope", Muted: "#111111"}
+	if got, want := For(unreadable).MutedText, "#111111"; got != want {
+		t.Fatalf("For(unreadable foreground).MutedText = %q, want %q", got, want)
 	}
 }
 
