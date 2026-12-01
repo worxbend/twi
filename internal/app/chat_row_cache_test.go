@@ -118,35 +118,40 @@ func TestChatRowCountMatchesChatRows(t *testing.T) {
 		assertChatRowCountMatchesRows(t, model)
 	})
 	t.Run("reveals", func(t *testing.T) {
-		cfg := config.Default()
-		cfg.UI.AnimationMode = "fast"
-		cfg.UI.MessageLayout = display.LayoutGrouped
-		clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
-		model := newMockModelWithClock("example", cfg, clock)
-		updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-		model = updated.(shellModel)
-		state := activeChannelState(model)
-		state.timeline.seedSettled([]twitch.ChatMessage{{
-			ID: "settled", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice",
-			Timestamp: clock.now, Type: twitch.MessageTypeChat, Text: "already here",
-		}})
-		state.timeline.dropReveals()
-		incoming := mockIncomingMessage("example", "live", "still arriving from someone else")
-		incoming.AuthorLogin = "bob"
-		incoming.DisplayName = "Bob"
-		updated, cmd := model.Update(chatArrived(incoming))
-		model = updated.(shellModel)
-		if cmd == nil {
-			t.Fatal("incoming fast message returned no reveal tick")
-		}
-		clock.Add(revealTickInterval)
-		updated, _ = model.Update(revealTickMsg{})
-		model = updated.(shellModel)
-		if got := activeChannelState(model).timeline.revealQueue.Len(); got == 0 {
-			t.Fatal("reveal finished before the row-count check")
-		}
-		assertChatRowCountMatchesRows(t, model)
+		assertChatRowCountMatchesRows(t, chatRowCountRevealModel(t))
 	})
+}
+
+func chatRowCountRevealModel(t *testing.T) shellModel {
+	t.Helper()
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "fast"
+	cfg.UI.MessageLayout = display.LayoutGrouped
+	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
+	model := newMockModelWithClock("example", cfg, clock)
+	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	model = updated.(shellModel)
+	state := activeChannelState(model)
+	state.timeline.seedSettled([]twitch.ChatMessage{{
+		ID: "settled", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice",
+		Timestamp: clock.now, Type: twitch.MessageTypeChat, Text: "already here",
+	}})
+	state.timeline.dropReveals()
+	incoming := mockIncomingMessage("example", "live", "still arriving from someone else")
+	incoming.AuthorLogin = "bob"
+	incoming.DisplayName = "Bob"
+	updated, cmd := model.Update(chatArrived(incoming))
+	model = updated.(shellModel)
+	if cmd == nil {
+		t.Fatal("incoming fast message returned no reveal tick")
+	}
+	clock.Add(revealTickInterval)
+	updated, _ = model.Update(revealTickMsg{})
+	model = updated.(shellModel)
+	if got := activeChannelState(model).timeline.revealQueue.Len(); got == 0 {
+		t.Fatal("reveal finished before the row-count check")
+	}
+	return model
 }
 
 func TestVisibleChatRowBlocksPointAtRetainedMessages(t *testing.T) {

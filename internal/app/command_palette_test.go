@@ -33,16 +33,16 @@ func TestCommandPaletteKeyWrapsSelectionAroundTheResultList(t *testing.T) {
 	}
 
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyUp})
-	if model.overlays.palette.selected != last {
-		t.Fatalf("up from the first row = %d, want %d (the last row)", model.overlays.palette.selected, last)
+	if model.overlays.palette.Selected != last {
+		t.Fatalf("up from the first row = %d, want %d (the last row)", model.overlays.palette.Selected, last)
 	}
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyDown})
-	if model.overlays.palette.selected != 0 {
-		t.Fatalf("down from the last row = %d, want 0", model.overlays.palette.selected)
+	if model.overlays.palette.Selected != 0 {
+		t.Fatalf("down from the last row = %d, want 0", model.overlays.palette.Selected)
 	}
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyTab})
-	if model.overlays.palette.selected != 1 {
-		t.Fatalf("tab = %d, want 1 (tab moves like down)", model.overlays.palette.selected)
+	if model.overlays.palette.Selected != 1 {
+		t.Fatalf("tab = %d, want 1 (tab moves like down)", model.overlays.palette.Selected)
 	}
 }
 
@@ -59,16 +59,16 @@ func TestEveryPaletteCommandHasARun(t *testing.T) {
 
 func TestCommandPaletteTypingFiltersAndReturnsToTheTopRow(t *testing.T) {
 	model := openPaletteModel(t)
-	model.overlays.palette.selected = 3
+	model.overlays.palette.Selected = 3
 
 	for _, r := range "quit" {
 		model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
-	if model.overlays.palette.query != "quit" {
-		t.Fatalf("query = %q, want %q", model.overlays.palette.query, "quit")
+	if model.overlays.palette.Query != "quit" {
+		t.Fatalf("query = %q, want %q", model.overlays.palette.Query, "quit")
 	}
-	if model.overlays.palette.selected != 0 {
-		t.Fatalf("selected after typing = %d, want 0", model.overlays.palette.selected)
+	if model.overlays.palette.Selected != 0 {
+		t.Fatalf("selected after typing = %d, want 0", model.overlays.palette.Selected)
 	}
 	commands := visibleCommandPaletteCommands(model)
 	if len(commands) == 0 || commands[0].action != "quit" {
@@ -82,26 +82,26 @@ func TestCommandPaletteSpaceTypesIntoTheQuery(t *testing.T) {
 		model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeySpace})
-	if model.overlays.palette.query != "open " {
-		t.Fatalf("query after space = %q, want %q", model.overlays.palette.query, "open ")
+	if model.overlays.palette.Query != "open " {
+		t.Fatalf("query after space = %q, want %q", model.overlays.palette.Query, "open ")
 	}
 }
 
 func TestCommandPaletteBackspaceRemovesAWholeRune(t *testing.T) {
 	model := openPaletteModel(t)
-	model.overlays.palette.query = "pog🎉"
+	model.overlays.palette.Query = "pog🎉"
 
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyBackspace})
-	if model.overlays.palette.query != "pog" {
-		t.Fatalf("query after backspace = %q, want %q (the whole emoji removed)", model.overlays.palette.query, "pog")
+	if model.overlays.palette.Query != "pog" {
+		t.Fatalf("query after backspace = %q, want %q (the whole emoji removed)", model.overlays.palette.Query, "pog")
 	}
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
-	if model.overlays.palette.query != "po" {
-		t.Fatalf("query after ctrl+h = %q, want %q", model.overlays.palette.query, "po")
+	if model.overlays.palette.Query != "po" {
+		t.Fatalf("query after ctrl+h = %q, want %q", model.overlays.palette.Query, "po")
 	}
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
-	if model.overlays.palette.query != "" {
-		t.Fatalf("query after ctrl+u = %q, want empty", model.overlays.palette.query)
+	if model.overlays.palette.Query != "" {
+		t.Fatalf("query after ctrl+u = %q, want empty", model.overlays.palette.Query)
 	}
 }
 
@@ -112,26 +112,26 @@ func TestCommandPaletteBackspaceRemovesAWholeRune(t *testing.T) {
 // down, and this is what rescues it.
 func TestCommandPaletteClampsAnOutOfRangeSelection(t *testing.T) {
 	model := openPaletteModel(t)
-	model.overlays.palette.query = "quit"
+	model.overlays.palette.Query = "quit"
 	matches := len(visibleCommandPaletteCommands(model))
 	if matches == 0 {
 		t.Fatal("no commands match \"quit\", want at least one")
 	}
-	model.overlays.palette.selected = matches + 50
+	model.overlays.palette.Selected = matches + 50
 
 	// Left is not a palette key, so nothing but the clamp can move the
 	// highlight here.
 	model, _ = handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyLeft})
-	if model.overlays.palette.selected != matches-1 {
-		t.Fatalf("selected after clamp = %d, want %d (the last matching row)", model.overlays.palette.selected, matches-1)
+	if model.overlays.palette.Selected != matches-1 {
+		t.Fatalf("selected after clamp = %d, want %d (the last matching row)", model.overlays.palette.Selected, matches-1)
 	}
 }
 
 func TestCommandPaletteEscAndEnterStillEndTheOverlay(t *testing.T) {
 	model := openPaletteModel(t)
-	model.overlays.palette.query = "not a command that exists"
+	model.overlays.palette.Query = "not a command that exists"
 	updated, _ := handleCommandPaletteKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
-	if updated.overlays.active == overlayPalette || updated.overlays.palette.query != "" {
+	if updated.overlays.active == overlayPalette || updated.overlays.palette.Query != "" {
 		t.Fatalf("palette after esc = %#v, want closed and empty", updated.overlays.palette)
 	}
 
@@ -184,7 +184,7 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("palette filter returned command %#v, want nil", cmd)
 	}
-	if got, want := model.overlays.palette.query, "gamma"; got != want {
+	if got, want := model.overlays.palette.Query, "gamma"; got != want {
 		t.Fatalf("palette query = %q, want %q", got, want)
 	}
 	commands := visibleCommandPaletteCommands(model)
@@ -223,7 +223,7 @@ func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing
 	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
 		t.Fatalf("composer text after palette filter = %q, want %q", got, want)
 	}
-	if got, want := model.overlays.palette.query, "help"; got != want {
+	if got, want := model.overlays.palette.Query, "help"; got != want {
 		t.Fatalf("palette query = %q, want %q", got, want)
 	}
 	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})

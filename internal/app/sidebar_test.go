@@ -96,7 +96,7 @@ func TestSidebarKeepsTheSelectedChannelVisible(t *testing.T) {
 	if strings.Contains(sidebar, "#channel0") {
 		t.Fatalf("sidebar rendered a channel above the window:\n%s", sidebar)
 	}
-	if got := model.statusSnapshot().channel.count; got != channelCount {
+	if got := model.statusSnapshot().Channel.Count; got != channelCount {
 		t.Fatalf("status channel count = %d, want %d", got, channelCount)
 	}
 

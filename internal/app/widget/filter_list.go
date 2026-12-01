@@ -1,4 +1,4 @@
-package app
+package widget
 
 import tea "charm.land/bubbletea/v2"
 
@@ -10,12 +10,12 @@ import tea "charm.land/bubbletea/v2"
 // its own rows on demand (from the command table, from Twitch search results,
 // from the follow list), so the methods below take the current row count, or a
 // func that counts them, instead of holding the rows.
-type filterList struct {
+type FilterList struct {
 	// query is the raw text typed into the overlay's search field.
-	query string
+	Query string
 	// selected is the index of the highlighted row within the rows the
 	// overlay is currently showing, which is the already-filtered list.
-	selected int
+	Selected int
 }
 
 // stepSelection is where a list key moves a highlight at selected in a list
@@ -25,7 +25,7 @@ type filterList struct {
 // at the ends. With no rows the highlight parks at 0. ok is false for any
 // other key. The pickers, the theme page and the Stream Info fields all move
 // through it, so the list keys mean the same everywhere.
-func stepSelection(key string, selected, count, page int) (next int, ok bool) {
+func StepSelection(key string, selected, count, page int) (next int, ok bool) {
 	last := count - 1
 	switch key {
 	case "up", "shift+tab":
@@ -49,7 +49,7 @@ func stepSelection(key string, selected, count, page int) (next int, ok bool) {
 	default:
 		return selected, false
 	}
-	return drawnSelection(next, count), true
+	return DrawnSelection(next, count), true
 }
 
 // clamp pulls the highlight back inside the row list after the rows changed
@@ -57,8 +57,8 @@ func stepSelection(key string, selected, count, page int) (next int, ok bool) {
 // results. Unlike move it does not wrap: an index past the end lands on the
 // last row rather than jumping to the first, which is also where the view
 // draws it (drawnSelection).
-func (l *filterList) clamp(count int) {
-	l.selected = drawnSelection(l.selected, count)
+func (l *FilterList) Clamp(count int) {
+	l.Selected = DrawnSelection(l.Selected, count)
 }
 
 // apply is the one selection rule every searchable overlay follows once a key
@@ -66,44 +66,44 @@ func (l *filterList) clamp(count int) {
 // edit sends the highlight back to the top row, because the row highlighted
 // before the edit is unlikely to sit at the same index in the new rows; then
 // the highlight is clamped into the count.
-func (l *filterList) apply(eff filterListEffect, count int) {
-	if eff.queryChanged {
-		l.selected = 0
+func (l *FilterList) Apply(eff FilterListEffect, count int) {
+	if eff.QueryChanged {
+		l.Selected = 0
 	}
-	l.clamp(count)
+	l.Clamp(count)
 }
 
 // insert appends typed characters to the query through the shared line
 // editor, so control characters are dropped as in every other input.
-func (l *filterList) insert(runes []rune) {
-	query := lineEditor{text: l.query}
-	query.insert(string(runes))
-	l.query = query.String()
+func (l *FilterList) Insert(runes []rune) {
+	query := LineEditor{Text: l.Query}
+	query.Insert(string(runes))
+	l.Query = query.String()
 }
 
 // deleteGrapheme removes the last grapheme cluster of the query. A cluster can
 // span several runes (a skin-tone emoji, a flag, a ZWJ family, a letter with a
 // combining accent), and removing only its last rune would leave a broken
 // piece behind.
-func (l *filterList) deleteGrapheme() {
-	if l.query == "" {
+func (l *FilterList) DeleteGrapheme() {
+	if l.Query == "" {
 		return
 	}
-	l.query = deleteLastGrapheme(l.query)
+	l.Query = DeleteLastGrapheme(l.Query)
 }
 
 // clearQuery empties the search field (ctrl+u).
-func (l *filterList) clearQuery() {
-	l.query = ""
+func (l *FilterList) ClearQuery() {
+	l.Query = ""
 }
 
 // paste appends pasted text to the query and applies the selection rule, as
 // typing it would. rows counts the overlay's rows for the current query.
-func (l *filterList) paste(text string, rows func() int) filterListEffect {
-	before := l.query
-	l.insert([]rune(text))
-	eff := filterListEffect{handled: true, queryChanged: l.query != before}
-	l.apply(eff, rows())
+func (l *FilterList) Paste(text string, rows func() int) FilterListEffect {
+	before := l.Query
+	l.Insert([]rune(text))
+	eff := FilterListEffect{Handled: true, QueryChanged: l.Query != before}
+	l.Apply(eff, rows())
 	return eff
 }
 
@@ -121,41 +121,41 @@ func (l *filterList) paste(text string, rows func() int) filterListEffect {
 // The returned effect leaves each overlay's own handler the keys that are
 // specific to it (escape, enter) and tells it whether the query text changed,
 // which is when it has to start a new search.
-func handleFilterListKey(msg tea.KeyPressMsg, list *filterList, rows func() int, page int) filterListEffect {
+func HandleFilterListKey(msg tea.KeyPressMsg, list *FilterList, rows func() int, page int) FilterListEffect {
 	count := rows()
-	list.clamp(count)
-	before := list.query
-	if next, ok := stepSelection(msg.String(), list.selected, count, page); ok {
-		list.selected = next
-		return filterListEffect{handled: true}
+	list.Clamp(count)
+	before := list.Query
+	if next, ok := StepSelection(msg.String(), list.Selected, count, page); ok {
+		list.Selected = next
+		return FilterListEffect{Handled: true}
 	}
 	switch msg.String() {
 	case "backspace", "ctrl+h":
-		list.deleteGrapheme()
+		list.DeleteGrapheme()
 	case "ctrl+u":
-		list.clearQuery()
+		list.ClearQuery()
 	case "space":
-		list.insert([]rune{' '})
+		list.Insert([]rune{' '})
 	default:
 		if msg.Text == "" {
-			return filterListEffect{}
+			return FilterListEffect{}
 		}
-		list.insert([]rune(msg.Text))
+		list.Insert([]rune(msg.Text))
 	}
-	eff := filterListEffect{handled: true, queryChanged: list.query != before}
-	if eff.queryChanged {
+	eff := FilterListEffect{Handled: true, QueryChanged: list.Query != before}
+	if eff.QueryChanged {
 		count = rows()
 	}
-	list.apply(eff, count)
+	list.Apply(eff, count)
 	return eff
 }
 
 // filterListEffect is what handleFilterListKey or paste did with the input.
-type filterListEffect struct {
+type FilterListEffect struct {
 	// handled is true when the key was one of the shared ones.
-	handled bool
+	Handled bool
 	// queryChanged is true when the key changed the query text. A backspace
 	// on an empty query, or text the line editor drops entirely, is handled
 	// without changing it.
-	queryChanged bool
+	QueryChanged bool
 }

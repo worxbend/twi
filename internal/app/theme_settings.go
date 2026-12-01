@@ -110,7 +110,7 @@ func persistSelectedTheme(m shellModel) (shellModel, tea.Cmd) {
 		return m, nil
 	}
 	m.settings.prefs.ThemeName = names[selected]
-	return m, m.settings.saving.save("theme "+names[selected], m.settings.prefs)
+	return m, m.settings.saving.Save("theme "+names[selected], m.settings.prefs)
 }
 
 // themeSettingsPageView renders the picker as its own full-screen page rather

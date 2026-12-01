@@ -84,8 +84,8 @@ func TestStatusLineGolden(t *testing.T) {
 func TestRenderStatusBarNeedsNoModel(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
 	snapshot := statusSnapshot{
-		channel: statusChannel{open: true, name: "alpha", status: livechat.ConnectionConnected, count: 1},
-		focus:   "chat",
+		Channel: statusChannel{Open: true, Name: "alpha", Status: livechat.ConnectionConnected, Count: 1},
+		Focus:   "chat",
 	}
 	want := " #alpha connected focus=chat" + strings.Repeat(" ", 16)
 	if got := ansi.Strip(renderStatusBar(snapshot, 44, tokens)); got != want {
@@ -120,7 +120,7 @@ func statusSceneConnectedSingle(t *testing.T) *shellHarness {
 	h := statusLineHarness(t, "alpha", nil)
 	h.channel("alpha").stream = liveStatus{}
 	h.m.frames.lastFrameAt = statusLineFrameAt
-	h.m.settings.notice = statusNotice{kind: noticeInfo, text: "preferences saved", at: statusLineFrameAt.Add(-statusNoticeLifetime)}
+	h.m.settings.notice = statusNotice{Kind: noticeInfo, Text: "preferences saved", At: statusLineFrameAt.Add(-statusNoticeLifetime)}
 	return h
 }
 
@@ -149,7 +149,7 @@ func statusSceneAlerts(t *testing.T) *shellHarness {
 	h.channel("beta").timeline.unread = 7
 	h.m.services.client = &statusLossClient{dropped: 143, malformed: 2}
 	h.m.pendingClearChat = true
-	h.m.notifications.last = &SystemNotification{Title: "Raid", Body: "pixelforge"}
+	h.m.notifications.Last = &SystemNotification{Title: "Raid", Body: "pixelforge"}
 	h.m.focus = focusComposer
 	return h
 }
@@ -161,12 +161,12 @@ func statusSceneFeedback(t *testing.T) *shellHarness {
 	h.m.frames.lastFrameAt = statusLineFrameAt
 	alpha := h.channel("alpha")
 	alpha.composer.notice = statusNotice{
-		kind: noticeProgress,
-		text: "creating clip",
-		at:   statusLineFrameAt.Add(-time.Minute),
+		Kind: noticeProgress,
+		Text: "creating clip",
+		At:   statusLineFrameAt.Add(-time.Minute),
 	}
 	alpha.sending.feedback = "rate limited: slow down"
-	h.m.settings.notice = statusNotice{kind: noticeSuccess, text: "layout grouped", at: statusLineFrameAt.Add(-3 * time.Second)}
+	h.m.settings.notice = statusNotice{Kind: noticeSuccess, Text: "layout grouped", At: statusLineFrameAt.Add(-3 * time.Second)}
 	return h
 }
 
@@ -180,7 +180,7 @@ func statusSceneOfflineDetail(t *testing.T) *shellHarness {
 	})
 	h.channel("alpha").stream = liveStatus{known: true}
 	h.channel("alpha").status.Detail = "joined #alpha"
-	h.channel("beta").composer.notice = statusNotice{kind: noticeError, text: "beta only"}
+	h.channel("beta").composer.notice = statusNotice{Kind: noticeError, Text: "beta only"}
 	h.m.recorder = &testChatRecorder{failures: make(chan error, 1)}
 	h.m.recorderError = errors.New("disk full")
 	h.m.focus = focusSidebar

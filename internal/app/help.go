@@ -73,13 +73,13 @@ func helpLineRuns(line string, tokens theme.Tokens) []run {
 		switch {
 		case found:
 			runs = append(runs, keycap(keys, tokens))
-			runs = append(runs, run{text: ": ", foreground: tokens.Faint})
-			runs = append(runs, run{text: description, foreground: tokens.Muted})
+			runs = append(runs, run{Text: ": ", Foreground: tokens.Faint})
+			runs = append(runs, run{Text: description, Foreground: tokens.Muted})
 		case strings.HasPrefix(part, "⌨ "):
-			runs = append(runs, run{text: "⌨ ", foreground: tokens.Accent, bold: true})
-			runs = append(runs, run{text: strings.TrimPrefix(part, "⌨ "), foreground: tokens.Muted})
+			runs = append(runs, run{Text: "⌨ ", Foreground: tokens.Accent, Bold: true})
+			runs = append(runs, run{Text: strings.TrimPrefix(part, "⌨ "), Foreground: tokens.Muted})
 		default:
-			runs = append(runs, run{text: part, foreground: tokens.Muted})
+			runs = append(runs, run{Text: part, Foreground: tokens.Muted})
 		}
 	}
 	return runs

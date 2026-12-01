@@ -67,29 +67,35 @@ func viewContent(m shellModel) string {
 	}
 
 	joined := lipgloss.JoinVertical(lipgloss.Left, regions...)
-	return paintCanvas(joined, layout.width, clampMin(m.height, 1), env.palette.Foreground, env.tokens.Canvas, m.channels)
+	return paintCanvas(joined, layout.width, clampMin(m.height, 1), canvasPaint{fg: env.palette.Foreground, bg: env.tokens.Canvas}, m.channels)
+}
+
+// canvasPaint is the frame foreground and background applied to every cell.
+type canvasPaint struct {
+	fg string
+	bg string
 }
 
 // paintCanvas applies the frame foreground and background. An already-sized
 // frame only needs that SGR around each line. Lipgloss Width/Height walks
 // every cell to do the same wrap, which dominates a steady View.
-func paintCanvas(content string, width, height int, fg, bg string, channels *channelStateSet) string {
-	if painted, ok := paintSizedCanvas(content, width, height, fg, bg, channels); ok {
+func paintCanvas(content string, width, height int, paint canvasPaint, channels *channelStateSet) string {
+	if painted, ok := paintSizedCanvas(content, width, height, paint, channels); ok {
 		return painted
 	}
 	return lipgloss.NewStyle().
 		Width(width).
 		Height(height).
-		Background(lipgloss.Color(bg)).
-		Foreground(lipgloss.Color(fg)).
+		Background(lipgloss.Color(paint.bg)).
+		Foreground(lipgloss.Color(paint.fg)).
 		Render(content)
 }
 
-func paintSizedCanvas(content string, width, height int, fg, bg string, channels *channelStateSet) (string, bool) {
+func paintSizedCanvas(content string, width, height int, paint canvasPaint, channels *channelStateSet) (string, bool) {
 	if height <= 0 || width <= 0 {
 		return "", false
 	}
-	prefix, suffix, ok := canvasSGR(channels, fg, bg)
+	prefix, suffix, ok := canvasSGR(channels, paint.fg, paint.bg)
 	if !ok {
 		return "", false
 	}

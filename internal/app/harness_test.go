@@ -166,7 +166,7 @@ func (h *shellHarness) notice() string {
 	var texts []string
 	channelNotice := h.m.channels.activeState().composer.notice
 	for _, notice := range liveNotices(h.m.frames.lastFrameAt, channelNotice, h.m.settings.notice) {
-		texts = append(texts, notice.text)
+		texts = append(texts, notice.Text)
 	}
 	return strings.Join(texts, " | ")
 }

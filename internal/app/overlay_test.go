@@ -77,10 +77,10 @@ func TestOverlaysAreMutuallyExclusive(t *testing.T) {
 // drops it, and the inspect panel leaves it to the composer.
 func TestPasteGoesToTheOpenOverlay(t *testing.T) {
 	queries := map[overlayKind]func(m shellModel) string{
-		overlayPalette:  func(m shellModel) string { return m.overlays.palette.query },
-		overlayEmotes:   func(m shellModel) string { return m.overlays.emotePicker.query },
-		overlayChannels: func(m shellModel) string { return m.overlays.channelPicker.query },
-		overlayCategory: func(m shellModel) string { return m.overlays.categoryPicker.query },
+		overlayPalette:  func(m shellModel) string { return m.overlays.palette.Query },
+		overlayEmotes:   func(m shellModel) string { return m.overlays.emotePicker.Query },
+		overlayChannels: func(m shellModel) string { return m.overlays.channelPicker.Query },
+		overlayCategory: func(m shellModel) string { return m.overlays.categoryPicker.Query },
 	}
 	for _, opener := range overlayOpeners {
 		t.Run(string(opener.kind), func(t *testing.T) {

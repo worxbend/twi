@@ -145,13 +145,13 @@ func composerInputSegments(m shellModel, width int) []run {
 	if placeholder {
 		foreground = m.theme.Muted
 	}
-	segments := []run{{text: input, foreground: foreground}}
+	segments := []run{{Text: input, Foreground: foreground}}
 	if focused && width > 0 {
 		cursor := "█"
 		if !composerCursorVisible(m) {
 			cursor = " "
 		}
-		segments = append(segments, run{text: cursor, foreground: m.theme.Foreground, bold: true})
+		segments = append(segments, run{Text: cursor, Foreground: m.theme.Foreground, Bold: true})
 	}
 	return segments
 }
@@ -163,13 +163,13 @@ func composerReplySegments(m shellModel) []run {
 	}
 	author := redactDiagnosticText(replyAuthor(reply))
 	segments := []run{
-		{text: "↳ Replying to", foreground: m.theme.Accent, bold: true},
-		{text: " " + author, foreground: m.theme.Foreground},
+		{Text: "↳ Replying to", Foreground: m.theme.Accent, Bold: true},
+		{Text: " " + author, Foreground: m.theme.Foreground},
 	}
 	if reply.Text != "" {
 		segments = append(segments,
-			run{text: composerMetadataSeparator, foreground: m.theme.Muted},
-			run{text: redactDiagnosticText(compactReplyText(reply.Text)), foreground: m.theme.Muted, italic: true},
+			run{Text: composerMetadataSeparator, Foreground: m.theme.Muted},
+			run{Text: redactDiagnosticText(compactReplyText(reply.Text)), Foreground: m.theme.Muted, Italic: true},
 		)
 	}
 	return segments
@@ -178,11 +178,11 @@ func composerReplySegments(m shellModel) []run {
 func composerMetadataSegments(m shellModel) []run {
 	state, color := composerStateLabel(m)
 	return []run{
-		{text: "✉ Chat", foreground: m.theme.Accent, bold: true},
-		{text: composerMetadataSeparator, foreground: m.theme.Muted},
-		{text: composerChannelLabel(m), foreground: m.theme.Foreground, bold: true},
-		{text: composerMetadataSeparator, foreground: m.theme.Muted},
-		{text: state, foreground: color, bold: state != "ready"},
+		{Text: "✉ Chat", Foreground: m.theme.Accent, Bold: true},
+		{Text: composerMetadataSeparator, Foreground: m.theme.Muted},
+		{Text: composerChannelLabel(m), Foreground: m.theme.Foreground, Bold: true},
+		{Text: composerMetadataSeparator, Foreground: m.theme.Muted},
+		{Text: state, Foreground: color, Bold: state != "ready"},
 	}
 }
 

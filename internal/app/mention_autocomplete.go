@@ -165,10 +165,10 @@ func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []run {
 		return nil
 	}
 	selected := mentionSelectedIndex(m, matches)
-	segments := []run{{text: "@", foreground: m.theme.Accent, bold: true}}
+	segments := []run{{Text: "@", Foreground: m.theme.Accent, Bold: true}}
 	for i, entry := range matches {
 		if i > 0 {
-			segments = append(segments, run{text: " ", foreground: m.theme.Muted})
+			segments = append(segments, run{Text: " ", Foreground: m.theme.Muted})
 		}
 		label := entry.Name()
 		if mention := entry.MentionName(); mention != label {
@@ -179,14 +179,14 @@ func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []run {
 		}
 		if i == selected {
 			segments = append(segments, run{
-				text:       "[" + label + "]",
-				foreground: m.theme.Accent,
-				bold:       true,
+				Text:       "[" + label + "]",
+				Foreground: m.theme.Accent,
+				Bold:       true,
 			})
 			continue
 		}
-		segments = append(segments, run{text: label, foreground: m.theme.Muted})
+		segments = append(segments, run{Text: label, Foreground: m.theme.Muted})
 	}
-	segments = append(segments, run{text: "  tab", foreground: m.theme.Muted, italic: true})
+	segments = append(segments, run{Text: "  tab", Foreground: m.theme.Muted, Italic: true})
 	return segments
 }

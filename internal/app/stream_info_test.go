@@ -234,7 +234,7 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 	}
 
 	// Type "fort" to search for Fortnite categories; each keystroke debounces.
-	model.overlays.categoryPicker.query = ""
+	model.overlays.categoryPicker.Query = ""
 	for _, r := range "fort" {
 		updated, cmd = handleCategoryPickerKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
 		model = updated
@@ -284,7 +284,7 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("example", cfg)
 	setStreamInfoCategory(&model, "Old Game", "1")
-	model.overlays.categoryPicker = categoryPickerState{filterList: filterList{query: "fort"}}
+	model.overlays.categoryPicker = categoryPickerState{filterList: filterList{Query: "fort"}}
 	model.overlays.active = overlayCategory
 
 	updated, _ := handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})

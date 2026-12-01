@@ -47,7 +47,7 @@ func openCategoryPicker(m *shellModel) tea.Cmd {
 	// The generation carries over (bumped) rather than resetting to zero: a
 	// search still in flight from a previous open must stay stale.
 	m.overlays.categoryPicker = categoryPickerState{
-		filterList: filterList{query: query},
+		filterList: filterList{Query: query},
 		generation: m.overlays.categoryPicker.generation + 1,
 	}
 	return scheduleCategorySearch(m)
@@ -63,7 +63,7 @@ func resetCategoryPicker(m *shellModel) {
 // pasteIntoCategoryPicker adds pasted text to the query and debounces the
 // search, as typing does.
 func pasteIntoCategoryPicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	if m.overlays.categoryPicker.paste(text, func() int { return len(categoryPickerEntries(m)) }).queryChanged {
+	if m.overlays.categoryPicker.Paste(text, func() int { return len(categoryPickerEntries(m)) }).QueryChanged {
 		return m, debounceCategorySearch(&m)
 	}
 	return m, nil
@@ -79,9 +79,9 @@ func handleCategoryPickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea
 	}
 	picker := &m.overlays.categoryPicker
 	status := picker.status(m.services.broadcast)
-	page := filterListPage(m.layout().overlay, filterListHeaderRows(status))
+	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(status))
 	rows := func() int { return len(categoryPickerEntries(m)) }
-	if handleFilterListKey(msg, &picker.filterList, rows, page).queryChanged {
+	if handleFilterListKey(msg, &picker.filterList, rows, page).QueryChanged {
 		return m, debounceCategorySearch(&m)
 	}
 	return m, nil
@@ -93,7 +93,7 @@ func handleCategoryPickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea
 // pinned first entry clears the category entirely.
 func commitCategoryPickerSelection(m shellModel) (shellModel, tea.Cmd) {
 	entries := categoryPickerEntries(m)
-	selected := entries[drawnSelection(m.overlays.categoryPicker.selected, len(entries))]
+	selected := entries[drawnSelection(m.overlays.categoryPicker.Selected, len(entries))]
 	m.streamInfo.setCategory(selected)
 	closeOverlay(&m, overlayCategory)
 	return m, nil
@@ -127,7 +127,7 @@ func debounceCategorySearch(m *shellModel) tea.Cmd {
 // model's current generation when the response (or a superseding debounce
 // tick) arrives, so stale results from an old query are discarded.
 func scheduleCategorySearch(m *shellModel) tea.Cmd {
-	query := strings.TrimSpace(m.overlays.categoryPicker.query)
+	query := strings.TrimSpace(m.overlays.categoryPicker.Query)
 	generation := m.overlays.categoryPicker.generation
 	if !m.services.broadcast.Has(broadcast.FeatureCategories) || query == "" {
 		m.overlays.categoryPicker.loading = false
@@ -162,7 +162,7 @@ func onCategoryPickerResults(m *shellModel, msg categoryPickerResultsMsg) {
 	}
 	m.overlays.categoryPicker.err = ""
 	m.overlays.categoryPicker.results = msg.results
-	m.overlays.categoryPicker.selected = 0
+	m.overlays.categoryPicker.Selected = 0
 }
 
 func categoryPickerView(m shellModel, layout shellLayout) string {
@@ -172,26 +172,26 @@ func categoryPickerView(m shellModel, layout shellLayout) string {
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return stylePickerLines(m, categoryPickerRows(m, width, height), width)
+			return stylePickerLines(tokens(m), categoryPickerRows(m, width, height), width)
 		},
 	})
 }
 
 func categoryPickerRows(m shellModel, width, height int) filterListRows {
 	picker := m.overlays.categoryPicker
-	header := queryHeader("Category search", picker.query)
+	header := queryHeader("Category search", picker.Query)
 	entries := categoryPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = entry.Name
 	}
 	view := filterListView{
-		header:   header,
-		status:   picker.status(m.services.broadcast),
-		labels:   labels,
-		selected: picker.selected,
+		Header:   header,
+		Status:   picker.status(m.services.broadcast),
+		Labels:   labels,
+		Selected: picker.Selected,
 	}
-	return view.rows(width, height)
+	return view.Rows(width, height)
 }
 
 // status is the note the picker draws under its header, so the typed query
@@ -206,7 +206,7 @@ func (s categoryPickerState) status(session *broadcast.Session) string {
 		return "searching..."
 	case s.err != "":
 		return s.err
-	case strings.TrimSpace(s.query) == "":
+	case strings.TrimSpace(s.Query) == "":
 		return "type to search Twitch categories"
 	}
 	return ""

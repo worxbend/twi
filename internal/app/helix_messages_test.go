@@ -41,7 +41,7 @@ func helixScreenCases() []helixScreenCase {
 			name:   "clip",
 			open:   func(*shellHarness) {},
 			result: func(_ *shellHarness, err error) tea.Msg { return clipCreatedMsg{channel: "example", err: err} },
-			stored: func(h *shellHarness) string { return h.channel("example").composer.notice.text },
+			stored: func(h *shellHarness) string { return h.channel("example").composer.notice.Text },
 		},
 		{
 			name: "category picker",

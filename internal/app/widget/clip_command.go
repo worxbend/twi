@@ -1,4 +1,4 @@
-package app
+package widget
 
 import (
 	"errors"
@@ -15,7 +15,7 @@ import (
 // the last 30-60 seconds at the moment of the call. They're kept purely to
 // echo the requested range back to the user alongside the clip's edit URL,
 // as a reminder of what to trim to in Twitch's own clip editor.
-type clipOffsets struct {
+type ClipOffsets struct {
 	HasStart   bool
 	StartLabel string
 	StartAgo   time.Duration
@@ -30,33 +30,33 @@ type clipOffsets struct {
 // a /clip command at all, so callers know to intercept it instead of
 // sending it as chat text; when ok is true and err is non-nil, draft was a
 // /clip command with invalid arguments.
-func parseClipCommand(draft string) (offsets clipOffsets, ok bool, err error) {
+func ParseClipCommand(draft string) (offsets ClipOffsets, ok bool, err error) {
 	fields := strings.Fields(strings.TrimSpace(draft))
 	if len(fields) == 0 || !strings.EqualFold(fields[0], "/clip") {
-		return clipOffsets{}, false, nil
+		return ClipOffsets{}, false, nil
 	}
-	const usage = "usage: /clip [T-<offset>] [T-<offset>], e.g. /clip T-5m or /clip T-4m T-2m"
+	const Usage = "usage: /clip [T-<offset>] [T-<offset>], e.g. /clip T-5m or /clip T-4m T-2m"
 
 	args := fields[1:]
 	if len(args) > 2 {
-		return clipOffsets{}, true, errors.New(usage)
+		return ClipOffsets{}, true, errors.New(Usage)
 	}
 	if len(args) >= 1 {
-		ago, label, parseErr := parseClipOffset(args[0])
+		ago, label, parseErr := ParseClipOffset(args[0])
 		if parseErr != nil {
-			return clipOffsets{}, true, parseErr
+			return ClipOffsets{}, true, parseErr
 		}
 		offsets.HasStart = true
 		offsets.StartAgo = ago
 		offsets.StartLabel = label
 	}
 	if len(args) == 2 {
-		ago, label, parseErr := parseClipOffset(args[1])
+		ago, label, parseErr := ParseClipOffset(args[1])
 		if parseErr != nil {
-			return clipOffsets{}, true, parseErr
+			return ClipOffsets{}, true, parseErr
 		}
 		if ago >= offsets.StartAgo {
-			return clipOffsets{}, true, errors.New("start offset must be further in the past than end offset (e.g. /clip T-4m T-2m)")
+			return ClipOffsets{}, true, errors.New("start offset must be further in the past than end offset (e.g. /clip T-4m T-2m)")
 		}
 		offsets.HasEnd = true
 		offsets.EndAgo = ago
@@ -67,7 +67,7 @@ func parseClipCommand(draft string) (offsets clipOffsets, ok bool, err error) {
 
 // parseClipOffset parses one "T-<number><unit>" token (unit is s, m, or h),
 // returning how long ago it refers to and a normalized label for display.
-func parseClipOffset(token string) (time.Duration, string, error) {
+func ParseClipOffset(token string) (time.Duration, string, error) {
 	invalid := fmt.Errorf("invalid offset %q, expected T-<number><s|m|h>, e.g. T-5m", token)
 	lower := strings.ToLower(strings.TrimSpace(token))
 	if !strings.HasPrefix(lower, "t-") || len(lower) < 3 {
@@ -98,7 +98,7 @@ func parseClipOffset(token string) (time.Duration, string, error) {
 
 // formatClipOffsets renders the requested range for display, or "" when the
 // command had no offsets at all (a plain "/clip").
-func formatClipOffsets(offsets clipOffsets) string {
+func FormatClipOffsets(offsets ClipOffsets) string {
 	switch {
 	case offsets.HasStart && offsets.HasEnd:
 		return "requested " + offsets.StartLabel + " ago -> " + offsets.EndLabel + " ago"

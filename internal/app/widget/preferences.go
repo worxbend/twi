@@ -1,4 +1,4 @@
-package app
+package widget
 
 import (
 	"context"
@@ -20,19 +20,19 @@ type PreferencesStore interface {
 
 // preferencesSavedMsg reports one finished save. seq numbers the save, so
 // the shell reports only the outcome of the newest one.
-type preferencesSavedMsg struct {
-	seq   uint64
-	label string
-	err   error
+type PreferencesSavedMsg struct {
+	Seq   uint64
+	Label string
+	Err   error
 }
 
 // preferenceSaving numbers the shell's saves. Saves run as commands, off the
 // UI loop: a slow or hung filesystem must not freeze input and rendering.
-type preferenceSaving struct {
+type PreferenceSaving struct {
 	// seq is the newest save the shell asked for.
-	seq uint64
+	Seq uint64
 	// writer is shared by every copy of the model; nil means no store.
-	writer *preferenceWriter
+	Writer *PreferenceWriter
 }
 
 // preferenceWriter runs saves one at a time and never writes a snapshot older
@@ -40,49 +40,49 @@ type preferenceSaving struct {
 // quick toggles may reach the store in either order; each save carries the
 // whole snapshot, so skipping the older one loses nothing. It also tries each
 // snapshot at most once, so the save on exit never repeats a command's save.
-type preferenceWriter struct {
-	store  PreferencesStore
-	mu     sync.Mutex
-	newest uint64
+type PreferenceWriter struct {
+	Store  PreferencesStore
+	Mu     sync.Mutex
+	Newest uint64
 	// newestErr is the outcome of the save numbered newest.
-	newestErr error
+	NewestErr error
 }
 
-func newPreferenceSaving(store PreferencesStore) preferenceSaving {
+func NewPreferenceSaving(store PreferencesStore) PreferenceSaving {
 	if store == nil {
-		return preferenceSaving{}
+		return PreferenceSaving{}
 	}
-	return preferenceSaving{writer: &preferenceWriter{store: store}}
+	return PreferenceSaving{Writer: &PreferenceWriter{Store: store}}
 }
 
 // save returns the command that saves prefs and reports the outcome under
 // label. Without a store it returns nil: there is nothing to report.
-func (s *preferenceSaving) save(label string, prefs config.UIPreferences) tea.Cmd {
-	if s.writer == nil {
+func (s *PreferenceSaving) Save(label string, prefs config.UIPreferences) tea.Cmd {
+	if s.Writer == nil {
 		return nil
 	}
-	s.seq++
-	seq, writer := s.seq, s.writer
+	s.Seq++
+	seq, writer := s.Seq, s.Writer
 	return func() tea.Msg {
-		return preferencesSavedMsg{seq: seq, label: label, err: writer.write(seq, prefs)}
+		return PreferencesSavedMsg{Seq: seq, Label: label, Err: writer.Write(seq, prefs)}
 	}
 }
 
-func (w *preferenceWriter) write(seq uint64, prefs config.UIPreferences) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+func (w *PreferenceWriter) Write(seq uint64, prefs config.UIPreferences) error {
+	w.Mu.Lock()
+	defer w.Mu.Unlock()
 	switch {
-	case seq < w.newest:
+	case seq < w.Newest:
 		// A newer snapshot was already written or tried; this result is
 		// superseded and the shell ignores it.
 		return nil
-	case seq == w.newest:
+	case seq == w.Newest:
 		// This snapshot was already tried; its outcome stands.
-		return w.newestErr
+		return w.NewestErr
 	}
-	w.newest = seq
-	w.newestErr = w.store.Save(prefs)
-	return w.newestErr
+	w.Newest = seq
+	w.NewestErr = w.Store.Save(prefs)
+	return w.NewestErr
 }
 
 // flush saves prefs, the shell's newest snapshot, unless that save was
@@ -90,8 +90,8 @@ func (w *preferenceWriter) write(seq uint64, prefs config.UIPreferences) error {
 // commands still pending when it quits, so the newest save may never have
 // run. A save still stuck on a hung file system is left running: the
 // process is exiting.
-func (s preferenceSaving) flush(ctx context.Context, prefs config.UIPreferences) error {
-	if s.writer == nil || s.seq == 0 {
+func (s PreferenceSaving) Flush(ctx context.Context, prefs config.UIPreferences) error {
+	if s.Writer == nil || s.Seq == 0 {
 		return nil
 	}
 	done := make(chan error, 1)
@@ -104,7 +104,7 @@ func (s preferenceSaving) flush(ctx context.Context, prefs config.UIPreferences)
 			slog.Default().Error("preferences save panicked", slog.String("panic", fmt.Sprint(recovered)))
 			done <- errors.New("internal error")
 		}()
-		done <- s.writer.write(s.seq, prefs)
+		done <- s.Writer.Write(s.Seq, prefs)
 	}()
 	select {
 	case err := <-done:
@@ -114,27 +114,12 @@ func (s preferenceSaving) flush(ctx context.Context, prefs config.UIPreferences)
 	}
 }
 
-// savePreferencesOnExit flushes the final shell's preferences within
-// terminal.saveWait. The shell has no status bar any more, so a failure goes
-// to terminal.stderr and the debug log.
-func savePreferencesOnExit(ctx context.Context, final shellModel, terminal shellTerminal) {
-	wait, cancel := context.WithTimeout(ctx, terminal.saveWait)
-	defer cancel()
-	err := final.settings.saving.flush(wait, final.settings.prefs)
-	if err == nil {
-		return
-	}
-	reason := config.RedactDisplayValue(err.Error())
-	final.debugLogger.Log(ctx, debugEventPreferencesExitSaveFailed, slog.String(debugKeyError, reason))
-	fmt.Fprintf(terminal.stderr, "twi: UI preferences may not be saved: %s\n", reason)
-}
-
 // failureFeedback is the status text for msg: set only when msg is the
 // newest save and it failed. A success needs no text, because the change
 // was reported when it was made.
-func (s preferenceSaving) failureFeedback(msg preferencesSavedMsg) (string, bool) {
-	if msg.seq != s.seq || msg.err == nil {
+func (s PreferenceSaving) FailureFeedback(msg PreferencesSavedMsg) (string, bool) {
+	if msg.Seq != s.Seq || msg.Err == nil {
 		return "", false
 	}
-	return msg.label + " (not saved: " + config.RedactDisplayValue(msg.err.Error()) + ")", true
+	return msg.Label + " (not saved: " + config.RedactDisplayValue(msg.Err.Error()) + ")", true
 }

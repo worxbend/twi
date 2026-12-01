@@ -24,7 +24,7 @@ func openChannel(m *shellModel, channel string) {
 	m.after.refreshActiveChannel()
 	if !alreadyOpen {
 		joinChannelOnTransport(*m, name)
-		m.activity.add(activityEntry{
+		m.activity.Add(activityEntry{
 			Kind: activityChannel,
 			Text: fmt.Sprintf("opened #%s", name),
 		})
@@ -44,7 +44,7 @@ func closeChannel(m *shellModel, channel string) {
 		return
 	}
 	partChannelOnTransport(*m, name)
-	m.activity.add(activityEntry{
+	m.activity.Add(activityEntry{
 		Kind: activityChannel,
 		Text: fmt.Sprintf("closed #%s", name),
 	})

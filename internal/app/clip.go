@@ -25,9 +25,9 @@ type clipCreatedMsg struct {
 func scheduleClipCreate(m *shellModel, state *channelState, offsets clipOffsets) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureClips) {
 		state.composer.notice = statusNotice{
-			kind: noticeError,
-			text: "clip: unavailable (requires Twitch API credentials; run `twi login`)",
-			at:   m.frames.lastFrameAt,
+			Kind: noticeError,
+			Text: "clip: unavailable (requires Twitch API credentials; run `twi login`)",
+			At:   m.frames.lastFrameAt,
 		}
 		return nil
 	}
@@ -35,7 +35,7 @@ func scheduleClipCreate(m *shellModel, state *channelState, offsets clipOffsets)
 	channel := state.name
 	target := broadcast.ClipTarget{Login: channel, ID: state.broadcaster.id}
 
-	state.composer.notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: m.frames.lastFrameAt}
+	state.composer.notice = statusNotice{Kind: noticeProgress, Text: "clip: creating...", At: m.frames.lastFrameAt}
 
 	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		result, err := session.CreateClip(ctx, target)
@@ -56,9 +56,9 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 	}
 	if msg.err != nil {
 		state.composer.notice = statusNotice{
-			kind: noticeError,
-			text: "clip: " + clipErrorMessage(msg.err),
-			at:   m.frames.lastFrameAt,
+			Kind: noticeError,
+			Text: "clip: " + clipErrorMessage(msg.err),
+			At:   m.frames.lastFrameAt,
 		}
 		return
 	}
@@ -69,8 +69,8 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 		created = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
 		activityText = "Clip created (" + rangeLabel + "): " + msg.clip.EditURL
 	}
-	state.composer.notice = statusNotice{kind: noticeSuccess, text: created, at: m.frames.lastFrameAt}
-	m.activity.add(activityEntry{
+	state.composer.notice = statusNotice{Kind: noticeSuccess, Text: created, At: m.frames.lastFrameAt}
+	m.activity.Add(activityEntry{
 		Kind:    activityClip,
 		Channel: msg.channel,
 		Text:    activityText,
@@ -83,5 +83,5 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 // broadcaster isn't currently live.
 func clipErrorMessage(err error) string {
 	return helixUserMessage(err, "your Twitch login is missing the clips:edit scope (or the token expired); run `twi login` to re-authenticate",
-		helixErrorCase{matches: broadcast.IsClipCreationUnavailable, message: "clips aren't available: you are not currently live"})
+		helixErrorCase{Matches: broadcast.IsClipCreationUnavailable, Message: "clips aren't available: you are not currently live"})
 }

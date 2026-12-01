@@ -27,11 +27,11 @@ func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 	if !ok || !entry.Present {
 		t.Fatalf("join did not mark chatter present: found=%v", ok)
 	}
-	if len(model.activity.entries) != 1 || !strings.Contains(model.activity.entries[0].Text, "newviewer joined") {
-		t.Fatalf("activity log = %+v, want a 'newviewer joined' entry", model.activity.entries)
+	if len(model.activity.Entries) != 1 || !strings.Contains(model.activity.Entries[0].Text, "newviewer joined") {
+		t.Fatalf("activity log = %+v, want a 'newviewer joined' entry", model.activity.Entries)
 	}
-	if model.activity.entries[0].Kind != activityMembership {
-		t.Fatalf("activity kind = %q, want %q", model.activity.entries[0].Kind, activityMembership)
+	if model.activity.Entries[0].Kind != activityMembership {
+		t.Fatalf("activity kind = %q, want %q", model.activity.Entries[0].Kind, activityMembership)
 	}
 
 	updated, _ = model.Update(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
@@ -41,8 +41,8 @@ func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 	if entry, _ = activeChannelState(model).roster.Lookup("newviewer"); entry.Present {
 		t.Fatal("part did not clear presence")
 	}
-	if len(model.activity.entries) != 2 || !strings.Contains(model.activity.entries[1].Text, "newviewer left") {
-		t.Fatalf("activity log = %+v, want a 'newviewer left' entry", model.activity.entries)
+	if len(model.activity.Entries) != 2 || !strings.Contains(model.activity.Entries[1].Text, "newviewer left") {
+		t.Fatalf("activity log = %+v, want a 'newviewer left' entry", model.activity.Entries)
 	}
 }
 
@@ -66,10 +66,10 @@ func TestMembershipBurstCollapsesIntoOneSummaryRow(t *testing.T) {
 	// that is rewritten in place - so a reconnect burst costs a bounded
 	// number of lines rather than one per join.
 	want := membershipActivityBurst + 1
-	if got := len(model.activity.entries); got != want {
+	if got := len(model.activity.Entries); got != want {
 		t.Fatalf("activity log rows after %d joins = %d, want %d", joins, got, want)
 	}
-	summary := model.activity.entries[len(model.activity.entries)-1].Text
+	summary := model.activity.Entries[len(model.activity.Entries)-1].Text
 	if !strings.Contains(summary, "more joined/left") {
 		t.Fatalf("last row = %q, want a collapsed burst summary", summary)
 	}

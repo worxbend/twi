@@ -43,7 +43,7 @@ func formatStatusMetrics(m shellModel, now time.Time, debugRecording bool) strin
 	parts := statusMetricParts(m, now, debugRecording)
 	texts := make([]string, 0, len(parts))
 	for _, part := range parts {
-		texts = append(texts, part.text)
+		texts = append(texts, part.Text)
 	}
 	return strings.Join(texts, " ")
 }

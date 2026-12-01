@@ -122,7 +122,7 @@ func onStreamMarkerCreated(m *shellModel, msg streamMarkerCreatedMsg) {
 // video while a broadcast is in progress).
 func streamMarkersErrorMessage(err error) string {
 	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+3).",
-		helixErrorCase{matches: broadcast.IsNoVideoFound, message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
+		helixErrorCase{Matches: broadcast.IsNoVideoFound, Message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
 }
 
 func handleStreamMarkersKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
@@ -137,7 +137,7 @@ func handleStreamMarkersKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.
 			m.markers.editor = lineEditor{}
 			return m, scheduleCreateMarker(&m, description)
 		default:
-			m.markers.editor.handleKey(msg)
+			m.markers.editor.HandleKey(msg)
 		}
 		return m, nil
 	}
@@ -152,7 +152,7 @@ func handleStreamMarkersKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.
 			return m, nil
 		}
 		m.markers.editing = true
-		m.markers.editor = lineEditor{maxRunes: markerDescriptionMaxRunes}
+		m.markers.editor = lineEditor{MaxRunes: markerDescriptionMaxRunes}
 		m.markers.createErr = ""
 		m.markers.createOK = false
 	case "esc":
@@ -182,7 +182,7 @@ func streamMarkersView(m shellModel, layout shellLayout) string {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
 	lines := streamMarkersLines(m, contentWidth, layout.body.contentHeight)
-	content := strings.Join(styleFormLines(m, lines, contentWidth), "\n")
+	content := strings.Join(styleFormLines(tokens(m), lines, contentWidth), "\n")
 	if !layout.body.framed {
 		return fitBlock(content, layout.width, layout.body.height)
 	}
@@ -207,15 +207,15 @@ func streamMarkersLines(m shellModel, width, height int) []formLine {
 	switch {
 	case !m.services.broadcast.Has(broadcast.FeatureMarkers):
 		lines = []formLine{
-			{text: streamMarkersPaneHeader, kind: formHeader},
-			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},
-			{text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", kind: formQuiet},
+			{Text: streamMarkersPaneHeader, Kind: formHeader},
+			{Text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", Kind: formError},
+			{Text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", Kind: formQuiet},
 		}
 	case m.markers.loading && !m.markers.loaded:
-		lines = []formLine{{text: streamMarkersPaneHeader, kind: formHeader}, {text: " Loading markers...", kind: formQuiet}}
+		lines = []formLine{{Text: streamMarkersPaneHeader, Kind: formHeader}, {Text: " Loading markers...", Kind: formQuiet}}
 	case m.markers.loadErr != "":
 		lines = append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, termtext.WrapIndented("Load failed: "+m.markers.loadErr, " ", width)...)...)
-		lines = append(lines, formLine{text: " Reopen the tab (alt+3) to retry.", kind: formQuiet})
+		lines = append(lines, formLine{Text: " Reopen the tab (alt+3) to retry.", Kind: formQuiet})
 	default:
 		lines = streamMarkerListLines(m, width, height)
 	}
@@ -228,19 +228,19 @@ func streamMarkerListLines(m shellModel, width, height int) []formLine {
 	var header formLine
 	switch {
 	case m.markers.editing:
-		header = formLine{text: " New marker description (enter=save, esc=cancel): " + m.markers.editor.String() + "█", kind: formHeader}
+		header = formLine{Text: " New marker description (enter=save, esc=cancel): " + m.markers.editor.String() + "█", Kind: formHeader}
 	case m.markers.creating:
-		header = formLine{text: streamMarkersPaneHeader + " (creating marker...)", kind: formHeader}
+		header = formLine{Text: streamMarkersPaneHeader + " (creating marker...)", Kind: formHeader}
 	case m.markers.createErr != "":
 		return append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, termtext.WrapIndented("Create failed: "+m.markers.createErr, " ", width)...)...)
 	case m.markers.createOK:
-		header = formLine{text: streamMarkersPaneHeader + " (marker created!)", kind: formSuccess}
+		header = formLine{Text: streamMarkersPaneHeader + " (marker created!)", Kind: formSuccess}
 	default:
-		header = formLine{text: streamMarkersPaneHeader + " (enter=add marker, up/down=select)", kind: formHeader}
+		header = formLine{Text: streamMarkersPaneHeader + " (enter=add marker, up/down=select)", Kind: formHeader}
 	}
 	lines := []formLine{header}
 	if len(m.markers.markers) == 0 {
-		lines = append(lines, formLine{text: "  no markers yet for the current stream/video", kind: formQuiet})
+		lines = append(lines, formLine{Text: "  no markers yet for the current stream/video", Kind: formQuiet})
 		return lines
 	}
 	// The pane draws a window around the selection rather than truncating the
@@ -257,7 +257,7 @@ func streamMarkerListLines(m shellModel, width, height int) []formLine {
 		if description == "" {
 			description = "(no description)"
 		}
-		lines = append(lines, formLine{text: fmt.Sprintf("%s%s  %s", prefix, formatMarkerPosition(marker.PositionSeconds), description), kind: kind})
+		lines = append(lines, formLine{Text: fmt.Sprintf("%s%s  %s", prefix, formatMarkerPosition(marker.PositionSeconds), description), Kind: kind})
 	}
 	return lines
 }

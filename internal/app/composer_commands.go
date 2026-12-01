@@ -40,9 +40,9 @@ func requireOpenChannel(m shellModel, state *channelState, _ string) (shellModel
 		return m, nil, false
 	}
 	state.composer.notice = statusNotice{
-		kind: noticeError,
-		text: "no channel open: /channels or " + channelPickerKeyHint,
-		at:   m.frames.lastFrameAt,
+		Kind: noticeError,
+		Text: "no channel open: /channels or " + channelPickerKeyHint,
+		At:   m.frames.lastFrameAt,
 	}
 	return m, nil, true
 }
@@ -55,7 +55,7 @@ func clipCommand(m shellModel, state *channelState, draft string) (shellModel, t
 		return m, nil, false
 	}
 	if parseErr != nil {
-		state.composer.notice = statusNotice{kind: noticeError, text: "clip: " + parseErr.Error(), at: m.frames.lastFrameAt}
+		state.composer.notice = statusNotice{Kind: noticeError, Text: "clip: " + parseErr.Error(), At: m.frames.lastFrameAt}
 		return m, nil, true
 	}
 	state.composer.clearDraft()

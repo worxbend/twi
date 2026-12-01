@@ -1,11 +1,11 @@
 //go:build !unix
 
-package app
+package widget
 
 import "time"
 
 // sampleProcessCPUTime has no portable stdlib-only implementation on
 // non-Unix platforms (e.g. Windows); CPU% is shown as unavailable there.
-func sampleProcessCPUTime() (time.Duration, bool) {
+func SampleProcessCPUTime() (time.Duration, bool) {
 	return 0, false
 }

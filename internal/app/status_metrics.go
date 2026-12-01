@@ -112,7 +112,7 @@ func applyStreamStatusResults(m *shellModel, results []broadcast.StreamInfo) {
 			if result.Live {
 				text = "stream went live"
 			}
-			m.activity.add(activityEntry{
+			m.activity.Add(activityEntry{
 				Kind:    activityStreamStatus,
 				Channel: state.name,
 				Text:    text,

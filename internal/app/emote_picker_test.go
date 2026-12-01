@@ -52,7 +52,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 
 	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune("champ"))})
 	model = updated.(shellModel)
-	if got, want := model.overlays.emotePicker.query, "champ"; got != want {
+	if got, want := model.overlays.emotePicker.Query, "champ"; got != want {
 		t.Fatalf("emote picker query = %q, want %q", got, want)
 	}
 	entries := visibleEmotePickerEntries(model)

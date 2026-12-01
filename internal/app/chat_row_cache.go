@@ -205,8 +205,9 @@ func (c *chatRowCache) clear() {
 // A settled message with an ID reuses the line stored on its row entry.
 // Animating rows and rows with no ID are painted every time.
 func styledChatLine(m shellModel, block chatRowBlock, rowIndex int, row render.Row, style chatLineStyle) string {
+	style.colors.muted = style.muted
 	if block.animating || block.message == nil || block.message.ID == "" {
-		return messageRowColored(block, rowIndex, row, style.rowWidth, style.colors, style.muted)
+		return messageRowColored(block, rowIndex, row, style.rowWidth, style.colors)
 	}
 	key := styledRowKey{
 		row:             rowIndex,
@@ -221,7 +222,7 @@ func styledChatLine(m shellModel, block chatRowBlock, rowIndex int, row render.R
 	if line, ok := cache.lookupStyled(block.message.ID, key); ok {
 		return line
 	}
-	line := messageRowColored(block, rowIndex, row, style.rowWidth, style.colors, style.muted)
+	line := messageRowColored(block, rowIndex, row, style.rowWidth, style.colors)
 	cache.storeStyled(block.message.ID, key, line)
 	return line
 }

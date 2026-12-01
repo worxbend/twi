@@ -116,7 +116,7 @@ func TestNoticesExpireByFrameClock(t *testing.T) {
 	h := noticeHarness(t)
 	h.send(frameMsg{At: start})
 	h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-	h.channel("example").composer.notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: start}
+	h.channel("example").composer.notice = statusNotice{Kind: noticeProgress, Text: "clip: creating...", At: start}
 
 	h.send(frameMsg{At: start.Add(statusNoticeLifetime - time.Millisecond)})
 	if got := h.notice(); got != "clip: creating... | layout grouped" {
@@ -140,16 +140,16 @@ func TestStatusNoticeVisible(t *testing.T) {
 		now    time.Time
 		want   bool
 	}{
-		{name: "empty", notice: statusNotice{kind: noticeInfo, at: at}, now: at, want: false},
-		{name: "fresh", notice: statusNotice{kind: noticeInfo, text: "x", at: at}, now: at, want: true},
-		{name: "just before expiry", notice: statusNotice{kind: noticeError, text: "x", at: at}, now: at.Add(statusNoticeLifetime - 1), want: true},
-		{name: "expired", notice: statusNotice{kind: noticeSuccess, text: "x", at: at}, now: at.Add(statusNoticeLifetime), want: false},
-		{name: "progress never expires", notice: statusNotice{kind: noticeProgress, text: "x", at: at}, now: at.Add(time.Hour), want: true},
-		{name: "stopped frame clock", notice: statusNotice{kind: noticeInfo, text: "x", at: at}, now: time.Time{}, want: true},
+		{name: "empty", notice: statusNotice{Kind: noticeInfo, At: at}, now: at, want: false},
+		{name: "fresh", notice: statusNotice{Kind: noticeInfo, Text: "x", At: at}, now: at, want: true},
+		{name: "just before expiry", notice: statusNotice{Kind: noticeError, Text: "x", At: at}, now: at.Add(statusNoticeLifetime - 1), want: true},
+		{name: "expired", notice: statusNotice{Kind: noticeSuccess, Text: "x", At: at}, now: at.Add(statusNoticeLifetime), want: false},
+		{name: "progress never expires", notice: statusNotice{Kind: noticeProgress, Text: "x", At: at}, now: at.Add(time.Hour), want: true},
+		{name: "stopped frame clock", notice: statusNotice{Kind: noticeInfo, Text: "x", At: at}, now: time.Time{}, want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.notice.visible(tt.now); got != tt.want {
+			if got := tt.notice.Visible(tt.now); got != tt.want {
 				t.Fatalf("visible(%v) = %v, want %v", tt.now, got, tt.want)
 			}
 		})

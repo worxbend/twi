@@ -46,7 +46,7 @@ func refreshPaletteReveal(m *shellModel, visible []commandPaletteCommand, now ti
 	if layout.overlay.framed {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
-	lines := paletteRows(visible, m.overlays.palette.filterList, contentWidth, layout.overlay.contentHeight).lines
+	lines := paletteRows(visible, m.overlays.palette.filterList, contentWidth, layout.overlay.contentHeight).Lines
 	key := strings.Join(lines, "\x00")
 	if key == m.frames.paletteRevealKey {
 		m.frames.paletteRevealSeq.Advance(now)
@@ -103,10 +103,10 @@ func handleCommandPaletteKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea
 	list := &m.overlays.palette.filterList
 	var visible []commandPaletteCommand
 	countVisible := func() int {
-		visible = filterCommandPaletteCommands(commands, list.query)
+		visible = filterCommandPaletteCommands(commands, list.Query)
 		return len(visible)
 	}
-	page := filterListPage(m.layout().overlay, filterListHeaderRows(""))
+	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(""))
 	handleFilterListKey(msg, list, countVisible, page)
 	refreshPaletteReveal(&m, visible, time.Now())
 	return m, nil
@@ -115,7 +115,7 @@ func handleCommandPaletteKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea
 // pasteIntoCommandPalette adds pasted text to the palette's query.
 func pasteIntoCommandPalette(m shellModel, text string) (shellModel, tea.Cmd) {
 	var visible []commandPaletteCommand
-	m.overlays.palette.paste(text, func() int {
+	m.overlays.palette.Paste(text, func() int {
 		visible = visibleCommandPaletteCommands(m)
 		return len(visible)
 	})
@@ -129,7 +129,7 @@ func executeCommandPaletteSelection(m shellModel) (shellModel, tea.Cmd) {
 		closeOverlay(&m, overlayPalette)
 		return m, nil
 	}
-	command := commands[drawnSelection(m.overlays.palette.selected, len(commands))]
+	command := commands[drawnSelection(m.overlays.palette.Selected, len(commands))]
 	closeOverlay(&m, overlayPalette)
 	// run mutates m, so it has to finish before m is returned: Go leaves the
 	// order of a plain operand and a call in one return list unspecified.
@@ -138,7 +138,7 @@ func executeCommandPaletteSelection(m shellModel) (shellModel, tea.Cmd) {
 }
 
 func visibleCommandPaletteCommands(m shellModel) []commandPaletteCommand {
-	return filterCommandPaletteCommands(commandPaletteCommands(m), m.overlays.palette.query)
+	return filterCommandPaletteCommands(commandPaletteCommands(m), m.overlays.palette.Query)
 }
 
 func filterCommandPaletteCommands(commands []commandPaletteCommand, query string) []commandPaletteCommand {
@@ -181,8 +181,8 @@ func commandPaletteView(m shellModel, layout shellLayout) string {
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
 			rows := commandPaletteRows(m, width, height)
-			rows.lines = paletteRevealedLines(m, rows.lines, width)
-			return stylePickerLines(m, rows, width)
+			rows.Lines = paletteRevealedLines(m, rows.Lines, width)
+			return stylePickerLines(tokens(m), rows, width)
 		},
 	})
 }
@@ -195,8 +195,8 @@ func commandPaletteRows(m shellModel, width, height int) filterListRows {
 // that shows list's query, with list's selection marked.
 func paletteRows(commands []commandPaletteCommand, list filterList, width, height int) filterListRows {
 	header := " Command"
-	if list.query != "" {
-		header += ": " + list.query
+	if list.Query != "" {
+		header += ": " + list.Query
 	}
 	labels := make([]string, len(commands))
 	for i, command := range commands {
@@ -205,6 +205,6 @@ func paletteRows(commands []commandPaletteCommand, list filterList, width, heigh
 			labels[i] += "  " + command.shortcut
 		}
 	}
-	view := filterListView{header: header, labels: labels, selected: list.selected, empty: filterListEmptyRow}
-	return view.rows(width, height)
+	view := filterListView{Header: header, Labels: labels, Selected: list.Selected, Empty: filterListEmptyRow}
+	return view.Rows(width, height)
 }

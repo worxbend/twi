@@ -69,7 +69,7 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 		t.Fatalf("send with no channel returned command %#v, want nil", cmd)
 	}
 	notice := activeChannelState(model).composer.notice
-	if notice.kind != noticeError || !strings.Contains(notice.text, "no channel open") {
+	if notice.Kind != noticeError || !strings.Contains(notice.Text, "no channel open") {
 		t.Fatalf("notice = %+v, want the no-channel error", notice)
 	}
 }
@@ -159,7 +159,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 
 	// A partial query keeps the real match first so enter opens #gamma, with
 	// the typed name offered after it.
-	model.overlays.channelPicker.query = "gam"
+	model.overlays.channelPicker.Query = "gam"
 	entries = channelPickerEntries(model)
 	if len(entries) != 2 || entries[0].login != "gamma" || !entries[0].followed {
 		t.Fatalf("filtered entries = %#v, want followed gamma first", entries)
@@ -170,7 +170,7 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 
 	// A name matching nothing is still offered verbatim, so unfollowed
 	// channels are reachable.
-	model.overlays.channelPicker.query = "somebodyelse"
+	model.overlays.channelPicker.Query = "somebodyelse"
 	entries = channelPickerEntries(model)
 	if len(entries) != 1 || entries[0].login != "somebodyelse" || !entries[0].literal {
 		t.Fatalf("entries for an unknown name = %#v, want a literal entry", entries)

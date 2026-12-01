@@ -101,7 +101,7 @@ func route(m *shellModel, msg tea.Msg) tea.Cmd {
 		m.metrics.channelMetricsTickScheduled = false
 		cmd = tea.Batch(resolveChannelMetricsCommand(*m), scheduleChannelMetricsTick(m))
 	case systemNotificationFlushMsg:
-		if summary, ok := m.notifications.release(msg); ok {
+		if summary, ok := m.notifications.Release(msg); ok {
 			env := m.shellEnv
 			cmd = systemNotificationCommand(env.lifetime, env.services.systemNotifier, env.debugLogger, summary)
 		}
@@ -161,8 +161,8 @@ func routeAsyncResult(m *shellModel, msg tea.Msg) tea.Cmd {
 	case clipCreatedMsg:
 		onClipCreated(m, msg)
 	case preferencesSavedMsg:
-		if feedback, failed := m.settings.saving.failureFeedback(msg); failed {
-			m.settings.notice = statusNotice{kind: noticeError, text: feedback, at: m.frames.lastFrameAt}
+		if feedback, failed := m.settings.saving.FailureFeedback(msg); failed {
+			m.settings.notice = statusNotice{Kind: noticeError, Text: feedback, At: m.frames.lastFrameAt}
 		}
 	}
 	return cmd

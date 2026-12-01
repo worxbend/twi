@@ -56,6 +56,7 @@ support package; production code must not import it.
 | `internal/cli/account` | Composition | L5 | `login`, `logout`, `account`, and `setup`. |
 | `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state. |
 | `internal/app/timeline` | Presentation | L4 | One channel's chat timeline: ingest, reveal settling, moderation redaction, the chatter roster, and filter predicates. No Bubble Tea types. |
+| `internal/app/widget` | Presentation | L4 | Shared TUI kit moved out of the shell package so package-lines stay under the ratchet: line editor, filter lists, keymap table, clip offsets, chat capability interfaces, status notices, components, activity log, status bar, notification throttle, and preference saving. It does not import `internal/app`. |
 | `internal/render` | Presentation | L4 | Normalized messages to width-bounded terminal rows. |
 | `internal/reveal` | Presentation | L4 | Chat-row reveal sequences and the bounded reveal queue. |
 | `internal/animation` | Presentation | L4 | Chrome text effects. |

@@ -92,27 +92,32 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 	})
 
 	t.Run("warns without leaking secrets", func(t *testing.T) {
-		warning := ""
-		for _, event := range gotEvents {
-			if event.Kind == twitch.EventConnection && event.Connection.Type == twitch.ConnectionEventReconnect && strings.Contains(event.Connection.Reason, "could not save") {
-				warning = event.Connection.Reason
-				break
-			}
-		}
-		if warning == "" {
-			t.Fatalf("events missing refresh persistence warning: %#v", gotEvents)
-		}
-		for _, want := range []string{"warning:", "using refreshed credentials in memory", "twi login", "env/config"} {
-			if !strings.Contains(warning, want) {
-				t.Fatalf("warning missing %q: %q", want, warning)
-			}
-		}
-		for _, forbidden := range []string{"old-access-token", "new-access-token", "old-refresh-token", "new-refresh-token", "client-secret"} {
-			if strings.Contains(warning, forbidden) {
-				t.Fatalf("warning leaked %q: %q", forbidden, warning)
-			}
-		}
+		assertRefreshPersistenceWarning(t, gotEvents)
 	})
+}
+
+func assertRefreshPersistenceWarning(t *testing.T, gotEvents []twitch.Event) {
+	t.Helper()
+	warning := ""
+	for _, event := range gotEvents {
+		if event.Kind == twitch.EventConnection && event.Connection.Type == twitch.ConnectionEventReconnect && strings.Contains(event.Connection.Reason, "could not save") {
+			warning = event.Connection.Reason
+			break
+		}
+	}
+	if warning == "" {
+		t.Fatalf("events missing refresh persistence warning: %#v", gotEvents)
+	}
+	for _, want := range []string{"warning:", "using refreshed credentials in memory", "twi login", "env/config"} {
+		if !strings.Contains(warning, want) {
+			t.Fatalf("warning missing %q: %q", want, warning)
+		}
+	}
+	for _, forbidden := range []string{"old-access-token", "new-access-token", "old-refresh-token", "new-refresh-token", "client-secret"} {
+		if strings.Contains(warning, forbidden) {
+			t.Fatalf("warning leaked %q: %q", forbidden, warning)
+		}
+	}
 }
 
 // TestIRCClientRefreshesMoreThanOnce covers a session that outlives two token

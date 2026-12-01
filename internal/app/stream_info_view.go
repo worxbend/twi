@@ -18,7 +18,7 @@ func streamInfoView(m shellModel, layout shellLayout) string {
 		contentWidth = clampMin(layout.width-4, 1)
 	}
 	lines := streamInfoLines(m, contentWidth, layout.body.contentHeight)
-	content := strings.Join(styleFormLines(m, lines, contentWidth), "\n")
+	content := strings.Join(styleFormLines(tokens(m), lines, contentWidth), "\n")
 	if !layout.body.framed {
 		return fitBlock(content, layout.width, layout.body.height)
 	}
@@ -43,17 +43,17 @@ func streamInfoLines(m shellModel, width, height int) []formLine {
 	switch {
 	case !m.services.broadcast.Has(broadcast.FeatureChannelInfo):
 		lines = []formLine{
-			{text: streamInfoTitleRow, kind: formHeader},
-			{text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", kind: formError},
-			{text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", kind: formQuiet},
+			{Text: streamInfoTitleRow, Kind: formHeader},
+			{Text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", Kind: formError},
+			{Text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", Kind: formQuiet},
 		}
 	case m.streamInfo.load.status == asyncInFlight && !m.streamInfo.loaded:
-		lines = []formLine{{text: streamInfoTitleRow, kind: formHeader}, {text: " Loading current stream info...", kind: formQuiet}}
+		lines = []formLine{{Text: streamInfoTitleRow, Kind: formHeader}, {Text: " Loading current stream info...", Kind: formQuiet}}
 	case m.streamInfo.load.status == asyncFailed:
 		// Twitch API error bodies run past one line; wrap them rather than
 		// cut off the actionable part.
 		lines = append(formLines(formHeader, streamInfoTitleRow), formLines(formError, termtext.WrapIndented("Load failed: "+m.streamInfo.load.err, " ", width)...)...)
-		lines = append(lines, formLine{text: " Reopen the tab (alt+2) to retry.", kind: formQuiet})
+		lines = append(lines, formLine{Text: " Reopen the tab (alt+2) to retry.", Kind: formQuiet})
 	default:
 		lines = streamInfoFieldLines(m, width)
 	}
@@ -85,7 +85,7 @@ func streamInfoFieldLines(m shellModel, width int) []formLine {
 				value = m.streamInfo.editor.String() + "█"
 			}
 		}
-		lines = append(lines, formLine{text: fmt.Sprintf("%s%s: %s", prefix, streamInfoFieldLabels[field], value), kind: kind})
+		lines = append(lines, formLine{Text: fmt.Sprintf("%s%s: %s", prefix, streamInfoFieldLabels[field], value), Kind: kind})
 	}
 	return lines
 }

@@ -69,9 +69,9 @@ func tabBarLine(m shellModel, width int) string {
 		pillColor = colors[gradientPhase(m, len(colors))%len(colors)]
 	}
 	pill := run{
-		foreground: theme.ContrastCorrectedForeground(tokens.OnAccent, pillColor, tokens.Text),
-		background: pillColor,
-		bold:       true,
+		Foreground: theme.ContrastCorrectedForeground(tokens.OnAccent, pillColor, tokens.Text),
+		Background: pillColor,
+		Bold:       true,
 	}
 
 	var spans []lineSpan
@@ -81,7 +81,7 @@ func tabBarLine(m shellModel, width int) string {
 		if strings.HasPrefix(label, "*") {
 			start := max(position-1, 0)
 			end := min(position+labelWidth+1, termtext.Width(plain))
-			spans = append(spans, lineSpan{start: start, end: end, piece: pill})
+			spans = append(spans, lineSpan{Start: start, End: end, Piece: pill})
 		}
 		position += labelWidth + 2
 	}
@@ -90,14 +90,14 @@ func tabBarLine(m shellModel, width int) string {
 		channelWidth := termtext.Width(channel)
 		if channel != "" && contextWidth >= channelWidth {
 			spans = append(spans, lineSpan{
-				start: contextStart + contextWidth - channelWidth,
-				end:   contextStart + contextWidth,
-				piece: run{foreground: tokens.Text, background: tokens.Track, bold: true},
+				Start: contextStart + contextWidth - channelWidth,
+				End:   contextStart + contextWidth,
+				Piece: run{Foreground: tokens.Text, Background: tokens.Track, Bold: true},
 			})
 		}
 	}
 
-	return styleLineSpans(plain, width, run{foreground: tokens.Muted, background: tokens.Track}, spans...)
+	return styleLineSpans(plain, width, run{Foreground: tokens.Muted, Background: tokens.Track}, spans...)
 }
 
 // tabBarLabelsForWidth picks the tab label set tabBarLine draws at width,

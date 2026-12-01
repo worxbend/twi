@@ -44,13 +44,12 @@ type Tokens struct {
 	// (tab bar, status line), sitting between Canvas and Surface.
 	Track string
 
-	// Text and Muted are the palette's own foreground roles, re-anchored so
-	// components need one import. MutedText keeps timestamp, deleted, reply,
-	// and author-meta text at 4.5:1 on Background and Surface. Muted stays
-	// the raw color for decoration.
-	Text      string
-	Muted     string
-	MutedText string
+	// Text is the palette foreground. Muted roles live on mutedColors so
+	// Tokens stays within the field budget: Muted is the raw decoration
+	// color, and MutedText keeps timestamp, deleted, reply, and author-meta
+	// text at 4.5:1 on Background and Surface.
+	Text string
+	mutedColors
 	// Faint is the tertiary role: separators, track glyphs, hint text that
 	// should recede further than Muted.
 	Faint string
@@ -83,6 +82,12 @@ type Tokens struct {
 	Selection string
 }
 
+// mutedColors is the raw muted role and the contrast-corrected text role.
+type mutedColors struct {
+	Muted     string
+	MutedText string
+}
+
 // For derives the full token set from a palette.
 func For(p Palette) Tokens {
 	canvas := Darken(p.Background, canvasDarken)
@@ -92,10 +97,12 @@ func For(p Palette) Tokens {
 		SurfaceHi: Mix(p.Surface, p.Foreground, 0.07),
 		Track:     Mix(canvas, p.Surface, 0.55),
 
-		Text:      p.Foreground,
-		Muted:     p.Muted,
-		MutedText: mutedTextColor(p),
-		Faint:     Mix(p.Muted, p.Background, 0.45),
+		Text: p.Foreground,
+		mutedColors: mutedColors{
+			Muted:     p.Muted,
+			MutedText: mutedTextColor(p),
+		},
+		Faint: Mix(p.Muted, p.Background, 0.45),
 
 		Accent:     p.Accent,
 		AccentSoft: Mix(p.Surface, p.Accent, 0.25),

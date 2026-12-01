@@ -33,28 +33,28 @@ func TestStepSelectionLeavesOtherKeysAlone(t *testing.T) {
 func TestFilterListClampDoesNotWrap(t *testing.T) {
 	// Past the end lands on the last row rather than jumping back to the
 	// first, which is what separates clamp from move.
-	list := filterList{selected: 9}
-	list.clamp(3)
-	if list.selected != 2 {
-		t.Fatalf("clamp(3) with selected=9 = %d, want 2", list.selected)
+	list := filterList{Selected: 9}
+	list.Clamp(3)
+	if list.Selected != 2 {
+		t.Fatalf("clamp(3) with selected=9 = %d, want 2", list.Selected)
 	}
 
-	list = filterList{selected: -4}
-	list.clamp(3)
-	if list.selected != 0 {
-		t.Fatalf("clamp(3) with selected=-4 = %d, want 0", list.selected)
+	list = filterList{Selected: -4}
+	list.Clamp(3)
+	if list.Selected != 0 {
+		t.Fatalf("clamp(3) with selected=-4 = %d, want 0", list.Selected)
 	}
 
-	list = filterList{selected: 1}
-	list.clamp(0)
-	if list.selected != 0 {
-		t.Fatalf("clamp on an empty list = %d, want 0", list.selected)
+	list = filterList{Selected: 1}
+	list.Clamp(0)
+	if list.Selected != 0 {
+		t.Fatalf("clamp on an empty list = %d, want 0", list.Selected)
 	}
 
-	list = filterList{selected: 1}
-	list.clamp(5)
-	if list.selected != 1 {
-		t.Fatalf("clamp left an in-range selection at %d, want 1", list.selected)
+	list = filterList{Selected: 1}
+	list.Clamp(5)
+	if list.Selected != 1 {
+		t.Fatalf("clamp left an in-range selection at %d, want 1", list.Selected)
 	}
 }
 
@@ -62,45 +62,45 @@ func TestFilterListClampDoesNotWrap(t *testing.T) {
 // sends the highlight to the top row, and the row count clamps it. The edits
 // themselves used to reset the highlight, and only some overlays clamped.
 func TestFilterListApplyIsTheOneSelectionRule(t *testing.T) {
-	list := filterList{query: "kapp", selected: 4}
-	list.apply(filterListEffect{handled: true, queryChanged: true}, 10)
-	if list.selected != 0 {
-		t.Fatalf("apply after a query edit = %d, want 0", list.selected)
+	list := filterList{Query: "kapp", Selected: 4}
+	list.Apply(filterListEffect{Handled: true, QueryChanged: true}, 10)
+	if list.Selected != 0 {
+		t.Fatalf("apply after a query edit = %d, want 0", list.Selected)
 	}
 
-	list.selected = 7
-	list.apply(filterListEffect{handled: true}, 3)
-	if list.selected != 2 {
-		t.Fatalf("apply with 3 rows and selected=7 = %d, want 2 (clamped)", list.selected)
+	list.Selected = 7
+	list.Apply(filterListEffect{Handled: true}, 3)
+	if list.Selected != 2 {
+		t.Fatalf("apply with 3 rows and selected=7 = %d, want 2 (clamped)", list.Selected)
 	}
 
-	list.selected = 1
-	list.apply(filterListEffect{handled: true}, 3)
-	if list.selected != 1 {
-		t.Fatalf("apply moved an in-range highlight to %d, want 1", list.selected)
+	list.Selected = 1
+	list.Apply(filterListEffect{Handled: true}, 3)
+	if list.Selected != 1 {
+		t.Fatalf("apply moved an in-range highlight to %d, want 1", list.Selected)
 	}
 }
 
 func TestFilterListPasteFollowsTheSelectionRule(t *testing.T) {
-	list := filterList{query: "ka", selected: 4}
-	eff := list.paste("pp", func() int { return 6 })
-	if !eff.queryChanged || list.query != "kapp" || list.selected != 0 {
-		t.Fatalf("paste = %+v, %q/%d, want a query change to \"kapp\"/0", eff, list.query, list.selected)
+	list := filterList{Query: "ka", Selected: 4}
+	eff := list.Paste("pp", func() int { return 6 })
+	if !eff.QueryChanged || list.Query != "kapp" || list.Selected != 0 {
+		t.Fatalf("paste = %+v, %q/%d, want a query change to \"kapp\"/0", eff, list.Query, list.Selected)
 	}
 
-	list.selected = 9
-	eff = list.paste("\x07", func() int { return 6 })
-	if eff.queryChanged || list.query != "kapp" || list.selected != 5 {
-		t.Fatalf("paste of dropped text = %+v, %q/%d, want no query change, \"kapp\"/5", eff, list.query, list.selected)
+	list.Selected = 9
+	eff = list.Paste("\x07", func() int { return 6 })
+	if eff.QueryChanged || list.Query != "kapp" || list.Selected != 5 {
+		t.Fatalf("paste of dropped text = %+v, %q/%d, want no query change, \"kapp\"/5", eff, list.Query, list.Selected)
 	}
 }
 
 func TestFilterListDeleteGraphemeOnEmptyQueryKeepsTheHighlight(t *testing.T) {
 	// Nothing was edited, so there is no reason to move the highlight.
-	list := filterList{selected: 3}
-	list.deleteGrapheme()
-	if list.query != "" || list.selected != 3 {
-		t.Fatalf("deleteGrapheme on an empty query = %q/%d, want \"\"/3", list.query, list.selected)
+	list := filterList{Selected: 3}
+	list.DeleteGrapheme()
+	if list.Query != "" || list.Selected != 3 {
+		t.Fatalf("deleteGrapheme on an empty query = %q/%d, want \"\"/3", list.Query, list.Selected)
 	}
 }
 
@@ -125,20 +125,20 @@ func TestFilterListDeleteGraphemeRemovesOneCluster(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list := filterList{query: tt.query}
-			list.deleteGrapheme()
-			if list.query != tt.want {
-				t.Fatalf("deleteGrapheme(%q) = %q, want %q", tt.query, list.query, tt.want)
+			list := filterList{Query: tt.query}
+			list.DeleteGrapheme()
+			if list.Query != tt.want {
+				t.Fatalf("deleteGrapheme(%q) = %q, want %q", tt.query, list.Query, tt.want)
 			}
 		})
 	}
 }
 
 func TestFilterListInsertDropsControlCharacters(t *testing.T) {
-	list := filterList{query: "pog"}
-	list.insert([]rune("\x1b[31m\x07ok"))
-	if list.query != "pog[31mok" {
-		t.Fatalf("insert = %q, want control characters dropped", list.query)
+	list := filterList{Query: "pog"}
+	list.Insert([]rune("\x1b[31m\x07ok"))
+	if list.Query != "pog[31mok" {
+		t.Fatalf("insert = %q, want control characters dropped", list.Query)
 	}
 }
 
@@ -154,56 +154,56 @@ func TestHandleFilterListKeyCoversTheSharedKeys(t *testing.T) {
 		{
 			name:         "up wraps to the last row",
 			msg:          tea.KeyPressMsg{Code: tea.KeyUp},
-			start:        filterList{selected: 0},
+			start:        filterList{Selected: 0},
 			count:        4,
 			wantSelected: 3,
 		},
 		{
 			name:         "down advances",
 			msg:          tea.KeyPressMsg{Code: tea.KeyDown},
-			start:        filterList{selected: 0},
+			start:        filterList{Selected: 0},
 			count:        4,
 			wantSelected: 1,
 		},
 		{
 			name:         "tab advances like down",
 			msg:          tea.KeyPressMsg{Code: tea.KeyTab},
-			start:        filterList{selected: 0},
+			start:        filterList{Selected: 0},
 			count:        4,
 			wantSelected: 1,
 		},
 		{
 			name:      "runes are appended",
 			msg:       tea.KeyPressMsg{Text: string([]rune("ok"))},
-			start:     filterList{query: "so", selected: 2},
+			start:     filterList{Query: "so", Selected: 2},
 			count:     4,
 			wantQuery: "sook",
 		},
 		{
 			name:      "space is typed, not swallowed",
 			msg:       tea.KeyPressMsg{Code: tea.KeySpace},
-			start:     filterList{query: "two", selected: 2},
+			start:     filterList{Query: "two", Selected: 2},
 			count:     4,
 			wantQuery: "two ",
 		},
 		{
 			name:      "backspace trims a rune",
 			msg:       tea.KeyPressMsg{Code: tea.KeyBackspace},
-			start:     filterList{query: "pog🎉", selected: 2},
+			start:     filterList{Query: "pog🎉", Selected: 2},
 			count:     4,
 			wantQuery: "pog",
 		},
 		{
 			name:      "ctrl+h is backspace on terminals that send it",
 			msg:       tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl},
-			start:     filterList{query: "pog", selected: 2},
+			start:     filterList{Query: "pog", Selected: 2},
 			count:     4,
 			wantQuery: "po",
 		},
 		{
 			name:      "ctrl+u clears the query",
 			msg:       tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl},
-			start:     filterList{query: "pog", selected: 2},
+			start:     filterList{Query: "pog", Selected: 2},
 			count:     4,
 			wantQuery: "",
 		},
@@ -212,14 +212,14 @@ func TestHandleFilterListKeyCoversTheSharedKeys(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			list := test.start
-			if !handleFilterListKey(test.msg, &list, func() int { return test.count }, 2).handled {
+			if !handleFilterListKey(test.msg, &list, func() int { return test.count }, 2).Handled {
 				t.Fatalf("handleFilterListKey(%v) reported the key as unhandled", test.msg.Code)
 			}
-			if list.query != test.wantQuery {
-				t.Fatalf("query = %q, want %q", list.query, test.wantQuery)
+			if list.Query != test.wantQuery {
+				t.Fatalf("query = %q, want %q", list.Query, test.wantQuery)
 			}
-			if list.selected != test.wantSelected {
-				t.Fatalf("selected = %d, want %d", list.selected, test.wantSelected)
+			if list.Selected != test.wantSelected {
+				t.Fatalf("selected = %d, want %d", list.Selected, test.wantSelected)
 			}
 		})
 	}
@@ -230,12 +230,12 @@ func TestHandleFilterListKeyLeavesOtherKeysAlone(t *testing.T) {
 	// shared helper must report them as unhandled and touch nothing. Home
 	// used to be in this list; FEAT-024 made it a shared list key.
 	for _, keyType := range []rune{tea.KeyEsc, tea.KeyEnter, tea.KeyLeft} {
-		list := filterList{query: "pog", selected: 2}
-		if handleFilterListKey(tea.KeyPressMsg{Code: keyType}, &list, func() int { return 4 }, 2).handled {
+		list := filterList{Query: "pog", Selected: 2}
+		if handleFilterListKey(tea.KeyPressMsg{Code: keyType}, &list, func() int { return 4 }, 2).Handled {
 			t.Fatalf("handleFilterListKey(%v) reported the key as handled, want unhandled", keyType)
 		}
-		if list.query != "pog" || list.selected != 2 {
-			t.Fatalf("unhandled key changed the list to %q/%d", list.query, list.selected)
+		if list.Query != "pog" || list.Selected != 2 {
+			t.Fatalf("unhandled key changed the list to %q/%d", list.Query, list.Selected)
 		}
 	}
 }
@@ -258,9 +258,9 @@ func TestHandleFilterListKeyReportsQueryChanges(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			list := filterList{query: test.query, selected: 1}
-			if got := handleFilterListKey(test.msg, &list, func() int { return 4 }, 2).queryChanged; got != test.want {
-				t.Fatalf("queryChanged = %v, want %v (query now %q)", got, test.want, list.query)
+			list := filterList{Query: test.query, Selected: 1}
+			if got := handleFilterListKey(test.msg, &list, func() int { return 4 }, 2).QueryChanged; got != test.want {
+				t.Fatalf("queryChanged = %v, want %v (query now %q)", got, test.want, list.Query)
 			}
 		})
 	}
@@ -289,13 +289,13 @@ func TestHandleFilterListKeyNavigatesLikeEveryList(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			list := filterList{query: "po", selected: test.selected}
+			list := filterList{Query: "po", Selected: test.selected}
 			eff := handleFilterListKey(test.msg, &list, func() int { return test.count }, 2)
-			if !eff.handled || eff.queryChanged {
+			if !eff.Handled || eff.QueryChanged {
 				t.Fatalf("effect = %+v, want handled without a query change", eff)
 			}
-			if list.selected != test.wantSelected || list.query != "po" {
-				t.Fatalf("list = %q/%d, want \"po\"/%d", list.query, list.selected, test.wantSelected)
+			if list.Selected != test.wantSelected || list.Query != "po" {
+				t.Fatalf("list = %q/%d, want \"po\"/%d", list.Query, list.Selected, test.wantSelected)
 			}
 		})
 	}

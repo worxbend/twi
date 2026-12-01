@@ -31,7 +31,7 @@ func TestNativePasteDoesNotInvokeShortcutsOrSend(t *testing.T) {
 	toggleCommandPalette(&model)
 	updated, cmd = model.Update(tea.PasteMsg{Content: "enter\nq"})
 	got := updated.(shellModel)
-	if cmd != nil || got.overlays.active != overlayPalette || got.overlays.palette.query != "enter q" {
+	if cmd != nil || got.overlays.active != overlayPalette || got.overlays.palette.Query != "enter q" {
 		t.Fatal("palette paste invoked command")
 	}
 }

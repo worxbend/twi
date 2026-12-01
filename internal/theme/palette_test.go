@@ -288,15 +288,29 @@ func TestDarkenAdjustsValidColorsAndPreservesInvalidValues(t *testing.T) {
 	}
 }
 
+type readableTintCase struct {
+	name    string
+	base    string
+	toward  string
+	against []string
+	floor   float64
+	want    string
+}
+
 func TestReadableTintStepsByTenthsUntilTheFloor(t *testing.T) {
-	tests := []struct {
-		name    string
-		base    string
-		toward  string
-		against []string
-		floor   float64
-		want    string
-	}{
+	tests := append(readableTintStepCases(), readableTintEdgeCases()...)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := readableTint(tt.base, tt.toward, tt.against, tt.floor)
+			if got != tt.want {
+				t.Fatalf("readableTint(%q, %q, %q, %v) = %q, want %q", tt.base, tt.toward, tt.against, tt.floor, got, tt.want)
+			}
+		})
+	}
+}
+
+func readableTintStepCases() []readableTintCase {
+	return []readableTintCase{
 		{
 			name:    "already readable returns canonical base",
 			base:    "#000",
@@ -337,6 +351,11 @@ func TestReadableTintStepsByTenthsUntilTheFloor(t *testing.T) {
 			floor:   21,
 			want:    "010101",
 		},
+	}
+}
+
+func readableTintEdgeCases() []readableTintCase {
+	return []readableTintCase{
 		{
 			name:    "invalid base",
 			base:    "nope",
@@ -369,14 +388,6 @@ func TestReadableTintStepsByTenthsUntilTheFloor(t *testing.T) {
 			floor:   4.5,
 			want:    "#aabbcc",
 		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := readableTint(tt.base, tt.toward, tt.against, tt.floor)
-			if got != tt.want {
-				t.Fatalf("readableTint(%q, %q, %q, %v) = %q, want %q", tt.base, tt.toward, tt.against, tt.floor, got, tt.want)
-			}
-		})
 	}
 }
 

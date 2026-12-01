@@ -34,7 +34,7 @@ var (
 		"internal/twitch", "internal/livechat", "internal/broadcast", "internal/capture",
 		"internal/history", "internal/render", "internal/reveal", "internal/animation",
 		"internal/theme", "internal/config", "internal/debuglog", "internal/assets", "internal/notify",
-		"internal/app/timeline",
+		"internal/app/timeline", "internal/app/widget",
 	})
 	twitchAdapterAllow = []string{
 		"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",

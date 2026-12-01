@@ -22,7 +22,7 @@ func activityLogView(m shellModel, layout shellLayout) string {
 	lines := make([]string, 0, rows)
 
 	maxRows := clampMin(rows, 0)
-	entries := m.activity.entries
+	entries := m.activity.Entries
 	if len(entries) > maxRows {
 		entries = entries[len(entries)-maxRows:]
 	}
@@ -38,7 +38,7 @@ func activityLogView(m shellModel, layout shellLayout) string {
 
 	return renderPane(m, paneSpec{
 		icon:          m.paneIcon(paneActivity),
-		title:         fmt.Sprintf("Activity · %02d", len(m.activity.entries)),
+		title:         fmt.Sprintf("Activity · %02d", len(m.activity.Entries)),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.activityWidth,
 		contentHeight: rows,

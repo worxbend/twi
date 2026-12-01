@@ -17,12 +17,12 @@ func TestPaintCanvasMatchesLipgloss(t *testing.T) {
 	channels := newChannelStateSet(nil, reveal.Config{}, nil, 0)
 	fg, bg := "#F2EDE4", "#16121E"
 	content := "abc\ndef"
-	got := paintCanvas(content, 3, 2, fg, bg, channels)
+	got := paintCanvas(content, 3, 2, canvasPaint{fg: fg, bg: bg}, channels)
 	want := lipgloss.NewStyle().Width(3).Height(2).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(content)
 	if got != want {
 		t.Fatalf("paintCanvas = %q, lipgloss = %q", got, want)
 	}
-	short := paintCanvas("x", 4, 1, fg, bg, channels)
+	short := paintCanvas("x", 4, 1, canvasPaint{fg: fg, bg: bg}, channels)
 	wantShort := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("x")
 	if short != wantShort {
 		t.Fatalf("short paintCanvas = %q, lipgloss = %q", short, wantShort)
@@ -119,12 +119,8 @@ func TestCanvasBackgroundIsDarkerThanThemeBackground(t *testing.T) {
 	}
 }
 
-func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
-	cfg := config.Default()
-	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 140, 24
-	model.setTheme(theme.Palette{
+func accentProbePalette() theme.Palette {
+	return theme.Palette{
 		Background: "#111111",
 		Foreground: "#eeeeee",
 		Accent:     "#0000ff",
@@ -134,7 +130,15 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 		Warning:    "#ffff00",
 		Error:      "#ff0000",
 		Success:    "#00ff00",
-	})
+	}
+}
+
+func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	model := newMockModel("alpha", cfg)
+	model.width, model.height = 140, 24
+	model.setTheme(accentProbePalette())
 	layout := model.layout()
 	if layout.sidebarWidth == 0 {
 		layout.sidebarWidth = 24

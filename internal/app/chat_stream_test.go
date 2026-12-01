@@ -43,7 +43,7 @@ func TestChatMessageBatchMatchesSingleUpdates(t *testing.T) {
 
 func assertPinBaseline(t *testing.T, single shellModel) {
 	t.Helper()
-	if len(single.activity.entries) == 0 {
+	if len(single.activity.Entries) == 0 {
 		t.Fatal("single updates recorded no activity")
 	}
 	if got := pinChannel(t, single, "beta").timeline.unread; got != 2 {
@@ -265,8 +265,8 @@ func assertSameChatPin(t *testing.T, single, batch shellModel) {
 			t.Errorf("%s single = %+v, batch = %+v", name, left, right)
 		}
 	}
-	if !slices.Equal(single.activity.entries, batch.activity.entries) {
-		t.Errorf("activity single = %+v, batch = %+v", single.activity.entries, batch.activity.entries)
+	if !slices.Equal(single.activity.Entries, batch.activity.Entries) {
+		t.Errorf("activity single = %+v, batch = %+v", single.activity.Entries, batch.activity.Entries)
 	}
 }
 

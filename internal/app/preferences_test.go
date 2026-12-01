@@ -245,8 +245,8 @@ func TestPreferencesFlushSurvivesStorePanic(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	saving := newPreferenceSaving(panickingPreferencesStore{})
-	saving.seq = 1
-	err := saving.flush(context.Background(), config.Default().UI)
+	saving.Seq = 1
+	err := saving.Flush(context.Background(), config.Default().UI)
 	if err == nil || err.Error() != "internal error" {
 		t.Fatalf("flush = %v, want internal error", err)
 	}

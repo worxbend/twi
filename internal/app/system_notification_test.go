@@ -34,8 +34,8 @@ func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 	if got, want := notifier.notifications[0].EventID, "raid"; got != want {
 		t.Fatalf("notification event = %q, want %q", got, want)
 	}
-	if model.notifications.last == nil || model.notifications.last.Title != "Raid in #example" {
-		t.Fatalf("last notification = %#v, want raid summary", model.notifications.last)
+	if model.notifications.Last == nil || model.notifications.Last.Title != "Raid in #example" {
+		t.Fatalf("last notification = %#v, want raid summary", model.notifications.Last)
 	}
 	if !strings.Contains(ansi.Strip(model.View().Content), "notify: Raid in #example") {
 		t.Fatalf("view missing notification summary:\n%s", ansi.Strip(model.View().Content))
@@ -108,8 +108,8 @@ func TestLiveShellDoesNotNotifyActiveSystemEventWhenChatFocused(t *testing.T) {
 	if len(notifier.notifications) != 0 {
 		t.Fatalf("notifications = %#v, want none", notifier.notifications)
 	}
-	if model.notifications.last != nil {
-		t.Fatalf("last notification = %#v, want nil", model.notifications.last)
+	if model.notifications.Last != nil {
+		t.Fatalf("last notification = %#v, want nil", model.notifications.Last)
 	}
 }
 
@@ -210,7 +210,7 @@ func TestLiveShellCoalescesABurstOfOneEventKind(t *testing.T) {
 
 	clock.Add(systemNotificationWindow)
 	held, _ := systemNotificationFromMessage(giftSystemEventMessage("beta", 2))
-	h.run(h.send(systemNotificationFlushMsg{held: held}))
+	h.run(h.send(systemNotificationFlushMsg{Held: held}))
 
 	if got, want := len(notifier.notifications), 2; got != want {
 		t.Fatalf("notifications after window = %d, want %d", got, want)

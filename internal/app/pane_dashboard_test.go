@@ -14,7 +14,7 @@ func TestDashboardPanesExposeIconTitlesAndComposerIdentity(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 140, 24
-	model.activity.add(activityEntry{Kind: activityFollow, Text: "NewViewer followed"})
+	model.activity.Add(activityEntry{Kind: activityFollow, Text: "NewViewer followed"})
 
 	plain := ansi.Strip(model.View().Content)
 	for _, want := range []string{

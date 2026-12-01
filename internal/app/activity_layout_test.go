@@ -13,7 +13,7 @@ func TestActivityLogColumnAppearsAboveMinWidthAndRenders(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("example", cfg)
 	model.width, model.height = 140, 20
-	model.activity.add(activityEntry{Kind: activityFollow, Text: "NewViewer followed"})
+	model.activity.Add(activityEntry{Kind: activityFollow, Text: "NewViewer followed"})
 
 	layout := model.layout()
 	if layout.activityWidth != activityLogWideSize {

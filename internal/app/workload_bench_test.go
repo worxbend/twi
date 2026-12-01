@@ -111,6 +111,10 @@ func BenchmarkTUIWorkload(b *testing.B) {
 			runtime.KeepAlive(&model)
 		})
 	}
+	benchmarkBatchedWorkload(b)
+}
+
+func benchmarkBatchedWorkload(b *testing.B) {
 	batched := tuiWorkload{
 		name:      "busy-many-batched",
 		channels:  10,

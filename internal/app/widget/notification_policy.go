@@ -1,4 +1,4 @@
-package app
+package widget
 
 import (
 	"fmt"
@@ -15,17 +15,17 @@ import (
 // systemNotificationWindow is how often one kind of event may notify per
 // channel. More of the same kind inside it are counted, and one summary
 // reports them when it closes.
-const systemNotificationWindow = 5 * time.Second
+const SystemNotificationWindow = 5 * time.Second
 
-func systemNotificationFromMessage(message twitch.ChatMessage) (SystemNotification, bool) {
-	eventID := normalizedSystemEventID(message)
+func SystemNotificationFromMessage(message twitch.ChatMessage) (SystemNotification, bool) {
+	eventID := NormalizedSystemEventID(message)
 	if eventID == "" {
 		return SystemNotification{}, false
 	}
 
 	channel := twitch.NormalizeChannel(message.Channel)
 	return SystemNotification{
-		Title:   systemNotificationTitle(eventID, channel, 1),
+		Title:   SystemNotificationTitle(eventID, channel, 1),
 		Body:    strings.TrimSpace(message.Text),
 		Channel: channel,
 		EventID: eventID,
@@ -34,8 +34,8 @@ func systemNotificationFromMessage(message twitch.ChatMessage) (SystemNotificati
 
 // systemNotificationTitle names the kind of event, how many when a summary
 // covers more than one, and the channel: "Gift subscription x12 in #chan".
-func systemNotificationTitle(eventID, channel string, count int) string {
-	title := systemEventLabel(eventID)
+func SystemNotificationTitle(eventID, channel string, count int) string {
+	title := SystemEventLabel(eventID)
 	if title == "" {
 		title = "Twitch event"
 	}
@@ -48,7 +48,7 @@ func systemNotificationTitle(eventID, channel string, count int) string {
 	return title
 }
 
-func normalizedSystemEventID(message twitch.ChatMessage) string {
+func NormalizedSystemEventID(message twitch.ChatMessage) string {
 	if eventID := strings.ToLower(strings.TrimSpace(message.SystemEventID)); eventID != "" {
 		return eventID
 	}
@@ -58,7 +58,7 @@ func normalizedSystemEventID(message twitch.ChatMessage) string {
 	return ""
 }
 
-func systemEventLabel(eventID string) string {
+func SystemEventLabel(eventID string) string {
 	switch strings.ToLower(strings.TrimSpace(eventID)) {
 	case "raid":
 		return "Raid"
@@ -83,11 +83,11 @@ func systemEventLabel(eventID string) string {
 	case "system":
 		return "System"
 	default:
-		return humanizeSystemEventID(eventID)
+		return HumanizeSystemEventID(eventID)
 	}
 }
 
-func humanizeSystemEventID(eventID string) string {
+func HumanizeSystemEventID(eventID string) string {
 	eventID = strings.TrimSpace(eventID)
 	if eventID == "" {
 		return ""
@@ -107,7 +107,7 @@ func humanizeSystemEventID(eventID string) string {
 	return strings.Join(parts, " ")
 }
 
-func systemNotificationSummary(notification SystemNotification) string {
+func SystemNotificationSummary(notification SystemNotification) string {
 	summary := strings.TrimSpace(notification.Title)
 	body := strings.TrimSpace(notification.Body)
 	if body == "" {
@@ -122,93 +122,62 @@ func systemNotificationSummary(notification SystemNotification) string {
 	return summary + ": " + body
 }
 
-func maybeNotifyForSystemEvent(m *shellModel, message twitch.ChatMessage) tea.Cmd {
-	if !shouldNotifyForSystemEvent(*m, message) {
-		return nil
-	}
-	if message.Channel == "" {
-		message.Channel = activeChannelName(*m)
-	}
-	notification, ok := systemNotificationFromMessage(message)
-	if !ok {
-		return nil
-	}
-	deliver, ok, flush := m.notifications.admit(notification)
-	if !ok {
-		return flush
-	}
-	return systemNotificationCommand(lifetimeContext(*m), m.services.systemNotifier, m.debugLogger, deliver)
-}
-
-func shouldNotifyForSystemEvent(m shellModel, message twitch.ChatMessage) bool {
-	if _, ok := systemNotificationFromMessage(message); !ok {
-		return false
-	}
-	if !messageTargetsActiveChannel(m, message) {
-		return true
-	}
-	if !m.terminalFocused {
-		return true
-	}
-	return m.focus != focusChat || anyOverlayOpen(m)
-}
-
 // systemNotificationFlushMsg arrives when a window that held events back
 // closes. held is the first event it held.
-type systemNotificationFlushMsg struct {
-	held SystemNotification
+type SystemNotificationFlushMsg struct {
+	Held SystemNotification
 }
 
 // systemNotifications throttles system-event notifications per kind and
 // channel, and keeps the last one delivered for the status line.
-type systemNotifications struct {
-	last     *SystemNotification
-	throttle *notify.Throttle
+type SystemNotifications struct {
+	Last     *SystemNotification
+	Throttle *notify.Throttle
 }
 
-func newSystemNotifications(clock reveal.Clock) systemNotifications {
+func NewSystemNotifications(clock reveal.Clock) SystemNotifications {
 	now := time.Now
 	if clock != nil {
 		now = clock.Now
 	}
-	return systemNotifications{throttle: notify.NewThrottle(systemNotificationWindow, now)}
+	return SystemNotifications{Throttle: notify.NewThrottle(SystemNotificationWindow, now)}
 }
 
 // admit passes one event's notification through the throttle. ok reports
 // that deliver goes out now. Otherwise the event is held, and flush, when
 // not nil, reports the held events once the window closes.
-func (n *systemNotifications) admit(notification SystemNotification) (deliver SystemNotification, ok bool, flush tea.Cmd) {
+func (n *SystemNotifications) Admit(notification SystemNotification) (deliver SystemNotification, ok bool, flush tea.Cmd) {
 	// The count-1 title names the kind and the channel: the throttle key.
-	admission := n.throttle.Admit(notification.Title)
+	admission := n.Throttle.Admit(notification.Title)
 	if admission.Count > 0 {
-		return n.record(notification, admission.Count), true, nil
+		return n.Record(notification, admission.Count), true, nil
 	}
 	if admission.FlushAfter <= 0 {
 		return SystemNotification{}, false, nil
 	}
 	return SystemNotification{}, false, tea.Tick(admission.FlushAfter, func(time.Time) tea.Msg {
-		return systemNotificationFlushMsg{held: notification}
+		return SystemNotificationFlushMsg{Held: notification}
 	})
 }
 
 // release returns the summary of the events held in a closed window, if
 // any are still held.
-func (n *systemNotifications) release(msg systemNotificationFlushMsg) (SystemNotification, bool) {
-	count := n.throttle.Flush(msg.held.Title)
+func (n *SystemNotifications) Release(msg SystemNotificationFlushMsg) (SystemNotification, bool) {
+	count := n.Throttle.Flush(msg.Held.Title)
 	if count == 0 {
 		return SystemNotification{}, false
 	}
-	return n.record(msg.held, count), true
+	return n.Record(msg.Held, count), true
 }
 
 // record makes notification cover count events and remembers it as the
 // last one delivered. A summary drops the body: one event's text cannot
 // speak for the others.
-func (n *systemNotifications) record(notification SystemNotification, count int) SystemNotification {
+func (n *SystemNotifications) Record(notification SystemNotification, count int) SystemNotification {
 	if count > 1 {
-		notification.Title = systemNotificationTitle(notification.EventID, notification.Channel, count)
+		notification.Title = SystemNotificationTitle(notification.EventID, notification.Channel, count)
 		notification.Body = ""
 	}
-	n.last = &notification
+	n.Last = &notification
 	return notification
 }

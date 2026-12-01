@@ -41,24 +41,27 @@ func TestEveryHandledCtrlKeyIsDocumented(t *testing.T) {
 	}
 
 	documented := documentedKeys()
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
 	seen := map[string]string{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		source, err := os.ReadFile(filepath.Clean(name))
+	for _, dir := range []string{".", "widget"} {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, match := range ctrlKeyPattern.FindAllStringSubmatch(string(source), -1) {
-			key := "ctrl+" + strings.ToLower(match[1])
-			if _, ok := seen[key]; !ok {
-				seen[key] = name
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			path := filepath.Join(dir, name)
+			source, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, match := range ctrlKeyPattern.FindAllStringSubmatch(string(source), -1) {
+				key := "ctrl+" + strings.ToLower(match[1])
+				if _, ok := seen[key]; !ok {
+					seen[key] = path
+				}
 			}
 		}
 	}
@@ -135,7 +138,7 @@ func TestEveryContextualKeyIsDocumented(t *testing.T) {
 	}{
 		{file: "sidebar.go", context: keyContextSidebar},
 		{file: "stream_info_state.go", context: keyContextStreamInfo},
-		{file: "filter_list.go", context: keyContextPicker},
+		{file: "widget/filter_list.go", context: keyContextPicker},
 	}
 	for _, surface := range surfaces {
 		source, err := os.ReadFile(surface.file)

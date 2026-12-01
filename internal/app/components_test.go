@@ -17,9 +17,9 @@ import (
 func TestRenderRunsPreservesWidthAndText(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
 	line := renderRuns(24, tokens.Surface,
-		run{text: "one", foreground: tokens.Accent, bold: true},
-		run{text: " | ", foreground: tokens.Faint},
-		run{text: "two 視聴", foreground: tokens.Text},
+		run{Text: "one", Foreground: tokens.Accent, Bold: true},
+		run{Text: " | ", Foreground: tokens.Faint},
+		run{Text: "two 視聴", Foreground: tokens.Text},
 	)
 	if got := lipgloss.Width(line); got != 24 {
 		t.Fatalf("renderRuns width = %d, want 24: %q", got, line)
@@ -31,7 +31,7 @@ func TestRenderRunsPreservesWidthAndText(t *testing.T) {
 
 func TestRenderRunsTruncatesOverflow(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
-	line := renderRuns(5, tokens.Surface, run{text: "abcdefgh", foreground: tokens.Text})
+	line := renderRuns(5, tokens.Surface, run{Text: "abcdefgh", Foreground: tokens.Text})
 	if got := lipgloss.Width(line); got != 5 {
 		t.Fatalf("renderRuns overflow width = %d, want 5: %q", got, line)
 	}
@@ -43,7 +43,7 @@ func TestRenderRunsTruncatesOverflow(t *testing.T) {
 // A blank theme color renders unstyled (theme.NormalizePalette). Painting it
 // in the line background instead would hide the text.
 func TestRenderRunsLeavesBlankForegroundUnstyled(t *testing.T) {
-	line := renderRuns(3, "#112233", run{text: "abc"})
+	line := renderRuns(3, "#112233", run{Text: "abc"})
 	if strings.Contains(line, "38;") {
 		t.Fatalf("renderRuns set a foreground for a blank run color: %q", line)
 	}
@@ -56,8 +56,8 @@ func TestStyleLineSpansKeepsTextAndColorsOnlyTheSpan(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
 	plain := " *1:Chat  2:Info"
 	line := styleLineSpans(plain, 20,
-		run{foreground: tokens.Muted, background: tokens.Track},
-		lineSpan{start: 0, end: 8, piece: run{foreground: tokens.OnAccent, background: tokens.Accent, bold: true}},
+		run{Foreground: tokens.Muted, Background: tokens.Track},
+		lineSpan{Start: 0, End: 8, Piece: run{Foreground: tokens.OnAccent, Background: tokens.Accent, Bold: true}},
 	)
 	if got := lipgloss.Width(line); got != 20 {
 		t.Fatalf("styleLineSpans width = %d, want 20: %q", got, line)
@@ -113,7 +113,7 @@ func TestProgressBarAdvancesInSubCellSteps(t *testing.T) {
 func TestStyledPickerLinesKeepTextContiguous(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	lines := []string{" Command: quit", "> Quit  q / ctrl+c", "  Focus composer  tab"}
-	styled := stylePickerLines(model, filterListRows{lines: lines, selectedRow: 1, emptyRow: -1}, 30)
+	styled := stylePickerLines(tokens(model), filterListRows{Lines: lines, SelectedRow: 1, EmptyRow: -1}, 30)
 	if len(styled) != len(lines) {
 		t.Fatalf("stylePickerLines returned %d lines, want %d", len(styled), len(lines))
 	}
@@ -174,7 +174,7 @@ func TestHelpViewStylesKeycapsWithoutChangingText(t *testing.T) {
 // formRow is one unselected form row as styleFormLines draws it: the row
 // text, fitted to the pane width, in a single foreground on Surface.
 func formRow(tokens theme.Tokens, width int, text, foreground string, bold bool) string {
-	return renderRuns(width, tokens.Surface, run{text: termtext.Fit(text, width), foreground: foreground, bold: bold})
+	return renderRuns(width, tokens.Surface, run{Text: termtext.Fit(text, width), Foreground: foreground, Bold: bold})
 }
 
 func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
@@ -191,7 +191,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				loadStreamInfo(&m, broadcast.ChannelInfo{Title: "run failed"})
 				m.streamInfo.selected = streamInfoFieldLanguage
-				return styleFormLines(m, streamInfoLines(m, width, 10), width)
+				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
 			},
 			row:  1,
 			text: "  Title: run failed",
@@ -202,7 +202,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				loadStreamInfo(&m, broadcast.ChannelInfo{Tags: []string{"saved", "chill"}})
 				m.streamInfo.selected = streamInfoFieldTitle
-				return styleFormLines(m, streamInfoLines(m, width, 10), width)
+				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
 			},
 			row:  4,
 			text: "  Tags: saved, chill",
@@ -214,7 +214,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 				m.markers.loaded = true
 				m.markers.markers = []broadcast.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
 				m.markers.selected = 1
-				return styleFormLines(m, streamMarkersLines(m, width, 10), width)
+				return styleFormLines(tokens(m), streamMarkersLines(m, width, 10), width)
 			},
 			row:  1,
 			text: "  1:23  boss attempt failed",
@@ -246,7 +246,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 			lines: func(m shellModel) []string {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				onStreamInfoLoaded(&m, streamInfoLoadedMsg{err: errors.New(reason)})
-				return styleFormLines(m, streamInfoLines(m, width, 12), width)
+				return styleFormLines(tokens(m), streamInfoLines(m, width, 12), width)
 			},
 			first:   1,
 			message: "Load failed: " + reason,
@@ -257,7 +257,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				loadStreamInfo(&m, broadcast.ChannelInfo{})
 				onStreamInfoSaved(&m, streamInfoSavedMsg{err: errors.New(reason)})
-				return styleFormLines(m, streamInfoLines(m, width, 12), width)
+				return styleFormLines(tokens(m), streamInfoLines(m, width, 12), width)
 			},
 			first:   0,
 			message: "Stream Info: save failed: " + reason,
@@ -268,7 +268,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
 				m.markers.loaded = true
 				m.markers.createErr = reason
-				return styleFormLines(m, streamMarkersLines(m, width, 12), width)
+				return styleFormLines(tokens(m), streamMarkersLines(m, width, 12), width)
 			},
 			first:   1,
 			message: "Create failed: " + reason,
@@ -306,7 +306,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
 				loadStreamInfo(&m, broadcast.ChannelInfo{})
 				onStreamInfoSaved(&m, streamInfoSavedMsg{})
-				return styleFormLines(m, streamInfoLines(m, width, 10), width)
+				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
 			},
 			text: " Stream Info: saved",
 		},
@@ -316,7 +316,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
 				m.markers.loaded = true
 				m.markers.createOK = true
-				return styleFormLines(m, streamMarkersLines(m, width, 10), width)
+				return styleFormLines(tokens(m), streamMarkersLines(m, width, 10), width)
 			},
 			text: streamMarkersPaneHeader + " (marker created!)",
 		},

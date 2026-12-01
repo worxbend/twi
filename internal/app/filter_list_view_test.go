@@ -86,7 +86,7 @@ func TestPickerSelectedLineMirrorsTheDrawnWindow(t *testing.T) {
 // pickerRowLines adapts a picker's row builder to the plain lines a pin reads.
 func pickerRowLines(rows func(m shellModel, width, height int) filterListRows) func(m shellModel, width, height int) []string {
 	return func(m shellModel, width, height int) []string {
-		return rows(m, width, height).lines
+		return rows(m, width, height).Lines
 	}
 }
 
@@ -97,13 +97,13 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 		{
 			name:   "empty list",
 			height: 4,
-			setup:  func(h *shellHarness) { h.m.overlays.palette.query = "zz-no-such" },
+			setup:  func(h *shellHarness) { h.m.overlays.palette.Query = "zz-no-such" },
 			want:   []string{" Command: zz-no-such", "  no matches", "", ""},
 		},
 		{
 			name:   "scrolled selection",
 			height: 5,
-			setup:  func(h *shellHarness) { h.m.overlays.palette.selected = 10 },
+			setup:  func(h *shellHarness) { h.m.overlays.palette.Selected = 10 },
 			want: []string{
 				" Command",
 				"  Toggle activity column  space a",
@@ -119,8 +119,8 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 			name:   "out-of-range selection draws the last row",
 			height: 3,
 			setup: func(h *shellHarness) {
-				h.m.overlays.palette.query = "channel"
-				h.m.overlays.palette.selected = 99
+				h.m.overlays.palette.Query = "channel"
+				h.m.overlays.palette.Selected = 99
 			},
 			want: []string{" Command: channel", "  Previous channel  [", "> Switch to #alpha  active"},
 		},
@@ -134,13 +134,13 @@ func TestEmotePickerLinesPins(t *testing.T) {
 		{
 			name:   "empty list",
 			height: 3,
-			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.query = "zz-no-such" },
+			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.Query = "zz-no-such" },
 			want:   []string{" Emote search: zz-no-such", "  no matches", ""},
 		},
 		{
 			name:   "scrolled selection",
 			height: 5,
-			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.selected = 6 },
+			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.Selected = 6 },
 			want:   []string{" Emote search", "  😂", "  🎉", "> 👀", "  🚀"},
 		},
 	}, pickerRowLines(emotePickerRows))
@@ -173,7 +173,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 			height: 4,
 			setup: func(h *shellHarness) {
 				h.m.followedChannels.Channels = follows
-				h.m.overlays.channelPicker.selected = 4
+				h.m.overlays.channelPicker.Selected = 4
 			},
 			want: []string{
 				" Open channel:",
@@ -208,7 +208,7 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 	available := func(h *shellHarness) { useBroadcast(&h.m, "", broadcast.Ports{Games: &appFakeGameLookup{}}) }
 	withResults := func(h *shellHarness) {
 		available(h)
-		h.m.overlays.categoryPicker.query = "e"
+		h.m.overlays.categoryPicker.Query = "e"
 		h.m.overlays.categoryPicker.results = results
 	}
 	runPickerPins(t, []pickerLinesPin{
@@ -223,7 +223,7 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 			height: 4,
 			setup: func(h *shellHarness) {
 				withResults(h)
-				h.m.overlays.categoryPicker.selected = 4
+				h.m.overlays.categoryPicker.Selected = 4
 			},
 			want: []string{
 				" Category search: e",
@@ -250,7 +250,7 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 			height: 3,
 			setup: func(h *shellHarness) {
 				h.m.overlays.channelPicker.loading = true
-				h.m.overlays.channelPicker.query = "gam"
+				h.m.overlays.channelPicker.Query = "gam"
 			},
 			want: []string{" Open channel: gam", "  loading follows...", "> #gam · open by name"},
 		},
@@ -259,7 +259,7 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 			height: 3,
 			setup: func(h *shellHarness) {
 				h.m.overlays.channelPicker.err = "follow list unavailable"
-				h.m.overlays.channelPicker.query = "al"
+				h.m.overlays.channelPicker.Query = "al"
 			},
 			want: []string{" Open channel: al", "  follow list unavailable", "> #alpha · open"},
 		},
@@ -298,7 +298,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 			height: 3,
 			setup: func(h *shellHarness) {
 				available(h)
-				h.m.overlays.categoryPicker.query = "che"
+				h.m.overlays.categoryPicker.Query = "che"
 				h.m.overlays.categoryPicker.loading = true
 			},
 			want: []string{" Category search: che", "  searching...", "> (no category)"},
@@ -308,7 +308,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 			height: 3,
 			setup: func(h *shellHarness) {
 				available(h)
-				h.m.overlays.categoryPicker.query = "che"
+				h.m.overlays.categoryPicker.Query = "che"
 				h.m.overlays.categoryPicker.err = "Twitch rejected the request"
 			},
 			want: []string{" Category search: che", "  Twitch rejected the request", "> (no category)"},
@@ -357,11 +357,11 @@ func TestThemeSettingsLinesScrolledSelection(t *testing.T) {
 func TestPickerEmptyRowIsQuiet(t *testing.T) {
 	h := pickerPinHarness(t)
 	h.m.overlays.active = overlayPalette
-	h.m.overlays.palette.query = "zz-no-such"
+	h.m.overlays.palette.Query = "zz-no-such"
 	layout := h.m.layout()
 	width := clampMin(layout.width-4, 1)
 	tokens := tokens(h.m)
-	want := renderRuns(width, tokens.Surface, run{text: termtext.Fit("  no matches", width), foreground: tokens.Muted, italic: true})
+	want := renderRuns(width, tokens.Surface, run{Text: termtext.Fit("  no matches", width), Foreground: tokens.Muted, Italic: true})
 	if view := commandPaletteView(h.m, layout); !strings.Contains(view, want) {
 		t.Fatalf("palette view lacks the muted italic empty row %q:\n%q", want, view)
 	}
@@ -377,7 +377,7 @@ func TestPickerStatusRowIsQuiet(t *testing.T) {
 	layout := h.m.layout()
 	width := clampMin(layout.width-4, 1)
 	tokens := tokens(h.m)
-	want := renderRuns(width, tokens.Surface, run{text: termtext.Fit("  loading follows...", width), foreground: tokens.Muted, italic: true})
+	want := renderRuns(width, tokens.Surface, run{Text: termtext.Fit("  loading follows...", width), Foreground: tokens.Muted, Italic: true})
 	if view := channelPickerView(h.m, layout); !strings.Contains(view, want) {
 		t.Fatalf("channel picker view lacks the muted italic status row %q:\n%q", want, view)
 	}

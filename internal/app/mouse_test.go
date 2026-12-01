@@ -279,7 +279,7 @@ func TestOverlayClickIndexReplaysTheRenderedWindow(t *testing.T) {
 		{name: "scrolled window under a status row", pane: framed, y: 14, selected: 8, count: 10, status: true, index: 8, inside: true, valid: true},
 	}
 	for _, test := range tests {
-		list := overlayList{filterList: &filterList{selected: test.selected}, count: test.count, headerRows: 1}
+		list := overlayList{filterList: &filterList{Selected: test.selected}, count: test.count, headerRows: 1}
 		if test.status {
 			list.headerRows = 2
 		}

@@ -141,7 +141,6 @@ func TestMessageFilterMatching(t *testing.T) {
 			want:   false,
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			traits := classifyMessage(tt.message, timeline.MentionTarget(tt.mentionLogin))

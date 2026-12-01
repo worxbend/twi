@@ -288,7 +288,7 @@ func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, list overlay
 	if !inside {
 		return 0, false, false
 	}
-	index = listWindowStart(list.selected, list.count, pane.contentHeight-list.headerRows) + row
+	index = listWindowStart(list.Selected, list.count, pane.contentHeight-list.headerRows) + row
 	return index, true, index >= 0 && index < list.count
 }
 
@@ -305,7 +305,7 @@ func handleOverlayMouse(m shellModel, event tea.Mouse, layout shellLayout) (shel
 	if !valid {
 		return m, nil, inside
 	}
-	list.selected = index
+	list.Selected = index
 	model, cmd := panel.choose(m)
 	return model, cmd, true
 }

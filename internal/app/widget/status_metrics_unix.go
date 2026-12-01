@@ -1,6 +1,6 @@
 //go:build unix
 
-package app
+package widget
 
 import (
 	"syscall"
@@ -10,7 +10,7 @@ import (
 // sampleProcessCPUTime returns twi's own total (user+system) CPU time via
 // getrusage(RUSAGE_SELF), the standard way to self-report process CPU
 // consumption on Unix without a third-party dependency.
-func sampleProcessCPUTime() (time.Duration, bool) {
+func SampleProcessCPUTime() (time.Duration, bool) {
 	var usage syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
 		return 0, false

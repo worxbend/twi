@@ -105,6 +105,7 @@ type blockColors struct {
 	background  string
 	rail        string
 	authorColor string
+	muted       string
 }
 
 func paintBlock(m shellModel, block chatRowBlock, blockIndex, phase int) blockColors {
@@ -162,10 +163,11 @@ func backgroundStyledLine(text string, background string) string {
 
 func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex int, row render.Row, rowWidth int) string {
 	colors := paintBlock(m, block, blockIndex, gradientPhase(m, railGradientSteps))
-	return messageRowColored(block, rowIndex, row, rowWidth, colors, m.theme.Muted)
+	colors.muted = m.theme.Muted
+	return messageRowColored(block, rowIndex, row, rowWidth, colors)
 }
 
-func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidth int, colors blockColors, muted string) string {
+func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidth int, colors blockColors) string {
 	gutterWidth := messageGutterWidth(rowWidth)
 	background := colors.background
 	contentWidth := clampMin(rowWidth-gutterWidth, 1)
@@ -189,7 +191,7 @@ func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidt
 	}
 	iconColor := colors.rail
 	if !block.animating {
-		iconColor = muted
+		iconColor = colors.muted
 	}
 	return rail + lipgloss.NewStyle().
 		Foreground(lipgloss.Color(iconColor)).

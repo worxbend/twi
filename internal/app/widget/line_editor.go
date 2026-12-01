@@ -1,4 +1,4 @@
-package app
+package widget
 
 import (
 	"strings"
@@ -15,54 +15,54 @@ import (
 // user-perceived character rather than one rune. Splitting a cluster would
 // leave a dangling skin-tone modifier, regional indicator or ZWJ in text
 // that can be sent to Twitch.
-type lineEditor struct {
-	text     string
-	maxRunes int // 0 means no cap
+type LineEditor struct {
+	Text     string
+	MaxRunes int // 0 means no cap
 }
 
 // insert appends typed or pasted text. capped reports whether the cap cut
 // any of it. Text already in the editor is never removed: a combining mark
 // that would merge with the last character and overflow the cap is refused
 // instead of taking that character with it.
-func (e *lineEditor) insert(text string) (capped bool) {
-	combined := e.text + sanitizeTypedText(text)
-	if e.maxRunes > 0 {
-		combined, capped = truncateRunesAtClusterBoundary(combined, e.maxRunes)
+func (e *LineEditor) Insert(text string) (capped bool) {
+	combined := e.Text + SanitizeTypedText(text)
+	if e.MaxRunes > 0 {
+		combined, capped = TruncateRunesAtClusterBoundary(combined, e.MaxRunes)
 	}
-	if len(combined) < len(e.text) {
-		combined = e.text
+	if len(combined) < len(e.Text) {
+		combined = e.Text
 	}
-	e.text = combined
+	e.Text = combined
 	return capped
 }
 
 // backspace removes the last grapheme cluster.
-func (e *lineEditor) backspace() {
-	e.text = deleteLastGrapheme(e.text)
+func (e *LineEditor) Backspace() {
+	e.Text = DeleteLastGrapheme(e.Text)
 }
 
 // handleKey applies the editing keys every input shares: backspace and
 // ctrl+h remove a grapheme cluster, ctrl+u clears the line, and space or any
 // other text is inserted. Other keys leave the line alone.
-func (e *lineEditor) handleKey(msg tea.KeyPressMsg) {
+func (e *LineEditor) HandleKey(msg tea.KeyPressMsg) {
 	switch msg.String() {
 	case "backspace", "ctrl+h":
-		e.backspace()
+		e.Backspace()
 	case "ctrl+u":
-		e.text = ""
+		e.Text = ""
 	case "space":
-		e.insert(" ")
+		e.Insert(" ")
 	default:
-		e.insert(msg.Text)
+		e.Insert(msg.Text)
 	}
 }
 
-func (e lineEditor) String() string {
-	return e.text
+func (e LineEditor) String() string {
+	return e.Text
 }
 
 // deleteLastGrapheme returns text without its last grapheme cluster.
-func deleteLastGrapheme(text string) string {
+func DeleteLastGrapheme(text string) string {
 	last, offset := 0, 0
 	for cluster := range termtext.Clusters(text) {
 		last = offset
@@ -76,7 +76,7 @@ func deleteLastGrapheme(text string) string {
 // saved as one line. Every other control character is dropped: it has no
 // meaning in chat, a title or a search, and a terminal would interpret it
 // when the text is rendered later.
-func sanitizeTypedText(text string) string {
+func SanitizeTypedText(text string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r == '\n' || r == '\r' || r == '\t':
@@ -94,7 +94,7 @@ func sanitizeTypedText(text string) string {
 // cluster: splitting a ZWJ sequence or a flag's regional indicators would
 // leave the composer holding a broken glyph. The cap lands on the last
 // cluster that still fits. capped reports whether anything was cut.
-func truncateRunesAtClusterBoundary(text string, maxRunes int) (truncated string, capped bool) {
+func TruncateRunesAtClusterBoundary(text string, maxRunes int) (truncated string, capped bool) {
 	runes, cut := 0, 0
 	for cluster := range termtext.Clusters(text) {
 		clusterRunes := utf8.RuneCountInString(cluster)

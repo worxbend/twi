@@ -5,27 +5,6 @@ import (
 	"time"
 )
 
-// statusMetric is one telemetry segment of the status bar: its exact text
-// plus the semantic role that decides how statusLine styles it.
-type statusMetric struct {
-	text string
-	kind statusMetricKind
-}
-
-type statusMetricKind int
-
-const (
-	// metricLive is the LIVE/OFFLINE badge (and its elapsed time): the one
-	// segment allowed to shout.
-	metricLive statusMetricKind = iota
-	// metricRecording is the REC badge for debug recording.
-	metricRecording
-	// metricCount is audience telemetry (viewers, followers, subs).
-	metricCount
-	// metricSystem is twi's own telemetry (cpu, mem, fps, chat rate).
-	metricSystem
-)
-
 // statusMetricParts renders the LIVE/REC telemetry segments of the status
 // bar. debugRecording is cfg.Debug.Enabled: twi's own debug-log recording,
 // the only "recording" concept this app has. now is the zero time before the
@@ -43,35 +22,35 @@ func statusMetricParts(m shellModel, now time.Time, debugRecording bool) []statu
 		// in flight): claiming OFFLINE would be a false signal.
 	case active.stream.live:
 		parts = append(parts, statusMetric{
-			text: pulseLabel("LIVE", pulse) + " " + formatElapsed(liveElapsed(now, active.stream.since)),
-			kind: metricLive,
+			Text: pulseLabel("LIVE", pulse) + " " + formatElapsed(liveElapsed(now, active.stream.since)),
+			Kind: metricLive,
 		})
 		if active.stream.viewerCount > 0 {
-			parts = append(parts, statusMetric{text: fmt.Sprintf("viewers=%d", active.stream.viewerCount), kind: metricCount})
+			parts = append(parts, statusMetric{Text: fmt.Sprintf("viewers=%d", active.stream.viewerCount), Kind: metricCount})
 		}
 	default:
-		parts = append(parts, statusMetric{text: "OFFLINE", kind: metricLive})
+		parts = append(parts, statusMetric{Text: "OFFLINE", Kind: metricLive})
 	}
 	// Follower and subscriber counts are the logged-in account's, not the
 	// active channel's; next to another channel's viewers they would read as
 	// that channel's.
 	if isOwnChannel(active.name, m.settings.identity.Login) {
 		if m.metrics.followerCountKnown {
-			parts = append(parts, statusMetric{text: fmt.Sprintf("followers=%d", m.metrics.followerCount), kind: metricCount})
+			parts = append(parts, statusMetric{Text: fmt.Sprintf("followers=%d", m.metrics.followerCount), Kind: metricCount})
 		}
 		if m.metrics.subscriberCountKnown {
-			parts = append(parts, statusMetric{text: fmt.Sprintf("subs=%d", m.metrics.subscriberCount), kind: metricCount})
+			parts = append(parts, statusMetric{Text: fmt.Sprintf("subs=%d", m.metrics.subscriberCount), Kind: metricCount})
 		}
 	}
 	if debugRecording {
-		parts = append(parts, statusMetric{text: pulseLabel("REC", pulse), kind: metricRecording})
+		parts = append(parts, statusMetric{Text: pulseLabel("REC", pulse), Kind: metricRecording})
 	}
 	if m.runtime.cpuAvailable {
-		parts = append(parts, statusMetric{text: fmt.Sprintf("cpu=%.0f%%", m.runtime.cpuPercent), kind: metricSystem})
+		parts = append(parts, statusMetric{Text: fmt.Sprintf("cpu=%.0f%%", m.runtime.cpuPercent), Kind: metricSystem})
 	}
-	parts = append(parts, statusMetric{text: fmt.Sprintf("mem=%.0fMB", m.runtime.memoryMB), kind: metricSystem})
-	parts = append(parts, statusMetric{text: fmt.Sprintf("fps=%.0f", fps(m)), kind: metricSystem})
-	parts = append(parts, statusMetric{text: fmt.Sprintf("chat=%.1fKB/s", chatBitrateBps(m)/1024), kind: metricSystem})
+	parts = append(parts, statusMetric{Text: fmt.Sprintf("mem=%.0fMB", m.runtime.memoryMB), Kind: metricSystem})
+	parts = append(parts, statusMetric{Text: fmt.Sprintf("fps=%.0f", fps(m)), Kind: metricSystem})
+	parts = append(parts, statusMetric{Text: fmt.Sprintf("chat=%.1fKB/s", chatBitrateBps(m)/1024), Kind: metricSystem})
 	return parts
 }
 

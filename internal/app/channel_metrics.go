@@ -70,7 +70,7 @@ func onChannelMetricsResolved(m *shellModel, msg channelMetricsResolvedMsg) {
 	if followers && msg.followersErr == nil {
 		m.metrics.followerCount = msg.followers.Total
 		m.metrics.followerCountKnown = true
-		m.activity.recordNewFollowers(msg.followers.Followers)
+		m.activity.RecordNewFollowers(msg.followers.Followers)
 		// GetChannelFollowers only ever returns the logged-in user's own
 		// followers, so the page can annotate a roster only while the active
 		// channel is the user's own channel.

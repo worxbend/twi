@@ -72,7 +72,7 @@ func TestCategoryPickerEnterCommitsTheDrawnRow(t *testing.T) {
 	loadStreamInfo(&h.m, broadcast.ChannelInfo{GameName: "Art", GameID: "1"})
 	openOverlay(&h.m, overlayCategory)
 	h.m.overlays.categoryPicker.results = []broadcast.Game{{ID: "1", Name: "Art"}, {ID: "2", Name: "Chess"}}
-	h.m.overlays.categoryPicker.selected = 9
+	h.m.overlays.categoryPicker.Selected = 9
 
 	h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got, want := streamInfoValue(h.m, streamInfoFieldCategory), "Chess"; got != want {

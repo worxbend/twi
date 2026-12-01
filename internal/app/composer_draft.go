@@ -13,7 +13,7 @@ var draftCappedFeedback = fmt.Sprintf("message capped at %d characters", twitch.
 // draftCappedNotice is the notice raised at frame clock time at when typing,
 // a paste or a completion runs into Twitch's limit.
 func draftCappedNotice(at time.Time) statusNotice {
-	return statusNotice{kind: noticeInfo, text: draftCappedFeedback, at: at}
+	return statusNotice{Kind: noticeInfo, Text: draftCappedFeedback, At: at}
 }
 
 // composerDraft is one channel's composer: the text typed so far, the
@@ -29,14 +29,14 @@ type composerDraft struct {
 // Twitch's limit as its cap, so it never holds more than one message can
 // carry and never ends inside a grapheme cluster.
 func (d *composerDraft) draftEditor() lineEditor {
-	return lineEditor{text: d.text, maxRunes: twitch.MaxChatMessageRunes}
+	return lineEditor{Text: d.text, MaxRunes: twitch.MaxChatMessageRunes}
 }
 
 // appendDraft adds text to the end of the draft. capped reports whether the
 // cap cut any of it, so the caller can say so.
 func (d *composerDraft) appendDraft(text string) (capped bool) {
 	draft := d.draftEditor()
-	capped = draft.insert(text)
+	capped = draft.Insert(text)
 	d.text = draft.String()
 	return capped
 }
@@ -55,7 +55,7 @@ func (d *composerDraft) clearDraft() {
 // backspaceDraft removes the draft's last grapheme cluster.
 func (d *composerDraft) backspaceDraft() {
 	draft := d.draftEditor()
-	draft.backspace()
+	draft.Backspace()
 	d.text = draft.String()
 }
 

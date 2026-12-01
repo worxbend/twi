@@ -75,8 +75,8 @@ func onOffLabel(name string, on bool) string {
 func persistDisplayPreference(m *shellModel, label string, mutate func(*config.UIPreferences)) tea.Cmd {
 	mutate(&m.settings.prefs)
 	invalidateChatViewports(m)
-	m.settings.notice = statusNotice{kind: noticeInfo, text: label, at: m.frames.lastFrameAt}
-	return m.settings.saving.save(label, m.settings.prefs)
+	m.settings.notice = statusNotice{Kind: noticeInfo, Text: label, At: m.frames.lastFrameAt}
+	return m.settings.saving.Save(label, m.settings.prefs)
 }
 
 // handleDisplayToggleKey routes the display-toggle hotkeys and returns the

@@ -116,14 +116,14 @@ func handleChannelPickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.
 	// them here: display names can contain spaces even though logins cannot,
 	// so it types rather than acting as the leader key.
 	picker := &m.overlays.channelPicker
-	page := filterListPage(m.layout().overlay, filterListHeaderRows(picker.status(m.followedChannels)))
+	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(picker.status(m.followedChannels)))
 	handleFilterListKey(msg, &picker.filterList, func() int { return len(channelPickerEntries(m)) }, page)
 	return m, nil
 }
 
 // pasteIntoChannelPicker adds pasted text to the typed channel name.
 func pasteIntoChannelPicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.channelPicker.paste(text, func() int { return len(channelPickerEntries(m)) })
+	m.overlays.channelPicker.Paste(text, func() int { return len(channelPickerEntries(m)) })
 	return m, nil
 }
 
@@ -131,7 +131,7 @@ func pasteIntoChannelPicker(m shellModel, text string) (shellModel, tea.Cmd) {
 // follow list arrives and lengthens (or, on a failed retry, shortens) the row
 // list underneath it.
 func clampChannelPickerSelection(m *shellModel) {
-	m.overlays.channelPicker.clamp(len(channelPickerEntries(*m)))
+	m.overlays.channelPicker.Clamp(len(channelPickerEntries(*m)))
 }
 
 // commitChannelPickerSelection opens the highlighted channel (or closes an
@@ -143,7 +143,7 @@ func commitChannelPickerSelection(m shellModel) (shellModel, tea.Cmd) {
 		closeOverlay(&m, overlayChannels)
 		return m, nil
 	}
-	login := entries[drawnSelection(m.overlays.channelPicker.selected, len(entries))].login
+	login := entries[drawnSelection(m.overlays.channelPicker.Selected, len(entries))].login
 	closeOverlay(&m, overlayChannels)
 	openChannel(&m, login)
 	return m, nil
@@ -153,7 +153,7 @@ func commitChannelPickerSelection(m shellModel) (shellModel, tea.Cmd) {
 // first (they are the switch targets), then followed channels, then the
 // literal typed name when it matches nothing already listed.
 func channelPickerEntries(m shellModel) []channelPickerEntry {
-	query := strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.query))
+	query := strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.Query))
 	query = strings.TrimPrefix(query, "#")
 
 	entries := make([]channelPickerEntry, 0, len(m.followedChannels.Channels)+len(m.channels.channelNames())+1)
@@ -214,29 +214,29 @@ func channelPickerView(m shellModel, layout shellLayout) string {
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return stylePickerLines(m, channelPickerRows(m, width, height), width)
+			return stylePickerLines(tokens(m), channelPickerRows(m, width, height), width)
 		},
 	})
 }
 
 func channelPickerRows(m shellModel, width, height int) filterListRows {
 	picker := m.overlays.channelPicker
-	header := queryHeader("Open channel", picker.query)
+	header := queryHeader("Open channel", picker.Query)
 	entries := channelPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = channelPickerEntryLabel(entry)
 	}
 	view := filterListView{
-		header:   header,
-		status:   picker.status(m.followedChannels),
-		labels:   labels,
-		selected: picker.selected,
+		Header:   header,
+		Status:   picker.status(m.followedChannels),
+		Labels:   labels,
+		Selected: picker.Selected,
 		// Any typed name gets a row of its own, so the list is empty only
 		// before anything is typed.
-		empty: "no open or followed channels - type a name",
+		Empty: "no open or followed channels - type a name",
 	}
-	return view.rows(width, height)
+	return view.Rows(width, height)
 }
 
 // status is the note the picker draws under its header while the follow list

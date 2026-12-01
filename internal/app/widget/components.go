@@ -1,4 +1,4 @@
-package app
+package widget
 
 // components.go is twi's reusable design-system kit: the small, exact-width
 // renderers every surface is built from. They exist so a tab pill, a status
@@ -23,24 +23,18 @@ import (
 // run is one styled piece of a rendered line. An empty background means
 // "inherit the line's background", which renderRuns substitutes in. An empty
 // foreground stays unstyled, as a blank theme color does everywhere else.
-type run struct {
-	text       string
-	foreground string
-	background string
-	bold       bool
-	italic     bool
-}
-
-// tokens returns the semantic token set stored for the active palette.
-// newActiveTheme fills it, so a frame does not derive the set again.
-func tokens(m shellModel) theme.Tokens {
-	return m.theme.tokens
+type Run struct {
+	Text       string
+	Foreground string
+	Background string
+	Bold       bool
+	Italic     bool
 }
 
 // styledText draws text in one foreground on an explicit background, the
 // single-style counterpart to renderRuns for callers that do their own width
 // math.
-func styledText(text, foreground, background string, bold bool) string {
+func StyledText(text, foreground, background string, bold bool) string {
 	return lipgloss.NewStyle().
 		Foreground(lipgloss.Color(foreground)).
 		Background(lipgloss.Color(background)).
@@ -50,7 +44,7 @@ func styledText(text, foreground, background string, bold bool) string {
 
 // backgroundSpaces paints count blank cells in background; zero or a
 // negative count draws nothing.
-func backgroundSpaces(count int, background string) string {
+func BackgroundSpaces(count int, background string) string {
 	if count <= 0 {
 		return ""
 	}
@@ -64,15 +58,15 @@ func backgroundSpaces(count int, background string) string {
 // panes embed these lines inside an outer lipgloss style, and the first inner
 // ANSI reset would otherwise drop everything after it to the terminal's
 // default background.
-func renderRuns(width int, background string, runs ...run) string {
-	line, used := renderRunsUnpadded(width, background, runs...)
-	return line + backgroundSpaces(width-used, background)
+func RenderRuns(width int, background string, runs ...Run) string {
+	line, used := RenderRunsUnpadded(width, background, runs...)
+	return line + BackgroundSpaces(width-used, background)
 }
 
 // renderRunsUnpadded is renderRuns without the trailing padding: the runs
 // truncated to at most width cells, and the cells they occupy. Callers that
 // lay out their own padding, like the composer, start from it.
-func renderRunsUnpadded(width int, background string, runs ...run) (line string, used int) {
+func RenderRunsUnpadded(width int, background string, runs ...Run) (line string, used int) {
 	if width <= 0 {
 		return "", 0
 	}
@@ -81,19 +75,19 @@ func renderRunsUnpadded(width int, background string, runs ...run) (line string,
 		if used >= width {
 			break
 		}
-		text := termtext.Take(piece.text, width-used)
+		text := termtext.Take(piece.Text, width-used)
 		if text == "" {
 			continue
 		}
-		bg := piece.background
+		bg := piece.Background
 		if bg == "" {
 			bg = background
 		}
 		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(piece.foreground)).
+			Foreground(lipgloss.Color(piece.Foreground)).
 			Background(lipgloss.Color(bg)).
-			Bold(piece.bold).
-			Italic(piece.italic).
+			Bold(piece.Bold).
+			Italic(piece.Italic).
 			Render(text))
 		used += termtext.Width(text)
 	}
@@ -102,69 +96,20 @@ func renderRunsUnpadded(width int, background string, runs ...run) (line string,
 
 // keycap styles one keyboard hint the way help and footer surfaces draw it:
 // raised fill, accent text, bold -- the keyboard-equivalent of a button.
-func keycap(label string, tokens theme.Tokens) run {
-	return run{
-		text:       label,
-		foreground: tokens.Accent,
-		background: tokens.SurfaceHi,
-		bold:       true,
+func Keycap(label string, tokens theme.Tokens) Run {
+	return Run{
+		Text:       label,
+		Foreground: tokens.Accent,
+		Background: tokens.SurfaceHi,
+		Bold:       true,
 	}
 }
 
 // separatorRun is the faint vertical divider between segments on chrome
 // strips. It takes the exact text the line already carries (" | ") so the
 // plain-text run a hit-test or assertion measures never changes.
-func separatorRun(text string, tokens theme.Tokens) run {
-	return run{text: text, foreground: tokens.Faint}
-}
-
-// progressBarGlyphs are the sub-cell fill steps, from one eighth to full.
-// They are Block Elements (BMP, single width), so column math stays exact.
-var progressBarGlyphs = []string{"▏", "▎", "▍", "▌", "▋", "▊", "▉"}
-
-const progressFullGlyph = "█"
-
-// progressBar renders a width-cell meter on background: a gradient fill that
-// advances in eighth-cell steps over a dim track. phase rotates the gradient
-// with the shared frame clock; callers pass 0 when animation is off, which
-// renders the solid accent end of the gradient.
-func progressBar(m shellModel, width int, fraction float64, background string, phase int) string {
-	if width <= 0 {
-		return ""
-	}
-	tokens := tokens(m)
-	fraction = clampFraction(fraction)
-	colors := theme.SeamlessGradient(tokens.Accent, gradientEndColor(m), width*2)
-	if len(colors) == 0 {
-		colors = []string{tokens.Accent}
-	}
-
-	eighths := int(fraction * float64(width*8))
-	fullCells := eighths / 8
-	partial := eighths % 8
-
-	var builder strings.Builder
-	for cell := 0; cell < width; cell++ {
-		glyph := " "
-		foreground := tokens.Faint
-		cellBackground := tokens.Track
-		switch {
-		case cell < fullCells:
-			glyph = progressFullGlyph
-			foreground = colors[(cell+phase)%len(colors)]
-			cellBackground = background
-		case cell == fullCells && partial > 0:
-			glyph = progressBarGlyphs[partial-1]
-			foreground = colors[(cell+phase)%len(colors)]
-			cellBackground = tokens.Track
-		}
-		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(foreground)).
-			Background(lipgloss.Color(cellBackground)).
-			Bold(glyph != " ").
-			Render(glyph))
-	}
-	return builder.String()
+func SeparatorRun(text string, tokens theme.Tokens) Run {
+	return Run{Text: text, Foreground: tokens.Faint}
 }
 
 // styleLineSpans re-styles an already-assembled plain line by cell spans
@@ -172,21 +117,21 @@ func progressBar(m shellModel, width int, fraction float64, background string, p
 // cells, everything outside the spans gets base. Chrome whose plain text is
 // mirrored by mouse hit-testing (the tab bar) styles this way so the drawn
 // run and the measured run cannot drift apart.
-func styleLineSpans(line string, width int, base run, spans ...lineSpan) string {
+func StyleLineSpans(line string, width int, base Run, spans ...LineSpan) string {
 	if width <= 0 {
 		return ""
 	}
 	plain := termtext.Fit(line, width)
-	cells := splitCells(plain)
+	cells := SplitCells(plain)
 	// Resolve each cell's piece, then emit maximal same-style chunks: ANSI
 	// must never land inside a label, because rendering tests (and users'
 	// terminal search) match substrings like "*1:Chat" on the styled line.
-	pieces := make([]run, len(cells))
+	pieces := make([]Run, len(cells))
 	for index := range cells {
 		piece := base
 		for _, span := range spans {
-			if index >= span.start && index < span.end {
-				piece = span.piece
+			if index >= span.Start && index < span.End {
+				piece = span.Piece
 				break
 			}
 		}
@@ -204,10 +149,10 @@ func styleLineSpans(line string, width int, base run, spans ...lineSpan) string 
 		}
 		piece := pieces[index]
 		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(piece.foreground)).
-			Background(lipgloss.Color(piece.background)).
-			Bold(piece.bold).
-			Italic(piece.italic).
+			Foreground(lipgloss.Color(piece.Foreground)).
+			Background(lipgloss.Color(piece.Background)).
+			Bold(piece.Bold).
+			Italic(piece.Italic).
 			Render(chunk))
 		index = end
 	}
@@ -215,38 +160,37 @@ func styleLineSpans(line string, width int, base run, spans ...lineSpan) string 
 }
 
 // lineSpan colors the half-open cell range [start, end) of a line with piece.
-type lineSpan struct {
-	start, end int
-	piece      run
+type LineSpan struct {
+	Start, End int
+	Piece      Run
 }
 
 // pickerSelectedPrefix is the plain-text marker every searchable overlay
 // draws in front of its highlighted row.
-const pickerSelectedPrefix = "> "
+const PickerSelectedPrefix = "> "
 
 // stylePickerLines styles the plain rows every searchable overlay builds
 // (command palette, emote/channel/category pickers): the header row raised
 // with an accent name, the highlighted row on the Selection token with an
 // accent marker, the status and empty-list rows quiet. Text is never altered,
 // only the spans it is drawn with.
-func stylePickerLines(m shellModel, rows filterListRows, width int) []string {
-	tokens := tokens(m)
-	styled := make([]string, len(rows.lines))
-	for index, line := range rows.lines {
+func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []string {
+	styled := make([]string, len(rows.Lines))
+	for index, line := range rows.Lines {
 		switch {
 		case index == 0:
-			styled[index] = renderRuns(width, tokens.SurfaceHi, pickerHeaderRuns(line, tokens)...)
-		case index == rows.selectedRow:
-			rest := strings.TrimPrefix(line, pickerSelectedPrefix)
+			styled[index] = RenderRuns(width, tokens.SurfaceHi, PickerHeaderRuns(line, tokens)...)
+		case index == rows.SelectedRow:
+			rest := strings.TrimPrefix(line, PickerSelectedPrefix)
 			prefix := line[:len(line)-len(rest)]
-			styled[index] = renderRuns(width, tokens.Selection,
-				run{text: prefix, foreground: tokens.Accent, background: tokens.Selection, bold: true},
-				run{text: rest, foreground: tokens.Text, background: tokens.Selection, bold: true},
+			styled[index] = RenderRuns(width, tokens.Selection,
+				Run{Text: prefix, Foreground: tokens.Accent, Background: tokens.Selection, Bold: true},
+				Run{Text: rest, Foreground: tokens.Text, Background: tokens.Selection, Bold: true},
 			)
-		case index == rows.statusRow || index == rows.emptyRow:
-			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Muted, italic: true})
+		case index == rows.StatusRow || index == rows.EmptyRow:
+			styled[index] = RenderRuns(width, tokens.Surface, Run{Text: line, Foreground: tokens.Muted, Italic: true})
 		default:
-			styled[index] = renderRuns(width, tokens.Surface, run{text: line, foreground: tokens.Text})
+			styled[index] = RenderRuns(width, tokens.Surface, Run{Text: line, Foreground: tokens.Text})
 		}
 	}
 	return styled
@@ -254,11 +198,11 @@ func stylePickerLines(m shellModel, rows filterListRows, width int) []string {
 
 // pickerHeaderRuns styles an overlay's query row: the prompt name in bold
 // accent, the typed query (everything from the first ": ") in primary text.
-func pickerHeaderRuns(line string, tokens theme.Tokens) []run {
+func PickerHeaderRuns(line string, tokens theme.Tokens) []Run {
 	name, query, found := strings.Cut(line, ": ")
-	runs := []run{{text: name, foreground: tokens.Accent, background: tokens.SurfaceHi, bold: true}}
+	runs := []Run{{Text: name, Foreground: tokens.Accent, Background: tokens.SurfaceHi, Bold: true}}
 	if found {
-		runs = append(runs, run{text: ": " + query, foreground: tokens.Text, background: tokens.SurfaceHi})
+		runs = append(runs, Run{Text: ": " + query, Foreground: tokens.Text, Background: tokens.SurfaceHi})
 	}
 	return runs
 }
@@ -266,39 +210,39 @@ func pickerHeaderRuns(line string, tokens theme.Tokens) []run {
 // formLineKind says how styleFormLines draws a form row. The code that
 // builds a row sets it, so user text in a row (a stream title, a tag, a
 // marker description) can never borrow a status colour.
-type formLineKind int
+type FormLineKind int
 
 const (
-	formField    formLineKind = iota // plain row; the zero value, so padding rows are plain
-	formHeader                       // pane title, with an optional " (hint)"
-	formSelected                     // the "> "-marked row
-	formError                        // every line of a failure message
-	formSuccess                      // a confirmation
-	formQuiet                        // in-progress or placeholder text
+	FormField    FormLineKind = iota // plain row; the zero value, so padding rows are plain
+	FormHeader                       // pane title, with an optional " (hint)"
+	FormSelected                     // the "> "-marked row
+	FormError                        // every line of a failure message
+	FormSuccess                      // a confirmation
+	FormQuiet                        // in-progress or placeholder text
 )
 
 // formLine is one row of a form-like tab screen and the kind it is drawn as.
-type formLine struct {
-	text string
-	kind formLineKind
+type FormLine struct {
+	Text string
+	Kind FormLineKind
 }
 
 // formLines gives each text, one row apiece, the same kind.
-func formLines(kind formLineKind, texts ...string) []formLine {
-	lines := make([]formLine, len(texts))
+func FormLines(kind FormLineKind, texts ...string) []FormLine {
+	lines := make([]FormLine, len(texts))
 	for index, text := range texts {
-		lines[index] = formLine{text: text, kind: kind}
+		lines[index] = FormLine{Text: text, Kind: kind}
 	}
 	return lines
 }
 
 // padFormLines fits each row to width and returns exactly height rows,
 // filling the tail with blank field rows.
-func padFormLines(lines []formLine, width, height int) []formLine {
-	padded := make([]formLine, height)
+func PadFormLines(lines []FormLine, width, height int) []FormLine {
+	padded := make([]FormLine, height)
 	copy(padded, lines)
 	for index := range padded {
-		padded[index].text = termtext.Fit(padded[index].text, width)
+		padded[index].Text = termtext.Fit(padded[index].Text, width)
 	}
 	return padded
 }
@@ -310,37 +254,36 @@ func padFormLines(lines []formLine, width, height int) []formLine {
 // recede to mute. Each row is styled in as few chunks as possible so the
 // strings tests match ("Title: Hello world", "Load failed: ...") stay
 // contiguous.
-func styleFormLines(m shellModel, lines []formLine, width int) []string {
-	tokens := tokens(m)
+func StyleFormLines(tokens theme.Tokens, lines []FormLine, width int) []string {
 	styled := make([]string, len(lines))
 	for index, line := range lines {
-		styled[index] = styleFormLine(line, width, tokens)
+		styled[index] = StyleFormLine(line, width, tokens)
 	}
 	return styled
 }
 
-func styleFormLine(line formLine, width int, tokens theme.Tokens) string {
-	switch line.kind {
-	case formHeader:
-		name, hint, found := strings.Cut(line.text, " (")
-		runs := []run{{text: name, foreground: tokens.Accent, background: tokens.SurfaceHi, bold: true}}
+func StyleFormLine(line FormLine, width int, tokens theme.Tokens) string {
+	switch line.Kind {
+	case FormHeader:
+		name, hint, found := strings.Cut(line.Text, " (")
+		runs := []Run{{Text: name, Foreground: tokens.Accent, Background: tokens.SurfaceHi, Bold: true}}
 		if found {
-			runs = append(runs, run{text: " (" + hint, foreground: tokens.Muted, background: tokens.SurfaceHi})
+			runs = append(runs, Run{Text: " (" + hint, Foreground: tokens.Muted, Background: tokens.SurfaceHi})
 		}
-		return renderRuns(width, tokens.SurfaceHi, runs...)
-	case formSelected:
-		return renderRuns(width, tokens.Selection,
-			run{text: pickerSelectedPrefix, foreground: tokens.Accent, background: tokens.Selection, bold: true},
-			run{text: strings.TrimPrefix(line.text, pickerSelectedPrefix), foreground: tokens.Text, background: tokens.Selection, bold: true},
+		return RenderRuns(width, tokens.SurfaceHi, runs...)
+	case FormSelected:
+		return RenderRuns(width, tokens.Selection,
+			Run{Text: PickerSelectedPrefix, Foreground: tokens.Accent, Background: tokens.Selection, Bold: true},
+			Run{Text: strings.TrimPrefix(line.Text, PickerSelectedPrefix), Foreground: tokens.Text, Background: tokens.Selection, Bold: true},
 		)
-	case formError:
-		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Error})
-	case formSuccess:
-		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Success, bold: true})
-	case formQuiet:
-		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Muted})
+	case FormError:
+		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Error})
+	case FormSuccess:
+		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Success, Bold: true})
+	case FormQuiet:
+		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Muted})
 	default:
-		return renderRuns(width, tokens.Surface, run{text: line.text, foreground: tokens.Text})
+		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Text})
 	}
 }
 
@@ -349,7 +292,7 @@ func styleFormLine(line formLine, width int, tokens theme.Tokens) string {
 // returned slice holds the cluster followed by an empty string for the
 // continuation cell; styling the continuation identically keeps spans aligned
 // with what hit-testing measures.
-func splitCells(line string) []string {
+func SplitCells(line string) []string {
 	cells := make([]string, 0, len(line))
 	for cluster, width := range termtext.Clusters(line) {
 		cells = append(cells, cluster)

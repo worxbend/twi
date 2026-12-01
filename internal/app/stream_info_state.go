@@ -128,8 +128,8 @@ func (s *streamInfoState) startEdit() {
 		return
 	}
 	s.editing = true
-	s.editor = lineEditor{maxRunes: streamInfoFieldMaxRunes(s.selected)}
-	s.editor.insert(s.values[s.selected])
+	s.editor = lineEditor{MaxRunes: streamInfoFieldMaxRunes(s.selected)}
+	s.editor.Insert(s.values[s.selected])
 }
 
 func (s *streamInfoState) commitEdit() {
@@ -171,7 +171,7 @@ func handleStreamInfoKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd
 		case "enter":
 			m.streamInfo.commitEdit()
 		default:
-			m.streamInfo.editor.handleKey(msg)
+			m.streamInfo.editor.HandleKey(msg)
 		}
 		return m, nil
 	}

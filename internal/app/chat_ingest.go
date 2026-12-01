@@ -54,7 +54,7 @@ func ingestMessage(m *shellModel, message twitch.ChatMessage) []tea.Cmd {
 	if revealCmd := enqueueMessage(m, message); revealCmd != nil {
 		cmds = append(cmds, revealCmd)
 	}
-	m.activity.recordMessage(message)
+	m.activity.RecordMessage(message)
 	if notificationCmd := maybeNotifyForSystemEvent(m, message); notificationCmd != nil {
 		cmds = append(cmds, notificationCmd)
 	}
