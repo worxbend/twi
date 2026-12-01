@@ -5,11 +5,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
-	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 )
@@ -90,106 +89,101 @@ func (h Hooks) Logout(ctx context.Context, in Invocation) exitCode {
 	return h.deleteSaved(ctx, opts, in)
 }
 
-// logoutOutcome is what revocation left: the exit status, and the sentence
-// printed before the deletion notice.
-type logoutOutcome struct {
-	code   exitCode
-	notice string
+// deleteSaved signs opts.account out. A config or store failure happens
+// before any revoke, so it changes nothing.
+func (h Hooks) deleteSaved(ctx context.Context, opts logoutOptions, in Invocation) exitCode {
+	signOut, code := h.openSignOut(opts, in.Stderr)
+	if code != exitOK {
+		return code
+	}
+	var removal credentials.Removal
+	var err error
+	if opts.localOnly {
+		removal, err = signOut.Forget(ctx)
+	} else {
+		removal, err = signOut.Run(ctx)
+	}
+	return presentSignOut(removal, err, opts, in)
 }
 
-var localOnlyOutcome = logoutOutcome{code: exitOK, notice: "Did not revoke the token at Twitch (--local-only); it stays usable until it expires. "}
-
-// logout revokes the saved credentials of opts.account, then deletes them.
-// Revocation runs first so a failed delete leaves a dead token behind, not a
-// live one; a failed revocation still deletes. Both run inside the store's
-// credential lock. A config load, store open, lock or record load failure
-// changes nothing.
-func (h Hooks) deleteSaved(ctx context.Context, opts logoutOptions, in Invocation) exitCode {
-	var configured config.TwitchConfig
+// openSignOut loads the configured app, unless --local-only, and opens the
+// store. The configured client ID and secret are what a record without its
+// own client ID is revoked with.
+func (h Hooks) openSignOut(opts logoutOptions, stderr io.Writer) (credentials.SignOut, exitCode) {
+	var client auth.ClientApp
 	if !opts.localOnly {
-		cfg, ok := parse.LoadSession(h.Environ, config.Overrides{ConfigPath: opts.configPath}, in.Stderr)
+		cfg, ok := parse.LoadSession(h.Environ, config.Overrides{ConfigPath: opts.configPath}, stderr)
 		if !ok {
-			return exitInternal
+			return credentials.SignOut{}, exitInternal
 		}
-		configured = cfg.Twitch
+		client = auth.ClientApp{ID: cfg.Twitch.ClientID, Secret: cfg.Twitch.ClientSecret}
 	}
 	store, err := h.Store(opts.account)
 	if err == nil && store == nil {
 		err = errors.New(storeUnavailable)
 	}
 	if err != nil {
-		fmt.Fprintf(in.Stderr, "open credential store: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "open credential store: %s\n", config.RedactDisplayValue(err.Error()))
+		return credentials.SignOut{}, exitLocalIO
+	}
+	return credentials.SignOut{
+		Store:  store,
+		Client: client,
+		Revoke: h.Revoke,
+		Lock: func(ctx context.Context, action func() error) error {
+			return h.Lock(ctx, store, action)
+		},
+	}, exitOK
+}
+
+func presentSignOut(removal credentials.Removal, err error, opts logoutOptions, in Invocation) exitCode {
+	switch removal.Kind {
+	case credentials.RemovalUnreadable:
+		// A read error names no credential, so the config redactor is enough.
+		reason := "could not read the saved credentials to revoke them: " + config.RedactDisplayValue(removal.Err.Error())
+		warnNotRevoked(in.Stderr, reason)
+	case credentials.RemovalUnconfirmed:
+		// A revoke refusal can echo the token just sent.
+		reason := "could not revoke the saved Twitch token: " + removal.Redactor.RedactDisplay(removal.Err.Error())
+		warnNotRevoked(in.Stderr, reason)
+	}
+	var deleteErr *credentials.DeleteError
+	if errors.As(err, &deleteErr) {
+		fmt.Fprintf(in.Stderr, "delete credentials: %s\n", config.RedactDisplayValue(deleteErr.Err.Error()))
 		return exitLocalIO
 	}
-	var code exitCode
-	err = h.Lock(ctx, store, func() error {
-		code = h.revokeAndDelete(ctx, store, opts, configured, in)
-		return nil
-	})
 	if err != nil {
 		fmt.Fprintf(in.Stderr, "lock credential store: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitLocalIO
 	}
-	return code
-}
-
-// revokeAndDelete revokes the saved credentials, unless opts.localOnly, then
-// deletes them. It runs inside the store's credential lock, so a refresh
-// cannot rotate the tokens between the read and the delete.
-func (h Hooks) revokeAndDelete(ctx context.Context, store credentials.Store, opts logoutOptions, configured config.TwitchConfig, in Invocation) exitCode {
-	outcome := localOnlyOutcome
-	if !opts.localOnly {
-		var proceed bool
-		if outcome, proceed = h.revokeSaved(ctx, store, opts, configured, in); !proceed {
-			return outcome.code
-		}
-	}
-	if err := store.DeleteCredentials(ctx); err != nil {
-		fmt.Fprintf(in.Stderr, "delete credentials: %s\n", config.RedactDisplayValue(err.Error()))
-		return exitLocalIO
-	}
-	fmt.Fprintf(in.Stdout, "%sDeleted the saved credentials of %s.\n", outcome.notice, opts.label())
-	return outcome.code
-}
-
-// revokeSaved loads the saved record and revokes it. proceed is false when
-// there is nothing to delete. A record that cannot be read (a too-open file,
-// say) cannot be revoked, but is still deleted.
-func (h Hooks) revokeSaved(ctx context.Context, store credentials.Store, opts logoutOptions, configured config.TwitchConfig, in Invocation) (logoutOutcome, bool) {
-	record, present, err := store.LoadCredentials(ctx)
-	if err != nil {
-		warnNotRevoked(in.Stderr, "could not read the saved credentials to revoke them: "+config.RedactDisplayValue(err.Error()))
-		return logoutOutcome{code: exitUnavailable}, true
-	}
-	if !present {
+	if removal.Kind == credentials.RemovalNothingSaved {
 		fmt.Fprintf(in.Stdout, "No saved credentials for %s.\n", opts.label())
-		return logoutOutcome{code: exitOK}, false
+		return exitOK
 	}
-	return h.revokeRecord(ctx, record, configured, in.Stderr), true
+	fmt.Fprintf(in.Stdout, "%sDeleted the saved credentials of %s.\n", signOutNotice(removal.Kind), opts.label())
+	if removal.Kind == credentials.RemovalUnreadable || removal.Kind == credentials.RemovalUnconfirmed {
+		return exitUnavailable
+	}
+	return exitOK
 }
 
-// revokeRecord ends record's grant at Twitch. The configured client secret
-// goes with it (ADR 0010: a record never holds one), and the configured
-// client ID stands in when the record lacks its own.
-func (h Hooks) revokeRecord(ctx context.Context, record auth.SavedCredential, configured config.TwitchConfig, stderr io.Writer) logoutOutcome {
-	credential := record.Credential()
-	credential.Client.Secret = configured.ClientSecret
-	if strings.TrimSpace(credential.Client.ID) == "" {
-		credential.Client.ID = strings.TrimSpace(configured.ClientID)
+func signOutNotice(kind credentials.RemovalKind) string {
+	switch kind {
+	case credentials.RemovalRevoked:
+		return "Revoked the saved Twitch token. "
+	case credentials.RemovalAlreadyInvalid:
+		return "The saved Twitch token was already invalid. "
+	case credentials.RemovalForgotten:
+		return "Did not revoke the token at Twitch (--local-only); it stays usable until it expires. "
+	default:
+		return ""
 	}
-	revocation, err := h.Revoke.RevokeGrant(ctx, credential)
-	if err != nil {
-		warnNotRevoked(stderr, "could not revoke the saved Twitch token: "+credential.Redactor().RedactDisplay(err.Error()))
-		return logoutOutcome{code: exitUnavailable}
-	}
-	if revocation == auth.GrantAlreadyInvalid {
-		return logoutOutcome{code: exitOK, notice: "The saved Twitch token was already invalid. "}
-	}
-	return logoutOutcome{code: exitOK, notice: "Revoked the saved Twitch token. "}
 }
 
 // warnNotRevoked tells the user why the token may still work at Twitch, and
 // how to end it there.
 func warnNotRevoked(stderr io.Writer, reason string) {
-	fmt.Fprintf(stderr, "warning: %s. The token stays usable until it expires or you disconnect the app at %s.\n", reason, twitchConnectionsURL)
+	fmt.Fprintf(stderr,
+		"warning: %s. The token stays usable until it expires or you disconnect the app at %s.\n",
+		reason, twitchConnectionsURL)
 }
