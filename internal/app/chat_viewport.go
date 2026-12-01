@@ -40,8 +40,8 @@ type retainedBlock struct {
 // few of them, and their rows change on every tick, so each read measures
 // them from the queue.
 //
-// The viewport is a pointer on channelState, like the row cache. Bubble Tea
-// copies shellModel by value and Updates on one goroutine.
+// The viewport is a pointer on the channel's timeline, like the row cache.
+// Bubble Tea copies shellModel by value and Updates on one goroutine.
 type chatViewport struct {
 	state       *channelState
 	settled     []retainedBlock
@@ -410,7 +410,7 @@ func (v *chatViewport) renderMessage(message *twitch.ChatMessage, continues bool
 	opts := v.paneOpts
 	opts.ContinuesGroup = continues
 	opts.Meta = authorMetaAt(v.state, v.metaNow, *message)
-	rows := cachedMessageRows(v.state.rowCache, message, opts)
+	rows := cachedMessageRows(v.state.timeline.rowCache, message, opts)
 	if len(rows) == 0 {
 		return rows, 1
 	}
@@ -514,9 +514,9 @@ func invalidateChatViewports(m *shellModel) {
 		return
 	}
 	for _, state := range m.channels.states {
-		state.viewport.Invalidate()
+		state.timeline.viewport.Invalidate()
 	}
 	if m.channels.placeholder != nil {
-		m.channels.placeholder.viewport.Invalidate()
+		m.channels.placeholder.timeline.viewport.Invalidate()
 	}
 }

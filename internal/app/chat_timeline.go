@@ -32,11 +32,10 @@ type chatTimeline struct {
 	unread         int
 	// scrollback caps the settled messages; nonpositive means the default.
 	scrollback int
-	// rowCache is the channel's row cache, the same pointer as
-	// channelState.rowCache. Nil when a test builds a bare timeline.
+	// rowCache paints settled rows. Nil when a test builds a bare timeline.
 	rowCache *chatRowCache
-	// viewport is the channel's retained row projection, the same pointer as
-	// channelState.viewport. Nil when a test builds a bare timeline.
+	// viewport is the retained row projection. Nil until the channel is
+	// drawn, and nil when a test builds a bare timeline.
 	viewport *chatViewport
 	// version counts settled-history mutations. The viewport memoizes its
 	// row count at one version and rebuilds when they differ, so a second

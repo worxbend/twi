@@ -160,7 +160,11 @@ func statusSceneFeedback(t *testing.T) *shellHarness {
 	h := statusLineHarness(t, "alpha", twoChannels)
 	h.m.frames.lastFrameAt = statusLineFrameAt
 	alpha := h.channel("alpha")
-	alpha.notice = statusNotice{kind: noticeProgress, text: "creating clip", at: statusLineFrameAt.Add(-time.Minute)}
+	alpha.composer.notice = statusNotice{
+		kind: noticeProgress,
+		text: "creating clip",
+		at:   statusLineFrameAt.Add(-time.Minute),
+	}
 	alpha.sending.feedback = "rate limited: slow down"
 	h.m.settings.notice = statusNotice{kind: noticeSuccess, text: "layout grouped", at: statusLineFrameAt.Add(-3 * time.Second)}
 	return h
@@ -176,7 +180,7 @@ func statusSceneOfflineDetail(t *testing.T) *shellHarness {
 	})
 	h.channel("alpha").stream = liveStatus{known: true}
 	h.channel("alpha").status.Detail = "joined #alpha"
-	h.channel("beta").notice = statusNotice{kind: noticeError, text: "beta only"}
+	h.channel("beta").composer.notice = statusNotice{kind: noticeError, text: "beta only"}
 	h.m.recorder = &testChatRecorder{failures: make(chan error, 1)}
 	h.m.recorderError = errors.New("disk full")
 	h.m.focus = focusSidebar

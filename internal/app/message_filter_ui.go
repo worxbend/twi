@@ -61,7 +61,7 @@ func messageFilterForShortcutRune(r rune) (messageFilter, bool) {
 func toggleActiveMessageFilter(m *shellModel, filter messageFilter) {
 	state := activeChannelState(*m)
 	state.messageFilters.toggle(filter)
-	state.viewport.Invalidate()
+	state.timeline.viewport.Invalidate()
 	m.after.refreshActiveChannel()
 }
 
@@ -71,6 +71,6 @@ func resetActiveMessageFilters(m *shellModel) {
 		return
 	}
 	state.messageFilters.reset()
-	state.viewport.Invalidate()
+	state.timeline.viewport.Invalidate()
 	m.after.refreshActiveChannel()
 }

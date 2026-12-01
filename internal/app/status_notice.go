@@ -8,7 +8,7 @@ import "time"
 // apart from a channel's sendPipeline, so the composer's send state and
 // feedback keep meaning chat delivery only. The shell keeps one global
 // notice (shellSettings.notice) and each channel one of its own
-// (channelState.notice).
+// (composerDraft.notice).
 
 // noticeKind says what a notice reports. It picks the notice's colour, and a
 // progress notice waits for its result instead of expiring.

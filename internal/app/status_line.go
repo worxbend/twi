@@ -98,7 +98,7 @@ func (m shellModel) statusSnapshot() statusSnapshot {
 			notification:  m.notifications.last,
 			filterSummary: active.messageFilters.summary(),
 		},
-		notices:    liveNotices(m.frames.lastFrameAt, active.notice, m.settings.notice),
+		notices:    liveNotices(m.frames.lastFrameAt, active.composer.notice, m.settings.notice),
 		sendStatus: active.sending.statusText(),
 		focus:      focusName(m),
 		animation:  m.motion.mode(),

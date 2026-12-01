@@ -24,14 +24,18 @@ type clipCreatedMsg struct {
 // of it.
 func scheduleClipCreate(m *shellModel, state *channelState, offsets clipOffsets) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureClips) {
-		state.notice = statusNotice{kind: noticeError, text: "clip: unavailable (requires Twitch API credentials; run `twi login`)", at: m.frames.lastFrameAt}
+		state.composer.notice = statusNotice{
+			kind: noticeError,
+			text: "clip: unavailable (requires Twitch API credentials; run `twi login`)",
+			at:   m.frames.lastFrameAt,
+		}
 		return nil
 	}
 
 	channel := state.name
 	target := broadcast.ClipTarget{Login: channel, ID: state.broadcaster.id}
 
-	state.notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: m.frames.lastFrameAt}
+	state.composer.notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: m.frames.lastFrameAt}
 
 	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		result, err := session.CreateClip(ctx, target)
@@ -51,7 +55,11 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 		state.broadcaster.id = msg.broadcasterID
 	}
 	if msg.err != nil {
-		state.notice = statusNotice{kind: noticeError, text: "clip: " + clipErrorMessage(msg.err), at: m.frames.lastFrameAt}
+		state.composer.notice = statusNotice{
+			kind: noticeError,
+			text: "clip: " + clipErrorMessage(msg.err),
+			at:   m.frames.lastFrameAt,
+		}
 		return
 	}
 
@@ -61,7 +69,7 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 		created = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
 		activityText = "Clip created (" + rangeLabel + "): " + msg.clip.EditURL
 	}
-	state.notice = statusNotice{kind: noticeSuccess, text: created, at: m.frames.lastFrameAt}
+	state.composer.notice = statusNotice{kind: noticeSuccess, text: created, at: m.frames.lastFrameAt}
 	m.activity.add(activityEntry{
 		Kind:    activityClip,
 		Channel: msg.channel,

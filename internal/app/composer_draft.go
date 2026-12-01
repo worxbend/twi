@@ -16,11 +16,13 @@ func draftCappedNotice(at time.Time) statusNotice {
 	return statusNotice{kind: noticeInfo, text: draftCappedFeedback, at: at}
 }
 
-// composerDraft is one channel's unsent composer input: the text typed so
-// far and the message it replies to, if any.
+// composerDraft is one channel's composer: the text typed so far, the
+// message it replies to, and the status-line notice for actions that are
+// not a chat send. Clearing the text leaves the notice.
 type composerDraft struct {
 	text    string
 	replyTo *composerReplyContext
+	notice  statusNotice
 }
 
 // draftEditor is the line editor over this channel's draft. The draft keeps
@@ -68,6 +70,6 @@ func (d *composerDraft) backspaceDraft() {
 func insertComposerText(m *shellModel, text string) {
 	state := activeChannelState(*m)
 	if state.composer.appendDraft(text) {
-		state.notice = draftCappedNotice(m.frames.lastFrameAt)
+		state.composer.notice = draftCappedNotice(m.frames.lastFrameAt)
 	}
 }

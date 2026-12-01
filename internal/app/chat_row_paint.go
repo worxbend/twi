@@ -259,7 +259,7 @@ func rowCacheOf(m shellModel) *chatRowCache {
 	if m.channels.empty() {
 		return nil
 	}
-	return activeChannelState(m).rowCache
+	return activeChannelState(m).timeline.rowCache
 }
 
 // railGlyph picks the left-rail glyph for one content row of a message

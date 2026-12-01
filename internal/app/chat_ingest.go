@@ -131,7 +131,7 @@ func (v chatTimelineView) RenderRows(message twitch.ChatMessage) []render.Row {
 	// The queue clones these rows for the animation. The cache keeps the
 	// original so the settled paint does not render the message again when
 	// the reveal finishes with the same options.
-	activeChannelState(*v.m).rowCache.seed(message, opts, rows)
+	activeChannelState(*v.m).timeline.rowCache.seed(message, opts, rows)
 	return rows
 }
 

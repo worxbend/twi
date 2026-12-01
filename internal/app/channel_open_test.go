@@ -68,7 +68,8 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 	if cmd != nil {
 		t.Fatalf("send with no channel returned command %#v, want nil", cmd)
 	}
-	if notice := activeChannelState(model).notice; notice.kind != noticeError || !strings.Contains(notice.text, "no channel open") {
+	notice := activeChannelState(model).composer.notice
+	if notice.kind != noticeError || !strings.Contains(notice.text, "no channel open") {
 		t.Fatalf("notice = %+v, want the no-channel error", notice)
 	}
 }

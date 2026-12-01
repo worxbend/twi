@@ -80,6 +80,6 @@ func noteMentionLogin(m *shellModel, state *channelState) {
 		return
 	}
 	if state.timeline.syncMentionLogin(m.settings.identity.Login) {
-		state.viewport.Invalidate()
+		state.timeline.viewport.Invalidate()
 	}
 }

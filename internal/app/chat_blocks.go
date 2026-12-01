@@ -127,7 +127,7 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 func countVisibleChatRows(m shellModel, active *channelState, contentWidth int) int {
 	counter := chatRowCounter{
 		inputs: settledRowInputs{
-			cache:    active.rowCache,
+			cache:    active.timeline.rowCache,
 			active:   active,
 			now:      chatMetaNow(m),
 			paneOpts: renderOptions(m, contentWidth),
@@ -221,7 +221,7 @@ func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
 		opts := paneOpts
 		opts.ContinuesGroup = blocks[index].continuesGroup
 		opts.Meta = authorMetaAt(active, now, blockMessage(blocks[index]))
-		blocks[index].rows = cachedMessageRows(active.rowCache, blocks[index].message, opts)
+		blocks[index].rows = cachedMessageRows(active.timeline.rowCache, blocks[index].message, opts)
 	}
 	return blocks
 }

@@ -43,14 +43,11 @@ type channelState struct {
 	name           string
 	status         livechat.ConnectionState
 	timeline       chatTimeline
-	rowCache       *chatRowCache
-	viewport       *chatViewport
 	messageFilters messageFilterSet
 	roster         *timeline.Roster
 	self           selfIdentity
 	composer       composerDraft
 	sending        sendPipeline
-	notice         statusNotice
 	broadcaster    broadcasterRef
 	stream         liveStatus
 }
@@ -217,18 +214,16 @@ func (s *channelStateSet) ensure(channel string) *channelState {
 }
 
 func (s *channelStateSet) newState(name string) *channelState {
-	cache := newChatRowCache()
 	return &channelState{
-		name:     name,
-		status:   livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
-		rowCache: cache,
+		name:   name,
+		status: livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: name},
 		timeline: chatTimeline{
 			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 			activeMessages: make(map[string]twitch.ChatMessage),
 			activeTraits:   make(map[string]messageTraits),
 			localEchoes:    make(map[string]struct{}),
 			scrollback:     s.scrollbackLimit,
-			rowCache:       cache,
+			rowCache:       newChatRowCache(),
 		},
 		roster: timeline.NewRoster(),
 	}
@@ -240,14 +235,13 @@ func (s *channelStateSet) newState(name string) *channelState {
 // that for every tab it has not drawn. A nil row cache is a bare test
 // timeline and stays on the full walk.
 func (s *channelState) ensureViewport() *chatViewport {
-	if s == nil || s.rowCache == nil {
+	if s == nil || s.timeline.rowCache == nil {
 		return nil
 	}
-	if s.viewport != nil {
-		return s.viewport
+	if s.timeline.viewport != nil {
+		return s.timeline.viewport
 	}
 	viewport := &chatViewport{state: s}
-	s.viewport = viewport
 	s.timeline.viewport = viewport
 	return viewport
 }

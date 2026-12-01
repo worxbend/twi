@@ -44,7 +44,7 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	if got := model.services.broadcast.KnownSelfID(); got != "123" {
 		t.Fatalf("selfBroadcasterID = %q, want unchanged 123 (clipped channel is not the logged-in user)", got)
 	}
-	notice := activeChannelState(model).notice
+	notice := activeChannelState(model).composer.notice
 	if notice.kind != noticeSuccess || !strings.Contains(notice.text, "https://clips.twitch.tv/abc/edit") || !strings.Contains(notice.text, "5m ago") {
 		t.Fatalf("notice = %+v, want a success with the edit URL and requested range", notice)
 	}
@@ -70,7 +70,7 @@ func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("/clip with invalid offsets returned a command, want nil (no network call)")
 	}
-	if got := activeChannelState(model).notice.text; !strings.Contains(got, "further in the past") {
+	if got := activeChannelState(model).composer.notice.text; !strings.Contains(got, "further in the past") {
 		t.Fatalf("notice = %q, want offset-order error", got)
 	}
 }
@@ -85,7 +85,7 @@ func TestLiveShellClipInputUnavailableWithoutClipManager(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("/clip with no clipManager returned a command, want nil")
 	}
-	if got := activeChannelState(model).notice.text; !strings.Contains(got, "twi login") {
+	if got := activeChannelState(model).composer.notice.text; !strings.Contains(got, "twi login") {
 		t.Fatalf("notice = %q, want login hint", got)
 	}
 }
@@ -107,8 +107,8 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
 	onClipCreated(&model, msg)
-	if !strings.Contains(state.notice.text, "twi login") {
-		t.Fatalf("notice = %q, want re-login hint", state.notice.text)
+	if !strings.Contains(state.composer.notice.text, "twi login") {
+		t.Fatalf("notice = %q, want re-login hint", state.composer.notice.text)
 	}
 }
 
@@ -129,8 +129,8 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 		t.Fatalf("err = %v, want a not-live error", msg.err)
 	}
 	onClipCreated(&model, msg)
-	if !strings.Contains(state.notice.text, "not currently live") {
-		t.Fatalf("notice = %q, want not-live hint", state.notice.text)
+	if !strings.Contains(state.composer.notice.text, "not currently live") {
+		t.Fatalf("notice = %q, want not-live hint", state.composer.notice.text)
 	}
 }
 

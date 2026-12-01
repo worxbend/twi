@@ -164,7 +164,8 @@ func (h *shellHarness) messages() []twitch.ChatMessage {
 // joins them.
 func (h *shellHarness) notice() string {
 	var texts []string
-	for _, notice := range liveNotices(h.m.frames.lastFrameAt, h.m.channels.activeState().notice, h.m.settings.notice) {
+	channelNotice := h.m.channels.activeState().composer.notice
+	for _, notice := range liveNotices(h.m.frames.lastFrameAt, channelNotice, h.m.settings.notice) {
 		texts = append(texts, notice.text)
 	}
 	return strings.Join(texts, " | ")

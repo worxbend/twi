@@ -128,7 +128,7 @@ func acceptMentionSuggestion(m *shellModel) bool {
 		return false
 	}
 	if state.composer.setDraft(state.composer.text[:index] + "@" + entry.MentionName() + " ") {
-		state.notice = draftCappedNotice(m.frames.lastFrameAt)
+		state.composer.notice = draftCappedNotice(m.frames.lastFrameAt)
 	}
 	m.mentionAutocomplete = mentionAutocompleteState{}
 	return true

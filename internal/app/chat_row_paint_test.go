@@ -66,7 +66,7 @@ func TestAnimatingStyledRowFollowsText(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	message := mockIncomingMessage("alpha", "m-anim", "hello there")
 	full := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hello there"}}}
-	activeChannelState(model).rowCache.seed(message, renderOptions(model, 36), []render.Row{full})
+	activeChannelState(model).timeline.rowCache.seed(message, renderOptions(model, 36), []render.Row{full})
 	model.frames.lastFrameAt = time.UnixMilli(1600)
 	partial := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hel"}}}
 	block := chatRowBlock{message: &message, rows: []render.Row{partial}, animating: true}

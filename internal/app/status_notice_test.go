@@ -116,7 +116,7 @@ func TestNoticesExpireByFrameClock(t *testing.T) {
 	h := noticeHarness(t)
 	h.send(frameMsg{At: start})
 	h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-	h.channel("example").notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: start}
+	h.channel("example").composer.notice = statusNotice{kind: noticeProgress, text: "clip: creating...", at: start}
 
 	h.send(frameMsg{At: start.Add(statusNoticeLifetime - time.Millisecond)})
 	if got := h.notice(); got != "clip: creating... | layout grouped" {
