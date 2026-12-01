@@ -10,7 +10,7 @@ import (
 
 func TestOwnUserStateRoleProofAndRevocation(t *testing.T) {
 	session := &fakeIRCSession{}
-	c := &Client{channels: []string{"alpha"}, client: session}
+	c := &Client{accountSession: accountSession{channels: []string{"alpha"}, client: session}}
 	if c.roles.forChannel("alpha") != sendquota.RoleNormal {
 		t.Fatal("unknown role elevated")
 	}
@@ -41,7 +41,7 @@ func TestOwnUserStateRoleProofAndRevocation(t *testing.T) {
 
 func TestRoleProofDoesNotSurviveDepartOrStaleSession(t *testing.T) {
 	current := &fakeIRCSession{}
-	c := &Client{channels: []string{"alpha"}, client: current}
+	c := &Client{accountSession: accountSession{channels: []string{"alpha"}, client: current}}
 	proof := gempir.UserStateMessage{Channel: "alpha", User: gempir.User{Badges: map[string]int{"moderator": 1}}}
 	c.observeOwnRoleFrom(&fakeIRCSession{}, proof)
 	if c.roles.forChannel("alpha") != sendquota.RoleNormal {

@@ -30,20 +30,28 @@ type chatSession interface {
 	Reply(channel, parentMsgID, text string) error
 }
 
-// Client adapts parsed IRC messages into twi's normalized event stream.
-type Client struct {
-	channelLease *heldLease
-	validation   tokenValidation
-	ports        clientPorts
-	roles        roleTracker
+// accountSession is the IRC login Client.mu guards: the live session, the
+// access token it authenticated with, the channels a reconnect rejoins, and
+// the lease of those channels. Copy a field out before lease IO. Holding
+// Client.mu across that IO stalls USERSTATE and PING on the read loop.
+type accountSession struct {
 	client       chatSession
-	username     string
 	token        string
 	channels     []string
-	now          func() time.Time
-	recovery     authRecovery
-	logger       debuglog.Logger
-	mu           sync.RWMutex
+	channelLease *heldLease
+}
+
+// Client adapts parsed IRC messages into twi's normalized event stream.
+type Client struct {
+	accountSession
+	validation tokenValidation
+	ports      clientPorts
+	roles      roleTracker
+	username   string
+	now        func() time.Time
+	recovery   authRecovery
+	logger     debuglog.Logger
+	mu         sync.RWMutex
 
 	done      chan struct{}
 	closeOnce sync.Once
@@ -105,12 +113,11 @@ func NewClient(cfg Config) (*Client, error) {
 	done := make(chan struct{})
 
 	c := &Client{
-		validation: tokenValidation{check: cfg.ValidateOAuth, interval: cfg.ValidationInterval},
-		ports:      portsFrom(cfg),
-		username:   username,
-		token:      token,
-		channels:   channels,
-		now:        now,
+		accountSession: accountSession{token: token, channels: channels},
+		validation:     tokenValidation{check: cfg.ValidateOAuth, interval: cfg.ValidationInterval},
+		ports:          portsFrom(cfg),
+		username:       username,
+		now:            now,
 		recovery: authRecovery{
 			refresh:   cfg.RefreshOAuth,
 			onRefresh: cfg.OnOAuthRefresh,
