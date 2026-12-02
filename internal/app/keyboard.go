@@ -109,8 +109,7 @@ func handleAlwaysOnKey(m *shellModel, msg tea.KeyPressMsg) (cmd tea.Cmd, handled
 	}
 	if msg.Mod.Contains(tea.ModAlt) {
 		if tab, ok := tabForShortcutRune(msg.Code); ok {
-			*m, cmd = switchToTab(*m, tab)
-			return cmd, true
+			return switchToTab(m, tab), true
 		}
 	}
 	switch msg.String() {
@@ -133,23 +132,18 @@ func handleAlwaysOnKey(m *shellModel, msg tea.KeyPressMsg) (cmd tea.Cmd, handled
 // routeKeyToOpenPanel hands the key to whichever overlay or full-screen tab
 // currently owns the keyboard. An open overlay that takes keys comes first;
 // the inspect panel takes none, so its keys reach the tab below it.
-func routeKeyToOpenPanel(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd, bool) {
-	var (
-		model shellModel
-		cmd   tea.Cmd
-	)
+func routeKeyToOpenPanel(m *shellModel, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	panel, overlayOpen := overlayPanelFor(m.overlays.active)
 	switch {
 	case overlayOpen && panel.handleKey != nil:
-		model, cmd = panel.handleKey(m, msg)
+		return panel.handleKey(m, msg), true
 	case m.activeTab == tabStreamInfo:
-		model, cmd = handleStreamInfoKey(m, msg)
+		return handleStreamInfoKey(m, msg), true
 	case m.activeTab == tabMarkers:
-		model, cmd = handleStreamMarkersKey(m, msg)
+		return handleStreamMarkersKey(m, msg), true
 	default:
-		return m, nil, false
+		return nil, false
 	}
-	return model, cmd, true
 }
 
 // handleMentionKey lets the @mention strip claim tab, the arrows and esc, but
@@ -188,15 +182,15 @@ func handleMentionKey(m *shellModel, msg tea.KeyPressMsg) (handled bool) {
 // that must work everywhere (quit, tab switching, the panel toggles) are
 // consumed first, then an open overlay or a non-chat tab gets first refusal
 // on what is left, and only then do the chat-view bindings apply.
-func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
-	if cmd, handled := handleAlwaysOnKey(&m, msg); handled {
-		return m, cmd
+func (m *shellModel) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	if cmd, handled := handleAlwaysOnKey(m, msg); handled {
+		return cmd
 	}
-	if model, cmd, handled := routeKeyToOpenPanel(m, msg); handled {
-		return model, cmd
+	if cmd, handled := routeKeyToOpenPanel(m, msg); handled {
+		return cmd
 	}
-	if handleMentionKey(&m, msg) {
-		return m, nil
+	if handleMentionKey(m, msg) {
+		return nil
 	}
 	// The space leader chord is consumed before every other binding so a
 	// pending leader can never be mistaken for a normal-mode key. It is
@@ -206,21 +200,21 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 	}
 	if msg.String() == "space" && m.focus != focusComposer {
 		m.leaderPending = true
-		return m, nil
+		return nil
 	}
 	if m.focus == focusSidebar {
-		if model, cmd, handled := handleSidebarKey(m, msg); handled {
-			return model, cmd
+		if cmd, handled := handleSidebarKey(m, msg); handled {
+			return cmd
 		}
 	}
 
 	switch msg.String() {
 	case "tab":
-		cycleFocus(&m)
+		cycleFocus(m)
 	case "pgup":
-		scrollBy(&m, m.layout().chat.contentHeight)
+		scrollBy(m, m.layout().chat.contentHeight)
 	case "pgdown":
-		scrollBy(&m, -m.layout().chat.contentHeight)
+		scrollBy(m, -m.layout().chat.contentHeight)
 	case "ctrl+l":
 		// Clearing discards the whole retained backlog for the channel
 		// and cannot be undone. It is one keystroke, next to keys used
@@ -230,41 +224,41 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		// enough not to need this.
 		if m.pendingClearChat {
 			m.pendingClearChat = false
-			clearLocalChat(&m)
+			clearLocalChat(m)
 			break
 		}
 		m.pendingClearChat = true
 	case "ctrl+r":
-		return m, requestReconnect(&m)
+		return requestReconnect(m)
 	case "backspace", "ctrl+h":
 		if m.focus == focusComposer {
-			activeChannelState(m).composer.backspaceDraft()
-			resetMentionSelection(&m)
+			activeChannelState(*m).composer.backspaceDraft()
+			resetMentionSelection(m)
 		}
 	case "esc":
 		// esc is "leave insert mode" first: from the composer it always
 		// returns to the chat view, keeping the draft intact.
 		if m.focus == focusComposer {
 			m.focus = focusChat
-			return m, nil
+			return nil
 		}
 		if m.overlays.active == overlayInspect {
-			closeOverlay(&m, overlayInspect)
+			closeOverlay(m, overlayInspect)
 			m.after.clampScroll = true
-			return m, nil
+			return nil
 		}
-		activeChannelState(m).composer.replyTo = nil
+		activeChannelState(*m).composer.replyTo = nil
 	case "up":
 		if m.focus == focusChat {
-			selectReplyMessage(&m, -1)
+			selectReplyMessage(m, -1)
 		}
 	case "down":
 		if m.focus == focusChat {
-			selectReplyMessage(&m, 1)
+			selectReplyMessage(m, 1)
 		}
 	case "ctrl+u":
 		if m.focus == focusComposer {
-			activeChannelState(m).composer.clearDraft()
+			activeChannelState(*m).composer.clearDraft()
 		}
 	case "enter":
 		if m.focus == focusComposer {
@@ -272,7 +266,7 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		}
 	case "space":
 		if m.focus == focusComposer {
-			insertComposerText(&m, " ")
+			insertComposerText(m, " ")
 		}
 	default:
 		if msg.Text == "" {
@@ -280,13 +274,13 @@ func (m shellModel) handleKey(msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
 		}
 		if len([]rune(msg.Text)) == 1 {
 			if cmd, handled := m.handleRuneShortcut([]rune(msg.Text)[0]); handled {
-				return m, cmd
+				return cmd
 			}
 		}
 		if m.focus == focusComposer {
-			insertComposerText(&m, msg.Text)
-			resetMentionSelection(&m)
+			insertComposerText(m, msg.Text)
+			resetMentionSelection(m)
 		}
 	}
-	return m, nil
+	return nil
 }

@@ -67,12 +67,12 @@ type overlayPanel struct {
 	tallHeight int
 	// reset returns the overlay's state to closed.
 	reset     func(m *shellModel)
-	handleKey func(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd)
+	handleKey func(m *shellModel, msg tea.KeyPressMsg) tea.Cmd
 	// rows is the list a click selects from; choose runs the selection, as
 	// enter does.
 	rows        func(m *shellModel) overlayList
-	choose      func(m shellModel) (shellModel, tea.Cmd)
-	handlePaste func(m shellModel, text string) (shellModel, tea.Cmd)
+	choose      func(m *shellModel) tea.Cmd
+	handlePaste func(m *shellModel, text string) tea.Cmd
 	view        func(m shellModel, layout shellLayout) string
 	// keys is the footer's key context while the overlay is open; global
 	// leaves the footer to the surface underneath.

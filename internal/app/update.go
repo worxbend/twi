@@ -60,9 +60,9 @@ func route(m *shellModel, msg tea.Msg) tea.Cmd {
 	case recorderErrorMsg:
 		m.recorderError = msg.err
 	case tea.PasteMsg:
-		*m, cmd = handlePaste(*m, msg.Content)
+		cmd = handlePaste(m, msg.Content)
 	case tea.KeyPressMsg:
-		*m, cmd = m.handleKey(msg)
+		cmd = m.handleKey(msg)
 	case tea.MouseMsg:
 		cmd = onMouse(m, msg)
 	case tea.WindowSizeMsg:

@@ -53,7 +53,7 @@ func TestOverlaysAreMutuallyExclusive(t *testing.T) {
 					t.Fatalf("open after %s = %v, want only it", first.kind, got)
 				}
 				if first.kind == overlayTheme {
-					h.m, _ = handleThemeSettingsKey(h.m, tea.KeyPressMsg{Code: tea.KeyDown})
+					handleThemeSettingsKey(&h.m, tea.KeyPressMsg{Code: tea.KeyDown})
 					if h.m.theme == original {
 						t.Fatal("test setup: theme preview did not change the palette")
 					}

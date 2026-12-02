@@ -42,8 +42,7 @@ func TestStreamMarkersLoadsAndDisplaysMarkers(t *testing.T) {
 		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}},
 	})
 
-	updated, cmd := switchToTab(model, tabMarkers)
-	model = updated
+	cmd := switchToTab(&model, tabMarkers)
 	if cmd == nil {
 		t.Fatal("switchToTab(tabMarkers) returned nil command, want a load command")
 	}
@@ -98,19 +97,16 @@ func TestStreamMarkersCreateMarkerFlow(t *testing.T) {
 	useBroadcast(&model, "123", broadcast.Ports{Markers: fake})
 	model.markers.loaded = true
 
-	updated, _ := handleStreamMarkersKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated
+	handleStreamMarkersKey(&model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !model.markers.editing {
 		t.Fatal("editing = false after enter, want true")
 	}
 
 	for _, r := range "big play" {
-		updated, _ = handleStreamMarkersKey(model, tea.KeyPressMsg{Text: string([]rune{r})})
-		model = updated
+		handleStreamMarkersKey(&model, tea.KeyPressMsg{Text: string([]rune{r})})
 	}
 
-	updated, cmd := handleStreamMarkersKey(model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated
+	cmd := handleStreamMarkersKey(&model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if model.markers.editing {
 		t.Fatal("editing = true after commit, want false")
 	}

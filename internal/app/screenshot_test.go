@@ -155,7 +155,7 @@ func sceneThemePicker(t *testing.T) string {
 	model := screenshotModel(t, "claude", "grouped", 132, 30)
 	toggleThemeSettings(&model)
 	for i := 0; i < 9; i++ {
-		model, _ = handleThemeSettingsKey(model, tea.KeyPressMsg{Code: tea.KeyDown})
+		handleThemeSettingsKey(&model, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	return model.View().Content
 }

@@ -28,12 +28,12 @@ const defaultSelfColor = "#9146ff"
 // first offers the draft to the composer's own slash commands
 // (composerCommands), which never reach Twitch, then appends the rest to
 // this channel's queue and starts it if nothing else is in flight.
-func queueComposerSend(m shellModel) (shellModel, tea.Cmd) {
-	state := activeChannelState(m)
+func queueComposerSend(m *shellModel) tea.Cmd {
+	state := activeChannelState(*m)
 	draft := strings.TrimSpace(state.composer.text)
 	for _, command := range composerCommands {
-		if next, cmd, handled := command(m, state, draft); handled {
-			return next, cmd
+		if cmd, handled := command(m, state, draft); handled {
+			return cmd
 		}
 	}
 	text, action := composerSendText(draft)
@@ -41,16 +41,16 @@ func queueComposerSend(m shellModel) (shellModel, tea.Cmd) {
 		if action {
 			state.sending.report(composerSendFailed, "usage: /me <action>")
 		}
-		return m, nil
+		return nil
 	}
 	if _, canSend := m.services.client.(livechat.Sender); !canSend {
 		state.sending.report(composerSendFailed, "send unavailable for this chat source")
-		return m, nil
+		return nil
 	}
 
 	if len(state.sending.queue) >= maxPendingComposerSends {
 		state.sending.report(composerSendFailed, "send queue full; draft retained")
-		return m, nil
+		return nil
 	}
 
 	m.nextSend++
@@ -67,9 +67,8 @@ func queueComposerSend(m shellModel) (shellModel, tea.Cmd) {
 	state.composer.clearDraft()
 	state.composer.replyTo = nil
 	state.sending.report(composerSendQueued, fmt.Sprintf("queued for #%s", channel))
-	debugSendQueued(m, state.sending.queue[len(state.sending.queue)-1])
-	cmd := startNextComposerSend(&m, state)
-	return m, cmd
+	debugSendQueued(*m, state.sending.queue[len(state.sending.queue)-1])
+	return startNextComposerSend(m, state)
 }
 
 // startNextComposerSend takes the head of the queue and asks the client to

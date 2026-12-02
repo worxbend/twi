@@ -94,55 +94,55 @@ func selectedSidebarChannel(m shellModel) string {
 
 // handleSidebarKey implements the sidebar's vim-style navigation: j/k move,
 // enter/l switch, x/d close, esc/h leave for the chat pane.
-func handleSidebarKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd, bool) {
+func handleSidebarKey(m *shellModel, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	switch msg.String() {
 	case "up":
-		moveSidebarSelection(&m, -1)
-		return m, nil, true
+		moveSidebarSelection(m, -1)
+		return nil, true
 	case "down":
-		moveSidebarSelection(&m, 1)
-		return m, nil, true
+		moveSidebarSelection(m, 1)
+		return nil, true
 	case "esc", "left":
 		m.focus = focusChat
-		return m, nil, true
+		return nil, true
 	case "enter", "right":
-		switchToSelectedSidebarChannel(&m)
-		return m, nil, true
+		switchToSelectedSidebarChannel(m)
+		return nil, true
 	case "delete":
-		closeChannel(&m, selectedSidebarChannel(m))
-		return m, nil, true
+		closeChannel(m, selectedSidebarChannel(*m))
+		return nil, true
 	default:
 		if msg.Text == "" {
 			break
 		}
 		if len([]rune(msg.Text)) != 1 {
-			return m, nil, false
+			return nil, false
 		}
 		switch []rune(msg.Text)[0] {
 		case 'j':
-			moveSidebarSelection(&m, 1)
-			return m, nil, true
+			moveSidebarSelection(m, 1)
+			return nil, true
 		case 'k':
-			moveSidebarSelection(&m, -1)
-			return m, nil, true
+			moveSidebarSelection(m, -1)
+			return nil, true
 		case 'l':
-			switchToSelectedSidebarChannel(&m)
-			return m, nil, true
+			switchToSelectedSidebarChannel(m)
+			return nil, true
 		case 'h':
 			m.focus = focusChat
-			return m, nil, true
+			return nil, true
 		case 'x', 'd':
-			closeChannel(&m, selectedSidebarChannel(m))
-			return m, nil, true
+			closeChannel(m, selectedSidebarChannel(*m))
+			return nil, true
 		}
 		// i/o/a mean "start typing" everywhere outside the composer, the
 		// sidebar included.
 		if isInsertRune([]rune(msg.Text)[0]) {
 			m.focus = focusComposer
-			return m, nil, true
+			return nil, true
 		}
 	}
-	return m, nil, false
+	return nil, false
 }
 
 func switchToSelectedSidebarChannel(m *shellModel) {

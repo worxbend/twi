@@ -5,10 +5,10 @@ import tea "charm.land/bubbletea/v2"
 // handlePaste routes clipboard text directly to the active input. Pasted
 // shortcut names and single letters must never invoke commands or send chat.
 // Every input inserts through lineEditor, which sanitizes the text.
-func handlePaste(m shellModel, content string) (shellModel, tea.Cmd) {
+func handlePaste(m *shellModel, content string) tea.Cmd {
 	panel, overlayOpen := overlayPanelFor(m.overlays.active)
 	switch {
-	case splashActive(m):
+	case splashActive(*m):
 		m.frames.splashSkipped = true
 	case overlayOpen && panel.handlePaste != nil:
 		return panel.handlePaste(m, content)
@@ -20,8 +20,8 @@ func handlePaste(m shellModel, content string) (shellModel, tea.Cmd) {
 	case m.activeTab == tabMarkers && m.markers.editing:
 		m.markers.editor.Insert(content)
 	case m.activeTab == tabChat && m.focus == focusComposer:
-		insertComposerText(&m, content)
-		resetMentionSelection(&m)
+		insertComposerText(m, content)
+		resetMentionSelection(m)
 	}
-	return m, nil
+	return nil
 }

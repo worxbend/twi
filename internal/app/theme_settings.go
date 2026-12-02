@@ -70,11 +70,11 @@ func resetThemeSettings(m *shellModel) {
 // View() re-derives the OSC 11 background sequence from m.theme on every
 // render (see themeBackgroundSequence), so changing m.theme here is enough
 // to keep the terminal background in sync with the live preview.
-func handleThemeSettingsKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleThemeSettingsKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		closeOverlay(&m, overlayTheme)
-		return m, nil
+		closeOverlay(m, overlayTheme)
+		return nil
 	case "enter":
 		return persistSelectedTheme(m)
 	}
@@ -82,9 +82,9 @@ func handleThemeSettingsKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.
 	// minus the pane border.
 	page := themeSettingsListHeight(clampMin(m.height-2, 1))
 	if next, ok := stepSelection(msg.String(), m.overlays.themeSettings.selected, len(themeSettingsNames()), page); ok {
-		setThemeSettingsSelection(&m, next)
+		setThemeSettingsSelection(m, next)
 	}
-	return m, nil
+	return nil
 }
 
 func setThemeSettingsSelection(m *shellModel, selected int) {
@@ -100,17 +100,17 @@ func setThemeSettingsSelection(m *shellModel, selected int) {
 // returns the command that saves it with every other preference unchanged.
 // A failed save keeps the theme for this session and reports the reason in
 // the global status notice when the result arrives.
-func persistSelectedTheme(m shellModel) (shellModel, tea.Cmd) {
+func persistSelectedTheme(m *shellModel) tea.Cmd {
 	names := themeSettingsNames()
 	selected := m.overlays.themeSettings.selected
 	// Enter keeps the preview, so it becomes the palette closing returns to.
 	m.overlays.themeSettings.originalPalette = m.theme.Palette
-	closeOverlay(&m, overlayTheme)
+	closeOverlay(m, overlayTheme)
 	if selected < 0 || selected >= len(names) {
-		return m, nil
+		return nil
 	}
 	m.settings.prefs.ThemeName = names[selected]
-	return m, m.settings.saving.Save("theme "+names[selected], m.settings.prefs)
+	return m.settings.saving.Save("theme "+names[selected], m.settings.prefs)
 }
 
 // themeSettingsPageView renders the picker as its own full-screen page rather

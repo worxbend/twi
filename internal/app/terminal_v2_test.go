@@ -117,8 +117,8 @@ func TestReadOnlySourceCannotQueueSendAndKeepsDraft(t *testing.T) {
 	model.services.client = &readOnlyChatSource{}
 	model.focus = focusComposer
 	activeChannelState(model).composer.text = "draft stays"
-	updated, cmd := queueComposerSend(model)
-	state := activeChannelState(updated)
+	cmd := queueComposerSend(&model)
+	state := activeChannelState(model)
 	if cmd != nil || state.composer.text != "draft stays" || len(state.sending.queue) != 0 || state.sending.active != nil {
 		t.Fatal("read-only source queued send or lost draft")
 	}

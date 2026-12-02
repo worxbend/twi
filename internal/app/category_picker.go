@@ -62,41 +62,41 @@ func resetCategoryPicker(m *shellModel) {
 
 // pasteIntoCategoryPicker adds pasted text to the query and debounces the
 // search, as typing does.
-func pasteIntoCategoryPicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	if m.overlays.categoryPicker.Paste(text, func() int { return len(categoryPickerEntries(m)) }).QueryChanged {
-		return m, debounceCategorySearch(&m)
+func pasteIntoCategoryPicker(m *shellModel, text string) tea.Cmd {
+	if m.overlays.categoryPicker.Paste(text, func() int { return len(categoryPickerEntries(*m)) }).QueryChanged {
+		return debounceCategorySearch(m)
 	}
-	return m, nil
+	return nil
 }
 
-func handleCategoryPickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleCategoryPickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		closeOverlay(&m, overlayCategory)
-		return m, nil
+		closeOverlay(m, overlayCategory)
+		return nil
 	case "enter":
 		return commitCategoryPickerSelection(m)
 	}
 	picker := &m.overlays.categoryPicker
 	status := picker.status(m.services.broadcast)
 	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(status))
-	rows := func() int { return len(categoryPickerEntries(m)) }
+	rows := func() int { return len(categoryPickerEntries(*m)) }
 	if handleFilterListKey(msg, &picker.filterList, rows, page).QueryChanged {
-		return m, debounceCategorySearch(&m)
+		return debounceCategorySearch(m)
 	}
-	return m, nil
+	return nil
 }
 
 // commitCategoryPickerSelection applies the highlighted entry to the Stream
 // Info Category field (both display name and Twitch game ID, so saving never
 // needs a separate name->ID resolution step) and closes the picker. The
 // pinned first entry clears the category entirely.
-func commitCategoryPickerSelection(m shellModel) (shellModel, tea.Cmd) {
-	entries := categoryPickerEntries(m)
+func commitCategoryPickerSelection(m *shellModel) tea.Cmd {
+	entries := categoryPickerEntries(*m)
 	selected := entries[drawnSelection(m.overlays.categoryPicker.Selected, len(entries))]
 	m.streamInfo.setCategory(selected)
-	closeOverlay(&m, overlayCategory)
-	return m, nil
+	closeOverlay(m, overlayCategory)
+	return nil
 }
 
 // categoryPickerEntries pins a synthetic "no category" entry first (Twitch

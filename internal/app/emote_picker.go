@@ -25,23 +25,23 @@ func toggleEmotePicker(m *shellModel) {
 	m.overlays.emotePicker = emotePickerState{}
 }
 
-func handleEmotePickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleEmotePickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		closeOverlay(&m, overlayEmotes)
-		return m, nil
+		closeOverlay(m, overlayEmotes)
+		return nil
 	case "enter":
 		return executeEmotePickerSelection(m)
 	}
 	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(""))
-	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, func() int { return len(visibleEmotePickerEntries(m)) }, page)
-	return m, nil
+	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, func() int { return len(visibleEmotePickerEntries(*m)) }, page)
+	return nil
 }
 
 // pasteIntoEmotePicker adds pasted text to the emote search.
-func pasteIntoEmotePicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.emotePicker.Paste(text, func() int { return len(visibleEmotePickerEntries(m)) })
-	return m, nil
+func pasteIntoEmotePicker(m *shellModel, text string) tea.Cmd {
+	m.overlays.emotePicker.Paste(text, func() int { return len(visibleEmotePickerEntries(*m)) })
+	return nil
 }
 
 // visibleEmotePickerEntries filters the active channel's resolved emote set
@@ -65,15 +65,15 @@ func visibleEmotePickerEntries(m shellModel) []assets.EmoteEntry {
 // executeEmotePickerSelection appends the selected emote's name plus a
 // trailing space to the composer (matching the composer's append-only text
 // model) and closes the picker.
-func executeEmotePickerSelection(m shellModel) (shellModel, tea.Cmd) {
-	entries := visibleEmotePickerEntries(m)
+func executeEmotePickerSelection(m *shellModel) tea.Cmd {
+	entries := visibleEmotePickerEntries(*m)
 	if len(entries) == 0 {
-		closeOverlay(&m, overlayEmotes)
-		return m, nil
+		closeOverlay(m, overlayEmotes)
+		return nil
 	}
-	insertComposerText(&m, entries[drawnSelection(m.overlays.emotePicker.Selected, len(entries))].Name+" ")
-	closeOverlay(&m, overlayEmotes)
-	return m, nil
+	insertComposerText(m, entries[drawnSelection(m.overlays.emotePicker.Selected, len(entries))].Name+" ")
+	closeOverlay(m, overlayEmotes)
+	return nil
 }
 
 func emotePickerView(m shellModel, layout shellLayout) string {

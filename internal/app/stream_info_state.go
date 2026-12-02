@@ -163,7 +163,7 @@ func (s *streamInfoState) dismissSaveResult() {
 // handleStreamInfoKey handles all keys while the Stream Info tab is active
 // and no overlay (palette/inspect/theme/emotes) is open; see the KeyMsg
 // dispatch order in Update.
-func handleStreamInfoKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleStreamInfoKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	if m.streamInfo.editing {
 		switch msg.String() {
 		case "esc":
@@ -173,32 +173,32 @@ func handleStreamInfoKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd
 		default:
 			m.streamInfo.editor.HandleKey(msg)
 		}
-		return m, nil
+		return nil
 	}
 
 	// Every field fits on the tab, so a page is the whole list.
 	count := int(streamInfoFieldCount)
 	if next, ok := stepSelection(msg.String(), int(m.streamInfo.selected), count, count); ok {
 		m.streamInfo.selected = streamInfoField(next)
-		return m, nil
+		return nil
 	}
 	switch msg.String() {
 	case "enter":
 		if m.streamInfo.selected == streamInfoFieldCategory {
 			if !m.streamInfo.editable() {
-				return m, nil
+				return nil
 			}
-			return m, openCategoryPicker(&m)
+			return openCategoryPicker(m)
 		}
 		m.streamInfo.startEdit()
 	case "ctrl+s":
-		if cmd := scheduleStreamInfoSave(&m); cmd != nil {
-			return m, cmd
+		if cmd := scheduleStreamInfoSave(m); cmd != nil {
+			return cmd
 		}
 	case "esc":
 		m.streamInfo.dismissSaveResult()
 	}
-	return m, nil
+	return nil
 }
 
 // streamInfoFieldMaxRunes caps the title at Twitch's limit: Modify Channel

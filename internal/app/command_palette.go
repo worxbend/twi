@@ -87,11 +87,11 @@ func paletteRevealedLines(m shellModel, lines []string, width int) []string {
 	return out
 }
 
-func handleCommandPaletteKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleCommandPaletteKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		closeOverlay(&m, overlayPalette)
-		return m, nil
+		closeOverlay(m, overlayPalette)
+		return nil
 	case "enter":
 		return executeCommandPaletteSelection(m)
 	}
@@ -99,7 +99,7 @@ func handleCommandPaletteKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea
 	// the palette ignores. The command table is built once per key. The
 	// shared handler counts the rows for the query it leaves behind last, so
 	// visible ends as the list the reveal draws.
-	commands := commandPaletteCommands(m)
+	commands := commandPaletteCommands(*m)
 	list := &m.overlays.palette.filterList
 	var visible []commandPaletteCommand
 	countVisible := func() int {
@@ -108,33 +108,30 @@ func handleCommandPaletteKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea
 	}
 	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(""))
 	handleFilterListKey(msg, list, countVisible, page)
-	refreshPaletteReveal(&m, visible, time.Now())
-	return m, nil
+	refreshPaletteReveal(m, visible, time.Now())
+	return nil
 }
 
 // pasteIntoCommandPalette adds pasted text to the palette's query.
-func pasteIntoCommandPalette(m shellModel, text string) (shellModel, tea.Cmd) {
+func pasteIntoCommandPalette(m *shellModel, text string) tea.Cmd {
 	var visible []commandPaletteCommand
 	m.overlays.palette.Paste(text, func() int {
-		visible = visibleCommandPaletteCommands(m)
+		visible = visibleCommandPaletteCommands(*m)
 		return len(visible)
 	})
-	refreshPaletteReveal(&m, visible, time.Now())
-	return m, nil
+	refreshPaletteReveal(m, visible, time.Now())
+	return nil
 }
 
-func executeCommandPaletteSelection(m shellModel) (shellModel, tea.Cmd) {
-	commands := visibleCommandPaletteCommands(m)
+func executeCommandPaletteSelection(m *shellModel) tea.Cmd {
+	commands := visibleCommandPaletteCommands(*m)
 	if len(commands) == 0 {
-		closeOverlay(&m, overlayPalette)
-		return m, nil
+		closeOverlay(m, overlayPalette)
+		return nil
 	}
 	command := commands[drawnSelection(m.overlays.palette.Selected, len(commands))]
-	closeOverlay(&m, overlayPalette)
-	// run mutates m, so it has to finish before m is returned: Go leaves the
-	// order of a plain operand and a call in one return list unspecified.
-	cmd := command.run(&m)
-	return m, cmd
+	closeOverlay(m, overlayPalette)
+	return command.run(m)
 }
 
 func visibleCommandPaletteCommands(m shellModel) []commandPaletteCommand {

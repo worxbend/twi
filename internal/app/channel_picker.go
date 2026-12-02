@@ -104,11 +104,11 @@ func applyFollowedChannels(m *shellModel, msg followedChannelsResolvedMsg) {
 	clampChannelPickerSelection(m)
 }
 
-func handleChannelPickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleChannelPickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		closeOverlay(&m, overlayChannels)
-		return m, nil
+		closeOverlay(m, overlayChannels)
+		return nil
 	case "enter":
 		return commitChannelPickerSelection(m)
 	}
@@ -117,14 +117,14 @@ func handleChannelPickerKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.
 	// so it types rather than acting as the leader key.
 	picker := &m.overlays.channelPicker
 	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(picker.status(m.followedChannels)))
-	handleFilterListKey(msg, &picker.filterList, func() int { return len(channelPickerEntries(m)) }, page)
-	return m, nil
+	handleFilterListKey(msg, &picker.filterList, func() int { return len(channelPickerEntries(*m)) }, page)
+	return nil
 }
 
 // pasteIntoChannelPicker adds pasted text to the typed channel name.
-func pasteIntoChannelPicker(m shellModel, text string) (shellModel, tea.Cmd) {
-	m.overlays.channelPicker.Paste(text, func() int { return len(channelPickerEntries(m)) })
-	return m, nil
+func pasteIntoChannelPicker(m *shellModel, text string) tea.Cmd {
+	m.overlays.channelPicker.Paste(text, func() int { return len(channelPickerEntries(*m)) })
+	return nil
 }
 
 // clampChannelPickerSelection pulls the highlight back into range after the
@@ -137,16 +137,16 @@ func clampChannelPickerSelection(m *shellModel) {
 // commitChannelPickerSelection opens the highlighted channel (or closes an
 // already-open one, so the picker doubles as a switcher) and dismisses the
 // overlay. With no rows to open it only dismisses.
-func commitChannelPickerSelection(m shellModel) (shellModel, tea.Cmd) {
-	entries := channelPickerEntries(m)
+func commitChannelPickerSelection(m *shellModel) tea.Cmd {
+	entries := channelPickerEntries(*m)
 	if len(entries) == 0 {
-		closeOverlay(&m, overlayChannels)
-		return m, nil
+		closeOverlay(m, overlayChannels)
+		return nil
 	}
 	login := entries[drawnSelection(m.overlays.channelPicker.Selected, len(entries))].login
-	closeOverlay(&m, overlayChannels)
-	openChannel(&m, login)
-	return m, nil
+	closeOverlay(m, overlayChannels)
+	openChannel(m, login)
+	return nil
 }
 
 // channelPickerEntries builds the filtered, ordered row list: open channels

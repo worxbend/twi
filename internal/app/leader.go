@@ -18,29 +18,29 @@ const (
 
 // handleLeaderKey consumes the key following a pending space leader. It
 // always clears the pending flag: a chord is exactly two keystrokes.
-func handleLeaderKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleLeaderKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	m.leaderPending = false
 	if msg.Text == "" || len([]rune(msg.Text)) != 1 {
-		return m, nil
+		return nil
 	}
 	switch []rune(msg.Text)[0] {
 	case leaderSidebarRune:
-		toggleSidebar(&m)
-		return m, nil
+		toggleSidebar(m)
+		return nil
 	case leaderChannelPickerRune:
-		return m, openChannelPicker(&m)
+		return openChannelPicker(m)
 	case leaderCloseChannelRune:
-		closeChannel(&m, activeChannelName(m))
-		return m, nil
+		closeChannel(m, activeChannelName(*m))
+		return nil
 	case leaderInspectRune:
-		toggleInspect(&m)
-		return m, nil
+		toggleInspect(m)
+		return nil
 	case leaderActivityRune:
-		toggleActivity(&m)
+		toggleActivity(m)
 		m.after.clampScroll = true
-		return m, nil
+		return nil
 	}
-	return m, nil
+	return nil
 }
 
 // isInsertRune reports whether a normal-mode key should move focus to the

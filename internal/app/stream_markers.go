@@ -125,7 +125,7 @@ func streamMarkersErrorMessage(err error) string {
 		helixErrorCase{Matches: broadcast.IsNoVideoFound, Message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
 }
 
-func handleStreamMarkersKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
+func handleStreamMarkersKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	if m.markers.editing {
 		switch msg.String() {
 		case "esc":
@@ -135,21 +135,21 @@ func handleStreamMarkersKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.
 			description := m.markers.editor.String()
 			m.markers.editing = false
 			m.markers.editor = lineEditor{}
-			return m, scheduleCreateMarker(&m, description)
+			return scheduleCreateMarker(m, description)
 		default:
 			m.markers.editor.HandleKey(msg)
 		}
-		return m, nil
+		return nil
 	}
 
 	switch msg.String() {
 	case "up":
-		moveMarkerSelection(&m, -1)
+		moveMarkerSelection(m, -1)
 	case "down", "tab":
-		moveMarkerSelection(&m, 1)
+		moveMarkerSelection(m, 1)
 	case "enter":
 		if !m.markers.loaded || m.markers.loading || m.markers.creating {
-			return m, nil
+			return nil
 		}
 		m.markers.editing = true
 		m.markers.editor = lineEditor{MaxRunes: markerDescriptionMaxRunes}
@@ -159,7 +159,7 @@ func handleStreamMarkersKey(m shellModel, msg tea.KeyPressMsg) (shellModel, tea.
 		m.markers.createErr = ""
 		m.markers.createOK = false
 	}
-	return m, nil
+	return nil
 }
 
 func moveMarkerSelection(m *shellModel, delta int) {

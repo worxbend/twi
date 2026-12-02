@@ -13,7 +13,7 @@ import (
 // It scrolls chat on a wheel event and otherwise routes a left-button press
 // through the regions of the screen in the order they are stacked, from the
 // overlay on top down to the chat pane behind it.
-func onMouse(m *shellModel, msg tea.MouseMsg) (cmd tea.Cmd) {
+func onMouse(m *shellModel, msg tea.MouseMsg) tea.Cmd {
 	// A full-screen overlay such as the theme page owns the whole screen, so
 	// a click has nothing to hit outside it, even with the mouse enabled. A
 	// strip overlay leaves the tab bar and sidebar on screen and clickable.
@@ -37,13 +37,11 @@ func onMouse(m *shellModel, msg tea.MouseMsg) (cmd tea.Cmd) {
 	// An open overlay covers the composer and part of chat, so it gets first
 	// refusal on every click; anything landing outside it dismisses nothing
 	// and falls through to the regions still visible above.
-	if model, overlayCmd, handled := handleOverlayMouse(*m, event, layout); handled {
-		*m = model
+	if overlayCmd, handled := handleOverlayMouse(m, event, layout); handled {
 		return overlayCmd
 	}
 	if tab, ok := tabAtMouse(*m, event, layout); ok {
-		*m, cmd = switchToTab(*m, tab)
-		return cmd
+		return switchToTab(m, tab)
 	}
 	if index, closeHit, ok := sidebarRowAtMouse(*m, event, layout); ok {
 		state := m.channels.states[m.channels.order[index]]
@@ -295,17 +293,16 @@ func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, list overlay
 // handleOverlayMouse routes a click inside an open bottom overlay to that
 // overlay's selection, then runs it - matching the keyboard flow where
 // moving the selection and pressing enter are one gesture with a mouse.
-func handleOverlayMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellModel, tea.Cmd, bool) {
+func handleOverlayMouse(m *shellModel, event tea.Mouse, layout shellLayout) (tea.Cmd, bool) {
 	panel, open := overlayPanelFor(layout.overlayKind)
 	if !open || panel.rows == nil {
-		return m, nil, false
+		return nil, false
 	}
-	list := panel.rows(&m)
-	index, inside, valid := overlayClickIndex(event, overlayTop(m, layout), layout.overlay, list)
+	list := panel.rows(m)
+	index, inside, valid := overlayClickIndex(event, overlayTop(*m, layout), layout.overlay, list)
 	if !valid {
-		return m, nil, inside
+		return nil, inside
 	}
 	list.Selected = index
-	model, cmd := panel.choose(m)
-	return model, cmd, true
+	return panel.choose(m), true
 }

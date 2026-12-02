@@ -19,12 +19,12 @@ func TestQueueComposerSendBareMeKeepsDraftAndExplains(t *testing.T) {
 	model := composerTestModel(t)
 	activeChannelState(model).composer.text = "/me"
 
-	updated, cmd := queueComposerSend(model)
+	cmd := queueComposerSend(&model)
 
 	if cmd != nil {
 		t.Fatal("bare /me started a send command; want feedback instead")
 	}
-	state := activeChannelState(updated)
+	state := activeChannelState(model)
 	if state.composer.text != "/me" {
 		t.Fatalf("composerText = %q, want the bare /me draft kept", state.composer.text)
 	}
@@ -41,12 +41,12 @@ func TestQueueComposerSendMeActionStillQueues(t *testing.T) {
 	model.services.client = livechattest.NewFake(1)
 	activeChannelState(model).composer.text = "/me waves"
 
-	updated, cmd := queueComposerSend(model)
+	cmd := queueComposerSend(&model)
 
 	if cmd == nil {
 		t.Fatal("no send command started for /me waves")
 	}
-	state := activeChannelState(updated)
+	state := activeChannelState(model)
 	if state.composer.text != "" {
 		t.Fatalf("composerText = %q, want cleared after queueing", state.composer.text)
 	}
@@ -60,8 +60,8 @@ func TestFullSendQueueRetainsDraft(t *testing.T) {
 	state := activeChannelState(model)
 	state.sending.queue = make([]queuedComposerSend, maxPendingComposerSends)
 	state.composer.text = "keep this draft"
-	updated, cmd := queueComposerSend(model)
-	state = activeChannelState(updated)
+	cmd := queueComposerSend(&model)
+	state = activeChannelState(model)
 	if cmd != nil || state.composer.text != "keep this draft" || len(state.sending.queue) != maxPendingComposerSends || state.sending.state != composerSendFailed {
 		t.Fatal("queue pressure changed draft or scheduled work")
 	}

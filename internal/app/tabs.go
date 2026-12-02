@@ -13,20 +13,20 @@ import (
 // switchToTab activates tab, closing any open overlay so the new screen
 // isn't obscured, and kicks off that screen's data load the first time it's
 // opened. Switching to the already-active tab is a no-op.
-func switchToTab(m shellModel, tab shellTab) (shellModel, tea.Cmd) {
+func switchToTab(m *shellModel, tab shellTab) tea.Cmd {
 	if m.activeTab == tab {
-		return m, nil
+		return nil
 	}
-	closeOverlay(&m, m.overlays.active)
+	closeOverlay(m, m.overlays.active)
 	m.activeTab = tab
 	m.after.clampScroll = true
 	switch tab {
 	case tabStreamInfo:
-		return m, scheduleStreamInfoLoad(&m)
+		return scheduleStreamInfoLoad(m)
 	case tabMarkers:
-		return m, scheduleMarkersLoad(&m)
+		return scheduleMarkersLoad(m)
 	}
-	return m, nil
+	return nil
 }
 
 // tabBarLine renders the fixed one-row tab strip shown above the status

@@ -26,8 +26,7 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 
 	// Close, change the category, reopen: the first open's search is still in
 	// flight and must not overwrite the new session's results.
-	updated, _ := handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
-	model = updated
+	handleCategoryPickerKey(&model, tea.KeyPressMsg{Code: tea.KeyEsc})
 	setStreamInfoCategory(&model, "Fortnite", "33214")
 	fresh := openCategoryPicker(&model)().(categoryPickerResultsMsg)
 	onCategoryPickerResults(&model, stale)
@@ -95,11 +94,9 @@ func TestCategoryPickerEscInvalidatesInFlightWork(t *testing.T) {
 	inFlight := openCategoryPicker(&model)().(categoryPickerResultsMsg)
 
 	// Type to schedule a debounce, then close before either lands.
-	updated, debounceCmd := handleCategoryPickerKey(model, tea.KeyPressMsg{Text: string([]rune{'s'})})
-	model = updated
+	debounceCmd := handleCategoryPickerKey(&model, tea.KeyPressMsg{Text: string([]rune{'s'})})
 	pendingDebounce := debounceCmd().(categoryPickerDebounceMsg)
-	updated, _ = handleCategoryPickerKey(model, tea.KeyPressMsg{Code: tea.KeyEsc})
-	model = updated
+	handleCategoryPickerKey(&model, tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	cmd := onCategoryPickerDebounce(&model, pendingDebounce)
 	if cmd != nil {
