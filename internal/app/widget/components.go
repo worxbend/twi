@@ -185,7 +185,7 @@ func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []str
 			prefix := line[:len(line)-len(rest)]
 			styled[index] = RenderRuns(width, tokens.Selection,
 				Run{Text: prefix, Foreground: tokens.Accent, Background: tokens.Selection, Bold: true},
-				Run{Text: rest, Foreground: tokens.Text, Background: tokens.Selection, Bold: true},
+				Run{Text: rest, Foreground: tokens.SelectionText, Background: tokens.Selection, Bold: true},
 			)
 		case index == rows.StatusRow || index == rows.EmptyRow:
 			styled[index] = RenderRuns(width, tokens.Surface, Run{Text: line, Foreground: tokens.Muted, Italic: true})
@@ -274,7 +274,7 @@ func StyleFormLine(line FormLine, width int, tokens theme.Tokens) string {
 	case FormSelected:
 		return RenderRuns(width, tokens.Selection,
 			Run{Text: PickerSelectedPrefix, Foreground: tokens.Accent, Background: tokens.Selection, Bold: true},
-			Run{Text: strings.TrimPrefix(line.Text, PickerSelectedPrefix), Foreground: tokens.Text, Background: tokens.Selection, Bold: true},
+			Run{Text: strings.TrimPrefix(line.Text, PickerSelectedPrefix), Foreground: tokens.SelectionText, Background: tokens.Selection, Bold: true},
 		)
 	case FormError:
 		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Error})

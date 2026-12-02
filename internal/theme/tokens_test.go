@@ -25,7 +25,7 @@ func TestForDerivesEveryTokenFromThePalette(t *testing.T) {
 			"OnSuccess": tokens.OnSuccess, "OnWarning": tokens.OnWarning, "OnError": tokens.OnError,
 			"EmoteChip": tokens.EmoteChip, "EmoteOnChip": tokens.EmoteOnChip, "EmojiChip": tokens.EmojiChip,
 			"SuccessText": tokens.SuccessText, "WarningText": tokens.WarningText,
-			"Selection": tokens.Selection,
+			"Selection": tokens.Selection, "SelectionText": tokens.SelectionText,
 		} {
 			if strings.TrimSpace(value) == "" {
 				t.Errorf("For(%q).%s is empty", name, field)
@@ -42,10 +42,16 @@ func TestForOnColorsAreReadable(t *testing.T) {
 		palette, _ := ResolvePalette(name, Palette{})
 		tokens := For(palette)
 		pairs := map[string][2]string{
-			"OnAccent":  {tokens.OnAccent, tokens.Accent},
-			"OnSuccess": {tokens.OnSuccess, tokens.Success},
-			"OnWarning": {tokens.OnWarning, tokens.Warning},
-			"OnError":   {tokens.OnError, tokens.Error},
+			"OnAccent":      {tokens.OnAccent, tokens.Accent},
+			"OnSuccess":     {tokens.OnSuccess, tokens.Success},
+			"OnWarning":     {tokens.OnWarning, tokens.Warning},
+			"OnError":       {tokens.OnError, tokens.Error},
+			"OnNeutral":     {tokens.OnColor(KindNeutral), tokens.Color(KindNeutral)},
+			"SelectionText": {tokens.SelectionText, tokens.Selection},
+		}
+		for _, kind := range []Kind{KindNeutral, KindAccent, KindSuccess, KindWarning, KindError, KindInfo} {
+			foreground, background := tokens.SoftBadge(kind)
+			pairs["SoftBadge("+kindLabel(kind)+")"] = [2]string{foreground, background}
 		}
 		for field, pair := range pairs {
 			foreground, foregroundOK := parseHexColor(pair[0])
@@ -128,6 +134,98 @@ func TestMessageColorsDegradeInvalidHex(t *testing.T) {
 	if tokens.EmoteOnChip != "#111111" || tokens.SuccessText != "#111111" || tokens.WarningText != "#333333" {
 		t.Fatalf("broken foreground produced EmoteOnChip %q SuccessText %q WarningText %q",
 			tokens.EmoteOnChip, tokens.SuccessText, tokens.WarningText)
+	}
+}
+
+func kindLabel(kind Kind) string {
+	switch kind {
+	case KindNeutral:
+		return "Neutral"
+	case KindAccent:
+		return "Accent"
+	case KindSuccess:
+		return "Success"
+	case KindWarning:
+		return "Warning"
+	case KindError:
+		return "Error"
+	case KindInfo:
+		return "Info"
+	default:
+		return "unknown"
+	}
+}
+
+// TestSoftBadgeKeepsAReadableHue pins UI-014: the quiet badge keeps its hue
+// when that hue already clears 4.5:1 on the 0.18 surface wash, and otherwise
+// walks toward body text. The pair still has to clear when body text itself
+// misses the bar.
+func TestSoftBadgeKeepsAReadableHue(t *testing.T) {
+	for _, name := range PresetNames() {
+		t.Run(name, func(t *testing.T) {
+			palette := Presets()[name]
+			tokens := For(palette)
+			for _, kind := range []Kind{KindNeutral, KindAccent, KindSuccess, KindWarning, KindError, KindInfo} {
+				hue := tokens.Color(kind)
+				background := Mix(palette.Surface, hue, softBadgeBlend)
+				gotForeground, gotBackground := tokens.SoftBadge(kind)
+				if gotBackground != background {
+					t.Fatalf("SoftBadge(%s) background = %q, want %q", kindLabel(kind), gotBackground, background)
+				}
+				want := readableTint(hue, tokens.Text, []string{background}, minimumTextContrast)
+				if hexClears(want, []string{background}, minimumTextContrast) && gotForeground != want {
+					t.Fatalf("SoftBadge(%s) foreground = %q, want %q", kindLabel(kind), gotForeground, want)
+				}
+				assertContrast(t, "SoftBadge("+kindLabel(kind)+")", gotForeground, gotBackground, minimumTextContrast)
+			}
+		})
+	}
+}
+
+// TestSelectionTextClearsTextContrast pins UI-014: selected-row text is
+// readableTint(Foreground, black-or-white, {Selection}, 4.5). A foreground
+// that already clears is kept.
+func TestSelectionTextClearsTextContrast(t *testing.T) {
+	for _, name := range PresetNames() {
+		t.Run(name, func(t *testing.T) {
+			palette := Presets()[name]
+			tokens := For(palette)
+			selection := []string{tokens.Selection}
+			formula := readableTint(palette.Foreground, contrastPole(selection), selection, minimumTextContrast)
+			if hexClears(formula, selection, minimumTextContrast) && tokens.SelectionText != formula {
+				t.Fatalf("SelectionText = %q, want %q", tokens.SelectionText, formula)
+			}
+			assertContrast(t, "SelectionText/Selection", tokens.SelectionText, tokens.Selection, minimumTextContrast)
+		})
+	}
+}
+
+// TestAccentWashAndOnAccentAreShared pins the single derivation: AccentSoft
+// and Selection are one wash, and OnInfo is OnAccent.
+func TestAccentWashAndOnAccentAreShared(t *testing.T) {
+	for _, name := range PresetNames() {
+		palette := Presets()[name]
+		tokens := For(palette)
+		wash := Mix(palette.Surface, palette.Accent, 0.25)
+		if tokens.AccentSoft != wash || tokens.Selection != wash {
+			t.Fatalf("%s AccentSoft %q Selection %q, want %q", name, tokens.AccentSoft, tokens.Selection, wash)
+		}
+		if tokens.OnInfo != tokens.OnAccent {
+			t.Fatalf("%s OnInfo = %q, want OnAccent %q", name, tokens.OnInfo, tokens.OnAccent)
+		}
+	}
+}
+
+// TestSoftBadgeDegradesInvalidHex keeps a broken hue instead of panicking
+// or inventing a color when the surface cannot be parsed.
+func TestSoftBadgeDegradesInvalidHex(t *testing.T) {
+	tokens := For(Palette{Surface: "nope", Foreground: "nope", Muted: "nope"})
+	foreground, background := tokens.SoftBadge(KindNeutral)
+	if foreground != "nope" || background != "nope" {
+		t.Fatalf("SoftBadge = %q on %q, want the broken hue on the broken surface", foreground, background)
+	}
+	if got := tokens.SelectionText; got != "nope" {
+		t.Fatalf("SelectionText = %q, want the broken foreground", got)
 	}
 }
 

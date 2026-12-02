@@ -80,15 +80,18 @@ type Tokens struct {
 
 	// Selection is the background an active/highlighted row in a list gets:
 	// present and themed, but never louder than the content it sits behind.
+	// Its foreground is SelectionText.
 	Selection string
 }
 
 // mutedColors is the raw muted role, the contrast-corrected muted text, and
-// the message chip colors. The chips share this embed so Tokens stays inside
-// the field budget.
+// the message chip colors. SelectionText is the foreground of a selected row.
+// The chips and that role share this embed so Tokens stays inside the field
+// budget.
 type mutedColors struct {
-	Muted     string
-	MutedText string
+	Muted         string
+	MutedText     string
+	SelectionText string
 	messageColors
 }
 
@@ -110,6 +113,8 @@ func For(p Palette) Tokens {
 	canvas := Darken(p.Background, canvasDarken)
 	emoteChip := Mix(p.Surface, p.Accent, chipBlend)
 	page := []string{p.Background, p.Surface}
+	accentWash := Mix(p.Surface, p.Accent, 0.25)
+	onAccent := ContrastCorrectedForeground(p.Foreground, p.Accent, p.Background)
 	return Tokens{
 		Canvas:    canvas,
 		Surface:   p.Surface,
@@ -118,8 +123,9 @@ func For(p Palette) Tokens {
 
 		Text: p.Foreground,
 		mutedColors: mutedColors{
-			Muted:     p.Muted,
-			MutedText: mutedTextColor(p),
+			Muted:         p.Muted,
+			MutedText:     mutedTextColor(p),
+			SelectionText: selectionTextColor(p.Foreground, accentWash),
 			messageColors: messageColors{
 				EmoteChip:   emoteChip,
 				EmoteOnChip: contrastText(p.Success, p.Foreground, []string{emoteChip}),
@@ -131,8 +137,8 @@ func For(p Palette) Tokens {
 		Faint: Mix(p.Muted, p.Background, 0.45),
 
 		Accent:     p.Accent,
-		AccentSoft: Mix(p.Surface, p.Accent, 0.25),
-		OnAccent:   ContrastCorrectedForeground(p.Foreground, p.Accent, p.Background),
+		AccentSoft: accentWash,
+		OnAccent:   onAccent,
 
 		Border:     p.Border,
 		BorderSoft: Mix(p.Border, p.Background, 0.40),
@@ -144,10 +150,16 @@ func For(p Palette) Tokens {
 		OnSuccess: ContrastCorrectedForeground(p.Foreground, p.Success, p.Background),
 		OnWarning: ContrastCorrectedForeground(p.Foreground, p.Warning, p.Background),
 		OnError:   ContrastCorrectedForeground(p.Foreground, p.Error, p.Background),
-		OnInfo:    ContrastCorrectedForeground(p.Foreground, p.Accent, p.Background),
+		OnInfo:    onAccent,
 
-		Selection: Mix(p.Surface, p.Accent, 0.25),
+		Selection: accentWash,
 	}
+}
+
+// selectionTextColor is readableTint(Foreground, black or white, whichever
+// contrasts more, {Selection}, 4.5). An unparseable foreground stays put.
+func selectionTextColor(foreground, selection string) string {
+	return readableTint(foreground, contrastPole([]string{selection}), []string{selection}, minimumTextContrast)
 }
 
 // mutedTextColor is timestamp, deleted, reply, and author-meta text.
@@ -196,6 +208,9 @@ func contrastPole(backgrounds []string) string {
 	return "#ffffff"
 }
 
+// softBadgeBlend is how far a quiet badge leaves Surface toward its hue.
+const softBadgeBlend = 0.18
+
 // chipBlend is how far an emote or emoji chip leaves Surface toward its hue.
 // The wash stays small so the chip reads as a raised surface. Text contrast
 // is EmoteOnChip, SuccessText, and WarningText, not the wash.
@@ -234,15 +249,18 @@ func (t Tokens) OnColor(kind Kind) string {
 	case KindError:
 		return t.OnError
 	default:
-		return t.Text
+		// Neutral's solid fill is Muted, which is not a text background.
+		return contrastText(t.Text, t.Text, []string{t.Muted})
 	}
 }
 
 // SoftBadge returns the (foreground, background) pair for a quiet badge: the
-// kind's hue as text on a surface tinted with that hue. It is the resting
-// state of a status indicator; the solid Color/OnColor pair is the emphatic
-// one.
+// kind's hue, walked until it is readable, on a surface tinted with that hue.
+// It is the resting state of a status indicator; the solid Color/OnColor pair
+// is the emphatic one. The pair is derived on the call so a later edit to
+// Text or Surface cannot leave a stale wash behind.
 func (t Tokens) SoftBadge(kind Kind) (foreground, background string) {
-	color := t.Color(kind)
-	return color, Mix(t.Surface, color, 0.18)
+	hue := t.Color(kind)
+	background = Mix(t.Surface, hue, softBadgeBlend)
+	return contrastText(hue, t.Text, []string{background}), background
 }

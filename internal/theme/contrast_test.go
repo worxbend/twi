@@ -19,8 +19,8 @@ type tokenPair struct {
 
 // tokenPairs is the cross-preset contrast matrix. MutedText is timestamp,
 // deleted, reply, and author-meta text. EmoteOnChip, SuccessText, and
-// WarningText are the UI-013 message colors. The other pairs still name the
-// colors drawn at b7702a9.
+// WarningText are the UI-013 message colors. SelectionText and SoftBadge are
+// the UI-014 pairs. The other pairs still name the colors drawn at b7702a9.
 var tokenPairs = []tokenPair{
 	{"Text/Canvas", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Canvas }},
 	{"MutedText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
@@ -47,7 +47,9 @@ var tokenPairs = []tokenPair{
 	{"WarningText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
 		return t.WarningText, t.Surface
 	}},
-	{"Text/Selection", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Selection }},
+	{"SelectionText/Selection", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.SelectionText, t.Selection
+	}},
 	{"SoftBadge(Neutral)", minimumTextContrast, softBadgeRoles(KindNeutral)},
 	{"SoftBadge(Accent)", minimumTextContrast, softBadgeRoles(KindAccent)},
 	{"SoftBadge(Success)", minimumTextContrast, softBadgeRoles(KindSuccess)},
@@ -94,48 +96,6 @@ var knownLow = map[string]knownLowPair{
 	}},
 	"Warning/Background": {finding: "UI-013", presets: []string{
 		"catppuccin-latte", "gruvbox-light", "rose-pine-dawn", "solarized-light",
-	}},
-	"Text/Selection": {finding: "UI-014", presets: []string{
-		"catppuccin-frappe", "everforest", "one-dark", "palenight", "solarized-dark",
-		"solarized-light", "zenburn",
-	}},
-	"SoftBadge(Neutral)": {finding: "UI-014", presets: []string{
-		"abyss", "amber-crt", "arctic-neon", "ayu-dark", "ayu-mirage", "blood-moon",
-		"btop", "bullion", "catppuccin-frappe", "catppuccin-latte",
-		"catppuccin-macchiato", "catppuccin-mocha", "claude", "cobalt2", "codex",
-		"cyberpunk", "deep-ocean", "dracula", "emerald-noir", "everforest", "gruvbox",
-		"gruvbox-light", "horizon", "hotline", "kanagawa", "magma", "matrix",
-		"midnight-ember", "mono", "monokai", "neon-tokyo", "night-owl", "nightfox",
-		"nord", "obsidian", "oceanic-next", "one-dark", "orchid", "palenight", "plasma",
-		"rose-pine", "rose-pine-dawn", "rose-pine-moon", "ruby", "sapphire",
-		"solarized-dark", "solarized-light", "spectre", "synthwave-84", "tokyo-night",
-		"ultraviolet", "vaporwave", "zenburn",
-	}},
-	"SoftBadge(Accent)": {finding: "UI-014", presets: []string{
-		"catppuccin-frappe", "catppuccin-latte", "catppuccin-macchiato",
-		"catppuccin-mocha", "claude", "dracula", "everforest", "github-light",
-		"gruvbox", "gruvbox-light", "horizon", "kanagawa", "monokai", "nightfox",
-		"nord", "oceanic-next", "palenight", "plasma", "rose-pine-dawn", "ruby",
-		"sapphire", "solarized-dark", "solarized-light", "tokyo-night", "ultraviolet",
-		"zenburn",
-	}},
-	"SoftBadge(Success)": {finding: "UI-014", presets: []string{
-		"catppuccin-frappe", "catppuccin-latte", "cobalt2", "everforest",
-		"github-light", "gruvbox", "gruvbox-light", "nightfox", "nord", "oceanic-next",
-		"rose-pine", "rose-pine-moon", "solarized-dark", "solarized-light", "zenburn",
-	}},
-	"SoftBadge(Warning)": {finding: "UI-014", presets: []string{
-		"catppuccin-frappe", "catppuccin-latte", "cobalt2", "everforest",
-		"github-light", "gruvbox-light", "nord", "rose-pine-dawn", "solarized-dark",
-		"solarized-light", "zenburn",
-	}},
-	"SoftBadge(Error)": {finding: "UI-014", presets: []string{
-		"ayu-dark", "ayu-mirage", "btop", "catppuccin-frappe", "catppuccin-latte",
-		"catppuccin-macchiato", "catppuccin-mocha", "claude", "cobalt2", "codex",
-		"cyberpunk", "dracula", "everforest", "github-light", "gruvbox", "horizon",
-		"kanagawa", "monokai", "night-owl", "nightfox", "nord", "oceanic-next",
-		"one-dark", "palenight", "rose-pine", "rose-pine-dawn", "rose-pine-moon",
-		"solarized-dark", "solarized-light", "synthwave-84", "tokyo-night", "zenburn",
 	}},
 }
 

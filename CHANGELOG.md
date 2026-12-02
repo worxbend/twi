@@ -64,6 +64,11 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- Quiet status badges and selected rows stay readable on every theme. A
+  soft badge walks its hue toward the text, then toward black or white,
+  until it clears 4.5:1 on the tinted surface. Selected picker rows and
+  the highlighted theme name use a selection color that clears 4.5:1 on
+  the selection wash. A hue or foreground that already cleared stays.
 - A token refresh that Twitch answers with an HTTP status keeps that status
   error for diagnosis. The message stays the same redacted text, so a body
   that echoes the refresh token is not printed.

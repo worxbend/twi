@@ -216,13 +216,14 @@ func themeSettingsEntryLine(m shellModel, name string, width int, selected bool,
 	}
 	// The highlighted row lifts onto the Selection token so the live preview
 	// reads as "this is the one you are about to keep" before Enter lands.
+	// Its label uses SelectionText; body text can miss 4.5:1 on that wash.
+	colors := tokens(m)
 	rowBackground := background
-	if selected {
-		rowBackground = tokens(m).Selection
-	}
-
+	labelColor := m.theme.Foreground
 	prefix, prefixColor := "  ", m.theme.Muted
 	if selected {
+		rowBackground = colors.Selection
+		labelColor = colors.SelectionText
 		prefix, prefixColor = themePickerSelectedPrefix, m.theme.Accent
 	}
 	label := name
@@ -242,7 +243,7 @@ func themeSettingsEntryLine(m shellModel, name string, width int, selected bool,
 	}
 
 	write(prefix, prefixColor, selected)
-	write(termtext.Fit(label, themeSettingsLabelWidth(m.settings.prefs.ThemeName)), m.theme.Foreground, selected)
+	write(termtext.Fit(label, themeSettingsLabelWidth(m.settings.prefs.ThemeName)), labelColor, selected)
 	if width-used >= themeSwatchWidth()+2 {
 		write("  ", m.theme.Muted, false)
 		palette := theme.Resolve(name, theme.Palette(m.settings.prefs.ThemeCustom))
