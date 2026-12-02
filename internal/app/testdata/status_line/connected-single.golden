@@ -3,31 +3,31 @@
 "\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[48;2;36;29;48m         \x1b[m"
 -- width 34 --
  #alpha connected - mock source re
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source re\x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source re\x1b[m"
 -- width 42 --
  #alpha connected - mock source ready: no 
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no \x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no \x1b[m"
 -- width 46 --
  #alpha connected - mock source ready: no netw
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no netw\x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no netw\x1b[m"
 -- width 50 --
  #alpha connected - mock source ready: no network 
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m"
 -- width 58 --
  #alpha connected - mock source ready: no network focus=ch
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m focus=ch\x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m focus=ch\x1b[m"
 -- width 60 --
  mem=0MB | #alpha connected - mock source ready: no network 
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m"
 -- width 64 --
  mem=0MB | #alpha connected - mock source ready: no network focu
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m focu\x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m focu\x1b[m"
 -- width 96 --
  mem=0MB fps=0 chat=0.0KB/s | #alpha connected - mock source ready: no network focus=chat animat
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mfps=0\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mchat=0.0KB/s\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m focus=chat animat\x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mfps=0\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mchat=0.0KB/s\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m focus=chat animat\x1b[m"
 -- width 112 --
  mem=0MB fps=0 chat=0.0KB/s | #alpha connected - mock source ready: no network focus=chat animation=off         
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mfps=0\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mchat=0.0KB/s\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m focus=chat animation=off\x1b[m\x1b[48;2;36;29;48m         \x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mfps=0\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mchat=0.0KB/s\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m focus=chat animation=off\x1b[m\x1b[48;2;36;29;48m         \x1b[m"
 -- width 240 --
  mem=0MB fps=0 chat=0.0KB/s | #alpha connected - mock source ready: no network focus=chat animation=off                                                                                                                                         
-"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mfps=0\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m \x1b[m\x1b[38;2;93;88;102;48;2;36;29;48mchat=0.0KB/s\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;93;88;102;48;2;36;29;48m focus=chat animation=off\x1b[m\x1b[48;2;36;29;48m                                                                                                                                         \x1b[m"
+"\x1b[38;2;148;143;156;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mmem=0MB\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mfps=0\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m \x1b[m\x1b[38;2;148;143;156;48;2;36;29;48mchat=0.0KB/s\x1b[m\x1b[38;2;123;118;127;48;2;36;29;48m | \x1b[m\x1b[1;38;2;127;191;142;48;2;36;29;48m#alpha connected\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m - mock source ready: no network\x1b[m\x1b[38;2;148;143;156;48;2;36;29;48m focus=chat animation=off\x1b[m\x1b[48;2;36;29;48m                                                                                                                                         \x1b[m"

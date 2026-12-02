@@ -84,14 +84,16 @@ func BadgeGlyph(setID string) (string, bool) {
 	return style.glyph, true
 }
 
-// badgeGlyphColor picks the theme color for a badge set. Unknown sets render
-// muted, which keeps them legible without implying they carry any authority.
+// badgeGlyphColor picks the theme color for a badge set. The glyph is text
+// on the page, so it uses the kind's readable text color rather than the
+// solid-badge fill. Unknown sets stay neutral, which keeps them legible
+// without implying they carry any authority.
 func badgeGlyphColor(setID string, tokens theme.Tokens) string {
 	kind := theme.KindNeutral
 	if style, ok := lookupBadgeStyle(setID); ok {
 		kind = style.kind
 	}
-	return tokens.Color(kind)
+	return tokens.KindText(kind)
 }
 
 // badgeFragments renders a message's badges according to the active badge

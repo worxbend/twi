@@ -285,7 +285,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 			}
 			for offset, text := range wrapped {
 				row := tt.first + offset
-				if want := formRow(tokens, width, text, tokens.Error, false); lines[row] != want {
+				if want := formRow(tokens, width, text, tokens.ErrorText, false); lines[row] != want {
 					t.Fatalf("row %d = %q, want error styling %q", row, lines[row], want)
 				}
 			}
@@ -325,7 +325,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			tokens := tokens(h.m)
-			if got, want := tt.lines(h.m)[0], formRow(tokens, width, tt.text, tokens.Success, true); got != want {
+			if got, want := tt.lines(h.m)[0], formRow(tokens, width, tt.text, tokens.SuccessText, true); got != want {
 				t.Fatalf("status row = %q, want success styling %q", got, want)
 			}
 		})

@@ -59,6 +59,10 @@ func ResolvePalette(name string, custom Palette) (Palette, bool) {
 
 const minimumTextContrast = 4.5
 
+// nonTextContrast is the WCAG 1.4.11 floor for decoration a reader still has
+// to make out, such as separators and track glyphs.
+const nonTextContrast = 3.0
+
 // ContrastCorrectedForeground returns a foreground color that is readable on
 // background. Invalid foreground values return fallback unchanged.
 func ContrastCorrectedForeground(foreground, background, fallback string) string {

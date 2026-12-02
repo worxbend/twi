@@ -277,9 +277,9 @@ func StyleFormLine(line FormLine, width int, tokens theme.Tokens) string {
 			Run{Text: strings.TrimPrefix(line.Text, PickerSelectedPrefix), Foreground: tokens.SelectionText, Background: tokens.Selection, Bold: true},
 		)
 	case FormError:
-		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Error})
+		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.ErrorText})
 	case FormSuccess:
-		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Success, Bold: true})
+		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.SuccessText, Bold: true})
 	case FormQuiet:
 		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Muted})
 	default:

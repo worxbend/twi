@@ -31,8 +31,9 @@ var claudePalette = Palette{
 //
 // Light schemes map Background to the scheme's lightest base and Surface to
 // the next one up the ramp. theme.For darkens Background by canvasDarken to
-// derive Tokens.Canvas, so a Surface at or above Background keeps panes
-// reading as raised above the canvas in both light and dark palettes.
+// derive Tokens.Canvas, backing off toward the page when that would put body
+// text under 4.5:1, so a Surface at or above Background keeps panes reading
+// as raised above the canvas in both light and dark palettes.
 var presets = map[string]Palette{
 	DefaultThemeName: claudePalette,
 	"codex": {

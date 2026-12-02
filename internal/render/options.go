@@ -28,8 +28,8 @@ type Settings struct {
 	// stylized display names stay traceable to a real account.
 	FullUsername bool
 	// HighlightEmotes draws emotes on EmoteChip and emoji on EmojiChip so they
-	// separate from surrounding text. Those washes are not checked for
-	// contrast; EmoteOnChip and the page text tokens are.
+	// separate from surrounding text. The washes are not a contrast check;
+	// EmoteOnChip and EmojiOnChip are.
 	HighlightEmotes bool
 	// Tokens are the design tokens fragments are styled from. Zero means
 	// theme.For(Palette).

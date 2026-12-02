@@ -157,11 +157,13 @@ func meetsContrast(foreground rgb, backgrounds []rgb, minRatio float64) bool {
 // IdentityColor returns a deterministic, random-looking color for identity
 // that meets text contrast against every valid background when possible. It
 // keeps nickname colors stable across frames and sessions without mutable UI
-// state. Empty identities and impossible custom palettes use fallback.
+// state. Empty identities and hues that never clear use fallback, walked
+// toward black or white when that fallback itself misses. A fallback that
+// already clears comes back canonical, so a #rrggbb preset color stays put.
 func IdentityColor(identity string, backgrounds []string, fallback string) string {
 	identity = strings.ToLower(strings.TrimSpace(identity))
 	if identity == "" {
-		return fallback
+		return readableIdentityFallback(fallback, backgrounds)
 	}
 	hasher := fnv.New64a()
 	_, _ = hasher.Write([]byte(identity))
@@ -202,7 +204,16 @@ func IdentityColor(identity string, backgrounds []string, fallback string) strin
 			return canonicalHex(candidate)
 		}
 	}
-	return fallback
+	return readableIdentityFallback(fallback, backgrounds)
+}
+
+// readableIdentityFallback walks fallback until it clears every background.
+// No backgrounds leaves fallback unchanged: contrastPole indexes the first.
+func readableIdentityFallback(fallback string, backgrounds []string) string {
+	if len(backgrounds) == 0 {
+		return fallback
+	}
+	return contrastText(fallback, contrastPole(backgrounds), backgrounds)
 }
 
 func hslColor(hue, saturation, lightness float64) rgb {

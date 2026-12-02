@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -94,6 +96,104 @@ func TestRenderStatusBarNeedsNoModel(t *testing.T) {
 	if got := renderStatusBar(snapshot, 0, tokens); got != "" {
 		t.Fatalf("renderStatusBar at width 0 = %q, want empty", got)
 	}
+}
+
+// TestStatusLineTextUsesHintText pins UI-012's call sites: connection
+// detail, focus, and process vitals are text, so they use HintText.
+// Separators and the space between metrics stay on Faint.
+func TestStatusLineTextUsesHintText(t *testing.T) {
+	tokens := theme.For(theme.Presets()["nord"])
+	if tokens.HintText == tokens.Faint {
+		t.Fatal("nord fixture no longer separates HintText from Faint")
+	}
+	cases := []struct {
+		name string
+		runs []widget.Run
+	}{
+		{
+			name: "connection detail",
+			runs: widget.DetailSegment(widget.StatusSnapshot{
+				Channel: widget.StatusChannel{Detail: "reconnecting", Count: 1},
+			}, widget.StatusWidthChannelDetail, tokens),
+		},
+		{
+			name: "focus and animation",
+			runs: widget.FocusSegment("chat", display.MotionOff, widget.StatusWidthFullFocusInfo, tokens),
+		},
+		{
+			name: "focus only",
+			runs: widget.FocusSegment("chat", display.MotionOff, widget.StatusWidthFocusOnly, tokens),
+		},
+		{
+			name: "process vitals",
+			runs: widget.StatusMetricRuns([]widget.StatusMetric{
+				{Text: "cpu=1%", Kind: widget.MetricSystem},
+				{Text: "mem=2%", Kind: widget.MetricSystem},
+			}, false, tokens),
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if len(tt.runs) == 0 {
+				t.Fatal("segment produced no runs")
+			}
+			for _, run := range tt.runs {
+				want := tokens.HintText
+				if strings.TrimSpace(run.Text) == "" {
+					want = tokens.Faint
+				}
+				if run.Foreground != want {
+					t.Errorf("%q foreground = %q, want %q", run.Text, run.Foreground, want)
+				}
+			}
+		})
+	}
+	if got := widget.SeparatorRun(widget.StatusSeparator, tokens).Foreground; got != tokens.Faint {
+		t.Fatalf("separator foreground = %q, want Faint", got)
+	}
+}
+
+// TestStatusSemanticTextUsesReadableTokens pins the status-line text that
+// used to draw the raw success, warning, and error fills. Catppuccin Latte's
+// hues miss 4.5:1, so a call site that still uses the fill fails this.
+func TestStatusSemanticTextUsesReadableTokens(t *testing.T) {
+	tokens := theme.For(theme.Presets()["catppuccin-latte"])
+	if tokens.SuccessText == tokens.Success || tokens.WarningText == tokens.Warning || tokens.ErrorText == tokens.Error {
+		t.Fatal("catppuccin-latte no longer separates semantic text from the badge fills")
+	}
+	checks := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"connected", widget.ConnectionStatusColor(livechat.ConnectionConnected, tokens), tokens.SuccessText},
+		{"connecting", widget.ConnectionStatusColor(livechat.ConnectionConnecting, tokens), tokens.WarningText},
+		{"failed", widget.ConnectionStatusColor(livechat.ConnectionFailed, tokens), tokens.ErrorText},
+		{"progress notice", widget.NoticeColor(widget.NoticeProgress, tokens), tokens.WarningText},
+		{"success notice", widget.NoticeColor(widget.NoticeSuccess, tokens), tokens.SuccessText},
+		{"error notice", widget.NoticeColor(widget.NoticeError, tokens), tokens.ErrorText},
+	}
+	for _, check := range checks {
+		t.Run(check.name, func(t *testing.T) {
+			if check.got != check.want {
+				t.Fatalf("color = %q, want %q", check.got, check.want)
+			}
+		})
+	}
+	channel := widget.StatusChannel{Open: true, Name: "a", Unread: 2}
+	unread := widget.ChannelSegments(channel, widget.StatusWidthUnreadCount, tokens)
+	if !statusRunUses(unread, "unread=2", tokens.WarningText) {
+		t.Fatalf("unread runs = %#v, want WarningText", unread)
+	}
+}
+
+func statusRunUses(runs []widget.Run, text, foreground string) bool {
+	for _, run := range runs {
+		if run.Text == text {
+			return run.Foreground == foreground
+		}
+	}
+	return false
 }
 
 func statusLineHarness(t *testing.T, channel string, configure func(*config.Config)) *shellHarness {

@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// nonTextContrast is the WCAG 1.4.11 bar for decoration a reader still has to
-// make out (separators, track glyphs), as opposed to text.
-const nonTextContrast = 3.0
-
 // tokenPair is one (foreground, background) pairing the UI draws today, and
 // the contrast it must reach to be read.
 type tokenPair struct {
@@ -17,23 +13,46 @@ type tokenPair struct {
 	roles func(p Palette, t Tokens) (foreground, background string)
 }
 
-// tokenPairs is the cross-preset contrast matrix. MutedText is timestamp,
-// deleted, reply, and author-meta text. EmoteOnChip, SuccessText, and
-// WarningText are the UI-013 message colors. SelectionText and SoftBadge are
-// the UI-014 pairs. The other pairs still name the colors drawn at b7702a9.
+// tokenPairs is the cross-preset contrast matrix. Text is body copy. MutedText
+// is timestamp, deleted, reply, and author-meta text. HintText is status-line
+// text. Faint is decoration. AccentText, ErrorText, SuccessText, and
+// WarningText are page text; the solid fills stay the raw hues. EmoteOnChip
+// and EmojiOnChip are chip text. SelectionText and SoftBadge are the UI-014
+// pairs.
 var tokenPairs = []tokenPair{
 	{"Text/Canvas", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Canvas }},
+	{"Text/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Text, p.Background }},
+	{"Text/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Surface }},
 	{"MutedText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
 		return t.MutedText, p.Background
 	}},
 	{"MutedText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
 		return t.MutedText, t.Surface
 	}},
+	{"HintText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.HintText, t.Surface
+	}},
+	{"HintText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
+		return t.HintText, p.Background
+	}},
 	{"Faint/Surface", nonTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Faint, t.Surface }},
-	{"Success/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Success, p.Background }},
-	{"Warning/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Warning, p.Background }},
+	{"AccentText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
+		return t.AccentText, p.Background
+	}},
+	{"AccentText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.AccentText, t.Surface
+	}},
+	{"ErrorText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
+		return t.ErrorText, p.Background
+	}},
+	{"ErrorText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.ErrorText, t.Surface
+	}},
 	{"EmoteOnChip/EmoteChip", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
 		return t.EmoteOnChip, t.EmoteChip
+	}},
+	{"EmojiOnChip/EmojiChip", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.EmojiOnChip, t.EmojiChip
 	}},
 	{"SuccessText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
 		return t.SuccessText, p.Background
@@ -68,36 +87,10 @@ type knownLowPair struct {
 	presets []string
 }
 
-// knownLow records every preset pair below its floor at b7702a9. It only
-// shrinks: a pair that starts passing fails the matrix until its entry is
-// removed, and T-165 empties the table.
-var knownLow = map[string]knownLowPair{
-	// Darkening a light background toward the canvas pulls it toward the
-	// dark body text. No review finding covers this pair yet.
-	"Text/Canvas": {finding: "unfiled (found by T-009)", presets: []string{
-		"solarized-light",
-	}},
-	"Faint/Surface": {finding: "UI-012", presets: []string{
-		"abyss", "amber-crt", "arctic-neon", "ayu-dark", "ayu-mirage", "blood-moon",
-		"btop", "bullion", "carbon", "catppuccin-frappe", "catppuccin-latte",
-		"catppuccin-macchiato", "catppuccin-mocha", "claude", "cobalt2", "codex",
-		"cyberpunk", "deep-ocean", "dracula", "emerald-noir", "everforest",
-		"github-light", "gruvbox", "gruvbox-light", "horizon", "hotline", "kanagawa",
-		"magma", "matrix", "midnight-ember", "mint-noir", "mono", "monokai",
-		"neon-tokyo", "night-owl", "nightfox", "nord", "obsidian", "oceanic-next",
-		"one-dark", "orchid", "palenight", "plasma", "rose-pine", "rose-pine-dawn",
-		"rose-pine-moon", "ruby", "sapphire", "solarized-dark", "solarized-light",
-		"spectre", "synthwave-84", "tokyo-night", "toxic", "ultraviolet", "vaporwave",
-		"zenburn",
-	}},
-	"Success/Background": {finding: "UI-013", presets: []string{
-		"catppuccin-latte", "gruvbox-light", "rose-pine", "rose-pine-moon",
-		"solarized-light", "zenburn",
-	}},
-	"Warning/Background": {finding: "UI-013", presets: []string{
-		"catppuccin-latte", "gruvbox-light", "rose-pine-dawn", "solarized-light",
-	}},
-}
+// knownLow is the exemption table. T-165 emptied it: every pair above clears
+// its floor on every preset. An entry has to name the finding that owns the
+// miss, and the matrix fails when that pair starts passing.
+var knownLow = map[string]knownLowPair{}
 
 // TestMutedTextPreservesReadableMuted pins the "passing presets keep their
 // exact color" rule: a muted color that already clears 4.5:1 on both

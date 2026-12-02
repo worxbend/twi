@@ -33,7 +33,9 @@ const (
 // app package should name a Palette field for a layered or blended surface;
 // it should ask for the matching token instead.
 type Tokens struct {
-	// Canvas is the app's deepest background, behind every pane.
+	// Canvas is the app's deepest background, behind every pane. It is
+	// Background darkened by canvasDarken, unless that would put body text
+	// under 4.5:1, in which case it stops closer to the page.
 	Canvas string
 	// Surface is the standard panel fill (the palette's own Surface).
 	Surface string
@@ -44,14 +46,14 @@ type Tokens struct {
 	// (tab bar, status line), sitting between Canvas and Surface.
 	Track string
 
-	// Text is the palette foreground. Muted roles live on mutedColors so
-	// Tokens stays within the field budget: Muted is the raw decoration
-	// color, and MutedText keeps timestamp, deleted, reply, and author-meta
-	// text at 4.5:1 on Background and Surface.
+	// Text is body copy: the palette foreground when that already clears
+	// 4.5:1 on the canvas, the background, and the surface, otherwise a
+	// walk toward black or white. Muted roles live on mutedColors so Tokens
+	// stays within the field budget.
 	Text string
 	mutedColors
-	// Faint is the tertiary role: separators, track glyphs, hint text that
-	// should recede further than Muted.
+	// Faint is decoration only: separators and track glyphs. It clears the
+	// non-text 3:1 bar on Surface. Status-line text uses HintText.
 	Faint string
 
 	// Accent is the palette accent; AccentSoft is that accent washed into
@@ -84,13 +86,19 @@ type Tokens struct {
 	Selection string
 }
 
-// mutedColors is the raw muted role, the contrast-corrected muted text, and
-// the message chip colors. SelectionText is the foreground of a selected row.
-// The chips and that role share this embed so Tokens stays inside the field
-// budget.
+// mutedColors is the raw muted role, the contrast-corrected text roles, and
+// the message chip colors. HintText shares MutedText's backgrounds and floor,
+// and keeps its own name so status copy is not drawn with the decoration
+// color. AccentText and ErrorText are the same floor on the page; the solid
+// accent and error fills stay the raw hues. SelectionText is the foreground
+// of a selected row. These roles share this embed so Tokens stays inside the
+// field budget.
 type mutedColors struct {
 	Muted         string
 	MutedText     string
+	HintText      string
+	AccentText    string
+	ErrorText     string
 	SelectionText string
 	messageColors
 }
@@ -98,20 +106,24 @@ type mutedColors struct {
 // messageColors is emote and emoji washes plus the message text that has to
 // clear 4.5:1. EmoteChip is Mix(Surface, Accent, chipBlend). EmojiChip is the
 // same blend toward Warning, so the two chips stay distinct. EmoteOnChip walks
-// Success toward the foreground until it clears on EmoteChip. SuccessText and
-// WarningText clear on Background and Surface. The wash is not that check.
+// Success toward the foreground until it clears on EmoteChip. EmojiOnChip
+// walks body text until it clears on EmojiChip. SuccessText and WarningText
+// clear on Background and Surface. The washes are not that check. Success and
+// Warning themselves stay the raw hues, for solid badges.
 type messageColors struct {
 	EmoteChip   string
 	EmoteOnChip string
 	EmojiChip   string
+	EmojiOnChip string
 	SuccessText string
 	WarningText string
 }
 
 // For derives the full token set from a palette.
 func For(p Palette) Tokens {
-	canvas := Darken(p.Background, canvasDarken)
+	canvas := canvasColor(p.Background, p.Foreground)
 	emoteChip := Mix(p.Surface, p.Accent, chipBlend)
+	emojiChip := Mix(p.Surface, p.Warning, chipBlend)
 	page := []string{p.Background, p.Surface}
 	accentWash := Mix(p.Surface, p.Accent, 0.25)
 	onAccent := ContrastCorrectedForeground(p.Foreground, p.Accent, p.Background)
@@ -121,20 +133,24 @@ func For(p Palette) Tokens {
 		SurfaceHi: Mix(p.Surface, p.Foreground, 0.07),
 		Track:     Mix(canvas, p.Surface, 0.55),
 
-		Text: p.Foreground,
+		Text: bodyText(p, canvas),
 		mutedColors: mutedColors{
 			Muted:         p.Muted,
 			MutedText:     mutedTextColor(p),
+			HintText:      hintTextColor(p),
+			AccentText:    contrastText(p.Accent, p.Foreground, page),
+			ErrorText:     contrastText(p.Error, p.Foreground, page),
 			SelectionText: selectionTextColor(p.Foreground, accentWash),
 			messageColors: messageColors{
 				EmoteChip:   emoteChip,
 				EmoteOnChip: contrastText(p.Success, p.Foreground, []string{emoteChip}),
-				EmojiChip:   Mix(p.Surface, p.Warning, chipBlend),
+				EmojiChip:   emojiChip,
+				EmojiOnChip: contrastText(p.Foreground, contrastPole([]string{emojiChip}), []string{emojiChip}),
 				SuccessText: contrastText(p.Success, p.Foreground, page),
 				WarningText: contrastText(p.Warning, p.Foreground, page),
 			},
 		},
-		Faint: Mix(p.Muted, p.Background, 0.45),
+		Faint: faintColor(p),
 
 		Accent:     p.Accent,
 		AccentSoft: accentWash,
@@ -156,15 +172,29 @@ func For(p Palette) Tokens {
 	}
 }
 
-// selectionTextColor is readableTint(Foreground, black or white, whichever
-// contrasts more, {Selection}, 4.5). An unparseable foreground stays put.
-func selectionTextColor(foreground, selection string) string {
-	return readableTint(foreground, contrastPole([]string{selection}), []string{selection}, minimumTextContrast)
-}
-
 // mutedTextColor is timestamp, deleted, reply, and author-meta text.
 func mutedTextColor(p Palette) string {
 	return contrastText(p.Muted, p.Foreground, []string{p.Background, p.Surface})
+}
+
+// hintTextColor is status-line text: readableTint(Muted, Foreground,
+// {Surface, Background}, 4.5). Solarized Dark's foreground is only 4.11:1
+// on its surface, so that tint still misses; the walk then continues the
+// same way MutedText does.
+func hintTextColor(p Palette) string {
+	backgrounds := []string{p.Surface, p.Background}
+	tinted := readableTint(p.Muted, p.Foreground, backgrounds, minimumTextContrast)
+	if hexClears(tinted, backgrounds, minimumTextContrast) {
+		return tinted
+	}
+	return mutedTextColor(p)
+}
+
+// faintColor is separators and track glyphs. It starts at Muted mixed toward
+// the background, then walks toward the foreground until it clears the
+// non-text bar on Surface.
+func faintColor(p Palette) string {
+	return readableTint(Mix(p.Muted, p.Background, 0.45), p.Foreground, []string{p.Surface}, nonTextContrast)
 }
 
 func hexClears(foreground string, backgrounds []string, floor float64) bool {
@@ -208,16 +238,74 @@ func contrastPole(backgrounds []string) string {
 	return "#ffffff"
 }
 
+// selectionTextColor is readableTint(Foreground, black or white, whichever
+// contrasts more, {Selection}, 4.5). An unparseable foreground stays put.
+func selectionTextColor(foreground, selection string) string {
+	return readableTint(foreground, contrastPole([]string{selection}), []string{selection}, minimumTextContrast)
+}
+
 // softBadgeBlend is how far a quiet badge leaves Surface toward its hue.
 const softBadgeBlend = 0.18
 
 // chipBlend is how far an emote or emoji chip leaves Surface toward its hue.
 // The wash stays small so the chip reads as a raised surface. Text contrast
-// is EmoteOnChip, SuccessText, and WarningText, not the wash.
+// is EmoteOnChip and EmojiOnChip, not the wash.
 const chipBlend = 0.22
 
 // canvasDarken is how far Canvas sits below Background.
 const canvasDarken = 0.14
+
+// canvasColor is Background darkened by canvasDarken. On a light page that
+// darkening pulls the canvas toward dark body text, so the result walks back
+// toward the page, in tenths, until the foreground clears 4.5:1. A foreground
+// that already misses the page itself keeps the darkened canvas: that miss
+// belongs to the foreground. An unparseable background is returned unchanged.
+func canvasColor(background, foreground string) string {
+	darkened := Darken(background, canvasDarken)
+	if Contrast(foreground, darkened) >= minimumTextContrast {
+		return darkened
+	}
+	if Contrast(foreground, background) < minimumTextContrast {
+		return darkened
+	}
+	const tenths = 10
+	for step := 1; step <= tenths; step++ {
+		eased := Mix(darkened, background, float64(step)/tenths)
+		if Contrast(foreground, eased) >= minimumTextContrast {
+			return eased
+		}
+	}
+	return background
+}
+
+// bodyText is the palette foreground when it already clears 4.5:1 on the
+// canvas, the background, and the surface. Otherwise it walks toward black
+// or white, whichever contrasts more. A foreground that already clears is
+// returned unchanged, so a passing preset keeps its exact color.
+func bodyText(p Palette, canvas string) string {
+	against := []string{canvas, p.Background, p.Surface}
+	if hexClears(p.Foreground, against, minimumTextContrast) {
+		return p.Foreground
+	}
+	return contrastText(p.Foreground, contrastPole(against), against)
+}
+
+// KindText is the Kind's hue walked until it clears 4.5:1 on the page.
+// Badge glyphs and status text use it. Solid badges keep Color, the raw hue.
+func (t Tokens) KindText(kind Kind) string {
+	switch kind {
+	case KindAccent, KindInfo:
+		return t.AccentText
+	case KindSuccess:
+		return t.SuccessText
+	case KindWarning:
+		return t.WarningText
+	case KindError:
+		return t.ErrorText
+	default:
+		return t.MutedText
+	}
+}
 
 // Color returns the Kind's hue. KindNeutral and KindInfo resolve to Muted and
 // Accent respectively, so a component can map every state through one call.

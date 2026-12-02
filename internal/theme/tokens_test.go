@@ -18,12 +18,14 @@ func TestForDerivesEveryTokenFromThePalette(t *testing.T) {
 		for field, value := range map[string]string{
 			"Canvas": tokens.Canvas, "Surface": tokens.Surface, "SurfaceHi": tokens.SurfaceHi,
 			"Track": tokens.Track, "Text": tokens.Text, "Muted": tokens.Muted,
-			"MutedText": tokens.MutedText, "Faint": tokens.Faint,
+			"MutedText": tokens.MutedText, "HintText": tokens.HintText, "Faint": tokens.Faint,
+			"AccentText": tokens.AccentText, "ErrorText": tokens.ErrorText,
 			"Accent": tokens.Accent, "AccentSoft": tokens.AccentSoft, "OnAccent": tokens.OnAccent,
 			"Border": tokens.Border, "BorderSoft": tokens.BorderSoft,
 			"Success": tokens.Success, "Warning": tokens.Warning, "Error": tokens.Error, "Info": tokens.Info,
 			"OnSuccess": tokens.OnSuccess, "OnWarning": tokens.OnWarning, "OnError": tokens.OnError,
 			"EmoteChip": tokens.EmoteChip, "EmoteOnChip": tokens.EmoteOnChip, "EmojiChip": tokens.EmojiChip,
+			"EmojiOnChip": tokens.EmojiOnChip,
 			"SuccessText": tokens.SuccessText, "WarningText": tokens.WarningText,
 			"Selection": tokens.Selection, "SelectionText": tokens.SelectionText,
 		} {
@@ -82,8 +84,73 @@ func TestForDegradesInvalidHexQuietly(t *testing.T) {
 	// An unreadable muted color must not be replaced when the foreground
 	// itself cannot be parsed: that is a broken theme, not a low-contrast one.
 	unreadable := Palette{Background: "#000000", Surface: "#000000", Foreground: "nope", Muted: "#111111"}
-	if got, want := For(unreadable).MutedText, "#111111"; got != want {
+	brokenTokens := For(unreadable)
+	if got, want := brokenTokens.MutedText, "#111111"; got != want {
 		t.Fatalf("For(unreadable foreground).MutedText = %q, want %q", got, want)
+	}
+	if got, want := brokenTokens.HintText, "#111111"; got != want {
+		t.Fatalf("For(unreadable foreground).HintText = %q, want %q", got, want)
+	}
+}
+
+// TestHintTextClearsTextContrast pins UI-012: status-line text is
+// readableTint(Muted, Foreground, {Surface, Background}, 4.5). When that
+// tint already clears, the token keeps it. When the foreground itself misses
+// the bar, the token still has to clear 4.5:1 on both backgrounds.
+func TestHintTextClearsTextContrast(t *testing.T) {
+	for _, name := range PresetNames() {
+		t.Run(name, func(t *testing.T) {
+			palette := Presets()[name]
+			tokens := For(palette)
+			backgrounds := []string{palette.Surface, palette.Background}
+			formula := readableTint(palette.Muted, palette.Foreground, backgrounds, minimumTextContrast)
+			if hexClears(formula, backgrounds, minimumTextContrast) && tokens.HintText != formula {
+				t.Fatalf("HintText = %q, want readableTint %q", tokens.HintText, formula)
+			}
+			assertContrast(t, "HintText/Surface", tokens.HintText, palette.Surface, minimumTextContrast)
+			assertContrast(t, "HintText/Background", tokens.HintText, palette.Background, minimumTextContrast)
+		})
+	}
+}
+
+// TestFaintClearsNonTextContrastOnSurface pins the decoration floor. Faint
+// starts at the muted color mixed toward the background, then walks toward
+// the foreground until separators clear 3:1 on Surface.
+func TestFaintClearsNonTextContrastOnSurface(t *testing.T) {
+	for _, name := range PresetNames() {
+		t.Run(name, func(t *testing.T) {
+			palette := Presets()[name]
+			tokens := For(palette)
+			want := readableTint(Mix(palette.Muted, palette.Background, 0.45), palette.Foreground, []string{palette.Surface}, nonTextContrast)
+			if tokens.Faint != want {
+				t.Fatalf("Faint = %q, want %q", tokens.Faint, want)
+			}
+			assertContrast(t, "Faint/Surface", tokens.Faint, palette.Surface, nonTextContrast)
+		})
+	}
+}
+
+// TestBodyTextKeepsAPassingForeground pins the exact-color rule for body
+// copy and the canvas. A foreground that already clears the eased canvas,
+// the background, and the surface is not replaced. A canvas that already
+// clears stays at the full darkening.
+func TestBodyTextKeepsAPassingForeground(t *testing.T) {
+	for _, name := range PresetNames() {
+		t.Run(name, func(t *testing.T) {
+			palette := Presets()[name]
+			tokens := For(palette)
+			darkened := Darken(palette.Background, canvasDarken)
+			if Contrast(palette.Foreground, darkened) >= minimumTextContrast && tokens.Canvas != darkened {
+				t.Fatalf("Canvas = %q, want the full darkening %q", tokens.Canvas, darkened)
+			}
+			against := []string{tokens.Canvas, palette.Background, palette.Surface}
+			if hexClears(palette.Foreground, against, minimumTextContrast) && tokens.Text != palette.Foreground {
+				t.Fatalf("Text = %q, want foreground %q", tokens.Text, palette.Foreground)
+			}
+			assertContrast(t, "Text/Canvas", tokens.Text, tokens.Canvas, minimumTextContrast)
+			assertContrast(t, "Text/Background", tokens.Text, palette.Background, minimumTextContrast)
+			assertContrast(t, "Text/Surface", tokens.Text, palette.Surface, minimumTextContrast)
+		})
 	}
 }
 
@@ -103,6 +170,14 @@ func TestMessageColors(t *testing.T) {
 			emoji := Mix(palette.Surface, palette.Warning, chipBlend)
 			if tokens.EmojiChip != emoji {
 				t.Fatalf("EmojiChip = %q, want %q", tokens.EmojiChip, emoji)
+			}
+			wantEmojiText := contrastText(palette.Foreground, contrastPole([]string{emoji}), []string{emoji})
+			if tokens.EmojiOnChip != wantEmojiText {
+				t.Fatalf("EmojiOnChip = %q, want %q", tokens.EmojiOnChip, wantEmojiText)
+			}
+			if tokens.Success != palette.Success || tokens.Warning != palette.Warning {
+				t.Fatalf("Success %q Warning %q, want the raw hues %q and %q",
+					tokens.Success, tokens.Warning, palette.Success, palette.Warning)
 			}
 			page := []string{palette.Background, palette.Surface}
 			if hexClears(palette.Success, []string{chip}, minimumTextContrast) && tokens.EmoteOnChip != palette.Success {

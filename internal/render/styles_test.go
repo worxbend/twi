@@ -22,6 +22,8 @@ func TestRowsStyleFromCallerTokens(t *testing.T) {
 
 // TestRowsStyleFollowsPaletteChanges guards the remembered stylesheet: a
 // palette change, and a change back, must never reuse another theme's styles.
+// Body text is the text token. A foreground that already clears stays; one
+// that misses 4.5:1 is replaced.
 func TestRowsStyleFollowsPaletteChanges(t *testing.T) {
 	light := theme.DefaultPalette()
 	light.Foreground = "#111111"
@@ -31,8 +33,9 @@ func TestRowsStyleFollowsPaletteChanges(t *testing.T) {
 	for _, palette := range []theme.Palette{light, dark, light} {
 		opts := DefaultOptions(80)
 		opts.Palette = palette
-		if got := bodyForeground(t, Rows(stylesTestMessage(), opts)); got != palette.Foreground {
-			t.Fatalf("body foreground = %q, want the palette foreground %q", got, palette.Foreground)
+		want := theme.For(palette).Text
+		if got := bodyForeground(t, Rows(stylesTestMessage(), opts)); got != want {
+			t.Fatalf("body foreground = %q, want text token %q", got, want)
 		}
 	}
 }

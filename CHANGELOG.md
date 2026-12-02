@@ -69,6 +69,16 @@ report their build revision and `development` unless an explicit version is supp
   until it clears 4.5:1 on the tinted surface. Selected picker rows and
   the highlighted theme name use a selection color that clears 4.5:1 on
   the selection wash. A hue or foreground that already cleared stays.
+- Status-line connection detail, focus, and process vitals stay readable on
+  every theme. They draw in a hint color that clears 4.5:1 on the surface
+  and the background. A theme whose muted color already cleared that bar
+  keeps it. Separators and track glyphs stay faint, raised so they clear
+  3:1 on the surface.
+- Body text, mentions, badge icons, emoji on a chip, and success, warning,
+  and error status text stay readable on every theme. Each clears 4.5:1 on
+  the surface it is drawn on. A color that already cleared stays, and solid
+  badges keep their original hues. Solarized Light's canvas stops short of
+  the usual darkening so body text still clears that bar.
 - A token refresh that Twitch answers with an HTTP status keeps that status
   error for diagnosis. The message stays the same redacted text, so a body
   that echoes the refresh token is not printed.
