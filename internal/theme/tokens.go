@@ -67,7 +67,8 @@ type Tokens struct {
 	BorderSoft string
 
 	// Semantic state colors and their readable on-color partners for solid
-	// badges. Info mirrors Accent by design (see KindInfo).
+	// badges. Info mirrors Accent by design (see KindInfo). Success and
+	// Warning stay the raw hues; message text uses messageColors.
 	Success   string
 	Warning   string
 	Error     string
@@ -82,15 +83,33 @@ type Tokens struct {
 	Selection string
 }
 
-// mutedColors is the raw muted role and the contrast-corrected text role.
+// mutedColors is the raw muted role, the contrast-corrected muted text, and
+// the message chip colors. The chips share this embed so Tokens stays inside
+// the field budget.
 type mutedColors struct {
 	Muted     string
 	MutedText string
+	messageColors
+}
+
+// messageColors is emote and emoji washes plus the message text that has to
+// clear 4.5:1. EmoteChip is Mix(Surface, Accent, chipBlend). EmojiChip is the
+// same blend toward Warning, so the two chips stay distinct. EmoteOnChip walks
+// Success toward the foreground until it clears on EmoteChip. SuccessText and
+// WarningText clear on Background and Surface. The wash is not that check.
+type messageColors struct {
+	EmoteChip   string
+	EmoteOnChip string
+	EmojiChip   string
+	SuccessText string
+	WarningText string
 }
 
 // For derives the full token set from a palette.
 func For(p Palette) Tokens {
 	canvas := Darken(p.Background, canvasDarken)
+	emoteChip := Mix(p.Surface, p.Accent, chipBlend)
+	page := []string{p.Background, p.Surface}
 	return Tokens{
 		Canvas:    canvas,
 		Surface:   p.Surface,
@@ -101,6 +120,13 @@ func For(p Palette) Tokens {
 		mutedColors: mutedColors{
 			Muted:     p.Muted,
 			MutedText: mutedTextColor(p),
+			messageColors: messageColors{
+				EmoteChip:   emoteChip,
+				EmoteOnChip: contrastText(p.Success, p.Foreground, []string{emoteChip}),
+				EmojiChip:   Mix(p.Surface, p.Warning, chipBlend),
+				SuccessText: contrastText(p.Success, p.Foreground, page),
+				WarningText: contrastText(p.Warning, p.Foreground, page),
+			},
 		},
 		Faint: Mix(p.Muted, p.Background, 0.45),
 
@@ -124,26 +150,9 @@ func For(p Palette) Tokens {
 	}
 }
 
-// mutedTextColor walks Muted toward the foreground until timestamp, deleted,
-// reply, and author-meta text clears minimumTextContrast on Background and
-// Surface. Solarized Dark's own foreground is only 4.11:1 on its surface, so
-// that walk ends on a color that still misses; it then continues toward
-// black or white, whichever contrasts more. An unparseable foreground stays
-// on the first result, the same degrade readableTint uses.
+// mutedTextColor is timestamp, deleted, reply, and author-meta text.
 func mutedTextColor(p Palette) string {
-	backgrounds := []string{p.Background, p.Surface}
-	tinted := readableTint(p.Muted, p.Foreground, backgrounds, minimumTextContrast)
-	if hexClears(tinted, backgrounds, minimumTextContrast) {
-		return tinted
-	}
-	if _, ok := parseHexColor(p.Foreground); !ok {
-		return tinted
-	}
-	pole := "#ffffff"
-	if worstContrast("#000000", backgrounds) > worstContrast("#ffffff", backgrounds) {
-		pole = "#000000"
-	}
-	return readableTint(tinted, pole, backgrounds, minimumTextContrast)
+	return contrastText(p.Muted, p.Foreground, []string{p.Background, p.Surface})
 }
 
 func hexClears(foreground string, backgrounds []string, floor float64) bool {
@@ -164,6 +173,33 @@ func worstContrast(foreground string, backgrounds []string) float64 {
 	}
 	return worst
 }
+
+// contrastText walks base toward foreground until it clears minimumTextContrast
+// on every background. When the foreground itself misses, the walk continues
+// toward black or white, whichever contrasts more. An unparseable foreground
+// stays on the first result, the same degrade readableTint uses.
+func contrastText(base, foreground string, backgrounds []string) string {
+	tinted := readableTint(base, foreground, backgrounds, minimumTextContrast)
+	if hexClears(tinted, backgrounds, minimumTextContrast) {
+		return tinted
+	}
+	if _, ok := parseHexColor(foreground); !ok {
+		return tinted
+	}
+	return readableTint(tinted, contrastPole(backgrounds), backgrounds, minimumTextContrast)
+}
+
+func contrastPole(backgrounds []string) string {
+	if worstContrast("#000000", backgrounds) > worstContrast("#ffffff", backgrounds) {
+		return "#000000"
+	}
+	return "#ffffff"
+}
+
+// chipBlend is how far an emote or emoji chip leaves Surface toward its hue.
+// The wash stays small so the chip reads as a raised surface. Text contrast
+// is EmoteOnChip, SuccessText, and WarningText, not the wash.
+const chipBlend = 0.22
 
 // canvasDarken is how far Canvas sits below Background.
 const canvasDarken = 0.14

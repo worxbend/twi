@@ -27,8 +27,9 @@ type Settings struct {
 	// differs from the login by more than capitalization, so localized or
 	// stylized display names stay traceable to a real account.
 	FullUsername bool
-	// HighlightEmotes draws emotes and emoji on a tinted background so they
-	// separate visually from surrounding text.
+	// HighlightEmotes draws emotes on EmoteChip and emoji on EmojiChip so they
+	// separate from surrounding text. Those washes are not checked for
+	// contrast; EmoteOnChip and the page text tokens are.
 	HighlightEmotes bool
 	// Tokens are the design tokens fragments are styled from. Zero means
 	// theme.For(Palette).

@@ -17,9 +17,10 @@ type tokenPair struct {
 	roles func(p Palette, t Tokens) (foreground, background string)
 }
 
-// tokenPairs is the cross-preset contrast matrix. MutedText is the readable
-// color for timestamp, deleted, reply, and author-meta text. The other pairs
-// still name the colors drawn at b7702a9.
+// tokenPairs is the cross-preset contrast matrix. MutedText is timestamp,
+// deleted, reply, and author-meta text. EmoteOnChip, SuccessText, and
+// WarningText are the UI-013 message colors. The other pairs still name the
+// colors drawn at b7702a9.
 var tokenPairs = []tokenPair{
 	{"Text/Canvas", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Canvas }},
 	{"MutedText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
@@ -31,6 +32,21 @@ var tokenPairs = []tokenPair{
 	{"Faint/Surface", nonTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Faint, t.Surface }},
 	{"Success/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Success, p.Background }},
 	{"Warning/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) { return t.Warning, p.Background }},
+	{"EmoteOnChip/EmoteChip", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.EmoteOnChip, t.EmoteChip
+	}},
+	{"SuccessText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
+		return t.SuccessText, p.Background
+	}},
+	{"SuccessText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.SuccessText, t.Surface
+	}},
+	{"WarningText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
+		return t.WarningText, p.Background
+	}},
+	{"WarningText/Surface", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
+		return t.WarningText, t.Surface
+	}},
 	{"Text/Selection", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Selection }},
 	{"SoftBadge(Neutral)", minimumTextContrast, softBadgeRoles(KindNeutral)},
 	{"SoftBadge(Accent)", minimumTextContrast, softBadgeRoles(KindAccent)},

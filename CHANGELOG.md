@@ -72,6 +72,10 @@ report their build revision and `development` unless an explicit version is supp
   below 4.5:1 against the background or the surface now draws that text in a
   mix toward the foreground. A theme that already cleared the bar keeps its
   muted color.
+- Emote text, notices, bit cheers, and the first-message mark stay readable
+  on every theme. Emote text on a chip, and success or warning text on the
+  page, clear 4.5:1. A theme whose success or warning color already cleared
+  that bar keeps it. Emoji keep their own chip wash, separate from emotes.
 - The channel and category picker headers always show the prompt and the
   typed query (`Open channel: …`, `Category search: …`), including while the
   query is empty and while a follow list or search is loading or has failed.

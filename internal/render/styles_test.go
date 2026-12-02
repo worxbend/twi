@@ -108,6 +108,112 @@ func styledFragmentForeground(t *testing.T, rows []Row, kind FragmentKind, text 
 	return ""
 }
 
+// TestSemanticMessageColorsUseTokens pins UI-013 on a preset whose raw
+// Success and Warning miss 4.5:1. Highlighted emotes use the chip pair.
+// Notices, bits, the first-message mark, and an emote with the chip off use
+// the page text tokens. Emoji keep a separate wash.
+func TestSemanticMessageColorsUseTokens(t *testing.T) {
+	palette, ok := theme.ResolvePalette("catppuccin-latte", theme.Palette{})
+	if !ok {
+		t.Fatal("catppuccin-latte preset missing")
+	}
+	tokens := theme.For(palette)
+	if tokens.SuccessText == tokens.Success || tokens.WarningText == tokens.Warning || tokens.EmoteOnChip == tokens.Success {
+		t.Fatal("catppuccin-latte no longer separates the message text tokens from the raw hues")
+	}
+
+	opts := DefaultOptions(80)
+	opts.Palette = palette
+	opts.HighlightEmotes = true
+	emote := styledFragment(t, Rows(emoteMessage(), opts), FragmentEmoteFallback, "")
+	if emote.Foreground != tokens.EmoteOnChip || emote.Background != tokens.EmoteChip {
+		t.Fatalf("highlighted emote style = %#v, want fg %q bg %q", emote, tokens.EmoteOnChip, tokens.EmoteChip)
+	}
+	emoji := styledFragment(t, Rows(emojiMessage(), opts), FragmentEmojiFallback, "")
+	if emoji.Background != tokens.EmojiChip || emoji.Background == tokens.EmoteChip {
+		t.Fatalf("emoji background = %q, want EmojiChip %q distinct from EmoteChip", emoji.Background, tokens.EmojiChip)
+	}
+	notice := styledFragment(t, Rows(noticeMessage(), opts), FragmentNotice, "")
+	if notice.Foreground != tokens.WarningText {
+		t.Fatalf("notice foreground = %q, want WarningText %q", notice.Foreground, tokens.WarningText)
+	}
+	bits := styledFragment(t, Rows(bitsMessage(), opts), FragmentText, "cheer100")
+	if bits.Foreground != tokens.WarningText {
+		t.Fatalf("bits foreground = %q, want WarningText %q", bits.Foreground, tokens.WarningText)
+	}
+	first := styledFragment(t, Rows(firstMessage(), opts), FragmentFirstMessage, "")
+	if first.Foreground != tokens.SuccessText {
+		t.Fatalf("first-message foreground = %q, want SuccessText %q", first.Foreground, tokens.SuccessText)
+	}
+
+	opts.HighlightEmotes = false
+	plain := styledFragment(t, Rows(emoteMessage(), opts), FragmentEmoteFallback, "")
+	if plain.Foreground != tokens.SuccessText || plain.Background != "" {
+		t.Fatalf("emote without a chip = %#v, want fg %q and no background", plain, tokens.SuccessText)
+	}
+}
+
+func emoteMessage() twitch.ChatMessage {
+	return twitch.ChatMessage{
+		DisplayName: "alice",
+		Type:        twitch.MessageTypeChat,
+		Fragments: []twitch.MessageFragment{
+			{Type: twitch.FragmentEmote, Text: "Kappa", Ref: twitch.AssetRef{Kind: "twitch_emote", ID: "25"}},
+		},
+	}
+}
+
+func emojiMessage() twitch.ChatMessage {
+	return twitch.ChatMessage{
+		DisplayName: "alice",
+		Type:        twitch.MessageTypeChat,
+		Text:        "😀",
+		Fragments: []twitch.MessageFragment{
+			{Type: twitch.FragmentEmoji, Text: "😀"},
+		},
+	}
+}
+
+func noticeMessage() twitch.ChatMessage {
+	return twitch.ChatMessage{Type: twitch.MessageTypeNotice, Text: "hello"}
+}
+
+func bitsMessage() twitch.ChatMessage {
+	return twitch.ChatMessage{
+		DisplayName: "alice",
+		Type:        twitch.MessageTypeChat,
+		Fragments: []twitch.MessageFragment{
+			{Type: twitch.FragmentBits, Text: "cheer100", Bits: 100},
+		},
+	}
+}
+
+func firstMessage() twitch.ChatMessage {
+	return twitch.ChatMessage{
+		DisplayName:  "alice",
+		Type:         twitch.MessageTypeChat,
+		Text:         "hi",
+		FirstMessage: true,
+	}
+}
+
+func styledFragment(t *testing.T, rows []Row, kind FragmentKind, text string) FragmentStyle {
+	t.Helper()
+	for _, row := range rows {
+		for _, fragment := range row.Fragments {
+			if fragment.Kind != kind {
+				continue
+			}
+			if text != "" && !strings.Contains(fragment.Text, text) {
+				continue
+			}
+			return fragment.Style
+		}
+	}
+	t.Fatalf("no %s fragment containing %q", kind, text)
+	return FragmentStyle{}
+}
+
 func stylesTestMessage() twitch.ChatMessage {
 	return twitch.ChatMessage{AuthorLogin: "viewer", Type: twitch.MessageTypeChat, Text: "hello"}
 }

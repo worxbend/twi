@@ -23,6 +23,8 @@ func TestForDerivesEveryTokenFromThePalette(t *testing.T) {
 			"Border": tokens.Border, "BorderSoft": tokens.BorderSoft,
 			"Success": tokens.Success, "Warning": tokens.Warning, "Error": tokens.Error, "Info": tokens.Info,
 			"OnSuccess": tokens.OnSuccess, "OnWarning": tokens.OnWarning, "OnError": tokens.OnError,
+			"EmoteChip": tokens.EmoteChip, "EmoteOnChip": tokens.EmoteOnChip, "EmojiChip": tokens.EmojiChip,
+			"SuccessText": tokens.SuccessText, "WarningText": tokens.WarningText,
 			"Selection": tokens.Selection,
 		} {
 			if strings.TrimSpace(value) == "" {
@@ -76,6 +78,63 @@ func TestForDegradesInvalidHexQuietly(t *testing.T) {
 	unreadable := Palette{Background: "#000000", Surface: "#000000", Foreground: "nope", Muted: "#111111"}
 	if got, want := For(unreadable).MutedText, "#111111"; got != want {
 		t.Fatalf("For(unreadable foreground).MutedText = %q, want %q", got, want)
+	}
+}
+
+// TestMessageColors pins UI-013. EmoteChip and EmojiChip are the 0.22 washes.
+// EmoteOnChip is Success walked until it clears 4.5:1 on EmoteChip. SuccessText
+// and WarningText clear 4.5:1 on Background and Surface. A color that already
+// clears is kept, so a passing preset does not change.
+func TestMessageColors(t *testing.T) {
+	for _, name := range PresetNames() {
+		t.Run(name, func(t *testing.T) {
+			palette := Presets()[name]
+			tokens := For(palette)
+			chip := Mix(palette.Surface, palette.Accent, chipBlend)
+			if tokens.EmoteChip != chip {
+				t.Fatalf("EmoteChip = %q, want %q", tokens.EmoteChip, chip)
+			}
+			emoji := Mix(palette.Surface, palette.Warning, chipBlend)
+			if tokens.EmojiChip != emoji {
+				t.Fatalf("EmojiChip = %q, want %q", tokens.EmojiChip, emoji)
+			}
+			page := []string{palette.Background, palette.Surface}
+			if hexClears(palette.Success, []string{chip}, minimumTextContrast) && tokens.EmoteOnChip != palette.Success {
+				t.Fatalf("EmoteOnChip = %q, want Success %q", tokens.EmoteOnChip, palette.Success)
+			}
+			if hexClears(palette.Success, page, minimumTextContrast) && tokens.SuccessText != palette.Success {
+				t.Fatalf("SuccessText = %q, want Success %q", tokens.SuccessText, palette.Success)
+			}
+			if hexClears(palette.Warning, page, minimumTextContrast) && tokens.WarningText != palette.Warning {
+				t.Fatalf("WarningText = %q, want Warning %q", tokens.WarningText, palette.Warning)
+			}
+			assertContrast(t, "EmoteOnChip/EmoteChip", tokens.EmoteOnChip, tokens.EmoteChip, minimumTextContrast)
+			assertContrast(t, "SuccessText/Background", tokens.SuccessText, palette.Background, minimumTextContrast)
+			assertContrast(t, "SuccessText/Surface", tokens.SuccessText, palette.Surface, minimumTextContrast)
+			assertContrast(t, "WarningText/Background", tokens.WarningText, palette.Background, minimumTextContrast)
+			assertContrast(t, "WarningText/Surface", tokens.WarningText, palette.Surface, minimumTextContrast)
+		})
+	}
+}
+
+// TestMessageColorsDegradeInvalidHex keeps a broken success or warning color
+// instead of inventing one when the foreground cannot be parsed.
+func TestMessageColorsDegradeInvalidHex(t *testing.T) {
+	palette := Palette{
+		Background: "#000000", Surface: "#000000", Foreground: "nope",
+		Accent: "#225588", Warning: "#333333", Success: "#111111",
+	}
+	tokens := For(palette)
+	if tokens.EmoteOnChip != "#111111" || tokens.SuccessText != "#111111" || tokens.WarningText != "#333333" {
+		t.Fatalf("broken foreground produced EmoteOnChip %q SuccessText %q WarningText %q",
+			tokens.EmoteOnChip, tokens.SuccessText, tokens.WarningText)
+	}
+}
+
+func assertContrast(t *testing.T, pair, foreground, background string, floor float64) {
+	t.Helper()
+	if ratio := Contrast(foreground, background); ratio < floor {
+		t.Errorf("%s contrast = %.2f, want >= %.1f (%s on %s)", pair, ratio, floor, foreground, background)
 	}
 }
 

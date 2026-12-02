@@ -30,24 +30,19 @@ type styleSheet struct {
 	avatar FragmentStyle
 }
 
-// emoteHighlightBlend is how far the emote/emoji chip background is pulled
-// from the message surface toward the accent color. It is deliberately small:
-// the chip must read as a raised surface behind the token, not as a block of
-// solid color that overwhelms the text drawn on it.
-const emoteHighlightBlend = 0.22
-
-// newStyleSheet resolves the fixed fragment styles. highlight tints emote and
-// emoji chips: blending from the theme's own surface keeps the chip legible
-// in every preset instead of hard-coding a color that only works on dark
-// themes, and emoji lean toward the warning hue so they stay distinguishable
-// from channel emotes. The avatar's text takes the palette background, which
-// has no token.
+// newStyleSheet resolves the fixed fragment styles. Highlighted emotes use
+// EmoteChip and EmoteOnChip. Emoji use EmojiChip, a different wash, so the
+// two stay distinguishable. Notices, bits, and the first-message mark use
+// WarningText and SuccessText. With the chip off, emote text uses SuccessText.
+// The washes are not a contrast check. The avatar's text takes the palette
+// background, which has no token.
 func newStyleSheet(t theme.Tokens, p theme.Palette, highlight bool) styleSheet {
-	emote := FragmentStyle{Foreground: t.Success, Bold: true}
+	emote := FragmentStyle{Foreground: t.SuccessText, Bold: true}
 	emoji := FragmentStyle{Foreground: t.Text}
 	if highlight {
-		emote.Background = theme.Mix(t.Surface, t.Accent, emoteHighlightBlend)
-		emoji.Background = theme.Mix(t.Surface, t.Warning, emoteHighlightBlend)
+		emote.Foreground = t.EmoteOnChip
+		emote.Background = t.EmoteChip
+		emoji.Background = t.EmojiChip
 	}
 	aside := FragmentStyle{Foreground: t.MutedText, Italic: true}
 	return styleSheet{
@@ -55,9 +50,9 @@ func newStyleSheet(t theme.Tokens, p theme.Palette, highlight bool) styleSheet {
 		mention:      FragmentStyle{Foreground: t.Accent, Bold: true},
 		emote:        emote,
 		emoji:        emoji,
-		notice:       FragmentStyle{Foreground: t.Warning, Bold: true},
-		bits:         FragmentStyle{Foreground: t.Warning, Bold: true},
-		firstMessage: FragmentStyle{Foreground: t.Success, Bold: true},
+		notice:       FragmentStyle{Foreground: t.WarningText, Bold: true},
+		bits:         FragmentStyle{Foreground: t.WarningText, Bold: true},
+		firstMessage: FragmentStyle{Foreground: t.SuccessText, Bold: true},
 		deleted:      FragmentStyle{Foreground: t.MutedText, Italic: true, Strikethrough: true},
 		reply:        aside,
 		meta:         aside,
