@@ -166,3 +166,14 @@ T-160 (2026-11-30, Ryzen 7 5700X, Go 1.27.4, `GOMAXPROCS=2`, `go test -bench Ben
 T-155 (2026-12-01, Ryzen 7 5700X, Go 1.27.4, `GOMAXPROCS=2`, `scripts/profile-tui.py` three one-second samples). The live chat read takes up to 64 messages already waiting and folds them into one Update. `BenchmarkTUIWorkload/busy-many-batched` median: 2.00 ms/op, 1.15 MB/op, 16,755 allocs/op, 500 frames/s. The same run's busy-many, ten separate Updates, was 2.01 ms/op, 1.20 MB/op, 16,788 allocs/op, 498 frames/s. A frame is still the 2,000-message view, so ten arrivals barely move frames/s. An idle channel defers its viewport until the first read. quiet-many retained memory median on this host: 1,842 B/channel, under the 3,000 budget.
 
 T-161 (2026-12-01, Ryzen 7 5700X, Go 1.27.4, `go test -run '^$' -bench Retained -benchmem ./internal/app`). Filters read traits stored at ingest. With a tag map on every message, busy-one retained 4,852,384 B/channel and busy-one-tags (20 IRC tags on each of 2,000 messages) retained 7,343,096 B/channel, +51.3%. That is over the 25% line, so a channel keeps those maps for the newest 200 settled messages and drops the rest as scrollback trims. The same command after that change: busy-one 4,863,488 B/channel, busy-one-tags 5,099,664 B/channel, +4.9%. Three further samples at `GOMAXPROCS=1` put the medians at 4,826,712 and 5,094,816 (+5.6%). Untagged busy-one stayed inside the existing retained budget. Inspect of a message outside that window reports no raw tags; the error filter still matches from the bit taken at ingest.
+
+### Composer and overlay views
+
+T-164 (2026-12-03, Ryzen 7 5700X, Go 1.27.4, `GOMAXPROCS=2`, `go test -run '^$' -bench 'ComposerView|PaletteView|PickerView|InspectView' -benchmem -benchtime=1s -count=5 ./internal/app`). Medians of five one-second samples. Each sample is one warm `View` on a 120x40 animation-off shell: a mention draft `@a` over a 4,096 roster, the command palette, the channel picker with 500 follows, or inspect of one message. Load average was about 6 on 16 threads, so treat the times as an upper bound and compare allocations first. No view code changed. Completions already keep the top matches, and the palette and picker each build their visible list once per View. A full frame here is about 1 ms. The second inspect redact was left in place: this bench does not isolate it, and no view edit was kept without a measured win.
+
+| Benchmark | ms/op | B/op | allocs/op |
+| --- | ---: | ---: | ---: |
+| BenchmarkComposerViewWithMentions | 1.296 | 491,580 | 5,822 |
+| BenchmarkCommandPaletteView | 1.101 | 473,402 | 6,732 |
+| BenchmarkChannelPickerView | 1.249 | 651,697 | 8,469 |
+| BenchmarkInspectView | 1.032 | 404,539 | 4,890 |
