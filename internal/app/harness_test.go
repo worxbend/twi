@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -200,13 +201,19 @@ func (h *shellHarness) openOverlays() []overlayKind {
 	return []overlayKind{h.m.overlays.active}
 }
 
+// overlayOpen reports whether kind is the overlay the shell has open.
+func (h *shellHarness) overlayOpen(kind overlayKind) bool {
+	return slices.Contains(h.openOverlays(), kind)
+}
+
 // channel returns the named channel's state, or nil when the shell has none.
 func (h *shellHarness) channel(name string) *channelState {
 	return h.m.channels.states[twitch.ChannelKey(name)]
 }
 
-// The Stream Info helpers below are the only test code that knows how
-// streamInfoState stores its fields, so a change to that layout stops here.
+// The helpers below are the only test code that knows how stream info, the
+// category picker, and stream markers store their fields, so a change to
+// that layout stops here.
 
 // loadStreamInfo delivers a successful channel-info load, as Helix would.
 func loadStreamInfo(m *shellModel, info broadcast.ChannelInfo) {
@@ -264,6 +271,43 @@ func streamInfoEditing(m shellModel) bool {
 // streamInfoEditorText is the text in the open field editor, before commit.
 func streamInfoEditorText(m shellModel) string {
 	return m.streamInfo.editor.String()
+}
+
+// knownBroadcasterID is the Twitch user ID the broadcast session has cached.
+func knownBroadcasterID(m shellModel) string {
+	return m.services.broadcast.KnownSelfID()
+}
+
+// categoryPickerResults is the latest category search the picker kept.
+func categoryPickerResults(m shellModel) []broadcast.Game {
+	return m.overlays.categoryPicker.results
+}
+
+// setCategoryPickerResults plants the rows and highlight the picker draws.
+// selected may sit past the last row: commit uses the drawn row, not the raw index.
+func setCategoryPickerResults(m *shellModel, results []broadcast.Game, selected int) {
+	m.overlays.categoryPicker.results = results
+	m.overlays.categoryPicker.Selected = selected
+}
+
+// setLoadedStreamMarkers shows markers as a finished Misc-tab load does.
+// loaded is set so the list is drawn instead of the not-yet-loaded placeholder.
+func setLoadedStreamMarkers(m *shellModel, markers []broadcast.StreamMarker, selected int) {
+	m.markers.loaded = true
+	m.markers.markers = markers
+	m.markers.selected = selected
+}
+
+// setStreamMarkerCreateError shows a finished create that failed with message.
+func setStreamMarkerCreateError(m *shellModel, message string) {
+	m.markers.loaded = true
+	m.markers.createErr = message
+}
+
+// setStreamMarkerCreated shows a finished create that succeeded.
+func setStreamMarkerCreated(m *shellModel) {
+	m.markers.loaded = true
+	m.markers.createOK = true
 }
 
 func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -74,15 +75,15 @@ func TestStyleLineSpansKeepsTextAndColorsOnlyTheSpan(t *testing.T) {
 }
 
 func TestProgressBarWidthAndFillStates(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
+	h := newMockHarness(t, "alpha", config.Default(), nil)
 	for _, fraction := range []float64{0, 0.37, 0.5, 1} {
-		bar := progressBar(model, 16, fraction, canvasBackground(model), 0)
+		bar := progressBar(h.m, 16, fraction, canvasBackground(h.m), 0)
 		if got := lipgloss.Width(bar); got != 16 {
 			t.Fatalf("progressBar(%v) width = %d, want 16: %q", fraction, got, bar)
 		}
 	}
-	empty := progressBar(model, 16, 0, canvasBackground(model), 0)
-	full := progressBar(model, 16, 1, canvasBackground(model), 0)
+	empty := progressBar(h.m, 16, 0, canvasBackground(h.m), 0)
+	full := progressBar(h.m, 16, 1, canvasBackground(h.m), 0)
 	if strings.Contains(empty, progressFullGlyph) {
 		t.Fatalf("empty progress bar drew a fill cell: %q", empty)
 	}
@@ -92,9 +93,9 @@ func TestProgressBarWidthAndFillStates(t *testing.T) {
 }
 
 func TestProgressBarAdvancesInSubCellSteps(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
+	h := newMockHarness(t, "alpha", config.Default(), nil)
 	// 1/32 of a 16-cell bar is half a cell: no full glyph, one partial.
-	bar := progressBar(model, 16, 1.0/32, canvasBackground(model), 0)
+	bar := progressBar(h.m, 16, 1.0/32, canvasBackground(h.m), 0)
 	if strings.Contains(bar, progressFullGlyph) {
 		t.Fatalf("sub-cell progress drew a full cell: %q", bar)
 	}
@@ -111,9 +112,9 @@ func TestProgressBarAdvancesInSubCellSteps(t *testing.T) {
 }
 
 func TestStyledPickerLinesKeepTextContiguous(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
+	h := newMockHarness(t, "alpha", config.Default(), nil)
 	lines := []string{" Command: quit", "> Quit  q / ctrl+c", "  Focus composer  tab"}
-	styled := stylePickerLines(tokens(model), filterListRows{Lines: lines, SelectedRow: 1, EmptyRow: -1}, 30)
+	styled := stylePickerLines(tokens(h.m), filterListRows{Lines: lines, SelectedRow: 1, EmptyRow: -1}, 30)
 	if len(styled) != len(lines) {
 		t.Fatalf("stylePickerLines returned %d lines, want %d", len(styled), len(lines))
 	}
@@ -131,18 +132,17 @@ func TestStyledPickerLinesKeepTextContiguous(t *testing.T) {
 }
 
 func TestStatusLineSemanticStates(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 120, 24
-
-	model.channels.ensure("alpha").stream.live = true
-	model.channels.ensure("alpha").stream.since = time.Time{}
-	live := statusLine(model, 120)
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	channel := h.channel("alpha")
+	channel.stream.live = true
+	channel.stream.since = time.Time{}
+	live := h.statusLineAt(120)
 	if !strings.Contains(live, "LIVE") {
 		t.Fatalf("live status line missing the LIVE badge:\n%s", live)
 	}
 
-	model.channels.ensure("alpha").stream.live = false
-	offline := statusLine(model, 120)
+	channel.stream.live = false
+	offline := h.statusLineAt(120)
 	if !strings.Contains(offline, "OFFLINE") {
 		t.Fatalf("offline status line missing the OFFLINE badge:\n%s", offline)
 	}
@@ -155,9 +155,9 @@ func TestStatusLineSemanticStates(t *testing.T) {
 }
 
 func TestHelpViewStylesKeycapsWithoutChangingText(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.helpExpanded = true
-	view := helpView(model, 100, 5)
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.press(tea.KeyPressMsg{Text: "?"})
+	view := helpView(h.m, 100, 5)
 	plain := ansi.Strip(view)
 	for _, want := range []string{"ctrl+p", "?", "quit"} {
 		if !strings.Contains(plain, want) {
@@ -181,40 +181,41 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 	const width = 80
 	tests := []struct {
 		name  string
-		lines func(m shellModel) []string
+		lines func(h *shellHarness) []string
 		row   int
 		text  string
 	}{
 		{
 			name: "stream title containing failed",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				loadStreamInfo(&m, broadcast.ChannelInfo{Title: "run failed"})
-				selectStreamInfoField(&m, streamInfoFieldLanguage)
-				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
+				loadStreamInfo(&h.m, broadcast.ChannelInfo{Title: "run failed"})
+				selectStreamInfoField(&h.m, streamInfoFieldLanguage)
+				return styleFormLines(tokens(h.m), streamInfoLines(h.m, width, 10), width)
 			},
 			row:  1,
 			text: "  Title: run failed",
 		},
 		{
 			name: "stream tags containing saved",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				loadStreamInfo(&m, broadcast.ChannelInfo{Tags: []string{"saved", "chill"}})
-				selectStreamInfoField(&m, streamInfoFieldTitle)
-				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
+				loadStreamInfo(&h.m, broadcast.ChannelInfo{Tags: []string{"saved", "chill"}})
+				selectStreamInfoField(&h.m, streamInfoFieldTitle)
+				return styleFormLines(tokens(h.m), streamInfoLines(h.m, width, 10), width)
 			},
 			row:  4,
 			text: "  Tags: saved, chill",
 		},
 		{
 			name: "marker description containing failed",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
-				m.markers.loaded = true
-				m.markers.markers = []broadcast.StreamMarker{{PositionSeconds: 83, Description: "boss attempt failed"}, {Description: "win"}}
-				m.markers.selected = 1
-				return styleFormLines(tokens(m), streamMarkersLines(m, width, 10), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
+				setLoadedStreamMarkers(&h.m, []broadcast.StreamMarker{
+					{PositionSeconds: 83, Description: "boss attempt failed"},
+					{Description: "win"},
+				}, 1)
+				return styleFormLines(tokens(h.m), streamMarkersLines(h.m, width, 10), width)
 			},
 			row:  1,
 			text: "  1:23  boss attempt failed",
@@ -224,7 +225,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			tokens := tokens(h.m)
-			lines := tt.lines(h.m)
+			lines := tt.lines(h)
 			if want := formRow(tokens, width, tt.text, tokens.Text, false); lines[tt.row] != want {
 				t.Fatalf("row %d = %q, want plain text styling %q", tt.row, lines[tt.row], want)
 			}
@@ -237,38 +238,37 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 	const reason = "twitch rejected the request because the token lacks a scope"
 	tests := []struct {
 		name    string
-		lines   func(m shellModel) []string
+		lines   func(h *shellHarness) []string
 		first   int
 		message string
 	}{
 		{
 			name: "stream info load failure",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				onStreamInfoLoaded(&m, streamInfoLoadedMsg{err: errors.New(reason)})
-				return styleFormLines(tokens(m), streamInfoLines(m, width, 12), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
+				h.send(streamInfoLoadedMsg{err: errors.New(reason)})
+				return styleFormLines(tokens(h.m), streamInfoLines(h.m, width, 12), width)
 			},
 			first:   1,
 			message: "Load failed: " + reason,
 		},
 		{
 			name: "stream info save failure",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				loadStreamInfo(&m, broadcast.ChannelInfo{})
-				onStreamInfoSaved(&m, streamInfoSavedMsg{err: errors.New(reason)})
-				return styleFormLines(tokens(m), streamInfoLines(m, width, 12), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
+				loadStreamInfo(&h.m, broadcast.ChannelInfo{})
+				h.send(streamInfoSavedMsg{err: errors.New(reason)})
+				return styleFormLines(tokens(h.m), streamInfoLines(h.m, width, 12), width)
 			},
 			first:   0,
 			message: "Stream Info: save failed: " + reason,
 		},
 		{
 			name: "marker create failure",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
-				m.markers.loaded = true
-				m.markers.createErr = reason
-				return styleFormLines(tokens(m), streamMarkersLines(m, width, 12), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
+				setStreamMarkerCreateError(&h.m, reason)
+				return styleFormLines(tokens(h.m), streamMarkersLines(h.m, width, 12), width)
 			},
 			first:   1,
 			message: "Create failed: " + reason,
@@ -278,7 +278,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			tokens := tokens(h.m)
-			lines := tt.lines(h.m)
+			lines := tt.lines(h)
 			wrapped := termtext.WrapIndented(tt.message, " ", width)
 			if len(wrapped) < 2 {
 				t.Fatalf("message wraps to %d line(s) at width %d, want a continuation line", len(wrapped), width)
@@ -297,26 +297,25 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 	const width = 80
 	tests := []struct {
 		name  string
-		lines func(m shellModel) []string
+		lines func(h *shellHarness) []string
 		text  string
 	}{
 		{
 			name: "stream info saved",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
-				loadStreamInfo(&m, broadcast.ChannelInfo{})
-				onStreamInfoSaved(&m, streamInfoSavedMsg{})
-				return styleFormLines(tokens(m), streamInfoLines(m, width, 10), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Channels: &appFakeChannelManager{}})
+				loadStreamInfo(&h.m, broadcast.ChannelInfo{})
+				h.send(streamInfoSavedMsg{})
+				return styleFormLines(tokens(h.m), streamInfoLines(h.m, width, 10), width)
 			},
 			text: " Stream Info: saved",
 		},
 		{
 			name: "marker created",
-			lines: func(m shellModel) []string {
-				useBroadcast(&m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
-				m.markers.loaded = true
-				m.markers.createOK = true
-				return styleFormLines(tokens(m), streamMarkersLines(m, width, 10), width)
+			lines: func(h *shellHarness) []string {
+				useBroadcast(&h.m, "", broadcast.Ports{Markers: &appFakeMarkerManager{}})
+				setStreamMarkerCreated(&h.m)
+				return styleFormLines(tokens(h.m), streamMarkersLines(h.m, width, 10), width)
 			},
 			text: streamMarkersPaneHeader + " (marker created!)",
 		},
@@ -325,7 +324,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			tokens := tokens(h.m)
-			if got, want := tt.lines(h.m)[0], formRow(tokens, width, tt.text, tokens.SuccessText, true); got != want {
+			if got, want := tt.lines(h)[0], formRow(tokens, width, tt.text, tokens.SuccessText, true); got != want {
 				t.Fatalf("status row = %q, want success styling %q", got, want)
 			}
 		})

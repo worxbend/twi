@@ -13,19 +13,13 @@ import (
 
 func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
-	h.m.width, h.m.height = 88, 20
+	h.resize(88, 20)
 
-	if h.m.activeTab != tabChat {
-		t.Fatalf("default activeTab = %v, want tabChat", h.m.activeTab)
-	}
 	if view := h.view(); !strings.Contains(view, "*1:Chat") {
 		t.Fatalf("view missing active chat tab marker:\n%s", view)
 	}
 
-	h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt})
-	if h.m.activeTab != tabStreamInfo {
-		t.Fatalf("activeTab after alt+2 = %v, want tabStreamInfo", h.m.activeTab)
-	}
+	h.press(keyStreamInfoTab)
 	view := h.view()
 	if !strings.Contains(view, "*2:Stream Info") {
 		t.Fatalf("view missing active stream-info tab marker:\n%s", view)
@@ -34,10 +28,7 @@ func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
 		t.Fatalf("view with no channelManager should show unavailable message:\n%s", view)
 	}
 
-	h.press(tea.KeyPressMsg{Code: '1', Mod: tea.ModAlt})
-	if h.m.activeTab != tabChat {
-		t.Fatalf("activeTab after alt+1 = %v, want tabChat", h.m.activeTab)
-	}
+	h.press(keyChatTab)
 	if view := h.view(); !strings.Contains(view, "Message #example") {
 		t.Fatalf("view after switching back to chat missing composer:\n%s", view)
 	}
@@ -46,9 +37,9 @@ func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
 func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 	cfg := config.Default()
 	cfg.Twitch.Username = "streamer"
-	model := newMockModel("example", cfg)
-	model.width, model.height = 88, 20
-	useBroadcast(&model, "", broadcast.Ports{
+	h := newMockHarness(t, "example", cfg, nil)
+	h.resize(88, 20)
+	useBroadcast(&h.m, "", broadcast.Ports{
 		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{
 			BroadcasterID: "123",
 			Title:         "Hello world",
@@ -59,9 +50,9 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "123", Login: "streamer"}}},
 	})
 
-	cmd := switchToTab(&model, tabStreamInfo)
+	cmd := h.press(keyStreamInfoTab)
 	if cmd == nil {
-		t.Fatal("switchToTab(tabStreamInfo) returned nil command, want a load command")
+		t.Fatal("alt+2 returned nil command, want a load command")
 	}
 	msg := cmd()
 	loaded, ok := msg.(streamInfoLoadedMsg)
@@ -71,12 +62,17 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 	if loaded.err != nil {
 		t.Fatalf("streamInfoLoadedMsg.err = %v, want nil", loaded.err)
 	}
-	if got := model.services.broadcast.KnownSelfID(); got != "123" {
+	if got := knownBroadcasterID(h.m); got != "123" {
 		t.Fatalf("broadcasterID = %q, want 123", got)
 	}
-	onStreamInfoLoaded(&model, loaded)
-	view := streamInfoView(model, model.layout())
-	for _, want := range []string{"Title: Hello world", "Category: Just Chatting", "Language: en", "Tags: English, Chill"} {
+	h.send(loaded)
+	view := h.view()
+	for _, want := range []string{
+		"Title: Hello world",
+		"Category: Just Chatting",
+		"Language: en",
+		"Tags: English, Chill",
+	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("stream info view missing %q:\n%s", want, view)
 		}
@@ -84,31 +80,26 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 }
 
 func TestStreamInfoLoadFailureSurfacesError(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
-	model.width, model.height = 88, 20
-	model.activeTab = tabStreamInfo
-	useBroadcast(&model, "123", broadcast.Ports{Channels: &appFakeChannelManager{getErr: errors.New("twitch says no")}})
+	h := newMockHarness(t, "example", config.Default(), nil)
+	h.resize(88, 20)
+	useBroadcast(&h.m, "123", broadcast.Ports{Channels: &appFakeChannelManager{getErr: errors.New("twitch says no")}})
 
-	cmd := scheduleStreamInfoLoad(&model)
+	cmd := h.press(keyStreamInfoTab)
 	if cmd == nil {
-		t.Fatal("scheduleStreamInfoLoad returned nil command")
+		t.Fatal("alt+2 returned nil command, want a load command")
 	}
 	loaded := cmd().(streamInfoLoadedMsg)
 	if loaded.err == nil {
 		t.Fatal("streamInfoLoadedMsg.err = nil, want error")
 	}
-	onStreamInfoLoaded(&model, loaded)
-	view := streamInfoView(model, model.layout())
+	h.send(loaded)
+	view := h.view()
 	if !strings.Contains(view, "Load failed") || !strings.Contains(view, "twitch says no") {
 		t.Fatalf("view missing load error:\n%s", view)
 	}
 }
 
 func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
-	model.width, model.height = 88, 20
 	channelManager := &appFakeChannelManager{info: broadcast.ChannelInfo{
 		BroadcasterID: "123",
 		Title:         "Old title",
@@ -116,31 +107,27 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 		Language:      "en",
 		Tags:          []string{"Chill"},
 	}}
-	useBroadcast(&model, "123", broadcast.Ports{Channels: channelManager})
-
-	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
-	onStreamInfoLoaded(&model, loaded)
-	model.activeTab = tabStreamInfo
+	h := newStreamInfoHarness(t, channelManager)
+	h.run(h.press(keyStreamInfoTab))
 
 	// Edit only the title field; category/language/tags stay untouched.
-	selectStreamInfoField(&model, streamInfoFieldTitle)
-	handleStreamInfoKey(&model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !streamInfoEditing(model) {
+	h.press(keyEnter)
+	if !streamInfoEditing(h.m) {
 		t.Fatal("editing = false after enter on unedited field, want true")
 	}
-	handleStreamInfoKey(&model, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	h.press(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	for _, r := range "New title" {
-		handleStreamInfoKey(&model, tea.KeyPressMsg{Text: string([]rune{r})})
+		h.press(tea.KeyPressMsg{Text: string([]rune{r})})
 	}
-	handleStreamInfoKey(&model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if streamInfoEditing(model) {
+	h.press(keyEnter)
+	if streamInfoEditing(h.m) {
 		t.Fatal("editing = true after commit, want false")
 	}
-	if got := streamInfoValue(model, streamInfoFieldTitle); got != "New title" {
+	if got := streamInfoValue(h.m, streamInfoFieldTitle); got != "New title" {
 		t.Fatalf("title = %q, want %q", got, "New title")
 	}
 
-	cmd := handleStreamInfoKey(&model, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	cmd := h.press(keySave)
 	if cmd == nil {
 		t.Fatal("ctrl+s returned nil command, want save command")
 	}
@@ -148,8 +135,8 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 	if saved.err != nil {
 		t.Fatalf("streamInfoSavedMsg.err = %v, want nil", saved.err)
 	}
-	onStreamInfoSaved(&model, saved)
-	if !streamInfoSaved(model) {
+	h.send(saved)
+	if !streamInfoSaved(h.m) {
 		t.Fatal("saveOK = false after successful save")
 	}
 	if !channelManager.modified {
@@ -167,21 +154,18 @@ func TestStreamInfoEditAndSaveUpdatesOnlyChangedFields(t *testing.T) {
 }
 
 func TestStreamInfoCategoryChangeSendsPickedGameID(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
 	channelManager := &appFakeChannelManager{info: broadcast.ChannelInfo{
 		BroadcasterID: "123",
 		GameName:      "Old Game",
 	}}
-	useBroadcast(&model, "123", broadcast.Ports{Channels: channelManager})
-	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
-	onStreamInfoLoaded(&model, loaded)
+	h := newStreamInfoHarness(t, channelManager)
+	h.run(h.press(keyStreamInfoTab))
 
 	// The category picker is the only way to change category, and it always
 	// sets the name and ID together (see commitCategoryPickerSelection), so
 	// save should send the already-known ID without any lookup.
-	setStreamInfoCategory(&model, "New Game", "999")
-	cmd := scheduleStreamInfoSave(&model)
+	setStreamInfoCategory(&h.m, "New Game", "999")
+	cmd := h.press(keySave)
 	saved := cmd().(streamInfoSavedMsg)
 	if saved.err != nil {
 		t.Fatalf("save error = %v, want nil", saved.err)
@@ -195,12 +179,14 @@ func TestStreamInfoCategoryChangeSendsPickedGameID(t *testing.T) {
 }
 
 func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
-	model.width, model.height = 88, 20
-	model.activeTab = tabStreamInfo
-	useBroadcast(&model, "123", broadcast.Ports{
-		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{BroadcasterID: "123", GameName: "Old Game", GameID: "1"}},
+	h := newMockHarness(t, "example", config.Default(), nil)
+	h.resize(88, 20)
+	useBroadcast(&h.m, "123", broadcast.Ports{
+		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{
+			BroadcasterID: "123",
+			GameName:      "Old Game",
+			GameID:        "1",
+		}},
 		Games: &appFakeGameLookup{games: map[string]broadcast.Game{
 			"Old Game":          {ID: "1", Name: "Old Game"},
 			"Fortnite":          {ID: "33214", Name: "Fortnite"},
@@ -208,134 +194,131 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 			"Just Chatting":     {ID: "509658", Name: "Just Chatting"},
 		}},
 	})
-	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
-	onStreamInfoLoaded(&model, loaded)
+	h.run(h.press(keyStreamInfoTab))
 
-	selectStreamInfoField(&model, streamInfoFieldCategory)
-	cmd := handleStreamInfoKey(&model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if model.overlays.active != overlayCategory {
-		t.Fatal("categoryPicker.open = false after enter on category field, want true")
-	}
-	if cmd == nil {
-		t.Fatal("opening category picker returned nil command, want initial search command")
+	h.press(tea.KeyPressMsg{Code: tea.KeyDown})
+	h.run(h.press(keyEnter))
+	if !h.overlayOpen(overlayCategory) {
+		t.Fatal("category picker closed after enter on category field, want open")
 	}
 	// The picker seeds its query with the current category, so the initial
 	// search (fired without debounce) already reflects it.
-	resultsMsg := cmd().(categoryPickerResultsMsg)
-	onCategoryPickerResults(&model, resultsMsg)
-	if len(model.overlays.categoryPicker.results) != 1 || model.overlays.categoryPicker.results[0].Name != "Old Game" {
-		t.Fatalf("initial results = %#v, want [Old Game]", model.overlays.categoryPicker.results)
+	if got := categoryPickerResults(h.m); len(got) != 1 || got[0].Name != "Old Game" {
+		t.Fatalf("initial results = %#v, want [Old Game]", got)
 	}
 
-	// Type "fort" to search for Fortnite categories; each keystroke debounces.
-	model.overlays.categoryPicker.Query = ""
+	// Clear the seeded query, then type "fort". Each keystroke debounces;
+	// only the last tick is still current.
+	h.press(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	var cmd tea.Cmd
 	for _, r := range "fort" {
-		cmd = handleCategoryPickerKey(&model, tea.KeyPressMsg{Text: string([]rune{r})})
+		cmd = h.press(tea.KeyPressMsg{Text: string([]rune{r})})
 		if cmd == nil {
 			t.Fatal("typing in category picker returned nil command, want debounce tick")
 		}
 	}
-	debounceMsg := cmd().(categoryPickerDebounceMsg)
-	cmd = onCategoryPickerDebounce(&model, debounceMsg)
-	if cmd == nil {
+	search := h.send(cmd().(categoryPickerDebounceMsg))
+	if search == nil {
 		t.Fatal("debounce tick returned nil command, want search command")
 	}
-	resultsMsg = cmd().(categoryPickerResultsMsg)
-	onCategoryPickerResults(&model, resultsMsg)
-	if len(model.overlays.categoryPicker.results) != 2 {
-		t.Fatalf("results = %#v, want 2 Fortnite matches", model.overlays.categoryPicker.results)
+	h.send(search().(categoryPickerResultsMsg))
+	if got := categoryPickerResults(h.m); len(got) != 2 {
+		t.Fatalf("results = %#v, want 2 Fortnite matches", got)
 	}
 
 	// Entry 0 is the pinned "no category" row; move to the first real result
 	// (Fortnite, alphabetically before Fortnite Creative) and select it.
-	handleCategoryPickerKey(&model, tea.KeyPressMsg{Code: tea.KeyDown})
-	handleCategoryPickerKey(&model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if model.overlays.active == overlayCategory {
-		t.Fatal("categoryPicker.open = true after enter, want closed")
+	h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
+	if h.overlayOpen(overlayCategory) {
+		t.Fatal("category picker open after enter, want closed")
 	}
-	if name, id := streamInfoValue(model, streamInfoFieldCategory), streamInfoCategoryGameID(model); name != "Fortnite" || id != "33214" {
+	name := streamInfoValue(h.m, streamInfoFieldCategory)
+	id := streamInfoCategoryGameID(h.m)
+	if name != "Fortnite" || id != "33214" {
 		t.Fatalf("category = %q id = %q, want Fortnite/33214", name, id)
 	}
 }
 
 func TestCategoryPickerNoCategoryEntryClearsCategory(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
-	useBroadcast(&model, "", broadcast.Ports{Games: &appFakeGameLookup{games: map[string]broadcast.Game{}}})
-	setStreamInfoCategory(&model, "Old Game", "1")
-	model.overlays.active = overlayCategory
+	h := newMockHarness(t, "example", config.Default(), nil)
+	useBroadcast(&h.m, "123", broadcast.Ports{
+		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{GameName: "Old Game", GameID: "1"}},
+		Games:    &appFakeGameLookup{},
+	})
+	h.run(h.press(keyStreamInfoTab))
+	h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
 
-	handleCategoryPickerKey(&model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if name, id := streamInfoValue(model, streamInfoFieldCategory), streamInfoCategoryGameID(model); name != "" || id != "" {
+	h.press(keyEnter)
+	if name, id := streamInfoValue(h.m, streamInfoFieldCategory), streamInfoCategoryGameID(h.m); name != "" || id != "" {
 		t.Fatalf("category = %q id = %q, want cleared", name, id)
 	}
 }
 
 func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
-	setStreamInfoCategory(&model, "Old Game", "1")
-	model.overlays.categoryPicker = categoryPickerState{filterList: filterList{Query: "fort"}}
-	model.overlays.active = overlayCategory
+	h := newMockHarness(t, "example", config.Default(), nil)
+	useBroadcast(&h.m, "123", broadcast.Ports{
+		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{GameName: "Old Game", GameID: "1"}},
+		Games:    &appFakeGameLookup{},
+	})
+	h.run(h.press(keyStreamInfoTab))
+	h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
+	h.press(tea.KeyPressMsg{Text: "x"})
 
-	handleCategoryPickerKey(&model, tea.KeyPressMsg{Code: tea.KeyEsc})
-	if model.overlays.active == overlayCategory {
-		t.Fatal("categoryPicker.open = true after esc, want closed")
+	h.press(keyEsc)
+	if h.overlayOpen(overlayCategory) {
+		t.Fatal("category picker open after esc, want closed")
 	}
-	if name, id := streamInfoValue(model, streamInfoFieldCategory), streamInfoCategoryGameID(model); name != "Old Game" || id != "1" {
+	name := streamInfoValue(h.m, streamInfoFieldCategory)
+	id := streamInfoCategoryGameID(h.m)
+	if name != "Old Game" || id != "1" {
 		t.Fatalf("category = %q id = %q, want unchanged", name, id)
 	}
 }
 
 func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
-	useBroadcast(&model, "", broadcast.Ports{
+	h := newMockHarness(t, "example", config.Default(), nil)
+	useBroadcast(&h.m, "123", broadcast.Ports{
+		Channels: &appFakeChannelManager{},
 		Games: &appFakeGameLookup{games: map[string]broadcast.Game{
 			"Fortnite": {ID: "33214", Name: "Fortnite"},
 		}},
 	})
-	model.overlays.active = overlayCategory
+	h.run(h.press(keyStreamInfoTab))
+	h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
 
-	cmd1 := handleCategoryPickerKey(&model, tea.KeyPressMsg{Text: string([]rune{'f'})})
-	staleDebounce := cmd1().(categoryPickerDebounceMsg)
-
-	handleCategoryPickerKey(&model, tea.KeyPressMsg{Text: string([]rune{'o'})})
+	stale := h.press(tea.KeyPressMsg{Text: "f"})().(categoryPickerDebounceMsg)
+	h.press(tea.KeyPressMsg{Text: "o"})
 
 	// The first keystroke's debounce tick arrives after the second keystroke
 	// already bumped the generation counter; it must be ignored, not trigger
 	// a search for the stale "f" query.
-	cmd := onCategoryPickerDebounce(&model, staleDebounce)
-	if cmd != nil {
+	if cmd := h.send(stale); cmd != nil {
 		t.Fatal("stale debounce triggered a search command, want nil")
 	}
 
-	staleResults := categoryPickerResultsMsg{generation: staleDebounce.generation, results: []broadcast.Game{{ID: "1", Name: "Stale"}}}
-	onCategoryPickerResults(&model, staleResults)
-	if len(model.overlays.categoryPicker.results) != 0 {
-		t.Fatalf("results = %#v after stale response, want unchanged (empty)", model.overlays.categoryPicker.results)
+	h.send(categoryPickerResultsMsg{generation: stale.generation, results: []broadcast.Game{{ID: "1", Name: "Stale"}}})
+	if got := categoryPickerResults(h.m); len(got) != 0 {
+		t.Fatalf("results = %#v after stale response, want unchanged (empty)", got)
 	}
 }
 
 func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {
-	cfg := config.Default()
-	model := newMockModel("example", cfg)
-	model.width, model.height = 88, 20
-	model.activeTab = tabStreamInfo
-	useBroadcast(&model, "123", broadcast.Ports{Channels: &broadcasttest.Channels{
+	h := newMockHarness(t, "example", config.Default(), nil)
+	h.resize(88, 20)
+	useBroadcast(&h.m, "123", broadcast.Ports{Channels: &broadcasttest.Channels{
 		GetErr: broadcast.NewChannelAPIError(
 			broadcast.ChannelAPIMissingScope, 401, errors.New("twitch Get Channel Information returned HTTP 401")),
 	}})
 
-	loaded := scheduleStreamInfoLoad(&model)().(streamInfoLoadedMsg)
+	loaded := h.press(keyStreamInfoTab)().(streamInfoLoadedMsg)
 	if !broadcast.IsMissingScope(loaded.err) {
 		t.Fatalf("loaded.err = %v, want a missing-scope error", loaded.err)
 	}
-	onStreamInfoLoaded(&model, loaded)
-	if loadErr := streamInfoLoadError(model); !strings.Contains(loadErr, "twi login") {
+	h.send(loaded)
+	if loadErr := streamInfoLoadError(h.m); !strings.Contains(loadErr, "twi login") {
 		t.Fatalf("loadErr = %q, want a re-login hint instead of the raw Twitch response", loadErr)
 	}
-	view := streamInfoView(model, model.layout())
+	view := h.view()
 	if !strings.Contains(view, "twi login") {
 		t.Fatalf("stream info view missing re-login hint:\n%s", view)
 	}
@@ -351,20 +334,45 @@ func TestStreamInfoTitleEditorKeys(t *testing.T) {
 		key         tea.KeyPressMsg
 		want        string
 	}{
-		{name: "backspace removes a combining mark with its base (SHELL-019)", typed: "caf" + eCombining, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "caf"},
-		{name: "backspace removes a whole ZWJ family (SHELL-019)", typed: "hi" + familyZWJ, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "hi"},
-		{name: "ctrl+h is backspace (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "g"},
-		{name: "ctrl+u clears (FEAT-012)", typed: "gg", key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: ""},
-		{name: "space past 140 runes is refused (FEAT-012)", typed: strings.Repeat("x", 140), key: tea.KeyPressMsg{Code: tea.KeySpace}, want: strings.Repeat("x", 140)},
+		{
+			name:  "backspace removes a combining mark with its base (SHELL-019)",
+			typed: "caf" + eCombining,
+			key:   tea.KeyPressMsg{Code: tea.KeyBackspace},
+			want:  "caf",
+		},
+		{
+			name:  "backspace removes a whole ZWJ family (SHELL-019)",
+			typed: "hi" + familyZWJ,
+			key:   tea.KeyPressMsg{Code: tea.KeyBackspace},
+			want:  "hi",
+		},
+		{
+			name:  "ctrl+h is backspace (FEAT-012)",
+			typed: "gg",
+			key:   tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl},
+			want:  "g",
+		},
+		{
+			name:  "ctrl+u clears (FEAT-012)",
+			typed: "gg",
+			key:   tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl},
+			want:  "",
+		},
+		{
+			name:  "space past 140 runes is refused (FEAT-012)",
+			typed: strings.Repeat("x", 140),
+			key:   tea.KeyPressMsg{Code: tea.KeySpace},
+			want:  strings.Repeat("x", 140),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
-			h.m.activeTab = tabStreamInfo
+			h.press(keyStreamInfoTab)
 			loadStreamInfo(&h.m, broadcast.ChannelInfo{})
 			selectStreamInfoField(&h.m, streamInfoFieldTitle)
 
-			h.press(tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Text: tt.typed}, tt.key)
+			h.press(keyEnter, tea.KeyPressMsg{Text: tt.typed}, tt.key)
 
 			if got := streamInfoEditorText(h.m); got != tt.want {
 				t.Fatalf("title = %q, want %q", got, tt.want)
@@ -383,16 +391,41 @@ func TestStreamInfoFieldSelectionSharesTheListKeys(t *testing.T) {
 		key  tea.KeyPressMsg
 		want streamInfoField
 	}{
-		{name: "shift+tab steps back", from: streamInfoFieldLanguage, key: tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, want: streamInfoFieldCategory},
-		{name: "shift+tab wraps to the last field", from: streamInfoFieldTitle, key: tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, want: streamInfoFieldTags},
-		{name: "end jumps to the last field", from: streamInfoFieldTitle, key: tea.KeyPressMsg{Code: tea.KeyEnd}, want: streamInfoFieldTags},
-		{name: "home jumps to the first field", from: streamInfoFieldTags, key: tea.KeyPressMsg{Code: tea.KeyHome}, want: streamInfoFieldTitle},
-		{name: "pgup reaches the first field", from: streamInfoFieldLanguage, key: tea.KeyPressMsg{Code: tea.KeyPgUp}, want: streamInfoFieldTitle},
+		{
+			name: "shift+tab steps back",
+			from: streamInfoFieldLanguage,
+			key:  tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift},
+			want: streamInfoFieldCategory,
+		},
+		{
+			name: "shift+tab wraps to the last field",
+			from: streamInfoFieldTitle,
+			key:  tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift},
+			want: streamInfoFieldTags,
+		},
+		{
+			name: "end jumps to the last field",
+			from: streamInfoFieldTitle,
+			key:  tea.KeyPressMsg{Code: tea.KeyEnd},
+			want: streamInfoFieldTags,
+		},
+		{
+			name: "home jumps to the first field",
+			from: streamInfoFieldTags,
+			key:  tea.KeyPressMsg{Code: tea.KeyHome},
+			want: streamInfoFieldTitle,
+		},
+		{
+			name: "pgup reaches the first field",
+			from: streamInfoFieldLanguage,
+			key:  tea.KeyPressMsg{Code: tea.KeyPgUp},
+			want: streamInfoFieldTitle,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
-			h.m.activeTab = tabStreamInfo
+			h.press(keyStreamInfoTab)
 			selectStreamInfoField(&h.m, tt.from)
 
 			h.press(tt.key)
