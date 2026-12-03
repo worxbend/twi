@@ -19,7 +19,6 @@ import (
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -197,12 +196,12 @@ func TestAcknowledgedSenderMapsOutcomes(t *testing.T) {
 		wantLimited bool
 	}{
 		{name: "accepted"},
-		{name: "rate limited", quota: sendquota.ErrLimited, wantErr: twitch.ErrRateLimited, wantLimited: true},
+		{name: "rate limited", quota: producer.ErrLimited, wantErr: twitch.ErrRateLimited, wantLimited: true},
 		{name: "quota failure", quota: errors.New("journal unreadable"), wantText: "Twitch send rejected: send permit unavailable"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			delivery, err := producer.New(producer.Config{Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
-				Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return tt.quota }),
+				Quota: permitFunc(func(context.Context, string, string, producer.Role) error { return tt.quota }),
 				Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 					return producer.Acknowledgement{MessageID: "m1", Sent: true}, nil
 				})})

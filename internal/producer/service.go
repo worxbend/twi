@@ -10,7 +10,6 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -163,31 +162,31 @@ func (s *Service) authorizeDestination(ctx context.Context, broadcasterID string
 
 // selectRole is the quota role the sender holds in broadcasterID: its own
 // channel, a freshly proven moderator role, else normal.
-func (s *Service) selectRole(ctx context.Context, broadcasterID string) sendquota.Role {
+func (s *Service) selectRole(ctx context.Context, broadcasterID string) Role {
 	if broadcasterID == s.config.Auth.Identity().UserID && broadcasterID != "" {
-		return sendquota.RoleBroadcaster
+		return RoleBroadcaster
 	}
 	if s.config.RoleProof == nil {
-		return sendquota.RoleNormal
+		return RoleNormal
 	}
 	bounded, cancel := context.WithTimeout(ctx, s.config.LookupTimeout)
 	verified, err := s.config.RoleProof.ModeratorProof(bounded, broadcasterID)
 	cancel()
 	if err == nil && verified {
-		return sendquota.RoleModerator
+		return RoleModerator
 	}
-	return sendquota.RoleNormal
+	return RoleNormal
 }
 
 // permit takes one send permit. A fail-fast refusal is rejected, any other
 // quota failure local, and either is unavailable once ctx has ended.
-func (s *Service) permit(ctx context.Context, channel string, role sendquota.Role) *verdict {
+func (s *Service) permit(ctx context.Context, channel string, role Role) *verdict {
 	err := s.config.Quota.PermitRole(ctx, strings.ToLower(s.config.Auth.Identity().Login), channel, role)
 	if err == nil {
 		return nil
 	}
 	outcome, reason := OutcomeLocalFailure, "quota_error"
-	if errors.Is(err, sendquota.ErrLimited) {
+	if errors.Is(err, ErrLimited) {
 		outcome, reason = OutcomeRejected, "rate_limited"
 	}
 	if ctx.Err() != nil {

@@ -1,12 +1,9 @@
 package archtest
 
-// knownViolations lists production edges that break productionRules at
-// b7702a9, each with the plan task that removes it (plan 3.4, ADR 0011).
-// Remove an entry in the commit that removes its edge. Never add one to land
-// a new edge: amend ADR 0011 and productionRules instead.
-var knownViolations = map[string]string{
-	"internal/producer -> internal/sendquota": "T-110",
-}
+// knownViolations lists production edges that break productionRules.
+// Empty since T-110: a new edge fails instead of being grandfathered.
+// Never add one to land a new edge: amend ADR 0011 and productionRules instead.
+var knownViolations = map[string]string{}
 
 // knownTestViolations lists test-file edges that break testFileRules.
 // Empty since T-178: a new edge fails instead of being grandfathered.

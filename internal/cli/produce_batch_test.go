@@ -13,7 +13,6 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
-	"github.com/worxbend/twi/internal/sendquota"
 )
 
 // fakeProduceRunner is a runner with saved-looking credentials whose
@@ -27,7 +26,7 @@ func fakeProduceRunner(t *testing.T, quota error, atSetup func()) *runner {
 		atSetup()
 		return producer.New(producer.Config{Auth: transportAuth{},
 			Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
-			Quota:    permitFunc(func(context.Context, string, string, sendquota.Role) error { return quota }),
+			Quota:    permitFunc(func(context.Context, string, string, producer.Role) error { return quota }),
 			Sender: sendFunc(func(_ context.Context, request producer.Request) (producer.Acknowledgement, error) {
 				if request.Text == "drop" {
 					return producer.Acknowledgement{DropReason: &automation.DropReason{Code: "msg_rejected", Message: "rejected"}}, nil

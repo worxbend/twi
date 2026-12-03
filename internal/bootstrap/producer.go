@@ -135,8 +135,37 @@ type sendPermits struct {
 	settings cli.DeliverySettings
 }
 
-func (q sendPermits) PermitRole(ctx context.Context, account, channel string, role sendquota.Role) error {
-	return q.store.AcquireForRole(ctx, sendquota.Permit{Account: account, Channel: channel, Role: role, Policy: sendquota.FailFastIf(q.settings.Rate == "fail"), Interval: q.settings.MinInterval})
+func (q sendPermits) PermitRole(ctx context.Context, account, channel string, role producer.Role) error {
+	quota, err := quotaRole(role)
+	if err != nil {
+		return err
+	}
+	err = q.store.AcquireForRole(ctx, sendquota.Permit{
+		Account:  account,
+		Channel:  channel,
+		Role:     quota,
+		Policy:   sendquota.FailFastIf(q.settings.Rate == "fail"),
+		Interval: q.settings.MinInterval,
+	})
+	if errors.Is(err, sendquota.ErrLimited) {
+		return errors.Join(producer.ErrLimited, err)
+	}
+	return err
+}
+
+// quotaRole maps the producer's pacing role onto the quota journal's role.
+// An unknown role is refused so it cannot be paced as a known privilege.
+func quotaRole(role producer.Role) (sendquota.Role, error) {
+	switch role {
+	case producer.RoleNormal:
+		return sendquota.RoleNormal, nil
+	case producer.RoleBroadcaster:
+		return sendquota.RoleBroadcaster, nil
+	case producer.RoleModerator:
+		return sendquota.RoleModerator, nil
+	default:
+		return "", errors.New("invalid send role")
+	}
 }
 
 // moderatorProof is the producer RoleProof over Helix moderated channels for

@@ -192,7 +192,7 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `chatservice` | `twitch`, `auth` (identity values, T-120) | none | UI, `livechat`, `capture`, `history`, adapters |
 | `livechat` | `twitch`, `auth` (identity values, T-120), `chatservice`, `history` (ports only), `capture` (interfaces), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
-| `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth` (edge removed by T-110), `sendquota` (known violation: T-110's `Quota` port still names `sendquota.Role`, so T-113 removes it), UI, `cli` |
+| `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth`, `sendquota` (both edges removed by T-110), UI, `cli` |
 | `credentials` | `auth`, `secret`, `storage` (declared compromise: `ErrUnsupportedCredentialFilePlatform`), `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `twitch/irc\|helix` |
 | `runtimeauth`, `runtimeapp` | `auth`, `secret`, `twitch`, `privatefs`, `paths` (the refresh lock's state directory, T-075); `runtimeapp` also `broadcast` (`ModeratedChannelLookup` role proof, T-120) | none | `twitch/helix`, `twitch/jsonbody`, `sendquota`, UI |
 | `broadcast` | `twitch` | none | adapters, UI |
@@ -241,10 +241,10 @@ each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
 `twitch -> auth` (T-120).
 
 That list is the historical seed of the ratchet. Every edge in it has been
-removed, or allowed by an amendment below (`output -> textsafe`), except
-`producer -> sendquota`: T-110 gave `producer` a `Quota` port, but the
-port still names `sendquota.Role`, so the edge stays a known violation for
-T-113. `internal/archtest/imports_known_test.go` is the current list.
+removed, or allowed by an amendment below (`output -> textsafe`).
+`internal/archtest/imports_known_test.go` is the current list. T-110 removed
+the last seed edge, `producer -> sendquota`: the Quota port names `Role` and
+`ErrLimited`, and bootstrap maps those onto sendquota.
 
 T-099 moved the record translation from `output` to `automation/fromtwitch`.
 The one caller in `app` (`service_chat.go`, the recorder hand-off) now

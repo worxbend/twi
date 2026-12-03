@@ -2,10 +2,10 @@ package producer
 
 import (
 	"context"
+	"errors"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -27,10 +27,24 @@ type Resolver interface {
 	Resolve(ctx context.Context, login string) (string, error)
 }
 
+// Role is the pacing privilege the sender holds in one channel. The zero
+// value is not a role; RoleNormal is no privilege.
+type Role string
+
+const (
+	RoleNormal      Role = "normal"
+	RoleBroadcaster Role = "broadcaster"
+	RoleModerator   Role = "moderator"
+)
+
+// ErrLimited is a fail-fast quota refusal that waiting would lift. The quota
+// adapter maps its own limit error onto this sentinel.
+var ErrLimited = errors.New("local Twitch send quota exhausted")
+
 // Quota grants one send permit for account in channel at role. A refusal
-// that waiting would lift wraps sendquota.ErrLimited.
+// that waiting would lift matches ErrLimited.
 type Quota interface {
-	PermitRole(ctx context.Context, account, channel string, role sendquota.Role) error
+	PermitRole(ctx context.Context, account, channel string, role Role) error
 }
 
 // RoleProof reports whether the sender moderates broadcasterID. It must query

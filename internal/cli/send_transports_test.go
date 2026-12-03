@@ -12,19 +12,18 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
-	"github.com/worxbend/twi/internal/sendquota"
 )
 
 // Test adapters: each turns a closure into the producer port it names.
 type resolveFunc func(context.Context, string) (string, error)
 type sendFunc func(context.Context, producer.Request) (producer.Acknowledgement, error)
-type permitFunc func(context.Context, string, string, sendquota.Role) error
+type permitFunc func(context.Context, string, string, producer.Role) error
 
 func (f resolveFunc) Resolve(ctx context.Context, login string) (string, error) { return f(ctx, login) }
 func (f sendFunc) Send(ctx context.Context, request producer.Request) (producer.Acknowledgement, error) {
 	return f(ctx, request)
 }
-func (f permitFunc) PermitRole(ctx context.Context, account, channel string, role sendquota.Role) error {
+func (f permitFunc) PermitRole(ctx context.Context, account, channel string, role producer.Role) error {
 	return f(ctx, account, channel, role)
 }
 
@@ -43,7 +42,7 @@ func TestIRCAutomationActionUsesUnconfirmedOutcome(t *testing.T) {
 		if settings.Transport != "irc" || settings.Auth != "user" {
 			t.Fatalf("wrong transport settings=%+v", settings)
 		}
-		return producer.New(producer.Config{Auth: transportAuth{}, AllowAction: true, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: sendFunc(func(_ context.Context, request producer.Request) (producer.Acknowledgement, error) {
+		return producer.New(producer.Config{Auth: transportAuth{}, AllowAction: true, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, producer.Role) error { return nil }), Sender: sendFunc(func(_ context.Context, request producer.Request) (producer.Acknowledgement, error) {
 			requests++
 			if request.Text != " waves " || !request.Action || request.Channel.String() != "alpha" {
 				t.Fatalf("changed action=%+v", request)

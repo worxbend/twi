@@ -141,3 +141,27 @@ func TestHelixSendConfigAppliesTheRateLimitPolicy(t *testing.T) {
 		t.Fatalf("fail config %+v", fail)
 	}
 }
+
+// The quota adapter maps producer roles onto the journal and reports a
+// fail-fast refusal as producer.ErrLimited without dropping the cause.
+func TestSendPermitsMapsProducerRoleAndLimit(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	permits := sendPermits{store: sendquota.NewStore(t.TempDir(), func() time.Time { return now }), settings: cli.DeliverySettings{Rate: "fail"}}
+	ctx := context.Background()
+	if err := permits.PermitRole(ctx, "bot", "alpha", producer.RoleNormal); err != nil {
+		t.Fatalf("first normal permit: %v", err)
+	}
+	for _, role := range []producer.Role{producer.RoleBroadcaster, producer.RoleModerator} {
+		if err := permits.PermitRole(ctx, "bot", "alpha", role); err != nil {
+			t.Fatalf("%s paced as normal: %v", role, err)
+		}
+	}
+	err := permits.PermitRole(ctx, "bot", "alpha", producer.RoleNormal)
+	if !errors.Is(err, producer.ErrLimited) || !errors.Is(err, sendquota.ErrLimited) {
+		t.Fatalf("second normal permit = %v, want both limit sentinels", err)
+	}
+	if err := permits.PermitRole(ctx, "bot", "beta", producer.Role("claimed")); err == nil || errors.Is(err, producer.ErrLimited) {
+		t.Fatalf("unknown role = %v, want a local refusal", err)
+	}
+}

@@ -14,7 +14,6 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
@@ -85,7 +84,7 @@ func produceOver(t *testing.T, authorization producer.Authorization, send sendFu
 	environ := privateEnviron(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
 	deps := Dependencies(environ)
 	deps.OpenDelivery = func(context.Context, config.Config, credentials.Resolution, cli.DeliverySettings) (*producer.Service, error) {
-		return producer.New(producer.Config{Auth: authorization, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, sendquota.Role) error { return nil }), Sender: send})
+		return producer.New(producer.Config{Auth: authorization, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, producer.Role) error { return nil }), Sender: send})
 	}
 	return runCLI(t, deps, environ, append([]string{"produce"}, args...)...)
 }
