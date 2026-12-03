@@ -41,12 +41,13 @@ func TestSharedIRCServiceReconnectReplaysRuntimeChannels(t *testing.T) {
 		defer client.Close()
 		first.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
 		first.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "before", Channel: "alpha", Text: "observed"}})
+		synctest.Wait()
 		select {
 		case message := <-client.Messages():
 			if message.ID != "before" {
 				t.Fatal(message)
 			}
-		case <-time.After(time.Second):
+		default:
 			t.Fatal("shared service did not receive")
 		}
 		if err := client.JoinChannel(context.Background(), "#Beta"); err != nil {
@@ -140,51 +141,55 @@ func TestSharedIRCServiceStartsWithChannelPicker(t *testing.T) {
 
 func TestSharedSourceCloseCancelsBlockedManualReconnect(t *testing.T) {
 	t.Parallel()
-	initial := newFakeTwitchTransport(4)
-	blocked := newBlockingConnectTransport()
-	calls := 0
-	var mu sync.Mutex
-	factory := func(context.Context) (twitch.ChatClient, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		calls++
-		if calls == 1 {
-			return initial, nil
+	synctest.Test(t, func(t *testing.T) {
+		initial := newFakeTwitchTransport(4)
+		blocked := newBlockingConnectTransport()
+		calls := 0
+		var mu sync.Mutex
+		factory := func(context.Context) (twitch.ChatClient, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			calls++
+			if calls == 1 {
+				return initial, nil
+			}
+			return blocked, nil
 		}
-		return blocked, nil
-	}
-	source, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	reconnected := make(chan error, 1)
-	go func() { reconnected <- source.Reconnect(context.Background()) }()
-	select {
-	case <-blocked.connectEntered:
-	case <-time.After(time.Second):
-		t.Fatal("replacement did not reach startup")
-	}
-	closed := make(chan error, 1)
-	go func() { closed <- source.Close() }()
-	select {
-	case err := <-closed:
+		source, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("Close waited for reconnect startup deadline")
-	}
-	select {
-	case err := <-reconnected:
-		if err == nil {
-			t.Fatal("cancelled reconnect succeeded")
+		reconnected := make(chan error, 1)
+		go func() { reconnected <- source.Reconnect(context.Background()) }()
+		synctest.Wait()
+		select {
+		case <-blocked.connectEntered:
+		default:
+			t.Fatal("replacement did not reach startup")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("reconnect did not observe close")
-	}
-	if !blocked.closedCalled() {
-		t.Fatal("close leaked replacement transport")
-	}
+		start := time.Now()
+		// Close runs here, not on another goroutine: it takes the lifecycle
+		// mutex the reconnect goroutine still holds, and a mutex wait is not
+		// a durable bubble block.
+		if err := source.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if waited := time.Since(start); waited >= time.Second {
+			t.Fatalf("Close waited %v for reconnect startup deadline", waited)
+		}
+		synctest.Wait()
+		select {
+		case err := <-reconnected:
+			if err == nil {
+				t.Fatal("cancelled reconnect succeeded")
+			}
+		default:
+			t.Fatal("reconnect did not observe close")
+		}
+		if !blocked.closedCalled() {
+			t.Fatal("close leaked replacement transport")
+		}
+	})
 }
 
 // TestServiceChatSourceReconnectWithCancelledContextKeepsSession covers a
@@ -374,59 +379,62 @@ type panickingJoinTransport struct{ *fakeTwitchTransport }
 func (panickingJoinTransport) Join(context.Context, ...string) error { panic("rejoin boom") }
 
 func TestIRCRejoinPanicBecomesConnectionFailure(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		t.Cleanup(func() { slog.SetDefault(previous) })
 
-	initial := newFakeTwitchTransport(4)
-	replacement := panickingJoinTransport{fakeTwitchTransport: newFakeTwitchTransport(4)}
-	calls := 0
-	var mu sync.Mutex
-	factory := func(context.Context) (twitch.ChatClient, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		calls++
-		if calls == 1 {
-			return initial, nil
-		}
-		return replacement, nil
-	}
-	client, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	initial.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "before", Channel: "alpha", Text: "observed"}})
-	select {
-	case message := <-client.Messages():
-		if message.ID != "before" {
-			t.Fatal(message)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("shared service did not receive")
-	}
-	if err := client.JoinChannel(context.Background(), "beta"); err != nil {
-		t.Fatal(err)
-	}
-	if err := client.Reconnect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	deadline := time.After(2 * time.Second)
-	for {
-		select {
-		case state := <-client.ConnectionStates():
-			if state.Detail == connectionInternalError {
-				if !strings.Contains(logs.String(), "rejoin boom") {
-					t.Fatalf("panic log = %q, want the recovered value", logs.String())
-				}
-				return
+		initial := newFakeTwitchTransport(4)
+		replacement := panickingJoinTransport{fakeTwitchTransport: newFakeTwitchTransport(4)}
+		calls := 0
+		var mu sync.Mutex
+		factory := func(context.Context) (twitch.ChatClient, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			calls++
+			if calls == 1 {
+				return initial, nil
 			}
-		case <-deadline:
+			return replacement, nil
+		}
+		client, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		initial.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "before", Channel: "alpha", Text: "observed"}})
+		synctest.Wait()
+		select {
+		case message := <-client.Messages():
+			if message.ID != "before" {
+				t.Fatal(message)
+			}
+		default:
+			t.Fatal("shared service did not receive")
+		}
+		if err := client.JoinChannel(context.Background(), "beta"); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Reconnect(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		found := false
+		for len(client.ConnectionStates()) > 0 {
+			state := <-client.ConnectionStates()
+			if state.Detail == connectionInternalError {
+				found = true
+			}
+		}
+		if !found {
 			t.Fatal("panic in rejoin did not report a connection failure")
 		}
-	}
+		if !strings.Contains(logs.String(), "rejoin boom") {
+			t.Fatalf("panic log = %q, want the recovered value", logs.String())
+		}
+	})
 }
 
 func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {

@@ -96,32 +96,44 @@ func TestHourlyAuthFailureEndsCapture(t *testing.T) {
 	}
 }
 func TestReconnectCreatesGapAndRechecksQuietReadiness(t *testing.T) {
-	first := &fakeClient{events: make(chan twitch.Event, 8)}
-	second := &fakeClient{events: make(chan twitch.Event, 8)}
-	var calls int
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) {
-		calls++
-		if calls == 1 {
-			return first, nil
+	synctest.Test(t, func(t *testing.T) {
+		first := &fakeClient{events: make(chan twitch.Event, 8)}
+		second := &fakeClient{events: make(chan twitch.Event, 8)}
+		var calls int
+		service, err := New(Config{Factory: func(context.Context) (Reader, error) {
+			calls++
+			if calls == 1 {
+				return first, nil
+			}
+			return second, nil
+		}, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: 30 * time.Millisecond})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return second, nil
-	}, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: 30 * time.Millisecond})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, _ := service.Run(ctx)
-	first.events <- twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}}
-	receive(t, events)
-	receive(t, events)
-	first.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect}}
-	if e := receive(t, events); e.Kind != EventGap {
-		t.Fatalf("reconnect missed gap: %+v", e)
-	}
-	if e := receive(t, events); e.Kind != EventFailed {
-		t.Fatalf("quiet replacement falsely ready: %+v", e)
-	}
-	if !first.closed.Load() {
-		t.Fatal("old transport not closed")
-	}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		events, err := service.Run(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first.events <- twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}}
+		synctest.Wait()
+		<-events
+		<-events
+		first.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect}}
+		synctest.Wait()
+		if e := <-events; e.Kind != EventGap {
+			t.Fatalf("reconnect missed gap: %+v", e)
+		}
+		// Backoff plus the quiet replacement's readiness deadline.
+		synctest.Sleep(time.Second)
+		if e := <-events; e.Kind != EventFailed {
+			t.Fatalf("quiet replacement falsely ready: %+v", e)
+		}
+		if !first.closed.Load() {
+			t.Fatal("old transport not closed")
+		}
+	})
 }
 
 func TestPartialReadinessExcludesUnavailableChannel(t *testing.T) {
@@ -214,66 +226,80 @@ func TestStartupAuthRetriesPreserveInitialReadinessDeadline(t *testing.T) {
 	}
 }
 func TestReconnectAfterObservedRecordRequiresGapBeforeReadiness(t *testing.T) {
-	client := &fakeClient{events: make(chan twitch.Event, 8)}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "beta")})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, _ := service.Run(ctx)
-	client.events <- twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{Channel: "alpha", Text: "observed"}}
-	if e := receive(t, events); e.Kind != EventReceived {
-		t.Fatalf("message=%+v", e)
-	}
-	client.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect}}
-	if e := receive(t, events); e.Kind != EventGap {
-		t.Fatalf("observed prefix lost gap: %+v", e)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		client := &fakeClient{events: make(chan twitch.Event, 8)}
+		service, err := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "beta")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		events, err := service.Run(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client.events <- twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{Channel: "alpha", Text: "observed"}}
+		synctest.Wait()
+		if e := <-events; e.Kind != EventReceived {
+			t.Fatalf("message=%+v", e)
+		}
+		client.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect}}
+		synctest.Wait()
+		if e := <-events; e.Kind != EventGap {
+			t.Fatalf("observed prefix lost gap: %+v", e)
+		}
+	})
 }
 
 func TestEmptySelectionReconnectHasNoChannelReadinessDeadline(t *testing.T) {
-	first := &fakeClient{events: make(chan twitch.Event, 4)}
-	replacement := &fakeClient{events: make(chan twitch.Event, 4)}
-	calls := 0
-	service, err := New(Config{AllowEmptySelection: true, ConnectTimeout: 10 * time.Millisecond, Factory: func(context.Context) (Reader, error) {
-		calls++
-		if calls == 1 {
-			return first, nil
+	synctest.Test(t, func(t *testing.T) {
+		first := &fakeClient{events: make(chan twitch.Event, 4)}
+		replacement := &fakeClient{events: make(chan twitch.Event, 4)}
+		calls := 0
+		service, err := New(Config{AllowEmptySelection: true, ConnectTimeout: 10 * time.Millisecond, Factory: func(context.Context) (Reader, error) {
+			calls++
+			if calls == 1 {
+				return first, nil
+			}
+			return replacement, nil
+		}})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return replacement, nil
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, err := service.Run(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect}}
-	// A replacement connection is confirmed without joining any channel.
-	replacement.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventConnect}}
-	replacement.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect}}
-	confirmed := false
-	for !confirmed {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		events, err := service.Run(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect}}
+		// A replacement connection is confirmed without joining any channel.
+		replacement.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventConnect}}
+		replacement.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect}}
+		synctest.Sleep(time.Second)
+		confirmed := false
+		for !confirmed {
+			select {
+			case event := <-events:
+				if event.Kind == EventFailed {
+					t.Fatalf("empty reconnect failed: %v", event.Err)
+				}
+				if event.Kind == EventReceived && event.Twitch.Kind == twitch.EventConnection && event.Twitch.Connection.Type == twitch.ConnectionEventReconnect {
+					confirmed = true
+				}
+			default:
+				t.Fatal("empty reconnect did not complete")
+			}
+		}
+		synctest.Sleep(50 * time.Millisecond)
 		select {
 		case event := <-events:
 			if event.Kind == EventFailed {
-				t.Fatalf("empty reconnect failed: %v", event.Err)
+				t.Fatalf("invented empty-channel readiness deadline: %v", event.Err)
 			}
-			if event.Kind == EventReceived && event.Twitch.Kind == twitch.EventConnection && event.Twitch.Connection.Type == twitch.ConnectionEventReconnect {
-				confirmed = true
-			}
-		case <-time.After(time.Second):
-			t.Fatal("empty reconnect did not complete")
+		default:
 		}
-	}
-	select {
-	case event := <-events:
-		if event.Kind == EventFailed {
-			t.Fatalf("invented empty-channel readiness deadline: %v", event.Err)
-		}
-	case <-time.After(50 * time.Millisecond):
-	}
+	})
 }
 
 // The run pins below record the exact Event sequence Service.run emits for each
@@ -443,7 +469,7 @@ func stepMalformed(reader int, total uint64) runStep {
 }
 
 func stepAdvance(d time.Duration) runStep {
-	return func(*runHarness) { time.Sleep(d) }
+	return func(*runHarness) { synctest.Sleep(d) }
 }
 
 func upConnection(kind twitch.ConnectionEventType, err error) twitch.Event {
