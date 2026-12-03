@@ -168,21 +168,6 @@ func fragmentWithDefaultBackground(fragment Fragment, background string) Fragmen
 	return fragment
 }
 
-// coalesceAdjacent merges neighboring fragments that would render identically,
-// by the same rule Row.Append uses. Message text is built one grapheme cluster
-// or one token at a time, so a plain sentence arrives as dozens of fragments
-// and leaves as one.
-func coalesceAdjacent(in []Fragment) []Fragment {
-	if len(in) == 0 {
-		return nil
-	}
-	row := Row{Fragments: make([]Fragment, 0, len(in))}
-	for _, fragment := range in {
-		row.Append(fragment)
-	}
-	return row.Fragments
-}
-
 // renderFragment turns one fragment into the escape-sequence-wrapped string a
 // terminal draws, applying its colors and text attributes.
 func renderFragment(fragment Fragment) string {

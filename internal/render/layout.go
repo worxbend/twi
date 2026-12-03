@@ -10,22 +10,24 @@ import (
 // by the message text indented beneath it. Consecutive messages from the same
 // author (Options.ContinuesGroup) skip the header, so a run of messages reads
 // as one block under a single name.
-func groupedRows(msg twitch.ChatMessage, opts Options) []Row {
+func groupedRows(msg twitch.ChatMessage, opts Options, cells []clusterCell) []Row {
 	indent := groupedIndentWidth(opts.Width)
 	var rows []Row
 	if !opts.ContinuesGroup {
 		header := groupedHeaderFragments(msg, opts)
 		headerRows := rowBuilder{width: opts.Width, indentWidth: indent}
+		headerRows.allocateScratch(header, nil)
 		headerRows.place(header)
 		rows = append(headerRows.rows, headerRows.current)
 	}
 
-	content := messageContent(msg, opts)
+	content := messageContent(msg, opts, cells)
 	indentFragment := []Fragment{{Kind: FragmentText, Text: strings.Repeat(" ", indent)}}
 	body := rowBuilder{width: opts.Width}
+	body.allocateScratch(indentFragment, content)
 	body.place(indentFragment)
 	body.used, body.indentWidth = indent, indent
-	body.place(content)
+	body.placeSegmented(content)
 	// A message with no body leaves current holding only indent padding;
 	// emitting it would draw a stray blank row in chat.
 	if rowHasContent(body.current) {

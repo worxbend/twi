@@ -39,19 +39,6 @@ func isMentionPart(cluster string) bool {
 	return false
 }
 
-// mentionEnd returns the offset where the run of login clusters starting at
-// from ends, or from itself when the cluster there cannot be part of a login.
-func mentionEnd(text string, from int) int {
-	end := from
-	for cluster := range termtext.Clusters(text[from:]) {
-		if !isMentionPart(cluster) {
-			break
-		}
-		end += len(cluster)
-	}
-	return end
-}
-
 // emptyFallback substitutes fallback for an empty value.
 func emptyFallback(value, fallback string) string {
 	if value == "" {

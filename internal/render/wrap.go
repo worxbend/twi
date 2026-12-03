@@ -1,6 +1,9 @@
 package render
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // wrap lays a message out across as many rows of width cells as it needs.
 //
@@ -9,7 +12,7 @@ import "strings"
 // under its author instead of running back to the left margin. A prefix that
 // is already as wide as the terminal would leave no room for text, so the
 // indent falls back to half the width.
-func wrap(prefix, content []Fragment, width int) []Row {
+func wrap(prefix []Fragment, content []segmented, width int) []Row {
 	if width <= 0 {
 		return nil
 	}
@@ -21,9 +24,10 @@ func wrap(prefix, content []Fragment, width int) []Row {
 	}
 
 	b := rowBuilder{rows: make([]Row, 0, 2), width: width}
+	b.allocateScratch(prefix, content)
 	b.place(prefix)
 	b.indentWidth = indentWidth
-	b.place(content)
+	b.placeSegmented(content)
 	// Nothing is appended after content, so the trailing row is emitted
 	// as-is.
 	return append(b.rows, b.current)
@@ -47,11 +51,12 @@ type rowBuilder struct {
 	width       int
 	indentWidth int
 	indent      string        // indentWidth spaces, built on the first continuation row
-	cells       []clusterCell // wrapChunks' buffer, kept for the next fragment
+	cells       []clusterCell // scratch for text that was not segmented with the body
 
 	run      Fragment // the fragment being placed by text, WidthCells cleared
 	runStart int      // run.Text[runStart:runEnd] is placed but not yet appended
 	runEnd   int
+	runBase  int // cell.offset - runBase indexes run.Text
 }
 
 // place puts fragments onto the row being built, breaking to a new row
@@ -62,11 +67,48 @@ type rowBuilder struct {
 // and then between grapheme clusters if a single word is wider than the row.
 func (b *rowBuilder) place(fragments []Fragment) {
 	for _, fragment := range fragments {
-		if (fragment.WidthCells > 0 || fragment.Atomic()) && b.placeWhole(fragment) {
-			continue
-		}
-		b.placeText(fragment)
+		b.placeOne(fragment, nil)
 	}
+}
+
+// placeSegmented is place for body text that was segmented once with the
+// message. Pieces that carry clusters are not segmented again.
+func (b *rowBuilder) placeSegmented(pieces []segmented) {
+	for _, piece := range pieces {
+		b.placeOne(piece.fragment, piece.cells)
+	}
+}
+
+func (b *rowBuilder) placeOne(fragment Fragment, cells []clusterCell) {
+	if (fragment.WidthCells > 0 || fragment.Atomic()) && b.placeWhole(fragment) {
+		return
+	}
+	b.placeText(fragment, cells)
+}
+
+// allocateScratch sizes the cluster buffer to the longest fragment that still
+// has to be segmented here. One exact backing array replaces the geometric
+// growth of appending clusters one word at a time. Fragments that already
+// carry clusters, and fixed-width chips, do not use the buffer.
+func (b *rowBuilder) allocateScratch(fragments []Fragment, pieces []segmented) {
+	n := 0
+	for _, fragment := range fragments {
+		n = max(n, scratchClusters(fragment, nil))
+	}
+	for _, piece := range pieces {
+		n = max(n, scratchClusters(piece.fragment, piece.cells))
+	}
+	if n == 0 {
+		return
+	}
+	b.cells = make([]clusterCell, 0, n)
+}
+
+func scratchClusters(fragment Fragment, cells []clusterCell) int {
+	if len(cells) > 0 || fragment.Text == "" || fragment.WidthCells > 0 {
+		return 0
+	}
+	return utf8.RuneCountInString(fragment.Text)
 }
 
 // placeWhole places a fragment as one unit and reports whether it is done
@@ -108,22 +150,66 @@ func (b *rowBuilder) placeWhole(fragment Fragment) bool {
 // makes it materially harder to read at the speed a busy channel
 // moves. A word wider than the line still falls through to
 // cluster-by-cluster wrapping below, so nothing becomes unrenderable.
-func (b *rowBuilder) placeText(fragment Fragment) {
+func (b *rowBuilder) placeText(fragment Fragment, cells []clusterCell) {
 	b.run = fragment
 	b.run.WidthCells = 0
 	b.runStart, b.runEnd = 0, 0
-	for chunk := range wrapChunks(fragment.Text, b.cells) {
-		b.cells = chunk.cells[:0]
-		fitsBesideIndent := chunk.width > 0 && chunk.width <= b.width-b.indentWidth
-		overflowsRow := b.used+chunk.width > b.width && b.used > b.indentWidth
-		if fitsBesideIndent && overflowsRow && chunk.hasWord {
-			b.breakToContinuation()
+	b.runBase = 0
+	if len(cells) == 0 {
+		b.cells = segmentInto(fragment.Text, b.cells)
+		cells = b.cells
+	}
+	if len(cells) > 0 {
+		b.runBase = int(cells[0].offset)
+	}
+	b.placeCells(cells)
+	b.flushRun()
+}
+
+// placeCells breaks cells into the same word-sized chunks wrap used to build
+// while segmenting: a run of non-space clusters plus the spaces that follow
+// it, and a newline alone. Chunks are subslices, so a body segmented once is
+// not copied into a second cluster buffer.
+func (b *rowBuilder) placeCells(cells []clusterCell) {
+	start := 0
+	width := 0
+	hasWord := false
+	inTrailingSpace := false
+	for i, cell := range cells {
+		if cell.isNewline() || (!cell.isSpace() && inTrailingSpace) {
+			b.placeChunk(cells[start:i], width, hasWord)
+			start = i
+			width = 0
+			hasWord = false
 		}
-		for _, cell := range chunk.cells {
-			b.placeCluster(cell)
+		width += int(cell.width)
+		if !cell.isSpace() {
+			hasWord = true
+		}
+		inTrailingSpace = cell.isSpace()
+		if cell.isNewline() {
+			b.placeChunk(cells[start:i+1], width, hasWord)
+			start = i + 1
+			width = 0
+			hasWord = false
+			inTrailingSpace = false
 		}
 	}
-	b.flushRun()
+	b.placeChunk(cells[start:], width, hasWord)
+}
+
+func (b *rowBuilder) placeChunk(cells []clusterCell, width int, hasWord bool) {
+	if len(cells) == 0 {
+		return
+	}
+	fitsBesideIndent := width > 0 && width <= b.width-b.indentWidth
+	overflowsRow := b.used+width > b.width && b.used > b.indentWidth
+	if fitsBesideIndent && overflowsRow && hasWord {
+		b.breakToContinuation()
+	}
+	for _, cell := range cells {
+		b.placeCluster(cell)
+	}
 }
 
 // placeCluster places text one grapheme cluster at a time, keeping the
@@ -132,29 +218,31 @@ func (b *rowBuilder) placeText(fragment Fragment) {
 // fragment, is handled here. Working in grapheme clusters rather than bytes or
 // runes is what keeps an emoji or an accented letter from being cut in half.
 func (b *rowBuilder) placeCluster(cell clusterCell) {
-	if cell.text == "\n" {
+	if cell.isNewline() {
 		b.breakToContinuation()
 		return
 	}
-	if b.used+cell.width > b.width && b.used > b.indentWidth {
+	cellWidth := int(cell.width)
+	if b.used+cellWidth > b.width && b.used > b.indentWidth {
 		b.breakToContinuation()
-		if cell.space {
+		if cell.isSpace() {
 			return
 		}
 	}
-	if b.indentIsTheObstacle(cell.width) {
+	if b.indentIsTheObstacle(cellWidth) {
 		// The cluster does not fit beside the indent, so give up the
 		// indent and let it start a full-width row. The row being
 		// abandoned is emitted only when it holds real fragments; an
 		// indent-only row is padding, not content.
 		b.dropIndent()
 	}
-	if cell.offset != b.runEnd {
+	offset := int(cell.offset) - b.runBase
+	if offset != b.runEnd {
 		b.flushRun()
-		b.runStart = cell.offset
+		b.runStart = offset
 	}
-	b.runEnd = cell.offset + len(cell.text)
-	b.used += cell.width
+	b.runEnd = offset + int(cell.bytes)
+	b.used += cellWidth
 }
 
 // flushRun appends the placed but not yet appended span of the current text

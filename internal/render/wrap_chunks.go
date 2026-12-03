@@ -1,70 +1,84 @@
 package render
 
 import (
-	"iter"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/termtext"
 )
 
-// clusterCell is one grapheme cluster of a fragment's text, with where it
-// starts in that text and the cells it occupies.
-type clusterCell struct {
-	text   string
-	offset int
-	width  int
-	space  bool
-}
+const (
+	clusterSpace uint8 = 1 << iota
+	clusterNewline
+)
 
-// textChunk is one word-sized piece of a fragment's text: its clusters, its
-// total width, and whether it holds anything besides whitespace.
-type textChunk struct {
-	cells   []clusterCell
-	width   int
-	hasWord bool
-}
-
-// wrapChunks splits text into word-sized pieces, each a run of non-space
-// characters together with the spaces that follow it. Keeping the trailing
-// spaces attached means a break taken before a chunk lands between words
-// rather than stranding a space at the start of the next row. A newline is a
-// chunk of its own.
+// clusterCell is one grapheme cluster: where it sits in the string it was
+// sliced from, and the cells it occupies.
 //
-// The text is segmented into clusters once, here; the wrapper places the
-// clusters a chunk carries instead of segmenting the chunk again. The chunks
-// share one cells buffer, which starts as cells and is overwritten by the
-// next chunk.
-func wrapChunks(text string, cells []clusterCell) iter.Seq[textChunk] {
-	return func(yield func(textChunk) bool) {
-		chunk := textChunk{cells: cells[:0]}
-		emit := func() bool {
-			if len(chunk.cells) == 0 {
-				return true
-			}
-			more := yield(chunk)
-			chunk = textChunk{cells: chunk.cells[:0]}
-			return more
+// The fields are packed because Rows keeps one of these per cluster for the
+// whole body. A string header on each cluster doubled the bytes an ASCII
+// message allocated. A cluster is a handful of bytes and at most a few
+// terminal cells, so the narrow fields hold it.
+type clusterCell struct {
+	offset uint32
+	bytes  uint16
+	width  uint8
+	flags  uint8
+}
+
+func (c clusterCell) end() int { return int(c.offset) + int(c.bytes) }
+
+func (c clusterCell) cluster(text string) string {
+	start := int(c.offset)
+	return text[start : start+int(c.bytes)]
+}
+
+func (c clusterCell) isSpace() bool { return c.flags&clusterSpace != 0 }
+
+func (c clusterCell) isNewline() bool { return c.flags&clusterNewline != 0 }
+
+// segmented is a fragment whose text was already split into clusters.
+// A nil cells slice means the wrapper still segments fragment.Text.
+// Offsets are bytes into the string the clusters were sliced from.
+// fragment.Text is that string or a substring of it, so a cluster indexes
+// the fragment at offset-cells[0].offset.
+type segmented struct {
+	fragment Fragment
+	cells    []clusterCell
+}
+
+// segmentInto splits text into clusters, reusing buf when it has room.
+// A cluster holds at least one rune, so the rune count is enough capacity;
+// sizing by the byte length reserves up to four times too much.
+func segmentInto(text string, buf []clusterCell) []clusterCell {
+	if text == "" {
+		if buf == nil {
+			return nil
 		}
-		inTrailingSpace := false
-		offset := 0
-		for cluster, width := range termtext.Clusters(text) {
-			cell := clusterCell{text: cluster, offset: offset, width: width, space: strings.TrimSpace(cluster) == ""}
-			offset += len(cluster)
-			startsChunk := cluster == "\n" || (!cell.space && inTrailingSpace)
-			if startsChunk && !emit() {
-				return
-			}
-			chunk.cells = append(chunk.cells, cell)
-			chunk.width += width
-			chunk.hasWord = chunk.hasWord || !cell.space
-			inTrailingSpace = cell.space
-			if cluster == "\n" {
-				if !emit() {
-					return
-				}
-				inTrailingSpace = false
-			}
-		}
-		emit()
+		return buf[:0]
 	}
+	n := utf8.RuneCountInString(text)
+	if cap(buf) < n {
+		buf = make([]clusterCell, 0, n)
+	} else {
+		buf = buf[:0]
+	}
+	offset := 0
+	for cluster, width := range termtext.Clusters(text) {
+		var flags uint8
+		if strings.TrimSpace(cluster) == "" {
+			flags |= clusterSpace
+		}
+		if cluster == "\n" {
+			flags |= clusterNewline
+		}
+		buf = append(buf, clusterCell{
+			offset: uint32(offset),
+			bytes:  uint16(len(cluster)),
+			width:  uint8(width),
+			flags:  flags,
+		})
+		offset += len(cluster)
+	}
+	return buf
 }

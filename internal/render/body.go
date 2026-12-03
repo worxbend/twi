@@ -5,22 +5,24 @@ import (
 	"slices"
 
 	"github.com/worxbend/twi/internal/emoji"
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 // messageContent builds everything that follows the prefix: the optional
 // reply and notice lead-ins, then the message body itself.
-func messageContent(msg twitch.ChatMessage, opts Options) []Fragment {
+func messageContent(msg twitch.ChatMessage, opts Options, cells []clusterCell) []segmented {
 	if msg.Deleted {
-		return []Fragment{deletedFragment(opts)}
+		return []segmented{{fragment: deletedFragment(opts)}}
 	}
 
-	var fragments []Fragment
-	fragments = append(fragments, replyFragments(msg, opts)...)
-	fragments = append(fragments, noticeFragments(msg, opts)...)
-	fragments = append(fragments, bodyFragments(msg, opts)...)
-	return fragments
+	var pieces []segmented
+	for _, fragment := range replyFragments(msg, opts) {
+		pieces = append(pieces, segmented{fragment: fragment})
+	}
+	for _, fragment := range noticeFragments(msg, opts) {
+		pieces = append(pieces, segmented{fragment: fragment})
+	}
+	return append(pieces, bodyFragments(msg, opts, cells)...)
 }
 
 // deletedFragment stands in for a message a moderator removed. The text is
@@ -72,18 +74,18 @@ func noticeFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 // IRC path hands over the raw text plus index ranges naming which parts of it
 // are emotes. Messages from neither path (twi's own status lines, for example)
 // have only text, which is scanned for mentions and emoji.
-func bodyFragments(msg twitch.ChatMessage, opts Options) []Fragment {
+func bodyFragments(msg twitch.ChatMessage, opts Options, cells []clusterCell) []segmented {
 	if len(msg.Fragments) > 0 {
 		return normalizedFragments(msg.Fragments, opts)
 	}
 	if len(msg.Emotes) > 0 {
 		return emoteFallbackFragments(msg, opts)
 	}
-	return splitTextFragments(msg.Text, opts)
+	return splitSegmented(msg.Text, cells, opts)
 }
 
-func normalizedFragments(in []twitch.MessageFragment, opts Options) []Fragment {
-	var out []Fragment
+func normalizedFragments(in []twitch.MessageFragment, opts Options) []segmented {
+	var out []segmented
 	for _, fragment := range in {
 		text := fragment.Text
 		if text == "" && fragment.Ref.ID != "" {
@@ -91,28 +93,28 @@ func normalizedFragments(in []twitch.MessageFragment, opts Options) []Fragment {
 		}
 		switch fragment.Type {
 		case twitch.FragmentMention:
-			out = append(out, Fragment{
+			out = append(out, segmented{fragment: Fragment{
 				Kind:  FragmentMention,
 				Text:  text,
 				Style: opts.styles.mention,
 				Ref:   fragment.Ref,
-			})
+			}})
 		case twitch.FragmentEmote:
-			out = append(out, emoteFragment(text, emoteFragmentRef(fragment), opts))
+			out = append(out, segmented{fragment: emoteFragment(text, emoteFragmentRef(fragment), opts)})
 		case twitch.FragmentEmoji:
-			out = append(out, emojiFragment(text, emojiAssetRef(text, fragment.Ref), opts))
+			out = append(out, segmented{fragment: emojiFragment(text, emojiAssetRef(text, fragment.Ref), opts)})
 		case twitch.FragmentBits:
-			out = append(out, Fragment{
+			out = append(out, segmented{fragment: Fragment{
 				Kind:  FragmentText,
 				Text:  text,
 				Style: opts.styles.bits,
 				Ref:   fragment.Ref,
-			})
+			}})
 		default:
-			out = append(out, splitTextFragments(text, opts)...)
+			out = append(out, splitSegmented(text, nil, opts)...)
 		}
 	}
-	return coalesceAdjacent(out)
+	return coalesceSegmented(out)
 }
 
 // emoteFragment builds the text stand-in for one channel emote. Emotes are
@@ -146,7 +148,7 @@ func emojiFragment(cluster string, ref twitch.AssetRef, opts Options) Fragment {
 	}
 }
 
-func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []Fragment {
+func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []segmented {
 	textRunes := []rune(msg.Text)
 	if len(textRunes) == 0 {
 		return nil
@@ -161,7 +163,7 @@ func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 		return cmp.Compare(a.End, b.End)
 	})
 
-	fragments := make([]Fragment, 0, len(emotes)*2+1)
+	pieces := make([]segmented, 0, len(emotes)*2+1)
 	cursor := 0
 	for _, emote := range emotes {
 		start := emote.Start
@@ -170,75 +172,148 @@ func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 			continue
 		}
 		if cursor < start {
-			fragments = append(fragments, splitTextFragments(string(textRunes[cursor:start]), opts)...)
+			pieces = append(pieces, splitSegmented(string(textRunes[cursor:start]), nil, opts)...)
 		}
 		token := string(textRunes[start : end+1])
 		if token == "" {
 			token = emptyFallback(emote.Name, ":"+emote.ID+":")
 		}
-		fragments = append(fragments, emoteFragment(token, emoteAssetRef(emote), opts))
+		pieces = append(pieces, segmented{fragment: emoteFragment(token, emoteAssetRef(emote), opts)})
 		cursor = end + 1
 	}
 	if cursor < len(textRunes) {
-		fragments = append(fragments, splitTextFragments(string(textRunes[cursor:]), opts)...)
+		pieces = append(pieces, splitSegmented(string(textRunes[cursor:]), nil, opts)...)
 	}
-	return coalesceAdjacent(fragments)
+	return coalesceSegmented(pieces)
 }
 
 // splitTextFragments scans plain text for mentions and emoji, and keeps the
-// rest as text.
-//
-// It walks the grapheme clusters once and slices every piece out of text
-// rather than copying it: a text run, a mention and an emoji are each a
-// contiguous span of the input. Each cluster is classified as emoji at most
-// once, and the classification's asset ID goes straight into the fragment.
+// rest as text. Callers that already hold the clusters use splitSegmented.
 func splitTextFragments(text string, opts Options) []Fragment {
+	pieces := splitSegmented(text, nil, opts)
+	if len(pieces) == 0 {
+		return nil
+	}
+	out := make([]Fragment, len(pieces))
+	for i, piece := range pieces {
+		out[i] = piece.fragment
+	}
+	return out
+}
+
+// splitSegmented scans plain text for mentions and emoji. cells is the
+// segmentation of text; nil means this call segments it. Each piece keeps
+// the clusters it was cut from so wrapping does not segment them again.
+// A text run, a mention and an emoji are contiguous spans of text, sliced
+// out of it rather than copied. Each cluster is classified as emoji once,
+// and that asset ID goes straight into the fragment.
+func splitSegmented(text string, cells []clusterCell, opts Options) []segmented {
 	if text == "" {
 		return nil
 	}
+	if len(cells) == 0 {
+		cells = segmentInto(text, nil)
+	}
 
-	var fragments []Fragment
-	runStart := 0     // where the text not yet emitted begins
-	resume := 0       // clusters before this offset belong to an emitted mention
-	prevPart := false // whether the previous cluster can be part of a login
-	end := 0
-	for cluster := range termtext.Clusters(text) {
-		start := end
-		end += len(cluster)
-		if start < resume {
-			continue
-		}
+	var pieces []segmented
+	runStart := 0 // byte where the text not yet emitted begins
+	runCell := 0  // cells[runCell] is the cluster at runStart
+	prevPart := false
+	for i := 0; i < len(cells); {
+		cell := cells[i]
+		cluster := cell.cluster(text)
 		// A mention starts at a word boundary: "@" directly after a login
 		// character is part of something else, like an email address.
 		if cluster == "@" && !prevPart {
-			if mentionStop := mentionEnd(text, end); mentionStop > end {
-				fragments = appendPlainText(fragments, text[runStart:start], opts)
-				fragments = append(fragments, mentionFragment(text[start:mentionStop], opts))
-				runStart, resume, prevPart = mentionStop, mentionStop, true
+			if stop := mentionCellsEnd(text, cells, i+1); stop > i+1 {
+				end := cells[stop-1].end()
+				pieces = appendPlain(pieces, text[runStart:int(cell.offset)], cells[runCell:i], opts)
+				mention := mentionFragment(text[int(cell.offset):end], opts)
+				pieces = append(pieces, segmented{fragment: mention, cells: cells[i:stop]})
+				runStart, runCell, prevPart = end, stop, true
+				i = stop
 				continue
 			}
 		}
 		prevPart = isMentionPart(cluster)
 		if id, ok := emoji.AssetID(cluster); ok {
-			fragments = appendPlainText(fragments, text[runStart:start], opts)
-			fragments = append(fragments, emojiFragment(cluster, emojiAssetRefWithID(id), opts))
-			runStart = end
+			end := cell.end()
+			pieces = appendPlain(pieces, text[runStart:int(cell.offset)], cells[runCell:i], opts)
+			emojiPiece := emojiFragment(cluster, emojiAssetRefWithID(id), opts)
+			pieces = append(pieces, segmented{fragment: emojiPiece, cells: cells[i : i+1]})
+			runStart, runCell = end, i+1
 		}
+		i++
 	}
-	fragments = appendPlainText(fragments, text[runStart:], opts)
-	return coalesceAdjacent(fragments)
+	pieces = appendPlain(pieces, text[runStart:], cells[runCell:], opts)
+	return coalesceSegmented(pieces)
 }
 
-// appendPlainText adds text as an ordinary body fragment, unless it is empty.
-func appendPlainText(fragments []Fragment, text string, opts Options) []Fragment {
-	if text == "" {
-		return fragments
+// mentionCellsEnd is the index after the login clusters that start at from.
+// from itself is returned when the cluster there cannot be part of a login.
+func mentionCellsEnd(text string, cells []clusterCell, from int) int {
+	for from < len(cells) && isMentionPart(cells[from].cluster(text)) {
+		from++
 	}
-	return append(fragments, Fragment{
-		Kind:  FragmentText,
-		Text:  text,
-		Style: opts.styles.text,
+	return from
+}
+
+// appendPlain adds text as an ordinary body piece, unless it is empty.
+// cells covers that span; an empty slice leaves wrapping to segment it.
+func appendPlain(pieces []segmented, text string, cells []clusterCell, opts Options) []segmented {
+	if text == "" {
+		return pieces
+	}
+	if len(cells) == 0 {
+		cells = nil
+	}
+	return append(pieces, segmented{
+		fragment: Fragment{
+			Kind:  FragmentText,
+			Text:  text,
+			Style: opts.styles.text,
+		},
+		cells: cells,
 	})
+}
+
+// coalesceSegmented merges neighboring pieces that would render identically,
+// by the same rule Row.Append uses. A joined string is not a substring of
+// either side, so the merged piece drops its clusters and wrapping segments
+// the join. A slice that Append would not change is returned as-is.
+func coalesceSegmented(in []segmented) []segmented {
+	if !segmentedNeedsCoalesce(in) {
+		return in
+	}
+	out := make([]segmented, 0, len(in))
+	for _, piece := range in {
+		if piece.fragment.Text == "" {
+			continue
+		}
+		last := len(out) - 1
+		if last >= 0 && out[last].fragment.MergesWith(piece.fragment) {
+			joined := out[last].fragment
+			joined.Text += piece.fragment.Text
+			out[last] = segmented{fragment: joined}
+			continue
+		}
+		out = append(out, piece)
+	}
+	return out
+}
+
+func segmentedNeedsCoalesce(in []segmented) bool {
+	last := -1
+	for i := range in {
+		if in[i].fragment.Text == "" {
+			return true
+		}
+		if last >= 0 && in[last].fragment.MergesWith(in[i].fragment) {
+			return true
+		}
+		last = i
+	}
+	return false
 }
 
 // mentionFragment highlights an "@login" found in plain text.
