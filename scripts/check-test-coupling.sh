@@ -3,7 +3,7 @@
 # (T-006, TEST-002). shellHarness in internal/app/harness_test.go replaces
 # both patterns below, so the harness file itself is not counted:
 #   updated.(shellModel)   an Update result cast by hand
-#   activeChannelState()   channelState fields read directly
+#   activeChannelState(    channelState fields read directly
 #
 # Fails when a count rises above scripts/test-coupling-baseline.txt. When a
 # count falls, it names the lower number to record, so the baseline only
@@ -21,7 +21,7 @@ readonly harness_file=harness_test.go
 readonly -a metric_names=(updated_shellmodel_casts active_channel_state_calls)
 declare -Ar metric_patterns=(
   [updated_shellmodel_casts]='updated.(shellModel)'
-  [active_channel_state_calls]='activeChannelState()'
+  [active_channel_state_calls]='activeChannelState('
 )
 
 declare -A baseline=()
