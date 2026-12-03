@@ -235,40 +235,32 @@ func TestActiveThemeTracksPalette(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
-	model := newMockModel("alpha", cfg)
-	model.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
-	model.width, model.height = 88, 18
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
+	h.m.width, h.m.height = 88, 18
 
 	check := func(where string) {
 		t.Helper()
-		if got, want := model.theme.tokens, theme.For(model.theme.Palette); got != want {
+		if got, want := h.m.theme.tokens, theme.For(h.m.theme.Palette); got != want {
 			t.Fatalf("%s: stored tokens diverged from theme.For(palette)", where)
 		}
 	}
 	check("start")
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	model = updated.(shellModel)
+	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyDown})
 	check("preview")
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-	model = updated.(shellModel)
+	h.send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	check("cancel")
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	model = updated.(shellModel)
-	model = pressAndSave(t, model, tea.KeyPressMsg{Code: tea.KeyEnter})
+	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyDown})
+	h.m = pressAndSave(t, h.m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	check("apply")
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
+	h.press(
+		tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl},
+		tea.KeyPressMsg{Code: tea.KeyDown},
+		tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl},
+	)
 	check("close")
 }

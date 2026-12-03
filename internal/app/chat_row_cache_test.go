@@ -128,10 +128,9 @@ func chatRowCountRevealModel(t *testing.T) shellModel {
 	cfg.UI.AnimationMode = "fast"
 	cfg.UI.MessageLayout = display.LayoutGrouped
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
-	model := newMockModelWithClock("example", cfg, clock)
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	model = updated.(shellModel)
-	state := activeChannelState(model)
+	h := newMockHarness(t, "example", cfg, clock)
+	h.resize(100, 30)
+	state := activeChannelState(h.m)
 	state.timeline.seedSettled([]twitch.ChatMessage{{
 		ID: "settled", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice",
 		Timestamp: clock.now, Type: twitch.MessageTypeChat, Text: "already here",
@@ -140,18 +139,16 @@ func chatRowCountRevealModel(t *testing.T) shellModel {
 	incoming := mockIncomingMessage("example", "live", "still arriving from someone else")
 	incoming.AuthorLogin = "bob"
 	incoming.DisplayName = "Bob"
-	updated, cmd := model.Update(chatArrived(incoming))
-	model = updated.(shellModel)
+	cmd := h.send(chatArrived(incoming))
 	if cmd == nil {
 		t.Fatal("incoming fast message returned no reveal tick")
 	}
 	clock.Add(revealTickInterval)
-	updated, _ = model.Update(revealTickMsg{})
-	model = updated.(shellModel)
-	if got := activeChannelState(model).timeline.revealQueue.Len(); got == 0 {
+	h.send(revealTickMsg{})
+	if got := activeChannelState(h.m).timeline.revealQueue.Len(); got == 0 {
 		t.Fatal("reveal finished before the row-count check")
 	}
-	return model
+	return h.m
 }
 
 func TestVisibleChatRowBlocksPointAtRetainedMessages(t *testing.T) {

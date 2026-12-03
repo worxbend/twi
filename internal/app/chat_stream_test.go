@@ -22,8 +22,8 @@ const batchReadWait = time.Second
 func TestChatMessageBatchMatchesSingleUpdates(t *testing.T) {
 	messages := batchPinMessages()
 	t.Run("tail", func(t *testing.T) {
-		single := applyPinSingles(newBatchPinModel(), messages)
-		batch := applyPinBatch(newBatchPinModel(), messages)
+		single := applyPinSingles(t, newBatchPinModel(), messages)
+		batch := applyPinBatch(t, newBatchPinModel(), messages)
 		assertPinBaseline(t, single)
 		if pinChannel(t, single, "alpha").timeline.revealQueue.Len() == 0 {
 			t.Fatal("tail pin queued no reveals")
@@ -31,8 +31,8 @@ func TestChatMessageBatchMatchesSingleUpdates(t *testing.T) {
 		assertSameChatPin(t, single, batch)
 	})
 	t.Run("scrolled", func(t *testing.T) {
-		single := applyPinSingles(scrolledBatchPinModel(), messages)
-		batch := applyPinBatch(scrolledBatchPinModel(), messages)
+		single := applyPinSingles(t, scrolledBatchPinModel(), messages)
+		batch := applyPinBatch(t, scrolledBatchPinModel(), messages)
 		assertPinBaseline(t, single)
 		if got := pinChannel(t, single, "alpha").timeline.scrollOffset; got <= 4 {
 			t.Fatalf("scrollOffset = %d, want the scrolled place kept", got)
@@ -243,17 +243,20 @@ func batchPinMessages() []twitch.ChatMessage {
 	return messages
 }
 
-func applyPinSingles(model shellModel, messages []twitch.ChatMessage) shellModel {
+func applyPinSingles(t *testing.T, model shellModel, messages []twitch.ChatMessage) shellModel {
+	t.Helper()
+	h := &shellHarness{t: t, m: model}
 	for _, message := range messages {
-		updated, _ := model.Update(chatClientMessageMsg{message: message, ok: true})
-		model = updated.(shellModel)
+		h.send(chatClientMessageMsg{message: message, ok: true})
 	}
-	return model
+	return h.m
 }
 
-func applyPinBatch(model shellModel, messages []twitch.ChatMessage) shellModel {
-	updated, _ := model.Update(chatClientMessageBatchMsg{messages: messages, ok: true})
-	return updated.(shellModel)
+func applyPinBatch(t *testing.T, model shellModel, messages []twitch.ChatMessage) shellModel {
+	t.Helper()
+	h := &shellHarness{t: t, m: model}
+	h.send(chatClientMessageBatchMsg{messages: messages, ok: true})
+	return h.m
 }
 
 func assertSameChatPin(t *testing.T, single, batch shellModel) {
