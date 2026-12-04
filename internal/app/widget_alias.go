@@ -18,16 +18,13 @@ type (
 	filterListView             = widget.FilterListView
 	filterListRows             = widget.FilterListRows
 	clipOffsets                = widget.ClipOffsets
-	noticeKind                 = widget.NoticeKind
 	statusNotice               = widget.StatusNotice
 	helixErrorCase             = widget.HelixErrorCase
 	keyBinding                 = widget.KeyBinding
 	keyContext                 = widget.KeyContext
-	keyGroup                   = widget.KeyGroup
 	run                        = widget.Run
 	lineSpan                   = widget.LineSpan
 	formLine                   = widget.FormLine
-	formLineKind               = widget.FormLineKind
 	activityKind               = widget.ActivityKind
 	activityEntry              = widget.ActivityEntry
 	activityLog                = widget.ActivityLog
@@ -35,12 +32,10 @@ type (
 	statusChannel              = widget.StatusChannel
 	statusAlerts               = widget.StatusAlerts
 	statusMetric               = widget.StatusMetric
-	statusMetricKind           = widget.StatusMetricKind
 	systemNotificationFlushMsg = widget.SystemNotificationFlushMsg
 	systemNotifications        = widget.SystemNotifications
 	preferencesSavedMsg        = widget.PreferencesSavedMsg
 	preferenceSaving           = widget.PreferenceSaving
-	preferenceWriter           = widget.PreferenceWriter
 	SystemNotifier             = widget.SystemNotifier
 	SystemNotification         = widget.SystemNotification
 )
