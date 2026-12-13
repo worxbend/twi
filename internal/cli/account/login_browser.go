@@ -12,7 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/paths"
 )
 
-// openBrowser hands targetURL to $BROWSER, open or xdg-open.
+// OpenBrowser hands targetURL to $BROWSER, open or xdg-open.
 //
 // security: accepted risk (SEC-008, SEC-020). The authorization URL, state
 // included, travels on the browser command's argv, which other local users

@@ -8,16 +8,8 @@ import (
 	"github.com/worxbend/twi/internal/reveal"
 )
 
-// frameState is the animation clock: what is currently being animated, and
-// which timers are already in flight.
-//
-// The "scheduled" flags matter more than they look. Bubble Tea timers are
-// commands, not a running loop, so scheduling one twice makes animation run
-// at double speed and burn processor twice over; these flags are what make
-// scheduling idempotent. frameTimestamps is the sliding window the status
-// line's frame rate is measured over.
+// frameState holds animation-clock timestamps, splash timing, and palette reveal state.
 type frameState struct {
-	frameTickScheduled  bool
 	lastFrameAt         time.Time
 	splashUntil         time.Time
 	splashSkipped       bool
@@ -30,25 +22,21 @@ type frameState struct {
 // scheduleFrameTick arms one chrome tick at the current frameInterval. A tick
 // already in flight is left alone, so the clock cannot run twice.
 func scheduleFrameTick(m *shellModel) tea.Cmd {
-	if m.frames.frameTickScheduled {
+	ticks := tickState(m)
+	if ticks.frame {
 		return nil
 	}
 	interval := m.frameInterval()
 	if interval <= 0 {
 		return nil
 	}
-	m.frames.frameTickScheduled = true
+	ticks.frame = true
 	return scheduleFrame(interval)
 }
 
-// onFrame runs once per animation-clock tick. It records the frame for
-// FPS measurement and advances the command-palette typewriter reveal. The
-// splash expires when now() passes splashUntil, and this tick is what now()
-// prefers, so the splash needs no other per-tick bookkeeping. The tick
-// clears the "already scheduled" flag it was armed with and asks for the
-// next one, so only one is ever in flight.
+// onFrame advances FPS sampling and palette reveal, then rearms one frame tick.
 func onFrame(m *shellModel, msg frameMsg) tea.Cmd {
-	m.frames.frameTickScheduled = false
+	tickState(m).frame = false
 	now := msg.At
 	m.frames.lastFrameAt = now
 	m.frames.frameTimestamps = append(m.frames.frameTimestamps, now)

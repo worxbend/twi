@@ -356,23 +356,20 @@ func (m *Manager) install(creds auth.TokenCredentials) {
 // refreshFailure hides cause text (it can carry tokens). A 400, 401 or 403
 // is an auth failure; without a client secret the message says a confidential client needs one.
 func refreshFailure(err error, app auth.ClientApp) error {
-	var refusal *auth.TokenStatusError
-	switch {
-	case errors.As(err, &refusal) && isGrantRefusal(refusal.Status) && !app.Secret.Present():
-		return twitch.NewSafeError(fmt.Sprintf("OAuth refresh rejected (HTTP %d); %s: %s",
-			refusal.Status,
-			"a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET, else run twi login",
-			twitch.ErrAuthFailed), errors.Join(twitch.ErrAuthFailed, err))
-	case errors.As(err, &refusal) && isGrantRefusal(refusal.Status):
-		return twitch.NewSafeError(fmt.Sprintf("OAuth refresh rejected (HTTP %d); run twi login: %s",
-			refusal.Status, twitch.ErrAuthFailed), errors.Join(twitch.ErrAuthFailed, err))
-	case errors.As(err, &refusal):
-		return twitch.NewSafeError(fmt.Sprintf("OAuth refresh endpoint unavailable (HTTP %d)", refusal.Status), err)
-	case errors.Is(err, auth.ErrTokenResponseInvalid), errors.Is(err, auth.ErrTokenResponseUnreadable):
-		return twitch.NewSafeError("invalid OAuth refresh response", err)
-	default:
-		return twitch.NewSafeError("OAuth refresh request failed", err)
+	if refusal, ok := errors.AsType[*auth.TokenStatusError](err); ok {
+		if !isGrantRefusal(refusal.Status) {
+			return twitch.NewSafeError(fmt.Sprintf("OAuth refresh endpoint unavailable (HTTP %d)", refusal.Status), err)
+		}
+		hint := "run twi login"
+		if !app.Secret.Present() {
+			hint = "a confidential Twitch application also needs TWI_TWITCH_CLIENT_SECRET, else run twi login"
+		}
+		return twitch.NewSafeError(fmt.Sprintf("OAuth refresh rejected (HTTP %d); %s: %s", refusal.Status, hint, twitch.ErrAuthFailed), errors.Join(twitch.ErrAuthFailed, err))
 	}
+	if errors.Is(err, auth.ErrTokenResponseInvalid) || errors.Is(err, auth.ErrTokenResponseUnreadable) {
+		return twitch.NewSafeError("invalid OAuth refresh response", err)
+	}
+	return twitch.NewSafeError("OAuth refresh request failed", err)
 }
 
 func isGrantRefusal(status int) bool {

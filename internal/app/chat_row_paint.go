@@ -1,9 +1,8 @@
 package app
 
 import (
-	"strings"
-
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
@@ -23,6 +22,51 @@ func styleChatRowWindow(m shellModel, blocks []chatRowBlock, rowWidth, start, co
 	return walkStyledBlocks(m, blocks, rowWidth, start, count)
 }
 
+// styledBlockWindow tracks the active viewport slice while walking chat blocks,
+// keeping the window check, lazy block painting, and index advance in one place.
+type styledBlockWindow struct {
+	rowWidth, start, count int
+	phase, index           int
+	muted                  string
+	rows                   []string
+	block                  chatRowBlock
+	colors                 blockColors
+	painted                bool
+}
+
+func (w *styledBlockWindow) emit(m shellModel, separator bool, rowIndex int, row render.Row) bool {
+	keep, done := widget.RowInWindow(w.index, w.start, w.count, len(w.rows))
+	w.index++
+	if done || !keep {
+		return done
+	}
+	if !w.painted {
+		w.colors, w.painted = paintBlock(m, w.block, w.block.groupIndex, w.phase), true
+	}
+	if separator {
+		w.rows = append(w.rows, messageGroupSeparatorColored(m, w.block, w.colors, w.rowWidth))
+	} else {
+		w.rows = append(w.rows, styledChatLine(m, w.block, rowIndex, row, chatLineStyle{rowWidth: w.rowWidth, colors: w.colors, muted: w.muted}))
+	}
+	return false
+}
+
+func (w *styledBlockWindow) emitBlock(m shellModel, block chatRowBlock) bool {
+	w.block, w.painted = block, false
+	if block.separatorBefore && w.emit(m, true, 0, render.Row{}) {
+		return true
+	}
+	if len(block.rows) == 0 {
+		return w.emit(m, false, 0, render.Row{})
+	}
+	for rowIndex, row := range block.rows {
+		if w.emit(m, false, rowIndex, row) {
+			return true
+		}
+	}
+	return false
+}
+
 // walkStyledBlocks styles only the rows inside [start, start+count).
 // Colors are derived on the first kept row of a block and reused for the
 // rest of that block. Off-screen blocks do not derive them.
@@ -31,72 +75,17 @@ func walkStyledBlocks(m shellModel, blocks []chatRowBlock, rowWidth, start, coun
 	if capacity < 0 {
 		capacity = chatRowBlockCount(blocks)
 	}
-	rows := make([]string, 0, clampMin(capacity, 0))
-	index := 0
-	phase := gradientPhase(m, railGradientSteps)
-	muted := m.theme.Muted
+	w := styledBlockWindow{
+		rowWidth: rowWidth, start: start, count: count,
+		phase: gradientPhase(m, railGradientSteps), muted: m.theme.Muted,
+		rows: make([]string, 0, max(capacity, 0)),
+	}
 	for _, block := range blocks {
-		var colors blockColors
-		ready := false
-		if block.separatorBefore {
-			keep, done := rowInWindow(index, start, count, len(rows))
-			if done {
-				return rows
-			}
-			if keep {
-				if !ready {
-					colors = paintBlock(m, block, block.groupIndex, phase)
-					ready = true
-				}
-				rows = append(rows, messageGroupSeparatorColored(m, block, colors, rowWidth))
-			}
-			index++
-		}
-		if len(block.rows) == 0 {
-			keep, done := rowInWindow(index, start, count, len(rows))
-			if done {
-				return rows
-			}
-			if keep {
-				if !ready {
-					colors = paintBlock(m, block, block.groupIndex, phase)
-					ready = true
-				}
-				rows = append(rows, styledChatLine(m, block, 0, render.Row{},
-					chatLineStyle{rowWidth: rowWidth, colors: colors, muted: muted}))
-			}
-			index++
-			continue
-		}
-		for rowIndex, row := range block.rows {
-			keep, done := rowInWindow(index, start, count, len(rows))
-			if done {
-				return rows
-			}
-			if keep {
-				if !ready {
-					colors = paintBlock(m, block, block.groupIndex, phase)
-					ready = true
-				}
-				rows = append(rows, styledChatLine(m, block, rowIndex, row,
-					chatLineStyle{rowWidth: rowWidth, colors: colors, muted: muted}))
-			}
-			index++
+		if w.emitBlock(m, block) {
+			return w.rows
 		}
 	}
-	return rows
-}
-
-// rowInWindow reports whether the row at index is inside the requested
-// window, and whether the walk is already past the end of that window.
-func rowInWindow(index, start, count, nRows int) (keep, done bool) {
-	if index < start {
-		return false, false
-	}
-	if count >= 0 && nRows >= count {
-		return false, true
-	}
-	return true, false
+	return w.rows
 }
 
 // blockColors is the author tint for one message group, computed once and
@@ -110,11 +99,15 @@ type blockColors struct {
 
 func paintBlock(m shellModel, block chatRowBlock, blockIndex, phase int) blockColors {
 	authorColor := messageAuthorColor(m, blockMessage(block))
-	return blockColors{
-		background:  groupBackground(m, blockIndex, authorColor),
-		rail:        railColor(m, block, blockIndex, authorColor, phase),
-		authorColor: authorColor,
+	if authorColor == "" {
+		return blockColors{background: groupBackground(m, blockIndex, ""), rail: railColor(m, block, blockIndex, "", phase)}
 	}
+	mixed := cachedBlockMix(rowCacheOf(m), m.theme.Palette, authorColor, blockIndex%2 == 1)
+	rail := mixed.rail
+	if block.animating {
+		rail = m.theme.rails.seamless[(blockIndex+phase)%railGradientSteps]
+	}
+	return blockColors{background: mixed.background, rail: rail, authorColor: authorColor}
 }
 
 // tooNarrowChatText is what the chat pane shows when the content column is
@@ -123,42 +116,7 @@ func paintBlock(m shellModel, block chatRowBlock, blockIndex, phase int) blockCo
 const tooNarrowChatText = "too narrow"
 
 func tooNarrowChatRow(m shellModel, width int) string {
-	return backgroundStyledLine(termtext.Fit(tooNarrowChatText, width), m.theme.Background)
-}
-
-// terminalRowString renders row to an exact-width terminal line. background
-// (the active theme's background) is applied explicitly to every fragment
-// and to the trailing width-padding, rather than relying on an outer
-// lipgloss wrap: fragments each end in their own ANSI reset, so an outer
-// Background() applied after the fact only colors text up to the row's
-// first reset (see Row.TerminalStringWithBackground) — real terminals then
-// show their own default background, which some render as transparent, for
-// everything after that.
-func terminalRowString(row render.Row, width int, background string) string {
-	if width <= 0 {
-		return ""
-	}
-	cells := row.Width()
-	if cells > width {
-		return backgroundStyledLine(termtext.Fit(row.Plain(), width), background)
-	}
-	out := row.TerminalStringWithBackground(background)
-	if padding := width - cells; padding > 0 {
-		out += backgroundStyledLine(strings.Repeat(" ", padding), background)
-	}
-	return out
-}
-
-// backgroundStyledLine wraps plain (non-ANSI) text in an explicit background
-// style so it renders opaque instead of falling through to the terminal's
-// own default/transparent background. Safe to call with already-plain text
-// only (never pre-styled ANSI content — see terminalRowString's doc comment
-// for why wrapping already-styled content doesn't work).
-func backgroundStyledLine(text string, background string) string {
-	if text == "" || strings.TrimSpace(background) == "" {
-		return text
-	}
-	return lipgloss.NewStyle().Background(lipgloss.Color(background)).Render(text)
+	return widget.BackgroundStyledLine(termtext.Fit(tooNarrowChatText, width), m.theme.Background)
 }
 
 func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex int, row render.Row, rowWidth int) string {
@@ -168,20 +126,16 @@ func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex in
 }
 
 func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidth int, colors blockColors) string {
-	gutterWidth := messageGutterWidth(rowWidth)
+	gutterWidth := widget.MessageGutterWidth(rowWidth)
 	background := colors.background
-	contentWidth := clampMin(rowWidth-gutterWidth, 1)
-	content := terminalRowString(row, contentWidth, background)
+	contentWidth := max(rowWidth-gutterWidth, 1)
+	content := widget.TerminalRowString(row, contentWidth, background)
 	if gutterWidth == 0 {
 		return content
 	}
 
 	glyph := railGlyph(block, rowIndex, chatRowBlockRowCount(block))
-	rail := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(colors.rail)).
-		Background(lipgloss.Color(background)).
-		Bold(block.animating).
-		Render(glyph + " ")
+	rail := lipgloss.NewStyle().Foreground(lipgloss.Color(colors.rail)).Background(lipgloss.Color(background)).Bold(block.animating).Render(glyph + " ")
 	if gutterWidth == 2 {
 		return rail + content
 	}
@@ -193,11 +147,7 @@ func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidt
 	if !block.animating {
 		iconColor = colors.muted
 	}
-	return rail + lipgloss.NewStyle().
-		Foreground(lipgloss.Color(iconColor)).
-		Background(lipgloss.Color(background)).
-		Bold(block.animating).
-		Render(icon) + content
+	return rail + lipgloss.NewStyle().Foreground(lipgloss.Color(iconColor)).Background(lipgloss.Color(background)).Bold(block.animating).Render(icon) + content
 }
 
 // messageGroupTint is how far a message group's surface is pulled toward its
@@ -324,58 +274,13 @@ func messageGroupSeparatorColored(m shellModel, block chatRowBlock, colors block
 			return line
 		}
 	}
-	line := messageGroupPlainRuleString(m, rowWidth)
+	line := widget.MessageGroupPlainRule(m.theme.Border, m.theme.Surface, rowWidth)
 	if label != "" {
-		line = m.messageGroupHeaderString(label, colors.authorColor, colors.background, rowWidth)
+		line = widget.MessageGroupHeader(label, widget.GroupHeaderStyle{
+			Color: colors.authorColor, Background: colors.background,
+			Border: m.theme.Border, Surface: m.theme.Surface,
+		}, rowWidth)
 	}
 	cache.storeSeparator(key, line)
 	return line
-}
-
-// messageGroupPlainRuleString is the bare horizontal rule drawn when a group
-// has no real author to name, or the pane is too narrow for a titled header.
-func messageGroupPlainRuleString(m shellModel, rowWidth int) string {
-	line := strings.Repeat("─", rowWidth)
-	if rowWidth >= 5 {
-		line = "  " + strings.Repeat("─", rowWidth-4) + "  "
-	}
-	return lipgloss.NewStyle().
-		Foreground(lipgloss.Color(m.theme.Border)).
-		Background(lipgloss.Color(m.theme.Surface)).
-		Render(line)
-}
-
-// messageGroupHeaderString draws the rounded top border that opens a message
-// group: a corner cap aligned with railGlyph's rail below it, the author's
-// name in their identity color, and a rule filling the rest of the width.
-//
-// leftWidth mirrors messageGutterWidth exactly, so the corner cap lands on
-// the same column the rail draws its own glyph in; below messageGutterWidth's
-// narrowest breakpoint there is no rail to cap, so this falls back to the
-// plain rule instead of drawing a corner that floats over nothing.
-func (m shellModel) messageGroupHeaderString(label, color, background string, rowWidth int) string {
-	leftWidth := messageGutterWidth(rowWidth)
-	if leftWidth < 2 {
-		return messageGroupPlainRuleString(m, rowWidth)
-	}
-	left := "╭" + strings.Repeat("─", leftWidth-1)
-	const rightCap = "╮"
-	// Fixed cost of everything but the name and the fill: the left cap, a
-	// space before the name, a space before the right cap, and the right
-	// cap itself.
-	fixed := leftWidth + 3
-	if rowWidth < fixed {
-		return messageGroupPlainRuleString(m, rowWidth)
-	}
-
-	name := termtext.Fit(label, rowWidth-fixed)
-	fillWidth := rowWidth - fixed - termtext.Width(name)
-
-	rule := lipgloss.NewStyle().Foreground(lipgloss.Color(m.theme.Border)).Background(lipgloss.Color(background))
-	title := lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Background(lipgloss.Color(background)).Bold(true)
-	right := " " + rightCap
-	if fillWidth > 0 {
-		right = strings.Repeat("─", fillWidth) + right
-	}
-	return rule.Render(left+" ") + title.Render(name) + rule.Render(right)
 }

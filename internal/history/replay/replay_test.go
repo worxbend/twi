@@ -20,11 +20,17 @@ type coverage struct {
 	starts    map[string]time.Time
 	startsErr error
 	coverage  error
+	checkFn   func(channels []string) error
+	checked   []string
 	healthy   func(call int) error
 	calls     int
 }
 
-func (c *coverage) CheckCoverage(context.Context, []string, time.Time, time.Time) error {
+func (c *coverage) CheckCoverage(_ context.Context, channels []string, _, _ time.Time) error {
+	c.checked = append(c.checked, channels...)
+	if c.checkFn != nil {
+		return c.checkFn(channels)
+	}
 	return c.coverage
 }
 func (c *coverage) CoverageStarts(context.Context, []string, int64) (map[string]time.Time, error) {
@@ -401,5 +407,52 @@ func TestFollowValidatePositionClassifiesErrorsAndRunsBeforeUntil(t *testing.T) 
 			err := New(r, &coverage{}).Run(ctx, tc.req, &sink{})
 			assertCause(t, err, tc.cause, tc.err)
 		})
+	}
+}
+
+func TestVerifyCoverageIteratesChannelsInDeterministicSortedOrder(t *testing.T) {
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	channels := []string{"zeta", "beta", "alpha", "gamma"}
+	starts := map[string]time.Time{"zeta": at, "beta": at, "alpha": at, "gamma": at}
+	wantOrder := []string{"alpha", "beta", "gamma", "zeta"}
+	for range 20 {
+		m := memoryWith(t, 1)
+		cov := &coverage{
+			starts: starts,
+			checkFn: func(ch []string) error {
+				return fmt.Errorf("%w: gap in #%s", history.ErrIncomplete, ch[0])
+			},
+		}
+		req := Request{Query: history.Query{Channels: channels}, Start: at.Add(time.Minute)}
+		err := New(m, cov).Run(context.Background(), req, &sink{})
+		if err == nil || err.Error() != fmt.Errorf("%w: gap in #alpha", history.ErrIncomplete).Error() {
+			t.Fatalf("fail-fast error = %v, want deterministic #alpha gap", err)
+		}
+		if !slices.Equal(cov.checked, []string{"alpha"}) {
+			t.Fatalf("checked = %v, want [alpha]", cov.checked)
+		}
+
+		covPartial := &coverage{
+			starts: starts,
+			checkFn: func(ch []string) error {
+				return fmt.Errorf("%w: gap in #%s", history.ErrIncomplete, ch[0])
+			},
+		}
+		req.Query.AllowPartial = true
+		out := &sink{}
+		if err := New(m, covPartial).Run(context.Background(), req, out); err != nil {
+			t.Fatalf("partial Run failed: %v", err)
+		}
+		if !slices.Equal(covPartial.checked, wantOrder) {
+			t.Fatalf("checked order = %v, want %v", covPartial.checked, wantOrder)
+		}
+		if len(out.warnings) != len(wantOrder) {
+			t.Fatalf("warnings = %v, want %d", out.warnings, len(wantOrder))
+		}
+		for i, ch := range wantOrder {
+			if want := fmt.Errorf("%w: gap in #%s", history.ErrIncomplete, ch).Error(); out.warnings[i].err.Error() != want {
+				t.Fatalf("warning[%d] = %q, want %q", i, out.warnings[i].err.Error(), want)
+			}
+		}
 	}
 }

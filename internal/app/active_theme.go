@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -43,7 +44,7 @@ func newActiveTheme(p theme.Palette) activeTheme {
 	for i, bg := range focus.colors {
 		focus.pillFG[i] = theme.ContrastCorrectedForeground(tok.OnAccent, bg, tok.Text)
 	}
-	if paneEnd := paneGradientEnd(p, p.Accent); strings.EqualFold(paneEnd, end) {
+	if paneEnd := widget.PaneGradientEnd(p, p.Accent); strings.EqualFold(paneEnd, end) {
 		focus.paneRail = focus.colors
 	} else {
 		copy(focus.paneRail[:], theme.SeamlessGradient(p.Accent, paneEnd, focusGradientSteps))
@@ -52,7 +53,7 @@ func newActiveTheme(p theme.Palette) activeTheme {
 }
 
 // setTheme replaces the active palette and everything derived from it.
-func (m *shellModel) setTheme(p theme.Palette) {
+func setTheme(m *shellModel, p theme.Palette) {
 	m.theme = newActiveTheme(p)
 	invalidateChatViewports(m)
 }

@@ -17,6 +17,7 @@ import (
 // readable by group/other as a warning that names the fix, and keeps a
 // private one ok.
 func TestDoctorConfigFileCheckWarnsWhenCredentialsAreExposed(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix permission bits")
 	}
@@ -61,6 +62,7 @@ func TestDoctorConfigFileCheckWarnsWhenCredentialsAreExposed(t *testing.T) {
 // TestDoctorNamesEveryUnknownModeWithItsLabel pins the wording users read:
 // the short labels, in config-file order, with each value exactly as loaded.
 func TestDoctorNamesEveryUnknownModeWithItsLabel(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.UI.AvatarMode = "a"
 	cfg.UI.AnimationMode = "b"
@@ -84,6 +86,7 @@ func TestDoctorNamesEveryUnknownModeWithItsLabel(t *testing.T) {
 // Keys are the twitch_* and *_mode words; the feature-mode labels such as
 // "stream_status" are labels, not keys, and are not matched.
 func TestDoctorNamesExistInConfig(t *testing.T) {
+	t.Parallel()
 	golden, err := os.ReadFile(filepath.Join("testdata", "report.golden"))
 	if err != nil {
 		t.Fatal(err)

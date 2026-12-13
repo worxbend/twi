@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -116,14 +117,14 @@ func TestNoticesExpireByFrameClock(t *testing.T) {
 	h := noticeHarness(t)
 	h.send(frameMsg{At: start})
 	h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-	h.channel("example").composer.notice = statusNotice{Kind: noticeProgress, Text: "clip: creating...", At: start}
+	h.channel("example").composer.notice = widget.StatusNotice{Kind: widget.NoticeProgress, Text: "clip: creating...", At: start}
 
-	h.send(frameMsg{At: start.Add(statusNoticeLifetime - time.Millisecond)})
+	h.send(frameMsg{At: start.Add(widget.StatusNoticeLifetime - time.Millisecond)})
 	if got := h.notice(); got != "clip: creating... | layout grouped" {
 		t.Fatalf("notice before the lifetime = %q, want both notices", got)
 	}
 
-	h.send(frameMsg{At: start.Add(statusNoticeLifetime)})
+	h.send(frameMsg{At: start.Add(widget.StatusNoticeLifetime)})
 	if got := h.notice(); got != "clip: creating..." {
 		t.Fatalf("notice after the lifetime = %q, want only the progress notice", got)
 	}
@@ -136,16 +137,16 @@ func TestStatusNoticeVisible(t *testing.T) {
 	at := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name   string
-		notice statusNotice
+		notice widget.StatusNotice
 		now    time.Time
 		want   bool
 	}{
-		{name: "empty", notice: statusNotice{Kind: noticeInfo, At: at}, now: at, want: false},
-		{name: "fresh", notice: statusNotice{Kind: noticeInfo, Text: "x", At: at}, now: at, want: true},
-		{name: "just before expiry", notice: statusNotice{Kind: noticeError, Text: "x", At: at}, now: at.Add(statusNoticeLifetime - 1), want: true},
-		{name: "expired", notice: statusNotice{Kind: noticeSuccess, Text: "x", At: at}, now: at.Add(statusNoticeLifetime), want: false},
-		{name: "progress never expires", notice: statusNotice{Kind: noticeProgress, Text: "x", At: at}, now: at.Add(time.Hour), want: true},
-		{name: "stopped frame clock", notice: statusNotice{Kind: noticeInfo, Text: "x", At: at}, now: time.Time{}, want: true},
+		{name: "empty", notice: widget.StatusNotice{Kind: widget.NoticeInfo, At: at}, now: at, want: false},
+		{name: "fresh", notice: widget.StatusNotice{Kind: widget.NoticeInfo, Text: "x", At: at}, now: at, want: true},
+		{name: "just before expiry", notice: widget.StatusNotice{Kind: widget.NoticeError, Text: "x", At: at}, now: at.Add(widget.StatusNoticeLifetime - 1), want: true},
+		{name: "expired", notice: widget.StatusNotice{Kind: widget.NoticeSuccess, Text: "x", At: at}, now: at.Add(widget.StatusNoticeLifetime), want: false},
+		{name: "progress never expires", notice: widget.StatusNotice{Kind: widget.NoticeProgress, Text: "x", At: at}, now: at.Add(time.Hour), want: true},
+		{name: "stopped frame clock", notice: widget.StatusNotice{Kind: widget.NoticeInfo, Text: "x", At: at}, now: time.Time{}, want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -2,7 +2,7 @@ package widget
 
 import "github.com/worxbend/twi/internal/assets"
 
-// builtInEmojiEntries lists the emoji the Ctrl+E picker offers in every mode,
+// BuiltInEmojiEntries lists the emoji the Ctrl+E picker offers in every mode,
 // live and mock, after the channel's resolved emotes.
 func BuiltInEmojiEntries() []assets.EmoteEntry {
 	names := []string{"✨", "💜", "🔥", "😂", "🎉", "👀", "🚀", "💬", "🌈", "⚡"}

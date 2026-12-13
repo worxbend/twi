@@ -18,11 +18,11 @@ import (
 // Store and Moderated interfaces.
 type chatTimeline struct {
 	messages       []twitch.ChatMessage
-	traits         []messageTraits
+	traits         []timeline.MessageTraits
 	headGroupSeq   int // chatGroupCounter number of messages[0]
 	activeOrder    []string
 	activeMessages map[string]twitch.ChatMessage
-	activeTraits   map[string]messageTraits
+	activeTraits   map[string]timeline.MessageTraits
 	localEchoes    map[string]struct{}
 	revealQueue    *reveal.Queue
 	scrollOffset   int
@@ -52,7 +52,9 @@ type timelineMeta struct {
 	mentionTarget string
 	mentionReady  bool
 	rawTags       map[string]map[string]string
-	rawTagOrder   []string
+	rawTagRing    []string
+	rawTagHead    int
+	rawTagCount   int
 }
 
 var (
@@ -76,8 +78,7 @@ func (t *chatTimeline) Reveals() *reveal.Queue { return t.revealQueue }
 func (t *chatTimeline) Clear() {
 	t.messages = nil
 	t.traits = nil
-	t.rawTags = nil
-	t.rawTagOrder = nil
+	t.rawTags, t.rawTagRing, t.rawTagHead, t.rawTagCount = nil, nil, 0, 0
 	t.dropReveals()
 	t.scrollOffset = 0
 	t.rowCache.clear()
@@ -92,7 +93,7 @@ func (t *chatTimeline) Clear() {
 func (t *chatTimeline) dropReveals() {
 	t.activeOrder = nil
 	t.activeMessages = make(map[string]twitch.ChatMessage)
-	t.activeTraits = make(map[string]messageTraits)
+	t.activeTraits = make(map[string]timeline.MessageTraits)
 }
 
 // clearLocal drops the channel's retained backlog, its pending reveals and
@@ -122,7 +123,7 @@ func (t *chatTimeline) seedSettled(messages []twitch.ChatMessage) {
 func (t *chatTimeline) AppendSettled(message twitch.ChatMessage) {
 	t.messages = append(t.messages, message)
 	last := &t.messages[len(t.messages)-1]
-	t.traits = append(t.traits, classifyMessage(*last, t.mentionTarget))
+	t.traits = append(t.traits, timeline.ClassifyMessage(*last, t.mentionTarget))
 	parkRawTags(t, last)
 	bumpTimeline(t)
 	drop := t.trimScrollback(t.scrollback)
@@ -154,26 +155,26 @@ func (t *chatTimeline) reclassify() {
 	} else {
 		retargetMentions(t.traits, t.messages, t.mentionTarget)
 	}
-	next := make(map[string]messageTraits, len(t.activeMessages))
+	next := make(map[string]timeline.MessageTraits, len(t.activeMessages))
 	for id, message := range t.activeMessages {
-		next[id] = classifyMessage(message, t.mentionTarget)
+		next[id] = timeline.ClassifyMessage(message, t.mentionTarget)
 	}
 	t.activeTraits = next
 }
 
-func classifyMessages(messages []twitch.ChatMessage, target string) []messageTraits {
-	traits := make([]messageTraits, len(messages))
+func classifyMessages(messages []twitch.ChatMessage, target string) []timeline.MessageTraits {
+	traits := make([]timeline.MessageTraits, len(messages))
 	for i := range messages {
-		traits[i] = classifyMessage(messages[i], target)
+		traits[i] = timeline.ClassifyMessage(messages[i], target)
 	}
 	return traits
 }
 
-func retargetMentions(traits []messageTraits, messages []twitch.ChatMessage, target string) {
+func retargetMentions(traits []timeline.MessageTraits, messages []twitch.ChatMessage, target string) {
 	for i := range messages {
-		traits[i] &^= traitMentionsSelf
+		traits[i] &^= timeline.TraitMentionsSelf
 		if timeline.MessageMentionsTarget(messages[i], target) {
-			traits[i] |= traitMentionsSelf
+			traits[i] |= timeline.TraitMentionsSelf
 		}
 	}
 }
@@ -198,24 +199,27 @@ func parkRawTags(t *chatTimeline, message *twitch.ChatMessage) {
 		t.rawTags = make(map[string]map[string]string)
 	}
 	if _, exists := t.rawTags[message.ID]; !exists {
-		t.rawTagOrder = append(t.rawTagOrder, message.ID)
+		if t.rawTagRing == nil {
+			t.rawTagRing = make([]string, retainedRawTagMessages)
+		}
+		if t.rawTagCount == len(t.rawTagRing) {
+			dropOldestRawTags(t)
+		}
+		t.rawTagRing[(t.rawTagHead+t.rawTagCount)%len(t.rawTagRing)] = message.ID
+		t.rawTagCount++
 	}
 	t.rawTags[message.ID] = message.RawTags
 	message.RawTags = nil
-	dropOldestRawTags(t)
 }
 
 func dropOldestRawTags(t *chatTimeline) {
-	excess := len(t.rawTagOrder) - retainedRawTagMessages
-	if excess <= 0 {
+	if t.rawTagCount == 0 || len(t.rawTagRing) == 0 {
 		return
 	}
-	for _, id := range t.rawTagOrder[:excess] {
-		delete(t.rawTags, id)
-	}
-	kept := make([]string, len(t.rawTagOrder)-excess)
-	copy(kept, t.rawTagOrder[excess:])
-	t.rawTagOrder = kept
+	delete(t.rawTags, t.rawTagRing[t.rawTagHead])
+	t.rawTagRing[t.rawTagHead] = ""
+	t.rawTagHead = (t.rawTagHead + 1) % len(t.rawTagRing)
+	t.rawTagCount--
 }
 
 func dropRawTags(t *chatTimeline, id string) {
@@ -226,11 +230,22 @@ func dropRawTags(t *chatTimeline, id string) {
 		return
 	}
 	delete(t.rawTags, id)
-	for i, existing := range t.rawTagOrder {
-		if existing != id {
+	n := len(t.rawTagRing)
+	for k := range t.rawTagCount {
+		if t.rawTagRing[(t.rawTagHead+k)%n] != id {
 			continue
 		}
-		t.rawTagOrder = append(t.rawTagOrder[:i], t.rawTagOrder[i+1:]...)
+		if k == 0 {
+			t.rawTagRing[t.rawTagHead] = ""
+			t.rawTagHead = (t.rawTagHead + 1) % n
+			t.rawTagCount--
+			return
+		}
+		for j := k; j < t.rawTagCount-1; j++ {
+			t.rawTagRing[(t.rawTagHead+j)%n] = t.rawTagRing[(t.rawTagHead+j+1)%n]
+		}
+		t.rawTagRing[(t.rawTagHead+t.rawTagCount-1)%n] = ""
+		t.rawTagCount--
 		return
 	}
 }

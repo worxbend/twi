@@ -17,17 +17,21 @@ import (
 func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.Query().Get("user_id"); got != "123" {
-			t.Fatalf("user_id = %q, want 123", got)
+			t.Errorf("user_id = %q, want 123", got)
+			http.Error(w, "bad user_id", http.StatusBadRequest)
+			return
 		}
 		if got := r.URL.Query().Get("first"); got != "100" {
-			t.Fatalf("first = %q, want 100", got)
+			t.Errorf("first = %q, want 100", got)
+			http.Error(w, "bad first", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"total":1,"data":[{"broadcaster_id":"55","broadcaster_login":"alpha","broadcaster_name":"Alpha","followed_at":"2026-07-14T22:22:08Z"}],"pagination":{}}`)
 	}))
 	defer server.Close()
 
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
-	followed, err := client.GetFollowedChannels(context.Background(), "123")
+	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v", err)
 	}
@@ -53,12 +57,16 @@ func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 		switch requests.Add(1) {
 		case 1:
 			if got := r.URL.Query().Get("after"); got != "" {
-				t.Fatalf("first page after = %q, want empty", got)
+				t.Errorf("first page after = %q, want empty", got)
+				http.Error(w, "bad after", http.StatusBadRequest)
+				return
 			}
 			fmt.Fprint(w, `{"data":[{"broadcaster_login":"alpha"},{"broadcaster_login":"beta"}],"pagination":{"cursor":"page2"}}`)
 		default:
 			if got := r.URL.Query().Get("after"); got != "page2" {
-				t.Fatalf("second page after = %q, want page2", got)
+				t.Errorf("second page after = %q, want page2", got)
+				http.Error(w, "bad after", http.StatusBadRequest)
+				return
 			}
 			// "beta" repeats across pages when the follow list shifts
 			// mid-walk; the picker must not show it twice.
@@ -68,7 +76,7 @@ func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 	defer server.Close()
 
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
-	followed, err := client.GetFollowedChannels(context.Background(), "123")
+	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v", err)
 	}
@@ -99,7 +107,7 @@ func TestHelixFollowedChannelsClientStopsOnRepeatedCursor(t *testing.T) {
 	defer server.Close()
 
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
-	followed, err := client.GetFollowedChannels(context.Background(), "123")
+	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
 	}
@@ -125,7 +133,7 @@ func TestHelixFollowedChannelsClientReturnsPartialListAtPageCap(t *testing.T) {
 	defer server.Close()
 
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
-	followed, err := client.GetFollowedChannels(context.Background(), "123")
+	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
 	}
@@ -225,7 +233,7 @@ func TestHelixFollowedChannelsClientCancelledWalkIsAnError(t *testing.T) {
 
 func TestHelixFollowedChannelsClientMissingUserID(t *testing.T) {
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: "http://unused.invalid"})
-	if _, err := client.GetFollowedChannels(context.Background(), "  "); err == nil {
+	if _, err := client.GetFollowedChannels(t.Context(), "  "); err == nil {
 		t.Fatal("GetFollowedChannels error = nil, want missing user ID error")
 	}
 }
@@ -238,7 +246,7 @@ func TestHelixFollowedChannelsClientMissingScopeIsDetectable(t *testing.T) {
 	defer server.Close()
 
 	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
-	_, err := client.GetFollowedChannels(context.Background(), "123")
+	_, err := client.GetFollowedChannels(t.Context(), "123")
 	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
@@ -255,7 +263,7 @@ func TestHelixFollowedChannelsClientRedactsToken(t *testing.T) {
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:supersecrettoken",
 	})
-	_, err := client.GetFollowedChannels(context.Background(), "123")
+	_, err := client.GetFollowedChannels(t.Context(), "123")
 	if err == nil {
 		t.Fatal("GetFollowedChannels error = nil, want HTTP 500 error")
 	}

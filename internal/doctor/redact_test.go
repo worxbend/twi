@@ -12,6 +12,7 @@ import (
 // prefix (also when spaced or padded), the refresh token and the client
 // secret, each as "[redacted]".
 func TestSensitiveRedactorRedactsConfiguredCredentials(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, token, input, want string }{
 		{
 			name:  "prefixed token",
@@ -47,6 +48,7 @@ func TestSensitiveRedactorRedactsConfiguredCredentials(t *testing.T) {
 // TestSensitiveRedactorCredentialShapes is the doctor row of the SEC-016
 // table. The last three rows pin today's over-redaction, which T-183 keeps.
 func TestSensitiveRedactorCredentialShapes(t *testing.T) {
+	t.Parallel()
 	redactor := sensitiveRedactor(config.Default())
 	for _, tc := range []struct{ input, want string }{
 		{"access_token=s3cr3t", "access_token=[redacted]"},

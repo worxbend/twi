@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 func TestChannelsListWithSpaceAfterCommaDropsTheHash(t *testing.T) {
@@ -233,5 +237,50 @@ func TestLoadParseErrorRedactsCredentialShapedPath(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "leaked") || !strings.Contains(err.Error(), redacted) {
 		t.Fatalf("parse error = %q, want path redacted", err.Error())
+	}
+}
+
+func TestLoadRejectsNonRegularAndOversizedConfigFiles(t *testing.T) {
+	t.Parallel()
+	dirPath := filepath.Join(t.TempDir(), "not-a-file")
+	if err := os.Mkdir(dirPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(nil, Overrides{ConfigPath: dirPath}); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("Load(dir) = %v, want not a regular file error", err)
+	}
+
+	bigPath := filepath.Join(t.TempDir(), "big.toml")
+	if err := os.WriteFile(bigPath, bytes.Repeat([]byte("a"), maxConfigFileBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(nil, Overrides{ConfigPath: bigPath}); !errors.Is(err, privatefs.ErrTooLarge) {
+		t.Fatalf("Load(oversized) = %v, want privatefs.ErrTooLarge", err)
+	}
+}
+
+func TestLoadFollowsSymlinkAndHandlesLargeLinesUnderLimit(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	realPath := filepath.Join(dir, "real.toml")
+	longComment := "# " + strings.Repeat("x", 128*1024) + "\n"
+	content := longComment + `twitch_username = "symlink_user"` + "\n"
+	if err := os.WriteFile(realPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := realPath
+	if runtime.GOOS != "windows" {
+		link := filepath.Join(dir, "config.toml")
+		if err := os.Symlink(realPath, link); err != nil {
+			t.Fatal(err)
+		}
+		target = link
+	}
+	cfg, err := Load(nil, Overrides{ConfigPath: target})
+	if err != nil {
+		t.Fatalf("Load(symlink with 128 KiB line) = %v", err)
+	}
+	if cfg.Twitch.Username != "symlink_user" {
+		t.Fatalf("Username = %q, want symlink_user", cfg.Twitch.Username)
 	}
 }

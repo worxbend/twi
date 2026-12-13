@@ -3,7 +3,6 @@ package irc
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,7 +47,9 @@ type clientLifecycle struct {
 	done        chan struct{}
 	closeOnce   sync.Once
 	cancel      context.CancelFunc
+	connectDone chan struct{}
 	sessionDone chan struct{}
+	leaseErr    error
 }
 
 func (l *clientLifecycle) isClosed() bool {
@@ -100,19 +101,22 @@ func (c *Client) DroppedEvents() uint64 {
 // NewClient creates a Twitch IRC client without opening the network
 // connection. Call Connect to start the read loop.
 func NewClient(cfg Config) (*Client, error) {
-	username := strings.TrimSpace(stripControlChars(cfg.Username))
-	if username == "" {
-		return nil, errors.New("missing Twitch username")
+	username, err := validateWireUsername(cfg.Username)
+	if err != nil {
+		return nil, err
 	}
-	token := strings.TrimSpace(stripControlChars(cfg.OAuthToken))
-	if token == "" {
-		return nil, errors.New("missing Twitch OAuth token")
+	token, err := validateWireToken(cfg.OAuthToken)
+	if err != nil {
+		return nil, err
 	}
 
 	// Zero channels is a supported start: `twi chat` without
 	// --channel/--channels connects to Twitch and waits for the /channels
 	// picker to join the first one.
-	channels := normalizeChannels(cfg.Channels)
+	channels, err := validateWireChannels(cfg.Channels)
+	if err != nil {
+		return nil, err
+	}
 	if len(channels) > twitch.MaxJoinedChannels {
 		return nil, twitch.ErrTooManyChannels
 	}
@@ -174,27 +178,46 @@ func (c *Client) stop() error {
 	return err
 }
 
+func recordLeaseErr(c *Client, err error) {
+	if err == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.leaseErr == nil {
+		c.leaseErr = err
+	}
+	c.mu.Unlock()
+}
+
 func (c *Client) Close() error {
 	err := c.stop()
 	c.mu.Lock()
+	connectDone := c.connectDone
 	sessionDone := c.sessionDone
+	c.mu.Unlock()
+	if connectDone != nil && sessionDone == nil {
+		<-connectDone
+		c.mu.Lock()
+		sessionDone = c.sessionDone
+		c.mu.Unlock()
+	}
+	if sessionDone != nil {
+		<-sessionDone
+	}
+	c.mu.Lock()
 	var lease *heldLease
 	if sessionDone == nil {
 		lease = c.channelLease
 		c.channelLease = nil
 	}
 	c.mu.Unlock()
-	if sessionDone != nil {
-		<-sessionDone
-		return err
-	}
 	if lease != nil {
-		leaseErr := lease.Close()
-		if err == nil {
-			err = leaseErr
-		}
+		recordLeaseErr(c, lease.Close())
 	}
-	return err
+	c.mu.Lock()
+	leaseErr := c.leaseErr
+	c.mu.Unlock()
+	return errors.Join(err, leaseErr)
 }
 
 func (c *Client) currentClient() chatSession {

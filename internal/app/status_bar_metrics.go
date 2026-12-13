@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"time"
+
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
 // statusMetricParts renders the LIVE/REC telemetry segments of the status
@@ -11,46 +13,46 @@ import (
 // animation clock's first tick (animation disabled, or no Update() cycle has
 // run yet), in which case elapsed/pulse render as static, deterministic
 // values instead of reading the wall clock directly from View().
-func statusMetricParts(m shellModel, now time.Time, debugRecording bool) []statusMetric {
+func statusMetricParts(m shellModel, now time.Time, debugRecording bool) []widget.StatusMetric {
 	active := activeChannelState(m)
 	pulse := statusPulse(now)
 
-	parts := make([]statusMetric, 0, 8)
+	parts := make([]widget.StatusMetric, 0, 8)
 	switch {
 	case !active.stream.known:
 		// No Get Streams result yet (no resolver, or the first poll is still
 		// in flight): claiming OFFLINE would be a false signal.
 	case active.stream.live:
-		parts = append(parts, statusMetric{
+		parts = append(parts, widget.StatusMetric{
 			Text: pulseLabel("LIVE", pulse) + " " + formatElapsed(liveElapsed(now, active.stream.since)),
-			Kind: metricLive,
+			Kind: widget.MetricLive,
 		})
 		if active.stream.viewerCount > 0 {
-			parts = append(parts, statusMetric{Text: fmt.Sprintf("viewers=%d", active.stream.viewerCount), Kind: metricCount})
+			parts = append(parts, widget.StatusMetric{Text: fmt.Sprintf("viewers=%d", active.stream.viewerCount), Kind: widget.MetricCount})
 		}
 	default:
-		parts = append(parts, statusMetric{Text: "OFFLINE", Kind: metricLive})
+		parts = append(parts, widget.StatusMetric{Text: "OFFLINE", Kind: widget.MetricLive})
 	}
 	// Follower and subscriber counts are the logged-in account's, not the
 	// active channel's; next to another channel's viewers they would read as
 	// that channel's.
 	if isOwnChannel(active.name, m.settings.identity.Login) {
 		if m.metrics.followerCountKnown {
-			parts = append(parts, statusMetric{Text: fmt.Sprintf("followers=%d", m.metrics.followerCount), Kind: metricCount})
+			parts = append(parts, widget.StatusMetric{Text: fmt.Sprintf("followers=%d", m.metrics.followerCount), Kind: widget.MetricCount})
 		}
 		if m.metrics.subscriberCountKnown {
-			parts = append(parts, statusMetric{Text: fmt.Sprintf("subs=%d", m.metrics.subscriberCount), Kind: metricCount})
+			parts = append(parts, widget.StatusMetric{Text: fmt.Sprintf("subs=%d", m.metrics.subscriberCount), Kind: widget.MetricCount})
 		}
 	}
 	if debugRecording {
-		parts = append(parts, statusMetric{Text: pulseLabel("REC", pulse), Kind: metricRecording})
+		parts = append(parts, widget.StatusMetric{Text: pulseLabel("REC", pulse), Kind: widget.MetricRecording})
 	}
 	if m.runtime.cpuAvailable {
-		parts = append(parts, statusMetric{Text: fmt.Sprintf("cpu=%.0f%%", m.runtime.cpuPercent), Kind: metricSystem})
+		parts = append(parts, widget.StatusMetric{Text: fmt.Sprintf("cpu=%.0f%%", m.runtime.cpuPercent), Kind: widget.MetricSystem})
 	}
-	parts = append(parts, statusMetric{Text: fmt.Sprintf("mem=%.0fMB", m.runtime.memoryMB), Kind: metricSystem})
-	parts = append(parts, statusMetric{Text: fmt.Sprintf("fps=%.0f", fps(m)), Kind: metricSystem})
-	parts = append(parts, statusMetric{Text: fmt.Sprintf("chat=%.1fKB/s", chatBitrateBps(m)/1024), Kind: metricSystem})
+	parts = append(parts, widget.StatusMetric{Text: fmt.Sprintf("mem=%.0fMB", m.runtime.memoryMB), Kind: widget.MetricSystem})
+	parts = append(parts, widget.StatusMetric{Text: fmt.Sprintf("fps=%.0f", fps(m)), Kind: widget.MetricSystem})
+	parts = append(parts, widget.StatusMetric{Text: fmt.Sprintf("chat=%.1fKB/s", chatBitrateBps(m)/1024), Kind: widget.MetricSystem})
 	return parts
 }
 

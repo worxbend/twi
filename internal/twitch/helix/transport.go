@@ -240,8 +240,8 @@ type (
 func getJSON[T any](ctx context.Context, t transport, endpoint string, labels errorLabels) (T, error) {
 	for attempt := 0; ; attempt++ {
 		decoded, err := getJSONOnce[T](ctx, t, endpoint, labels)
-		var httpFailure *HTTPError
-		if err == nil || !errors.As(err, &httpFailure) {
+		httpFailure, ok := errors.AsType[*HTTPError](err)
+		if !ok {
 			return decoded, err
 		}
 		delay, retry := t.retry.next(ctx, httpFailure, attempt, (*HTTPError).RetryableRead)
@@ -268,14 +268,14 @@ func getJSONOnce[T any](ctx context.Context, t transport, endpoint string, label
 	}
 	resp, err := t.httpClient.Do(req)
 	if err != nil {
-		return decoded, credentialSafeUserError(labels.action, err, t.token())
+		return decoded, credentialSafeSecretsError(labels.action, err, requestAuthSecrets(t.token(), req)...)
 	}
 	defer resp.Body.Close()
 	if !isSuccess(resp) {
 		return decoded, t.responseError(resp, labels)
 	}
 	if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
-		return decoded, credentialSafeUserError("decode Twitch "+labels.subject+" response", err, t.token())
+		return decoded, credentialSafeSecretsError("decode Twitch "+labels.subject+" response", err, requestAuthSecrets(t.token(), req)...)
 	}
 	return decoded, nil
 }
@@ -308,7 +308,7 @@ func sendJSON[T any](ctx context.Context, t transport, req writeRequest, labels 
 	var decoded T
 	err := t.doWrite(ctx, req, labels, func(resp *http.Response) error {
 		if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
-			return credentialSafeUserError(labels.decodeAction, err, t.token())
+			return credentialSafeSecretsError(labels.decodeAction, err, requestAuthSecrets(t.token(), resp.Request)...)
 		}
 		return nil
 	})
@@ -352,7 +352,7 @@ func (t transport) doJSON(ctx context.Context, write writeRequest, labels writeL
 	}
 	resp, err := t.httpClient.Do(req)
 	if err != nil {
-		return nil, credentialSafeUserError(labels.action, err, t.token())
+		return nil, credentialSafeSecretsError(labels.action, err, requestAuthSecrets(t.token(), req)...)
 	}
 	return resp, nil
 }

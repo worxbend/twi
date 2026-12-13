@@ -102,7 +102,7 @@ func browserHandshakeEventCases() []loginEventCase {
 			stderr: "prepare login callback: port taken\n",
 			setup: func(t *testing.T, r *runner) []string {
 				browser(t, r)
-				r.newLoginCallbackWaiter = func(string, secret.Secret) (loginCallbackWaiter, error) { return nil, errors.New("port taken") }
+				r.newLoginCallbackWaiter = func(string, secret.Secret) (credentials.CallbackWaiter, error) { return nil, errors.New("port taken") }
 				return []string{"login"}
 			}},
 		{name: "browser open failure", code: 1, events: []string{"start", "begin_succeeded", "browser_failed"},

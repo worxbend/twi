@@ -32,7 +32,7 @@ func TestChatSenderReportsCredentialStoreFailureAsLocalStorage(t *testing.T) {
 	r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store unreadable") }
 	var stderr bytes.Buffer
 
-	sender, code := r.chatSender(context.Background(), config.Default(), "", &stderr)
+	sender, code := r.chatSender(t.Context(), config.Default(), "", &stderr)
 
 	if sender != nil || code != exitLocalIO || stderr.String() != "load credentials: store unreadable\n" {
 		t.Fatalf("chatSender = %v, %d, stderr %q; want nil, exit 7 and the store error", sender, code, stderr.String())
@@ -53,7 +53,7 @@ func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
 		return nil, deliveryErr
 	}
 
-	sender, err := r.newAcknowledgedSender(context.Background(), config.Default(), status)
+	sender, err := r.newAcknowledgedSender(t.Context(), config.Default(), status)
 
 	if sender != nil || !errors.Is(err, deliveryErr) {
 		t.Fatalf("newAcknowledgedSender = %v, %v; want nil and the seam's error", sender, err)
@@ -71,7 +71,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 	store := installMemoryCredentialStore(r)
-	if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
+	if err := store.SaveCredentials(t.Context(), auth.SavedCredential{Login: "saved", ClientID: "saved-client", AccessToken: secret.NewSecret("saved-access"), RefreshToken: secret.NewSecret("saved-refresh")}); err != nil {
 		t.Fatal(err)
 	}
 	r.newLiveTokenValidator = func() auth.TokenValidator {
@@ -111,7 +111,7 @@ func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := tt.source.Send(context.Background(), livechat.SendRequest{Channel: "alpha", Text: "waves", Action: true})
+			result, err := tt.source.Send(t.Context(), livechat.SendRequest{Channel: "alpha", Text: "waves", Action: true})
 
 			if err == nil || err.Error() != "acknowledged Helix sender does not support /me actions" || result != (livechat.SendResult{}) {
 				t.Fatalf("Send(action) = %+v, %v; want empty result and the /me refusal", result, err)
@@ -120,10 +120,8 @@ func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 	}
 }
 
-func TestHistorySourceReplaysFollowsAndCannotSend(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+func openHistorySourceFollowFixture(t *testing.T) (*sqlite.Store, *livechat.HistorySource, automation.Record) {
+	t.Helper()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
@@ -133,42 +131,50 @@ func TestHistorySourceReplaysFollowsAndCannotSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.Close()
-	record := automation.Record{SchemaVersion: 1, Type: "message", ID: "first", Channel: automation.Channel{Login: "alpha"}, Author: automation.Author{Login: "viewer"}, Text: "first observed message", EventAt: time.Now().UTC(), ReceivedAt: time.Now().UTC(), Transport: "irc"}
-	if _, _, err := writer.Append(ctx, record); err != nil {
+	t.Cleanup(func() { _ = writer.Close() })
+	now := time.Now().UTC()
+	record := automation.Record{SchemaVersion: 1, Type: "message", ID: "first", Channel: automation.Channel{Login: "alpha"}, Author: automation.Author{Login: "viewer"}, Text: "first observed message", EventAt: now, ReceivedAt: now, Transport: "irc"}
+	if _, _, err := writer.Append(t.Context(), record); err != nil {
 		t.Fatal(err)
 	}
-	source, err := livechat.NewHistorySource(ctx, sqliteHistory.historySourceOpener(path), []string{"#Alpha"}, 10)
+	source, err := livechat.NewHistorySource(t.Context(), sqliteHistory.historySourceOpener(path), []string{"#Alpha"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer source.Close()
+	t.Cleanup(func() { _ = source.Close() })
+	return writer, source, record
+}
+
+func expectHistoryMessage(t *testing.T, source *livechat.HistorySource, want string) {
+	t.Helper()
+	select {
+	case message := <-source.Messages():
+		if message.ID != want {
+			t.Fatalf("message=%+v wantID=%s", message, want)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("history message timed out")
+	}
+}
+
+func TestHistorySourceReplaysFollowsAndCannotSend(t *testing.T) {
+	t.Parallel()
+	writer, source, record := openHistorySourceFollowFixture(t)
 	if _, ok := any(source).(livechat.Sender); ok {
 		t.Fatal("history reader unexpectedly implements sends")
 	}
-	receive := func(want string) {
-		t.Helper()
-		select {
-		case message := <-source.Messages():
-			if message.ID != want {
-				t.Fatalf("message=%+v wantID=%s", message, want)
-			}
-		case <-time.After(3 * time.Second):
-			t.Fatal("history message timed out")
-		}
-	}
-	receive("first")
+	expectHistoryMessage(t, source, "first")
 	// This append crosses the frozen replay boundary; following must emit it once.
 	record.ID = "second"
 	record.Text = "second observed message"
 	record.ReceivedAt = time.Now().UTC()
 	record.EventAt = record.ReceivedAt
-	if _, _, err := writer.Append(ctx, record); err != nil {
+	if _, _, err := writer.Append(t.Context(), record); err != nil {
 		t.Fatal(err)
 	}
-	receive("second")
+	expectHistoryMessage(t, source, "second")
 	moderation := automation.Record{SchemaVersion: 1, Type: string(twitch.ModerationMessageDeleted), Channel: record.Channel, TargetMessageID: "second", ReceivedAt: time.Now().UTC(), EventAt: time.Now().UTC()}
-	if _, _, err := writer.Append(ctx, moderation); err != nil {
+	if _, _, err := writer.Append(t.Context(), moderation); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -212,7 +218,7 @@ func TestAcknowledgedSenderMapsOutcomes(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			result, err := (&acknowledgedSender{delivery: delivery}).Send(context.Background(), livechat.SendRequest{Channel: "alpha", Text: "hi"})
+			result, err := (&acknowledgedSender{delivery: delivery}).Send(t.Context(), livechat.SendRequest{Channel: "alpha", Text: "hi"})
 
 			switch {
 			case tt.quota == nil && (err != nil || result.MessageID != "m1" || result.AcceptedAt.IsZero()):
@@ -274,7 +280,7 @@ func TestWithAcknowledgedSendsClosesSenderWhenSourceIsNotIRC(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 
-	source, code := r.withAcknowledgedSends(context.Background(), livechattest.NewFake(1), config.Default(), credentials.Resolution{}, &stderr)
+	source, code := r.withAcknowledgedSends(t.Context(), livechattest.NewFake(1), config.Default(), credentials.Resolution{}, &stderr)
 
 	if source != nil || code != exitUsage || closed != 1 {
 		t.Fatalf("withAcknowledgedSends = %v, %d, closed=%d; want nil, exitUsage, closed=1", source, code, closed)

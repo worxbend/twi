@@ -96,7 +96,7 @@ func TestManagedSessionDispatchAndReplies(t *testing.T) {
 	seen := make(chan string, 16)
 	session.onConnect = func() { seen <- "connected" }
 	session.onMessage = func(message gempir.Message) { seen <- dispatchedName(t, message) }
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	result := make(chan error, 1)
 	go func() { result <- session.ConnectContext(ctx) }()
@@ -153,7 +153,7 @@ func TestManagedQuotaWaitDoesNotStarveKeepalives(t *testing.T) {
 		}
 		return nil
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	result := make(chan error, 1)
 	go func() { result <- session.ConnectContext(ctx) }()
@@ -183,7 +183,7 @@ func TestManagedAuthAndDisconnectNeverReconnectInternally(t *testing.T) {
 			session.dial = func(ctx context.Context) (net.Conn, error) { dials.Add(1); return dial(ctx) }
 			session.reserve = func(context.Context, sendquota.ConnectionKind, int) error { auth.Add(1); return nil }
 			result := make(chan error, 1)
-			go func() { result <- session.ConnectContext(context.Background()) }()
+			go func() { result <- session.ConnectContext(t.Context()) }()
 			initialSetup(t, server)
 			if test.wire != "" {
 				fmt.Fprint(server, test.wire)
@@ -213,16 +213,14 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 	defer listener.Close()
 	tlsListener := tls.NewListener(listener, fixture.TLS.Clone())
 	var serverWorkers sync.WaitGroup
-	serverWorkers.Add(1)
-	go func() {
-		defer serverWorkers.Done()
-		for i := 0; i < 2; i++ {
+	serverWorkers.Go(func() {
+		for range 2 {
 			conn, err := tlsListener.Accept()
 			if err != nil {
 				return
 			}
 			reader := bufio.NewReader(conn)
-			for n := 0; n < 3; n++ {
+			for range 3 {
 				if _, err = reader.ReadString('\n'); err != nil {
 					conn.Close()
 					return
@@ -230,16 +228,16 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 			}
 			conn.Close()
 		}
-	}()
+	})
 	var permits atomic.Int32
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		session := newManagedSession("viewer", "oauth:test-token", nil, nil, nil)
 		session.reserve = func(context.Context, sendquota.ConnectionKind, int) error { permits.Add(1); return nil }
 		session.dial = func(ctx context.Context) (net.Conn, error) {
 			dialer := tls.Dialer{Config: fixture.Client().Transport.(*http.Transport).TLSClientConfig.Clone()}
 			return dialer.DialContext(ctx, "tcp", listener.Addr().String())
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		err := session.ConnectContext(ctx)
 		cancel()
 		if !errors.Is(err, io.EOF) {
@@ -252,67 +250,40 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 	}
 }
 
-func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
-	t.Parallel()
-	var sessions, refreshes atomic.Int32
-	var servers sync.WaitGroup
-	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
-		session, server := managedPipe(t, channels)
-		session.username, session.token = username, token
-		session.onConnect, session.onMessage = onConnect, onMessage
-		generation := sessions.Add(1)
-		servers.Add(1)
-		go func() {
-			defer servers.Done()
-			defer server.Close()
-			reader := bufio.NewReader(server)
-			for i := 0; i < 3; i++ {
-				line, err := reader.ReadString('\n')
-				if err != nil {
-					return
-				}
-				if i == 1 {
-					expected := "PASS oauth:first\r\n"
-					if generation == 2 {
-						expected = "PASS oauth:second\r\n"
-					}
-					if line != expected {
-						t.Errorf("generation%d token mismatch", generation)
-					}
-				}
+func serveAuthRefreshPipe(t *testing.T, server net.Conn, generation int32) {
+	t.Helper()
+	defer server.Close()
+	reader := bufio.NewReader(server)
+	for i := range 3 {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return
+		}
+		if i == 1 {
+			expected := "PASS oauth:first\r\n"
+			if generation == 2 {
+				expected = "PASS oauth:second\r\n"
 			}
-			if generation == 1 {
-				fmt.Fprint(server, ":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
-				return
+			if line != expected {
+				t.Errorf("generation%d token mismatch", generation)
 			}
-			fmt.Fprint(server, ":tmi.twitch.tv 001 viewer :Welcome\r\n")
-			if _, err := reader.ReadString('\n'); err != nil {
-				return
-			}
-			fmt.Fprint(server, "@room-id=1 :tmi.twitch.tv ROOMSTATE #alpha\r\n")
-			_, _ = reader.ReadString('\n')
-		}()
-		return session
+		}
 	}
-	client, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:first", Channels: []string{"alpha"}, RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
-		refreshes.Add(1)
-		return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:second"), RefreshToken: secret.NewSecret("refresh")}, nil
-	}, sessionFactory: factory, reserveChannels: tempChannelLeases(t)})
-	if err != nil {
-		t.Fatal(err)
+	if generation == 1 {
+		fmt.Fprint(server, ":tmi.twitch.tv NOTICE * :Login authentication failed\r\n")
+		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	service, err := chatservice.New(chatservice.Config{Factory: func(context.Context) (chatservice.Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: time.Second})
-	if err != nil {
-		t.Fatal(err)
+	fmt.Fprint(server, ":tmi.twitch.tv 001 viewer :Welcome\r\n")
+	if _, err := reader.ReadString('\n'); err != nil {
+		return
 	}
-	events, err := service.Run(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ready := false
-	for !ready {
+	fmt.Fprint(server, "@room-id=1 :tmi.twitch.tv ROOMSTATE #alpha\r\n")
+	_, _ = reader.ReadString('\n')
+}
+
+func waitForRefreshedReady(t *testing.T, ctx context.Context, events <-chan chatservice.Event) {
+	t.Helper()
+	for {
 		select {
 		case event := <-events:
 			if event.Kind == chatservice.EventGap || event.Kind == chatservice.EventFailed {
@@ -322,12 +293,44 @@ func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
 				t.Fatal("recoverable rejection reported as terminal auth failure")
 			}
 			if event.Kind == chatservice.EventReady {
-				ready = true
+				return
 			}
 		case <-ctx.Done():
 			t.Fatal("refreshed adapter never became ready")
 		}
 	}
+}
+
+func TestManagedAdapterRefreshesBeforeReportingAuthFailure(t *testing.T) {
+	t.Parallel()
+	var sessions, refreshes atomic.Int32
+	var servers sync.WaitGroup
+	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+		session, server := managedPipe(t, channels)
+		session.username, session.token = username, token
+		session.onConnect, session.onMessage = onConnect, onMessage
+		generation := sessions.Add(1)
+		servers.Go(func() { serveAuthRefreshPipe(t, server, generation) })
+		return session
+	}
+	client, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:first", Channels: []string{"alpha"}, RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
+		refreshes.Add(1)
+		return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:second"), RefreshToken: secret.NewSecret("refresh")}, nil
+	}, sessionFactory: factory, reserveChannels: tempChannelLeases(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	service, err := chatservice.New(chatservice.Config{Factory: func(context.Context) (chatservice.Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := service.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForRefreshedReady(t, ctx, events)
 	if sessions.Load() != 2 || refreshes.Load() != 1 {
 		t.Fatalf("sessions=%d refreshes=%d", sessions.Load(), refreshes.Load())
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
@@ -34,7 +35,7 @@ func writeMessageRowGolden(t *testing.T, out *strings.Builder, model shellModel,
 	t.Helper()
 	message := mockIncomingMessage("alpha", "m-1", messageRowGoldenText)
 	notice := raidSystemEventMessage("alpha")
-	contentWidth := clampMin(width-messageGutterWidth(width), 1)
+	contentWidth := max(width-widget.MessageGutterWidth(width), 1)
 	rows := render.Rows(message, renderOptions(model, contentWidth))
 	noticeRows := render.Rows(notice, renderOptions(model, contentWidth))
 	if len(rows) < 3 || len(noticeRows) == 0 {

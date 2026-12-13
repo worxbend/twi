@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
@@ -159,7 +160,7 @@ func TestDeviceLoginDryRunLogsComplete(t *testing.T) {
 func TestDeviceFlagConflictAndDryRun(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	if _, err := parseLoginFlags([]string{"--device", "--redirect-uri", defaultLoginRedirectURI}, &stdout, &stderr); err == nil || parseExit(err) != exitUsage {
+	if _, err := parseLoginFlags([]string{"--device", "--redirect-uri", defaultLoginRedirectURI}, &stdout, &stderr); err == nil || parse.Exit(err) != exitUsage {
 		t.Fatal("callback and device flags accepted")
 	}
 	r := newTestRunner(t)

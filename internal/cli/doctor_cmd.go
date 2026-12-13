@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/doctor"
@@ -19,38 +20,38 @@ func (r *runner) runDoctorContext(ctx context.Context, in invocation) exitCode {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	var cfgPath, account string
 	fs.StringVar(&account, "account", "", "explicit named credential account")
-	var debugFlags debugFlagOptions
-	addConfigFlag(fs, &cfgPath)
-	addDebugFlags(fs, &debugFlags)
-	if err := parseFlags(fs, in.args, stdout, stderr); err != nil {
-		return parseExit(err)
+	var debugFlags parse.DebugFlags
+	parse.AddConfig(fs, &cfgPath)
+	parse.AddDebug(fs, &debugFlags)
+	if err := parse.Flags(fs, in.args, stdout, stderr); err != nil {
+		return parse.Exit(err)
 	}
 
 	if fs.NArg() != 0 {
 		fmt.Fprintln(stderr, "unexpected doctor positional arguments")
 		return exitUsage
 	}
-	if err := validateAccount(account); err != nil {
+	if err := parse.ValidateAccount(account); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
 	overrides := config.Overrides{ConfigPath: cfgPath}
-	applyDebugFlagOverrides(&overrides, debugFlags)
+	parse.ApplyDebug(&overrides, debugFlags)
 	cfg, diagnostics, loadErr := config.LoadWithDiagnostics(r.environ, overrides)
 	if loadErr != nil {
 		fallback, err := config.LoadEnvOnly(r.environ, overrides)
 		if err != nil {
-			reportLoadConfigError(stderr, err)
+			parse.ReportConfigError(stderr, err)
 			return exitInternal
 		}
 		cfg = fallback
 	}
 	// Unknown modes are left to the feature modes check, which lists them.
-	cfg = withThemeColorWarnings(withDiagnosticWarnings(cfg, diagnostics))
+	cfg = parse.WithThemeColorWarnings(parse.WithDiagnosticWarnings(cfg, diagnostics))
 	// applyAccountCredentials already records any load error on the status it
 	// returns, so the error result itself is only a signal to skip ahead.
 	credentialStatus, _ := r.applyAccountCredentials(ctx, &cfg, account)
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
+	logger, closeLog, ok := parse.OpenDebug(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal
 	}

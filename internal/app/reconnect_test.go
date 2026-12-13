@@ -57,7 +57,8 @@ func TestCompleteReconnectOutcomes(t *testing.T) {
 	}
 }
 
-func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *testing.T) {
+func seedReconnectScenario(t *testing.T) (*shellHarness, *livechattest.Fake, composerReplyContext) {
+	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
@@ -77,43 +78,15 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 	beta.timeline.seedSettled(numberedMockMessages("beta", 2))
 	beta.composer.text = "beta draft"
 	beta.timeline.unread = 2
+	return h, client, beforeReply
+}
 
-	cmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
-	if cmd == nil {
-		t.Fatal("ctrl+r returned nil command, want reconnect command")
-	}
-	if !h.m.reconnectInFlight {
-		t.Fatal("reconnectInFlight = false, want true")
-	}
-	if got, want := h.channel("alpha").status.Status, livechat.ConnectionReconnecting; got != want {
-		t.Fatalf("status after first reconnect request = %q, want %q", got, want)
-	}
+func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *testing.T) {
+	h, client, beforeReply := seedReconnectScenario(t)
 
-	if repeatedCmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}); repeatedCmd != nil {
-		t.Fatalf("repeated reconnect returned command %#v, want nil", repeatedCmd)
-	}
-	if !strings.Contains(h.channel("alpha").status.Detail, "already in progress") {
-		t.Fatalf("repeated reconnect detail = %q, want in-progress feedback", h.channel("alpha").status.Detail)
-	}
-	if got, want := client.ReconnectCount(), 0; got != want {
-		t.Fatalf("reconnect count before command executes = %d, want %d", got, want)
-	}
-
+	cmd := startAndVerifyInFlightReconnect(t, h, client)
 	h.send(cmd().(reconnectCompletedMsg))
-	if h.m.reconnectInFlight {
-		t.Fatal("reconnectInFlight after completion = true, want false")
-	}
-	if got, want := h.channel("alpha").status.Status, livechat.ConnectionFailed; got != want {
-		t.Fatalf("status after failed reconnect = %q, want %q", got, want)
-	}
-	detail := h.channel("alpha").status.Detail
-	if !strings.Contains(detail, "retry with ctrl+r") {
-		t.Fatalf("failed reconnect detail = %q, want retry guidance", detail)
-	}
-	if strings.Contains(detail, "oauth:secret-token") {
-		t.Fatalf("failed reconnect detail leaked token: %q", detail)
-	}
-
+	assertFailedReconnectRedacted(t, h)
 	assertReconnectPreservedChannelState(t, h, beforeReply)
 
 	cmd = h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
@@ -131,6 +104,47 @@ func TestReconnectPreservesChannelStateAndReportsFailureAndRepeatedRequests(t *t
 		t.Fatalf("status detail after successful reconnect = %q, want waiting feedback", h.channel("alpha").status.Detail)
 	}
 	assertReconnectPreservedChannelState(t, h, beforeReply)
+}
+
+func startAndVerifyInFlightReconnect(t *testing.T, h *shellHarness, client *livechattest.Fake) tea.Cmd {
+	t.Helper()
+	cmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	if cmd == nil {
+		t.Fatal("ctrl+r returned nil command, want reconnect command")
+	}
+	if !h.m.reconnectInFlight {
+		t.Fatal("reconnectInFlight = false, want true")
+	}
+	if got, want := h.channel("alpha").status.Status, livechat.ConnectionReconnecting; got != want {
+		t.Fatalf("status after first reconnect request = %q, want %q", got, want)
+	}
+	if repeatedCmd := h.press(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}); repeatedCmd != nil {
+		t.Fatalf("repeated reconnect returned command %#v, want nil", repeatedCmd)
+	}
+	if !strings.Contains(h.channel("alpha").status.Detail, "already in progress") {
+		t.Fatalf("repeated reconnect detail = %q, want in-progress feedback", h.channel("alpha").status.Detail)
+	}
+	if got, want := client.ReconnectCount(), 0; got != want {
+		t.Fatalf("reconnect count before command executes = %d, want %d", got, want)
+	}
+	return cmd
+}
+
+func assertFailedReconnectRedacted(t *testing.T, h *shellHarness) {
+	t.Helper()
+	if h.m.reconnectInFlight {
+		t.Fatal("reconnectInFlight after completion = true, want false")
+	}
+	if got, want := h.channel("alpha").status.Status, livechat.ConnectionFailed; got != want {
+		t.Fatalf("status after failed reconnect = %q, want %q", got, want)
+	}
+	detail := h.channel("alpha").status.Detail
+	if !strings.Contains(detail, "retry with ctrl+r") {
+		t.Fatalf("failed reconnect detail = %q, want retry guidance", detail)
+	}
+	if strings.Contains(detail, "oauth:secret-token") {
+		t.Fatalf("failed reconnect detail leaked token: %q", detail)
+	}
 }
 
 func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeReply composerReplyContext) {

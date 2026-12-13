@@ -1,7 +1,6 @@
 package helix
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,16 +14,24 @@ func TestHelixClipsClientCreateClip(t *testing.T) {
 	var gotBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			t.Fatalf("method = %s, want POST", r.Method)
+			t.Errorf("method = %s, want POST", r.Method)
+			http.Error(w, "bad method", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Fatalf("Client-Id = %q, want client-id", got)
+			t.Errorf("Client-Id = %q, want client-id", got)
+			http.Error(w, "bad client id", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Fatalf("Authorization = %q, want Bearer access-token", got)
+			t.Errorf("Authorization = %q, want Bearer access-token", got)
+			http.Error(w, "bad auth", http.StatusBadRequest)
+			return
 		}
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
-			t.Fatalf("decode request body: %v", err)
+			t.Errorf("decode request body: %v", err)
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"id":"clip123","edit_url":"https://clips.twitch.tv/clip123/edit"}]}`)
 	}))
@@ -35,7 +42,7 @@ func TestHelixClipsClientCreateClip(t *testing.T) {
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
 	})
-	clip, err := client.CreateClip(context.Background(), "123")
+	clip, err := client.CreateClip(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("CreateClip error = %v", err)
 	}
@@ -50,7 +57,7 @@ func TestHelixClipsClientCreateClip(t *testing.T) {
 
 func TestHelixClipsClientCreateClipMissingBroadcasterID(t *testing.T) {
 	client := NewClipsClient(ClipsClientConfig{Endpoint: "http://unused.invalid"})
-	if _, err := client.CreateClip(context.Background(), "  "); err == nil {
+	if _, err := client.CreateClip(t.Context(), "  "); err == nil {
 		t.Fatal("CreateClip error = nil, want missing broadcaster ID error")
 	}
 }
@@ -63,7 +70,7 @@ func TestHelixClipsClientMissingScopeIsDetectable(t *testing.T) {
 	defer server.Close()
 
 	client := NewClipsClient(ClipsClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
-	_, err := client.CreateClip(context.Background(), "123")
+	_, err := client.CreateClip(t.Context(), "123")
 	if err == nil {
 		t.Fatal("CreateClip error = nil, want 401 error")
 	}
@@ -80,7 +87,7 @@ func TestHelixClipsClientNotLiveIsDetectable(t *testing.T) {
 	defer server.Close()
 
 	client := NewClipsClient(ClipsClientConfig{Endpoint: server.URL})
-	_, err := client.CreateClip(context.Background(), "123")
+	_, err := client.CreateClip(t.Context(), "123")
 	if err == nil {
 		t.Fatal("CreateClip error = nil, want 404 error")
 	}
@@ -103,7 +110,7 @@ func TestHelixClipsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
-	_, err := client.CreateClip(context.Background(), "123")
+	_, err := client.CreateClip(t.Context(), "123")
 	if err == nil {
 		t.Fatal("CreateClip error = nil, want API error")
 	}
@@ -117,7 +124,7 @@ func TestHelixClipsClientSanitizesClipFields(t *testing.T) {
 	defer server.Close()
 
 	client := NewClipsClient(ClipsClientConfig{Endpoint: server.URL})
-	clip, err := client.CreateClip(context.Background(), "123")
+	clip, err := client.CreateClip(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("CreateClip error = %v", err)
 	}

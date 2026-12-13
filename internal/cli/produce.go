@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/textsafe"
@@ -34,8 +35,8 @@ type producerAuth struct {
 }
 
 type producerInput struct {
-	messages    stringList
-	files       stringList
+	messages    parse.StringList
+	files       parse.StringList
 	inputFormat string
 	delimiter   string
 	reply       string
@@ -84,17 +85,17 @@ func addProducerFlags(fs *flag.FlagSet, o *producerOptions) {
 }
 
 // parseProducer parses the `twi produce` command line. A non-nil error has
-// already been reported: errHelp after help, any other after a usage error.
+// already been reported: parse.ErrHelp after help, any other after a usage error.
 func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, error) {
 	var o producerOptions
 	fs := flag.NewFlagSet("produce", flag.ContinueOnError)
 	addProducerFlags(fs, &o)
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return o, err
 	}
 	if err := validateProducerOptions(fs, &o); err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
-		return o, errUsage
+		return o, parse.ErrUsage
 	}
 	return o, nil
 }
@@ -223,11 +224,7 @@ func (r *runner) runProduce(ctx context.Context, in invocation) exitCode {
 	defer stopReading()
 	o, err := parseProducer(in.args, in.stdout, in.stderr)
 	if err != nil {
-		return parseExit(err)
-	}
-	if err := validateAccount(o.account); err != nil {
-		dataDiagnostic(in.stderr, o.dataOptions, "invalid_arguments", err)
-		return exitUsage
+		return parse.Exit(err)
 	}
 	if o.duration > 0 {
 		var cancel context.CancelFunc
@@ -265,10 +262,22 @@ func (r *runner) runProduce(ctx context.Context, in invocation) exitCode {
 			return exitAuth
 		}
 		if batch.delivery, err = r.openDelivery(ctx, cfg, credentialStatus, o.deliverySettings()); err != nil {
-			dataDiagnostic(stderr, o.dataOptions, "auth_failed", err)
-			return classifyProducerError(err)
+			code := classifyProducerError(err)
+			dataDiagnostic(stderr, o.dataOptions, deliveryOpenDiagnosticCode(code), err)
+			return code
 		}
 		defer batch.delivery.Close()
 	}
 	return batch.finish(ctx, batch.run(ctx, in.stdin))
+}
+
+func deliveryOpenDiagnosticCode(code exitCode) string {
+	switch code {
+	case exitAuth:
+		return "auth_failed"
+	case exitLocalIO:
+		return "credentials_error"
+	default:
+		return "connection_failed"
+	}
 }

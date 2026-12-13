@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
@@ -49,7 +50,7 @@ func TestAuthorIdentityPerCase(t *testing.T) {
 				t.Errorf("messageGroupAuthorLabel = %q, want %q", got, test.headerLabel)
 			}
 			test.message.Bits = 5
-			if got, want := cheerActivityText(test.message), test.cheerName+" cheered 5 bits"; got != want {
+			if got, want := widget.CheerActivityText(test.message), test.cheerName+" cheered 5 bits"; got != want {
 				t.Errorf("cheerActivityText = %q, want %q", got, want)
 			}
 		})

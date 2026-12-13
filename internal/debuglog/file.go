@@ -52,11 +52,15 @@ func Open(path string, secrets []secret.Secret, redactPath func(string) string) 
 // enforce, which is supplied by openCreate, openAppend, checkBeforeReopen and
 // openErrorIsSymlink in the build-tagged files beside this one.
 //
-// redactPath makes the path and OS error detail safe to show, and must not be
-// nil. Policy and open errors pass both through it, but an error from
-// inspecting the path after a failed open is returned as the OS gave it, so a
-// caller that prints errors still redacts the whole message.
+// redactPath makes the path and OS error detail safe to show. When nil, it
+// defaults to secret.Redactor{}.RedactDisplay. Policy and open errors pass
+// both through it, but an error from inspecting the path after a failed open
+// is returned as the OS gave it, so a caller that prints errors still redacts
+// the whole message.
 func OpenFile(path string, redactPath func(string) string) (*os.File, error) {
+	if redactPath == nil {
+		redactPath = func(s string) string { return secret.Redactor{}.RedactDisplay(s) }
+	}
 	target := logFile{path: path, redact: redactPath}
 	file, err := openCreate(path)
 	if err == nil {
@@ -121,6 +125,9 @@ func (l logFile) validateInfo(info fs.FileInfo) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("debug log path is not a regular file: %s", l.redact(l.path))
 	}
+	if !privatefs.Owned(info) {
+		return fmt.Errorf("debug log file must belong to the current user: %s", l.redact(l.path))
+	}
 	if privatefs.GroupOrOtherReadable(info.Mode()) {
 		return fmt.Errorf("debug log file permissions %04o allow group/other access; require private user-only permissions: %s", info.Mode().Perm(), l.redact(l.path))
 	}
@@ -134,9 +141,8 @@ func (l logFile) openError(err error) error {
 	if openErrorIsSymlink(err) {
 		return fmt.Errorf("debug log path must not be a symlink: %s", l.redact(l.path))
 	}
-	if statErr := l.validatePath(); statErr == nil {
-		return l.operationError("open", err)
-	} else if !os.IsNotExist(statErr) {
+	statErr := l.validatePath()
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 		return statErr
 	}
 	return l.operationError("open", err)
@@ -153,8 +159,7 @@ func (l logFile) safeErrorDetail(err error) string {
 	if err == nil {
 		return ""
 	}
-	var pathErr *os.PathError
-	if errors.As(err, &pathErr) && pathErr.Err != nil {
+	if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Err != nil {
 		return l.redact(pathErr.Err.Error())
 	}
 	return l.redact(err.Error())

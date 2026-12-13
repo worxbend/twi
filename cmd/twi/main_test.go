@@ -2,9 +2,7 @@ package main
 
 import (
 	"bufio"
-	"context"
-	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/history/sqlite"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +10,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/history/sqlite"
 )
 
 func TestProcessHelper(t *testing.T) {
@@ -24,6 +25,36 @@ func TestProcessHelper(t *testing.T) {
 	}
 	main()
 }
+func startSignalHelperProcess(t *testing.T) (*exec.Cmd, io.WriteCloser, io.ReadCloser) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(exe, "-test.run=^TestProcessHelper$")
+	for _, v := range os.Environ() {
+		if !strings.HasPrefix(v, "TWI_") && !strings.HasPrefix(v, "TWITCH_") && !strings.HasPrefix(v, "XDG_") {
+			command.Env = append(command.Env, v)
+		}
+	}
+	dir := t.TempDir()
+	command.Env = append(command.Env, "TWI_TEST_MAIN=1", "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_CACHE_HOME="+filepath.Join(dir, "cache"), "XDG_STATE_HOME="+filepath.Join(dir, "state"))
+	input, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = input.Close() })
+	output, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = command.Process.Kill() })
+	return command, input, output
+}
+
 func TestSignalExitWithBlockedInput(t *testing.T) {
 	if os.PathSeparator != '/' {
 		t.Skip("Unix process signals")
@@ -34,32 +65,8 @@ func TestSignalExitWithBlockedInput(t *testing.T) {
 		code   int
 	}{{"interrupt", os.Interrupt, 130}, {"terminate", syscall.SIGTERM, 143}} {
 		t.Run(test.name, func(t *testing.T) {
-			exe, err := os.Executable()
-			if err != nil {
-				t.Fatal(err)
-			}
-			command := exec.Command(exe, "-test.run=^TestProcessHelper$")
-			for _, v := range os.Environ() {
-				if !strings.HasPrefix(v, "TWI_") && !strings.HasPrefix(v, "TWITCH_") && !strings.HasPrefix(v, "XDG_") {
-					command.Env = append(command.Env, v)
-				}
-			}
-			dir := t.TempDir()
-			command.Env = append(command.Env, "TWI_TEST_MAIN=1", "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_CACHE_HOME="+filepath.Join(dir, "cache"), "XDG_STATE_HOME="+filepath.Join(dir, "state"))
-			input, err := command.StdinPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer input.Close()
-			output, err := command.StdoutPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err = command.Start(); err != nil {
-				t.Fatal(err)
-			}
-			defer command.Process.Kill()
-			if _, err = input.Write([]byte("first record\n")); err != nil {
+			command, input, output := startSignalHelperProcess(t)
+			if _, err := input.Write([]byte("first record\n")); err != nil {
 				t.Fatal(err)
 			}
 			received := make(chan bool, 1)
@@ -72,11 +79,12 @@ func TestSignalExitWithBlockedInput(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("receipt timeout")
 			}
-			if err = command.Process.Signal(test.signal); err != nil {
+			if err := command.Process.Signal(test.signal); err != nil {
 				t.Fatal(err)
 			}
 			exited := make(chan error, 1)
 			go func() { exited <- command.Wait() }()
+			var err error
 			select {
 			case err = <-exited:
 			case <-time.After(5 * time.Second):
@@ -101,7 +109,7 @@ func TestBrokenPipeExitContracts(t *testing.T) {
 	}
 	defer store.Close()
 	at := time.Now()
-	ctx := context.Background()
+	ctx := t.Context()
 	if err = store.BeginCapture(ctx, "alpha", "test", "irc", at.Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}

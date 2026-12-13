@@ -3,8 +3,27 @@ package render
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+// RendersTimestamp reports whether settings can draw a message timestamp.
+func (s Settings) RendersTimestamp() bool {
+	switch display.NormalizeLayoutMode(string(s.Layout)) {
+	case display.LayoutCompact:
+		return false
+	case display.LayoutGrouped:
+		return s.Width >= groupedMinWidthForTimestamp
+	default:
+		return s.Width >= inlineMinWidthForTimestamp
+	}
+}
+
+// RendersAuthorMeta reports whether settings can draw clock-dependent author
+// metadata on group headers.
+func (s Settings) RendersAuthorMeta() bool {
+	return display.NormalizeLayoutMode(string(s.Layout)) == display.LayoutGrouped && s.Width >= groupedMinWidthForAuthorMeta
+}
 
 // groupedRows renders display.LayoutGrouped: an author header row followed
 // by the message text indented beneath it. Consecutive messages from the same
@@ -15,7 +34,12 @@ func groupedRows(msg twitch.ChatMessage, opts Options, cells []clusterCell) []Ro
 	var rows []Row
 	if !opts.ContinuesGroup {
 		header := groupedHeaderFragments(msg, opts)
-		headerRows := rowBuilder{width: opts.Width, indentWidth: indent}
+		headerRows := rowBuilder{
+			width:       opts.Width,
+			indentWidth: indent,
+			current:     Row{Fragments: make([]Fragment, 0, len(header))},
+			contCap:     4,
+		}
 		headerRows.allocateScratch(header, nil)
 		headerRows.place(header)
 		rows = append(headerRows.rows, headerRows.current)
@@ -23,7 +47,12 @@ func groupedRows(msg twitch.ChatMessage, opts Options, cells []clusterCell) []Ro
 
 	content := messageContent(msg, opts, cells)
 	indentFragment := []Fragment{{Kind: FragmentText, Text: strings.Repeat(" ", indent)}}
-	body := rowBuilder{width: opts.Width}
+	contCap := rowFragmentCap(len(content))
+	body := rowBuilder{
+		width:   opts.Width,
+		current: Row{Fragments: make([]Fragment, 0, contCap)},
+		contCap: contCap,
+	}
 	body.allocateScratch(indentFragment, content)
 	body.place(indentFragment)
 	body.used, body.indentWidth = indent, indent
@@ -89,7 +118,7 @@ const (
 func groupedHeaderFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 	author := displayAuthor(msg)
 	color := usernameColor(msg, opts.Palette)
-	var fragments []Fragment
+	fragments := make([]Fragment, 0, 4+len(msg.Badges))
 	if opts.Assets.ShowAvatars && opts.Width >= groupedMinWidthForAvatar {
 		fragments = append(fragments, avatarFallbackFragment(msg, opts, author, color))
 	}

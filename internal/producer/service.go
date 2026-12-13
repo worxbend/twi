@@ -97,7 +97,8 @@ func (s *Service) prepare(ctx context.Context, msg Message) (Request, *verdict) 
 	}
 	request.Channel = channel
 	if err := s.config.Auth.ValidateIfDue(ctx); err != nil {
-		return request, refused(ClassifyAuthError(err), "auth_scope_missing", err.Error())
+		outcome := ClassifyAuthError(err)
+		return request, refused(outcome, authValidationDropCode(outcome), err.Error())
 	}
 	id, end := s.resolveBroadcaster(ctx, channel.String())
 	if end != nil {
@@ -108,6 +109,17 @@ func (s *Service) prepare(ctx context.Context, msg Message) (Request, *verdict) 
 		return request, end
 	}
 	return request, s.permit(ctx, channel.String(), s.selectRole(ctx, id))
+}
+
+func authValidationDropCode(outcome Outcome) string {
+	switch outcome {
+	case OutcomeAuthFailed:
+		return "auth_scope_missing"
+	case OutcomeLocalFailure:
+		return "credentials_error"
+	default:
+		return "auth_unavailable"
+	}
 }
 
 // validate applies the rules that need no port: action support, the

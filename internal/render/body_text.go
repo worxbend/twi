@@ -41,6 +41,9 @@ func splitSegmented(text string, cells []clusterCell, opts Options) []segmented 
 		// character is part of something else, like an email address.
 		if cluster == "@" && !prevPart {
 			if stop := mentionCellsEnd(text, cells, i+1); stop > i+1 {
+				if pieces == nil {
+					pieces = make([]segmented, 0, min(len(cells), 16))
+				}
 				end := cells[stop-1].end()
 				pieces = appendPlain(pieces, text[runStart:int(cell.offset)], cells[runCell:i], opts)
 				mention := mentionFragment(text[int(cell.offset):end], opts)
@@ -52,6 +55,9 @@ func splitSegmented(text string, cells []clusterCell, opts Options) []segmented 
 		}
 		prevPart = isMentionPart(cluster)
 		if id, ok := emoji.AssetID(cluster); ok {
+			if pieces == nil {
+				pieces = make([]segmented, 0, min(len(cells), 16))
+			}
 			end := cell.end()
 			pieces = appendPlain(pieces, text[runStart:int(cell.offset)], cells[runCell:i], opts)
 			emojiPiece := emojiFragment(cluster, emojiAssetRefWithID(id), opts)
@@ -59,6 +65,16 @@ func splitSegmented(text string, cells []clusterCell, opts Options) []segmented 
 			runStart, runCell = end, i+1
 		}
 		i++
+	}
+	if pieces == nil {
+		return []segmented{{
+			fragment: Fragment{
+				Kind:  FragmentText,
+				Text:  text,
+				Style: opts.styles.text,
+			},
+			cells: cells,
+		}}
 	}
 	pieces = appendPlain(pieces, text[runStart:], cells[runCell:], opts)
 	return coalesceSegmented(pieces)

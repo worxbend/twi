@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/paths"
 )
@@ -22,9 +23,9 @@ func (r *runner) runConfig(ctx context.Context, in invocation) exitCode {
 
 	switch args[0] {
 	case "path":
-		cfgPath, err := parseConfigPathFlag("config path", args[1:], stdout, stderr)
+		cfgPath, err := parse.ConfigPath("config path", args[1:], stdout, stderr)
 		if err != nil {
-			return parseExit(err)
+			return parse.Exit(err)
 		}
 		path := strings.TrimSpace(cfgPath)
 		if path == "" {
@@ -37,11 +38,11 @@ func (r *runner) runConfig(ctx context.Context, in invocation) exitCode {
 		fmt.Fprintln(stdout, config.RedactDisplayValue(path))
 		return exitOK
 	case "show":
-		cfgPath, err := parseConfigPathFlag("config show", args[1:], stdout, stderr)
+		cfgPath, err := parse.ConfigPath("config show", args[1:], stdout, stderr)
 		if err != nil {
-			return parseExit(err)
+			return parse.Exit(err)
 		}
-		cfg, ok := loadConfigOrReport(r.environ, cfgPath, stderr)
+		cfg, ok := parse.LoadConfig(r.environ, cfgPath, stderr)
 		if !ok {
 			return exitInternal
 		}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/termtext"
@@ -13,7 +14,7 @@ import (
 type commandPaletteState struct {
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
-	filterList
+	widget.FilterList
 }
 
 func toggleCommandPalette(m *shellModel) {
@@ -23,7 +24,7 @@ func toggleCommandPalette(m *shellModel) {
 	}
 	openOverlay(m, overlayPalette)
 	m.overlays.palette = commandPaletteState{}
-	refreshPaletteReveal(m, visibleCommandPaletteCommands(*m), time.Now())
+	refreshPaletteReveal(m, visibleCommandPaletteCommands(*m), m.now())
 }
 
 // refreshPaletteReveal (re)builds the command-palette typewriter reveal
@@ -44,9 +45,9 @@ func refreshPaletteReveal(m *shellModel, visible []commandPaletteCommand, now ti
 	}
 	contentWidth := layout.width
 	if layout.overlay.framed {
-		contentWidth = clampMin(layout.width-4, 1)
+		contentWidth = max(layout.width-4, 1)
 	}
-	lines := paletteRows(visible, m.overlays.palette.filterList, contentWidth, layout.overlay.contentHeight).Lines
+	lines := paletteRows(visible, m.overlays.palette.FilterList, contentWidth, layout.overlay.contentHeight).Lines
 	key := strings.Join(lines, "\x00")
 	if key == m.frames.paletteRevealKey {
 		m.frames.paletteRevealSeq.Advance(now)
@@ -100,15 +101,15 @@ func handleCommandPaletteKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	// shared handler counts the rows for the query it leaves behind last, so
 	// visible ends as the list the reveal draws.
 	commands := commandPaletteCommands(*m)
-	list := &m.overlays.palette.filterList
+	list := &m.overlays.palette.FilterList
 	var visible []commandPaletteCommand
 	countVisible := func() int {
 		visible = filterCommandPaletteCommands(commands, list.Query)
 		return len(visible)
 	}
-	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(""))
-	handleFilterListKey(msg, list, countVisible, page)
-	refreshPaletteReveal(m, visible, time.Now())
+	page := widget.FilterListPage(m.layout().overlay.contentHeight, widget.FilterListHeaderRows(""))
+	widget.HandleFilterListKey(msg, list, countVisible, page)
+	refreshPaletteReveal(m, visible, m.now())
 	return nil
 }
 
@@ -119,7 +120,7 @@ func pasteIntoCommandPalette(m *shellModel, text string) tea.Cmd {
 		visible = visibleCommandPaletteCommands(*m)
 		return len(visible)
 	})
-	refreshPaletteReveal(m, visible, time.Now())
+	refreshPaletteReveal(m, visible, m.now())
 	return nil
 }
 
@@ -129,7 +130,7 @@ func executeCommandPaletteSelection(m *shellModel) tea.Cmd {
 		closeOverlay(m, overlayPalette)
 		return nil
 	}
-	command := commands[drawnSelection(m.overlays.palette.Selected, len(commands))]
+	command := commands[widget.DrawnSelection(m.overlays.palette.Selected, len(commands))]
 	closeOverlay(m, overlayPalette)
 	return command.run(m)
 }
@@ -171,7 +172,7 @@ func commandPaletteCommandMatches(command commandPaletteCommand, tokens []string
 }
 
 func commandPaletteView(m shellModel, layout shellLayout) string {
-	return renderOverlayPane(m, overlayPaneSpec{
+	return renderOverlayPane(m, layout, overlayPaneSpec{
 		icon:   m.paneIcon(panePalette),
 		title:  "Command Palette",
 		accent: m.frameAccent(),
@@ -179,18 +180,18 @@ func commandPaletteView(m shellModel, layout shellLayout) string {
 		lines: func(width, height int) []string {
 			rows := commandPaletteRows(m, width, height)
 			rows.Lines = paletteRevealedLines(m, rows.Lines, width)
-			return stylePickerLines(tokens(m), rows, width)
+			return widget.StylePickerLines(tokens(m), rows, width)
 		},
 	})
 }
 
-func commandPaletteRows(m shellModel, width, height int) filterListRows {
-	return paletteRows(visibleCommandPaletteCommands(m), m.overlays.palette.filterList, width, height)
+func commandPaletteRows(m shellModel, width, height int) widget.FilterListRows {
+	return paletteRows(visibleCommandPaletteCommands(m), m.overlays.palette.FilterList, width, height)
 }
 
 // paletteRows lays out commands, the palette's visible rows, under a header
 // that shows list's query, with list's selection marked.
-func paletteRows(commands []commandPaletteCommand, list filterList, width, height int) filterListRows {
+func paletteRows(commands []commandPaletteCommand, list widget.FilterList, width, height int) widget.FilterListRows {
 	header := " Command"
 	if list.Query != "" {
 		header += ": " + list.Query
@@ -202,6 +203,6 @@ func paletteRows(commands []commandPaletteCommand, list filterList, width, heigh
 			labels[i] += "  " + command.shortcut
 		}
 	}
-	view := filterListView{Header: header, Labels: labels, Selected: list.Selected, Empty: filterListEmptyRow}
+	view := widget.FilterListView{Header: header, Labels: labels, Selected: list.Selected, Empty: widget.FilterListEmptyRow}
 	return view.Rows(width, height)
 }

@@ -38,7 +38,7 @@ func failFast(account, channel string) Permit {
 
 func TestSharedChannelPermitAndCancellation(t *testing.T) {
 	store := testStore(t.TempDir())
-	ctx := context.Background()
+	ctx := t.Context()
 	if err := store.AcquireForRole(ctx, failFast("user", "alpha")); err != nil {
 		t.Fatal(err)
 	}
@@ -60,11 +60,9 @@ func TestConcurrentReservationsShareLimit(t *testing.T) {
 	var group sync.WaitGroup
 	success := make(chan bool, 10)
 	for range 10 {
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			success <- store.AcquireForRole(context.Background(), failFast("same-account", "alpha")) == nil
-		}()
+		group.Go(func() {
+			success <- store.AcquireForRole(t.Context(), failFast("same-account", "alpha")) == nil
+		})
 	}
 	group.Wait()
 	close(success)
@@ -82,14 +80,14 @@ func TestConcurrentReservationsShareLimit(t *testing.T) {
 func TestQuotaGlobalWindowAndIndependentAccounts(t *testing.T) {
 	store := testStore(t.TempDir())
 	for i := range 20 {
-		if err := store.AcquireForRole(context.Background(), failFast("account", fmt.Sprintf("channel%d", i))); err != nil {
+		if err := store.AcquireForRole(t.Context(), failFast("account", fmt.Sprintf("channel%d", i))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := store.AcquireForRole(context.Background(), failFast("account", "other")); !errors.Is(err, ErrLimited) {
+	if err := store.AcquireForRole(t.Context(), failFast("account", "other")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("global permit: %v", err)
 	}
-	if err := store.AcquireForRole(context.Background(), failFast("different-account", "other")); err != nil {
+	if err := store.AcquireForRole(t.Context(), failFast("different-account", "other")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -98,13 +96,13 @@ func TestQuotaProcessHelper(t *testing.T) {
 	if root == "" {
 		return
 	}
-	if err := testStore(root).AcquireForRole(context.Background(), failFast("account", "alpha")); !errors.Is(err, ErrLimited) {
+	if err := testStore(root).AcquireForRole(t.Context(), failFast("account", "alpha")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("child must observe reservation: %v", err)
 	}
 }
 func TestQuotaReservationsSpanProcesses(t *testing.T) {
 	root := t.TempDir()
-	if err := testStore(root).AcquireForRole(context.Background(), failFast("account", "alpha")); err != nil {
+	if err := testStore(root).AcquireForRole(t.Context(), failFast("account", "alpha")); err != nil {
 		t.Fatal(err)
 	}
 	command := exec.Command(os.Args[0], "-test.run=^TestQuotaProcessHelper$")
@@ -143,14 +141,14 @@ func TestStoreReadsItsInjectedClock(t *testing.T) {
 	root := t.TempDir()
 	now := fixedNow
 	store := NewStore(root, func() time.Time { return now })
-	if err := store.AcquireForRole(context.Background(), failFast("account", "alpha")); err != nil {
+	if err := store.AcquireForRole(t.Context(), failFast("account", "alpha")); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.AcquireForRole(context.Background(), failFast("account", "alpha")); !errors.Is(err, ErrLimited) {
+	if err := store.AcquireForRole(t.Context(), failFast("account", "alpha")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("same instant = %v, want ErrLimited", err)
 	}
 	now = fixedNow.Add(time.Second)
-	if err := store.AcquireForRole(context.Background(), failFast("account", "alpha")); err != nil {
+	if err := store.AcquireForRole(t.Context(), failFast("account", "alpha")); err != nil {
 		t.Fatalf("after the pace = %v, want nil", err)
 	}
 }

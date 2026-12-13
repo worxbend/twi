@@ -173,12 +173,19 @@ func initials(value string) string {
 	}
 	var builder strings.Builder
 	for _, word := range words {
-		if clusters := graphemeStrings(word); len(clusters) > 0 {
-			builder.WriteString(strings.ToUpper(clusters[0]))
+		if first := firstGrapheme(word); first != "" {
+			builder.WriteString(strings.ToUpper(first))
 		}
 		if termtext.Width(builder.String()) >= 2 {
 			break
 		}
 	}
 	return termtext.Take(builder.String(), 2)
+}
+
+func firstGrapheme(value string) string {
+	for cluster := range termtext.Clusters(value) {
+		return cluster
+	}
+	return ""
 }

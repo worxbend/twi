@@ -49,9 +49,18 @@ func Redact(r *automation.Record) {
 	r.Fragments = nil
 	r.SystemText = ""
 	r.NoticeParameters = nil
-	if r.Reply != nil {
-		r.Reply.Text = ""
+	RedactReply(r)
+}
+
+// RedactReply clears the reply preview on r without mutating a caller-owned
+// Reply struct.
+func RedactReply(r *automation.Record) {
+	if r.Reply == nil {
+		return
 	}
+	reply := *r.Reply
+	reply.Text = ""
+	r.Reply = &reply
 }
 
 // AppendResult describes one input record after its entire batch commits.

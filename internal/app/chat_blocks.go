@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -54,8 +55,8 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 	}
 	viewport.ensure(m, active, layout)
 	total := viewport.TotalRows()
-	if total == 0 && active.messageFilters.active() {
-		return []string{backgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
+	if total == 0 && active.messageFilters.Active() {
+		return []string{widget.BackgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
 	}
 	if total <= height {
 		blocks, rel := viewport.Window(0, total)
@@ -74,8 +75,8 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 func visibleChatRowsFromBlocks(m shellModel, layout shellLayout, active *channelState, rowWidth, height int) []string {
 	blocks := visibleChatRowBlocks(m, layout)
 	total := chatRowBlockCount(blocks)
-	if total == 0 && active.messageFilters.active() {
-		return []string{backgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
+	if total == 0 && active.messageFilters.Active() {
+		return []string{widget.BackgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
 	}
 	if total <= height {
 		return styleChatRowWindow(m, blocks, rowWidth, 0, -1)
@@ -93,8 +94,8 @@ func chatWindowStart(total, height, scrollOffset int) int {
 	if total <= height {
 		return 0
 	}
-	offset := min(clampMin(scrollOffset, 0), total-height)
-	return clampMin(total-offset-height, 0)
+	offset := min(max(scrollOffset, 0), total-height)
+	return max(total-offset-height, 0)
 }
 
 // chatRowCount reports how many rows chatRows would produce, without paying
@@ -115,7 +116,7 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 	} else {
 		count = countVisibleChatRows(m, active, chatMessageContentWidth(m, layout))
 	}
-	if count == 0 && active.messageFilters.active() {
+	if count == 0 && active.messageFilters.Active() {
 		return 1
 	}
 	return count
@@ -125,6 +126,9 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 // visibleChatRowBlocks. It reads row lengths from the cache instead of
 // building a block per message. TestChatRowCountMatchesChatRows pins the two.
 func countVisibleChatRows(m shellModel, active *channelState, contentWidth int) int {
+	if active == nil {
+		return 0
+	}
 	counter := chatRowCounter{
 		inputs: settledRowInputs{
 			cache:    active.timeline.rowCache,
@@ -134,19 +138,25 @@ func countVisibleChatRows(m shellModel, active *channelState, contentWidth int) 
 		},
 	}
 	active.timeline.syncMentionLogin(m.settings.identity.Login)
+	if len(active.timeline.traits) != len(active.timeline.messages) {
+		active.timeline.reclassify()
+	}
 	for index := range active.timeline.messages {
 		message := &active.timeline.messages[index]
-		if !active.messageFilters.matches(active.timeline.traits[index]) {
+		if !active.messageFilters.Matches(active.timeline.traits[index]) {
 			continue
 		}
 		counter.addSettled(message)
 	}
 	for _, id := range active.timeline.activeOrder {
 		message, ok := active.timeline.activeMessages[id]
-		if !ok || !active.messageFilters.matches(active.timeline.activeTraits[id]) {
+		if !ok || !active.messageFilters.Matches(active.timeline.activeTraits[id]) {
 			continue
 		}
-		rows, _ := active.timeline.revealQueue.FrameOf(id)
+		var rows []render.Row
+		if active.timeline.revealQueue != nil {
+			rows, _ = active.timeline.revealQueue.FrameOf(id)
+		}
 		counter.addRevealed(&message, rows)
 	}
 	return counter.total

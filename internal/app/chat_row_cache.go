@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
@@ -79,6 +80,16 @@ type groupSeparatorKey struct {
 	rowWidth                                  int
 }
 
+type blockMixKey struct {
+	authorColor string
+	odd         bool
+}
+
+type blockMixColors struct {
+	background string
+	rail       string
+}
+
 type chatRowCache struct {
 	// settings are what every entry was rendered with. Any difference
 	// invalidates the whole cache, because these change together rarely
@@ -91,6 +102,7 @@ type chatRowCache struct {
 	// A palette change drops the map. At identityColorCap it is cleared.
 	identityColors  map[string]string
 	identityPalette theme.Palette
+	blockMixes      map[blockMixKey]blockMixColors
 	separators      map[groupSeparatorKey]string
 }
 
@@ -188,6 +200,7 @@ func cachedIdentityColor(c *chatRowCache, key string, palette theme.Palette) str
 	if c.identityColors == nil || c.identityPalette != palette {
 		c.identityColors = make(map[string]string)
 		c.identityPalette = palette
+		c.blockMixes = nil
 	}
 	if cached, ok := c.identityColors[key]; ok {
 		return cached
@@ -197,6 +210,31 @@ func cachedIdentityColor(c *chatRowCache, key string, palette theme.Palette) str
 	}
 	computed := theme.IdentityColor(key, []string{palette.Background, palette.Surface}, palette.Foreground)
 	c.identityColors[key] = computed
+	return computed
+}
+
+func cachedBlockMix(c *chatRowCache, palette theme.Palette, authorColor string, odd bool) blockMixColors {
+	base := palette.Background
+	if odd {
+		base = palette.Surface
+	}
+	if c == nil {
+		return blockMixColors{theme.Mix(base, authorColor, messageGroupTint), theme.Mix(palette.Border, authorColor, messageRailTint)}
+	}
+	if c.identityPalette != palette {
+		c.identityColors, c.identityPalette, c.blockMixes = make(map[string]string), palette, nil
+	}
+	key := blockMixKey{authorColor: authorColor, odd: odd}
+	if cached, ok := c.blockMixes[key]; ok {
+		return cached
+	}
+	if c.blockMixes == nil {
+		c.blockMixes = make(map[blockMixKey]blockMixColors)
+	} else if len(c.blockMixes) >= identityColorCap {
+		clear(c.blockMixes)
+	}
+	computed := blockMixColors{theme.Mix(base, authorColor, messageGroupTint), theme.Mix(palette.Border, authorColor, messageRailTint)}
+	c.blockMixes[key] = computed
 	return computed
 }
 
@@ -222,7 +260,7 @@ func styledChatLine(m shellModel, block chatRowBlock, rowIndex int, row render.R
 		rowWidth:        style.rowWidth,
 		background:      style.colors.background,
 		rail:            style.colors.rail,
-		gutter:          messageGutterWidth(style.rowWidth),
+		gutter:          widget.MessageGutterWidth(style.rowWidth),
 		groupEnd:        block.groupEnd,
 		separatorBefore: block.separatorBefore,
 	}

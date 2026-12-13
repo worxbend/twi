@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
 )
@@ -38,14 +39,14 @@ func TestTerminalRowStringPaddingCarriesExplicitBackground(t *testing.T) {
 	backgroundCode := backgroundOnlySGRCode(t, background)
 
 	row := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hi"}}}
-	out := terminalRowString(row, 10, background)
+	out := widget.TerminalRowString(row, 10, background)
 	if got := strings.Count(out, backgroundCode+"m"); got < 1 {
 		t.Fatalf("terminalRowString padding missing background code %q: %q", backgroundCode, out)
 	}
 
 	// Without a background, no styling should be added at all (padding stays
 	// plain, matching pre-fix behavior for callers that don't want it).
-	unstyled := terminalRowString(row, 10, "")
+	unstyled := widget.TerminalRowString(row, 10, "")
 	if strings.Contains(unstyled, "\x1b[") {
 		t.Fatalf("terminalRowString with empty background unexpectedly styled output: %q", unstyled)
 	}
@@ -55,14 +56,14 @@ func TestBackgroundStyledLineWrapsPlainTextOnly(t *testing.T) {
 	background := "#111018"
 	backgroundCode := backgroundOnlySGRCode(t, background)
 
-	styled := backgroundStyledLine("hello", background)
+	styled := widget.BackgroundStyledLine("hello", background)
 	if !strings.Contains(styled, backgroundCode+"m") {
 		t.Fatalf("backgroundStyledLine missing background code %q: %q", backgroundCode, styled)
 	}
-	if got := backgroundStyledLine("", background); got != "" {
+	if got := widget.BackgroundStyledLine("", background); got != "" {
 		t.Fatalf("backgroundStyledLine(\"\", ...) = %q, want empty", got)
 	}
-	if got := backgroundStyledLine("hello", ""); got != "hello" {
+	if got := widget.BackgroundStyledLine("hello", ""); got != "hello" {
 		t.Fatalf("backgroundStyledLine(..., \"\") = %q, want unchanged plain text", got)
 	}
 }
@@ -74,7 +75,7 @@ func TestSplashViewWordmarkAndTaglineCarryExplicitBackground(t *testing.T) {
 
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(splashDuration)
+	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
 
 	view := model.View().Content
 	// The wordmark/tagline/progress-bar lines are each rendered independently
@@ -90,7 +91,7 @@ func TestSplashViewWordmarkLineHasNoUnstyledGapBetweenResets(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(splashDuration)
+	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
 
 	view := splashView(model)
 	var wordmarkLine string
@@ -121,7 +122,7 @@ func TestCenteredPlainLineStyledAsOneUnstyledFreeSpan(t *testing.T) {
 
 	// Fixed correct usage: pad the plain text first, then style the result
 	// in one Render() call.
-	fixed := style.Render(centeredPlainLine("twi", 26))
+	fixed := style.Render(widget.CenteredPlainLine("twi", 26))
 	if lipgloss.Width(fixed) != 26 {
 		t.Fatalf("centeredPlainLine visible width = %d, want 26", lipgloss.Width(fixed))
 	}
@@ -168,7 +169,7 @@ func TestViewDeclaresTerminalModesAndThemeBackground(t *testing.T) {
 		var output bytes.Buffer
 		model.terminalOutput = &output
 		if splash {
-			model.frames.splashUntil = time.Now().Add(splashDuration)
+			model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
 		}
 		view := model.View()
 		if !view.AltScreen || !view.ReportFocus || view.MouseMode != tea.MouseModeCellMotion || view.DisableBracketedPasteMode {

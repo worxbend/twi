@@ -30,12 +30,13 @@ type AppTokenConfig struct {
 }
 
 func NewAppTokenClient(config AppTokenConfig) *AppTokenClient {
-	if config.HTTPClient == nil {
-		config.HTTPClient = &http.Client{Timeout: 15 * time.Second}
+	return &AppTokenClient{
+		client:      noRedirectClient(config.HTTPClient, defaultHTTPTimeout),
+		clientID:    config.ClientID,
+		secret:      config.ClientSecret,
+		tokenURL:    endpointOrDefault(config.TokenURL, auth.DefaultTwitchOAuthTokenURL),
+		validateURL: endpointOrDefault(config.ValidateURL, auth.DefaultTwitchOAuthValidateURL),
 	}
-	client := *config.HTTPClient
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &AppTokenClient{client: &client, clientID: config.ClientID, secret: config.ClientSecret, tokenURL: endpointOrDefault(config.TokenURL, auth.DefaultTwitchOAuthTokenURL), validateURL: endpointOrDefault(config.ValidateURL, auth.DefaultTwitchOAuthValidateURL)}
 }
 func (c *AppTokenClient) Acquire(ctx context.Context) (secret.Secret, time.Time, error) {
 	if c.clientID == "" || !c.secret.Present() {
@@ -63,7 +64,10 @@ func (c *AppTokenClient) Acquire(ctx context.Context) (secret.Secret, time.Time,
 		Expires int64  `json:"expires_in"`
 		Type    string `json:"token_type"`
 	}
-	if jsonbody.Decode(response.Body, 64*1024, &result) != nil || result.Token == "" || result.Expires <= 0 || result.Expires > 365*24*60*60 || !strings.EqualFold(result.Type, "bearer") {
+	if err := jsonbody.Decode(response.Body, 64*1024, &result); err != nil {
+		return secret.NewSecret(""), time.Time{}, twitch.NewSafeError("invalid app token response", err)
+	}
+	if result.Token == "" || result.Expires <= 0 || result.Expires > 365*24*60*60 || !strings.EqualFold(result.Type, "bearer") {
 		return secret.NewSecret(""), time.Time{}, errors.New("invalid app token response")
 	}
 	token := secret.NewSecret(result.Token)
@@ -95,8 +99,8 @@ func (c *AppTokenClient) Validate(ctx context.Context, token secret.Secret) erro
 		Login    string `json:"login"`
 		Expires  int64  `json:"expires_in"`
 	}
-	if jsonbody.Decode(response.Body, 64*1024, &result) != nil {
-		return errors.New("invalid app validation response")
+	if err := jsonbody.Decode(response.Body, 64*1024, &result); err != nil {
+		return twitch.NewSafeError("invalid app validation response", err)
 	}
 	if result.ClientID != c.clientID || result.UserID != "" || result.Login != "" || result.Expires <= 0 {
 		return fmt.Errorf("token is not an app token for this client: %w", twitch.ErrAuthFailed)

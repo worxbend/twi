@@ -29,7 +29,7 @@ func (h Hooks) Login(ctx context.Context, in Invocation) exitCode {
 		return parse.Exit(err)
 	}
 	if err := parse.ValidateAccount(opts.Account); err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, parse.RedactErrorText(err.Error()))
 		return exitUsage
 	}
 	overrides := config.Overrides{ConfigPath: opts.configPath}
@@ -50,7 +50,7 @@ func (h Hooks) Login(ctx context.Context, in Invocation) exitCode {
 	if opts.writeDefaultConfig && !opts.dryRun {
 		wrote, err := writeDefaultConfigIfMissing(cfg)
 		if err != nil {
-			fmt.Fprintf(stderr, "write default config: %s\n", config.RedactDisplayValue(err.Error()))
+			fmt.Fprintf(stderr, "write default config: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
 			return exitInternal
 		}
 		if wrote {
@@ -121,9 +121,9 @@ func (h Hooks) loginAndSave(parent context.Context, cfg config.Config, opts Opti
 	return report.finish(parent, result, err)
 }
 
-// loginSession opens the store a login of opts.Account saves to. Both flows
+// LoginSession opens the store a login of opts.Account saves to. Both flows
 // call it before any network step, so a broken store stops the login before
-// the user authorizes anything. withTimeout bounds the login by
+// the user authorizes anything. NewLoginContext bounds the login by
 // opts.Timeout. On failure it reports and returns false.
 func (h Hooks) LoginSession(ctx context.Context, opts Options, report *Reporter) (credentials.LoginSession, bool) {
 	store, err := h.prepareLoginStore(opts.Account)

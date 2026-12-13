@@ -336,3 +336,50 @@ func TestContainsCredentialMarkerIncludesDeviceCode(t *testing.T) {
 		t.Error("ContainsCredentialMarker(\"device-code=tok\", MarkerStrict) = false, want true")
 	}
 }
+
+func TestContainsCredentialMarkerAuthorizationOAuthAndEscSplit(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		mode  MarkerMode
+		want  bool
+	}{
+		{"strict authorization oauth", "Authorization: OAuth tok", MarkerStrict, true},
+		{"strict authorization oauth lowercase", "authorization: oauth tok", MarkerStrict, true},
+		{"strict esc-split authorization oauth", "Authorization:\x1b OAuth tok", MarkerStrict, true},
+		{"strict esc-split oauth scheme", "oa\x1buth:tok", MarkerStrict, true},
+		{"strict esc-split key", "code-\x1bverifier=abc", MarkerStrict, true},
+		{"loose esc-split key", "device\x1b_code", MarkerLoose, true},
+		{"strict plain prose authorization", "authorization failed", MarkerStrict, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ContainsCredentialMarker(tc.input, tc.mode); got != tc.want {
+				t.Errorf("ContainsCredentialMarker(%q, %v) = %v, want %v", tc.input, tc.mode, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRedactorRedactsHyphenCredentialKeysAndEscSplitMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"code-verifier", "code-verifier=abc", "code-verifier=" + RedactedSecret},
+		{"code-challenge", "code-challenge=xyz", "code-challenge=" + RedactedSecret},
+		{"authorization-code", "authorization-code=secret123", "authorization-code=" + RedactedSecret},
+		{"device-code", "device-code=dev456", "device-code=" + RedactedSecret},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NewRedactor().Redact(tc.input); got != tc.want {
+				t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+
+	got := NewRedactor().RedactDisplay("code-\x1bverifier=abc Authorization:\x1b OAuth tok123")
+	if strings.Contains(got, "abc") || strings.Contains(got, "tok123") || strings.Contains(got, "\x1b") {
+		t.Fatalf("RedactDisplay = %q, want ESC-split markers redacted without controls", got)
+	}
+}

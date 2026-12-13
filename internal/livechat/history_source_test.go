@@ -1,6 +1,7 @@
 package livechat
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -45,5 +46,19 @@ func TestHistoryMapperRetainsNoticeSystemTextAndActionActor(t *testing.T) {
 	action := historyModerationEvent(automation.Record{Type: string(twitch.ModerationAction), Action: "vip", Moderator: &automation.Author{ID: "moderator-id", Login: "moderator"}, Reason: "reason"})
 	if action.Type != twitch.ModerationAction || action.Action != "vip" || action.ModeratorID != "moderator-id" || action.ModeratorLogin != "moderator" || action.Reason != "reason" {
 		t.Fatalf("action mapping=%+v", action)
+	}
+}
+
+func TestHistorySourceRejectsNilOpener(t *testing.T) {
+	t.Parallel()
+	if src, err := NewHistorySource(context.Background(), nil, []string{"alpha"}, 10); err == nil || src != nil {
+		t.Fatalf("NewHistorySource(nil opener) = %v, %v; want error", src, err)
+	}
+	if _, _, err := openHistoryFeed(context.Background(), nil, []string{"alpha"}, 10); err == nil {
+		t.Fatal("openHistoryFeed(nil opener) = nil, want error")
+	}
+	nilStore := func() (HistoryStore, error) { return nil, nil }
+	if _, _, err := openHistoryFeed(context.Background(), nilStore, []string{"alpha"}, 10); err == nil {
+		t.Fatal("openHistoryFeed(nil store) = nil, want error")
 	}
 }

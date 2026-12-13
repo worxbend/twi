@@ -25,7 +25,7 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	channel := normalizeChannel(message.Channel)
+	channel, err := validateWireChannel(message.Channel)
 	replyTo := strings.TrimSpace(message.ReplyToMessageID)
 	c.logger.Log(ctx, "twitch.irc.send",
 		slog.String("channel", channel),
@@ -33,8 +33,8 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 		slog.Bool("action", message.Action),
 		slog.Int("text_length", len([]rune(message.Text))),
 	)
-	if channel == "" {
-		return errMissingChannel
+	if err != nil {
+		return err
 	}
 	text := strings.TrimSpace(message.Text)
 	if text == "" {

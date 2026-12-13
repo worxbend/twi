@@ -39,7 +39,7 @@ func (s *channelState) visibleMessageBlocks(mentionLogin string) []chatRowBlock 
 	for index := range s.timeline.messages {
 		message := &s.timeline.messages[index]
 		groupIndex := groups.next(*message)
-		if s.messageFilters.matches(s.timeline.traits[index]) {
+		if s.messageFilters.Matches(s.timeline.traits[index]) {
 			blocks = append(blocks, chatRowBlock{message: message, groupIndex: groupIndex})
 		}
 	}
@@ -65,7 +65,7 @@ func appendAnimatingBlocks(blocks []chatRowBlock, groups *chatGroupCounter, stat
 			continue
 		}
 		groupIndex := groups.next(message)
-		if !state.messageFilters.matches(state.timeline.activeTraits[id]) {
+		if !state.messageFilters.Matches(state.timeline.activeTraits[id]) {
 			continue
 		}
 		rows, _ := state.timeline.revealQueue.FrameOf(id)

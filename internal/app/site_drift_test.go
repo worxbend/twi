@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -212,7 +213,7 @@ func siteChordIsDocumented(chord string) bool {
 	if _, ok := bindingForKeys(chord); ok {
 		return true
 	}
-	for _, binding := range keyBindings {
+	for _, binding := range widget.KeyBindings {
 		if slashSeparatedAlternative(binding.Keys, chord) {
 			return true
 		}

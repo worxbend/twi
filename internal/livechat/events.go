@@ -30,7 +30,7 @@ func stateFromConnectionEvent(event twitch.ConnectionEvent) ConnectionState {
 		state := ConnectionState{
 			Status: ConnectionDisconnected,
 			Detail: "Twitch IRC disconnected",
-			Err:    event.Err,
+			Err:    credentialSafeError(event.Err),
 			At:     at,
 		}
 		if event.Err != nil {

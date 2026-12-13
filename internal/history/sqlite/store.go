@@ -5,6 +5,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sync"
 	"time"
 
@@ -37,22 +38,19 @@ func (s *Store) Close() error {
 	if s == nil {
 		return nil
 	}
-	err := s.appendSQL.close()
+	stmtErr := s.appendSQL.close()
 	s.appendSQL = nil
+	var dbErr error
 	if s.db != nil {
-		if e := s.db.Close(); err == nil {
-			err = e
-		}
+		dbErr = s.db.Close()
 		s.db = nil
 	}
+	var lockErr error
 	if s.lock != nil {
-		e := s.lock.Unlock()
+		lockErr = s.lock.Unlock()
 		s.lock = nil
-		if err == nil {
-			err = e
-		}
 	}
-	return err
+	return errors.Join(stmtErr, dbErr, lockErr)
 }
 func (s *Store) UUID() string { return s.uuid }
 func (s *Store) Cursor(seq int64) string {

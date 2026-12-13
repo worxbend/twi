@@ -16,7 +16,7 @@ import (
 
 func openFake(t *testing.T, store *fakeStore, channels ...string) *Recorder {
 	t.Helper()
-	r, err := Open(context.Background(), store, mustChannels(t, channels...), automation.TransportIRC, Options{})
+	r, err := Open(t.Context(), store, mustChannels(t, channels...), automation.TransportIRC, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,30 +387,32 @@ func TestRecorderControlDoesNotWaitOnStoreIO(t *testing.T) {
 // TestRecorderObserveWaitsForRoom pins the headless hand-off: Observe waits
 // for queue room instead of ending capture, and gives up with its context.
 func TestRecorderObserveWaitsForRoom(t *testing.T) {
-	store := &fakeStore{gateCall: "begin:alpha", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
-	r := openFake(t, store, "alpha")
-	ctx := context.Background()
-	if err := r.Observe(ctx, readyEvent("alpha", time.Now().UTC())); err != nil {
-		t.Fatal(err)
-	}
-	<-store.entered
-	for range queueSize {
-		if err := r.Observe(ctx, messageEvent("alpha", "m", time.Now().UTC())); err != nil {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{gateCall: "begin:alpha", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+		r := openFake(t, store, "alpha")
+		ctx := t.Context()
+		if err := r.Observe(ctx, readyEvent("alpha", time.Now().UTC())); err != nil {
 			t.Fatal(err)
 		}
-	}
-	waiting, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
-	defer cancel()
-	if err := r.Observe(waiting, messageEvent("alpha", "m", time.Now().UTC())); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Observe on a full queue = %v, want its context's error", err)
-	}
-	close(store.gate)
-	if err := r.Close(); err != nil {
-		t.Fatalf("Close() = %v; a full queue must not end headless capture", err)
-	}
-	if err := r.Observe(ctx, messageEvent("alpha", "m", time.Now().UTC())); !errors.Is(err, ErrStopped) {
-		t.Fatalf("Observe after Close = %v, want ErrStopped", err)
-	}
+		<-store.entered
+		for range queueSize {
+			if err := r.Observe(ctx, messageEvent("alpha", "m", time.Now().UTC())); err != nil {
+				t.Fatal(err)
+			}
+		}
+		waiting, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+		defer cancel()
+		if err := r.Observe(waiting, messageEvent("alpha", "m", time.Now().UTC())); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Observe on a full queue = %v, want its context's error", err)
+		}
+		close(store.gate)
+		if err := r.Close(); err != nil {
+			t.Fatalf("Close() = %v; a full queue must not end headless capture", err)
+		}
+		if err := r.Observe(ctx, messageEvent("alpha", "m", time.Now().UTC())); !errors.Is(err, ErrStopped) {
+			t.Fatalf("Observe after Close = %v, want ErrStopped", err)
+		}
+	})
 }
 
 // TestRecorderChannelCapKeepsItsText pins the 100-channel cap and its
@@ -422,13 +424,13 @@ func TestRecorderChannelCapKeepsItsText(t *testing.T) {
 	}
 	channels := mustChannels(t, names...)
 	const want = "recorder attachment requires explicit channels"
-	if _, err := Open(context.Background(), &fakeStore{}, channels, automation.TransportIRC, Options{}); err == nil || err.Error() != want {
+	if _, err := Open(t.Context(), &fakeStore{}, channels, automation.TransportIRC, Options{}); err == nil || err.Error() != want {
 		t.Fatalf("recorder over the cap: %v", err)
 	}
-	if _, err := Open(context.Background(), &fakeStore{}, channels[:100], "smoke", Options{}); err == nil || err.Error() != want {
+	if _, err := Open(t.Context(), &fakeStore{}, channels[:100], "smoke", Options{}); err == nil || err.Error() != want {
 		t.Fatalf("recorder with an unknown transport: %v", err)
 	}
-	if _, err := Open(context.Background(), &fakeStore{}, nil, automation.TransportIRC, Options{}); err == nil || err.Error() != want {
+	if _, err := Open(t.Context(), &fakeStore{}, nil, automation.TransportIRC, Options{}); err == nil || err.Error() != want {
 		t.Fatalf("recorder without channels: %v", err)
 	}
 }
@@ -500,12 +502,12 @@ func TestOpenValidatesMaintenance(t *testing.T) {
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Open(context.Background(), &fakeStore{}, channels, automation.TransportIRC, Options{Maintenance: tc.m}); err == nil {
+			if _, err := Open(t.Context(), &fakeStore{}, channels, automation.TransportIRC, Options{Maintenance: tc.m}); err == nil {
 				t.Fatalf("Open accepted invalid maintenance %+v", tc.m)
 			}
 		})
 	}
-	r, err := Open(context.Background(), &fakeStore{}, channels, automation.TransportIRC, Options{
+	r, err := Open(t.Context(), &fakeStore{}, channels, automation.TransportIRC, Options{
 		Maintenance: &Maintenance{Store: noopPruner{}, Interval: time.Hour},
 	})
 	if err != nil {
@@ -521,7 +523,7 @@ func TestRecorderObserveRejectedOnceShutdownBegins(t *testing.T) {
 		store := &fakeStore{gateCall: "end:clean=true", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
 		r := openFake(t, store, "alpha")
 		at := time.Now().UTC()
-		if err := r.Observe(context.Background(), readyEvent("alpha", at)); err != nil {
+		if err := r.Observe(t.Context(), readyEvent("alpha", at)); err != nil {
 			t.Fatal(err)
 		}
 		closed := make(chan error, 1)
@@ -530,7 +532,7 @@ func TestRecorderObserveRejectedOnceShutdownBegins(t *testing.T) {
 
 		// Drain has finished and EndCapture is still running (r.done is open).
 		// Observe must reject late events instead of queuing them post-drain.
-		if err := r.Observe(context.Background(), messageEvent("alpha", "late", at)); !errors.Is(err, ErrStopped) {
+		if err := r.Observe(t.Context(), messageEvent("alpha", "late", at)); !errors.Is(err, ErrStopped) {
 			t.Fatalf("Observe during shutdown = %v, want ErrStopped", err)
 		}
 		close(store.gate)
@@ -548,18 +550,18 @@ func TestRecorderObserveBlockedOnFullQueueUnblocksOnClose(t *testing.T) {
 		store := &fakeStore{gateCall: "begin:alpha", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
 		r := openFake(t, store, "alpha")
 		at := time.Now().UTC()
-		if err := r.Observe(context.Background(), readyEvent("alpha", at)); err != nil {
+		if err := r.Observe(t.Context(), readyEvent("alpha", at)); err != nil {
 			t.Fatal(err)
 		}
 		<-store.entered
 		for range queueSize {
-			if err := r.Observe(context.Background(), messageEvent("alpha", "m", at)); err != nil {
+			if err := r.Observe(t.Context(), messageEvent("alpha", "m", at)); err != nil {
 				t.Fatal(err)
 			}
 		}
 		observeErr := make(chan error, 1)
 		go func() {
-			observeErr <- r.Observe(context.Background(), messageEvent("alpha", "blocked", at))
+			observeErr <- r.Observe(t.Context(), messageEvent("alpha", "blocked", at))
 		}()
 		synctest.Wait()
 
@@ -582,7 +584,7 @@ func TestRecorderContextDeadlineExceededIsCleanShutdown(t *testing.T) {
 				return ctx.Err()
 			},
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), history.HeartbeatInterval+50*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), history.HeartbeatInterval+50*time.Millisecond)
 		defer cancel()
 		r, err := Open(ctx, store, mustChannels(t, "alpha"), automation.TransportIRC, Options{})
 		if err != nil {
@@ -634,4 +636,47 @@ func TestRecorderShutdownBudgetCancelsStuckInFlightCommit(t *testing.T) {
 		}
 		synctest.Wait()
 	})
+}
+
+func TestWriterClearsBuffersAndComputesEarliestReceivedAt(t *testing.T) {
+	store := &fakeStore{}
+	w := newWriter(store, automation.TransportIRC, map[string]bool{"alpha": true}, Options{})
+	base := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	rec := automation.Record{
+		ID:         "m1",
+		Text:       "retained",
+		Reply:      &automation.Reply{ParentID: "p1", Text: "parent"},
+		ReceivedAt: base.Add(-2 * time.Second),
+	}
+	w.pending = append(w.pending, rec)
+	if err := w.flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pending) != 0 || w.pending[:1][0].Reply != nil || w.pending[:1][0].Text != "" {
+		t.Fatalf("flush left stale reference in w.pending backing array: %+v", w.pending[:1][0])
+	}
+
+	w.inflight = append(w.inflight, rec)
+	if err := w.settled(nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.inflight) != 0 || w.inflight[:1][0].Reply != nil || w.inflight[:1][0].Text != "" {
+		t.Fatalf("settled left stale reference in w.inflight backing array: %+v", w.inflight[:1][0])
+	}
+
+	inflight := []automation.Record{{ReceivedAt: base.Add(-time.Second)}, {}}
+	pending := []automation.Record{{ReceivedAt: base.Add(-3 * time.Second)}}
+	got := earliestReceivedAt(earliestReceivedAt(base, inflight), pending)
+	if !got.Equal(base.Add(-3 * time.Second)) {
+		t.Fatalf("earliestReceivedAt = %v, want %v", got, base.Add(-3*time.Second))
+	}
+	if !raceEnabled {
+		allocs := testing.AllocsPerRun(50, func() {
+			start := earliestReceivedAt(base, inflight)
+			_ = earliestReceivedAt(start, pending)
+		})
+		if allocs != 0 {
+			t.Fatalf("earliestReceivedAt allocs = %v, want 0", allocs)
+		}
+	}
 }

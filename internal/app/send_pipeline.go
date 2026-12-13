@@ -17,7 +17,7 @@ func (p *sendPipeline) report(state composerSendState, feedback string) {
 
 // statusText is the send feedback as the status line labels it, or ""
 // before any send has reported.
-func (p sendPipeline) statusText() string {
+func (p *sendPipeline) statusText() string {
 	if p.feedback == "" {
 		return ""
 	}

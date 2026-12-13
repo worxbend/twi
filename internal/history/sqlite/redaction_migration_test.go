@@ -20,7 +20,7 @@ import (
 func legacyPrivacyFixture(t *testing.T, mode string) (string, string, int64, history.StoredRecord) {
 	t.Helper()
 	s := fixture(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	at := time.Now().UTC()
 	notice := message("alpha", "notice-id", at)
 	notice.Type = "user_notice"
@@ -71,7 +71,7 @@ func legacyPrivacyFixture(t *testing.T, mode string) (string, string, int64, his
 func TestSchema7ReconcilesLegacyNoticePrivacy(t *testing.T) {
 	for _, mode := range []string{"tombstone", "user", "channel", "subtype", "deleted-alias"} {
 		t.Run(mode, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			path, uuid, high, notice := legacyPrivacyFixture(t, mode)
 			s, err := OpenWriter(path)
 			if err != nil {
@@ -107,7 +107,7 @@ func TestSchema7ReconcilesLegacyNoticePrivacy(t *testing.T) {
 func TestReadonlySchema6ProtectsLegacyPrivacyWithoutMigration(t *testing.T) {
 	for _, mode := range []string{"tombstone", "user", "channel", "subtype", "deleted-alias"} {
 		t.Run(mode, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			path, _, _, notice := legacyPrivacyFixture(t, mode)
 			s, err := Open(path)
 			if err != nil {
@@ -153,7 +153,7 @@ func TestReadonlySchema6ProtectsLegacyPrivacyWithoutMigration(t *testing.T) {
 
 func TestSchema7KeepsUnrelatedAndPostDeleteNotifications(t *testing.T) {
 	s := fixture(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	at := time.Now().UTC()
 	for i, id := range []string{"actual-notice-uuid", "sub"} {
 		r := message("alpha", id, at.Add(time.Duration(i)*2*time.Second))
@@ -233,7 +233,7 @@ func TestLegacySubtypeUnknownParentReplyProtection(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.Close()
-			rows, _, err := s.ReadAfter(context.Background(), history.Query{AllEvents: true}, 0, 100)
+			rows, _, err := s.ReadAfter(t.Context(), history.Query{AllEvents: true}, 0, 100)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -245,7 +245,7 @@ func TestLegacySubtypeUnknownParentReplyProtection(t *testing.T) {
 			if writerMode {
 				late := message("alpha", "late-unmatched-reply", time.Now().UTC())
 				late.Reply = &automation.Reply{ParentID: "another-unretained-uuid", Text: "removed legacy notice"}
-				r, _, err := s.Append(context.Background(), late)
+				r, _, err := s.Append(t.Context(), late)
 				if err != nil || r.Record.Reply.Text != "" {
 					t.Fatal("late reply restored legacy removed text", r, err)
 				}
@@ -254,36 +254,75 @@ func TestLegacySubtypeUnknownParentReplyProtection(t *testing.T) {
 	}
 }
 
+func legacyUserClearFixture(t *testing.T) (path string, normal, notice, other automation.Record) {
+	t.Helper()
+	ctx := t.Context()
+	s := fixture(t)
+	at := time.Now().UTC()
+	normal = message("alpha", "cleared-message", at)
+	notice = normal
+	notice.ID = "cleared-notice"
+	notice.Type = "user_notice"
+	notice.SystemText = "removed by user clear"
+	notice.NoticeParameters = map[string]string{"copy": notice.Text}
+	other = normal
+	other.ID = "other-author"
+	other.Author.ID = "other"
+	reply := other
+	reply.ID = "reply-to-cleared"
+	reply.Reply = &automation.Reply{ParentID: notice.ID, Text: notice.Text}
+	if _, err := s.AppendBatch(ctx, []automation.Record{normal, notice, other, reply}); err != nil {
+		t.Fatal(err)
+	}
+	control := automation.Record{Type: "user_messages_cleared", Channel: normal.Channel, TargetUserID: "user", EventAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}
+	payload, _ := json.Marshal(control)
+	if _, err := s.db.Exec("INSERT INTO events(channel,channel_id,kind,message_id,delivery_id,event_at,received_at,deleted,payload) VALUES('alpha','alpha','user_messages_cleared','','',?,?,0,?); PRAGMA user_version=6", control.EventAt.UnixNano(), control.ReceivedAt.UnixNano(), payload); err != nil {
+		t.Fatal(err)
+	}
+	path = s.path
+	s.Close()
+	return path, normal, notice, other
+}
+
+func assertLegacyUserClearReconciled(t *testing.T, reader *Store, normal, notice, other automation.Record) {
+	t.Helper()
+	ctx := t.Context()
+	rows, _, err := reader.ReadAfter(ctx, history.Query{AllEvents: true}, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Record.ID == normal.ID || r.Record.ID == notice.ID {
+			if !r.Record.Deleted || r.Record.Text != "" || r.Record.SystemText != "" || len(r.Record.NoticeParameters) > 0 {
+				t.Fatal("legacy base clear leaked", r)
+			}
+		}
+		if r.Record.ID == other.ID && r.Record.Deleted {
+			t.Fatal("user clear became channel clear", r)
+		}
+		if r.Record.Reply != nil && r.Record.Reply.Text != "" {
+			t.Fatal("legacy base clear leaked preview", r)
+		}
+	}
+	visible, _, err := reader.ReadAfter(ctx, history.Query{}, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range visible {
+		if r.Record.Author.ID == "user" {
+			t.Fatal("cleared message visible", r)
+		}
+	}
+}
+
 func TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery(t *testing.T) {
 	for _, writerMode := range []bool{false, true} {
 		t.Run(fmt.Sprint(writerMode), func(t *testing.T) {
-			ctx := context.Background()
-			s := fixture(t)
-			at := time.Now().UTC()
-			normal := message("alpha", "cleared-message", at)
-			notice := normal
-			notice.ID = "cleared-notice"
-			notice.Type = "user_notice"
-			notice.SystemText = "removed by user clear"
-			notice.NoticeParameters = map[string]string{"copy": notice.Text}
-			other := normal
-			other.ID = "other-author"
-			other.Author.ID = "other"
-			reply := other
-			reply.ID = "reply-to-cleared"
-			reply.Reply = &automation.Reply{ParentID: notice.ID, Text: notice.Text}
-			if _, err := s.AppendBatch(ctx, []automation.Record{normal, notice, other, reply}); err != nil {
-				t.Fatal(err)
-			}
-			control := automation.Record{Type: "user_messages_cleared", Channel: normal.Channel, TargetUserID: "user", EventAt: at.Add(time.Second), ReceivedAt: at.Add(time.Second)}
-			payload, _ := json.Marshal(control)
-			if _, err := s.db.Exec("INSERT INTO events(channel,channel_id,kind,message_id,delivery_id,event_at,received_at,deleted,payload) VALUES('alpha','alpha','user_messages_cleared','','',?,?,0,?); PRAGMA user_version=6", control.EventAt.UnixNano(), control.ReceivedAt.UnixNano(), payload); err != nil {
-				t.Fatal(err)
-			}
-			path := s.path
-			s.Close()
-			var reader *Store
-			var err error
+			path, normal, notice, other := legacyUserClearFixture(t)
+			var (
+				reader *Store
+				err    error
+			)
 			if writerMode {
 				reader, err = OpenWriter(path)
 			} else {
@@ -293,36 +332,11 @@ func TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery(t *testi
 				t.Fatal(err)
 			}
 			defer reader.Close()
-			rows, _, err := reader.ReadAfter(ctx, history.Query{AllEvents: true}, 0, 100)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, r := range rows {
-				if r.Record.ID == normal.ID || r.Record.ID == notice.ID {
-					if !r.Record.Deleted || r.Record.Text != "" || r.Record.SystemText != "" || len(r.Record.NoticeParameters) > 0 {
-						t.Fatal("legacy base clear leaked", r)
-					}
-				}
-				if r.Record.ID == other.ID && r.Record.Deleted {
-					t.Fatal("user clear became channel clear", r)
-				}
-				if r.Record.Reply != nil && r.Record.Reply.Text != "" {
-					t.Fatal("legacy base clear leaked preview", r)
-				}
-			}
-			visible, _, err := reader.ReadAfter(ctx, history.Query{}, 0, 100)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, r := range visible {
-				if r.Record.Author.ID == "user" {
-					t.Fatal("cleared message visible", r)
-				}
-			}
+			assertLegacyUserClearReconciled(t, reader, normal, notice, other)
 			if writerMode {
 				late := notice
 				late.ID = "late-cleared-notice"
-				r, _, err := reader.Append(ctx, late)
+				r, _, err := reader.Append(t.Context(), late)
 				if err != nil || !r.Record.Deleted || r.Record.Text != "" || r.Record.SystemText != "" {
 					t.Fatal("late notice restored after legacy clear", r, err)
 				}
@@ -333,7 +347,7 @@ func TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery(t *testi
 
 func TestCurrentUserMessagesClearAndMissingTargetGuard(t *testing.T) {
 	s := fixture(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	at := time.Now().UTC()
 	r := message("alpha", "current", at)
 	n := r
@@ -369,7 +383,7 @@ func TestCurrentUserMessagesClearAndMissingTargetGuard(t *testing.T) {
 }
 
 func TestMigratedEmptyNoticeCannotReappearWithMissingIdentity(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	s := fixture(t)
 	at := time.Now().UTC()
 	notice := message("alpha", "", at)
@@ -443,7 +457,7 @@ func TestOpenExistingWriterNeverCreatesMissingOrEmptyStores(t *testing.T) {
 func TestCanceledExistingWriterDoesNotTouchFilesystem(t *testing.T) {
 	parent := t.TempDir()
 	path := filepath.Join(parent, "missing", "history.db")
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if store, err := OpenExistingWriterContext(ctx, path); !errors.Is(err, context.Canceled) {
 		if store != nil {

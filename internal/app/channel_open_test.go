@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
@@ -87,7 +88,7 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 		t.Fatalf("send with no channel returned command %#v, want nil", cmd)
 	}
 	notice := activeChannelState(model).composer.notice
-	if notice.Kind != noticeError || !strings.Contains(notice.Text, "no channel open") {
+	if notice.Kind != widget.NoticeError || !strings.Contains(notice.Text, "no channel open") {
 		t.Fatalf("notice = %+v, want the no-channel error", notice)
 	}
 }

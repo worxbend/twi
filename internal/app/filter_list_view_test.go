@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/termtext"
@@ -66,25 +67,25 @@ func runPickerPins(t *testing.T, pins []pickerLinesPin, lines func(m shellModel,
 func TestPickerSelectedLineMirrorsTheDrawnWindow(t *testing.T) {
 	// No results, or a pane too short for a list under its header, has no
 	// highlighted row at all.
-	if got := pickerSelectedLine(0, 0, 6); got != -1 {
+	if got := widget.PickerSelectedLine(0, 0, 6); got != -1 {
 		t.Fatalf("pickerSelectedLine with no rows = %d, want -1", got)
 	}
-	if got := pickerSelectedLine(0, 5, 1); got != -1 {
+	if got := widget.PickerSelectedLine(0, 5, 1); got != -1 {
 		t.Fatalf("pickerSelectedLine with a header-only pane = %d, want -1", got)
 	}
 	// With everything visible the highlight is one row past the header.
-	if got := pickerSelectedLine(2, 5, 6); got != 3 {
+	if got := widget.PickerSelectedLine(2, 5, 6); got != 3 {
 		t.Fatalf("pickerSelectedLine(2, 5, 6) = %d, want 3", got)
 	}
 	// A scrolled window keeps the highlighted row inside it.
-	got := pickerSelectedLine(9, 20, 6)
+	got := widget.PickerSelectedLine(9, 20, 6)
 	if got < 1 || got > 5 {
 		t.Fatalf("pickerSelectedLine(9, 20, 6) = %d, want a row inside the 5-line window", got)
 	}
 }
 
 // pickerRowLines adapts a picker's row builder to the plain lines a pin reads.
-func pickerRowLines(rows func(m shellModel, width, height int) filterListRows) func(m shellModel, width, height int) []string {
+func pickerRowLines(rows func(m shellModel, width, height int) widget.FilterListRows) func(m shellModel, width, height int) []string {
 	return func(m shellModel, width, height int) []string {
 		return rows(m, width, height).Lines
 	}
@@ -359,9 +360,9 @@ func TestPickerEmptyRowIsQuiet(t *testing.T) {
 	h.m.overlays.active = overlayPalette
 	h.m.overlays.palette.Query = "zz-no-such"
 	layout := h.m.layout()
-	width := clampMin(layout.width-4, 1)
+	width := max(layout.width-4, 1)
 	tokens := tokens(h.m)
-	want := renderRuns(width, tokens.Surface, run{Text: termtext.Fit("  no matches", width), Foreground: tokens.Muted, Italic: true})
+	want := widget.RenderRuns(width, tokens.Surface, widget.Run{Text: termtext.Fit("  no matches", width), Foreground: tokens.Muted, Italic: true})
 	if view := commandPaletteView(h.m, layout); !strings.Contains(view, want) {
 		t.Fatalf("palette view lacks the muted italic empty row %q:\n%q", want, view)
 	}
@@ -375,9 +376,9 @@ func TestPickerStatusRowIsQuiet(t *testing.T) {
 	h.m.overlays.active = overlayChannels
 	h.m.overlays.channelPicker.loading = true
 	layout := h.m.layout()
-	width := clampMin(layout.width-4, 1)
+	width := max(layout.width-4, 1)
 	tokens := tokens(h.m)
-	want := renderRuns(width, tokens.Surface, run{Text: termtext.Fit("  loading follows...", width), Foreground: tokens.Muted, Italic: true})
+	want := widget.RenderRuns(width, tokens.Surface, widget.Run{Text: termtext.Fit("  loading follows...", width), Foreground: tokens.Muted, Italic: true})
 	if view := channelPickerView(h.m, layout); !strings.Contains(view, want) {
 		t.Fatalf("channel picker view lacks the muted italic status row %q:\n%q", want, view)
 	}

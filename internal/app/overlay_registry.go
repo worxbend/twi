@@ -1,6 +1,9 @@
 package app
 
-import tea "charm.land/bubbletea/v2"
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
+)
 
 // overlayKind names one of the mutually exclusive overlays that can cover the
 // chat view.
@@ -76,7 +79,7 @@ type overlayPanel struct {
 	view        func(m shellModel, layout shellLayout) string
 	// keys is the footer's key context while the overlay is open; global
 	// leaves the footer to the surface underneath.
-	keys keyContext
+	keys widget.KeyContext
 }
 
 // overlayTallHeight is the height a strip overlay grows to on a terminal tall
@@ -88,10 +91,10 @@ const overlayTallHeight = 7
 func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 	switch kind {
 	case overlayPalette:
-		return overlayPanel{tallHeight: overlayTallHeight, keys: keyContextPicker, reset: func(m *shellModel) { m.overlays.palette = commandPaletteState{} },
+		return overlayPanel{tallHeight: overlayTallHeight, keys: widget.KeyContextPicker, reset: func(m *shellModel) { m.overlays.palette = commandPaletteState{} },
 			handleKey: handleCommandPaletteKey, choose: executeCommandPaletteSelection,
 			rows: func(m *shellModel) overlayList {
-				return overlayList{filterList: &m.overlays.palette.filterList, count: len(visibleCommandPaletteCommands(*m)), headerRows: 1}
+				return overlayList{FilterList: &m.overlays.palette.FilterList, count: len(visibleCommandPaletteCommands(*m)), headerRows: 1}
 			},
 			handlePaste: pasteIntoCommandPalette, view: commandPaletteView}, true
 	case overlayInspect:
@@ -100,23 +103,23 @@ func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 		return overlayPanel{fullScreen: true, reset: resetThemeSettings, handleKey: handleThemeSettingsKey,
 			view: func(m shellModel, _ shellLayout) string { return themeSettingsPageView(m) }}, true
 	case overlayEmotes:
-		return overlayPanel{tallHeight: overlayTallHeight, keys: keyContextPicker, reset: func(m *shellModel) { m.overlays.emotePicker = emotePickerState{} },
+		return overlayPanel{tallHeight: overlayTallHeight, keys: widget.KeyContextPicker, reset: func(m *shellModel) { m.overlays.emotePicker = emotePickerState{} },
 			handleKey: handleEmotePickerKey, choose: executeEmotePickerSelection,
 			rows: func(m *shellModel) overlayList {
-				return overlayList{filterList: &m.overlays.emotePicker.filterList, count: len(visibleEmotePickerEntries(*m)), headerRows: 1}
+				return overlayList{FilterList: &m.overlays.emotePicker.FilterList, count: len(visibleEmotePickerEntries(*m)), headerRows: 1}
 			},
 			handlePaste: pasteIntoEmotePicker, view: emotePickerView}, true
 	case overlayChannels:
-		return overlayPanel{tallHeight: channelPickerTallHeight, keys: keyContextPicker, reset: func(m *shellModel) { m.overlays.channelPicker = channelPickerState{} },
+		return overlayPanel{tallHeight: channelPickerTallHeight, keys: widget.KeyContextPicker, reset: func(m *shellModel) { m.overlays.channelPicker = channelPickerState{} },
 			handleKey: handleChannelPickerKey, choose: commitChannelPickerSelection,
 			rows: func(m *shellModel) overlayList {
 				picker := &m.overlays.channelPicker
-				return overlayList{filterList: &picker.filterList, count: len(channelPickerEntries(*m)),
-					headerRows: filterListHeaderRows(picker.status(m.followedChannels))}
+				return overlayList{FilterList: &picker.FilterList, count: len(channelPickerEntries(*m)),
+					headerRows: widget.FilterListHeaderRows(picker.status(m.followedChannels))}
 			},
 			handlePaste: pasteIntoChannelPicker, view: channelPickerView}, true
 	case overlayCategory:
-		return overlayPanel{tallHeight: overlayTallHeight, keys: keyContextPicker, reset: resetCategoryPicker, handleKey: handleCategoryPickerKey,
+		return overlayPanel{tallHeight: overlayTallHeight, keys: widget.KeyContextPicker, reset: resetCategoryPicker, handleKey: handleCategoryPickerKey,
 			handlePaste: pasteIntoCategoryPicker, view: categoryPickerView}, true
 	}
 	return overlayPanel{}, false

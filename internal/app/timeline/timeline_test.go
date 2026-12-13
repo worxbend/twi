@@ -248,9 +248,10 @@ func TestApplyUserStateRecordsTheUsersLogin(t *testing.T) {
 
 func TestApplyModeration(t *testing.T) {
 	shown := []twitch.ChatMessage{
-		{ID: "a1", AuthorLogin: "Alice"},
-		{ID: "b1", AuthorLogin: "bob"},
-		{ID: "a2", AuthorLogin: " alice "},
+		{ID: "a1", AuthorID: "101", AuthorLogin: "Alice"},
+		{ID: "b1", AuthorID: "202", AuthorLogin: "bob"},
+		{ID: "a2", AuthorID: " 101 ", AuthorLogin: " alice "},
+		{ID: "c1", AuthorID: "303"},
 	}
 	tests := []struct {
 		name        string
@@ -259,29 +260,14 @@ func TestApplyModeration(t *testing.T) {
 		wantDeleted []string
 	}{
 		{name: "chat cleared", event: twitch.ModerationEvent{Type: twitch.ModerationChatCleared}, wantCleared: true},
-		{
-			name:        "message deleted by id",
-			event:       twitch.ModerationEvent{Type: twitch.ModerationMessageDeleted, TargetMessageID: "b1"},
-			wantDeleted: []string{"b1"},
-		},
-		{
-			name:  "message deleted without an id deletes nothing",
-			event: twitch.ModerationEvent{Type: twitch.ModerationMessageDeleted},
-		},
-		{
-			name:        "ban deletes the user's messages whatever the case",
-			event:       twitch.ModerationEvent{Type: twitch.ModerationUserBanned, TargetLogin: "ALICE"},
-			wantDeleted: []string{"a1", "a2"},
-		},
-		{
-			name:        "timeout deletes the user's messages",
-			event:       twitch.ModerationEvent{Type: twitch.ModerationUserTimedOut, TargetLogin: "bob"},
-			wantDeleted: []string{"b1"},
-		},
-		{
-			name:  "ban without a login deletes nothing",
-			event: twitch.ModerationEvent{Type: twitch.ModerationUserBanned, TargetLogin: "  "},
-		},
+		{name: "message deleted by id", event: twitch.ModerationEvent{Type: twitch.ModerationMessageDeleted, TargetMessageID: "b1"}, wantDeleted: []string{"b1"}},
+		{name: "message deleted without id", event: twitch.ModerationEvent{Type: twitch.ModerationMessageDeleted}},
+		{name: "ban by login case-insensitive", event: twitch.ModerationEvent{Type: twitch.ModerationUserBanned, TargetLogin: "ALICE"}, wantDeleted: []string{"a1", "a2"}},
+		{name: "ban by TargetUserID", event: twitch.ModerationEvent{Type: twitch.ModerationUserBanned, TargetUserID: " 303 "}, wantDeleted: []string{"c1"}},
+		{name: "timeout by login", event: twitch.ModerationEvent{Type: twitch.ModerationUserTimedOut, TargetLogin: "bob"}, wantDeleted: []string{"b1"}},
+		{name: "user messages cleared by login", event: twitch.ModerationEvent{Type: twitch.ModerationUserMessagesCleared, TargetLogin: "bob"}, wantDeleted: []string{"b1"}},
+		{name: "user messages cleared by TargetUserID", event: twitch.ModerationEvent{Type: twitch.ModerationUserMessagesCleared, TargetUserID: "101"}, wantDeleted: []string{"a1", "a2"}},
+		{name: "ban without login or user id", event: twitch.ModerationEvent{Type: twitch.ModerationUserBanned, TargetLogin: "  ", TargetUserID: " "}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

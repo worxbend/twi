@@ -50,3 +50,22 @@ func TestNormalizeObserved(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactAndRedactReplyDoNotMutateCallerReply(t *testing.T) {
+	orig := &automation.Reply{ParentID: "p1", AuthorLogin: "parent", Text: "secret"}
+	r := automation.Record{Text: "body", Reply: orig}
+	RedactReply(&r)
+	if orig.Text != "secret" || r.Reply == orig || r.Reply.Text != "" || r.Reply.ParentID != "p1" || r.Reply.AuthorLogin != "parent" {
+		t.Fatalf("RedactReply mutated caller reply: orig=%+v got=%+v", orig, r.Reply)
+	}
+	r2 := automation.Record{Text: "body", SystemText: "sys", Reply: orig}
+	Redact(&r2)
+	if orig.Text != "secret" || r2.Reply == orig || r2.Reply.Text != "" || r2.Text != "" || r2.SystemText != "" {
+		t.Fatalf("Redact mutated caller reply: orig=%+v got=%+v", orig, r2)
+	}
+	var noReply automation.Record
+	RedactReply(&noReply)
+	if noReply.Reply != nil {
+		t.Fatalf("RedactReply allocated Reply for nil: %+v", noReply.Reply)
+	}
+}

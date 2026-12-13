@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/display"
@@ -37,7 +38,7 @@ type shellEnv struct {
 	sourceDetail              string
 	channels                  *channelStateSet
 	timelines                 timeline.Service
-	notifications             systemNotifications
+	notifications             widget.SystemNotifications
 	followedChannels          broadcast.FollowedChannelList
 	followedChannelsRequested bool
 	channelOpMu               *sync.Mutex
@@ -69,10 +70,20 @@ type surfaceState struct {
 	leaderPending       bool // armed space-leader chord
 	pendingClearChat    bool // ctrl+L awaiting confirmation
 }
+
+// tickScheduleState tracks armed repeating timers on a shared heap struct so
+// scheduling performed inside value-receiver shellModel.Init() persists.
+type tickScheduleState struct {
+	frame          bool
+	streamStatus   bool
+	channelMetrics bool
+}
+
 type flightState struct {
 	reconnectInFlight bool
 	nextSend          int
 	streamStatus      streamStatusPoll
+	ticks             *tickScheduleState
 	after             afterRoute
 }
 

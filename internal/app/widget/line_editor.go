@@ -9,7 +9,7 @@ import (
 	"github.com/worxbend/twi/internal/termtext"
 )
 
-// lineEditor is the one model of an editable single line of text, so every
+// LineEditor is the one model of an editable single line of text, so every
 // input agrees on what a keystroke does: inserted text is sanitized, a cap
 // lands on a grapheme-cluster boundary, and backspace removes one
 // user-perceived character rather than one rune. Splitting a cluster would
@@ -20,7 +20,7 @@ type LineEditor struct {
 	MaxRunes int // 0 means no cap
 }
 
-// insert appends typed or pasted text. capped reports whether the cap cut
+// Insert appends typed or pasted text. capped reports whether the cap cut
 // any of it. Text already in the editor is never removed: a combining mark
 // that would merge with the last character and overflow the cap is refused
 // instead of taking that character with it.
@@ -36,12 +36,12 @@ func (e *LineEditor) Insert(text string) (capped bool) {
 	return capped
 }
 
-// backspace removes the last grapheme cluster.
+// Backspace removes the last grapheme cluster.
 func (e *LineEditor) Backspace() {
 	e.Text = DeleteLastGrapheme(e.Text)
 }
 
-// handleKey applies the editing keys every input shares: backspace and
+// HandleKey applies the editing keys every input shares: backspace and
 // ctrl+h remove a grapheme cluster, ctrl+u clears the line, and space or any
 // other text is inserted. Other keys leave the line alone.
 func (e *LineEditor) HandleKey(msg tea.KeyPressMsg) {
@@ -61,7 +61,7 @@ func (e LineEditor) String() string {
 	return e.Text
 }
 
-// deleteLastGrapheme returns text without its last grapheme cluster.
+// DeleteLastGrapheme returns text without its last grapheme cluster.
 func DeleteLastGrapheme(text string) string {
 	last, offset := 0, 0
 	for cluster := range termtext.Clusters(text) {
@@ -71,7 +71,7 @@ func DeleteLastGrapheme(text string) string {
 	return text[:last]
 }
 
-// sanitizeTypedText makes typed or pasted text safe to keep in a single-line
+// SanitizeTypedText makes typed or pasted text safe to keep in a single-line
 // input. Line breaks and tabs become spaces, because the line is sent or
 // saved as one line. Every other control character is dropped: it has no
 // meaning in chat, a title or a search, and a terminal would interpret it
@@ -89,7 +89,7 @@ func SanitizeTypedText(text string) string {
 	}, text)
 }
 
-// truncateRunesAtClusterBoundary caps text at maxRunes runes, the unit
+// TruncateRunesAtClusterBoundary caps text at maxRunes runes, the unit
 // Twitch's message limit counts in, without cutting through a grapheme
 // cluster: splitting a ZWJ sequence or a flag's regional indicators would
 // leave the composer holding a broken glyph. The cap lands on the last

@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -145,6 +146,12 @@ func TestClassifyDevicePollError(t *testing.T) {
 			}
 			if err == nil || err.Error() != tt.wantText {
 				t.Fatalf("err = %v, want %q", err, tt.wantText)
+			}
+			if strings.HasPrefix(tt.wantText, "device token exchange:") {
+				var status *TokenStatusError
+				if !errors.As(err, &status) || status.Status != tt.status {
+					t.Fatalf("errors.As(err, *TokenStatusError) = %v, want status %d", status, tt.status)
+				}
 			}
 		})
 	}

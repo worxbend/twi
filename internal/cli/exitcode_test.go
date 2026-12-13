@@ -19,7 +19,11 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
+	"github.com/worxbend/twi/internal/paths"
+	"github.com/worxbend/twi/internal/privatefs"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/runtimeauth"
+	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -295,12 +299,29 @@ func TestClassifyDataErrorRecognizesLocalFailure(t *testing.T) {
 		want exitCode
 	}{
 		{name: "credential store", err: fmt.Errorf("reload: %w", auth.ErrCredentialStore), want: exitLocalIO},
+		{name: "privatefs insecure", err: fmt.Errorf("dir: %w", privatefs.ErrInsecure), want: exitLocalIO},
 		{name: "local failure true", err: testLocalFailure(true), want: exitLocalIO},
 		{name: "local failure false", err: testLocalFailure(false), want: exitUnavailable},
 	} {
 		if got := classifyDataError(tt.err); got != tt.want {
 			t.Errorf("%s: classifyDataError = %d, want %d", tt.name, got, tt.want)
 		}
+	}
+	lockErr := runtimeauth.WithCredentialLock(context.Background(), paths.FromEnviron(nil), "k", func() error { return nil })
+	if classifyDataError(lockErr) != exitLocalIO || producer.ClassifyAuthError(lockErr) != producer.OutcomeLocalFailure {
+		t.Errorf("WithCredentialLock local error (%v) mapped to data=%d auth=%d", lockErr, classifyDataError(lockErr), producer.ClassifyAuthError(lockErr))
+	}
+	quotaDir := t.TempDir()
+	openDir := filepath.Join(quotaDir, "send-quota")
+	if err := os.Mkdir(openDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(openDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	quotaErr := sendquota.NewStore(quotaDir, nil).AcquireForRole(context.Background(), sendquota.Permit{Account: "u", Channel: "c", Role: sendquota.RoleNormal, Policy: sendquota.FailFast})
+	if classifyDataError(quotaErr) != exitLocalIO || producer.ClassifyAuthError(quotaErr) != producer.OutcomeLocalFailure {
+		t.Errorf("sendquota insecure error (%v) mapped to data=%d auth=%d", quotaErr, classifyDataError(quotaErr), producer.ClassifyAuthError(quotaErr))
 	}
 }
 

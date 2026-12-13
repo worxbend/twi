@@ -7,6 +7,153 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// MessageFilter identifies one local chat visibility filter bit.
+type MessageFilter uint8
+
+const (
+	MessageFilterMentions MessageFilter = 1 << iota
+	MessageFilterRoles
+	MessageFilterNotices
+	MessageFilterErrors
+)
+
+// MessageFilterSet is a bitmask of enabled MessageFilter values.
+type MessageFilterSet uint8
+
+// Active reports whether at least one filter bit is enabled.
+func (s *MessageFilterSet) Active() bool {
+	return s != nil && *s != 0
+}
+
+// Enabled reports whether filter is enabled in the set.
+func (s *MessageFilterSet) Enabled(filter MessageFilter) bool {
+	return s != nil && *s&MessageFilterSet(filter) != 0
+}
+
+// Toggle flips filter on or off in the set.
+func (s *MessageFilterSet) Toggle(filter MessageFilter) {
+	if s == nil {
+		return
+	}
+	if s.Enabled(filter) {
+		*s &^= MessageFilterSet(filter)
+		return
+	}
+	*s |= MessageFilterSet(filter)
+}
+
+// Reset clears every filter bit in the set.
+func (s *MessageFilterSet) Reset() {
+	if s == nil {
+		return
+	}
+	*s = 0
+}
+
+// Matches reports whether a message with traits passes the enabled filters.
+// An empty filter set matches every message; multiple enabled filters match
+// any message carrying at least one matching trait (OR semantics).
+func (s *MessageFilterSet) Matches(traits MessageTraits) bool {
+	if !s.Active() {
+		return true
+	}
+	return traits&MessageTraits(*s) != 0
+}
+
+// Summary returns a comma-separated list of enabled filter labels in canonical
+// order, or "" when no filter is active.
+func (s *MessageFilterSet) Summary() string {
+	if !s.Active() {
+		return ""
+	}
+	labels := make([]string, 0, len(MessageFilterDefinitions))
+	for _, def := range MessageFilterDefinitions {
+		if s.Enabled(def.Filter) {
+			labels = append(labels, def.Label)
+		}
+	}
+	return strings.Join(labels, ",")
+}
+
+// MessageTraits is the filter-relevant shape of one message, classified once
+// at ingest. The bits match MessageFilter so a filter set is one mask.
+type MessageTraits uint8
+
+const (
+	TraitMentionsSelf MessageTraits = 1 << iota
+	TraitHasRole
+	TraitIsNotice
+	TraitIsError
+)
+
+// ClassifyMessage reads the traits of msg. mentionTarget is a MentionTarget
+// result, so a channel walk normalizes the login once.
+func ClassifyMessage(msg twitch.ChatMessage, mentionTarget string) MessageTraits {
+	var traits MessageTraits
+	if MessageMentionsTarget(msg, mentionTarget) {
+		traits |= TraitMentionsSelf
+	}
+	if MessageHasRoleBadge(msg) {
+		traits |= TraitHasRole
+	}
+	if MessageIsSystemNotice(msg) {
+		traits |= TraitIsNotice
+	}
+	if MessageIsError(msg) {
+		traits |= TraitIsError
+	}
+	return traits
+}
+
+// MessageFilterDefinition describes one user-facing message filter for
+// shortcut dispatch, status summaries, and palette entries.
+type MessageFilterDefinition struct {
+	Filter   MessageFilter
+	Label    string
+	Shortcut string
+	Keywords []string
+}
+
+// MessageFilterDefinitions lists the supported message filters in display and
+// shortcut order.
+var MessageFilterDefinitions = []MessageFilterDefinition{
+	{
+		Filter:   MessageFilterMentions,
+		Label:    "mentions",
+		Shortcut: "1",
+		Keywords: []string{"mention", "mentions", "at"},
+	},
+	{
+		Filter:   MessageFilterRoles,
+		Label:    "roles",
+		Shortcut: "2",
+		Keywords: []string{"broadcaster", "moderator", "mod", "vip", "role", "roles"},
+	},
+	{
+		Filter:   MessageFilterNotices,
+		Label:    "notices",
+		Shortcut: "3",
+		Keywords: []string{"notice", "notices", "system", "moderation"},
+	},
+	{
+		Filter:   MessageFilterErrors,
+		Label:    "errors",
+		Shortcut: "4",
+		Keywords: []string{"error", "errors", "failed", "failure", "disconnect"},
+	},
+}
+
+// MessageFilterForShortcutRune maps a single-key filter shortcut rune to its
+// MessageFilter bit.
+func MessageFilterForShortcutRune(r rune) (MessageFilter, bool) {
+	for _, def := range MessageFilterDefinitions {
+		if def.Shortcut == string(r) {
+			return def.Filter, true
+		}
+	}
+	return 0, false
+}
+
 // MentionTarget normalizes login once for a batch of mention checks.
 // An empty result matches any @mention.
 func MentionTarget(login string) string {

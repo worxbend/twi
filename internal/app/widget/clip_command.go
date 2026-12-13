@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// clipOffsets carries the optional "T-<offset>" arguments from a /clip
+// ClipOffsets carries the optional "T-<offset>" arguments from a /clip
 // command. They are never sent to Twitch - Create Clip has no parameter for
 // a start time, end time, or duration, and only ever captures approximately
 // the last 30-60 seconds at the moment of the call. They're kept purely to
@@ -24,7 +24,7 @@ type ClipOffsets struct {
 	EndAgo     time.Duration
 }
 
-// parseClipCommand recognizes a "/clip [T-<offset>] [T-<offset>]" chat
+// ParseClipCommand recognizes a "/clip [T-<offset>] [T-<offset>]" chat
 // command, e.g. "/clip", "/clip T-5m" (5 minutes ago until now), or
 // "/clip T-4m T-2m" (between two past offsets). ok reports whether draft is
 // a /clip command at all, so callers know to intercept it instead of
@@ -65,7 +65,7 @@ func ParseClipCommand(draft string) (offsets ClipOffsets, ok bool, err error) {
 	return offsets, true, nil
 }
 
-// parseClipOffset parses one "T-<number><unit>" token (unit is s, m, or h),
+// ParseClipOffset parses one "T-<number><unit>" token (unit is s, m, or h),
 // returning how long ago it refers to and a normalized label for display.
 func ParseClipOffset(token string) (time.Duration, string, error) {
 	invalid := fmt.Errorf("invalid offset %q, expected T-<number><s|m|h>, e.g. T-5m", token)
@@ -96,7 +96,7 @@ func ParseClipOffset(token string) (time.Duration, string, error) {
 	return time.Duration(amount) * unitDuration, body, nil
 }
 
-// formatClipOffsets renders the requested range for display, or "" when the
+// FormatClipOffsets renders the requested range for display, or "" when the
 // command had no offsets at all (a plain "/clip").
 func FormatClipOffsets(offsets ClipOffsets) string {
 	switch {

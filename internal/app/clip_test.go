@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/broadcast/broadcasttest"
 	"github.com/worxbend/twi/internal/config"
@@ -14,20 +15,19 @@ import (
 
 func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	fake := &appFakeClipManager{clip: broadcast.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"}}
-	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
-	model.focus = focusComposer
-	useBroadcast(&model, "123", broadcast.Ports{
+	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
+	h.m.focus = focusComposer
+	useBroadcast(&h.m, "123", broadcast.Ports{
 		Clips: fake,
 		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "456", Login: "example"}}},
 	})
-	activeChannelState(model).composer.text = "/clip T-5m"
+	h.setComposer("/clip T-5m")
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("/clip Enter returned nil command, want clip-create command")
 	}
-	if got := activeChannelState(model).composer.text; got != "" {
+	if got := h.composer(); got != "" {
 		t.Fatalf("composerText after /clip = %q, want cleared", got)
 	}
 
@@ -35,57 +35,52 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	if msg.err != nil {
 		t.Fatalf("clipCreatedMsg.err = %v, want nil", msg.err)
 	}
-	updated, _ = model.Update(msg)
-	model = updated.(shellModel)
+	h.send(msg)
 
 	if fake.calls != 1 || fake.lastID != "456" {
 		t.Fatalf("CreateClip calls = %d lastID = %q, want 1 call for the active channel's broadcaster 456", fake.calls, fake.lastID)
 	}
-	if got := model.services.broadcast.KnownSelfID(); got != "123" {
+	if got := knownBroadcasterID(h.m); got != "123" {
 		t.Fatalf("selfBroadcasterID = %q, want unchanged 123 (clipped channel is not the logged-in user)", got)
 	}
-	notice := activeChannelState(model).composer.notice
-	if notice.Kind != noticeSuccess || !strings.Contains(notice.Text, "https://clips.twitch.tv/abc/edit") || !strings.Contains(notice.Text, "5m ago") {
+	notice := h.channel("example").composer.notice
+	if notice.Kind != widget.NoticeSuccess || !strings.Contains(notice.Text, "https://clips.twitch.tv/abc/edit") || !strings.Contains(notice.Text, "5m ago") {
 		t.Fatalf("notice = %+v, want a success with the edit URL and requested range", notice)
 	}
-	if got := activeChannelState(model).sending.state; got != "" {
+	if got := h.sending().state; got != "" {
 		t.Fatalf("send state = %q after a clip, want it untouched", got)
 	}
-	if len(model.activity.Entries) != 1 || model.activity.Entries[0].Kind != activityClip {
-		t.Fatalf("activityLog = %#v, want one activityClip entry", model.activity.Entries)
+	if len(h.m.activity.Entries) != 1 || h.m.activity.Entries[0].Kind != widget.ActivityClip {
+		t.Fatalf("activityLog = %#v, want one activityClip entry", h.m.activity.Entries)
 	}
-	if !strings.Contains(model.activity.Entries[0].Text, "https://clips.twitch.tv/abc/edit") {
-		t.Fatalf("activity entry text = %q, want edit URL", model.activity.Entries[0].Text)
+	if !strings.Contains(h.m.activity.Entries[0].Text, "https://clips.twitch.tv/abc/edit") {
+		t.Fatalf("activity entry text = %q, want edit URL", h.m.activity.Entries[0].Text)
 	}
 }
 
 func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
-	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
-	model.focus = focusComposer
-	useBroadcast(&model, "", broadcast.Ports{Clips: &appFakeClipManager{}})
-	activeChannelState(model).composer.text = "/clip T-2m T-4m"
+	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
+	h.m.focus = focusComposer
+	useBroadcast(&h.m, "", broadcast.Ports{Clips: &appFakeClipManager{}})
+	h.setComposer("/clip T-2m T-4m")
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatal("/clip with invalid offsets returned a command, want nil (no network call)")
 	}
-	if got := activeChannelState(model).composer.notice.Text; !strings.Contains(got, "further in the past") {
+	if got := h.notice(); !strings.Contains(got, "further in the past") {
 		t.Fatalf("notice = %q, want offset-order error", got)
 	}
 }
 
 func TestLiveShellClipInputUnavailableWithoutClipManager(t *testing.T) {
-	model := newLiveModelWithClock("example", config.Default(), livechattest.NewFake(1), nil)
-	model.focus = focusComposer
-	activeChannelState(model).composer.text = "/clip"
+	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
+	h.m.focus = focusComposer
+	h.setComposer("/clip")
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatal("/clip with no clipManager returned a command, want nil")
 	}
-	if got := activeChannelState(model).composer.notice.Text; !strings.Contains(got, "twi login") {
+	if got := h.notice(); !strings.Contains(got, "twi login") {
 		t.Fatalf("notice = %q, want login hint", got)
 	}
 }
@@ -101,7 +96,7 @@ func TestClipCreateFailureIsUserFriendlyOnMissingScope(t *testing.T) {
 	state.broadcaster.id = "123"
 	model.channels.active = "example"
 
-	cmd := scheduleClipCreate(&model, state, clipOffsets{})
+	cmd := scheduleClipCreate(&model, state, widget.ClipOffsets{})
 	msg := cmd().(clipCreatedMsg)
 	if !broadcast.IsMissingScope(msg.err) {
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
@@ -123,7 +118,7 @@ func TestClipCreateFailureIsUserFriendlyOnNotLive(t *testing.T) {
 	state.broadcaster.id = "123"
 	model.channels.active = "example"
 
-	cmd := scheduleClipCreate(&model, state, clipOffsets{})
+	cmd := scheduleClipCreate(&model, state, widget.ClipOffsets{})
 	msg := cmd().(clipCreatedMsg)
 	if !broadcast.IsClipCreationUnavailable(msg.err) {
 		t.Fatalf("err = %v, want a not-live error", msg.err)

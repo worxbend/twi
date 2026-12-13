@@ -12,6 +12,12 @@ func TwitchRedactor(cfg config.Config) secret.Redactor {
 	return secret.NewRedactor(cfg.Twitch.OAuthToken, cfg.Twitch.RefreshToken, cfg.Twitch.ClientSecret)
 }
 
+// RedactErrorText strips terminal controls and redacts credential patterns and
+// markers so error text is safe to display.
+func RedactErrorText(value string) string {
+	return config.RedactDisplayValue(secret.NewRedactor().RedactDisplay(value))
+}
+
 // ValidateAccount rejects an invalid --account name. An empty name selects
 // the default store.
 func ValidateAccount(name string) error {

@@ -97,8 +97,8 @@ func (l *Reporter) finish(ctx context.Context, result auth.LoginResult, err erro
 
 // failed reports the step err names and returns its exit code.
 func (l *Reporter) failed(ctx context.Context, err error) exitCode {
-	var failure *credentials.LoginError
-	if !errors.As(err, &failure) {
+	failure, ok := errors.AsType[*credentials.LoginError](err)
+	if !ok {
 		failure = &credentials.LoginError{Err: err}
 	}
 	if failure.Step == credentials.StepPrompt {

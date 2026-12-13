@@ -170,10 +170,7 @@ func (q *Queue) ReplaceRows(id string, rows []render.Row) bool {
 		}
 		current := q.items[i].sequence
 		next := newSequence(rows, q.cfg, current.lastAdvance)
-		next.visibleUnits = current.visibleUnits
-		if next.visibleUnits > len(next.units) {
-			next.visibleUnits = len(next.units)
-		}
+		next.visibleUnits = min(current.visibleUnits, len(next.units))
 		q.items[i].sequence = next
 		return true
 	}

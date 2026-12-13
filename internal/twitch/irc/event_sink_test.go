@@ -10,37 +10,27 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// TestEmitDropsOldestEventWhenTheConsumerFallsBehind covers the drop policy
-// that keeps the connection alive under load.
-//
-// The underlying library answers Twitch's PING from the same goroutine that
-// delivers messages. If emit ever blocked on a full channel, that goroutine
-// would stall, the PING would go unanswered, and Twitch would close the
-// connection -- so a busy channel with a slow consumer would drop the session
-// rather than a few lines. emit therefore discards the oldest buffered event
-// to make room, and counts what it discarded so the UI can say so.
-//
-// Neither half of that was covered: the drop, nor the counter.
-func TestEmitDropsOldestEventWhenTheConsumerFallsBehind(t *testing.T) {
-	t.Parallel()
+func connectFakeIRCClient(t *testing.T, buffer int) (*Client, *fakeIRCSession, <-chan twitch.Event) {
+	t.Helper()
 	session := &fakeIRCSession{}
 	// Hold the connection open for the test: a session whose Connect
 	// returns immediately makes the client close the event channel while
 	// this test is still delivering into it.
 	session.holdOpen()
 
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
+	client, err := NewClient(Config{
+		ReservePermit:   func(context.Context, string, string) error { return nil },
 		Username:        "viewer",
 		OAuthToken:      "oauth:token",
 		Channels:        []string{"example"},
-		Buffer:          2,
+		Buffer:          buffer,
 		sessionFactory:  fixedSession(session),
 		reserveChannels: tempChannelLeases(t),
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
-	events, err := client.Connect(context.Background())
+	events, err := client.Connect(t.Context())
 	if err != nil {
 		t.Fatalf("Connect returned error: %v", err)
 	}
@@ -57,6 +47,23 @@ func TestEmitDropsOldestEventWhenTheConsumerFallsBehind(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no connection event was emitted")
 	}
+	return client, session, events
+}
+
+// TestEmitDropsOldestEventWhenTheConsumerFallsBehind covers the drop policy
+// that keeps the connection alive under load.
+//
+// The underlying library answers Twitch's PING from the same goroutine that
+// delivers messages. If emit ever blocked on a full channel, that goroutine
+// would stall, the PING would go unanswered, and Twitch would close the
+// connection -- so a busy channel with a slow consumer would drop the session
+// rather than a few lines. emit therefore discards the oldest buffered event
+// to make room, and counts what it discarded so the UI can say so.
+//
+// Neither half of that was covered: the drop, nor the counter.
+func TestEmitDropsOldestEventWhenTheConsumerFallsBehind(t *testing.T) {
+	t.Parallel()
+	client, session, events := connectFakeIRCClient(t, 2)
 
 	// Nothing reads events, so the buffer fills and then overflows.
 	const sent = 8
@@ -96,40 +103,7 @@ func TestEmitDropsOldestEventWhenTheConsumerFallsBehind(t *testing.T) {
 // that always incremented would pass the test above.
 func TestEmitDoesNotDropWhenTheConsumerKeepsUp(t *testing.T) {
 	t.Parallel()
-	session := &fakeIRCSession{}
-	// Hold the connection open for the test: a session whose Connect
-	// returns immediately makes the client close the event channel while
-	// this test is still delivering into it.
-	session.holdOpen()
-
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:        "viewer",
-		OAuthToken:      "oauth:token",
-		Channels:        []string{"example"},
-		Buffer:          8,
-		sessionFactory:  fixedSession(session),
-		reserveChannels: tempChannelLeases(t),
-	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
-	events, err := client.Connect(context.Background())
-	if err != nil {
-		t.Fatalf("Connect returned error: %v", err)
-	}
-	t.Cleanup(func() { _ = client.Close() })
-
-	// The client emits a connection event from its connect goroutine as soon
-	// as the session registers. Take that first, so what follows is measured
-	// against an empty buffer instead of racing that emit.
-	select {
-	case event := <-events:
-		if event.Kind != twitch.EventConnection {
-			t.Fatalf("first event = %v, want the connection event", event.Kind)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("no connection event was emitted")
-	}
+	client, session, events := connectFakeIRCClient(t, 8)
 
 	for i := range 4 {
 		session.deliverPrivateMessage(gempir.PrivateMessage{

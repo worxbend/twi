@@ -35,7 +35,7 @@ func helixScreenCases() []helixScreenCase {
 			result: func(_ *shellHarness, err error) tea.Msg {
 				return streamMarkersLoadedMsg{err: err}
 			},
-			stored: func(h *shellHarness) string { return h.m.markers.loadErr },
+			stored: func(h *shellHarness) string { return h.m.markers.load.err },
 		},
 		{
 			name:   "clip",

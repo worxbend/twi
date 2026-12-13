@@ -3,6 +3,7 @@ package widget
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -125,5 +126,52 @@ func TestStyleLineSpansWideClustersAndSpans(t *testing.T) {
 	}
 	if !strings.Contains(styled, "*1:視聴") || !strings.Contains(styled, "#alpha") {
 		t.Fatalf("styled broke contiguous labels: %q", styled)
+	}
+}
+
+func TestWidgetCredentialRedactionNilAndRecorderSegment(t *testing.T) {
+	if got := HelixSafeDetail(nil); got != "" {
+		t.Fatalf("HelixSafeDetail(nil) = %q, want empty", got)
+	}
+	if got := RedactCredentialText("err \x1boauth:tok\x07"); strings.Contains(got, "tok") || strings.ContainsAny(got, "\x1b\x07") {
+		t.Fatalf("RedactCredentialText = %q, want controls stripped and token redacted", got)
+	}
+	tokens := theme.For(theme.DefaultPalette())
+	runs := RecorderSegment(true, errors.New("write \x1boauth:secret-token"), tokens)
+	if len(runs) == 0 || strings.Contains(runs[0].Text, "secret-token") || strings.Contains(runs[0].Text, "\x1b") {
+		t.Fatalf("RecorderSegment leaked secret or control: %+v", runs)
+	}
+}
+
+func TestRenderRunsUnpaddedStopsOnUnfittablePiece(t *testing.T) {
+	tokens := theme.For(theme.DefaultPalette())
+
+	line, used := RenderRunsUnpadded(2, tokens.Surface,
+		Run{Text: "a", Foreground: tokens.Text},
+		Run{Text: "日", Foreground: tokens.Text},
+		Run{Text: "b", Foreground: tokens.Text},
+	)
+	if got := ansi.Strip(line); got != "a" || used != 1 {
+		t.Fatalf("RenderRunsUnpadded = (%q, %d), want (\"a\", 1)", got, used)
+	}
+
+	line, used = RenderRunsUnpadded(3, tokens.Surface,
+		Run{Text: "a", Foreground: tokens.Text},
+		Run{Text: "", Foreground: tokens.Text},
+		Run{Text: "b", Foreground: tokens.Text},
+	)
+	if got := ansi.Strip(line); got != "ab" || used != 2 {
+		t.Fatalf("RenderRunsUnpadded with empty piece = (%q, %d), want (\"ab\", 2)", got, used)
+	}
+}
+
+func TestPadFormLinesAndPadPaneLinesNonPositiveHeight(t *testing.T) {
+	for _, height := range []int{0, -1, -10} {
+		if got := PadFormLines([]FormLine{{Text: "a"}}, 10, height); got != nil {
+			t.Fatalf("PadFormLines(height=%d) = %#v, want nil", height, got)
+		}
+		if got := PadPaneLines([]string{"a"}, 10, height); got != nil {
+			t.Fatalf("PadPaneLines(height=%d) = %#v, want nil", height, got)
+		}
 	}
 }

@@ -67,7 +67,6 @@ type HistoryReadStore interface {
 // writer. capture.Store carries the gap write, so record and chat can open
 // a recorder without a second declaration of that method.
 type HistoryWriteStore interface {
-	history.Writer
 	capture.Store
 	historyMaintainer
 }
@@ -126,7 +125,7 @@ type loginDeps struct {
 	newLoginFlow           func() auth.LoginFlow
 	newDeviceLoginFlow     func() auth.DeviceLoginFlow
 	newLoginContext        func(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	newLoginCallbackWaiter func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error)
+	newLoginCallbackWaiter func(redirectURI string, expectedState secret.Secret) (credentials.CallbackWaiter, error)
 	openLoginBrowser       func(context.Context, string) error
 	// browserExitGracePeriod is how long openBrowser waits for a freshly launched
 	// browser command to fail: xdg-open and open exit immediately on success, so

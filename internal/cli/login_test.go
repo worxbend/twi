@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
@@ -230,7 +231,7 @@ func TestLoginCompletesFakeFlowSavesCredentialsWithoutPrintingTokens(t *testing.
 		expiringIn(time.Minute),
 	)
 	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
-	r.newLoginCallbackWaiter = func(redirectURI string, _ secret.Secret) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(redirectURI string, _ secret.Secret) (credentials.CallbackWaiter, error) {
 		if redirectURI != defaultLoginRedirectURI {
 			t.Fatalf("redirect URI = %q, want %q", redirectURI, defaultLoginRedirectURI)
 		}

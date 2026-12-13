@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -21,9 +22,9 @@ func TestHandEditedCustomThemeColorsResolveWithoutWarnings(t *testing.T) {
 	path := writeThemeConfig(t, `theme_name = "custom"`, `theme_accent = "fff"`, `theme_background = "123456"`)
 
 	var stderr bytes.Buffer
-	cfg, ok := loadSessionConfigOrReport(nil, config.Overrides{ConfigPath: path}, &stderr)
+	cfg, ok := parse.LoadSession(nil, config.Overrides{ConfigPath: path}, &stderr)
 	if !ok {
-		t.Fatalf("loadSessionConfigOrReport failed: %s", stderr.String())
+		t.Fatalf("parse.LoadSession failed: %s", stderr.String())
 	}
 
 	palette := theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom))

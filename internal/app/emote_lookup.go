@@ -4,6 +4,7 @@ import (
 	"context"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
@@ -155,7 +156,7 @@ func activeEmoteEntries(m shellModel) []assets.EmoteEntry {
 		entries = append(entries, entry)
 		seen[entry.Name] = true
 	}
-	for _, entry := range builtInEmojiEntries() {
+	for _, entry := range widget.BuiltInEmojiEntries() {
 		if seen[entry.Name] {
 			continue
 		}

@@ -100,7 +100,7 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 	// computed once here and shared instead of running it twice per message.
 	identityColor := usernameColor(msg, opts.Palette)
 
-	var fragments []Fragment
+	fragments := make([]Fragment, 0, 4+len(msg.Badges))
 	if decorations.avatar {
 		fragments = append(fragments, avatarFallbackFragment(msg, opts, author, identityColor))
 	}

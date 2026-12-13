@@ -3,6 +3,8 @@ package app
 import (
 	"time"
 
+	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -14,7 +16,7 @@ import (
 type viewportKey struct {
 	width      int
 	params     render.Settings
-	filters    messageFilterSet
+	filters    timeline.MessageFilterSet
 	mention    string
 	metaBucket time.Time
 }
@@ -72,10 +74,64 @@ func (v *chatViewport) ensure(m shellModel, state *channelState, layout shellLay
 	}
 	v.state = state
 	key := viewportKeyFor(m, state, layout)
-	if v.ready && !v.dirty && v.key == key && v.synced == state.timeline.version {
-		return
+	if v.ready && !v.dirty && v.synced == state.timeline.version {
+		if v.key == key {
+			return
+		}
+		same := v.key
+		same.metaBucket = key.metaBucket
+		if same == key {
+			v.refreshMetaBucket(key.metaBucket)
+			return
+		}
 	}
 	v.rebuild(m, state, layout, key)
+}
+
+func (v *chatViewport) refreshMetaBucket(newNow time.Time) {
+	oldNow := v.metaNow
+	v.key.metaBucket, v.metaNow = newNow, newNow
+	if v.state == nil || len(v.settled) == 0 {
+		return
+	}
+	hasAuthorMeta := v.paneOpts.Settings.RendersAuthorMeta()
+	if !hasAuthorMeta && !v.paneOpts.Settings.RendersTimestamp() {
+		return
+	}
+	grouped := display.NormalizeLayoutMode(string(v.paneOpts.Layout)) == display.LayoutGrouped
+	messages := v.state.timeline.messages
+	for i := range v.settled {
+		block := &v.settled[i]
+		if block.msgIndex < 0 || block.msgIndex >= len(messages) {
+			v.dirty = true
+			return
+		}
+		if grouped && block.continuesGroup {
+			continue
+		}
+		message := &messages[block.msgIndex]
+		if !hasAuthorMeta && !render.TimestampWidthChanged(message.Timestamp, oldNow, newNow) {
+			continue
+		}
+		if !hasAuthorMeta && !grouped && v.inlineRowCountUnchanged(message, block, newNow) {
+			continue
+		}
+		_, rowLen := v.renderMessage(message, block.continuesGroup)
+		v.settledRows += rowLen - block.rowLen
+		block.rowLen = rowLen
+	}
+}
+
+func (v *chatViewport) inlineRowCountUnchanged(msg *twitch.ChatMessage, block *retainedBlock, newNow time.Time) bool {
+	cache := v.state.timeline.rowCache
+	if cache == nil || msg.ID == "" || cache.settings != v.paneOpts.Settings {
+		return false
+	}
+	entry, ok := cache.entries[msg.ID]
+	if !ok || entry.continuesGroup != block.continuesGroup || entry.deleted != msg.Deleted {
+		return false
+	}
+	return render.RowCountUnchangedAcrossMinute(entry.rows, v.paneOpts.Width, msg.Timestamp, newNow)
 }
 
 func viewportKeyFor(m shellModel, state *channelState, layout shellLayout) viewportKey {

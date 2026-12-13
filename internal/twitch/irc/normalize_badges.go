@@ -45,7 +45,7 @@ func parseBadges(raw string, info map[string]string) []twitch.Badge {
 	}
 
 	var badges []twitch.Badge
-	for _, rawBadge := range strings.Split(raw, ",") {
+	for rawBadge := range strings.SplitSeq(raw, ",") {
 		setID, id, ok := strings.Cut(rawBadge, "/")
 		if !ok || setID == "" {
 			continue
@@ -64,7 +64,7 @@ func parseBadgeInfo(raw string) map[string]string {
 		return nil
 	}
 	info := make(map[string]string)
-	for _, badge := range strings.Split(raw, ",") {
+	for badge := range strings.SplitSeq(raw, ",") {
 		key, value, ok := strings.Cut(badge, "/")
 		if !ok || key == "" {
 			continue

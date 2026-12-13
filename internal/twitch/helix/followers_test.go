@@ -1,7 +1,6 @@
 package helix
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,20 +13,26 @@ import (
 func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.Query().Get("broadcaster_id"); got != "123" {
-			t.Fatalf("broadcaster_id = %q, want 123", got)
+			t.Errorf("broadcaster_id = %q, want 123", got)
+			http.Error(w, "bad broadcaster_id", http.StatusBadRequest)
+			return
 		}
 		if got := r.URL.Query().Get("moderator_id"); got != "123" {
-			t.Fatalf("moderator_id = %q, want 123 (self)", got)
+			t.Errorf("moderator_id = %q, want 123 (self)", got)
+			http.Error(w, "bad moderator_id", http.StatusBadRequest)
+			return
 		}
 		if got := r.URL.Query().Get("first"); got != "20" {
-			t.Fatalf("first = %q, want 20", got)
+			t.Errorf("first = %q, want 20", got)
+			http.Error(w, "bad first", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"total":8,"data":[{"user_id":"11111","user_login":"user1","user_name":"User1","followed_at":"2026-07-14T22:22:08Z"}]}`)
 	}))
 	defer server.Close()
 
 	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL})
-	page, err := client.GetChannelFollowers(context.Background(), "123", 0)
+	page, err := client.GetChannelFollowers(t.Context(), "123", 0)
 	if err != nil {
 		t.Fatalf("GetChannelFollowers error = %v", err)
 	}
@@ -42,7 +47,7 @@ func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
 
 func TestHelixFollowersClientMissingBroadcasterID(t *testing.T) {
 	client := NewFollowersClient(FollowersClientConfig{Endpoint: "http://unused.invalid"})
-	if _, err := client.GetChannelFollowers(context.Background(), "  ", 20); err == nil {
+	if _, err := client.GetChannelFollowers(t.Context(), "  ", 20); err == nil {
 		t.Fatal("GetChannelFollowers error = nil, want missing broadcaster ID error")
 	}
 }
@@ -55,7 +60,7 @@ func TestHelixFollowersClientMissingScopeIsDetectable(t *testing.T) {
 	defer server.Close()
 
 	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL})
-	_, err := client.GetChannelFollowers(context.Background(), "123", 20)
+	_, err := client.GetChannelFollowers(t.Context(), "123", 20)
 	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
@@ -69,7 +74,7 @@ func TestHelixFollowersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	defer server.Close()
 
 	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
-	_, err := client.GetChannelFollowers(context.Background(), "123", 20)
+	_, err := client.GetChannelFollowers(t.Context(), "123", 20)
 	if err == nil {
 		t.Fatal("GetChannelFollowers error = nil, want API error")
 	}

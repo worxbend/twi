@@ -305,13 +305,18 @@ func TestRecordCommandStorageFailureGapTarget(t *testing.T) {
 }
 
 type noopHistoryWriteStore struct {
-	onClose func()
+	onBeginCapture func()
+	onClose        func()
+	closeErr       error
 }
 
 func (s *noopHistoryWriteStore) AppendBatch(context.Context, []automation.Record) ([]history.AppendResult, error) {
 	return nil, nil
 }
 func (s *noopHistoryWriteStore) BeginCapture(context.Context, string, string, automation.Transport, time.Time) error {
+	if s.onBeginCapture != nil {
+		s.onBeginCapture()
+	}
 	return nil
 }
 func (s *noopHistoryWriteStore) Heartbeat(context.Context, string, time.Time) error { return nil }
@@ -332,7 +337,7 @@ func (s *noopHistoryWriteStore) Close() error {
 	if s.onClose != nil {
 		s.onClose()
 	}
-	return nil
+	return s.closeErr
 }
 
 func TestRunRecordDrainsServiceBeforeStoreClose(t *testing.T) {
@@ -398,6 +403,43 @@ func TestRunRecordDrainsServiceOnStoreOpenError(t *testing.T) {
 		}
 		if !reader.closed.Load() {
 			t.Fatal("runRecord returned before chatservice closed its transport on store open error")
+		}
+	})
+}
+
+func TestRunRecordReportsStoreCloseFailureOnCleanExit(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		reader := &closingTestReader{events: []twitch.Event{
+			{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}},
+		}}
+		r := newTestRunner(t)
+		r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{
+				Channels: twitchtest.MustChannels("alpha"),
+				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
+			})
+		}
+		r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+			return &noopHistoryWriteStore{
+				onBeginCapture: cancel,
+				closeErr:       errors.New("unlock failed"),
+			}, nil
+		}
+		var stdout, stderr bytes.Buffer
+
+		code := r.runRecord(ctx, invocation{
+			args:   []string{"--channel", "alpha", "--diagnostic-format", "jsonl"},
+			stdout: &stdout,
+			stderr: &stderr,
+		})
+
+		if code != exitLocalIO {
+			t.Fatalf("code = %d, want %d; stderr=%q", code, exitLocalIO, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), `"code":"storage_failed"`) || !strings.Contains(stderr.String(), "unlock failed") {
+			t.Fatalf("stderr = %q, want storage_failed diagnostic with close error", stderr.String())
 		}
 	})
 }

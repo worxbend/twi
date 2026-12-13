@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -16,21 +16,18 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
-	model := newMockModel("alpha", cfg)
-	model.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
-	model.width, model.height = 88, 18
-	originalTheme := model.theme
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.settings.saving = widget.NewPreferenceSaving(cfg.PreferencesFile())
+	h.m.width, h.m.height = 88, 18
+	originalTheme := h.m.theme
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}); cmd != nil {
 		t.Fatalf("open theme settings returned command %#v, want nil", cmd)
 	}
-	if model.overlays.active != overlayTheme {
+	if !h.overlayOpen(overlayTheme) {
 		t.Fatal("themeSettings.open = false, want true")
 	}
-	view := ansi.Strip(model.View().Content)
-	if !strings.Contains(view, "Theme") || !strings.Contains(view, "claude (active)") {
+	if view := h.view(); !strings.Contains(view, "Theme") || !strings.Contains(view, "claude (active)") {
 		t.Fatalf("theme settings view missing expected content:\n%s", view)
 	}
 
@@ -43,23 +40,22 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 			break
 		}
 	}
-	for model.overlays.themeSettings.selected != nordIndex {
-		updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-		model = updated.(shellModel)
+	for h.m.overlays.themeSettings.selected != nordIndex {
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
-	if model.theme.Palette != theme.Presets()["nord"] {
-		t.Fatalf("live preview theme = %+v, want nord preset", model.theme)
+	if h.m.theme.Palette != theme.Presets()["nord"] {
+		t.Fatalf("live preview theme = %+v, want nord preset", h.m.theme)
 	}
-	if model.settings.prefs.ThemeName == "nord" {
+	if h.m.settings.prefs.ThemeName == "nord" {
 		t.Fatal("settings.prefs.ThemeName changed before persisting, want unchanged until enter")
 	}
 
-	model = pressAndSave(t, model, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if model.overlays.active == overlayTheme {
+	h.m = pressAndSave(t, h.m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if h.overlayOpen(overlayTheme) {
 		t.Fatal("themeSettings.open after enter = true, want false")
 	}
-	if model.settings.prefs.ThemeName != "nord" {
-		t.Fatalf("settings.prefs.ThemeName after persist = %q, want nord", model.settings.prefs.ThemeName)
+	if h.m.settings.prefs.ThemeName != "nord" {
+		t.Fatalf("settings.prefs.ThemeName after persist = %q, want nord", h.m.settings.prefs.ThemeName)
 	}
 	data, err := os.ReadFile(cfg.Path)
 	if err != nil {
@@ -68,7 +64,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	if !strings.Contains(string(data), `theme_name = "nord"`) {
 		t.Fatalf("persisted config missing theme_name = nord:\n%s", data)
 	}
-	if originalTheme == model.theme {
+	if originalTheme == h.m.theme {
 		t.Fatal("theme unchanged after persisting a different preset")
 	}
 }
@@ -77,29 +73,25 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
-	model := newMockModel("alpha", cfg)
-	model.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
-	model.width, model.height = 88, 18
-	originalTheme := model.theme
-	originalThemeName := model.settings.prefs.ThemeName
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.settings.saving = widget.NewPreferenceSaving(cfg.PreferencesFile())
+	h.m.width, h.m.height = 88, 18
+	originalTheme := h.m.theme
+	originalThemeName := h.m.settings.prefs.ThemeName
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	model = updated.(shellModel)
-	if model.theme == originalTheme {
+	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyDown})
+	if h.m.theme == originalTheme {
 		t.Fatal("moving selection did not change live preview theme")
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-	model = updated.(shellModel)
-	if model.overlays.active == overlayTheme {
+	h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if h.overlayOpen(overlayTheme) {
 		t.Fatal("themeSettings.open after esc = true, want false")
 	}
-	if model.theme != originalTheme {
-		t.Fatalf("theme after esc = %+v, want reverted original %+v", model.theme, originalTheme)
+	if h.m.theme != originalTheme {
+		t.Fatalf("theme after esc = %+v, want reverted original %+v", h.m.theme, originalTheme)
 	}
-	if model.settings.prefs.ThemeName != originalThemeName {
+	if h.m.settings.prefs.ThemeName != originalThemeName {
 		t.Fatal("settings.prefs.ThemeName changed after esc, want unchanged")
 	}
 	if _, err := os.Stat(cfg.Path); err == nil {
@@ -110,41 +102,36 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 func TestThemeSettingsAndCommandPaletteAreMutuallyExclusive(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 18
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 88, 18
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-	if model.overlays.active != overlayTheme || model.overlays.active == overlayPalette {
-		t.Fatalf("expected theme settings open and palette closed; theme=%v palette=%v", model.overlays.active == overlayTheme, model.overlays.active == overlayPalette)
+	h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	if !h.overlayOpen(overlayTheme) || h.overlayOpen(overlayPalette) {
+		t.Fatalf("expected theme settings open and palette closed; theme=%v palette=%v", h.overlayOpen(overlayTheme), h.overlayOpen(overlayPalette))
 	}
 }
 
 func TestThemeSettingsRendersAsFullScreenPage(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 24
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 88, 24
 
-	dashboard := ansi.Strip(model.View().Content)
-	if !strings.Contains(dashboard, "Chat · #alpha") {
+	if dashboard := h.view(); !strings.Contains(dashboard, "Chat · #alpha") {
 		t.Fatalf("dashboard missing chat pane before opening themes:\n%s", dashboard)
 	}
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
+	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 
-	page := ansi.Strip(model.View().Content)
+	page := h.view()
 	if strings.Contains(page, "Chat · #alpha") {
 		t.Fatalf("theme page still renders the chat pane, want a full-screen replacement:\n%s", page)
 	}
 	if !strings.Contains(page, "🎨 Themes") || !strings.Contains(page, "enter save") {
 		t.Fatalf("theme page missing title or key hints:\n%s", page)
 	}
-	if lines := strings.Split(page, "\n"); len(lines) != model.height {
-		t.Fatalf("theme page height = %d lines, want %d:\n%s", len(lines), model.height, page)
+	if lines := strings.Split(page, "\n"); len(lines) != h.m.height {
+		t.Fatalf("theme page height = %d lines, want %d:\n%s", len(lines), h.m.height, page)
 	}
 	// The preset list outgrew a single screen, so the page windows it. The
 	// window must stay full (no wasted rows) and must always contain the
@@ -156,17 +143,16 @@ func TestThemeSettingsRendersAsFullScreenPage(t *testing.T) {
 			visible++
 		}
 	}
-	if visible < model.height-6 {
-		t.Fatalf("theme page shows %d of %d entries on a %d-row page, want the window filled:\n%s", visible, len(names), model.height, page)
+	if visible < h.m.height-6 {
+		t.Fatalf("theme page shows %d of %d entries on a %d-row page, want the window filled:\n%s", visible, len(names), h.m.height, page)
 	}
-	if !strings.Contains(page, names[model.overlays.themeSettings.selected]+" (active)") {
-		t.Fatalf("theme page window does not contain the selected entry %q:\n%s", names[model.overlays.themeSettings.selected], page)
+	if !strings.Contains(page, names[h.m.overlays.themeSettings.selected]+" (active)") {
+		t.Fatalf("theme page window does not contain the selected entry %q:\n%s", names[h.m.overlays.themeSettings.selected], page)
 	}
 
 	// Every entry is reachable: End scrolls the window to the far end.
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
-	model = updated.(shellModel)
-	if end := ansi.Strip(model.View().Content); !strings.Contains(end, names[len(names)-1]) {
+	h.press(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if end := h.view(); !strings.Contains(end, names[len(names)-1]) {
 		t.Fatalf("theme page after end missing the last entry %q:\n%s", names[len(names)-1], end)
 	}
 }
@@ -174,27 +160,22 @@ func TestThemeSettingsRendersAsFullScreenPage(t *testing.T) {
 func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 24
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 88, 24
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
-	model = updated.(shellModel)
-
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
-	model = updated.(shellModel)
+	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyEnd})
 	names := themeSettingsNames()
-	if model.overlays.themeSettings.selected != len(names)-1 {
-		t.Fatalf("selected after end = %d, want %d", model.overlays.themeSettings.selected, len(names)-1)
+	if h.m.overlays.themeSettings.selected != len(names)-1 {
+		t.Fatalf("selected after end = %d, want %d", h.m.overlays.themeSettings.selected, len(names)-1)
 	}
 	last, _ := theme.ResolvePalette(names[len(names)-1], theme.Palette(cfg.UI.ThemeCustom))
-	if model.theme.Palette != last {
-		t.Fatalf("theme after end = %+v, want %+v", model.theme, last)
+	if h.m.theme.Palette != last {
+		t.Fatalf("theme after end = %+v, want %+v", h.m.theme, last)
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyHome})
-	model = updated.(shellModel)
-	if model.overlays.themeSettings.selected != 0 {
-		t.Fatalf("selected after home = %d, want 0", model.overlays.themeSettings.selected)
+	h.press(tea.KeyPressMsg{Code: tea.KeyHome})
+	if h.m.overlays.themeSettings.selected != 0 {
+		t.Fatalf("selected after home = %d, want 0", h.m.overlays.themeSettings.selected)
 	}
 }
 
@@ -236,7 +217,7 @@ func TestActiveThemeTracksPalette(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.settings.saving = newPreferenceSaving(cfg.PreferencesFile())
+	h.m.settings.saving = widget.NewPreferenceSaving(cfg.PreferencesFile())
 	h.m.width, h.m.height = 88, 18
 
 	check := func(where string) {

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -82,14 +81,6 @@ func newManagedSession(username, token string, channels []string, onConnect func
 		username: username,
 		token:    token,
 		channels: normalizeChannels(channels),
-	}
-}
-
-// connectionPermits takes username's IRC connection permits from quota.
-func connectionPermits(quota *sendquota.Store, username string) func(context.Context, sendquota.ConnectionKind, int) error {
-	account := strings.ToLower(username)
-	return func(ctx context.Context, kind sendquota.ConnectionKind, count int) error {
-		return quota.AcquireConnection(ctx, account, kind, count)
 	}
 }
 
@@ -344,9 +335,13 @@ func (s *managedSession) pinger(ctx context.Context) {
 	}
 }
 func (s *managedSession) Join(channels ...string) {
+	valid, err := validateWireChannels(channels)
+	if err != nil {
+		return
+	}
 	s.mu.Lock()
 	var added []string
-	for _, channel := range normalizeChannels(channels) {
+	for _, channel := range valid {
 		if !slices.Contains(s.channels, channel) {
 			if len(s.channels) >= twitch.MaxJoinedChannels {
 				s.mu.Unlock()
@@ -370,7 +365,10 @@ func (s *managedSession) Join(channels ...string) {
 // Part keeps the channel when its PART does not fit the queue: the server
 // still has it joined, and the caller gets the error to retry.
 func (s *managedSession) Part(channel string) error {
-	channel = normalizeChannel(channel)
+	channel, err := validateWireChannel(channel)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.registered {
@@ -382,7 +380,7 @@ func (s *managedSession) Part(channel string) error {
 	return nil
 }
 func (s *managedSession) Say(channel, text string) error {
-	return offerRegistered(s, "PRIVMSG #"+channel+" :"+truncateChatMessage(text))
+	return offerChannelMessage(s, channel, "", text)
 }
 func (s *managedSession) Reply(channel, parent, text string) error {
 	if parent == "" {
@@ -391,5 +389,5 @@ func (s *managedSession) Reply(channel, parent, text string) error {
 	if err := validateReplyParentID(parent); err != nil {
 		return err
 	}
-	return offerRegistered(s, "@reply-parent-msg-id="+parent+" PRIVMSG #"+channel+" :"+truncateChatMessage(text))
+	return offerChannelMessage(s, channel, "@reply-parent-msg-id="+parent+" ", text)
 }

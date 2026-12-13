@@ -131,3 +131,32 @@ func TestHistoryRejectsPositionalArgsViaDiagnostic(t *testing.T) {
 		t.Fatalf("diagnostic = %q, want invalid_arguments for unexpected positional arguments", stderr.String())
 	}
 }
+
+func TestHistoryWriterCloseFailureReportsStorageFailed(t *testing.T) {
+	t.Parallel()
+	for _, subcmd := range []string{"upgrade", "prune"} {
+		t.Run(subcmd, func(t *testing.T) {
+			deps := historyDeps{
+				openExistingHistoryWriter: func(context.Context, string) (HistoryWriteStore, error) {
+					return &noopHistoryWriteStore{closeErr: errors.New("lock release failed")}, nil
+				},
+			}
+			var stdout, stderr bytes.Buffer
+			code := runHistory(context.Background(), deps, invocation{
+				args:   []string{subcmd, "--history", "/tmp/unused.db", "--diagnostic-format", "jsonl"},
+				stdout: &stdout,
+				stderr: &stderr,
+			})
+			if code != exitLocalIO {
+				t.Fatalf("code = %d, want %d; stderr=%q", code, exitLocalIO, stderr.String())
+			}
+			var diag map[string]any
+			if err := json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &diag); err != nil {
+				t.Fatalf("stderr is not JSONL diagnostic: %v (%q)", err, stderr.String())
+			}
+			if diag["code"] != "storage_failed" || !strings.Contains(stderr.String(), "lock release failed") {
+				t.Fatalf("diagnostic = %q, want storage_failed with close error", stderr.String())
+			}
+		})
+	}
+}

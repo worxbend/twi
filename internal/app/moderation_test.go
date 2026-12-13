@@ -165,3 +165,109 @@ func TestModerationTargetsNamedChannelNotActive(t *testing.T) {
 		t.Fatal("a ban in #other did not redact that channel's message")
 	}
 }
+
+func TestModerationUserMessagesClearedAndTargetUserID(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
+	h := newMockHarness(t, "example", cfg, clock)
+	h.channel("example").timeline.seedSettled([]twitch.ChatMessage{
+		{ID: "m1", Channel: "example", AuthorID: "42", AuthorLogin: "alice", DisplayName: "Alice", Text: "first bad", Type: twitch.MessageTypeChat},
+		{ID: "m2", Channel: "example", AuthorID: "99", AuthorLogin: "bob", DisplayName: "Bob", Text: "safe text", Type: twitch.MessageTypeChat},
+	})
+
+	h.send(chatClientModerationMsg{ok: true, event: twitch.ModerationEvent{
+		Type:         twitch.ModerationUserMessagesCleared,
+		Channel:      "example",
+		TargetUserID: "42",
+	}})
+
+	msgs := h.messages()
+	if !msgs[0].Deleted || msgs[1].Deleted {
+		t.Fatalf("Deleted flags = [%v, %v], want [true, false]", msgs[0].Deleted, msgs[1].Deleted)
+	}
+	rendered := ansi.Strip(strings.Join(h.chatRows(), "\n"))
+	if strings.Contains(rendered, "first bad") || !strings.Contains(rendered, "message deleted") || !strings.Contains(rendered, "safe text") {
+		t.Fatalf("unexpected rendered output after clear-user-messages:\n%s", rendered)
+	}
+}
+
+func TestModerationRedactsAnimatingRevealInActiveChannel(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "fast"
+	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
+	h := newMockHarness(t, "example", cfg, clock)
+	h.channel("example").timeline.Clear()
+	h.resize(80, 14)
+
+	const removed = "active forbidden phrase repeated to wrap across multiple lines in chat window right now"
+	h.send(chatArrived(twitch.ChatMessage{
+		ID: "act1", Channel: "example", AuthorID: "20", AuthorLogin: "troll", DisplayName: "Troll", Text: removed, Type: twitch.MessageTypeChat,
+	}))
+	for range 12 {
+		clock.Add(revealTickInterval)
+		h.send(revealTickMsg{})
+	}
+	if len(h.channel("example").timeline.activeOrder) != 1 {
+		t.Fatal("test setup: reveal already settled before moderation")
+	}
+	h.channel("example").timeline.scrollOffset = 50
+
+	h.send(chatClientModerationMsg{ok: true, event: twitch.ModerationEvent{
+		Type: twitch.ModerationMessageDeleted, Channel: "example", TargetMessageID: "act1", Text: removed,
+	}})
+	rendered := ansi.Strip(strings.Join(h.chatRows(), "\n"))
+	if strings.Contains(rendered, "forbidden") || !strings.Contains(rendered, "message deleted") {
+		t.Fatalf("active chat rows after moderation = %q, want redacted row", rendered)
+	}
+	if h.scroll() != 0 {
+		t.Fatalf("active scrollOffset = %d, want clamped to 0", h.scroll())
+	}
+
+	clock.Add(time.Minute)
+	h.send(revealTickMsg{})
+	msgs := h.messages()
+	if len(msgs) != 1 || !msgs[0].Deleted || msgs[0].Text != removed {
+		t.Fatalf("settled active messages = %+v, want deleted message with intact Text", msgs)
+	}
+}
+
+func TestModerationRedactsAnimatingRevealInBackgroundChannel(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "fast"
+	cfg.Chat.DefaultChannels = []string{"example", "other"}
+	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
+	h := newMockHarness(t, "example", cfg, clock)
+	h.channel("example").timeline.Clear()
+	h.resize(80, 14)
+
+	const bgBad = "background forbidden phrase that should vanish immediately"
+	h.send(chatArrived(twitch.ChatMessage{
+		ID: "bg1", Channel: "example", AuthorID: "10", AuthorLogin: "troll", DisplayName: "Troll", Text: bgBad, Type: twitch.MessageTypeChat,
+	}))
+	for range 12 {
+		clock.Add(revealTickInterval)
+		h.send(revealTickMsg{})
+	}
+	if len(h.channel("example").timeline.activeOrder) != 1 {
+		t.Fatal("test setup: background reveal already settled before switching channels")
+	}
+
+	h.m.channels.setActive("other")
+	h.send(chatClientModerationMsg{ok: true, event: twitch.ModerationEvent{
+		Type: twitch.ModerationUserMessagesCleared, Channel: "example", TargetUserID: "10",
+	}})
+	bgID := h.channel("example").timeline.activeOrder[0]
+	bgFrame, ok := h.channel("example").timeline.revealQueue.FrameOf(bgID)
+	if !ok {
+		t.Fatal("background reveal missing from queue")
+	}
+	var parts []string
+	for _, row := range bgFrame {
+		parts = append(parts, row.Plain())
+	}
+	bgPlain := strings.Join(parts, "\n")
+	if strings.Contains(bgPlain, "forbidden") || !strings.Contains(bgPlain, "message deleted") {
+		t.Fatalf("background reveal frame = %q, want redacted row", bgPlain)
+	}
+}

@@ -71,6 +71,7 @@ func TestNewRejectsAnUnfinishedSender(t *testing.T) {
 		authFail bool
 	}{
 		"no tokens":    {config: Config{Grants: &grants{}, Sender: sender}},
+		"nil provider": {config: Config{Tokens: NewTokens(nil), Grants: &grants{}, Sender: sender}},
 		"no grants":    {config: Config{Tokens: tokens, Sender: sender}},
 		"no sender id": {config: Config{Tokens: tokens, Grants: &grants{}, Sender: auth.TokenIdentity{Login: "bot"}}, authFail: true},
 	} {
@@ -127,5 +128,30 @@ func TestAppModeratorAlternativeRequiresActualRoleProof(t *testing.T) {
 	}
 	if verified, _ := manager.ModeratorProof(context.Background(), "broadcaster"); verified {
 		t.Fatal("stale moderator privilege retained")
+	}
+}
+
+func TestTokensRejectNilReceiverOrProvider(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, tokens := range map[string]*Tokens{
+		"nil receiver": nil,
+		"nil provider": NewTokens(nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := tokens.Token(); got != "" {
+				t.Fatalf("Token() = %q, want empty", got)
+			}
+			if err := tokens.ValidateIfDue(ctx); err == nil {
+				t.Fatal("ValidateIfDue() = nil, want error")
+			}
+			if err := tokens.Refresh(ctx); err == nil {
+				t.Fatal("Refresh() = nil, want error")
+			}
+			if err := tokens.replace(ctx, ""); err == nil {
+				t.Fatal("replace() = nil, want error")
+			}
+		})
 	}
 }

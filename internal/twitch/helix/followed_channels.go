@@ -109,8 +109,8 @@ func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID
 // deadline (context.DeadlineExceeded is a net.Error too). A cancellation is
 // the caller giving up, not a timeout.
 func isTimeout(err error) bool {
-	var netErr net.Error
-	return errors.As(err, &netErr) && netErr.Timeout()
+	netErr, ok := errors.AsType[net.Error](err)
+	return ok && netErr.Timeout()
 }
 
 type helixFollowedChannelsResponse struct {

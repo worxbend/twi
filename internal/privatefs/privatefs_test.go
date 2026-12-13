@@ -403,6 +403,21 @@ func TestOpenNoFollowRefusesSymlinks(t *testing.T) {
 	}
 }
 
+func TestErrInsecureImplementsLocalFailure(t *testing.T) {
+	t.Parallel()
+	if got, want := privatefs.ErrInsecure.Error(), "insecure private file permissions"; got != want {
+		t.Fatalf("ErrInsecure.Error() = %q, want %q", got, want)
+	}
+	wrapped := fmt.Errorf("check: %w", privatefs.ErrInsecure)
+	if !errors.Is(wrapped, privatefs.ErrInsecure) {
+		t.Fatal("wrapped ErrInsecure failed errors.Is")
+	}
+	var local interface{ LocalFailure() bool }
+	if !errors.As(wrapped, &local) || !local.LocalFailure() {
+		t.Fatalf("ErrInsecure did not report LocalFailure() == true")
+	}
+}
+
 func assertVerdict(t *testing.T, who string, err error, want verdict) {
 	t.Helper()
 	switch want {

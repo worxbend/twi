@@ -2,8 +2,11 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
@@ -12,27 +15,48 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// readConfigFile opens path (following symlinks to regular files), rejects
+// non-regular files, and reads at most maxConfigFileBytes.
+func readConfigFile(path string) ([]byte, fs.FileInfo, error) {
+	file, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("config file %s is not a regular file", RedactDisplayValue(path))
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxConfigFileBytes+1))
+	if err != nil {
+		return nil, nil, err
+	}
+	if int64(len(data)) > maxConfigFileBytes {
+		return nil, nil, fmt.Errorf("%w: config file %s exceeds %d bytes", privatefs.ErrTooLarge, RedactDisplayValue(path), maxConfigFileBytes)
+	}
+	return data, info, nil
+}
+
 // applyFile applies the config file at path to cfg. A missing file applies
 // nothing. A malformed line fails the load; a value its setting rejects is
 // returned as a Diagnostic instead, and an unrecognized key is ignored, so a
 // config written by a newer twi still loads in an older one.
 func applyFile(cfg *Config, path string) ([]Diagnostic, error) {
-	file, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
+	data, info, err := readConfigFile(path)
+	if err != nil || info == nil {
 		return nil, err
 	}
 
 	var diagnostics []Diagnostic
 	holdsCredential := false
-	scanner := bufio.NewScanner(file)
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	scanner.Buffer(make([]byte, 0, min(len(data), 64*1024)), maxConfigFileBytes)
 	lineNo := 0
 	for scanner.Scan() {
 		lineNo++
@@ -112,8 +136,10 @@ func stripInlineComment(line string) string {
 func trimValue(value string) string {
 	value = strings.TrimSpace(value)
 	value = trimQuotePair(value)
-	if strings.HasPrefix(value, "[") && strings.HasSuffix(value, "]") {
-		value = strings.TrimPrefix(strings.TrimSuffix(value, "]"), "[")
+	if inner, ok := strings.CutPrefix(value, "["); ok {
+		if trimmed, ok := strings.CutSuffix(inner, "]"); ok {
+			value = trimmed
+		}
 	}
 	return value
 }

@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -46,7 +46,8 @@ func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err erro
 	}
 	if err = credentialPolicy().CheckDir(dir); errors.Is(err, os.ErrNotExist) {
 		return []string{}, nil, nil
-	} else if err != nil {
+	}
+	if err != nil {
 		return nil, nil, err
 	}
 	entries, err := os.ReadDir(dir)
@@ -65,7 +66,7 @@ func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err erro
 		}
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names, skipped, nil
 }
 

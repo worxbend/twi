@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/termtext"
 )
@@ -26,13 +27,13 @@ func composerView(m shellModel, layout shellLayout) string {
 	}
 
 	panelHeight := layout.composerHeight
-	panelWidth := clampMin(layout.width-2, 1)
-	bodyWidth := clampMin(panelWidth-1, 0)
+	panelWidth := max(layout.width-2, 1)
+	bodyWidth := max(panelWidth-1, 0)
 	bodyPadding := 1
 	if bodyWidth >= 12 {
 		bodyPadding = 2
 	}
-	contentWidth := clampMin(bodyWidth-bodyPadding*2, 0)
+	contentWidth := max(bodyWidth-bodyPadding*2, 0)
 
 	lines := make([]string, 0, layout.composerHeight)
 	panelLines := composerPanelLines(m, panelHeight, contentWidth)
@@ -46,18 +47,33 @@ func composerView(m shellModel, layout shellLayout) string {
 		railGlyph = "▌"
 		railColor = m.theme.focus.colors[gradientPhase(m, focusGradientSteps)]
 	}
+	rail := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(railColor)).
+		Background(lipgloss.Color(m.theme.Surface)).
+		Bold(focused).
+		Render(railGlyph)
+	surfaceSpace := lipgloss.NewStyle().Background(lipgloss.Color(m.theme.Surface))
+	leftPad := surfaceSpace.Render(strings.Repeat(" ", bodyPadding))
+	canvasBg := canvasBackground(m)
+	outerLeft := widget.BackgroundSpaces(1, canvasBg)
 	for _, runs := range panelLines {
-		body, _ := renderRunsUnpadded(contentWidth, m.theme.Surface, runs...)
-		body = backgroundSpaces(bodyPadding, m.theme.Surface) + body
-		body += backgroundSpaces(bodyWidth-lipgloss.Width(body), m.theme.Surface)
-		panel := lipgloss.NewStyle().
-			Foreground(lipgloss.Color(railColor)).
-			Background(lipgloss.Color(m.theme.Surface)).
-			Bold(focused).
-			Render(railGlyph) + body
-		line := backgroundSpaces(1, canvasBackground(m)) + panel
-		line += backgroundSpaces(layout.width-lipgloss.Width(line), canvasBackground(m))
-		lines = append(lines, line)
+		body, used := widget.RenderRunsUnpadded(contentWidth, m.theme.Surface, runs...)
+		if widget.RunsNeedLipglossWidth(runs) {
+			used = lipgloss.Width(body)
+		}
+		bodyCells := bodyPadding + used
+		var trail string
+		if pad := bodyWidth - bodyCells; pad > 0 {
+			trail = surfaceSpace.Render(strings.Repeat(" ", pad))
+			bodyCells = bodyWidth
+		}
+		outerRight := ""
+		if rem := layout.width - (2 + bodyCells); rem == 1 {
+			outerRight = outerLeft
+		} else if rem > 0 {
+			outerRight = widget.BackgroundSpaces(rem, canvasBg)
+		}
+		lines = append(lines, outerLeft+rail+leftPad+body+trail+outerRight)
 	}
 
 	return strings.Join(lines, "\n")
@@ -73,7 +89,7 @@ func plainComposerView(m shellModel, layout shellLayout) string {
 		if layout.width >= 2 {
 			cursorWidth = 1
 		}
-		input = termtext.TakeTail(input, clampMin(layout.width-cursorWidth, 0))
+		input = termtext.TakeTail(input, max(layout.width-cursorWidth, 0))
 		if cursorWidth > 0 {
 			cursor := "█"
 			if !composerCursorVisible(m) {
@@ -88,11 +104,11 @@ func plainComposerView(m shellModel, layout shellLayout) string {
 	return fitBlock(input, layout.width, layout.composerHeight)
 }
 
-func composerPanelLines(m shellModel, height, width int) [][]run {
+func composerPanelLines(m shellModel, height, width int) [][]widget.Run {
 	if height <= 0 {
 		return nil
 	}
-	lines := make([][]run, 0, height)
+	lines := make([][]widget.Run, 0, height)
 	if activeChannelState(m).composer.replyTo != nil && height >= 3 {
 		lines = append(lines, composerReplySegments(m))
 	}
@@ -116,13 +132,13 @@ func composerPanelLines(m shellModel, height, width int) [][]run {
 	return lines
 }
 
-func composerInputSegments(m shellModel, width int) []run {
+func composerInputSegments(m shellModel, width int) []widget.Run {
 	focused := composerFocused(m)
 	cursorWidth := 0
 	if focused && width > 0 {
 		cursorWidth = 1
 	}
-	available := clampMin(width-cursorWidth, 0)
+	available := max(width-cursorWidth, 0)
 	input := activeChannelState(m).composer.text
 	placeholder := false
 	if input == "" && !focused {
@@ -140,39 +156,39 @@ func composerInputSegments(m shellModel, width int) []run {
 	if placeholder {
 		foreground = m.theme.Muted
 	}
-	segments := []run{{Text: input, Foreground: foreground}}
+	segments := []widget.Run{{Text: input, Foreground: foreground}}
 	if focused && width > 0 {
 		cursor := "█"
 		if !composerCursorVisible(m) {
 			cursor = " "
 		}
-		segments = append(segments, run{Text: cursor, Foreground: m.theme.Foreground, Bold: true})
+		segments = append(segments, widget.Run{Text: cursor, Foreground: m.theme.Foreground, Bold: true})
 	}
 	return segments
 }
 
-func composerReplySegments(m shellModel) []run {
+func composerReplySegments(m shellModel) []widget.Run {
 	reply := activeChannelState(m).composer.replyTo
 	if reply == nil {
 		return nil
 	}
-	author := redactDiagnosticText(replyAuthor(reply))
-	segments := []run{
+	author := widget.RedactDiagnosticText(replyAuthor(reply))
+	segments := []widget.Run{
 		{Text: "↳ Replying to", Foreground: m.theme.Accent, Bold: true},
 		{Text: " " + author, Foreground: m.theme.Foreground},
 	}
 	if reply.Text != "" {
 		segments = append(segments,
-			run{Text: composerMetadataSeparator, Foreground: m.theme.Muted},
-			run{Text: redactDiagnosticText(compactReplyText(reply.Text)), Foreground: m.theme.Muted, Italic: true},
+			widget.Run{Text: composerMetadataSeparator, Foreground: m.theme.Muted},
+			widget.Run{Text: widget.RedactDiagnosticText(compactReplyText(reply.Text)), Foreground: m.theme.Muted, Italic: true},
 		)
 	}
 	return segments
 }
 
-func composerMetadataSegments(m shellModel) []run {
+func composerMetadataSegments(m shellModel) []widget.Run {
 	state, color := composerStateLabel(m)
-	return []run{
+	return []widget.Run{
 		{Text: "✉ Chat", Foreground: m.theme.Accent, Bold: true},
 		{Text: composerMetadataSeparator, Foreground: m.theme.Muted},
 		{Text: composerChannelLabel(m), Foreground: m.theme.Foreground, Bold: true},

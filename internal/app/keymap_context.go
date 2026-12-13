@@ -1,17 +1,20 @@
 package app
 
+import "github.com/worxbend/twi/internal/app/widget"
+
 // keyContextFor is the surface that has the keys: an open overlay with keys
-// of its own first, then the Stream Info tab, then a focused sidebar;
-// otherwise the chat view.
-func keyContextFor(overlay overlayKind, tab shellTab, focus shellFocus) keyContext {
+// of its own first, then an active tab with keys of its own, then a focused
+// sidebar; otherwise the chat view.
+func keyContextFor(overlay overlayKind, tab shellTab, focus shellFocus) widget.KeyContext {
 	panel, open := overlayPanelFor(overlay)
+	tabSpec, hasTab := tabSpecFor(tab)
 	switch {
-	case open && panel.keys != keyContextGlobal:
+	case open && panel.keys != widget.KeyContextGlobal:
 		return panel.keys
-	case tab == tabStreamInfo:
-		return keyContextStreamInfo
+	case hasTab && tabSpec.keyContext != widget.KeyContextGlobal:
+		return tabSpec.keyContext
 	case focus == focusSidebar:
-		return keyContextSidebar
+		return widget.KeyContextSidebar
 	}
-	return keyContextGlobal
+	return widget.KeyContextGlobal
 }

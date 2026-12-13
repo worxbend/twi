@@ -43,9 +43,7 @@ func TestReadinessRequiresEveryRoomState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, err := service.Run(ctx)
+	events, err := service.Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,9 +63,7 @@ func TestReadinessRequiresEveryRoomState(t *testing.T) {
 func TestDropsReportedWithoutNextMessage(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
 	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha")})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, _ := service.Run(ctx)
+	events, _ := service.Run(t.Context())
 	client.drops.Store(7)
 	if e := receive(t, events); e.Kind != EventGap || e.Lost != 7 {
 		t.Fatalf("loss not reported: %+v", e)
@@ -82,9 +78,7 @@ func TestHourlyAuthFailureEndsCapture(t *testing.T) {
 		}
 		return nil
 	}})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, err := service.Run(ctx)
+	events, err := service.Run(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +104,7 @@ func TestReconnectCreatesGapAndRechecksQuietReadiness(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		events, err := service.Run(ctx)
 		if err != nil {
@@ -139,9 +133,7 @@ func TestReconnectCreatesGapAndRechecksQuietReadiness(t *testing.T) {
 func TestPartialReadinessExcludesUnavailableChannel(t *testing.T) {
 	client := &fakeClient{events: make(chan twitch.Event, 8)}
 	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "beta"), AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events, _ := service.Run(ctx)
+	events, _ := service.Run(t.Context())
 	client.events <- twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}}
 	receive(t, events)
 	receive(t, events)
@@ -164,7 +156,7 @@ func TestIdentityExclusionDoesNotWaitForReadinessTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client := &partiallyResolvedReader{fakeClient: &fakeClient{events: make(chan twitch.Event, 8)}, unavailable: []string{"missing"}}
 		service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha", "missing"), AllowPartial: true, ConnectTimeout: 10 * time.Millisecond})
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		events, err := service.Run(ctx)
 		if err != nil {
@@ -193,7 +185,7 @@ func TestStartupAuthRetriesPreserveInitialReadinessDeadline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer cancel()
 		events, err := service.Run(ctx)
 		if err != nil {
@@ -229,7 +221,7 @@ func TestReconnectAfterObservedRecordRequiresGapBeforeReadiness(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		events, err := service.Run(ctx)
 		if err != nil {
@@ -263,7 +255,7 @@ func TestEmptySelectionReconnectHasNoChannelReadinessDeadline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		events, err := service.Run(ctx)
 		if err != nil {
@@ -718,7 +710,7 @@ func runPinned(t *testing.T, sc runScenario) runTrace {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	events, err := service.Run(ctx)
 	if err != nil {
@@ -751,7 +743,7 @@ func TestChatServiceCloseStopsWorkers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		events, err := service.Run(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -787,9 +779,9 @@ func (r *slowConnectReader) Close() error { r.closed.Store(true); return nil }
 func TestOpenSessionStartupTimeoutWaitsForConnectExit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		reader := &slowConnectReader{}
-		startup, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		startup, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 		defer cancel()
-		if _, err := OpenSession(context.Background(), startup, reader); !errors.Is(err, context.DeadlineExceeded) {
+		if _, err := OpenSession(t.Context(), startup, reader); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("OpenSession() err = %v, want DeadlineExceeded", err)
 		}
 		if !reader.closed.Load() || !reader.exited.Load() {

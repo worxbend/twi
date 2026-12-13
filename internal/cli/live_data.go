@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -16,7 +18,7 @@ func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatse
 	if req.Transport == automation.TransportEventSub && len(req.Channels) > twitch.MaxEventSubReadChannels {
 		return nil, fmt.Errorf("EventSub supports up to %d selected channels", twitch.MaxEventSubReadChannels)
 	}
-	if err := validateAccount(req.Account); err != nil {
+	if err := parse.ValidateAccount(req.Account); err != nil {
 		return nil, err
 	}
 	cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: req.ConfigPath})

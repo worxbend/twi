@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/termtext"
 )
@@ -17,17 +18,17 @@ func splashTestModel(t *testing.T, width, height int) (shellModel, time.Time) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = width, height
 	start := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = start.Add(splashDuration)
+	model.frames.splashUntil = start.Add(widget.SplashDuration)
 	return model, start
 }
 
 func splashAt(model shellModel, start time.Time, percent int) string {
-	return ansi.Strip(splashViewAt(model, start.Add(splashDuration*time.Duration(percent)/100)))
+	return ansi.Strip(splashViewAt(model, start.Add(widget.SplashDuration*time.Duration(percent)/100)))
 }
 
 func TestSplashRunsForTenSeconds(t *testing.T) {
-	if splashDuration != 10*time.Second {
-		t.Fatalf("splashDuration = %v, want 10s", splashDuration)
+	if widget.SplashDuration != 10*time.Second {
+		t.Fatalf("widget.SplashDuration = %v, want 10s", widget.SplashDuration)
 	}
 }
 
@@ -40,9 +41,9 @@ func TestSplashChatRevealsMessagesOverTime(t *testing.T) {
 	for _, percent := range []int{5, 25, 45, 65, 95} {
 		view := splashAt(model, start, percent)
 		seen := 0
-		for _, line := range splashChatScript {
+		for _, line := range widget.SplashChatScript {
 			// Compare on a prefix so a half-typed line still counts.
-			head := line.text
+			head := line.Text
 			if len(head) > 8 {
 				head = head[:8]
 			}
@@ -92,12 +93,12 @@ func TestSplashChatScrollsToTheNewest(t *testing.T) {
 	model, start := splashTestModel(t, 80, 24)
 	view := splashAt(model, start, 97)
 
-	last := splashChatScript[len(splashChatScript)-1].text
+	last := widget.SplashChatScript[len(widget.SplashChatScript)-1].Text
 	if !strings.Contains(view, last) {
 		t.Fatalf("final splash frame does not show the newest message %q", last)
 	}
-	if len(splashChatScript) > splashChatMaxRows {
-		first := splashChatScript[0].text
+	if len(widget.SplashChatScript) > widget.SplashChatMaxRows {
+		first := widget.SplashChatScript[0].Text
 		if strings.Contains(view, first) {
 			t.Fatalf("oldest message %q is still on screen; the chat did not scroll", first)
 		}
@@ -108,7 +109,7 @@ func TestSplashChatRowsAreExactlyContentWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	for _, width := range []int{24, 40, 54, 72} {
 		for _, fraction := range []float64{0.2, 0.5, 0.8, 1.0} {
-			for i, row := range splashChatRows(model, fraction, width, splashChatMaxRows) {
+			for i, row := range widget.SplashChatRows(model.theme.Palette, canvasBackground(model), fraction, width, widget.SplashChatMaxRows) {
 				if got := lipgloss.Width(row); got != width {
 					t.Fatalf("width=%d fraction=%.1f row %d is %d cells, want %d: %q",
 						width, fraction, i, got, width, ansi.Strip(row))
@@ -123,7 +124,7 @@ func TestSplashChatRowsAreExactlyContentWidth(t *testing.T) {
 func TestSplashChatIsOmittedWhenThereIsNoRoom(t *testing.T) {
 	for _, height := range []int{1, 2, 3, 4, 5, 8} {
 		model, start := splashTestModel(t, 80, height)
-		view := splashViewAt(model, start.Add(splashDuration/2))
+		view := splashViewAt(model, start.Add(widget.SplashDuration/2))
 		if lines := strings.Split(view, "\n"); len(lines) > height {
 			t.Fatalf("height=%d rendered %d lines, want at most %d", height, len(lines), height)
 		}
@@ -132,7 +133,7 @@ func TestSplashChatIsOmittedWhenThereIsNoRoom(t *testing.T) {
 
 func TestSplashChatIsOmittedOnNarrowTerminals(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	if rows := splashChatRows(model, 0.5, 12, splashChatMaxRows); len(rows) != 0 {
+	if rows := widget.SplashChatRows(model.theme.Palette, canvasBackground(model), 0.5, 12, widget.SplashChatMaxRows); len(rows) != 0 {
 		t.Fatalf("rendered %d chat rows at 12 columns, want none", len(rows))
 	}
 }
@@ -142,7 +143,7 @@ func TestSplashChatIsOmittedOnNarrowTerminals(t *testing.T) {
 // the animation would flicker between frames.
 func TestSplashChatIsDeterministic(t *testing.T) {
 	model, start := splashTestModel(t, 80, 24)
-	at := start.Add(splashDuration * 6 / 10)
+	at := start.Add(widget.SplashDuration * 6 / 10)
 	first := splashViewAt(model, at)
 	second := splashViewAt(model, at)
 	if first != second {
@@ -150,7 +151,7 @@ func TestSplashChatIsDeterministic(t *testing.T) {
 	}
 	// And a different instant must actually differ, or "deterministic" would
 	// be satisfied by a splash that never animates at all.
-	if splashViewAt(model, start.Add(splashDuration*8/10)) == first {
+	if splashViewAt(model, start.Add(widget.SplashDuration*8/10)) == first {
 		t.Fatal("splash frames are identical across different instants")
 	}
 }
@@ -161,7 +162,7 @@ func TestSplashIsSkippable(t *testing.T) {
 	model, _ := splashTestModel(t, 80, 24)
 	// No frame has ticked and no clock is injected, so the shell clock falls
 	// back to the wall clock. The deadline has to lead real now.
-	model.frames.splashUntil = time.Now().Add(splashDuration)
+	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
 	if !splashActive(model) {
 		t.Fatal("test setup: splash is not active")
 	}
@@ -197,11 +198,11 @@ func TestSplashChatProgressBounds(t *testing.T) {
 		wantRevealed int
 	}{
 		{0, 0},
-		{splashChatStart - 0.01, 0},
-		{1, len(splashChatScript)},
-		{1.5, len(splashChatScript)},
+		{widget.SplashChatStart - 0.01, 0},
+		{1, len(widget.SplashChatScript)},
+		{1.5, len(widget.SplashChatScript)},
 	} {
-		revealed, typing := splashChatProgress(tt.fraction)
+		revealed, typing := widget.SplashChatProgress(tt.fraction)
 		if revealed != tt.wantRevealed {
 			t.Errorf("fraction=%.2f revealed = %d, want %d", tt.fraction, revealed, tt.wantRevealed)
 		}
@@ -227,7 +228,7 @@ func TestTruncateToFractionKeepsGraphemesWhole(t *testing.T) {
 func splashChatRowsPlain(t *testing.T, fraction float64) []string {
 	t.Helper()
 	model := newMockModel("alpha", config.Default())
-	rows := splashChatRows(model, fraction, 54, splashChatMaxRows)
+	rows := widget.SplashChatRows(model.theme.Palette, canvasBackground(model), fraction, 54, widget.SplashChatMaxRows)
 	plain := make([]string, 0, len(rows))
 	for _, row := range rows {
 		plain = append(plain, ansi.Strip(row))
@@ -240,7 +241,7 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 	cfg.UI.AnimationMode = "fast"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(splashDuration)
+	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
 
 	view := ansi.Strip(model.View().Content)
 	if !strings.Contains(view, "twi") {
@@ -282,7 +283,7 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 	cfg.UI.AnimationMode = "fast"
 	model := newMockModelWithClock("alpha", cfg, clock)
 	model.width, model.height = 88, 22
-	model.frames.splashUntil = start.Add(splashDuration)
+	model.frames.splashUntil = start.Add(widget.SplashDuration)
 
 	if !splashActive(model) {
 		t.Fatal("splashActive() = false at the injected start, want true")
@@ -291,7 +292,7 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 		t.Fatal("splash view missing wordmark at the injected start")
 	}
 
-	clock.Add(splashDuration - time.Millisecond)
+	clock.Add(widget.SplashDuration - time.Millisecond)
 	if !splashActive(model) {
 		t.Fatal("splashActive() = false before the deadline, want true")
 	}
@@ -306,9 +307,9 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 
 func TestSplashClockPrefersTheFrame(t *testing.T) {
 	start := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	clock := &appFakeClock{now: start.Add(splashDuration)}
+	clock := &appFakeClock{now: start.Add(widget.SplashDuration)}
 	model := newMockModelWithClock("alpha", config.Default(), clock)
-	model.frames.splashUntil = start.Add(splashDuration)
+	model.frames.splashUntil = start.Add(widget.SplashDuration)
 	model.frames.lastFrameAt = start
 	if !splashActive(model) {
 		t.Fatal("splashActive() followed the injected clock, want the frame clock")

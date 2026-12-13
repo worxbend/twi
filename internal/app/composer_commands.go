@@ -1,6 +1,9 @@
 package app
 
-import tea "charm.land/bubbletea/v2"
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
+)
 
 // composerCommand is offered the draft before it is sent. A command that
 // claims it (handled) runs in place of the send, so slash commands never
@@ -39,8 +42,8 @@ func requireOpenChannel(m *shellModel, state *channelState, _ string) (tea.Cmd, 
 	if !m.channels.empty() {
 		return nil, false
 	}
-	state.composer.notice = statusNotice{
-		Kind: noticeError,
+	state.composer.notice = widget.StatusNotice{
+		Kind: widget.NoticeError,
 		Text: "no channel open: /channels or " + channelPickerKeyHint,
 		At:   m.frames.lastFrameAt,
 	}
@@ -50,12 +53,12 @@ func requireOpenChannel(m *shellModel, state *channelState, _ string) (tea.Cmd, 
 // clipCommand claims /clip, which asks Twitch for a clip of the active
 // channel's stream. A clip is not a reply, so it drops the reply target.
 func clipCommand(m *shellModel, state *channelState, draft string) (tea.Cmd, bool) {
-	offsets, ok, parseErr := parseClipCommand(draft)
+	offsets, ok, parseErr := widget.ParseClipCommand(draft)
 	if !ok {
 		return nil, false
 	}
 	if parseErr != nil {
-		state.composer.notice = statusNotice{Kind: noticeError, Text: "clip: " + parseErr.Error(), At: m.frames.lastFrameAt}
+		state.composer.notice = widget.StatusNotice{Kind: widget.NoticeError, Text: "clip: " + parseErr.Error(), At: m.frames.lastFrameAt}
 		return nil, true
 	}
 	state.composer.clearDraft()

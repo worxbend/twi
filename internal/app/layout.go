@@ -1,6 +1,9 @@
 package app
 
-import "github.com/worxbend/twi/internal/render"
+import (
+	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/render"
+)
 
 // This file holds the shell's layout pass. Everything the shell draws is
 // sized once per frame, before any rendering happens, by shellModel.layout.
@@ -37,21 +40,34 @@ type shellLayout struct {
 }
 
 func (m shellModel) layout() shellLayout {
-	width := clampMin(m.width, 1)
-	height := clampMin(m.height, 1)
-	layout := shellLayout{
-		width:        width,
-		chatWidth:    width,
-		tabBarHeight: 1,
-		statusHeight: 1,
-		helpHeight:   1,
-	}
+	width, height := max(m.width, 1), max(m.height, 1)
+	layout := shellLayout{width: width, chatWidth: width, tabBarHeight: 1, statusHeight: 1, helpHeight: 1}
 	if height == 1 {
-		layout.tabBarHeight = 0
-		layout.helpHeight = 0
+		layout.tabBarHeight, layout.helpHeight = 0, 0
 		return layout
 	}
 
+	tabSpec, _ := tabSpecFor(m.activeTab)
+	remaining := sizeHelpAndComposer(m, &layout, height, tabSpec.fullBody)
+
+	// The overlay panes other than full-screen pages all occupy the same
+	// strip above the composer. Only one overlay is ever open, so only it is
+	// sized.
+	if panel, open := overlayPanelFor(m.overlays.active); open && !panel.fullScreen && remaining >= 4 {
+		if pane := sizeOverlayPane(remaining, height, width, panel.tallHeight); pane.height > 0 {
+			layout.overlay, layout.overlayKind = pane, m.overlays.active
+			remaining -= pane.height
+		}
+	}
+
+	sizeHorizontalColumns(m, &layout, height, remaining)
+	if tabSpec.fullBody {
+		layout.takeBodyFromChat(width, m.activeTab)
+	}
+	return layout
+}
+
+func sizeHelpAndComposer(m shellModel, layout *shellLayout, height int, fullBody bool) int {
 	if m.helpExpanded {
 		// The expanded help has four lines; taller terminals show all of
 		// them, shorter ones keep the most important prefix.
@@ -64,16 +80,12 @@ func (m shellModel) layout() shellLayout {
 			layout.helpHeight = 2
 		}
 	}
-
-	onStreamInfo := m.activeTab == tabStreamInfo
-	onMarkers := m.activeTab == tabMarkers
-
-	if !onStreamInfo && !onMarkers {
+	if !fullBody {
 		layout.composerHeight = 4
 		if activeChannelState(m).composer.replyTo != nil {
 			layout.composerHeight++
 		}
-		layout.composerFramed = width >= 8
+		layout.composerFramed = layout.width >= 8
 		if height < 10 {
 			layout.composerHeight = 3
 		}
@@ -89,44 +101,32 @@ func (m shellModel) layout() shellLayout {
 		remaining = height - layout.tabBarHeight - layout.statusHeight - layout.composerHeight
 	}
 	if remaining < 1 && layout.composerHeight > 0 {
-		layout.composerHeight = clampMin(height-layout.tabBarHeight-layout.statusHeight, 0)
-		layout.composerFramed = layout.composerHeight >= 3 && width >= 8
+		layout.composerHeight = max(height-layout.tabBarHeight-layout.statusHeight, 0)
+		layout.composerFramed = layout.composerHeight >= 3 && layout.width >= 8
 		remaining = height - layout.tabBarHeight - layout.statusHeight - layout.composerHeight
 	}
+	return remaining
+}
 
-	// The overlay panes other than full-screen pages all occupy the same
-	// strip above the composer. Only one overlay is ever open, so only it is
-	// sized.
-	if panel, open := overlayPanelFor(m.overlays.active); open && !panel.fullScreen && remaining >= 4 {
-		if pane := sizeOverlayPane(remaining, height, width, panel.tallHeight); pane.height > 0 {
-			layout.overlay, layout.overlayKind = pane, m.overlays.active
-			remaining -= pane.height
-		}
-	}
-
-	chatHeight := clampMin(remaining, 0)
-	layout.sidebarWidth = sidebarWidth(m, width, chatHeight)
-	layout.activityWidth = activityWidthFor(m, width, chatHeight)
-	layout.chatWidth = clampMin(width-layout.sidebarWidth-layout.activityWidth, 1)
+func sizeHorizontalColumns(m shellModel, layout *shellLayout, height, remaining int) {
+	chatHeight := max(remaining, 0)
+	layout.activityWidth = activityWidthFor(m, layout.width, chatHeight)
+	layout.sidebarWidth = sidebarWidth(m, layout.width, chatHeight, layout.activityWidth)
+	layout.chatWidth = max(layout.width-layout.sidebarWidth-layout.activityWidth, 1)
 	// The border is decided at the measured height; leftover rows only grow
 	// the pane below.
-	chatFramed := chatHeight >= 3 && width >= 5
+	chatFramed := chatHeight >= 3 && layout.width >= 5
 	used := layout.tabBarHeight + layout.statusHeight + chatHeight + layout.overlay.height + layout.composerHeight + layout.helpHeight
 	if used < height {
 		chatHeight += height - used
 	}
 	layout.chat = newPaneGeometry(chatHeight, chatFramed)
-
-	if onStreamInfo || onMarkers {
-		layout.takeBodyFromChat(width, m.activeTab)
-	}
-	return layout
 }
 
 // columnContentHeight is the content row count of the sidebar and activity
 // columns, which stand beside the chat pane and share its rows.
 func (l shellLayout) columnContentHeight() int {
-	return clampMin(l.chat.height-2, 0)
+	return max(l.chat.height-2, 0)
 }
 
 // takeBodyFromChat hands the chat pane's geometry to a tab that draws across
@@ -161,7 +161,7 @@ func newPaneGeometry(height int, framed bool) paneGeometry {
 	if framed {
 		contentHeight = height - 2
 	}
-	return paneGeometry{height: height, framed: framed, contentHeight: clampMin(contentHeight, 0)}
+	return paneGeometry{height: height, framed: framed, contentHeight: max(contentHeight, 0)}
 }
 
 // sizeOverlayPane sizes one of the overlay panes that share the strip above
@@ -186,7 +186,7 @@ func sizeOverlayPane(remaining, height, width, tallHeight int) paneGeometry {
 	return newPaneGeometry(paneHeight, paneHeight >= 3 && width >= 5)
 }
 
-func sidebarWidth(m shellModel, width, chatHeight int) int {
+func sidebarWidth(m shellModel, width, chatHeight, activityWidth int) int {
 	if !sidebarVisibleFor(m, width, chatHeight) {
 		return 0
 	}
@@ -196,10 +196,8 @@ func sidebarWidth(m shellModel, width, chatHeight int) int {
 	}
 	// The activity column is measured first and passed in as the competing
 	// pane, so the two can never together starve chat.
-	return paneWidthOrDefault(
-		paneWidthBounds{override: m.panes.sidebarWidthOverride, fallback: fallback, minimum: sidebarMinSize, maximum: sidebarMaxSize},
-		width, activityWidthFor(m, width, chatHeight),
-	)
+	bounds := paneWidthBounds{override: m.panes.sidebarWidthOverride, fallback: fallback, minimum: sidebarMinSize, maximum: sidebarMaxSize}
+	return paneWidthOrDefault(bounds, width, activityWidth)
 }
 
 // activityWidthFor decides the right-hand activity log column's width.
@@ -214,10 +212,8 @@ func activityWidthFor(m shellModel, width, chatHeight int) int {
 	if width >= 140 {
 		fallback = activityLogWideSize
 	}
-	return paneWidthOrDefault(
-		paneWidthBounds{override: m.panes.activityWidthOverride, fallback: fallback, minimum: activityMinSize, maximum: activityMaxSize},
-		width, 0,
-	)
+	bounds := paneWidthBounds{override: m.panes.activityWidthOverride, fallback: fallback, minimum: activityMinSize, maximum: activityMaxSize}
+	return paneWidthOrDefault(bounds, width, 0)
 }
 
 func chatRowWidth(m shellModel, layout shellLayout) int {
@@ -225,7 +221,7 @@ func chatRowWidth(m shellModel, layout shellLayout) int {
 	if layout.chat.framed {
 		rowWidth = layout.chatWidth - 4
 	}
-	return clampMin(rowWidth, 1)
+	return max(rowWidth, 1)
 }
 
 // chatContentTooNarrow reports that the message column is below
@@ -237,16 +233,5 @@ func chatContentTooNarrow(m shellModel, layout shellLayout) bool {
 
 func chatMessageContentWidth(m shellModel, layout shellLayout) int {
 	rowWidth := chatRowWidth(m, layout)
-	return clampMin(rowWidth-messageGutterWidth(rowWidth), 1)
-}
-
-func messageGutterWidth(rowWidth int) int {
-	switch {
-	case rowWidth >= 24:
-		return 4
-	case rowWidth >= 12:
-		return 2
-	default:
-		return 0
-	}
+	return max(rowWidth-widget.MessageGutterWidth(rowWidth), 1)
 }

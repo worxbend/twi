@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -24,8 +25,8 @@ func openChannel(m *shellModel, channel string) tea.Cmd {
 	var cmd tea.Cmd
 	if !alreadyOpen {
 		cmd = joinChannelOnTransport(*m, name)
-		m.activity.Add(activityEntry{
-			Kind: activityChannel,
+		m.activity.Add(widget.ActivityEntry{
+			Kind: widget.ActivityChannel,
 			Text: fmt.Sprintf("opened #%s", name),
 		})
 	}
@@ -45,8 +46,8 @@ func closeChannel(m *shellModel, channel string) tea.Cmd {
 	}
 	m.emotes.forget(twitch.ChannelKey(name))
 	cmd := partChannelOnTransport(*m, name)
-	m.activity.Add(activityEntry{
-		Kind: activityChannel,
+	m.activity.Add(widget.ActivityEntry{
+		Kind: widget.ActivityChannel,
 		Text: fmt.Sprintf("closed #%s", name),
 	})
 	clampSidebarSelection(m)

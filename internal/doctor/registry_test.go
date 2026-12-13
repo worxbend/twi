@@ -24,7 +24,8 @@ var goldenExpiry = time.Date(2026, 7, 2, 12, 30, 0, 0, time.UTC)
 
 // TestReportCheckOrder pins the order `twi doctor` prints its checks in.
 func TestReportCheckOrder(t *testing.T) {
-	report := RunWithOptions(context.Background(), config.Default(), Options{
+	t.Parallel()
+	report := RunWithOptions(t.Context(), config.Default(), Options{
 		Environ:           []string{},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -69,6 +70,9 @@ type goldenScenario struct {
 // TestReportGolden pins the full text of the report, line by line, across
 // every check's states, so restructuring the checks cannot change the output.
 func TestReportGolden(t *testing.T) {
+	if !*updateGolden {
+		t.Parallel()
+	}
 	var out strings.Builder
 	for _, scenario := range append(environmentScenarios(), tokenScenarios()...) {
 		root := t.TempDir()
@@ -83,7 +87,7 @@ func TestReportGolden(t *testing.T) {
 		scenario.setup(t, root, &cfg, &opts)
 
 		fmt.Fprintf(&out, "## %s\n", scenario.name)
-		for _, check := range RunWithOptions(context.Background(), cfg, opts).Checks {
+		for _, check := range RunWithOptions(t.Context(), cfg, opts).Checks {
 			if scenario.tokenOnly && check.Name != "token validation" {
 				continue
 			}
@@ -191,17 +195,17 @@ func tokenScenarios() []goldenScenario {
 		tokenScenario("token: malformed with detail", &auth.TokenValidationResult{Status: auth.TokenValidationMalformed, Detail: "token is not hex"}, nil),
 		tokenScenario("token: expired", &auth.TokenValidationResult{Status: auth.TokenValidationExpired, ExpiresAt: goldenExpiry}, nil),
 		tokenScenario("token: expired with refresh", &auth.TokenValidationResult{Status: auth.TokenValidationExpired, RefreshAvailable: true}, nil),
-		tokenScenario("token: wrong user", ptr(withStatus(auth.TokenValidationWrongUser)), nil),
+		tokenScenario("token: wrong user", new(withStatus(auth.TokenValidationWrongUser)), nil),
 		tokenScenario("token: missing scope listed", &auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil),
-		tokenScenario("token: missing scope unlisted", ptr(withStatus(auth.TokenValidationMissingScope)), nil),
-		tokenScenario("token: unknown state", ptr(withStatus(auth.TokenValidationStatus("mystery"))), nil),
+		tokenScenario("token: missing scope unlisted", new(withStatus(auth.TokenValidationMissingScope)), nil),
+		tokenScenario("token: unknown state", new(withStatus(auth.TokenValidationStatus("mystery"))), nil),
 		tokenScenario("token: valid", &valid, nil),
 		tokenScenario("token: valid without scopes", &auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{UserID: "42"}}, nil),
 		tokenScenario("token: valid display name only", &auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{DisplayName: "Viewer"}, Scopes: auth.RequiredChatScopes()}, nil),
 	}
 	stale := tokenScenario("token: valid but username stale", &valid, nil)
 	stale.setup = withUsername(stale.setup, "old_name")
-	wrongUser := tokenScenario("token: wrong user with stale username", ptr(withStatus(auth.TokenValidationWrongUser)), nil)
+	wrongUser := tokenScenario("token: wrong user with stale username", new(withStatus(auth.TokenValidationWrongUser)), nil)
 	wrongUser.setup = withUsername(wrongUser.setup, "old_name")
 	return append(scenarios, stale, wrongUser)
 }
@@ -243,8 +247,4 @@ func writeFixture(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func ptr[T any](value T) *T {
-	return &value
 }

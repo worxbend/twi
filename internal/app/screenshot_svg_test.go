@@ -34,6 +34,22 @@ type svgCell struct {
 }
 
 func ansiToSVG(rendered, title string) string {
+	grid, columns := buildSVGGrid(rendered)
+	bodyWidth := float64(columns)*svgCellWidth + svgPadding*2
+	bodyHeight := float64(len(grid))*svgLineHeight + svgPadding*2 + svgTitleBar
+
+	var b strings.Builder
+	writeSVGChrome(&b, bodyWidth, bodyHeight, backgroundOf(grid), title)
+	fmt.Fprintf(&b, `<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="%.0f">`+"\n", svgFontSize)
+	for row, cells := range grid {
+		y := svgTitleBar + svgPadding + float64(row)*svgLineHeight
+		writeSVGRow(&b, cells, y)
+	}
+	b.WriteString("</g>\n</svg>\n")
+	return b.String()
+}
+
+func buildSVGGrid(rendered string) ([][]svgCell, int) {
 	lines := strings.Split(strings.TrimRight(stripOSC(rendered), "\n"), "\n")
 	grid := make([][]svgCell, 0, len(lines))
 	columns := 0
@@ -51,72 +67,66 @@ func ansiToSVG(rendered, title string) string {
 	if columns == 0 {
 		columns = 80
 	}
+	return grid, columns
+}
 
-	bodyWidth := float64(columns)*svgCellWidth + svgPadding*2
-	bodyHeight := float64(len(grid))*svgLineHeight + svgPadding*2 + svgTitleBar
-
-	var b strings.Builder
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s">`+"\n",
-		bodyWidth, bodyHeight, bodyWidth, bodyHeight, escapeXML(title))
+func writeSVGChrome(b *strings.Builder, width, height float64, frame, title string) {
+	fmt.Fprintf(b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s">`+"\n",
+		width, height, width, height, escapeXML(title))
 	b.WriteString(`<defs><filter id="s" x="-4%" y="-4%" width="108%" height="112%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.45"/></filter></defs>` + "\n")
 
 	// Window chrome: rounded frame plus the three traffic-light dots, so the
 	// screenshot reads as a terminal window rather than a wall of text.
-	frame := backgroundOf(grid)
-	fmt.Fprintf(&b, `<rect x="0" y="0" width="%.0f" height="%.0f" rx="12" fill="%s" filter="url(#s)"/>`+"\n", bodyWidth, bodyHeight, frame)
-	fmt.Fprintf(&b, `<rect x="0" y="0" width="%.0f" height="%.0f" rx="12" fill="#000" fill-opacity="0.22"/>`+"\n", bodyWidth, svgTitleBar)
+	fmt.Fprintf(b, `<rect x="0" y="0" width="%.0f" height="%.0f" rx="12" fill="%s" filter="url(#s)"/>`+"\n", width, height, frame)
+	fmt.Fprintf(b, `<rect x="0" y="0" width="%.0f" height="%.0f" rx="12" fill="#000" fill-opacity="0.22"/>`+"\n", width, svgTitleBar)
 	for i, color := range []string{"#ff5f57", "#febc2e", "#28c840"} {
-		fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="6" fill="%s"/>`+"\n", 20+float64(i)*20, svgTitleBar/2, color)
+		fmt.Fprintf(b, `<circle cx="%.1f" cy="%.1f" r="6" fill="%s"/>`+"\n", 20+float64(i)*20, svgTitleBar/2, color)
 	}
-	fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#ffffff" fill-opacity="0.55" text-anchor="middle">%s</text>`+"\n",
-		bodyWidth/2, svgTitleBar/2+4, escapeXML(title))
+	fmt.Fprintf(b, `<text x="%.1f" y="%.1f" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#ffffff" fill-opacity="0.55" text-anchor="middle">%s</text>`+"\n",
+		width/2, svgTitleBar/2+4, escapeXML(title))
+}
 
-	fmt.Fprintf(&b, `<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="%.0f">`+"\n", svgFontSize)
-	for row, cells := range grid {
-		y := svgTitleBar + svgPadding + float64(row)*svgLineHeight
-		column := 0
-		// Backgrounds first so text always paints on top of its own chip.
-		for _, cell := range cells {
-			if cell.bg != "" && cell.width > 0 {
-				fmt.Fprintf(&b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="%s"/>`,
-					svgPadding+float64(column)*svgCellWidth, y, float64(cell.width)*svgCellWidth, svgLineHeight, cell.bg)
-			}
-			column += cell.width
+func writeSVGRow(b *strings.Builder, cells []svgCell, y float64) {
+	column := 0
+	// Backgrounds first so text always paints on top of its own chip.
+	for _, cell := range cells {
+		if cell.bg != "" && cell.width > 0 {
+			fmt.Fprintf(b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="%s"/>`,
+				svgPadding+float64(column)*svgCellWidth, y, float64(cell.width)*svgCellWidth, svgLineHeight, cell.bg)
 		}
-		column = 0
-		for _, cell := range cells {
-			// Whitespace-only runs contribute nothing beyond the background
-			// rect already drawn above.
-			if strings.TrimSpace(cell.text) == "" {
-				column += cell.width
-				continue
-			}
-			attrs := ""
-			if cell.bold {
-				attrs += ` font-weight="600"`
-			}
-			if cell.italic {
-				attrs += ` font-style="italic"`
-			}
-			if cell.strikethrough {
-				attrs += ` text-decoration="line-through"`
-			}
-			fill := cell.fg
-			if fill == "" {
-				fill = "#e6e6e6"
-			}
-			// textLength pins each run to an exact cell count. Without it the
-			// font's natural advance drifts from the grid over a long line and
-			// the right-hand columns walk off the edge.
-			fmt.Fprintf(&b, `<text x="%.2f" y="%.2f" fill="%s"%s textLength="%.2f" lengthAdjust="spacingAndGlyphs" xml:space="preserve">%s</text>`,
-				svgPadding+float64(column)*svgCellWidth, y+svgFontSize, fill, attrs,
-				float64(cell.width)*svgCellWidth, escapeXML(cell.text))
-			column += cell.width
-		}
-		b.WriteString("\n")
+		column += cell.width
 	}
-	b.WriteString("</g>\n</svg>\n")
-	return b.String()
+	column = 0
+	for _, cell := range cells {
+		// Whitespace-only runs contribute nothing beyond the background
+		// rect already drawn above.
+		if strings.TrimSpace(cell.text) == "" {
+			column += cell.width
+			continue
+		}
+		attrs := ""
+		if cell.bold {
+			attrs += ` font-weight="600"`
+		}
+		if cell.italic {
+			attrs += ` font-style="italic"`
+		}
+		if cell.strikethrough {
+			attrs += ` text-decoration="line-through"`
+		}
+		fill := cell.fg
+		if fill == "" {
+			fill = "#e6e6e6"
+		}
+		// textLength pins each run to an exact cell count. Without it the
+		// font's natural advance drifts from the grid over a long line and
+		// the right-hand columns walk off the edge.
+		fmt.Fprintf(b, `<text x="%.2f" y="%.2f" fill="%s"%s textLength="%.2f" lengthAdjust="spacingAndGlyphs" xml:space="preserve">%s</text>`,
+			svgPadding+float64(column)*svgCellWidth, y+svgFontSize, fill, attrs,
+			float64(cell.width)*svgCellWidth, escapeXML(cell.text))
+		column += cell.width
+	}
+	b.WriteString("\n")
 }
 
 // backgroundOf picks the most common background color as the window fill, so

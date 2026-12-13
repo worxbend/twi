@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -12,8 +13,8 @@ var draftCappedFeedback = fmt.Sprintf("message capped at %d characters", twitch.
 
 // draftCappedNotice is the notice raised at frame clock time at when typing,
 // a paste or a completion runs into Twitch's limit.
-func draftCappedNotice(at time.Time) statusNotice {
-	return statusNotice{Kind: noticeInfo, Text: draftCappedFeedback, At: at}
+func draftCappedNotice(at time.Time) widget.StatusNotice {
+	return widget.StatusNotice{Kind: widget.NoticeInfo, Text: draftCappedFeedback, At: at}
 }
 
 // composerDraft is one channel's composer: the text typed so far, the
@@ -22,14 +23,14 @@ func draftCappedNotice(at time.Time) statusNotice {
 type composerDraft struct {
 	text    string
 	replyTo *composerReplyContext
-	notice  statusNotice
+	notice  widget.StatusNotice
 }
 
 // draftEditor is the line editor over this channel's draft. The draft keeps
 // Twitch's limit as its cap, so it never holds more than one message can
 // carry and never ends inside a grapheme cluster.
-func (d *composerDraft) draftEditor() lineEditor {
-	return lineEditor{Text: d.text, MaxRunes: twitch.MaxChatMessageRunes}
+func (d *composerDraft) draftEditor() widget.LineEditor {
+	return widget.LineEditor{Text: d.text, MaxRunes: twitch.MaxChatMessageRunes}
 }
 
 // appendDraft adds text to the end of the draft. capped reports whether the

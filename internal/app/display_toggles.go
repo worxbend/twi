@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
 )
@@ -75,7 +76,7 @@ func onOffLabel(name string, on bool) string {
 func persistDisplayPreference(m *shellModel, label string, mutate func(*config.UIPreferences)) tea.Cmd {
 	mutate(&m.settings.prefs)
 	invalidateChatViewports(m)
-	m.settings.notice = statusNotice{Kind: noticeInfo, Text: label, At: m.frames.lastFrameAt}
+	m.settings.notice = widget.StatusNotice{Kind: widget.NoticeInfo, Text: label, At: m.frames.lastFrameAt}
 	return m.settings.saving.Save(label, m.settings.prefs)
 }
 

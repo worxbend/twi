@@ -6,19 +6,21 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
 // bindingForKeys finds an entry of the keyBindings table by its Keys value -
 // the exact string the table uses, such as "ctrl+e" or "1-4". It lives here
 // because the coverage tests below are the only thing that looks a binding up
 // this way; the shell itself dispatches on the key, never on the table.
-func bindingForKeys(keys string) (keyBinding, bool) {
-	for _, binding := range keyBindings {
+func bindingForKeys(keys string) (widget.KeyBinding, bool) {
+	for _, binding := range widget.KeyBindings {
 		if binding.Keys == keys {
 			return binding, true
 		}
 	}
-	return keyBinding{}, false
+	return widget.KeyBinding{}, false
 }
 
 // ctrlKeyPattern finds the native v2 control-key names the model handles.
@@ -80,7 +82,7 @@ func TestEveryHandledCtrlKeyIsDocumented(t *testing.T) {
 // TestCompactFooterOnlyNamesDocumentedKeys keeps the short footer from
 // advertising a binding the table no longer has.
 func TestCompactFooterOnlyNamesDocumentedKeys(t *testing.T) {
-	for _, entry := range compactFooter {
+	for _, entry := range widget.CompactFooter {
 		if _, ok := bindingForKeys(entry.Keys); !ok {
 			t.Errorf("compact footer names %q, which is not in keyBindings", entry.Keys)
 		}
@@ -91,19 +93,19 @@ func TestCompactFooterOnlyNamesDocumentedKeys(t *testing.T) {
 // rendered, rather than a list that happens to sit beside the rendering.
 func TestExpandedHelpCoversEveryBinding(t *testing.T) {
 	rendered := strings.Join([]string{
-		helpGroupLine(keyGroupChat),
-		helpGroupLine(keyGroupChannels),
-		helpGroupLine(keyGroupView),
-		helpGroupLine(keyGroupDisplay),
-		helpGroupLine(keyGroupSession),
+		widget.HelpGroupLine(widget.KeyGroupChat),
+		widget.HelpGroupLine(widget.KeyGroupChannels),
+		widget.HelpGroupLine(widget.KeyGroupView),
+		widget.HelpGroupLine(widget.KeyGroupDisplay),
+		widget.HelpGroupLine(widget.KeyGroupSession),
 	}, "\n")
 
-	for _, binding := range keyBindings {
+	for _, binding := range widget.KeyBindings {
 		// A surface's own bindings reach the footer shown while it has the
 		// keys instead (FEAT-024).
 		surface := rendered
-		if binding.Context != keyContextGlobal {
-			surface = contextHelpLine(binding.Context)
+		if binding.Context != widget.KeyContextGlobal {
+			surface = widget.ContextHelpLine(binding.Context)
 		}
 		if !strings.Contains(surface, binding.Keys) {
 			t.Errorf("binding %q is in the table but reaches no help surface", binding.Keys)
@@ -134,11 +136,11 @@ func TestEveryContextualKeyIsDocumented(t *testing.T) {
 	labels := map[string]string{"pgdown": "pgdn"}
 	surfaces := []struct {
 		file    string
-		context keyContext
+		context widget.KeyContext
 	}{
-		{file: "sidebar.go", context: keyContextSidebar},
-		{file: "stream_info_state.go", context: keyContextStreamInfo},
-		{file: "widget/filter_list.go", context: keyContextPicker},
+		{file: "sidebar.go", context: widget.KeyContextSidebar},
+		{file: "stream_info_state.go", context: widget.KeyContextStreamInfo},
+		{file: "widget/filter_list.go", context: widget.KeyContextPicker},
 	}
 	for _, surface := range surfaces {
 		source, err := os.ReadFile(surface.file)
@@ -166,9 +168,9 @@ func TestEveryContextualKeyIsDocumented(t *testing.T) {
 }
 
 // documentedKeysIn reports every key named by the bindings of one context.
-func documentedKeysIn(context keyContext) map[string]bool {
+func documentedKeysIn(context widget.KeyContext) map[string]bool {
 	keys := map[string]bool{}
-	for _, binding := range keyBindings {
+	for _, binding := range widget.KeyBindings {
 		if binding.Context != context {
 			continue
 		}
@@ -184,10 +186,10 @@ func TestEmotePickerKeyIsDiscoverable(t *testing.T) {
 	if !documentedKeys()["ctrl+e"] {
 		t.Fatal("ctrl+e (emote picker) is undocumented again")
 	}
-	if !strings.Contains(compactHelpLine(), "ctrl+e") {
+	if !strings.Contains(widget.CompactHelpLine(), "ctrl+e") {
 		t.Fatal("ctrl+e is missing from the compact footer")
 	}
-	if !strings.Contains(helpGroupLine(keyGroupChat), "ctrl+e") {
+	if !strings.Contains(widget.HelpGroupLine(widget.KeyGroupChat), "ctrl+e") {
 		t.Fatal("ctrl+e is missing from the expanded help")
 	}
 }

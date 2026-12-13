@@ -12,7 +12,9 @@ import (
 func validateReconnectURL(raw, base string) (*url.URL, error) {
 	endpoint, err := url.Parse(raw)
 	configured, _ := url.Parse(base)
-	if err != nil || endpoint == nil || endpoint.Host != configured.Host || endpoint.Scheme != configured.Scheme {
+	if err != nil || endpoint == nil || configured == nil ||
+		endpoint.Host != configured.Host || endpoint.Scheme != configured.Scheme ||
+		endpoint.User != nil || endpoint.Fragment != "" {
 		return nil, errors.New("invalid EventSub reconnect endpoint")
 	}
 	return endpoint, nil

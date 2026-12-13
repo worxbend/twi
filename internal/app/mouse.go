@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -235,15 +236,20 @@ func sidebarRowAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (index
 	}
 	// The affordance occupies the last two content cells of the row, inside
 	// the pane border.
-	closeStart := layout.sidebarWidth - 1 - uniseg.StringWidth(sidebarCloseAffordance)
+	closeWidth := uniseg.StringWidth(sidebarCloseAffordance)
+	closeStart := layout.sidebarWidth - 1 - closeWidth
 	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
-	closeHit = focused && index == m.panes.sidebarSelected && event.X >= closeStart
+	closeHit = focused &&
+		index == m.panes.sidebarSelected &&
+		layout.sidebarWidth-2 >= closeWidth &&
+		event.X >= closeStart &&
+		event.X < layout.sidebarWidth-1
 	return index, closeHit, true
 }
 
 // overlayList is the entry list a click in a strip overlay selects from.
 type overlayList struct {
-	*filterList
+	*widget.FilterList
 	count int
 	// headerRows is how many rows the overlay draws above its first entry:
 	// the query header, plus a status row when one shows.
@@ -285,7 +291,7 @@ func overlayClickIndex(event tea.Mouse, top int, pane paneGeometry, list overlay
 	if !inside {
 		return 0, false, false
 	}
-	index = listWindowStart(list.Selected, list.count, pane.contentHeight-list.headerRows) + row
+	index = widget.ListWindowStart(list.Selected, list.count, pane.contentHeight-list.headerRows) + row
 	return index, true, index >= 0 && index < list.count
 }
 

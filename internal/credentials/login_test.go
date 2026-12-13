@@ -240,3 +240,59 @@ func (f *stubDeviceFlow) WaitDevice(context.Context, auth.LoginRequest, auth.Dev
 	f.waited = true
 	return auth.LoginResult{Identity: auth.Identity{UserID: "2", Login: "owner"}, Tokens: auth.TokenSet{AccessToken: "access-secret"}}, nil
 }
+
+func TestLoginServicesRejectNilDependenciesAndDefaultOptionalHooks(t *testing.T) {
+	t.Parallel()
+	t.Run("browser nil dependencies", func(t *testing.T) {
+		t.Parallel()
+		for name, clearDep := range map[string]func(*LoginService){
+			"nil store":        func(s *LoginService) { s.Store = nil },
+			"nil flow":         func(s *LoginService) { s.Flow = nil },
+			"nil callback":     func(s *LoginService) { s.Callback = nil },
+			"nil open browser": func(s *LoginService) { s.OpenBrowser = nil },
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				svc, _ := browserService(&recordedEvents{}, storagetest.NewMemoryCredentialStore(), &stubWaiter{})
+				clearDep(&svc)
+				var failure *LoginError
+				if _, err := svc.Run(context.Background(), auth.LoginRequest{ClientID: "client"}); !errors.As(err, &failure) || failure.Step != StepBegin {
+					t.Fatalf("Run err = %v, want StepBegin LoginError", err)
+				}
+			})
+		}
+	})
+	t.Run("device nil dependencies", func(t *testing.T) {
+		t.Parallel()
+		for name, svc := range map[string]DeviceLoginService{
+			"nil store": {LoginSession: LoginSession{Timeout: time.Minute, Events: &recordedEvents{}}, Flow: &stubDeviceFlow{}},
+			"nil flow":  {LoginSession: loginSession(&recordedEvents{}, storagetest.NewMemoryCredentialStore())},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				var failure *LoginError
+				if _, err := svc.Run(context.Background(), auth.LoginRequest{ClientID: "client"}); !errors.As(err, &failure) || failure.Step != StepBegin {
+					t.Fatalf("Run err = %v, want StepBegin LoginError", err)
+				}
+			})
+		}
+	})
+	t.Run("nil WithTimeout and Events default safely", func(t *testing.T) {
+		t.Parallel()
+		browserStore := storagetest.NewMemoryCredentialStore()
+		browserSvc, _ := browserService(&recordedEvents{}, browserStore, &stubWaiter{})
+		browserSvc.WithTimeout = nil
+		browserSvc.Events = nil
+		if _, err := browserSvc.Run(context.Background(), auth.LoginRequest{ClientID: "client"}); err != nil {
+			t.Fatalf("browser Run with defaults err = %v", err)
+		}
+		deviceStore := storagetest.NewMemoryCredentialStore()
+		deviceSvc := DeviceLoginService{
+			LoginSession: LoginSession{Store: deviceStore, Timeout: time.Minute},
+			Flow:         &stubDeviceFlow{},
+		}
+		if _, err := deviceSvc.Run(context.Background(), auth.LoginRequest{ClientID: "client"}); err != nil {
+			t.Fatalf("device Run with defaults err = %v", err)
+		}
+	})
+}

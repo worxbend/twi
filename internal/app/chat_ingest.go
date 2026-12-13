@@ -18,6 +18,10 @@ func applyModeration(m *shellModel, event twitch.ModerationEvent) {
 	}
 	if state, open := m.channels.lookup(channel); open {
 		m.timelines.ApplyModeration(&state.timeline, event)
+		refreshRevealRows(m, state, true)
+		if state == activeChannelState(*m) {
+			m.after.clampScroll = true
+		}
 	}
 }
 

@@ -46,9 +46,6 @@ func WriteNonSecretFile(path string, cfg Config) error {
 
 func writeFlatConfigUpdates(path string, order []string, updates map[string]string) error {
 	policy := privatefs.CredentialPolicy()
-	if err := policy.CheckReplaceTarget(path); err != nil {
-		return err
-	}
 	existing, err := readExistingConfig(path, policy)
 	if err != nil {
 		return err
@@ -57,6 +54,7 @@ func writeFlatConfigUpdates(path string, order []string, updates map[string]stri
 	seen := map[string]bool{}
 	var lines []string
 	scanner := bufio.NewScanner(strings.NewReader(existing))
+	scanner.Buffer(make([]byte, 0, min(len(existing), 64*1024)), maxConfigFileBytes)
 	for scanner.Scan() {
 		line := scanner.Text()
 		if key, ok := configLineKey(line); ok {
@@ -101,6 +99,9 @@ func readExistingConfig(path string, policy privatefs.Policy) (string, error) {
 		return "", nil
 	}
 	if err != nil {
+		if targetErr := policy.CheckReplaceTarget(path); targetErr != nil {
+			return "", targetErr
+		}
 		return "", err
 	}
 	defer file.Close()

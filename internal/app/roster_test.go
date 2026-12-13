@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
@@ -14,35 +14,33 @@ import (
 func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 120, 24
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 120, 24
 	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 
-	updated, _ := model.Update(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
+	h.send(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
 		Type: twitch.MembershipJoin, Channel: "alpha", Login: "newviewer", At: at,
 	}})
-	model = updated.(shellModel)
 
-	entry, ok := activeChannelState(model).roster.Lookup("newviewer")
+	entry, ok := harnessActiveRoster(h).Lookup("newviewer")
 	if !ok || !entry.Present {
 		t.Fatalf("join did not mark chatter present: found=%v", ok)
 	}
-	if len(model.activity.Entries) != 1 || !strings.Contains(model.activity.Entries[0].Text, "newviewer joined") {
-		t.Fatalf("activity log = %+v, want a 'newviewer joined' entry", model.activity.Entries)
+	if len(h.m.activity.Entries) != 1 || !strings.Contains(h.m.activity.Entries[0].Text, "newviewer joined") {
+		t.Fatalf("activity log = %+v, want a 'newviewer joined' entry", h.m.activity.Entries)
 	}
-	if model.activity.Entries[0].Kind != activityMembership {
-		t.Fatalf("activity kind = %q, want %q", model.activity.Entries[0].Kind, activityMembership)
+	if h.m.activity.Entries[0].Kind != widget.ActivityMembership {
+		t.Fatalf("activity kind = %q, want %q", h.m.activity.Entries[0].Kind, widget.ActivityMembership)
 	}
 
-	updated, _ = model.Update(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
+	h.send(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
 		Type: twitch.MembershipPart, Channel: "alpha", Login: "newviewer", At: at.Add(time.Second),
 	}})
-	model = updated.(shellModel)
-	if entry, _ = activeChannelState(model).roster.Lookup("newviewer"); entry.Present {
+	if entry, _ = harnessActiveRoster(h).Lookup("newviewer"); entry.Present {
 		t.Fatal("part did not clear presence")
 	}
-	if len(model.activity.Entries) != 2 || !strings.Contains(model.activity.Entries[1].Text, "newviewer left") {
-		t.Fatalf("activity log = %+v, want a 'newviewer left' entry", model.activity.Entries)
+	if len(h.m.activity.Entries) != 2 || !strings.Contains(h.m.activity.Entries[1].Text, "newviewer left") {
+		t.Fatalf("activity log = %+v, want a 'newviewer left' entry", h.m.activity.Entries)
 	}
 }
 
@@ -65,7 +63,7 @@ func TestMembershipBurstCollapsesIntoOneSummaryRow(t *testing.T) {
 	// The first few are logged individually, the rest collapse into one row
 	// that is rewritten in place - so a reconnect burst costs a bounded
 	// number of lines rather than one per join.
-	want := membershipActivityBurst + 1
+	want := widget.MembershipActivityBurst + 1
 	if got := len(model.activity.Entries); got != want {
 		t.Fatalf("activity log rows after %d joins = %d, want %d", joins, got, want)
 	}
@@ -81,21 +79,20 @@ func TestMembershipBurstCollapsesIntoOneSummaryRow(t *testing.T) {
 func TestChatPaneTitleAlwaysShowsActiveChatterCount(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 100, 24
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 100, 24
 
 	// Without membership the count is marked approximate.
-	if got := ansi.Strip(model.View().Content); !strings.Contains(got, "👥 ~") {
+	if got := h.view(); !strings.Contains(got, "👥 ~") {
 		t.Fatalf("chat title missing approximate chatter count:\n%s", got)
 	}
 
-	updated, _ := model.Update(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
+	h.send(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
 		Type: twitch.MembershipJoin, Channel: "alpha", Login: "viewer-one", At: time.Now(),
 	}})
-	model = updated.(shellModel)
 
 	// Once membership arrives the count becomes exact and drops the "~".
-	view := ansi.Strip(model.View().Content)
+	view := h.view()
 	if !strings.Contains(view, "👥 1") || strings.Contains(view, "👥 ~") {
 		t.Fatalf("chat title should show an exact count once membership is seen:\n%s", view)
 	}
@@ -104,17 +101,15 @@ func TestChatPaneTitleAlwaysShowsActiveChatterCount(t *testing.T) {
 func TestClosedMembershipStreamDoesNotReportDisconnect(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	before := activeChannelState(model).status.Status
+	h := newMockHarness(t, "alpha", cfg, nil)
+	before := h.status().Status
 
 	// Twitch stops sending membership for busy channels; that must not be
 	// mistaken for the chat connection dropping.
-	updated, cmd := model.Update(chatClientMembershipMsg{ok: false})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.send(chatClientMembershipMsg{ok: false}); cmd != nil {
 		t.Fatalf("closed membership stream returned command %#v, want nil", cmd)
 	}
-	if got := activeChannelState(model).status.Status; got != before {
+	if got := h.status().Status; got != before {
 		t.Fatalf("connection status = %v, want it unchanged at %v", got, before)
 	}
 }
@@ -126,19 +121,18 @@ func TestOwnBadgesFromUserStateAppearOnLocalEcho(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Twitch.Username = "streamerguy"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 100, 24
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 100, 24
 
-	updated, _ := model.Update(chatClientUserStateMsg{ok: true, state: twitch.UserState{
+	h.send(chatClientUserStateMsg{ok: true, state: twitch.UserState{
 		Channel:     "alpha",
 		AuthorLogin: "streamerguy",
 		DisplayName: "StreamerGuy",
 		AuthorColor: "#ff0000",
 		Badges:      []twitch.Badge{{SetID: "broadcaster", ID: "1"}},
 	}})
-	model = updated.(shellModel)
 
-	echo := localEchoMessage(model, queuedComposerSend{ID: 1, Text: "hello"}, livechat.SendResult{}, "alpha")
+	echo := localEchoMessage(h.m, queuedComposerSend{ID: 1, Text: "hello"}, livechat.SendResult{}, "alpha")
 	if len(echo.Badges) != 1 || echo.Badges[0].SetID != "broadcaster" {
 		t.Fatalf("local echo badges = %+v, want the broadcaster badge from USERSTATE", echo.Badges)
 	}
@@ -154,17 +148,16 @@ func TestUserStateRecordsOwnRoleWithoutInventingMessages(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Twitch.Username = "streamerguy"
-	model := newMockModel("alpha", cfg)
+	h := newMockHarness(t, "alpha", cfg, nil)
 
-	updated, _ := model.Update(chatClientUserStateMsg{ok: true, state: twitch.UserState{
+	h.send(chatClientUserStateMsg{ok: true, state: twitch.UserState{
 		Channel:     "alpha",
 		AuthorLogin: "streamerguy",
 		DisplayName: "StreamerGuy",
 		Badges:      []twitch.Badge{{SetID: "broadcaster", ID: "1"}},
 	}})
-	model = updated.(shellModel)
 
-	entry, ok := activeChannelState(model).roster.Lookup("streamerguy")
+	entry, ok := harnessActiveRoster(h).Lookup("streamerguy")
 	if !ok {
 		t.Fatal("USERSTATE did not add the user to the roster")
 	}
@@ -180,15 +173,13 @@ func TestUserStateRecordsOwnRoleWithoutInventingMessages(t *testing.T) {
 func TestClosedUserStateStreamIsNotAFailure(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	before := activeChannelState(model).status.Status
+	h := newMockHarness(t, "alpha", cfg, nil)
+	before := h.status().Status
 
-	updated, cmd := model.Update(chatClientUserStateMsg{ok: false})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.send(chatClientUserStateMsg{ok: false}); cmd != nil {
 		t.Fatalf("closed USERSTATE stream returned command %#v, want nil", cmd)
 	}
-	if got := activeChannelState(model).status.Status; got != before {
+	if got := h.status().Status; got != before {
 		t.Fatalf("connection status = %v, want it unchanged at %v", got, before)
 	}
 }

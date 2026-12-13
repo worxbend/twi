@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -39,7 +40,7 @@ func TestGroupStripeSurvivesFilterHidingAnOlderGroup(t *testing.T) {
 	h.send(chatArrived(stripeNotice(2)))
 	before := chatRowContaining(t, h.chatRows(), "message 2")
 
-	h.channel("alpha").messageFilters.toggle(messageFilterNotices)
+	h.channel("alpha").messageFilters.Toggle(timeline.MessageFilterNotices)
 
 	if got := len(h.chatRows()); got != 3 {
 		t.Fatalf("filtered chat has %d rows, want 3 (two notices and one separator)", got)

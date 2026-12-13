@@ -24,10 +24,10 @@ import (
 func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
 	status, err := r.applyAccountCredentials(ctx, &cfg, opts.account)
 	if err != nil {
-		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
+		fmt.Fprintf(stderr, "load credentials: %s\n", redactChatError(cfg, err))
 		return exitLocalIO
 	}
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
+	logger, closeLog, ok := parse.OpenDebug(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -47,19 +47,19 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), logger)
 	capture, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, automation.TransportIRC)
 	if err != nil {
-		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
+		fmt.Fprintf(stderr, "history recorder: %s\n", redactChatError(cfg, err))
 		return exitLocalIO
 	}
 	defer func() {
 		if err := closeRecorder(); err != nil {
-			fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
+			fmt.Fprintf(stderr, "history recorder: %s\n", redactChatError(cfg, err))
 			result = exitLocalIO
 		}
 	}()
 	client, err := r.newChatSource(ctx, cfg, holder, logger, status, capture)
 	if err != nil {
-		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
-		fmt.Fprintf(stderr, "start Twitch IRC chat: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
+		logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
+		fmt.Fprintf(stderr, "start Twitch IRC chat: %s\n", redactChatError(cfg, err))
 		return exitInternal
 	}
 	if opts.allowSend {
@@ -71,8 +71,8 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	options := r.newLiveClientOptionsWithHolder(cfg, holder)
 	options.DebugLogger, options.Context, options.Recorder = logger, ctx, capture
 	if err := r.runLiveChat(stdout, cfg, client, options); err != nil {
-		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
-		fmt.Fprintf(stderr, "live chat: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
+		logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
+		fmt.Fprintf(stderr, "live chat: %s\n", redactChatError(cfg, err))
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false))
@@ -87,20 +87,20 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentials.Resolution, logger debuglog.Logger, stderr io.Writer) ([]twitch.Channel, exitCode) {
 	channels, err := cfg.Chat.Channels()
 	if err != nil {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(parse.TwitchRedactor(*cfg).RedactDisplay(err.Error())))
+		fmt.Fprintln(stderr, redactChatError(*cfg, err))
 		return nil, exitUsage
 	}
 	if err := validateLiveChatConfig(*cfg); err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, redactChatError(*cfg, err))
 		return nil, exitAuth
 	}
 	resolvedLogin, warning, err := validateLiveChatToken(ctx, *cfg, r.newLiveTokenValidator())
 	if err != nil {
-		logger.Log(ctx, "cli.chat.token_validation_failed", slog.String("error", err.Error()))
+		logger.Log(ctx, "cli.chat.token_validation_failed", debuglog.Err("error", err))
 		if hint := credentialPrecedenceHint(status); hint != "" {
 			err = fmt.Errorf("%w %s", err, hint)
 		}
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, redactChatError(*cfg, err))
 		return nil, exitAuth
 	}
 	if warning != "" {
@@ -155,7 +155,7 @@ func validateLiveChatToken(ctx context.Context, cfg config.Config, validator aut
 	validation, err := validator.ValidateToken(ctx, cfg.Twitch.TokenCredentials())
 	redactor := parse.TwitchRedactor(cfg)
 	if err != nil {
-		detail := config.RedactDisplayValue(redactor.RedactDisplay(err.Error()))
+		detail := redactChatError(cfg, err)
 		return "", "warning: Twitch OAuth token validation failed (" + detail + "); continuing to IRC authentication. Run `twi doctor` to verify token identity, expiry, and scopes.", nil
 	}
 
@@ -210,4 +210,13 @@ func liveTokenValidationDetail(validation auth.TokenValidationResult, fallback s
 		return detail
 	}
 	return fallback
+}
+
+// redactChatError strips terminal controls and redacts configured secrets,
+// credential patterns, and strict markers from err for stderr display.
+func redactChatError(cfg config.Config, err error) string {
+	if err == nil {
+		return ""
+	}
+	return config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error()))
 }

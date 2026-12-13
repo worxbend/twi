@@ -32,6 +32,53 @@ func (containerRecorderReader) Connect(ctx context.Context) (<-chan twitch.Event
 	return events, nil
 }
 
+func waitForContainerRecorderReady(ctx context.Context, path string) {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			store, err := sqlite.Open(path)
+			if err != nil {
+				continue
+			}
+			rows, _, err := store.ReadAfter(ctx, history.Query{}, 0, 10)
+			store.Close()
+			if err == nil && len(rows) > 0 {
+				fmt.Println("recorder ready")
+				return
+			}
+		}
+	}
+}
+
+func assertContainerRecorderStore(t *testing.T, path string) {
+	t.Helper()
+	store, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	rows, _, err := store.ReadAfter(t.Context(), history.Query{}, 0, 10)
+	if err != nil || len(rows) != 1 || rows[0].Record.ID != "fixture-message" {
+		t.Fatal("shutdown lost observed event", rows, err)
+	}
+	status, err := store.Status(t.Context())
+	if err != nil || len(status.Captures) != 1 || !status.Captures[0].Clean || !status.PrivateFiles {
+		t.Fatal(status, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("database permissions", info, err)
+	}
+	directory, err := os.Stat(filepath.Dir(path))
+	if err != nil || directory.Mode().Perm() != 0700 {
+		t.Fatal("state permissions", directory, err)
+	}
+}
+
 // Explicit opt-in packaging helper. The real foreground recorder command runs
 // with a per-invocation scripted transport; no Twitch credentials or network.
 func TestContainerRecorderHelper(t *testing.T) {
@@ -39,7 +86,7 @@ func TestContainerRecorderHelper(t *testing.T) {
 	if mode == "" {
 		t.Skip("container packaging helper")
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(t.Context(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	r := newTestRunner(t)
 	r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
@@ -48,29 +95,8 @@ func TestContainerRecorderHelper(t *testing.T) {
 	path := "/state/private/history.db"
 	if mode == "permissions" {
 		path = "/readonly/history.db"
-	}
-	if mode != "permissions" {
-		go func() {
-			ticker := time.NewTicker(10 * time.Millisecond)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					store, err := sqlite.Open(path)
-					if err != nil {
-						continue
-					}
-					rows, _, err := store.ReadAfter(ctx, history.Query{}, 0, 10)
-					store.Close()
-					if err == nil && len(rows) > 0 {
-						fmt.Println("recorder ready")
-						return
-					}
-				}
-			}
-		}()
+	} else {
+		go waitForContainerRecorderReady(ctx, path)
 	}
 	code := r.runRecord(ctx, invocation{args: []string{"--channel", "alpha", "--history", path}, stdout: os.Stdout, stderr: os.Stderr})
 	if mode == "permissions" {
@@ -83,26 +109,6 @@ func TestContainerRecorderHelper(t *testing.T) {
 	if ctx.Err() == nil || code != 0 {
 		t.Fatalf("signal did not stop recorder cleanly: code=%d canceled=%t", code, ctx.Err() != nil)
 	}
-	store, err := sqlite.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	rows, _, err := store.ReadAfter(context.Background(), history.Query{}, 0, 10)
-	if err != nil || len(rows) != 1 || rows[0].Record.ID != "fixture-message" {
-		t.Fatal("shutdown lost observed event", rows, err)
-	}
-	status, err := store.Status(context.Background())
-	if err != nil || len(status.Captures) != 1 || !status.Captures[0].Clean || !status.PrivateFiles {
-		t.Fatal(status, err)
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatal("database permissions", info, err)
-	}
-	directory, err := os.Stat(filepath.Dir(path))
-	if err != nil || directory.Mode().Perm() != 0700 {
-		t.Fatal("state permissions", directory, err)
-	}
+	assertContainerRecorderStore(t, path)
 	fmt.Println("signal flush and private state passed")
 }

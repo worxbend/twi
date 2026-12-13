@@ -1,7 +1,6 @@
 package helix
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,17 +12,25 @@ import (
 func TestHelixStreamsClientReturnsLiveAndOfflineChannels(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			t.Fatalf("method = %s, want GET", r.Method)
+			t.Errorf("method = %s, want GET", r.Method)
+			http.Error(w, "bad method", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Fatalf("Client-Id = %q, want client-id", got)
+			t.Errorf("Client-Id = %q, want client-id", got)
+			http.Error(w, "bad client id", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Fatalf("Authorization = %q, want Bearer access-token", got)
+			t.Errorf("Authorization = %q, want Bearer access-token", got)
+			http.Error(w, "bad auth", http.StatusBadRequest)
+			return
 		}
 		logins := r.URL.Query()["user_login"]
 		if !reflect.DeepEqual(logins, []string{"alpha", "beta"}) {
-			t.Fatalf("logins = %#v, want lowercase unique logins", logins)
+			t.Errorf("logins = %#v, want lowercase unique logins", logins)
+			http.Error(w, "bad logins", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"user_login":"alpha","type":"live","started_at":"2026-07-12T18:00:00Z","viewer_count":42}]}`)
 	}))
@@ -35,7 +42,7 @@ func TestHelixStreamsClientReturnsLiveAndOfflineChannels(t *testing.T) {
 		OAuthToken: "oauth:access-token",
 	})
 
-	results, err := client.GetStreams(context.Background(), []string{"Alpha", "alpha", "Beta"})
+	results, err := client.GetStreams(t.Context(), []string{"Alpha", "alpha", "Beta"})
 	if err != nil {
 		t.Fatalf("GetStreams error = %v", err)
 	}
@@ -57,7 +64,7 @@ func TestHelixStreamsClientReturnsLiveAndOfflineChannels(t *testing.T) {
 
 func TestHelixStreamsClientEmptyLoginsSkipNetwork(t *testing.T) {
 	client := NewStreamsClient(StreamsClientConfig{Endpoint: "http://unused.invalid"})
-	results, err := client.GetStreams(context.Background(), nil)
+	results, err := client.GetStreams(t.Context(), nil)
 	if err != nil || results != nil {
 		t.Fatalf("GetStreams(nil) = (%#v, %v), want (nil, nil)", results, err)
 	}
@@ -74,7 +81,7 @@ func TestHelixStreamsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
-	_, err := client.GetStreams(context.Background(), []string{"alpha"})
+	_, err := client.GetStreams(t.Context(), []string{"alpha"})
 	if err == nil {
 		t.Fatal("GetStreams error = nil, want API error")
 	}

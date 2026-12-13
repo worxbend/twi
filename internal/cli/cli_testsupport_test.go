@@ -151,7 +151,7 @@ func installFakeLogin(t *testing.T, r *runner, opts ...loginChallengeOption) *lo
 	r.newLoginFlow = func() auth.LoginFlow {
 		return fixture.flow
 	}
-	r.newLoginCallbackWaiter = func(_ string, expectedState secret.Secret) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(_ string, expectedState secret.Secret) (credentials.CallbackWaiter, error) {
 		fixture.waiter.expectedState = expectedState
 		return fixture.waiter, nil
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -52,7 +53,7 @@ func renderHelp(m shellModel, width, height int) string {
 	tokens := tokens(m)
 	styled := make([]string, len(lines))
 	for i, line := range lines {
-		styled[i] = renderRuns(width, tokens.Surface, helpLineRuns(line, tokens)...)
+		styled[i] = widget.RenderRuns(width, tokens.Surface, helpLineRuns(line, tokens)...)
 	}
 	return strings.Join(styled, "\n")
 }
@@ -62,24 +63,22 @@ func renderHelp(m shellModel, width, height int) string {
 // accent, bold), descriptions stay muted, and the " | " group separators
 // recede to faint. Parts with no ": " (the compact fallbacks) pass through
 // quietly.
-func helpLineRuns(line string, tokens theme.Tokens) []run {
-	var runs []run
+func helpLineRuns(line string, tokens theme.Tokens) []widget.Run {
+	var runs []widget.Run
 	parts := strings.Split(line, " | ")
 	for index, part := range parts {
 		if index > 0 {
-			runs = append(runs, separatorRun(" | ", tokens))
+			runs = append(runs, widget.SeparatorRun(" | ", tokens))
 		}
-		keys, description, found := strings.Cut(part, ": ")
-		switch {
-		case found:
-			runs = append(runs, keycap(keys, tokens))
-			runs = append(runs, run{Text: ": ", Foreground: tokens.Faint})
-			runs = append(runs, run{Text: description, Foreground: tokens.Muted})
-		case strings.HasPrefix(part, "⌨ "):
-			runs = append(runs, run{Text: "⌨ ", Foreground: tokens.Accent, Bold: true})
-			runs = append(runs, run{Text: strings.TrimPrefix(part, "⌨ "), Foreground: tokens.Muted})
-		default:
-			runs = append(runs, run{Text: part, Foreground: tokens.Muted})
+		if keys, description, found := strings.Cut(part, ": "); found {
+			runs = append(runs, widget.Keycap(keys, tokens))
+			runs = append(runs, widget.Run{Text: ": ", Foreground: tokens.Faint})
+			runs = append(runs, widget.Run{Text: description, Foreground: tokens.Muted})
+		} else if rest, ok := strings.CutPrefix(part, "⌨ "); ok {
+			runs = append(runs, widget.Run{Text: "⌨ ", Foreground: tokens.Accent, Bold: true})
+			runs = append(runs, widget.Run{Text: rest, Foreground: tokens.Muted})
+		} else {
+			runs = append(runs, widget.Run{Text: part, Foreground: tokens.Muted})
 		}
 	}
 	return runs
@@ -102,10 +101,10 @@ func helpLines(m shellModel, width, height int) []string {
 		}
 		// A surface with keys of its own names them while it has the keys;
 		// they appear on no other help surface.
-		if context := keyContextFor(m.overlays.active, m.activeTab, m.focus); context != keyContextGlobal {
-			return []string{contextHelpLine(context)}
+		if context := keyContextFor(m.overlays.active, m.activeTab, m.focus); context != widget.KeyContextGlobal {
+			return []string{widget.ContextHelpLine(context)}
 		}
-		line := compactHelpLine()
+		line := widget.CompactHelpLine()
 		if width >= 112 {
 			line += " | " + source
 		}
@@ -124,11 +123,11 @@ func helpLines(m shellModel, width, height int) []string {
 		// Wide help is generated from keyBindings; display toggles go last so
 		// navigation keys survive truncation on short terminals.
 		lines = []string{
-			helpGroupLine(keyGroupChat),
-			helpGroupLine(keyGroupChannels),
-			helpGroupLine(keyGroupView),
-			helpGroupLine(keyGroupSession) + " | " + source,
-			helpGroupLine(keyGroupDisplay),
+			widget.HelpGroupLine(widget.KeyGroupChat),
+			widget.HelpGroupLine(widget.KeyGroupChannels),
+			widget.HelpGroupLine(widget.KeyGroupView),
+			widget.HelpGroupLine(widget.KeyGroupSession) + " | " + source,
+			widget.HelpGroupLine(widget.KeyGroupDisplay),
 		}
 	}
 	if len(lines) > height {

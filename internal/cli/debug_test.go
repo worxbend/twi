@@ -146,6 +146,7 @@ func TestHistoryAndServiceChatDebugLogFlagWritesRedactedEvents(t *testing.T) {
 				}
 			}
 			assertOutputDoesNotContain(t, output, "oauth:debug-access-secret", "debug-access-secret", "debug-refresh-secret", "debug-client-secret")
+			assertOutputDoesNotContain(t, run.stderr, "oauth:debug-access-secret", "debug-access-secret", "debug-refresh-secret", "debug-client-secret")
 		})
 	}
 }

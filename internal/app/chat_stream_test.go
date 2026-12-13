@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -148,8 +150,70 @@ func TestReceiveBatchDrainsReadyMessages(t *testing.T) {
 	})
 
 	t.Run("nil channel", func(t *testing.T) {
-		if cmd := receiveBatch[int](nil, chatMessageBatchLimit, intBatchMsg); cmd != nil {
+		if cmd := receiveBatch[int](context.Background(), nil, chatMessageBatchLimit, intBatchMsg); cmd != nil {
 			t.Fatal("nil channel returned a command")
+		}
+	})
+}
+
+type openStreamsClient struct {
+	messages    chan twitch.ChatMessage
+	states      chan livechat.ConnectionState
+	memberships chan twitch.MembershipEvent
+	userStates  chan twitch.UserState
+	moderations chan twitch.ModerationEvent
+}
+
+func (c *openStreamsClient) Messages() <-chan twitch.ChatMessage               { return c.messages }
+func (c *openStreamsClient) ConnectionStates() <-chan livechat.ConnectionState { return c.states }
+func (c *openStreamsClient) Memberships() <-chan twitch.MembershipEvent        { return c.memberships }
+func (c *openStreamsClient) UserStates() <-chan twitch.UserState               { return c.userStates }
+func (c *openStreamsClient) Moderations() <-chan twitch.ModerationEvent        { return c.moderations }
+func (c *openStreamsClient) Close() error                                      { return nil }
+
+func TestStreamCommandsExitImmediatelyOnLifetimeCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &openStreamsClient{
+			messages:    make(chan twitch.ChatMessage),
+			states:      make(chan livechat.ConnectionState),
+			memberships: make(chan twitch.MembershipEvent),
+			userStates:  make(chan twitch.UserState),
+			moderations: make(chan twitch.ModerationEvent),
+		}
+		lifetime, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		model := newLiveModelWithClockAndOptions("alpha", config.Default(), client, nil, ClientOptions{})
+		model.lifetime = lifetime
+
+		cmds := []struct {
+			name string
+			cmd  tea.Cmd
+		}{
+			{"messages", nextClientMessageCommand(model)},
+			{"connection", nextConnectionStateCommand(model)},
+			{"membership", nextClientMembershipCommand(model)},
+			{"userstate", nextClientUserStateCommand(model)},
+			{"moderation", nextClientModerationCommand(model)},
+		}
+		results := make(chan tea.Msg, len(cmds))
+		for _, item := range cmds {
+			if item.cmd == nil {
+				t.Fatalf("%s command is nil", item.name)
+			}
+			go func(cmd tea.Cmd) { results <- cmd() }(item.cmd)
+		}
+		synctest.Wait()
+		select {
+		case msg := <-results:
+			t.Fatalf("command returned before cancel: %T", msg)
+		default:
+		}
+		cancel()
+		synctest.Wait()
+		for range cmds {
+			if msg := <-results; msg != nil {
+				t.Fatalf("command returned %T after cancel, want nil", msg)
+			}
 		}
 	})
 }
@@ -165,7 +229,7 @@ func intBatchMsg(numbers []int, ok bool) tea.Msg {
 
 func readIntBatch(t *testing.T, ch <-chan int, max int) intBatch {
 	t.Helper()
-	msg := runBatchCmd(t, receiveBatch(ch, max, intBatchMsg))
+	msg := runBatchCmd(t, receiveBatch(context.Background(), ch, max, intBatchMsg))
 	got, ok := msg.(intBatch)
 	if !ok {
 		t.Fatalf("message = %T, want intBatch", msg)

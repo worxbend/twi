@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -29,7 +30,7 @@ const (
 type channelPickerState struct {
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
-	filterList
+	widget.FilterList
 	loading bool
 	err     string
 }
@@ -89,7 +90,7 @@ func applyFollowedChannels(m *shellModel, msg followedChannelsResolvedMsg) {
 	if msg.err != nil {
 		// Tokens issued before user:read:follows existed land here; say so
 		// rather than leaving an unexplained short list.
-		m.overlays.channelPicker.err = helixUserMessage(msg.err, "follow list unavailable (run `twi login` to grant user:read:follows)")
+		m.overlays.channelPicker.err = widget.HelixUserMessage(msg.err, "follow list unavailable (run `twi login` to grant user:read:follows)")
 		m.followedChannelsRequested = false
 		return
 	}
@@ -116,8 +117,8 @@ func handleChannelPickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	// them here: display names can contain spaces even though logins cannot,
 	// so it types rather than acting as the leader key.
 	picker := &m.overlays.channelPicker
-	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(picker.status(m.followedChannels)))
-	handleFilterListKey(msg, &picker.filterList, func() int { return len(channelPickerEntries(*m)) }, page)
+	page := widget.FilterListPage(m.layout().overlay.contentHeight, widget.FilterListHeaderRows(picker.status(m.followedChannels)))
+	widget.HandleFilterListKey(msg, &picker.FilterList, func() int { return len(channelPickerEntries(*m)) }, page)
 	return nil
 }
 
@@ -143,7 +144,7 @@ func commitChannelPickerSelection(m *shellModel) tea.Cmd {
 		closeOverlay(m, overlayChannels)
 		return nil
 	}
-	login := entries[drawnSelection(m.overlays.channelPicker.Selected, len(entries))].login
+	login := entries[widget.DrawnSelection(m.overlays.channelPicker.Selected, len(entries))].login
 	closeOverlay(m, overlayChannels)
 	return openChannel(m, login)
 }
@@ -207,26 +208,26 @@ func channelPickerEntries(m shellModel) []channelPickerEntry {
 }
 
 func channelPickerView(m shellModel, layout shellLayout) string {
-	return renderOverlayPane(m, overlayPaneSpec{
+	return renderOverlayPane(m, layout, overlayPaneSpec{
 		icon:   m.paneIcon(paneChannels),
 		title:  "Open Channel",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return stylePickerLines(tokens(m), channelPickerRows(m, width, height), width)
+			return widget.StylePickerLines(tokens(m), channelPickerRows(m, width, height), width)
 		},
 	})
 }
 
-func channelPickerRows(m shellModel, width, height int) filterListRows {
+func channelPickerRows(m shellModel, width, height int) widget.FilterListRows {
 	picker := m.overlays.channelPicker
-	header := queryHeader("Open channel", picker.Query)
+	header := widget.QueryHeader("Open channel", picker.Query)
 	entries := channelPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = channelPickerEntryLabel(entry)
 	}
-	view := filterListView{
+	view := widget.FilterListView{
 		Header:   header,
 		Status:   picker.status(m.followedChannels),
 		Labels:   labels,

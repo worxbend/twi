@@ -68,7 +68,7 @@ func TestFrameIntervalFollowsVisibleMotion(t *testing.T) {
 
 func TestFrameTickRearmsAtTheVisibleInterval(t *testing.T) {
 	model := framePaletteModel(display.MotionFast, false)
-	model.frames.frameTickScheduled = true
+	model.ticks.frame = true
 
 	updated, cmd := model.Update(frameMsg{At: time.Unix(10, 0)})
 	if cmd == nil {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
 )
@@ -69,8 +70,8 @@ func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Wri
 		fmt.Fprintf(fs.Output(), "Usage: twi history %s [--history PATH]\n", subcmd)
 		fs.PrintDefaults()
 	}
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
-		return historyMaintenanceRequest{}, parseExit(err), false
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
+		return historyMaintenanceRequest{}, parse.Exit(err), false
 	}
 	if err := validateDataOptions(&o); err != nil {
 		dataDiagnostic(stderr, o, "invalid_arguments", err)
@@ -100,7 +101,8 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 	)
 	// Maintenance requires an existing database. Upgrade never changes retention
 	// policy or starts network recording; dry-run pruning remains read-only.
-	if req.subcmd == "upgrade" || req.subcmd == "prune" && !req.dry {
+	writer := req.subcmd == "upgrade" || req.subcmd == "prune" && !req.dry
+	if writer {
 		store, err = d.openExistingHistoryWriter(ctx, req.o.historyPath)
 	} else {
 		store, err = d.openHistoryReader(req.o.historyPath)
@@ -109,7 +111,11 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 		dataDiagnostic(stderr, req.o, "history_unavailable", err)
 		return classifyHistoryError(err)
 	}
-	defer store.Close()
+	defer func() {
+		if store != nil {
+			_ = store.Close()
+		}
+	}()
 	if req.subcmd == "status" || req.subcmd == "upgrade" {
 		result, e := store.Status(ctx)
 		err = e
@@ -126,6 +132,12 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 	}
 	if err != nil {
 		dataDiagnostic(stderr, req.o, "storage_failed", err)
+		return exitLocalIO
+	}
+	closeErr := store.Close()
+	store = nil
+	if writer && closeErr != nil {
+		dataDiagnostic(stderr, req.o, "storage_failed", closeErr)
 		return exitLocalIO
 	}
 	return exitOK

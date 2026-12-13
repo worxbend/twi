@@ -220,3 +220,39 @@ func TestAcquireWriterRejectsSymlinkAndInsecureFile(t *testing.T) {
 		t.Fatal("acquireWriter accepted group/other-readable file")
 	}
 }
+
+func TestRestrictStoreFilesRefusesSymlinkAndNonRegular(t *testing.T) {
+	t.Parallel()
+	dir := privateTempDir(t)
+	db := writeFileWithMode(t, dir, "chat.db", 0o644)
+	target := writeFileWithMode(t, dir, "target.txt", 0o644)
+	if err := os.Symlink(target, db+"-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := restrictStoreFiles(db); err == nil {
+		t.Fatal("restrictStoreFiles followed symlinked -wal file")
+	}
+	info, err := os.Lstat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o644 {
+		t.Fatalf("symlink target mode changed to %#o, want 0644", got)
+	}
+
+	dir2 := privateTempDir(t)
+	db2 := writeFileWithMode(t, dir2, "chat.db", 0o644)
+	if err := os.Mkdir(db2+"-shm", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := restrictStoreFiles(db2); err == nil {
+		t.Fatal("restrictStoreFiles accepted directory at -shm path")
+	}
+	shmInfo, err := os.Lstat(db2 + "-shm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := shmInfo.Mode().Perm(); got != 0o755 {
+		t.Fatalf("non-regular -shm mode changed to %#o, want 0755", got)
+	}
+}

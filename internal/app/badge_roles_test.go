@@ -71,8 +71,9 @@ func TestBadgeRolesInRoleFilter(t *testing.T) {
 	for _, tt := range badgeRoleCases {
 		t.Run(tt.name, func(t *testing.T) {
 			message := twitch.ChatMessage{AuthorLogin: "alice", Badges: tt.badges}
-			traits := classifyMessage(message, timeline.MentionTarget(""))
-			got := messageFilterSet(messageFilterRoles).matches(traits)
+			traits := timeline.ClassifyMessage(message, timeline.MentionTarget(""))
+			filters := timeline.MessageFilterSet(timeline.MessageFilterRoles)
+			got := filters.Matches(traits)
 			if got != tt.wantFilter {
 				t.Fatalf("role filter match = %v, want %v", got, tt.wantFilter)
 			}

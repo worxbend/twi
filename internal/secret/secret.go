@@ -35,7 +35,7 @@ var (
 	oauthQuotedTokenPattern = regexp.MustCompile(`(?i)oauth:("[^"]*"|'[^']*')`)
 	oauthTokenPattern       = regexp.MustCompile(`(?i)oauth:[^\s"'&?]+`)
 	bearerTokenPattern      = regexp.MustCompile(`(?i)(bearer(?:\s+|%20))[^\s"'&?]+`)
-	credentialKeyPattern    = regexp.MustCompile(`(?i)(?P<key>` + keyAlternation(credentialKeys) + `)(?P<sep>["']?\s*[:=]\s*["']?)(?P<value>[^"'\s&?]+)`)
+	credentialKeyPattern    = regexp.MustCompile(`(?i)(?P<key>` + keyAlternation(withHyphenSpellings(credentialKeys)) + `)(?P<sep>["']?\s*[:=]\s*["']?)(?P<value>[^"'\s&?]+)`)
 	credentialKeyIndex      = 2 * credentialKeyPattern.SubexpIndex("key")
 	credentialSepIndex      = 2 * credentialKeyPattern.SubexpIndex("sep")
 	credentialValueIndex    = 2 * credentialKeyPattern.SubexpIndex("value")

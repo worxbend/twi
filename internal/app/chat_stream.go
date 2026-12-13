@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -146,36 +147,42 @@ func malformedNotificationCount(client livechat.Source) uint64 {
 	return counter.MalformedNotifications()
 }
 
-// receiveCommand turns one of the channels the chat transport publishes on
-// into a Bubble Tea command that reads a single value from it.
-//
-// Bubble Tea has no notion of a lasting subscription: a command runs once,
-// returns one message, and the handler for that message asks for the next
-// one. wrap builds that message out of the value received and out of ok,
-// which is false once the channel has been closed and drained - that is how a
-// handler learns the stream has ended. A nil channel produces no command,
-// because there is nothing there to listen to.
-func receiveCommand[T any](ch <-chan T, wrap func(value T, ok bool) tea.Msg) tea.Cmd {
+// receiveCommand turns a chat transport channel into a Bubble Tea command that
+// reads one value, or returns nil when lifetime ends. A nil ch returns nil.
+func receiveCommand[T any](lifetime context.Context, ch <-chan T, wrap func(value T, ok bool) tea.Msg) tea.Cmd {
 	if ch == nil {
 		return nil
 	}
+	if lifetime == nil {
+		lifetime = context.Background()
+	}
 	return func() tea.Msg {
-		value, ok := <-ch
-		return wrap(value, ok)
+		select {
+		case value, ok := <-ch:
+			return wrap(value, ok)
+		case <-lifetime.Done():
+			return nil
+		}
 	}
 }
 
-// receiveBatch reads up to max values from ch into one command. max is at
-// least 1. The read blocks for the first value, then takes only values
-// already waiting, so a quiet stream still returns one message and a burst
-// returns one batch. ok is false when ch closed, including when that close
-// follows values already taken. A nil ch returns no command.
-func receiveBatch[T any](ch <-chan T, max int, wrap func([]T, bool) tea.Msg) tea.Cmd {
+// receiveBatch reads up to max values from ch (blocking on the first value or
+// lifetime cancellation, then draining ready values without blocking).
+func receiveBatch[T any](lifetime context.Context, ch <-chan T, max int, wrap func([]T, bool) tea.Msg) tea.Cmd {
 	if ch == nil {
 		return nil
 	}
+	if lifetime == nil {
+		lifetime = context.Background()
+	}
 	return func() tea.Msg {
-		first, ok := <-ch
+		var first T
+		var ok bool
+		select {
+		case first, ok = <-ch:
+		case <-lifetime.Done():
+			return nil
+		}
 		if !ok {
 			return wrap(nil, false)
 		}
@@ -196,67 +203,50 @@ func receiveBatch[T any](ch <-chan T, max int, wrap func([]T, bool) tea.Msg) tea
 	}
 }
 
-// nextClientMessageCommand waits for the next chat messages from the
-// transport and returns them as one batch.
 func nextClientMessageCommand(m shellModel) tea.Cmd {
 	if m.services.client == nil {
 		return nil
 	}
-	return receiveBatch(
-		m.services.client.Messages(),
-		chatMessageBatchLimit,
-		func(messages []twitch.ChatMessage, ok bool) tea.Msg {
-			return chatClientMessageBatchMsg{messages: messages, ok: ok}
-		},
-	)
+	return receiveBatch(lifetimeContext(m), m.services.client.Messages(), chatMessageBatchLimit, func(messages []twitch.ChatMessage, ok bool) tea.Msg {
+		return chatClientMessageBatchMsg{messages: messages, ok: ok}
+	})
 }
 
-// nextConnectionStateCommand waits for the transport's next report of whether
-// it is connected.
 func nextConnectionStateCommand(m shellModel) tea.Cmd {
 	if m.services.client == nil {
 		return nil
 	}
-	return receiveCommand(m.services.client.ConnectionStates(), func(state livechat.ConnectionState, ok bool) tea.Msg {
+	return receiveCommand(lifetimeContext(m), m.services.client.ConnectionStates(), func(state livechat.ConnectionState, ok bool) tea.Msg {
 		return chatClientConnectionStateMsg{state: state, ok: ok}
 	})
 }
 
-// nextClientMembershipCommand subscribes to JOIN/PART when the transport
-// supports it. Transports that do not implement MembershipSource (mock mode,
-// test fakes) simply never produce membership messages.
 func nextClientMembershipCommand(m shellModel) tea.Cmd {
 	source, ok := m.services.client.(MembershipSource)
 	if !ok {
 		return nil
 	}
-	return receiveCommand(source.Memberships(), func(membership twitch.MembershipEvent, ok bool) tea.Msg {
+	return receiveCommand(lifetimeContext(m), source.Memberships(), func(membership twitch.MembershipEvent, ok bool) tea.Msg {
 		return chatClientMembershipMsg{membership: membership, ok: ok}
 	})
 }
 
-// nextClientUserStateCommand subscribes to USERSTATE when the transport
-// supports it. Transports that do not implement UserStateSource (mock mode,
-// test fakes) simply never produce these messages.
 func nextClientUserStateCommand(m shellModel) tea.Cmd {
 	source, ok := m.services.client.(UserStateSource)
 	if !ok {
 		return nil
 	}
-	return receiveCommand(source.UserStates(), func(state twitch.UserState, ok bool) tea.Msg {
+	return receiveCommand(lifetimeContext(m), source.UserStates(), func(state twitch.UserState, ok bool) tea.Msg {
 		return chatClientUserStateMsg{state: state, ok: ok}
 	})
 }
 
-// nextClientModerationCommand subscribes to moderation actions when the
-// transport supports it. Transports that do not implement ModerationSource
-// (mock mode, test fakes) simply never produce these messages.
 func nextClientModerationCommand(m shellModel) tea.Cmd {
 	source, ok := m.services.client.(ModerationSource)
 	if !ok {
 		return nil
 	}
-	return receiveCommand(source.Moderations(), func(event twitch.ModerationEvent, ok bool) tea.Msg {
+	return receiveCommand(lifetimeContext(m), source.Moderations(), func(event twitch.ModerationEvent, ok bool) tea.Msg {
 		return chatClientModerationMsg{event: event, ok: ok}
 	})
 }

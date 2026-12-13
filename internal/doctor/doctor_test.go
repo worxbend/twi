@@ -17,11 +17,12 @@ import (
 )
 
 func TestDoctorRunsWithoutCredentialsAndUsesWarnings(t *testing.T) {
+	t.Parallel()
 	cacheDir := filepath.Join(t.TempDir(), "cache")
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:  []string{"TERM=dumb"},
 		CacheDir: cacheDir,
 		ReachabilityProbe: func(context.Context) error {
@@ -49,6 +50,7 @@ func TestDoctorRunsWithoutCredentialsAndUsesWarnings(t *testing.T) {
 }
 
 func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.Username = "viewer"
@@ -66,13 +68,11 @@ func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T
 		},
 	})
 
-	report := RunWithOptions(context.Background(), cfg, Options{
-		Environ:  []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
-		CacheDir: filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error {
-			return nil
-		},
-		TokenValidator: validator,
+	report := RunWithOptions(t.Context(), cfg, Options{
+		Environ:           []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
+		CacheDir:          filepath.Join(t.TempDir(), "cache"),
+		ReachabilityProbe: func(context.Context) error { return nil },
+		TokenValidator:    validator,
 	})
 
 	for _, name := range []string{"oauth token", "refresh token", "client id"} {
@@ -110,10 +110,11 @@ func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T
 }
 
 func TestDoctorReportsMultipleChannelsAsConfigured(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -125,24 +126,22 @@ func TestDoctorReportsMultipleChannelsAsConfigured(t *testing.T) {
 	}
 }
 
-func TestDoctorReportsTokenValidationStates(t *testing.T) {
-	expiresAt := time.Date(2026, 7, 2, 12, 30, 0, 0, time.UTC)
-	for _, tt := range []struct {
-		name       string
-		result     auth.TokenValidationResult
-		wantDetail string
-	}{
-		{
-			name:       "malformed",
-			result:     auth.TokenValidationResult{Status: auth.TokenValidationMalformed},
-			wantDetail: "malformed",
-		},
+type doctorTokenValidationStateCase struct {
+	name       string
+	result     auth.TokenValidationResult
+	wantDetail string
+}
+
+var (
+	doctorTokenValidationExpiresAt  = time.Date(2026, 7, 2, 12, 30, 0, 0, time.UTC)
+	doctorTokenValidationStateCases = []doctorTokenValidationStateCase{
+		{name: "malformed", result: auth.TokenValidationResult{Status: auth.TokenValidationMalformed}, wantDetail: "malformed"},
 		{
 			name: "expired with refresh",
 			result: auth.TokenValidationResult{
 				Status:           auth.TokenValidationExpired,
 				RefreshAvailable: true,
-				ExpiresAt:        expiresAt,
+				ExpiresAt:        doctorTokenValidationExpiresAt,
 			},
 			wantDetail: "refresh credentials are available",
 		},
@@ -152,7 +151,7 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 				Status:    auth.TokenValidationWrongUser,
 				Identity:  auth.TokenIdentity{UserID: "42", Login: "other_viewer"},
 				Scopes:    auth.RequiredChatScopes(),
-				ExpiresAt: expiresAt,
+				ExpiresAt: doctorTokenValidationExpiresAt,
 			},
 			wantDetail: "other_viewer",
 		},
@@ -162,7 +161,7 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 				Status:    auth.TokenValidationValid,
 				Identity:  auth.TokenIdentity{Login: "other_viewer"},
 				Scopes:    auth.RequiredChatScopes(),
-				ExpiresAt: expiresAt,
+				ExpiresAt: doctorTokenValidationExpiresAt,
 			},
 			// The token owns the identity, so a disagreeing twitch_username is
 			// reported as stale config rather than as a token problem.
@@ -174,19 +173,24 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 				Status:           auth.TokenValidationValid,
 				Identity:         auth.TokenIdentity{UserID: "42", Login: "viewer", DisplayName: "Viewer"},
 				Scopes:           auth.RequiredChatScopes(),
-				ExpiresAt:        expiresAt,
+				ExpiresAt:        doctorTokenValidationExpiresAt,
 				RefreshAvailable: true,
 			},
 			wantDetail: "required scopes present: chat:read, chat:edit",
 		},
-	} {
+	}
+)
+
+func TestDoctorReportsTokenValidationStates(t *testing.T) {
+	t.Parallel()
+	for _, tt := range doctorTokenValidationStateCases {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := config.Default()
 			cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 			cfg.Twitch.Username = "viewer"
 			cfg.Twitch.OAuthToken = "oauth:secret-token"
 
-			report := RunWithOptions(context.Background(), cfg, Options{
+			report := RunWithOptions(t.Context(), cfg, Options{
 				Environ:           []string{"TERM=xterm-256color"},
 				CacheDir:          filepath.Join(t.TempDir(), "cache"),
 				ReachabilityProbe: func(context.Context) error { return nil },
@@ -204,6 +208,7 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 }
 
 func TestDoctorReportsTokenValidationContext(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.Username = "viewer"
@@ -213,7 +218,7 @@ func TestDoctorReportsTokenValidationContext(t *testing.T) {
 	cfg.Twitch.ClientSecret = "client-secret"
 	expiresAt := time.Date(2026, 7, 2, 12, 30, 0, 0, time.UTC)
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -245,6 +250,7 @@ func TestDoctorReportsTokenValidationContext(t *testing.T) {
 }
 
 func TestDoctorRedactsValidatorErrors(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.OAuthToken = "oauth:secret-token"
@@ -255,7 +261,7 @@ func TestDoctorRedactsValidatorErrors(t *testing.T) {
 		Err: errors.New("Bearer bearer-secret rejected with client-secret and authorization_code=auth-code-secret"),
 	})
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:  []string{"TERM=xterm-256color"},
 		CacheDir: filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error {
@@ -279,6 +285,7 @@ func TestDoctorRedactsValidatorErrors(t *testing.T) {
 // remote text. Controls go before redaction, so an escape byte inside a
 // configured secret cannot hide it from the redactor and then vanish.
 func TestDoctorStripsControlsBeforeRedacting(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.OAuthToken = "oauth:secret-token"
@@ -287,7 +294,7 @@ func TestDoctorStripsControlsBeforeRedacting(t *testing.T) {
 	validator := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 		Err: errors.New("\x1b]0;pwned\x07 rejected client-\x1bsecret"),
 	})
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -302,10 +309,11 @@ func TestDoctorStripsControlsBeforeRedacting(t *testing.T) {
 }
 
 func TestDoctorContinuesWhenValidationCanceled(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.OAuthToken = "oauth:secret-token"
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	report := RunWithOptions(ctx, cfg, Options{
@@ -330,6 +338,7 @@ func TestDoctorContinuesWhenValidationCanceled(t *testing.T) {
 // installation that ran a version with the image renderer can still be holding
 // a cache directory that nothing will ever read again.
 func TestDoctorReportsLeftoverAssetCache(t *testing.T) {
+	t.Parallel()
 	cacheDir := filepath.Join(t.TempDir(), "cache")
 	assetDir := filepath.Join(cacheDir, "assets", "avatar")
 	if err := os.MkdirAll(assetDir, 0o700); err != nil {
@@ -341,7 +350,7 @@ func TestDoctorReportsLeftoverAssetCache(t *testing.T) {
 
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          cacheDir,
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -368,9 +377,10 @@ func TestDoctorReportsLeftoverAssetCache(t *testing.T) {
 // TestDoctorReportsNoLeftoverAssetCacheWhenAbsent is the ordinary case for
 // anyone who never ran a version with the image renderer.
 func TestDoctorReportsNoLeftoverAssetCacheWhenAbsent(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -385,6 +395,7 @@ func TestDoctorReportsNoLeftoverAssetCacheWhenAbsent(t *testing.T) {
 // redaction that the previous pruning check was covered for: the cache path is
 // user-supplied and can contain anything.
 func TestDoctorLeftoverAssetCachePathDoesNotLeakSecrets(t *testing.T) {
+	t.Parallel()
 	cacheDir := filepath.Join(t.TempDir(), "access_token=secret-token")
 	if err := os.MkdirAll(filepath.Join(cacheDir, "assets"), 0o700); err != nil {
 		t.Fatalf("MkdirAll fixture returned error: %v", err)
@@ -395,7 +406,7 @@ func TestDoctorLeftoverAssetCachePathDoesNotLeakSecrets(t *testing.T) {
 
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          cacheDir,
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -404,12 +415,13 @@ func TestDoctorLeftoverAssetCachePathDoesNotLeakSecrets(t *testing.T) {
 }
 
 func TestDoctorWarnsOnUnknownThemeAndStreamStatusModes(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.UI.ThemeName = "not-a-theme"
 	cfg.UI.StreamStatusMode = "sometimes"
 	cfg.UI.EmoteAutocompleteMode = "sometimes"
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
 		ThemeNames:        theme.Names(),
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
@@ -428,6 +440,7 @@ func TestDoctorWarnsOnUnknownThemeAndStreamStatusModes(t *testing.T) {
 }
 
 func TestDoctorStreamStatusCheckStates(t *testing.T) {
+	t.Parallel()
 	cacheDir := filepath.Join(t.TempDir(), "cache")
 	opts := Options{
 		CacheDir:          cacheDir,
@@ -436,13 +449,13 @@ func TestDoctorStreamStatusCheckStates(t *testing.T) {
 
 	off := config.Default()
 	off.UI.StreamStatusMode = "off"
-	report := RunWithOptions(context.Background(), off, opts)
+	report := RunWithOptions(t.Context(), off, opts)
 	if check := doctorCheck(t, report, "stream status polling"); check.Status != StatusWarn {
 		t.Fatalf("stream status check with mode off = %q, want warn; detail=%q", check.Status, check.Detail)
 	}
 
 	missingCreds := config.Default()
-	report = RunWithOptions(context.Background(), missingCreds, opts)
+	report = RunWithOptions(t.Context(), missingCreds, opts)
 	check := doctorCheck(t, report, "stream status polling")
 	if check.Status != StatusWarn {
 		t.Fatalf("stream status check without credentials = %q, want warn; detail=%q", check.Status, check.Detail)
@@ -454,7 +467,7 @@ func TestDoctorStreamStatusCheckStates(t *testing.T) {
 	ready := config.Default()
 	ready.Twitch.ClientID = "client-id"
 	ready.Twitch.OAuthToken = "oauth:token"
-	report = RunWithOptions(context.Background(), ready, opts)
+	report = RunWithOptions(t.Context(), ready, opts)
 	if check := doctorCheck(t, report, "stream status polling"); check.Status != StatusOK {
 		t.Fatalf("stream status check with credentials = %q, want ok; detail=%q", check.Status, check.Detail)
 	}
@@ -483,6 +496,7 @@ func assertDoctorDoesNotLeak(t *testing.T, report Report, secrets ...string) {
 }
 
 func TestDoctorWarnsOnUnknownLayoutAndBadgeModes(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.UI.MessageLayout = "sideways"
 	cfg.UI.BadgeMode = "sparkles"
@@ -499,6 +513,7 @@ func TestDoctorWarnsOnUnknownLayoutAndBadgeModes(t *testing.T) {
 }
 
 func TestDoctorAcceptsEveryValidLayoutAndBadgeMode(t *testing.T) {
+	t.Parallel()
 	for _, layout := range []string{"inline", "grouped", "compact"} {
 		for _, badges := range []string{"glyph", "text", "off"} {
 			cfg := config.Default()
@@ -517,6 +532,7 @@ func TestDoctorAcceptsEveryValidLayoutAndBadgeMode(t *testing.T) {
 // secret, so doctor no longer warns that the token cannot be redeemed; it
 // names the secret only as what a confidential application also needs.
 func TestDoctorAcceptsSecretlessPublicClientRefresh(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.Username = "viewer"
@@ -525,7 +541,7 @@ func TestDoctorAcceptsSecretlessPublicClientRefresh(t *testing.T) {
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.ClientSecret = ""
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -551,6 +567,7 @@ func TestDoctorAcceptsSecretlessPublicClientRefresh(t *testing.T) {
 // two inputs come from different places, so "unavailable" alone does not tell
 // anyone what to go and fix. The client secret is not one of them.
 func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 	cfg.Twitch.Username = "viewer"
@@ -564,7 +581,7 @@ func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
 		},
 	})
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },
@@ -581,10 +598,11 @@ func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
 // proportionate: with no refresh token there is nothing to redeem, so the
 // missing secret only costs the optional client-credentials flow.
 func TestDoctorClientSecretStaysSoftWithoutRefreshToken(t *testing.T) {
+	t.Parallel()
 	cfg := config.Default()
 	cfg.Path = filepath.Join(t.TempDir(), "missing.toml")
 
-	report := RunWithOptions(context.Background(), cfg, Options{
+	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
 		ReachabilityProbe: func(context.Context) error { return nil },

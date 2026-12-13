@@ -27,31 +27,31 @@ const (
 	StatusWidthDetailMultiChannel = 112
 )
 
-// statusSeparator divides the status bar's segments.
+// StatusSeparator divides the status bar's segments.
 const StatusSeparator = " | "
 
-// statusSnapshot is everything the status bar shows, read from the model
-// once per frame. renderStatusBar draws it without the model, so the bar is
+// StatusSnapshot is everything the status bar shows, read from the model
+// once per frame. RenderStatusBar draws it without the model, so the bar is
 // a pure function of these values.
 type StatusSnapshot struct {
-	// recording is true while a history recorder is attached; recorderErr
+	// Recording is true while a history recorder is attached; RecorderErr
 	// is its failure, once it has failed.
 	Recording   bool
 	RecorderErr error
-	// metrics are the telemetry segments; live picks the LIVE badge style.
+	// Metrics are the telemetry segments; Live picks the LIVE badge style.
 	Metrics []StatusMetric
 	Live    bool
 	Channel StatusChannel
 	Alerts  StatusAlerts
-	// notices are the ones still visible at the frame time, the channel's
-	// first; sendStatus is the channel's send state.
+	// Notices are the ones still visible at the frame time, the channel's
+	// first; SendStatus is the channel's send state.
 	Notices    []StatusNotice
 	SendStatus string
 	Focus      string
 	Animation  display.MotionMode
 }
 
-// statusChannel is the active channel the status bar names, with the count
+// StatusChannel is the active channel the status bar names, with the count
 // of open channels and of unread messages across them.
 type StatusChannel struct {
 	Open   bool
@@ -62,7 +62,7 @@ type StatusChannel struct {
 	Unread int
 }
 
-// statusAlerts are the segments that report trouble or ask for attention.
+// StatusAlerts are the segments that report trouble or ask for attention.
 type StatusAlerts struct {
 	Dropped       uint64
 	Malformed     uint64
@@ -71,7 +71,7 @@ type StatusAlerts struct {
 	FilterSummary string
 }
 
-// renderStatusBar draws snapshot as one line, exactly width cells wide.
+// RenderStatusBar draws snapshot as one line, exactly width cells wide.
 //
 // The line is assembled as styled runs over a quiet surface: the channel
 // and its connection state carry the accent/semantic colors, telemetry
@@ -95,12 +95,12 @@ func RenderStatusBar(snapshot StatusSnapshot, width int, tokens theme.Tokens) st
 	return RenderRuns(width, tokens.Surface, runs...)
 }
 
-// separated puts the status separator in front of segments.
+// Separated puts the status separator in front of segments.
 func Separated(tokens theme.Tokens, segments ...Run) []Run {
 	return append([]Run{SeparatorRun(StatusSeparator, tokens)}, segments...)
 }
 
-// recorderSegment is the history recorder's badge and its separator: REC
+// RecorderSegment is the history recorder's badge and its separator: REC
 // while it records, ERROR and the failure once it fails, nothing without a
 // recorder.
 func RecorderSegment(recording bool, failure error, tokens theme.Tokens) []Run {
@@ -109,7 +109,7 @@ func RecorderSegment(recording bool, failure error, tokens theme.Tokens) []Run {
 	}
 	badge := Run{Text: "HISTORY REC", Foreground: tokens.OnSuccess, Background: tokens.Success, Bold: true}
 	if failure != nil {
-		badge = Run{Text: "HISTORY ERROR " + failure.Error(), Foreground: tokens.OnError, Background: tokens.Error, Bold: true}
+		badge = Run{Text: "HISTORY ERROR " + RedactCredentialText(failure.Error()), Foreground: tokens.OnError, Background: tokens.Error, Bold: true}
 	}
 	return []Run{badge, SeparatorRun(StatusSeparator, tokens)}
 }
@@ -130,7 +130,7 @@ func MetricsSegment(metrics []StatusMetric, live bool, width int, tokens theme.T
 	return append(StatusMetricRuns(metrics, live, tokens), SeparatorRun(StatusSeparator, tokens))
 }
 
-// channelSegments names the active channel and its connection state, then
+// ChannelSegments names the active channel and its connection state, then
 // the channel and unread counts where they fit.
 func ChannelSegments(channel StatusChannel, width int, tokens theme.Tokens) []Run {
 	name := Run{Text: "no channel open", Foreground: tokens.Muted, Italic: true}
@@ -152,7 +152,7 @@ func ChannelSegments(channel StatusChannel, width int, tokens theme.Tokens) []Ru
 	return runs
 }
 
-// alertSegments are the loss badges, the armed clear-chat prompt, the last
+// AlertSegments are the loss badges, the armed clear-chat prompt, the last
 // system notification and the active filters, each behind a separator.
 func AlertSegments(alerts StatusAlerts, width int, tokens theme.Tokens) []Run {
 	var runs []Run
@@ -178,7 +178,7 @@ func AlertSegments(alerts StatusAlerts, width int, tokens theme.Tokens) []Run {
 	return runs
 }
 
-// detailSegment is the feedback slot when it has something and fits, else
+// DetailSegment is the feedback slot when it has something and fits, else
 // the connection detail where it fits.
 func DetailSegment(snapshot StatusSnapshot, width int, tokens theme.Tokens) []Run {
 	if feedback := FeedbackRuns(snapshot.Notices, snapshot.SendStatus, tokens); width >= StatusWidthFeedback && len(feedback) > 0 {
@@ -191,7 +191,7 @@ func DetailSegment(snapshot StatusSnapshot, width int, tokens theme.Tokens) []Ru
 	return nil
 }
 
-// focusSegment names the focused pane, and the animation mode where it fits.
+// FocusSegment names the focused pane, and the animation mode where it fits.
 func FocusSegment(focus string, animation display.MotionMode, width int, tokens theme.Tokens) []Run {
 	switch {
 	case width >= StatusWidthFullFocusInfo:
@@ -203,7 +203,7 @@ func FocusSegment(focus string, animation display.MotionMode, width int, tokens 
 	}
 }
 
-// feedbackRuns is the status line's feedback slot: each notice, then the
+// FeedbackRuns is the status line's feedback slot: each notice, then the
 // channel's send status, joined by the status separator.
 func FeedbackRuns(notices []StatusNotice, sendStatus string, tokens theme.Tokens) []Run {
 	var runs []Run
@@ -222,7 +222,7 @@ func FeedbackRuns(notices []StatusNotice, sendStatus string, tokens theme.Tokens
 	return runs
 }
 
-// noticeColor is the token a notice of kind is drawn in. Plain information
+// NoticeColor is the token a notice of kind is drawn in. Plain information
 // stays quiet; progress, success and errors take their semantic colour.
 func NoticeColor(kind NoticeKind, tokens theme.Tokens) string {
 	switch kind {
@@ -237,7 +237,7 @@ func NoticeColor(kind NoticeKind, tokens theme.Tokens) string {
 	}
 }
 
-// lossSegments returns one badge per kind of chat twi could not show:
+// LossSegments returns one badge per kind of chat twi could not show:
 // messages dropped by a full buffer, and notifications the transport skipped
 // as malformed. A badge appears once its count is above zero.
 func LossSegments(dropped, malformed uint64, tokens theme.Tokens) []Run {
@@ -252,7 +252,7 @@ func LossSegments(dropped, malformed uint64, tokens theme.Tokens) []Run {
 	return segments
 }
 
-// statusMetricRuns styles the telemetry segments: LIVE and REC are solid
+// StatusMetricRuns styles the telemetry segments: LIVE and REC are solid
 // badges in their semantic color (dimmed to a soft badge on the pulse's off
 // beat), audience counts sit in Muted, and twi's own vitals use HintText.
 // The single spaces joining segments take the following badge's background,
@@ -279,7 +279,7 @@ func StatusMetricRuns(parts []StatusMetric, live bool, tokens theme.Tokens) []Ru
 	return runs
 }
 
-// liveBadgeRuns styles "LIVE 0:00" (or its pulsing "·LIVE" form, or OFFLINE):
+// LiveBadgeRuns styles "LIVE 0:00" (or its pulsing "·LIVE" form, or OFFLINE):
 // the badge word solid, the elapsed time beside it in the same hue.
 func LiveBadgeRuns(text string, live bool, tokens theme.Tokens) []Run {
 	if !live {
@@ -294,7 +294,7 @@ func LiveBadgeRuns(text string, live bool, tokens theme.Tokens) []Run {
 	return runs
 }
 
-// badgeTextRun draws label as a solid kind-colored badge, or as the soft
+// BadgeTextRun draws label as a solid kind-colored badge, or as the soft
 // variant when solid is false (the pulse's dim beat). The label's own text
 // never changes.
 func BadgeTextRun(label string, kind theme.Kind, solid bool, tokens theme.Tokens) Run {
@@ -305,7 +305,7 @@ func BadgeTextRun(label string, kind theme.Kind, solid bool, tokens theme.Tokens
 	return Run{Text: label, Foreground: tokens.OnColor(kind), Background: tokens.Color(kind), Bold: true}
 }
 
-// connectionStatusColor maps a channel's connection state onto the semantic
+// ConnectionStatusColor maps a channel's connection state onto the semantic
 // token that should announce it.
 func ConnectionStatusColor(status livechat.ConnectionStatus, tokens theme.Tokens) string {
 	switch status {

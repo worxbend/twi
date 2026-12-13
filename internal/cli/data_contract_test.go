@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/worxbend/twi/internal/cli/parse"
 )
 
 // The contract test below pins the diagnostic record that dataDiagnostic
@@ -135,7 +137,7 @@ func TestConsumeInvalid(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"-t", "alpha", "--last", "0"}, {"-t", "alpha", "--source", "live", "--last", "1"}, {"-t", "alpha", "--follow", "--exit"}, {"-t", "alpha", "--since", "10m", "--last", "2"}, {"-t", "alpha", "--text-only"}, {"-t", "alpha", "--channels", "beta,"}, {"-t", "alpha", "extra"}, {"-t", "alpha", "--duration", "0"}} {
 		_, e := parseConsume(args, &bytes.Buffer{}, &bytes.Buffer{})
-		if e == nil || parseExit(e) != exitUsage {
+		if e == nil || parse.Exit(e) != exitUsage {
 			t.Errorf("%v accepted", args)
 		}
 	}

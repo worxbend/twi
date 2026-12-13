@@ -23,6 +23,9 @@ func (s *channelStateSet) lookup(channel string) (*channelState, bool) {
 // or of every open channel when it names none. The empty state takes an
 // unnamed status while nothing is open.
 func (s *channelStateSet) applyConnectionState(state livechat.ConnectionState) *channelState {
+	if s == nil {
+		return nil
+	}
 	if state.Channel != "" {
 		return s.applyConnectionStateTo(state)
 	}
@@ -64,6 +67,9 @@ func (s *channelStateSet) applyConnectionStateTo(state livechat.ConnectionState)
 // An empty name reads the active channel, or the empty state while nothing is
 // open, as ensure does. A closed channel reads as the zero state.
 func (s *channelStateSet) statusOf(channel string) livechat.ConnectionState {
+	if s == nil {
+		return livechat.ConnectionState{}
+	}
 	if twitch.NormalizeChannel(channel) == "" {
 		return s.activeState().status
 	}

@@ -8,188 +8,178 @@ import (
 	"github.com/worxbend/twi/internal/config"
 )
 
-func keymapModel(t *testing.T) shellModel {
+func keymapHarness(t *testing.T) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.UI.EnableMouse = true
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
-	model := newMockModel("alpha", cfg)
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 120, Height: 26})
-	return updated.(shellModel)
-}
-
-func press(model shellModel, msg tea.KeyPressMsg) (shellModel, tea.Cmd) {
-	updated, cmd := model.Update(msg)
-	return updated.(shellModel), cmd
-}
-
-func pressRune(model shellModel, r rune) (shellModel, tea.Cmd) {
-	return press(model, tea.KeyPressMsg{Text: string([]rune{r})})
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.resize(120, 26)
+	return h
 }
 
 func TestInsertKeysFocusComposerAndEscReturnsToChat(t *testing.T) {
 	for _, key := range []rune{'i', 'o', 'a'} {
-		model := keymapModel(t)
-		model, _ = pressRune(model, key)
-		if model.focus != focusComposer {
-			t.Fatalf("focus after %q = %v, want composer", string(key), model.focus)
+		h := keymapHarness(t)
+		h.typeText(string(key))
+		if h.focus() != focusComposer {
+			t.Fatalf("focus after %q = %v, want composer", string(key), h.focus())
 		}
-		if got := activeChannelState(model).composer.text; got != "" {
+		if got := h.composer(); got != "" {
 			t.Fatalf("%q leaked into the draft: %q", string(key), got)
 		}
 
 		// Once in the composer the same rune is ordinary text again.
-		model, _ = pressRune(model, key)
-		if got, want := activeChannelState(model).composer.text, string(key); got != want {
+		h.typeText(string(key))
+		if got, want := h.composer(), string(key); got != want {
 			t.Fatalf("composer text = %q, want %q", got, want)
 		}
 
-		model, _ = press(model, tea.KeyPressMsg{Code: tea.KeyEsc})
-		if model.focus != focusChat {
-			t.Fatalf("focus after esc = %v, want chat", model.focus)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
+		if h.focus() != focusChat {
+			t.Fatalf("focus after esc = %v, want chat", h.focus())
 		}
 		// esc leaves insert mode without discarding the draft.
-		if got, want := activeChannelState(model).composer.text, string(key); got != want {
+		if got, want := h.composer(), string(key); got != want {
 			t.Fatalf("draft after esc = %q, want %q", got, want)
 		}
 	}
 }
 
 func TestVimSelectionAndInspectKeys(t *testing.T) {
-	model := keymapModel(t)
-	state := activeChannelState(model)
-	if len(state.timeline.messages) < 2 {
-		t.Fatalf("test setup: %d seeded messages, want at least 2", len(state.timeline.messages))
+	h := keymapHarness(t)
+	if len(h.messages()) < 2 {
+		t.Fatalf("test setup: %d seeded messages, want at least 2", len(h.messages()))
 	}
 
 	// The first k selects the newest message; the second moves up from it.
-	model, _ = pressRune(model, 'k')
-	if activeChannelState(model).composer.replyTo == nil {
+	h.typeText("k")
+	if h.reply() == nil {
 		t.Fatal("replyTo after k = nil, want a selected message")
 	}
-	newest := *activeChannelState(model).composer.replyTo
-	model, _ = pressRune(model, 'k')
-	older := activeChannelState(model).composer.replyTo
+	newest := *h.reply()
+	h.typeText("k")
+	older := h.reply()
 	if older == nil || *older == newest {
 		t.Fatalf("replyTo after a second k = %#v, want an older message than %#v", older, newest)
 	}
-	model, _ = pressRune(model, 'j')
-	if got := activeChannelState(model).composer.replyTo; got == nil || *got != newest {
+	h.typeText("j")
+	if got := h.reply(); got == nil || *got != newest {
 		t.Fatalf("replyTo after j = %#v, want back to %#v", got, newest)
 	}
 
-	model, _ = pressRune(model, 'K')
-	if model.overlays.active != overlayInspect {
+	h.typeText("K")
+	if !h.overlayOpen(overlayInspect) {
 		t.Fatal("inspect closed after K, want open")
 	}
 }
 
 func TestSpaceLeaderTogglesSidebarOpensPickerAndClosesChannel(t *testing.T) {
-	model := keymapModel(t)
-	if model.layout().sidebarWidth <= 0 {
+	h := keymapHarness(t)
+	if h.m.layout().sidebarWidth <= 0 {
 		t.Fatal("test setup: sidebar not visible with two channels")
 	}
 
 	// space is only a leader outside the composer.
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
-	if !model.leaderPending {
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
+	if !h.m.leaderPending {
 		t.Fatal("leaderPending after space = false, want true")
 	}
-	model, _ = pressRune(model, 'e')
-	if model.leaderPending {
+	h.typeText("e")
+	if h.m.leaderPending {
 		t.Fatal("leaderPending after the chord completed = true, want false")
 	}
-	if model.layout().sidebarWidth != 0 {
+	if h.m.layout().sidebarWidth != 0 {
 		t.Fatal("sidebar still visible after space+e, want hidden")
 	}
 
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
-	model, _ = pressRune(model, 'e')
-	if model.layout().sidebarWidth <= 0 {
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
+	h.typeText("e")
+	if h.m.layout().sidebarWidth <= 0 {
 		t.Fatal("sidebar hidden after a second space+e, want visible")
 	}
 
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
-	model, _ = pressRune(model, 'c')
-	if model.overlays.active != overlayChannels {
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
+	h.typeText("c")
+	if !h.overlayOpen(overlayChannels) {
 		t.Fatal("channelPicker.open after space+c = false, want true")
 	}
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeyEsc})
+	h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
 
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
-	model, _ = pressRune(model, 'x')
-	if got := model.channels.channelNames(); len(got) != 1 || got[0] != "beta" {
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
+	h.typeText("x")
+	if got := h.m.channels.channelNames(); len(got) != 1 || got[0] != "beta" {
 		t.Fatalf("channels after space+x = %#v, want [beta]", got)
 	}
 }
 
 func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
-	model := keymapModel(t)
-	model.focus = focusComposer
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
-	if model.leaderPending {
+	h := keymapHarness(t)
+	h.m.focus = focusComposer
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
+	if h.m.leaderPending {
 		t.Fatal("space armed the leader from the composer, want a literal space")
 	}
-	if got, want := activeChannelState(model).composer.text, " "; got != want {
+	if got, want := h.composer(), " "; got != want {
 		t.Fatalf("composer text = %q, want %q", got, want)
 	}
 
-	model.focus = focusChat
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeySpace})
-	model, _ = pressRune(model, 'z')
-	if model.leaderPending {
+	h.m.focus = focusChat
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
+	h.typeText("z")
+	if h.m.leaderPending {
 		t.Fatal("leaderPending after an unbound chord key = true, want false")
 	}
-	if anyOverlayOpen(model) {
+	if len(h.openOverlays()) != 0 {
 		t.Fatal("an unbound chord key opened an overlay")
 	}
 }
 
 func TestSidebarFocusNavigatesSwitchesAndCloses(t *testing.T) {
-	model := keymapModel(t)
-	model.focus = focusSidebar
-	syncSidebarSelectionToActive(&model)
+	h := keymapHarness(t)
+	h.m.focus = focusSidebar
+	syncSidebarSelectionToActive(&h.m)
 
-	model, _ = pressRune(model, 'j')
-	if got, want := model.panes.sidebarSelected, 1; got != want {
+	h.typeText("j")
+	if got, want := h.m.panes.sidebarSelected, 1; got != want {
 		t.Fatalf("selection after j = %d, want %d", got, want)
 	}
-	model, _ = pressRune(model, 'l')
-	if got, want := activeChannelName(model), "beta"; got != want {
+	h.typeText("l")
+	if got, want := harnessActiveChannel(h), "beta"; got != want {
 		t.Fatalf("active channel after l = %q, want %q", got, want)
 	}
 
 	// The close affordance only appears on the focused, highlighted row.
-	if !strings.Contains(model.View().Content, sidebarCloseAffordance) {
-		t.Fatalf("focused sidebar missing the close affordance:\n%s", model.View().Content)
+	if !strings.Contains(h.view(), sidebarCloseAffordance) {
+		t.Fatalf("focused sidebar missing the close affordance:\n%s", h.view())
 	}
 
-	model, _ = pressRune(model, 'x')
-	if got := model.channels.channelNames(); len(got) != 1 || got[0] != "alpha" {
+	h.typeText("x")
+	if got := h.m.channels.channelNames(); len(got) != 1 || got[0] != "alpha" {
 		t.Fatalf("channels after x = %#v, want [alpha]", got)
 	}
 
-	model.focus = focusSidebar
-	model, _ = pressRune(model, 'h')
-	if model.focus != focusChat {
-		t.Fatalf("focus after h = %v, want chat", model.focus)
+	h.m.focus = focusSidebar
+	h.typeText("h")
+	if h.focus() != focusChat {
+		t.Fatalf("focus after h = %v, want chat", h.focus())
 	}
 }
 
 func TestTabCycleIncludesTheSidebarOnlyWhenVisible(t *testing.T) {
-	model := keymapModel(t)
-	model.focus = focusComposer
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeyTab})
-	if model.focus != focusSidebar {
-		t.Fatalf("focus after tab from composer = %v, want the visible sidebar", model.focus)
+	h := keymapHarness(t)
+	h.m.focus = focusComposer
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+	if h.focus() != focusSidebar {
+		t.Fatalf("focus after tab from composer = %v, want the visible sidebar", h.focus())
 	}
 
-	model.panes.sidebarVisibility = sidebarHidden
-	model.focus = focusComposer
-	model, _ = press(model, tea.KeyPressMsg{Code: tea.KeyTab})
-	if model.focus != focusChat {
-		t.Fatalf("focus after tab with a hidden sidebar = %v, want chat", model.focus)
+	h.m.panes.sidebarVisibility = sidebarHidden
+	h.m.focus = focusComposer
+	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+	if h.focus() != focusChat {
+		t.Fatalf("focus after tab with a hidden sidebar = %v, want chat", h.focus())
 	}
 }
 

@@ -2,6 +2,7 @@ package helix
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -21,13 +22,31 @@ import (
 // errors such as *url.Error -- keeps its cause reachable through errors.Is and
 // errors.As while its displayed text is sanitized and redacted.
 func credentialSafeError(action string, err error, credentials auth.TokenCredentials) error {
+	return credentialSafeSecretsError(action, err, credentials.OAuthToken, credentials.RefreshToken, credentials.ClientSecret)
+}
+
+func credentialSafeSecretsError(action string, err error, secrets ...secret.Secret) error {
 	if err == nil {
 		return nil
 	}
 	if err == context.Canceled || err == context.DeadlineExceeded {
 		return err
 	}
-	return twitch.NewSafeError(action+": "+redactCredentials(err.Error(), credentials), err)
+	return twitch.NewSafeError(action+": "+secret.NewRedactor(secrets...).RedactDisplay(err.Error()), err)
+}
+
+// requestAuthSecrets collects both the current live token and any Bearer token
+// sent on req, so an in-flight token rotation cannot leak either value.
+func requestAuthSecrets(liveToken string, req *http.Request) []secret.Secret {
+	secrets := []secret.Secret{secret.NewSecret(liveToken)}
+	if req != nil {
+		if header := strings.TrimSpace(req.Header.Get("Authorization")); header != "" {
+			if prefix, token, ok := strings.Cut(header, " "); ok && strings.EqualFold(prefix, "bearer") {
+				secrets = append(secrets, secret.NewSecret(token))
+			}
+		}
+	}
+	return secrets
 }
 
 // credentialSafeUserError is credentialSafeError for the Helix adapters, which
@@ -48,31 +67,9 @@ func credentialSafeUserError(action string, err error, oauthToken string) error 
 // code_challenge or state, so a Helix error body echoing any of those printed
 // the value.
 func redactCredentials(value string, credentials auth.TokenCredentials) string {
-	secrets := credentialSecrets(credentials)
-	values := make([]secret.Secret, 0, len(secrets))
-	for _, raw := range secrets {
-		values = append(values, secret.NewSecret(raw))
-	}
-	return secret.NewRedactor(values...).RedactDisplay(value)
-}
-
-// credentialSecrets lists the distinct, non-empty secret values in
-// credentials, so each of them can be redacted out of a message.
-func credentialSecrets(credentials auth.TokenCredentials) []string {
-	values := []string{
-		strings.TrimSpace(credentials.OAuthToken.Reveal()),
-		strings.TrimSpace(twitch.BareAccessToken(credentials.OAuthToken.Reveal())),
-		strings.TrimSpace(credentials.RefreshToken.Reveal()),
-		strings.TrimSpace(credentials.ClientSecret.Reveal()),
-	}
-	seen := make(map[string]bool, len(values))
-	secrets := make([]string, 0, len(values))
-	for _, value := range values {
-		if value == "" || seen[value] {
-			continue
-		}
-		seen[value] = true
-		secrets = append(secrets, value)
-	}
-	return secrets
+	return secret.NewRedactor(
+		credentials.OAuthToken,
+		credentials.RefreshToken,
+		credentials.ClientSecret,
+	).RedactDisplay(value)
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/twitch"
@@ -104,7 +105,7 @@ func (c makeDataReaderCase) options(t *testing.T) dataOptions {
 	if err := os.WriteFile(path, []byte(c.configBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	channels := make(stringList, c.channels)
+	channels := make(parse.StringList, c.channels)
 	for i := range channels {
 		channels[i] = fmt.Sprintf("chan%02d", i)
 	}

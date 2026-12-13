@@ -10,8 +10,15 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// maxFrameBytes caps one WebSocket frame read from Twitch.
-const maxFrameBytes = 1 << 20
+const (
+	// maxFrameBytes caps one WebSocket frame read from Twitch.
+	maxFrameBytes = 1 << 20
+	// minKeepaliveSeconds and maxKeepaliveSeconds bound Twitch's EventSub
+	// keepalive_timeout_seconds so an adversarial or malformed value cannot
+	// overflow time.Duration or stall disconnect detection indefinitely.
+	minKeepaliveSeconds = 10
+	maxKeepaliveSeconds = 600
+)
 
 type envelope struct {
 	Metadata struct {
@@ -77,12 +84,20 @@ type readResult struct {
 	err   error
 }
 
+// keepaliveReadTimeout clamps keepalive to [10, 600] seconds before adding
+// one second of grace and converting to a duration.
+func keepaliveReadTimeout(keepalive int) time.Duration {
+	clamped := min(max(keepalive, minKeepaliveSeconds), maxKeepaliveSeconds)
+	return time.Duration(clamped+1) * time.Second
+}
+
 // readFrames forwards every frame of one socket to out until a read or decode
 // fails or ctx ends. The failing result is forwarded too. Each read waits for
-// the session keepalive (at least 10s) plus one second.
+// the clamped session keepalive ([10, 600]s) plus one second.
 func readFrames(ctx context.Context, socket *websocket.Conn, keepalive int, out chan<- readResult) {
+	timeout := keepaliveReadTimeout(keepalive)
 	for {
-		readCtx, cancel := context.WithTimeout(ctx, time.Duration(max(keepalive, 10)+1)*time.Second)
+		readCtx, cancel := context.WithTimeout(ctx, timeout)
 		_, data, err := socket.Read(readCtx)
 		cancel()
 		var frame envelope

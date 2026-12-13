@@ -68,9 +68,22 @@ type Tokens struct {
 	Border     string
 	BorderSoft string
 
-	// Semantic state colors and their readable on-color partners for solid
-	// badges. Info mirrors Accent by design (see KindInfo). Success and
-	// Warning stay the raw hues; message text uses messageColors.
+	// Semantic state colors and their readable on-color partners live on
+	// statusColors so Tokens stays within the field budget. Info mirrors
+	// Accent by design (see KindInfo). Success and Warning stay the raw hues;
+	// message text uses messageColors.
+	statusColors
+
+	// Selection is the background an active/highlighted row in a list gets:
+	// present and themed, but never louder than the content it sits behind.
+	// Its foreground is SelectionText.
+	Selection string
+}
+
+// statusColors is the semantic state hues and their readable on-color partners
+// for solid badges. Embedded on Tokens so the promoted fields stay identical
+// while keeping Tokens inside the field budget.
+type statusColors struct {
 	Success   string
 	Warning   string
 	Error     string
@@ -79,11 +92,6 @@ type Tokens struct {
 	OnWarning string
 	OnError   string
 	OnInfo    string
-
-	// Selection is the background an active/highlighted row in a list gets:
-	// present and themed, but never louder than the content it sits behind.
-	// Its foreground is SelectionText.
-	Selection string
 }
 
 // mutedColors is the raw muted role, the contrast-corrected text roles, and
@@ -159,14 +167,16 @@ func For(p Palette) Tokens {
 		Border:     p.Border,
 		BorderSoft: Mix(p.Border, p.Background, 0.40),
 
-		Success:   p.Success,
-		Warning:   p.Warning,
-		Error:     p.Error,
-		Info:      p.Accent,
-		OnSuccess: ContrastCorrectedForeground(p.Foreground, p.Success, p.Background),
-		OnWarning: ContrastCorrectedForeground(p.Foreground, p.Warning, p.Background),
-		OnError:   ContrastCorrectedForeground(p.Foreground, p.Error, p.Background),
-		OnInfo:    onAccent,
+		statusColors: statusColors{
+			Success:   p.Success,
+			Warning:   p.Warning,
+			Error:     p.Error,
+			Info:      p.Accent,
+			OnSuccess: ContrastCorrectedForeground(p.Foreground, p.Success, p.Background),
+			OnWarning: ContrastCorrectedForeground(p.Foreground, p.Warning, p.Background),
+			OnError:   ContrastCorrectedForeground(p.Foreground, p.Error, p.Background),
+			OnInfo:    onAccent,
+		},
 
 		Selection: accentWash,
 	}

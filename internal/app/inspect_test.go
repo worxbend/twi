@@ -6,7 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -42,7 +42,7 @@ func TestInspectPaneStripsTerminalEscapes(t *testing.T) {
 		},
 	}
 
-	line := inspectRawTagsLine(message.RawTags)
+	line := widget.InspectRawTagsLine(message.RawTags)
 	for name, seq := range map[string]string{
 		"clear screen":  clearScreen,
 		"cursor move":   moveCursor,
@@ -74,11 +74,11 @@ func TestInspectPaneStripsEscapesFromEveryDiagnosticField(t *testing.T) {
 	}
 
 	for name, line := range map[string]string{
-		"message": inspectMessageLine(message),
-		"author":  inspectAuthorLine(message),
-		"badges":  inspectBadgesLine(message.Badges),
-		"reply":   inspectReplyLine(message.Reply),
-		"emotes":  inspectEmotesLine(message.Emotes),
+		"message": widget.InspectMessageLine(message),
+		"author":  widget.InspectAuthorLine(message),
+		"badges":  widget.InspectBadgesLine(message.Badges),
+		"reply":   widget.InspectReplyLine(message.Reply),
+		"emotes":  widget.InspectEmotesLine(message.Emotes),
 	} {
 		if strings.Contains(line, "\x1b") {
 			t.Errorf("inspect %s line leaked an escape: %q", name, line)
@@ -86,8 +86,7 @@ func TestInspectPaneStripsEscapesFromEveryDiagnosticField(t *testing.T) {
 	}
 }
 
-func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testing.T) {
-	model := newMockModel("example", config.Default())
+func inspectFixtureMessage() (twitch.ChatMessage, string, []string) {
 	secretToken := "oauth" + ":" + "secret-token"
 	clientSecretKey := strings.Join([]string{"client", "secret"}, "_")
 	clientSecretValue := "client" + "SecretValue"
@@ -118,19 +117,23 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 			"redirect-query": "https://example.invalid/callback?access_token=" + querySecret,
 		},
 	}
-	activeChannelState(model).timeline.seedSettled([]twitch.ChatMessage{message})
-	activeChannelState(model).composer.replyTo = replyContextFromMessage(message)
+	return message, clientSecretKey, []string{secretToken, clientSecretValue, bearerSecret, querySecret}
+}
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'K'})})
-	model = updated.(shellModel)
-	if cmd != nil {
+func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testing.T) {
+	h := newMockHarness(t, "example", config.Default(), nil)
+	message, clientSecretKey, secrets := inspectFixtureMessage()
+	harnessSeedSettled(h, []twitch.ChatMessage{message})
+	h.setReply(replyContextFromMessage(message))
+
+	if cmd := h.press(tea.KeyPressMsg{Text: "K"}); cmd != nil {
 		t.Fatalf("inspect toggle returned command %#v, want nil", cmd)
 	}
-	if model.overlays.active != overlayInspect {
+	if !h.overlayOpen(overlayInspect) {
 		t.Fatal("inspect closed, want open")
 	}
 
-	view := ansi.Strip(model.View().Content)
+	view := h.view()
 	for _, want := range []string{
 		"Inspect: selected message",
 		"id=inspect-1",
@@ -144,7 +147,7 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 			t.Fatalf("inspect view missing %q:\n%s", want, view)
 		}
 	}
-	for _, secret := range []string{secretToken, clientSecretValue, bearerSecret, querySecret} {
+	for _, secret := range secrets {
 		if strings.Contains(view, secret) {
 			t.Fatalf("inspect view leaked %q:\n%s", secret, view)
 		}
@@ -158,53 +161,44 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 }
 
 func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	activeChannelState(model).timeline.seedSettled(numberedMockMessages("example", 18))
-	model.width = 88
-	model.height = 18
-	state := activeChannelState(model)
-	state.composer.text = "draft text"
-	state.composer.replyTo = replyContextFromMessage(state.timeline.messages[12])
-	state.timeline.scrollOffset = 3
-	model.focus = focusChat
+	h := newMockHarness(t, "example", config.Default(), nil)
+	harnessSeedSettled(h, numberedMockMessages("example", 18))
+	h.m.width, h.m.height = 88, 18
+	h.setComposer("draft text")
+	h.setReply(replyContextFromMessage(h.messages()[12]))
+	harnessSetScroll(h, 3)
+	h.m.focus = focusChat
 
-	beforeReply := *state.composer.replyTo
-	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'K'})})
-	model = updated.(shellModel)
-	if cmd != nil {
+	beforeReply := *h.reply()
+	if cmd := h.press(tea.KeyPressMsg{Text: "K"}); cmd != nil {
 		t.Fatalf("open inspect returned command %#v, want nil", cmd)
 	}
-	if model.overlays.active != overlayInspect {
+	if !h.overlayOpen(overlayInspect) {
 		t.Fatal("inspect closed after open, want open")
 	}
-	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
-		t.Fatalf("composerText after open = %q, want %q", got, want)
-	}
-	if got, want := activeChannelState(model).timeline.scrollOffset, 3; got != want {
-		t.Fatalf("scrollOffset after open = %d, want %d", got, want)
-	}
-	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
-		t.Fatalf("replyTo after open = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
-	}
+	assertInspectStatePreserved(t, h, "open", beforeReply)
 
-	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEsc}); cmd != nil {
 		t.Fatalf("close inspect returned command %#v, want nil", cmd)
 	}
-	if model.overlays.active == overlayInspect {
+	if h.overlayOpen(overlayInspect) {
 		t.Fatal("inspect open after esc, want closed")
 	}
-	if got, want := activeChannelState(model).composer.text, "draft text"; got != want {
-		t.Fatalf("composerText after close = %q, want %q", got, want)
-	}
-	if got, want := activeChannelState(model).timeline.scrollOffset, 3; got != want {
-		t.Fatalf("scrollOffset after close = %d, want %d", got, want)
-	}
-	if activeChannelState(model).composer.replyTo == nil || *activeChannelState(model).composer.replyTo != beforeReply {
-		t.Fatalf("replyTo after close = %#v, want %#v", activeChannelState(model).composer.replyTo, beforeReply)
-	}
-	if got, want := model.focus, focusChat; got != want {
+	assertInspectStatePreserved(t, h, "close", beforeReply)
+	if got, want := h.focus(), focusChat; got != want {
 		t.Fatalf("focus after close = %v, want %v", got, want)
+	}
+}
+
+func assertInspectStatePreserved(t *testing.T, h *shellHarness, phase string, beforeReply composerReplyContext) {
+	t.Helper()
+	if got, want := h.composer(), "draft text"; got != want {
+		t.Fatalf("composerText after %s = %q, want %q", phase, got, want)
+	}
+	if got, want := h.scroll(), 3; got != want {
+		t.Fatalf("scrollOffset after %s = %d, want %d", phase, got, want)
+	}
+	if h.reply() == nil || *h.reply() != beforeReply {
+		t.Fatalf("replyTo after %s = %#v, want %#v", phase, h.reply(), beforeReply)
 	}
 }

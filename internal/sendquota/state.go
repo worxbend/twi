@@ -27,6 +27,18 @@ type journalFile struct {
 	invalid   string // not valid JSON
 }
 
+// localStateError wraps a sendquota state violation with sendquota's stable
+// user-facing message while keeping the underlying cause reachable through
+// errors.Is and marking the failure as local via LocalFailure.
+type localStateError struct {
+	message string
+	cause   error
+}
+
+func (e localStateError) Error() string      { return e.message }
+func (e localStateError) Unwrap() error      { return e.cause }
+func (e localStateError) LocalFailure() bool { return true }
+
 // read decodes the journal at path into v. A missing journal leaves v as it
 // is. The journal is judged by Lstat for the messages, then read without
 // following a symlink, so the file read is the file judged.
@@ -38,20 +50,31 @@ func (j journalFile) read(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	if statePolicy.CheckFileInfo(path, info) != nil {
-		return errors.New(j.insecure)
+	if err := statePolicy.CheckFileInfo(path, info); err != nil {
+		return localStateError{message: j.insecure, cause: err}
 	}
 	if info.Size() > j.limit {
-		return errors.New(j.oversized)
+		return localStateError{message: j.oversized, cause: privatefs.ErrTooLarge}
 	}
 	data, err := statePolicy.ReadFileNoFollow(path, j.limit)
 	if err != nil {
-		return err
+		return j.mapReadError(err)
 	}
-	if json.Unmarshal(data, v) != nil {
-		return errors.New(j.invalid)
+	if err := json.Unmarshal(data, v); err != nil {
+		return localStateError{message: j.invalid, cause: err}
 	}
 	return nil
+}
+
+func (j journalFile) mapReadError(err error) error {
+	switch {
+	case errors.Is(err, privatefs.ErrTooLarge):
+		return localStateError{message: j.oversized, cause: err}
+	case errors.Is(err, privatefs.ErrInsecure):
+		return localStateError{message: j.insecure, cause: err}
+	default:
+		return err
+	}
 }
 
 // writeJournal atomically replaces the journal at path with data, mode 0600.
@@ -76,8 +99,8 @@ func ensureStateDir(dir, insecure string) error {
 	if err != nil {
 		return err
 	}
-	if statePolicy.CheckDirInfo(dir, info) != nil {
-		return errors.New(insecure)
+	if err := statePolicy.CheckDirInfo(dir, info); err != nil {
+		return localStateError{message: insecure, cause: err}
 	}
 	return keepMessage(statePolicy.CheckAncestry(dir), ancestryMessage)
 }
@@ -102,11 +125,12 @@ func leaseLockHeld(path string) (bool, error) {
 	return held, keepMessage(err, "invalid private lease lock")
 }
 
-// keepMessage replaces a privatefs policy violation with sendquota's message;
-// other errors, and nil, pass through.
+// keepMessage replaces a privatefs policy violation with sendquota's message
+// while preserving privatefs.ErrInsecure in the error chain and marking the
+// error as a local failure; other errors, and nil, pass through.
 func keepMessage(err error, message string) error {
 	if errors.Is(err, privatefs.ErrInsecure) {
-		return errors.New(message)
+		return localStateError{message: message, cause: err}
 	}
 	return err
 }

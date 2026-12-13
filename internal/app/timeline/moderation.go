@@ -21,16 +21,18 @@ func (s *Service) ApplyModeration(t Moderated, event twitch.ModerationEvent) {
 		t.MarkDeleted(func(msg twitch.ChatMessage) bool {
 			return event.TargetMessageID != "" && msg.ID == event.TargetMessageID
 		})
-	case twitch.ModerationUserBanned, twitch.ModerationUserTimedOut:
-		// A ban or timeout retroactively removes everything that user said,
-		// which is what Twitch's own clients show and what a moderator means
-		// by the action.
-		target := strings.ToLower(strings.TrimSpace(event.TargetLogin))
-		if target == "" {
+	case twitch.ModerationUserBanned, twitch.ModerationUserTimedOut, twitch.ModerationUserMessagesCleared:
+		// A ban, timeout, or user-messages clear retroactively removes
+		// everything that user said, which is what Twitch's own clients show
+		// and what a moderator means by the action.
+		targetID := strings.TrimSpace(event.TargetUserID)
+		targetLogin := strings.ToLower(strings.TrimSpace(event.TargetLogin))
+		if targetID == "" && targetLogin == "" {
 			return
 		}
 		t.MarkDeleted(func(msg twitch.ChatMessage) bool {
-			return strings.ToLower(strings.TrimSpace(msg.AuthorLogin)) == target
+			return (targetID != "" && strings.TrimSpace(msg.AuthorID) == targetID) ||
+				(targetLogin != "" && strings.ToLower(strings.TrimSpace(msg.AuthorLogin)) == targetLogin)
 		})
 	}
 }

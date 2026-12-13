@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/worxbend/twi/internal/history"
@@ -52,28 +53,31 @@ func (panickingStore) Healthy(context.Context, []string, time.Time) error { retu
 func (panickingStore) Close() error { return nil }
 
 func TestHistorySourcePanicBecomesConnectionFailure(t *testing.T) {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		t.Cleanup(func() { slog.SetDefault(previous) })
 
-	source, err := NewHistorySource(context.Background(), func() (HistoryStore, error) { return panickingStore{}, nil }, []string{"alpha"}, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer source.Close()
-
-	select {
-	case state := <-source.ConnectionStates():
-		if state.Status != ConnectionFailed || state.Detail != connectionInternalError || state.Err != nil {
-			t.Fatalf("state = %+v, want failed %q without the panic value", state, connectionInternalError)
+		source, err := NewHistorySource(t.Context(), func() (HistoryStore, error) { return panickingStore{}, nil }, []string{"alpha"}, 10)
+		if err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("panic in history replay did not report a connection failure")
-	}
-	if !strings.Contains(logs.String(), "history replay boom") {
-		t.Fatalf("panic log = %q, want the recovered value", logs.String())
-	}
+		defer source.Close()
+		synctest.Wait()
+
+		select {
+		case state := <-source.ConnectionStates():
+			if state.Status != ConnectionFailed || state.Detail != connectionInternalError || state.Err != nil {
+				t.Fatalf("state = %+v, want failed %q without the panic value", state, connectionInternalError)
+			}
+		default:
+			t.Fatal("panic in history replay did not report a connection failure")
+		}
+		if !strings.Contains(logs.String(), "history replay boom") {
+			t.Fatalf("panic log = %q, want the recovered value", logs.String())
+		}
+	})
 }
 
 // TestHistorySourceFailsWhenReplayMakesNoProgress: FEAT-017 asked for a guard
@@ -81,18 +85,22 @@ func TestHistorySourcePanicBecomesConnectionFailure(t *testing.T) {
 // the source's goroutine forever; it must fail the source instead.
 func TestHistorySourceFailsWhenReplayMakesNoProgress(t *testing.T) {
 	t.Parallel()
-	open := func() (HistoryStore, error) { return stalledStore{}, nil }
-	source, err := NewHistorySource(context.Background(), open, []string{"alpha"}, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer source.Close()
-	select {
-	case state := <-source.ConnectionStates():
-		if state.Status != ConnectionFailed || state.Err == nil {
-			t.Fatalf("state = %+v, want a failed state with its cause", state)
+	synctest.Test(t, func(t *testing.T) {
+		open := func() (HistoryStore, error) { return stalledStore{}, nil }
+		source, err := NewHistorySource(t.Context(), open, []string{"alpha"}, 10)
+		if err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("replay spun on a page that did not advance")
-	}
+		defer source.Close()
+		synctest.Wait()
+
+		select {
+		case state := <-source.ConnectionStates():
+			if state.Status != ConnectionFailed || state.Err == nil {
+				t.Fatalf("state = %+v, want a failed state with its cause", state)
+			}
+		default:
+			t.Fatal("replay spun on a page that did not advance")
+		}
+	})
 }

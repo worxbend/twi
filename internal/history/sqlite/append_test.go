@@ -230,3 +230,52 @@ func TestAppendModerationKindRedactsEarlierMessages(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactionDoesNotMutateCallerReply(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Now().UTC()
+	delParent := automation.Record{Type: "message_deleted", Channel: automation.Channel{ID: "alpha", Login: "alpha"}, TargetMessageID: "p1", EventAt: at, ReceivedAt: at}
+	delSelf := automation.Record{Type: "message_deleted", Channel: automation.Channel{ID: "alpha", Login: "alpha"}, TargetMessageID: "m-del", EventAt: at, ReceivedAt: at}
+	if _, err := s.AppendBatch(ctx, []automation.Record{delParent, delSelf}); err != nil {
+		t.Fatal(err)
+	}
+
+	reply1 := &automation.Reply{ParentID: "p1", AuthorLogin: "author", Text: "keep-on-parent-hide"}
+	rec1 := message("alpha", "m-reply", at.Add(time.Second))
+	rec1.Reply = reply1
+	if got, _, err := s.Append(ctx, rec1); err != nil || got.Record.Reply.Text != "" {
+		t.Fatalf("Append reply-hidden = %+v, %v", got.Record.Reply, err)
+	}
+	if reply1.Text != "keep-on-parent-hide" {
+		t.Fatalf("Append mutated caller Reply.Text to %q", reply1.Text)
+	}
+
+	reply2 := &automation.Reply{ParentID: "other", Text: "keep-on-self-redact"}
+	rec2 := message("alpha", "m-del", at.Add(2*time.Second))
+	rec2.Reply = reply2
+	if got, _, err := s.Append(ctx, rec2); err != nil || !got.Record.Deleted || got.Record.Reply.Text != "" {
+		t.Fatalf("Append tombstoned = %+v, %v", got.Record, err)
+	}
+	if reply2.Text != "keep-on-self-redact" {
+		t.Fatalf("Append mutated caller Reply.Text on self-redact to %q", reply2.Text)
+	}
+
+	reply3 := &automation.Reply{ParentID: "p1", Text: "keep-on-rollback"}
+	rec3 := message("alpha", "m-rollback", at.Add(3*time.Second))
+	rec3.Reply = reply3
+	invalid := automation.Record{Type: "send_result", Channel: automation.Channel{Login: "alpha"}}
+	if _, err := s.AppendBatch(ctx, []automation.Record{rec3, invalid}); err == nil {
+		t.Fatal("expected AppendBatch rollback error")
+	}
+	if reply3.Text != "keep-on-rollback" {
+		t.Fatalf("rolled-back AppendBatch mutated caller Reply.Text to %q", reply3.Text)
+	}
+
+	reply4 := &automation.Reply{ParentID: "p1", Text: "keep-on-decode"}
+	decoded := automation.Record{Text: "body", Reply: reply4}
+	protectDecoded(&decoded, true, true)
+	if reply4.Text != "keep-on-decode" || decoded.Reply.Text != "" {
+		t.Fatalf("protectDecoded mutated caller reply: orig=%q decoded=%q", reply4.Text, decoded.Reply.Text)
+	}
+}

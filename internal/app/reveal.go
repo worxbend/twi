@@ -99,17 +99,42 @@ func scheduleRevealTick(m *shellModel) tea.Cmd {
 	})
 }
 
-func refreshActiveRevealRows(m *shellModel) {
-	state := activeChannelState(*m)
-	if state.timeline.revealQueue == nil || state.timeline.revealQueue.Len() == 0 {
+func refreshRevealRows(m *shellModel, state *channelState, onlyDeleted bool) {
+	if state == nil || state.timeline.revealQueue == nil || state.timeline.revealQueue.Len() == 0 {
 		return
 	}
-	view := chatTimelineView{m}
+	state.timeline.syncMentionLogin(m.settings.identity.Login)
+	if len(state.timeline.traits) != len(state.timeline.messages) {
+		state.timeline.reclassify()
+	}
+	paneOpts := renderOptions(*m, chatMessageContentWidth(*m, m.layout()))
+	now := chatMetaNow(*m)
+	var previous chatGroupIdentity
+	hasPrevious := false
+	for i := len(state.timeline.messages) - 1; i >= 0; i-- {
+		if state.messageFilters.Matches(state.timeline.traits[i]) {
+			previous, hasPrevious = chatGroupIdentityOf(state.timeline.messages[i]), true
+			break
+		}
+	}
 	for _, id := range state.timeline.activeOrder {
 		message, ok := state.timeline.activeMessages[id]
 		if !ok {
 			continue
 		}
-		state.timeline.revealQueue.ReplaceRows(id, view.RenderRows(message))
+		identity := chatGroupIdentityOf(message)
+		continues := hasPrevious && chatGroupIdentityEqual(identity, previous)
+		if state.messageFilters.Matches(state.timeline.activeTraits[id]) {
+			previous, hasPrevious = identity, true
+		}
+		if onlyDeleted && !message.Deleted {
+			continue
+		}
+		opts := paneOpts
+		opts.ContinuesGroup = continues
+		opts.Meta = authorMetaAt(state, now, message)
+		rows := renderRows(message, opts)
+		state.timeline.rowCache.seed(message, opts, rows)
+		state.timeline.revealQueue.ReplaceRows(id, rows)
 	}
 }

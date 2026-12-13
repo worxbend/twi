@@ -20,8 +20,8 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-// run is one styled piece of a rendered line. An empty background means
-// "inherit the line's background", which renderRuns substitutes in. An empty
+// Run is one styled piece of a rendered line. An empty background means
+// "inherit the line's background", which RenderRuns substitutes in. An empty
 // foreground stays unstyled, as a blank theme color does everywhere else.
 type Run struct {
 	Text       string
@@ -31,8 +31,8 @@ type Run struct {
 	Italic     bool
 }
 
-// styledText draws text in one foreground on an explicit background, the
-// single-style counterpart to renderRuns for callers that do their own width
+// StyledText draws text in one foreground on an explicit background, the
+// single-style counterpart to RenderRuns for callers that do their own width
 // math.
 func StyledText(text, foreground, background string, bold bool) string {
 	return lipgloss.NewStyle().
@@ -42,7 +42,7 @@ func StyledText(text, foreground, background string, bold bool) string {
 		Render(text)
 }
 
-// backgroundSpaces paints count blank cells in background; zero or a
+// BackgroundSpaces paints count blank cells in background; zero or a
 // negative count draws nothing.
 func BackgroundSpaces(count int, background string) string {
 	if count <= 0 {
@@ -53,7 +53,7 @@ func BackgroundSpaces(count int, background string) string {
 		Render(strings.Repeat(" ", count))
 }
 
-// renderRuns draws runs left to right on background, padded or truncated to
+// RenderRuns draws runs left to right on background, padded or truncated to
 // exactly width cells. Every cell leaves with an explicit background: the
 // panes embed these lines inside an outer lipgloss style, and the first inner
 // ANSI reset would otherwise drop everything after it to the terminal's
@@ -63,7 +63,7 @@ func RenderRuns(width int, background string, runs ...Run) string {
 	return line + BackgroundSpaces(width-used, background)
 }
 
-// renderRunsUnpadded is renderRuns without the trailing padding: the runs
+// RenderRunsUnpadded is RenderRuns without the trailing padding: the runs
 // truncated to at most width cells, and the cells they occupy. Callers that
 // lay out their own padding, like the composer, start from it.
 func RenderRunsUnpadded(width int, background string, runs ...Run) (line string, used int) {
@@ -75,9 +75,12 @@ func RenderRunsUnpadded(width int, background string, runs ...Run) (line string,
 		if used >= width {
 			break
 		}
+		if piece.Text == "" {
+			continue
+		}
 		text := termtext.Take(piece.Text, width-used)
 		if text == "" {
-			continue
+			break
 		}
 		bg := piece.Background
 		if bg == "" {
@@ -94,7 +97,7 @@ func RenderRunsUnpadded(width int, background string, runs ...Run) (line string,
 	return builder.String(), used
 }
 
-// keycap styles one keyboard hint the way help and footer surfaces draw it:
+// Keycap styles one keyboard hint the way help and footer surfaces draw it:
 // raised fill, accent text, bold -- the keyboard-equivalent of a button.
 func Keycap(label string, tokens theme.Tokens) Run {
 	return Run{
@@ -105,7 +108,7 @@ func Keycap(label string, tokens theme.Tokens) Run {
 	}
 }
 
-// separatorRun is the faint vertical divider between segments on chrome
+// SeparatorRun is the faint vertical divider between segments on chrome
 // strips. It takes the exact text the line already carries (" | ") so the
 // plain-text run a hit-test or assertion measures never changes.
 func SeparatorRun(text string, tokens theme.Tokens) Run {
@@ -166,17 +169,17 @@ func spanPieceAt(cell int, base Run, spans []LineSpan) Run {
 	return base
 }
 
-// lineSpan colors the half-open cell range [start, end) of a line with piece.
+// LineSpan colors the half-open cell range [Start, End) of a line with Piece.
 type LineSpan struct {
 	Start, End int
 	Piece      Run
 }
 
-// pickerSelectedPrefix is the plain-text marker every searchable overlay
+// PickerSelectedPrefix is the plain-text marker every searchable overlay
 // draws in front of its highlighted row.
 const PickerSelectedPrefix = "> "
 
-// stylePickerLines styles the plain rows every searchable overlay builds
+// StylePickerLines styles the plain rows every searchable overlay builds
 // (command palette, emote/channel/category pickers): the header row raised
 // with an accent name, the highlighted row on the Selection token with an
 // accent marker, the status and empty-list rows quiet. Text is never altered,
@@ -203,7 +206,7 @@ func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []str
 	return styled
 }
 
-// pickerHeaderRuns styles an overlay's query row: the prompt name in bold
+// PickerHeaderRuns styles an overlay's query row: the prompt name in bold
 // accent, the typed query (everything from the first ": ") in primary text.
 func PickerHeaderRuns(line string, tokens theme.Tokens) []Run {
 	name, query, found := strings.Cut(line, ": ")
@@ -214,7 +217,7 @@ func PickerHeaderRuns(line string, tokens theme.Tokens) []Run {
 	return runs
 }
 
-// formLineKind says how styleFormLines draws a form row. The code that
+// FormLineKind says how StyleFormLines draws a form row. The code that
 // builds a row sets it, so user text in a row (a stream title, a tag, a
 // marker description) can never borrow a status colour.
 type FormLineKind int
@@ -228,13 +231,13 @@ const (
 	FormQuiet                        // in-progress or placeholder text
 )
 
-// formLine is one row of a form-like tab screen and the kind it is drawn as.
+// FormLine is one row of a form-like tab screen and the kind it is drawn as.
 type FormLine struct {
 	Text string
 	Kind FormLineKind
 }
 
-// formLines gives each text, one row apiece, the same kind.
+// FormLines gives each text, one row apiece, the same kind.
 func FormLines(kind FormLineKind, texts ...string) []FormLine {
 	lines := make([]FormLine, len(texts))
 	for index, text := range texts {
@@ -243,9 +246,12 @@ func FormLines(kind FormLineKind, texts ...string) []FormLine {
 	return lines
 }
 
-// padFormLines fits each row to width and returns exactly height rows,
+// PadFormLines fits each row to width and returns exactly height rows,
 // filling the tail with blank field rows.
 func PadFormLines(lines []FormLine, width, height int) []FormLine {
+	if height <= 0 {
+		return nil
+	}
 	padded := make([]FormLine, height)
 	copy(padded, lines)
 	for index := range padded {
@@ -254,7 +260,7 @@ func PadFormLines(lines []FormLine, width, height int) []FormLine {
 	return padded
 }
 
-// styleFormLines styles the rows of the form-like tab screens (Stream Info,
+// StyleFormLines styles the rows of the form-like tab screens (Stream Info,
 // Stream Markers) by kind alone: the header gets an accent name with a muted
 // hint, the selection is raised with an accent marker, failures use the
 // error token, confirmations success, and in-progress or placeholder rows
@@ -294,7 +300,7 @@ func StyleFormLine(line FormLine, width int, tokens theme.Tokens) string {
 	}
 }
 
-// splitCells breaks a single-line string into its grapheme clusters, one per
+// SplitCells breaks a single-line string into its grapheme clusters, one per
 // display cell in order. Double-width clusters occupy two cells, so the
 // returned slice holds the cluster followed by an empty string for the
 // continuation cell; styling the continuation identically keeps spans aligned

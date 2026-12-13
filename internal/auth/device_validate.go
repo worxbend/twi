@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -170,7 +171,7 @@ func classifyDevicePollError(refusal *TokenStatusError) (devicePollAction, error
 			return devicePollStop, errDeviceExpired
 		}
 	}
-	return devicePollStop, errors.New("device token exchange: " + refusal.Error())
+	return devicePollStop, fmt.Errorf("device token exchange: %w", refusal)
 }
 
 // slowerDeviceInterval is the poll interval after a slow_down answer: five

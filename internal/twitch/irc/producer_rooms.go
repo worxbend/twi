@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
@@ -200,4 +201,45 @@ func closeLease(lease *sendquota.ChannelLease) {
 	if lease != nil {
 		_ = lease.Close()
 	}
+}
+
+func cancelWith(ctx, bound context.Context) (context.Context, func()) {
+	opCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	stop := context.AfterFunc(bound, func() {
+		defer close(done)
+		cancel()
+	})
+	return opCtx, func() {
+		if !stop() {
+			<-done
+		}
+		cancel()
+	}
+}
+
+func (p *Producer) readTimeout() time.Duration {
+	if p.config.ReadTimeout <= 0 {
+		return defaultProducerReadTimeout
+	}
+	return p.config.ReadTimeout
+}
+
+func (p *Producer) readSession(session *producerSession) {
+	reader := newLineScanner(session.conn)
+	timeout := p.readTimeout()
+	for {
+		_ = session.conn.SetReadDeadline(time.Now().Add(timeout))
+		if !reader.Scan() {
+			break
+		}
+		if !p.handleServerLine(session, reader.Text()) {
+			return
+		}
+	}
+	readErr := reader.Err()
+	if readErr == nil {
+		readErr = io.EOF
+	}
+	session.signalWelcome(twitch.NewSafeError("IRC connection closed before registration", readErr))
 }

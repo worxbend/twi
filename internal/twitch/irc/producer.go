@@ -28,10 +28,16 @@ type Producer struct {
 	config  ProducerConfig
 	session *producerSession
 }
+
+const defaultProducerReadTimeout = 6 * time.Minute
+
 type ProducerConfig struct {
 	Login string
 	Token func() string
 	Dial  func(context.Context) (net.Conn, error)
+	// ReadTimeout bounds how long the reader waits for a line from Twitch before
+	// closing a silent/half-open connection. Non-positive defaults to 6 minutes.
+	ReadTimeout time.Duration
 	// Quota backs the nil reservation funcs below. Nil means
 	// sendquota.Default().
 	Quota       *sendquota.Store
@@ -63,6 +69,9 @@ func NewProducer(ctx context.Context, config ProducerConfig) (*Producer, error) 
 	config.Login = channel.String()
 	if config.Dial == nil {
 		config.Dial = dialTwitchIRC
+	}
+	if config.ReadTimeout <= 0 {
+		config.ReadTimeout = defaultProducerReadTimeout
 	}
 	quota := config.Quota
 	if quota == nil {
@@ -129,6 +138,8 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 	if err := p.ctx.Err(); err != nil {
 		return err
 	}
+	opCtx, finishOp := cancelWith(ctx, p.ctx)
+	defer finishOp()
 	channel, err := twitch.ParseChannel(message.Channel)
 	if err != nil {
 		return err
@@ -148,7 +159,7 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 	if p.session == nil || p.session.token != token {
 		p.shutdownSession(p.session)
 		p.session = nil
-		if err := p.connect(ctx, token); err != nil {
+		if err := p.connect(opCtx, token); err != nil {
 			return err
 		}
 	}
@@ -160,11 +171,11 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 		return errors.New("IRC producer connection ended before write")
 	default:
 	}
-	if err := p.ensureRoom(ctx, session, channel.String()); err != nil {
+	if err := p.ensureRoom(opCtx, session, channel.String()); err != nil {
 		return err
 	}
 	command := producerPrivmsgCommand(channel.String(), message)
-	err = p.write(ctx, session, command)
+	err = p.write(opCtx, session, command)
 	if err != nil {
 		p.shutdownSession(session)
 		p.session = nil
@@ -242,17 +253,7 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 			}
 		}()
 		defer p.closeSession(session)
-		reader := newLineScanner(conn)
-		for reader.Scan() {
-			if !p.handleServerLine(session, reader.Text()) {
-				return
-			}
-		}
-		readErr := reader.Err()
-		if readErr == nil {
-			readErr = io.EOF
-		}
-		session.signalWelcome(twitch.NewSafeError("IRC connection closed before registration", readErr))
+		p.readSession(session)
 	}()
 	for _, line := range registrationLines([]string{gempir.TagsCapability, gempir.CommandsCapability}, token, p.config.Login) {
 		if err := p.write(ctx, session, line); err != nil {

@@ -2,7 +2,6 @@ package debuglog
 
 import (
 	"bytes"
-	"context"
 	"log/slog"
 	"strings"
 	"sync"
@@ -15,13 +14,14 @@ import (
 // fixture secret the test is checking for.
 
 func TestSecretAddedLaterIsRedactedByEarlierCopies(t *testing.T) {
+	t.Parallel()
 	const rotated = "rotatedtokenfixture"
 	var buf bytes.Buffer
 	logger := New(&buf, Options{Enabled: true})
 	transportCopy := logger.WithSecrets(secret.NewSecret("startuptokenfixture"))
 
 	logger.AddSecrets(secret.NewSecret(rotated))
-	transportCopy.Log(context.Background(), "test.copy", slog.String("error", "rejected "+rotated))
+	transportCopy.Log(t.Context(), "test.copy", slog.String("error", "rejected "+rotated))
 
 	if strings.Contains(buf.String(), rotated) {
 		t.Fatal("a copy taken before AddSecrets wrote the later secret unredacted")
@@ -29,11 +29,12 @@ func TestSecretAddedLaterIsRedactedByEarlierCopies(t *testing.T) {
 }
 
 func TestOAuthHeaderSecretIsRedacted(t *testing.T) {
+	t.Parallel()
 	const token = "headertokenfixture0123456789"
 	var buf bytes.Buffer
 	logger := New(&buf, Options{Enabled: true})
 
-	logger.Log(context.Background(), "test.header", slog.String("request", "Authorization: OAuth "+token))
+	logger.Log(t.Context(), "test.header", slog.String("request", "Authorization: OAuth "+token))
 
 	output := buf.String()
 	if strings.Contains(output, token) {
@@ -45,11 +46,12 @@ func TestOAuthHeaderSecretIsRedacted(t *testing.T) {
 }
 
 func TestOAuthProseIsNotRedactedAsSecret(t *testing.T) {
+	t.Parallel()
 	const prose = "OAuth token invalid; run twi login for required capability"
 	var buf bytes.Buffer
 	logger := New(&buf, Options{Enabled: true})
 
-	logger.Log(context.Background(), "test.prose", slog.String("error", prose))
+	logger.Log(t.Context(), "test.prose", slog.String("error", prose))
 
 	if !strings.Contains(buf.String(), prose) {
 		t.Fatalf("debug log changed prose that holds no token; want %q kept", prose)
@@ -57,6 +59,7 @@ func TestOAuthProseIsNotRedactedAsSecret(t *testing.T) {
 }
 
 func TestZeroLoggerAcceptsSecretsAndStillRedactsPatterns(t *testing.T) {
+	t.Parallel()
 	var logger Logger
 
 	logger.AddSecrets(secret.NewSecret("ignoredfixture"))
@@ -67,23 +70,22 @@ func TestZeroLoggerAcceptsSecretsAndStillRedactsPatterns(t *testing.T) {
 }
 
 func TestAddSecretsIsSafeDuringLogging(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := New(&buf, Options{Enabled: true})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for range 200 {
 			logger.AddSecrets(secret.NewSecret("concurrentfixture"))
 		}
-	}()
+	})
 	for range 200 {
-		logger.Log(context.Background(), "test.concurrent", slog.String("error", "concurrentfixture"))
+		logger.Log(t.Context(), "test.concurrent", slog.String("error", "concurrentfixture"))
 	}
 	wg.Wait()
 	buf.Reset()
 
-	logger.Log(context.Background(), "test.after", slog.String("error", "concurrentfixture"))
+	logger.Log(t.Context(), "test.after", slog.String("error", "concurrentfixture"))
 
 	if strings.Contains(buf.String(), "concurrentfixture") {
 		t.Fatal("a record logged after AddSecrets returned was not redacted")

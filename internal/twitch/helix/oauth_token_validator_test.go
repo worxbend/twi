@@ -18,10 +18,14 @@ func TestOAuthTokenValidatorSuccess(t *testing.T) {
 	now := time.Date(2026, 7, 2, 14, 0, 0, 0, time.UTC)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			t.Fatalf("method = %s, want GET", r.Method)
+			t.Errorf("method = %s, want GET", r.Method)
+			http.Error(w, "bad method", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Authorization"); got != "OAuth access-token" {
-			t.Fatalf("authorization header = %q, want OAuth access-token", got)
+			t.Errorf("authorization header = %q, want OAuth access-token", got)
+			http.Error(w, "bad auth", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3600}`)
 	}))
@@ -32,7 +36,7 @@ func TestOAuthTokenValidatorSuccess(t *testing.T) {
 		Now:      func() time.Time { return now },
 	})
 
-	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
+	result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
 		Username:     "Viewer",
 		OAuthToken:   "oauth:access-token",
 		RefreshToken: "refresh-secret",
@@ -62,49 +66,53 @@ func TestOAuthTokenValidatorSuccess(t *testing.T) {
 	}
 }
 
+type oauthValidatorCredentialStateCase struct {
+	name         string
+	username     string
+	body         string
+	wantStatus   auth.TokenValidationStatus
+	wantMissing  []auth.Scope
+	wantDetail   string
+	wantIdentity auth.TokenIdentity
+}
+
+var oauthValidatorCredentialStateCases = []oauthValidatorCredentialStateCase{
+	{
+		name:        "missing scopes",
+		username:    "viewer",
+		body:        `{"client_id":"client-id","login":"viewer","scopes":["chat:read"],"user_id":"42","expires_in":3600}`,
+		wantStatus:  auth.TokenValidationMissingScope,
+		wantMissing: []auth.Scope{auth.ScopeChatEdit},
+	},
+	{
+		name:       "username mismatch",
+		username:   "viewer",
+		body:       `{"client_id":"client-id","login":"other_viewer","scopes":["chat:read","chat:edit"],"user_id":"43","expires_in":3600}`,
+		wantStatus: auth.TokenValidationWrongUser,
+		wantDetail: "other_viewer",
+		wantIdentity: auth.TokenIdentity{
+			UserID: "43",
+			Login:  "other_viewer",
+		},
+	},
+	{
+		name:       "expired",
+		username:   "viewer",
+		body:       `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":0}`,
+		wantStatus: auth.TokenValidationExpired,
+		wantDetail: "expired",
+	},
+	{
+		name:       "missing identity is malformed",
+		username:   "viewer",
+		body:       `{"client_id":"client-id","scopes":["chat:read","chat:edit"],"expires_in":3600}`,
+		wantStatus: auth.TokenValidationMalformed,
+		wantDetail: "identity",
+	},
+}
+
 func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
-	for _, tt := range []struct {
-		name         string
-		username     string
-		body         string
-		wantStatus   auth.TokenValidationStatus
-		wantMissing  []auth.Scope
-		wantDetail   string
-		wantIdentity auth.TokenIdentity
-	}{
-		{
-			name:        "missing scopes",
-			username:    "viewer",
-			body:        `{"client_id":"client-id","login":"viewer","scopes":["chat:read"],"user_id":"42","expires_in":3600}`,
-			wantStatus:  auth.TokenValidationMissingScope,
-			wantMissing: []auth.Scope{auth.ScopeChatEdit},
-		},
-		{
-			name:       "username mismatch",
-			username:   "viewer",
-			body:       `{"client_id":"client-id","login":"other_viewer","scopes":["chat:read","chat:edit"],"user_id":"43","expires_in":3600}`,
-			wantStatus: auth.TokenValidationWrongUser,
-			wantDetail: "other_viewer",
-			wantIdentity: auth.TokenIdentity{
-				UserID: "43",
-				Login:  "other_viewer",
-			},
-		},
-		{
-			name:       "expired",
-			username:   "viewer",
-			body:       `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":0}`,
-			wantStatus: auth.TokenValidationExpired,
-			wantDetail: "expired",
-		},
-		{
-			name:       "missing identity is malformed",
-			username:   "viewer",
-			body:       `{"client_id":"client-id","scopes":["chat:read","chat:edit"],"expires_in":3600}`,
-			wantStatus: auth.TokenValidationMalformed,
-			wantDetail: "identity",
-		},
-	} {
+	for _, tt := range oauthValidatorCredentialStateCases {
 		t.Run(tt.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				fmt.Fprint(w, tt.body)
@@ -112,7 +120,7 @@ func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 			defer server.Close()
 
 			validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-			result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
+			result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
 				Username:   tt.username,
 				OAuthToken: "oauth:access-token",
 			})
@@ -143,7 +151,7 @@ func TestOAuthTokenValidatorMapsTwitchUnauthorizedErrors(t *testing.T) {
 	defer server.Close()
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
+	result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
 		OAuthToken: "oauth:access-token",
 	})
 	if err != nil {
@@ -178,7 +186,7 @@ func TestOAuthTokenValidatorRedactsAdapterErrors(t *testing.T) {
 	defer server.Close()
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-	_, err := validator.ValidateToken(context.Background(), credentials)
+	_, err := validator.ValidateToken(t.Context(), credentials)
 	if err == nil {
 		t.Fatal("ValidateToken error = nil, want HTTP error")
 	}
@@ -195,7 +203,7 @@ func TestOAuthTokenValidatorMalformedResponseIsCredentialSafe(t *testing.T) {
 	defer server.Close()
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-	_, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
+	_, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
 		OAuthToken:   "oauth:access-token",
 		RefreshToken: "refresh-secret",
 		ClientSecret: "client-secret",
@@ -214,7 +222,7 @@ func TestOAuthTokenValidatorHonorsContextCancellation(t *testing.T) {
 	}))
 	defer server.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go func() {
 		<-started
@@ -240,7 +248,7 @@ func TestOAuthTokenValidatorPreservesCancellationWhileReadingErrorBody(t *testin
 		})},
 	})
 
-	_, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{OAuthToken: "oauth:access-token"})
+	_, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{OAuthToken: "oauth:access-token"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("ValidateToken error = %v, want context.Canceled", err)
 	}
@@ -248,7 +256,7 @@ func TestOAuthTokenValidatorPreservesCancellationWhileReadingErrorBody(t *testin
 
 func TestOAuthTokenValidatorDoesNotRequireLiveCredentials(t *testing.T) {
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{})
-	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{})
+	result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{})
 	if err != nil {
 		t.Fatalf("ValidateToken error = %v", err)
 	}
@@ -273,7 +281,7 @@ func TestOAuthTokenValidatorDoesNotFollowRedirectsOrMutateClient(t *testing.T) {
 				Endpoint:   server.URL,
 				HTTPClient: callerClient,
 			})
-			_, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{OAuthToken: "oauth:access-token"})
+			_, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{OAuthToken: "oauth:access-token"})
 			if err == nil || forwarded {
 				t.Fatalf("err = %v forwarded = %t, want redirect refused", err, forwarded)
 			}
@@ -289,13 +297,14 @@ func TestOAuthTokenValidatorDoesNotFollowRedirectsOrMutateClient(t *testing.T) {
 
 func TestOAuthTokenValidatorSanitizesRemoteIdentity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"client_id":"client-id","login":"\u001b[31mviewer\u202e","scopes":["chat:read","chat:edit"],"user_id":"\u001b]0;title\u000742","expires_in":3600}`)
+		fmt.Fprint(w, `{"client_id":"\u001b[31mclient-id\u202e","login":"\u001b[31mviewer\u202e","scopes":["chat:read","\u001b[31mchat:edit\u0007"],"user_id":"\u001b]0;title\u000742","expires_in":9223372036854775807}`)
 	}))
 	defer server.Close()
 
-	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
-	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
-		Username:   "other",
+	now := time.Date(2026, 7, 2, 14, 0, 0, 0, time.UTC)
+	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL, Now: func() time.Time { return now }})
+	result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
+		Username:   "\x1bother\x07",
 		OAuthToken: "oauth:access-token",
 	})
 	if err != nil {
@@ -305,8 +314,12 @@ func TestOAuthTokenValidatorSanitizesRemoteIdentity(t *testing.T) {
 	if result.Identity != want {
 		t.Fatalf("identity = %#v, want %#v", result.Identity, want)
 	}
+	if !result.ExpiresAt.After(now) {
+		t.Fatalf("ExpiresAt = %v, want clamped future time after %v", result.ExpiresAt, now)
+	}
+	combined := result.ClientID + result.Identity.Login + result.Identity.UserID + result.Detail + strings.Join(auth.ScopeValues(result.Scopes), ",")
 	for _, bad := range []string{"\x1b", "\x07", "\u202e"} {
-		if strings.Contains(result.Identity.Login+result.Identity.UserID+result.Detail, bad) {
+		if strings.Contains(combined, bad) {
 			t.Fatalf("sanitized result still contains %q: %#v", bad, result)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
@@ -35,7 +36,7 @@ func sidebarView(m shellModel, layout shellLayout) string {
 	if layout.sidebarWidth <= 0 {
 		return ""
 	}
-	contentWidth := clampMin(layout.sidebarWidth-2, 1)
+	contentWidth := max(layout.sidebarWidth-2, 1)
 	rows := layout.columnContentHeight()
 	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
 	selected := m.panes.sidebarSelected
@@ -80,7 +81,7 @@ func sidebarView(m shellModel, layout shellLayout) string {
 // are. sidebarRowAtMouse uses the same window, so a click lands on the
 // channel the pane actually drew.
 func sidebarWindowStart(total, height, selected int) int {
-	return listWindowStart(selected, total, height)
+	return widget.ListWindowStart(selected, total, height)
 }
 
 func channelStatusIndicator(status livechat.ConnectionStatus) string {
@@ -134,23 +135,25 @@ func sidebarChannelLine(m shellModel, state *channelState, active bool, contentW
 	if state.timeline.unread > 0 {
 		suffix += fmt.Sprintf(" %d", state.timeline.unread)
 	}
-	if state.messageFilters.active() {
+	if state.messageFilters.Active() {
 		suffix += " f"
 	}
 
+	closeWidth := termtext.Width(sidebarCloseAffordance)
+	drawClose := showClose && contentWidth >= closeWidth
 	budget := contentWidth
-	if showClose {
-		budget = clampMin(contentWidth-termtext.Width(sidebarCloseAffordance), 0)
+	if drawClose {
+		budget = contentWidth - closeWidth
 	}
 
 	var b strings.Builder
 	used := 0
 	write := func(value, foreground string, bold bool) {
-		value = termtext.Fit(value, min(termtext.Width(value), clampMin(budget-used, 0)))
+		value = termtext.Fit(value, min(termtext.Width(value), max(budget-used, 0)))
 		if value == "" {
 			return
 		}
-		b.WriteString(styledText(value, foreground, m.theme.Surface, bold))
+		b.WriteString(widget.StyledText(value, foreground, m.theme.Surface, bold))
 		used += termtext.Width(value)
 	}
 
@@ -159,8 +162,11 @@ func sidebarChannelLine(m shellModel, state *channelState, active bool, contentW
 	write(" #"+state.name, m.theme.Foreground, false)
 	write(suffix, m.theme.Muted, false)
 
-	if showClose {
-		b.WriteString(styledText(sidebarCloseAffordance, m.theme.Muted, m.theme.Surface, false))
+	if drawClose {
+		b.WriteString(widget.BackgroundSpaces(budget-used, m.theme.Surface))
+		b.WriteString(widget.StyledText(sidebarCloseAffordance, m.theme.Muted, m.theme.Surface, false))
+	} else {
+		b.WriteString(widget.BackgroundSpaces(contentWidth-used, m.theme.Surface))
 	}
 	return b.String()
 }

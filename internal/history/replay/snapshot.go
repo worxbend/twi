@@ -2,6 +2,8 @@ package replay
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/worxbend/twi/internal/history"
@@ -55,7 +57,8 @@ func (s *session) verifyCoverage(ctx context.Context, tailReceived map[string]ti
 				return err
 			}
 		}
-		for channel, bound := range starts {
+		for _, channel := range slices.Sorted(maps.Keys(starts)) {
+			bound := starts[channel]
 			if received, ok := tailReceived[channel]; ok {
 				bound = received
 			} else if !s.q.Since.IsZero() {

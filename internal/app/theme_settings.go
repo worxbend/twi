@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -62,7 +63,7 @@ func toggleThemeSettings(m *shellModel) {
 // without Enter reverts the live preview, the same as Esc; otherwise the
 // unsaved theme would stick.
 func resetThemeSettings(m *shellModel) {
-	m.setTheme(m.overlays.themeSettings.originalPalette)
+	setTheme(m, m.overlays.themeSettings.originalPalette)
 	m.overlays.themeSettings = themeSettingsState{}
 }
 
@@ -80,8 +81,8 @@ func handleThemeSettingsKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	}
 	// The page is the list window themeSettingsPageView draws: the terminal
 	// minus the pane border.
-	page := themeSettingsListHeight(clampMin(m.height-2, 1))
-	if next, ok := stepSelection(msg.String(), m.overlays.themeSettings.selected, len(themeSettingsNames()), page); ok {
+	page := themeSettingsListHeight(max(m.height-2, 1))
+	if next, ok := widget.StepSelection(msg.String(), m.overlays.themeSettings.selected, len(themeSettingsNames()), page); ok {
 		setThemeSettingsSelection(m, next)
 	}
 	return nil
@@ -93,7 +94,7 @@ func setThemeSettingsSelection(m *shellModel, selected int) {
 		return
 	}
 	m.overlays.themeSettings.selected = selected
-	m.setTheme(theme.Resolve(names[selected], theme.Palette(m.settings.prefs.ThemeCustom)))
+	setTheme(m, theme.Resolve(names[selected], theme.Palette(m.settings.prefs.ThemeCustom)))
 }
 
 // persistSelectedTheme keeps the previewed theme, closes the picker, and
@@ -119,14 +120,14 @@ func persistSelectedTheme(m *shellModel) tea.Cmd {
 // never has to be judged through a chat pane squeezed down to make room for
 // it, and the list gets the whole terminal for swatches.
 func themeSettingsPageView(m shellModel) string {
-	width := clampMin(m.width, 1)
-	height := clampMin(m.height, 1)
+	width := max(m.width, 1)
+	height := max(m.height, 1)
 	if height < 3 || width < 5 {
 		lines := themeSettingsLines(m, width, height, canvasBackground(m))
 		return fitBlock(strings.Join(lines, "\n"), width, height)
 	}
 	contentHeight := height - 2
-	lines := themeSettingsLines(m, clampMin(width-4, 1), contentHeight, m.theme.Surface)
+	lines := themeSettingsLines(m, max(width-4, 1), contentHeight, m.theme.Surface)
 	return renderPane(m, paneSpec{
 		icon:          m.paneIcon(paneThemes),
 		title:         "Themes",
@@ -148,18 +149,18 @@ func themeSettingsLines(m shellModel, width, height int, background string) []st
 		return nil
 	}
 	names := themeSettingsNames()
-	selected := drawnSelection(m.overlays.themeSettings.selected, len(names))
+	selected := widget.DrawnSelection(m.overlays.themeSettings.selected, len(names))
 
 	header := "Select a theme — the preview applies live"
-	lines := []string{styledText(termtext.Fit(header, width), m.theme.Muted, background, false)}
+	lines := []string{widget.StyledText(termtext.Fit(header, width), m.theme.Muted, background, false)}
 	if height == 1 {
 		return lines
 	}
 
-	blank := styledText(termtext.Fit("", width), m.theme.Muted, background, false)
+	blank := widget.StyledText(termtext.Fit("", width), m.theme.Muted, background, false)
 	footer := ""
 	if height >= themeSettingsFooterMinHeight {
-		footer = styledText(
+		footer = widget.StyledText(
 			termtext.Fit("↑/↓ move · home/end jump · enter save · esc cancel", width),
 			m.theme.Muted,
 			background,
@@ -171,9 +172,14 @@ func themeSettingsLines(m shellModel, width, height int, background string) []st
 	}
 
 	listHeight := themeSettingsListHeight(height)
-	start := listWindowStart(selected, len(names), listHeight)
+	start := widget.ListWindowStart(selected, len(names), listHeight)
+	entryLayout := themeEntryLayout{
+		width:      width,
+		labelWidth: themeSettingsLabelWidth(m.settings.prefs.ThemeName),
+		background: background,
+	}
 	for i := start; i < len(names) && listHeight > 0; i++ {
-		lines = append(lines, themeSettingsEntryLine(m, names[i], width, i == selected, background))
+		lines = append(lines, themeSettingsEntryLine(m, names[i], i == selected, entryLayout))
 		listHeight--
 	}
 	for listHeight > 0 {
@@ -207,10 +213,16 @@ func themeSettingsListHeight(height int) int {
 	return max(rows, 0)
 }
 
+type themeEntryLayout struct {
+	width, labelWidth int
+	background        string
+}
+
 // themeSettingsEntryLine draws one row: selection marker, theme name, and a
 // swatch strip rendered in that preset's own colors so the list doubles as a
 // palette comparison without having to select each entry in turn.
-func themeSettingsEntryLine(m shellModel, name string, width int, selected bool, background string) string {
+func themeSettingsEntryLine(m shellModel, name string, selected bool, layout themeEntryLayout) string {
+	width := layout.width
 	if width <= 0 {
 		return ""
 	}
@@ -218,7 +230,7 @@ func themeSettingsEntryLine(m shellModel, name string, width int, selected bool,
 	// reads as "this is the one you are about to keep" before Enter lands.
 	// Its label uses SelectionText; body text can miss 4.5:1 on that wash.
 	colors := tokens(m)
-	rowBackground := background
+	rowBackground := layout.background
 	labelColor := m.theme.Foreground
 	prefix, prefixColor := "  ", m.theme.Muted
 	if selected {
@@ -234,16 +246,16 @@ func themeSettingsEntryLine(m shellModel, name string, width int, selected bool,
 	var builder strings.Builder
 	used := 0
 	write := func(text, color string, bold bool) {
-		text = termtext.Fit(text, min(termtext.Width(text), clampMin(width-used, 0)))
+		text = termtext.Fit(text, min(termtext.Width(text), max(width-used, 0)))
 		if text == "" {
 			return
 		}
-		builder.WriteString(styledText(text, color, rowBackground, bold))
+		builder.WriteString(widget.StyledText(text, color, rowBackground, bold))
 		used += termtext.Width(text)
 	}
 
 	write(prefix, prefixColor, selected)
-	write(termtext.Fit(label, themeSettingsLabelWidth(m.settings.prefs.ThemeName)), labelColor, selected)
+	write(termtext.Fit(label, layout.labelWidth), labelColor, selected)
 	if width-used >= themeSwatchWidth()+2 {
 		write("  ", m.theme.Muted, false)
 		palette := theme.Resolve(name, theme.Palette(m.settings.prefs.ThemeCustom))
@@ -259,7 +271,7 @@ func themeSettingsEntryLine(m shellModel, name string, width int, selected bool,
 		}
 	}
 	if used < width {
-		builder.WriteString(styledText(strings.Repeat(" ", width-used), m.theme.Muted, rowBackground, false))
+		builder.WriteString(widget.StyledText(strings.Repeat(" ", width-used), m.theme.Muted, rowBackground, false))
 	}
 	return builder.String()
 }

@@ -167,7 +167,7 @@ func (p Policy) followSymlink(link string, info fs.FileInfo, hops *int) error {
 // from the real directory that holds the link (absoluteTarget).
 func climbsAfterName(target string) bool {
 	named := filepath.IsAbs(target)
-	for _, elem := range strings.Split(target, string(filepath.Separator)) {
+	for elem := range strings.SplitSeq(target, string(filepath.Separator)) {
 		switch elem {
 		case "", ".":
 		case "..":

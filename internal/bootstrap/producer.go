@@ -72,8 +72,7 @@ func helixSendConfig(hc helix.ClientConfig, token func() string, s cli.DeliveryS
 // did not take the message, so it is a drop like Helix is_sent=false
 // (rejected, exit 5), not an unknown outcome.
 func ircAcknowledgement(err error) (producer.Acknowledgement, error) {
-	var refused *irc.JoinRefusedError
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[*irc.JoinRefusedError](err); ok {
 		return producer.Acknowledgement{DropReason: &automation.DropReason{Code: refused.Notice, Message: refused.Error()}}, nil
 	}
 	return producer.Acknowledgement{Unconfirmed: err == nil}, err

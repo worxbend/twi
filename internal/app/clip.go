@@ -4,6 +4,7 @@ import (
 	"context"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -13,7 +14,7 @@ import (
 type clipCreatedMsg struct {
 	channel       string
 	broadcasterID string
-	offsets       clipOffsets
+	offsets       widget.ClipOffsets
 	clip          broadcast.Clip
 	err           error
 }
@@ -22,10 +23,10 @@ type clipCreatedMsg struct {
 // The channel's status notice carries progress and the result to the status
 // line; a clip is not a chat message, so the composer's send state stays out
 // of it.
-func scheduleClipCreate(m *shellModel, state *channelState, offsets clipOffsets) tea.Cmd {
+func scheduleClipCreate(m *shellModel, state *channelState, offsets widget.ClipOffsets) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureClips) {
-		state.composer.notice = statusNotice{
-			Kind: noticeError,
+		state.composer.notice = widget.StatusNotice{
+			Kind: widget.NoticeError,
 			Text: "clip: unavailable (requires Twitch API credentials; run `twi login`)",
 			At:   m.frames.lastFrameAt,
 		}
@@ -35,7 +36,7 @@ func scheduleClipCreate(m *shellModel, state *channelState, offsets clipOffsets)
 	channel := state.name
 	target := broadcast.ClipTarget{Login: channel, ID: state.broadcaster.id}
 
-	state.composer.notice = statusNotice{Kind: noticeProgress, Text: "clip: creating...", At: m.frames.lastFrameAt}
+	state.composer.notice = widget.StatusNotice{Kind: widget.NoticeProgress, Text: "clip: creating...", At: m.frames.lastFrameAt}
 
 	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		result, err := session.CreateClip(ctx, target)
@@ -55,8 +56,8 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 		state.broadcaster.id = msg.broadcasterID
 	}
 	if msg.err != nil {
-		state.composer.notice = statusNotice{
-			Kind: noticeError,
+		state.composer.notice = widget.StatusNotice{
+			Kind: widget.NoticeError,
 			Text: "clip: " + clipErrorMessage(msg.err),
 			At:   m.frames.lastFrameAt,
 		}
@@ -65,13 +66,13 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 
 	created := "clip created: " + msg.clip.EditURL
 	activityText := "Clip created: " + msg.clip.EditURL
-	if rangeLabel := formatClipOffsets(msg.offsets); rangeLabel != "" {
+	if rangeLabel := widget.FormatClipOffsets(msg.offsets); rangeLabel != "" {
 		created = "clip created (" + rangeLabel + ", trim in editor): " + msg.clip.EditURL
 		activityText = "Clip created (" + rangeLabel + "): " + msg.clip.EditURL
 	}
-	state.composer.notice = statusNotice{Kind: noticeSuccess, Text: created, At: m.frames.lastFrameAt}
-	m.activity.Add(activityEntry{
-		Kind:    activityClip,
+	state.composer.notice = widget.StatusNotice{Kind: widget.NoticeSuccess, Text: created, At: m.frames.lastFrameAt}
+	m.activity.Add(widget.ActivityEntry{
+		Kind:    widget.ActivityClip,
 		Channel: msg.channel,
 		Text:    activityText,
 	})
@@ -82,6 +83,6 @@ func onClipCreated(m *shellModel, msg clipCreatedMsg) {
 // clips:edit, and a 404 means Twitch has nothing to clip because the
 // broadcaster isn't currently live.
 func clipErrorMessage(err error) string {
-	return helixUserMessage(err, "your Twitch login is missing the clips:edit scope (or the token expired); run `twi login` to re-authenticate",
-		helixErrorCase{Matches: broadcast.IsClipCreationUnavailable, Message: "clips aren't available: you are not currently live"})
+	return widget.HelixUserMessage(err, "your Twitch login is missing the clips:edit scope (or the token expired); run `twi login` to re-authenticate",
+		widget.HelixErrorCase{Matches: broadcast.IsClipCreationUnavailable, Message: "clips aren't available: you are not currently live"})
 }

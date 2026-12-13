@@ -9,6 +9,7 @@ package termtext
 
 import (
 	"iter"
+	"math"
 	"strings"
 
 	"github.com/rivo/uniseg"
@@ -141,6 +142,9 @@ func TruncateToFraction(s string, fraction float64) string {
 		total++
 	}
 	keep := int(clampUnit(fraction) * float64(total))
+	if keep <= 0 {
+		return ""
+	}
 	if keep >= total {
 		return s
 	}
@@ -156,7 +160,7 @@ func TruncateToFraction(s string, fraction float64) string {
 }
 
 func clampUnit(value float64) float64 {
-	if value < 0 {
+	if math.IsNaN(value) || value < 0 {
 		return 0
 	}
 	if value > 1 {

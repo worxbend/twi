@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -26,48 +27,50 @@ func newUnpolledModel(channel string, cfg config.Config) shellModel {
 	return newLiveModelWithClock(channel, cfg, livechattest.NewFake(1), nil)
 }
 
-func TestFormatStatusMetrics(t *testing.T) {
-	tests := []struct {
-		name        string
-		setup       func(model *shellModel, now time.Time)
-		now         func(liveSince time.Time) time.Time
-		recording   bool
-		contains    []string
-		notContains []string
-	}{
-		{
-			name: "offline without optional metrics",
-			setup: func(model *shellModel, _ time.Time) {
-				state := model.channels.activeState()
-				state.stream.live = false
-				state.stream.viewerCount = 0
-			},
-			now:         func(time.Time) time.Time { return time.Time{} },
-			contains:    []string{"OFFLINE", "mem=0MB", "fps=0", "chat=0.0KB/s"},
-			notContains: []string{"LIVE", "viewers=", "followers=", "subs=", "REC", "cpu="},
-		},
-		{
-			name: "live with all metrics on own channel",
-			setup: func(model *shellModel, now time.Time) {
-				model.metrics.followerCount = 42
-				model.metrics.followerCountKnown = true
-				model.metrics.subscriberCount = 7
-				model.metrics.subscriberCountKnown = true
-				model.runtime.cpuAvailable = true
-				model.runtime.cpuPercent = 25
-				model.runtime.memoryMB = 64
-				model.frames.frameTimestamps = make([]time.Time, 30)
-				model.frames.lastFrameAt = now
-				model.runtime.chatRate.Add(now, 1024)
-			},
-			now:         func(liveSince time.Time) time.Time { return liveSince.Add(90 * time.Second) },
-			recording:   true,
-			contains:    []string{"LIVE 1:30", "viewers=128", "followers=42", "subs=7", "REC", "cpu=25%", "mem=64MB", "fps=30", "chat=0.2KB/s"},
-			notContains: []string{"OFFLINE"},
-		},
-	}
+type formatStatusMetricsCase struct {
+	name        string
+	setup       func(model *shellModel, now time.Time)
+	now         func(liveSince time.Time) time.Time
+	recording   bool
+	contains    []string
+	notContains []string
+}
 
-	for _, tt := range tests {
+var formatStatusMetricsCases = []formatStatusMetricsCase{
+	{
+		name: "offline without optional metrics",
+		setup: func(model *shellModel, _ time.Time) {
+			state := model.channels.activeState()
+			state.stream.live = false
+			state.stream.viewerCount = 0
+		},
+		now:         func(time.Time) time.Time { return time.Time{} },
+		contains:    []string{"OFFLINE", "mem=0MB", "fps=0", "chat=0.0KB/s"},
+		notContains: []string{"LIVE", "viewers=", "followers=", "subs=", "REC", "cpu="},
+	},
+	{
+		name: "live with all metrics on own channel",
+		setup: func(model *shellModel, now time.Time) {
+			model.metrics.followerCount = 42
+			model.metrics.followerCountKnown = true
+			model.metrics.subscriberCount = 7
+			model.metrics.subscriberCountKnown = true
+			model.runtime.cpuAvailable = true
+			model.runtime.cpuPercent = 25
+			model.runtime.memoryMB = 64
+			model.frames.frameTimestamps = make([]time.Time, 30)
+			model.frames.lastFrameAt = now
+			model.runtime.chatRate.Add(now, 1024)
+		},
+		now:         func(liveSince time.Time) time.Time { return liveSince.Add(90 * time.Second) },
+		recording:   true,
+		contains:    []string{"LIVE 1:30", "viewers=128", "followers=42", "subs=7", "REC", "cpu=25%", "mem=64MB", "fps=30", "chat=0.2KB/s"},
+		notContains: []string{"OFFLINE"},
+	},
+}
+
+func TestFormatStatusMetrics(t *testing.T) {
+	for _, tt := range formatStatusMetricsCases {
 		t.Run(tt.name, func(t *testing.T) {
 			model := newMockModel("example", configLoggedInAs("example"))
 			liveSince := model.channels.activeState().stream.since
@@ -291,7 +294,7 @@ func TestApplyStreamStatusResultsLogsLiveOfflineTransitionsAfterBaseline(t *test
 		t.Fatalf("activityLog after baseline poll = %#v, want empty", model.activity.Entries)
 	}
 	applyStreamStatusResults(&model, []broadcast.StreamInfo{{UserLogin: "alpha", Live: true}})
-	if len(model.activity.Entries) != 1 || model.activity.Entries[0].Kind != activityStreamStatus || model.activity.Entries[0].Text != "stream went live" {
+	if len(model.activity.Entries) != 1 || model.activity.Entries[0].Kind != widget.ActivityStreamStatus || model.activity.Entries[0].Text != "stream went live" {
 		t.Fatalf("activityLog after going live = %#v, want one \"stream went live\" entry", model.activity.Entries)
 	}
 	applyStreamStatusResults( // Polling again with the same live status must not re-report it.

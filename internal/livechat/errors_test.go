@@ -67,3 +67,20 @@ func TestCredentialSafeSendErrorStillRedacts(t *testing.T) {
 		t.Fatalf("error leaked the token: %q", wrapped.Error())
 	}
 }
+
+func TestCredentialRedactionHandlesNilControlsAndConnectionStateErr(t *testing.T) {
+	if credentialRedactedError(nil) != nil || credentialSafeError(nil) != nil {
+		t.Fatal("nil error wrapper returned non-nil")
+	}
+	if got := redactCredentialText("bad \x1boauth:tok\x07"); strings.Contains(got, "tok") || strings.ContainsAny(got, "\x1b\x07") {
+		t.Fatalf("redactCredentialText = %q, want controls stripped and token redacted", got)
+	}
+	cause := fmt.Errorf("dial oauth:secret-token: %w", context.DeadlineExceeded)
+	state := stateFromConnectionEvent(twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, Err: cause})
+	if !errors.Is(state.Err, context.DeadlineExceeded) {
+		t.Fatalf("ConnectionState.Err lost cause: %v", state.Err)
+	}
+	if strings.Contains(state.Err.Error(), "secret-token") {
+		t.Fatalf("ConnectionState.Err leaked token: %q", state.Err.Error())
+	}
+}

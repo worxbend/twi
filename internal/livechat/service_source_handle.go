@@ -22,7 +22,7 @@ func (c *ServiceSource) handle(ctx context.Context, event chatservice.Event) {
 	case chatservice.EventMalformed:
 		c.counters.malformed.Add(event.Skipped)
 	case chatservice.EventFailed:
-		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: SafeDetail(event.Err), Err: event.Err, At: event.At})
+		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Detail: SafeDetail(event.Err), Err: credentialSafeError(event.Err), At: event.At})
 	case chatservice.EventUnavailable:
 		c.emitState(ctx, ConnectionState{Status: ConnectionFailed, Channel: event.Channel, Detail: event.Reason, At: event.At})
 	case chatservice.EventReceived:

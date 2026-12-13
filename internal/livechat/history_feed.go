@@ -11,10 +11,14 @@ import (
 // HistoryStore is the local history a HistorySource reads: stored records in
 // sequence order, and whether a recorder still covers a channel.
 type HistoryStore interface {
-	history.Reader
+	TailBoundary(ctx context.Context, q history.Query) (history.TailSelection, error)
+	ReadThrough(ctx context.Context, q history.Query, after, high int64, limit int) ([]history.StoredRecord, int64, error)
+	ReadAfter(ctx context.Context, q history.Query, after int64, limit int) ([]history.StoredRecord, int64, error)
+	Refresh(ctx context.Context, r history.StoredRecord, all bool) (current history.StoredRecord, visible bool, err error)
 	// Healthy reports history.ErrIncomplete unless a live recorder covers
 	// every channel at at.
 	Healthy(ctx context.Context, channels []string, at time.Time) error
+	Close() error
 }
 
 // HistoryOpener opens the local history store read-only.
@@ -30,9 +34,15 @@ type historyFeed struct {
 // openHistoryFeed opens the store and selects the last tail records of each
 // channel by receive time. boundary is the sequence number the replay ends at.
 func openHistoryFeed(ctx context.Context, open HistoryOpener, channels []string, tail int) (feed historyFeed, boundary int64, err error) {
+	if open == nil {
+		return historyFeed{}, 0, errors.New("history attachment requires store opener")
+	}
 	store, err := open()
 	if err != nil {
 		return historyFeed{}, 0, err
+	}
+	if store == nil {
+		return historyFeed{}, 0, errors.New("history opener returned nil store")
 	}
 	query := history.Query{Channels: channels, Last: tail, AllEvents: true, AllowPartial: true, TimeField: history.TimeReceived}
 	selection, err := store.TailBoundary(ctx, query)

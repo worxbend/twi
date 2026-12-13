@@ -43,7 +43,7 @@ type channelState struct {
 	name           string
 	status         livechat.ConnectionState
 	timeline       chatTimeline
-	messageFilters messageFilterSet
+	messageFilters timeline.MessageFilterSet
 	roster         *timeline.Roster
 	self           selfIdentity
 	composer       composerDraft
@@ -220,7 +220,7 @@ func (s *channelStateSet) newState(name string) *channelState {
 		timeline: chatTimeline{
 			revealQueue:    reveal.NewQueue(s.animationConfig, s.clock),
 			activeMessages: make(map[string]twitch.ChatMessage),
-			activeTraits:   make(map[string]messageTraits),
+			activeTraits:   make(map[string]timeline.MessageTraits),
 			localEchoes:    make(map[string]struct{}),
 			scrollback:     s.scrollbackLimit,
 			rowCache:       newChatRowCache(),

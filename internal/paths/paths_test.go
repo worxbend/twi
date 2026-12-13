@@ -44,202 +44,205 @@ func outcome(path string, err error) string {
 	return path
 }
 
+type envPathResolutionCase struct {
+	name string
+	goos string
+	vars map[string]string
+	want map[string]string
+}
+
+var envPathResolutionCases = []envPathResolutionCase{
+	{
+		name: "linux home only",
+		goos: "linux",
+		vars: map[string]string{"HOME": "/home/u"},
+		want: map[string]string{
+			"ConfigFile":     "/home/u/.config/twi/config.toml",
+			"CacheDir":       "/home/u/.cache/twi",
+			"StateDir":       "/home/u/.local/state/twi",
+			"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
+			"CredentialFile": "/home/u/.config/twi/credentials.json",
+			"AccountsDir":    "/home/u/.config/twi/accounts",
+		},
+	},
+	{
+		name: "linux xdg overrides home",
+		goos: "linux",
+		vars: map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/xc", "XDG_CACHE_HOME": "/xk", "XDG_STATE_HOME": "/xs"},
+		want: map[string]string{
+			"ConfigFile":     "/xc/twi/config.toml",
+			"CacheDir":       "/xk/twi",
+			"StateDir":       "/xs/twi",
+			"HistoryDB":      "/xs/twi/history.sqlite3",
+			"CredentialFile": "/xc/twi/credentials.json",
+			"AccountsDir":    "/xc/twi/accounts",
+		},
+	},
+	{
+		name: "linux xdg without home",
+		goos: "linux",
+		vars: map[string]string{"XDG_CONFIG_HOME": "/xc", "XDG_CACHE_HOME": "/xk", "XDG_STATE_HOME": "/xs"},
+		want: map[string]string{
+			"ConfigFile":     "/xc/twi/config.toml",
+			"CacheDir":       "/xk/twi",
+			"StateDir":       "/xs/twi",
+			"HistoryDB":      "/xs/twi/history.sqlite3",
+			"CredentialFile": "/xc/twi/credentials.json",
+			"AccountsDir":    "/xc/twi/accounts",
+		},
+	},
+	{
+		name: "linux empty xdg falls back to home",
+		goos: "linux",
+		vars: map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "", "XDG_CACHE_HOME": "", "XDG_STATE_HOME": ""},
+		want: map[string]string{
+			"ConfigFile":     "/home/u/.config/twi/config.toml",
+			"CacheDir":       "/home/u/.cache/twi",
+			"StateDir":       "/home/u/.local/state/twi",
+			"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
+			"CredentialFile": "/home/u/.config/twi/credentials.json",
+			"AccountsDir":    "/home/u/.config/twi/accounts",
+		},
+	},
+	{
+		name: "linux nothing set",
+		goos: "linux",
+		vars: map[string]string{},
+		want: map[string]string{
+			"ConfigFile":     "error: neither $XDG_CONFIG_HOME nor $HOME are defined",
+			"CacheDir":       "error: neither $XDG_CACHE_HOME nor $HOME are defined",
+			"StateDir":       "error: $HOME is not defined",
+			"HistoryDB":      "error: $HOME is not defined",
+			"CredentialFile": "error: neither $XDG_CONFIG_HOME nor $HOME are defined",
+			"AccountsDir":    "error: neither $XDG_CONFIG_HOME nor $HOME are defined",
+		},
+	},
+	{
+		name: "linux relative xdg rejected except state",
+		goos: "linux",
+		vars: map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "rel", "XDG_CACHE_HOME": "rel", "XDG_STATE_HOME": "relstate"},
+		want: map[string]string{
+			"ConfigFile":     "error: path in $XDG_CONFIG_HOME is relative",
+			"CacheDir":       "error: path in $XDG_CACHE_HOME is relative",
+			"StateDir":       "relstate/twi",
+			"HistoryDB":      "relstate/twi/history.sqlite3",
+			"CredentialFile": "error: path in $XDG_CONFIG_HOME is relative",
+			"AccountsDir":    "error: path in $XDG_CONFIG_HOME is relative",
+		},
+	},
+	{
+		name: "linux trailing slashes are cleaned",
+		goos: "linux",
+		vars: map[string]string{"HOME": "/home/u/", "XDG_STATE_HOME": "/xs/"},
+		want: map[string]string{
+			"ConfigFile":     "/home/u/.config/twi/config.toml",
+			"CacheDir":       "/home/u/.cache/twi",
+			"StateDir":       "/xs/twi",
+			"HistoryDB":      "/xs/twi/history.sqlite3",
+			"CredentialFile": "/home/u/.config/twi/credentials.json",
+			"AccountsDir":    "/home/u/.config/twi/accounts",
+		},
+	},
+	{
+		name: "darwin uses Library and keeps xdg state",
+		goos: "darwin",
+		vars: map[string]string{"HOME": "/Users/u", "XDG_CONFIG_HOME": "/xc", "XDG_CACHE_HOME": "/xk"},
+		want: map[string]string{
+			"ConfigFile":     "/Users/u/Library/Application Support/twi/config.toml",
+			"CacheDir":       "/Users/u/Library/Caches/twi",
+			"StateDir":       "/Users/u/.local/state/twi",
+			"HistoryDB":      "/Users/u/.local/state/twi/history.sqlite3",
+			"CredentialFile": "/Users/u/Library/Application Support/twi/credentials.json",
+			"AccountsDir":    "/Users/u/Library/Application Support/twi/accounts",
+		},
+	},
+	{
+		name: "darwin honours XDG_STATE_HOME",
+		goos: "darwin",
+		vars: map[string]string{"HOME": "/Users/u", "XDG_STATE_HOME": "/xs"},
+		want: map[string]string{
+			"ConfigFile":     "/Users/u/Library/Application Support/twi/config.toml",
+			"CacheDir":       "/Users/u/Library/Caches/twi",
+			"StateDir":       "/xs/twi",
+			"HistoryDB":      "/xs/twi/history.sqlite3",
+			"CredentialFile": "/Users/u/Library/Application Support/twi/credentials.json",
+			"AccountsDir":    "/Users/u/Library/Application Support/twi/accounts",
+		},
+	},
+	{
+		name: "darwin without home",
+		goos: "darwin",
+		vars: map[string]string{"XDG_CONFIG_HOME": "/xc"},
+		want: map[string]string{
+			"ConfigFile":     "error: $HOME is not defined",
+			"CacheDir":       "error: $HOME is not defined",
+			"StateDir":       "error: $HOME is not defined",
+			"HistoryDB":      "error: $HOME is not defined",
+			"CredentialFile": "error: $HOME is not defined",
+			"AccountsDir":    "error: $HOME is not defined",
+		},
+	},
+	{
+		name: "windows uses AppData and LocalAppData",
+		goos: "windows",
+		vars: map[string]string{"HOME": "/home/u", "AppData": "/roaming", "LocalAppData": "/local"},
+		want: map[string]string{
+			"ConfigFile":     "/roaming/twi/config.toml",
+			"CacheDir":       "/local/twi",
+			"StateDir":       "/home/u/.local/state/twi",
+			"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
+			"CredentialFile": "/roaming/twi/credentials.json",
+			"AccountsDir":    "/roaming/twi/accounts",
+		},
+	},
+	{
+		name: "windows without AppData",
+		goos: "windows",
+		vars: map[string]string{"HOME": "/home/u"},
+		want: map[string]string{
+			"ConfigFile":     "error: %AppData% is not defined",
+			"CacheDir":       "error: %LocalAppData% is not defined",
+			"StateDir":       "/home/u/.local/state/twi",
+			"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
+			"CredentialFile": "error: %AppData% is not defined",
+			"AccountsDir":    "error: %AppData% is not defined",
+		},
+	},
+	{
+		name: "plan9 uses home lib",
+		goos: "plan9",
+		vars: map[string]string{"HOME": "/home/u", "home": "/usr/u"},
+		want: map[string]string{
+			"ConfigFile":     "/usr/u/lib/twi/config.toml",
+			"CacheDir":       "/usr/u/lib/cache/twi",
+			"StateDir":       "/home/u/.local/state/twi",
+			"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
+			"CredentialFile": "/usr/u/lib/twi/credentials.json",
+			"AccountsDir":    "/usr/u/lib/twi/accounts",
+		},
+	},
+	{
+		name: "plan9 without home",
+		goos: "plan9",
+		vars: map[string]string{"HOME": "/home/u"},
+		want: map[string]string{
+			"ConfigFile":     "error: $home is not defined",
+			"CacheDir":       "error: $home is not defined",
+			"StateDir":       "/home/u/.local/state/twi",
+			"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
+			"CredentialFile": "error: $home is not defined",
+			"AccountsDir":    "error: $home is not defined",
+		},
+	},
+}
+
 // Expected values are the outputs of config.DefaultPath, config.DefaultCacheDir,
 // history.DefaultPath, storage.DefaultCredentialFilePath, the storage accounts
 // directory and the sendquota state roots before T-011 moved them here. Non-Linux
 // rows follow os.UserConfigDir and os.UserCacheDir.
 func TestEnvResolvesTodaysPaths(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name string
-		goos string
-		vars map[string]string
-		want map[string]string
-	}{
-		{
-			name: "linux home only",
-			goos: "linux",
-			vars: map[string]string{"HOME": "/home/u"},
-			want: map[string]string{
-				"ConfigFile":     "/home/u/.config/twi/config.toml",
-				"CacheDir":       "/home/u/.cache/twi",
-				"StateDir":       "/home/u/.local/state/twi",
-				"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
-				"CredentialFile": "/home/u/.config/twi/credentials.json",
-				"AccountsDir":    "/home/u/.config/twi/accounts",
-			},
-		},
-		{
-			name: "linux xdg overrides home",
-			goos: "linux",
-			vars: map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/xc", "XDG_CACHE_HOME": "/xk", "XDG_STATE_HOME": "/xs"},
-			want: map[string]string{
-				"ConfigFile":     "/xc/twi/config.toml",
-				"CacheDir":       "/xk/twi",
-				"StateDir":       "/xs/twi",
-				"HistoryDB":      "/xs/twi/history.sqlite3",
-				"CredentialFile": "/xc/twi/credentials.json",
-				"AccountsDir":    "/xc/twi/accounts",
-			},
-		},
-		{
-			name: "linux xdg without home",
-			goos: "linux",
-			vars: map[string]string{"XDG_CONFIG_HOME": "/xc", "XDG_CACHE_HOME": "/xk", "XDG_STATE_HOME": "/xs"},
-			want: map[string]string{
-				"ConfigFile":     "/xc/twi/config.toml",
-				"CacheDir":       "/xk/twi",
-				"StateDir":       "/xs/twi",
-				"HistoryDB":      "/xs/twi/history.sqlite3",
-				"CredentialFile": "/xc/twi/credentials.json",
-				"AccountsDir":    "/xc/twi/accounts",
-			},
-		},
-		{
-			name: "linux empty xdg falls back to home",
-			goos: "linux",
-			vars: map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "", "XDG_CACHE_HOME": "", "XDG_STATE_HOME": ""},
-			want: map[string]string{
-				"ConfigFile":     "/home/u/.config/twi/config.toml",
-				"CacheDir":       "/home/u/.cache/twi",
-				"StateDir":       "/home/u/.local/state/twi",
-				"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
-				"CredentialFile": "/home/u/.config/twi/credentials.json",
-				"AccountsDir":    "/home/u/.config/twi/accounts",
-			},
-		},
-		{
-			name: "linux nothing set",
-			goos: "linux",
-			vars: map[string]string{},
-			want: map[string]string{
-				"ConfigFile":     "error: neither $XDG_CONFIG_HOME nor $HOME are defined",
-				"CacheDir":       "error: neither $XDG_CACHE_HOME nor $HOME are defined",
-				"StateDir":       "error: $HOME is not defined",
-				"HistoryDB":      "error: $HOME is not defined",
-				"CredentialFile": "error: neither $XDG_CONFIG_HOME nor $HOME are defined",
-				"AccountsDir":    "error: neither $XDG_CONFIG_HOME nor $HOME are defined",
-			},
-		},
-		{
-			name: "linux relative xdg rejected except state",
-			goos: "linux",
-			vars: map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "rel", "XDG_CACHE_HOME": "rel", "XDG_STATE_HOME": "relstate"},
-			want: map[string]string{
-				"ConfigFile":     "error: path in $XDG_CONFIG_HOME is relative",
-				"CacheDir":       "error: path in $XDG_CACHE_HOME is relative",
-				"StateDir":       "relstate/twi",
-				"HistoryDB":      "relstate/twi/history.sqlite3",
-				"CredentialFile": "error: path in $XDG_CONFIG_HOME is relative",
-				"AccountsDir":    "error: path in $XDG_CONFIG_HOME is relative",
-			},
-		},
-		{
-			name: "linux trailing slashes are cleaned",
-			goos: "linux",
-			vars: map[string]string{"HOME": "/home/u/", "XDG_STATE_HOME": "/xs/"},
-			want: map[string]string{
-				"ConfigFile":     "/home/u/.config/twi/config.toml",
-				"CacheDir":       "/home/u/.cache/twi",
-				"StateDir":       "/xs/twi",
-				"HistoryDB":      "/xs/twi/history.sqlite3",
-				"CredentialFile": "/home/u/.config/twi/credentials.json",
-				"AccountsDir":    "/home/u/.config/twi/accounts",
-			},
-		},
-		{
-			name: "darwin uses Library and keeps xdg state",
-			goos: "darwin",
-			vars: map[string]string{"HOME": "/Users/u", "XDG_CONFIG_HOME": "/xc", "XDG_CACHE_HOME": "/xk"},
-			want: map[string]string{
-				"ConfigFile":     "/Users/u/Library/Application Support/twi/config.toml",
-				"CacheDir":       "/Users/u/Library/Caches/twi",
-				"StateDir":       "/Users/u/.local/state/twi",
-				"HistoryDB":      "/Users/u/.local/state/twi/history.sqlite3",
-				"CredentialFile": "/Users/u/Library/Application Support/twi/credentials.json",
-				"AccountsDir":    "/Users/u/Library/Application Support/twi/accounts",
-			},
-		},
-		{
-			name: "darwin honours XDG_STATE_HOME",
-			goos: "darwin",
-			vars: map[string]string{"HOME": "/Users/u", "XDG_STATE_HOME": "/xs"},
-			want: map[string]string{
-				"ConfigFile":     "/Users/u/Library/Application Support/twi/config.toml",
-				"CacheDir":       "/Users/u/Library/Caches/twi",
-				"StateDir":       "/xs/twi",
-				"HistoryDB":      "/xs/twi/history.sqlite3",
-				"CredentialFile": "/Users/u/Library/Application Support/twi/credentials.json",
-				"AccountsDir":    "/Users/u/Library/Application Support/twi/accounts",
-			},
-		},
-		{
-			name: "darwin without home",
-			goos: "darwin",
-			vars: map[string]string{"XDG_CONFIG_HOME": "/xc"},
-			want: map[string]string{
-				"ConfigFile":     "error: $HOME is not defined",
-				"CacheDir":       "error: $HOME is not defined",
-				"StateDir":       "error: $HOME is not defined",
-				"HistoryDB":      "error: $HOME is not defined",
-				"CredentialFile": "error: $HOME is not defined",
-				"AccountsDir":    "error: $HOME is not defined",
-			},
-		},
-		{
-			name: "windows uses AppData and LocalAppData",
-			goos: "windows",
-			vars: map[string]string{"HOME": "/home/u", "AppData": "/roaming", "LocalAppData": "/local"},
-			want: map[string]string{
-				"ConfigFile":     "/roaming/twi/config.toml",
-				"CacheDir":       "/local/twi",
-				"StateDir":       "/home/u/.local/state/twi",
-				"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
-				"CredentialFile": "/roaming/twi/credentials.json",
-				"AccountsDir":    "/roaming/twi/accounts",
-			},
-		},
-		{
-			name: "windows without AppData",
-			goos: "windows",
-			vars: map[string]string{"HOME": "/home/u"},
-			want: map[string]string{
-				"ConfigFile":     "error: %AppData% is not defined",
-				"CacheDir":       "error: %LocalAppData% is not defined",
-				"StateDir":       "/home/u/.local/state/twi",
-				"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
-				"CredentialFile": "error: %AppData% is not defined",
-				"AccountsDir":    "error: %AppData% is not defined",
-			},
-		},
-		{
-			name: "plan9 uses home lib",
-			goos: "plan9",
-			vars: map[string]string{"HOME": "/home/u", "home": "/usr/u"},
-			want: map[string]string{
-				"ConfigFile":     "/usr/u/lib/twi/config.toml",
-				"CacheDir":       "/usr/u/lib/cache/twi",
-				"StateDir":       "/home/u/.local/state/twi",
-				"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
-				"CredentialFile": "/usr/u/lib/twi/credentials.json",
-				"AccountsDir":    "/usr/u/lib/twi/accounts",
-			},
-		},
-		{
-			name: "plan9 without home",
-			goos: "plan9",
-			vars: map[string]string{"HOME": "/home/u"},
-			want: map[string]string{
-				"ConfigFile":     "error: $home is not defined",
-				"CacheDir":       "error: $home is not defined",
-				"StateDir":       "/home/u/.local/state/twi",
-				"HistoryDB":      "/home/u/.local/state/twi/history.sqlite3",
-				"CredentialFile": "error: $home is not defined",
-				"AccountsDir":    "error: $home is not defined",
-			},
-		},
-	}
-	for _, tt := range tests {
+	for _, tt := range envPathResolutionCases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			env := fakeEnv(tt.goos, tt.vars)

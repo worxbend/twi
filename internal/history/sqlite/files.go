@@ -12,14 +12,34 @@ import (
 // own user-facing messages, so it composes the policy's single-rule checks.
 var historyFiles = privatefs.HistoryPolicy()
 
-// restrictStoreFiles makes the store and its WAL files owner-only.
+// restrictStoreFiles makes the store and its WAL files owner-only through
+// no-follow file descriptors so symlinks or non-regular files are never chmodded.
 func restrictStoreFiles(path string) error {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		if e := os.Chmod(path+suffix, 0600); e != nil && !errors.Is(e, os.ErrNotExist) {
-			return e
+		if err := restrictRegularFile(path + suffix); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func restrictRegularFile(path string) error {
+	file, err := privatefs.OpenReadNoFollow(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("history path must be a regular file, not a symlink")
+	}
+	return file.Chmod(0o600)
 }
 
 // privateDirectory creates a missing store directory, after checking the

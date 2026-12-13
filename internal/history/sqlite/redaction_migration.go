@@ -39,7 +39,7 @@ func protectDecoded(r *automation.Record, deleted, replyDeleted bool) {
 	if deleted {
 		history.Redact(r)
 	}
-	if replyDeleted && r.Reply != nil {
-		r.Reply.Text = ""
+	if replyDeleted {
+		history.RedactReply(r)
 	}
 }

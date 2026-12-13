@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
 const (
@@ -31,7 +32,7 @@ func TestDeleteLastGrapheme(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := deleteLastGrapheme(tt.text); got != tt.want {
+			if got := widget.DeleteLastGrapheme(tt.text); got != tt.want {
 				t.Fatalf("deleteLastGrapheme(%q) = %q, want %q", tt.text, got, tt.want)
 			}
 		})
@@ -52,7 +53,7 @@ func TestSanitizeTypedText(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := sanitizeTypedText(tt.text); got != tt.want {
+			if got := widget.SanitizeTypedText(tt.text); got != tt.want {
 				t.Fatalf("sanitizeTypedText(%q) = %q, want %q", tt.text, got, tt.want)
 			}
 		})
@@ -62,21 +63,21 @@ func TestSanitizeTypedText(t *testing.T) {
 func TestLineEditorInsert(t *testing.T) {
 	tests := []struct {
 		name       string
-		editor     lineEditor
+		editor     widget.LineEditor
 		insert     string
 		want       string
 		wantCapped bool
 	}{
-		{name: "appends to the end", editor: lineEditor{Text: "gg"}, insert: " wp", want: "gg wp"},
-		{name: "sanitizes what it inserts", editor: lineEditor{}, insert: "a\nb\x1b", want: "a b"},
-		{name: "no cap when maxRunes is zero", editor: lineEditor{}, insert: strings.Repeat("x", 600), want: strings.Repeat("x", 600)},
-		{name: "space at the cap is refused", editor: lineEditor{Text: strings.Repeat("x", 5), MaxRunes: 5}, insert: " ", want: strings.Repeat("x", 5), wantCapped: true},
-		{name: "cap counts runes, not cells", editor: lineEditor{MaxRunes: 3}, insert: "日本語中", want: "日本語", wantCapped: true},
-		{name: "cap never splits a skin tone", editor: lineEditor{Text: "abcd", MaxRunes: 5}, insert: thumbsUpMedium, want: "abcd", wantCapped: true},
-		{name: "cap never splits a flag", editor: lineEditor{Text: "abc", MaxRunes: 4}, insert: flagUkraine, want: "abc", wantCapped: true},
-		{name: "cap never splits a ZWJ family", editor: lineEditor{MaxRunes: 4}, insert: familyZWJ, want: "", wantCapped: true},
-		{name: "whole cluster that fits is kept", editor: lineEditor{Text: "abc", MaxRunes: 5}, insert: flagUkraine, want: "abc" + flagUkraine},
-		{name: "combining mark at the cap keeps the text already there", editor: lineEditor{Text: "abce", MaxRunes: 4}, insert: "\u0301", want: "abce", wantCapped: true},
+		{name: "appends to the end", editor: widget.LineEditor{Text: "gg"}, insert: " wp", want: "gg wp"},
+		{name: "sanitizes what it inserts", editor: widget.LineEditor{}, insert: "a\nb\x1b", want: "a b"},
+		{name: "no cap when maxRunes is zero", editor: widget.LineEditor{}, insert: strings.Repeat("x", 600), want: strings.Repeat("x", 600)},
+		{name: "space at the cap is refused", editor: widget.LineEditor{Text: strings.Repeat("x", 5), MaxRunes: 5}, insert: " ", want: strings.Repeat("x", 5), wantCapped: true},
+		{name: "cap counts runes, not cells", editor: widget.LineEditor{MaxRunes: 3}, insert: "日本語中", want: "日本語", wantCapped: true},
+		{name: "cap never splits a skin tone", editor: widget.LineEditor{Text: "abcd", MaxRunes: 5}, insert: thumbsUpMedium, want: "abcd", wantCapped: true},
+		{name: "cap never splits a flag", editor: widget.LineEditor{Text: "abc", MaxRunes: 4}, insert: flagUkraine, want: "abc", wantCapped: true},
+		{name: "cap never splits a ZWJ family", editor: widget.LineEditor{MaxRunes: 4}, insert: familyZWJ, want: "", wantCapped: true},
+		{name: "whole cluster that fits is kept", editor: widget.LineEditor{Text: "abc", MaxRunes: 5}, insert: flagUkraine, want: "abc" + flagUkraine},
+		{name: "combining mark at the cap keeps the text already there", editor: widget.LineEditor{Text: "abce", MaxRunes: 4}, insert: "\u0301", want: "abce", wantCapped: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -93,7 +94,7 @@ func TestLineEditorInsert(t *testing.T) {
 }
 
 func TestLineEditorBackspaceRemovesOneGrapheme(t *testing.T) {
-	editor := lineEditor{Text: "hi" + familyZWJ}
+	editor := widget.LineEditor{Text: "hi" + familyZWJ}
 
 	editor.Backspace()
 
@@ -105,17 +106,17 @@ func TestLineEditorBackspaceRemovesOneGrapheme(t *testing.T) {
 func TestLineEditorHandleKey(t *testing.T) {
 	tests := []struct {
 		name   string
-		editor lineEditor
+		editor widget.LineEditor
 		key    tea.KeyPressMsg
 		want   string
 	}{
-		{name: "text is inserted", editor: lineEditor{Text: "g"}, key: tea.KeyPressMsg{Text: "g"}, want: "gg"},
-		{name: "space is inserted", editor: lineEditor{Text: "g"}, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: "g "},
-		{name: "space respects the cap", editor: lineEditor{Text: "gg", MaxRunes: 2}, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: "gg"},
-		{name: "backspace removes a flag", editor: lineEditor{Text: "g" + flagUkraine}, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "g"},
-		{name: "ctrl+h is backspace", editor: lineEditor{Text: "g" + thumbsUpMedium}, key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "g"},
-		{name: "ctrl+u clears", editor: lineEditor{Text: "gg"}, key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: ""},
-		{name: "keys without text are ignored", editor: lineEditor{Text: "gg"}, key: tea.KeyPressMsg{Code: tea.KeyLeft}, want: "gg"},
+		{name: "text is inserted", editor: widget.LineEditor{Text: "g"}, key: tea.KeyPressMsg{Text: "g"}, want: "gg"},
+		{name: "space is inserted", editor: widget.LineEditor{Text: "g"}, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: "g "},
+		{name: "space respects the cap", editor: widget.LineEditor{Text: "gg", MaxRunes: 2}, key: tea.KeyPressMsg{Code: tea.KeySpace}, want: "gg"},
+		{name: "backspace removes a flag", editor: widget.LineEditor{Text: "g" + flagUkraine}, key: tea.KeyPressMsg{Code: tea.KeyBackspace}, want: "g"},
+		{name: "ctrl+h is backspace", editor: widget.LineEditor{Text: "g" + thumbsUpMedium}, key: tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl}, want: "g"},
+		{name: "ctrl+u clears", editor: widget.LineEditor{Text: "gg"}, key: tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, want: ""},
+		{name: "keys without text are ignored", editor: widget.LineEditor{Text: "gg"}, key: tea.KeyPressMsg{Code: tea.KeyLeft}, want: "gg"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -2,6 +2,7 @@ package reveal
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -571,4 +572,65 @@ func referenceFrame(rows []render.Row, visible int) []render.Row {
 		frame[unit.row].Append(unit.fragment)
 	}
 	return frame
+}
+
+func TestSequenceAdvanceBoundaryOverflowSafety(t *testing.T) {
+	rows := textRows("hello world")
+	now2026 := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
+
+	t.Run("zero time start to zero now does not advance or panic", func(t *testing.T) {
+		seq := NewSequence(rows, DefaultConfig(), time.Time{})
+		if seq.Advance(time.Time{}) {
+			t.Fatal("Advance(zero) = true, want false")
+		}
+		_ = seq.Frame()
+	})
+
+	t.Run("zero time start to current wall time completes without overflow", func(t *testing.T) {
+		cfg := DefaultConfig()
+		cfg.FastInterval = time.Nanosecond
+		cfg.FastUnitsPerTick = 1_000_000
+		seq := NewSequence(rows, cfg, time.Time{})
+		if !seq.Advance(now2026) {
+			t.Fatal("Advance(now2026) = false, want true")
+		}
+		if !seq.Done() {
+			t.Fatal("Done() = false, want true")
+		}
+		if got, want := plainFrame(seq.Frame()), []string{"hello world"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("Frame() = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("huge elapsed jump and huge unitsPerTick never overflow", func(t *testing.T) {
+		cfg := DefaultConfig()
+		cfg.FastInterval = time.Nanosecond
+		cfg.FastUnitsPerTick = math.MaxInt
+		seq := NewSequence(rows, cfg, now2026)
+		if !seq.Advance(now2026.AddDate(500, 0, 0)) {
+			t.Fatal("Advance(500y) = false, want true")
+		}
+		if !seq.Done() {
+			t.Fatal("Done() = false, want true")
+		}
+		if got, want := plainFrame(seq.Frame()), []string{"hello world"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("Frame() = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("backward clock jump and max interval return false safely", func(t *testing.T) {
+		seq := NewSequence(rows, DefaultConfig(), now2026)
+		if seq.Advance(time.Time{}) {
+			t.Fatal("Advance(earlier zero time) = true, want false")
+		}
+		_ = seq.Frame()
+
+		cfg := DefaultConfig()
+		cfg.FastInterval = time.Duration(math.MaxInt64)
+		maxSeq := NewSequence(rows, cfg, now2026)
+		if maxSeq.Advance(now2026.Add(time.Second)) {
+			t.Fatal("Advance with MaxInt64 interval = true, want false")
+		}
+		_ = maxSeq.Frame()
+	})
 }

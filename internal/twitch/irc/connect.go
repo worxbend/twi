@@ -14,24 +14,37 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	emit := c.eventEmitter(ctx)
+	runCtx, cancel := context.WithCancel(ctx)
+	emit := c.eventEmitter(runCtx)
 	if !c.emit.CompareAndSwap(nil, &emit) {
+		cancel()
 		return nil, errors.New("twitch IRC Connect called more than once")
 	}
+	c.mu.Lock()
+	if c.isClosed() {
+		c.mu.Unlock()
+		cancel()
+		return nil, gempir.ErrClientDisconnected
+	}
+	connectDone := make(chan struct{})
+	c.cancel = cancel
+	c.connectDone = connectDone
+	c.mu.Unlock()
+	defer close(connectDone)
 
-	lease, channelCount, err := c.reserveInitialLease(ctx)
+	lease, channelCount, err := c.reserveInitialLease(runCtx)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	c.mu.Lock()
 	if c.isClosed() {
 		c.mu.Unlock()
-		_ = lease.Close()
+		recordLeaseErr(c, lease.Close())
+		cancel()
 		return nil, gempir.ErrClientDisconnected
 	}
-	runCtx, cancel := context.WithCancel(ctx)
 	c.channelLease = lease
-	c.cancel = cancel
 	c.sessionDone = make(chan struct{})
 	client := c.client
 	c.mu.Unlock()
@@ -70,7 +83,7 @@ func (c *Client) startSession(ctx context.Context, lease *heldLease, emit func(t
 	defer close(sessionDone)
 	defer cancel()
 	defer c.events.Close()
-	defer lease.Close()
+	defer func() { recordLeaseErr(c, lease.Close()) }()
 	stopMaintenance := c.startMaintenance(ctx, lease, emit)
 	defer stopMaintenance()
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -28,7 +29,7 @@ func progressBar(m shellModel, width int, fraction float64, background string, p
 		return ""
 	}
 	tokens := tokens(m)
-	fraction = clampFraction(fraction)
+	fraction = widget.ClampFraction(fraction)
 	colors := theme.SeamlessGradient(tokens.Accent, gradientEndColor(m), width*2)
 	if len(colors) == 0 {
 		colors = []string{tokens.Accent}
@@ -39,7 +40,7 @@ func progressBar(m shellModel, width int, fraction float64, background string, p
 	partial := eighths % 8
 
 	var builder strings.Builder
-	for cell := 0; cell < width; cell++ {
+	for cell := range width {
 		glyph := " "
 		foreground := tokens.Faint
 		cellBackground := tokens.Track

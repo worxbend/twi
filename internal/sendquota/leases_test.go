@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -188,5 +189,86 @@ func TestChannelLeaseRecordOverTheCapIsInvalid(t *testing.T) {
 	}
 	if err == nil || err.Error() != "invalid channel lease record" {
 		t.Fatalf("oversized record: %v", err)
+	}
+}
+
+func TestChannelLeaseConcurrentCloseReturnsSameError(t *testing.T) {
+	store := testStore(t.TempDir())
+	lease, err := store.ReserveChannels(context.Background(), "account", []string{"alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lease.path, []byte("{bad-json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const callers = 4
+	start := make(chan struct{})
+	errs := make([]error, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Go(func() {
+			<-start
+			errs[i] = lease.Close()
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	if errs[0] == nil {
+		t.Fatal("Close err = nil on corrupted journal, want error")
+	}
+	for i := 1; i < callers; i++ {
+		if errs[i] != errs[0] {
+			t.Fatalf("concurrent Close caller %d err = %v, want same error %v", i, errs[i], errs[0])
+		}
+	}
+	if _, err := os.Stat(lease.path + "-" + lease.id + ".lease"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lease file still present after Close: %v", err)
+	}
+}
+
+func TestChannelLeaseFailedUpdateLeavesReclaimedAndStaleFilesUntouched(t *testing.T) {
+	store := testStore(t.TempDir())
+	ctx := context.Background()
+	lease, err := store.ReserveChannels(ctx, "account", []string{"alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+
+	staleID := strings.Repeat("b", 32)
+	staleFile := lease.path + "-" + staleID + ".lease"
+	if err := os.WriteFile(staleFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := readLeaseJournal(lease.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal.Leases = append(journal.Leases, channelLeaseRecord{
+		ID: staleID, PID: 999999, Channels: []string{"stale"}, Heartbeat: fixedNow.Add(-31 * time.Second),
+	})
+	if err := writeLeaseJournal(lease.path, journal); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := lease.Add(ctx, leaseChannels("over", 100)); !errors.Is(err, ErrChannelLimit) {
+		t.Fatalf("Add over cap = %v, want ErrChannelLimit", err)
+	}
+	if got := lease.ReclaimedCount(); got != 0 {
+		t.Fatalf("ReclaimedCount after failed update = %d, want 0", got)
+	}
+	if _, err := os.Stat(staleFile); err != nil {
+		t.Fatalf("stale .lease file removed on failed update: %v", err)
+	}
+
+	if err := lease.Add(ctx, []string{"beta"}); err != nil {
+		t.Fatalf("valid Add = %v", err)
+	}
+	if got := lease.ReclaimedCount(); got != 1 {
+		t.Fatalf("ReclaimedCount after committed update = %d, want 1", got)
+	}
+	if _, err := os.Stat(staleFile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale .lease file still present after committed update: %v", err)
 	}
 }

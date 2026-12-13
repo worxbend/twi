@@ -81,12 +81,11 @@ func TestUIPreferencesFieldsAreAllCovered(t *testing.T) {
 		"EmoteAutocompleteMode": true,
 	}
 
-	features := reflect.TypeOf(config.UIPreferences{})
-	for i := range features.NumField() {
-		name := features.Field(i).Name
-		if !covered[name] {
+	features := reflect.TypeFor[config.UIPreferences]()
+	for field := range features.Fields() {
+		if !covered[field.Name] {
 			t.Errorf("config.UIPreferences.%s is not covered by TestLiveModelReadsEveryFeatureSetting; "+
-				"add an assertion there (or mark it here) so live/mock drift stays caught", name)
+				"add an assertion there (or mark it here) so live/mock drift stays caught", field.Name)
 		}
 	}
 }

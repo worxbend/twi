@@ -5,6 +5,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 )
 
@@ -23,7 +24,7 @@ const (
 // still reads as a live app. Both degrade to their static frame under
 // animation=off, leaving the wording and layout untouched.
 func noChannelRows(m shellModel, width int) []string {
-	width = clampMin(width, 1)
+	width = max(width, 1)
 	elapsed := frameElapsed(m)
 	rows := []string{emptyStateLine(m, "", width), emptyStateHeadline(m, noChannelHeadline, width, elapsed), emptyStateLine(m, "", width), emptyStateLine(m, "/channels or "+channelPickerKeyHint+" to open one", width), emptyStateLine(m, "ctrl+p for the command palette", width)}
 	if scanner := emptyStateScanner(m, width, elapsed); scanner != "" {
@@ -68,7 +69,7 @@ func emptyStateScanner(m shellModel, width int, elapsed time.Duration) string {
 	cfg.Base = m.theme.Accent
 	cfg.Trail = m.theme.Muted
 	cfg.Width = track
-	indent := backgroundSpaces(indentWidth, m.theme.Surface)
+	indent := widget.BackgroundSpaces(indentWidth, m.theme.Surface)
 	frame := indent + animatedText(emptyStateScannerGlyph, cfg, elapsed, m.theme.Surface)
 	return paddedEffectLine(frame, width, m.theme.Surface)
 }

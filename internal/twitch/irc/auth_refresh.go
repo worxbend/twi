@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
@@ -85,7 +84,10 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 		c.logger.Log(ctx, "twitch.irc.auth_refresh.failed", slog.String("error", redactError(refreshErr.Error(), c.recovery.snapshot(&c.mu)...)))
 		return fmt.Errorf("refresh Twitch OAuth token after IRC auth failure: %w", refreshErr)
 	}
-	token := strings.TrimSpace(stripControlChars(refreshed.AccessToken.Reveal()))
+	token, err := validateWireToken(refreshed.AccessToken.Reveal())
+	if err != nil {
+		return fmt.Errorf("refresh Twitch OAuth token after IRC auth failure: %w", err)
+	}
 	c.logger.AddSecrets(secret.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
 	c.logger.Log(ctx, "twitch.irc.auth_refresh.succeeded", slog.Bool("refresh_token_updated", refreshed.RefreshTokenUpdated))
 

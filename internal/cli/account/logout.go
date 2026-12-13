@@ -83,7 +83,7 @@ func (h Hooks) Logout(ctx context.Context, in Invocation) exitCode {
 		return parse.Exit(err)
 	}
 	if err := parse.ValidateAccount(opts.account); err != nil {
-		fmt.Fprintln(in.Stderr, err)
+		fmt.Fprintln(in.Stderr, parse.RedactErrorText(err.Error()))
 		return exitUsage
 	}
 	return h.deleteSaved(ctx, opts, in)
@@ -123,7 +123,7 @@ func (h Hooks) openSignOut(opts logoutOptions, stderr io.Writer) (credentials.Si
 		err = errors.New(storeUnavailable)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "open credential store: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "open credential store: %s\n", parse.RedactErrorText(err.Error()))
 		return credentials.SignOut{}, exitLocalIO
 	}
 	return credentials.SignOut{
@@ -139,21 +139,20 @@ func (h Hooks) openSignOut(opts logoutOptions, stderr io.Writer) (credentials.Si
 func presentSignOut(removal credentials.Removal, err error, opts logoutOptions, in Invocation) exitCode {
 	switch removal.Kind {
 	case credentials.RemovalUnreadable:
-		// A read error names no credential, so the config redactor is enough.
-		reason := "could not read the saved credentials to revoke them: " + config.RedactDisplayValue(removal.Err.Error())
+		// A read error names no credential, so pattern and control redaction is enough.
+		reason := "could not read the saved credentials to revoke them: " + parse.RedactErrorText(removal.Err.Error())
 		warnNotRevoked(in.Stderr, reason)
 	case credentials.RemovalUnconfirmed:
 		// A revoke refusal can echo the token just sent.
-		reason := "could not revoke the saved Twitch token: " + removal.Redactor.RedactDisplay(removal.Err.Error())
+		reason := "could not revoke the saved Twitch token: " + config.RedactDisplayValue(removal.Redactor.RedactDisplay(removal.Err.Error()))
 		warnNotRevoked(in.Stderr, reason)
 	}
-	var deleteErr *credentials.DeleteError
-	if errors.As(err, &deleteErr) {
-		fmt.Fprintf(in.Stderr, "delete credentials: %s\n", config.RedactDisplayValue(deleteErr.Err.Error()))
+	if deleteErr, ok := errors.AsType[*credentials.DeleteError](err); ok {
+		fmt.Fprintf(in.Stderr, "delete credentials: %s\n", parse.RedactErrorText(deleteErr.Err.Error()))
 		return exitLocalIO
 	}
 	if err != nil {
-		fmt.Fprintf(in.Stderr, "lock credential store: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(in.Stderr, "lock credential store: %s\n", parse.RedactErrorText(err.Error()))
 		return exitLocalIO
 	}
 	if removal.Kind == credentials.RemovalNothingSaved {

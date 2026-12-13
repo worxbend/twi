@@ -15,8 +15,8 @@ import (
 const highWaterExpr = "COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'),0)"
 
 // waterMarks returns the newest pruned sequence and the high-water mark.
-func waterMarks(ctx context.Context, db *sql.DB) (low, high int64, err error) {
-	err = db.QueryRowContext(ctx, "SELECT low_water,"+highWaterExpr+" FROM store_metadata").Scan(&low, &high)
+func waterMarks(ctx context.Context, q sqlQuerier) (low, high int64, err error) {
+	err = q.QueryRowContext(ctx, "SELECT low_water,"+highWaterExpr+" FROM store_metadata").Scan(&low, &high)
 	return low, high, err
 }
 

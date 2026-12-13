@@ -133,9 +133,7 @@ func (f *TwitchDeviceLogin) WaitDevice(parent context.Context, request LoginRequ
 			return LoginResult{}, err
 		}
 		tokens, err := f.oauth.tokens.PollDevice(ctx, app, challenge.DeviceCode, request.RequiredScopes())
-		var refusal *TokenStatusError
-		switch {
-		case errors.As(err, &refusal):
+		if refusal, ok := errors.AsType[*TokenStatusError](err); ok {
 			action, stop := classifyDevicePollError(refusal)
 			switch action {
 			case devicePollRetry:
@@ -145,6 +143,8 @@ func (f *TwitchDeviceLogin) WaitDevice(parent context.Context, request LoginRequ
 				continue
 			}
 			return LoginResult{}, stop
+		}
+		switch {
 		case errors.Is(err, ErrTokenResponseInvalid):
 			return LoginResult{}, errDeviceTokenResponse
 		case err != nil:

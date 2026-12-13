@@ -4,9 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/worxbend/twi/internal/sendquota"
 )
 
 var errTransportSentinel = errors.New("transport sentinel")
@@ -78,4 +86,192 @@ func TestSubscribeThroughSubscriber(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestKeepaliveReadTimeoutClampsBounds(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		keepalive int
+		want      time.Duration
+	}{
+		{"negative", -30, 11 * time.Second},
+		{"zero", 0, 11 * time.Second},
+		{"below minimum", 5, 11 * time.Second},
+		{"minimum", 10, 11 * time.Second},
+		{"nominal", 30, 31 * time.Second},
+		{"maximum", 600, 601 * time.Second},
+		{"above maximum", 900, 601 * time.Second},
+		{"max int", math.MaxInt, 601 * time.Second},
+		{"min int", math.MinInt, 11 * time.Second},
+	}
+	for _, tc := range cases {
+		if got := keepaliveReadTimeout(tc.keepalive); got != tc.want {
+			t.Errorf("%s (%d): keepaliveReadTimeout = %v, want %v", tc.name, tc.keepalive, got, tc.want)
+		}
+	}
+}
+
+func TestReadFramesClampsOversizedKeepalive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			socket, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer socket.CloseNow()
+			_, _, _ = socket.Read(ctx)
+		}))
+		network := server.Client()
+		endpoint := "ws" + strings.TrimPrefix(server.URL, "http")
+		conn, _, err := websocket.Dial(ctx, endpoint, &websocket.DialOptions{HTTPClient: network})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.CloseNow()
+
+		out := make(chan readResult, 1)
+		start := time.Now()
+		go readFrames(ctx, conn, math.MaxInt, out)
+		result := <-out
+		elapsed := time.Since(start)
+		if !errors.Is(result.err, context.DeadlineExceeded) {
+			t.Fatalf("readFrames err = %v, want context.DeadlineExceeded", result.err)
+		}
+		if elapsed != 601*time.Second {
+			t.Fatalf("readFrames timed out after %v, want 601s", elapsed)
+		}
+	})
+}
+
+func TestHandshakeRejectsRedirectsWithoutMutatingCallerClient(t *testing.T) {
+	t.Parallel()
+	var targetHits int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/ws", http.StatusFound)
+			return
+		}
+		targetHits++
+		socket, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer socket.CloseNow()
+		_ = socket.Write(r.Context(), websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
+	}))
+	defer server.Close()
+
+	callerClient := server.Client()
+	origCheckRedirect := callerClient.CheckRedirect
+	endpoint := "ws" + strings.TrimPrefix(server.URL, "http") + "/redirect"
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: []Channel{{"alpha", "1"}}, URL: endpoint, HTTPClient: callerClient})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := client.welcome(context.Background(), endpoint); err == nil {
+		t.Fatal("welcome succeeded across HTTP redirect, want rejection")
+	}
+	if targetHits != 0 {
+		t.Fatalf("redirect target received %d hits, want 0", targetHits)
+	}
+	if (callerClient.CheckRedirect == nil) != (origCheckRedirect == nil) {
+		t.Fatal("NewClient mutated caller HTTPClient.CheckRedirect")
+	}
+}
+
+func TestValidateReconnectURLRejectsUserinfoAndFragment(t *testing.T) {
+	t.Parallel()
+	const base = "wss://eventsub.wss.twitch.tv/ws"
+	cases := []struct {
+		name    string
+		raw     string
+		wantErr bool
+	}{
+		{"valid same host and scheme", "wss://eventsub.wss.twitch.tv/ws?session=abc", false},
+		{"different host", "wss://evil.example/ws", true},
+		{"different scheme", "ws://eventsub.wss.twitch.tv/ws", true},
+		{"userinfo present", "wss://user@eventsub.wss.twitch.tv/ws", true},
+		{"user and password present", "wss://user:pass@eventsub.wss.twitch.tv/ws", true},
+		{"fragment present", "wss://eventsub.wss.twitch.tv/ws#frag", true},
+	}
+	for _, tc := range cases {
+		_, err := validateReconnectURL(tc.raw, base)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%s (%q): err = %v, wantErr = %t", tc.name, tc.raw, err, tc.wantErr)
+		}
+	}
+}
+
+type blockingSubscriber struct {
+	entered chan struct{}
+}
+
+func (s *blockingSubscriber) Create(ctx context.Context, _ Subscription) (Cost, error) {
+	select {
+	case <-s.entered:
+	default:
+		close(s.entered)
+	}
+	<-ctx.Done()
+	return Cost{}, ctx.Err()
+}
+
+func TestEventSubConcurrentConnectAndCloseReleasesLeaseWithoutDeadlock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			socket, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer socket.CloseNow()
+			_ = socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"sess","keepalive_timeout_seconds":10}}}`))
+			_, _, _ = socket.Read(ctx)
+		}))
+		network := server.Client()
+		endpoint := "ws" + strings.TrimPrefix(server.URL, "http")
+		store := sendquota.NewStore(t.TempDir(), nil)
+		sub := &blockingSubscriber{entered: make(chan struct{})}
+		client, err := NewClient(Config{
+			AccountLogin: "fixture", UserID: "user", Subscriber: sub,
+			Channels: []Channel{{"alpha", "1"}}, Quota: store,
+			URL: endpoint, HTTPClient: network,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		connectErr := make(chan error, 1)
+		go func() {
+			_, err := client.Connect(ctx)
+			connectErr <- err
+		}()
+		select {
+		case <-sub.entered:
+		case err := <-connectErr:
+			t.Fatalf("Connect exited before subscribe: %v (cause: %v)", err, errors.Unwrap(err))
+		}
+
+		var closes sync.WaitGroup
+		closeErrs := make(chan error, 2)
+		for range 2 {
+			closes.Go(func() { closeErrs <- client.Close() })
+		}
+		closes.Wait()
+		close(closeErrs)
+		for err := range closeErrs {
+			if err != nil {
+				t.Fatalf("Close err = %v, want nil", err)
+			}
+		}
+		if err := <-connectErr; !errors.Is(err, context.Canceled) {
+			t.Fatalf("Connect err = %v, want context.Canceled", err)
+		}
+		lease, err := store.ReserveChannels(ctx, "fixture", []string{"alpha"})
+		if err != nil {
+			t.Fatalf("lease not released after raced Close: %v", err)
+		}
+		_ = lease.Close()
+	})
 }

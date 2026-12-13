@@ -214,3 +214,16 @@ func TestTokenEndpointKeepsDecodeCause(t *testing.T) {
 		t.Fatalf("Refresh error = %v, want ErrTokenResponseInvalid", err)
 	}
 }
+
+func TestTokenEndpointClampsExpiresInOverflow(t *testing.T) {
+	now := time.Date(2026, 7, 2, 14, 0, 0, 0, time.UTC)
+	server, _ := recordedForm(t, `{"access_token":"access","expires_in":9223372036854775807}`)
+
+	tokens, err := TokenEndpoint{URL: server.URL, Now: func() time.Time { return now }}.Refresh(context.Background(), ClientApp{ID: "client-id"}, secret.NewSecret("refresh"))
+	if err != nil {
+		t.Fatalf("Refresh error = %v", err)
+	}
+	if !tokens.ExpiresAt.After(now) {
+		t.Fatalf("ExpiresAt = %v, want clamped future time after %v", tokens.ExpiresAt, now)
+	}
+}

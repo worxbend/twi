@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -14,7 +15,7 @@ func TestDashboardPanesExposeIconTitlesAndComposerIdentity(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 140, 24
-	model.activity.Add(activityEntry{Kind: activityFollow, Text: "NewViewer followed"})
+	model.activity.Add(widget.ActivityEntry{Kind: widget.ActivityFollow, Text: "NewViewer followed"})
 
 	plain := ansi.Strip(model.View().Content)
 	for _, want := range []string{

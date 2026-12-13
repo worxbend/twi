@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -94,7 +94,7 @@ func renderPane(m shellModel, spec paneSpec) string {
 		phase := gradientPhase(m, focusGradientSteps)
 		if strings.EqualFold(spec.accent, m.theme.Accent) && m.theme.focus.paneRail[phase] != "" {
 			railColor = m.theme.focus.paneRail[phase]
-		} else if colors := theme.SeamlessGradient(spec.accent, paneGradientEnd(m.theme.Palette, spec.accent), focusGradientSteps); len(colors) > 0 {
+		} else if colors := theme.SeamlessGradient(spec.accent, widget.PaneGradientEnd(m.theme.Palette, spec.accent), focusGradientSteps); len(colors) > 0 {
 			railColor = colors[phase%len(colors)]
 		}
 	}
@@ -108,15 +108,15 @@ func renderPane(m shellModel, spec paneSpec) string {
 		frameColor = railColor
 	}
 	title := m.paneTitleLine(spec, railColor, frameColor)
-	body := lipgloss.NewStyle().
-		Width(spec.width).Height(spec.contentHeight+1).
-		Foreground(lipgloss.Color(m.theme.Foreground)).Background(lipgloss.Color(m.theme.Surface)).
-		BorderStyle(lipgloss.NormalBorder()).
-		BorderTop(false).BorderRight(true).BorderBottom(true).BorderLeft(true).
-		BorderForeground(lipgloss.Color(frameColor), lipgloss.Color(frameColor), lipgloss.Color(frameColor), lipgloss.Color(railColor)).
-		BorderBackground(lipgloss.Color(canvasBackground(m))).
-		Padding(0, spec.padding).Render(spec.content)
-	return title + "\n" + body
+	return title + "\n" + widget.RenderPaneBody(spec.content, paneBodyStyle(m, spec, railColor, frameColor))
+}
+
+func paneBodyStyle(m shellModel, spec paneSpec, railColor, frameColor string) widget.PaneBodyStyle {
+	return widget.PaneBodyStyle{
+		Width: spec.width, ContentHeight: spec.contentHeight, Padding: spec.padding,
+		FG: m.theme.Foreground, Surface: m.theme.Surface, CanvasBG: canvasBackground(m),
+		RailColor: railColor, FrameColor: frameColor,
+	}
 }
 
 func (m shellModel) paneTitleLine(spec paneSpec, railColor, frameColor string) string {
@@ -124,39 +124,30 @@ func (m shellModel) paneTitleLine(spec paneSpec, railColor, frameColor string) s
 		return ""
 	}
 	if spec.width == 1 {
-		return styledText("│", railColor, canvasBackground(m), true)
+		return widget.StyledText("│", railColor, canvasBackground(m), true)
 	}
 
 	innerWidth := spec.width - 2
 	label := strings.TrimSpace(strings.TrimSpace(spec.icon) + " " + strings.TrimSpace(spec.title))
-	label = termtext.Take(label, clampMin(innerWidth-3, 0))
+	label = termtext.Take(label, max(innerWidth-3, 0))
 	prefix := "─ "
 	if label == "" || innerWidth < 3 {
 		prefix = ""
 	}
 	labelText := termtext.Take(prefix+label+" ", innerWidth)
 	labelWidth := termtext.Width(labelText)
-	remainder := strings.Repeat("─", clampMin(innerWidth-labelWidth, 0))
+	remainder := strings.Repeat("─", max(innerWidth-labelWidth, 0))
 
-	left := styledText("┌", railColor, canvasBackground(m), true)
+	left := widget.StyledText("┌", railColor, canvasBackground(m), true)
 	var styledLabel string
 	if spec.focused {
 		styledLabel = gradientForegroundText(labelText, gradientStyle{
-			start: spec.accent, end: paneGradientEnd(m.theme.Palette, spec.accent),
-			background: canvasBackground(m), phase: gradientPhase(m, clampMin(labelWidth, 1)), bold: true,
+			start: spec.accent, end: widget.PaneGradientEnd(m.theme.Palette, spec.accent),
+			background: canvasBackground(m), phase: gradientPhase(m, max(labelWidth, 1)), bold: true,
 		})
 	} else {
-		styledLabel = styledText(labelText, spec.accent, canvasBackground(m), true)
+		styledLabel = widget.StyledText(labelText, spec.accent, canvasBackground(m), true)
 	}
-	border := styledText(remainder+"┐", frameColor, canvasBackground(m), false)
+	border := widget.StyledText(remainder+"┐", frameColor, canvasBackground(m), false)
 	return left + styledLabel + border
-}
-
-func paneGradientEnd(p theme.Palette, start string) string {
-	for _, candidate := range [5]string{p.Success, p.Warning, p.Accent, p.Error, p.Foreground} {
-		if candidate != "" && !strings.EqualFold(candidate, start) {
-			return candidate
-		}
-	}
-	return start
 }

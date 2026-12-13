@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -65,10 +66,11 @@ type streamStatusResolvedMsg struct {
 // (the stream status resolver is nil) without live credentials or when
 // stream_status_mode is "off".
 func scheduleStreamStatusTick(m *shellModel) tea.Cmd {
-	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) || m.streamStatus.tickScheduled {
+	ticks := tickState(m)
+	if !m.services.broadcast.Has(broadcast.FeatureStreamStatus) || ticks.streamStatus {
 		return nil
 	}
-	m.streamStatus.tickScheduled = true
+	ticks.streamStatus = true
 	return tea.Tick(streamStatusPollInterval, func(time.Time) tea.Msg {
 		return streamStatusTickMsg{}
 	})
@@ -112,8 +114,8 @@ func applyStreamStatusResults(m *shellModel, results []broadcast.StreamInfo) {
 			if result.Live {
 				text = "stream went live"
 			}
-			m.activity.Add(activityEntry{
-				Kind:    activityStreamStatus,
+			m.activity.Add(widget.ActivityEntry{
+				Kind:    widget.ActivityStreamStatus,
 				Channel: state.name,
 				Text:    text,
 			})
@@ -144,7 +146,7 @@ func recordChatBytes(m *shellModel, message twitch.ChatMessage, at time.Time) {
 // delta/wall ratio can exceed 1 on a multicore machine; dividing by NumCPU
 // normalizes cpuPercent to the usual 0-100 scale.
 func sampleResourceUsage(m *shellModel, now time.Time) {
-	cpuTime, ok := sampleProcessCPUTime()
+	cpuTime, ok := widget.SampleProcessCPUTime()
 	if !ok {
 		m.runtime.cpuAvailable = false
 	} else {

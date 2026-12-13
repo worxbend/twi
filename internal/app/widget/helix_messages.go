@@ -8,7 +8,7 @@ import (
 
 var credentialRedactor = secret.NewRedactor()
 
-// helixAuthFailedDetail is the Helix counterpart of livechat's IRC auth
+// HelixAuthFailedDetail is the Helix counterpart of livechat's IRC auth
 // failure detail, whose IRC wording and chat:read scope do not fit a Helix call.
 const HelixAuthFailedDetail = "Twitch rejected your login (or the token expired); run `twi login` to re-authenticate"
 
@@ -17,9 +17,9 @@ type HelixErrorCase struct {
 	Message string
 }
 
-// helixUserMessage turns a non-nil Helix error into user-facing text:
+// HelixUserMessage turns a non-nil Helix error into user-facing text:
 // missingScope when the token lacks the endpoint's scope, else the message of
-// the first extra case that matches err, else helixSafeDetail(err).
+// the first extra case that matches err, else HelixSafeDetail(err).
 func HelixUserMessage(err error, missingScope string, extra ...HelixErrorCase) string {
 	if broadcast.IsMissingScope(err) {
 		return missingScope
@@ -32,10 +32,13 @@ func HelixUserMessage(err error, missingScope string, extra ...HelixErrorCase) s
 	return HelixSafeDetail(err)
 }
 
-// helixSafeDetail renders a Helix error for display. Its text can echo the
+// HelixSafeDetail renders a Helix error for display. Its text can echo the
 // request, token included, so it is always redacted; a credential rejection
 // gets a re-login hint instead.
 func HelixSafeDetail(err error) string {
+	if err == nil {
+		return ""
+	}
 	if twitch.IsAuthError(err) {
 		return HelixAuthFailedDetail
 	}
@@ -43,5 +46,5 @@ func HelixSafeDetail(err error) string {
 }
 
 func RedactCredentialText(value string) string {
-	return credentialRedactor.Redact(value)
+	return credentialRedactor.RedactDisplay(value)
 }

@@ -11,6 +11,7 @@ import (
 )
 
 func TestDisabledLoggerWritesNothing(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := New(&buf, Options{})
 
@@ -22,6 +23,7 @@ func TestDisabledLoggerWritesNothing(t *testing.T) {
 }
 
 func TestLoggerRedactsSecretsAndAvoidsRawAnyDumps(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := New(&buf, Options{
 		Enabled: true,
@@ -69,6 +71,7 @@ func TestLoggerRedactsSecretsAndAvoidsRawAnyDumps(t *testing.T) {
 }
 
 func TestURLFieldsDoNotIncludeRawSourceURL(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := New(&buf, Options{Enabled: true})
 
@@ -90,6 +93,7 @@ func TestURLFieldsDoNotIncludeRawSourceURL(t *testing.T) {
 // word "authorization" counts; hyphen spellings and "bearer%20" do not
 // (SEC-016, T-079).
 func TestContainsCredentialMarker(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{
 		"xoauth:y", "xaccess_tokeny", "xoauth_tokeny", "xrefresh_tokeny", "xclient_secrety",
 		"xauthorization_codey", "xcode_verifiery", "xcode_challengey", "xauthorizationy",
@@ -114,6 +118,7 @@ func TestContainsCredentialMarker(t *testing.T) {
 // The last three rows pin today's over-redaction, which T-183 keeps: a key
 // glued to a word, or a value holding a digit, stays a credential.
 func TestLoggerRedactCredentialShapes(t *testing.T) {
+	t.Parallel()
 	logger := New(&bytes.Buffer{}, Options{Enabled: true})
 	for _, tc := range []struct{ input, want string }{
 		{"access_token=s3cr3t", "access_token=" + Redacted},
@@ -129,6 +134,7 @@ func TestLoggerRedactCredentialShapes(t *testing.T) {
 }
 
 func TestLoggerRedactRedactsUserinfoAcrossSchemes(t *testing.T) {
+	t.Parallel()
 	logger := New(&bytes.Buffer{}, Options{Enabled: true})
 	for _, tc := range []struct {
 		name  string

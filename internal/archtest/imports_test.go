@@ -79,42 +79,45 @@ func TestOnlyPrivatefsCallsFlock(t *testing.T) {
 	failRatchet(t, sites, knownFlockSites)
 }
 
+type importsRuleEngineCase struct {
+	name  string
+	graph moduleGraph
+	known map[string]string
+	want  string
+}
+
+var importsRuleEngineCases = []importsRuleEngineCase{
+	{
+		name:  "direct edge outside the allowlist fails with the rule's why",
+		graph: moduleGraph{"internal/render": {"internal/cli"}},
+		want:  "internal/render -> internal/cli: ADR 0011 L4: render turns twitch messages into rows",
+	},
+	{
+		name: "transitive denial is charged to the direct edge",
+		graph: moduleGraph{
+			"internal/app":     {"internal/history"},
+			"internal/history": {"modernc.org/sqlite"},
+		},
+		want: "internal/app -> internal/history reaches modernc.org/sqlite",
+	},
+	{
+		name:  "package without a rule fails",
+		graph: moduleGraph{"internal/unplanned": nil},
+		want:  "internal/unplanned: no rule",
+	},
+	{
+		name:  "allowlisted edge that no longer exists is stale",
+		graph: moduleGraph{"internal/render": {"internal/twitch"}},
+		known: map[string]string{"internal/render -> internal/cli": "T-000"},
+		want:  `remove stale entry "internal/render -> internal/cli"`,
+	},
+}
+
 // TestImportsRuleEngine runs the checks on synthetic graphs, so a broken
 // engine cannot pass silently against the real one.
 func TestImportsRuleEngine(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name  string
-		graph moduleGraph
-		known map[string]string
-		want  string
-	}{
-		{
-			name:  "direct edge outside the allowlist fails with the rule's why",
-			graph: moduleGraph{"internal/render": {"internal/cli"}},
-			want:  "internal/render -> internal/cli: ADR 0011 L4: render turns twitch messages into rows",
-		},
-		{
-			name: "transitive denial is charged to the direct edge",
-			graph: moduleGraph{
-				"internal/app":     {"internal/history"},
-				"internal/history": {"modernc.org/sqlite"},
-			},
-			want: "internal/app -> internal/history reaches modernc.org/sqlite",
-		},
-		{
-			name:  "package without a rule fails",
-			graph: moduleGraph{"internal/unplanned": nil},
-			want:  "internal/unplanned: no rule",
-		},
-		{
-			name:  "allowlisted edge that no longer exists is stale",
-			graph: moduleGraph{"internal/render": {"internal/twitch"}},
-			known: map[string]string{"internal/render -> internal/cli": "T-000"},
-			want:  `remove stale entry "internal/render -> internal/cli"`,
-		},
-	}
-	for _, tt := range tests {
+	for _, tt := range importsRuleEngineCases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			fresh, stale := ratchet(checkProduction(tt.graph, productionRules), tt.known)

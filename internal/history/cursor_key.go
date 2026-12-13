@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"sort"
+	"slices"
 )
 
 // SelectionFingerprint identifies what a cursor file selects: the channels,
@@ -12,8 +12,8 @@ import (
 // only the selection it was written for (ADR 0008). The JSON shape hashed
 // here is part of every existing cursor file; changing it expires them all.
 func SelectionFingerprint(channels []string, timeField, events string) string {
-	sorted := append([]string(nil), channels...)
-	sort.Strings(sorted)
+	sorted := slices.Clone(channels)
+	slices.Sort(sorted)
 	// Marshal cannot fail on strings and string slices.
 	b, _ := json.Marshal(struct {
 		Channels          []string

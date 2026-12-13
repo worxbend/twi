@@ -1,7 +1,6 @@
 package helix
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,16 +15,24 @@ func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
 	var gotBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			t.Fatalf("method = %s, want POST", r.Method)
+			t.Errorf("method = %s, want POST", r.Method)
+			http.Error(w, "bad method", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Fatalf("Client-Id = %q, want client-id", got)
+			t.Errorf("Client-Id = %q, want client-id", got)
+			http.Error(w, "bad client id", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Fatalf("Authorization = %q, want Bearer access-token", got)
+			t.Errorf("Authorization = %q, want Bearer access-token", got)
+			http.Error(w, "bad auth", http.StatusBadRequest)
+			return
 		}
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
-			t.Fatalf("decode request body: %v", err)
+			t.Errorf("decode request body: %v", err)
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"id":"123","created_at":"2026-07-14T20:00:00Z","description":"hype moment","position_seconds":244,"URL":"https://twitch.tv/videos/1?t=4m4s"}]}`)
 	}))
@@ -36,7 +43,7 @@ func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
 	})
-	marker, err := client.CreateStreamMarker(context.Background(), "123", "hype moment")
+	marker, err := client.CreateStreamMarker(t.Context(), "123", "hype moment")
 	if err != nil {
 		t.Fatalf("CreateStreamMarker error = %v", err)
 	}
@@ -57,7 +64,7 @@ func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
 
 func TestHelixMarkersClientCreateStreamMarkerMissingUserID(t *testing.T) {
 	client := NewMarkersClient(MarkersClientConfig{Endpoint: "http://unused.invalid"})
-	if _, err := client.CreateStreamMarker(context.Background(), "  ", ""); err == nil {
+	if _, err := client.CreateStreamMarker(t.Context(), "  ", ""); err == nil {
 		t.Fatal("CreateStreamMarker error = nil, want missing broadcaster ID error")
 	}
 }
@@ -65,17 +72,21 @@ func TestHelixMarkersClientCreateStreamMarkerMissingUserID(t *testing.T) {
 func TestHelixMarkersClientGetStreamMarkersReturnsMostRecentVideo(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.Query().Get("user_id"); got != "123" {
-			t.Fatalf("user_id = %q, want 123", got)
+			t.Errorf("user_id = %q, want 123", got)
+			http.Error(w, "bad user_id", http.StatusBadRequest)
+			return
 		}
 		if got := r.URL.Query().Get("first"); got != "20" {
-			t.Fatalf("first = %q, want 20", got)
+			t.Errorf("first = %q, want 20", got)
+			http.Error(w, "bad first", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"user_id":"123","user_name":"streamer","videos":[{"video_id":"v1","markers":[{"id":"m1","created_at":"2026-07-14T20:00:00Z","description":"first","position_seconds":10,"URL":"https://twitch.tv/videos/v1?t=10s"},{"id":"m2","created_at":"2026-07-14T20:05:00Z","description":"","position_seconds":300,"URL":"https://twitch.tv/videos/v1?t=5m"}]}]}]}`)
 	}))
 	defer server.Close()
 
 	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
-	markers, err := client.GetStreamMarkers(context.Background(), "123", 0)
+	markers, err := client.GetStreamMarkers(t.Context(), "123", 0)
 	if err != nil {
 		t.Fatalf("GetStreamMarkers error = %v", err)
 	}
@@ -91,7 +102,7 @@ func TestHelixMarkersClientGetStreamMarkersNoVideos(t *testing.T) {
 	defer server.Close()
 
 	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
-	markers, err := client.GetStreamMarkers(context.Background(), "123", 20)
+	markers, err := client.GetStreamMarkers(t.Context(), "123", 20)
 	if err != nil {
 		t.Fatalf("GetStreamMarkers error = %v", err)
 	}
@@ -108,7 +119,7 @@ func TestHelixMarkersClientMissingScopeIsDetectable(t *testing.T) {
 	defer server.Close()
 
 	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
-	_, err := client.CreateStreamMarker(context.Background(), "123", "")
+	_, err := client.CreateStreamMarker(t.Context(), "123", "")
 	if err == nil {
 		t.Fatal("CreateStreamMarker error = nil, want 401 error")
 	}
@@ -116,7 +127,7 @@ func TestHelixMarkersClientMissingScopeIsDetectable(t *testing.T) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
 
-	_, err = client.GetStreamMarkers(context.Background(), "123", 20)
+	_, err = client.GetStreamMarkers(t.Context(), "123", 20)
 	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true for GetStreamMarkers 401", err)
 	}
@@ -130,7 +141,7 @@ func TestHelixMarkersClientNoVideoFoundIsDetectable(t *testing.T) {
 	defer server.Close()
 
 	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
-	_, err := client.GetStreamMarkers(context.Background(), "123", 20)
+	_, err := client.GetStreamMarkers(t.Context(), "123", 20)
 	if err == nil {
 		t.Fatal("GetStreamMarkers error = nil, want 404 error")
 	}
@@ -153,7 +164,7 @@ func TestHelixMarkersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
-	_, err := client.CreateStreamMarker(context.Background(), "123", "")
+	_, err := client.CreateStreamMarker(t.Context(), "123", "")
 	if err == nil {
 		t.Fatal("CreateStreamMarker error = nil, want API error")
 	}

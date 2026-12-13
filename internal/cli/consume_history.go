@@ -179,8 +179,7 @@ func (h *historyRun) exit(ctx context.Context, err error) exitCode {
 		return exitOK
 	}
 	code := "history_failed"
-	var failure *replay.Error
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*replay.Error](err); ok {
 		if failure.Cause == replay.CauseCaptureGap {
 			return exitCoverage
 		}

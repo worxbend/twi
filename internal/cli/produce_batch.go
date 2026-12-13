@@ -39,7 +39,7 @@ type produceBatch struct {
 // run feeds each --message, else each record of the input files, to process.
 func (b *produceBatch) run(ctx context.Context, stdin io.Reader) error {
 	if len(b.o.messages) == 0 {
-		return forEachProducerRecord(ctx, b.o.files, stdin, b.o.delimiter, b.process)
+		return batchRecordReader{stdin: stdin, delimiter: b.o.delimiter}.forEach(ctx, b.o.files, b.process)
 	}
 	for _, message := range b.o.messages {
 		if ctx.Err() != nil {
@@ -182,23 +182,29 @@ func (w receiptWriter) write(index int, channel string, r automation.SendResult)
 	return err
 }
 
-// forEachProducerRecord calls fn on each record of each file; "-" or none is stdin.
-func forEachProducerRecord(ctx context.Context, files []string, stdin io.Reader, delimiter string, fn func(context.Context, []byte) bool) error {
+// batchRecordReader streams delimited producer records from stdin or files.
+type batchRecordReader struct {
+	stdin     io.Reader
+	delimiter string
+}
+
+// forEach calls fn on each record of each file; "-" or none is stdin.
+func (r batchRecordReader) forEach(ctx context.Context, files []string, fn func(context.Context, []byte) bool) error {
 	if len(files) == 0 {
 		files = []string{"-"}
 	}
 	for _, path := range files {
-		if err := forEachFileRecord(ctx, path, stdin, delimiter, fn); err != nil {
+		if err := r.forEachFile(ctx, path, fn); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// forEachFileRecord reads on its own goroutine, so a done ctx stops the batch
+// forEachFile reads on its own goroutine, so a done ctx stops the batch
 // even while a read blocks. A close error counts only after a clean EOF.
-func forEachFileRecord(ctx context.Context, path string, stdin io.Reader, delimiter string, fn func(context.Context, []byte) bool) (err error) {
-	reader := stdin
+func (r batchRecordReader) forEachFile(ctx context.Context, path string, fn func(context.Context, []byte) bool) (err error) {
+	reader := r.stdin
 	var file *os.File
 	if path != "-" {
 		var openErr error
@@ -220,7 +226,7 @@ func forEachFileRecord(ctx context.Context, path string, stdin io.Reader, delimi
 			<-done
 		}
 	}()
-	go readProducerRecords(readCtx, reader, delimiter, records, done)
+	go readProducerRecords(readCtx, reader, r.delimiter, records, done)
 	for {
 		select {
 		case <-ctx.Done():

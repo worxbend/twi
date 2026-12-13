@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/textsafe"
 )
@@ -19,11 +20,8 @@ func switchToTab(m *shellModel, tab shellTab) tea.Cmd {
 	closeOverlay(m, m.overlays.active)
 	m.activeTab = tab
 	m.after.clampScroll = true
-	switch tab {
-	case tabStreamInfo:
-		return scheduleStreamInfoLoad(m)
-	case tabMarkers:
-		return scheduleMarkersLoad(m)
+	if spec, ok := tabSpecFor(tab); ok && spec.onActivate != nil {
+		return spec.onActivate(m)
 	}
 	return nil
 }
@@ -64,16 +62,16 @@ func tabBarLine(m shellModel, width int) string {
 	}
 
 	phase := gradientPhase(m, focusGradientSteps)
-	pill := run{Foreground: m.theme.focus.pillFG[phase], Background: m.theme.focus.colors[phase], Bold: true}
+	pill := widget.Run{Foreground: m.theme.focus.pillFG[phase], Background: m.theme.focus.colors[phase], Bold: true}
 
-	var spans []lineSpan
+	var spans []widget.LineSpan
 	position := 1 // the run's leading space
 	for _, label := range labels {
 		labelWidth := termtext.Width(label)
 		if strings.HasPrefix(label, "*") {
 			start := max(position-1, 0)
 			end := min(position+labelWidth+1, termtext.Width(plain))
-			spans = append(spans, lineSpan{Start: start, End: end, Piece: pill})
+			spans = append(spans, widget.LineSpan{Start: start, End: end, Piece: pill})
 		}
 		position += labelWidth + 2
 	}
@@ -81,15 +79,15 @@ func tabBarLine(m shellModel, width int) string {
 		contextWidth := termtext.Width(visibleContext)
 		channelWidth := termtext.Width(channel)
 		if channel != "" && contextWidth >= channelWidth {
-			spans = append(spans, lineSpan{
+			spans = append(spans, widget.LineSpan{
 				Start: contextStart + contextWidth - channelWidth,
 				End:   contextStart + contextWidth,
-				Piece: run{Foreground: tokens.Text, Background: tokens.Track, Bold: true},
+				Piece: widget.Run{Foreground: tokens.Text, Background: tokens.Track, Bold: true},
 			})
 		}
 	}
 
-	return styleLineSpans(plain, width, run{Foreground: tokens.Muted, Background: tokens.Track}, spans...)
+	return widget.StyleLineSpans(plain, width, widget.Run{Foreground: tokens.Muted, Background: tokens.Track}, spans...)
 }
 
 // tabBarLabelsForWidth picks the tab label set tabBarLine draws at width,
@@ -116,16 +114,12 @@ func tabBarTabsForWidth(m shellModel, context string, width int) string {
 func tabBarLabels(m shellModel, compact bool) []string {
 	parts := make([]string, 0, len(shellTabs))
 	for i, entry := range shellTabs {
-		marker := ""
+		marker := " "
 		if compact {
-			if entry.tab == m.activeTab {
-				marker = "*"
-			}
-		} else {
-			marker = " "
-			if entry.tab == m.activeTab {
-				marker = "*"
-			}
+			marker = ""
+		}
+		if entry.tab == m.activeTab {
+			marker = "*"
 		}
 		label := fmt.Sprintf("%s%d", marker, i+1)
 		if !compact {
@@ -205,15 +199,65 @@ const (
 	tabMarkers
 )
 
+// shellTabSpec is one top-level tab's entry in the registry: its tab-bar
+// label, whether it replaces the chat body, its footer key context, and the
+// lifecycle, keyboard, paste, and view callbacks routed to it while active.
+type shellTabSpec struct {
+	tab         shellTab
+	label       string
+	fullBody    bool
+	keyContext  widget.KeyContext
+	onActivate  func(*shellModel) tea.Cmd
+	handleKey   func(*shellModel, tea.KeyPressMsg) tea.Cmd
+	handlePaste func(*shellModel, string) tea.Cmd
+	view        func(shellModel, shellLayout) string
+}
+
 // shellTabs lists every tab in display/shortcut order: tab N is switched to
 // with Alt+N (1-indexed to match the visible labels).
-var shellTabs = []struct {
-	tab   shellTab
-	label string
-}{
+var shellTabs = []shellTabSpec{
 	{tab: tabChat, label: "Chat"},
-	{tab: tabStreamInfo, label: "Stream Info"},
-	{tab: tabMarkers, label: "Misc"},
+	{tab: tabStreamInfo, label: "Stream Info", fullBody: true, keyContext: widget.KeyContextStreamInfo},
+	{tab: tabMarkers, label: "Misc", fullBody: true},
+}
+
+// tabSpecFor returns the full registry entry for tab (mirroring overlayPanelFor
+// so callbacks do not form a package-level var init cycle).
+func tabSpecFor(tab shellTab) (shellTabSpec, bool) {
+	for _, spec := range shellTabs {
+		if spec.tab != tab {
+			continue
+		}
+		switch tab {
+		case tabChat:
+			spec.handlePaste = pasteIntoChatComposer
+		case tabStreamInfo:
+			spec.onActivate, spec.handleKey, spec.view = scheduleStreamInfoLoad, handleStreamInfoKey, streamInfoView
+			spec.handlePaste = func(m *shellModel, s string) tea.Cmd {
+				return pasteIfEditing(m.streamInfo.editing, &m.streamInfo.editor, s)
+			}
+		case tabMarkers:
+			spec.onActivate, spec.handleKey, spec.view = scheduleMarkersLoad, handleStreamMarkersKey, streamMarkersView
+			spec.handlePaste = func(m *shellModel, s string) tea.Cmd { return pasteIfEditing(m.markers.editing, &m.markers.editor, s) }
+		}
+		return spec, true
+	}
+	return shellTabSpec{}, false
+}
+
+func pasteIntoChatComposer(m *shellModel, content string) tea.Cmd {
+	if m.focus == focusComposer {
+		insertComposerText(m, content)
+		resetMentionSelection(m)
+	}
+	return nil
+}
+
+func pasteIfEditing(editing bool, editor *widget.LineEditor, content string) tea.Cmd {
+	if editing {
+		editor.Insert(content)
+	}
+	return nil
 }
 
 // tabForShortcutRune maps an Alt+<digit> keypress to the tab it selects.

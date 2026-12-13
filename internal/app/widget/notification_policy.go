@@ -12,7 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// systemNotificationWindow is how often one kind of event may notify per
+// SystemNotificationWindow is how often one kind of event may notify per
 // channel. More of the same kind inside it are counted, and one summary
 // reports them when it closes.
 const SystemNotificationWindow = 5 * time.Second
@@ -32,7 +32,7 @@ func SystemNotificationFromMessage(message twitch.ChatMessage) (SystemNotificati
 	}, true
 }
 
-// systemNotificationTitle names the kind of event, how many when a summary
+// SystemNotificationTitle names the kind of event, how many when a summary
 // covers more than one, and the channel: "Gift subscription x12 in #chan".
 func SystemNotificationTitle(eventID, channel string, count int) string {
 	title := SystemEventLabel(eventID)
@@ -122,13 +122,13 @@ func SystemNotificationSummary(notification SystemNotification) string {
 	return summary + ": " + body
 }
 
-// systemNotificationFlushMsg arrives when a window that held events back
-// closes. held is the first event it held.
+// SystemNotificationFlushMsg arrives when a window that held events back
+// closes. Held is the first event it held.
 type SystemNotificationFlushMsg struct {
 	Held SystemNotification
 }
 
-// systemNotifications throttles system-event notifications per kind and
+// SystemNotifications throttles system-event notifications per kind and
 // channel, and keeps the last one delivered for the status line.
 type SystemNotifications struct {
 	Last     *SystemNotification
@@ -176,7 +176,7 @@ func (n *SystemNotifications) Release(msg SystemNotificationFlushMsg) (SystemNot
 	return n.Record(msg.Held, count), true
 }
 
-// record makes notification cover count events and remembers it as the
+// Record makes notification cover count events and remembers it as the
 // last one delivered. A summary drops the body: one event's text cannot
 // speak for the others.
 func (n *SystemNotifications) Record(notification SystemNotification, count int) SystemNotification {

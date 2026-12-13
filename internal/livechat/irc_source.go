@@ -37,6 +37,9 @@ type IRCSource struct {
 }
 
 func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []string, recorder Recorder, logger debuglog.Logger) (*IRCSource, error) {
+	if factory == nil {
+		return nil, errors.New("live IRC source requires transport factory")
+	}
 	lifetime, endLifetime := context.WithCancel(ctx)
 	client := &IRCSource{logger: logger, lifetime: lifetime, endLifetime: endLifetime, stopRejoin: func() {}}
 	source, err := NewServiceSource(lifetime, func(context.Context) (*chatservice.Service, error) {
@@ -56,7 +59,9 @@ func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []
 	return client, nil
 }
 
-// The streams and lifecycle are the shared source's; IRC adds only joins and sends.
+// Messages returns the shared source's chat message stream. The remaining
+// stream and lifecycle methods below also delegate to the shared source; IRC
+// adds only joins and sends.
 func (c *IRCSource) Messages() <-chan twitch.ChatMessage { return c.source.Messages() }
 func (c *IRCSource) ConnectionStates() <-chan ConnectionState {
 	return c.source.ConnectionStates()
@@ -86,9 +91,15 @@ func (c *IRCSource) readerChanged(reader chatservice.Reader) {
 	c.ircMu.Lock()
 	defer c.ircMu.Unlock()
 	c.ircTransport = transport
+	c.startReplayLocked()
+}
+
+// startReplayLocked cancels any in-flight replay and starts a bounded replay of
+// runtime channels on c.ircTransport when alive. Caller must hold c.ircMu.
+func (c *IRCSource) startReplayLocked() {
 	c.stopRejoin()
 	c.stopRejoin = func() {}
-	joiner, ok := transport.(twitch.ChannelJoiner)
+	joiner, ok := c.ircTransport.(twitch.ChannelJoiner)
 	replay := c.channels.snapshot()
 	if !ok || replay.empty() || c.lifetime.Err() != nil {
 		return
@@ -110,7 +121,7 @@ func (c *IRCSource) rejoin(ctx context.Context, joiner twitch.ChannelJoiner, rep
 	for _, channel := range replay.joined {
 		if err := joiner.Join(ctx, channel); err != nil && !abandoned(ctx) {
 			c.logger.Log(ctx, "live_chat.rejoin_failed", slog.String("channel", channel), debuglog.Err("error", err))
-			c.source.emitState(ctx, ConnectionState{Status: ConnectionFailed, Channel: channel, Detail: "rejoin failed: " + SafeDetail(err), Err: err, At: time.Now()})
+			c.source.emitState(ctx, ConnectionState{Status: ConnectionFailed, Channel: channel, Detail: "rejoin failed: " + SafeDetail(err), Err: credentialSafeError(err), At: time.Now()})
 		}
 	}
 	// A failed re-part is only logged: a state naming the channel would put
@@ -162,7 +173,12 @@ func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
 	if err := joiner.Join(ctx, channel.String()); err != nil {
 		return err
 	}
+	c.ircMu.Lock()
 	c.channels.recordJoin(channel.String())
+	if c.ircTransport != transport && c.ircTransport != nil && c.lifetime.Err() == nil {
+		c.startReplayLocked()
+	}
+	c.ircMu.Unlock()
 	c.source.channelJoined(channel.String())
 	return nil
 }
@@ -182,7 +198,12 @@ func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
 	if err := joiner.Part(ctx, channel.String()); err != nil {
 		return err
 	}
+	c.ircMu.Lock()
 	c.channels.recordPart(channel.String())
+	if c.ircTransport != transport && c.ircTransport != nil && c.lifetime.Err() == nil {
+		c.startReplayLocked()
+	}
+	c.ircMu.Unlock()
 	c.source.channelParted(channel.String())
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
@@ -43,7 +44,7 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 			t.Fatalf("theme.ResolvePalette(%q) was not found", name)
 		}
 		model := newTestShellModel()
-		model.setTheme(palette)
+		setTheme(&model, palette)
 		if strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
 			t.Fatalf("%s gradient endpoint = accent %q, want a distinct theme color", name, model.theme.Accent)
 		}
@@ -54,7 +55,7 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 		t.Fatal("theme.ResolvePalette(\"mono\") was not found")
 	}
 	model := newTestShellModel()
-	model.setTheme(mono)
+	setTheme(&model, mono)
 	if !strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
 		t.Fatalf("mono gradient endpoint = %q, want solid accent %q", gradientEndColor(model), model.theme.Accent)
 	}
@@ -65,16 +66,16 @@ func TestSplashViewHasAnimatedLogoAndNamedBootPhases(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
 	started := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = started.Add(splashDuration)
+	model.frames.splashUntil = started.Add(widget.SplashDuration)
 
 	loading := ansi.Strip(splashViewAt(model, started))
 	if !strings.Contains(loading, "████████") || !strings.Contains(loading, "twi · loading palette") {
 		t.Fatalf("initial splash missing logo or loading phase:\n%s", loading)
 	}
-	// Expressed as a share of splashDuration rather than a fixed number of
+	// Expressed as a share of widget.SplashDuration rather than a fixed number of
 	// milliseconds, so changing the splash length does not silently move
 	// this assertion into a different phase.
-	ready := ansi.Strip(splashViewAt(model, started.Add(splashDuration*9/10)))
+	ready := ansi.Strip(splashViewAt(model, started.Add(widget.SplashDuration*9/10)))
 	if !strings.Contains(ready, "ready for #alpha") || !strings.Contains(ready, "█") {
 		t.Fatalf("late splash missing ready phase or progress:\n%s", ready)
 	}
@@ -87,7 +88,7 @@ func TestSplashViewRemainsResponsiveOnCompactTerminal(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 30, 8
 	now := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = now.Add(splashDuration)
+	model.frames.splashUntil = now.Add(widget.SplashDuration)
 
 	view := splashViewAt(model, now.Add(time.Second))
 	assertViewFits(t, view, 30, 8)
@@ -96,7 +97,7 @@ func TestSplashViewRemainsResponsiveOnCompactTerminal(t *testing.T) {
 func TestSplashViewFitsVeryShortTerminals(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	now := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = now.Add(splashDuration)
+	model.frames.splashUntil = now.Add(widget.SplashDuration)
 
 	for _, height := range []int{1, 3, 5} {
 		model.width, model.height = 30, height

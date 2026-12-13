@@ -1,6 +1,7 @@
 package livechat
 
 import (
+	"maps"
 	"strings"
 	"time"
 
@@ -96,10 +97,8 @@ func historyModerationEvent(record automation.Record) twitch.ModerationEvent {
 		event.ModeratorLogin = record.Moderator.Login
 		event.ModeratorName = record.Moderator.DisplayName
 	}
-	event.Parameters = map[string]string{}
-	for key, value := range record.ModerationParameters {
-		event.Parameters[key] = value
-	}
+	event.Parameters = make(map[string]string, len(record.ModerationParameters))
+	maps.Copy(event.Parameters, record.ModerationParameters)
 	if record.BanDurationMS > 0 && record.BanDurationMS <= int64((1<<63-1)/time.Millisecond) {
 		event.BanDuration = time.Duration(record.BanDurationMS) * time.Millisecond
 	}

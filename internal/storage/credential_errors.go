@@ -74,9 +74,7 @@ func sanitizedCredentialMessage(action, path, detail string, redactor secret.Red
 		builder.WriteString(": ")
 		builder.WriteString(detail)
 	}
-	message := builder.String()
-	message = redactor.Redact(message)
-	return secret.NewRedactor().Redact(message)
+	return redactor.RedactDisplay(builder.String())
 }
 
 func credentialErrorMatches(err error) []error {

@@ -110,3 +110,23 @@ func TestAppTokenTransportErrorsKeepCauseWithoutSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestAppTokenDecodeErrorsPreserveCause(t *testing.T) {
+	t.Parallel()
+	failingBody := &http.Client{Transport: oauthValidatorRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: errorReadCloser{err: context.Canceled}}, nil
+	})}
+	client := NewAppTokenClient(AppTokenConfig{
+		HTTPClient:   failingBody,
+		ClientID:     "client",
+		ClientSecret: secret.NewSecret("fake-secret"),
+		TokenURL:     "https://id.invalid/token",
+		ValidateURL:  "https://id.invalid/validate",
+	})
+	if _, _, err := client.Acquire(context.Background()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Acquire decode error = %v, want context.Canceled in chain", err)
+	}
+	if err := client.Validate(context.Background(), secret.NewSecret("fake-app")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Validate decode error = %v, want context.Canceled in chain", err)
+	}
+}

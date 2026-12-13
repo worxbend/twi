@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
@@ -26,7 +27,7 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	if cmd := h.typeText("1"); cmd != nil {
 		t.Fatalf("mention filter toggle returned command %#v, want nil without asset services", cmd)
 	}
-	if !h.filters().enabled(messageFilterMentions) {
+	if !h.filters().Enabled(timeline.MessageFilterMentions) {
 		t.Fatal("mention filter is not active after keyboard toggle")
 	}
 	if got, want := len(h.messages()), 5; got != want {
@@ -58,8 +59,8 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 	if cmd := h.typeText("1"); cmd != nil {
 		t.Fatalf("mention filter toggle-off returned command %#v, want nil without asset services", cmd)
 	}
-	if h.filters().active() {
-		t.Fatalf("filters after toggle-off = %q, want none", h.filters().summary())
+	if h.filters().Active() {
+		t.Fatalf("filters after toggle-off = %q, want none", h.filters().Summary())
 	}
 	if rendered := ansi.Strip(strings.Join(h.chatRows(), "\n")); !strings.Contains(rendered, "ordinary viewer chatter") || !strings.Contains(rendered, "hello @twi_bot") {
 		t.Fatalf("unfiltered chat missing restored history:\n%s", rendered)
@@ -79,8 +80,8 @@ func TestMockShellComposerFocusedNumbersDoNotToggleMessageFilters(t *testing.T) 
 	if got, want := h.composer(), "12340"; got != want {
 		t.Fatalf("composer text after numeric input = %q, want %q", got, want)
 	}
-	if h.filters().active() {
-		t.Fatalf("message filters after composer numeric input = %q, want none", h.filters().summary())
+	if h.filters().Active() {
+		t.Fatalf("message filters after composer numeric input = %q, want none", h.filters().Summary())
 	}
 }
 
@@ -96,7 +97,7 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatalf("palette role filter returned command %#v, want nil without asset services", cmd)
 	}
-	if !h.filters().enabled(messageFilterRoles) {
+	if !h.filters().Enabled(timeline.MessageFilterRoles) {
 		t.Fatal("role filter is not active after palette command")
 	}
 	rendered := ansi.Strip(strings.Join(h.chatRows(), "\n"))
@@ -114,8 +115,8 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 		t.Fatalf("palette reset filters returned command %#v, want nil without asset services", cmd)
 	}
-	if h.filters().active() {
-		t.Fatalf("filters after reset = %q, want none", h.filters().summary())
+	if h.filters().Active() {
+		t.Fatalf("filters after reset = %q, want none", h.filters().Summary())
 	}
 	if got, want := h.composer(), "draft"; got != want {
 		t.Fatalf("composer draft after reset = %q, want %q", got, want)
@@ -190,26 +191,26 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 	beta.timeline.messages[2].Text = "beta vip update"
 
 	h.typeText("1")
-	if !alpha.messageFilters.enabled(messageFilterMentions) {
+	if !alpha.messageFilters.Enabled(timeline.MessageFilterMentions) {
 		t.Fatal("alpha mention filter is not active")
 	}
-	if beta.messageFilters.active() {
-		t.Fatalf("beta filters = %q, want none before switching", beta.messageFilters.summary())
+	if beta.messageFilters.Active() {
+		t.Fatalf("beta filters = %q, want none before switching", beta.messageFilters.Summary())
 	}
 
 	h.typeText("]")
 	if got, want := activeChannelName(h.m), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
-	if h.filters().active() {
-		t.Fatalf("beta filters after switch = %q, want none", h.filters().summary())
+	if h.filters().Active() {
+		t.Fatalf("beta filters after switch = %q, want none", h.filters().Summary())
 	}
 	if view := h.view(); !strings.Contains(view, "beta ordinary chatter") || !strings.Contains(view, "beta vip update") {
 		t.Fatalf("unfiltered beta view missing messages:\n%s", view)
 	}
 
 	h.typeText("2")
-	if !beta.messageFilters.enabled(messageFilterRoles) {
+	if !beta.messageFilters.Enabled(timeline.MessageFilterRoles) {
 		t.Fatal("beta role filter is not active")
 	}
 	if view := h.view(); !strings.Contains(view, "beta vip update") || strings.Contains(view, "beta ordinary chatter") {
@@ -220,20 +221,20 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 	if got, want := activeChannelName(h.m), "alpha"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
-	if !h.filters().enabled(messageFilterMentions) {
-		t.Fatalf("alpha filters after return = %q, want mentions", h.filters().summary())
+	if !h.filters().Enabled(timeline.MessageFilterMentions) {
+		t.Fatalf("alpha filters after return = %q, want mentions", h.filters().Summary())
 	}
 	if view := h.view(); !strings.Contains(view, "hello @twi_bot") || strings.Contains(view, "ordinary viewer chatter") {
 		t.Fatalf("mention-filtered alpha view mismatch:\n%s", view)
 	}
 
 	h.typeText("0")
-	if h.filters().active() {
-		t.Fatalf("alpha filters after reset = %q, want none", h.filters().summary())
+	if h.filters().Active() {
+		t.Fatalf("alpha filters after reset = %q, want none", h.filters().Summary())
 	}
 	h.typeText("]")
-	if !h.filters().enabled(messageFilterRoles) {
-		t.Fatalf("beta filters after alpha reset = %q, want roles still active", h.filters().summary())
+	if !h.filters().Enabled(timeline.MessageFilterRoles) {
+		t.Fatalf("beta filters after alpha reset = %q, want roles still active", h.filters().Summary())
 	}
 }
 
@@ -243,7 +244,7 @@ func TestMessageFiltersAllowKeyboardSelectionOfActiveReveal(t *testing.T) {
 	h := newMockHarness(t, "example", cfg, nil)
 	ch := h.channel("example")
 	ch.timeline.seedSettled([]twitch.ChatMessage{filterTestMessages("example")[0]})
-	h.filters().toggle(messageFilterMentions)
+	h.filters().Toggle(timeline.MessageFilterMentions)
 
 	revealing := filterTestMessages("example")[1]
 	revealing.ID = "active-mention"
@@ -280,7 +281,7 @@ func TestMessageFiltersKeepNarrowAndWideLayoutsCoherent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			h.channel("example").timeline.seedSettled(filterTestMessages("example"))
-			h.filters().toggle(messageFilterMentions)
+			h.filters().Toggle(timeline.MessageFilterMentions)
 
 			h.resize(tt.width, tt.height)
 			h.assertFits()

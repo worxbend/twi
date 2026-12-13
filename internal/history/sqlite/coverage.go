@@ -57,7 +57,12 @@ type coverageWindow struct {
 }
 
 func (s *Store) CheckCoverage(ctx context.Context, channels []string, start, end time.Time) error {
-	return checkCoverage(ctx, s.db, channels, coverageWindow{start: start, end: end, now: s.now()})
+	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	return checkCoverage(ctx, tx, channels, coverageWindow{start: start, end: end, now: s.now()})
 }
 
 func checkCoverage(ctx context.Context, q sqlQuerier, channels []string, w coverageWindow) error {
@@ -73,33 +78,7 @@ func checkCoverage(ctx context.Context, q sqlQuerier, channels []string, w cover
 }
 
 func checkChannelCoverage(ctx context.Context, q sqlQuerier, channel string, w coverageWindow) error {
-	rows, e := q.QueryContext(ctx, "SELECT started,ended,heartbeat FROM capture_intervals WHERE channel=? AND started<=? ORDER BY started", channel, w.end.UnixNano())
-	if e != nil {
-		return e
-	}
-	position := w.start
-	for rows.Next() {
-		var begin, beat int64
-		var finish sql.NullInt64
-		if e = rows.Scan(&begin, &finish, &beat); e != nil {
-			rows.Close()
-			return e
-		}
-		last := fromNanos(beat)
-		if finish.Valid {
-			last = fromNanos(finish.Int64)
-		} else if w.now.Sub(last) <= history.HeartbeatFreshness && w.now.After(last) {
-			last = w.now
-		}
-		if fromNanos(begin).After(position) || last.Before(position) {
-			continue
-		}
-		if last.After(position) {
-			position = last
-		}
-	}
-	e = rows.Err()
-	rows.Close()
+	position, e := coveredThrough(ctx, q, channel, w)
 	if e != nil {
 		return e
 	}
@@ -117,25 +96,62 @@ func checkChannelCoverage(ctx context.Context, q sqlQuerier, channel string, w c
 	return nil
 }
 
+func coveredThrough(ctx context.Context, q sqlQuerier, channel string, w coverageWindow) (time.Time, error) {
+	rows, e := q.QueryContext(ctx, "SELECT started,ended,heartbeat FROM capture_intervals WHERE channel=? AND started<=? ORDER BY started", channel, w.end.UnixNano())
+	if e != nil {
+		return time.Time{}, e
+	}
+	defer rows.Close()
+	position := w.start
+	for rows.Next() {
+		var begin, beat int64
+		var finish sql.NullInt64
+		if e = rows.Scan(&begin, &finish, &beat); e != nil {
+			return time.Time{}, e
+		}
+		last := fromNanos(beat)
+		if finish.Valid {
+			last = fromNanos(finish.Int64)
+		} else if w.now.Sub(last) <= history.HeartbeatFreshness && w.now.After(last) {
+			last = w.now
+		}
+		if fromNanos(begin).After(position) || last.Before(position) {
+			continue
+		}
+		if last.After(position) {
+			position = last
+		}
+	}
+	if e = rows.Err(); e != nil {
+		return time.Time{}, e
+	}
+	return position, nil
+}
+
 // CoverageStarts finds the observation boundary each selected channel must cover.
 // Quiet channels use capture start rather than requiring a chat message.
 func (s *Store) CoverageStarts(ctx context.Context, channels []string, after int64) (map[string]time.Time, error) {
+	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return nil, e
+	}
+	defer tx.Rollback()
 	out := map[string]time.Time{}
 	var resume sql.NullInt64
 	if after > 0 {
-		if e := s.db.QueryRowContext(ctx, "SELECT received_at FROM events WHERE seq<=? ORDER BY seq DESC LIMIT 1", after).Scan(&resume); e != nil && !errors.Is(e, sql.ErrNoRows) {
+		if e := tx.QueryRowContext(ctx, "SELECT received_at FROM events WHERE seq<=? ORDER BY seq DESC LIMIT 1", after).Scan(&resume); e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return nil, e
 		}
 	}
 	for _, channel := range channels {
 		n := resume
 		if !n.Valid {
-			if e := s.db.QueryRowContext(ctx, "SELECT MIN(received_at) FROM events WHERE channel=? AND seq>?", channel, after).Scan(&n); e != nil {
+			if e := tx.QueryRowContext(ctx, "SELECT MIN(received_at) FROM events WHERE channel=? AND seq>?", channel, after).Scan(&n); e != nil {
 				return nil, e
 			}
 		}
 		if !n.Valid {
-			if e := s.db.QueryRowContext(ctx, "SELECT MIN(started) FROM capture_intervals WHERE channel=?", channel).Scan(&n); e != nil {
+			if e := tx.QueryRowContext(ctx, "SELECT MIN(started) FROM capture_intervals WHERE channel=?", channel).Scan(&n); e != nil {
 				return nil, e
 			}
 		}

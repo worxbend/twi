@@ -14,42 +14,56 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func TestHelixChatAssetsClientGlobalAndChannelMetadata(t *testing.T) {
-	var globalEmotes atomic.Int32
-	var channelEmotes atomic.Int32
-	var globalBadges atomic.Int32
-	var channelBadges atomic.Int32
+type chatAssetsCallCounts struct {
+	globalEmotes  atomic.Int32
+	channelEmotes atomic.Int32
+	globalBadges  atomic.Int32
+	channelBadges atomic.Int32
+}
 
+func newChatAssetsMetadataServer(t *testing.T) (*httptest.Server, *chatAssetsCallCounts) {
+	t.Helper()
+	counts := &chatAssetsCallCounts{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/emotes/global", func(w http.ResponseWriter, r *http.Request) {
-		globalEmotes.Add(1)
-		assertChatAssetHeaders(t, r)
+		counts.globalEmotes.Add(1)
+		if !checkChatAssetHeaders(t, r) {
+			http.Error(w, "bad headers", http.StatusBadRequest)
+			return
+		}
 		fmt.Fprint(w, `{"data":[{"id":"25","name":"Kappa","images":{"url_1x":"https://static-cdn.jtvnw.net/emoticons/v2/25/static/light/1.0","url_2x":"https://static-cdn.jtvnw.net/emoticons/v2/25/static/light/2.0","url_4x":"https://static-cdn.jtvnw.net/emoticons/v2/25/static/light/3.0"},"format":["static"],"scale":["1.0","2.0","3.0"],"theme_mode":["light","dark"]}],"template":"https://static-cdn.jtvnw.net/emoticons/v2/{{id}}/{{format}}/{{theme_mode}}/{{scale}}"}`)
 	})
 	mux.HandleFunc("/emotes/channel", func(w http.ResponseWriter, r *http.Request) {
-		channelEmotes.Add(1)
-		assertChatAssetHeaders(t, r)
-		if got := r.URL.Query().Get("broadcaster_id"); got != "141981764" {
-			t.Fatalf("broadcaster_id = %q, want 141981764", got)
+		counts.channelEmotes.Add(1)
+		if !checkChatAssetHeaders(t, r) || !checkBroadcasterID(t, r, "141981764") {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"id":"304456832","name":"twitchdevPitchfork","images":{"url_2x":"https://static-cdn.jtvnw.net/emoticons/v2/304456832/static/light/2.0"},"format":["static"],"scale":["2.0"],"theme_mode":["light"]}],"template":"https://static-cdn.jtvnw.net/emoticons/v2/{{id}}/{{format}}/{{theme_mode}}/{{scale}}"}`)
 	})
 	mux.HandleFunc("/badges/global", func(w http.ResponseWriter, r *http.Request) {
-		globalBadges.Add(1)
-		assertChatAssetHeaders(t, r)
+		counts.globalBadges.Add(1)
+		if !checkChatAssetHeaders(t, r) {
+			http.Error(w, "bad headers", http.StatusBadRequest)
+			return
+		}
 		fmt.Fprint(w, `{"data":[{"set_id":"vip","versions":[{"id":"1","image_url_1x":"https://static-cdn.jtvnw.net/badges/v1/vip/1","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/vip/2","image_url_4x":"https://static-cdn.jtvnw.net/badges/v1/vip/3","title":"VIP","description":"VIP"}]}]}`)
 	})
 	mux.HandleFunc("/badges/channel", func(w http.ResponseWriter, r *http.Request) {
-		channelBadges.Add(1)
-		assertChatAssetHeaders(t, r)
-		if got := r.URL.Query().Get("broadcaster_id"); got != "141981764" {
-			t.Fatalf("broadcaster_id = %q, want 141981764", got)
+		counts.channelBadges.Add(1)
+		if !checkChatAssetHeaders(t, r) || !checkBroadcasterID(t, r, "141981764") {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"set_id":"subscriber","versions":[{"id":"12","image_url_2x":"https://static-cdn.jtvnw.net/badges/v1/subscriber-12/2","title":"Subscriber"}]}]}`)
 	})
 	server := httptest.NewServer(mux)
-	defer server.Close()
+	t.Cleanup(server.Close)
+	return server, counts
+}
 
+func TestHelixChatAssetsClientGlobalAndChannelMetadata(t *testing.T) {
+	server, counts := newChatAssetsMetadataServer(t)
 	client := NewChatAssetsClient(ChatAssetsClientConfig{
 		GlobalEmotesEndpoint:  server.URL + "/emotes/global",
 		ChannelEmotesEndpoint: server.URL + "/emotes/channel",
@@ -58,28 +72,28 @@ func TestHelixChatAssetsClientGlobalAndChannelMetadata(t *testing.T) {
 		ClientConfig:          ClientConfig{ClientID: "client-id", OAuthToken: "oauth:access-token"},
 	})
 
-	global, err := client.GetGlobalEmotes(context.Background())
+	global, err := client.GetGlobalEmotes(t.Context())
 	if err != nil {
 		t.Fatalf("GetGlobalEmotes error = %v", err)
 	}
 	if len(global) != 1 || global[0].ID != "25" || global[0].ImageURL() != "https://static-cdn.jtvnw.net/emoticons/v2/25/static/light/2.0" {
 		t.Fatalf("global emotes = %#v, want Kappa templated URL", global)
 	}
-	channel, err := client.GetChannelEmotes(context.Background(), "141981764")
+	channel, err := client.GetChannelEmotes(t.Context(), "141981764")
 	if err != nil {
 		t.Fatalf("GetChannelEmotes error = %v", err)
 	}
 	if len(channel) != 1 || channel[0].ID != "304456832" {
 		t.Fatalf("channel emotes = %#v, want twitchdevPitchfork", channel)
 	}
-	badges, err := client.GetGlobalBadges(context.Background())
+	badges, err := client.GetGlobalBadges(t.Context())
 	if err != nil {
 		t.Fatalf("GetGlobalBadges error = %v", err)
 	}
 	if len(badges) != 1 || badges[0].SetID != "vip" || badges[0].ImageURL() != "https://static-cdn.jtvnw.net/badges/v1/vip/2" {
 		t.Fatalf("global badges = %#v, want vip medium URL", badges)
 	}
-	channelBadgesResult, err := client.GetChannelBadges(context.Background(), "141981764")
+	channelBadgesResult, err := client.GetChannelBadges(t.Context(), "141981764")
 	if err != nil {
 		t.Fatalf("GetChannelBadges error = %v", err)
 	}
@@ -87,10 +101,10 @@ func TestHelixChatAssetsClientGlobalAndChannelMetadata(t *testing.T) {
 		t.Fatalf("channel badges = %#v, want subscriber/12", channelBadgesResult)
 	}
 	for name, got := range map[string]int32{
-		"global emotes":  globalEmotes.Load(),
-		"channel emotes": channelEmotes.Load(),
-		"global badges":  globalBadges.Load(),
-		"channel badges": channelBadges.Load(),
+		"global emotes":  counts.globalEmotes.Load(),
+		"channel emotes": counts.channelEmotes.Load(),
+		"global badges":  counts.globalBadges.Load(),
+		"channel badges": counts.channelBadges.Load(),
 	} {
 		if got != 1 {
 			t.Fatalf("%s calls = %d, want 1", name, got)
@@ -104,11 +118,11 @@ func TestHelixChatAssetsClientSkipsEmptyChannelLookup(t *testing.T) {
 		ChannelBadgesEndpoint: "://bad-url",
 	})
 
-	emotes, err := client.GetChannelEmotes(context.Background(), "")
+	emotes, err := client.GetChannelEmotes(t.Context(), "")
 	if err != nil {
 		t.Fatalf("GetChannelEmotes error = %v", err)
 	}
-	badges, err := client.GetChannelBadges(context.Background(), " ")
+	badges, err := client.GetChannelBadges(t.Context(), " ")
 	if err != nil {
 		t.Fatalf("GetChannelBadges error = %v", err)
 	}
@@ -132,10 +146,10 @@ func TestHelixChatAssetsClientMalformedMetadata(t *testing.T) {
 		GlobalEmotesEndpoint: server.URL + "/bad-json",
 		GlobalBadgesEndpoint: server.URL + "/missing-fields",
 	})
-	if _, err := client.GetGlobalEmotes(context.Background()); err == nil {
+	if _, err := client.GetGlobalEmotes(t.Context()); err == nil {
 		t.Fatal("GetGlobalEmotes error = nil, want malformed JSON error")
 	}
-	badges, err := client.GetGlobalBadges(context.Background())
+	badges, err := client.GetGlobalBadges(t.Context())
 	if err != nil {
 		t.Fatalf("GetGlobalBadges error = %v", err)
 	}
@@ -155,7 +169,7 @@ func TestHelixChatAssetsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		GlobalEmotesEndpoint: server.URL,
 		ClientConfig:         ClientConfig{OAuthToken: "oauth:access-token"},
 	})
-	_, err := client.GetGlobalEmotes(context.Background())
+	_, err := client.GetGlobalEmotes(t.Context())
 	if err == nil {
 		t.Fatal("GetGlobalEmotes error = nil, want API error")
 	}
@@ -173,7 +187,7 @@ func TestHelixChatAssetsClientHonorsContextCancellation(t *testing.T) {
 	}))
 	defer server.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go func() {
 		<-started
@@ -204,17 +218,31 @@ func TestEmoteMetadataImageURLPreference(t *testing.T) {
 	}
 }
 
-func assertChatAssetHeaders(t *testing.T, r *http.Request) {
+func checkChatAssetHeaders(t *testing.T, r *http.Request) bool {
 	t.Helper()
+	ok := true
 	if r.Method != http.MethodGet {
-		t.Fatalf("method = %s, want GET", r.Method)
+		t.Errorf("method = %s, want GET", r.Method)
+		ok = false
 	}
 	if got := r.Header.Get("Client-Id"); got != "client-id" {
-		t.Fatalf("Client-Id = %q, want client-id", got)
+		t.Errorf("Client-Id = %q, want client-id", got)
+		ok = false
 	}
 	if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-		t.Fatalf("Authorization = %q, want Bearer access-token", got)
+		t.Errorf("Authorization = %q, want Bearer access-token", got)
+		ok = false
 	}
+	return ok
+}
+
+func checkBroadcasterID(t *testing.T, r *http.Request, want string) bool {
+	t.Helper()
+	if got := r.URL.Query().Get("broadcaster_id"); got != want {
+		t.Errorf("broadcaster_id = %q, want %s", got, want)
+		return false
+	}
+	return true
 }
 
 func TestHelixChatAssetsClientDeduplicatesMetadataOptions(t *testing.T) {

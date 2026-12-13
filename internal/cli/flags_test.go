@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/cli/account"
+	"github.com/worxbend/twi/internal/cli/parse"
 )
 
 // --channel and --channels accumulate into one list, so a comma-separated
@@ -18,7 +19,7 @@ import (
 func TestChatChannelFlagsAccumulateAndSplitCommas(t *testing.T) {
 	t.Parallel()
 	var channels []string
-	flags := channelListFlag(&channels)
+	flags := parse.ChannelList(&channels)
 	for _, value := range []string{"one", "#two,three", " four "} {
 		if err := flags.Set(value); err != nil {
 			t.Fatalf("Set(%q) error = %v", value, err)

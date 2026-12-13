@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
@@ -33,6 +35,11 @@ type shellHarness struct {
 	// delivered records every message run fed back to Update, in order,
 	// including ones the runtime acts on and the model ignores (tea.RawMsg).
 	delivered []tea.Msg
+}
+
+func newHarness(t *testing.T, model shellModel) *shellHarness {
+	t.Helper()
+	return &shellHarness{t: t, m: model}
 }
 
 func newMockHarness(t *testing.T, channel string, cfg config.Config, clock reveal.Clock) *shellHarness {
@@ -144,8 +151,8 @@ func chatRows(m shellModel, layout shellLayout) []string {
 	blocks := visibleChatRowBlocks(m, layout)
 
 	rows := styleChatRowWindow(m, blocks, rowWidth, 0, -1)
-	if len(rows) == 0 && active.messageFilters.active() {
-		rows = append(rows, backgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background))
+	if len(rows) == 0 && active.messageFilters.Active() {
+		rows = append(rows, widget.BackgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background))
 	}
 	return rows
 }
@@ -180,7 +187,7 @@ func (h *shellHarness) sending() *sendPipeline {
 	return &activeChannelState(h.m).sending
 }
 
-func (h *shellHarness) filters() *messageFilterSet {
+func (h *shellHarness) filters() *timeline.MessageFilterSet {
 	return &activeChannelState(h.m).messageFilters
 }
 
@@ -198,7 +205,7 @@ func (h *shellHarness) messages() []twitch.ChatMessage {
 func (h *shellHarness) notice() string {
 	var texts []string
 	channelNotice := h.m.channels.activeState().composer.notice
-	for _, notice := range liveNotices(h.m.frames.lastFrameAt, channelNotice, h.m.settings.notice) {
+	for _, notice := range widget.LiveNotices(h.m.frames.lastFrameAt, channelNotice, h.m.settings.notice) {
 		texts = append(texts, notice.Text)
 	}
 	return strings.Join(texts, " | ")
@@ -241,6 +248,53 @@ func (h *shellHarness) overlayOpen(kind overlayKind) bool {
 // channel returns the named channel's state, or nil when the shell has none.
 func (h *shellHarness) channel(name string) *channelState {
 	return h.m.channels.states[twitch.ChannelKey(name)]
+}
+
+// Package-level harness helpers keep shellHarness within the 25-method budget
+// while still shielding tests from shellModel and channelState internals.
+
+func harnessActiveChannel(h *shellHarness) string {
+	return activeChannelName(h.m)
+}
+
+func harnessReplyTargetID(h *shellHarness) string {
+	if reply := h.reply(); reply != nil {
+		return reply.MessageID
+	}
+	return ""
+}
+
+func harnessUnreadCount(h *shellHarness, name string) int {
+	if state := h.channel(name); state != nil {
+		return state.timeline.unread
+	}
+	return 0
+}
+
+func harnessLeftClick(h *shellHarness, x, y int) tea.Cmd {
+	h.t.Helper()
+	return h.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+func harnessWheel(h *shellHarness, x, y int, button tea.MouseButton) tea.Cmd {
+	h.t.Helper()
+	return h.send(tea.MouseWheelMsg{X: x, Y: y, Button: button})
+}
+
+func harnessSeedSettled(h *shellHarness, messages []twitch.ChatMessage) {
+	activeChannelState(h.m).timeline.seedSettled(messages)
+}
+
+func harnessSetScroll(h *shellHarness, offset int) {
+	activeChannelState(h.m).timeline.scrollOffset = offset
+}
+
+func harnessActiveRoster(h *shellHarness) *timeline.Roster {
+	return activeChannelState(h.m).roster
+}
+
+func harnessChatText(h *shellHarness) string {
+	return ansi.Strip(strings.Join(h.chatRows(), "\n"))
 }
 
 // The helpers below are the only test code that knows how stream info, the
@@ -333,13 +387,13 @@ func setLoadedStreamMarkers(m *shellModel, markers []broadcast.StreamMarker, sel
 // setStreamMarkerCreateError shows a finished create that failed with message.
 func setStreamMarkerCreateError(m *shellModel, message string) {
 	m.markers.loaded = true
-	m.markers.createErr = message
+	m.markers.create = failedResult(message)
 }
 
 // setStreamMarkerCreated shows a finished create that succeeded.
 func setStreamMarkerCreated(m *shellModel) {
 	m.markers.loaded = true
-	m.markers.createOK = true
+	m.markers.create = asyncResult{status: asyncSucceeded}
 }
 
 func TestShellHarnessRunFlattensBatchesAndFeedsMessagesBack(t *testing.T) {

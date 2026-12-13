@@ -6,10 +6,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 // TestPrivateStateMessages pins the messages for each private-file rule the
@@ -51,7 +55,14 @@ func TestPrivateStateMessages(t *testing.T) {
 				t.Fatal(err)
 			}
 			tc.prepare(t, dir)
-			assertStateMessage(t, tc.run.call(testStore(root)), tc.want)
+			err := tc.run.call(testStore(root))
+			assertStateMessage(t, err, tc.want)
+			assertLocalFailure(t, err)
+			if strings.Contains(tc.name, "open ") {
+				if !errors.Is(err, privatefs.ErrInsecure) {
+					t.Fatalf("%s: errors.Is(err, privatefs.ErrInsecure) = false; err=%v", tc.name, err)
+				}
+			}
 		})
 	}
 }
@@ -128,5 +139,36 @@ func assertStateMessage(t *testing.T, err error, want string) {
 	t.Helper()
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v, want %q", err, want)
+	}
+}
+
+func assertLocalFailure(t *testing.T, err error) {
+	t.Helper()
+	var local interface{ LocalFailure() bool }
+	if !errors.As(err, &local) || !local.LocalFailure() {
+		t.Fatalf("error %v (%T) does not report LocalFailure() == true", err, err)
+	}
+}
+
+func TestJournalFileMapReadError(t *testing.T) {
+	t.Parallel()
+	j := journalFile{limit: 64, insecure: "insecure journal", oversized: "oversized journal", invalid: "invalid journal"}
+
+	tooLarge := j.mapReadError(fmt.Errorf("read: %w", privatefs.ErrTooLarge))
+	assertStateMessage(t, tooLarge, "oversized journal")
+	assertLocalFailure(t, tooLarge)
+	if !errors.Is(tooLarge, privatefs.ErrTooLarge) {
+		t.Fatalf("tooLarge lost privatefs.ErrTooLarge: %v", tooLarge)
+	}
+
+	insecure := j.mapReadError(fmt.Errorf("read: %w", privatefs.ErrInsecure))
+	assertStateMessage(t, insecure, "insecure journal")
+	assertLocalFailure(t, insecure)
+	if !errors.Is(insecure, privatefs.ErrInsecure) {
+		t.Fatalf("insecure lost privatefs.ErrInsecure: %v", insecure)
+	}
+
+	if got := j.mapReadError(context.Canceled); !errors.Is(got, context.Canceled) {
+		t.Fatalf("mapReadError(context.Canceled) = %v, want context.Canceled", got)
 	}
 }

@@ -4,9 +4,11 @@ package debuglog
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 )
 
 func TestOpenDebugLoggerUnixCreatesPrivateParentAndFile(t *testing.T) {
+	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "nested", "debug.log")
 
 	logger, closeLog, err := Open(logPath, nil, redactPathForTest)
@@ -50,6 +53,7 @@ func TestOpenDebugLoggerUnixCreatesPrivateParentAndFile(t *testing.T) {
 }
 
 func TestOpenDebugLogFileUnixRejectsExistingGroupReadableFileWithRedactedPath(t *testing.T) {
+	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "debug.log?client_secret=debug-path-secret")
 	if err := os.WriteFile(logPath, []byte("existing\n"), fileMode); err != nil {
 		t.Fatal(err)
@@ -72,6 +76,7 @@ func TestOpenDebugLogFileUnixRejectsExistingGroupReadableFileWithRedactedPath(t 
 }
 
 func TestOpenDebugLogFileUnixRejectsDirectoryWithRedactedPath(t *testing.T) {
+	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "debug.log?code=debug-dir-secret")
 	if err := os.Mkdir(logPath, dirMode); err != nil {
 		t.Fatal(err)
@@ -91,6 +96,7 @@ func TestOpenDebugLogFileUnixRejectsDirectoryWithRedactedPath(t *testing.T) {
 }
 
 func TestOpenDebugLogFileUnixRejectsSymlinkWithRedactedPath(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	targetPath := filepath.Join(dir, "target.log")
 	if err := os.WriteFile(targetPath, []byte("target\n"), fileMode); err != nil {
@@ -125,6 +131,7 @@ func TestOpenDebugLogFileUnixRejectsSymlinkWithRedactedPath(t *testing.T) {
 // open moved here (T-076); a change to any of them is a policy change.
 
 func TestOpenDebugLogFileUnixPermissionRule(t *testing.T) {
+	t.Parallel()
 	const permErr = "allow group/other access; require private user-only permissions: "
 	tests := []struct {
 		name    string
@@ -167,6 +174,7 @@ func TestOpenDebugLogFileUnixPermissionRule(t *testing.T) {
 }
 
 func TestOpenDebugLogFileUnixAppendsToExistingPrivateFile(t *testing.T) {
+	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 	if err := os.WriteFile(logPath, []byte("existing\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -196,6 +204,7 @@ func TestOpenDebugLogFileUnixAppendsToExistingPrivateFile(t *testing.T) {
 // the kernel refusal (ELOOP from O_NOFOLLOW): the exclusive create fails on
 // the existing link, and the no-follow reopen must refuse it too.
 func TestOpenDebugLogFileUnixRejectsDanglingSymlinkWithoutCreatingTarget(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	targetPath := filepath.Join(dir, "missing.log")
 	logPath := filepath.Join(dir, "debug.log")
@@ -217,6 +226,7 @@ func TestOpenDebugLogFileUnixRejectsDanglingSymlinkWithoutCreatingTarget(t *test
 }
 
 func TestOpenDebugLogFileUnixRejectsFIFOWithoutBlocking(t *testing.T) {
+	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "debug.log")
 	if err := unix.Mkfifo(logPath, 0o600); err != nil {
 		t.Fatal(err)
@@ -246,6 +256,7 @@ func TestOpenDebugLogFileUnixRejectsFIFOWithoutBlocking(t *testing.T) {
 // TestOpenDebugLoggerUnixFollowsSymlinkedParentDirectory pins that only the
 // final path component is refused as a symlink; ancestors are not checked.
 func TestOpenDebugLoggerUnixFollowsSymlinkedParentDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	realDir := filepath.Join(dir, "real")
 	if err := os.Mkdir(realDir, 0o700); err != nil {
@@ -269,6 +280,7 @@ func TestOpenDebugLoggerUnixFollowsSymlinkedParentDirectory(t *testing.T) {
 // TestOpenDebugLoggerUnixLeavesExistingParentModeAlone pins that an existing
 // parent directory is neither checked nor chmodded.
 func TestOpenDebugLoggerUnixLeavesExistingParentModeAlone(t *testing.T) {
+	t.Parallel()
 	parent := filepath.Join(t.TempDir(), "logs")
 	if err := os.Mkdir(parent, 0o700); err != nil {
 		t.Fatal(err)
@@ -288,5 +300,50 @@ func TestOpenDebugLoggerUnixLeavesExistingParentModeAlone(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0o755 {
 		t.Fatalf("existing parent dir mode = %04o, want it left at 0755", got)
+	}
+}
+
+type fakeOwnedInfo struct {
+	mode fs.FileMode
+	uid  uint32
+}
+
+func (f fakeOwnedInfo) Name() string       { return "debug.log" }
+func (f fakeOwnedInfo) Size() int64        { return 0 }
+func (f fakeOwnedInfo) Mode() fs.FileMode  { return f.mode }
+func (f fakeOwnedInfo) ModTime() time.Time { return time.Time{} }
+func (f fakeOwnedInfo) IsDir() bool        { return f.mode.IsDir() }
+func (f fakeOwnedInfo) Sys() any           { return &syscall.Stat_t{Uid: f.uid} }
+
+func TestValidateInfoRejectsForeignOwner(t *testing.T) {
+	t.Parallel()
+	target := logFile{path: "/tmp/debug.log", redact: redactPathForTest}
+	foreign := fakeOwnedInfo{mode: 0o600, uid: uint32(os.Geteuid()) + 1}
+	err := target.validateInfo(foreign)
+	if err == nil || !strings.Contains(err.Error(), "must belong to the current user") {
+		t.Fatalf("validateInfo(foreign) = %v, want ownership error", err)
+	}
+	owned := fakeOwnedInfo{mode: 0o600, uid: uint32(os.Geteuid())}
+	if err := target.validateInfo(owned); err != nil {
+		t.Fatalf("validateInfo(owned) = %v, want nil", err)
+	}
+}
+
+func TestOpenFileDefaultsNilRedactPath(t *testing.T) {
+	t.Parallel()
+	logPath := filepath.Join(t.TempDir(), "debug.log?access_token=top-secret-token")
+	if err := os.WriteFile(logPath, []byte("existing\n"), fileMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(logPath, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	file, err := OpenFile(logPath, nil)
+	if err == nil {
+		_ = file.Close()
+		t.Fatal("OpenFile succeeded, want private-permission failure")
+	}
+	if strings.Contains(err.Error(), "top-secret-token") {
+		t.Fatalf("OpenFile(nil redactPath) leaked secret in error: %v", err)
 	}
 }

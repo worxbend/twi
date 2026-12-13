@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/parse"
 )
 
 // TestValidateProducerInputPinsItsMessages pins the record rules of
@@ -18,7 +19,7 @@ import (
 func TestValidateProducerInputPinsItsMessages(t *testing.T) {
 	t.Parallel()
 	irc := producerOptions{producerAuth: producerAuth{transport: automation.TransportIRC}, producerInput: producerInput{inputFormat: "lines", action: true}}
-	jsonl := producerOptions{producerAuth: producerAuth{transport: automation.TransportHelix}, producerInput: producerInput{inputFormat: "jsonl"}, dataOptions: dataOptions{channels: stringList{"alpha"}}}
+	jsonl := producerOptions{producerAuth: producerAuth{transport: automation.TransportHelix}, producerInput: producerInput{inputFormat: "jsonl"}, dataOptions: dataOptions{channels: parse.StringList{"alpha"}}}
 	for _, tt := range []struct {
 		name, raw    string
 		o            producerOptions
@@ -50,5 +51,21 @@ func TestValidateProducerInputPinsItsMessages(t *testing.T) {
 				t.Fatalf("validateProducerInput = %v, %v; want channels %v", channels, err, tt.wantChannels)
 			}
 		})
+	}
+}
+
+func TestDeliveryOpenDiagnosticCodeMapsNonAuthOutcomes(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		code exitCode
+		want string
+	}{
+		{exitAuth, "auth_failed"},
+		{exitLocalIO, "credentials_error"},
+		{exitUnavailable, "connection_failed"},
+	} {
+		if got := deliveryOpenDiagnosticCode(tt.code); got != tt.want {
+			t.Errorf("deliveryOpenDiagnosticCode(%v) = %q, want %q", tt.code, got, tt.want)
+		}
 	}
 }

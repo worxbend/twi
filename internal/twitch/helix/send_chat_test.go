@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -136,6 +137,31 @@ func TestSharedChatParameterAbsentForUserAndExplicitForApp(t *testing.T) {
 		}
 		if value != nil && (!present || actual != *value) {
 			t.Fatalf("app isolation flag lost: %s", payload)
+		}
+	}
+}
+
+func TestSendChatRedactsBothRequestAndRotatedLiveToken(t *testing.T) {
+	t.Parallel()
+	currentToken := "old-inflight-token"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		currentToken = "new-rotated-token"
+		fmt.Fprint(w, `{"data":[{"is_sent":false,"drop_reason":{"code":"code-old-inflight-token","message":"rejected old-inflight-token and new-rotated-token"}}]}`)
+	}))
+	defer server.Close()
+
+	client := NewSendChatClient(ClientConfig{
+		Endpoint:         server.URL,
+		ClientID:         "client",
+		OAuthTokenSource: func() string { return currentToken },
+	})
+	receipt, err := client.Send(context.Background(), SendChatRequest{BroadcasterID: "1", SenderID: "2", Message: "hi"})
+	if err != nil {
+		t.Fatalf("Send error = %v", err)
+	}
+	for _, leaked := range []string{"old-inflight-token", "new-rotated-token"} {
+		if strings.Contains(receipt.DropCode+" "+receipt.DropMessage, leaked) {
+			t.Fatalf("receipt leaked %q: %#v", leaked, receipt)
 		}
 	}
 }

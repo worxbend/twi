@@ -130,3 +130,34 @@ func TestSplitTextFragmentsRequiresMentionLeftBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestIsMentionPartRejectsMultiRuneCombiningClusters(t *testing.T) {
+	cases := []struct {
+		cluster string
+		want    bool
+	}{
+		{"a", true},
+		{"_", true},
+		{"ë", true},
+		{"", false},
+		{"e\u0301", false},
+		{"1\ufe0f\u20e3", false},
+	}
+	for _, tc := range cases {
+		if got := isMentionPart(tc.cluster); got != tc.want {
+			t.Fatalf("isMentionPart(%q) = %v, want %v", tc.cluster, got, tc.want)
+		}
+	}
+
+	opts := DefaultOptions(80).normalized()
+	var mentions []string
+	for _, fragment := range splitTextFragments("@ae\u0301 @Zoë @1\ufe0f\u20e3", opts) {
+		if fragment.Kind == FragmentMention {
+			mentions = append(mentions, fragment.Text)
+		}
+	}
+	want := []string{"@a", "@Zoë"}
+	if !reflect.DeepEqual(mentions, want) {
+		t.Fatalf("mentions = %#v, want %#v", mentions, want)
+	}
+}

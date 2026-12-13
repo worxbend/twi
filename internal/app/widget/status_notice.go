@@ -10,7 +10,7 @@ import "time"
 // notice (shellSettings.notice) and each channel one of its own
 // (composerDraft.notice).
 
-// noticeKind says what a notice reports. It picks the notice's colour, and a
+// NoticeKind says what a notice reports. It picks the notice's colour, and a
 // progress notice waits for its result instead of expiring.
 type NoticeKind int
 
@@ -21,18 +21,18 @@ const (
 	NoticeError
 )
 
-// statusNoticeLifetime is how long a finished notice stays in the status
+// StatusNoticeLifetime is how long a finished notice stays in the status
 // line, measured on the frame clock.
 const StatusNoticeLifetime = 10 * time.Second
 
-// statusNotice is one notice. at is the frame clock when it was raised.
+// StatusNotice is one notice. At is the frame clock when it was raised.
 type StatusNotice struct {
 	Kind NoticeKind
 	Text string
 	At   time.Time
 }
 
-// visible reports whether the notice still shows at now, a frame clock time.
+// Visible reports whether the notice still shows at now, a frame clock time.
 // The zero time means the frame clock is stopped (motion off), and then a
 // notice stays until another replaces it, as it has no clock to expire by.
 func (n StatusNotice) Visible(now time.Time) bool {
@@ -46,7 +46,7 @@ func (n StatusNotice) Visible(now time.Time) bool {
 	}
 }
 
-// liveNotices keeps the notices still visible at now, in order.
+// LiveNotices keeps the notices still visible at now, in order.
 func LiveNotices(now time.Time, notices ...StatusNotice) []StatusNotice {
 	live := make([]StatusNotice, 0, len(notices))
 	for _, notice := range notices {

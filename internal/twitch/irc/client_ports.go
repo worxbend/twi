@@ -2,6 +2,7 @@ package irc
 
 import (
 	"context"
+	"strings"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
@@ -71,5 +72,13 @@ func managedSessionFactory(quota *sendquota.Store) sessionFactory {
 		session := newManagedSession(username, token, channels, onConnect, onMessage)
 		session.reserve = connectionPermits(quota, username)
 		return session
+	}
+}
+
+// connectionPermits takes username's IRC connection permits from quota.
+func connectionPermits(quota *sendquota.Store, username string) func(context.Context, sendquota.ConnectionKind, int) error {
+	account := strings.ToLower(username)
+	return func(ctx context.Context, kind sendquota.ConnectionKind, count int) error {
+		return quota.AcquireConnection(ctx, account, kind, count)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/assets"
 )
 
@@ -13,7 +14,7 @@ import (
 type emotePickerState struct {
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
-	filterList
+	widget.FilterList
 }
 
 func toggleEmotePicker(m *shellModel) {
@@ -33,8 +34,8 @@ func handleEmotePickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		return executeEmotePickerSelection(m)
 	}
-	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(""))
-	handleFilterListKey(msg, &m.overlays.emotePicker.filterList, func() int { return len(visibleEmotePickerEntries(*m)) }, page)
+	page := widget.FilterListPage(m.layout().overlay.contentHeight, widget.FilterListHeaderRows(""))
+	widget.HandleFilterListKey(msg, &m.overlays.emotePicker.FilterList, func() int { return len(visibleEmotePickerEntries(*m)) }, page)
 	return nil
 }
 
@@ -71,24 +72,24 @@ func executeEmotePickerSelection(m *shellModel) tea.Cmd {
 		closeOverlay(m, overlayEmotes)
 		return nil
 	}
-	insertComposerText(m, entries[drawnSelection(m.overlays.emotePicker.Selected, len(entries))].Name+" ")
+	insertComposerText(m, entries[widget.DrawnSelection(m.overlays.emotePicker.Selected, len(entries))].Name+" ")
 	closeOverlay(m, overlayEmotes)
 	return nil
 }
 
 func emotePickerView(m shellModel, layout shellLayout) string {
-	return renderOverlayPane(m, overlayPaneSpec{
+	return renderOverlayPane(m, layout, overlayPaneSpec{
 		icon:   m.paneIcon(paneEmotes),
 		title:  "Emote Search",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return stylePickerLines(tokens(m), emotePickerRows(m, width, height), width)
+			return widget.StylePickerLines(tokens(m), emotePickerRows(m, width, height), width)
 		},
 	})
 }
 
-func emotePickerRows(m shellModel, width, height int) filterListRows {
+func emotePickerRows(m shellModel, width, height int) widget.FilterListRows {
 	header := " Emote search"
 	if query := m.overlays.emotePicker.Query; query != "" {
 		header += ": " + query
@@ -98,6 +99,6 @@ func emotePickerRows(m shellModel, width, height int) filterListRows {
 	for i, entry := range entries {
 		labels[i] = entry.Name
 	}
-	view := filterListView{Header: header, Labels: labels, Selected: m.overlays.emotePicker.Selected, Empty: filterListEmptyRow}
+	view := widget.FilterListView{Header: header, Labels: labels, Selected: m.overlays.emotePicker.Selected, Empty: widget.FilterListEmptyRow}
 	return view.Rows(width, height)
 }

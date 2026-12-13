@@ -50,6 +50,8 @@ type ChannelLease struct {
 	errors    chan error
 	closed    bool
 	reclaimed int
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // ReserveChannels leases channels for account until Close. The lease counts
@@ -110,26 +112,23 @@ func (l *ChannelLease) Remove(ctx context.Context, channel string) error {
 	return l.update(ctx, next, false)
 }
 func (l *ChannelLease) Close() error {
-	l.mu.Lock()
-	if l.closed {
-		l.mu.Unlock()
-		return nil
-	}
-	l.closed = true
-	cancel := l.cancel
-	l.mu.Unlock()
-	if cancel != nil {
-		cancel()
-		<-l.done
-	}
-	ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
-	defer stop()
-	l.mu.Lock()
-	err := l.update(ctx, nil, true)
-	l.release()
-	_ = os.Remove(l.path + "-" + l.id + ".lease")
-	l.mu.Unlock()
-	return err
+	l.closeOnce.Do(func() {
+		if l.cancel != nil {
+			l.cancel()
+			<-l.done
+		}
+		ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		defer stop()
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.closed = true
+		l.closeErr = l.update(ctx, nil, true)
+		if l.release != nil {
+			l.release()
+		}
+		_ = os.Remove(l.path + "-" + l.id + ".lease")
+	})
+	return l.closeErr
 }
 func (l *ChannelLease) heartbeat(ctx context.Context) {
 	defer close(l.done)
@@ -170,43 +169,15 @@ func (l *ChannelLease) update(ctx context.Context, channels []string, remove boo
 		return err
 	}
 	now := l.now()
-	kept := journal.Leases[:0]
-	for _, record := range journal.Leases {
-		if record.ID == l.id {
-			continue
-		}
-		if now.Sub(record.Heartbeat) >= leaseStaleAfter {
-			held, err := leaseLockHeld(l.path + "-" + record.ID + ".lease")
-			if err != nil {
-				return err
-			}
-			if !held {
-				l.reclaimed++
-				_ = os.Remove(l.path + "-" + record.ID + ".lease")
-				continue
-			}
-		}
-		kept = append(kept, record)
+	kept, reclaimedIDs, err := partitionLeases(l.path, l.id, journal.Leases, now)
+	if err != nil {
+		return err
 	}
-	canonical := make([]string, 0, len(channels))
-	seen := map[string]bool{}
-	for _, channel := range channels {
-		channel = twitch.ChannelKey(channel)
-		if channel != "" && !seen[channel] {
-			seen[channel] = true
-			canonical = append(canonical, channel)
-		}
-	}
+	canonical := canonicalizeChannels(channels)
 	if !remove {
 		kept = append(kept, channelLeaseRecord{ID: l.id, PID: os.Getpid(), Channels: canonical, Heartbeat: now})
 	}
-	rooms := map[string]bool{}
-	for _, record := range kept {
-		for _, channel := range record.Channels {
-			rooms[channel] = true
-		}
-	}
-	if len(rooms) > twitch.MaxJoinedChannels {
+	if countDistinctRooms(kept) > twitch.MaxJoinedChannels {
 		return ErrChannelLimit
 	}
 	if len(kept) > 1000 {
@@ -216,7 +187,56 @@ func (l *ChannelLease) update(ctx context.Context, channels []string, remove boo
 		return err
 	}
 	l.channels = canonical
+	l.reclaimed += len(reclaimedIDs)
+	for _, id := range reclaimedIDs {
+		_ = os.Remove(l.path + "-" + id + ".lease")
+	}
 	return nil
+}
+
+func partitionLeases(path, selfID string, leases []channelLeaseRecord, now time.Time) ([]channelLeaseRecord, []string, error) {
+	kept := make([]channelLeaseRecord, 0, len(leases))
+	var reclaimedIDs []string
+	for _, record := range leases {
+		if record.ID == selfID {
+			continue
+		}
+		if now.Sub(record.Heartbeat) >= leaseStaleAfter {
+			held, err := leaseLockHeld(path + "-" + record.ID + ".lease")
+			if err != nil {
+				return nil, nil, err
+			}
+			if !held {
+				reclaimedIDs = append(reclaimedIDs, record.ID)
+				continue
+			}
+		}
+		kept = append(kept, record)
+	}
+	return kept, reclaimedIDs, nil
+}
+
+func canonicalizeChannels(channels []string) []string {
+	canonical := make([]string, 0, len(channels))
+	seen := make(map[string]bool, len(channels))
+	for _, channel := range channels {
+		channel = twitch.ChannelKey(channel)
+		if channel != "" && !seen[channel] {
+			seen[channel] = true
+			canonical = append(canonical, channel)
+		}
+	}
+	return canonical
+}
+
+func countDistinctRooms(leases []channelLeaseRecord) int {
+	rooms := map[string]bool{}
+	for _, record := range leases {
+		for _, channel := range record.Channels {
+			rooms[channel] = true
+		}
+	}
+	return len(rooms)
 }
 func readLeaseJournal(path string) (channelLeaseJournal, error) {
 	var journal channelLeaseJournal

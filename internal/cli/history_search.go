@@ -7,6 +7,7 @@ import (
 	"io"
 	"syscall"
 
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/output"
 )
 
@@ -16,8 +17,8 @@ func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout
 	addDataFlags(fs, &o, true)
 	phrase := fs.String("query", "", "literal phrase to search in captured messages")
 	limit := fs.Int("limit", 100, "maximum results, 1 to 1000")
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
-		return parseExit(err)
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
+		return parse.Exit(err)
 	}
 	if err := validateDataOptions(&o); err != nil {
 		dataDiagnostic(stderr, o, "invalid_arguments", err)

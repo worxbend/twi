@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"context"
+	"errors"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
@@ -27,9 +28,29 @@ type LoginService struct {
 	OpenBrowser func(ctx context.Context, url string) error
 }
 
+func (s LoginService) validate() error {
+	if err := s.LoginSession.validate(); err != nil {
+		return err
+	}
+	if s.Flow == nil {
+		return errors.New("browser login requires a login flow")
+	}
+	if s.Callback == nil {
+		return errors.New("browser login requires a callback listener")
+	}
+	if s.OpenBrowser == nil {
+		return errors.New("browser login requires a browser opener")
+	}
+	return nil
+}
+
 // Run logs in with request. Every error is a *LoginError naming the failed
 // step; nothing is saved unless every step before StepSave succeeded.
 func (s LoginService) Run(parent context.Context, request auth.LoginRequest) (auth.LoginResult, error) {
+	if err := s.validate(); err != nil {
+		return auth.LoginResult{}, &LoginError{Step: StepBegin, Err: err}
+	}
+	s.LoginSession = s.LoginSession.withDefaults()
 	ctx, cancel := s.WithTimeout(parent, s.Timeout)
 	defer cancel()
 
@@ -59,11 +80,14 @@ func (s LoginService) begin(ctx context.Context, request auth.LoginRequest) (aut
 	if err != nil {
 		return challenge, nil, &LoginError{Step: StepBegin, Err: err}
 	}
+	s.Events.Learn(challenge.AuthorizationURL, challenge.State)
 	waiter, err := s.Callback(request.RedirectURI, challenge.State)
 	if err != nil {
 		return challenge, nil, &LoginError{Step: StepPrepareCallback, Err: err}
 	}
-	s.Events.Learn(challenge.AuthorizationURL, challenge.State)
+	if waiter == nil {
+		return challenge, nil, &LoginError{Step: StepPrepareCallback, Err: errors.New("callback listener returned nil waiter")}
+	}
 	s.Events.Reached(ctx, LoginEvent{Step: StepBegin, Scopes: challenge.Scopes, ExpiresAt: challenge.ExpiresAt})
 	return challenge, waiter, nil
 }

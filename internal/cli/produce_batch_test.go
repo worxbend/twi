@@ -159,12 +159,12 @@ func TestForEachFileRecordEarlyStopExitsReaderGoroutine(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				seen := 0
-				err := forEachFileRecord(context.Background(), tt.path, strings.NewReader(content), "newline", func(context.Context, []byte) bool {
+				err := batchRecordReader{stdin: strings.NewReader(content), delimiter: "newline"}.forEachFile(context.Background(), tt.path, func(context.Context, []byte) bool {
 					seen++
 					return false
 				})
 				if !errors.Is(err, errBatchStopped) || seen != 1 {
-					t.Fatalf("forEachFileRecord = %v (seen=%d), want errBatchStopped after 1 record", err, seen)
+					t.Fatalf("forEachFile = %v (seen=%d), want errBatchStopped after 1 record", err, seen)
 				}
 			})
 		})

@@ -11,4 +11,4 @@ func NewWizard(reader *bufio.Reader, stdout io.Writer) Wizard {
 }
 
 // Channels are the default channels selected by the setup flags.
-func (o setupFlagOptions) Channels() []string { return o.channels }
+func (o SetupFlagOptions) Channels() []string { return o.channels }

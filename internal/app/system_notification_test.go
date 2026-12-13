@@ -9,7 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -18,12 +18,11 @@ func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
-	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
-	model.width = 120
-	model.focus = focusComposer
+	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
+	h.m.width = 120
+	h.m.focus = focusComposer
 
-	updated, cmd := model.Update(chatClientMessageMsg{message: raidSystemEventMessage("example"), ok: true})
-	model = updated.(shellModel)
+	cmd := h.send(chatClientMessageMsg{message: raidSystemEventMessage("example"), ok: true})
 	if cmd == nil {
 		t.Fatal("composer-focused live system event returned nil command, want notification command")
 	}
@@ -34,11 +33,11 @@ func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 	if got, want := notifier.notifications[0].EventID, "raid"; got != want {
 		t.Fatalf("notification event = %q, want %q", got, want)
 	}
-	if model.notifications.Last == nil || model.notifications.Last.Title != "Raid in #example" {
-		t.Fatalf("last notification = %#v, want raid summary", model.notifications.Last)
+	if h.m.notifications.Last == nil || h.m.notifications.Last.Title != "Raid in #example" {
+		t.Fatalf("last notification = %#v, want raid summary", h.m.notifications.Last)
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "notify: Raid in #example") {
-		t.Fatalf("view missing notification summary:\n%s", ansi.Strip(model.View().Content))
+	if !strings.Contains(h.view(), "notify: Raid in #example") {
+		t.Fatalf("view missing notification summary:\n%s", h.view())
 	}
 }
 
@@ -46,13 +45,11 @@ func TestLiveShellNotifiesSystemEventWhenTerminalBlurred(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
-	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
-	model.focus = focusChat
+	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
+	h.m.focus = focusChat
 
-	updated, _ := model.Update(tea.BlurMsg{})
-	model = updated.(shellModel)
-	updated, cmd := model.Update(chatArrived(raidSystemEventMessage("example")))
-	model = updated.(shellModel)
+	h.send(tea.BlurMsg{})
+	cmd := h.send(chatArrived(raidSystemEventMessage("example")))
 	if cmd == nil {
 		t.Fatal("blurred system event returned nil command, want notification command")
 	}
@@ -61,9 +58,8 @@ func TestLiveShellNotifiesSystemEventWhenTerminalBlurred(t *testing.T) {
 		t.Fatalf("notifications = %d, want %d", got, want)
 	}
 
-	updated, _ = model.Update(tea.FocusMsg{})
-	model = updated.(shellModel)
-	if !model.terminalFocused {
+	h.send(tea.FocusMsg{})
+	if !h.m.terminalFocused {
 		t.Fatal("terminalFocused = false after FocusMsg, want true")
 	}
 }
@@ -73,11 +69,10 @@ func TestLiveShellNotifiesSystemEventForInactiveChannel(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	notifier := &appFakeSystemNotifier{}
-	model := newLiveModelWithClockAndOptions("alpha", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
-	model.focus = focusChat
+	h := newLiveHarnessWithOptions(t, "alpha", cfg, nil, ClientOptions{SystemNotifier: notifier})
+	h.m.focus = focusChat
 
-	updated, cmd := model.Update(chatArrived(raidSystemEventMessage("beta")))
-	model = updated.(shellModel)
+	cmd := h.send(chatArrived(raidSystemEventMessage("beta")))
 	if cmd == nil {
 		t.Fatal("inactive-channel system event returned nil command, want notification command")
 	}
@@ -88,7 +83,7 @@ func TestLiveShellNotifiesSystemEventForInactiveChannel(t *testing.T) {
 	if got, want := notifier.notifications[0].Channel, "beta"; got != want {
 		t.Fatalf("notification channel = %q, want %q", got, want)
 	}
-	if got, want := model.channels.ensure("beta").timeline.unread, 1; got != want {
+	if got, want := harnessUnreadCount(h, "beta"), 1; got != want {
 		t.Fatalf("beta unread = %d, want %d", got, want)
 	}
 }
@@ -97,19 +92,17 @@ func TestLiveShellDoesNotNotifyActiveSystemEventWhenChatFocused(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
-	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
-	model.focus = focusChat
+	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
+	h.m.focus = focusChat
 
-	updated, cmd := model.Update(chatArrived(raidSystemEventMessage("example")))
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.send(chatArrived(raidSystemEventMessage("example"))); cmd != nil {
 		t.Fatalf("active focused system event returned command %#v, want nil", cmd)
 	}
 	if len(notifier.notifications) != 0 {
 		t.Fatalf("notifications = %#v, want none", notifier.notifications)
 	}
-	if model.notifications.Last != nil {
-		t.Fatalf("last notification = %#v, want nil", model.notifications.Last)
+	if h.m.notifications.Last != nil {
+		t.Fatalf("last notification = %#v, want nil", h.m.notifications.Last)
 	}
 }
 
@@ -117,16 +110,15 @@ func TestLiveShellDoesNotNotifyPlainNoticeWhenComposerFocused(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
-	model := newLiveModelWithClockAndOptions("example", cfg, nil, nil, ClientOptions{SystemNotifier: notifier})
-	model.focus = focusComposer
+	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
+	h.m.focus = focusComposer
 
-	updated, cmd := model.Update(chatArrived(twitch.ChatMessage{
+	cmd := h.send(chatArrived(twitch.ChatMessage{
 		ID:      "notice-1",
 		Channel: "example",
 		Text:    "routine Twitch notice",
 		Type:    twitch.MessageTypeNotice,
 	}))
-	model = updated.(shellModel)
 	if cmd != nil {
 		t.Fatalf("plain notice returned command %#v, want nil", cmd)
 	}
@@ -208,9 +200,9 @@ func TestLiveShellCoalescesABurstOfOneEventKind(t *testing.T) {
 		t.Fatalf("first notification title = %q, want %q", got, want)
 	}
 
-	clock.Add(systemNotificationWindow)
-	held, _ := systemNotificationFromMessage(giftSystemEventMessage("beta", 2))
-	h.run(h.send(systemNotificationFlushMsg{Held: held}))
+	clock.Add(widget.SystemNotificationWindow)
+	held, _ := widget.SystemNotificationFromMessage(giftSystemEventMessage("beta", 2))
+	h.run(h.send(widget.SystemNotificationFlushMsg{Held: held}))
 
 	if got, want := len(notifier.notifications), 2; got != want {
 		t.Fatalf("notifications after window = %d, want %d", got, want)

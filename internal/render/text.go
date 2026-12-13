@@ -4,22 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-// graphemeStrings splits text into grapheme clusters: the pieces a reader
-// perceives as single characters, which is what the renderer must not break
-// apart. A family emoji or a letter with a combining accent is one element.
-func graphemeStrings(value string) []string {
-	// A cluster holds at least one rune, so the rune count bounds the cluster
-	// count; the byte length overshoots it up to four times for non-ASCII.
-	out := make([]string, 0, utf8.RuneCountInString(value))
-	for cluster := range termtext.Clusters(value) {
-		out = append(out, cluster)
-	}
-	return out
-}
 
 // fragmentsWidth totals the cells a run of fragments reserves.
 func fragmentsWidth(fragments []Fragment) int {
@@ -33,18 +19,8 @@ func fragmentsWidth(fragments []Fragment) int {
 // isMentionPart reports whether a cluster can be part of a Twitch login, which
 // is how the renderer finds where an "@name" mention ends.
 func isMentionPart(cluster string) bool {
-	for _, r := range cluster {
-		return twitch.IsMentionRune(r)
-	}
-	return false
-}
-
-// emptyFallback substitutes fallback for an empty value.
-func emptyFallback(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
+	r, size := utf8.DecodeRuneInString(cluster)
+	return size > 0 && size == len(cluster) && twitch.IsMentionRune(r)
 }
 
 // compactWhitespace collapses every run of whitespace, newlines included, into

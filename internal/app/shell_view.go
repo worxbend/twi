@@ -51,11 +51,8 @@ func viewContent(m shellModel) string {
 		}
 		regions = append(regions, chat)
 	}
-	switch layout.bodyTab {
-	case tabStreamInfo:
-		regions = append(regions, streamInfoView(m, layout))
-	case tabMarkers:
-		regions = append(regions, streamMarkersView(m, layout))
+	if spec, ok := tabSpecFor(layout.bodyTab); ok && spec.fullBody && spec.view != nil {
+		regions = append(regions, spec.view(m, layout))
 	}
 	if layout.overlayKind != overlayNone {
 		regions = append(regions, panel.view(m, layout))
@@ -68,7 +65,7 @@ func viewContent(m shellModel) string {
 	}
 
 	joined := lipgloss.JoinVertical(lipgloss.Left, regions...)
-	return paintCanvas(joined, layout.width, clampMin(m.height, 1), canvasPaint{fg: env.palette.Foreground, bg: env.tokens.Canvas}, m.channels)
+	return paintCanvas(joined, layout.width, max(m.height, 1), canvasPaint{fg: env.palette.Foreground, bg: env.tokens.Canvas}, m.channels)
 }
 
 // canvasPaint is the frame foreground and background applied to every cell.
@@ -132,10 +129,10 @@ func canvasSGR(channels *channelStateSet, fg, bg string) (string, string, bool) 
 		return ink.prefix, ink.suffix, true
 	}
 	sentinel := lipgloss.NewStyle().Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("\x00")
-	cut := strings.IndexByte(sentinel, 0)
-	if cut < 0 {
+	prefix, suffix, ok := strings.Cut(sentinel, "\x00")
+	if !ok {
 		return "", "", false
 	}
-	channels.ink = &canvasInk{fg: fg, bg: bg, prefix: sentinel[:cut], suffix: sentinel[cut+1:]}
+	channels.ink = &canvasInk{fg: fg, bg: bg, prefix: prefix, suffix: suffix}
 	return channels.ink.prefix, channels.ink.suffix, true
 }

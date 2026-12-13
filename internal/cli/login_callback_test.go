@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
 )
 
@@ -30,7 +31,7 @@ func TestLoginGivesCallbackWaiterTheStateBeforeOpeningBrowser(t *testing.T) {
 	login.flow.QueueComplete(fakeLoginSuccess("oauth:access-secret", "refresh-secret"), nil)
 	fixtureWaiter := r.newLoginCallbackWaiter
 	var stateAtCreation string
-	r.newLoginCallbackWaiter = func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error) {
+	r.newLoginCallbackWaiter = func(redirectURI string, expectedState secret.Secret) (credentials.CallbackWaiter, error) {
 		if login.openedURL != "" {
 			t.Fatal("callback waiter was created after the browser opened")
 		}

@@ -1,7 +1,9 @@
 package timeline
 
 import (
-	"sort"
+	"cmp"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -114,12 +116,9 @@ func (r *Roster) evictOldest() {
 	if len(r.entries) <= rosterMaxEntries+rosterEvictionSlack {
 		return
 	}
-	keys := make([]string, 0, len(r.entries))
-	for key := range r.entries {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		return r.entries[keys[i]].LastSeen.Before(r.entries[keys[j]].LastSeen)
+	keys := slices.Collect(maps.Keys(r.entries))
+	slices.SortFunc(keys, func(a, b string) int {
+		return cmp.Or(r.entries[a].LastSeen.Compare(r.entries[b].LastSeen), cmp.Compare(a, b))
 	})
 	for _, key := range keys[:len(r.entries)-rosterMaxEntries] {
 		if entry := r.entries[key]; entry != nil && entry.Present {

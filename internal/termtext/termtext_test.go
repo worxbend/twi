@@ -1,6 +1,7 @@
 package termtext
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"unicode/utf8"
@@ -139,6 +140,9 @@ func TestTruncateToFractionCountsClusters(t *testing.T) {
 		{"none", "abcd", 0, ""},
 		{"below zero clamps", "abcd", -1, ""},
 		{"above one clamps", "abcd", 2, "abcd"},
+		{"nan clamps to empty", "abcd", math.NaN(), ""},
+		{"negative inf clamps to empty", "abcd", math.Inf(-1), ""},
+		{"positive inf clamps to all", "abcd", math.Inf(1), "abcd"},
 		{"empty input", "", 0.5, ""},
 		{"rounds down", "abc", 0.5, "a"},
 		{"zwj family counts once", family + "x", 0.5, family},

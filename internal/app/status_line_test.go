@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
@@ -21,16 +22,16 @@ import (
 // segment and the exact width it appears at. The last width truncates
 // nothing, so segments cut off at the thresholds are pinned too.
 var statusLineGoldenWidths = []int{
-	statusWidthChannelCount,
-	statusWidthUnreadCount,
-	statusWidthFocusOnly,
-	statusWidthFilterSummary,
-	statusWidthFeedback,
-	statusWidthNotification,
-	statusWidthCompactMetrics,
-	statusWidthFullFocusInfo,
-	statusWidthFullMetrics,
-	statusWidthDetailMultiChannel,
+	widget.StatusWidthChannelCount,
+	widget.StatusWidthUnreadCount,
+	widget.StatusWidthFocusOnly,
+	widget.StatusWidthFilterSummary,
+	widget.StatusWidthFeedback,
+	widget.StatusWidthNotification,
+	widget.StatusWidthCompactMetrics,
+	widget.StatusWidthFullFocusInfo,
+	widget.StatusWidthFullMetrics,
+	widget.StatusWidthDetailMultiChannel,
 	statusLineReadWidth,
 }
 
@@ -85,15 +86,15 @@ func TestStatusLineGolden(t *testing.T) {
 // TestRenderStatusBarNeedsNoModel draws the bar from a hand-built snapshot.
 func TestRenderStatusBarNeedsNoModel(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
-	snapshot := statusSnapshot{
-		Channel: statusChannel{Open: true, Name: "alpha", Status: livechat.ConnectionConnected, Count: 1},
+	snapshot := widget.StatusSnapshot{
+		Channel: widget.StatusChannel{Open: true, Name: "alpha", Status: livechat.ConnectionConnected, Count: 1},
 		Focus:   "chat",
 	}
 	want := " #alpha connected focus=chat" + strings.Repeat(" ", 16)
-	if got := ansi.Strip(renderStatusBar(snapshot, 44, tokens)); got != want {
+	if got := ansi.Strip(widget.RenderStatusBar(snapshot, 44, tokens)); got != want {
 		t.Fatalf("renderStatusBar = %q, want %q", got, want)
 	}
-	if got := renderStatusBar(snapshot, 0, tokens); got != "" {
+	if got := widget.RenderStatusBar(snapshot, 0, tokens); got != "" {
 		t.Fatalf("renderStatusBar at width 0 = %q, want empty", got)
 	}
 }
@@ -220,7 +221,7 @@ func statusSceneConnectedSingle(t *testing.T) *shellHarness {
 	h := statusLineHarness(t, "alpha", nil)
 	h.channel("alpha").stream = liveStatus{}
 	h.m.frames.lastFrameAt = statusLineFrameAt
-	h.m.settings.notice = statusNotice{Kind: noticeInfo, Text: "preferences saved", At: statusLineFrameAt.Add(-statusNoticeLifetime)}
+	h.m.settings.notice = widget.StatusNotice{Kind: widget.NoticeInfo, Text: "preferences saved", At: statusLineFrameAt.Add(-widget.StatusNoticeLifetime)}
 	return h
 }
 
@@ -245,7 +246,7 @@ func statusSceneAlerts(t *testing.T) *shellHarness {
 	alpha := h.channel("alpha")
 	alpha.stream = liveStatus{known: true}
 	alpha.status = livechat.ConnectionState{Status: livechat.ConnectionReconnecting, Channel: "alpha", Detail: "retrying in 2s"}
-	alpha.messageFilters.toggle(messageFilterNotices)
+	alpha.messageFilters.Toggle(timeline.MessageFilterNotices)
 	h.channel("beta").timeline.unread = 7
 	h.m.services.client = &statusLossClient{dropped: 143, malformed: 2}
 	h.m.pendingClearChat = true
@@ -260,13 +261,13 @@ func statusSceneFeedback(t *testing.T) *shellHarness {
 	h := statusLineHarness(t, "alpha", twoChannels)
 	h.m.frames.lastFrameAt = statusLineFrameAt
 	alpha := h.channel("alpha")
-	alpha.composer.notice = statusNotice{
-		Kind: noticeProgress,
+	alpha.composer.notice = widget.StatusNotice{
+		Kind: widget.NoticeProgress,
 		Text: "creating clip",
 		At:   statusLineFrameAt.Add(-time.Minute),
 	}
 	alpha.sending.feedback = "rate limited: slow down"
-	h.m.settings.notice = statusNotice{Kind: noticeSuccess, Text: "layout grouped", At: statusLineFrameAt.Add(-3 * time.Second)}
+	h.m.settings.notice = widget.StatusNotice{Kind: widget.NoticeSuccess, Text: "layout grouped", At: statusLineFrameAt.Add(-3 * time.Second)}
 	return h
 }
 
@@ -280,7 +281,7 @@ func statusSceneOfflineDetail(t *testing.T) *shellHarness {
 	})
 	h.channel("alpha").stream = liveStatus{known: true}
 	h.channel("alpha").status.Detail = "joined #alpha"
-	h.channel("beta").composer.notice = statusNotice{Kind: noticeError, Text: "beta only"}
+	h.channel("beta").composer.notice = widget.StatusNotice{Kind: widget.NoticeError, Text: "beta only"}
 	h.m.recorder = &testChatRecorder{failures: make(chan error, 1)}
 	h.m.recorderError = errors.New("disk full")
 	h.m.focus = focusSidebar

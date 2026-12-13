@@ -9,172 +9,151 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+type messageFilterMatchCase struct {
+	name         string
+	message      twitch.ChatMessage
+	filter       timeline.MessageFilter
+	mentionLogin string
+	want         bool
+}
+
+var messageFilterMatchCases = []messageFilterMatchCase{
+	{
+		name:         "mention matches configured user",
+		message:      twitch.ChatMessage{Text: "hello @twi_bot"},
+		filter:       timeline.MessageFilterMentions,
+		mentionLogin: "twi_bot",
+		want:         true,
+	},
+	{
+		name:         "mention matches adjacent mention after another mention",
+		message:      twitch.ChatMessage{Text: "@someone_else@twi_bot"},
+		filter:       timeline.MessageFilterMentions,
+		mentionLogin: "twi_bot",
+		want:         true,
+	},
+	{
+		name: "mention rejects other users when configured",
+		message: twitch.ChatMessage{
+			Fragments: []twitch.MessageFragment{{Type: twitch.FragmentMention, Text: "@someone_else"}},
+		},
+		filter:       timeline.MessageFilterMentions,
+		mentionLogin: "twi_bot",
+		want:         false,
+	},
+	{
+		name: "mention matches any mention without configured user",
+		message: twitch.ChatMessage{
+			Fragments: []twitch.MessageFragment{{Type: twitch.FragmentMention, Text: "@viewer"}},
+		},
+		filter: timeline.MessageFilterMentions,
+		want:   true,
+	},
+	{
+		name:    "role matches broadcaster badge",
+		message: twitch.ChatMessage{Badges: []twitch.Badge{{SetID: "broadcaster", ID: "1"}}},
+		filter:  timeline.MessageFilterRoles,
+		want:    true,
+	},
+	{
+		name:    "role matches moderator badge",
+		message: twitch.ChatMessage{Badges: []twitch.Badge{{SetID: "moderator", ID: "1"}}},
+		filter:  timeline.MessageFilterRoles,
+		want:    true,
+	},
+	{
+		name:    "role matches vip badge",
+		message: twitch.ChatMessage{Badges: []twitch.Badge{{SetID: "vip", ID: "1"}}},
+		filter:  timeline.MessageFilterRoles,
+		want:    true,
+	},
+	{
+		name:    "role rejects ordinary subscriber badge",
+		message: twitch.ChatMessage{Badges: []twitch.Badge{{SetID: "subscriber", ID: "12"}}},
+		filter:  timeline.MessageFilterRoles,
+		want:    false,
+	},
+	{
+		name:    "notice matches notice rows",
+		message: twitch.ChatMessage{Type: twitch.MessageTypeNotice, Text: "slow mode enabled"},
+		filter:  timeline.MessageFilterNotices,
+		want:    true,
+	},
+	{
+		name:    "notice matches system rows",
+		message: twitch.ChatMessage{Type: twitch.MessageTypeSystem, Text: "system event"},
+		filter:  timeline.MessageFilterNotices,
+		want:    true,
+	},
+	{
+		name: "error matches error-tagged system row",
+		message: twitch.ChatMessage{
+			Type:    twitch.MessageTypeSystem,
+			Text:    "transport event",
+			RawTags: map[string]string{"level": "error"},
+		},
+		filter: timeline.MessageFilterErrors,
+		want:   true,
+	},
+	{
+		name:    "error matches notice failure text",
+		message: twitch.ChatMessage{Type: twitch.MessageTypeNotice, Text: "Twitch IRC authentication failed"},
+		filter:  timeline.MessageFilterErrors,
+		want:    true,
+	},
+	{
+		name: "error matches normalized notice id without raw tags",
+		message: twitch.ChatMessage{
+			ID:   "login_failed",
+			Type: twitch.MessageTypeNotice,
+			Text: "Twitch IRC notice",
+		},
+		filter: timeline.MessageFilterErrors,
+		want:   true,
+	},
+	{
+		name:    "error rejects routine notice",
+		message: twitch.ChatMessage{Type: twitch.MessageTypeNotice, Text: "slow mode enabled"},
+		filter:  timeline.MessageFilterErrors,
+		want:    false,
+	},
+}
+
 func TestMessageFilterMatching(t *testing.T) {
-	tests := []struct {
-		name         string
-		message      twitch.ChatMessage
-		filter       messageFilter
-		mentionLogin string
-		want         bool
-	}{
-		{
-			name: "mention matches configured user",
-			message: twitch.ChatMessage{
-				Text: "hello @twi_bot",
-			},
-			filter:       messageFilterMentions,
-			mentionLogin: "twi_bot",
-			want:         true,
-		},
-		{
-			name: "mention matches adjacent mention after another mention",
-			message: twitch.ChatMessage{
-				Text: "@someone_else@twi_bot",
-			},
-			filter:       messageFilterMentions,
-			mentionLogin: "twi_bot",
-			want:         true,
-		},
-		{
-			name: "mention rejects other users when configured",
-			message: twitch.ChatMessage{
-				Fragments: []twitch.MessageFragment{{Type: twitch.FragmentMention, Text: "@someone_else"}},
-			},
-			filter:       messageFilterMentions,
-			mentionLogin: "twi_bot",
-			want:         false,
-		},
-		{
-			name: "mention matches any mention without configured user",
-			message: twitch.ChatMessage{
-				Fragments: []twitch.MessageFragment{{Type: twitch.FragmentMention, Text: "@viewer"}},
-			},
-			filter: messageFilterMentions,
-			want:   true,
-		},
-		{
-			name: "role matches broadcaster badge",
-			message: twitch.ChatMessage{
-				Badges: []twitch.Badge{{SetID: "broadcaster", ID: "1"}},
-			},
-			filter: messageFilterRoles,
-			want:   true,
-		},
-		{
-			name: "role matches moderator badge",
-			message: twitch.ChatMessage{
-				Badges: []twitch.Badge{{SetID: "moderator", ID: "1"}},
-			},
-			filter: messageFilterRoles,
-			want:   true,
-		},
-		{
-			name: "role matches vip badge",
-			message: twitch.ChatMessage{
-				Badges: []twitch.Badge{{SetID: "vip", ID: "1"}},
-			},
-			filter: messageFilterRoles,
-			want:   true,
-		},
-		{
-			name: "role rejects ordinary subscriber badge",
-			message: twitch.ChatMessage{
-				Badges: []twitch.Badge{{SetID: "subscriber", ID: "12"}},
-			},
-			filter: messageFilterRoles,
-			want:   false,
-		},
-		{
-			name: "notice matches notice rows",
-			message: twitch.ChatMessage{
-				Type: twitch.MessageTypeNotice,
-				Text: "slow mode enabled",
-			},
-			filter: messageFilterNotices,
-			want:   true,
-		},
-		{
-			name: "notice matches system rows",
-			message: twitch.ChatMessage{
-				Type: twitch.MessageTypeSystem,
-				Text: "system event",
-			},
-			filter: messageFilterNotices,
-			want:   true,
-		},
-		{
-			name: "error matches error-tagged system row",
-			message: twitch.ChatMessage{
-				Type:    twitch.MessageTypeSystem,
-				Text:    "transport event",
-				RawTags: map[string]string{"level": "error"},
-			},
-			filter: messageFilterErrors,
-			want:   true,
-		},
-		{
-			name: "error matches notice failure text",
-			message: twitch.ChatMessage{
-				Type: twitch.MessageTypeNotice,
-				Text: "Twitch IRC authentication failed",
-			},
-			filter: messageFilterErrors,
-			want:   true,
-		},
-		{
-			name: "error matches normalized notice id without raw tags",
-			message: twitch.ChatMessage{
-				ID:   "login_failed",
-				Type: twitch.MessageTypeNotice,
-				Text: "Twitch IRC notice",
-			},
-			filter: messageFilterErrors,
-			want:   true,
-		},
-		{
-			name: "error rejects routine notice",
-			message: twitch.ChatMessage{
-				Type: twitch.MessageTypeNotice,
-				Text: "slow mode enabled",
-			},
-			filter: messageFilterErrors,
-			want:   false,
-		},
-	}
-	for _, tt := range tests {
+	for _, tt := range messageFilterMatchCases {
 		t.Run(tt.name, func(t *testing.T) {
-			traits := classifyMessage(tt.message, timeline.MentionTarget(tt.mentionLogin))
-			if got := messageFilterSet(tt.filter).matches(traits); got != tt.want {
-				t.Fatalf("matches(classifyMessage()) = %v, want %v", got, tt.want)
+			traits := timeline.ClassifyMessage(tt.message, timeline.MentionTarget(tt.mentionLogin))
+			if filters := timeline.MessageFilterSet(tt.filter); filters.Matches(traits) != tt.want {
+				t.Fatalf("Matches(ClassifyMessage()) = %v, want %v", filters.Matches(traits), tt.want)
 			}
 		})
 	}
 }
 
 func TestMessageTraitBitsMatchFilters(t *testing.T) {
-	if traitMentionsSelf != messageTraits(messageFilterMentions) ||
-		traitHasRole != messageTraits(messageFilterRoles) ||
-		traitIsNotice != messageTraits(messageFilterNotices) ||
-		traitIsError != messageTraits(messageFilterErrors) {
+	if timeline.TraitMentionsSelf != timeline.MessageTraits(timeline.MessageFilterMentions) ||
+		timeline.TraitHasRole != timeline.MessageTraits(timeline.MessageFilterRoles) ||
+		timeline.TraitIsNotice != timeline.MessageTraits(timeline.MessageFilterNotices) ||
+		timeline.TraitIsError != timeline.MessageTraits(timeline.MessageFilterErrors) {
 		t.Fatal("message trait bits drifted from message filter bits")
 	}
 }
 
 func TestMessageFilterSetMatchesAnyEnabledFilter(t *testing.T) {
-	filters := messageFilterSet(messageFilterMentions | messageFilterRoles)
+	filters := timeline.MessageFilterSet(timeline.MessageFilterMentions | timeline.MessageFilterRoles)
 	message := twitch.ChatMessage{
 		ID:     "role-1",
 		Badges: []twitch.Badge{{SetID: "vip", ID: "1"}},
 		Text:   "plain role message",
 	}
 
-	traits := classifyMessage(message, timeline.MentionTarget("twi_bot"))
-	if !filters.matches(traits) {
+	traits := timeline.ClassifyMessage(message, timeline.MentionTarget("twi_bot"))
+	if !filters.Matches(traits) {
 		t.Fatal("combined filter rejected role message, want OR matching")
 	}
 
-	filters = messageFilterSet(messageFilterMentions)
-	if filters.matches(traits) {
+	filters = timeline.MessageFilterSet(timeline.MessageFilterMentions)
+	if filters.Matches(traits) {
 		t.Fatal("mention-only filter matched role-only message")
 	}
 }
@@ -188,8 +167,9 @@ func TestErrorFilterMatchesNoticeMsgIDRawTag(t *testing.T) {
 		Text:    "Twitch notice",
 		RawTags: map[string]string{"msg-id": "login_failed"},
 	}
-	traits := classifyMessage(message, timeline.MentionTarget(""))
-	if !messageFilterSet(messageFilterErrors).matches(traits) {
+	traits := timeline.ClassifyMessage(message, timeline.MentionTarget(""))
+	filters := timeline.MessageFilterSet(timeline.MessageFilterErrors)
+	if !filters.Matches(traits) {
 		t.Fatalf("notice did not match the error filter from its msg-id raw tag: %#v", message)
 	}
 }
@@ -206,7 +186,8 @@ func TestMessageFilterKeepsErrorTraitAfterTagParking(t *testing.T) {
 		t.Fatal("settled message kept its tag map")
 	}
 	state.timeline.syncMentionLogin("someone-else")
-	if !messageFilterSet(messageFilterErrors).matches(state.timeline.traits[0]) {
+	filters := timeline.MessageFilterSet(timeline.MessageFilterErrors)
+	if !filters.Matches(state.timeline.traits[0]) {
 		t.Fatal("error trait dropped after tags were parked and the login changed")
 	}
 	if got := state.timeline.tagsForInspect(state.timeline.messages[0])["level"]; got != "error" {
@@ -241,25 +222,25 @@ func TestMessageFilterDropsRawTagsPastTheNewestWindow(t *testing.T) {
 }
 
 func TestMessageTraitsReclassifyOnlyWhenMentionLoginChanges(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	state := activeChannelState(model)
+	h := newMockHarness(t, "example", config.Default(), nil)
+	state := h.channel("example")
 	state.timeline.seedSettled([]twitch.ChatMessage{{
 		ID:   "m",
 		Text: "hello @alice",
 		Type: twitch.MessageTypeChat,
 	}})
 	state.timeline.syncMentionLogin("bob")
-	state.messageFilters.toggle(messageFilterMentions)
-	if state.messageFilters.matches(state.timeline.traits[0]) {
+	state.messageFilters.Toggle(timeline.MessageFilterMentions)
+	if state.messageFilters.Matches(state.timeline.traits[0]) {
 		t.Fatal("mention filter matched @alice while login is bob")
 	}
 	state.timeline.syncMentionLogin("alice")
-	if !state.messageFilters.matches(state.timeline.traits[0]) {
+	if !state.messageFilters.Matches(state.timeline.traits[0]) {
 		t.Fatal("mention filter missed @alice after login changed to alice")
 	}
 	state.timeline.messages[0].Text = "no mention here"
 	state.timeline.syncMentionLogin("alice")
-	if !state.messageFilters.matches(state.timeline.traits[0]) {
+	if !state.messageFilters.Matches(state.timeline.traits[0]) {
 		t.Fatal("traits recomputed without a mention login change")
 	}
 }

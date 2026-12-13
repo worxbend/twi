@@ -2,7 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
-
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -13,7 +13,7 @@ func maybeNotifyForSystemEvent(m *shellModel, message twitch.ChatMessage) tea.Cm
 	if message.Channel == "" {
 		message.Channel = activeChannelName(*m)
 	}
-	notification, ok := systemNotificationFromMessage(message)
+	notification, ok := widget.SystemNotificationFromMessage(message)
 	if !ok {
 		return nil
 	}
@@ -25,7 +25,7 @@ func maybeNotifyForSystemEvent(m *shellModel, message twitch.ChatMessage) tea.Cm
 }
 
 func shouldNotifyForSystemEvent(m shellModel, message twitch.ChatMessage) bool {
-	if _, ok := systemNotificationFromMessage(message); !ok {
+	if _, ok := widget.SystemNotificationFromMessage(message); !ok {
 		return false
 	}
 	if !messageTargetsActiveChannel(m, message) {

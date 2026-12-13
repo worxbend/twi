@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -38,11 +39,11 @@ func (r *runner) runProfile(_ context.Context, in invocation) exitCode {
 }
 
 func runProfileList(environ, args []string, stdout, stderr io.Writer) exitCode {
-	cfgPath, err := parseConfigPathFlag("profile list", args, stdout, stderr)
+	cfgPath, err := parse.ConfigPath("profile list", args, stdout, stderr)
 	if err != nil {
-		return parseExit(err)
+		return parse.Exit(err)
 	}
-	cfg, ok := loadConfigOrReport(environ, cfgPath, stderr)
+	cfg, ok := parse.LoadConfig(environ, cfgPath, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -58,11 +59,11 @@ func runProfileList(environ, args []string, stdout, stderr io.Writer) exitCode {
 }
 
 func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
-	cfgPath, err := parseConfigPathFlag("profile show", args, stdout, stderr)
+	cfgPath, err := parse.ConfigPath("profile show", args, stdout, stderr)
 	if err != nil {
-		return parseExit(err)
+		return parse.Exit(err)
 	}
-	cfg, ok := loadConfigOrReport(environ, cfgPath, stderr)
+	cfg, ok := parse.LoadConfig(environ, cfgPath, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -89,7 +90,7 @@ type profileSetOptions struct {
 func parseProfileSet(args []string, stdout, stderr io.Writer) (profileSetOptions, exitCode, bool) {
 	var o profileSetOptions
 	fs := flag.NewFlagSet("profile set", flag.ContinueOnError)
-	addConfigFlag(fs, &o.cfgPath)
+	parse.AddConfig(fs, &o.cfgPath)
 	fs.StringVar(&o.colors.Background, "background", "", "custom theme background hex (only used with the 'custom' profile)")
 	fs.StringVar(&o.colors.Foreground, "foreground", "", "custom theme foreground hex")
 	fs.StringVar(&o.colors.Accent, "accent", "", "custom theme accent hex")
@@ -101,16 +102,16 @@ func parseProfileSet(args []string, stdout, stderr io.Writer) (profileSetOptions
 	fs.StringVar(&o.colors.Success, "success", "", "custom theme success hex")
 	// The theme name is positional and flags may come before or after it:
 	// parse the leading flags, take the name, then parse what follows it.
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
-		return o, parseExit(err), false
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
+		return o, parse.Exit(err), false
 	}
 	if fs.NArg() == 0 {
 		fmt.Fprintln(stderr, "usage: twi profile set <name> [--background '#rrggbb' --foreground '#rrggbb' --accent '#rrggbb' --muted '#rrggbb' --border '#rrggbb' --surface '#rrggbb' --warning '#rrggbb' --error '#rrggbb' --success '#rrggbb']")
 		return o, exitUsage, false
 	}
 	o.name = strings.ToLower(strings.TrimSpace(fs.Arg(0)))
-	if err := parseFlags(fs, fs.Args()[1:], stdout, stderr); err != nil {
-		return o, parseExit(err), false
+	if err := parse.Flags(fs, fs.Args()[1:], stdout, stderr); err != nil {
+		return o, parse.Exit(err), false
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintf(stderr, "unexpected profile set argument %q\n", fs.Arg(0))
@@ -136,7 +137,7 @@ func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
 	// env-only values into config.toml.
 	cfg, err := config.LoadFileOnly(environ, config.Overrides{ConfigPath: o.cfgPath})
 	if err != nil {
-		reportLoadConfigError(stderr, err)
+		parse.ReportConfigError(stderr, err)
 		return exitInternal
 	}
 	cfg.UI.ThemeName = o.name

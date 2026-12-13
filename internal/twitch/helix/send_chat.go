@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
@@ -65,8 +64,8 @@ func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (twitc
 		bounded, cancel := c.attemptContext(ctx)
 		receipt, err := c.sendOnce(bounded, input)
 		cancel()
-		var failure *HTTPError
-		if err == nil || !errors.As(err, &failure) {
+		failure, ok := errors.AsType[*HTTPError](err)
+		if !ok {
 			return receipt, err
 		}
 		delay, retry := c.retry.next(ctx, failure, attempt, (*HTTPError).RetryableSend)
@@ -85,7 +84,7 @@ func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (t
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return twitch.SendReceipt{}, classifiedSendError(credentialSafeUserError("send chat", err, c.token()), twitch.ErrSendOutcomeUnknown)
+		return twitch.SendReceipt{}, classifiedSendError(credentialSafeSecretsError("send chat", err, requestAuthSecrets(c.token(), req)...), twitch.ErrSendOutcomeUnknown)
 	}
 	defer resp.Body.Close()
 	if !isSuccess(resp) {
@@ -95,7 +94,7 @@ func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (t
 		Data []sendChatResultWire `json:"data"`
 	}
 	if err = jsonbody.Decode(resp.Body, maxResponseBodySize, &payload); err != nil {
-		return twitch.SendReceipt{}, classifiedSendError(credentialSafeUserError("decode send response", err, c.token()), twitch.ErrSendOutcomeUnknown)
+		return twitch.SendReceipt{}, classifiedSendError(credentialSafeSecretsError("decode send response", err, requestAuthSecrets(c.token(), req)...), twitch.ErrSendOutcomeUnknown)
 	}
 	if len(payload.Data) != 1 {
 		return twitch.SendReceipt{}, classifiedSendError(errInvalidSendResponse, twitch.ErrSendOutcomeUnknown)
@@ -104,9 +103,9 @@ func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (t
 		return twitch.SendReceipt{}, classifiedSendError(errInvalidSendResponse, twitch.ErrSendOutcomeUnknown)
 	}
 	if reason := payload.Data[0].DropReason; reason != nil {
-		credentials := auth.TokenCredentials{OAuthToken: secret.NewSecret(c.token())}
-		reason.Code = redactCredentials(reason.Code, credentials)
-		reason.Message = redactCredentials(reason.Message, credentials)
+		redactor := secret.NewRedactor(requestAuthSecrets(c.token(), req)...)
+		reason.Code = redactor.RedactDisplay(reason.Code)
+		reason.Message = redactor.RedactDisplay(reason.Message)
 	}
 	return payload.Data[0].receipt(), nil
 }

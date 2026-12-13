@@ -233,13 +233,14 @@ func TestRevokeGrantErrorsNeverCarryTokens(t *testing.T) {
 	t.Parallel()
 	echo := fakeAnswer{status: http.StatusBadRequest, body: `{"status":400,"message":"bad tok-access tok-refresh fresh-access tok-secret"}`}
 	tests := []struct {
-		name   string
-		token  fakeAnswer
-		revoke []fakeAnswer
+		name         string
+		token        fakeAnswer
+		revoke       []fakeAnswer
+		wantRedacted []string
 	}{
-		{name: "revoke echoes", token: refreshOK, revoke: []fakeAnswer{echo}},
-		{name: "refresh echoes", token: echo, revoke: []fakeAnswer{revokeInvalid}},
-		{name: "second revoke echoes", token: refreshOK, revoke: []fakeAnswer{revokeInvalid, echo}},
+		{name: "revoke echoes", token: refreshOK, revoke: []fakeAnswer{echo}, wantRedacted: []string{"tok-access", "tok-refresh", "tok-secret"}},
+		{name: "refresh echoes", token: echo, revoke: []fakeAnswer{revokeInvalid}, wantRedacted: []string{"tok-access", "tok-refresh", "tok-secret"}},
+		{name: "second revoke echoes", token: refreshOK, revoke: []fakeAnswer{revokeInvalid, echo}, wantRedacted: []string{"tok-access", "tok-refresh", "fresh-access", "tok-secret"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -255,6 +256,15 @@ func TestRevokeGrantErrorsNeverCarryTokens(t *testing.T) {
 			for _, token := range []string{"tok-access", "tok-refresh", "fresh-access", "tok-secret"} {
 				if text := fmt.Sprintf("%v %+v", err, err); strings.Contains(text, token) {
 					t.Fatalf("error %q carries %q", text, token)
+				}
+			}
+			var refusal *TokenStatusError
+			if !errors.As(err, &refusal) || refusal.Status != http.StatusBadRequest {
+				t.Fatalf("errors.As(err, *TokenStatusError) = %v, want HTTP 400", refusal)
+			}
+			for _, token := range tt.wantRedacted {
+				if strings.Contains(refusal.Code+" "+refusal.Detail, token) {
+					t.Fatalf("refusal %#v leaked %q", refusal, token)
 				}
 			}
 		})

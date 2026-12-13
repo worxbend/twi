@@ -3,7 +3,6 @@ package capture
 import (
 	"context"
 	"math"
-	"slices"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -268,6 +267,7 @@ func (w *writer) flush(ctx context.Context) error {
 	if _, err := w.store.AppendBatch(ctx, w.pending); err != nil {
 		return err
 	}
+	clear(w.pending)
 	w.pending = w.pending[:0]
 	w.lastDurable = time.Now().UTC()
 	return nil
@@ -319,6 +319,7 @@ func (w *writer) settled(err error) error {
 	if err != nil {
 		return err
 	}
+	clear(w.inflight)
 	w.inflight = w.inflight[:0]
 	w.lastDurable = time.Now().UTC()
 	return nil
@@ -327,12 +328,8 @@ func (w *writer) settled(err error) error {
 // failureGaps applies addendum rule 5: one gap per ready channel from the
 // earliest moment anything may have been lost to 1ns after ended.
 func (w *writer) failureGaps(ctx context.Context, cause string, failedAt, ended time.Time) error {
-	start := w.lastDurable
-	for _, rec := range slices.Concat(w.inflight, w.pending) {
-		if !rec.ReceivedAt.IsZero() && rec.ReceivedAt.Before(start) {
-			start = rec.ReceivedAt
-		}
-	}
+	start := earliestReceivedAt(w.lastDurable, w.inflight)
+	start = earliestReceivedAt(start, w.pending)
 	if !failedAt.IsZero() && failedAt.Before(start) {
 		start = failedAt
 	}
@@ -342,6 +339,15 @@ func (w *writer) failureGaps(ctx context.Context, cause string, failedAt, ended 
 		}
 	}
 	return nil
+}
+
+func earliestReceivedAt(start time.Time, records []automation.Record) time.Time {
+	for i := range records {
+		if at := records[i].ReceivedAt; !at.IsZero() && at.Before(start) {
+			start = at
+		}
+	}
+	return start
 }
 
 func orNow(at time.Time) time.Time {

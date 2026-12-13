@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/reveal"
@@ -51,8 +52,8 @@ func formatStatusMetrics(m shellModel, now time.Time, debugRecording bool) strin
 // documentedKeys reports every key form named in the table, for the coverage
 // test that compares it against what Update actually handles.
 func documentedKeys() map[string]bool {
-	keys := make(map[string]bool, len(keyBindings)*2)
-	for _, binding := range keyBindings {
+	keys := make(map[string]bool, len(widget.KeyBindings)*2)
+	for _, binding := range widget.KeyBindings {
 		for _, key := range strings.Split(binding.Keys, "/") {
 			key = strings.TrimSpace(key)
 			if key == "" {

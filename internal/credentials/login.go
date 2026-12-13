@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -108,6 +109,29 @@ func (s LoginSession) locked(ctx context.Context, action func() error) error {
 		return action()
 	}
 	return s.Lock(ctx, action)
+}
+
+type noopLoginEvents struct{}
+
+func (noopLoginEvents) Learn(...secret.Secret)              {}
+func (noopLoginEvents) Reached(context.Context, LoginEvent) {}
+func (noopLoginEvents) Prompt(LoginPrompt) error            { return nil }
+
+func (s LoginSession) withDefaults() LoginSession {
+	if s.WithTimeout == nil {
+		s.WithTimeout = context.WithTimeout
+	}
+	if s.Events == nil {
+		s.Events = noopLoginEvents{}
+	}
+	return s
+}
+
+func (s LoginSession) validate() error {
+	if s.Store == nil {
+		return errors.New("login requires a credential store")
+	}
+	return nil
 }
 
 func (s LoginSession) now() time.Time {

@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -50,17 +51,16 @@ type mentionAutocompleteState struct {
 // composerInputSegments), so this only has to inspect the trailing word. The "@"
 // must start a word, so an email-like "a@b" never triggers completion.
 func composerMentionPrefix(text string) (string, bool) {
-	index := strings.LastIndex(text, "@")
-	if index < 0 {
+	before, prefix, ok := strings.CutLast(text, "@")
+	if !ok {
 		return "", false
 	}
-	if index > 0 {
-		last, _ := utf8.DecodeLastRuneInString(text[:index])
+	if before != "" {
+		last, _ := utf8.DecodeLastRuneInString(before)
 		if !unicode.IsSpace(last) {
 			return "", false
 		}
 	}
-	prefix := text[index+1:]
 	for _, r := range prefix {
 		if !twitch.IsMentionRune(r) {
 			return "", false
@@ -123,11 +123,11 @@ func acceptMentionSuggestion(m *shellModel) bool {
 	}
 	entry := matches[mentionSelectedIndex(*m, matches)]
 	state := activeChannelState(*m)
-	index := strings.LastIndex(state.composer.text, "@")
-	if index < 0 {
+	before, _, ok := strings.CutLast(state.composer.text, "@")
+	if !ok {
 		return false
 	}
-	if state.composer.setDraft(state.composer.text[:index] + "@" + entry.MentionName() + " ") {
+	if state.composer.setDraft(before + "@" + entry.MentionName() + " ") {
 		state.composer.notice = draftCappedNotice(m.frames.lastFrameAt)
 	}
 	m.mentionAutocomplete = mentionAutocompleteState{}
@@ -160,15 +160,15 @@ func resetMentionSelection(m *shellModel) {
 // composerMentionSegments renders the suggestion strip: the selected
 // candidate is highlighted, each entry carries its role glyph, and the list
 // is truncated to whatever width the composer has.
-func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []run {
+func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []widget.Run {
 	if len(matches) == 0 {
 		return nil
 	}
 	selected := mentionSelectedIndex(m, matches)
-	segments := []run{{Text: "@", Foreground: m.theme.Accent, Bold: true}}
+	segments := []widget.Run{{Text: "@", Foreground: m.theme.Accent, Bold: true}}
 	for i, entry := range matches {
 		if i > 0 {
-			segments = append(segments, run{Text: " ", Foreground: m.theme.Muted})
+			segments = append(segments, widget.Run{Text: " ", Foreground: m.theme.Muted})
 		}
 		label := entry.Name()
 		if mention := entry.MentionName(); mention != label {
@@ -178,15 +178,15 @@ func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []run {
 			label = glyph + label
 		}
 		if i == selected {
-			segments = append(segments, run{
+			segments = append(segments, widget.Run{
 				Text:       "[" + label + "]",
 				Foreground: m.theme.Accent,
 				Bold:       true,
 			})
 			continue
 		}
-		segments = append(segments, run{Text: label, Foreground: m.theme.Muted})
+		segments = append(segments, widget.Run{Text: label, Foreground: m.theme.Muted})
 	}
-	segments = append(segments, run{Text: "  tab", Foreground: m.theme.Muted, Italic: true})
+	segments = append(segments, widget.Run{Text: "  tab", Foreground: m.theme.Muted, Italic: true})
 	return segments
 }

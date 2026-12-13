@@ -286,3 +286,26 @@ func TestWriteNonSecretFileRepeatedSavesAreStable(t *testing.T) {
 		t.Fatalf("partial save doubled blank separator:\n%q", string(gotPartial))
 	}
 }
+
+func TestWriteNonSecretFilePreservesLongLinesUnderMaxConfigSize(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	longComment := "# " + strings.Repeat("z", 128*1024)
+	content := longComment + "\n" + `twitch_username = "old_user"` + "\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Default()
+	cfg.Twitch.Username = "new_user"
+	if err := WriteNonSecretFile(path, cfg); err != nil {
+		t.Fatalf("WriteNonSecretFile with 128 KiB line = %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := string(data)
+	if !strings.Contains(output, longComment) || !strings.Contains(output, `twitch_username = "new_user"`) {
+		t.Fatalf("rewritten config did not preserve long line and updated username")
+	}
+}

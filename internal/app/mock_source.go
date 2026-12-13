@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
@@ -39,7 +40,7 @@ func runMock(w io.Writer, cfg config.Config, opts ClientOptions, terminal shellT
 
 	model := newMockModelWithClock(channel, cfg, nil)
 	model.debugLogger = opts.DebugLogger
-	model.settings.saving = newPreferenceSaving(opts.Preferences)
+	model.settings.saving = widget.NewPreferenceSaving(opts.Preferences)
 	debugAppStart(model, "mock", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
 	source := newMockChatSource(incomingMockMessages(activeChannelName(model), mockConnectedAt))
 	defer source.Close()
@@ -86,7 +87,7 @@ func sampleEmoteEntries() []assets.EmoteEntry {
 	}
 	entries := make([]assets.EmoteEntry, 0, len(names)+11)
 	entries = append(entries, assets.EmoteEntry{Name: "Kappa"})
-	entries = append(entries, builtInEmojiEntries()...)
+	entries = append(entries, widget.BuiltInEmojiEntries()...)
 	for _, name := range names {
 		entries = append(entries, assets.EmoteEntry{Name: name})
 	}

@@ -1,6 +1,10 @@
 package secret
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/worxbend/twi/internal/textsafe"
+)
 
 // credentialKeys is the one list of credential key names twi recognises in
 // text, in every spelling the Redactor matches. The Redactor's key pattern
@@ -41,7 +45,7 @@ const (
 
 var (
 	strictMarkers = append(keyPairMarkers(withHyphenSpellings(credentialKeys)),
-		"oauth:", "authorization=", "authorization: bearer", "bearer ", "bearer%20")
+		"oauth:", "authorization=", "authorization: bearer", "authorization: oauth", "bearer ", "bearer%20")
 	looseMarkers = append(looseKeyMarkers(credentialKeys),
 		"oauth:", "authorization", "bearer ")
 )
@@ -53,7 +57,7 @@ func ContainsCredentialMarker(value string, mode MarkerMode) bool {
 	if mode == MarkerLoose {
 		markers = looseMarkers
 	}
-	lower := strings.ToLower(value)
+	lower := strings.ToLower(textsafe.Display(value))
 	for _, marker := range markers {
 		if strings.Contains(lower, marker) {
 			return true

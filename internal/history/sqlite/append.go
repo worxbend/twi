@@ -146,7 +146,7 @@ func (l moderationLookup) redactModerated(ctx context.Context, facts batchFacts,
 			return r, e
 		}
 		if hidden {
-			r.Reply.Text = ""
+			history.RedactReply(&r)
 		}
 	}
 	if r.Deleted {

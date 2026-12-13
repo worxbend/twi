@@ -29,10 +29,11 @@ type channelMetricsResolvedMsg struct {
 // channelMetricsPollInterval. Disabled (both lookups nil) without live
 // credentials or the relevant scopes.
 func scheduleChannelMetricsTick(m *shellModel) tea.Cmd {
-	if !hasChannelMetrics(m.services.broadcast) || m.metrics.channelMetricsTickScheduled {
+	ticks := tickState(m)
+	if !hasChannelMetrics(m.services.broadcast) || ticks.channelMetrics {
 		return nil
 	}
-	m.metrics.channelMetricsTickScheduled = true
+	ticks.channelMetrics = true
 	return tea.Tick(channelMetricsPollInterval, func(time.Time) tea.Msg {
 		return channelMetricsTickMsg{}
 	})
@@ -109,9 +110,8 @@ func debugChannelMetricsFailed(m shellModel, kind string, err error) {
 // can have no subscribers, and that must read as "0" rather than as "not
 // loaded yet", which is what a bare int cannot express.
 type channelMetricsState struct {
-	followerCount               int
-	followerCountKnown          bool
-	subscriberCount             int
-	subscriberCountKnown        bool
-	channelMetricsTickScheduled bool
+	followerCount        int
+	followerCountKnown   bool
+	subscriberCount      int
+	subscriberCountKnown bool
 }

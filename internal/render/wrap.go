@@ -22,7 +22,13 @@ func wrap(prefix []Fragment, content []segmented, width int) []Row {
 		indentWidth = width / 2
 	}
 
-	b := rowBuilder{rows: make([]Row, 0, 2), width: width}
+	contCap := rowFragmentCap(len(content))
+	b := rowBuilder{
+		rows:    make([]Row, 0, 2),
+		current: Row{Fragments: make([]Fragment, 0, len(prefix)+min(len(content), 16))},
+		width:   width,
+		contCap: contCap,
+	}
 	b.allocateScratch(prefix, content)
 	b.place(prefix)
 	b.indentWidth = indentWidth
@@ -30,6 +36,13 @@ func wrap(prefix []Fragment, content []segmented, width int) []Row {
 	// Nothing is appended after content, so the trailing row is emitted
 	// as-is.
 	return append(b.rows, b.current)
+}
+
+func rowFragmentCap(contentLen int) int {
+	if contentLen <= 1 {
+		return 2
+	}
+	return min(contentLen+1, 16)
 }
 
 // rowBuilder is the wrapper's work in progress: the rows finished so far, the
@@ -49,6 +62,7 @@ type rowBuilder struct {
 	used        int
 	width       int
 	indentWidth int
+	contCap     int
 	indent      string        // indentWidth spaces, built on the first continuation row
 	cells       []clusterCell // scratch for text that was not segmented with the body
 

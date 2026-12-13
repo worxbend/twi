@@ -173,7 +173,7 @@ func (f *TwitchOAuthLoginFlow) CompleteLogin(ctx context.Context, callback Login
 		return LoginResult{}, err
 	}
 
-	tokenRedactor := secret.NewRedactor(attempt.ClientSecret, attempt.State, callback.Code, tokens.AccessToken, tokens.RefreshToken)
+	tokenRedactor := redactor.With(tokens.AccessToken, tokens.RefreshToken)
 	validation, err := f.validateAccessToken(httpCtx, tokens.AccessToken, tokenRedactor)
 	if err != nil {
 		return LoginResult{}, err
@@ -342,10 +342,10 @@ func (f *TwitchOAuthLoginFlow) consumeAttempt(state string) (oauthLoginAttempt, 
 func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLoginAttempt, code secret.Secret, redactor secret.Redactor) (TokenSet, error) {
 	app := ClientApp{ID: attempt.ClientID, Secret: attempt.ClientSecret}
 	tokens, err := f.tokens.ExchangeCode(ctx, app, code, attempt.RedirectURI)
-	var refusal *TokenStatusError
-	switch {
-	case errors.As(err, &refusal):
+	if refusal, ok := errors.AsType[*TokenStatusError](err); ok {
 		return TokenSet{}, oauthStatusError("exchange Twitch OAuth code", refusal.Status, refusal.Detail, redactor)
+	}
+	switch {
 	case errors.Is(err, ErrTokenResponseUnreadable):
 		return TokenSet{}, oauthSafeError("read Twitch OAuth token response", err, redactor)
 	case errors.Is(err, ErrTokenResponseInvalid):

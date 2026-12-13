@@ -2,13 +2,13 @@ package widget
 
 import "strings"
 
-// keyBinding is one documented key and what it does.
+// KeyBinding is one documented key and what it does.
 //
 // The help footer, the expanded help overlay, and the command palette were
 // three separately maintained lists, and they had already drifted: ctrl+e
 // opens the emote picker dozens of times a session and appeared in none of
 // them, discoverable only by reading the README. This table is the single
-// source the generated surfaces read from, and keymapCoverage_test.go fails
+// source the generated surfaces read from, and keymap_coverage_test.go fails
 // when a key is handled in Update without appearing here.
 type KeyBinding struct {
 	// Keys is the binding as a user would type it ("ctrl+e", "space c").
@@ -24,7 +24,7 @@ type KeyBinding struct {
 
 type KeyGroup int
 
-// keyContext names a surface with keys of its own.
+// KeyContext names a surface with keys of its own.
 type KeyContext int
 
 const (
@@ -42,7 +42,7 @@ const (
 	KeyGroupSession
 )
 
-// keyBindings is the whole documented keymap, in the order help presents it.
+// KeyBindings is the whole documented keymap, in the order help presents it.
 var KeyBindings = []KeyBinding{
 	{Keys: "i/o", Description: "compose", Group: KeyGroupChat},
 	{Keys: "esc", Description: "back to chat", Group: KeyGroupChat},
@@ -97,7 +97,7 @@ var KeyBindings = []KeyBinding{
 	{Keys: "pgup/pgdn", Description: "page", Context: KeyContextPicker},
 }
 
-// keyBindingsIn returns the bindings of one context, in table order.
+// KeyBindingsIn returns the bindings of one context, in table order.
 func KeyBindingsIn(context KeyContext) []KeyBinding {
 	var out []KeyBinding
 	for _, binding := range KeyBindings {
@@ -108,7 +108,7 @@ func KeyBindingsIn(context KeyContext) []KeyBinding {
 	return out
 }
 
-// keyBindingsInGroup returns the global bindings for one help section.
+// KeyBindingsInGroup returns the global bindings for one help section.
 func KeyBindingsInGroup(group KeyGroup) []KeyBinding {
 	var out []KeyBinding
 	for _, binding := range KeyBindingsIn(KeyContextGlobal) {
@@ -119,17 +119,17 @@ func KeyBindingsInGroup(group KeyGroup) []KeyBinding {
 	return out
 }
 
-// helpGroupLine renders one expanded-help row from the table.
+// HelpGroupLine renders one expanded-help row from the table.
 func HelpGroupLine(group KeyGroup) string {
 	return KeysHelpLine(KeyBindingsInGroup(group))
 }
 
-// contextHelpLine renders the footer shown while a surface has the keys.
+// ContextHelpLine renders the footer shown while a surface has the keys.
 func ContextHelpLine(context KeyContext) string {
 	return KeysHelpLine(KeyBindingsIn(context))
 }
 
-// keysHelpLine renders bindings as one "keys: description" help row.
+// KeysHelpLine renders bindings as one "keys: description" help row.
 func KeysHelpLine(bindings []KeyBinding) string {
 	parts := make([]string, 0, len(bindings))
 	for _, binding := range bindings {
@@ -138,7 +138,7 @@ func KeysHelpLine(bindings []KeyBinding) string {
 	return " " + strings.Join(parts, " | ")
 }
 
-// compactFooter is the one-line footer, in the order it reads best rather
+// CompactFooter is the one-line footer, in the order it reads best rather
 // than the order the table declares. Each entry names a binding by its Keys
 // value, and TestCompactFooterOnlyNamesDocumentedKeys fails if one of them
 // stops existing, so the short form cannot outlive the key it advertises.

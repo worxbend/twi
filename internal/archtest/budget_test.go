@@ -108,13 +108,62 @@ func TestBudgets(t *testing.T) {
 	}
 }
 
-// TestBudgetEngine runs the measurements and the ratchet on synthetic input,
-// so a broken engine cannot pass silently against the real tree.
-func TestBudgetEngine(t *testing.T) {
-	t.Parallel()
-	t.Run("measures lines, fields, methods and params", func(t *testing.T) {
-		t.Parallel()
-		const src = `package demo
+type compareBudgetsCase struct {
+	name     string
+	measured measurements
+	file     budgetFile
+	failures []string
+	hints    []string
+}
+
+var compareBudgetsCases = []compareBudgetsCase{
+	{
+		name:     "within the budget needs no entry",
+		measured: measurements{"func:p.f": {60, 60}},
+	},
+	{
+		name:     "over the budget without an entry fails",
+		measured: measurements{"func:p.f": {61, 60}},
+		failures: []string{"func:p.f is 61, over the budget of 60, and has no budgets.json entry: split it"},
+	},
+	{
+		name:     "growth past the entry fails",
+		measured: measurements{"file:a.go": {2913, 400}},
+		file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
+		failures: []string{"file:a.go is 2913, over its budgets.json entry of 2912: split it; never raise an entry"},
+	},
+	{
+		name:     "equal to the entry passes",
+		measured: measurements{"file:a.go": {2912, 400}},
+		file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
+	},
+	{
+		name:     "shrink logs a lower-entry hint",
+		measured: measurements{"file:a.go": {2902, 400}},
+		file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
+		hints:    []string{"lower budgets.json entry file:a.go from 2912 to 2902"},
+	},
+	{
+		name:     "shrink within the budget logs a remove hint",
+		measured: measurements{"file:a.go": {399, 400}},
+		file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
+		hints:    []string{"remove budgets.json entry file:a.go: 399 is within the budget of 400"},
+	},
+	{
+		name:  "entry nothing measures logs a remove hint",
+		file:  budgetFile{Entries: map[string]int{"file:gone.go": 500}},
+		hints: []string{"remove budgets.json entry file:gone.go: nothing measures it any more"},
+	},
+	{
+		name:     "reason without an entry fails",
+		file:     budgetFile{Reasons: map[string]string{"file:gone.go": "data table"}},
+		failures: []string{"budgets.json reason for file:gone.go has no entry: remove the reason"},
+	},
+}
+
+func assertBudgetEngineMeasures(t *testing.T) {
+	t.Helper()
+	const src = `package demo
 
 type wide struct {
 	a, b int
@@ -132,31 +181,40 @@ func long() {
 	_ = 2
 }
 `
-		const twin = "package demo\n\nfunc (b *box[T]) get(x, y int, rest ...string) T { return b.v }\n"
-		const xtest = "package demo_test\n\nfunc TestDemo(t *testing.T) {\n}\n"
-		got := measureSources(t, map[string]string{
-			"internal/demo/demo.go":       src,
-			"internal/demo/demo_other.go": twin,
-			"internal/demo/demo_test.go":  xtest,
-		})
-		want := map[string]measurement{
-			"file:internal/demo/demo.go":         {strings.Count(src, "\n"), fileLinesBudget},
-			"file:internal/demo/demo_test.go":    {strings.Count(xtest, "\n"), testFileLinesBudget},
-			"package-lines:internal/demo":        {strings.Count(src+twin, "\n"), packageLinesBudget},
-			"type-fields:internal/demo.wide":     {3, typeFieldsBudget},
-			"type-fields:internal/demo.box":      {1, typeFieldsBudget},
-			"type-methods:internal/demo.box":     {1, typeMethodsBudget},
-			"func:internal/demo.(*box).get":      {2, funcLinesBudget},
-			"params:internal/demo.(*box).get":    {3, paramsBudget},
-			"func:internal/demo.long":            {3, funcLinesBudget},
-			"func:internal/demo_test.TestDemo":   {1, funcLinesBudget},
-			"params:internal/demo_test.TestDemo": {1, paramsBudget},
+	const twin = "package demo\n\nfunc (b *box[T]) get(x, y int, rest ...string) T { return b.v }\n"
+	const xtest = "package demo_test\n\nfunc TestDemo(t *testing.T) {\n}\n"
+	got := measureSources(t, map[string]string{
+		"internal/demo/demo.go":       src,
+		"internal/demo/demo_other.go": twin,
+		"internal/demo/demo_test.go":  xtest,
+	})
+	want := map[string]measurement{
+		"file:internal/demo/demo.go":         {strings.Count(src, "\n"), fileLinesBudget},
+		"file:internal/demo/demo_test.go":    {strings.Count(xtest, "\n"), testFileLinesBudget},
+		"package-lines:internal/demo":        {strings.Count(src+twin, "\n"), packageLinesBudget},
+		"type-fields:internal/demo.wide":     {3, typeFieldsBudget},
+		"type-fields:internal/demo.box":      {1, typeFieldsBudget},
+		"type-methods:internal/demo.box":     {1, typeMethodsBudget},
+		"func:internal/demo.(*box).get":      {2, funcLinesBudget},
+		"params:internal/demo.(*box).get":    {3, paramsBudget},
+		"func:internal/demo.long":            {3, funcLinesBudget},
+		"func:internal/demo_test.TestDemo":   {1, funcLinesBudget},
+		"params:internal/demo_test.TestDemo": {1, paramsBudget},
+	}
+	for key, w := range want {
+		if got[key] != w {
+			t.Errorf("%s = %+v, want %+v", key, got[key], w)
 		}
-		for key, w := range want {
-			if got[key] != w {
-				t.Errorf("%s = %+v, want %+v", key, got[key], w)
-			}
-		}
+	}
+}
+
+// TestBudgetEngine runs the measurements and the ratchet on synthetic input,
+// so a broken engine cannot pass silently against the real tree.
+func TestBudgetEngine(t *testing.T) {
+	t.Parallel()
+	t.Run("measures lines, fields, methods and params", func(t *testing.T) {
+		t.Parallel()
+		assertBudgetEngineMeasures(t)
 	})
 	t.Run("ratchet lists values over budget and keeps reasons of kept entries", func(t *testing.T) {
 		t.Parallel()
@@ -174,58 +232,7 @@ func long() {
 			t.Errorf("ratchet = %v, want %v", got, want)
 		}
 	})
-
-	tests := []struct {
-		name     string
-		measured measurements
-		file     budgetFile
-		failures []string
-		hints    []string
-	}{
-		{
-			name:     "within the budget needs no entry",
-			measured: measurements{"func:p.f": {60, 60}},
-		},
-		{
-			name:     "over the budget without an entry fails",
-			measured: measurements{"func:p.f": {61, 60}},
-			failures: []string{"func:p.f is 61, over the budget of 60, and has no budgets.json entry: split it"},
-		},
-		{
-			name:     "growth past the entry fails",
-			measured: measurements{"file:a.go": {2913, 400}},
-			file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
-			failures: []string{"file:a.go is 2913, over its budgets.json entry of 2912: split it; never raise an entry"},
-		},
-		{
-			name:     "equal to the entry passes",
-			measured: measurements{"file:a.go": {2912, 400}},
-			file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
-		},
-		{
-			name:     "shrink logs a lower-entry hint",
-			measured: measurements{"file:a.go": {2902, 400}},
-			file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
-			hints:    []string{"lower budgets.json entry file:a.go from 2912 to 2902"},
-		},
-		{
-			name:     "shrink within the budget logs a remove hint",
-			measured: measurements{"file:a.go": {399, 400}},
-			file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
-			hints:    []string{"remove budgets.json entry file:a.go: 399 is within the budget of 400"},
-		},
-		{
-			name:  "entry nothing measures logs a remove hint",
-			file:  budgetFile{Entries: map[string]int{"file:gone.go": 500}},
-			hints: []string{"remove budgets.json entry file:gone.go: nothing measures it any more"},
-		},
-		{
-			name:     "reason without an entry fails",
-			file:     budgetFile{Reasons: map[string]string{"file:gone.go": "data table"}},
-			failures: []string{"budgets.json reason for file:gone.go has no entry: remove the reason"},
-		},
-	}
-	for _, tt := range tests {
+	for _, tt := range compareBudgetsCases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			failures, hints := compareBudgets(tt.measured, tt.file)

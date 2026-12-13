@@ -2,9 +2,12 @@ package sqlite
 
 import (
 	"context"
-	"github.com/worxbend/twi/internal/history"
+	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/worxbend/twi/internal/history"
 )
 
 func TestParseTimeField(t *testing.T) {
@@ -133,5 +136,69 @@ func TestCoverageStartsSkipsEventScanOnResume(t *testing.T) {
 		if !starts[ch].Equal(want) {
 			t.Fatalf("CoverageStarts[%s] = %v, want %v", ch, starts[ch], want)
 		}
+	}
+}
+
+func TestBuildReadQueryEmitsVisibilityFilterAtMostOnce(t *testing.T) {
+	visible := visibleMessageSQL(pinnedSchemaVersion)
+	cases := []struct {
+		name      string
+		allEvents bool
+		last      int
+		wantCount int
+	}{
+		{"all events without last", true, 0, 0},
+		{"messages without last", false, 0, 1},
+		{"all events with last", true, 5, 1},
+		{"messages with last", false, 5, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			q := history.Query{Channels: []string{"alpha"}, AllEvents: tc.allEvents, Last: tc.last}
+			sqlText, _ := buildReadQuery(pinnedSchemaVersion, q, "event_at", readPage{after: 0, high: 10, limit: 10})
+			if got := strings.Count(sqlText, visible); got != tc.wantCount {
+				t.Fatalf("visibility filter count = %d, want %d in SQL:\n%s", got, tc.wantCount, sqlText)
+			}
+		})
+	}
+}
+
+func TestReadThroughClampsScanWhenAfterExceedsHigh(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	rows, scan, err := s.ReadThrough(ctx, history.Query{Channels: []string{"alpha"}}, 10, 5, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 0 || scan != 10 {
+		t.Fatalf("ReadThrough(after=10, high=5) = %d rows, scan=%d; want 0 rows, scan=10", len(rows), scan)
+	}
+}
+
+func TestReadOnlySnapshotsReleaseSingleConnection(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return at.Add(10 * time.Second) }
+	if err := s.BeginCapture(ctx, "alpha", "s1", "irc", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Heartbeat(ctx, "s1", at.Add(10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddGap(ctx, history.Gap{Channel: "alpha", Start: at.Add(3 * time.Second), End: at.Add(4 * time.Second), Cause: "network"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Status(ctx); err != nil {
+		t.Fatalf("Status failed: %v", err)
+	}
+	if _, err := s.CoverageStarts(ctx, []string{"alpha"}, 0); err != nil {
+		t.Fatalf("CoverageStarts failed: %v", err)
+	}
+	if err := s.CheckCoverage(ctx, []string{"alpha"}, at, at.Add(10*time.Second)); !errors.Is(err, history.ErrIncomplete) {
+		t.Fatalf("CheckCoverage = %v, want ErrIncomplete for capture gap", err)
+	}
+	if _, _, err := s.Append(ctx, message("alpha", "after-snapshots", at.Add(11*time.Second))); err != nil {
+		t.Fatalf("Append after read-only snapshot reads failed: %v", err)
 	}
 }

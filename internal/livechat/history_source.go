@@ -46,6 +46,9 @@ type HistorySource struct {
 var _ Source = (*HistorySource)(nil)
 
 func NewHistorySource(ctx context.Context, open HistoryOpener, channels []string, tail int) (*HistorySource, error) {
+	if open == nil {
+		return nil, errors.New("history attachment requires store opener")
+	}
 	selected, err := twitch.ParseChannels(channels)
 	if err != nil {
 		return nil, err

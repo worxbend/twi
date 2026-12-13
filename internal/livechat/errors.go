@@ -32,6 +32,9 @@ func isRateLimited(err error) bool {
 // credentialSafeError is for connect and reconnect failures: dial errors can
 // carry the OAuth token, and callers log err.Error().
 func credentialSafeError(err error) error {
+	if err == nil {
+		return nil
+	}
 	return twitch.NewSafeError(SafeDetail(err), err)
 }
 
@@ -39,6 +42,9 @@ func credentialSafeError(err error) error {
 // text but keeps an auth failure's own wording, whose login hint the generic
 // SafeDetail label would replace.
 func credentialRedactedError(err error) error {
+	if err == nil {
+		return nil
+	}
 	return twitch.NewSafeError(redactCredentialText(err.Error()), err)
 }
 
@@ -88,5 +94,5 @@ func detailOrFallback(value, fallback string) string {
 }
 
 func redactCredentialText(value string) string {
-	return credentialRedactor.Redact(value)
+	return credentialRedactor.RedactDisplay(value)
 }

@@ -15,13 +15,10 @@ func handlePaste(m *shellModel, content string) tea.Cmd {
 	case overlayOpen && panel.fullScreen:
 		// A full-screen page hides every input behind it, so a paste it
 		// does not take is dropped.
-	case m.activeTab == tabStreamInfo && m.streamInfo.editing:
-		m.streamInfo.editor.Insert(content)
-	case m.activeTab == tabMarkers && m.markers.editing:
-		m.markers.editor.Insert(content)
-	case m.activeTab == tabChat && m.focus == focusComposer:
-		insertComposerText(m, content)
-		resetMentionSelection(m)
+	default:
+		if spec, ok := tabSpecFor(m.activeTab); ok && spec.handlePaste != nil {
+			return spec.handlePaste(m, content)
+		}
 	}
 	return nil
 }

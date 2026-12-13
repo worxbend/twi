@@ -50,21 +50,22 @@ type overlayPaneSpec struct {
 // pane loses four columns to its border and padding, and that a pane too
 // narrow to frame falls back to an unbordered block. Changing either meant
 // finding all five.
-func renderOverlayPane(m shellModel, spec overlayPaneSpec) string {
+func renderOverlayPane(m shellModel, layout shellLayout, spec overlayPaneSpec) string {
+	width := max(layout.width, 1)
 	// A framed pane spends two columns per side on border and padding.
-	contentWidth := m.width
+	contentWidth := width
 	if spec.pane.framed {
-		contentWidth = clampMin(m.width-4, 1)
+		contentWidth = max(width-4, 1)
 	}
 	content := strings.Join(spec.lines(contentWidth, spec.pane.contentHeight), "\n")
 	if !spec.pane.framed {
-		return fitBlock(content, m.width, spec.pane.height)
+		return fitBlock(content, width, spec.pane.height)
 	}
 	return renderPane(m, paneSpec{
 		icon:          spec.icon,
 		title:         spec.title,
 		content:       content,
-		width:         m.width,
+		width:         width,
 		contentHeight: spec.pane.contentHeight,
 		padding:       1,
 		accent:        spec.accent,

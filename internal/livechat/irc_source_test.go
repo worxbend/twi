@@ -681,3 +681,73 @@ func TestServiceIRCClientPartEndsOnlyThatChannelsCoverage(t *testing.T) {
 		}
 	})
 }
+
+type hookedJoinTransport struct {
+	*fakeTwitchTransport
+	onJoin func()
+	onPart func()
+}
+
+func (t *hookedJoinTransport) Join(ctx context.Context, channels ...string) error {
+	if t.onJoin != nil {
+		t.onJoin()
+	}
+	return t.fakeTwitchTransport.Join(ctx, channels...)
+}
+
+func (t *hookedJoinTransport) Part(ctx context.Context, channel string) error {
+	if t.onPart != nil {
+		t.onPart()
+	}
+	return t.fakeTwitchTransport.Part(ctx, channel)
+}
+
+func TestIRCSourceReplaysJoinAndPartAcrossRacedTransportSwap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first := &hookedJoinTransport{fakeTwitchTransport: newFakeTwitchTransport(4)}
+		second := newFakeTwitchTransport(4)
+		client := startServiceIRCClient(t, nil, first)
+		defer client.Close()
+		synctest.Wait()
+
+		joinEntered, joinRelease := make(chan struct{}), make(chan struct{})
+		first.onJoin = func() { close(joinEntered); <-joinRelease }
+		joinDone := make(chan error, 1)
+		go func() { joinDone <- client.JoinChannel(t.Context(), "beta") }()
+		<-joinEntered
+		client.readerChanged(second)
+		close(joinRelease)
+		if err := <-joinDone; err != nil {
+			t.Fatalf("JoinChannel err = %v", err)
+		}
+		synctest.Wait()
+		if !slices.Contains(second.joinedChannels(), "beta") {
+			t.Fatalf("replacement transport joined = %v, want beta replayed", second.joinedChannels())
+		}
+
+		third := newFakeTwitchTransport(4)
+		partEntered, partRelease := make(chan struct{}), make(chan struct{})
+		hookedSecond := &hookedJoinTransport{fakeTwitchTransport: second, onPart: func() { close(partEntered); <-partRelease }}
+		client.readerChanged(hookedSecond)
+		partDone := make(chan error, 1)
+		go func() { partDone <- client.PartChannel(t.Context(), "alpha") }()
+		<-partEntered
+		client.readerChanged(third)
+		close(partRelease)
+		if err := <-partDone; err != nil {
+			t.Fatalf("PartChannel err = %v", err)
+		}
+		synctest.Wait()
+		if !slices.Contains(third.departedChannels(), "alpha") {
+			t.Fatalf("replacement transport departed = %v, want alpha replayed", third.departedChannels())
+		}
+	})
+}
+
+func TestNewIRCSourceRejectsNilFactory(t *testing.T) {
+	t.Parallel()
+	client, err := NewIRCSource(context.Background(), nil, []string{"alpha"}, nil, debuglog.Logger{})
+	if err == nil || client != nil {
+		t.Fatalf("NewIRCSource(nil factory) = %v, %v; want error", client, err)
+	}
+}

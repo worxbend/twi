@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// sampleProcessCPUTime returns twi's own total (user+system) CPU time via
+// SampleProcessCPUTime returns twi's own total (user+system) CPU time via
 // getrusage(RUSAGE_SELF), the standard way to self-report process CPU
 // consumption on Unix without a third-party dependency.
 func SampleProcessCPUTime() (time.Duration, bool) {

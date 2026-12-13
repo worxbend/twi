@@ -44,17 +44,22 @@ func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (histo
 // it: events received before the cutoff, extended past the oldest events when
 // the store exceeds its byte budget. It only reads.
 func planPrune(ctx context.Context, db *sql.DB, r history.Retention, bytes int64) (int64, int64, error) {
+	tx, e := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return 0, 0, e
+	}
+	defer tx.Rollback()
 	var through, records int64
-	if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?", r.Cutoff()).Scan(&through); e != nil {
+	if e = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?", r.Cutoff()).Scan(&through); e != nil {
 		return through, records, e
 	}
 	if bytes > r.MaxBytes {
 		var n, seq int64
-		if e := db.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&n); e != nil {
+		if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&n); e != nil {
 			return through, records, e
 		}
 		if remove := pruneRemoveCount(n, bytes, r.MaxBytes); remove > 0 {
-			if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", remove).Scan(&seq); e != nil {
+			if e = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", remove).Scan(&seq); e != nil {
 				return through, records, e
 			}
 			if seq > through {
@@ -62,7 +67,7 @@ func planPrune(ctx context.Context, db *sql.DB, r history.Retention, bytes int64
 			}
 		}
 	}
-	e := db.QueryRowContext(ctx, "SELECT count(*) FROM events WHERE seq<=?", through).Scan(&records)
+	e = tx.QueryRowContext(ctx, "SELECT count(*) FROM events WHERE seq<=?", through).Scan(&records)
 	return through, records, e
 }
 
@@ -92,30 +97,30 @@ func pruneRemoveCount(n, bytes, maxBytes int64) int64 {
 func applyRetention(ctx context.Context, db *sql.DB, r history.Retention, through int64) error {
 	tx, e := db.BeginTx(ctx, nil)
 	if e != nil {
-		return e
+		return storageError(e)
 	}
 	defer tx.Rollback()
 	if e = setPolicy(ctx, tx, r); e != nil {
-		return e
+		return storageError(e)
 	}
 	cutoff := r.Cutoff()
 	// Persist compact channel watermarks before retiring detailed deletion identities.
 	if _, e = tx.ExecContext(ctx, `INSERT INTO moderation_boundaries(channel,user_id,user_login,before_at) SELECT channel,'','',? FROM tombstones WHERE deleted_at<? GROUP BY channel ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)`, cutoff, cutoff); e != nil {
-		return e
+		return storageError(e)
 	}
 	if _, e = tx.ExecContext(ctx, "DELETE FROM tombstones WHERE deleted_at<?", cutoff); e != nil {
-		return e
+		return storageError(e)
 	}
 	if _, e = tx.ExecContext(ctx, "DELETE FROM capture_intervals WHERE ended<?", cutoff); e != nil {
-		return e
+		return storageError(e)
 	}
 	if _, e = tx.ExecContext(ctx, "DELETE FROM capture_gaps WHERE ended<?", cutoff); e != nil {
-		return e
+		return storageError(e)
 	}
 	if e = pruneRows(ctx, tx, through); e != nil {
-		return e
+		return storageError(e)
 	}
-	return tx.Commit()
+	return storageError(tx.Commit())
 }
 
 func setPolicy(ctx context.Context, tx *sql.Tx, r history.Retention) error {
@@ -128,9 +133,9 @@ func setPolicy(ctx context.Context, tx *sql.Tx, r history.Retention) error {
 // function, not a method, to keep Store within its method budget.
 func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.PruneReport) (history.PruneReport, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
-	for pass := 0; pass < history.ReclaimPassLimit; pass++ {
+	for range history.ReclaimPassLimit {
 		if _, e := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {
-			return out, e
+			return out, storageError(e)
 		}
 		bytes, e := storeBytes(s.path)
 		if e != nil {
@@ -142,26 +147,30 @@ func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.Pru
 		}
 		var high, count int64
 		if e = s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0),COUNT(*) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", history.ReclaimPageRows).Scan(&high, &count); e != nil {
-			return out, e
+			return out, storageError(e)
 		}
 		if count == 0 {
 			return out, fmt.Errorf("%w: history budget below required metadata size or checkpoint blocked", history.ErrStorageFull)
 		}
-		tx, e := s.db.BeginTx(ctx, nil)
-		if e != nil {
-			return out, e
-		}
-		if e = pruneRows(ctx, tx, high); e != nil {
-			tx.Rollback()
-			return out, e
-		}
-		if e = tx.Commit(); e != nil {
+		if e = pruneThroughTx(ctx, s.db, high); e != nil {
 			return out, e
 		}
 		out.Records += count
 		out.Through = high
 	}
 	return out, fmt.Errorf("%w: retention maintenance exhausted bounded work; retry prune or increase budget", history.ErrStorageFull)
+}
+
+func pruneThroughTx(ctx context.Context, db *sql.DB, through int64) error {
+	tx, e := db.BeginTx(ctx, nil)
+	if e != nil {
+		return storageError(e)
+	}
+	defer tx.Rollback()
+	if e = pruneRows(ctx, tx, through); e != nil {
+		return storageError(e)
+	}
+	return storageError(tx.Commit())
 }
 func pruneRows(ctx context.Context, tx *sql.Tx, through int64) error {
 	if through == 0 {

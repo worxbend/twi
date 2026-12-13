@@ -14,23 +14,28 @@ const statusListLimit = 1024
 
 func (s *Store) Status(ctx context.Context) (history.StoreStatus, error) {
 	out := history.StoreStatus{UUID: s.uuid, Path: s.path, PrivateFiles: privateFilesOK(s.path)}
-	if e := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&out.DatabaseSchema); e != nil {
-		return out, e
-	}
 	var e error
-	if out.RetentionAge, out.MaxBytes, e = policy(ctx, s.db); e != nil {
-		return out, e
-	}
 	if out.Bytes, e = storeBytes(s.path); e != nil {
 		return out, e
 	}
-	if out.LowWater, out.HighWater, e = waterMarks(ctx, s.db); e != nil {
+	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
 		return out, e
 	}
-	if out.Captures, out.CapturesTruncated, e = listCaptures(ctx, s.db, statusListLimit, s.now()); e != nil {
+	defer tx.Rollback()
+	if e = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&out.DatabaseSchema); e != nil {
 		return out, e
 	}
-	out.Gaps, out.GapsTruncated, e = listGaps(ctx, s.db, statusListLimit)
+	if out.RetentionAge, out.MaxBytes, e = policy(ctx, tx); e != nil {
+		return out, e
+	}
+	if out.LowWater, out.HighWater, e = waterMarks(ctx, tx); e != nil {
+		return out, e
+	}
+	if out.Captures, out.CapturesTruncated, e = listCaptures(ctx, tx, statusListLimit, s.now()); e != nil {
+		return out, e
+	}
+	out.Gaps, out.GapsTruncated, e = listGaps(ctx, tx, statusListLimit)
 	return out, e
 }
 
@@ -48,9 +53,9 @@ func privateFilesOK(path string) bool {
 
 // policy reads the stored retention age, formatted as a duration, and the
 // byte budget.
-func policy(ctx context.Context, db *sql.DB) (string, int64, error) {
+func policy(ctx context.Context, q sqlQuerier) (string, int64, error) {
 	var age, maxBytes int64
-	if e := db.QueryRowContext(ctx, "SELECT retention_age,max_bytes FROM store_policy WHERE singleton=1").Scan(&age, &maxBytes); e != nil {
+	if e := q.QueryRowContext(ctx, "SELECT retention_age,max_bytes FROM store_policy WHERE singleton=1").Scan(&age, &maxBytes); e != nil {
 		return "", maxBytes, e
 	}
 	return time.Duration(age).String(), maxBytes, nil
@@ -58,8 +63,8 @@ func policy(ctx context.Context, db *sql.DB) (string, int64, error) {
 
 // listCaptures returns up to limit capture intervals, newest first, and
 // whether more exist. Health is judged at now.
-func listCaptures(ctx context.Context, db *sql.DB, limit int, now time.Time) ([]history.Capture, bool, error) {
-	rows, e := db.QueryContext(ctx, "SELECT channel,session,transport,started,ended,heartbeat,clean FROM capture_intervals ORDER BY started DESC LIMIT ?", limit+1)
+func listCaptures(ctx context.Context, q sqlQuerier, limit int, now time.Time) ([]history.Capture, bool, error) {
+	rows, e := q.QueryContext(ctx, "SELECT channel,session,transport,started,ended,heartbeat,clean FROM capture_intervals ORDER BY started DESC LIMIT ?", limit+1)
 	if e != nil {
 		return nil, false, e
 	}
@@ -92,8 +97,8 @@ func listCaptures(ctx context.Context, db *sql.DB, limit int, now time.Time) ([]
 
 // listGaps returns up to limit capture gaps, newest first, and whether more
 // exist.
-func listGaps(ctx context.Context, db *sql.DB, limit int) ([]history.Gap, bool, error) {
-	rows, e := db.QueryContext(ctx, "SELECT channel,started,ended,cause,lost FROM capture_gaps ORDER BY started DESC LIMIT ?", limit+1)
+func listGaps(ctx context.Context, q sqlQuerier, limit int) ([]history.Gap, bool, error) {
+	rows, e := q.QueryContext(ctx, "SELECT channel,started,ended,cause,lost FROM capture_gaps ORDER BY started DESC LIMIT ?", limit+1)
 	if e != nil {
 		return nil, false, e
 	}

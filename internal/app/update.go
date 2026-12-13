@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
 // Update is Bubble Tea's single entry point for everything that happens to
@@ -62,7 +63,7 @@ func route(m *shellModel, msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		cmd = handlePaste(m, msg.Content)
 	case tea.KeyPressMsg:
-		cmd = m.handleKey(msg)
+		cmd = handleKey(m, msg)
 	case tea.MouseMsg:
 		cmd = onMouse(m, msg)
 	case tea.WindowSizeMsg:
@@ -95,12 +96,12 @@ func route(m *shellModel, msg tea.Msg) tea.Cmd {
 	case frameMsg:
 		cmd = onFrame(m, msg)
 	case streamStatusTickMsg:
-		m.streamStatus.tickScheduled = false
+		tickState(m).streamStatus = false
 		cmd = tea.Batch(resolveStreamStatusCommand(*m), scheduleStreamStatusTick(m))
 	case channelMetricsTickMsg:
-		m.metrics.channelMetricsTickScheduled = false
+		tickState(m).channelMetrics = false
 		cmd = tea.Batch(resolveChannelMetricsCommand(*m), scheduleChannelMetricsTick(m))
-	case systemNotificationFlushMsg:
+	case widget.SystemNotificationFlushMsg:
 		if summary, ok := m.notifications.Release(msg); ok {
 			env := m.shellEnv
 			cmd = systemNotificationCommand(env.lifetime, env.services.systemNotifier, env.debugLogger, summary)
@@ -118,7 +119,7 @@ func route(m *shellModel, msg tea.Msg) tea.Cmd {
 func onWindowSize(m *shellModel, msg tea.WindowSizeMsg) {
 	m.width = msg.Width
 	m.height = msg.Height
-	refreshActiveRevealRows(m)
+	refreshRevealRows(m, activeChannelState(*m), false)
 	invalidateChatViewports(m)
 	m.after.refreshActiveChannel()
 }
@@ -160,9 +161,9 @@ func routeAsyncResult(m *shellModel, msg tea.Msg) tea.Cmd {
 		onStreamMarkerCreated(m, msg)
 	case clipCreatedMsg:
 		onClipCreated(m, msg)
-	case preferencesSavedMsg:
+	case widget.PreferencesSavedMsg:
 		if feedback, failed := m.settings.saving.FailureFeedback(msg); failed {
-			m.settings.notice = statusNotice{Kind: noticeError, Text: feedback, At: m.frames.lastFrameAt}
+			m.settings.notice = widget.StatusNotice{Kind: widget.NoticeError, Text: feedback, At: m.frames.lastFrameAt}
 		}
 	}
 	return cmd

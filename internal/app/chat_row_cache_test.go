@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
@@ -16,7 +16,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config)) shellModel {
+func chatHarnessWithMessages(t *testing.T, count int, mutate func(*config.Config)) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
@@ -25,15 +25,13 @@ func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config))
 		mutate(&cfg)
 	}
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
-	model := newMockModelWithClock("example", cfg, clock)
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	model = updated.(shellModel)
+	h := newMockHarness(t, "example", cfg, clock)
+	h.resize(100, 30)
 
-	state := activeChannelState(model)
-	state.timeline.seedSettled(nil)
+	messages := make([]twitch.ChatMessage, count)
 	base := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	for i := range count {
-		state.timeline.seedSettled(append(state.timeline.messages, twitch.ChatMessage{
+		messages[i] = twitch.ChatMessage{
 			ID:          fmt.Sprintf("m-%d", i),
 			Channel:     "example",
 			AuthorLogin: fmt.Sprintf("chatter%d", i%7),
@@ -42,9 +40,15 @@ func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config))
 			Text:        fmt.Sprintf("message %d with enough text that it wraps across the column", i),
 			Timestamp:   base.Add(time.Duration(i) * time.Second),
 			Type:        twitch.MessageTypeChat,
-		}))
+		}
 	}
-	return model
+	harnessSeedSettled(h, messages)
+	return h
+}
+
+func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config)) shellModel {
+	t.Helper()
+	return chatHarnessWithMessages(t, count, mutate).m
 }
 
 // TestVisibleChatRowsMatchesFullRenderThenSlice pins the windowed viewport
@@ -54,17 +58,16 @@ func chatModelWithMessages(t *testing.T, count int, mutate func(*config.Config))
 func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 	for _, layoutMode := range []string{"inline", "grouped", "compact"} {
 		t.Run(layoutMode, func(t *testing.T) {
-			model := chatModelWithMessages(t, 60, func(cfg *config.Config) {
+			h := chatHarnessWithMessages(t, 60, func(cfg *config.Config) {
 				cfg.UI.MessageLayout = display.LayoutMode(layoutMode)
 			})
-			layout := model.layout()
-			state := activeChannelState(model)
-			total := chatRowCount(model, layout)
+			layout := h.m.layout()
+			total := chatRowCount(h.m, layout)
 
 			for _, offset := range []int{0, 1, 5, 17, total, total + 25} {
-				state.timeline.scrollOffset = offset
-				want := visibleRows(chatRows(model, layout), layout.chat.contentHeight, offset)
-				got := visibleChatRows(model, layout)
+				harnessSetScroll(h, offset)
+				want := visibleRows(h.chatRows(), layout.chat.contentHeight, offset)
+				got := visibleChatRows(h.m, layout)
 				if strings.Join(got, "\n") != strings.Join(want, "\n") {
 					t.Fatalf("layout=%s offset=%d: windowed rows differ from full render\n got %d rows\nwant %d rows",
 						layoutMode, offset, len(got), len(want))
@@ -80,49 +83,47 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 func TestChatRowCountMatchesChatRows(t *testing.T) {
 	t.Run("backlog", func(t *testing.T) {
 		for _, count := range []int{0, 1, 40} {
-			model := chatModelWithMessages(t, count, nil)
-			assertChatRowCountMatchesRows(t, model)
+			assertChatRowCountMatchesRows(t, chatHarnessWithMessages(t, count, nil))
 		}
 	})
 	t.Run("grouped", func(t *testing.T) {
-		model := chatModelWithMessages(t, 40, func(cfg *config.Config) {
+		h := chatHarnessWithMessages(t, 40, func(cfg *config.Config) {
 			cfg.UI.MessageLayout = display.LayoutGrouped
 		})
-		assertChatRowCountMatchesRows(t, model)
+		assertChatRowCountMatchesRows(t, h)
 	})
 	t.Run("mentions filter", func(t *testing.T) {
-		model := chatModelWithMessages(t, 12, nil)
-		model.settings.identity.Login = "viewer"
-		state := activeChannelState(model)
-		state.timeline.messages[1].Text = "hello @viewer"
-		state.timeline.messages[4].Text = "@viewer again"
-		state.messageFilters.toggle(messageFilterMentions)
-		assertChatRowCountMatchesRows(t, model)
+		h := chatHarnessWithMessages(t, 12, nil)
+		h.m.settings.identity.Login = "viewer"
+		h.messages()[1].Text = "hello @viewer"
+		h.messages()[4].Text = "@viewer again"
+		h.filters().Toggle(timeline.MessageFilterMentions)
+		assertChatRowCountMatchesRows(t, h)
 	})
 	t.Run("grouped mentions", func(t *testing.T) {
-		model := chatModelWithMessages(t, 12, func(cfg *config.Config) {
+		h := chatHarnessWithMessages(t, 12, func(cfg *config.Config) {
 			cfg.UI.MessageLayout = display.LayoutGrouped
 		})
-		model.settings.identity.Login = "viewer"
-		state := activeChannelState(model)
-		state.timeline.messages[2].Text = "@viewer"
-		state.timeline.messages[3].AuthorLogin = state.timeline.messages[2].AuthorLogin
-		state.timeline.messages[3].DisplayName = state.timeline.messages[2].DisplayName
-		state.timeline.messages[3].Text = "also @viewer"
-		state.messageFilters.toggle(messageFilterMentions)
-		assertChatRowCountMatchesRows(t, model)
+		h.m.settings.identity.Login = "viewer"
+		msgs := h.messages()
+		msgs[2].Text = "@viewer"
+		msgs[3].AuthorLogin = msgs[2].AuthorLogin
+		msgs[3].DisplayName = msgs[2].DisplayName
+		msgs[3].Text = "also @viewer"
+		h.filters().Toggle(timeline.MessageFilterMentions)
+		assertChatRowCountMatchesRows(t, h)
 	})
 	t.Run("filter hides everything", func(t *testing.T) {
-		model := chatModelWithMessages(t, 8, nil)
-		activeChannelState(model).messageFilters.toggle(messageFilterErrors)
-		assertChatRowCountMatchesRows(t, model)
+		h := chatHarnessWithMessages(t, 8, nil)
+		h.filters().Toggle(timeline.MessageFilterErrors)
+		assertChatRowCountMatchesRows(t, h)
 	})
 	t.Run("reveals", func(t *testing.T) {
-		assertChatRowCountMatchesRows(t, chatRowCountRevealModel(t))
+		assertChatRowCountMatchesRows(t, chatRowCountRevealHarness(t))
 	})
 }
 
-func chatRowCountRevealModel(t *testing.T) shellModel {
+func chatRowCountRevealHarness(t *testing.T) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "fast"
@@ -130,7 +131,7 @@ func chatRowCountRevealModel(t *testing.T) shellModel {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	h := newMockHarness(t, "example", cfg, clock)
 	h.resize(100, 30)
-	state := activeChannelState(h.m)
+	state := h.channel("example")
 	state.timeline.seedSettled([]twitch.ChatMessage{{
 		ID: "settled", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice",
 		Timestamp: clock.now, Type: twitch.MessageTypeChat, Text: "already here",
@@ -145,16 +146,16 @@ func chatRowCountRevealModel(t *testing.T) shellModel {
 	}
 	clock.Add(revealTickInterval)
 	h.send(revealTickMsg{})
-	if got := activeChannelState(h.m).timeline.revealQueue.Len(); got == 0 {
+	if got := h.revealLen(); got == 0 {
 		t.Fatal("reveal finished before the row-count check")
 	}
-	return h.m
+	return h
 }
 
 func TestVisibleChatRowBlocksPointAtRetainedMessages(t *testing.T) {
-	model := chatModelWithMessages(t, 3, nil)
-	blocks := visibleChatRowBlocks(model, model.layout())
-	messages := activeChannelState(model).timeline.messages
+	h := chatHarnessWithMessages(t, 3, nil)
+	blocks := visibleChatRowBlocks(h.m, h.m.layout())
+	messages := h.messages()
 	if len(blocks) != len(messages) {
 		t.Fatalf("blocks = %d, messages = %d", len(blocks), len(messages))
 	}
@@ -165,12 +166,12 @@ func TestVisibleChatRowBlocksPointAtRetainedMessages(t *testing.T) {
 	}
 }
 
-func assertChatRowCountMatchesRows(t *testing.T, model shellModel) {
+func assertChatRowCountMatchesRows(t *testing.T, h *shellHarness) {
 	t.Helper()
-	layout := model.layout()
-	before := chatRowCount(model, layout)
-	rows := chatRows(model, layout)
-	after := chatRowCount(model, layout)
+	layout := h.m.layout()
+	before := chatRowCount(h.m, layout)
+	rows := h.chatRows()
+	after := chatRowCount(h.m, layout)
 	if before != len(rows) || after != len(rows) {
 		t.Fatalf("chatRowCount = %d then %d, len(chatRows) = %d", before, after, len(rows))
 	}
@@ -180,13 +181,11 @@ func assertChatRowCountMatchesRows(t *testing.T, model shellModel) {
 // retained message: a moderator deleting it must not keep serving the cached
 // pre-deletion rows.
 func TestChatRowCacheInvalidatesOnDeletion(t *testing.T) {
-	model := chatModelWithMessages(t, 5, nil)
-	layout := model.layout()
-	before := strings.Join(chatRows(model, layout), "\n")
+	h := chatHarnessWithMessages(t, 5, nil)
+	before := strings.Join(h.chatRows(), "\n")
 
-	state := activeChannelState(model)
-	state.timeline.messages[2].Deleted = true
-	after := strings.Join(chatRows(model, layout), "\n")
+	h.messages()[2].Deleted = true
+	after := strings.Join(h.chatRows(), "\n")
 
 	if before == after {
 		t.Fatal("marking a message deleted did not change the rendered rows; the row cache is stale")
@@ -196,12 +195,11 @@ func TestChatRowCacheInvalidatesOnDeletion(t *testing.T) {
 // TestChatRowCacheInvalidatesOnResize covers the whole-cache invalidation
 // path: width is part of the render params, not the per-message key.
 func TestChatRowCacheInvalidatesOnResize(t *testing.T) {
-	model := chatModelWithMessages(t, 5, nil)
-	before := strings.Join(chatRows(model, model.layout()), "\n")
+	h := chatHarnessWithMessages(t, 5, nil)
+	before := strings.Join(h.chatRows(), "\n")
 
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
-	model = updated.(shellModel)
-	after := strings.Join(chatRows(model, model.layout()), "\n")
+	h.resize(140, 30)
+	after := strings.Join(h.chatRows(), "\n")
 
 	if before == after {
 		t.Fatal("resizing did not change the rendered rows; the row cache ignored the width change")
@@ -406,12 +404,12 @@ func TestApplyMessageTrimsInactiveChannel(t *testing.T) {
 // bound over a long stream -- the exact case the trim exists for.
 func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 	const limit = 3
-	model := newMockModelWithClock("example", config.Config{}, nil)
-	model.channels = newChannelStateSet(
-		[]string{"example"}, model.motion.config, nil, limit)
+	h := newMockHarness(t, "example", config.Config{}, nil)
+	h.m.channels = newChannelStateSet(
+		[]string{"example"}, h.m.motion.config, nil, limit)
 
 	for i := range 12 {
-		appendStaticMessage(&model, twitch.ChatMessage{
+		appendStaticMessage(&h.m, twitch.ChatMessage{
 			ID:          fmt.Sprintf("m%d", i),
 			Channel:     "example",
 			AuthorLogin: "chatter",
@@ -419,7 +417,7 @@ func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 		}, false)
 	}
 
-	got := activeChannelState(model).timeline.messages
+	got := h.messages()
 	if len(got) != limit {
 		t.Fatalf("retained %d messages, want the scrollback limit of %d", len(got), limit)
 	}

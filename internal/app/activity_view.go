@@ -17,11 +17,11 @@ func activityLogView(m shellModel, layout shellLayout) string {
 	if layout.activityWidth <= 0 {
 		return ""
 	}
-	contentWidth := clampMin(layout.activityWidth-2, 1)
+	contentWidth := max(layout.activityWidth-2, 1)
 	rows := layout.columnContentHeight()
 	lines := make([]string, 0, rows)
 
-	maxRows := clampMin(rows, 0)
+	maxRows := max(rows, 0)
 	entries := m.activity.Entries
 	if len(entries) > maxRows {
 		entries = entries[len(entries)-maxRows:]
@@ -50,7 +50,7 @@ func activityLogView(m shellModel, layout shellLayout) string {
 // glyph and its color identify the event kind. The pane is narrow, so the
 // timestamp is dropped before the glyph and the glyph before the text as
 // width shrinks - the text is the part that always survives.
-func activityLogLine(m shellModel, entry activityEntry, width int) string {
+func activityLogLine(m shellModel, entry widget.ActivityEntry, width int) string {
 	if width <= 0 {
 		return ""
 	}
@@ -65,11 +65,11 @@ func activityLogLine(m shellModel, entry activityEntry, width int) string {
 	var builder strings.Builder
 	used := 0
 	write := func(value, foreground string, bold bool) {
-		value = termtext.Fit(value, min(termtext.Width(value), clampMin(width-used, 0)))
+		value = termtext.Fit(value, min(termtext.Width(value), max(width-used, 0)))
 		if value == "" {
 			return
 		}
-		builder.WriteString(styledText(value, foreground, m.theme.Surface, bold))
+		builder.WriteString(widget.StyledText(value, foreground, m.theme.Surface, bold))
 		used += termtext.Width(value)
 	}
 
@@ -81,7 +81,7 @@ func activityLogLine(m shellModel, entry activityEntry, width int) string {
 	}
 	write(" "+text, m.theme.Foreground, false)
 	if used < width {
-		builder.WriteString(styledText(strings.Repeat(" ", width-used), m.theme.Muted, m.theme.Surface, false))
+		builder.WriteString(widget.StyledText(strings.Repeat(" ", width-used), m.theme.Muted, m.theme.Surface, false))
 	}
 	return builder.String()
 }

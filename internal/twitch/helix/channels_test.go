@@ -1,7 +1,6 @@
 package helix
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,16 +14,24 @@ import (
 func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			t.Fatalf("method = %s, want GET", r.Method)
+			t.Errorf("method = %s, want GET", r.Method)
+			http.Error(w, "bad method", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Fatalf("Client-Id = %q, want client-id", got)
+			t.Errorf("Client-Id = %q, want client-id", got)
+			http.Error(w, "bad client id", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Fatalf("Authorization = %q, want Bearer access-token", got)
+			t.Errorf("Authorization = %q, want Bearer access-token", got)
+			http.Error(w, "bad auth", http.StatusBadRequest)
+			return
 		}
 		if got := r.URL.Query().Get("broadcaster_id"); got != "123" {
-			t.Fatalf("broadcaster_id = %q, want 123", got)
+			t.Errorf("broadcaster_id = %q, want 123", got)
+			http.Error(w, "bad broadcaster_id", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"broadcaster_id":"123","broadcaster_login":"alpha","broadcaster_name":"Alpha","game_id":"509658","game_name":"Just Chatting","title":"Hello","broadcaster_language":"en","tags":["English","Chill"]}]}`)
 	}))
@@ -36,7 +43,7 @@ func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
 		OAuthToken: "oauth:access-token",
 	})
 
-	info, err := client.GetChannelInformation(context.Background(), "123")
+	info, err := client.GetChannelInformation(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetChannelInformation error = %v", err)
 	}
@@ -57,7 +64,7 @@ func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
 
 func TestHelixChannelsClientGetChannelInformationMissingBroadcasterID(t *testing.T) {
 	client := NewChannelsClient(ChannelsClientConfig{Endpoint: "http://unused.invalid"})
-	_, err := client.GetChannelInformation(context.Background(), "  ")
+	_, err := client.GetChannelInformation(t.Context(), "  ")
 	if err == nil {
 		t.Fatal("GetChannelInformation error = nil, want missing broadcaster ID error")
 	}
@@ -67,13 +74,19 @@ func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testin
 	var gotBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPatch {
-			t.Fatalf("method = %s, want PATCH", r.Method)
+			t.Errorf("method = %s, want PATCH", r.Method)
+			http.Error(w, "bad method", http.StatusBadRequest)
+			return
 		}
 		if got := r.URL.Query().Get("broadcaster_id"); got != "123" {
-			t.Fatalf("broadcaster_id = %q, want 123", got)
+			t.Errorf("broadcaster_id = %q, want 123", got)
+			http.Error(w, "bad broadcaster_id", http.StatusBadRequest)
+			return
 		}
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
-			t.Fatalf("decode request body: %v", err)
+			t.Errorf("decode request body: %v", err)
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -85,8 +98,7 @@ func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testin
 		OAuthToken: "oauth:access-token",
 	})
 
-	title := "New title"
-	err := client.ModifyChannelInformation(context.Background(), "123", broadcast.ChannelInfoUpdate{Title: &title})
+	err := client.ModifyChannelInformation(t.Context(), "123", broadcast.ChannelInfoUpdate{Title: new("New title")})
 	if err != nil {
 		t.Fatalf("ModifyChannelInformation error = %v", err)
 	}
@@ -98,7 +110,7 @@ func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testin
 
 func TestHelixChannelsClientModifyChannelInformationEmptyUpdateSkipsNetwork(t *testing.T) {
 	client := NewChannelsClient(ChannelsClientConfig{Endpoint: "http://unused.invalid"})
-	if err := client.ModifyChannelInformation(context.Background(), "123", broadcast.ChannelInfoUpdate{}); err != nil {
+	if err := client.ModifyChannelInformation(t.Context(), "123", broadcast.ChannelInfoUpdate{}); err != nil {
 		t.Fatalf("ModifyChannelInformation error = %v, want nil for empty update", err)
 	}
 }
@@ -111,7 +123,7 @@ func TestHelixChannelsClientMissingScopeIsDetectable(t *testing.T) {
 	defer server.Close()
 
 	client := NewChannelsClient(ChannelsClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
-	_, err := client.GetChannelInformation(context.Background(), "123")
+	_, err := client.GetChannelInformation(t.Context(), "123")
 	if err == nil {
 		t.Fatal("GetChannelInformation error = nil, want 401 error")
 	}
@@ -119,7 +131,7 @@ func TestHelixChannelsClientMissingScopeIsDetectable(t *testing.T) {
 		t.Fatalf("IsMissingScope(%v) = false, want true for a 401 response", err)
 	}
 
-	modifyErr := client.ModifyChannelInformation(context.Background(), "123", broadcast.ChannelInfoUpdate{Title: strPtr("x")})
+	modifyErr := client.ModifyChannelInformation(t.Context(), "123", broadcast.ChannelInfoUpdate{Title: new("x")})
 	if !broadcast.IsMissingScope(modifyErr) {
 		t.Fatalf("IsMissingScope(%v) = false, want true for a 401 response", modifyErr)
 	}
@@ -134,8 +146,6 @@ func TestIsMissingScopeFalseForOtherErrors(t *testing.T) {
 	}
 }
 
-func strPtr(s string) *string { return &s }
-
 func TestHelixChannelsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
@@ -147,7 +157,7 @@ func TestHelixChannelsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
-	_, err := client.GetChannelInformation(context.Background(), "123")
+	_, err := client.GetChannelInformation(t.Context(), "123")
 	if err == nil {
 		t.Fatal("GetChannelInformation error = nil, want API error")
 	}

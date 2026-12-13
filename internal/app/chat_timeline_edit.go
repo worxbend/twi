@@ -1,19 +1,27 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func (t *chatTimeline) QueueReveal(id string, message twitch.ChatMessage) {
+	if t == nil {
+		return
+	}
 	t.activeOrder = append(t.activeOrder, id)
+	if t.activeMessages == nil {
+		t.activeMessages = make(map[string]twitch.ChatMessage)
+	}
 	t.activeMessages[id] = message
 	if t.activeTraits == nil {
-		t.activeTraits = make(map[string]messageTraits)
+		t.activeTraits = make(map[string]timeline.MessageTraits)
 	}
-	t.activeTraits[id] = classifyMessage(message, t.mentionTarget)
+	t.activeTraits[id] = timeline.ClassifyMessage(message, t.mentionTarget)
 }
 
 // SettleReveal takes the reveal id out of the animating set and returns its
@@ -32,15 +40,21 @@ func (t *chatTimeline) SettleReveal(id string) (twitch.ChatMessage, bool) {
 // last returns the newest message (the last reveal in flight, else the last
 // settled one) and reports false when the timeline is empty or visible
 // rejects it.
-func (t *chatTimeline) last(visible func(twitch.ChatMessage, messageTraits) bool) (twitch.ChatMessage, bool) {
+func (t *chatTimeline) last(visible func(twitch.ChatMessage, timeline.MessageTraits) bool) (twitch.ChatMessage, bool) {
+	if t == nil {
+		return twitch.ChatMessage{}, false
+	}
 	var message twitch.ChatMessage
-	var traits messageTraits
+	var traits timeline.MessageTraits
 	switch {
 	case len(t.activeOrder) > 0:
 		id := t.activeOrder[len(t.activeOrder)-1]
 		message = t.activeMessages[id]
 		traits = t.activeTraits[id]
 	case len(t.messages) > 0:
+		if len(t.traits) != len(t.messages) {
+			t.reclassify()
+		}
 		index := len(t.messages) - 1
 		message = t.messages[index]
 		traits = t.traits[index]
@@ -52,7 +66,13 @@ func (t *chatTimeline) last(visible func(twitch.ChatMessage, messageTraits) bool
 
 // replyable lists the messages a reply can target, settled first and then
 // revealing: those with a Twitch id that visible accepts.
-func (t *chatTimeline) replyable(visible func(twitch.ChatMessage, messageTraits) bool) []twitch.ChatMessage {
+func (t *chatTimeline) replyable(visible func(twitch.ChatMessage, timeline.MessageTraits) bool) []twitch.ChatMessage {
+	if t == nil {
+		return nil
+	}
+	if len(t.traits) != len(t.messages) {
+		t.reclassify()
+	}
 	messages := make([]twitch.ChatMessage, 0, len(t.messages)+len(t.activeOrder))
 	for i, message := range t.messages {
 		if strings.TrimSpace(message.ID) != "" && visible(message, t.traits[i]) {
@@ -112,7 +132,7 @@ func (t *chatTimeline) trimScrollback(limit int) int {
 	copy(kept, t.messages[drop:])
 	t.messages = kept
 	if len(t.traits) == drop+limit {
-		keptTraits := make([]messageTraits, limit)
+		keptTraits := make([]timeline.MessageTraits, limit)
 		copy(keptTraits, t.traits[drop:])
 		t.traits = keptTraits
 		return drop
@@ -129,11 +149,7 @@ func (t *chatTimeline) trimScrollback(limit int) int {
 // giving a real-sized scrollback (thousands of messages) room to batch.
 func scrollbackTrimMargin(limit int) int {
 	const maxMargin = 128
-	margin := limit / 10
-	if margin > maxMargin {
-		margin = maxMargin
-	}
-	return margin
+	return min(limit/10, maxMargin)
 }
 
 // forgetHead drops the per-message bookkeeping of messages[:drop] before the
@@ -158,9 +174,10 @@ func (t *chatTimeline) forgetHead(drop int) {
 // removeMessageAt deletes messages[index] in place. Removing the head goes
 // through forgetHead, as a trim of one message would.
 func (t *chatTimeline) removeMessageAt(index int) {
-	if index < 0 || index >= len(t.messages) {
+	if t == nil || index < 0 || index >= len(t.messages) {
 		return
 	}
+	hadParallelTraits := len(t.traits) == len(t.messages)
 	if index == 0 {
 		t.forgetHead(1)
 	} else {
@@ -170,8 +187,12 @@ func (t *chatTimeline) removeMessageAt(index int) {
 	copy(t.messages[index:], t.messages[index+1:])
 	t.messages[len(t.messages)-1] = twitch.ChatMessage{}
 	t.messages = t.messages[:len(t.messages)-1]
-	copy(t.traits[index:], t.traits[index+1:])
-	t.traits = t.traits[:len(t.traits)-1]
+	if hadParallelTraits {
+		copy(t.traits[index:], t.traits[index+1:])
+		t.traits = t.traits[:len(t.traits)-1]
+	} else {
+		t.reclassify()
+	}
 	bumpTimeline(t)
 	if t.viewport != nil {
 		t.viewport.Invalidate()
@@ -199,7 +220,7 @@ func (t *chatTimeline) MarkDeleted(pred func(twitch.ChatMessage) bool) {
 		changed = append(changed, t.messages[i].ID)
 	}
 	for id, msg := range t.activeMessages {
-		if !pred(msg) {
+		if !pred(msg) || msg.Deleted {
 			continue
 		}
 		msg.Deleted = true
@@ -212,11 +233,9 @@ func (t *chatTimeline) MarkDeleted(pred func(twitch.ChatMessage) bool) {
 	if t.viewport == nil {
 		return
 	}
-	for _, id := range changed {
-		if id == "" {
-			t.viewport.Invalidate()
-			return
-		}
+	if slices.Contains(changed, "") {
+		t.viewport.Invalidate()
+		return
 	}
 	if !t.viewport.ready || t.viewport.dirty {
 		t.viewport.Invalidate()

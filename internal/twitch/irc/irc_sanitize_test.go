@@ -1,8 +1,10 @@
 package irc
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -91,12 +93,16 @@ func TestStripControlCharsNeutralizesCommandInjection(t *testing.T) {
 		{"cr", "user\rNICK evil"},
 		{"tab", "user\tname"},
 		{"del", "user\x7fname"},
+		{"c1 nel", "user\u0085name"},
+		{"c1 csi", "user\u009b[31mname"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := stripControlChars(tc.in)
-			if strings.ContainsAny(got, "\r\n\t") || strings.ContainsRune(got, 0x7f) {
-				t.Fatalf("stripControlChars(%q) = %q, still contains a control character", tc.in, got)
+			for _, r := range got {
+				if unicode.IsControl(r) {
+					t.Fatalf("stripControlChars(%q) = %q, still contains control rune %U", tc.in, got, r)
+				}
 			}
 		})
 	}
@@ -120,21 +126,70 @@ func TestNormalizeChannelStripsEmbeddedControlChars(t *testing.T) {
 	}
 }
 
-// TestNewClientStripsControlCharsFromCredentials is a regression test for the
-// same CRLF-smuggling class, through NewClient's username/token entry point.
+// TestNewClientStripsControlCharsFromCredentials verifies C0/C1 controls are
+// stripped from valid single-token credentials without leaving line breaks.
 func TestNewClientStripsControlCharsFromCredentials(t *testing.T) {
+	t.Parallel()
 	client, err := NewClient(Config{
-		Username:   "user\r\nQUIT",
-		Channels:   []string{"demo"},
-		OAuthToken: "oauth:abc\r\nPRIVMSG #victim :spam",
+		Username:   "user\r\n\u0085QUIT",
+		Channels:   []string{"demo\u009b"},
+		OAuthToken: "oauth:abc\r\n\u0085def",
 	})
 	if err != nil {
 		t.Fatalf("NewClient returned error: %v", err)
 	}
-	if strings.ContainsAny(client.username, "\r\n") {
-		t.Fatalf("client.username = %q, still contains a line break", client.username)
+	if client.username != "userQUIT" || client.token != "oauth:abcdef" || len(client.channels) != 1 || client.channels[0] != "demo" {
+		t.Fatalf("got username=%q token=%q channels=%v", client.username, client.token, client.channels)
 	}
-	if strings.ContainsAny(client.token, "\r\n") {
-		t.Fatalf("client.token = %q, still contains a line break", client.token)
+}
+
+func TestNewClientRejectsWireParameterSmuggling(t *testing.T) {
+	t.Parallel()
+	badValues := []string{"a b", "a\tb", "a,b", "a:b", "a\u00a0b"}
+	for _, bad := range badValues {
+		if _, err := NewClient(Config{Username: bad, OAuthToken: "oauth:valid", Channels: []string{"demo"}}); err == nil {
+			t.Errorf("NewClient accepted username %q", bad)
+		}
+		if _, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:" + bad, Channels: []string{"demo"}}); err == nil {
+			t.Errorf("NewClient accepted token %q", "oauth:"+bad)
+		}
+		if _, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:valid", Channels: []string{bad}}); err == nil {
+			t.Errorf("NewClient accepted channel %q", bad)
+		}
+	}
+	for _, badToken := range []string{":oauth:abc", "oauth:", "oauth:abc\r\nPRIVMSG #victim :spam"} {
+		if _, err := NewClient(Config{Username: "viewer", OAuthToken: badToken, Channels: []string{"demo"}}); err == nil {
+			t.Errorf("NewClient accepted malformed token %q", badToken)
+		}
+	}
+}
+
+func TestClientAndSessionRejectChannelSmuggling(t *testing.T) {
+	t.Parallel()
+	client, session := connectedManagedClient(t)
+	badChannels := []string{"alpha beta", "alpha\tbeta", "alpha,beta", "alpha:beta", "alpha\u00a0beta", "# alpha"}
+	for _, bad := range badChannels {
+		if err := client.Join(context.Background(), bad); err == nil {
+			t.Errorf("Client.Join accepted %q", bad)
+		}
+		if err := client.Part(context.Background(), bad); err == nil {
+			t.Errorf("Client.Part accepted %q", bad)
+		}
+		if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: bad, Text: "hi"}); err == nil {
+			t.Errorf("Client.Send accepted %q", bad)
+		}
+		if err := session.Say(bad, "hi"); err == nil {
+			t.Errorf("managedSession.Say accepted %q", bad)
+		}
+		if err := session.Reply(bad, "parent-1", "hi"); err == nil {
+			t.Errorf("managedSession.Reply accepted %q", bad)
+		}
+		if err := session.Part(bad); err == nil {
+			t.Errorf("managedSession.Part accepted %q", bad)
+		}
+		session.Join(bad)
+	}
+	if len(session.outgoing) != 0 || len(session.joins) != 0 {
+		t.Fatalf("invalid channels queued wire traffic: outgoing=%d joins=%d", len(session.outgoing), len(session.joins))
 	}
 }

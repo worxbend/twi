@@ -32,3 +32,19 @@ func TestClassifyAuthError(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthValidationDropCodeMapsNonAuthOutcomes(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		outcome Outcome
+		want    string
+	}{
+		{OutcomeAuthFailed, "auth_scope_missing"},
+		{OutcomeLocalFailure, "credentials_error"},
+		{OutcomeUnavailable, "auth_unavailable"},
+	} {
+		if got := authValidationDropCode(tt.outcome); got != tt.want {
+			t.Errorf("authValidationDropCode(%v) = %q, want %q", tt.outcome, got, tt.want)
+		}
+	}
+}

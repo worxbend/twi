@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"context"
+	"errors"
 
 	"github.com/worxbend/twi/internal/auth"
 )
@@ -16,6 +17,13 @@ type DeviceLoginService struct {
 // Run logs in with request. Every error is a *LoginError naming the failed
 // step; nothing is saved unless every step before StepSave succeeded.
 func (s DeviceLoginService) Run(parent context.Context, request auth.LoginRequest) (auth.LoginResult, error) {
+	if err := s.LoginSession.validate(); err != nil {
+		return auth.LoginResult{}, &LoginError{Step: StepBegin, Err: err}
+	}
+	if s.Flow == nil {
+		return auth.LoginResult{}, &LoginError{Step: StepBegin, Err: errors.New("device login requires a device login flow")}
+	}
+	s.LoginSession = s.LoginSession.withDefaults()
 	ctx, cancel := s.WithTimeout(parent, s.Timeout)
 	defer cancel()
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -73,7 +74,7 @@ func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, erro
 	o := consumeOptions{}
 	fs := flag.NewFlagSet("consume", flag.ContinueOnError)
 	addConsumeFlags(fs, &o)
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return o, parseConsumeFlagError(err)
 	}
 	if err := validateConsumeOptions(fs, &o); err != nil {
@@ -198,8 +199,8 @@ func validateConsumeOutput(o consumeOptions) error {
 }
 
 func parseConsumeFlagError(err error) error {
-	if errors.Is(err, errHelp) {
-		return errHelp
+	if errors.Is(err, parse.ErrHelp) {
+		return parse.ErrHelp
 	}
-	return errUsage
+	return parse.ErrUsage
 }

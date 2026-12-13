@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 )
 
@@ -64,7 +65,7 @@ type streamInfoState struct {
 
 	selected streamInfoField
 	editing  bool
-	editor   lineEditor
+	editor   widget.LineEditor
 }
 
 // seed resets the working field values, and the confirmed snapshot they are
@@ -80,7 +81,7 @@ func (s *streamInfoState) seed(info broadcast.ChannelInfo) {
 }
 
 // diffChannelInfo returns the changed fields and the snapshot after the save.
-func (s streamInfoState) diffChannelInfo() (update broadcast.ChannelInfoUpdate, next broadcast.ChannelInfo) {
+func (s *streamInfoState) diffChannelInfo() (update broadcast.ChannelInfoUpdate, next broadcast.ChannelInfo) {
 	title := strings.TrimSpace(s.values[streamInfoFieldTitle])
 	category := strings.TrimSpace(s.values[streamInfoFieldCategory])
 	language := strings.TrimSpace(s.values[streamInfoFieldLanguage])
@@ -119,7 +120,7 @@ func parseStreamInfoTags(raw string) []string {
 }
 
 // editable reports whether the fields hold Twitch data no reload will replace.
-func (s streamInfoState) editable() bool {
+func (s *streamInfoState) editable() bool {
 	return s.loaded && s.load.status != asyncInFlight
 }
 
@@ -128,7 +129,7 @@ func (s *streamInfoState) startEdit() {
 		return
 	}
 	s.editing = true
-	s.editor = lineEditor{MaxRunes: streamInfoFieldMaxRunes(s.selected)}
+	s.editor = widget.LineEditor{MaxRunes: streamInfoFieldMaxRunes(s.selected)}
 	s.editor.Insert(s.values[s.selected])
 }
 
@@ -139,7 +140,7 @@ func (s *streamInfoState) commitEdit() {
 
 func (s *streamInfoState) cancelEdit() {
 	s.editing = false
-	s.editor = lineEditor{}
+	s.editor = widget.LineEditor{}
 }
 
 // setCategory applies a category picker entry: its name and Twitch game ID
@@ -178,7 +179,7 @@ func handleStreamInfoKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 
 	// Every field fits on the tab, so a page is the whole list.
 	count := int(streamInfoFieldCount)
-	if next, ok := stepSelection(msg.String(), int(m.streamInfo.selected), count, count); ok {
+	if next, ok := widget.StepSelection(msg.String(), int(m.streamInfo.selected), count, count); ok {
 		m.streamInfo.selected = streamInfoField(next)
 		return nil
 	}

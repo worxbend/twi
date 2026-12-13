@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -77,8 +78,8 @@ func chatGroupIdentityEqual(a, b chatGroupIdentity) bool {
 func continuesActiveGroup(m shellModel, message twitch.ChatMessage) bool {
 	state := activeChannelState(m)
 	state.timeline.syncMentionLogin(m.settings.identity.Login)
-	previous, ok := state.timeline.last(func(_ twitch.ChatMessage, traits messageTraits) bool {
-		return state.messageFilters.matches(traits)
+	previous, ok := state.timeline.last(func(_ twitch.ChatMessage, traits timeline.MessageTraits) bool {
+		return state.messageFilters.Matches(traits)
 	})
 	if !ok {
 		return false

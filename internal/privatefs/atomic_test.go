@@ -100,6 +100,10 @@ func TestSyncDir(t *testing.T) {
 	if err := privatefs.SyncDir(filepath.Join(dir, "missing")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("SyncDir(missing) = %v, want os.ErrNotExist", err)
 	}
+	link := symlinkToPrivateDir(t, resolvedTempDir(t))
+	if err := privatefs.SyncDir(link); err == nil || (!errors.Is(err, syscall.ELOOP) && !errors.Is(err, syscall.EMLINK)) {
+		t.Fatalf("SyncDir(symlink) = %v, want ELOOP", err)
+	}
 }
 
 func assertContent(t *testing.T, path, want string) {

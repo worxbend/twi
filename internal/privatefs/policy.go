@@ -17,7 +17,14 @@ import (
 )
 
 // ErrInsecure is wrapped by every policy violation when Policy.Err is nil.
-var ErrInsecure = errors.New("insecure private file permissions")
+// It reports LocalFailure so callers classify private-file violations as local
+// storage failures rather than network or authorization errors.
+var ErrInsecure error = insecureFileError{}
+
+type insecureFileError struct{}
+
+func (insecureFileError) Error() string      { return "insecure private file permissions" }
+func (insecureFileError) LocalFailure() bool { return true }
 
 // Policy is one set of private-file rules. The zero value is not useful; start
 // from CredentialPolicy or HistoryPolicy.
@@ -151,14 +158,31 @@ func (p Policy) EnsureDir(path string) error {
 		if err := os.MkdirAll(path, p.MaxDirMode); err != nil {
 			return err
 		}
-		// MkdirAll applies the umask; set the leaf mode it was asked for.
-		if err := os.Chmod(path, p.MaxDirMode); err != nil {
+		// MkdirAll applies the umask; set the leaf mode through a no-follow
+		// descriptor so a swap cannot chmod a symlink target or non-directory.
+		if err := p.chmodDirNoFollow(path, p.MaxDirMode); err != nil {
 			return err
 		}
 	} else if err != nil {
 		return err
 	}
 	return p.CheckDir(path)
+}
+
+func (p Policy) chmodDirNoFollow(path string, mode fs.FileMode) error {
+	file, err := OpenReadNoFollow(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return p.violation("%s directory is not a directory", p.Label)
+	}
+	return file.Chmod(mode)
 }
 
 // CheckDirInfo applies the directory rules for the leaf to info, which

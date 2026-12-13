@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
@@ -98,9 +99,9 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 			Type: twitch.MembershipJoin, Channel: "pixelforge", Login: login, At: at,
 		})
 	}
-	model.activity.Add(activityEntry{Kind: activityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
-	model.activity.Add(activityEntry{Kind: activityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
-	model.activity.Add(activityEntry{Kind: activityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
+	model.activity.Add(widget.ActivityEntry{Kind: widget.ActivityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
+	model.activity.Add(widget.ActivityEntry{Kind: widget.ActivityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
+	model.activity.Add(widget.ActivityEntry{Kind: widget.ActivityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
 	return model
 }
 

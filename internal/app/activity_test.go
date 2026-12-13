@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestRecordActivityFromMessageClassifiesRaidsAndSubs(t *testing.T) {
-	activity := newActivityLog()
+	activity := widget.NewActivityLog()
 
 	activity.RecordMessage(twitch.ChatMessage{
 		Channel:       "example",
@@ -32,7 +33,7 @@ func TestRecordActivityFromMessageClassifiesRaidsAndSubs(t *testing.T) {
 	if len(activity.Entries) != 2 {
 		t.Fatalf("activityLog = %#v, want 2 entries (raid, resub)", activity.Entries)
 	}
-	if activity.Entries[0].Kind != activityIRCEvent || activity.Entries[0].Channel != "example" {
+	if activity.Entries[0].Kind != widget.ActivityIRCEvent || activity.Entries[0].Channel != "example" {
 		t.Fatalf("entry[0] = %#v, want irc_event in #example", activity.Entries[0])
 	}
 	if activity.Entries[0].At != time.Date(2026, 7, 14, 20, 0, 0, 0, time.UTC) {
@@ -41,7 +42,7 @@ func TestRecordActivityFromMessageClassifiesRaidsAndSubs(t *testing.T) {
 }
 
 func TestRecordActivityFromMessageClassifiesCheers(t *testing.T) {
-	activity := newActivityLog()
+	activity := widget.NewActivityLog()
 
 	activity.RecordMessage(twitch.ChatMessage{
 		Channel:     "example",
@@ -58,7 +59,7 @@ func TestRecordActivityFromMessageClassifiesCheers(t *testing.T) {
 		t.Fatalf("activityLog = %#v, want 1 cheer entry", activity.Entries)
 	}
 	entry := activity.Entries[0]
-	if entry.Kind != activityCheer || entry.Channel != "example" {
+	if entry.Kind != widget.ActivityCheer || entry.Channel != "example" {
 		t.Fatalf("entry = %#v, want Kind=cheer in #example", entry)
 	}
 	if entry.Text != "Cheerer cheered 100 bits" {
@@ -67,7 +68,7 @@ func TestRecordActivityFromMessageClassifiesCheers(t *testing.T) {
 }
 
 func TestRecordActivityFromMessageCheerUsesSingularBit(t *testing.T) {
-	activity := newActivityLog()
+	activity := widget.NewActivityLog()
 	activity.RecordMessage(twitch.ChatMessage{Channel: "example", Type: twitch.MessageTypeChat, DisplayName: "Cheerer", Bits: 1})
 	if len(activity.Entries) != 1 || activity.Entries[0].Text != "Cheerer cheered 1 bit" {
 		t.Fatalf("activityLog = %#v, want singular \"1 bit\"", activity.Entries)
@@ -75,7 +76,7 @@ func TestRecordActivityFromMessageCheerUsesSingularBit(t *testing.T) {
 }
 
 func TestApplyNewFollowerActivityEstablishesBaselineSilently(t *testing.T) {
-	activity := newActivityLog()
+	activity := widget.NewActivityLog()
 	activity.RecordNewFollowers([]broadcast.Follower{
 		{UserID: "1", UserName: "First"},
 		{UserID: "2", UserName: "Second"},
@@ -89,7 +90,7 @@ func TestApplyNewFollowerActivityEstablishesBaselineSilently(t *testing.T) {
 }
 
 func TestApplyNewFollowerActivityDetectsNewFollowersAfterBaseline(t *testing.T) {
-	activity := newActivityLog()
+	activity := widget.NewActivityLog()
 	activity.RecordNewFollowers([]broadcast.Follower{{UserID: "1", UserName: "First"}})
 
 	activity.RecordNewFollowers([]broadcast.Follower{
@@ -99,7 +100,7 @@ func TestApplyNewFollowerActivityDetectsNewFollowersAfterBaseline(t *testing.T) 
 	if len(activity.Entries) != 1 {
 		t.Fatalf("activityLog = %#v, want 1 new-follower entry", activity.Entries)
 	}
-	if activity.Entries[0].Kind != activityFollow || activity.Entries[0].Text != "Second followed" {
+	if activity.Entries[0].Kind != widget.ActivityFollow || activity.Entries[0].Text != "Second followed" {
 		t.Fatalf("entry = %#v, want Kind=follow Text=\"Second followed\"", activity.Entries[0])
 	}
 
@@ -114,9 +115,9 @@ func TestApplyNewFollowerActivityDetectsNewFollowersAfterBaseline(t *testing.T) 
 }
 
 func TestApplyNewFollowerActivityReseedsOversizedSeenSet(t *testing.T) {
-	activity := newActivityLog()
-	activity.SeenFollowerIDs = make(map[string]bool, maxSeenFollowerIDs+1)
-	for i := 0; i <= maxSeenFollowerIDs; i++ {
+	activity := widget.NewActivityLog()
+	activity.SeenFollowerIDs = make(map[string]bool, widget.MaxSeenFollowerIDs+1)
+	for i := 0; i <= widget.MaxSeenFollowerIDs; i++ {
 		activity.SeenFollowerIDs[strconv.Itoa(i)] = true
 	}
 
@@ -133,11 +134,11 @@ func TestApplyNewFollowerActivityReseedsOversizedSeenSet(t *testing.T) {
 }
 
 func TestAppendActivityBoundsLogSize(t *testing.T) {
-	activity := newActivityLog()
-	for i := 0; i < maxActivityEntries+10; i++ {
-		activity.Add(activityEntry{Kind: activityIRCEvent, Text: "entry"})
+	activity := widget.NewActivityLog()
+	for i := 0; i < widget.MaxActivityEntries+10; i++ {
+		activity.Add(widget.ActivityEntry{Kind: widget.ActivityIRCEvent, Text: "entry"})
 	}
-	if len(activity.Entries) != maxActivityEntries {
-		t.Fatalf("activityLog length = %d, want bounded to %d", len(activity.Entries), maxActivityEntries)
+	if len(activity.Entries) != widget.MaxActivityEntries {
+		t.Fatalf("activityLog length = %d, want bounded to %d", len(activity.Entries), widget.MaxActivityEntries)
 	}
 }

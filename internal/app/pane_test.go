@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/termtext"
@@ -32,6 +33,45 @@ func TestPaintCanvasMatchesLipgloss(t *testing.T) {
 	wantANSI := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(ansiShort)
 	if gotANSI != wantANSI {
 		t.Fatalf("ansi short paintCanvas = %q, lipgloss = %q", gotANSI, wantANSI)
+	}
+}
+
+func TestRenderPaneMatchesLipgloss(t *testing.T) {
+	model := newMockModel("alpha", config.Default())
+	styledLine := widget.StyledText("hello", model.theme.Accent, model.theme.Surface, true) + widget.BackgroundSpaces(5, model.theme.Surface)
+	wideLine := widget.StyledText("視聴者😀ab", model.theme.Foreground, model.theme.Surface, false)
+	tests := []struct {
+		name     string
+		spec     paneSpec
+		wantFast bool
+	}{
+		{"plain padding 1", paneSpec{width: 14, contentHeight: 2, padding: 1, content: "0123456789\nabcdefghij"}, true},
+		{"ansi focused no pad", paneSpec{width: 12, contentHeight: 2, padding: 0, focused: true, content: styledLine + "\n" + wideLine}, true},
+		{"padding 2", paneSpec{width: 16, contentHeight: 1, padding: 2, content: styledLine}, true},
+		{"short line fallback", paneSpec{width: 14, contentHeight: 2, padding: 1, content: "short\n0123456789"}, false},
+		{"line count fallback", paneSpec{width: 14, contentHeight: 3, padding: 1, content: "0123456789\nabcdefghij"}, false},
+		{"tabs fallback", paneSpec{width: 14, contentHeight: 1, padding: 1, content: "a\tbcdefghi"}, false},
+		{"zero height fallback", paneSpec{width: 14, contentHeight: 0, padding: 1, content: ""}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rail, frame := model.theme.Accent, model.theme.Border
+			if tc.spec.focused {
+				frame = rail
+			}
+			style := paneBodyStyle(model, tc.spec, rail, frame)
+			gotFast, ok := widget.RenderPaneBodyFast(tc.spec.content, style)
+			if ok != tc.wantFast {
+				t.Fatalf("RenderPaneBodyFast ok = %v, want %v", ok, tc.wantFast)
+			}
+			want := widget.RenderPaneBodyLipgloss(tc.spec.content, style)
+			if got := widget.RenderPaneBody(tc.spec.content, style); got != want {
+				t.Fatalf("RenderPaneBody mismatch:\ngot  %q\nwant %q", got, want)
+			}
+			if ok && gotFast != want {
+				t.Fatalf("RenderPaneBodyFast mismatch:\ngot  %q\nwant %q", gotFast, want)
+			}
+		})
 	}
 }
 
@@ -144,7 +184,7 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 140, 24
-	model.setTheme(accentProbePalette())
+	setTheme(&model, accentProbePalette())
 	layout := model.layout()
 	if layout.sidebarWidth == 0 {
 		layout.sidebarWidth = 24
@@ -161,7 +201,7 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 		sidebarWidth:  layout.sidebarWidth,
 		activityWidth: layout.activityWidth,
 	}
-	accentCorner := styledText("┌", model.theme.Accent, canvasBackground(model), true)
+	accentCorner := widget.StyledText("┌", model.theme.Accent, canvasBackground(model), true)
 	views := []struct {
 		name string
 		view string
@@ -179,7 +219,7 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 		{name: "themes", view: themeSettingsPageView(model)},
 	}
 	for _, status := range []string{model.theme.Error, model.theme.Warning, model.theme.Success} {
-		corner := styledText("┌", status, canvasBackground(model), true)
+		corner := widget.StyledText("┌", status, canvasBackground(model), true)
 		for _, view := range views {
 			line := strings.SplitN(view.view, "\n", 2)[0]
 			if strings.Contains(line, corner) {

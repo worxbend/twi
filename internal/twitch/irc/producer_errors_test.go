@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
@@ -253,5 +254,95 @@ func TestProducerCloseDuringReserveChannelsReleasesLease(t *testing.T) {
 		if err := otherRooms(store, "other", 100); err != nil {
 			t.Fatalf("100 rooms after raced Close = %v, want raced lease closed", err)
 		}
+	})
+}
+
+func TestProducerCloseCancelsInFlightDialAndReserve(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		blockAuth bool
+	}{
+		{name: "dial", blockAuth: false},
+		{name: "reserve auth", blockAuth: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				entered := make(chan struct{})
+				cfg := ProducerConfig{
+					Login:           "bot",
+					Token:           func() string { return "fake-token" },
+					ReserveAuth:     func(context.Context, string) error { return nil },
+					ReserveJoin:     func(context.Context, string) error { return nil },
+					ReserveChannels: func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil },
+					Dial: func(ctx context.Context) (net.Conn, error) {
+						close(entered)
+						<-ctx.Done()
+						return nil, ctx.Err()
+					},
+				}
+				if tc.blockAuth {
+					cfg.ReserveAuth = func(ctx context.Context, _ string) error {
+						close(entered)
+						<-ctx.Done()
+						return ctx.Err()
+					}
+				}
+				producer, err := NewProducer(t.Context(), cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sendErr := make(chan error, 1)
+				go func() {
+					sendErr <- producer.Send(t.Context(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+				}()
+				<-entered
+				if err := producer.Close(); err != nil {
+					t.Fatalf("Close err = %v, want nil", err)
+				}
+				if err := <-sendErr; !errors.Is(err, context.Canceled) {
+					t.Fatalf("Send err = %v, want context.Canceled", err)
+				}
+			})
+		})
+	}
+}
+
+func TestProducerReadTimeoutClosesSilentConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const readTimeout = 30 * time.Second
+		client, server := net.Pipe()
+		lines := serveProducerConn(t, server, "@room-id=1 :tmi.twitch.tv ROOMSTATE #alpha\r\n")
+		allow := func(context.Context, string) error { return nil }
+		noLease := func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil }
+		producer, err := NewProducer(t.Context(), ProducerConfig{
+			Login: "bot", Token: func() string { return "fake-token" },
+			Dial:            func(context.Context) (net.Conn, error) { return client, nil },
+			ReadTimeout:     readTimeout,
+			ReserveAuth:     allow,
+			ReserveJoin:     allow,
+			ReserveChannels: noLease,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer producer.Close()
+
+		if err := producer.Send(t.Context(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"}); err != nil {
+			t.Fatalf("Send err = %v", err)
+		}
+		synctest.Wait()
+		producer.mu.Lock()
+		sessionDone := producer.session.done
+		producer.mu.Unlock()
+
+		synctest.Sleep(readTimeout)
+		select {
+		case <-sessionDone:
+		default:
+			t.Fatal("silent producer session stayed open past ReadTimeout")
+		}
+		_ = countLines(lines, "PRIVMSG ")
 	})
 }

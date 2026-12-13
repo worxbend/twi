@@ -2,16 +2,15 @@ package account
 
 import (
 	"bufio"
-	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
 	"slices"
 	"strings"
 
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
 )
@@ -46,7 +45,8 @@ var (
 	setupAnimationModes = display.MotionModes()
 )
 
-type setupFlagOptions struct {
+// SetupFlagOptions is the parsed command line of `twi setup`.
+type SetupFlagOptions struct {
 	cfgPath        string
 	nonInteractive bool
 	username       parse.OptionalText
@@ -61,8 +61,8 @@ type setupFlagOptions struct {
 
 // ParseSetupFlags parses the `twi setup` command line. A non-nil error has
 // already been reported: parse.ErrHelp after help, any other after a usage error.
-func ParseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOptions, err error) {
-	opts = setupFlagOptions{
+func ParseSetupFlags(args []string, stdout, stderr io.Writer) (opts SetupFlagOptions, err error) {
+	opts = SetupFlagOptions{
 		avatarMode:    parse.NewEnum("avatar mode", setupAvatarModes),
 		animationMode: parse.NewEnum("animation mode", setupAnimationModes),
 	}
@@ -98,7 +98,7 @@ func ParseSetupFlags(args []string, stdout, stderr io.Writer) (opts setupFlagOpt
 // setupCredentialAction is what setup should do about credentials once the
 // non-secret config is written: nothing, hand off to `twi login`, or hand off
 // to a login dry run. The flags choose it, and the wizard may change it.
-func setupCredentialActionFor(opts setupFlagOptions) setupCredentialAction {
+func setupCredentialActionFor(opts SetupFlagOptions) setupCredentialAction {
 	switch {
 	case opts.loginDryRun:
 		return CredentialDryRun
@@ -135,12 +135,12 @@ func (h Hooks) Setup(ctx context.Context, in Invocation) exitCode {
 				fmt.Fprintln(stderr, "setup canceled before all prompts were answered; rerun with --non-interactive for CI")
 				return exitUsage
 			}
-			fmt.Fprintf(stderr, "setup input: %v\n", err)
+			fmt.Fprintf(stderr, "setup input: %s\n", parse.RedactErrorText(err.Error()))
 			return exitInternal
 		}
 	}
 	if err := validateAndNormalizeSetupConfig(&cfg); err != nil {
-		fmt.Fprintf(stderr, "setup config: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "setup config: %s\n", parse.RedactErrorText(err.Error()))
 		return exitUsage
 	}
 
@@ -151,7 +151,7 @@ func (h Hooks) Setup(ctx context.Context, in Invocation) exitCode {
 		return exitInternal
 	}
 	if err := config.WriteNonSecretFile(cfg.Path, cfg); err != nil {
-		fmt.Fprintf(stderr, "write config: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "write config: %s\n", parse.RedactErrorText(err.Error()))
 		return exitInternal
 	}
 	displayPath := config.RedactDisplayValue(cfg.Path)
@@ -171,7 +171,7 @@ func (h Hooks) Setup(ctx context.Context, in Invocation) exitCode {
 	}
 }
 
-func applySetupFlagOptions(cfg *config.Config, opts setupFlagOptions) {
+func applySetupFlagOptions(cfg *config.Config, opts SetupFlagOptions) {
 	if opts.username.IsSet() {
 		cfg.Twitch.Username = strings.TrimSpace(opts.username.Value())
 	}
@@ -212,176 +212,4 @@ func normalizeSetupEnum[M ~string](name string, value M, allowed []string) (M, e
 		return value, nil
 	}
 	return "", fmt.Errorf("%s must be one of: %s", name, strings.Join(allowed, ", "))
-}
-
-type Wizard struct {
-	reader *bufio.Reader
-	stdout io.Writer
-}
-
-func (w Wizard) Run(cfg *config.Config, defaultAction setupCredentialAction) (setupCredentialAction, error) {
-	fmt.Fprintln(w.stdout, "twi setup")
-	fmt.Fprintf(w.stdout, "Config file: %s\n", config.RedactDisplayValue(cfg.Path))
-	fmt.Fprintln(w.stdout, "Setup writes non-secret settings only. It never asks for OAuth tokens or client secrets.")
-
-	username, err := w.promptText("Twitch username", cfg.Twitch.Username)
-	if err != nil {
-		return "", err
-	}
-	cfg.Twitch.Username = username
-
-	clientID, err := w.promptText("Twitch app client ID", cfg.Twitch.ClientID)
-	if err != nil {
-		return "", err
-	}
-	cfg.Twitch.ClientID = clientID
-
-	channels, err := w.PromptChannels("Default channels", cfg.Chat.DefaultChannels)
-	if err != nil {
-		return "", err
-	}
-	cfg.Chat.DefaultChannels = channels
-
-	avatarMode, err := w.promptEnum("Avatar mode", string(cfg.UI.AvatarMode), setupAvatarModes)
-	if err != nil {
-		return "", err
-	}
-	cfg.UI.AvatarMode = config.AvatarMode(avatarMode)
-
-	animationMode, err := w.promptEnum("Animation mode", string(cfg.UI.AnimationMode), setupAnimationModes)
-	if err != nil {
-		return "", err
-	}
-	cfg.UI.AnimationMode = display.MotionMode(animationMode)
-
-	enableMouse, err := w.promptBool("Enable mouse", cfg.UI.EnableMouse)
-	if err != nil {
-		return "", err
-	}
-	cfg.UI.EnableMouse = enableMouse
-
-	action, err := w.promptCredentialAction(defaultAction)
-	if err != nil {
-		return "", err
-	}
-	return action, nil
-}
-
-func (w Wizard) promptText(label, current string) (string, error) {
-	fmt.Fprintf(w.stdout, "%s [%s]: ", label, current)
-	value, err := w.readLine()
-	if err != nil {
-		return "", err
-	}
-	if value == "" {
-		return strings.TrimSpace(current), nil
-	}
-	return strings.TrimSpace(value), nil
-}
-
-func (w Wizard) PromptChannels(label string, current []string) ([]string, error) {
-	defaultValue := strings.Join(current, ",")
-	for {
-		fmt.Fprintf(w.stdout, "%s [%s]: ", label, defaultValue)
-		value, err := w.readLine()
-		if err != nil {
-			return nil, err
-		}
-		channels, err := parse.ParseChannels(strings.Split(cmp.Or(value, defaultValue), ","))
-		var invalid parse.InvalidChannelError
-		if !errors.As(err, &invalid) {
-			return channels, err
-		}
-		fmt.Fprintf(w.stdout, "Invalid channel %q. Enter Twitch logins separated by commas.\n", config.RedactDisplayValue(invalid.Channel()))
-	}
-}
-
-func (w Wizard) promptBool(label string, current bool) (bool, error) {
-	defaultValue := "n"
-	if current {
-		defaultValue = "y"
-	}
-	for {
-		fmt.Fprintf(w.stdout, "%s (y/n) [%s]: ", label, defaultValue)
-		value, err := w.readLine()
-		if err != nil {
-			return false, err
-		}
-		if value == "" {
-			return current, nil
-		}
-		switch strings.ToLower(value) {
-		case "y", "yes", "true", "1", "on":
-			return true, nil
-		case "n", "no", "false", "0", "off":
-			return false, nil
-		default:
-			fmt.Fprintln(w.stdout, "Choose y or n.")
-		}
-	}
-}
-
-func (w Wizard) promptEnum(label, current string, allowed []string) (string, error) {
-	current = strings.ToLower(strings.TrimSpace(current))
-	currentAllowed := slices.Contains(allowed, current)
-	for {
-		if currentAllowed {
-			fmt.Fprintf(w.stdout, "%s (%s) [%s]: ", label, strings.Join(allowed, "/"), current)
-		} else {
-			fmt.Fprintf(w.stdout, "%s (%s): ", label, strings.Join(allowed, "/"))
-		}
-		value, err := w.readLine()
-		if err != nil {
-			return "", err
-		}
-		if value == "" {
-			if currentAllowed {
-				return current, nil
-			}
-			w.printChooseOneOf(allowed)
-			continue
-		}
-		value = strings.ToLower(strings.TrimSpace(value))
-		if slices.Contains(allowed, value) {
-			return value, nil
-		}
-		w.printChooseOneOf(allowed)
-	}
-}
-
-func (w Wizard) promptCredentialAction(current setupCredentialAction) (setupCredentialAction, error) {
-	if current == "" {
-		current = CredentialSkip
-	}
-	allowed := []string{string(CredentialSkip), string(CredentialLogin), string(CredentialDryRun)}
-	for {
-		fmt.Fprintf(w.stdout, "Credential setup (%s) [%s]: ", strings.Join(allowed, "/"), current)
-		value, err := w.readLine()
-		if err != nil {
-			return "", err
-		}
-		if value == "" {
-			return current, nil
-		}
-		value = strings.ToLower(strings.TrimSpace(value))
-		if slices.Contains(allowed, value) {
-			return setupCredentialAction(value), nil
-		}
-		w.printChooseOneOf(allowed)
-	}
-}
-
-func (w Wizard) printChooseOneOf(allowed []string) {
-	fmt.Fprintf(w.stdout, "Choose one of: %s.\n", strings.Join(allowed, ", "))
-}
-
-func (w Wizard) readLine() (string, error) {
-	line, err := w.reader.ReadString('\n')
-	if err != nil {
-		if errors.Is(err, io.EOF) && line != "" {
-			return strings.TrimSpace(line), nil
-		}
-		return "", err
-	}
-	return strings.TrimSpace(line), nil
 }

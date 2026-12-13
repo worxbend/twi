@@ -9,14 +9,14 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 type dataOptions struct {
 	account                                           string
-	channels                                          stringList
+	channels                                          parse.StringList
 	configPath, format, diagnosticFormat, historyPath string
 	quiet, json                                       bool
 	connectTimeout                                    time.Duration
@@ -28,7 +28,7 @@ type dataOptions struct {
 func addDataFlags(fs *flag.FlagSet, o *dataOptions, history bool) {
 	fs.Var(&o.channels, "channel", "channel login; repeatable")
 	fs.Var(&o.channels, "t", "channel login; repeatable")
-	fs.Var(csvChannels(&o.channels), "channels", "comma-separated channels")
+	fs.Var(parse.CSV(&o.channels), "channels", "comma-separated channels")
 	fs.StringVar(&o.configPath, "config", "", "config path")
 	fs.StringVar(&o.account, "account", "", "explicit named credential account")
 	fs.StringVar(&o.format, "format", "jsonl", "jsonl or text")
@@ -42,7 +42,7 @@ func addDataFlags(fs *flag.FlagSet, o *dataOptions, history bool) {
 	}
 }
 func validateDataOptions(o *dataOptions) error {
-	if err := validateAccount(o.account); err != nil {
+	if err := parse.ValidateAccount(o.account); err != nil {
 		return err
 	}
 	channels, err := twitch.ParseChannels([]string(o.channels))
@@ -69,7 +69,7 @@ func dataDiagnostic(w io.Writer, o dataOptions, code string, err error) {
 	if errors.Is(err, history.ErrStorageFull) {
 		code = "storage_full"
 	}
-	message := config.RedactDisplayValue(err.Error())
+	message := parse.RedactErrorText(err.Error())
 	if o.diagnosticFormat == "jsonl" {
 		_ = json.NewEncoder(w).Encode(automation.Diagnostic{SchemaVersion: 1, Type: automation.RecordTypeDiagnostic, Code: code, Message: message})
 	} else {

@@ -93,9 +93,17 @@ func (e TokenEndpoint) revokeViaRefresh(ctx context.Context, credential Credenti
 }
 
 func revokeSafeError(action string, err error, redactor secret.Redactor) error {
+	cause := err
+	if refusal, ok := errors.AsType[*TokenStatusError](err); ok {
+		cause = &TokenStatusError{
+			Status: refusal.Status,
+			Code:   redactor.RedactDisplay(refusal.Code),
+			Detail: redactor.RedactDisplay(refusal.Detail),
+		}
+	}
 	return redactedWrapError{
 		message: redactor.RedactDisplay(action + ": " + err.Error()),
-		cause:   err,
+		cause:   cause,
 	}
 }
 
@@ -103,8 +111,8 @@ func revokeSafeError(action string, err error, redactor secret.Redactor) error {
 // contains phrase. Twitch answers 400 for an invalid token and for malformed
 // requests alike, so the status alone does not prove the token is dead.
 func refusalSays(err error, phrase string) bool {
-	var refusal *TokenStatusError
-	return errors.As(err, &refusal) && refusal.Status == http.StatusBadRequest &&
+	refusal, ok := errors.AsType[*TokenStatusError](err)
+	return ok && refusal.Status == http.StatusBadRequest &&
 		strings.Contains(strings.ToLower(refusal.Detail), phrase)
 }
 

@@ -32,6 +32,24 @@ func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]hist
 	if e != nil {
 		return nil, page.after, e
 	}
+	query, args := buildReadQuery(s.schema, q, field, page)
+	rows, e := s.db.QueryContext(ctx, query, args...)
+	if e != nil {
+		return nil, page.after, e
+	}
+	defer rows.Close()
+	result, e := decodeEvents(rows, s.uuid)
+	if e != nil {
+		return nil, page.after, e
+	}
+	scan := max(page.after, page.high)
+	if page.limit > 0 && len(result) == page.limit {
+		scan = result[len(result)-1].Seq
+	}
+	return result, scan, nil
+}
+
+func buildReadQuery(schema int, q history.Query, field string, page readPage) (string, []any) {
 	where := []string{"seq>?", "seq<=?"}
 	args := []any{page.after, page.high}
 	if len(q.Channels) > 0 {
@@ -47,8 +65,8 @@ func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]hist
 		}
 		where = append(where, "("+strings.Join(ranges, " OR ")+")")
 	}
-	if !q.AllEvents {
-		where = append(where, visibleMessageSQL(s.schema))
+	if !q.AllEvents || q.Last > 0 {
+		where = append(where, visibleMessageSQL(schema))
 	}
 	if !q.Since.IsZero() {
 		where = append(where, field+">=?")
@@ -58,10 +76,9 @@ func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]hist
 		where = append(where, field+"<?")
 		args = append(args, q.Until.UnixNano())
 	}
-	cols := protectedPayloadColumns(s.schema)
+	cols := protectedPayloadColumns(schema)
 	query := "SELECT " + cols + " FROM events e WHERE " + strings.Join(where, " AND ") + " ORDER BY seq"
 	if q.Last > 0 {
-		where = append(where, visibleMessageSQL(s.schema))
 		query = "SELECT seq,payload,deleted,reply_deleted FROM (SELECT " + cols + ",row_number() OVER (PARTITION BY channel ORDER BY seq DESC) AS rank FROM events e WHERE " + strings.Join(where, " AND ") + ") WHERE rank<=? ORDER BY seq"
 		args = append(args, q.Last)
 	}
@@ -69,20 +86,7 @@ func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]hist
 		query += " LIMIT ?"
 		args = append(args, page.limit)
 	}
-	rows, e := s.db.QueryContext(ctx, query, args...)
-	if e != nil {
-		return nil, page.after, e
-	}
-	defer rows.Close()
-	result, e := decodeEvents(rows, s.uuid)
-	if e != nil {
-		return nil, page.after, e
-	}
-	scan := page.high
-	if page.limit > 0 && len(result) == page.limit {
-		scan = result[len(result)-1].Seq
-	}
-	return result, scan, nil
+	return query, args
 }
 
 // ReadThrough returns one bounded page within a previously captured high-water mark.

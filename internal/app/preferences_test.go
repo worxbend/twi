@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
 )
@@ -244,7 +245,7 @@ func TestPreferencesFlushSurvivesStorePanic(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	saving := newPreferenceSaving(panickingPreferencesStore{})
+	saving := widget.NewPreferenceSaving(panickingPreferencesStore{})
 	_ = saving.Save("layout", config.Default().UI)
 	err := saving.Flush(context.Background(), config.Default().UI)
 	if err == nil || err.Error() != "internal error" {

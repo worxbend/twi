@@ -71,7 +71,7 @@ func (p Policy) ReadOpenFile(path string, file *os.File, limit int64) ([]byte, e
 // SyncDir flushes a directory entry change (create, rename, remove) to disk.
 // A filesystem that cannot sync directories (os.ErrInvalid) is not an error.
 func SyncDir(dir string) error {
-	file, err := os.Open(dir)
+	file, err := openSyncDir(dir)
 	if err != nil {
 		return err
 	}

@@ -39,7 +39,7 @@ func chatView(m shellModel, layout shellLayout) string {
 
 func emptyFilterRow(m shellModel, width int) string {
 	active := activeChannelState(m)
-	summary := active.messageFilters.summary()
+	summary := active.messageFilters.Summary()
 	hidden := len(active.timeline.messages) + len(active.timeline.activeOrder)
 	detail := "no messages yet"
 	if hidden > 0 {

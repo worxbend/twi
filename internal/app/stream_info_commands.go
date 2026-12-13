@@ -4,6 +4,7 @@ import (
 	"context"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 )
 
@@ -94,5 +95,5 @@ func onStreamInfoSaved(m *shellModel, msg streamInfoSavedMsg) {
 // login` is the actual fix, so say so directly instead of showing the raw
 // Twitch JSON body.
 func streamInfoErrorMessage(err error) string {
-	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+2).")
+	return widget.HelixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+2).")
 }

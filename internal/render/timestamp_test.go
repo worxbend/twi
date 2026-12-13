@@ -151,3 +151,40 @@ func TestRowsWithZeroNowShowClockTime(t *testing.T) {
 		t.Fatalf("row = %q, want the clock time %q", row, want)
 	}
 }
+
+func TestRowCountUnchangedAcrossMinuteMatchesFullRender(t *testing.T) {
+	base := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	messages := []twitch.ChatMessage{
+		{ID: "1", AuthorLogin: "a", DisplayName: "A", Text: "short"},
+		{ID: "2", AuthorLogin: "viewer12", DisplayName: "Viewer12", Text: "chat line 1999 with Unicode 視聴者 😀 and representative words wrapping in a narrow pane"},
+		{ID: "3", AuthorLogin: "longusername_here", DisplayName: "LongUsername_Here", Text: "supercalifragilisticexpialidociousword next"},
+		{ID: "4", AuthorLogin: "alice", DisplayName: "Alice", Text: "line one\nline two with @mention 😀 end"},
+	}
+	ages := []time.Duration{10 * time.Second, 90 * time.Second, 4*time.Minute + 30*time.Second, 20 * time.Minute}
+	steps := []time.Duration{61 * time.Second, -61 * time.Second, 5 * time.Minute}
+	for _, width := range []int{8, 16, 24, 32, 48, 60, 78, 100} {
+		opts := DefaultOptions(width)
+		opts.Assets = FallbackAssetOptions()
+		for _, baseMsg := range messages {
+			for _, age := range ages {
+				msg := baseMsg
+				msg.Timestamp = base.Add(-age)
+				oldOpts := opts
+				oldOpts.Meta.Now = base
+				oldRows := Rows(msg, oldOpts)
+				for _, step := range steps {
+					newNow := base.Add(step)
+					if !RowCountUnchangedAcrossMinute(oldRows, width, msg.Timestamp, newNow) {
+						continue
+					}
+					newOpts := opts
+					newOpts.Meta.Now = newNow
+					if got, want := len(oldRows), len(Rows(msg, newOpts)); got != want {
+						t.Fatalf("width=%d msg=%s age=%s step=%s: claimed unchanged %d rows, full render %d",
+							width, msg.ID, age, step, got, want)
+					}
+				}
+			}
+		}
+	}
+}

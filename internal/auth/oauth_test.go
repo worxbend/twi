@@ -24,7 +24,7 @@ func TestTwitchOAuthLoginFlowBeginBuildsAuthorizationURL(t *testing.T) {
 		StateGenerator:    func() (secret.Secret, error) { return secret.NewSecret("state-secret"), nil },
 	})
 
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
+	challenge, err := flow.BeginLogin(t.Context(), LoginRequest{
 		ClientID:     "client-id",
 		ClientSecret: secret.NewSecret("client-secret"),
 		RedirectURI:  "http://127.0.0.1:3000/callback",
@@ -69,128 +69,48 @@ func TestTwitchOAuthLoginFlowBeginBuildsAuthorizationURL(t *testing.T) {
 
 func TestTwitchOAuthLoginFlowCallbackSuccessExchangesValidatesAndCapturesRefreshToken(t *testing.T) {
 	now := time.Date(2026, 7, 3, 13, 0, 0, 0, time.UTC)
-	var tokenRequests int32
-	var validateRequests int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/token":
-			atomic.AddInt32(&tokenRequests, 1)
-			if r.Method != http.MethodPost {
-				t.Fatalf("token method = %s, want POST", r.Method)
-			}
-			if got := r.Header.Get("Content-Type"); got != "application/x-www-form-urlencoded" {
-				t.Fatalf("token content type = %q, want form", got)
-			}
-			if err := r.ParseForm(); err != nil {
-				t.Fatalf("ParseForm error = %v", err)
-			}
-			assertFormValue(t, r.Form, "grant_type", "authorization_code")
-			assertFormValue(t, r.Form, "client_id", "client-id")
-			assertFormValue(t, r.Form, "client_secret", "client-secret")
-			assertFormValue(t, r.Form, "code", "callback-code")
-			assertFormValue(t, r.Form, "redirect_uri", "http://127.0.0.1/callback")
-			fmt.Fprint(w, `{"access_token":"access-token","refresh_token":"refresh-token","expires_in":3600,"scope":["chat:read","chat:edit"],"token_type":"bearer"}`)
-		case "/validate":
-			atomic.AddInt32(&validateRequests, 1)
-			if r.Method != http.MethodGet {
-				t.Fatalf("validate method = %s, want GET", r.Method)
-			}
-			if got := r.Header.Get("Authorization"); got != "OAuth access-token" {
-				t.Fatalf("authorization header = %q, want OAuth access-token", got)
-			}
-			fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3590}`)
-		default:
-			t.Fatalf("unexpected request path %s", r.URL.Path)
-		}
-	}))
+	var tokenRequests, validateRequests atomic.Int32
+	server := newOAuthSuccessServer(t, &tokenRequests, &validateRequests)
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-		Now:               func() time.Time { return now },
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		Scopes:       []Scope{ScopeChatRead, ScopeChatEdit},
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, now)
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
 	callbackRequest := httptest.NewRequest(http.MethodGet, "/callback?code=callback-code&state=state-secret", nil)
-	result, err := flow.CompleteLogin(context.Background(), LoginCallbackFromRequest(callbackRequest, challenge.State))
+	result, err := flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State))
 	if err != nil {
 		t.Fatalf("CompleteLogin error = %v", err)
 	}
-	if result.Identity != (Identity{UserID: "42", Login: "viewer"}) {
-		t.Fatalf("identity = %#v, want validated user", result.Identity)
-	}
-	if result.Tokens.AccessToken.Reveal() != "access-token" {
-		t.Fatalf("access token was not captured")
-	}
-	if result.Tokens.RefreshToken.Reveal() != "refresh-token" {
-		t.Fatalf("refresh token = %q, want captured refresh token", result.Tokens.RefreshToken.Reveal())
-	}
-	if !result.Tokens.RefreshAvailable() {
-		t.Fatal("RefreshAvailable = false, want true")
-	}
-	if result.Tokens.TokenType != "bearer" {
-		t.Fatalf("token type = %q, want bearer", result.Tokens.TokenType)
-	}
-	if !result.Tokens.ExpiresAt.Equal(now.Add(time.Hour)) {
-		t.Fatalf("expires at = %s, want token response expiry", result.Tokens.ExpiresAt)
-	}
-	if !reflect.DeepEqual(result.Scopes, []Scope{ScopeChatRead, ScopeChatEdit}) {
-		t.Fatalf("result scopes = %#v, want validated scopes", result.Scopes)
-	}
+	assertOAuthSuccessResult(t, result, now)
 
-	formatted := fmt.Sprintf("%+v %#v", result, result)
-	assertTextDoesNotLeak(t, formatted, "access-token", "refresh-token")
-
-	_, err = flow.CompleteLogin(context.Background(), LoginCallbackFromRequest(callbackRequest, challenge.State))
+	_, err = flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State))
 	if err == nil {
 		t.Fatal("second CompleteLogin error = nil, want consumed state failure")
 	}
 	if !strings.Contains(err.Error(), "unknown or expired") {
 		t.Fatalf("second CompleteLogin error = %q, want consumed state guidance", err.Error())
 	}
-	if got := atomic.LoadInt32(&tokenRequests); got != 1 {
+	if got := tokenRequests.Load(); got != 1 {
 		t.Fatalf("token requests = %d, want no second exchange", got)
 	}
-	if got := atomic.LoadInt32(&validateRequests); got != 1 {
+	if got := validateRequests.Load(); got != 1 {
 		t.Fatalf("validate requests = %d, want no second validation", got)
 	}
 }
 
 func TestTwitchOAuthLoginFlowRejectsInvalidStateBeforeHTTP(t *testing.T) {
-	var requests int32
+	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&requests, 1)
-		t.Fatalf("unexpected HTTP request for invalid state: %s", r.URL.Path)
+		requests.Add(1)
+		t.Errorf("unexpected HTTP request for invalid state: %s", r.URL.Path)
+		http.Error(w, "unexpected request", http.StatusBadRequest)
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, time.Time{})
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+	_, err := flow.CompleteLogin(t.Context(), LoginCallback{
 		Code:          secret.NewSecret("callback-code"),
 		State:         secret.NewSecret("wrong-state-secret"),
 		ExpectedState: challenge.State,
@@ -202,7 +122,7 @@ func TestTwitchOAuthLoginFlowRejectsInvalidStateBeforeHTTP(t *testing.T) {
 		t.Fatalf("error = %q, want invalid state guidance", err.Error())
 	}
 	assertTextDoesNotLeak(t, err.Error(), "state-secret", "wrong-state-secret", "callback-code")
-	if got := atomic.LoadInt32(&requests); got != 0 {
+	if got := requests.Load(); got != 0 {
 		t.Fatalf("HTTP requests = %d, want none", got)
 	}
 }
@@ -221,10 +141,10 @@ func TestTwitchOAuthLoginFlowRejectsDuplicatePendingState(t *testing.T) {
 		State:        secret.NewSecret("state-secret"),
 	}
 
-	if _, err := flow.BeginLogin(context.Background(), request); err != nil {
+	if _, err := flow.BeginLogin(t.Context(), request); err != nil {
 		t.Fatalf("BeginLogin error = %v", err)
 	}
-	_, err := flow.BeginLogin(context.Background(), request)
+	_, err := flow.BeginLogin(t.Context(), request)
 	if err == nil {
 		t.Fatal("second BeginLogin error = nil, want duplicate state rejection")
 	}
@@ -234,35 +154,24 @@ func TestTwitchOAuthLoginFlowRejectsDuplicatePendingState(t *testing.T) {
 	assertTextDoesNotLeak(t, err.Error(), "state-secret", "client-secret")
 
 	now = now.Add(2 * time.Minute)
-	if _, err := flow.BeginLogin(context.Background(), request); err != nil {
+	if _, err := flow.BeginLogin(t.Context(), request); err != nil {
 		t.Fatalf("BeginLogin after expiry error = %v, want expired pending state replaced", err)
 	}
 }
 
 func TestTwitchOAuthLoginFlowHandlesDeniedAuthorization(t *testing.T) {
-	var requests int32
+	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&requests, 1)
-		t.Fatalf("unexpected HTTP request for denied authorization")
+		requests.Add(1)
+		t.Errorf("unexpected HTTP request for denied authorization: %s", r.URL.Path)
+		http.Error(w, "unexpected request", http.StatusBadRequest)
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, time.Time{})
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+	_, err := flow.CompleteLogin(t.Context(), LoginCallback{
 		State:            secret.NewSecret("state-secret"),
 		ExpectedState:    challenge.State,
 		Error:            "access_denied",
@@ -275,7 +184,7 @@ func TestTwitchOAuthLoginFlowHandlesDeniedAuthorization(t *testing.T) {
 		t.Fatalf("error = %q, want denied authorization guidance", err.Error())
 	}
 	assertTextDoesNotLeak(t, err.Error(), "state-secret")
-	if got := atomic.LoadInt32(&requests); got != 0 {
+	if got := requests.Load(); got != 0 {
 		t.Fatalf("HTTP requests = %d, want none", got)
 	}
 }
@@ -292,7 +201,7 @@ func TestTwitchOAuthLoginFlowRedactsTwitchTokenErrors(t *testing.T) {
 		TokenEndpoint:     server.URL,
 		ValidateEndpoint:  server.URL + "/validate",
 	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
+	challenge, err := flow.BeginLogin(t.Context(), LoginRequest{
 		ClientID:     "client-id",
 		ClientSecret: secret.NewSecret("client-secret"),
 		RedirectURI:  "http://127.0.0.1/callback",
@@ -302,7 +211,7 @@ func TestTwitchOAuthLoginFlowRedactsTwitchTokenErrors(t *testing.T) {
 		t.Fatalf("BeginLogin error = %v", err)
 	}
 
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+	_, err = flow.CompleteLogin(t.Context(), LoginCallback{
 		Code:          secret.NewSecret("callback-code"),
 		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
@@ -328,27 +237,16 @@ func TestTwitchOAuthLoginFlowRedactsValidationErrors(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `{"status":401,"message":"Bearer access-token refresh_token=refresh-token client_secret=client-secret state=state-secret"}`)
 		default:
-			t.Fatalf("unexpected path %s", r.URL.Path)
+			t.Errorf("unexpected path %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, time.Time{})
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+	_, err := flow.CompleteLogin(t.Context(), LoginCallback{
 		Code:          secret.NewSecret("callback-code"),
 		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
@@ -363,89 +261,58 @@ func TestTwitchOAuthLoginFlowRedactsValidationErrors(t *testing.T) {
 }
 
 func TestTwitchOAuthLoginFlowRedactsBodyReadCancellation(t *testing.T) {
-	t.Run("token endpoint error body", func(t *testing.T) {
-		flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-			AuthorizeEndpoint: "https://id.example/oauth2/authorize",
-			TokenEndpoint:     "https://id.example/oauth2/token",
-			ValidateEndpoint:  "https://id.example/oauth2/validate",
-			HTTPClient: &http.Client{Transport: oauthRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-				return &http.Response{
-					StatusCode: http.StatusBadRequest,
-					Header:     make(http.Header),
-					Body:       errReadCloser{err: context.Canceled},
-					Request:    req,
-				}, nil
-			})},
-		})
-		challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-			ClientID:     "client-id",
-			ClientSecret: secret.NewSecret("client-secret"),
-			RedirectURI:  "http://127.0.0.1/callback",
-			State:        secret.NewSecret("state-secret"),
-		})
-		if err != nil {
-			t.Fatalf("BeginLogin error = %v", err)
-		}
-
-		_, err = flow.CompleteLogin(context.Background(), LoginCallback{
-			Code:          secret.NewSecret("callback-code"),
-			State:         secret.NewSecret("state-secret"),
-			ExpectedState: challenge.State,
-		})
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("CompleteLogin error = %v, want context canceled", err)
-		}
-		if !strings.Contains(err.Error(), "read Twitch OAuth token response") {
-			t.Fatalf("error = %q, want token response read guidance", err.Error())
-		}
-		assertTextDoesNotLeak(t, fmt.Sprintf("%+v %#v", err, err), "callback-code", "client-secret", "state-secret")
-	})
-
-	t.Run("validation endpoint error body", func(t *testing.T) {
-		flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-			AuthorizeEndpoint: "https://id.example/oauth2/authorize",
-			TokenEndpoint:     "https://id.example/oauth2/token",
-			ValidateEndpoint:  "https://id.example/oauth2/validate",
-			HTTPClient: &http.Client{Transport: oauthRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	tests := []struct {
+		name      string
+		transport oauthRoundTripFunc
+		wantErr   string
+		secrets   []string
+	}{
+		{
+			name: "token endpoint error body",
+			transport: func(req *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusBadRequest, Header: make(http.Header), Body: errReadCloser{err: context.Canceled}, Request: req}, nil
+			},
+			wantErr: "read Twitch OAuth token response",
+			secrets: []string{"callback-code", "client-secret", "state-secret"},
+		},
+		{
+			name: "validation endpoint error body",
+			transport: func(req *http.Request) (*http.Response, error) {
 				if strings.HasSuffix(req.URL.Path, "/token") {
-					return &http.Response{
-						StatusCode: http.StatusOK,
-						Header:     make(http.Header),
-						Body:       io.NopCloser(strings.NewReader(`{"access_token":"access-token","refresh_token":"refresh-token","expires_in":3600,"scope":["chat:read","chat:edit"],"token_type":"bearer"}`)),
-						Request:    req,
-					}, nil
+					body := `{"access_token":"access-token","refresh_token":"refresh-token","expires_in":3600,"scope":["chat:read","chat:edit"],"token_type":"bearer"}`
+					return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 				}
-				return &http.Response{
-					StatusCode: http.StatusUnauthorized,
-					Header:     make(http.Header),
-					Body:       errReadCloser{err: context.Canceled},
-					Request:    req,
-				}, nil
-			})},
-		})
-		challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-			ClientID:     "client-id",
-			ClientSecret: secret.NewSecret("client-secret"),
-			RedirectURI:  "http://127.0.0.1/callback",
-			State:        secret.NewSecret("state-secret"),
-		})
-		if err != nil {
-			t.Fatalf("BeginLogin error = %v", err)
-		}
+				return &http.Response{StatusCode: http.StatusUnauthorized, Header: make(http.Header), Body: errReadCloser{err: context.Canceled}, Request: req}, nil
+			},
+			wantErr: "read Twitch OAuth validation response",
+			secrets: []string{"access-token", "refresh-token", "callback-code", "client-secret", "state-secret"},
+		},
+	}
 
-		_, err = flow.CompleteLogin(context.Background(), LoginCallback{
-			Code:          secret.NewSecret("callback-code"),
-			State:         secret.NewSecret("state-secret"),
-			ExpectedState: challenge.State,
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
+				AuthorizeEndpoint: "https://id.example/oauth2/authorize",
+				TokenEndpoint:     "https://id.example/oauth2/token",
+				ValidateEndpoint:  "https://id.example/oauth2/validate",
+				HTTPClient:        &http.Client{Transport: tt.transport},
+			})
+			challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
+
+			_, err := flow.CompleteLogin(t.Context(), LoginCallback{
+				Code:          secret.NewSecret("callback-code"),
+				State:         secret.NewSecret("state-secret"),
+				ExpectedState: challenge.State,
+			})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("CompleteLogin error = %v, want context canceled", err)
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %q, want %q", err.Error(), tt.wantErr)
+			}
+			assertTextDoesNotLeak(t, fmt.Sprintf("%+v %#v", err, err), tt.secrets...)
 		})
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("CompleteLogin error = %v, want context canceled", err)
-		}
-		if !strings.Contains(err.Error(), "read Twitch OAuth validation response") {
-			t.Fatalf("error = %q, want validation response read guidance", err.Error())
-		}
-		assertTextDoesNotLeak(t, fmt.Sprintf("%+v %#v", err, err), "access-token", "refresh-token", "callback-code", "client-secret", "state-secret")
-	})
+	}
 }
 
 func TestTwitchOAuthLoginFlowAllowsTokenResponseWithoutScopes(t *testing.T) {
@@ -456,27 +323,16 @@ func TestTwitchOAuthLoginFlowAllowsTokenResponseWithoutScopes(t *testing.T) {
 		case "/validate":
 			fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3590}`)
 		default:
-			t.Fatalf("unexpected path %s", r.URL.Path)
+			t.Errorf("unexpected path %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, time.Time{})
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
-	result, err := flow.CompleteLogin(context.Background(), LoginCallback{
+	result, err := flow.CompleteLogin(t.Context(), LoginCallback{
 		Code:          secret.NewSecret("callback-code"),
 		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
@@ -497,27 +353,16 @@ func TestTwitchOAuthLoginFlowRejectsValidationMissingScopes(t *testing.T) {
 		case "/validate":
 			fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read"],"user_id":"42","expires_in":3590}`)
 		default:
-			t.Fatalf("unexpected path %s", r.URL.Path)
+			t.Errorf("unexpected path %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, time.Time{})
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+	_, err := flow.CompleteLogin(t.Context(), LoginCallback{
 		Code:          secret.NewSecret("callback-code"),
 		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
@@ -539,27 +384,16 @@ func TestTwitchOAuthLoginFlowRejectsValidationClientMismatch(t *testing.T) {
 		case "/validate":
 			fmt.Fprint(w, `{"client_id":"other-client","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3590}`)
 		default:
-			t.Fatalf("unexpected path %s", r.URL.Path)
+			t.Errorf("unexpected path %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, time.Time{})
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+	_, err := flow.CompleteLogin(t.Context(), LoginCallback{
 		Code:          secret.NewSecret("callback-code"),
 		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
@@ -585,7 +419,7 @@ func TestTwitchOAuthLoginFlowHonorsTimeoutAndCancellation(t *testing.T) {
 			})},
 			RequestTimeout: time.Nanosecond,
 		})
-		challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
+		challenge, err := flow.BeginLogin(t.Context(), LoginRequest{
 			ClientID:     "client-id",
 			ClientSecret: secret.NewSecret("client-secret"),
 			RedirectURI:  "http://127.0.0.1/callback",
@@ -595,7 +429,7 @@ func TestTwitchOAuthLoginFlowHonorsTimeoutAndCancellation(t *testing.T) {
 			t.Fatalf("BeginLogin error = %v", err)
 		}
 
-		_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+		_, err = flow.CompleteLogin(t.Context(), LoginCallback{
 			Code:          secret.NewSecret("callback-code"),
 			State:         secret.NewSecret("state-secret"),
 			ExpectedState: challenge.State,
@@ -610,7 +444,7 @@ func TestTwitchOAuthLoginFlowHonorsTimeoutAndCancellation(t *testing.T) {
 	})
 
 	t.Run("caller cancellation", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{})
@@ -629,7 +463,7 @@ func TestTwitchOAuthLoginFlowRejectsExpiredState(t *testing.T) {
 		Now:      func() time.Time { return now },
 		StateTTL: time.Minute,
 	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
+	challenge, err := flow.BeginLogin(t.Context(), LoginRequest{
 		ClientID:     "client-id",
 		ClientSecret: secret.NewSecret("client-secret"),
 		RedirectURI:  "http://127.0.0.1/callback",
@@ -640,7 +474,7 @@ func TestTwitchOAuthLoginFlowRejectsExpiredState(t *testing.T) {
 	}
 
 	now = now.Add(2 * time.Minute)
-	_, err = flow.CompleteLogin(context.Background(), LoginCallback{
+	_, err = flow.CompleteLogin(t.Context(), LoginCallback{
 		Code:          secret.NewSecret("callback-code"),
 		State:         secret.NewSecret("state-secret"),
 		ExpectedState: challenge.State,
@@ -654,11 +488,120 @@ func TestTwitchOAuthLoginFlowRejectsExpiredState(t *testing.T) {
 	assertTextDoesNotLeak(t, err.Error(), "state-secret", "callback-code")
 }
 
-func assertFormValue(t *testing.T, values url.Values, key, want string) {
+func checkFormValue(t *testing.T, values url.Values, key, want string) bool {
 	t.Helper()
 	if got := values.Get(key); got != want {
-		t.Fatalf("%s = %q, want %q", key, got, want)
+		t.Errorf("%s = %q, want %q", key, got, want)
+		return false
 	}
+	return true
+}
+
+func defaultTestOAuthLoginRequest() LoginRequest {
+	return LoginRequest{
+		ClientID:     "client-id",
+		ClientSecret: secret.NewSecret("client-secret"),
+		RedirectURI:  "http://127.0.0.1/callback",
+		Scopes:       []Scope{ScopeChatRead, ScopeChatEdit},
+		State:        secret.NewSecret("state-secret"),
+	}
+}
+
+func newTestOAuthFlow(baseURL string, now time.Time) *TwitchOAuthLoginFlow {
+	cfg := TwitchOAuthLoginFlowConfig{
+		AuthorizeEndpoint: baseURL + "/authorize",
+		TokenEndpoint:     baseURL + "/token",
+		ValidateEndpoint:  baseURL + "/validate",
+	}
+	if !now.IsZero() {
+		cfg.Now = func() time.Time { return now }
+	}
+	return NewTwitchOAuthLoginFlow(cfg)
+}
+
+func mustBeginOAuthLogin(t *testing.T, flow *TwitchOAuthLoginFlow, req LoginRequest) LoginChallenge {
+	t.Helper()
+	challenge, err := flow.BeginLogin(t.Context(), req)
+	if err != nil {
+		t.Fatalf("BeginLogin error = %v", err)
+	}
+	return challenge
+}
+
+func newOAuthSuccessServer(t *testing.T, tokenRequests, validateRequests *atomic.Int32) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/token":
+			tokenRequests.Add(1)
+			if r.Method != http.MethodPost {
+				t.Errorf("token method = %s, want POST", r.Method)
+				http.Error(w, "bad method", http.StatusBadRequest)
+				return
+			}
+			if got := r.Header.Get("Content-Type"); got != "application/x-www-form-urlencoded" {
+				t.Errorf("token content type = %q, want form", got)
+				http.Error(w, "bad content type", http.StatusBadRequest)
+				return
+			}
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("ParseForm error = %v", err)
+				http.Error(w, "bad form", http.StatusBadRequest)
+				return
+			}
+			if !checkFormValue(t, r.Form, "grant_type", "authorization_code") ||
+				!checkFormValue(t, r.Form, "client_id", "client-id") ||
+				!checkFormValue(t, r.Form, "client_secret", "client-secret") ||
+				!checkFormValue(t, r.Form, "code", "callback-code") ||
+				!checkFormValue(t, r.Form, "redirect_uri", "http://127.0.0.1/callback") {
+				http.Error(w, "bad form values", http.StatusBadRequest)
+				return
+			}
+			fmt.Fprint(w, `{"access_token":"access-token","refresh_token":"refresh-token","expires_in":3600,"scope":["chat:read","chat:edit"],"token_type":"bearer"}`)
+		case "/validate":
+			validateRequests.Add(1)
+			if r.Method != http.MethodGet {
+				t.Errorf("validate method = %s, want GET", r.Method)
+				http.Error(w, "bad method", http.StatusBadRequest)
+				return
+			}
+			if got := r.Header.Get("Authorization"); got != "OAuth access-token" {
+				t.Errorf("authorization header = %q, want OAuth access-token", got)
+				http.Error(w, "bad authorization", http.StatusBadRequest)
+				return
+			}
+			fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3590}`)
+		default:
+			t.Errorf("unexpected request path %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	}))
+}
+
+func assertOAuthSuccessResult(t *testing.T, result LoginResult, now time.Time) {
+	t.Helper()
+	if result.Identity != (Identity{UserID: "42", Login: "viewer"}) {
+		t.Fatalf("identity = %#v, want validated user", result.Identity)
+	}
+	if result.Tokens.AccessToken.Reveal() != "access-token" {
+		t.Fatalf("access token was not captured")
+	}
+	if result.Tokens.RefreshToken.Reveal() != "refresh-token" {
+		t.Fatalf("refresh token = %q, want captured refresh token", result.Tokens.RefreshToken.Reveal())
+	}
+	if !result.Tokens.RefreshAvailable() {
+		t.Fatal("RefreshAvailable = false, want true")
+	}
+	if result.Tokens.TokenType != "bearer" {
+		t.Fatalf("token type = %q, want bearer", result.Tokens.TokenType)
+	}
+	if !result.Tokens.ExpiresAt.Equal(now.Add(time.Hour)) {
+		t.Fatalf("expires at = %s, want token response expiry", result.Tokens.ExpiresAt)
+	}
+	if !reflect.DeepEqual(result.Scopes, []Scope{ScopeChatRead, ScopeChatEdit}) {
+		t.Fatalf("result scopes = %#v, want validated scopes", result.Scopes)
+	}
+	assertTextDoesNotLeak(t, fmt.Sprintf("%+v %#v", result, result), "access-token", "refresh-token")
 }
 
 func assertTextDoesNotLeak(t *testing.T, text string, secrets ...string) {
@@ -700,27 +643,16 @@ func TestTwitchOAuthLoginFlowTrimsCallerSuppliedState(t *testing.T) {
 		case "/validate":
 			fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3590}`)
 		default:
-			t.Fatalf("unexpected request path %s", r.URL.Path)
+			t.Errorf("unexpected request path %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-		Now:               func() time.Time { return now },
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		Scopes:       []Scope{ScopeChatRead, ScopeChatEdit},
-		State:        secret.NewSecret("  state-secret  "),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, now)
+	req := defaultTestOAuthLoginRequest()
+	req.State = secret.NewSecret("  state-secret  ")
+	challenge := mustBeginOAuthLogin(t, flow, req)
 	if got := challenge.State.Reveal(); got != "state-secret" {
 		t.Fatalf("challenge state = %q, want trimmed state", got)
 	}
@@ -729,7 +661,7 @@ func TestTwitchOAuthLoginFlowTrimsCallerSuppliedState(t *testing.T) {
 	}
 
 	callbackRequest := httptest.NewRequest(http.MethodGet, "/callback?code=callback-code&state=state-secret", nil)
-	if _, err := flow.CompleteLogin(context.Background(), LoginCallbackFromRequest(callbackRequest, challenge.State)); err != nil {
+	if _, err := flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State)); err != nil {
 		t.Fatalf("CompleteLogin error = %v, want trimmed state to match pending attempt", err)
 	}
 }
@@ -740,37 +672,29 @@ func TestTwitchOAuthLoginFlowTrimsCallbackCodeBeforeExchange(t *testing.T) {
 		switch r.URL.Path {
 		case "/token":
 			if err := r.ParseForm(); err != nil {
-				t.Fatalf("ParseForm error = %v", err)
+				t.Errorf("ParseForm error = %v", err)
+				http.Error(w, "bad form", http.StatusBadRequest)
+				return
 			}
-			assertFormValue(t, r.Form, "code", "callback-code")
+			if !checkFormValue(t, r.Form, "code", "callback-code") {
+				http.Error(w, "bad code", http.StatusBadRequest)
+				return
+			}
 			fmt.Fprint(w, `{"access_token":"access-token","refresh_token":"refresh-token","expires_in":3600,"scope":["chat:read","chat:edit"],"token_type":"bearer"}`)
 		case "/validate":
 			fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3590}`)
 		default:
-			t.Fatalf("unexpected request path %s", r.URL.Path)
+			t.Errorf("unexpected request path %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
 
-	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
-		AuthorizeEndpoint: server.URL + "/authorize",
-		TokenEndpoint:     server.URL + "/token",
-		ValidateEndpoint:  server.URL + "/validate",
-		Now:               func() time.Time { return now },
-	})
-	challenge, err := flow.BeginLogin(context.Background(), LoginRequest{
-		ClientID:     "client-id",
-		ClientSecret: secret.NewSecret("client-secret"),
-		RedirectURI:  "http://127.0.0.1/callback",
-		Scopes:       []Scope{ScopeChatRead, ScopeChatEdit},
-		State:        secret.NewSecret("state-secret"),
-	})
-	if err != nil {
-		t.Fatalf("BeginLogin error = %v", err)
-	}
+	flow := newTestOAuthFlow(server.URL, now)
+	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
 	callbackRequest := httptest.NewRequest(http.MethodGet, "/callback?code=%20callback-code%20&state=state-secret", nil)
-	if _, err := flow.CompleteLogin(context.Background(), LoginCallbackFromRequest(callbackRequest, challenge.State)); err != nil {
+	if _, err := flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State)); err != nil {
 		t.Fatalf("CompleteLogin error = %v", err)
 	}
 }

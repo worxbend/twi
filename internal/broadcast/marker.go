@@ -30,6 +30,6 @@ type MarkerManager interface {
 // streamed to completion, or VOD storage is disabled) - not a real failure,
 // just "there are no markers because there's nothing to attach them to".
 func IsNoVideoFound(err error) bool {
-	var apiErr *ChannelAPIError
-	return errors.As(err, &apiErr) && apiErr.Reason == ChannelAPINoVideoFound
+	apiErr, ok := errors.AsType[*ChannelAPIError](err)
+	return ok && apiErr.Reason == ChannelAPINoVideoFound
 }

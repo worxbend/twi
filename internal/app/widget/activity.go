@@ -13,21 +13,21 @@ import (
 
 const MaxActivityEntries = 200
 
-// maxSeenFollowerIDs bounds the follower-diff set. Only the latest
+// MaxSeenFollowerIDs bounds the follower-diff set. Only the latest
 // 25-follower page is ever diffed against it, so once the set has grown far
 // past a page it is cleared and reseeded rather than kept for the whole
 // session.
 const MaxSeenFollowerIDs = 4096
 
-// activityKind coarsely categorizes an activity log entry for potential
+// ActivityKind coarsely categorizes an activity log entry for potential
 // future filtering/styling. Twitch's IRC system events (raids, subs, gift
-// subs, etc.) map to activityIRCEvent; new followers map to activityFollow
+// subs, etc.) map to ActivityIRCEvent; new followers map to ActivityFollow
 // (detected by polling and diffing Get Channel Followers, since Twitch only
 // pushes follow events through EventSub - a separate WebSocket push API -
 // not IRC or any plain polling endpoint with real-time semantics); cheers
-// map to activityCheer (detected from a PRIVMSG's "bits" tag, since Twitch
+// map to ActivityCheer (detected from a PRIVMSG's "bits" tag, since Twitch
 // sends cheers as ordinary chat messages, not a USERNOTICE); and stream
-// live/offline transitions map to activityStreamStatus (detected by polling
+// live/offline transitions map to ActivityStreamStatus (detected by polling
 // and diffing Get Streams, the same status the LIVE/OFFLINE status-bar
 // badge already uses).
 type ActivityKind string
@@ -42,17 +42,17 @@ const (
 	ActivityChannel      ActivityKind = "channel"
 )
 
-// membershipActivityBurst is the number of membership entries twi will log in
+// MembershipActivityBurst is the number of membership entries twi will log in
 // one burst window before collapsing the rest into a single summary row.
 // Twitch delivers JOINs in large batches on connect - logging each one would
 // bury every other activity kind under hundreds of "x joined" rows.
 const MembershipActivityBurst = 5
 
-// membershipBurstWindow is how close together membership events must arrive
+// MembershipBurstWindow is how close together membership events must arrive
 // to count as one burst.
 const MembershipBurstWindow = 2 * time.Second
 
-// activityEntry is one row in the activity log column.
+// ActivityEntry is one row in the activity log column.
 type ActivityEntry struct {
 	Kind    ActivityKind
 	Channel string
@@ -60,11 +60,11 @@ type ActivityEntry struct {
 	At      time.Time
 }
 
-// recordMessage appends an activity log entry for a Twitch
+// RecordMessage appends an activity log entry for a Twitch
 // system event twi already classifies for desktop notifications (raid, sub,
-// resub, gift sub, etc. - see systemNotificationFromMessage/systemEventLabel
-// in system_notification.go), or for a cheer (a plain chat message carrying
-// a "bits" tag, which systemNotificationFromMessage never classifies since
+// resub, gift sub, etc. - see SystemNotificationFromMessage and SystemEventLabel
+// in notification_policy.go), or for a cheer (a plain chat message carrying
+// a "bits" tag, which SystemNotificationFromMessage never classifies since
 // it isn't a USERNOTICE). Any other plain chat message produces no activity
 // entry.
 func (a *ActivityLog) RecordMessage(message twitch.ChatMessage) {
@@ -111,7 +111,7 @@ func CheerActivityText(message twitch.ChatMessage) string {
 	return fmt.Sprintf("%s cheered %d %s", name, message.Bits, unit)
 }
 
-// recordMembership logs a JOIN/PART in channel.
+// RecordMembership logs a JOIN/PART in channel.
 //
 // Bursts are collapsed: Twitch sends membership for everyone already in the
 // channel immediately after connecting, so the first few are logged
@@ -189,7 +189,7 @@ func (a *ActivityLog) Add(entry ActivityEntry) {
 	}
 }
 
-// recordNewFollowers diffs the latest Get Channel Followers page
+// RecordNewFollowers diffs the latest Get Channel Followers page
 // against the previously seen follower IDs and appends one activity entry
 // per newly seen follower, oldest first. The very first poll only
 // establishes the seen-set as a baseline; it never floods the log by
@@ -208,8 +208,7 @@ func (a *ActivityLog) RecordNewFollowers(page []broadcast.Follower) {
 		}
 		return
 	}
-	for i := len(page) - 1; i >= 0; i-- {
-		follower := page[i]
+	for _, follower := range slices.Backward(page) {
 		if follower.UserID == "" || a.SeenFollowerIDs[follower.UserID] {
 			continue
 		}
@@ -233,7 +232,7 @@ func (a *ActivityLog) RecordNewFollowers(page []broadcast.Follower) {
 // bookkeeping that keeps them meaningful. Its zero value is ready to use.
 //
 // SeenFollowerIDs suppresses repeats, because the followers endpoint returns
-// the same recent followers on every poll. The membershipBurst fields collapse
+// the same recent followers on every poll. The MembershipBurst fields collapse
 // the flood of JOIN/PART lines Twitch delivers in batches into a single
 // summarised entry instead of scrolling everything else away.
 type ActivityLog struct {

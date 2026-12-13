@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
@@ -29,7 +30,7 @@ type shellModel struct {
 
 	frames   frameState
 	panes    paneState
-	activity activityLog
+	activity widget.ActivityLog
 	metrics  channelMetricsState
 	runtime  runtimeMetricsState
 	emotes   emoteIndexState
@@ -51,8 +52,8 @@ var _ tea.Model = shellModel{}
 type shellSettings struct {
 	prefs    config.UIPreferences
 	identity config.SessionIdentity
-	saving   preferenceSaving
-	notice   statusNotice
+	saving   widget.PreferenceSaving
+	notice   widget.StatusNotice
 }
 
 // newShellModel builds the shared mock and live shell so one display setting cannot be missed.
@@ -69,7 +70,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			lifetime:      context.Background(),
 			channels:      channels,
 			settings:      shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
-			notifications: newSystemNotifications(clock),
+			notifications: widget.NewSystemNotifications(clock),
 			channelOpMu:   new(sync.Mutex),
 		},
 		lookState: lookState{
@@ -85,11 +86,12 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 				fullUsername:    cfg.UI.FullUsername,
 			},
 		},
+		flightState: flightState{ticks: new(tickScheduleState)},
 		panes: paneState{
 			sidebarWidthOverride:  cfg.UI.SidebarWidth,
 			activityWidthOverride: cfg.UI.ActivityWidth,
 		},
-		activity: newActivityLog(),
+		activity: widget.NewActivityLog(),
 		termState: termState{
 			width:           defaultShellWidth,
 			height:          defaultShellHeight,
@@ -97,7 +99,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			terminalFocused: true,
 		},
 	}
-	model.setTheme(theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)))
+	setTheme(&model, theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)))
 	return model
 }
 
@@ -126,8 +128,15 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 	model.emotes.emotePendingID = make(map[string]string)
 	model.debugLogger = opts.DebugLogger
 	model.recorder = opts.Recorder
-	model.settings.saving = newPreferenceSaving(opts.Preferences)
+	model.settings.saving = widget.NewPreferenceSaving(opts.Preferences)
 	return model
+}
+
+func tickState(m *shellModel) *tickScheduleState {
+	if m.ticks == nil {
+		m.ticks = new(tickScheduleState)
+	}
+	return m.ticks
 }
 
 func (m shellModel) Init() tea.Cmd {
@@ -141,11 +150,4 @@ func activeChannelState(m shellModel) *channelState {
 
 func activeChannelName(m shellModel) string {
 	return m.channels.activeName()
-}
-
-func clampMin(value, minimum int) int {
-	if value < minimum {
-		return minimum
-	}
-	return value
 }

@@ -9,7 +9,9 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/debuglog"
 )
 
 // chatOptions is the parsed command line of `twi chat`.
@@ -22,34 +24,34 @@ type chatOptions struct {
 	channels      []string
 	configPath    string
 	mock          bool
-	debugFlags    debugFlagOptions
+	debugFlags    parse.DebugFlags
 }
 
 // parseChatFlags parses the `twi chat` command line. A non-nil error has
-// already been reported: errHelp after help, any other after a usage error.
+// already been reported: parse.ErrHelp after help, any other after a usage error.
 func parseChatFlags(args []string, stdout, stderr io.Writer) (opts chatOptions, err error) {
 	fs := flag.NewFlagSet("chat", flag.ContinueOnError)
-	fs.Var(channelListFlag(&opts.channels), "channel", "Twitch channel to join; repeat for multiple channels")
-	fs.Var(channelListFlag(&opts.channels), "channels", "comma-separated Twitch channels to join (adds to --channel)")
-	addConfigFlag(fs, &opts.configPath)
+	fs.Var(parse.ChannelList(&opts.channels), "channel", "Twitch channel to join; repeat for multiple channels")
+	fs.Var(parse.ChannelList(&opts.channels), "channels", "comma-separated Twitch channels to join (adds to --channel)")
+	parse.AddConfig(fs, &opts.configPath)
 	fs.StringVar(&opts.account, "account", "", "explicit named credential account")
 	fs.BoolVar(&opts.allowSend, "allow-send", false, "enable separately authenticated acknowledged Helix sends")
 	fs.StringVar((*string)(&opts.transport), "transport", string(automation.TransportIRC), "live reader transport: irc or eventsub")
 	fs.StringVar(&opts.historyPath, "history", "", "attach read-only to recorded history; does not start a recorder")
 	fs.StringVar(&opts.recordHistory, "record-history", "", "record observed TUI chat to a private history database")
 	fs.BoolVar(&opts.mock, "mock", false, "run against the built-in mock chat source")
-	addDebugFlags(fs, &opts.debugFlags)
+	parse.AddDebug(fs, &opts.debugFlags)
 
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return opts, err
 	}
 	if !opts.transport.IsReader() {
 		fmt.Fprintln(stderr, "transport must be irc or eventsub")
-		return opts, errUsage
+		return opts, parse.ErrUsage
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "unexpected chat positional arguments")
-		return opts, errUsage
+		return opts, parse.ErrUsage
 	}
 	return opts, nil
 }
@@ -61,18 +63,18 @@ func chatConfig(environ []string, opts chatOptions, stderr io.Writer) (config.Co
 		ConfigPath: opts.configPath,
 		Channels:   opts.channels,
 	}
-	applyDebugFlagOverrides(&overrides, opts.debugFlags)
-	return loadSessionConfigOrReport(environ, overrides, stderr)
+	parse.ApplyDebug(&overrides, opts.debugFlags)
+	return parse.LoadSession(environ, overrides, stderr)
 }
 
 func (r *runner) runChatContext(ctx context.Context, in invocation) exitCode {
 	stdout, stderr := in.stdout, in.stderr
 	opts, err := parseChatFlags(in.args, stdout, stderr)
 	if err != nil {
-		return parseExit(err)
+		return parse.Exit(err)
 	}
-	if err := validateAccount(opts.account); err != nil {
-		fmt.Fprintln(stderr, err)
+	if err := parse.ValidateAccount(opts.account); err != nil {
+		fmt.Fprintln(stderr, parse.RedactErrorText(err.Error()))
 		return exitUsage
 	}
 	if opts.mock && opts.allowSend {
@@ -107,7 +109,7 @@ func (r *runner) runChatContext(ctx context.Context, in invocation) exitCode {
 // which needs no credentials and no network. It is how the UI is exercised
 // without a Twitch account.
 func (r *runner) runMockChatContext(ctx context.Context, cfg config.Config, stdout, stderr io.Writer) exitCode {
-	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
+	logger, closeLog, ok := parse.OpenDebug(cfg, r.environ, stderr)
 	if !ok {
 		return exitInternal
 	}
@@ -117,8 +119,8 @@ func (r *runner) runMockChatContext(ctx context.Context, cfg config.Config, stdo
 		slog.Int("channel_count", len(cfg.Chat.DefaultChannels)),
 	)
 	if err := app.RunMockWithOptions(stdout, cfg, r.withNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx, Preferences: cfg.PreferencesFile()})); err != nil {
-		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
-		fmt.Fprintf(stderr, "mock chat: %v\n", err)
+		logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
+		fmt.Fprintf(stderr, "mock chat: %s\n", redactChatError(cfg, err))
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", true))

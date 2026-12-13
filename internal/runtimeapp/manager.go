@@ -49,6 +49,9 @@ func (t *Tokens) Token() string                { return t.current().Reveal() }
 // ValidateIfDue replaces a missing or expiring token, and revalidates the
 // current one hourly, replacing it when the provider rejects it.
 func (t *Tokens) ValidateIfDue(ctx context.Context) error {
+	if t == nil || t.provider == nil {
+		return errors.New("app token provider missing")
+	}
 	t.mu.RLock()
 	token, expires, validated := t.token, t.expires, t.validated
 	t.mu.RUnlock()
@@ -71,6 +74,9 @@ func (t *Tokens) ValidateIfDue(ctx context.Context) error {
 
 // Refresh replaces the current token.
 func (t *Tokens) Refresh(ctx context.Context) error {
+	if t == nil || t.provider == nil {
+		return errors.New("app token provider missing")
+	}
 	return t.refreshFrom(ctx, t.current())
 }
 
@@ -99,6 +105,9 @@ func (t *Tokens) refreshFrom(ctx context.Context, stale secret.Secret) error {
 
 // replace swaps in a new token unless stale is no longer current.
 func (t *Tokens) replace(ctx context.Context, stale secret.Secret) error {
+	if t == nil || t.provider == nil {
+		return errors.New("app token provider missing")
+	}
 	if t.current() != stale {
 		return nil
 	}
@@ -113,6 +122,9 @@ func (t *Tokens) replace(ctx context.Context, stale secret.Secret) error {
 }
 
 func (t *Tokens) current() secret.Secret {
+	if t == nil {
+		return ""
+	}
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.token
@@ -141,8 +153,8 @@ type Manager struct {
 // New returns a Manager, or an error when config lacks Tokens, Grants or
 // Sender.UserID. A missing sender ID wraps twitch.ErrAuthFailed.
 func New(config Config) (*Manager, error) {
-	if config.Tokens == nil || config.Grants == nil {
-		return nil, errors.New("app manager requires tokens and a grant lookup")
+	if config.Tokens == nil || config.Tokens.provider == nil || config.Grants == nil {
+		return nil, errors.New("app manager requires tokens with a provider and a grant lookup")
 	}
 	if config.Sender.UserID == "" {
 		return nil, fmt.Errorf("app sender identity missing: %w", twitch.ErrAuthFailed)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -84,36 +85,10 @@ func (v *OAuthTokenValidator) ValidateToken(ctx context.Context, credentials aut
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusUnauthorized {
-		detail, err := decodeOAuthValidateError(resp.Body)
-		if err != nil {
-			return auth.TokenValidationResult{}, credentialSafeError("read Twitch OAuth validation response", err, credentials)
-		}
-		if detail == "" {
-			detail = "Twitch rejected the OAuth token"
-		}
-		status := auth.TokenValidationMalformed
-		if strings.Contains(strings.ToLower(detail), "expired") {
-			status = auth.TokenValidationExpired
-		}
-		return auth.TokenValidationResult{
-			Status:           status,
-			RefreshAvailable: credentials.RefreshAvailable(),
-			Detail:           redactCredentials(detail, credentials),
-		}, nil
+		return unauthorizedValidationResult(resp.Body, credentials)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		detail, err := readSmallBody(resp.Body)
-		if err != nil {
-			return auth.TokenValidationResult{}, credentialSafeError("read Twitch OAuth validation response", err, credentials)
-		}
-		if detail != "" {
-			detail = ": " + detail
-		}
-		return auth.TokenValidationResult{}, credentialSafeError(
-			"validate Twitch OAuth token",
-			fmt.Errorf("twitch OAuth validation returned HTTP %d%s", resp.StatusCode, detail),
-			credentials,
-		)
+		return auth.TokenValidationResult{}, unexpectedValidationStatusError(resp, credentials)
 	}
 
 	var decoded oauthValidateResponse
@@ -121,6 +96,40 @@ func (v *OAuthTokenValidator) ValidateToken(ctx context.Context, credentials aut
 		return auth.TokenValidationResult{}, credentialSafeError("decode Twitch OAuth validation response", err, credentials)
 	}
 	return validationResultFromOAuthResponse(decoded, credentials, v.now()), nil
+}
+
+func unauthorizedValidationResult(body io.Reader, credentials auth.TokenCredentials) (auth.TokenValidationResult, error) {
+	detail, err := decodeOAuthValidateError(body)
+	if err != nil {
+		return auth.TokenValidationResult{}, credentialSafeError("read Twitch OAuth validation response", err, credentials)
+	}
+	if detail == "" {
+		detail = "Twitch rejected the OAuth token"
+	}
+	status := auth.TokenValidationMalformed
+	if strings.Contains(strings.ToLower(detail), "expired") {
+		status = auth.TokenValidationExpired
+	}
+	return auth.TokenValidationResult{
+		Status:           status,
+		RefreshAvailable: credentials.RefreshAvailable(),
+		Detail:           redactCredentials(detail, credentials),
+	}, nil
+}
+
+func unexpectedValidationStatusError(resp *http.Response, credentials auth.TokenCredentials) error {
+	detail, err := readSmallBody(resp.Body)
+	if err != nil {
+		return credentialSafeError("read Twitch OAuth validation response", err, credentials)
+	}
+	if detail != "" {
+		detail = ": " + detail
+	}
+	return credentialSafeError(
+		"validate Twitch OAuth token",
+		fmt.Errorf("twitch OAuth validation returned HTTP %d%s", resp.StatusCode, detail),
+		credentials,
+	)
 }
 
 type oauthValidateResponse struct {
@@ -136,15 +145,33 @@ type oauthValidateErrorResponse struct {
 	Message string `json:"message"`
 }
 
+const maxExpiresInSeconds = math.MaxInt64 / int64(time.Second)
+
+func clampExpiresIn(seconds int64) time.Duration {
+	if seconds <= 0 {
+		return 0
+	}
+	if seconds > maxExpiresInSeconds {
+		return time.Duration(math.MaxInt64)
+	}
+	return time.Duration(seconds) * time.Second
+}
+
 func validationResultFromOAuthResponse(resp oauthValidateResponse, credentials auth.TokenCredentials, now time.Time) auth.TokenValidationResult {
-	scopes := auth.Scopes(resp.Scopes...)
+	rawScopes := make([]string, len(resp.Scopes))
+	for i, scope := range resp.Scopes {
+		rawScopes[i] = textsafe.Display(scope)
+	}
+	scopes := auth.Scopes(rawScopes...)
 	missing := auth.MissingRequiredChatScopes(scopes)
-	expiresAt := now.Add(time.Duration(resp.ExpiresIn) * time.Second)
+	expiresAt := now.Add(clampExpiresIn(resp.ExpiresIn))
+	clientID := strings.TrimSpace(textsafe.Display(resp.ClientID))
 	userID := strings.TrimSpace(textsafe.Display(resp.UserID))
 	login := strings.TrimSpace(textsafe.Display(resp.Login))
+	configuredUsername := strings.TrimSpace(textsafe.Display(credentials.Username))
 	result := auth.TokenValidationResult{
 		Status:   auth.TokenValidationValid,
-		ClientID: resp.ClientID,
+		ClientID: clientID,
 		Identity: auth.TokenIdentity{
 			UserID: userID,
 			Login:  login,
@@ -162,9 +189,9 @@ func validationResultFromOAuthResponse(resp oauthValidateResponse, credentials a
 	case resp.ExpiresIn <= 0:
 		result.Status = auth.TokenValidationExpired
 		result.Detail = "OAuth token expired"
-	case auth.LoginMismatch(credentials.Username, login):
+	case auth.LoginMismatch(configuredUsername, login):
 		result.Status = auth.TokenValidationWrongUser
-		result.Detail = fmt.Sprintf("OAuth token belongs to Twitch user %q, not configured username %q", login, strings.TrimSpace(credentials.Username))
+		result.Detail = fmt.Sprintf("OAuth token belongs to Twitch user %q, not configured username %q", login, configuredUsername)
 	case len(missing) > 0:
 		result.Status = auth.TokenValidationMissingScope
 	}

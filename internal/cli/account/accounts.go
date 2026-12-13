@@ -5,17 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/cli/parse"
 
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/paths"
 )
 
 func (h Hooks) Accounts(ctx context.Context, in Invocation) exitCode {
 	args, stdout, stderr := in.Args, in.Stdout, in.Stderr
 	fail := func(err error) exitCode {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		fmt.Fprintln(stderr, parse.RedactErrorText(err.Error()))
 		return exitLocalIO
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
@@ -28,7 +27,7 @@ func (h Hooks) Accounts(ctx context.Context, in Invocation) exitCode {
 			return fail(err)
 		}
 		for _, entry := range skipped {
-			fmt.Fprintln(stderr, "warning: skipped "+config.RedactDisplayValue(entry.Error()))
+			fmt.Fprintln(stderr, "warning: skipped "+parse.RedactErrorText(entry.Error()))
 		}
 		for _, name := range names {
 			if _, err := fmt.Fprintln(stdout, name); err != nil {
@@ -43,7 +42,7 @@ func (h Hooks) Accounts(ctx context.Context, in Invocation) exitCode {
 	}
 	account := args[1]
 	if err := parse.ValidateAccount(account); err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, parse.RedactErrorText(err.Error()))
 		return exitUsage
 	}
 	if args[0] == "remove" {

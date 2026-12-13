@@ -7,6 +7,8 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
+	acct "github.com/worxbend/twi/internal/cli/account"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -58,7 +60,7 @@ func newRunner(deps Dependencies, environ []string) *runner {
 	r.chatDeps = chatDeps{
 		notifier: deps.Notifier,
 		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error) {
-			source, err := livechat.NewIRCSource(ctx, deps.NewChatTransport(cfg, holder, logger, credentialStatus), channelKeys(cfg.Chat.DefaultChannels), recorder, logger)
+			source, err := livechat.NewIRCSource(ctx, deps.NewChatTransport(cfg, holder, logger, credentialStatus), parse.ChannelKeys(cfg.Chat.DefaultChannels), recorder, logger)
 			if err != nil {
 				return nil, err
 			}
@@ -80,8 +82,8 @@ func newRunner(deps Dependencies, environ []string) *runner {
 			return auth.NewTwitchDeviceLogin(auth.DeviceLoginConfig{})
 		},
 		newLoginContext: context.WithTimeout,
-		newLoginCallbackWaiter: func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error) {
-			waiter, err := newLocalLoginCallbackWaiter(redirectURI, expectedState)
+		newLoginCallbackWaiter: func(redirectURI string, expectedState secret.Secret) (credentials.CallbackWaiter, error) {
+			waiter, err := acct.NewCallbackWaiter(redirectURI, expectedState)
 			if err != nil {
 				return nil, err
 			}

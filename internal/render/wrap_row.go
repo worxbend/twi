@@ -92,10 +92,12 @@ func (b *rowBuilder) continuationRow() Row {
 	if len(b.indent) != b.indentWidth {
 		b.indent = strings.Repeat(" ", b.indentWidth)
 	}
-	return Row{Fragments: []Fragment{{
+	fragments := make([]Fragment, 1, max(b.contCap, 2))
+	fragments[0] = Fragment{
 		Kind: FragmentText,
 		Text: b.indent,
-	}}}
+	}
+	return Row{Fragments: fragments}
 }
 
 // rowHasContent reports whether a row holds anything other than indent

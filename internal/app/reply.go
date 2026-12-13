@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -60,8 +62,8 @@ func startReplyMode(m *shellModel) {
 func replyableMessages(m shellModel) []twitch.ChatMessage {
 	active := activeChannelState(m)
 	active.timeline.syncMentionLogin(m.settings.identity.Login)
-	return active.timeline.replyable(func(_ twitch.ChatMessage, traits messageTraits) bool {
-		return active.messageFilters.matches(traits)
+	return active.timeline.replyable(func(_ twitch.ChatMessage, traits timeline.MessageTraits) bool {
+		return active.messageFilters.Matches(traits)
 	})
 }
 
@@ -101,9 +103,9 @@ func replyContextLine(m shellModel, width int) string {
 	if reply == nil {
 		return ""
 	}
-	line := " Replying to " + redactDiagnosticText(replyAuthor(reply))
+	line := " Replying to " + widget.RedactDiagnosticText(replyAuthor(reply))
 	if reply.Text != "" {
-		line += ": " + redactDiagnosticText(reply.Text)
+		line += ": " + widget.RedactDiagnosticText(reply.Text)
 	}
-	return termtext.Fit(line, clampMin(width, 1))
+	return termtext.Fit(line, max(width, 1))
 }

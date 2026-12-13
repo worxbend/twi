@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
 )
@@ -22,18 +22,15 @@ const (
 // the ability to create a new one (Twitch Helix "Create Stream Marker",
 // which only succeeds while the broadcaster is live).
 type streamMarkersState struct {
-	loading bool
+	load    asyncResult
+	create  asyncResult
 	loaded  bool
-	loadErr string
 	markers []broadcast.StreamMarker
 
 	selected int
 
-	creating  bool
-	createErr string
-	createOK  bool
-	editing   bool // typing a description for a new marker
-	editor    lineEditor
+	editing bool // typing a description for a new marker
+	editor  widget.LineEditor
 }
 
 type streamMarkersLoadedMsg struct {
@@ -51,14 +48,13 @@ type streamMarkerCreatedMsg struct {
 // session reuses the broadcaster ID when Stream Info already resolved it.
 func scheduleMarkersLoad(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureMarkers) {
-		m.markers.loadErr = "Misc requires Twitch API credentials (client ID + OAuth token); run `twi login`."
+		m.markers.load = failedResult("Misc requires Twitch API credentials (client ID + OAuth token); run `twi login`.")
 		return nil
 	}
-	if m.markers.loading {
+	if m.markers.load.status == asyncInFlight {
 		return nil
 	}
-	m.markers.loading = true
-	m.markers.loadErr = ""
+	m.markers.load = asyncResult{status: asyncInFlight}
 
 	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		markers, err := session.Markers(ctx, 0)
@@ -67,12 +63,11 @@ func scheduleMarkersLoad(m *shellModel) tea.Cmd {
 }
 
 func onStreamMarkersLoaded(m *shellModel, msg streamMarkersLoadedMsg) {
-	m.markers.loading = false
 	if msg.err != nil {
-		m.markers.loadErr = streamMarkersErrorMessage(msg.err)
+		m.markers.load = failedResult(streamMarkersErrorMessage(msg.err))
 		return
 	}
-	m.markers.loadErr = ""
+	m.markers.load = asyncResult{status: asyncSucceeded}
 	m.markers.loaded = true
 	m.markers.markers = msg.markers
 	if m.markers.selected >= len(m.markers.markers) {
@@ -82,34 +77,26 @@ func onStreamMarkersLoaded(m *shellModel, msg streamMarkersLoadedMsg) {
 
 // scheduleCreateMarker marks the current moment in the broadcaster's active
 // stream with an optional description. Twitch rejects this when the
-// broadcaster isn't currently live; that error surfaces as-is in createErr.
+// broadcaster isn't currently live; that error surfaces as-is in create.err.
 func scheduleCreateMarker(m *shellModel, description string) tea.Cmd {
-	if !m.services.broadcast.Has(broadcast.FeatureMarkers) || m.markers.creating {
+	if !m.services.broadcast.Has(broadcast.FeatureMarkers) || m.markers.create.status == asyncInFlight {
 		return nil
 	}
 
-	m.markers.creating = true
-	m.markers.createErr = ""
-	m.markers.createOK = false
+	m.markers.create = asyncResult{status: asyncInFlight}
 
 	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
 		marker, err := session.CreateMarker(ctx, description)
-		if err != nil {
-			return streamMarkerCreatedMsg{err: err}
-		}
-		return streamMarkerCreatedMsg{marker: marker}
+		return streamMarkerCreatedMsg{marker: marker, err: err}
 	})
 }
 
 func onStreamMarkerCreated(m *shellModel, msg streamMarkerCreatedMsg) {
-	m.markers.creating = false
 	if msg.err != nil {
-		m.markers.createErr = streamMarkersErrorMessage(msg.err)
-		m.markers.createOK = false
+		m.markers.create = failedResult(streamMarkersErrorMessage(msg.err))
 		return
 	}
-	m.markers.createErr = ""
-	m.markers.createOK = true
+	m.markers.create = asyncResult{status: asyncSucceeded}
 	m.markers.markers = append([]broadcast.StreamMarker{msg.marker}, m.markers.markers...)
 	m.markers.selected = 0
 }
@@ -121,8 +108,8 @@ func onStreamMarkerCreated(m *shellModel, msg streamMarkerCreatedMsg) {
 // the channel isn't currently live (Twitch only maintains a markers-eligible
 // video while a broadcast is in progress).
 func streamMarkersErrorMessage(err error) string {
-	return helixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+3).",
-		helixErrorCase{Matches: broadcast.IsNoVideoFound, Message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
+	return widget.HelixUserMessage(err, "Your Twitch login is missing the channel:manage:broadcast scope (or the token expired). Run `twi login` to re-authenticate, then reopen this tab (alt+3).",
+		widget.HelixErrorCase{Matches: broadcast.IsNoVideoFound, Message: "Stream markers are not available: you are not currently live. Start streaming, then reopen this tab (alt+3)."})
 }
 
 func handleStreamMarkersKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
@@ -130,11 +117,11 @@ func handleStreamMarkersKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 		switch msg.String() {
 		case "esc":
 			m.markers.editing = false
-			m.markers.editor = lineEditor{}
+			m.markers.editor = widget.LineEditor{}
 		case "enter":
 			description := m.markers.editor.String()
 			m.markers.editing = false
-			m.markers.editor = lineEditor{}
+			m.markers.editor = widget.LineEditor{}
 			return scheduleCreateMarker(m, description)
 		default:
 			m.markers.editor.HandleKey(msg)
@@ -148,127 +135,94 @@ func handleStreamMarkersKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	case "down", "tab":
 		moveMarkerSelection(m, 1)
 	case "enter":
-		if !m.markers.loaded || m.markers.loading || m.markers.creating {
+		if !m.markers.loaded || m.markers.load.status == asyncInFlight || m.markers.create.status == asyncInFlight {
 			return nil
 		}
 		m.markers.editing = true
-		m.markers.editor = lineEditor{MaxRunes: markerDescriptionMaxRunes}
-		m.markers.createErr = ""
-		m.markers.createOK = false
+		m.markers.editor = widget.LineEditor{MaxRunes: markerDescriptionMaxRunes}
+		m.markers.create = asyncResult{}
 	case "esc":
-		m.markers.createErr = ""
-		m.markers.createOK = false
+		if m.markers.create.status != asyncInFlight {
+			m.markers.create = asyncResult{}
+		}
 	}
 	return nil
 }
 
 func moveMarkerSelection(m *shellModel, delta int) {
-	if len(m.markers.markers) == 0 {
+	n := len(m.markers.markers)
+	if n == 0 {
 		m.markers.selected = 0
 		return
 	}
-	m.markers.selected += delta
-	if m.markers.selected < 0 {
-		m.markers.selected = len(m.markers.markers) - 1
-	}
-	if m.markers.selected >= len(m.markers.markers) {
-		m.markers.selected = 0
-	}
+	m.markers.selected = (m.markers.selected + delta + n) % n
 }
 
 func streamMarkersView(m shellModel, layout shellLayout) string {
-	contentWidth := layout.width
-	if layout.body.framed {
-		contentWidth = clampMin(layout.width-4, 1)
-	}
-	lines := streamMarkersLines(m, contentWidth, layout.body.contentHeight)
-	content := strings.Join(styleFormLines(tokens(m), lines, contentWidth), "\n")
-	if !layout.body.framed {
-		return fitBlock(content, layout.width, layout.body.height)
-	}
-	return renderPane(m, paneSpec{
-		icon:          m.paneIcon(paneMarkers),
-		title:         "Stream Markers",
-		content:       content,
-		width:         layout.width,
-		contentHeight: layout.body.contentHeight,
-		padding:       1,
-		accent:        m.frameAccent(),
-		focused:       true,
-	})
+	lines := streamMarkersLines(m, bodyFormContentWidth(layout), layout.body.contentHeight)
+	return renderBodyFormPane(m, layout, paneMarkers, "Stream Markers", lines)
 }
 
-func streamMarkersLines(m shellModel, width, height int) []formLine {
+func streamMarkersLines(m shellModel, width, height int) []widget.FormLine {
 	if height <= 0 {
 		return nil
 	}
 
-	var lines []formLine
+	var lines []widget.FormLine
 	switch {
 	case !m.services.broadcast.Has(broadcast.FeatureMarkers):
-		lines = []formLine{
-			{Text: streamMarkersPaneHeader, Kind: formHeader},
-			{Text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", Kind: formError},
-			{Text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", Kind: formQuiet},
-		}
-	case m.markers.loading && !m.markers.loaded:
-		lines = []formLine{{Text: streamMarkersPaneHeader, Kind: formHeader}, {Text: " Loading markers...", Kind: formQuiet}}
-	case m.markers.loadErr != "":
-		lines = append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, termtext.WrapIndented("Load failed: "+m.markers.loadErr, " ", width)...)...)
-		lines = append(lines, formLine{Text: " Reopen the tab (alt+3) to retry.", Kind: formQuiet})
+		lines = broadcastUnavailableLines(streamMarkersPaneHeader)
+	case m.markers.load.status == asyncInFlight && !m.markers.loaded:
+		lines = []widget.FormLine{{Text: streamMarkersPaneHeader, Kind: widget.FormHeader}, {Text: " Loading markers...", Kind: widget.FormQuiet}}
+	case m.markers.load.status == asyncFailed:
+		lines = broadcastLoadFailedLines(streamMarkersPaneHeader, m.markers.load.err, "alt+3", width)
 	default:
 		lines = streamMarkerListLines(m, width, height)
 	}
-
-	out := padFormLines(lines, width, height)
-	return out
+	return widget.PadFormLines(lines, width, height)
 }
 
-func streamMarkerListLines(m shellModel, width, height int) []formLine {
-	var header formLine
+func streamMarkerListLines(m shellModel, width, height int) []widget.FormLine {
+	var header widget.FormLine
 	switch {
 	case m.markers.editing:
-		header = formLine{Text: " New marker description (enter=save, esc=cancel): " + m.markers.editor.String() + "█", Kind: formHeader}
-	case m.markers.creating:
-		header = formLine{Text: streamMarkersPaneHeader + " (creating marker...)", Kind: formHeader}
-	case m.markers.createErr != "":
-		return append(formLines(formHeader, streamMarkersPaneHeader), formLines(formError, termtext.WrapIndented("Create failed: "+m.markers.createErr, " ", width)...)...)
-	case m.markers.createOK:
-		header = formLine{Text: streamMarkersPaneHeader + " (marker created!)", Kind: formSuccess}
+		header = widget.FormLine{Text: " New marker description (enter=save, esc=cancel): " + m.markers.editor.String() + "█", Kind: widget.FormHeader}
+	case m.markers.create.status == asyncInFlight:
+		header = widget.FormLine{Text: streamMarkersPaneHeader + " (creating marker...)", Kind: widget.FormHeader}
+	case m.markers.create.status == asyncFailed:
+		return append(widget.FormLines(widget.FormHeader, streamMarkersPaneHeader), widget.FormLines(widget.FormError, termtext.WrapIndented("Create failed: "+m.markers.create.err, " ", width)...)...)
+	case m.markers.create.status == asyncSucceeded:
+		header = widget.FormLine{Text: streamMarkersPaneHeader + " (marker created!)", Kind: widget.FormSuccess}
 	default:
-		header = formLine{Text: streamMarkersPaneHeader + " (enter=add marker, up/down=select)", Kind: formHeader}
+		header = widget.FormLine{Text: streamMarkersPaneHeader + " (enter=add marker, up/down=select)", Kind: widget.FormHeader}
 	}
-	lines := []formLine{header}
+	lines := []widget.FormLine{header}
 	if len(m.markers.markers) == 0 {
-		lines = append(lines, formLine{Text: "  no markers yet for the current stream/video", Kind: formQuiet})
+		lines = append(lines, widget.FormLine{Text: "  no markers yet for the current stream/video", Kind: widget.FormQuiet})
 		return lines
 	}
 	// The pane draws a window around the selection rather than truncating the
 	// tail, so moving the selection past the visible rows scrolls the list.
 	visible := height - len(lines)
-	start := listWindowStart(m.markers.selected, len(m.markers.markers), visible)
+	start := widget.ListWindowStart(m.markers.selected, len(m.markers.markers), visible)
 	for i := start; i < len(m.markers.markers) && i < start+visible; i++ {
 		marker := m.markers.markers[i]
-		prefix, kind := "  ", formField
+		prefix, kind := "  ", widget.FormField
 		if i == m.markers.selected {
-			prefix, kind = pickerSelectedPrefix, formSelected
+			prefix, kind = widget.PickerSelectedPrefix, widget.FormSelected
 		}
 		description := marker.Description
 		if description == "" {
 			description = "(no description)"
 		}
-		lines = append(lines, formLine{Text: fmt.Sprintf("%s%s  %s", prefix, formatMarkerPosition(marker.PositionSeconds), description), Kind: kind})
+		lines = append(lines, widget.FormLine{Text: fmt.Sprintf("%s%s  %s", prefix, formatMarkerPosition(marker.PositionSeconds), description), Kind: kind})
 	}
 	return lines
 }
 
 func formatMarkerPosition(totalSeconds int) string {
-	if totalSeconds < 0 {
-		totalSeconds = 0
-	}
-	hours := totalSeconds / 3600
-	minutes := (totalSeconds % 3600) / 60
-	seconds := totalSeconds % 60
+	totalSeconds = max(totalSeconds, 0)
+	hours, minutes, seconds := totalSeconds/3600, (totalSeconds%3600)/60, totalSeconds%60
 	if hours > 0 {
 		return fmt.Sprintf("%d:%02d:%02d", hours, minutes, seconds)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/output"
 )
 
@@ -19,10 +20,10 @@ func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 	stdout, stderr := in.stdout, in.stderr
 	o, err := parseConsume(in.args, stdout, stderr)
 	if err != nil {
-		if !errors.Is(err, errHelp) && !errors.Is(err, errUsage) {
+		if !errors.Is(err, parse.ErrHelp) && !errors.Is(err, parse.ErrUsage) {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		}
-		return parseExit(err)
+		return parse.Exit(err)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

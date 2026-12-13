@@ -28,8 +28,7 @@ func (r *sessionReader) Close() error { r.closed.Add(1); return nil }
 
 func TestSessionSeparatesStartupFromLifetime(t *testing.T) {
 	t.Parallel()
-	parent, cancelParent := context.WithCancel(context.Background())
-	defer cancelParent()
+	parent := t.Context()
 	startup, cancelStartup := context.WithCancel(parent)
 	reader := &sessionReader{entered: make(chan context.Context, 1)}
 	session, err := OpenSession(parent, startup, reader)
@@ -60,10 +59,10 @@ func TestSessionSeparatesStartupFromLifetime(t *testing.T) {
 
 func TestSessionCancelledStartupClosesAndCancels(t *testing.T) {
 	t.Parallel()
-	startup, cancel := context.WithCancel(context.Background())
+	startup, cancel := context.WithCancel(t.Context())
 	reader := &sessionReader{entered: make(chan context.Context, 1), block: true}
 	result := make(chan error, 1)
-	go func() { _, err := OpenSession(context.Background(), startup, reader); result <- err }()
+	go func() { _, err := OpenSession(t.Context(), startup, reader); result <- err }()
 	lifetime := <-reader.entered
 	cancel()
 	if err := <-result; !errors.Is(err, context.Canceled) {

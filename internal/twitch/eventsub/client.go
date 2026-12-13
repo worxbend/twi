@@ -25,18 +25,20 @@ const (
 )
 
 type Client struct {
-	sockets   map[*websocket.Conn]struct{}
-	closed    bool
-	config    Config
-	cancel    context.CancelFunc
-	done      chan struct{}
-	mu        sync.Mutex
-	started   bool
-	terminal  error
-	lease     *sendquota.ChannelLease
-	leaseErr  error
-	events    *eventstream.Sink
-	malformed atomic.Uint64
+	sockets          map[*websocket.Conn]struct{}
+	closed           bool
+	config           Config
+	cancel           context.CancelFunc
+	connectDone      chan struct{}
+	done             chan struct{}
+	mu               sync.Mutex
+	started          bool
+	terminal         error
+	lease            *sendquota.ChannelLease
+	releaseLeaseOnce sync.Once
+	leaseErr         error
+	events           *eventstream.Sink
+	malformed        atomic.Uint64
 	// acquirePermit takes the account's IRC join permit before a chat message
 	// subscription; tests replace Quota.AcquireConnection.
 	acquirePermit func(ctx context.Context, account string, kind sendquota.ConnectionKind, count int) error
@@ -54,9 +56,15 @@ func NewClient(config Config) (*Client, error) {
 	if config.URL == "" {
 		config.URL = "wss://eventsub.wss.twitch.tv/ws"
 	}
-	if config.HTTPClient == nil {
-		config.HTTPClient = &http.Client{Timeout: 15 * time.Second}
+	httpClient := &http.Client{Timeout: 15 * time.Second}
+	if config.HTTPClient != nil {
+		copied := *config.HTTPClient
+		httpClient = &copied
 	}
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	config.HTTPClient = httpClient
 	if config.Buffer <= 0 {
 		config.Buffer = defaultBuffer
 	}
@@ -89,10 +97,11 @@ func NewClient(config Config) (*Client, error) {
 // discarded, oldest first, because the consumer could not keep up.
 func (c *Client) DroppedEvents() uint64 { return c.events.Dropped() }
 
-func (c *Client) stop() chan struct{} {
+func (c *Client) stop() (chan struct{}, chan struct{}) {
 	c.mu.Lock()
 	c.closed = true
 	cancel := c.cancel
+	connectDone := c.connectDone
 	done := c.done
 	sockets := make([]*websocket.Conn, 0, len(c.sockets))
 	for socket := range c.sockets {
@@ -106,33 +115,42 @@ func (c *Client) stop() chan struct{} {
 	for _, socket := range sockets {
 		_ = socket.CloseNow()
 	}
-	return done
+	return connectDone, done
 }
 
 func (c *Client) releaseLease() error {
-	c.mu.Lock()
-	lease := c.lease
-	c.lease = nil
-	c.mu.Unlock()
-	if lease != nil {
-		err := lease.Close()
+	c.releaseLeaseOnce.Do(func() {
 		c.mu.Lock()
-		c.leaseErr = err
+		lease := c.lease
+		c.lease = nil
 		c.mu.Unlock()
-		return err
-	}
-	c.mu.Lock()
-	err := c.leaseErr
-	c.mu.Unlock()
-	return err
+		if lease != nil {
+			c.leaseErr = lease.Close()
+		}
+	})
+	return c.leaseErr
 }
 
 func (c *Client) Close() error {
-	done := c.stop()
+	connectDone, done := c.stop()
+	if connectDone != nil {
+		<-connectDone
+		c.mu.Lock()
+		done = c.done
+		c.mu.Unlock()
+	}
 	if done != nil {
 		<-done
 	}
 	return c.releaseLease()
+}
+
+func abortEventSubConnect(c *Client, conn *websocket.Conn) {
+	if conn != nil {
+		c.closeSocket(conn)
+	}
+	c.stop()
+	_ = c.releaseLease()
 }
 
 func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
@@ -143,33 +161,35 @@ func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 	}
 	c.started = true
 	ctx, cancel := context.WithCancel(parent)
+	connectDone := make(chan struct{})
 	c.cancel = cancel
+	c.connectDone = connectDone
 	c.mu.Unlock()
+	defer close(connectDone)
 	channels := make([]string, 0, len(c.config.Channels))
 	for _, channel := range c.config.Channels {
 		channels = append(channels, channel.Login)
 	}
 	lease, err := c.config.Quota.ReserveChannels(ctx, strings.ToLower(c.config.AccountLogin), channels)
 	if err != nil {
-		cancel()
+		c.stop()
 		return nil, err
 	}
 	c.mu.Lock()
+	c.lease = lease
 	if c.closed {
 		c.mu.Unlock()
-		_ = lease.Close()
+		_ = c.releaseLease()
 		return nil, context.Canceled
 	}
-	c.lease = lease
 	c.mu.Unlock()
 	conn, welcome, err := c.welcome(ctx, c.config.URL)
 	if err != nil {
-		_ = c.Close()
+		abortEventSubConnect(c, nil)
 		return nil, err
 	}
 	if err = c.subscribeAll(ctx, welcome.Payload.Session.ID); err != nil {
-		c.closeSocket(conn)
-		_ = c.Close()
+		abortEventSubConnect(c, conn)
 		return nil, err
 	}
 	// emit records a terminal error before queueing it, so TerminalError
@@ -183,8 +203,7 @@ func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		c.closeSocket(conn)
-		_ = c.releaseLease()
+		abortEventSubConnect(c, conn)
 		return nil, context.Canceled
 	}
 	done := make(chan struct{})

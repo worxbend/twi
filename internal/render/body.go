@@ -41,7 +41,7 @@ func replyFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 	if msg.Reply == nil {
 		return nil
 	}
-	reply := "reply to " + emptyFallback(msg.Reply.ParentAuthor, "unknown")
+	reply := "reply to " + cmp.Or(msg.Reply.ParentAuthor, "unknown")
 	if msg.Reply.ParentText != "" {
 		reply += ": " + compactWhitespace(msg.Reply.ParentText)
 	}
@@ -84,7 +84,7 @@ func bodyFragments(msg twitch.ChatMessage, opts Options, cells []clusterCell) []
 }
 
 func normalizedFragments(in []twitch.MessageFragment, opts Options) []segmented {
-	var out []segmented
+	out := make([]segmented, 0, len(in))
 	for _, fragment := range in {
 		text := fragment.Text
 		if text == "" && fragment.Ref.ID != "" {
@@ -175,7 +175,7 @@ func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []segmented {
 		}
 		token := string(textRunes[start : end+1])
 		if token == "" {
-			token = emptyFallback(emote.Name, ":"+emote.ID+":")
+			token = cmp.Or(emote.Name, ":"+emote.ID+":")
 		}
 		pieces = append(pieces, segmented{fragment: emoteFragment(token, emoteAssetRef(emote), opts)})
 		cursor = end + 1

@@ -20,21 +20,31 @@ func TestHelixUsersClientSuccessBatchesIDsAndLogins(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		if r.Method != http.MethodGet {
-			t.Fatalf("method = %s, want GET", r.Method)
+			t.Errorf("method = %s, want GET", r.Method)
+			http.Error(w, "bad method", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Fatalf("Client-Id = %q, want client-id", got)
+			t.Errorf("Client-Id = %q, want client-id", got)
+			http.Error(w, "bad client id", http.StatusBadRequest)
+			return
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Fatalf("Authorization = %q, want Bearer access-token", got)
+			t.Errorf("Authorization = %q, want Bearer access-token", got)
+			http.Error(w, "bad auth", http.StatusBadRequest)
+			return
 		}
 		ids := r.URL.Query()["id"]
 		logins := r.URL.Query()["login"]
 		if !reflect.DeepEqual(ids, []string{"42", "99"}) {
-			t.Fatalf("ids = %#v, want 42 and 99 once", ids)
+			t.Errorf("ids = %#v, want 42 and 99 once", ids)
+			http.Error(w, "bad ids", http.StatusBadRequest)
+			return
 		}
 		if !reflect.DeepEqual(logins, []string{"viewer", "mod"}) {
-			t.Fatalf("logins = %#v, want lowercase unique logins", logins)
+			t.Errorf("logins = %#v, want lowercase unique logins", logins)
+			http.Error(w, "bad logins", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"id":"42","login":"viewer","display_name":"Viewer","profile_image_url":"https://static-cdn.example/viewer.png"},{"id":"99","login":"mod","display_name":"Mod","profile_image_url":"https://static-cdn.example/mod.png"}]}`)
 	}))
@@ -46,7 +56,7 @@ func TestHelixUsersClientSuccessBatchesIDsAndLogins(t *testing.T) {
 		OAuthToken: "oauth:access-token",
 	})
 
-	users, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{
+	users, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{
 		UserIDs:    []string{"42", "42", "99"},
 		UserLogins: []string{"Viewer", "viewer", "Mod"},
 	})
@@ -68,14 +78,16 @@ func TestHelixUsersClientMissingUsersReturnPartialData(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		logins := r.URL.Query()["login"]
 		if !slices.Contains(logins, "missing") {
-			t.Fatalf("logins = %#v, want missing lookup included", logins)
+			t.Errorf("logins = %#v, want missing lookup included", logins)
+			http.Error(w, "bad logins", http.StatusBadRequest)
+			return
 		}
 		fmt.Fprint(w, `{"data":[{"id":"42","login":"viewer","display_name":"Viewer","profile_image_url":"https://static-cdn.example/viewer.png"}]}`)
 	}))
 	defer server.Close()
 
 	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
-	users, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{
+	users, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{
 		UserLogins: []string{"viewer", "missing"},
 	})
 	if err != nil {
@@ -97,7 +109,7 @@ func TestHelixUsersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
-	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserIDs: []string{"42"}})
+	_, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 	if err == nil {
 		t.Fatal("GetUsers error = nil, want API error")
 	}
@@ -116,7 +128,7 @@ func TestHelixUsersClientRateLimitLikeResponse(t *testing.T) {
 	defer server.Close()
 
 	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
-	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserLogins: []string{"viewer"}})
+	_, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{UserLogins: []string{"viewer"}})
 	if err == nil {
 		t.Fatal("GetUsers error = nil, want rate-limit-like error")
 	}
@@ -135,7 +147,7 @@ func TestHelixUsersClientHonorsContextCancellation(t *testing.T) {
 	}))
 	defer server.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go func() {
 		<-started
@@ -153,7 +165,7 @@ func TestHelixUsersClientSkipsEmptyLookupWithoutHTTP(t *testing.T) {
 	client := NewUsersClient(UsersClientConfig{
 		Endpoint: "://bad-url",
 	})
-	users, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{})
+	users, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{})
 	if err != nil {
 		t.Fatalf("GetUsers error = %v", err)
 	}

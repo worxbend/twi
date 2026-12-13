@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 )
 
@@ -22,7 +23,7 @@ const (
 type categoryPickerState struct {
 	// filterList holds the typed query and the highlighted row, shared with
 	// the other searchable overlays so they cannot drift apart.
-	filterList
+	widget.FilterList
 	results    []broadcast.Game
 	loading    bool
 	err        string
@@ -47,7 +48,7 @@ func openCategoryPicker(m *shellModel) tea.Cmd {
 	// The generation carries over (bumped) rather than resetting to zero: a
 	// search still in flight from a previous open must stay stale.
 	m.overlays.categoryPicker = categoryPickerState{
-		filterList: filterList{Query: query},
+		FilterList: widget.FilterList{Query: query},
 		generation: m.overlays.categoryPicker.generation + 1,
 	}
 	return scheduleCategorySearch(m)
@@ -79,9 +80,9 @@ func handleCategoryPickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	}
 	picker := &m.overlays.categoryPicker
 	status := picker.status(m.services.broadcast)
-	page := filterListPage(m.layout().overlay.contentHeight, filterListHeaderRows(status))
+	page := widget.FilterListPage(m.layout().overlay.contentHeight, widget.FilterListHeaderRows(status))
 	rows := func() int { return len(categoryPickerEntries(*m)) }
-	if handleFilterListKey(msg, &picker.filterList, rows, page).QueryChanged {
+	if widget.HandleFilterListKey(msg, &picker.FilterList, rows, page).QueryChanged {
 		return debounceCategorySearch(m)
 	}
 	return nil
@@ -93,7 +94,7 @@ func handleCategoryPickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 // pinned first entry clears the category entirely.
 func commitCategoryPickerSelection(m *shellModel) tea.Cmd {
 	entries := categoryPickerEntries(*m)
-	selected := entries[drawnSelection(m.overlays.categoryPicker.Selected, len(entries))]
+	selected := entries[widget.DrawnSelection(m.overlays.categoryPicker.Selected, len(entries))]
 	m.streamInfo.setCategory(selected)
 	closeOverlay(m, overlayCategory)
 	return nil
@@ -156,7 +157,7 @@ func onCategoryPickerResults(m *shellModel, msg categoryPickerResultsMsg) {
 	}
 	m.overlays.categoryPicker.loading = false
 	if msg.err != nil {
-		m.overlays.categoryPicker.err = helixUserMessage(msg.err, helixAuthFailedDetail)
+		m.overlays.categoryPicker.err = widget.HelixUserMessage(msg.err, widget.HelixAuthFailedDetail)
 		m.overlays.categoryPicker.results = nil
 		return
 	}
@@ -166,26 +167,26 @@ func onCategoryPickerResults(m *shellModel, msg categoryPickerResultsMsg) {
 }
 
 func categoryPickerView(m shellModel, layout shellLayout) string {
-	return renderOverlayPane(m, overlayPaneSpec{
+	return renderOverlayPane(m, layout, overlayPaneSpec{
 		icon:   m.paneIcon(paneCategory),
 		title:  "Category Search",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return stylePickerLines(tokens(m), categoryPickerRows(m, width, height), width)
+			return widget.StylePickerLines(tokens(m), categoryPickerRows(m, width, height), width)
 		},
 	})
 }
 
-func categoryPickerRows(m shellModel, width, height int) filterListRows {
+func categoryPickerRows(m shellModel, width, height int) widget.FilterListRows {
 	picker := m.overlays.categoryPicker
-	header := queryHeader("Category search", picker.Query)
+	header := widget.QueryHeader("Category search", picker.Query)
 	entries := categoryPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = entry.Name
 	}
-	view := filterListView{
+	view := widget.FilterListView{
 		Header:   header,
 		Status:   picker.status(m.services.broadcast),
 		Labels:   labels,

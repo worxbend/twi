@@ -121,8 +121,8 @@ func TestStreamMarkersCreateMarkerFlow(t *testing.T) {
 		t.Fatalf("CreateStreamMarker description = %q, want %q", fake.lastCreateDescription, "big play")
 	}
 	onStreamMarkerCreated(&model, createdMsg)
-	if !model.markers.createOK {
-		t.Fatal("createOK = false after successful create")
+	if model.markers.create.status != asyncSucceeded {
+		t.Fatalf("create.status = %v after successful create, want asyncSucceeded", model.markers.create.status)
 	}
 	if len(model.markers.markers) != 1 || model.markers.markers[0].ID != "99" {
 		t.Fatalf("markers = %#v, want the newly created marker prepended", model.markers.markers)
@@ -143,8 +143,8 @@ func TestStreamMarkersCreateMarkerFailureIsUserFriendlyOnMissingScope(t *testing
 		t.Fatalf("err = %v, want a missing-scope error", msg.err)
 	}
 	onStreamMarkerCreated(&model, msg)
-	if !strings.Contains(model.markers.createErr, "twi login") {
-		t.Fatalf("createErr = %q, want re-login hint", model.markers.createErr)
+	if !strings.Contains(model.markers.create.err, "twi login") {
+		t.Fatalf("create.err = %q, want re-login hint", model.markers.create.err)
 	}
 }
 
@@ -163,8 +163,8 @@ func TestStreamMarkersLoadFailureShowsNotLiveHintOnNoVideoFound(t *testing.T) {
 		t.Fatalf("loaded.err = %v, want a no-video-found error", loaded.err)
 	}
 	onStreamMarkersLoaded(&model, loaded)
-	if !strings.Contains(model.markers.loadErr, "not currently live") {
-		t.Fatalf("loadErr = %q, want a not-live hint", model.markers.loadErr)
+	if !strings.Contains(model.markers.load.err, "not currently live") {
+		t.Fatalf("load.err = %q, want a not-live hint", model.markers.load.err)
 	}
 	view := streamMarkersView(model, model.layout())
 	if !strings.Contains(view, "not currently live") {

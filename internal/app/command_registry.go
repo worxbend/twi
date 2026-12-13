@@ -2,8 +2,10 @@ package app
 
 import (
 	"fmt"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -44,17 +46,22 @@ func paletteRelayout(action func(*shellModel)) func(*shellModel) tea.Cmd {
 	}
 }
 
-// staticPaletteCommands are the palette rows that do not depend on the
+// staticPaletteCommands returns the palette rows that do not depend on the
 // shell's state, in the order the palette lists them. Each shortcut must name
 // a key in keyBindings; TestPaletteShortcutsAreDocumented fails otherwise.
 //
-// init fills it because a var initializer cannot: several runs open or close
-// an overlay, the overlay registry reaches the palette's key handler, and that
-// handler reads this table, which Go rejects as an initialization cycle.
-var staticPaletteCommands []commandPaletteCommand
+// sync.Once builds the table on first use because a package-level var
+// initializer cannot: several runs open or close an overlay, the overlay
+// registry reaches the palette's key handler, and that handler reads this
+// table, which Go rejects as an initialization cycle.
+var (
+	staticPaletteOnce sync.Once
+	staticPaletteRows []commandPaletteCommand
+)
 
-func init() {
-	staticPaletteCommands = newStaticPaletteCommands()
+func staticPaletteCommands() []commandPaletteCommand {
+	staticPaletteOnce.Do(func() { staticPaletteRows = newStaticPaletteCommands() })
+	return staticPaletteRows
 }
 
 func newStaticPaletteCommands() []commandPaletteCommand {
@@ -101,29 +108,30 @@ func newStaticPaletteCommands() []commandPaletteCommand {
 // commandPaletteCommands is every palette row for the shell's current state:
 // the static rows, one row per message filter, then one per open channel.
 func commandPaletteCommands(m shellModel) []commandPaletteCommand {
+	static := staticPaletteCommands()
 	channels := m.channels.channelNames()
-	commands := make([]commandPaletteCommand, 0, len(staticPaletteCommands)+len(messageFilterDefinitions)+len(channels))
-	commands = append(commands, staticPaletteCommands...)
+	commands := make([]commandPaletteCommand, 0, len(static)+len(timeline.MessageFilterDefinitions)+len(channels))
+	commands = append(commands, static...)
 	commands = appendFilterPaletteCommands(commands, activeChannelState(m).messageFilters)
 	return appendChannelPaletteCommands(commands, channels, activeChannelName(m))
 }
 
 // appendFilterPaletteCommands appends a toggle row per message filter, titled
 // by whether filters has it on.
-func appendFilterPaletteCommands(commands []commandPaletteCommand, filters messageFilterSet) []commandPaletteCommand {
-	for _, def := range messageFilterDefinitions {
-		title := "Filter " + def.label
-		shortcut := def.shortcut
-		if filters.enabled(def.filter) {
-			title = "Stop filtering " + def.label
+func appendFilterPaletteCommands(commands []commandPaletteCommand, filters timeline.MessageFilterSet) []commandPaletteCommand {
+	for _, def := range timeline.MessageFilterDefinitions {
+		title := "Filter " + def.Label
+		shortcut := def.Shortcut
+		if filters.Enabled(def.Filter) {
+			title = "Stop filtering " + def.Label
 			shortcut += " active"
 		}
-		filter := def.filter
+		filter := def.Filter
 		commands = append(commands, commandPaletteCommand{
 			action:   "toggle_filter",
 			title:    title,
 			shortcut: shortcut,
-			keywords: append([]string{"filter", "filters", "messages", "local"}, def.keywords...),
+			keywords: append([]string{"filter", "filters", "messages", "local"}, def.Keywords...),
 			run:      paletteRun(func(m *shellModel) { toggleActiveMessageFilter(m, filter) }),
 		})
 	}

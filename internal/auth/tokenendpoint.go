@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -116,10 +117,22 @@ func (e TokenEndpoint) decodeTokenSet(body []byte) (TokenSet, error) {
 		TokenType:    strings.TrimSpace(decoded.TokenType),
 		Scopes:       Scopes(decoded.Scope...),
 	}
-	if decoded.ExpiresIn > 0 {
-		tokens.ExpiresAt = e.now().Add(time.Duration(decoded.ExpiresIn) * time.Second)
+	if expiresIn := clampExpiresIn(decoded.ExpiresIn); expiresIn > 0 {
+		tokens.ExpiresAt = e.now().Add(expiresIn)
 	}
 	return tokens, nil
+}
+
+const maxExpiresInSeconds = math.MaxInt64 / int64(time.Second)
+
+func clampExpiresIn(seconds int64) time.Duration {
+	if seconds <= 0 {
+		return 0
+	}
+	if seconds > maxExpiresInSeconds {
+		return time.Duration(math.MaxInt64)
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func newTokenStatusError(status int, body []byte) *TokenStatusError {

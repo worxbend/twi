@@ -262,3 +262,75 @@ func TestIRCClientPostRefreshAndBareSecretRedaction(t *testing.T) {
 		}
 	}
 }
+
+func TestIRCClientCloseDuringBlockedReserveInitialLease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{})
+		canceled := make(chan struct{})
+		client, err := NewClient(Config{
+			Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"},
+			sessionFactory: fixedSession(&fakeIRCSession{}),
+			reserveChannels: func(ctx context.Context, _ string, _ []string) (leaseStore, error) {
+				close(entered)
+				<-ctx.Done()
+				close(canceled)
+				return nil, ctx.Err()
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		connectErr := make(chan error, 1)
+		go func() {
+			_, err := client.Connect(t.Context())
+			connectErr <- err
+		}()
+		<-entered
+
+		if err := client.Close(); err != nil {
+			t.Fatalf("Close err = %v, want nil", err)
+		}
+		select {
+		case <-canceled:
+		default:
+			t.Fatal("Close returned before reserveInitialLease observed cancellation")
+		}
+		if err := <-connectErr; !errors.Is(err, context.Canceled) {
+			t.Fatalf("Connect err = %v, want context.Canceled", err)
+		}
+	})
+}
+
+type failingCloseLease struct {
+	*blockingLease
+	closeErr error
+}
+
+func (l *failingCloseLease) Close() error { return l.closeErr }
+
+func TestIRCClientCloseJoinsLeaseCloseError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wantErr := errors.New("lease close sentinel")
+		session := &fakeIRCSession{}
+		session.holdOpen()
+		lease := &failingCloseLease{blockingLease: newBlockingLease(), closeErr: wantErr}
+		client, err := NewClient(Config{
+			Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"},
+			sessionFactory:  fixedSession(session),
+			reserveChannels: func(context.Context, string, []string) (leaseStore, error) { return lease, nil },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		events, err := client.Connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := client.Close(); !errors.Is(err, wantErr) {
+			t.Fatalf("Close err = %v, want errors.Is(_, %v)", err, wantErr)
+		}
+		for range events {
+		}
+	})
+}

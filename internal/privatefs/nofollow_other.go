@@ -19,3 +19,8 @@ func OpenNoFollow(path string, _ int, _ fs.FileMode) (*os.File, error) {
 func OpenReadNoFollow(path string) (*os.File, error) {
 	return OpenNoFollow(path, os.O_RDONLY, 0)
 }
+
+// openSyncDir opens dir for directory syncing on non-unix builds.
+func openSyncDir(dir string) (*os.File, error) {
+	return os.Open(dir)
+}

@@ -118,16 +118,22 @@ func (s *Sequence) Advance(now time.Time) bool {
 		s.Complete()
 		return true
 	}
-	if now.Before(s.lastAdvance.Add(s.interval)) {
+	elapsed := now.Sub(s.lastAdvance)
+	if elapsed < s.interval {
 		return false
 	}
 
-	ticks := int(now.Sub(s.lastAdvance) / s.interval)
-	s.lastAdvance = s.lastAdvance.Add(time.Duration(ticks) * s.interval)
-	s.visibleUnits += ticks * s.unitsPerTick
-	if s.visibleUnits > len(s.units) {
-		s.visibleUnits = len(s.units)
+	ticks := int64(elapsed / s.interval)
+	remaining := int64(len(s.units) - s.visibleUnits)
+	ticksNeeded := (remaining-1)/int64(s.unitsPerTick) + 1
+	if ticks >= ticksNeeded {
+		s.Complete()
+		s.lastAdvance = now
+		return true
 	}
+
+	s.lastAdvance = s.lastAdvance.Add(time.Duration(ticks) * s.interval)
+	s.visibleUnits += int(ticks * int64(s.unitsPerTick))
 	return true
 }
 

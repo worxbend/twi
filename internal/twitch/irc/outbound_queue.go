@@ -41,3 +41,12 @@ func endRegistration(s *managedSession) {
 	s.registered = false
 	s.mu.Unlock()
 }
+
+// offerChannelMessage validates channel before framing and queueing a PRIVMSG.
+func offerChannelMessage(s *managedSession, channel, prefix, text string) error {
+	valid, err := validateWireChannel(channel)
+	if err != nil {
+		return err
+	}
+	return offerRegistered(s, prefix+"PRIVMSG #"+valid+" :"+truncateChatMessage(text))
+}

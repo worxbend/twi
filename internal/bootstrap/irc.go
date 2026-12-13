@@ -169,8 +169,8 @@ func (u *ircTokenUpkeep) validate(ctx context.Context) error {
 // validating the token it installed, so keepUnsaved validates it, as the
 // manager does after a saved rotation.
 func (u *ircTokenUpkeep) keepUnsaved(ctx context.Context, err error) (warning, failure error) {
-	var unsaved *unsavedRotation
-	if !errors.As(err, &unsaved) {
+	unsaved, ok := errors.AsType[*unsavedRotation](err)
+	if !ok {
 		return nil, err
 	}
 	return unsaved.err, u.manager.Validate(ctx)

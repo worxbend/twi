@@ -17,7 +17,10 @@ import (
 // released while it works: the read loop takes c.mu for every USERSTATE, and
 // holding it here stalled chat delivery and PING handling (NET-012).
 func (c *Client) Join(ctx context.Context, channels ...string) error {
-	normalized := normalizeChannels(channels)
+	normalized, err := validateWireChannels(channels)
+	if err != nil {
+		return err
+	}
 	if len(normalized) == 0 {
 		return errMissingChannel
 	}
@@ -69,11 +72,10 @@ func (c *Client) recordJoined(lease *heldLease, channels []string) (chatSession,
 // session refuses leaves the list unchanged, so the caller can retry. c.mu is
 // held throughout so a reconnect cannot rebuild a session mid-departure.
 func (c *Client) Part(ctx context.Context, channel string) error {
-	normalized := normalizeChannels([]string{channel})
-	if len(normalized) == 0 {
-		return errMissingChannel
+	target, err := validateWireChannel(channel)
+	if err != nil {
+		return err
 	}
-	target := normalized[0]
 	c.mu.Lock()
 	if err := c.client.Part(target); err != nil {
 		c.mu.Unlock()

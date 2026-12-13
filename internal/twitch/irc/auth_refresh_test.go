@@ -15,27 +15,65 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+type recordingSessionFactory struct {
+	mu          sync.Mutex
+	sessions    []*fakeIRCSession
+	failInitial int
+}
+
+func (f *recordingSessionFactory) build(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	session := newFakeSession(username, token, channels, onConnect, onMessage)
+	if f.failInitial < 0 || len(f.sessions) < f.failInitial {
+		session.connectErr = gempir.ErrLoginAuthenticationFailed
+	}
+	f.sessions = append(f.sessions, session)
+	return session
+}
+
+func (f *recordingSessionFactory) snapshot() []*fakeIRCSession {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]*fakeIRCSession(nil), f.sessions...)
+}
+
+func runAuthRefreshClient(t *testing.T, cfg Config) []twitch.Event {
+	t.Helper()
+	if cfg.ReservePermit == nil {
+		cfg.ReservePermit = func(context.Context, string, string) error { return nil }
+	}
+	if cfg.Username == "" {
+		cfg.Username = "viewer"
+	}
+	if len(cfg.Channels) == 0 {
+		cfg.Channels = []string{"example"}
+	}
+	if cfg.reserveChannels == nil {
+		cfg.reserveChannels = tempChannelLeases(t)
+	}
+	client, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient returned error: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	events, err := client.Connect(t.Context())
+	if err != nil {
+		t.Fatalf("Connect returned error: %v", err)
+	}
+	var got []twitch.Event
+	for event := range events {
+		got = append(got, event)
+	}
+	return got
+}
+
 func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedToken(t *testing.T) {
 	t.Parallel()
-	var (
-		mu       sync.Mutex
-		sessions []*fakeIRCSession
-	)
-	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
-		mu.Lock()
-		defer mu.Unlock()
-		session := newFakeSession(username, token, channels, onConnect, onMessage)
-		if len(sessions) == 0 {
-			session.connectErr = gempir.ErrLoginAuthenticationFailed
-		}
-		sessions = append(sessions, session)
-		return session
-	}
-
+	recorder := &recordingSessionFactory{failInitial: 1}
 	now := time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
 	var persisted []auth.RefreshResult
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:   "viewer",
+	gotEvents := runAuthRefreshClient(t, Config{
 		OAuthToken: "oauth:old-access-token",
 		Secrets:    []secret.Secret{secret.NewSecret("old-refresh-token"), secret.NewSecret("client-secret")},
 		RefreshOAuth: func(_ context.Context, at time.Time) (auth.RefreshResult, error) {
@@ -44,32 +82,15 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 			}
 			return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:new-access-token"), RefreshToken: secret.NewSecret("new-refresh-token")}, nil
 		},
-		Channels: []string{"example"},
-		Now:      func() time.Time { return now },
+		Now: func() time.Time { return now },
 		OnOAuthRefresh: func(_ context.Context, refreshed auth.RefreshResult) error {
 			persisted = append(persisted, refreshed)
 			return errors.New("cannot write oauth:new-access-token refresh_token=new-refresh-token client_secret=client-secret")
 		},
-		sessionFactory:  factory,
-		reserveChannels: tempChannelLeases(t),
+		sessionFactory: recorder.build,
 	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
 
-	events, err := client.Connect(context.Background())
-	if err != nil {
-		t.Fatalf("Connect returned error: %v", err)
-	}
-	var gotEvents []twitch.Event
-	for event := range events {
-		gotEvents = append(gotEvents, event)
-	}
-
-	mu.Lock()
-	gotSessions := append([]*fakeIRCSession(nil), sessions...)
-	mu.Unlock()
-
+	gotSessions := recorder.snapshot()
 	t.Run("reconnects with the refreshed token", func(t *testing.T) {
 		if len(gotSessions) != 2 {
 			t.Fatalf("sessions = %d, want initial plus refreshed reconnect", len(gotSessions))
@@ -81,7 +102,6 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 			t.Fatalf("replacement connect calls = %d, want 1", gotSessions[1].connectCalls())
 		}
 	})
-
 	t.Run("persists the refresh once", func(t *testing.T) {
 		if len(persisted) != 1 {
 			t.Fatalf("persisted refresh callbacks = %d, want 1", len(persisted))
@@ -90,7 +110,6 @@ func TestIRCClientAuthRefreshPersistenceFailureWarnsAndReconnectsWithRefreshedTo
 			t.Fatalf("persisted tokens = (%q, %q), want refreshed tokens", persisted[0].AccessToken.Reveal(), persisted[0].RefreshToken.Reveal())
 		}
 	})
-
 	t.Run("warns without leaking secrets", func(t *testing.T) {
 		assertRefreshPersistenceWarning(t, gotEvents)
 	})
@@ -127,23 +146,10 @@ func assertRefreshPersistenceWarning(t *testing.T, gotEvents []twitch.Event) {
 // restarting twi.
 func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 	t.Parallel()
-	var (
-		mu       sync.Mutex
-		sessions []*fakeIRCSession
-	)
-	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
-		mu.Lock()
-		defer mu.Unlock()
-		session := newFakeSession(username, token, channels, onConnect, onMessage)
-		// The first two connects are rejected, so two refreshes are needed
-		// before the session establishes.
-		if len(sessions) < 2 {
-			session.connectErr = gempir.ErrLoginAuthenticationFailed
-		}
-		sessions = append(sessions, session)
-		return session
-	}
-
+	// The first two connects are rejected, so two refreshes are needed
+	// before the session establishes.
+	recorder := &recordingSessionFactory{failInitial: 2}
+	var mu sync.Mutex
 	var issued int
 	refresh := func(context.Context, time.Time) (auth.RefreshResult, error) {
 		mu.Lock()
@@ -152,28 +158,15 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 		return auth.RefreshResult{AccessToken: secret.NewSecret(fmt.Sprintf("oauth:new-access-token-%d", issued)), RefreshToken: secret.NewSecret(fmt.Sprintf("new-refresh-token-%d", issued))}, nil
 	}
 
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:        "viewer",
-		OAuthToken:      "oauth:old-access-token",
-		RefreshOAuth:    refresh,
-		Channels:        []string{"example"},
-		Now:             func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
-		sessionFactory:  factory,
-		reserveChannels: tempChannelLeases(t),
+	runAuthRefreshClient(t, Config{
+		OAuthToken:     "oauth:old-access-token",
+		RefreshOAuth:   refresh,
+		Now:            func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		sessionFactory: recorder.build,
 	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
 
-	events, err := client.Connect(context.Background())
-	if err != nil {
-		t.Fatalf("Connect returned error: %v", err)
-	}
-	for range events {
-	}
-
+	got := recorder.snapshot()
 	mu.Lock()
-	got := append([]*fakeIRCSession(nil), sessions...)
 	refreshes := issued
 	mu.Unlock()
 
@@ -192,43 +185,17 @@ func TestIRCClientRefreshesMoreThanOnce(t *testing.T) {
 // that keeps rejecting freshly minted tokens must not spin forever.
 func TestIRCClientStopsRefreshingAfterRepeatedRejection(t *testing.T) {
 	t.Parallel()
-	var mu sync.Mutex
-	attempts := 0
-	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
-		mu.Lock()
-		defer mu.Unlock()
-		attempts++
-		session := newFakeSession(username, token, channels, onConnect, onMessage)
-		session.connectErr = gempir.ErrLoginAuthenticationFailed
-		return session
-	}
-
-	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil },
-		Username:   "viewer",
+	recorder := &recordingSessionFactory{failInitial: -1}
+	runAuthRefreshClient(t, Config{
 		OAuthToken: "oauth:old",
 		RefreshOAuth: func(context.Context, time.Time) (auth.RefreshResult, error) {
 			return auth.RefreshResult{AccessToken: secret.NewSecret("oauth:still-rejected"), RefreshToken: secret.NewSecret("r")}, nil
 		},
-		Channels:        []string{"example"},
-		Now:             func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
-		sessionFactory:  factory,
-		reserveChannels: tempChannelLeases(t),
+		Now:            func() time.Time { return time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC) },
+		sessionFactory: recorder.build,
 	})
-	if err != nil {
-		t.Fatalf("NewClient returned error: %v", err)
-	}
 
-	events, err := client.Connect(context.Background())
-	if err != nil {
-		t.Fatalf("Connect returned error: %v", err)
-	}
-	for range events {
-	}
-
-	mu.Lock()
-	got := attempts
-	mu.Unlock()
-	if got > maxAuthRefreshes+1 {
+	if got := len(recorder.snapshot()); got > maxAuthRefreshes+1 {
 		t.Fatalf("built %d sessions, want no more than %d; the refresh loop is unbounded", got, maxAuthRefreshes+1)
 	}
 }
@@ -257,7 +224,7 @@ func TestConnectLoopStopsOnceClosed(t *testing.T) {
 	session := &fakeIRCSession{}
 	close(client.done) // the client has been closed
 
-	if err := client.connectWithAuthRefresh(context.Background(), func(twitch.Event) {}, session); err != nil {
+	if err := client.connectWithAuthRefresh(t.Context(), func(twitch.Event) {}, session); err != nil {
 		t.Fatalf("connectWithAuthRefresh on a closed client = %v, want nil (clean shutdown)", err)
 	}
 	if got := session.connectCalls(); got != 0 {

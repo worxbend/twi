@@ -1,11 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -86,5 +89,110 @@ func assertRevealOrderConsistent(t *testing.T, state *channelState) {
 		if _, ok := state.timeline.activeTraits[id]; !ok {
 			t.Fatalf("activeOrder id %q has no activeTraits entry", id)
 		}
+	}
+}
+
+func TestTimelineZeroAndNilReceiverSafety(t *testing.T) {
+	acceptAll := func(twitch.ChatMessage, timeline.MessageTraits) bool { return true }
+
+	var nilTimeline *chatTimeline
+	nilTimeline.QueueReveal("r/1", twitch.ChatMessage{ID: "m1"})
+	nilTimeline.removeMessageAt(0)
+	if _, ok := nilTimeline.last(acceptAll); ok {
+		t.Fatal("nil timeline last = true, want false")
+	}
+	if got := nilTimeline.replyable(acceptAll); len(got) != 0 {
+		t.Fatalf("nil timeline replyable = %v, want empty", got)
+	}
+
+	var zero chatTimeline
+	zero.QueueReveal("r/1", twitch.ChatMessage{ID: "a1", Text: "animating"})
+	if got := zero.activeMessages["r/1"].ID; got != "a1" {
+		t.Fatalf("QueueReveal on zero timeline stored %q, want a1", got)
+	}
+
+	bare := chatTimeline{
+		messages: []twitch.ChatMessage{
+			{ID: "s1", AuthorLogin: "alice", Text: "one"},
+			{ID: "s2", AuthorLogin: "bob", Text: "two"},
+		},
+	}
+	if msg, ok := bare.last(acceptAll); !ok || msg.ID != "s2" {
+		t.Fatalf("bare last = (%q, %v), want (s2, true)", msg.ID, ok)
+	}
+	if got := bare.replyable(acceptAll); len(got) != 2 {
+		t.Fatalf("bare replyable len = %d, want 2", len(got))
+	}
+	bare.traits = nil
+	bare.removeMessageAt(0)
+	if len(bare.messages) != 1 || bare.messages[0].ID != "s2" || len(bare.traits) != 1 {
+		t.Fatalf("after removeMessageAt: messages=%d traits=%d", len(bare.messages), len(bare.traits))
+	}
+}
+
+func TestChannelLookupAndCountVisibleRowsNilSafety(t *testing.T) {
+	var nilSet *channelStateSet
+	if got := nilSet.applyConnectionState(livechat.ConnectionState{Status: livechat.ConnectionConnected}); got != nil {
+		t.Fatalf("nil applyConnectionState = %v, want nil", got)
+	}
+	if got := nilSet.statusOf(""); got != (livechat.ConnectionState{}) {
+		t.Fatalf("nil statusOf(\"\") = %+v, want zero", got)
+	}
+	if got := nilSet.statusOf("alpha"); got != (livechat.ConnectionState{}) {
+		t.Fatalf("nil statusOf(alpha) = %+v, want zero", got)
+	}
+
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	if got := countVisibleChatRows(h.m, nil, 40); got != 0 {
+		t.Fatalf("countVisibleChatRows(nil) = %d, want 0", got)
+	}
+	bareState := &channelState{name: "alpha"}
+	bareState.timeline.QueueReveal("r/1", twitch.ChatMessage{ID: "m1", Text: "hi"})
+	if got := countVisibleChatRows(h.m, bareState, 40); got != 1 {
+		t.Fatalf("countVisibleChatRows with nil revealQueue = %d, want 1", got)
+	}
+}
+
+func TestRawTagRingBufferPreservesOrderEvictionAndZeroWarmAllocs(t *testing.T) {
+	var tl chatTimeline
+	total := retainedRawTagMessages + 50
+	for i := range total {
+		msg := twitch.ChatMessage{ID: fmt.Sprintf("m-%d", i), RawTags: map[string]string{"k": fmt.Sprintf("%d", i)}}
+		parkRawTags(&tl, &msg)
+		if msg.RawTags != nil {
+			t.Fatalf("message %d retained RawTags on struct", i)
+		}
+	}
+	if len(tl.rawTags) != retainedRawTagMessages || tl.rawTagCount != retainedRawTagMessages {
+		t.Fatalf("retained=%d count=%d, want %d", len(tl.rawTags), tl.rawTagCount, retainedRawTagMessages)
+	}
+	if tl.tagsForInspect(twitch.ChatMessage{ID: "m-49"}) != nil || tl.tagsForInspect(twitch.ChatMessage{ID: "m-50"})["k"] != "50" {
+		t.Fatal("ring evicted wrong boundary IDs")
+	}
+	// Duplicate ID overwrites map without shifting count or order.
+	dup := twitch.ChatMessage{ID: "m-50", RawTags: map[string]string{"k": "updated"}}
+	parkRawTags(&tl, &dup)
+	if tl.rawTagCount != retainedRawTagMessages || tl.tagsForInspect(twitch.ChatMessage{ID: "m-50"})["k"] != "updated" {
+		t.Fatal("duplicate ID update corrupted ring state")
+	}
+	// Middle drop removes target and preserves remaining eviction order.
+	dropRawTags(&tl, "m-60")
+	if tl.tagsForInspect(twitch.ChatMessage{ID: "m-60"}) != nil || tl.rawTagCount != retainedRawTagMessages-1 {
+		t.Fatal("middle drop failed")
+	}
+	// Warm parking allocates zero times (reusing prebuilt IDs and tag maps).
+	warmIDs := make([]string, 32)
+	warmTags := map[string]string{"a": "b"}
+	for i := range warmIDs {
+		warmIDs[i] = fmt.Sprintf("warm-%d", i)
+	}
+	idx := 0
+	allocs := testing.AllocsPerRun(20, func() {
+		msg := twitch.ChatMessage{ID: warmIDs[idx%len(warmIDs)], RawTags: warmTags}
+		idx++
+		parkRawTags(&tl, &msg)
+	})
+	if allocs != 0 {
+		t.Fatalf("warm parkRawTags allocated %.1f times/op, want 0", allocs)
 	}
 }

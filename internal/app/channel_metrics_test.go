@@ -107,8 +107,8 @@ func TestChannelMetricsTickReschedulesAndResolvesAgain(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("scheduleChannelMetricsTick returned nil, want a tick command")
 	}
-	if !model.metrics.channelMetricsTickScheduled {
-		t.Fatal("channelMetricsTickScheduled = false after scheduling, want true")
+	if !model.ticks.channelMetrics {
+		t.Fatal("channelMetrics tick scheduled = false after scheduling, want true")
 	}
 	if again := scheduleChannelMetricsTick(&model); again != nil {
 		t.Fatal("scheduleChannelMetricsTick returned non-nil while already scheduled, want nil")
@@ -116,8 +116,8 @@ func TestChannelMetricsTickReschedulesAndResolvesAgain(t *testing.T) {
 
 	updated, batchCmd := model.Update(channelMetricsTickMsg{})
 	model = updated.(shellModel)
-	if !model.metrics.channelMetricsTickScheduled {
-		t.Fatal("channelMetricsTickScheduled = false after tick fired and rescheduled, want true")
+	if !model.ticks.channelMetrics {
+		t.Fatal("channelMetrics tick scheduled = false after tick fired and rescheduled, want true")
 	}
 	if batchCmd == nil {
 		t.Fatal("Update(channelMetricsTickMsg{}) returned nil command")

@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
 // textEffectConfig builds a palette-aware config for one animated chrome
@@ -64,7 +65,7 @@ func centeredEffectLine(styled string, width int, background string) string {
 		return styled
 	}
 	left := pad / 2
-	return backgroundSpaces(left, background) + styled + backgroundSpaces(pad-left, background)
+	return widget.BackgroundSpaces(left, background) + styled + widget.BackgroundSpaces(pad-left, background)
 }
 
 // paddedEffectLine extends styled effect output to width with background
@@ -72,5 +73,5 @@ func centeredEffectLine(styled string, width int, background string) string {
 // a pane with termtext.Fit-padded static rows need it so the surface color reaches
 // the pane edge on every row.
 func paddedEffectLine(styled string, width int, background string) string {
-	return styled + backgroundSpaces(width-lipgloss.Width(styled), background)
+	return styled + widget.BackgroundSpaces(width-lipgloss.Width(styled), background)
 }

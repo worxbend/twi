@@ -113,6 +113,6 @@ func (e *ChannelAPIError) Unwrap() error {
 // practice always a token that has expired or lacks the scope the call needs,
 // both of which are fixed by running `twi login` again.
 func IsMissingScope(err error) bool {
-	var apiErr *ChannelAPIError
-	return errors.As(err, &apiErr) && apiErr.Reason == ChannelAPIMissingScope
+	apiErr, ok := errors.AsType[*ChannelAPIError](err)
+	return ok && apiErr.Reason == ChannelAPIMissingScope
 }

@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/worxbend/twi/internal/app/widget"
+)
 
 func TestParseClipCommandRecognizesVariants(t *testing.T) {
 	cases := []struct {
@@ -24,7 +28,7 @@ func TestParseClipCommandRecognizesVariants(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			offsets, ok, err := parseClipCommand(tc.draft)
+			offsets, ok, err := widget.ParseClipCommand(tc.draft)
 			if ok != tc.wantOK {
 				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
 			}
@@ -57,11 +61,11 @@ func TestFormatClipOffsetsNamesTheRequestedRange(t *testing.T) {
 		"/clip T-4m T-2m": "requested 4m ago -> 2m ago",
 	}
 	for draft, want := range cases {
-		offsets, _, err := parseClipCommand(draft)
+		offsets, _, err := widget.ParseClipCommand(draft)
 		if err != nil {
 			t.Fatalf("parseClipCommand(%q) err = %v", draft, err)
 		}
-		if got := formatClipOffsets(offsets); got != want {
+		if got := widget.FormatClipOffsets(offsets); got != want {
 			t.Fatalf("formatClipOffsets(%q) = %q, want %q", draft, got, want)
 		}
 	}

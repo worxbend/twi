@@ -1,6 +1,7 @@
 package render
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/worxbend/twi/internal/display"
@@ -142,7 +143,7 @@ func badgeLabel(badge twitch.Badge) string {
 // A badge version other than "1" is appended ("sub/12") when versionFits
 // accepts the name it would follow.
 func badgeName(base string, badge twitch.Badge, versionFits func(name string) bool) string {
-	name := emptyFallback(base, "badge")
+	name := cmp.Or(base, "badge")
 	if badge.ID != "" && badge.ID != "1" && versionFits(name) {
 		name += "/" + badge.ID
 	}

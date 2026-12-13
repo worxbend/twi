@@ -67,7 +67,7 @@ func openDebugLogger(cfg config.Config, environ []string) (debuglog.Logger, func
 func OpenDebug(cfg config.Config, environ []string, stderr io.Writer) (logger debuglog.Logger, closeLog func(), ok bool) {
 	logger, closeLog, err := openDebugLogger(cfg, environ)
 	if err != nil {
-		fmt.Fprintf(stderr, "open debug log: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "open debug log: %s\n", config.RedactDisplayValue(TwitchRedactor(cfg).RedactDisplay(err.Error())))
 		return logger, closeLog, false
 	}
 	return logger, closeLog, true

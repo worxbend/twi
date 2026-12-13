@@ -10,6 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
@@ -209,5 +210,89 @@ func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSidebarCloseAffordanceAlignsWithMouseHitTest(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.resize(90, 16)
+	h.m.focus = focusSidebar
+	h.m.panes.sidebarSelected = 0
+	layout := h.m.layout()
+
+	lines := strings.Split(ansi.Strip(sidebarView(h.m, layout)), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("sidebar lines = %d, want >= 2", len(lines))
+	}
+	rowLine := lines[1]
+	idx := strings.Index(rowLine, sidebarCloseAffordance)
+	if idx < 0 {
+		t.Fatalf("selected sidebar row missing close affordance: %q", rowLine)
+	}
+	glyphStart := termtext.Width(rowLine[:idx])
+	glyphWidth := termtext.Width(sidebarCloseAffordance)
+	rowY := layout.tabBarHeight + layout.statusHeight + 1
+
+	for x := range layout.sidebarWidth {
+		_, closeHit, ok := sidebarRowAtMouse(h.m, tea.Mouse{X: x, Y: rowY, Button: tea.MouseLeft}, layout)
+		if !ok {
+			t.Fatalf("x=%d not recognized as sidebar row", x)
+		}
+		wantClose := x >= glyphStart && x < glyphStart+glyphWidth
+		if closeHit != wantClose {
+			t.Fatalf("x=%d closeHit=%v, want %v (glyph [%d,%d) in %q)", x, closeHit, wantClose, glyphStart, glyphStart+glyphWidth, rowLine)
+		}
+	}
+}
+
+func TestSidebarNarrowWidthAndOverlayClampedWidth(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+	h := newMockHarness(t, "alpha", cfg, nil)
+	state := h.channel("alpha")
+
+	for _, width := range []int{-1, 0, 1, 2, 3, 20} {
+		for _, showClose := range []bool{false, true} {
+			line := sidebarChannelLine(h.m, state, true, width, showClose)
+			plain := ansi.Strip(line)
+			wantWidth := max(width, 0)
+			if got := termtext.Width(plain); got != wantWidth {
+				t.Fatalf("width=%d showClose=%v rendered width %d, want %d (%q)", width, showClose, got, wantWidth, plain)
+			}
+			hasClose := strings.Contains(plain, sidebarCloseAffordance)
+			wantClose := showClose && width >= termtext.Width(sidebarCloseAffordance)
+			if hasClose != wantClose {
+				t.Fatalf("width=%d showClose=%v hasClose=%v, want %v (%q)", width, showClose, hasClose, wantClose, plain)
+			}
+		}
+	}
+
+	h.m.focus = focusSidebar
+	h.m.panes.sidebarSelected = 0
+	narrowLayout := shellLayout{tabBarHeight: 1, statusHeight: 1, sidebarWidth: 3, chat: paneGeometry{height: 5, contentHeight: 3}}
+	for x := range narrowLayout.sidebarWidth {
+		_, closeHit, _ := sidebarRowAtMouse(h.m, tea.Mouse{X: x, Y: 3, Button: tea.MouseLeft}, narrowLayout)
+		if closeHit {
+			t.Fatalf("narrow sidebarWidth=3 hit close at x=%d", x)
+		}
+	}
+
+	h.m.width = 0
+	zeroLayout := shellLayout{width: 0, overlay: paneGeometry{height: 4, contentHeight: 2, framed: true}}
+	gotWidth := 0
+	_ = renderOverlayPane(h.m, zeroLayout, overlayPaneSpec{
+		title: "Test",
+		pane:  zeroLayout.overlay,
+		lines: func(w, h int) []string {
+			gotWidth = w
+			return []string{"ok"}
+		},
+	})
+	if gotWidth < 1 {
+		t.Fatalf("renderOverlayPane passed width %d, want >= 1", gotWidth)
 	}
 }

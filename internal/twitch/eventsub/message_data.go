@@ -76,8 +76,10 @@ func normalizeBadges(raw []chatBadge) []twitch.Badge {
 	return badges
 }
 func normalizeAction(text string) (string, bool) {
-	if strings.HasPrefix(text, "\x01ACTION ") && strings.HasSuffix(text, "\x01") {
-		return strings.TrimSuffix(strings.TrimPrefix(text, "\x01ACTION "), "\x01"), true
+	if body, ok := strings.CutPrefix(text, "\x01ACTION "); ok {
+		if body, ok := strings.CutSuffix(body, "\x01"); ok {
+			return body, true
+		}
 	}
 	return text, false
 }

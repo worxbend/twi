@@ -12,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -21,8 +22,8 @@ func parseByteBudget(s string) (int64, error) {
 		name string
 		n    int64
 	}{{"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}, {"GB", 1000000000}, {"MB", 1000000}, {"KB", 1000}} {
-		if strings.HasSuffix(s, unit.name) {
-			n, e := strconv.ParseInt(strings.TrimSuffix(s, unit.name), 10, 64)
+		if num, ok := strings.CutSuffix(s, unit.name); ok {
+			n, e := strconv.ParseInt(num, 10, 64)
 			if e != nil || n <= 0 || n > (1<<63-1)/unit.n {
 				return 0, errors.New("invalid byte budget")
 			}
@@ -50,8 +51,8 @@ func parseRecordOptions(args []string, stdout, stderr io.Writer) (recordOptions,
 	retention := fs.Duration("retention", history.DefaultRetentionAge, "retained age")
 	budget := fs.String("max-bytes", defaultHistoryBudget, "target total store budget including WAL")
 	transport := (*automation.Transport)(fs.String("transport", string(automation.TransportIRC), "irc or eventsub"))
-	if err := parseFlags(fs, args, stdout, stderr); err != nil {
-		return o, parseExit(err), false
+	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
+		return o, parse.Exit(err), false
 	}
 	if err := validateDataOptions(&o.dataOptions); err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
@@ -93,7 +94,11 @@ func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
 		dataDiagnostic(stderr, o.dataOptions, "storage_failed", err)
 		return exitLocalIO
 	}
-	defer store.Close()
+	defer func() {
+		if store != nil {
+			_ = store.Close()
+		}
+	}()
 	policy := history.Retention{Age: o.retention, MaxBytes: o.maxBytes}
 	if _, err = store.Prune(ctx, policy, false); err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "storage_failed", err)
@@ -109,10 +114,22 @@ func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
 	code = recordEvents(ctx, rec, events, o.dataOptions, stderr)
 	drainChatService(cancelService, events)
 	if err := rec.Close(); err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "storage_failed", err)
+		recordShutdownDiagnostic(ctx, in.stderr, o.dataOptions, err)
+		return exitLocalIO
+	}
+	closeErr := store.Close()
+	store = nil
+	if closeErr != nil && code == exitOK {
+		recordShutdownDiagnostic(ctx, in.stderr, o.dataOptions, closeErr)
 		return exitLocalIO
 	}
 	return code
+}
+
+func recordShutdownDiagnostic(ctx context.Context, w io.Writer, o dataOptions, err error) {
+	diagCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	dataDiagnostic(contextWriter{diagCtx, w}, o, "storage_failed", err)
 }
 
 // recordMaintenanceInterval is how often `twi record` applies retention.

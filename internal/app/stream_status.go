@@ -8,8 +8,6 @@ import (
 
 // streamStatusPoll is the bookkeeping of the repeating stream-status poll.
 type streamStatusPoll struct {
-	// tickScheduled marks a poll tick already in flight, so only one is.
-	tickScheduled bool
 	// errorStreak counts consecutive failed polls, so only the first of a
 	// streak is logged.
 	errorStreak int
