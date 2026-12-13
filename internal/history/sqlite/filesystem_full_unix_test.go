@@ -5,12 +5,14 @@ package sqlite
 import (
 	"context"
 	"errors"
-	"github.com/worxbend/twi/internal/history"
+	"math"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/worxbend/twi/internal/history"
 )
 
 // Run only inside an isolated, size-limited filesystem. Never fill a host path.
@@ -71,4 +73,34 @@ func TestIsolatedFilesystemFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("isolated tmpfs reached ENOSPC after %d filler bytes; capture write stopped, committed history preserved", wrote)
+}
+
+func TestCheckFreeDiskOverflowAndBounds(t *testing.T) {
+	if err := reserveDisk(filepath.Join(t.TempDir(), "history.db")); err != nil {
+		t.Fatalf("reserveDisk on temp dir: %v", err)
+	}
+	cases := []struct {
+		name     string
+		err      error
+		wantFull bool
+	}{
+		{"negative bavail", checkFreeDisk(int64(-1), int64(4096)), true},
+		{"negative bsize", checkFreeDisk(uint64(1024), int64(-4096)), true},
+		{"zero bavail", checkFreeDisk(uint64(0), int64(4096)), true},
+		{"zero bsize", checkFreeDisk(uint64(1024), int64(0)), true},
+		{"just below 4 MiB", checkFreeDisk(uint64(1023), int64(4096)), true},
+		{"exact 4 MiB", checkFreeDisk(uint64(1024), int64(4096)), false},
+		{"uint64 wraparound exact 2^64", checkFreeDisk(uint64(1<<52), int64(4096)), false},
+		{"uint64 max multiply overflow", checkFreeDisk(uint64(math.MaxUint64), int64(4096)), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.wantFull && !errors.Is(tc.err, history.ErrStorageFull) {
+				t.Fatalf("got %v, want ErrStorageFull", tc.err)
+			}
+			if !tc.wantFull && tc.err != nil {
+				t.Fatalf("got %v, want nil", tc.err)
+			}
+		})
+	}
 }

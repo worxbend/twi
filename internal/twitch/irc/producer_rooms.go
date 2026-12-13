@@ -88,7 +88,7 @@ func (p *Producer) joinRoom(ctx context.Context, s *producerSession, channel str
 	s.rooms[channel] = room
 	s.roomsMu.Unlock()
 	if err := p.write(ctx, s, "JOIN #"+channel); err != nil {
-		p.closeSession(s)
+		p.shutdownSession(s)
 		p.session = nil
 		return nil, err
 	}
@@ -150,8 +150,12 @@ func (s *producerSession) forgetRoom(channel string) {
 // leaseRoom adds channel to s's lease, opening the lease with the first room.
 func (p *Producer) leaseRoom(ctx context.Context, s *producerSession, channel string) error {
 	s.roomsMu.Lock()
+	closed := s.closed
 	lease := s.lease
 	s.roomsMu.Unlock()
+	if closed {
+		return p.sessionClosedError()
+	}
 	if lease != nil {
 		return lease.Add(ctx, []string{channel})
 	}
@@ -160,9 +164,21 @@ func (p *Producer) leaseRoom(ctx context.Context, s *producerSession, channel st
 		return err
 	}
 	s.roomsMu.Lock()
+	if s.closed {
+		s.roomsMu.Unlock()
+		closeLease(lease)
+		return p.sessionClosedError()
+	}
 	s.lease = lease
 	s.roomsMu.Unlock()
 	return nil
+}
+
+func (p *Producer) sessionClosedError() error {
+	if err := p.ctx.Err(); err != nil {
+		return err
+	}
+	return errors.New("IRC producer session closed")
 }
 
 // releaseRoom removes channel from s's lease. A failed removal is ignored:

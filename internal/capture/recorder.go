@@ -37,6 +37,7 @@ var (
 	// or a count above MaxInt64.
 	ErrInvalidLoss = errors.New("invalid recorder loss interval or count")
 	errChannels    = errors.New("recorder attachment requires explicit channels")
+	errMaintenance = errors.New("recorder maintenance requires store and positive interval")
 )
 
 // Persisted gap causes for recorder failures (ADR 0008 addendum rule 5).
@@ -60,14 +61,16 @@ type command func(ctx context.Context, w *writer) error
 // Close is idempotent and waits for done. A terminal failure is reported
 // once on Errors and again by Close.
 type Recorder struct {
-	w       *writer
-	queue   chan command
-	errors  chan error
-	done    chan struct{}
-	cancel  context.CancelFunc
-	mu      sync.Mutex // guards the fields below
-	stopped bool
-	failure error
+	w         *writer
+	queue     chan command
+	errors    chan error
+	done      chan struct{}
+	stopping  chan struct{}
+	cancel    context.CancelFunc
+	observers sync.WaitGroup
+	mu        sync.Mutex // guards the fields below
+	stopped   bool
+	failure   error
 	// failedAt is when a failure outside the run goroutine stopped capture;
 	// records were lost from then on.
 	failedAt time.Time
@@ -82,13 +85,17 @@ func Open(ctx context.Context, store Store, channels []twitch.Channel, transport
 	if err != nil {
 		return nil, err
 	}
+	if opts.Maintenance != nil && (opts.Maintenance.Store == nil || opts.Maintenance.Interval <= 0) {
+		return nil, errMaintenance
+	}
 	run, cancel := context.WithCancel(ctx)
 	r := &Recorder{
-		w:      newWriter(store, transport, selected, opts),
-		queue:  make(chan command, queueSize),
-		errors: make(chan error, 1),
-		done:   make(chan struct{}),
-		cancel: cancel,
+		w:        newWriter(store, transport, selected, opts),
+		queue:    make(chan command, queueSize),
+		errors:   make(chan error, 1),
+		done:     make(chan struct{}),
+		stopping: make(chan struct{}),
+		cancel:   cancel,
 	}
 	go r.run(run)
 	return r, nil
@@ -120,15 +127,23 @@ func (r *Recorder) Errors() <-chan error { return r.errors }
 // overflow, so waiting turns a slow disk into a gap instead of ending capture.
 func (r *Recorder) Observe(ctx context.Context, e chatservice.Event) error {
 	r.mu.Lock()
-	stopped := r.stopped
-	r.mu.Unlock()
-	if stopped {
+	if r.stopped {
+		r.mu.Unlock()
 		return ErrStopped
+	}
+	r.observers.Add(1)
+	r.mu.Unlock()
+	defer r.observers.Done()
+
+	select {
+	case <-r.stopping:
+		return ErrStopped
+	default:
 	}
 	select {
 	case r.queue <- observe(e):
 		return nil
-	case <-r.done:
+	case <-r.stopping:
 		return ErrStopped
 	case <-ctx.Done():
 		return ctx.Err()
@@ -160,13 +175,23 @@ func (r *Recorder) Stop(at time.Time) {
 // unless capture failed) and returns the terminal failure.
 func (r *Recorder) Close() error {
 	r.mu.Lock()
-	r.stopped = true
+	r.markStoppedLocked()
 	r.mu.Unlock()
 	r.cancel()
 	<-r.done
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.failure
+}
+
+// markStoppedLocked transitions the recorder to stopped once and unblocks any
+// Observe caller waiting for queue room. Caller must hold r.mu.
+func (r *Recorder) markStoppedLocked() {
+	if r.stopped {
+		return
+	}
+	r.stopped = true
+	close(r.stopping)
 }
 
 func observe(e chatservice.Event) command {
@@ -184,7 +209,7 @@ func (r *Recorder) enqueue(cmd command) {
 	select {
 	case r.queue <- cmd:
 	default:
-		r.stopped = true
+		r.markStoppedLocked()
 		r.failure = ErrOverflow
 		r.failedAt = time.Now().UTC()
 		r.report(ErrOverflow)
@@ -204,7 +229,7 @@ func (r *Recorder) run(ctx context.Context) {
 	defer close(r.done)
 	defer close(r.errors)
 	failure := r.w.loop(ctx, r.queue)
-	if errors.Is(failure, context.Canceled) && ctx.Err() != nil {
+	if ctx.Err() != nil && errors.Is(failure, ctx.Err()) {
 		failure = nil
 	}
 	r.finish(failure)
@@ -216,9 +241,10 @@ func (r *Recorder) finish(failure error) {
 	end, cancel := context.WithTimeout(context.Background(), ShutdownBudget)
 	defer cancel()
 	r.mu.Lock()
-	r.stopped = true
+	r.markStoppedLocked()
 	external, failedAt := r.failure, r.failedAt
 	r.mu.Unlock()
+	r.observers.Wait()
 	if failure == nil {
 		failure = r.w.drain(end, r.queue)
 	}

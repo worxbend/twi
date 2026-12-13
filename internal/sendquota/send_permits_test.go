@@ -2,10 +2,12 @@ package sendquota
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -150,5 +152,48 @@ func TestStoreReadsItsInjectedClock(t *testing.T) {
 	now = fixedNow.Add(time.Second)
 	if err := store.AcquireForRole(context.Background(), failFast("account", "alpha")); err != nil {
 		t.Fatalf("after the pace = %v, want nil", err)
+	}
+}
+
+func TestPermitRecordOmitsZeroExplicitUntil(t *testing.T) {
+	t.Parallel()
+	zeroRecord := permitRecord{
+		Role:    RoleNormal,
+		At:      fixedNow,
+		Channel: "alpha",
+		Until:   fixedNow.Add(time.Second),
+	}
+	raw, err := json.Marshal(zeroRecord)
+	if err != nil {
+		t.Fatalf("marshal zero ExplicitUntil: %v", err)
+	}
+	if strings.Contains(string(raw), "explicit_until") {
+		t.Fatalf("zero ExplicitUntil was serialized: %s", raw)
+	}
+
+	explicitRecord := zeroRecord
+	explicitRecord.ExplicitUntil = fixedNow.Add(5 * time.Second)
+	rawExplicit, err := json.Marshal(explicitRecord)
+	if err != nil {
+		t.Fatalf("marshal explicit ExplicitUntil: %v", err)
+	}
+	if !strings.Contains(string(rawExplicit), `"explicit_until"`) {
+		t.Fatalf("non-zero ExplicitUntil omitted: %s", rawExplicit)
+	}
+}
+
+func TestAccountWindowDelaySortsOutOfOrderPermits(t *testing.T) {
+	t.Parallel()
+	recent := make([]time.Time, 20)
+	for i := range 19 {
+		recent[i] = fixedNow.Add(20 * time.Second)
+	}
+	// Earliest permit placed last; sorting picks it as the expiring slot.
+	recent[19] = fixedNow.Add(5 * time.Second)
+	now := fixedNow.Add(25 * time.Second)
+
+	got := accountWindowDelay(recent, RoleNormal, now)
+	if want := 10 * time.Second; got != want {
+		t.Fatalf("accountWindowDelay = %s, want %s", got, want)
 	}
 }

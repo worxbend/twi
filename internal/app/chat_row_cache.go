@@ -74,6 +74,11 @@ type chatLineStyle struct {
 // so a copied shellModel keeps the entries. Bubble Tea runs Update and View
 // on one goroutine. Scrollback bounds the map: trimmed and cleared messages
 // drop their entries, so there is no separate cap.
+type groupSeparatorKey struct {
+	label, color, background, border, surface string
+	rowWidth                                  int
+}
+
 type chatRowCache struct {
 	// settings are what every entry was rendered with. Any difference
 	// invalidates the whole cache, because these change together rarely
@@ -86,6 +91,7 @@ type chatRowCache struct {
 	// A palette change drops the map. At identityColorCap it is cleared.
 	identityColors  map[string]string
 	identityPalette theme.Palette
+	separators      map[groupSeparatorKey]string
 }
 
 func newChatRowCache() *chatRowCache {
@@ -125,6 +131,7 @@ func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, onM
 	if c.entries == nil || c.settings != opts.Settings {
 		c.settings = opts.Settings
 		c.entries = make(map[string]chatRowCacheEntry)
+		c.separators = nil
 	} else if rows, ok := c.lookup(message, opts); ok {
 		return rows
 	}
@@ -199,6 +206,7 @@ func (c *chatRowCache) clear() {
 		return
 	}
 	c.entries = make(map[string]chatRowCacheEntry)
+	c.separators = nil
 }
 
 // styledChatLine returns the terminal line for one content row.
@@ -252,4 +260,16 @@ func (c *chatRowCache) storeStyled(id string, key styledRowKey, line string) {
 	}
 	entry.styled[key] = line
 	c.entries[id] = entry
+}
+
+func (c *chatRowCache) storeSeparator(key groupSeparatorKey, line string) {
+	if c == nil {
+		return
+	}
+	if c.separators == nil {
+		c.separators = make(map[groupSeparatorKey]string)
+	} else if len(c.separators) >= identityColorCap {
+		clear(c.separators)
+	}
+	c.separators[key] = line
 }

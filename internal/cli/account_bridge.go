@@ -86,7 +86,11 @@ func (r *runner) loginSession(ctx context.Context, opts loginOptions, report *lo
 }
 
 func newLocalLoginCallbackWaiter(rawRedirectURI string, state secret.Secret) (loginCallbackWaiter, error) {
-	return acct.NewCallbackWaiter(rawRedirectURI, state)
+	waiter, err := acct.NewCallbackWaiter(rawRedirectURI, state)
+	if err != nil {
+		return nil, err
+	}
+	return waiter, nil
 }
 
 func parseLoginFlags(args []string, stdout, stderr io.Writer) (loginOptions, error) {

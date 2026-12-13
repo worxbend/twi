@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
@@ -41,10 +42,7 @@ func NewOAuthTokenValidator(cfg OAuthTokenValidatorConfig) *OAuthTokenValidator 
 	if endpoint == "" {
 		endpoint = auth.DefaultTwitchOAuthValidateURL
 	}
-	httpClient := cfg.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: defaultHTTPTimeout}
-	}
+	httpClient := noRedirectClient(cfg.HTTPClient, defaultHTTPTimeout)
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -142,12 +140,14 @@ func validationResultFromOAuthResponse(resp oauthValidateResponse, credentials a
 	scopes := auth.Scopes(resp.Scopes...)
 	missing := auth.MissingRequiredChatScopes(scopes)
 	expiresAt := now.Add(time.Duration(resp.ExpiresIn) * time.Second)
+	userID := strings.TrimSpace(textsafe.Display(resp.UserID))
+	login := strings.TrimSpace(textsafe.Display(resp.Login))
 	result := auth.TokenValidationResult{
 		Status:   auth.TokenValidationValid,
 		ClientID: resp.ClientID,
 		Identity: auth.TokenIdentity{
-			UserID: resp.UserID,
-			Login:  strings.TrimSpace(resp.Login),
+			UserID: userID,
+			Login:  login,
 		},
 		Scopes:           scopes,
 		MissingScopes:    missing,
@@ -156,15 +156,15 @@ func validationResultFromOAuthResponse(resp oauthValidateResponse, credentials a
 	}
 
 	switch {
-	case strings.TrimSpace(resp.Login) == "" || strings.TrimSpace(resp.UserID) == "":
+	case login == "" || userID == "":
 		result.Status = auth.TokenValidationMalformed
 		result.Detail = "Twitch OAuth validation response did not include a user identity"
 	case resp.ExpiresIn <= 0:
 		result.Status = auth.TokenValidationExpired
 		result.Detail = "OAuth token expired"
-	case auth.LoginMismatch(credentials.Username, resp.Login):
+	case auth.LoginMismatch(credentials.Username, login):
 		result.Status = auth.TokenValidationWrongUser
-		result.Detail = fmt.Sprintf("OAuth token belongs to Twitch user %q, not configured username %q", resp.Login, strings.TrimSpace(credentials.Username))
+		result.Detail = fmt.Sprintf("OAuth token belongs to Twitch user %q, not configured username %q", login, strings.TrimSpace(credentials.Username))
 	case len(missing) > 0:
 		result.Status = auth.TokenValidationMissingScope
 	}

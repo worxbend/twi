@@ -48,8 +48,8 @@ func (c *MarkersClient) CreateStreamMarker(ctx context.Context, userID, descript
 		return broadcast.StreamMarker{}, err
 	}
 
-	decoded, err := sendJSON[helixCreateMarkerResponse](ctx, c.transport, http.MethodPost, c.endpoint,
-		helixCreateMarkerRequest{UserID: userID, Description: strings.TrimSpace(description)},
+	decoded, err := sendJSON[helixCreateMarkerResponse](ctx, c.transport,
+		writeRequest{method: http.MethodPost, endpoint: c.endpoint, body: helixCreateMarkerRequest{UserID: userID, Description: strings.TrimSpace(description)}},
 		writeLabels{
 			encodeAction: "encode Twitch stream marker request",
 			createAction: "create Twitch stream marker request",

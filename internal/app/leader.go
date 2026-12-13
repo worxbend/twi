@@ -30,8 +30,7 @@ func handleLeaderKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	case leaderChannelPickerRune:
 		return openChannelPicker(m)
 	case leaderCloseChannelRune:
-		closeChannel(m, activeChannelName(*m))
-		return nil
+		return closeChannel(m, activeChannelName(*m))
 	case leaderInspectRune:
 		toggleInspect(m)
 		return nil

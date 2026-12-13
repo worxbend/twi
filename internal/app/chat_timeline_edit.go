@@ -93,25 +93,9 @@ func (t *chatTimeline) markLocalEcho(id string) {
 	t.localEchoes[id] = struct{}{}
 }
 
-// trimScrollback drops the oldest messages once the channel exceeds limit by
-// more than a small margin.
-//
-// Retained messages are re-rendered on every repaint, so an untrimmed buffer
-// makes frame time grow without bound over a long session. Trimming from the
-// head keeps the newest history, which is the part anyone is reading.
-//
-// It is called after every appended message, so once a channel is at
-// capacity a hard `> limit` threshold would reallocate and copy the whole
-// buffer for every single incoming message. Waiting for the buffer to
-// overshoot by scrollbackTrimMargin first turns that into an amortized cost:
-// still bounded (the buffer never grows past limit+margin), but paid roughly
-// once every margin messages instead of on every one.
-//
-// A non-zero scrollOffset is measured from the bottom of the buffer, so
-// dropping from the head does not shift what the viewer is looking at and the
-// offset is deliberately left alone. It is only clamped, by the caller's
-// clampScroll, once the buffer is short enough that the old offset would
-// scroll past the top.
+// trimScrollback drops the oldest messages once the channel exceeds limit plus
+// an amortized margin, reallocating so dropped messages can be collected.
+// A non-zero scrollOffset is measured from the bottom and clamped separately.
 func (t *chatTimeline) trimScrollback(limit int) int {
 	if limit <= 0 {
 		limit = config.DefaultScrollbackLimit
@@ -180,9 +164,11 @@ func (t *chatTimeline) removeMessageAt(index int) {
 	if index == 0 {
 		t.forgetHead(1)
 	} else {
+		t.rowCache.forget(t.messages[index].ID)
 		dropRawTags(t, t.messages[index].ID)
 	}
 	copy(t.messages[index:], t.messages[index+1:])
+	t.messages[len(t.messages)-1] = twitch.ChatMessage{}
 	t.messages = t.messages[:len(t.messages)-1]
 	copy(t.traits[index:], t.traits[index+1:])
 	t.traits = t.traits[:len(t.traits)-1]
@@ -278,6 +264,7 @@ func (t *chatTimeline) removeLocalEcho(id string) bool {
 	for _, activeID := range t.activeOrder {
 		message, ok := t.activeMessages[activeID]
 		if ok && message.ID == id {
+			t.rowCache.forget(id)
 			t.SettleReveal(activeID)
 			return true
 		}

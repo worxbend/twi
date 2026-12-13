@@ -197,8 +197,7 @@ func sidebarWidth(m shellModel, width, chatHeight int) int {
 	// The activity column is measured first and passed in as the competing
 	// pane, so the two can never together starve chat.
 	return paneWidthOrDefault(
-		m.panes.sidebarWidthOverride, fallback,
-		sidebarMinSize, sidebarMaxSize,
+		paneWidthBounds{override: m.panes.sidebarWidthOverride, fallback: fallback, minimum: sidebarMinSize, maximum: sidebarMaxSize},
 		width, activityWidthFor(m, width, chatHeight),
 	)
 }
@@ -216,8 +215,7 @@ func activityWidthFor(m shellModel, width, chatHeight int) int {
 		fallback = activityLogWideSize
 	}
 	return paneWidthOrDefault(
-		m.panes.activityWidthOverride, fallback,
-		activityMinSize, activityMaxSize,
+		paneWidthBounds{override: m.panes.activityWidthOverride, fallback: fallback, minimum: activityMinSize, maximum: activityMaxSize},
 		width, 0,
 	)
 }

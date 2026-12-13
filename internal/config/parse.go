@@ -49,7 +49,7 @@ func applyFile(cfg *Config, path string) ([]Diagnostic, error) {
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return nil, fmt.Errorf("%s:%d: expected key = value", path, lineNo)
+			return nil, fmt.Errorf("%s:%d: expected key = value", RedactDisplayValue(path), lineNo)
 		}
 		key = strings.TrimSpace(key)
 		value = trimValue(value)

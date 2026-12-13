@@ -9,7 +9,7 @@ import (
 	"github.com/worxbend/twi/internal/paths"
 )
 
-func (r *runner) runConfig(_ context.Context, in invocation) exitCode {
+func (r *runner) runConfig(ctx context.Context, in invocation) exitCode {
 	args, stdout, stderr := in.args, in.stdout, in.stderr
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(stdout, "usage: twi config show|path")
@@ -47,7 +47,7 @@ func (r *runner) runConfig(_ context.Context, in invocation) exitCode {
 		}
 		// A broken credential store must not hide the config itself: warn and
 		// print what loaded, mirroring doctor's tolerance for the same error.
-		if _, err := r.applyAccountCredentials(context.Background(), &cfg, ""); err != nil {
+		if _, err := r.applyAccountCredentials(ctx, &cfg, ""); err != nil {
 			fmt.Fprintf(stderr, "warning: load credentials: %s\n", config.RedactDisplayValue(err.Error()))
 		}
 		fmt.Fprint(stdout, cfg.RedactedString())

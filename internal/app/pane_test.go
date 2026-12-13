@@ -27,6 +27,12 @@ func TestPaintCanvasMatchesLipgloss(t *testing.T) {
 	if short != wantShort {
 		t.Fatalf("short paintCanvas = %q, lipgloss = %q", short, wantShort)
 	}
+	ansiShort := lipgloss.NewStyle().Foreground(lipgloss.Color("#FF0000")).Render("x")
+	gotANSI := paintCanvas(ansiShort, 4, 1, canvasPaint{fg: fg, bg: bg}, channels)
+	wantANSI := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(ansiShort)
+	if gotANSI != wantANSI {
+		t.Fatalf("ansi short paintCanvas = %q, lipgloss = %q", gotANSI, wantANSI)
+	}
 }
 
 func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
@@ -215,7 +221,13 @@ func TestPaneTitleLinePreservesResponsiveWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	for width := 1; width <= 60; width++ {
 		for _, focused := range []bool{false, true} {
-			line := model.paneTitleLine(width, "🎮", "A deliberately long Unicode title · #δοκιμή", model.theme.Accent, model.theme.Success, model.theme.Border, focused)
+			line := model.paneTitleLine(paneSpec{
+				width:   width,
+				icon:    "🎮",
+				title:   "A deliberately long Unicode title · #δοκιμή",
+				accent:  model.theme.Accent,
+				focused: focused,
+			}, model.theme.Success, model.theme.Border)
 			if got := lipgloss.Width(line); got != width {
 				t.Fatalf("title width at width=%d focused=%v = %d, want %d: %q", width, focused, got, width, ansi.Strip(line))
 			}

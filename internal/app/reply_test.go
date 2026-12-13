@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -15,54 +14,36 @@ import (
 
 func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.T) {
 	client := livechattest.NewFake(1)
-	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	activeChannelState(model).timeline.seedSettled([]twitch.ChatMessage{
-		{
-			ID:          "",
-			Channel:     "example",
-			Timestamp:   time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC),
-			DisplayName: "system",
-			Text:        "no ID",
-			Type:        twitch.MessageTypeNotice,
-		},
-		{
-			ID:          "parent-1",
-			Channel:     "example",
-			Timestamp:   time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC),
-			DisplayName: "viewer",
-			Text:        "question for chat",
-			Type:        twitch.MessageTypeChat,
-		},
+	h := newLiveHarness(t, "example", config.Default(), client)
+	h.channel("example").timeline.seedSettled([]twitch.ChatMessage{
+		{ID: "", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), DisplayName: "system", Text: "no ID", Type: twitch.MessageTypeNotice},
+		{ID: "parent-1", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC), DisplayName: "viewer", Text: "question for chat", Type: twitch.MessageTypeChat},
 	})
-	activeChannelState(model).composer.text = "draft reply"
+	h.setComposer("draft reply")
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyUp}); cmd != nil {
 		t.Fatalf("select reply returned command %#v, want nil", cmd)
 	}
-	if activeChannelState(model).composer.replyTo == nil || activeChannelState(model).composer.replyTo.MessageID != "parent-1" {
-		t.Fatalf("replyTo = %#v, want parent-1 context", activeChannelState(model).composer.replyTo)
+	if h.reply() == nil || h.reply().MessageID != "parent-1" {
+		t.Fatalf("replyTo = %#v, want parent-1 context", h.reply())
 	}
 	for _, want := range []string{"Replying to viewer", "question for chat"} {
-		if !strings.Contains(ansi.Strip(model.View().Content), want) {
-			t.Fatalf("reply context view missing %q:\n%s", want, ansi.Strip(model.View().Content))
+		if !strings.Contains(h.view(), want) {
+			t.Fatalf("reply context view missing %q:\n%s", want, h.view())
 		}
 	}
 
-	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEsc}); cmd != nil {
 		t.Fatalf("esc returned command %#v, want nil", cmd)
 	}
-	if activeChannelState(model).composer.replyTo != nil {
-		t.Fatalf("replyTo after esc = %#v, want nil", activeChannelState(model).composer.replyTo)
+	if h.reply() != nil {
+		t.Fatalf("replyTo after esc = %#v, want nil", h.reply())
 	}
-	if got, want := activeChannelState(model).composer.text, "draft reply"; got != want {
+	if got, want := h.composer(), "draft reply"; got != want {
 		t.Fatalf("composerText after esc = %q, want %q", got, want)
 	}
-	if strings.Contains(ansi.Strip(model.View().Content), "Replying to viewer") {
-		t.Fatalf("reply context still visible after esc:\n%s", ansi.Strip(model.View().Content))
+	if strings.Contains(h.view(), "Replying to viewer") {
+		t.Fatalf("reply context still visible after esc:\n%s", h.view())
 	}
 }
 
@@ -71,43 +52,24 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 	if err := client.QueueSendResult(livechat.SendResult{AcceptedAt: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)}, nil); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
-	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	activeChannelState(model).timeline.seedSettled([]twitch.ChatMessage{
-		{
-			ID:          "parent-1",
-			Channel:     "example",
-			Timestamp:   time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC),
-			DisplayName: "older",
-			Text:        "older message",
-			Type:        twitch.MessageTypeChat,
-		},
-		{
-			ID:          "parent-2",
-			Channel:     "example",
-			Timestamp:   time.Date(2026, 7, 2, 12, 0, 2, 0, time.UTC),
-			DisplayName: "latest",
-			Text:        "latest message",
-			Type:        twitch.MessageTypeChat,
-		},
+	h := newLiveHarness(t, "example", config.Default(), client)
+	h.channel("example").timeline.seedSettled([]twitch.ChatMessage{
+		{ID: "parent-1", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC), DisplayName: "older", Text: "older message", Type: twitch.MessageTypeChat},
+		{ID: "parent-2", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 2, 0, time.UTC), DisplayName: "latest", Text: "latest message", Type: twitch.MessageTypeChat},
 	})
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{'r'})})
-	model = updated.(shellModel)
-	if cmd != nil {
+	if cmd := h.typeText("r"); cmd != nil {
 		t.Fatalf("r returned command %#v, want nil", cmd)
 	}
-	if activeChannelState(model).composer.replyTo == nil || activeChannelState(model).composer.replyTo.MessageID != "parent-2" || model.focus != focusComposer {
-		t.Fatalf("reply mode = replyTo %#v focus %v, want latest parent and composer focus", activeChannelState(model).composer.replyTo, model.focus)
+	if h.reply() == nil || h.reply().MessageID != "parent-2" || h.focus() != focusComposer {
+		t.Fatalf("reply mode = replyTo %#v focus %v, want latest parent and composer focus", h.reply(), h.focus())
 	}
-	activeChannelState(model).composer.text = " thanks "
-	updated, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+	h.setComposer(" thanks ")
+	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("reply Enter returned nil command, want send command")
 	}
-	completed := cmd().(composerSendCompletedMsg)
-	updated, _ = model.Update(completed)
-	model = updated.(shellModel)
+	h.send(cmd().(composerSendCompletedMsg))
 
 	sent := client.SentRequests()
 	if len(sent) != 1 {
@@ -122,7 +84,7 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 	if sent[0].Action {
 		t.Fatalf("Action = true, want false for normal reply")
 	}
-	messages := activeChannelState(model).timeline.messages
+	messages := h.messages()
 	if len(messages) != 3 {
 		t.Fatalf("messages after reply send = %d, want parents plus local reply: %#v", len(messages), messages)
 	}
@@ -130,8 +92,8 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 	if local.Text != "thanks" || local.Reply == nil || local.Reply.ParentMessageID != "parent-2" {
 		t.Fatalf("local reply message = %#v, want reply row targeting parent-2", local)
 	}
-	if activeChannelState(model).composer.replyTo != nil {
-		t.Fatalf("replyTo after successful reply send = %#v, want nil", activeChannelState(model).composer.replyTo)
+	if h.reply() != nil {
+		t.Fatalf("replyTo after successful reply send = %#v, want nil", h.reply())
 	}
 }
 
@@ -140,22 +102,19 @@ func TestLiveShellFailedReplyRestoresReplyContext(t *testing.T) {
 	if err := client.QueueSendResult(livechat.SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
-	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	model.focus = focusComposer
-	activeChannelState(model).composer.replyTo = &composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"}
-	activeChannelState(model).composer.text = "reply body"
+	h := newLiveHarness(t, "example", config.Default(), client)
+	h.m.focus = focusComposer
+	h.setReply(&composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"})
+	h.setComposer("reply body")
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	completed := cmd().(composerSendCompletedMsg)
-	updated, _ = model.Update(completed)
-	model = updated.(shellModel)
+	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
+	h.send(cmd().(composerSendCompletedMsg))
 
-	if got, want := activeChannelState(model).composer.text, "reply body"; got != want {
+	if got, want := h.composer(), "reply body"; got != want {
 		t.Fatalf("composerText after failed reply = %q, want %q", got, want)
 	}
-	if activeChannelState(model).composer.replyTo == nil || activeChannelState(model).composer.replyTo.MessageID != "parent-1" {
-		t.Fatalf("replyTo after failed reply = %#v, want parent-1", activeChannelState(model).composer.replyTo)
+	if h.reply() == nil || h.reply().MessageID != "parent-1" {
+		t.Fatalf("replyTo after failed reply = %#v, want parent-1", h.reply())
 	}
 }
 
@@ -164,33 +123,28 @@ func TestLiveShellFailedMixedQueueDoesNotMisapplyReplyContext(t *testing.T) {
 	if err := client.QueueSendResult(livechat.SendResult{}, errNetworkUnavailable); err != nil {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
-	model := newLiveModelWithClock("example", config.Default(), client, nil)
-	model.focus = focusComposer
-	activeChannelState(model).composer.replyTo = &composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"}
-	activeChannelState(model).composer.text = "reply body"
+	h := newLiveHarness(t, "example", config.Default(), client)
+	h.m.focus = focusComposer
+	h.setReply(&composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"})
+	h.setComposer("reply body")
 
-	updated, firstCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+	firstCmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if firstCmd == nil {
 		t.Fatal("first reply Enter returned nil command, want send command")
 	}
-	activeChannelState(model).composer.text = "plain followup"
-	updated, secondCmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if secondCmd != nil {
+	h.setComposer("plain followup")
+	if secondCmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); secondCmd != nil {
 		t.Fatalf("queued follow-up returned command %#v while first send active, want nil", secondCmd)
 	}
 
-	completed := firstCmd().(composerSendCompletedMsg)
-	updated, _ = model.Update(completed)
-	model = updated.(shellModel)
+	h.send(firstCmd().(composerSendCompletedMsg))
 
 	for _, want := range []string{"reply body", "plain followup"} {
-		if !strings.Contains(activeChannelState(model).composer.text, want) {
-			t.Fatalf("composerText after failed mixed queue = %q, want it to contain %q", activeChannelState(model).composer.text, want)
+		if !strings.Contains(h.composer(), want) {
+			t.Fatalf("composerText after failed mixed queue = %q, want it to contain %q", h.composer(), want)
 		}
 	}
-	if activeChannelState(model).composer.replyTo != nil {
-		t.Fatalf("replyTo after failed mixed queue = %#v, want nil to avoid wrong parent", activeChannelState(model).composer.replyTo)
+	if h.reply() != nil {
+		t.Fatalf("replyTo after failed mixed queue = %#v, want nil to avoid wrong parent", h.reply())
 	}
 }

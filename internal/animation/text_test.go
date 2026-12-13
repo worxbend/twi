@@ -1,6 +1,7 @@
 package animation
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,13 +59,34 @@ func TestTextFramePreservesDisplayWidthAcrossFrames(t *testing.T) {
 }
 
 func TestTextFrameBouncePreservesTrackWidth(t *testing.T) {
-	cfg := textConfig(EffectBounce)
-	cfg.Width = 16
-	for step := range 60 {
-		cells := TextFrame("◆", cfg, time.Duration(step)*90*time.Millisecond)
-		if got := textWidth(cells); got != 16 {
-			t.Fatalf("bounce width at step %d = %d, want 16 (%q)", step, got, textPlain(cells))
-		}
+	cases := []struct {
+		name  string
+		text  string
+		width int
+		want  string
+	}{
+		{name: "single cell", text: "◆", width: 16, want: "◆"},
+		{name: "wide then narrow", text: "🔥A", width: 10, want: "🔥A"},
+		{name: "text and emoji", text: "chat 💜", width: 16, want: "chat 💜"},
+		{name: "zero width prefix", text: "\u200b🔥A", width: 10, want: "🔥A"},
+		{name: "zero width only", text: "\u200b", width: 8, want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := textConfig(EffectBounce)
+			cfg.Step = 90 * time.Millisecond
+			cfg.Width = tc.width
+			for step := range 60 {
+				cells := TextFrame(tc.text, cfg, time.Duration(step)*cfg.Step)
+				plain := textPlain(cells)
+				if got := textWidth(cells); got != tc.width {
+					t.Fatalf("bounce width at step %d = %d, want %d (%q)", step, got, tc.width, plain)
+				}
+				if tc.want != "" && !strings.Contains(plain, tc.want) {
+					t.Fatalf("bounce frame at step %d = %q, missing %q", step, plain, tc.want)
+				}
+			}
+		})
 	}
 }
 
@@ -132,7 +154,7 @@ func TestGradientWaveRotatesColorsWithoutChangingText(t *testing.T) {
 	if textPlain(first) != text || textPlain(later) != text {
 		t.Fatalf("gradient wave altered the text: %q / %q", textPlain(first), textPlain(later))
 	}
-	if sameColors(first, later) {
+	if slices.Equal(first, later) {
 		t.Fatal("gradient wave colors are identical four steps apart, want the wave to move")
 	}
 	if len(first) < 2 {
@@ -228,7 +250,7 @@ func TestModeOffRendersTheStaticFrameForEveryEffect(t *testing.T) {
 		if textPlain(first) != text {
 			t.Fatalf("%s with animation off = %q, want the plain label", effect, textPlain(first))
 		}
-		if !sameColors(first, later) || textPlain(first) != textPlain(later) {
+		if !slices.Equal(first, later) {
 			t.Fatalf("%s with animation off changed between frames", effect)
 		}
 		if !TextDone(text, cfg, 0) {
@@ -276,21 +298,9 @@ func TestTextOffsetStaggersContinuousEffects(t *testing.T) {
 	plain := TextFrame("████████", cfg, 0)
 	staggered := cfg
 	staggered.Offset = 3
-	if sameColors(plain, TextFrame("████████", staggered, 0)) {
+	if slices.Equal(plain, TextFrame("████████", staggered, 0)) {
 		t.Fatal("Offset did not shift the gradient phase, want staggered art rows")
 	}
-}
-
-func sameColors(a, b []TextCell) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].Foreground != b[i].Foreground || a[i].Bold != b[i].Bold || a[i].Text != b[i].Text {
-			return false
-		}
-	}
-	return true
 }
 
 func hasColorOtherThan(cells []TextCell, color string) bool {

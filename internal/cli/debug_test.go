@@ -1,11 +1,19 @@
 package cli
 
 import (
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 func TestChatDebugLogFlagWritesRedactedMockLog(t *testing.T) {
@@ -86,5 +94,58 @@ func TestDebugLogRejectsExistingGroupReadableFile(t *testing.T) {
 	}
 	if !strings.Contains(run.stderr, "open debug log") || !strings.Contains(run.stderr, "private user-only") {
 		t.Fatalf("stderr missing private-permission failure: %q", run.stderr)
+	}
+}
+
+type chatDebugLogCase struct {
+	name       string
+	source     string
+	extraArgs  []string
+	runErr     error
+	wantCode   int
+	wantEvents []string
+}
+
+func TestHistoryAndServiceChatDebugLogFlagWritesRedactedEvents(t *testing.T) {
+	t.Parallel()
+	historyPath, _, _ := historyFixture(t, 1)
+	cases := []chatDebugLogCase{
+		{name: "history complete", source: `"source":"history"`, extraArgs: []string{"--history", historyPath}, wantEvents: []string{`"event":"cli.debug_log.opened"`, `"event":"cli.chat.start"`, `"event":"cli.chat.complete"`}},
+		{name: "history failed", source: `"source":"history"`, extraArgs: []string{"--history", historyPath}, runErr: errors.New("terminal failed oauth:debug-access-secret"), wantCode: 1, wantEvents: []string{`"event":"cli.debug_log.opened"`, `"event":"cli.chat.start"`, `"event":"cli.chat.failed"`}},
+		{name: "service complete", source: `"source":"eventsub"`, extraArgs: []string{"--transport", "eventsub"}, wantEvents: []string{`"event":"cli.debug_log.opened"`, `"event":"cli.chat.start"`, `"event":"cli.chat.complete"`}},
+		{name: "service failed", source: `"source":"eventsub"`, extraArgs: []string{"--transport", "eventsub"}, runErr: errors.New("terminal failed debug-refresh-secret"), wantCode: 1, wantEvents: []string{`"event":"cli.debug_log.opened"`, `"event":"cli.chat.start"`, `"event":"cli.chat.failed"`}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newTestRunner(t)
+			setEnv(r, "TWI_TWITCH_OAUTH_TOKEN=oauth:debug-access-secret", "TWI_TWITCH_REFRESH_TOKEN=debug-refresh-secret", "TWI_TWITCH_CLIENT_SECRET=debug-client-secret")
+			r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+				return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
+			}
+			r.runLiveChat = func(_ io.Writer, _ config.Config, _ livechat.Source, opts app.ClientOptions) error {
+				if !opts.DebugLogger.Enabled() {
+					return errors.New("debug logger was not wired")
+				}
+				return tt.runErr
+			}
+			logPath := filepath.Join(t.TempDir(), "debug.log")
+			args := append([]string{"chat", "--config", filepath.Join(t.TempDir(), "missing.toml"), "--channel", "alpha", "--debug-log", "--debug-log-path", logPath}, tt.extraArgs...)
+			run := runCLI(t, r, args...)
+			if run.code != tt.wantCode {
+				t.Fatalf("Run returned %d, want %d; stderr=%q", run.code, tt.wantCode, run.stderr)
+			}
+			data, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatalf("ReadFile debug log returned error: %v", err)
+			}
+			output := string(data)
+			for _, want := range append(tt.wantEvents, tt.source) {
+				if !strings.Contains(output, want) {
+					t.Fatalf("debug log missing %q:\n%s", want, output)
+				}
+			}
+			assertOutputDoesNotContain(t, output, "oauth:debug-access-secret", "debug-access-secret", "debug-refresh-secret", "debug-client-secret")
+		})
 	}
 }

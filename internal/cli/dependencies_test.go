@@ -3,12 +3,18 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestIndependentCommandDependencies(t *testing.T) {
@@ -29,5 +35,25 @@ func TestIndependentCommandDependencies(t *testing.T) {
 				t.Fatalf("dependency escaped invocation: %s", stdout.String())
 			}
 		})
+	}
+}
+
+func TestRunnerFactoriesReturnUntypedNilOnError(t *testing.T) {
+	t.Parallel()
+	r := newRunner(Dependencies{
+		NewChatTransport: func(config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution) livechat.ChatTransportFactory {
+			return func(context.Context) (twitch.ChatClient, error) {
+				return nil, errors.New("transport unavailable")
+			}
+		},
+	}, nil)
+
+	source, err := r.newChatSource(context.Background(), config.Default(), nil, debuglog.Logger{}, credentials.Resolution{}, nil)
+	if err == nil || source != nil {
+		t.Fatalf("newChatSource(nil transport) = (%#v, %v), want untyped nil interface and error", source, err)
+	}
+	waiter, err := r.newLoginCallbackWaiter("http://127.0.0.1:8080/callback", secret.NewSecret(""))
+	if err == nil || waiter != nil {
+		t.Fatalf("newLoginCallbackWaiter(empty state) = (%#v, %v), want untyped nil interface and error", waiter, err)
 	}
 }

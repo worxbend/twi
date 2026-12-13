@@ -150,6 +150,8 @@ type PreferencesFile struct {
 
 // PreferencesFile returns the file c's UI preferences are saved to.
 func (c Config) PreferencesFile() PreferencesFile {
+	chat := c.Chat
+	chat.DefaultChannels = slices.Clone(c.Chat.DefaultChannels)
 	return PreferencesFile{base: Config{
 		Path: c.Path,
 		Twitch: TwitchConfig{
@@ -157,7 +159,7 @@ func (c Config) PreferencesFile() PreferencesFile {
 			ClientID:    c.Twitch.ClientID,
 			RedirectURL: c.Twitch.RedirectURL,
 		},
-		Chat:  c.Chat,
+		Chat:  chat,
 		UI:    c.UI,
 		Debug: c.Debug,
 	}}

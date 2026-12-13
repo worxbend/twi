@@ -5,16 +5,14 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"github.com/worxbend/twi/internal/secret"
-	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/worxbend/twi/internal/secret"
 )
 
 const (
@@ -77,10 +75,15 @@ func NewTwitchOAuthLoginFlow(cfg TwitchOAuthLoginFlowConfig) *TwitchOAuthLoginFl
 	if validateEndpoint == "" {
 		validateEndpoint = DefaultTwitchOAuthValidateURL
 	}
+	requestTimeout := cfg.RequestTimeout
+	if requestTimeout <= 0 {
+		requestTimeout = defaultOAuthRequestTimeout
+	}
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
-		httpClient = http.DefaultClient
+		httpClient = &http.Client{Timeout: requestTimeout}
 	}
+	httpClient = noRedirectClient(httpClient)
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -92,10 +95,6 @@ func NewTwitchOAuthLoginFlow(cfg TwitchOAuthLoginFlowConfig) *TwitchOAuthLoginFl
 	stateTTL := cfg.StateTTL
 	if stateTTL <= 0 {
 		stateTTL = defaultOAuthStateTTL
-	}
-	requestTimeout := cfg.RequestTimeout
-	if requestTimeout <= 0 {
-		requestTimeout = defaultOAuthRequestTimeout
 	}
 
 	return &TwitchOAuthLoginFlow{
@@ -179,6 +178,10 @@ func (f *TwitchOAuthLoginFlow) CompleteLogin(ctx context.Context, callback Login
 	if err != nil {
 		return LoginResult{}, err
 	}
+	return finalizeLogin(attempt, tokens, validation)
+}
+
+func finalizeLogin(attempt oauthLoginAttempt, tokens TokenSet, validation oauthValidatedToken) (LoginResult, error) {
 	if validation.ClientID != attempt.ClientID {
 		return LoginResult{}, errors.New("validate Twitch OAuth token: validated token belongs to a different Twitch client; restart login with the configured client ID")
 	}
@@ -217,35 +220,6 @@ type oauthLoginAttempt struct {
 	Scopes       []Scope
 	State        secret.Secret
 	ExpiresAt    time.Time
-}
-
-type oauthValidatedToken struct {
-	ClientID  string
-	Identity  Identity
-	Scopes    []Scope
-	ExpiresAt time.Time
-}
-
-type oauthTokenResponse struct {
-	AccessToken  string   `json:"access_token"`
-	RefreshToken string   `json:"refresh_token"`
-	ExpiresIn    int64    `json:"expires_in"`
-	Scope        []string `json:"scope"`
-	TokenType    string   `json:"token_type"`
-}
-
-type oauthValidateResponse struct {
-	ClientID  string   `json:"client_id"`
-	Login     string   `json:"login"`
-	Scopes    []string `json:"scopes"`
-	UserID    string   `json:"user_id"`
-	ExpiresIn int64    `json:"expires_in"`
-}
-
-type oauthErrorResponse struct {
-	Error            string `json:"error"`
-	ErrorDescription string `json:"error_description"`
-	Message          string `json:"message"`
 }
 
 func (f *TwitchOAuthLoginFlow) newAttempt(request LoginRequest) (oauthLoginAttempt, error) {
@@ -382,102 +356,6 @@ func (f *TwitchOAuthLoginFlow) exchangeCode(ctx context.Context, attempt oauthLo
 		return TokenSet{}, errors.New("exchange Twitch OAuth code: token response did not include an access token")
 	}
 	return tokens, nil
-}
-
-func (f *TwitchOAuthLoginFlow) validateAccessToken(ctx context.Context, accessToken secret.Secret, redactor secret.Redactor) (oauthValidatedToken, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.validateEndpoint, nil)
-	if err != nil {
-		return oauthValidatedToken{}, oauthSafeError("create Twitch OAuth validation request", err, redactor)
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", "OAuth "+accessToken.Reveal())
-
-	resp, err := f.httpClient.Do(req)
-	if err != nil {
-		return oauthValidatedToken{}, oauthSafeError("validate Twitch OAuth token", err, redactor)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		detail, err := oauthResponseDetail(resp.Body)
-		if err != nil {
-			return oauthValidatedToken{}, oauthSafeError("read Twitch OAuth validation response", err, redactor)
-		}
-		return oauthValidatedToken{}, oauthStatusError("validate Twitch OAuth token", resp.StatusCode, detail, redactor)
-	}
-
-	var decoded oauthValidateResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOAuthResponseBodySize)).Decode(&decoded); err != nil {
-		return oauthValidatedToken{}, oauthSafeError("decode Twitch OAuth validation response", err, redactor)
-	}
-	if strings.TrimSpace(decoded.UserID) == "" || strings.TrimSpace(decoded.Login) == "" {
-		return oauthValidatedToken{}, errors.New("validate Twitch OAuth token: validation response did not include a user identity")
-	}
-	if strings.TrimSpace(decoded.ClientID) == "" {
-		return oauthValidatedToken{}, errors.New("validate Twitch OAuth token: validation response did not include a client ID")
-	}
-	if decoded.ExpiresIn <= 0 {
-		return oauthValidatedToken{}, errors.New("validate Twitch OAuth token: Twitch reported an expired access token; restart login")
-	}
-
-	return oauthValidatedToken{
-		ClientID: strings.TrimSpace(decoded.ClientID),
-		Identity: Identity{
-			UserID: strings.TrimSpace(decoded.UserID),
-			Login:  strings.TrimSpace(decoded.Login),
-		},
-		Scopes:    Scopes(decoded.Scopes...),
-		ExpiresAt: f.now().Add(time.Duration(decoded.ExpiresIn) * time.Second),
-	}, nil
-}
-
-func oauthDeniedError(callback LoginCallback, redactor secret.Redactor) error {
-	code := remoteErrorDetail(callback.Error, redactor)
-	if code == "" {
-		code = "access_denied"
-	}
-	message := "complete Twitch OAuth login: Twitch authorization denied (" + code + ")"
-	if detail := remoteErrorDetail(callback.ErrorDescription, redactor); detail != "" {
-		message += ": " + detail
-	}
-	return errors.New(redactor.Redact(message))
-}
-
-func missingScopesError(source string, missing, required []Scope) error {
-	return errors.New(source + " is missing required OAuth scope(s): " + strings.Join(ScopeValues(missing), ", ") + "; restart login and approve: " + strings.Join(ScopeValues(required), ", "))
-}
-
-func oauthStatusError(action string, statusCode int, detail string, redactor secret.Redactor) error {
-	message := action + ": Twitch returned HTTP " + strconv.Itoa(statusCode)
-	if safeDetail := remoteErrorDetail(detail, redactor); safeDetail != "" {
-		message += ": " + safeDetail
-	}
-	return errors.New(redactor.Redact(message))
-}
-
-func oauthSafeError(action string, err error, redactor secret.Redactor) error {
-	if err == nil {
-		return nil
-	}
-	var cause error
-	switch {
-	case errors.Is(err, context.Canceled):
-		cause = context.Canceled
-	case errors.Is(err, context.DeadlineExceeded):
-		cause = context.DeadlineExceeded
-	}
-	return redactedWrapError{
-		message: redactor.Redact(action + ": " + err.Error()),
-		cause:   cause,
-	}
-}
-
-func oauthResponseDetail(body io.Reader) (string, error) {
-	data, err := io.ReadAll(io.LimitReader(body, maxOAuthResponseBodySize))
-	if err != nil {
-		return "", err
-	}
-	return oauthErrorDetail(data), nil
 }
 
 func randomOAuthState() (secret.Secret, error) {

@@ -97,8 +97,8 @@ func actionWireText(text string) string {
 // socket and never reached Twitch. This early check spares the permit and
 // duplicate guard; the session's own check under its lock (offerRegistered)
 // is what closes the window where the session ends after this one.
-func (c *Client) requireConnected() error {
-	if c.connected.Load() {
+func (s *connectionState) requireConnected() error {
+	if s.connected.Load() {
 		return nil
 	}
 	return twitch.ErrNotConnected

@@ -111,3 +111,23 @@ func TestDefaultHistoryBudgetIsStoreDefault(t *testing.T) {
 		t.Fatal(budget, err)
 	}
 }
+
+func TestHistoryRejectsPositionalArgsViaDiagnostic(t *testing.T) {
+	t.Parallel()
+	var stdout, stderr bytes.Buffer
+	code := runHistory(context.Background(), sqliteHistory, invocation{
+		args:   []string{"status", "--diagnostic-format", "jsonl", "extra"},
+		stdout: &stdout,
+		stderr: &stderr,
+	})
+	if code != exitUsage {
+		t.Fatalf("code = %d, want %d; stderr=%q", code, exitUsage, stderr.String())
+	}
+	var diag map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &diag); err != nil {
+		t.Fatalf("stderr is not JSONL diagnostic: %v (%q)", err, stderr.String())
+	}
+	if diag["code"] != "invalid_arguments" || !strings.Contains(stderr.String(), "unexpected positional arguments") {
+		t.Fatalf("diagnostic = %q, want invalid_arguments for unexpected positional arguments", stderr.String())
+	}
+}

@@ -17,7 +17,15 @@ var (
 // named account's file, or the default store when account is empty.
 func openCredentialStore(env paths.Env, account string) (credentials.Store, error) {
 	if account != "" {
-		return storage.NewNamedCredentialStore(env, account)
+		store, err := storage.NewNamedCredentialStore(env, account)
+		if err != nil {
+			return nil, err
+		}
+		return store, nil
 	}
-	return storage.NewDefaultCredentialStore(env)
+	store, err := storage.NewDefaultCredentialStore(env)
+	if err != nil {
+		return nil, err
+	}
+	return store, nil
 }

@@ -35,7 +35,8 @@ var (
 // TokenEndpoint is twi's one client for Twitch's OAuth token endpoint and
 // its revocation endpoint. Every grant and revocation shares one post, so
 // they share one redirect policy, one body cap and one timeout. Zero fields
-// use Twitch production, http.DefaultClient, a 15s timeout and time.Now.
+// use Twitch production, a bounded default HTTP client, a 15s timeout and
+// time.Now.
 //
 // The client secret is sent only when present: Twitch public clients redeem
 // device codes and refresh tokens without one.
@@ -149,6 +150,20 @@ func oauthErrorDetail(body []byte) string {
 	return text
 }
 
+type oauthTokenResponse struct {
+	AccessToken  string   `json:"access_token"`
+	RefreshToken string   `json:"refresh_token"`
+	ExpiresIn    int64    `json:"expires_in"`
+	Scope        []string `json:"scope"`
+	TokenType    string   `json:"token_type"`
+}
+
+type oauthErrorResponse struct {
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
+	Message          string `json:"message"`
+}
+
 func (e TokenEndpoint) url() string {
 	if endpoint := strings.TrimSpace(e.URL); endpoint != "" {
 		return endpoint
@@ -156,11 +171,22 @@ func (e TokenEndpoint) url() string {
 	return DefaultTwitchOAuthTokenURL
 }
 
+// noRedirectClient shallow-copies base (or allocates a bounded default client
+// when nil) and refuses HTTP redirects so credentials are never forwarded.
+func noRedirectClient(base *http.Client) *http.Client {
+	if base == nil {
+		base = &http.Client{Timeout: defaultOAuthRequestTimeout}
+	}
+	client := *base
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
+}
+
 func (e TokenEndpoint) client() *http.Client {
 	if e.Client != nil {
-		return e.Client
+		return noRedirectClient(e.Client)
 	}
-	return http.DefaultClient
+	return noRedirectClient(&http.Client{Timeout: e.timeout()})
 }
 
 func (e TokenEndpoint) timeout() time.Duration {
@@ -192,9 +218,7 @@ func postForm(ctx context.Context, client *http.Client, timeout time.Duration, e
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	noRedirects := *client
-	noRedirects.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	response, err := noRedirects.Do(request)
+	response, err := noRedirectClient(client).Do(request)
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0, nil, ctx.Err()

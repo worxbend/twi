@@ -130,40 +130,25 @@ func resetPaneWidths(m *shellModel) {
 // clampPaneWidth keeps a pane inside its own bounds and inside what the
 // terminal can spare once the other side pane has taken its share.
 func clampPaneWidth(want, minimum, maximum, totalWidth, otherPaneWidth int) int {
-	if want < minimum {
-		want = minimum
-	}
-	if want > maximum {
-		want = maximum
-	}
+	want = min(max(want, minimum), maximum)
 	affordable := totalWidth - otherPaneWidth - minChatWidthAfterPanes
-	if want > affordable {
-		want = affordable
-	}
-	if want < minimum {
-		// The terminal cannot afford even the minimum; leave the pane at its
-		// floor and let the layout decide to drop it entirely.
-		return minimum
-	}
-	return want
+	// If the terminal cannot afford even the minimum, leave the pane at its
+	// floor and let the layout decide to drop it entirely.
+	return max(min(want, affordable), minimum)
 }
 
-// paneWidthOrDefault resolves an override against the responsive default,
-// applying the same clamps a resize would.
-//
-// The fallback goes through clampPaneWidth too, not only the override. The
-// responsive default is picked from the terminal width alone, so on a narrow
-// terminal it can be wider than the visibility guard reserved room for: an
-// explicitly shown activity column is admitted from 48 columns (chat floor
-// plus activityMinSize) but its default width is 28, which would leave chat
-// at 20. Clamping the default degrades it to what the terminal can spare --
-// 16 at width 48 -- so chat keeps minChatWidthAfterPanes either way.
-func paneWidthOrDefault(override, fallback, minimum, maximum, totalWidth, otherPaneWidth int) int {
-	want := fallback
-	if override > 0 {
-		want = override
+type paneWidthBounds struct {
+	override, fallback, minimum, maximum int
+}
+
+// paneWidthOrDefault resolves an override against the responsive default and
+// clamps both so chat keeps minChatWidthAfterPanes on narrow terminals.
+func paneWidthOrDefault(bounds paneWidthBounds, totalWidth, otherPaneWidth int) int {
+	want := bounds.fallback
+	if bounds.override > 0 {
+		want = bounds.override
 	}
-	return clampPaneWidth(want, minimum, maximum, totalWidth, otherPaneWidth)
+	return clampPaneWidth(want, bounds.minimum, bounds.maximum, totalWidth, otherPaneWidth)
 }
 
 // paneState is the standing show/hide and width choices for the columns

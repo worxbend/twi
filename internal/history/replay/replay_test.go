@@ -17,13 +17,18 @@ import (
 // number, starting at 1.
 type coverage struct {
 	retention error
+	starts    map[string]time.Time
+	startsErr error
+	coverage  error
 	healthy   func(call int) error
 	calls     int
 }
 
-func (c *coverage) CheckCoverage(context.Context, []string, time.Time, time.Time) error { return nil }
+func (c *coverage) CheckCoverage(context.Context, []string, time.Time, time.Time) error {
+	return c.coverage
+}
 func (c *coverage) CoverageStarts(context.Context, []string, int64) (map[string]time.Time, error) {
-	return nil, nil
+	return c.starts, c.startsErr
 }
 func (c *coverage) CheckRetention(context.Context, history.Query) error { return c.retention }
 func (c *coverage) Healthy(context.Context, []string, time.Time) error {
@@ -268,5 +273,133 @@ func TestFollowPastUntilFailsOnAHealthReadError(t *testing.T) {
 	var failure *Error
 	if !errors.As(err, &failure) || failure.Cause != CauseRead || !errors.Is(err, broken) {
 		t.Fatalf("Run = %v, want the read failure", err)
+	}
+}
+
+type failingReader struct {
+	history.Reader
+	tailErr     error
+	refreshErr  error
+	validateErr error
+}
+
+func (r *failingReader) TailBoundary(ctx context.Context, q history.Query) (history.TailSelection, error) {
+	if r.tailErr != nil {
+		return history.TailSelection{}, r.tailErr
+	}
+	return r.Reader.TailBoundary(ctx, q)
+}
+
+func (r *failingReader) Refresh(ctx context.Context, rec history.StoredRecord, all bool) (history.StoredRecord, bool, error) {
+	if r.refreshErr != nil {
+		return history.StoredRecord{}, false, r.refreshErr
+	}
+	return r.Reader.Refresh(ctx, rec, all)
+}
+
+func (r *failingReader) ValidatePosition(ctx context.Context, seq int64) error {
+	if r.validateErr != nil {
+		return r.validateErr
+	}
+	return r.Reader.ValidatePosition(ctx, seq)
+}
+
+func assertCause(t *testing.T, err error, wantCause Cause, wantErr error) {
+	t.Helper()
+	var failure *Error
+	if !errors.As(err, &failure) || failure.Cause != wantCause || !errors.Is(err, wantErr) {
+		t.Fatalf("Run = %#v, want cause %v wrapping %v", err, wantCause, wantErr)
+	}
+}
+
+func TestDBErrorsFailWithCauseReadEvenWhenPartialAllowed(t *testing.T) {
+	dbErr := errors.New("database is locked")
+	cases := []struct {
+		name   string
+		req    func() Request
+		reader func(history.Reader) history.Reader
+		cov    *coverage
+	}{
+		{
+			name: "CheckRetention",
+			req:  func() Request { r := request(); r.Query.AllowPartial = true; return r },
+			cov:  &coverage{retention: dbErr},
+		},
+		{
+			name: "CoverageStarts",
+			req:  func() Request { r := request(); r.Query.AllowPartial = true; return r },
+			cov:  &coverage{startsErr: dbErr},
+		},
+		{
+			name: "CheckCoverage",
+			req:  func() Request { r := request(); r.Query.AllowPartial = true; return r },
+			cov:  &coverage{starts: map[string]time.Time{"alpha": time.Now()}, coverage: dbErr},
+		},
+		{
+			name: "Healthy in resolveStart",
+			req:  func() Request { r := request(); r.Follow = true; r.Query.AllowPartial = true; return r },
+			cov:  &coverage{healthy: func(int) error { return dbErr }},
+		},
+		{
+			name:   "TailBoundary in resolveStart",
+			req:    func() Request { r := request(); r.Query.Last = 1; r.Query.AllowPartial = true; return r },
+			reader: func(m history.Reader) history.Reader { return &failingReader{Reader: m, tailErr: dbErr} },
+			cov:    &coverage{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var r history.Reader = memoryWith(t, 1)
+			if tc.reader != nil {
+				r = tc.reader(r)
+			}
+			out := &sink{}
+			err := New(r, tc.cov).Run(context.Background(), tc.req(), out)
+			assertCause(t, err, CauseRead, dbErr)
+			if len(out.warnings) != 0 {
+				t.Fatalf("warnings = %v, want none for read error", out.warnings)
+			}
+		})
+	}
+}
+
+func TestRefreshMapsCursorExpiryAndReadErrors(t *testing.T) {
+	expired := fmt.Errorf("%w: pruned mid-replay", history.ErrCursorExpired)
+	dbErr := errors.New("disk i/o error")
+	for _, tc := range []struct {
+		name  string
+		err   error
+		cause Cause
+	}{
+		{name: "cursor expired", err: expired, cause: CauseCursor},
+		{name: "read error", err: dbErr, cause: CauseRead},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &failingReader{Reader: memoryWith(t, 1), refreshErr: tc.err}
+			err := New(r, &coverage{}).Run(context.Background(), request(), &sink{})
+			assertCause(t, err, tc.cause, tc.err)
+		})
+	}
+}
+
+func TestFollowValidatePositionClassifiesErrorsAndRunsBeforeUntil(t *testing.T) {
+	dbErr := errors.New("database is locked")
+	expired := fmt.Errorf("%w: pruned before until", history.ErrCursorExpired)
+	for _, tc := range []struct {
+		name  string
+		req   Request
+		err   error
+		cause Cause
+	}{
+		{name: "non-cursor error maps to CauseRead", req: func() Request { r := request(); r.Follow = true; return r }(), err: dbErr, cause: CauseRead},
+		{name: "cursor expiry detected before Until settles", req: followPastUntil(), err: expired, cause: CauseCursor},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &failingReader{Reader: memoryWith(t, 1), validateErr: tc.err}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			err := New(r, &coverage{}).Run(ctx, tc.req, &sink{})
+			assertCause(t, err, tc.cause, tc.err)
+		})
 	}
 }

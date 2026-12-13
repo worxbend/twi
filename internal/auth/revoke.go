@@ -56,38 +56,47 @@ func (e TokenEndpoint) RevokeGrant(ctx context.Context, credential Credential) (
 	if strings.TrimSpace(credential.Client.ID) == "" {
 		return 0, ErrRevokeNeedsClientID
 	}
+	redactor := secret.NewRedactor(credential.Access, credential.Refresh, credential.Client.Secret)
 	if credential.Access.Present() {
 		err := e.Revoke(ctx, credential.Client.ID, credential.Access)
 		if err == nil {
 			return GrantRevoked, nil
 		}
 		if !refusalSays(err, "invalid token") {
-			return 0, fmt.Errorf("revoke access token: %w", err)
+			return 0, revokeSafeError("revoke access token", err, redactor)
 		}
 	}
 	if !credential.Refresh.Present() {
 		return GrantAlreadyInvalid, nil
 	}
-	return e.revokeViaRefresh(ctx, credential)
+	return e.revokeViaRefresh(ctx, credential, redactor)
 }
 
 // revokeViaRefresh redeems credential's refresh token and revokes the access
 // token it mints. A refresh token Twitch calls invalid leaves nothing to end.
-func (e TokenEndpoint) revokeViaRefresh(ctx context.Context, credential Credential) (GrantRevocation, error) {
+func (e TokenEndpoint) revokeViaRefresh(ctx context.Context, credential Credential, redactor secret.Redactor) (GrantRevocation, error) {
 	tokens, err := e.Refresh(ctx, credential.Client, credential.Refresh)
 	if refusalSays(err, "invalid refresh token") {
 		return GrantAlreadyInvalid, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("redeem refresh token to revoke it: %w", err)
+		return 0, revokeSafeError("redeem refresh token to revoke it", err, redactor)
 	}
+	redactor = redactor.With(tokens.AccessToken, tokens.RefreshToken)
 	if !tokens.AccessToken.Present() {
-		return 0, fmt.Errorf("redeem refresh token to revoke it: %w: no access token", ErrTokenResponseInvalid)
+		return 0, revokeSafeError("redeem refresh token to revoke it", fmt.Errorf("%w: no access token", ErrTokenResponseInvalid), redactor)
 	}
 	if err := e.Revoke(ctx, credential.Client.ID, tokens.AccessToken); err != nil {
-		return 0, fmt.Errorf("revoke refreshed access token: %w", err)
+		return 0, revokeSafeError("revoke refreshed access token", err, redactor)
 	}
 	return GrantRevoked, nil
+}
+
+func revokeSafeError(action string, err error, redactor secret.Redactor) error {
+	return redactedWrapError{
+		message: redactor.RedactDisplay(action + ": " + err.Error()),
+		cause:   err,
+	}
 }
 
 // refusalSays reports whether err is an HTTP 400 refusal whose detail

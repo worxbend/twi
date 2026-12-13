@@ -80,67 +80,68 @@ func runProfileShow(environ, args []string, stdout, stderr io.Writer) exitCode {
 	return exitOK
 }
 
-func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
+type profileSetOptions struct {
+	cfgPath string
+	name    string
+	colors  config.ThemeColors
+}
+
+func parseProfileSet(args []string, stdout, stderr io.Writer) (profileSetOptions, exitCode, bool) {
+	var o profileSetOptions
 	fs := flag.NewFlagSet("profile set", flag.ContinueOnError)
-	var cfgPath string
-	var background, foreground, accent, muted, border, surface, warning, errorColor, success string
-	addConfigFlag(fs, &cfgPath)
-	fs.StringVar(&background, "background", "", "custom theme background hex (only used with the 'custom' profile)")
-	fs.StringVar(&foreground, "foreground", "", "custom theme foreground hex")
-	fs.StringVar(&accent, "accent", "", "custom theme accent hex")
-	fs.StringVar(&muted, "muted", "", "custom theme muted hex")
-	fs.StringVar(&border, "border", "", "custom theme border hex")
-	fs.StringVar(&surface, "surface", "", "custom theme surface hex")
-	fs.StringVar(&warning, "warning", "", "custom theme warning hex")
-	fs.StringVar(&errorColor, "error", "", "custom theme error hex")
-	fs.StringVar(&success, "success", "", "custom theme success hex")
+	addConfigFlag(fs, &o.cfgPath)
+	fs.StringVar(&o.colors.Background, "background", "", "custom theme background hex (only used with the 'custom' profile)")
+	fs.StringVar(&o.colors.Foreground, "foreground", "", "custom theme foreground hex")
+	fs.StringVar(&o.colors.Accent, "accent", "", "custom theme accent hex")
+	fs.StringVar(&o.colors.Muted, "muted", "", "custom theme muted hex")
+	fs.StringVar(&o.colors.Border, "border", "", "custom theme border hex")
+	fs.StringVar(&o.colors.Surface, "surface", "", "custom theme surface hex")
+	fs.StringVar(&o.colors.Warning, "warning", "", "custom theme warning hex")
+	fs.StringVar(&o.colors.Error, "error", "", "custom theme error hex")
+	fs.StringVar(&o.colors.Success, "success", "", "custom theme success hex")
 	// The theme name is positional and flags may come before or after it:
 	// parse the leading flags, take the name, then parse what follows it.
 	if err := parseFlags(fs, args, stdout, stderr); err != nil {
-		return parseExit(err)
+		return o, parseExit(err), false
 	}
 	if fs.NArg() == 0 {
 		fmt.Fprintln(stderr, "usage: twi profile set <name> [--background '#rrggbb' --foreground '#rrggbb' --accent '#rrggbb' --muted '#rrggbb' --border '#rrggbb' --surface '#rrggbb' --warning '#rrggbb' --error '#rrggbb' --success '#rrggbb']")
-		return exitUsage
+		return o, exitUsage, false
 	}
-	name := strings.ToLower(strings.TrimSpace(fs.Arg(0)))
+	o.name = strings.ToLower(strings.TrimSpace(fs.Arg(0)))
 	if err := parseFlags(fs, fs.Args()[1:], stdout, stderr); err != nil {
-		return parseExit(err)
+		return o, parseExit(err), false
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintf(stderr, "unexpected profile set argument %q\n", fs.Arg(0))
-		return exitUsage
+		return o, exitUsage, false
 	}
-
-	if name != theme.ThemeCustom {
-		if _, ok := theme.Presets()[name]; !ok {
-			fmt.Fprintf(stderr, "unknown theme %q; run `twi profile list` for available names\n", name)
-			return exitUsage
+	if o.name != theme.ThemeCustom {
+		if _, ok := theme.Presets()[o.name]; !ok {
+			fmt.Fprintf(stderr, "unknown theme %q; run `twi profile list` for available names\n", o.name)
+			return o, exitUsage, false
 		}
+	}
+	return o, exitOK, true
+}
+
+func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
+	o, code, ok := parseProfileSet(args, stdout, stderr)
+	if !ok {
+		return code
 	}
 
 	// profile set edits the config file, so it loads the file alone: loading
 	// the env-merged config and writing it back would snapshot unrelated
 	// env-only values into config.toml.
-	cfg, err := config.LoadFileOnly(environ, config.Overrides{ConfigPath: cfgPath})
+	cfg, err := config.LoadFileOnly(environ, config.Overrides{ConfigPath: o.cfgPath})
 	if err != nil {
 		reportLoadConfigError(stderr, err)
 		return exitInternal
 	}
-	cfg.UI.ThemeName = name
-	if name == theme.ThemeCustom {
-		colors := []colorFlag{
-			{"background", &cfg.UI.ThemeCustom.Background, background},
-			{"foreground", &cfg.UI.ThemeCustom.Foreground, foreground},
-			{"accent", &cfg.UI.ThemeCustom.Accent, accent},
-			{"muted", &cfg.UI.ThemeCustom.Muted, muted},
-			{"border", &cfg.UI.ThemeCustom.Border, border},
-			{"surface", &cfg.UI.ThemeCustom.Surface, surface},
-			{"warning", &cfg.UI.ThemeCustom.Warning, warning},
-			{"error", &cfg.UI.ThemeCustom.Error, errorColor},
-			{"success", &cfg.UI.ThemeCustom.Success, success},
-		}
-		if err := applyColorFlags(colors); err != nil {
+	cfg.UI.ThemeName = o.name
+	if o.name == theme.ThemeCustom {
+		if err := applyCustomThemeFlags(&cfg.UI.ThemeCustom, o.colors); err != nil {
 			fmt.Fprintln(stderr, err)
 			return exitUsage
 		}
@@ -150,8 +151,22 @@ func runProfileSet(environ, args []string, stdout, stderr io.Writer) exitCode {
 		fmt.Fprintf(stderr, "save theme: %s\n", config.RedactDisplayValue(err.Error()))
 		return exitInternal
 	}
-	fmt.Fprintf(stdout, "theme set to %s\n", name)
+	fmt.Fprintf(stdout, "theme set to %s\n", o.name)
 	return exitOK
+}
+
+func applyCustomThemeFlags(dst *config.ThemeColors, src config.ThemeColors) error {
+	return applyColorFlags([]colorFlag{
+		{"background", &dst.Background, src.Background},
+		{"foreground", &dst.Foreground, src.Foreground},
+		{"accent", &dst.Accent, src.Accent},
+		{"muted", &dst.Muted, src.Muted},
+		{"border", &dst.Border, src.Border},
+		{"surface", &dst.Surface, src.Surface},
+		{"warning", &dst.Warning, src.Warning},
+		{"error", &dst.Error, src.Error},
+		{"success", &dst.Success, src.Success},
+	})
 }
 
 // colorFlag ties a `profile set` color flag to the custom-theme field it sets.

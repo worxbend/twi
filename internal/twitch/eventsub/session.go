@@ -39,6 +39,9 @@ func (c *Client) welcome(ctx context.Context, endpoint string) (*websocket.Conn,
 	defer cancel()
 	conn, _, err := websocket.Dial(bounded, endpoint, &websocket.DialOptions{HTTPClient: c.config.HTTPClient})
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, envelope{}, ctx.Err()
+		}
 		return nil, envelope{}, twitch.NewSafeError("EventSub WebSocket connection failed", err)
 	}
 	c.mu.Lock()
@@ -56,10 +59,13 @@ func (c *Client) welcome(ctx context.Context, endpoint string) (*websocket.Conn,
 		err = json.Unmarshal(data, &frame)
 	}
 	if err != nil || frame.Metadata.Type != "session_welcome" || frame.Payload.Session.ID == "" {
-		_ = conn.CloseNow()
-		c.mu.Lock()
-		delete(c.sockets, conn)
-		c.mu.Unlock()
+		c.closeSocket(conn)
+		if ctx.Err() != nil {
+			return nil, envelope{}, ctx.Err()
+		}
+		if err != nil {
+			return nil, envelope{}, twitch.NewSafeError("EventSub welcome missing or invalid", err)
+		}
 		return nil, envelope{}, errors.New("EventSub welcome missing or invalid")
 	}
 	return conn, frame, nil

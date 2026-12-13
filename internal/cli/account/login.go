@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
 	"log/slog"
 	"os"
@@ -12,8 +11,10 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 )
 
 const (
@@ -64,11 +65,10 @@ func (h Hooks) Login(ctx context.Context, in Invocation) exitCode {
 	}
 	defer closeLog()
 	report := &Reporter{Stdout: stdout, Stderr: stderr, logger: logger, redactor: parse.TwitchRedactor(cfg), Flow: opts.flow(), Account: opts.Account}
-	report.event(ctx, "start",
+	report.event(ctx, "start", append([]slog.Attr{
 		slog.Bool("dry_run", opts.dryRun),
-		slog.String("redirect_uri", redirectURI),
 		slog.Int64("timeout_ms", int64(opts.Timeout/time.Millisecond)),
-	)
+	}, debuglog.URLFields("redirect_uri", redirectURI)...)...)
 
 	if opts.dryRun {
 		printFlowDryRun(stdout, cfg, opts, redirectURI)

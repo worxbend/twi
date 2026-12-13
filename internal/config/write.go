@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +15,10 @@ import (
 
 // keyValueSeparator joins a key and its value in the flat config syntax twi
 // writes to files and prints in `twi config show`.
-const keyValueSeparator = " = "
+const (
+	keyValueSeparator  = " = "
+	maxConfigFileBytes = 1 << 20 // 1 MiB
+)
 
 // WriteNonSecretFile creates or updates the flat config file with non-secret
 // values from cfg. Existing secret keys and unknown lines are preserved
@@ -40,13 +45,12 @@ func WriteNonSecretFile(path string, cfg Config) error {
 }
 
 func writeFlatConfigUpdates(path string, order []string, updates map[string]string) error {
-	var existing string
-	data, err := os.ReadFile(path)
-	switch {
-	case err == nil:
-		existing = string(data)
-	case errors.Is(err, os.ErrNotExist):
-	default:
+	policy := privatefs.CredentialPolicy()
+	if err := policy.CheckReplaceTarget(path); err != nil {
+		return err
+	}
+	existing, err := readExistingConfig(path, policy)
+	if err != nil {
 		return err
 	}
 
@@ -68,13 +72,17 @@ func writeFlatConfigUpdates(path string, order []string, updates map[string]stri
 		return err
 	}
 
-	if len(lines) > 0 {
-		lines = append(lines, "")
-	}
+	var missing []string
 	for _, key := range order {
 		if !seen[key] {
-			lines = append(lines, key+keyValueSeparator+updates[key])
+			missing = append(missing, key+keyValueSeparator+updates[key])
 		}
+	}
+	if len(missing) > 0 {
+		if len(lines) > 0 && lines[len(lines)-1] != "" {
+			lines = append(lines, "")
+		}
+		lines = append(lines, missing...)
 	}
 
 	output := strings.Join(lines, "\n")
@@ -82,6 +90,36 @@ func writeFlatConfigUpdates(path string, order []string, updates map[string]stri
 		output += "\n"
 	}
 	return writeFilePrivate(path, []byte(output))
+}
+
+// readExistingConfig reads an existing config file without following symlinks,
+// checking its file type on the opened handle and bounding the read to
+// maxConfigFileBytes. A missing file returns an empty string without error.
+func readExistingConfig(path string, policy privatefs.Policy) (string, error) {
+	file, err := privatefs.OpenReadNoFollow(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if err := policy.CheckFileType(info); err != nil {
+		return "", err
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxConfigFileBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if int64(len(data)) > maxConfigFileBytes {
+		return "", fmt.Errorf("%w: config file exceeds %d bytes", privatefs.ErrTooLarge, maxConfigFileBytes)
+	}
+	return string(data), nil
 }
 
 func configLineKey(line string) (string, bool) {
@@ -104,8 +142,12 @@ func configLineKey(line string) (string, bool) {
 // its directory 0700 if missing. A config file may hold credentials, so the
 // temp file is checked against the credential rule before the rename.
 func writeFilePrivate(path string, data []byte) error {
+	policy := privatefs.CredentialPolicy()
+	if err := policy.CheckReplaceTarget(path); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return privatefs.CredentialPolicy().WriteAtomic(context.Background(), path, data, 0o600)
+	return policy.WriteAtomic(context.Background(), path, data, 0o600)
 }

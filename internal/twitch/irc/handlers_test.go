@@ -132,18 +132,21 @@ func TestConnectDisconnectsSessionThatRegistersAfterClose(t *testing.T) {
 			t.Fatal("session Connect was not called")
 		}
 
-		// The session is mid-dial: Close's Disconnect finds nothing open.
-		if err := client.Close(); err != nil {
-			t.Fatalf("Close returned error: %v", err)
-		}
+		// The session is mid-dial: Close's Disconnect finds nothing open, and
+		// Close waits for startSession to finish tearing down.
+		closedErr := make(chan error, 1)
+		go func() { closedErr <- client.Close() }()
+		synctest.Wait()
 		if got := session.disconnectCalls(); got != 1 {
 			t.Fatalf("disconnects after Close = %d, want 1", got)
 		}
 
-		// Registration completes after Close; the guard must tear the session
-		// down rather than leave it connected.
+		// Registration completes after Close started; the guard must tear the
+		// session down rather than leave it connected, letting Close finish.
 		close(session.onConnectGate)
-		synctest.Wait()
+		if err := <-closedErr; err != nil {
+			t.Fatalf("Close returned error: %v", err)
+		}
 		closed := false
 		for !closed {
 			select {

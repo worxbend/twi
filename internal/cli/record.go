@@ -35,60 +35,81 @@ func parseByteBudget(s string) (int64, error) {
 	}
 	return n, nil
 }
-func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
-	args, stdout, stderr := in.args, in.stdout, in.stderr
-	o := dataOptions{}
+
+type recordOptions struct {
+	dataOptions
+	retention time.Duration
+	maxBytes  int64
+	transport automation.Transport
+}
+
+func parseRecordOptions(args []string, stdout, stderr io.Writer) (recordOptions, exitCode, bool) {
+	o := recordOptions{}
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
-	addDataFlags(fs, &o, true)
+	addDataFlags(fs, &o.dataOptions, true)
 	retention := fs.Duration("retention", history.DefaultRetentionAge, "retained age")
 	budget := fs.String("max-bytes", defaultHistoryBudget, "target total store budget including WAL")
 	transport := (*automation.Transport)(fs.String("transport", string(automation.TransportIRC), "irc or eventsub"))
 	if err := parseFlags(fs, args, stdout, stderr); err != nil {
-		return parseExit(err)
+		return o, parseExit(err), false
 	}
-	if err := validateDataOptions(&o); err != nil {
-		dataDiagnostic(stderr, o, "invalid_arguments", err)
-		return exitUsage
+	if err := validateDataOptions(&o.dataOptions); err != nil {
+		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
+		return o, exitUsage, false
 	}
 	maxBytes, err := parseByteBudget(*budget)
 	if err != nil || *retention <= 0 || len(o.channels) == 0 || len(o.channels) > twitch.MaxJoinedChannels || (*transport == automation.TransportEventSub && len(o.channels) > twitch.MaxEventSubReadChannels) || fs.NArg() > 0 || !transport.IsReader() {
-		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("explicit channels, valid transport, positive retention and byte budget required"))
-		return exitUsage
+		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("explicit channels, valid transport, positive retention and byte budget required"))
+		return o, exitUsage, false
+	}
+	o.retention, o.maxBytes, o.transport = *retention, maxBytes, *transport
+	return o, exitOK, true
+}
+
+func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
+	stdout, stderr := in.stdout, in.stderr
+	o, code, ok := parseRecordOptions(in.args, stdout, stderr)
+	if !ok {
+		return code
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	_, stderr = dataStreams(ctx, stdout, stderr)
-	service, err := r.openReader(ctx, o.readerRequest(*transport, false))
+	serviceCtx, cancelService := context.WithCancel(ctx)
+	defer cancelService()
+	service, err := r.openReader(serviceCtx, o.readerRequest(o.transport, false))
 	if err != nil {
-		dataDiagnostic(stderr, o, "setup_failed", err)
+		dataDiagnostic(stderr, o.dataOptions, "setup_failed", err)
 		return classifyDataError(err)
 	}
-	events, err := service.Run(ctx)
+	events, err := service.Run(serviceCtx)
 	if err != nil {
-		dataDiagnostic(stderr, o, "connection_failed", err)
+		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
 		return classifyDataError(err)
 	}
+	defer drainChatService(cancelService, events)
 	store, err := r.openHistoryWriter(o.historyPath)
 	if err != nil {
-		dataDiagnostic(stderr, o, "storage_failed", err)
+		dataDiagnostic(stderr, o.dataOptions, "storage_failed", err)
 		return exitLocalIO
 	}
 	defer store.Close()
-	policy := history.Retention{Age: *retention, MaxBytes: maxBytes}
+	policy := history.Retention{Age: o.retention, MaxBytes: o.maxBytes}
 	if _, err = store.Prune(ctx, policy, false); err != nil {
-		dataDiagnostic(stderr, o, "storage_failed", err)
+		dataDiagnostic(stderr, o.dataOptions, "storage_failed", err)
 		return exitLocalIO
 	}
-	rec, err := capture.Open(ctx, store, o.selected, *transport, capture.Options{
+	rec, err := capture.Open(ctx, store, o.selected, o.transport, capture.Options{
 		Maintenance: &capture.Maintenance{Store: store, Retention: policy, Interval: recordMaintenanceInterval},
 	})
 	if err != nil {
-		dataDiagnostic(stderr, o, "invalid_arguments", err)
+		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return exitUsage
 	}
-	code := recordEvents(ctx, rec, events, o, stderr)
+	code = recordEvents(ctx, rec, events, o.dataOptions, stderr)
+	drainChatService(cancelService, events)
 	if err := rec.Close(); err != nil {
-		dataDiagnostic(stderr, o, "storage_failed", err)
+		dataDiagnostic(stderr, o.dataOptions, "storage_failed", err)
 		return exitLocalIO
 	}
 	return code
@@ -138,10 +159,7 @@ func reportRecordEvent(e chatservice.Event, o dataOptions, stderr io.Writer) (ex
 	switch e.Kind {
 	case chatservice.EventFailed:
 		dataDiagnostic(stderr, o, "connection_failed", e.Err)
-		if isAuthDataError(e.Err) {
-			return exitAuth, true
-		}
-		return exitUnavailable, true
+		return classifyDataError(e.Err), true
 	case chatservice.EventGap:
 		dataDiagnostic(stderr, o, "capture_gap", errors.New(string(e.Gap)))
 	}

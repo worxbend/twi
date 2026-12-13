@@ -171,6 +171,24 @@ func TestHelpViewStylesKeycapsWithoutChangingText(t *testing.T) {
 	}
 }
 
+func TestHelpLinesClampsNarrowAndZeroHeight(t *testing.T) {
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.press(tea.KeyPressMsg{Text: "?"})
+
+	if lines := helpLines(h.m, 30, 0); len(lines) != 0 {
+		t.Fatalf("helpLines(height=0) = %d lines, want 0", len(lines))
+	}
+	if lines := helpLines(h.m, 30, -1); len(lines) != 0 {
+		t.Fatalf("helpLines(height=-1) = %d lines, want 0", len(lines))
+	}
+	if lines := helpLines(h.m, 30, 2); len(lines) != 2 {
+		t.Fatalf("narrow expanded helpLines(height=2) = %d lines, want 2", len(lines))
+	}
+	if lines := helpLines(h.m, 100, 2); len(lines) != 2 {
+		t.Fatalf("wide expanded helpLines(height=2) = %d lines, want 2", len(lines))
+	}
+}
+
 // formRow is one unselected form row as styleFormLines draws it: the row
 // text, fitted to the pane width, in a single foreground on Surface.
 func formRow(tokens theme.Tokens, width int, text, foreground string, bold bool) string {

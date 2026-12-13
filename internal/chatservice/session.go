@@ -20,16 +20,20 @@ type Session struct {
 	closeErr error
 }
 
-// OpenSession adopts reader, including on failure. A failed startup closes it.
+// OpenSession adopts reader, including on failure. A failed startup closes it
+// and waits for the Connect goroutine to exit before returning.
 func OpenSession(parent, startup context.Context, reader Reader) (*Session, error) {
 	if reader == nil {
 		return nil, errors.New("missing Twitch chat transport")
 	}
 	ctx, cancel := context.WithCancel(parent)
 	session := &Session{Context: ctx, Reader: reader, cancel: cancel}
-	events, err := Connect(startup, ctx, reader)
+	events, pending, err := connectSession(startup, ctx, reader)
 	if err != nil {
 		_ = session.Close()
+		if pending != nil {
+			<-pending
+		}
 		return nil, err
 	}
 	session.Events = events
@@ -48,24 +52,33 @@ func (s *Session) Close() error {
 // Connect bounds startup while giving a transport its full session context.
 // It does not adopt reader; OpenSession owns cleanup on failure.
 func Connect(startup, lifetime context.Context, reader Reader) (<-chan twitch.Event, error) {
+	events, _, err := connectSession(startup, lifetime, reader)
+	return events, err
+}
+
+type connectResult struct {
+	events <-chan twitch.Event
+	err    error
+}
+
+// connectSession runs reader.Connect(lifetime) bounded by startup. When
+// startup or lifetime ends first, pending is non-nil so the caller can close
+// the session and wait for the Connect goroutine to return.
+func connectSession(startup, lifetime context.Context, reader Reader) (<-chan twitch.Event, <-chan connectResult, error) {
 	if err := startup.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	type result struct {
-		events <-chan twitch.Event
-		err    error
-	}
-	done := make(chan result, 1)
-	go func() { events, err := reader.Connect(lifetime); done <- result{events, err} }()
+	done := make(chan connectResult, 1)
+	go func() { events, err := reader.Connect(lifetime); done <- connectResult{events, err} }()
 	select {
 	case <-startup.Done():
-		return nil, startup.Err()
+		return nil, done, startup.Err()
 	case <-lifetime.Done():
-		return nil, lifetime.Err()
+		return nil, done, lifetime.Err()
 	case r := <-done:
 		if err := startup.Err(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return r.events, r.err
+		return r.events, nil, r.err
 	}
 }

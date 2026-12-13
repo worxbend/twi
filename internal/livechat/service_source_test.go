@@ -439,8 +439,8 @@ func TestIRCRejoinPanicBecomesConnectionFailure(t *testing.T) {
 
 func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {
 	t.Parallel()
-	source := &ServiceSource{parent: context.Background(), states: make(chan ConnectionState, 128)}
-	for range cap(source.states) {
+	source := &ServiceSource{parent: context.Background(), streams: sourceStreams{states: make(chan ConnectionState, 128)}}
+	for range cap(source.streams.states) {
 		source.emitState(context.Background(), ConnectionState{Status: ConnectionConnected, Detail: "old readiness"})
 	}
 	// A failed manual request has a canceled context, while the UI remains alive.
@@ -448,8 +448,8 @@ func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {
 	cancel()
 	source.emitState(request, ConnectionState{Status: ConnectionFailed, Detail: "terminal capability failure"})
 	found := false
-	for range cap(source.states) {
-		state := <-source.states
+	for range cap(source.streams.states) {
+		state := <-source.streams.states
 		if state.Status == ConnectionFailed && state.Detail == "terminal capability failure" {
 			found = true
 		}
@@ -460,14 +460,18 @@ func TestServiceCriticalStateSurvivesSaturatedQueue(t *testing.T) {
 }
 func TestServiceReadinessStatesAreNotDuplicated(t *testing.T) {
 	t.Parallel()
-	source := &ServiceSource{parent: context.Background(), states: make(chan ConnectionState, 128), readyChannels: map[string]bool{}}
+	source := &ServiceSource{
+		parent:  context.Background(),
+		streams: sourceStreams{states: make(chan ConnectionState, 128)},
+		gen:     generationState{readyChannels: map[string]bool{}},
+	}
 	for i := range 100 {
 		channel := fmt.Sprintf("channel_%d", i)
 		source.handle(context.Background(), chatservice.Event{Kind: chatservice.EventReady, Channel: channel})
 		source.handle(context.Background(), chatservice.Event{Kind: chatservice.EventReceived, Twitch: twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: channel}}})
 	}
-	if len(source.states) != 100 {
-		t.Fatalf("readiness queue=%d want100", len(source.states))
+	if len(source.streams.states) != 100 {
+		t.Fatalf("readiness queue=%d want100", len(source.streams.states))
 	}
 }
 
@@ -493,6 +497,50 @@ func TestServiceSourceCloseLeavesNoGoroutines(t *testing.T) {
 		synctest.Wait()
 		if _, open := <-source.Messages(); open {
 			t.Fatal("Close left Messages open")
+		}
+	})
+}
+
+type secretPanickingRecorder struct{ msg string }
+
+func (r secretPanickingRecorder) Offer(chatservice.Event)     { panic(r.msg) }
+func (secretPanickingRecorder) PartChannel(string, time.Time) {}
+func (secretPanickingRecorder) JoinChannel(string)            {}
+func (secretPanickingRecorder) Stop(time.Time)                {}
+func (secretPanickingRecorder) Errors() <-chan error          { return nil }
+
+func TestServiceSourcePanicRedactsLogsIncludesStackAndCancelsGeneration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const token = "oauth:abcdefghijklmnopqrstuvwxyz0123"
+		var logs bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		t.Cleanup(func() { slog.SetDefault(previous) })
+
+		reader := newFakeTwitchTransport(4)
+		source, err := NewServiceSource(context.Background(), func(context.Context) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{
+				Channels: twitchtest.MustChannels("alpha"),
+				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
+			})
+		}, "eventsub", secretPanickingRecorder{msg: "boom " + token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer source.Close()
+
+		reader.emit(twitch.Event{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "boom", Channel: "alpha", Text: "hi"}})
+		synctest.Wait()
+
+		if !reader.closedCalled() {
+			t.Fatal("panic did not cancel and close the underlying chatservice generation before Close")
+		}
+		logged := logs.String()
+		if strings.Contains(logged, token) {
+			t.Fatalf("panic log leaked token: %q", logged)
+		}
+		if !strings.Contains(logged, "stack=") {
+			t.Fatalf("panic log missing stack trace: %q", logged)
 		}
 	})
 }

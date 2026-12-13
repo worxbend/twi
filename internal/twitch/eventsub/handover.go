@@ -26,7 +26,7 @@ func (c *Client) dialReplacement(ctx context.Context, endpoint string, handover 
 	case handover <- readResult{socket, first, err}:
 	case <-ctx.Done():
 		if socket != nil {
-			_ = socket.CloseNow()
+			c.closeSocket(socket)
 		}
 	}
 }

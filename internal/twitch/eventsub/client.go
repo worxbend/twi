@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventstream"
 )
@@ -28,10 +29,12 @@ type Client struct {
 	closed    bool
 	config    Config
 	cancel    context.CancelFunc
+	done      chan struct{}
 	mu        sync.Mutex
 	started   bool
 	terminal  error
 	lease     *sendquota.ChannelLease
+	leaseErr  error
 	events    *eventstream.Sink
 	malformed atomic.Uint64
 	// acquirePermit takes the account's IRC join permit before a chat message
@@ -86,15 +89,16 @@ func NewClient(config Config) (*Client, error) {
 // discarded, oldest first, because the consumer could not keep up.
 func (c *Client) DroppedEvents() uint64 { return c.events.Dropped() }
 
-func (c *Client) Close() error {
+func (c *Client) stop() chan struct{} {
 	c.mu.Lock()
 	c.closed = true
 	cancel := c.cancel
+	done := c.done
 	sockets := make([]*websocket.Conn, 0, len(c.sockets))
 	for socket := range c.sockets {
 		sockets = append(sockets, socket)
+		delete(c.sockets, socket)
 	}
-	lease := c.lease
 	c.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -102,10 +106,33 @@ func (c *Client) Close() error {
 	for _, socket := range sockets {
 		_ = socket.CloseNow()
 	}
+	return done
+}
+
+func (c *Client) releaseLease() error {
+	c.mu.Lock()
+	lease := c.lease
+	c.lease = nil
+	c.mu.Unlock()
 	if lease != nil {
-		return lease.Close()
+		err := lease.Close()
+		c.mu.Lock()
+		c.leaseErr = err
+		c.mu.Unlock()
+		return err
 	}
-	return nil
+	c.mu.Lock()
+	err := c.leaseErr
+	c.mu.Unlock()
+	return err
+}
+
+func (c *Client) Close() error {
+	done := c.stop()
+	if done != nil {
+		<-done
+	}
+	return c.releaseLease()
 }
 
 func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
@@ -141,7 +168,7 @@ func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 		return nil, err
 	}
 	if err = c.subscribeAll(ctx, welcome.Payload.Session.ID); err != nil {
-		_ = conn.CloseNow()
+		c.closeSocket(conn)
 		_ = c.Close()
 		return nil, err
 	}
@@ -153,69 +180,122 @@ func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 		}
 		c.events.Emit(ctx, event)
 	}
-	go c.run(ctx, conn, welcome, emit)
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		c.closeSocket(conn)
+		_ = c.releaseLease()
+		return nil, context.Canceled
+	}
+	done := make(chan struct{})
+	c.done = done
+	c.mu.Unlock()
+	go c.run(ctx, conn, welcome, emit, done)
 	return c.events.C(), nil
 }
 
-func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope, emit func(twitch.Event)) {
+func (c *Client) run(ctx context.Context, conn *websocket.Conn, welcome envelope, emit func(twitch.Event), done chan struct{}) {
+	var workers sync.WaitGroup
+	defer close(done)
 	defer c.events.Close()
-	defer c.Close()
-	defer func() { _ = conn.CloseNow() }()
+	defer func() { _ = c.releaseLease() }()
+	defer workers.Wait()
+	defer c.stop()
+	leaseErrors := c.leaseErrors()
 	for _, channel := range c.config.Channels {
 		emit(twitch.Event{Kind: twitch.EventChannelReady, RoomState: twitch.RoomState{Channel: channel.Login, RoomID: channel.ID}})
 	}
 	results := make(chan readResult, 8)
-	go readFrames(ctx, conn, welcome.Payload.Session.Keepalive, results)
+	startReader := func(socket *websocket.Conn, keepalive int) {
+		workers.Go(func() { readFrames(ctx, socket, keepalive, results) })
+	}
+	startReader(conn, welcome.Payload.Session.Keepalive)
 	handover := make(chan readResult)
 	var switching bool
 	deliveries := newDeliveryDeduper()
+	startHandover := func(target string) {
+		switching = true
+		workers.Go(func() { c.dialReplacement(ctx, target, handover) })
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case err := <-c.lease.Errors():
+		case err := <-leaseErrors:
 			emit(twitch.Event{Kind: twitch.EventError, Err: err})
 			return
 		case replacement := <-handover:
 			switching = false
 			if replacement.err != nil {
-				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: c.config.Now().UTC(), Reason: "EventSub handover failed"}})
+				emit(c.disconnectEvent("EventSub handover failed", replacement.err))
 				return
 			}
 			conn = replacement.conn // the old socket stays open; see fromReplacedSocket
-			go readFrames(ctx, conn, replacement.frame.Payload.Session.Keepalive, results)
+			startReader(conn, replacement.frame.Payload.Session.Keepalive)
 		case result := <-results:
 			if result.conn != conn && !c.fromReplacedSocket(result) {
 				continue
 			}
 			if result.err != nil {
-				emit(twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: c.config.Now().UTC(), Reason: "EventSub connection lost"}})
+				emit(c.disconnectEvent("EventSub connection lost", result.err))
 				return
 			}
-			frame := result.frame
-			switch frame.Metadata.Type {
-			case "session_keepalive":
-			case "session_reconnect":
-				if switching {
-					continue
-				}
-				endpoint, err := validateReconnectURL(frame.Payload.Session.Reconnect, c.config.URL)
-				if err != nil {
-					emit(twitch.Event{Kind: twitch.EventError, Err: err})
-					return
-				}
-				switching = true
-				go c.dialReplacement(ctx, endpoint.String(), handover)
-			case "revocation":
-				emit(twitch.Event{Kind: twitch.EventError, Err: fmt.Errorf("EventSub subscription revoked (%s): %w", frame.Payload.Subscription.Status, twitch.ErrAuthFailed)})
+			reconnect := startHandover
+			if switching {
+				reconnect = nil
+			}
+			if !c.handleFrame(result.frame, deliveries, emit, reconnect) {
 				return
-			case "notification":
-				if deliveries.firstSeen(frame.Metadata.ID) {
-					c.deliverNotification(frame, emit)
-				}
 			}
 		}
 	}
+}
+
+func (c *Client) leaseErrors() <-chan error {
+	c.mu.Lock()
+	lease := c.lease
+	c.mu.Unlock()
+	if lease == nil {
+		return nil
+	}
+	return lease.Errors()
+}
+
+func (c *Client) disconnectEvent(reason string, err error) twitch.Event {
+	return twitch.Event{
+		Kind: twitch.EventConnection,
+		Connection: twitch.ConnectionEvent{
+			Type:   twitch.ConnectionEventDisconnect,
+			At:     c.config.Now().UTC(),
+			Reason: reason,
+			Err:    twitch.NewSafeError(reason, err),
+		},
+	}
+}
+
+func (c *Client) handleFrame(frame envelope, deliveries *deliveryDeduper, emit func(twitch.Event), startHandover func(string)) bool {
+	switch frame.Metadata.Type {
+	case "session_keepalive":
+	case "session_reconnect":
+		if startHandover == nil {
+			return true
+		}
+		endpoint, err := validateReconnectURL(frame.Payload.Session.Reconnect, c.config.URL)
+		if err != nil {
+			emit(twitch.Event{Kind: twitch.EventError, Err: err})
+			return false
+		}
+		startHandover(endpoint.String())
+	case "revocation":
+		status := textsafe.Display(frame.Payload.Subscription.Status)
+		emit(twitch.Event{Kind: twitch.EventError, Err: fmt.Errorf("EventSub subscription revoked (%s): %w", status, twitch.ErrAuthFailed)})
+		return false
+	case "notification":
+		if deliveries.firstSeen(frame.Metadata.ID) {
+			c.deliverNotification(frame, emit)
+		}
+	}
+	return true
 }
 
 // fromReplacedSocket reports whether run should handle result, read from a

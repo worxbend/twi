@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"strings"
@@ -88,6 +89,8 @@ func credentialErrorMatches(err error) []error {
 		fs.ErrPermission,
 		fs.ErrExist,
 		fs.ErrNotExist,
+		context.Canceled,
+		context.DeadlineExceeded,
 	} {
 		if errors.Is(err, candidate) {
 			matches = append(matches, candidate)

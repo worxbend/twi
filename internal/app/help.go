@@ -86,6 +86,9 @@ func helpLineRuns(line string, tokens theme.Tokens) []run {
 }
 
 func helpLines(m shellModel, width, height int) []string {
+	if height <= 0 {
+		return nil
+	}
 	source := m.sourceDetail
 	if source == "" {
 		source = "chat source"
@@ -109,31 +112,24 @@ func helpLines(m shellModel, width, height int) []string {
 		return []string{line}
 	}
 
-	// Below 38 columns there is no room for the generated groups, so the help
-	// falls back to a hand-picked set of the five keys that matter most on a
-	// very narrow terminal. This is a deliberate editorial choice rather than
-	// a projection of the keymap, which is why it is written out; checking the
-	// width first keeps it from looking like the generated lines are being
-	// discarded.
+	var lines []string
 	if width < 38 {
-		return []string{
+		// Below 38 columns fall back to a hand-picked set of core keys.
+		lines = []string{
 			" ctrl+p: commands",
 			" i/esc | tab | jk",
 			" ?: help | ctrl+c: quit",
 		}
-	}
-
-	// The wide help is generated from keyBindings so it cannot drift from the
-	// keymap. The three surfaces that document keys used to be three
-	// hand-maintained lists, and ctrl+e had already fallen out of all of them.
-	lines := []string{
-		helpGroupLine(keyGroupChat),
-		helpGroupLine(keyGroupChannels),
-		helpGroupLine(keyGroupView),
-		helpGroupLine(keyGroupSession) + " | " + source,
-		// Display toggles go last: when a short terminal truncates the help,
-		// the navigation keys are the ones that must survive.
-		helpGroupLine(keyGroupDisplay),
+	} else {
+		// Wide help is generated from keyBindings; display toggles go last so
+		// navigation keys survive truncation on short terminals.
+		lines = []string{
+			helpGroupLine(keyGroupChat),
+			helpGroupLine(keyGroupChannels),
+			helpGroupLine(keyGroupView),
+			helpGroupLine(keyGroupSession) + " | " + source,
+			helpGroupLine(keyGroupDisplay),
+		}
 	}
 	if len(lines) > height {
 		return lines[:height]

@@ -18,18 +18,18 @@ var updateRedactionSQL = flag.Bool("update", false, "rewrite testdata/redaction_
 const redactionSQLGolden = "testdata/redaction_sql.golden"
 
 func redactionSQLFragments() []struct{ name, sql string } {
-	legacy := &Store{schema: schemaRedactionPersisted - 1}
-	current := &Store{schema: schemaRedactionPersisted}
+	legacy := schemaRedactionPersisted - 1
+	current := schemaRedactionPersisted
 	return []struct{ name, sql string }{
 		{"legacyNoticeIdentity", legacyNoticeIdentitySQL(eventAlias)},
 		{"effectiveDeletedSQL", effectiveDeletedSQL(eventAlias)},
 		{"replyRedactionSQL", replyRedactionSQL()},
 		{"erasedNoticeSQL", erasedNoticeSQL},
 		{"legacyNoticeErasedSQL", legacyNoticeErasedSQL},
-		{"protectedPayloadColumns legacy", legacy.protectedPayloadColumns()},
-		{"protectedPayloadColumns current", current.protectedPayloadColumns()},
-		{"visibleMessageSQL legacy", legacy.visibleMessageSQL()},
-		{"visibleMessageSQL current", current.visibleMessageSQL()},
+		{"protectedPayloadColumns legacy", protectedPayloadColumns(legacy)},
+		{"protectedPayloadColumns current", protectedPayloadColumns(current)},
+		{"visibleMessageSQL legacy", visibleMessageSQL(legacy)},
+		{"visibleMessageSQL current", visibleMessageSQL(current)},
 		{"redactRowsSQL", redactRowsSQL("{predicate}")},
 		{"replyPreviewsSQL", replyPreviewsSQL("{parents}")},
 		{"searchSchemaDDL", searchSchemaDDL},

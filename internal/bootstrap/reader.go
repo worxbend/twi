@@ -38,7 +38,11 @@ func (w wiring) eventSubFactory(cfg config.Config, manager *runtimeauth.Manager,
 		if err != nil {
 			return nil, err
 		}
-		return eventsub.NewClient(eventsub.Config{ModeratorChannels: moderated, Scopes: manager.Scopes(), ConnectTimeout: connectTimeout, AccountLogin: manager.Identity().Login, UserID: manager.Identity().UserID, Subscriber: eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helixConfig)}, Channels: resolved, ExcludedChannels: excluded, Quota: w.quota})
+		client, err := eventsub.NewClient(eventsub.Config{ModeratorChannels: moderated, Scopes: manager.Scopes(), ConnectTimeout: connectTimeout, AccountLogin: manager.Identity().Login, UserID: manager.Identity().UserID, Subscriber: eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helixConfig)}, Channels: resolved, ExcludedChannels: excluded, Quota: w.quota})
+		if err != nil {
+			return nil, err
+		}
+		return client, nil
 	}, nil
 }
 
@@ -119,7 +123,11 @@ func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Re
 	factory := func(context.Context) (chatservice.Reader, error) {
 		ircCfg := headlessIRCConfig(manager, req.Channels)
 		ircCfg.Quota = w.quota
-		return irc.NewClient(ircCfg)
+		client, err := irc.NewClient(ircCfg)
+		if err != nil {
+			return nil, err
+		}
+		return client, nil
 	}
 	if req.Transport == automation.TransportEventSub {
 		var err error

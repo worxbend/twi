@@ -33,7 +33,7 @@ func (c *ServiceSource) handle(ctx context.Context, event chatservice.Event) {
 // handleReady marks a channel ready and reports it joined.
 func (c *ServiceSource) handleReady(ctx context.Context, event chatservice.Event) {
 	c.mu.Lock()
-	c.readyChannels[twitch.ChannelKey(event.Channel)] = true
+	c.gen.readyChannels[twitch.ChannelKey(event.Channel)] = true
 	c.mu.Unlock()
 	c.emitState(ctx, c.joinedState(event.Channel, event.At))
 }
@@ -53,8 +53,8 @@ func (c *ServiceSource) handleReceived(ctx context.Context, event chatservice.Ev
 func (c *ServiceSource) markRoomReady(ctx context.Context, room string, at time.Time) {
 	channel := twitch.ChannelKey(room)
 	c.mu.Lock()
-	alreadyReady := c.readyChannels[channel]
-	c.readyChannels[channel] = true
+	alreadyReady := c.gen.readyChannels[channel]
+	c.gen.readyChannels[channel] = true
 	c.mu.Unlock()
 	if !alreadyReady {
 		c.emitState(ctx, c.joinedState(channel, at))
@@ -76,20 +76,20 @@ func (c *ServiceSource) deliverTwitchEvent(ctx context.Context, e twitch.Event) 
 	case twitch.EventUserNotice:
 		c.deliverMessage(ctx, messageFromUserNotice(e.UserNotice))
 	case twitch.EventModeration:
-		if c.moderations.deliver(ctx, e.Moderation) {
+		if c.streams.moderations.deliver(ctx, e.Moderation) {
 			c.counters.dropped.Add(1)
 		}
 	case twitch.EventUserState:
-		offer(c.users, e.UserState)
+		offer(c.streams.users, e.UserState)
 	case twitch.EventMembership:
-		offer(c.memberships, e.Membership)
+		offer(c.streams.memberships, e.Membership)
 	}
 }
 
 // deliverMessage counts a message the full stream refused. Cancellation is
 // shutdown, not a drop.
 func (c *ServiceSource) deliverMessage(ctx context.Context, message twitch.ChatMessage) {
-	if !offer(c.messages, message) && ctx.Err() == nil {
+	if !offer(c.streams.messages, message) && ctx.Err() == nil {
 		c.counters.dropped.Add(1)
 	}
 }
@@ -100,7 +100,7 @@ func (c *ServiceSource) handleGap(ctx context.Context, event chatservice.Event) 
 	coverageEnded := event.Gap.InvalidatesReadiness()
 	if coverageEnded {
 		c.mu.Lock()
-		clear(c.readyChannels)
+		clear(c.gen.readyChannels)
 		c.mu.Unlock()
 	}
 	c.counters.dropped.Add(event.Lost)

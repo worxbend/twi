@@ -86,7 +86,7 @@ var channelListPaths = map[string]func(t *testing.T, value string) string{
 		return channelListResult(account.ValidateChannels(strings.Split(value, ",")))
 	},
 	"produce JSONL record": func(t *testing.T, value string) string {
-		o := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl"}
+		o := producerOptions{producerAuth: producerAuth{transport: automation.TransportHelix}, producerInput: producerInput{inputFormat: "jsonl"}}
 		record, err := json.Marshal(automation.ProducerInput{Channel: value, Text: "hi"})
 		if err != nil {
 			t.Fatal(err)

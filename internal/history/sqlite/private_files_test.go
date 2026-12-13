@@ -198,3 +198,25 @@ func assertMessage(t *testing.T, err error, want string) {
 		t.Fatalf("error = %v, want %q", err, want)
 	}
 }
+
+func TestAcquireWriterRejectsSymlinkAndInsecureFile(t *testing.T) {
+	dir := privateTempDir(t)
+	target := writeFileWithMode(t, dir, "target.db", 0o600)
+	link := filepath.Join(dir, "link.db")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	s := &Store{path: link}
+	t.Cleanup(func() { s.Close() })
+	if err := acquireWriter(s, modeWriterExisting); err == nil {
+		t.Fatal("acquireWriter followed symlink")
+	}
+	s.Close()
+
+	wide := writeFileWithMode(t, dir, "wide.db", 0o644)
+	s2 := &Store{path: wide}
+	t.Cleanup(func() { s2.Close() })
+	if err := acquireWriter(s2, modeWriterExisting); err == nil {
+		t.Fatal("acquireWriter accepted group/other-readable file")
+	}
+}

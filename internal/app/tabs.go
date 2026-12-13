@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/textsafe"
-	"github.com/worxbend/twi/internal/theme"
 )
 
 // switchToTab activates tab, closing any open overlay so the new screen
@@ -64,15 +63,8 @@ func tabBarLine(m shellModel, width int) string {
 		plain += strings.Repeat(" ", gap) + visibleContext
 	}
 
-	pillColor := tokens.Accent
-	if colors := theme.SeamlessGradient(tokens.Accent, gradientEndColor(m), 12); len(colors) > 0 {
-		pillColor = colors[gradientPhase(m, len(colors))%len(colors)]
-	}
-	pill := run{
-		Foreground: theme.ContrastCorrectedForeground(tokens.OnAccent, pillColor, tokens.Text),
-		Background: pillColor,
-		Bold:       true,
-	}
+	phase := gradientPhase(m, focusGradientSteps)
+	pill := run{Foreground: m.theme.focus.pillFG[phase], Background: m.theme.focus.colors[phase], Bold: true}
 
 	var spans []lineSpan
 	position := 1 // the run's leading space

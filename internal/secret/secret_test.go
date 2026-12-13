@@ -288,3 +288,51 @@ func TestRedactorRedactDisplayStripsControlsBeforeRedacting(t *testing.T) {
 		t.Fatalf("RedactDisplay = %q, want the secret redacted", got)
 	}
 }
+
+func TestRedactorWithPreservesPlaceholder(t *testing.T) {
+	redactor := NewRedactor().WithPlaceholder("[redacted]").With(NewSecret("tok"))
+	if got := redactor.Redact("tok"); got != "[redacted]" {
+		t.Fatalf("Redact(\"tok\") = %q, want %q", got, "[redacted]")
+	}
+	if got := redactor.Redact("tok and oauth:other"); got != "[redacted] and [redacted]" {
+		t.Fatalf("Redact with secret and pattern = %q, want %q", got, "[redacted] and [redacted]")
+	}
+}
+
+func TestRedactorRedactsURLEncodedBearerAndAuthorizationParams(t *testing.T) {
+	for _, tc := range []struct{ name, input, want string }{
+		{"encoded bearer", "Bearer%20tok", "Bearer%20" + RedactedSecret},
+		{"encoded bearer in query", "https://example.com?h=bearer%20tok&x=1", "https://example.com?h=bearer%20" + RedactedSecret + "&x=1"},
+		{"authorization param", "authorization=tok", "authorization=" + RedactedSecret},
+		{"authorization oauth encoded", "authorization=OAuth%20tok", "authorization=OAuth%20" + RedactedSecret},
+		{"authorization oauth space", "authorization=OAuth tok", "authorization=OAuth " + RedactedSecret},
+		{"authorization bearer encoded", "authorization=Bearer%20tok", "authorization=Bearer%20" + RedactedSecret},
+		{"authorization bearer space", "authorization=Bearer tok", "authorization=Bearer " + RedactedSecret},
+		{"authorization in query", "https://example.com/cb?authorization=OAuth%20tok&ok=1", "https://example.com/cb?authorization=OAuth%20" + RedactedSecret + "&ok=1"},
+		{"authorization quoted value", `authorization="OAuth tok"`, `authorization="OAuth ` + RedactedSecret + `"`},
+		{"prose authorization failed", "OAuth authorization failed", "OAuth authorization failed"},
+		{"prose authorization colon", "authorization: user denied", "authorization: user denied"},
+		{"prose authorization required", "authorization required", "authorization required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NewRedactor().Redact(tc.input); got != tc.want {
+				t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestContainsCredentialMarkerIncludesDeviceCode(t *testing.T) {
+	if !ContainsCredentialMarker("device_code", MarkerLoose) {
+		t.Error("ContainsCredentialMarker(\"device_code\", MarkerLoose) = false, want true")
+	}
+	if ContainsCredentialMarker("device_code", MarkerStrict) {
+		t.Error("ContainsCredentialMarker(\"device_code\", MarkerStrict) = true, want false")
+	}
+	if !ContainsCredentialMarker("device_code=tok", MarkerStrict) {
+		t.Error("ContainsCredentialMarker(\"device_code=tok\", MarkerStrict) = false, want true")
+	}
+	if !ContainsCredentialMarker("device-code=tok", MarkerStrict) {
+		t.Error("ContainsCredentialMarker(\"device-code=tok\", MarkerStrict) = false, want true")
+	}
+}

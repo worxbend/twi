@@ -245,13 +245,16 @@ func TestPreferencesFlushSurvivesStorePanic(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	saving := newPreferenceSaving(panickingPreferencesStore{})
-	saving.Seq = 1
+	_ = saving.Save("layout", config.Default().UI)
 	err := saving.Flush(context.Background(), config.Default().UI)
 	if err == nil || err.Error() != "internal error" {
 		t.Fatalf("flush = %v, want internal error", err)
 	}
 	if !strings.Contains(logs.String(), "save boom") {
 		t.Fatalf("panic log = %q, want the recovered value", logs.String())
+	}
+	if !strings.Contains(logs.String(), "stack=") {
+		t.Fatalf("panic log = %q, want stack trace", logs.String())
 	}
 }
 
@@ -274,5 +277,61 @@ func TestQuitGivesUpOnAHungPreferencesSave(t *testing.T) {
 
 	if got := quit.stderr.String(); !strings.Contains(got, "UI preferences may not be saved") {
 		t.Fatalf("stderr = %q, want it to report the abandoned save", got)
+	}
+}
+
+type gatedPreferencesStore struct {
+	recordingPreferencesStore
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *gatedPreferencesStore) Save(prefs config.UIPreferences) error {
+	close(s.started)
+	<-s.release
+	return s.recordingPreferencesStore.Save(prefs)
+}
+
+func TestSavePreferencesOnExitGrantsSaveWaitAfterCancelledContext(t *testing.T) {
+	store := &gatedPreferencesStore{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	released := false
+	releaseOnce := func() {
+		if !released {
+			released = true
+			close(store.release)
+		}
+	}
+	t.Cleanup(releaseOnce)
+
+	h := newPreferencesHarness(t, store)
+	_ = h.send(ctrlG)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var stderr bytes.Buffer
+	terminal := shellTerminal{stderr: &stderr, saveWait: time.Second}
+
+	done := make(chan struct{})
+	go func() {
+		savePreferencesOnExit(ctx, h.m, terminal)
+		close(done)
+	}()
+
+	select {
+	case <-store.started:
+		releaseOnce()
+	case <-done:
+		t.Fatalf("savePreferencesOnExit aborted on cancelled ctx before store saved: stderr=%q", stderr.String())
+	}
+	<-done
+
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty on successful exit save", stderr.String())
+	}
+	if got := store.savedLayouts(); len(got) != 1 || got[0] != display.LayoutGrouped {
+		t.Fatalf("saved layouts = %v, want [grouped]", got)
 	}
 }

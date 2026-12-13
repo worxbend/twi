@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
@@ -78,12 +79,16 @@ func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitc
 	refreshedAt := c.now().UTC()
 	refreshed, refreshErr := c.recovery.refresh(ctx, refreshedAt)
 	if refreshErr != nil {
-		c.logger.Log(ctx, "twitch.irc.auth_refresh.failed", slog.String("error", redactError(refreshErr.Error())))
+		if c.isClosed() {
+			return nil
+		}
+		c.logger.Log(ctx, "twitch.irc.auth_refresh.failed", slog.String("error", redactError(refreshErr.Error(), c.recovery.snapshot(&c.mu)...)))
 		return fmt.Errorf("refresh Twitch OAuth token after IRC auth failure: %w", refreshErr)
 	}
+	token := strings.TrimSpace(stripControlChars(refreshed.AccessToken.Reveal()))
+	c.logger.AddSecrets(secret.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
 	c.logger.Log(ctx, "twitch.irc.auth_refresh.succeeded", slog.Bool("refresh_token_updated", refreshed.RefreshTokenUpdated))
 
-	token := strings.TrimSpace(stripControlChars(refreshed.AccessToken.Reveal()))
 	c.mu.Lock()
 	c.token = token
 	c.recovery.secrets = append(c.recovery.secrets, secret.NewSecret(token), refreshed.AccessToken, refreshed.RefreshToken)
@@ -120,10 +125,7 @@ func (c *Client) persistOAuthRefresh(ctx context.Context, refreshed auth.Refresh
 // refreshPersistenceWarning redacts every credential this client has held:
 // the configured secrets and each token pair a refresh has minted since.
 func (c *Client) refreshPersistenceWarning(err error) string {
-	c.mu.RLock()
-	redactor := secret.NewRedactor(c.recovery.secrets...)
-	c.mu.RUnlock()
-	detail := redactError(redactor.Redact(err.Error()))
+	detail := redactError(err.Error(), c.recovery.snapshot(&c.mu)...)
 	return "warning: Twitch IRC refreshed OAuth credentials but could not save them (" + detail + "); using refreshed credentials in memory for this chat session only. Run `twi login` on a supported Unix platform or update env/config credentials before the next session."
 }
 
@@ -134,6 +136,13 @@ type authRecovery struct {
 	refresh   func(context.Context, time.Time) (auth.RefreshResult, error)
 	onRefresh func(context.Context, auth.RefreshResult) error
 	secrets   []secret.Secret
+}
+
+// snapshot returns a copy of every credential registered on r under mu.
+func (r *authRecovery) snapshot(mu *sync.RWMutex) []secret.Secret {
+	mu.RLock()
+	defer mu.RUnlock()
+	return append([]secret.Secret(nil), r.secrets...)
 }
 
 // available reports whether a rejected login can be refreshed and retried.

@@ -3,30 +3,37 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/history"
 	"strings"
 	"time"
+
+	"github.com/worxbend/twi/internal/history"
 )
+
+type readPage struct {
+	after, high int64
+	limit       int
+}
 
 func (s *Store) ReadAfter(ctx context.Context, q history.Query, after int64, limit int) ([]history.StoredRecord, int64, error) {
 	high, e := s.HighWater(ctx)
 	if e != nil {
 		return nil, after, e
 	}
-	return s.read(ctx, q, after, high, limit)
+	return read(ctx, s, q, readPage{after: after, high: high, limit: limit})
 }
 
-func (s *Store) read(ctx context.Context, q history.Query, after, high int64, limit int) ([]history.StoredRecord, int64, error) {
+func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]history.StoredRecord, int64, error) {
 	if e := q.Validate(); e != nil {
-		return nil, after, e
+		return nil, page.after, e
 	}
 	field, e := q.TimeField.Column()
 	if e != nil {
-		return nil, after, e
+		return nil, page.after, e
 	}
 	where := []string{"seq>?", "seq<=?"}
-	args := []any{after, high}
+	args := []any{page.after, page.high}
 	if len(q.Channels) > 0 {
 		channels, channelArgs := inList("channel", q.Channels)
 		where = append(where, channels)
@@ -41,7 +48,7 @@ func (s *Store) read(ctx context.Context, q history.Query, after, high int64, li
 		where = append(where, "("+strings.Join(ranges, " OR ")+")")
 	}
 	if !q.AllEvents {
-		where = append(where, s.visibleMessageSQL())
+		where = append(where, visibleMessageSQL(s.schema))
 	}
 	if !q.Since.IsZero() {
 		where = append(where, field+">=?")
@@ -51,27 +58,28 @@ func (s *Store) read(ctx context.Context, q history.Query, after, high int64, li
 		where = append(where, field+"<?")
 		args = append(args, q.Until.UnixNano())
 	}
-	query := "SELECT " + s.protectedPayloadColumns() + " FROM events e WHERE " + strings.Join(where, " AND ") + " ORDER BY seq"
+	cols := protectedPayloadColumns(s.schema)
+	query := "SELECT " + cols + " FROM events e WHERE " + strings.Join(where, " AND ") + " ORDER BY seq"
 	if q.Last > 0 {
-		where = append(where, s.visibleMessageSQL())
-		query = "SELECT seq,payload,deleted,reply_deleted FROM (SELECT " + s.protectedPayloadColumns() + ",row_number() OVER (PARTITION BY channel ORDER BY seq DESC) AS rank FROM events e WHERE " + strings.Join(where, " AND ") + ") WHERE rank<=? ORDER BY seq"
+		where = append(where, visibleMessageSQL(s.schema))
+		query = "SELECT seq,payload,deleted,reply_deleted FROM (SELECT " + cols + ",row_number() OVER (PARTITION BY channel ORDER BY seq DESC) AS rank FROM events e WHERE " + strings.Join(where, " AND ") + ") WHERE rank<=? ORDER BY seq"
 		args = append(args, q.Last)
 	}
-	if limit > 0 {
+	if page.limit > 0 {
 		query += " LIMIT ?"
-		args = append(args, limit)
+		args = append(args, page.limit)
 	}
 	rows, e := s.db.QueryContext(ctx, query, args...)
 	if e != nil {
-		return nil, after, e
+		return nil, page.after, e
 	}
 	defer rows.Close()
 	result, e := decodeEvents(rows, s.uuid)
 	if e != nil {
-		return nil, after, e
+		return nil, page.after, e
 	}
-	scan := high
-	if limit > 0 && len(result) == limit {
+	scan := page.high
+	if page.limit > 0 && len(result) == page.limit {
 		scan = result[len(result)-1].Seq
 	}
 	return result, scan, nil
@@ -83,7 +91,7 @@ func (s *Store) ReadThrough(ctx context.Context, q history.Query, after, high in
 	if limit <= 0 || limit > history.MaxPageSize {
 		return nil, after, fmt.Errorf("page size must be between 1 and %d", history.MaxPageSize)
 	}
-	return s.read(ctx, q, after, high, limit)
+	return read(ctx, s, q, readPage{after: after, high: high, limit: limit})
 }
 
 // Refresh enforces current moderation state before a buffered record is emitted.
@@ -94,7 +102,7 @@ func (s *Store) Refresh(ctx context.Context, r history.StoredRecord, all bool) (
 		columns = "e.payload," + effectiveDeletedSQL(eventAlias) + "," + replyRedactionSQL()
 	}
 	e := s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
-	if e == sql.ErrNoRows {
+	if errors.Is(e, sql.ErrNoRows) {
 		return r, false, history.ErrCursorExpired
 	}
 	if e != nil {
@@ -117,53 +125,77 @@ func (s *Store) TailBoundary(ctx context.Context, q history.Query) (history.Tail
 	if e := q.Validate(); e != nil {
 		return out, e
 	}
-	high, e := s.HighWater(ctx)
+	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return out, e
+	}
+	defer tx.Rollback()
+	high, e := highWater(ctx, tx)
 	if e != nil {
 		return out, e
 	}
 	out.HighWater = high
+	p := tailParams{query: q, high: high, visible: visibleMessageSQL(s.schema), now: s.now()}
 	for _, channel := range q.Channels {
-		var seq, received int64
-		e = s.db.QueryRowContext(ctx, "SELECT seq,received_at FROM events e WHERE channel=? AND seq<=? AND "+s.visibleMessageSQL()+" ORDER BY seq DESC LIMIT 1 OFFSET ?", channel, high, q.Last-1).Scan(&seq, &received)
-		if e != nil && e != sql.ErrNoRows {
+		if e = tailChannelBoundary(ctx, tx, channel, p, &out); e != nil {
 			return out, e
-		}
-		if e == sql.ErrNoRows {
-			var count int64
-			if e = s.db.QueryRowContext(ctx, "SELECT count(*) FROM events e WHERE channel=? AND seq<=? AND "+s.visibleMessageSQL(), channel, high).Scan(&count); e != nil {
-				return out, e
-			}
-			out.Counts[channel] = count
-			warning := fmt.Errorf("%w: #%s has %d of %d requested messages", history.ErrIncomplete, channel, count, q.Last)
-			if !q.AllowPartial {
-				return out, warning
-			}
-			out.Warnings = append(out.Warnings, warning)
-			if count == 0 {
-				out.Starts[channel] = high + 1
-				continue
-			}
-			if e = s.db.QueryRowContext(ctx, "SELECT seq,received_at FROM events e WHERE channel=? AND seq<=? AND "+s.visibleMessageSQL()+" ORDER BY seq LIMIT 1", channel, high).Scan(&seq, &received); e != nil {
-				return out, e
-			}
-		} else {
-			out.Counts[channel] = int64(q.Last)
-		}
-		out.Starts[channel] = seq
-		if e = s.db.QueryRowContext(ctx, "SELECT MIN(received_at) FROM events e WHERE channel=? AND seq>=? AND seq<=? AND "+s.visibleMessageSQL(), channel, seq, high).Scan(&received); e != nil {
-			return out, e
-		}
-		out.Received[channel] = fromNanos(received)
-		end := q.Until
-		if end.IsZero() {
-			end = s.now()
-		}
-		if e = s.CheckCoverage(ctx, []string{channel}, out.Received[channel], end); e != nil {
-			if !q.AllowPartial {
-				return out, e
-			}
-			out.Warnings = append(out.Warnings, e)
 		}
 	}
 	return out, nil
+}
+
+type tailParams struct {
+	query   history.Query
+	high    int64
+	visible string
+	now     time.Time
+}
+
+func tailChannelBoundary(ctx context.Context, db sqlQuerier, channel string, p tailParams, out *history.TailSelection) error {
+	var seq, received int64
+	e := db.QueryRowContext(ctx, "SELECT seq,received_at FROM events e WHERE channel=? AND seq<=? AND "+p.visible+" ORDER BY seq DESC LIMIT 1 OFFSET ?", channel, p.high, p.query.Last-1).Scan(&seq, &received)
+	if e != nil && !errors.Is(e, sql.ErrNoRows) {
+		return e
+	}
+	if errors.Is(e, sql.ErrNoRows) {
+		var count int64
+		if e = db.QueryRowContext(ctx, "SELECT count(*) FROM events e WHERE channel=? AND seq<=? AND "+p.visible, channel, p.high).Scan(&count); e != nil {
+			return e
+		}
+		out.Counts[channel] = count
+		warning := fmt.Errorf("%w: #%s has %d of %d requested messages", history.ErrIncomplete, channel, count, p.query.Last)
+		if !p.query.AllowPartial {
+			return warning
+		}
+		out.Warnings = append(out.Warnings, warning)
+		if count == 0 {
+			out.Starts[channel] = p.high + 1
+			return nil
+		}
+		if e = db.QueryRowContext(ctx, "SELECT seq,received_at FROM events e WHERE channel=? AND seq<=? AND "+p.visible+" ORDER BY seq LIMIT 1", channel, p.high).Scan(&seq, &received); e != nil {
+			return e
+		}
+	} else {
+		out.Counts[channel] = int64(p.query.Last)
+	}
+	out.Starts[channel] = seq
+	var minReceived sql.NullInt64
+	if e = db.QueryRowContext(ctx, "SELECT MIN(received_at) FROM events e WHERE channel=? AND seq>=? AND seq<=? AND "+p.visible, channel, seq, p.high).Scan(&minReceived); e != nil {
+		return e
+	}
+	if minReceived.Valid {
+		received = minReceived.Int64
+	}
+	out.Received[channel] = fromNanos(received)
+	end := p.query.Until
+	if end.IsZero() {
+		end = p.now
+	}
+	if e = checkCoverage(ctx, db, []string{channel}, coverageWindow{start: out.Received[channel], end: end, now: p.now}); e != nil {
+		if !p.query.AllowPartial {
+			return e
+		}
+		out.Warnings = append(out.Warnings, e)
+	}
+	return nil
 }

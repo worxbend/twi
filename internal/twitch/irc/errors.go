@@ -8,7 +8,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func credentialSafeError(err error) error {
+func credentialSafeError(err error, secrets ...secret.Secret) error {
 	if err == nil {
 		return nil
 	}
@@ -21,17 +21,13 @@ func credentialSafeError(err error) error {
 			errors.Join(twitch.ErrAuthFailed, err),
 		)
 	}
-	return twitch.NewSafeError("twitch IRC connection failed: "+redactError(err.Error()), err)
+	return twitch.NewSafeError("twitch IRC connection failed: "+redactError(err.Error(), secrets...), err)
 }
 
-// redactError makes a transport error safe to show and to log.
-//
-// It carries no secrets of its own, so it relies entirely on the patterns in
-// internal/secret. This used to run a second, wider oauth: pattern afterwards to
-// catch the quoted form Twitch uses in its IRC errors; that case now lives in
-// internal/secret with the rest of the policy.
-func redactError(value string) string {
-	return secret.NewRedactor().Redact(value)
+// redactError makes a transport error safe to show and to log, scrubbing both
+// explicit secrets and OAuth patterns as well as terminal control sequences.
+func redactError(value string, secrets ...secret.Secret) string {
+	return secret.NewRedactor(secrets...).RedactDisplay(value)
 }
 
 // errMissingChannel rejects a send, join, or depart that names no channel.

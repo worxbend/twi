@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -8,12 +9,16 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-var errDialSentinel = errors.New("dial sentinel")
+var (
+	errDialSentinel = errors.New("dial sentinel")
+	errReadSentinel = errors.New("read sentinel")
+)
 
 // TestProducerDialErrorKeepsCauseWithoutToken pins NET-009: a failed dial
 // keeps its cause for errors.Is and never prints the token.
@@ -56,4 +61,197 @@ func TestProducerWriteErrorKeepsCause(t *testing.T) {
 	if err.Error() != "IRC write outcome unknown" {
 		t.Fatalf("write error text = %q, want the fixed message", err.Error())
 	}
+}
+
+type errReadConn struct {
+	net.Conn
+	ready   <-chan struct{}
+	readErr error
+}
+
+func (c errReadConn) Read([]byte) (int, error) {
+	if c.ready != nil {
+		<-c.ready
+	}
+	return 0, c.readErr
+}
+
+// servePreRegistration reads CAP/PASS/NICK then runs reply before closing server.
+func servePreRegistration(server net.Conn, reply func(net.Conn)) <-chan struct{} {
+	registered := make(chan struct{})
+	go func() {
+		defer server.Close()
+		reader := bufio.NewReader(server)
+		for range 3 {
+			if _, err := reader.ReadString('\n'); err != nil {
+				close(registered)
+				return
+			}
+		}
+		close(registered)
+		if reply != nil {
+			reply(server)
+		}
+	}()
+	return registered
+}
+
+func TestProducerPrematureDisconnectIsTransientNotAuthFailed(t *testing.T) {
+	t.Parallel()
+	t.Run("premature EOF", func(t *testing.T) {
+		t.Parallel()
+		client, server := net.Pipe()
+		servePreRegistration(server, nil)
+		producer := newDialProducer(t, func(context.Context) (net.Conn, error) { return client, nil })
+
+		err := producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+		if err == nil || errors.Is(err, twitch.ErrAuthFailed) || twitch.IsAuthError(err) {
+			t.Fatalf("premature EOF err = %v, want transient non-auth error", err)
+		}
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("premature EOF err = %v, want io.EOF cause", err)
+		}
+	})
+
+	t.Run("read error before registration", func(t *testing.T) {
+		t.Parallel()
+		client, server := net.Pipe()
+		ready := servePreRegistration(server, nil)
+		producer := newDialProducer(t, func(context.Context) (net.Conn, error) {
+			return errReadConn{Conn: client, ready: ready, readErr: errReadSentinel}, nil
+		})
+
+		err := producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+		if err == nil || errors.Is(err, twitch.ErrAuthFailed) || twitch.IsAuthError(err) {
+			t.Fatalf("read error err = %v, want transient non-auth error", err)
+		}
+		if !errors.Is(err, errReadSentinel) {
+			t.Fatalf("read error err = %v, want errReadSentinel cause", err)
+		}
+	})
+
+	t.Run("login failure notice", func(t *testing.T) {
+		t.Parallel()
+		client, server := net.Pipe()
+		servePreRegistration(server, func(c net.Conn) {
+			_, _ = c.Write([]byte(":tmi.twitch.tv NOTICE * :Login authentication failed\r\n"))
+		})
+		producer := newDialProducer(t, func(context.Context) (net.Conn, error) { return client, nil })
+
+		err := producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+		if !errors.Is(err, twitch.ErrAuthFailed) || !twitch.IsAuthError(err) {
+			t.Fatalf("auth NOTICE err = %v, want twitch.ErrAuthFailed", err)
+		}
+	})
+}
+
+func TestProducerRejectsControlCharsInTokenBeforeDial(t *testing.T) {
+	t.Parallel()
+	const marker = "s3cr3t-token-marker"
+	cases := []struct {
+		name  string
+		token string
+	}{
+		{name: "crlf injection", token: marker + "\r\nPRIVMSG #victim :hi"},
+		{name: "trailing lf", token: marker + "\n"},
+		{name: "embedded cr", token: marker + "\rbar"},
+		{name: "nul control", token: marker + "\x00bar"},
+		{name: "c0 bell", token: marker + "\x07bar"},
+		{name: "del control", token: marker + "\x7fbar"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dialed := false
+			allow := func(context.Context, string) error { return nil }
+			noLease := func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil }
+			producer, err := NewProducer(context.Background(), ProducerConfig{
+				Login:           "bot",
+				Token:           func() string { return tt.token },
+				Dial:            func(context.Context) (net.Conn, error) { dialed = true; return nil, errors.New("must not dial") },
+				ReserveAuth:     allow,
+				ReserveJoin:     allow,
+				ReserveChannels: noLease,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer producer.Close()
+
+			err = producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+			if !errors.Is(err, twitch.ErrAuthFailed) {
+				t.Fatalf("Send err = %v, want twitch.ErrAuthFailed", err)
+			}
+			if dialed {
+				t.Fatal("invalid token opened a network connection")
+			}
+			if strings.Contains(err.Error(), "PRIVMSG") || strings.Contains(err.Error(), marker) {
+				t.Fatalf("Send error leaked token content: %q", err.Error())
+			}
+		})
+	}
+}
+
+func serveWelcomeUntilClosed(server net.Conn) <-chan struct{} {
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		defer server.Close()
+		reader := bufio.NewReader(server)
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			if strings.HasPrefix(strings.TrimSuffix(line, "\r\n"), "NICK ") {
+				_, _ = server.Write([]byte(":tmi.twitch.tv 001 bot :Welcome\r\n"))
+			}
+		}
+	}()
+	return closed
+}
+
+func TestProducerCloseDuringReserveChannelsReleasesLease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := sendquota.NewStore(t.TempDir(), nil)
+		client, server := net.Pipe()
+		serverClosed := serveWelcomeUntilClosed(server)
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		allow := func(context.Context, string) error { return nil }
+		producer, err := NewProducer(t.Context(), ProducerConfig{
+			Login: "bot", Token: func() string { return "fake-token" },
+			Dial:        func(context.Context) (net.Conn, error) { return client, nil },
+			ReserveAuth: allow, ReserveJoin: allow,
+			ReserveChannels: func(_ context.Context, login string, channels []string) (*sendquota.ChannelLease, error) {
+				close(entered)
+				<-release
+				return store.ReserveChannels(context.Background(), login, channels)
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		sendErr := make(chan error, 1)
+		go func() {
+			sendErr <- producer.Send(t.Context(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+		}()
+		<-entered
+
+		closeErr := make(chan error, 1)
+		go func() { closeErr <- producer.Close() }()
+		<-serverClosed
+
+		close(release)
+		if err := <-sendErr; !errors.Is(err, context.Canceled) {
+			t.Fatalf("Send err = %v, want context.Canceled", err)
+		}
+		if err := <-closeErr; err != nil {
+			t.Fatalf("Close err = %v, want nil", err)
+		}
+		if err := otherRooms(store, "other", 100); err != nil {
+			t.Fatalf("100 rooms after raced Close = %v, want raced lease closed", err)
+		}
+	})
 }

@@ -3,29 +3,46 @@ package cli
 import (
 	"errors"
 	"flag"
-	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/history"
-	"github.com/worxbend/twi/internal/twitch"
 	"io"
 	"strconv"
 	"time"
+
+	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/twitch"
 )
+
+type historySelection struct {
+	source     string
+	offset     string
+	since      string
+	until      string
+	timeField  string
+	after      string
+	cursorFile string
+	last       int
+	follow     bool
+	exit       bool
+	historical bool
+}
+
+type streamLimits struct {
+	count    int
+	duration time.Duration
+	idle     time.Duration
+}
 
 type consumeOptions struct {
 	dataOptions
-	source, offset, since, until, timeField, after, cursorFile, events string
-	transport                                                          automation.Transport
-	last, count                                                        int
-	follow, exit, allowPartial, textOnly                               bool
-	duration, idle                                                     time.Duration
-	historical                                                         bool
+	historySelection
+	streamLimits
+	events       string
+	transport    automation.Transport
+	allowPartial bool
+	textOnly     bool
 }
 
-// parseConsume parses the `twi consume` command line. It reports help and
-// flag syntax errors itself; the caller reports any other error.
-func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, error) {
-	o := consumeOptions{}
-	fs := flag.NewFlagSet("consume", flag.ContinueOnError)
+func addConsumeFlags(fs *flag.FlagSet, o *consumeOptions) {
 	addDataFlags(fs, &o.dataOptions, true)
 	fs.StringVar(&o.source, "source", "auto", "auto, live, or history")
 	fs.StringVar(&o.offset, "offset", "", "beginning, end, or -N")
@@ -48,33 +65,62 @@ func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, erro
 	fs.StringVar(&o.events, "events", "messages", "messages or all")
 	fs.BoolVar(&o.textOnly, "text-only", false, "text bodies only")
 	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportIRC), "irc or eventsub")
-	if e := parseFlags(fs, args, stdout, stderr); e != nil {
-		return o, e
+}
+
+// parseConsume parses the `twi consume` command line. It reports help and
+// flag syntax errors itself; the caller reports any other error.
+func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, error) {
+	o := consumeOptions{}
+	fs := flag.NewFlagSet("consume", flag.ContinueOnError)
+	addConsumeFlags(fs, &o)
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return o, parseConsumeFlagError(err)
 	}
-	fail := func(s string) (consumeOptions, error) { return o, errors.New(s) }
-	if e := validateDataOptions(&o.dataOptions); e != nil {
-		return o, e
+	if err := validateConsumeOptions(fs, &o); err != nil {
+		return o, err
+	}
+	return o, nil
+}
+
+func validateConsumeOptions(fs *flag.FlagSet, o *consumeOptions) error {
+	if err := validateDataOptions(&o.dataOptions); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
-		return fail("unexpected positional arguments")
+		return errors.New("unexpected positional arguments")
 	}
 	if len(o.channels) == 0 {
-		return fail("explicit channels required")
+		return errors.New("explicit channels required")
 	}
+	selected := countStartSelectors(o.historySelection)
+	if selected > 1 {
+		return errors.New("start selectors are mutually exclusive")
+	}
+	if err := validateConsumeLimits(fs, *o); err != nil {
+		return err
+	}
+	if err := validateConsumeHistory(o, selected); err != nil {
+		return err
+	}
+	return validateConsumeOutput(*o)
+}
+
+func countStartSelectors(s historySelection) int {
 	selected := 0
-	for _, s := range []string{o.offset, o.since, o.after} {
-		if s != "" {
+	for _, v := range []string{s.offset, s.since, s.after} {
+		if v != "" {
 			selected++
 		}
 	}
-	if o.last != 0 {
+	if s.last != 0 {
 		selected++
 	}
-	if selected > 1 {
-		return fail("start selectors are mutually exclusive")
-	}
+	return selected
+}
+
+func validateConsumeLimits(fs *flag.FlagSet, o consumeOptions) error {
 	if o.last < 0 || o.count < 0 || o.duration < 0 || o.idle < 0 {
-		return fail("counts and durations must be positive")
+		return errors.New("counts and durations must be positive")
 	}
 	var invalidPositive bool
 	fs.Visit(func(f *flag.Flag) {
@@ -88,57 +134,72 @@ func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, erro
 		}
 	})
 	if invalidPositive {
-		return fail("explicit counts and durations must be positive")
+		return errors.New("explicit counts and durations must be positive")
 	}
+	return nil
+}
+
+func validateConsumeHistory(o *consumeOptions, selected int) error {
 	if o.offset != "" && o.offset != "beginning" && o.offset != "end" {
-		n, e := strconv.Atoi(o.offset)
-		if e != nil || n >= 0 {
-			return fail("offset must be beginning, end, or -N")
+		n, err := strconv.Atoi(o.offset)
+		if err != nil || n >= 0 {
+			return errors.New("offset must be beginning, end, or -N")
 		}
 		if -n <= 0 {
-			return fail("negative offset is out of range")
+			return errors.New("negative offset is out of range")
 		}
 		o.last = -n
 	}
 	if o.source != "auto" && o.source != "live" && o.source != "history" {
-		return fail("invalid source")
+		return errors.New("invalid source")
 	}
 	o.historical = selected > 0 || o.cursorFile != "" || o.source == "history"
 	if o.source == "live" && o.historical {
-		return fail("live source rejects historical selectors")
+		return errors.New("live source rejects historical selectors")
 	}
 	if o.source == "history" && selected == 0 && o.cursorFile == "" {
-		return fail("history requires an initial selector or cursor file")
+		return errors.New("history requires an initial selector or cursor file")
 	}
 	if o.until != "" && (o.since == "" && o.offset != "beginning" || o.last > 0 || o.after != "" || o.cursorFile != "") {
-		return fail("until requires since or beginning")
+		return errors.New("until requires since or beginning")
 	}
 	if o.after != "" && o.cursorFile != "" {
-		return fail("after conflicts with cursor-file")
+		return errors.New("after conflicts with cursor-file")
 	}
 	if o.follow && o.exit {
-		return fail("follow conflicts with exit")
+		return errors.New("follow conflicts with exit")
 	}
 	if o.exit && !o.historical {
-		return fail("exit requires historical selection")
+		return errors.New("exit requires historical selection")
 	}
 	if !o.historical && o.historyPath != "" {
-		return fail("history path requires historical selection")
+		return errors.New("history path requires historical selection")
 	}
 	if _, err := history.ParseTimeField(o.timeField); err != nil {
-		return fail("time-field must be event or received")
+		return errors.New("time-field must be event or received")
 	}
+	return nil
+}
+
+func validateConsumeOutput(o consumeOptions) error {
 	if o.events != "messages" && o.events != "all" {
-		return fail("events must be messages or all")
+		return errors.New("events must be messages or all")
 	}
 	if o.textOnly && (o.format != "text" || o.events != "messages") {
-		return fail("text-only requires text message output")
+		return errors.New("text-only requires text message output")
 	}
 	if !o.transport.IsReader() {
-		return fail("invalid transport")
+		return errors.New("invalid transport")
 	}
 	if !o.historical && (len(o.channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.channels) > twitch.MaxEventSubReadChannels)) {
-		return fail("too many selected channels for reader transport")
+		return errors.New("too many selected channels for reader transport")
 	}
-	return o, nil
+	return nil
+}
+
+func parseConsumeFlagError(err error) error {
+	if errors.Is(err, errHelp) {
+		return errHelp
+	}
+	return errUsage
 }

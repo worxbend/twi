@@ -21,7 +21,7 @@ func (s *Store) Status(ctx context.Context) (history.StoreStatus, error) {
 	if out.RetentionAge, out.MaxBytes, e = policy(ctx, s.db); e != nil {
 		return out, e
 	}
-	if out.Bytes, e = s.storeBytes(); e != nil {
+	if out.Bytes, e = storeBytes(s.path); e != nil {
 		return out, e
 	}
 	if out.LowWater, out.HighWater, e = waterMarks(ctx, s.db); e != nil {

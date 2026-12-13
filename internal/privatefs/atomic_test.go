@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/worxbend/twi/internal/privatefs"
@@ -75,6 +76,18 @@ func TestReadFileNoFollow(t *testing.T) {
 	}
 	if _, err := policy.ReadFileNoFollow(symlinkToPrivateFile(t, resolvedTempDir(t)), 64); err == nil {
 		t.Fatal("ReadFileNoFollow(symlink) read through the link")
+	}
+}
+
+func TestReadFileNoFollowRejectsFIFOWithoutBlocking(t *testing.T) {
+	t.Parallel()
+	dir := resolvedTempDir(t)
+	fifo := filepath.Join(dir, "pipe")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("Mkfifo: %v", err)
+	}
+	if _, err := privatefs.CredentialPolicy().ReadFileNoFollow(fifo, 64); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("ReadFileNoFollow(fifo) = %v, want ErrInsecure", err)
 	}
 }
 

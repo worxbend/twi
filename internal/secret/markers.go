@@ -11,7 +11,7 @@ var credentialKeys = []string{
 	"oauth_token", "oauth-token",
 	"refresh_token", "refresh-token",
 	"client_secret", "client-secret",
-	"authorization_code", "code_verifier", "code_challenge",
+	"authorization_code", "device_code", "code_verifier", "code_challenge",
 	"state", "code",
 }
 

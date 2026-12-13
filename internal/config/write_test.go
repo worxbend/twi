@@ -1,10 +1,15 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 func TestWriteNonSecretFileCreatesConfigWithoutSecrets(t *testing.T) {
@@ -192,5 +197,92 @@ func TestWriteNonSecretFileLeavesOnlyAPrivateFile(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("config directory holds %d entries (%v), want only the config file", len(entries), err)
+	}
+}
+
+func TestWriteNonSecretFileRejectsSymlinkTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix symlink check")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.toml")
+	original := []byte("twitch_username = \"keep\"\n")
+	if err := os.WriteFile(target, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "config.toml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	err := WriteNonSecretFile(link, Default())
+	if !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("WriteNonSecretFile(symlink) = %v, want privatefs.ErrInsecure", err)
+	}
+	info, err := os.Lstat(link)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symlink replaced or missing: info=%v err=%v", info, err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("target modified: got=%q err=%v", got, err)
+	}
+}
+
+func TestWriteNonSecretFileRejectsOversizedExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	oversized := bytes.Repeat([]byte("a"), maxConfigFileBytes+1)
+	if err := os.WriteFile(path, oversized, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := WriteNonSecretFile(path, Default())
+	if !errors.Is(err, privatefs.ErrTooLarge) {
+		t.Fatalf("WriteNonSecretFile(oversized) = %v, want privatefs.ErrTooLarge", err)
+	}
+}
+
+func TestWriteNonSecretFileRepeatedSavesAreStable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	cfg := Default()
+	cfg.Twitch.Username = "viewer"
+
+	if err := WriteNonSecretFile(path, cfg); err != nil {
+		t.Fatalf("first WriteNonSecretFile: %v", err)
+	}
+	first, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := WriteNonSecretFile(path, cfg); err != nil {
+			t.Fatalf("save %d WriteNonSecretFile: %v", i+2, err)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(first) {
+			t.Fatalf("save %d changed file:\nfirst:\n%q\ngot:\n%q", i+2, string(first), string(got))
+		}
+		if strings.HasSuffix(string(got), "\n\n") {
+			t.Fatalf("save %d appended extra blank line:\n%q", i+2, string(got))
+		}
+	}
+
+	// Partial file that already ends with a blank line should not get a second blank separator.
+	partial := filepath.Join(t.TempDir(), "partial.toml")
+	if err := os.WriteFile(partial, []byte("# header\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteNonSecretFile(partial, cfg); err != nil {
+		t.Fatalf("partial WriteNonSecretFile: %v", err)
+	}
+	gotPartial, err := os.ReadFile(partial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(gotPartial), "# header\n\n\n") {
+		t.Fatalf("partial save doubled blank separator:\n%q", string(gotPartial))
 	}
 }

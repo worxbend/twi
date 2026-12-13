@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
+	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
 // The default store is the credential file of the runner's environment;
@@ -62,5 +63,17 @@ func TestDependenciesListAndShowNamedAccounts(t *testing.T) {
 	}
 	if strings.Contains(list.stdout+show.stdout+show.stderr, "work-access-secret") {
 		t.Fatal("account output leaked the saved token")
+	}
+}
+
+func TestAdapterFactoriesReturnUntypedNilOnError(t *testing.T) {
+	t.Parallel()
+	store, err := openCredentialStore(paths.FromEnviron(privateEnviron(t)), "-invalid")
+	if err == nil || store != nil {
+		t.Fatalf("openCredentialStore(-invalid) = (%#v, %v), want untyped nil interface and error", store, err)
+	}
+	client, err := newIRCClient(irc.Config{})
+	if err == nil || client != nil {
+		t.Fatalf("newIRCClient(empty) = (%#v, %v), want untyped nil interface and error", client, err)
 	}
 }

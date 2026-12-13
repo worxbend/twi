@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -134,7 +135,7 @@ func (r helixEmotesResponse) emotes() []twitch.EmoteMetadata {
 	for _, item := range r.Data {
 		metadata := twitch.EmoteMetadata{
 			ID:          strings.TrimSpace(item.ID),
-			Name:        strings.TrimSpace(item.Name),
+			Name:        strings.TrimSpace(textsafe.Display(item.Name)),
 			TemplateURL: strings.TrimSpace(r.Template),
 			ImageURL1X:  strings.TrimSpace(item.Images.URL1X),
 			ImageURL2X:  strings.TrimSpace(item.Images.URL2X),
@@ -180,8 +181,8 @@ func (r helixBadgesResponse) badges() []twitch.BadgeMetadata {
 			metadata := twitch.BadgeMetadata{
 				SetID:       setID,
 				ID:          strings.TrimSpace(version.ID),
-				Title:       strings.TrimSpace(version.Title),
-				Description: strings.TrimSpace(version.Description),
+				Title:       strings.TrimSpace(textsafe.Display(version.Title)),
+				Description: strings.TrimSpace(textsafe.Display(version.Description)),
 				ImageURL1X:  strings.TrimSpace(version.ImageURL1X),
 				ImageURL2X:  strings.TrimSpace(version.ImageURL2X),
 				ImageURL4X:  strings.TrimSpace(version.ImageURL4X),

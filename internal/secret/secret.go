@@ -8,8 +8,9 @@
 package secret
 
 import (
+	"cmp"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -33,7 +34,7 @@ var (
 	// separately because Go's regexp engine has no backreferences.
 	oauthQuotedTokenPattern = regexp.MustCompile(`(?i)oauth:("[^"]*"|'[^']*')`)
 	oauthTokenPattern       = regexp.MustCompile(`(?i)oauth:[^\s"'&?]+`)
-	bearerTokenPattern      = regexp.MustCompile(`(?i)(bearer\s+)[^\s"'&?]+`)
+	bearerTokenPattern      = regexp.MustCompile(`(?i)(bearer(?:\s+|%20))[^\s"'&?]+`)
 	credentialKeyPattern    = regexp.MustCompile(`(?i)(?P<key>` + keyAlternation(credentialKeys) + `)(?P<sep>["']?\s*[:=]\s*["']?)(?P<value>[^"'\s&?]+)`)
 	credentialKeyIndex      = 2 * credentialKeyPattern.SubexpIndex("key")
 	credentialSepIndex      = 2 * credentialKeyPattern.SubexpIndex("sep")
@@ -45,6 +46,12 @@ var (
 	// of prose such as "OAuth token invalid", which runtimeauth writes and
 	// which is worth keeping readable.
 	oauthHeaderPattern = regexp.MustCompile(`(?i)(authorization["']?\s*:\s*["']?oauth\s+)[^\s"'&?]+`)
+
+	// authorizationParamPattern catches credentials passed in an
+	// authorization=... query or form pair, with an optional OAuth or Bearer
+	// prefix separated by whitespace or %20. Requiring "=" leaves plain prose
+	// mentioning authorization untouched.
+	authorizationParamPattern = regexp.MustCompile(`(?i)(authorization["']?\s*=\s*["']?(?:(?:oauth|bearer)(?:\s+|%20))?)[^\s"'&?]+`)
 )
 
 // Secret wraps a sensitive auth value. Its default string formatting is
@@ -148,7 +155,8 @@ func (r Redactor) With(secrets ...Secret) Redactor {
 	if len(secrets) == 0 {
 		return r
 	}
-	return Redactor{secrets: mergeSecretStrings(r.secrets, secrets)}
+	r.secrets = mergeSecretStrings(r.secrets, secrets)
+	return r
 }
 
 // Redact removes known OAuth credential patterns and the explicit secrets
@@ -166,6 +174,7 @@ func (r Redactor) Redact(value string) string {
 	value = oauthTokenPattern.ReplaceAllString(value, marker)
 	value = bearerTokenPattern.ReplaceAllString(value, "${1}"+marker)
 	value = oauthHeaderPattern.ReplaceAllString(value, "${1}"+marker)
+	value = authorizationParamPattern.ReplaceAllString(value, "${1}"+marker)
 	return redactCredentialKeys(value, marker)
 }
 
@@ -294,8 +303,8 @@ func mergeSecretStrings(known []string, secrets []Secret) []string {
 		}
 	}
 
-	sort.Slice(values, func(i, j int) bool {
-		return len(values[i]) > len(values[j])
+	slices.SortStableFunc(values, func(a, b string) int {
+		return cmp.Compare(len(b), len(a))
 	})
 	return values
 }

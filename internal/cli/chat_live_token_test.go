@@ -150,3 +150,32 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 	}
 	assertOutputDoesNotContain(t, run.stdout+run.stderr, "oauth:secret-token", "secret-token", "client-secret")
 }
+
+func TestLiveChatTokenValidationRedactsControlSplitSecrets(t *testing.T) {
+	t.Parallel()
+	cfg := config.Default()
+	cfg.Twitch.Username = "viewer"
+	cfg.Twitch.OAuthToken = secret.NewSecret("oauth:secret-token")
+	cfg.Twitch.ClientSecret = secret.NewSecret("client-secret")
+
+	transient := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Err: errors.New("failed for sec\x1bret-token and client-\x1bsecret"),
+	})
+	_, warning, err := validateLiveChatToken(context.Background(), cfg, transient)
+	if err != nil {
+		t.Fatalf("transient validation returned err = %v, want warning", err)
+	}
+	assertOutputDoesNotContain(t, warning, "secret-token", "client-secret", "\x1b")
+
+	malformed := twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
+		Result: auth.TokenValidationResult{
+			Status: auth.TokenValidationMalformed,
+			Detail: "rejected sec\x1bret-token and access_\x1btoken=leaked-val",
+		},
+	})
+	_, _, err = validateLiveChatToken(context.Background(), cfg, malformed)
+	if err == nil {
+		t.Fatal("malformed validation error = nil, want error")
+	}
+	assertOutputDoesNotContain(t, err.Error(), "secret-token", "leaked-val", "\x1b")
+}

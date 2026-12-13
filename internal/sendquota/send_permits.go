@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -25,7 +25,7 @@ func (r Role) valid() bool      { return r == RoleNormal || r.Privileged() }
 
 type permitRecord struct {
 	Role          Role      `json:"role,omitempty"`
-	ExplicitUntil time.Time `json:"explicit_until,omitempty"`
+	ExplicitUntil time.Time `json:"explicit_until,omitzero"`
 	At            time.Time `json:"at"`
 	Channel       string    `json:"channel"`
 	Until         time.Time `json:"until"`
@@ -193,7 +193,7 @@ func accountWindowDelay(recent []time.Time, role Role, now time.Time) time.Durat
 	if len(recent) < limit {
 		return 0
 	}
-	sort.Slice(recent, func(i, j int) bool { return recent[i].Before(recent[j]) })
+	slices.SortFunc(recent, time.Time.Compare)
 	return 30*time.Second - now.Sub(recent[len(recent)-limit])
 }
 

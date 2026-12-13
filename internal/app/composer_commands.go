@@ -30,8 +30,7 @@ func channelsCommand(m *shellModel, state *channelState, draft string) (tea.Cmd,
 	if channel == "" {
 		return openChannelPicker(m), true
 	}
-	openChannel(m, channel)
-	return nil, true
+	return openChannel(m, channel), true
 }
 
 // requireOpenChannel claims every draft while no channel is open, keeping

@@ -206,3 +206,32 @@ func TestRosterEvictionIsBatchedPastTheCap(t *testing.T) {
 		t.Fatal("eviction dropped one-more, the just-added entry")
 	}
 }
+
+func TestRosterActiveCountHandlesZeroNowAndPresentEviction(t *testing.T) {
+	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	roster := NewRoster()
+	roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "stale", Timestamp: now.Add(-2 * rosterActiveWindow)})
+	if got := roster.ActiveCount(time.Time{}); got != 0 {
+		t.Fatalf("ActiveCount(zero) without membership = %d, want 0", got)
+	}
+
+	// Duplicate joins, parts of absent users, and eviction must keep presentCount exact.
+	roster.ObserveMembership(twitch.MembershipEvent{Type: twitch.MembershipJoin, Login: "alice", At: now})
+	roster.ObserveMembership(twitch.MembershipEvent{Type: twitch.MembershipJoin, Login: "alice", At: now.Add(time.Second)})
+	roster.ObserveMembership(twitch.MembershipEvent{Type: twitch.MembershipPart, Login: "ghost", At: now.Add(2 * time.Second)})
+	if got := roster.ActiveCount(time.Time{}); got != 2 {
+		t.Fatalf("ActiveCount(zero) with membership = %d, want 2 (stale speaker + alice)", got)
+	}
+
+	evictedRoster := NewRoster()
+	for i := 0; i < rosterMaxEntries+rosterEvictionSlack+1; i++ {
+		evictedRoster.ObserveMembership(twitch.MembershipEvent{
+			Type:  twitch.MembershipJoin,
+			Login: "user" + strconv.Itoa(i),
+			At:    now.Add(time.Duration(i) * time.Second),
+		})
+	}
+	if got := evictedRoster.ActiveCount(now); got != rosterMaxEntries {
+		t.Fatalf("ActiveCount after eviction = %d, want %d", got, rosterMaxEntries)
+	}
+}

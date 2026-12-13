@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sync"
 
 	"github.com/worxbend/twi/internal/app"
@@ -13,45 +14,70 @@ import (
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+func logChatFailure(ctx context.Context, logger debuglog.Logger, stderr io.Writer, prefix string, err error) {
+	logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
+	if prefix != "" {
+		fmt.Fprintf(stderr, "%s: %s\n", prefix, config.RedactDisplayValue(err.Error()))
+		return
+	}
+	fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+}
+
 // runHistoryChat runs the TUI over the recorded history at opts.historyPath;
 // opts.allowSend adds the acknowledged sender of opts.account.
 func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) exitCode {
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
+	if !ok {
+		return exitInternal
+	}
+	defer closeLog()
+	logger.Log(ctx, "cli.chat.start", slog.Bool("mock", false), slog.String("source", "history"), slog.Int("channel_count", len(cfg.Chat.DefaultChannels)))
 	source, err := livechat.NewHistorySource(ctx, r.historySourceOpener(opts.historyPath), cfg.Chat.DefaultChannels, cfg.Chat.ScrollbackLimit)
 	if err != nil {
-		fmt.Fprintf(stderr, "history attachment: %s\n", config.RedactDisplayValue(err.Error()))
+		logChatFailure(ctx, logger, stderr, "history attachment", err)
 		return exitLocalIO
 	}
-	defer source.Close()
 	var display livechat.Source = source
+	defer func() { _ = display.Close() }()
 	if opts.allowSend {
 		sender, code := r.chatSender(ctx, cfg, opts.account, stderr)
 		if sender == nil {
+			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
 		}
 		display = &historySendingSource{HistorySource: source, acknowledgedSender: sender}
 		cfg.Twitch.Username = sender.delivery.Identity().Login
 	}
-	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, SourceDetail: "local history"}); err != nil {
-		fmt.Fprintf(stderr, "history chat: %s\n", config.RedactDisplayValue(err.Error()))
+	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), SourceDetail: "local history"})
+	if err := r.runLiveChat(stdout, cfg, display, clientOpts); err != nil {
+		logChatFailure(ctx, logger, stderr, "history chat", err)
 		return exitInternal
 	}
+	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false), slog.String("source", "history"))
 	return exitOK
 }
 
 func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
+	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
+	if !ok {
+		return exitInternal
+	}
+	defer closeLog()
+	logger.Log(ctx, "cli.chat.start", slog.Bool("mock", false), slog.String("source", string(opts.transport)), slog.Int("channel_count", len(cfg.Chat.DefaultChannels)))
 	channels, err := recordedChannels(cfg, opts.recordHistory)
 	if err != nil {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		logChatFailure(ctx, logger, stderr, "", err)
 		return exitLocalIO
 	}
 	recorder, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, opts.transport)
 	if err != nil {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		logChatFailure(ctx, logger, stderr, "", err)
 		return exitLocalIO
 	}
 	defer func() {
@@ -64,25 +90,28 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: defaultConnectTimeout})
 	}, opts.transport, recorder)
 	if err != nil {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+		logChatFailure(ctx, logger, stderr, "", err)
 		return classifyDataError(err)
 	}
-	defer source.Close()
+	var display livechat.Source = source
+	defer func() { _ = display.Close() }()
 	if login := source.Identity().Login; login != "" {
 		cfg.Twitch.Username = login
 	}
-	var display livechat.Source = source
 	if opts.allowSend {
 		sender, code := r.chatSender(ctx, cfg, opts.account, stderr)
 		if sender == nil {
+			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
 		}
 		display = &serviceSendingSource{ServiceSource: source, acknowledgedSender: sender}
 	}
-	if err := r.runLiveChat(stdout, cfg, display, app.ClientOptions{Context: ctx, Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)}); err != nil {
-		fmt.Fprintln(stderr, config.RedactDisplayValue(err.Error()))
+	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)})
+	if err := r.runLiveChat(stdout, cfg, display, clientOpts); err != nil {
+		logChatFailure(ctx, logger, stderr, "", err)
 		return exitInternal
 	}
+	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false), slog.String("source", string(opts.transport)))
 	return exitOK
 }
 
@@ -114,8 +143,22 @@ func (d historyDeps) openChatRecorder(ctx context.Context, path string, channels
 }
 
 type acknowledgedSender struct {
-	delivery *producer.Service
-	mu       sync.Mutex
+	delivery  *producer.Service
+	mu        sync.Mutex
+	closeOnce sync.Once
+	closeErr  error
+}
+
+func (s *acknowledgedSender) Close() error {
+	if s == nil || s.delivery == nil {
+		return nil
+	}
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.closeErr = s.delivery.Close()
+	})
+	return s.closeErr
 }
 
 func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequest) (livechat.SendResult, error) {
@@ -182,6 +225,7 @@ func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Sou
 	}
 	ircSource, ok := source.(*livechat.IRCSource)
 	if !ok {
+		_ = sender.Close()
 		_ = source.Close()
 		fmt.Fprintln(stderr, "acknowledged sends require the shared IRC source")
 		return nil, exitUsage
@@ -206,10 +250,28 @@ type historySendingSource struct {
 	*livechat.HistorySource
 	*acknowledgedSender
 }
+
+func (s *historySendingSource) Close() error {
+	var sourceErr error
+	if s.HistorySource != nil {
+		sourceErr = s.HistorySource.Close()
+	}
+	return errors.Join(sourceErr, s.acknowledgedSender.Close())
+}
+
 type serviceSendingSource struct {
 	*livechat.ServiceSource
 	*acknowledgedSender
 }
+
+func (s *serviceSendingSource) Close() error {
+	var sourceErr error
+	if s.ServiceSource != nil {
+		sourceErr = s.ServiceSource.Close()
+	}
+	return errors.Join(sourceErr, s.acknowledgedSender.Close())
+}
+
 type ircSendingSource struct {
 	*livechat.IRCSource
 	sender *acknowledgedSender
@@ -217,4 +279,12 @@ type ircSendingSource struct {
 
 func (s *ircSendingSource) Send(ctx context.Context, request livechat.SendRequest) (livechat.SendResult, error) {
 	return s.sender.Send(ctx, request)
+}
+
+func (s *ircSendingSource) Close() error {
+	var sourceErr error
+	if s.IRCSource != nil {
+		sourceErr = s.IRCSource.Close()
+	}
+	return errors.Join(sourceErr, s.sender.Close())
 }

@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"syscall"
+	"time"
+
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/output"
-	"io"
-	"syscall"
-	"time"
 )
 
 func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
@@ -18,7 +19,7 @@ func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 	stdout, stderr := in.stdout, in.stderr
 	o, err := parseConsume(in.args, stdout, stderr)
 	if err != nil {
-		if !errors.Is(err, errHelp) {
+		if !errors.Is(err, errHelp) && !errors.Is(err, errUsage) {
 			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		}
 		return parseExit(err)
@@ -51,69 +52,178 @@ func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
 		return classifyDataError(err)
 	}
+	defer drainChatService(cancel, events)
 	return consumeLive(ctx, o, events, stdout, stderr)
 }
-func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservice.Event, stdout, stderr io.Writer) exitCode {
-	ready := map[string]bool{}
-	excluded := map[string]bool{}
+
+// drainChatService cancels the reader's context and drains its event channel
+// so chatservice.Service.run closes its transport and channel lease before
+// the command returns.
+func drainChatService(cancel context.CancelFunc, events <-chan chatservice.Event) {
+	cancel()
+	for range events {
+	}
+}
+
+type liveConsumer struct {
+	o        consumeOptions
+	stdout   io.Writer
+	stderr   io.Writer
+	ready    map[string]bool
+	excluded map[string]bool
+	selected map[string]bool
+	wanted   int
+	pending  []automation.Record
+	emitted  int
+	idle     *time.Timer
+	idleC    <-chan time.Time
+}
+
+func newLiveConsumer(o consumeOptions, stdout, stderr io.Writer) *liveConsumer {
 	selected := make(map[string]bool, len(o.channels))
 	for _, ch := range o.channels {
 		selected[ch] = true
 	}
-	wanted := len(o.channels)
-	pending := []automation.Record{}
-	emitted := 0
-	var idle *time.Timer
-	var idleC <-chan time.Time
-	defer func() {
-		if idle != nil {
-			idle.Stop()
-		}
-	}()
-	emit := func(r automation.Record) (exitCode, bool) {
-		if !o.eventsAll() && r.Type != automation.RecordTypeMessage {
-			return exitOK, false
-		}
-		if err := output.Write(stdout, r, o.format, o.textOnly); err != nil {
-			if ctx.Err() != nil {
-				return exitOK, true
-			}
-			if errors.Is(err, syscall.EPIPE) {
-				return exitOK, true
-			}
-			dataDiagnostic(stderr, o.dataOptions, "output_failed", err)
-			return exitLocalIO, true
-		}
-		emitted++
-		if idle != nil {
-			idle.Reset(o.idle)
-		}
-		return exitOK, o.count > 0 && emitted >= o.count
+	return &liveConsumer{
+		o:        o,
+		stdout:   stdout,
+		stderr:   stderr,
+		ready:    map[string]bool{},
+		excluded: map[string]bool{},
+		selected: selected,
+		wanted:   len(o.channels),
 	}
-	flush := func() (exitCode, bool) {
-		if len(ready) < wanted {
-			return exitOK, false
-		}
+}
 
-		if o.idle > 0 && idle == nil {
-			idle = time.NewTimer(o.idle)
-			idleC = idle.C
-		}
-		for _, r := range pending {
-			if code, done := emit(r); done {
-				return code, true
-			}
-		}
-		pending = nil
+func (c *liveConsumer) stop() {
+	if c.idle != nil {
+		c.idle.Stop()
+	}
+}
 
+func (c *liveConsumer) emit(ctx context.Context, r automation.Record) (exitCode, bool) {
+	if !c.o.eventsAll() && r.Type != automation.RecordTypeMessage {
 		return exitOK, false
 	}
+	if err := output.Write(c.stdout, r, c.o.format, c.o.textOnly); err != nil {
+		if ctx.Err() != nil || errors.Is(err, syscall.EPIPE) {
+			return exitOK, true
+		}
+		dataDiagnostic(c.stderr, c.o.dataOptions, "output_failed", err)
+		return exitLocalIO, true
+	}
+	c.emitted++
+	if c.idle != nil {
+		c.idle.Reset(c.o.idle)
+	}
+	return exitOK, c.o.count > 0 && c.emitted >= c.o.count
+}
 
+func (c *liveConsumer) flush(ctx context.Context) (exitCode, bool) {
+	if len(c.ready) < c.wanted {
+		return exitOK, false
+	}
+	if c.o.idle > 0 && c.idle == nil {
+		c.idle = time.NewTimer(c.o.idle)
+		c.idleC = c.idle.C
+	}
+	for _, r := range c.pending {
+		if code, done := c.emit(ctx, r); done {
+			return code, true
+		}
+	}
+	c.pending = nil
+	return exitOK, false
+}
+
+func (c *liveConsumer) handleEvent(ctx context.Context, e chatservice.Event) (exitCode, bool) {
+	switch e.Kind {
+	case chatservice.EventFailed:
+		if ctx.Err() != nil {
+			return exitOK, true
+		}
+		dataDiagnostic(c.stderr, c.o.dataOptions, "channel_unavailable", e.Err)
+		return classifyDataError(e.Err), true
+	case chatservice.EventGap:
+		return c.onGap(e)
+	case chatservice.EventUnavailable:
+		return c.onUnavailable(ctx, e)
+	case chatservice.EventReady:
+		if c.excluded[e.Channel] {
+			return exitOK, false
+		}
+		c.ready[e.Channel] = true
+		return c.flush(ctx)
+	case chatservice.EventReceived:
+		return c.onReceived(ctx, e)
+	default:
+		return exitOK, false
+	}
+}
+
+func (c *liveConsumer) onGap(e chatservice.Event) (exitCode, bool) {
+	if isAuthDataError(e.Err) {
+		dataDiagnostic(c.stderr, c.o.dataOptions, "auth_failed", e.Err)
+		return exitAuth, true
+	}
+	dataDiagnostic(c.stderr, c.o.dataOptions, "capture_gap", errors.New(string(e.Gap)))
+	// Validation failures carry their terminal auth/network class in the next event.
+	if e.Gap == chatservice.GapAuthorizationFailed {
+		return exitOK, false
+	}
+	if !c.o.allowPartial {
+		return exitCoverage, true
+	}
+	if e.Gap.InvalidatesReadiness() {
+		clear(c.ready)
+	}
+	return exitOK, false
+}
+
+func (c *liveConsumer) onUnavailable(ctx context.Context, e chatservice.Event) (exitCode, bool) {
+	if !c.excluded[e.Channel] {
+		c.excluded[e.Channel] = true
+		c.wanted--
+		delete(c.ready, e.Channel)
+	}
+	dataDiagnostic(c.stderr, c.o.dataOptions, "channel_unavailable", fmt.Errorf("#%s excluded: %s", e.Channel, e.Reason))
+	filtered := c.pending[:0]
+	for _, r := range c.pending {
+		if !c.excluded[r.Channel.Login] {
+			filtered = append(filtered, r)
+		}
+	}
+	c.pending = filtered
+	return c.flush(ctx)
+}
+
+func (c *liveConsumer) onReceived(ctx context.Context, e chatservice.Event) (exitCode, bool) {
+	r, ok := fromtwitch.Record(e.Twitch, e.At, c.o.transport)
+	if !ok || !c.selected[r.Channel.Login] || c.excluded[r.Channel.Login] {
+		return exitOK, false
+	}
+	if len(c.ready) < c.wanted {
+		if len(c.pending) >= liveStartupBufferLimit {
+			dataDiagnostic(c.stderr, c.o.dataOptions, "capture_gap", errors.New("startup buffer full"))
+			if !c.o.allowPartial {
+				return exitCoverage, true
+			}
+			return exitOK, false
+		}
+		c.pending = append(c.pending, r)
+		return exitOK, false
+	}
+	return c.emit(ctx, r)
+}
+
+func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservice.Event, stdout, stderr io.Writer) exitCode {
+	c := newLiveConsumer(o, stdout, stderr)
+	defer c.stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return exitOK
-		case <-idleC:
+		case <-c.idleC:
 			return exitOK
 		case e, ok := <-events:
 			if !ok {
@@ -123,76 +233,8 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 				dataDiagnostic(stderr, o.dataOptions, "connection_failed", errors.New("reader stopped"))
 				return exitUnavailable
 			}
-			switch e.Kind {
-			case chatservice.EventFailed:
-				if ctx.Err() != nil {
-					return exitOK
-				}
-				dataDiagnostic(stderr, o.dataOptions, "channel_unavailable", e.Err)
-				return classifyDataError(e.Err)
-			case chatservice.EventGap:
-				if isAuthDataError(e.Err) {
-					dataDiagnostic(stderr, o.dataOptions, "auth_failed", e.Err)
-					return exitAuth
-				}
-				dataDiagnostic(stderr, o.dataOptions, "capture_gap", errors.New(string(e.Gap)))
-				// Validation failures carry their terminal auth/network class in the next event.
-				if e.Gap == chatservice.GapAuthorizationFailed {
-					continue
-				}
-				if !o.allowPartial {
-					return exitCoverage
-				}
-				if e.Gap.InvalidatesReadiness() {
-					clear(ready)
-				}
-			case chatservice.EventUnavailable:
-				if !excluded[e.Channel] {
-					excluded[e.Channel] = true
-					wanted--
-					delete(ready, e.Channel)
-				}
-				dataDiagnostic(stderr, o.dataOptions, "channel_unavailable", fmt.Errorf("#%s excluded: %s", e.Channel, e.Reason))
-				filtered := pending[:0]
-				for _, r := range pending {
-					if !excluded[r.Channel.Login] {
-						filtered = append(filtered, r)
-					}
-				}
-				pending = filtered
-				if code, done := flush(); done {
-					return code
-				}
-			case chatservice.EventReady:
-				if excluded[e.Channel] {
-					continue
-				}
-				ready[e.Channel] = true
-				if code, done := flush(); done {
-					return code
-				}
-			case chatservice.EventReceived:
-				r, ok := fromtwitch.Record(e.Twitch, e.At, o.transport)
-				if !ok {
-					continue
-				}
-				if !selected[r.Channel.Login] || excluded[r.Channel.Login] {
-					continue
-				}
-				if len(ready) < wanted {
-					if len(pending) >= liveStartupBufferLimit {
-						dataDiagnostic(stderr, o.dataOptions, "capture_gap", errors.New("startup buffer full"))
-						if !o.allowPartial {
-							return exitCoverage
-						}
-						continue
-					}
-					pending = append(pending, r)
-					continue
-				}
-				if code, done := emit(r); done {
-					return code
-				}
+			if code, done := c.handleEvent(ctx, e); done {
+				return code
 			}
 		}
 	}

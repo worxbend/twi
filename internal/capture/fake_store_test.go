@@ -25,7 +25,9 @@ type fakeStore struct {
 	gate        chan struct{}
 	entered     chan struct{}
 	appendErr   error
+	appendFn    func(context.Context, []automation.Record) error
 	beats       bool
+	heartbeatFn func(context.Context) error
 	commitDelay time.Duration
 }
 
@@ -79,15 +81,21 @@ func (s *fakeStore) AddGap(_ context.Context, g history.Gap) error {
 	return nil
 }
 
-func (s *fakeStore) AppendBatch(_ context.Context, records []automation.Record) ([]history.AppendResult, error) {
+func (s *fakeStore) AppendBatch(ctx context.Context, records []automation.Record) ([]history.AppendResult, error) {
 	s.log(fmt.Sprintf("append:%d", len(records)))
+	if s.appendFn != nil {
+		return nil, s.appendFn(ctx, records)
+	}
 	time.Sleep(s.commitDelay)
 	return nil, s.appendErr
 }
 
-func (s *fakeStore) Heartbeat(context.Context, string, time.Time) error {
+func (s *fakeStore) Heartbeat(ctx context.Context, _ string, _ time.Time) error {
 	if s.beats {
 		s.log("heartbeat")
+	}
+	if s.heartbeatFn != nil {
+		return s.heartbeatFn(ctx)
 	}
 	return nil
 }

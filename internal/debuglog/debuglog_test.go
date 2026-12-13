@@ -127,3 +127,36 @@ func TestLoggerRedactCredentialShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestLoggerRedactRedactsUserinfoAcrossSchemes(t *testing.T) {
+	logger := New(&bytes.Buffer{}, Options{Enabled: true})
+	for _, tc := range []struct {
+		name  string
+		input string
+	}{
+		{"ws", "dial ws://user:secretpass@irc-ws.example:80/ws"},
+		{"wss", "dial wss://user:secretpass@eventsub.example/ws"},
+		{"irc", "dial irc://user:secretpass@irc.chat.twitch.tv:6667"},
+		{"ircs", "dial ircs://user:secretpass@irc.chat.twitch.tv:6697"},
+		{"uppercase wss", "dial WSS://user:secretpass@eventsub.example/ws"},
+		{"trailing punctuation", "dial (ircs://user:secretpass@irc.example:6697)."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := logger.Redact(tc.input)
+			if strings.Contains(got, "secretpass") || strings.Contains(got, "user:secretpass") {
+				t.Fatalf("Redact(%q) = %q, leaked userinfo", tc.input, got)
+			}
+			if !strings.Contains(got, "%3Credacted%3E@") {
+				t.Fatalf("Redact(%q) = %q, want redacted userinfo", tc.input, got)
+			}
+		})
+	}
+	for _, clean := range []string{
+		"wss://eventsub.wss.twitch.tv/ws",
+		"ircs://irc.chat.twitch.tv:6697",
+	} {
+		if got := logger.Redact(clean); got != clean {
+			t.Errorf("Redact(%q) = %q, want credential-free URL unchanged", clean, got)
+		}
+	}
+}

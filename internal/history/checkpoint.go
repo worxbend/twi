@@ -66,7 +66,7 @@ var historyFiles = privatefs.HistoryPolicy()
 // regular file the user owns. A missing file passes unless required.
 func CheckFile(path string, required bool) error {
 	info, e := os.Lstat(path)
-	if os.IsNotExist(e) && !required {
+	if errors.Is(e, os.ErrNotExist) && !required {
 		return nil
 	}
 	if e != nil {

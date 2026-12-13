@@ -24,7 +24,7 @@ import (
 func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Config, opts chatOptions, stdout, stderr io.Writer) (result exitCode) {
 	status, err := r.applyAccountCredentials(ctx, &cfg, opts.account)
 	if err != nil {
-		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "load credentials: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
 		return exitLocalIO
 	}
 	logger, closeLog, ok := openDebugLoggerOrReport(cfg, r.environ, stderr)
@@ -47,19 +47,19 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), logger)
 	capture, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, automation.TransportIRC)
 	if err != nil {
-		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
 		return exitLocalIO
 	}
 	defer func() {
 		if err := closeRecorder(); err != nil {
-			fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(err.Error()))
+			fmt.Fprintf(stderr, "history recorder: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
 			result = exitLocalIO
 		}
 	}()
 	client, err := r.newChatSource(ctx, cfg, holder, logger, status, capture)
 	if err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
-		fmt.Fprintf(stderr, "start Twitch IRC chat: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "start Twitch IRC chat: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
 		return exitInternal
 	}
 	if opts.allowSend {
@@ -72,7 +72,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	options.DebugLogger, options.Context, options.Recorder = logger, ctx, capture
 	if err := r.runLiveChat(stdout, cfg, client, options); err != nil {
 		logger.Log(ctx, "cli.chat.failed", slog.String("error", err.Error()))
-		fmt.Fprintf(stderr, "live chat: %s\n", config.RedactDisplayValue(err.Error()))
+		fmt.Fprintf(stderr, "live chat: %s\n", config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error())))
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false))
@@ -87,7 +87,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 func (r *runner) resolveLiveChatIdentityContext(ctx context.Context, cfg *config.Config, status credentials.Resolution, logger debuglog.Logger, stderr io.Writer) ([]twitch.Channel, exitCode) {
 	channels, err := cfg.Chat.Channels()
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, config.RedactDisplayValue(parse.TwitchRedactor(*cfg).RedactDisplay(err.Error())))
 		return nil, exitUsage
 	}
 	if err := validateLiveChatConfig(*cfg); err != nil {
@@ -155,7 +155,7 @@ func validateLiveChatToken(ctx context.Context, cfg config.Config, validator aut
 	validation, err := validator.ValidateToken(ctx, cfg.Twitch.TokenCredentials())
 	redactor := parse.TwitchRedactor(cfg)
 	if err != nil {
-		detail := config.RedactDisplayValue(redactor.Redact(err.Error()))
+		detail := config.RedactDisplayValue(redactor.RedactDisplay(err.Error()))
 		return "", "warning: Twitch OAuth token validation failed (" + detail + "); continuing to IRC authentication. Run `twi doctor` to verify token identity, expiry, and scopes.", nil
 	}
 
@@ -201,7 +201,7 @@ func liveTokenValidationError(redactor secret.Redactor, detail string) error {
 	if detail == "" {
 		detail = "token is not valid for live IRC chat"
 	}
-	detail = config.RedactDisplayValue(redactor.Redact(detail))
+	detail = config.RedactDisplayValue(redactor.RedactDisplay(detail))
 	return fmt.Errorf("twitch OAuth token validation failed: %s. Run `twi doctor`; live chat requires chat:read and chat:edit scopes, matching username, and an unexpired token. Use `twi chat --mock` for credential-free mode", detail)
 }
 

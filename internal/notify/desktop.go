@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf16"
 
 	"github.com/worxbend/twi/internal/secret"
@@ -91,6 +90,7 @@ func desktopNotificationCommand(goos, title, body string) (string, []string, boo
 			"-e", "on run argv",
 			"-e", "display notification item 2 of argv with title item 1 of argv",
 			"-e", "end run",
+			"--",
 			title,
 			body,
 		}, true
@@ -102,7 +102,7 @@ func desktopNotificationCommand(goos, title, body string) (string, []string, boo
 			"-EncodedCommand", windowsToastPowerShellCommand(title, body),
 		}, true
 	case "linux", "freebsd", "netbsd", "openbsd":
-		args := []string{"--app-name=twi", "--urgency=normal", "--expire-time=8000", title}
+		args := []string{"--app-name=twi", "--urgency=normal", "--expire-time=8000", "--", title}
 		if body != "" {
 			args = append(args, body)
 		}
@@ -163,17 +163,11 @@ func escapeNotificationXML(value string) string {
 	return builder.String()
 }
 
-// sanitizeSystemNotificationText redacts credentials, flattens control
-// characters and whitespace runs to single spaces, and shortens value to
-// cells terminal cells without splitting a grapheme cluster.
+// sanitizeSystemNotificationText strips terminal controls and bidi overrides,
+// redacts credentials, collapses whitespace runs to single spaces, and
+// shortens value to cells terminal cells without splitting a grapheme cluster.
 func sanitizeSystemNotificationText(value string, cells int) string {
-	value = credentialRedactor.Redact(value)
-	value = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, value)
+	value = credentialRedactor.RedactDisplay(value)
 	value = strings.Join(strings.Fields(value), " ")
 	return termtext.Truncate(value, cells)
 }

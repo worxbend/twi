@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
 	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/secret"
 )
@@ -19,7 +19,7 @@ func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, t
 
 	fmt.Fprintln(stdout, "Twitch OAuth login dry run")
 	fmt.Fprintf(stdout, "Requested scopes: %s\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(capability)), ", "))
-	fmt.Fprintf(stdout, "Redirect URI: %s\n", redactor.Redact(redirectURI))
+	fmt.Fprintf(stdout, "Redirect URI: %s\n", redactor.RedactDisplay(redirectURI))
 	fmt.Fprintf(stdout, "Timeout: %s\n", timeout)
 	fmt.Fprintf(stdout, "Client ID: %s\n", presentMissing(strings.TrimSpace(cfg.Twitch.ClientID) != ""))
 	fmt.Fprintf(stdout, "Client secret: %s\n", presentMissing(cfg.Twitch.ClientSecret.Present()))
@@ -43,8 +43,8 @@ func PrintSuccess(stdout io.Writer, result auth.LoginResult, redactor secret.Red
 	if login == "" {
 		login = "unknown"
 	}
-	fmt.Fprintf(stdout, "Login succeeded for Twitch user: %s\n", redactor.Redact(login))
-	fmt.Fprintf(stdout, "Granted scopes: %s\n", redactor.Redact(strings.Join(auth.ScopeValues(result.Scopes), ", ")))
+	fmt.Fprintf(stdout, "Login succeeded for Twitch user: %s\n", redactor.RedactDisplay(login))
+	fmt.Fprintf(stdout, "Granted scopes: %s\n", redactor.RedactDisplay(strings.Join(auth.ScopeValues(result.Scopes), ", ")))
 	if result.Tokens.RefreshAvailable() {
 		fmt.Fprintln(stdout, "Refresh token: received")
 	} else {

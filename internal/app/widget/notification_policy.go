@@ -143,10 +143,13 @@ func NewSystemNotifications(clock reveal.Clock) SystemNotifications {
 	return SystemNotifications{Throttle: notify.NewThrottle(SystemNotificationWindow, now)}
 }
 
-// admit passes one event's notification through the throttle. ok reports
+// Admit passes one event's notification through the throttle. ok reports
 // that deliver goes out now. Otherwise the event is held, and flush, when
 // not nil, reports the held events once the window closes.
 func (n *SystemNotifications) Admit(notification SystemNotification) (deliver SystemNotification, ok bool, flush tea.Cmd) {
+	if n.Throttle == nil {
+		n.Throttle = notify.NewThrottle(SystemNotificationWindow, time.Now)
+	}
 	// The count-1 title names the kind and the channel: the throttle key.
 	admission := n.Throttle.Admit(notification.Title)
 	if admission.Count > 0 {
@@ -160,9 +163,12 @@ func (n *SystemNotifications) Admit(notification SystemNotification) (deliver Sy
 	})
 }
 
-// release returns the summary of the events held in a closed window, if
+// Release returns the summary of the events held in a closed window, if
 // any are still held.
 func (n *SystemNotifications) Release(msg SystemNotificationFlushMsg) (SystemNotification, bool) {
+	if n.Throttle == nil {
+		return SystemNotification{}, false
+	}
 	count := n.Throttle.Flush(msg.Held.Title)
 	if count == 0 {
 		return SystemNotification{}, false

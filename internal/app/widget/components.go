@@ -112,7 +112,7 @@ func SeparatorRun(text string, tokens theme.Tokens) Run {
 	return Run{Text: text, Foreground: tokens.Faint}
 }
 
-// styleLineSpans re-styles an already-assembled plain line by cell spans
+// StyleLineSpans re-styles an already-assembled plain line by cell spans
 // without changing its text: each span colors [start, end) of the line's
 // cells, everything outside the spans gets base. Chrome whose plain text is
 // mirrored by mouse hit-testing (the tab bar) styles this way so the drawn
@@ -122,41 +122,48 @@ func StyleLineSpans(line string, width int, base Run, spans ...LineSpan) string 
 		return ""
 	}
 	plain := termtext.Fit(line, width)
-	cells := SplitCells(plain)
-	// Resolve each cell's piece, then emit maximal same-style chunks: ANSI
-	// must never land inside a label, because rendering tests (and users'
-	// terminal search) match substrings like "*1:Chat" on the styled line.
-	pieces := make([]Run, len(cells))
-	for index := range cells {
-		piece := base
-		for _, span := range spans {
-			if index >= span.Start && index < span.End {
-				piece = span.Piece
-				break
-			}
-		}
-		pieces[index] = piece
-	}
+	// Resolve each cluster's piece by display cell and emit maximal
+	// same-style byte slices directly from plain: ANSI must never land inside
+	// a label, because rendering tests (and terminal search) match substrings
+	// like "*1:Chat" on the styled line.
 	var builder strings.Builder
-	for index := 0; index < len(cells); {
-		end := index + 1
-		for end < len(cells) && pieces[end] == pieces[index] {
-			end++
+	builder.Grow(len(plain) + 64)
+	var current Run
+	hasChunk := false
+	chunkStart, bytePos, cell := 0, 0, 0
+	flush := func(end int) {
+		if !hasChunk || end <= chunkStart {
+			return
 		}
-		chunk := ""
-		for _, cell := range cells[index:end] {
-			chunk += cell
-		}
-		piece := pieces[index]
 		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(piece.Foreground)).
-			Background(lipgloss.Color(piece.Background)).
-			Bold(piece.Bold).
-			Italic(piece.Italic).
-			Render(chunk))
-		index = end
+			Foreground(lipgloss.Color(current.Foreground)).
+			Background(lipgloss.Color(current.Background)).
+			Bold(current.Bold).
+			Italic(current.Italic).
+			Render(plain[chunkStart:end]))
 	}
+	for cluster, clusterWidth := range termtext.Clusters(plain) {
+		piece := spanPieceAt(cell, base, spans)
+		if !hasChunk {
+			current, chunkStart, hasChunk = piece, bytePos, true
+		} else if piece != current {
+			flush(bytePos)
+			current, chunkStart = piece, bytePos
+		}
+		bytePos += len(cluster)
+		cell += clusterWidth
+	}
+	flush(bytePos)
 	return builder.String()
+}
+
+func spanPieceAt(cell int, base Run, spans []LineSpan) Run {
+	for _, span := range spans {
+		if cell >= span.Start && cell < span.End {
+			return span.Piece
+		}
+	}
+	return base
 }
 
 // lineSpan colors the half-open cell range [start, end) of a line with piece.

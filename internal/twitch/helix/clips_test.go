@@ -109,3 +109,20 @@ func TestHelixClipsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}
 	assertTokenValidatorErrorDoesNotLeak(t, err, "oauth:access-token", "access-token", "Bearer bearer-secret", "bearer-secret")
 }
+
+func TestHelixClipsClientSanitizesClipFields(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"\u001b[31mclip123\u202e","edit_url":"\u001b]0;x\u0007https://clips.twitch.tv/clip123/edit"}]}`)
+	}))
+	defer server.Close()
+
+	client := NewClipsClient(ClipsClientConfig{Endpoint: server.URL})
+	clip, err := client.CreateClip(context.Background(), "123")
+	if err != nil {
+		t.Fatalf("CreateClip error = %v", err)
+	}
+	want := broadcast.Clip{ID: "[31mclip123", EditURL: "]0;xhttps://clips.twitch.tv/clip123/edit"}
+	if clip != want {
+		t.Fatalf("clip = %#v, want %#v", clip, want)
+	}
+}

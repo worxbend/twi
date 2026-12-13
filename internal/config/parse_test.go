@@ -216,3 +216,22 @@ func TestLoadConfigModeWarningRedactsCredentialShapedPath(t *testing.T) {
 		t.Fatalf("warning = %q, want the path redacted", cfg.Warnings[0])
 	}
 }
+
+func TestLoadParseErrorRedactsCredentialShapedPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "access_token=leaked")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("malformed_line_without_equals\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Load(nil, Overrides{ConfigPath: path})
+	if err == nil {
+		t.Fatal("Load returned nil error for malformed line")
+	}
+	if strings.Contains(err.Error(), "leaked") || !strings.Contains(err.Error(), redacted) {
+		t.Fatalf("parse error = %q, want path redacted", err.Error())
+	}
+}

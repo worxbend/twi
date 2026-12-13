@@ -41,6 +41,25 @@ type accountSession struct {
 	channelLease *heldLease
 }
 
+// clientLifecycle holds the shutdown state of one Client.
+// cancel and sessionDone are guarded by Client.mu; done is closed once under
+// closeOnce.
+type clientLifecycle struct {
+	done        chan struct{}
+	closeOnce   sync.Once
+	cancel      context.CancelFunc
+	sessionDone chan struct{}
+}
+
+func (l *clientLifecycle) isClosed() bool {
+	select {
+	case <-l.done:
+		return true
+	default:
+		return false
+	}
+}
+
 // Client adapts parsed IRC messages into twi's normalized event stream.
 type Client struct {
 	accountSession
@@ -53,8 +72,7 @@ type Client struct {
 	logger     debuglog.Logger
 	mu         sync.RWMutex
 
-	done      chan struct{}
-	closeOnce sync.Once
+	clientLifecycle
 
 	// emit is the event sink Connect installs before any session callback can
 	// run. Being set also guards Connect: a second call would spawn a second
@@ -123,34 +141,59 @@ func NewClient(cfg Config) (*Client, error) {
 			onRefresh: cfg.OnOAuthRefresh,
 			secrets:   secrets,
 		},
-		logger:     logger,
-		duplicates: newDuplicateGuard(now),
-		done:       done,
-		events:     eventstream.New(buffer, done),
+		logger:          logger,
+		duplicates:      newDuplicateGuard(now),
+		clientLifecycle: clientLifecycle{done: done},
+		events:          eventstream.New(buffer, done),
 	}
 	c.client = c.newSession(token, channels)
 	return c, nil
 }
 
-func (c *Client) Close() error {
+// stop triggers shutdown without waiting for startSession to return. Callers
+// running inside startSession or its maintenance goroutines must call stop
+// rather than Close to avoid self-deadlock.
+func (c *Client) stop() error {
 	var err error
 	c.closeOnce.Do(func() {
+		c.mu.Lock()
 		close(c.done)
-		err = c.currentClient().Disconnect()
-		if errors.Is(err, gempir.ErrConnectionIsNotOpen) {
-			err = nil
+		cancel := c.cancel
+		client := c.client
+		c.mu.Unlock()
+		if cancel != nil {
+			cancel()
 		}
-		c.mu.RLock()
-		lease := c.channelLease
-		c.mu.RUnlock()
-		if lease != nil {
-			leaseErr := lease.Close()
-			if err == nil {
-				err = leaseErr
+		if client != nil {
+			err = client.Disconnect()
+			if errors.Is(err, gempir.ErrConnectionIsNotOpen) {
+				err = nil
 			}
 		}
-
 	})
+	return err
+}
+
+func (c *Client) Close() error {
+	err := c.stop()
+	c.mu.Lock()
+	sessionDone := c.sessionDone
+	var lease *heldLease
+	if sessionDone == nil {
+		lease = c.channelLease
+		c.channelLease = nil
+	}
+	c.mu.Unlock()
+	if sessionDone != nil {
+		<-sessionDone
+		return err
+	}
+	if lease != nil {
+		leaseErr := lease.Close()
+		if err == nil {
+			err = leaseErr
+		}
+	}
 	return err
 }
 

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
-	"github.com/worxbend/twi/internal/theme"
 )
 
 // activityLogView renders the right-hand activity log column: raids,
@@ -54,11 +54,11 @@ func activityLogLine(m shellModel, entry activityEntry, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	glyph, color := activityKindGlyph(entry.Kind, m.theme.Palette)
+	glyph, color := widget.ActivityKindGlyph(entry.Kind, m.theme.Palette)
 	text := entry.Text
 	// The channel prefix only disambiguates when more than one channel is
 	// joined; with a single channel it just eats width in a narrow pane.
-	if entry.Channel != "" && len(m.channels.channelNames()) > 1 {
+	if entry.Channel != "" && m.channels.channelCount() > 1 {
 		text = "#" + entry.Channel + " " + text
 	}
 
@@ -84,23 +84,4 @@ func activityLogLine(m shellModel, entry activityEntry, width int) string {
 		builder.WriteString(styledText(strings.Repeat(" ", width-used), m.theme.Muted, m.theme.Surface, false))
 	}
 	return builder.String()
-}
-
-func activityKindGlyph(kind activityKind, palette theme.Palette) (string, string) {
-	switch kind {
-	case activityFollow:
-		return "♥", palette.Success
-	case activityIRCEvent:
-		return "★", palette.Accent
-	case activityClip:
-		return "✂", palette.Warning
-	case activityCheer:
-		return "◈", palette.Warning
-	case activityStreamStatus:
-		return "●", palette.Success
-	case activityMembership:
-		return "⇄", palette.Muted
-	default:
-		return "·", palette.Muted
-	}
 }

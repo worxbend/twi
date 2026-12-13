@@ -114,8 +114,9 @@ func TestDoctorReportsMultipleChannelsAsConfigured(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 
 	report := RunWithOptions(context.Background(), cfg, Options{
-		Environ:  []string{"TERM=xterm-256color"},
-		CacheDir: filepath.Join(t.TempDir(), "cache"),
+		Environ:           []string{"TERM=xterm-256color"},
+		CacheDir:          filepath.Join(t.TempDir(), "cache"),
+		ReachabilityProbe: func(context.Context) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "channels")
@@ -409,9 +410,10 @@ func TestDoctorWarnsOnUnknownThemeAndStreamStatusModes(t *testing.T) {
 	cfg.UI.EmoteAutocompleteMode = "sometimes"
 
 	report := RunWithOptions(context.Background(), cfg, Options{
-		Environ:    []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
-		ThemeNames: theme.Names(),
-		CacheDir:   filepath.Join(t.TempDir(), "cache"),
+		Environ:           []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
+		ThemeNames:        theme.Names(),
+		CacheDir:          filepath.Join(t.TempDir(), "cache"),
+		ReachabilityProbe: func(context.Context) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "feature modes")
@@ -427,16 +429,20 @@ func TestDoctorWarnsOnUnknownThemeAndStreamStatusModes(t *testing.T) {
 
 func TestDoctorStreamStatusCheckStates(t *testing.T) {
 	cacheDir := filepath.Join(t.TempDir(), "cache")
+	opts := Options{
+		CacheDir:          cacheDir,
+		ReachabilityProbe: func(context.Context) error { return nil },
+	}
 
 	off := config.Default()
 	off.UI.StreamStatusMode = "off"
-	report := RunWithOptions(context.Background(), off, Options{CacheDir: cacheDir})
+	report := RunWithOptions(context.Background(), off, opts)
 	if check := doctorCheck(t, report, "stream status polling"); check.Status != StatusWarn {
 		t.Fatalf("stream status check with mode off = %q, want warn; detail=%q", check.Status, check.Detail)
 	}
 
 	missingCreds := config.Default()
-	report = RunWithOptions(context.Background(), missingCreds, Options{CacheDir: cacheDir})
+	report = RunWithOptions(context.Background(), missingCreds, opts)
 	check := doctorCheck(t, report, "stream status polling")
 	if check.Status != StatusWarn {
 		t.Fatalf("stream status check without credentials = %q, want warn; detail=%q", check.Status, check.Detail)
@@ -448,7 +454,7 @@ func TestDoctorStreamStatusCheckStates(t *testing.T) {
 	ready := config.Default()
 	ready.Twitch.ClientID = "client-id"
 	ready.Twitch.OAuthToken = "oauth:token"
-	report = RunWithOptions(context.Background(), ready, Options{CacheDir: cacheDir})
+	report = RunWithOptions(context.Background(), ready, opts)
 	if check := doctorCheck(t, report, "stream status polling"); check.Status != StatusOK {
 		t.Fatalf("stream status check with credentials = %q, want ok; detail=%q", check.Status, check.Detail)
 	}

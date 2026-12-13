@@ -15,22 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// managedSession uses the maintained upstream parser while giving twi sole
-// ownership of socket lifetime. A failed session never opens a hidden replacement.
-type managedSession struct {
-	Capabilities              []string
-	username, token           string
-	writeMu                   sync.Mutex
-	mu                        sync.Mutex
-	channels                  []string
-	registered, started       bool
-	conn                      net.Conn
-	cancel                    context.CancelFunc
-	terminal                  error
-	closed                    bool
-	outgoing                  chan string
-	controls                  chan string
-	joins                     chan string
+type sessionConfig struct {
 	dial                      func(context.Context) (net.Conn, error)
 	reserve                   func(context.Context, sendquota.ConnectionKind, int) error
 	pingInterval, readTimeout time.Duration
@@ -39,6 +24,29 @@ type managedSession struct {
 	// Both are fixed at construction and run on the read loop.
 	onConnect func()
 	onMessage func(gempir.Message)
+}
+
+type sessionQueues struct {
+	outgoing chan string
+	controls chan string
+	joins    chan string
+}
+
+// managedSession uses the maintained upstream parser while giving twi sole
+// ownership of socket lifetime. A failed session never opens a hidden replacement.
+type managedSession struct {
+	sessionConfig
+	sessionQueues
+	Capabilities        []string
+	username, token     string
+	writeMu             sync.Mutex
+	mu                  sync.Mutex
+	channels            []string
+	registered, started bool
+	conn                net.Conn
+	cancel              context.CancelFunc
+	terminal            error
+	closed              bool
 }
 
 var _ chatSession = (*managedSession)(nil)
@@ -52,10 +60,29 @@ func newManagedSession(username, token string, channels []string, onConnect func
 	if onMessage == nil {
 		onMessage = func(gempir.Message) {}
 	}
-	session := &managedSession{username: username, token: token, channels: normalizeChannels(channels), outgoing: make(chan string, 128), controls: make(chan string, 16), joins: make(chan string, twitch.MaxJoinedChannels), Capabilities: []string{gempir.TagsCapability, gempir.CommandsCapability, gempir.MembershipCapability}, pingInterval: 30 * time.Second, readTimeout: 90 * time.Second, onConnect: onConnect, onMessage: onMessage}
-	session.dial = dialTwitchIRC
-	session.reserve = connectionPermits(sendquota.Default(), username)
-	return session
+	return &managedSession{
+		sessionConfig: sessionConfig{
+			dial:         dialTwitchIRC,
+			reserve:      connectionPermits(sendquota.Default(), username),
+			pingInterval: 30 * time.Second,
+			readTimeout:  90 * time.Second,
+			onConnect:    onConnect,
+			onMessage:    onMessage,
+		},
+		sessionQueues: sessionQueues{
+			outgoing: make(chan string, 128),
+			controls: make(chan string, 16),
+			joins:    make(chan string, twitch.MaxJoinedChannels),
+		},
+		Capabilities: []string{
+			gempir.TagsCapability,
+			gempir.CommandsCapability,
+			gempir.MembershipCapability,
+		},
+		username: username,
+		token:    token,
+		channels: normalizeChannels(channels),
+	}
 }
 
 // connectionPermits takes username's IRC connection permits from quota.
@@ -114,19 +141,22 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 			return s.result(ctx, err)
 		}
 	}
-	workers := sync.WaitGroup{}
-	workers.Add(3)
-	go func() { defer workers.Done(); s.writer(ctx, conn) }()
-	go func() { defer workers.Done(); s.joiner(ctx) }()
-	go func() { defer workers.Done(); s.pinger(ctx) }()
+	var workers sync.WaitGroup
+	workers.Go(func() { s.writer(ctx, conn) })
+	workers.Go(func() { s.joiner(ctx) })
+	workers.Go(func() { s.pinger(ctx) })
 	defer func() { endRegistration(s); cancel(); _ = conn.Close(); workers.Wait() }()
+	return s.readLoop(ctx, conn)
+}
+
+func (s *managedSession) readLoop(ctx context.Context, conn net.Conn) error {
 	scanner := newLineScanner(conn)
 	for {
-		if err = conn.SetReadDeadline(time.Now().Add(s.readTimeout)); err != nil {
+		if err := conn.SetReadDeadline(time.Now().Add(s.readTimeout)); err != nil {
 			return s.result(ctx, err)
 		}
 		if !scanner.Scan() {
-			err = scanner.Err()
+			err := scanner.Err()
 			if err == nil {
 				err = io.EOF
 			}

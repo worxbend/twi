@@ -152,6 +152,22 @@ func TestChannelLeaseCanonicalizesLikeChannelKey(t *testing.T) {
 	}
 }
 
+func TestChannelLeaseRemoveCanonicalizesLikeChannelKey(t *testing.T) {
+	store := testStore(t.TempDir())
+	ctx := context.Background()
+	lease, err := store.ReserveChannels(ctx, "account", leaseChannels("room", 100))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	if err := lease.Remove(ctx, " #ROOM0 "); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if err := lease.Add(ctx, []string{"room100"}); err != nil {
+		t.Fatalf("Add after canonicalized Remove failed: %v", err)
+	}
+}
+
 // TestChannelLeaseRecordOverTheCapIsInvalid pins the journal check that no
 // single record holds more than 100 rooms (NET-017).
 func TestChannelLeaseRecordOverTheCapIsInvalid(t *testing.T) {

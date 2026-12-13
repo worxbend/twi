@@ -42,7 +42,12 @@ func newMockHarness(t *testing.T, channel string, cfg config.Config, clock revea
 
 func newLiveHarness(t *testing.T, channel string, cfg config.Config, client livechat.Source) *shellHarness {
 	t.Helper()
-	return &shellHarness{t: t, m: newLiveModelWithClock(channel, cfg, client, nil)}
+	return newLiveHarnessWithClock(t, channel, cfg, client, nil)
+}
+
+func newLiveHarnessWithClock(t *testing.T, channel string, cfg config.Config, client livechat.Source, clock reveal.Clock) *shellHarness {
+	t.Helper()
+	return &shellHarness{t: t, m: newLiveModelWithClock(channel, cfg, client, clock)}
 }
 
 func newLiveHarnessWithOptions(t *testing.T, channel string, cfg config.Config, clock reveal.Clock, opts ClientOptions) *shellHarness {
@@ -71,6 +76,13 @@ func (h *shellHarness) press(keys ...tea.KeyPressMsg) tea.Cmd {
 		cmds = append(cmds, h.send(key))
 	}
 	return tea.Batch(cmds...)
+}
+
+// typeText delivers text as a single key press, as Bubble Tea does for runes
+// or pasted words in tests.
+func (h *shellHarness) typeText(text string) tea.Cmd {
+	h.t.Helper()
+	return h.send(tea.KeyPressMsg{Text: text})
 }
 
 // resize delivers a window-size change.
@@ -152,8 +164,28 @@ func (h *shellHarness) composer() string {
 	return activeChannelState(h.m).composer.text
 }
 
+func (h *shellHarness) setComposer(text string) {
+	activeChannelState(h.m).composer.text = text
+}
+
 func (h *shellHarness) reply() *composerReplyContext {
 	return activeChannelState(h.m).composer.replyTo
+}
+
+func (h *shellHarness) setReply(reply *composerReplyContext) {
+	activeChannelState(h.m).composer.replyTo = reply
+}
+
+func (h *shellHarness) sending() *sendPipeline {
+	return &activeChannelState(h.m).sending
+}
+
+func (h *shellHarness) filters() *messageFilterSet {
+	return &activeChannelState(h.m).messageFilters
+}
+
+func (h *shellHarness) revealLen() int {
+	return activeChannelState(h.m).timeline.revealQueue.Len()
 }
 
 func (h *shellHarness) messages() []twitch.ChatMessage {

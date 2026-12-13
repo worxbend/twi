@@ -58,7 +58,11 @@ func newRunner(deps Dependencies, environ []string) *runner {
 	r.chatDeps = chatDeps{
 		notifier: deps.Notifier,
 		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error) {
-			return livechat.NewIRCSource(ctx, deps.NewChatTransport(cfg, holder, logger, credentialStatus), channelKeys(cfg.Chat.DefaultChannels), recorder, logger)
+			source, err := livechat.NewIRCSource(ctx, deps.NewChatTransport(cfg, holder, logger, credentialStatus), channelKeys(cfg.Chat.DefaultChannels), recorder, logger)
+			if err != nil {
+				return nil, err
+			}
+			return source, nil
 		},
 		newLiveClientOptionsWithHolder: deps.NewLiveClientOptions,
 		runLiveChat: func(w io.Writer, cfg config.Config, source livechat.Source, opts app.ClientOptions) error {
@@ -77,7 +81,11 @@ func newRunner(deps Dependencies, environ []string) *runner {
 		},
 		newLoginContext: context.WithTimeout,
 		newLoginCallbackWaiter: func(redirectURI string, expectedState secret.Secret) (loginCallbackWaiter, error) {
-			return newLocalLoginCallbackWaiter(redirectURI, expectedState)
+			waiter, err := newLocalLoginCallbackWaiter(redirectURI, expectedState)
+			if err != nil {
+				return nil, err
+			}
+			return waiter, nil
 		},
 		openLoginBrowser:       r.openBrowser,
 		browserExitGracePeriod: 500 * time.Millisecond,

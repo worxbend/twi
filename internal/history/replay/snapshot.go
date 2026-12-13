@@ -14,7 +14,7 @@ import (
 func (s *session) resolveStart(ctx context.Context) (map[string]time.Time, error) {
 	if s.req.Follow {
 		if err := s.cov.Healthy(ctx, s.q.Channels, s.req.Start); err != nil {
-			return nil, fail(CauseIncomplete, err)
+			return nil, failIncompleteOrRead(err)
 		}
 	}
 	if err := s.cov.CheckRetention(ctx, s.q); err != nil {
@@ -35,7 +35,7 @@ func (s *session) resolveStart(ctx context.Context) (map[string]time.Time, error
 	}
 	selection, err := s.r.TailBoundary(ctx, s.q)
 	if err != nil {
-		return nil, fail(CauseIncomplete, err)
+		return nil, failIncompleteOrRead(err)
 	}
 	s.end = selection.HighWater
 	s.q.ChannelStarts = selection.Starts
@@ -131,7 +131,7 @@ func (s *session) emit(ctx context.Context, records []history.StoredRecord) (don
 		}
 		current, visible, err := s.r.Refresh(ctx, r, s.q.AllEvents)
 		if err != nil {
-			return true, fail(CauseRead, err)
+			return true, failCursorOrRead(err)
 		}
 		if !visible {
 			if err = s.checkpoint(r.Seq); err != nil {

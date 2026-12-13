@@ -22,6 +22,7 @@ func (s *Service) reconnectAfterDisconnect(ctx context.Context, st *runState) bo
 func (s *Service) reconnect(ctx context.Context, st *runState) bool {
 	_ = st.session.Close()
 	s.readerChanged(nil)
+	var lastErr error
 	for st.retries < s.config.MaxReconnects {
 		st.retries++
 		if !st.waitBeforeRetry(ctx) {
@@ -37,11 +38,16 @@ func (s *Service) reconnect(ctx context.Context, st *runState) bool {
 				st.emit(ctx, Event{Kind: EventFailed, Err: err})
 				return false
 			}
+			lastErr = err
 			continue
 		}
 		return s.adopt(ctx, st, replacement, next)
 	}
-	st.emit(ctx, Event{Kind: EventFailed, Err: errors.New("chat reconnect attempts exhausted")})
+	err := errors.New("chat reconnect attempts exhausted")
+	if lastErr != nil {
+		err = twitch.NewSafeError("chat reconnect attempts exhausted", lastErr)
+	}
+	st.emit(ctx, Event{Kind: EventFailed, Err: err})
 	return false
 }
 

@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -41,23 +42,36 @@ func mentionTextMatches(text, target string) bool {
 }
 
 func textHasMention(text, target string) bool {
-	runes := []rune(text)
-	for i := 0; i < len(runes); i++ {
-		if runes[i] != '@' || i+1 >= len(runes) || !twitch.IsMentionRune(runes[i+1]) {
+	if strings.IndexByte(text, '@') < 0 {
+		return false
+	}
+	for i := 0; i < len(text); {
+		at := strings.IndexByte(text[i:], '@')
+		if at < 0 {
+			return false
+		}
+		start := i + at + 1
+		if start >= len(text) {
+			return false
+		}
+		r, size := utf8.DecodeRuneInString(text[start:])
+		if !twitch.IsMentionRune(r) {
+			i = start
 			continue
 		}
-		start := i + 1
-		end := start + 1
-		for end < len(runes) && twitch.IsMentionRune(runes[end]) {
-			end++
+		end := start + size
+		for end < len(text) {
+			next, nextSize := utf8.DecodeRuneInString(text[end:])
+			if !twitch.IsMentionRune(next) {
+				break
+			}
+			end += nextSize
 		}
-		mention := strings.ToLower(string(runes[start:end]))
-		if target == "" || mention == target {
+		if target == "" || strings.EqualFold(text[start:end], target) {
 			return true
 		}
-		// Re-examine the rune that ended this mention: in "@a@b" it is the
-		// '@' that starts the next one.
-		i = end - 1
+		// Resume at end so a directly following '@' (as in "@a@b") starts the next check.
+		i = end
 	}
 	return false
 }

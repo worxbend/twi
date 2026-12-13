@@ -7,7 +7,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/termtext"
-	"github.com/worxbend/twi/internal/theme"
 )
 
 // composerMetadataSeparator parts the segments of the composer footer and
@@ -45,11 +44,7 @@ func composerView(m shellModel, layout shellLayout) string {
 	railColor := m.theme.Border
 	if focused {
 		railGlyph = "▌"
-		if colors := theme.SeamlessGradient(m.theme.Accent, gradientEndColor(m), 12); len(colors) > 0 {
-			railColor = colors[gradientPhase(m, len(colors))%len(colors)]
-		} else {
-			railColor = m.theme.Accent
-		}
+		railColor = m.theme.focus.colors[gradientPhase(m, focusGradientSteps)]
 	}
 	for _, runs := range panelLines {
 		body, _ := renderRunsUnpadded(contentWidth, m.theme.Surface, runs...)

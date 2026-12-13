@@ -15,7 +15,7 @@ import (
 
 const Redacted = secret.RedactedSecret
 
-var rawURLPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>]+`)
+var rawURLPattern = regexp.MustCompile(`(?i)\b(?:https?|wss?|ircs?)://[^\s"'<>]+`)
 
 // Options configures an opt-in debug logger. Secrets are explicit raw values
 // that must be removed from every string or error field before writing.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -66,5 +67,23 @@ func TestHistorySearchOutputExitContract(t *testing.T) {
 		if code != test.code {
 			t.Fatal(code, test.code, diagnostics.String())
 		}
+	}
+}
+
+func TestHistorySearchMissingDBAndCancellation(t *testing.T) {
+	t.Parallel()
+	var out, diagnostics bytes.Buffer
+	code := sqliteHistory.runHistorySearch(context.Background(), []string{"--history", missingHistory(t), "--query", "hello"}, &out, &diagnostics)
+	if code != exitCoverage || !strings.Contains(diagnostics.String(), "history_unavailable") {
+		t.Fatalf("missing DB: code=%d stderr=%q, want %d and history_unavailable", code, diagnostics.String(), exitCoverage)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out.Reset()
+	diagnostics.Reset()
+	path, _, _ := historyFixture(t, 1)
+	if code := sqliteHistory.runHistorySearch(ctx, []string{"--history", path, "--query", "hello"}, &out, &diagnostics); code != exitOK || diagnostics.Len() != 0 {
+		t.Fatalf("canceled search: code=%d stderr=%q, want 0 and no diagnostics", code, diagnostics.String())
 	}
 }

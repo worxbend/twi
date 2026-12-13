@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/worxbend/twi/internal/history"
+	"math/bits"
 	"os"
+
+	"github.com/worxbend/twi/internal/history"
 )
 
 func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (history.PruneReport, error) {
@@ -17,7 +19,14 @@ func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (histo
 	if r.Now.IsZero() {
 		r.Now = s.now()
 	}
-	bytes, e := s.storeBytes()
+	if !dry {
+		if e := requireWriter(s); e != nil {
+			return out, e
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+	}
+	bytes, e := storeBytes(s.path)
 	if e != nil {
 		return out, e
 	}
@@ -25,11 +34,6 @@ func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (histo
 	if out.Through, out.Records, e = planPrune(ctx, s.db, r, bytes); e != nil || dry {
 		return out, e
 	}
-	if e = requireWriter(s); e != nil {
-		return out, e
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if e = applyRetention(ctx, s.db, r, out.Through); e != nil {
 		return out, e
 	}
@@ -49,16 +53,38 @@ func planPrune(ctx context.Context, db *sql.DB, r history.Retention, bytes int64
 		if e := db.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&n); e != nil {
 			return through, records, e
 		}
-		remove := n*(bytes-r.MaxBytes)/bytes + 1
-		if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", remove).Scan(&seq); e != nil {
-			return through, records, e
-		}
-		if seq > through {
-			through = seq
+		if remove := pruneRemoveCount(n, bytes, r.MaxBytes); remove > 0 {
+			if e := db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM (SELECT seq FROM events ORDER BY seq LIMIT ?)", remove).Scan(&seq); e != nil {
+				return through, records, e
+			}
+			if seq > through {
+				through = seq
+			}
 		}
 	}
 	e := db.QueryRowContext(ctx, "SELECT count(*) FROM events WHERE seq<=?", through).Scan(&records)
 	return through, records, e
+}
+
+// pruneRemoveCount computes the oldest row count to prune to bring bytes under
+// maxBytes without int64 overflow, clamped to [1, n] when n > 0.
+func pruneRemoveCount(n, bytes, maxBytes int64) int64 {
+	if n <= 0 || bytes <= 0 || maxBytes <= 0 || bytes <= maxBytes {
+		return 0
+	}
+	hi, lo := bits.Mul64(uint64(n), uint64(bytes-maxBytes))
+	q, _ := bits.Div64(hi, lo, uint64(bytes))
+	if q >= uint64(n) {
+		return n
+	}
+	remove := int64(q) + 1
+	if remove < 1 {
+		return 1
+	}
+	if remove > n {
+		return n
+	}
+	return remove
 }
 
 // applyRetention persists the policy, retires expired capture and deletion
@@ -106,7 +132,7 @@ func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.Pru
 		if _, e := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); e != nil {
 			return out, e
 		}
-		bytes, e := s.storeBytes()
+		bytes, e := storeBytes(s.path)
 		if e != nil {
 			return out, e
 		}
@@ -154,13 +180,13 @@ func pruneRows(ctx context.Context, tx *sql.Tx, through int64) error {
 	_, e := tx.ExecContext(ctx, "UPDATE store_metadata SET low_water=MAX(low_water,?)", through)
 	return e
 }
-func (s *Store) storeBytes() (int64, error) {
+func storeBytes(path string) (int64, error) {
 	var bytes int64
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		i, e := os.Stat(s.path + suffix)
+		i, e := os.Stat(path + suffix)
 		if e == nil {
 			bytes += i.Size()
-		} else if !os.IsNotExist(e) {
+		} else if !errors.Is(e, os.ErrNotExist) {
 			return 0, e
 		}
 	}

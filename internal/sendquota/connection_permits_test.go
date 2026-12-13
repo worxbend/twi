@@ -2,6 +2,7 @@ package sendquota
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -21,6 +22,33 @@ func TestConnectionQuotaWindowBoundary(t *testing.T) {
 	}
 	if delay, err := reserveConnectionAt(path, 20, start.Add(10*time.Second)); err != nil || delay != 0 {
 		t.Fatalf("boundary delay %s err %v", delay, err)
+	}
+}
+
+func TestReserveConnectionAtSortsOutOfOrderTimestamps(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "permits")
+	start := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
+	permits := make([]time.Time, 20)
+	for i := range 19 {
+		permits[i] = start.Add(8 * time.Second)
+	}
+	// Place the earliest timestamp last to prove reserveConnectionAt sorts before indexing.
+	permits[19] = start.Add(1 * time.Second)
+	data, err := json.Marshal(permits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJournal(path, data); err != nil {
+		t.Fatal(err)
+	}
+
+	now := start.Add(9 * time.Second)
+	delay, err := reserveConnectionAt(path, 1, now)
+	if err != nil {
+		t.Fatalf("reserveConnectionAt: %v", err)
+	}
+	if want := 2 * time.Second; delay != want {
+		t.Fatalf("delay = %s, want %s", delay, want)
 	}
 }
 func TestConnectionQuotaKindsRemainIndependent(t *testing.T) {

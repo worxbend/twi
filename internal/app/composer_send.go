@@ -18,16 +18,8 @@ const maxPendingComposerSends = 100
 // bot wears too.
 const defaultSelfColor = "#9146ff"
 
-// This file holds the composer's send queue. Sending a chat message is not
-// instant: the request goes out to Twitch and the answer comes back later as
-// a composerSendCompletedMsg. Each channel therefore keeps a queue of what
-// the user has pressed enter on, sends one at a time, and - when a send fails
-// - hands the text back to the composer instead of dropping it.
-
-// queueComposerSend turns whatever is in the composer into a queued send. It
-// first offers the draft to the composer's own slash commands
-// (composerCommands), which never reach Twitch, then appends the rest to
-// this channel's queue and starts it if nothing else is in flight.
+// queueComposerSend handles local slash commands or queues the draft for
+// serialized sending, starting the next send if idle.
 func queueComposerSend(m *shellModel) tea.Cmd {
 	state := activeChannelState(*m)
 	draft := strings.TrimSpace(state.composer.text)
@@ -71,16 +63,17 @@ func queueComposerSend(m *shellModel) tea.Cmd {
 	return startNextComposerSend(m, state)
 }
 
-// startNextComposerSend takes the head of the queue and asks the client to
-// send it, returning the command that waits for the answer. It does nothing
-// when a send is already in flight, so one channel never has two requests
-// outstanding and replies keep their order.
+// startNextComposerSend pops the next queued send and dispatches it when idle.
 func startNextComposerSend(m *shellModel, state *channelState) tea.Cmd {
 	if state == nil || state.sending.active != nil || len(state.sending.queue) == 0 {
 		return nil
 	}
 	next := state.sending.queue[0]
+	state.sending.queue[0] = queuedComposerSend{}
 	state.sending.queue = state.sending.queue[1:]
+	if len(state.sending.queue) == 0 {
+		state.sending.queue = nil
+	}
 	state.sending.active = &next
 	state.sending.report(composerSendSending, fmt.Sprintf("sending to #%s", next.Channel))
 	if next.ReplyToMessageID != "" {
@@ -112,10 +105,8 @@ func startNextComposerSend(m *shellModel, state *channelState) tea.Cmd {
 	}
 }
 
-// onComposerSendCompleted applies the answer to a send that was in flight. On
-// success it shows the message locally, because Twitch does not echo a user's
-// own message back; on failure it restores the draft and reply context so
-// nothing the user typed is lost.
+// onComposerSendCompleted echoes a succeeded send locally (Twitch does not echo
+// own PRIVMSG) or restores the draft and reply target on failure.
 func onComposerSendCompleted(m *shellModel, msg composerSendCompletedMsg) tea.Cmd {
 	state := channelStateForActiveSend(*m, msg.id)
 	if state == nil || state.sending.active == nil {
@@ -140,9 +131,8 @@ func onComposerSendCompleted(m *shellModel, msg composerSendCompletedMsg) tea.Cm
 	return startNextComposerSend(m, state)
 }
 
-// appendLocalEcho renders the user's own just-sent message into their chat.
-// Twitch does not send a client its own PRIVMSG back, so without this the
-// message the user typed would appear to vanish.
+// appendLocalEcho renders the user's sent message locally since Twitch does
+// not echo own PRIVMSG.
 func appendLocalEcho(m *shellModel, sent queuedComposerSend, result livechat.SendResult) {
 	state := m.channels.ensure(sent.Channel) // the send's channel is open (channelStateForActiveSend found it)
 	if state == nil {
@@ -183,10 +173,7 @@ func localEchoMessage(m shellModel, sent queuedComposerSend, result livechat.Sen
 	if sent.Action {
 		messageType = twitch.MessageTypeAction
 	}
-	// Twitch never echoes the user's own PRIVMSG back, so this local echo is
-	// the only render of it - it has to carry the badges and identity that
-	// USERSTATE reported, or the user is the one person in chat whose own
-	// broadcaster/mod badge never appears.
+	// Carry USERSTATE badges/identity onto the local echo so self badges appear.
 	display := author
 	color := defaultSelfColor
 	var badges []twitch.Badge

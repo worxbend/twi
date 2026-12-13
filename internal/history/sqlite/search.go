@@ -31,7 +31,7 @@ func (s *Store) Search(ctx context.Context, phrase string, channels []string, li
 		return nil, errors.New("search requires a phrase up to 4096 bytes and limit between 1 and 1000")
 	}
 	match := `"` + strings.ReplaceAll(phrase, `"`, `""`) + `"`
-	query := `SELECT ` + s.protectedPayloadColumns() + ` FROM event_search f JOIN events e ON e.seq=f.rowid WHERE event_search MATCH ? AND ` + s.visibleMessageSQL()
+	query := `SELECT ` + protectedPayloadColumns(s.schema) + ` FROM event_search f JOIN events e ON e.seq=f.rowid WHERE event_search MATCH ? AND ` + visibleMessageSQL(s.schema)
 	args := []any{match}
 	if len(channels) > 0 {
 		inChannels, channelArgs := inList("e.channel", channels)

@@ -101,8 +101,12 @@ func TestWelcomeTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 	client, _ := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http"), ConnectTimeout: 10 * time.Millisecond})
-	if _, err := client.Connect(context.Background()); err == nil {
+	_, err := client.Connect(context.Background())
+	if err == nil {
 		t.Fatal("missing welcome accepted")
+	}
+	if err.Error() != "EventSub welcome missing or invalid" || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("welcome timeout error = %v, want safe error wrapping DeadlineExceeded", err)
 	}
 }
 func TestModerationAndSharedSource(t *testing.T) {
@@ -313,10 +317,52 @@ func TestLostConnectionStampsConfigNow(t *testing.T) {
 			disconnects = append(disconnects, event.Connection)
 		}
 	}
-	want := twitch.ConnectionEvent{Type: twitch.ConnectionEventDisconnect, At: at.UTC(), Reason: "EventSub connection lost"}
-	if len(disconnects) != 1 || disconnects[0] != want {
-		t.Fatalf("connection events = %+v, want [%+v]", disconnects, want)
+	if len(disconnects) != 1 {
+		t.Fatalf("connection events = %+v, want 1 disconnect", disconnects)
 	}
+	got := disconnects[0]
+	if got.Type != twitch.ConnectionEventDisconnect || !got.At.Equal(at.UTC()) || got.Reason != "EventSub connection lost" {
+		t.Fatalf("disconnect = %+v, want type=%v at=%v reason=%q", got, twitch.ConnectionEventDisconnect, at.UTC(), "EventSub connection lost")
+	}
+	var syntaxErr *json.SyntaxError
+	if got.Err == nil || got.Err.Error() != "EventSub connection lost" || !errors.As(got.Err, &syntaxErr) {
+		t.Fatalf("disconnect err = %v, want safe error wrapping json.SyntaxError", got.Err)
+	}
+}
+
+// serveFramesInBubble starts an in-memory EventSub fixture inside a synctest
+// bubble that writes frames in order after subscriptions complete.
+func serveFramesInBubble(t *testing.T, frames ...string) *Client {
+	t.Helper()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	subscriber := newRecordingSubscriber()
+	ctx := t.Context()
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		socket, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer socket.CloseNow()
+		socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
+		select {
+		case <-subscriber.all:
+		case <-ctx.Done():
+			return
+		}
+		for _, frame := range frames {
+			if socket.Write(ctx, websocket.MessageText, []byte(frame)) != nil {
+				return
+			}
+		}
+		_, _, _ = socket.Read(ctx)
+	}))
+	network := server.Client()
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: subscriber, Channels: []Channel{{"alpha", "1"}}, URL: "ws" + strings.TrimPrefix(server.URL, "http"), HTTPClient: network})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	return client
 }
 
 // TestOverflowDropsOldestEvent pins NET-015: EventSub shares IRC's overflow
@@ -324,41 +370,189 @@ func TestLostConnectionStampsConfigNow(t *testing.T) {
 // including the final revocation error, and DroppedEvents counts the
 // discarded oldest ones.
 func TestOverflowDropsOldestEvent(t *testing.T) {
-	const notifications = defaultBuffer + 72
-	frames := make([]string, 0, notifications+1)
-	for i := range notifications {
-		frames = append(frames, fmt.Sprintf(`{"metadata":{"message_type":"notification","message_id":"d%d","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"m%d","message":{"text":"hi"}}}}`, i, i))
-	}
-	frames = append(frames, `{"metadata":{"message_type":"revocation"},"payload":{"subscription":{"status":"authorization_revoked"}}}`)
-	client := serveFrames(t, frames...)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	events, err := client.Connect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	emitted := 1 + notifications + 1 // channel ready, notifications, revocation
-	wantDropped := uint64(emitted - defaultBuffer)
-	for client.DroppedEvents() < wantDropped {
-		select {
-		case <-ctx.Done():
-			t.Fatalf("DroppedEvents() = %d, want %d", client.DroppedEvents(), wantDropped)
-		case <-time.After(time.Millisecond):
+	synctest.Test(t, func(t *testing.T) {
+		const notifications = defaultBuffer + 72
+		frames := make([]string, 0, notifications+1)
+		for i := range notifications {
+			frames = append(frames, fmt.Sprintf(`{"metadata":{"message_type":"notification","message_id":"d%d","subscription_type":"channel.chat.message"},"payload":{"event":{"broadcaster_user_id":"1","broadcaster_user_login":"alpha","message_id":"m%d","message":{"text":"hi"}}}}`, i, i))
 		}
-	}
-	var got []twitch.Event
-	for event := range events {
-		got = append(got, event)
-	}
-	if len(got) != defaultBuffer || client.DroppedEvents() != wantDropped {
-		t.Fatalf("read %d events, dropped %d; want %d read, %d dropped", len(got), client.DroppedEvents(), defaultBuffer, wantDropped)
-	}
-	if first, want := got[0].Message.ID, fmt.Sprintf("m%d", emitted-defaultBuffer-1); first != want {
-		t.Fatalf("oldest kept event = %q (kind %v), want message %s: the newest events must survive", first, got[0].Kind, want)
-	}
-	if last := got[len(got)-1]; last.Kind != twitch.EventError || !twitch.IsAuthError(last.Err) {
-		t.Fatalf("newest kept event = %+v, want the revocation error", last)
-	}
+		frames = append(frames, `{"metadata":{"message_type":"revocation"},"payload":{"subscription":{"status":"authorization_revoked"}}}`)
+		client := serveFramesInBubble(t, frames...)
+		events, err := client.Connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		emitted := 1 + notifications + 1 // channel ready, notifications, revocation
+		wantDropped := uint64(emitted - defaultBuffer)
+		var got []twitch.Event
+		for event := range events {
+			got = append(got, event)
+		}
+		if len(got) != defaultBuffer || client.DroppedEvents() != wantDropped {
+			t.Fatalf("read %d events, dropped %d; want %d read, %d dropped", len(got), client.DroppedEvents(), defaultBuffer, wantDropped)
+		}
+		if first, want := got[0].Message.ID, fmt.Sprintf("m%d", emitted-defaultBuffer-1); first != want {
+			t.Fatalf("oldest kept event = %q (kind %v), want message %s: the newest events must survive", first, got[0].Kind, want)
+		}
+		if last := got[len(got)-1]; last.Kind != twitch.EventError || !twitch.IsAuthError(last.Err) {
+			t.Fatalf("newest kept event = %+v, want the revocation error", last)
+		}
+	})
+}
+
+func TestCloseDuringActiveHandoverStopsAllWorkers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		subscriber := newRecordingSubscriber()
+		handoverDialed := make(chan struct{})
+		var endpoint string
+		ctx := t.Context()
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			socket, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer socket.CloseNow()
+			if r.URL.Path == "/next" {
+				close(handoverDialed)
+				_, _, _ = socket.Read(ctx) // hold replacement open without welcome
+				return
+			}
+			socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"session","keepalive_timeout_seconds":10}}}`))
+			select {
+			case <-subscriber.all:
+			case <-ctx.Done():
+				return
+			}
+			data := fmt.Sprintf(`{"metadata":{"message_type":"session_reconnect"},"payload":{"session":{"reconnect_url":%q}}}`, endpoint+"/next")
+			socket.Write(ctx, websocket.MessageText, []byte(data))
+			_, _, _ = socket.Read(ctx)
+		}))
+		network := server.Client()
+		endpoint = "ws" + strings.TrimPrefix(server.URL, "http")
+		client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: subscriber, Channels: []Channel{{"alpha", "1"}}, URL: endpoint + "/ws", HTTPClient: network})
+		if err != nil {
+			t.Fatal(err)
+		}
+		events, err := client.Connect(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-handoverDialed
+		synctest.Wait()
+		if err := client.Close(); err != nil {
+			t.Fatalf("Close() = %v", err)
+		}
+		for range events {
+		}
+		client.mu.Lock()
+		sockets, lease := len(client.sockets), client.lease
+		client.mu.Unlock()
+		if sockets != 0 || lease != nil {
+			t.Fatalf("after Close: sockets=%d lease=%v, want 0 and nil", sockets, lease)
+		}
+	})
+}
+
+func TestDialReplacementCanceledRemovesSocket(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			socket, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer socket.CloseNow()
+			socket.Write(ctx, websocket.MessageText, []byte(`{"metadata":{"message_type":"session_welcome"},"payload":{"session":{"id":"next","keepalive_timeout_seconds":10}}}`))
+			_, _, _ = socket.Read(ctx)
+		}))
+		network := server.Client()
+		endpoint := "ws" + strings.TrimPrefix(server.URL, "http")
+		client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: []Channel{{"alpha", "1"}}, URL: endpoint, HTTPClient: network})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dialCtx, cancel := context.WithCancel(ctx)
+		handover := make(chan readResult)
+		go client.dialReplacement(dialCtx, endpoint, handover)
+		synctest.Wait()
+		client.mu.Lock()
+		before := len(client.sockets)
+		client.mu.Unlock()
+		if before != 1 {
+			t.Fatalf("dialReplacement tracked %d sockets before cancel, want 1", before)
+		}
+		cancel()
+		synctest.Wait()
+		client.mu.Lock()
+		sockets := len(client.sockets)
+		client.mu.Unlock()
+		if sockets != 0 {
+			t.Fatalf("canceled dialReplacement left %d tracked sockets", sockets)
+		}
+	})
+}
+
+func TestWelcomeCancelAndDecodeError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			socket, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer socket.CloseNow()
+			if r.URL.Path == "/bad" {
+				socket.Write(ctx, websocket.MessageText, []byte("not-json-s3cr3t"))
+				_, _, _ = socket.Read(ctx)
+				return
+			}
+			_, _, _ = socket.Read(ctx)
+		}))
+		network := server.Client()
+		endpoint := "ws" + strings.TrimPrefix(server.URL, "http")
+		client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: []Channel{{"alpha", "1"}}, URL: endpoint, HTTPClient: network})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, badErr := client.welcome(ctx, endpoint+"/bad")
+		var syntaxErr *json.SyntaxError
+		if badErr == nil || badErr.Error() != "EventSub welcome missing or invalid" || !errors.As(badErr, &syntaxErr) || strings.Contains(badErr.Error(), "s3cr3t") {
+			t.Fatalf("bad welcome err = %v, want safe error wrapping json.SyntaxError", badErr)
+		}
+		cancelCtx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			_, _, err := client.welcome(cancelCtx, endpoint+"/hold")
+			done <- err
+		}()
+		synctest.Wait()
+		cancel()
+		if got := <-done; !errors.Is(got, context.Canceled) {
+			t.Fatalf("canceled welcome err = %v, want context.Canceled", got)
+		}
+	})
+}
+
+func TestRevocationSanitizesStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := serveFramesInBubble(t, `{"metadata":{"message_type":"revocation"},"payload":{"subscription":{"status":"authorization_revoked\u001b[31m\r\n"}}}`)
+		events, err := client.Connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		var got error
+		for event := range events {
+			if event.Kind == twitch.EventError {
+				got = event.Err
+			}
+		}
+		if !twitch.IsAuthError(got) || strings.ContainsAny(got.Error(), "\x1b\r\n") || !strings.Contains(got.Error(), "(authorization_revoked[31m)") {
+			t.Fatalf("revocation err = %q, want sanitized auth error", got)
+		}
+	})
 }
 
 func TestEventSubSharesAccountChannelLimitBeforeOpeningSocket(t *testing.T) {

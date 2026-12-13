@@ -42,6 +42,25 @@ func TestHTTPErrorPreservesQuotaAndRedactsOldRotatedToken(t *testing.T) {
 		t.Fatalf("error exposes credentials: %v", err)
 	}
 }
+
+func TestHTTPErrorSanitizesBeforeRedactingControlSplitTokens(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, "bad SPLIT_\x1bTOKEN_VALUE and access_\x1btoken=leaked-val")
+	}))
+	defer server.Close()
+	client := NewUsersClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:SPLIT_TOKEN_VALUE"})
+	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserLogins: []string{"alpha"}})
+	var failure *HTTPError
+	if !errors.As(err, &failure) || failure.StatusCode != http.StatusForbidden {
+		t.Fatalf("err = %v, want 403 *HTTPError", err)
+	}
+	for _, leaked := range []string{"SPLIT_TOKEN_VALUE", "leaked-val", "\x1b"} {
+		if strings.Contains(err.Error(), leaked) {
+			t.Fatalf("error leaked %q: %q", leaked, err.Error())
+		}
+	}
+}
 func TestExplicit429WaitsForHeadersAndRetriesAcceptedSend(t *testing.T) {
 	now := time.Unix(2000000000, 0)
 	calls := 0

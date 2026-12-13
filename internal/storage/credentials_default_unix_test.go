@@ -24,3 +24,14 @@ func TestNewDefaultCredentialStoreUsesUnixFileFallback(t *testing.T) {
 		t.Fatalf("default credential file store path = %q, want under HOME %q", fileStore.Path(), home)
 	}
 }
+
+func TestNewDefaultCredentialStoreReturnsUntypedNilOnError(t *testing.T) {
+	t.Parallel()
+	store, err := NewDefaultCredentialStore(paths.FromEnviron(nil))
+	if err == nil {
+		t.Fatal("NewDefaultCredentialStore(empty env) error = nil, want non-nil")
+	}
+	if store != nil {
+		t.Fatalf("NewDefaultCredentialStore(empty env) store = %#v (%T), want untyped nil", store, store)
+	}
+}

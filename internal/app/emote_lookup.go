@@ -15,16 +15,14 @@ type broadcasterIDResolvedMsg struct {
 }
 
 type emoteIndexResolvedMsg struct {
-	channel string
-	entries []assets.EmoteEntry
-	err     error
+	channel       string
+	broadcasterID string
+	entries       []assets.EmoteEntry
+	err           error
 }
 
 // scheduleBroadcasterIDLookup resolves the active channel's broadcaster user
-// ID via the broadcast session's user lookup, so channel-specific emote
-// lookup (which Twitch Helix keys by broadcaster ID, not login) needs no
-// separate credential plumbing. A missing/failed lookup just means emote
-// search falls back to global emotes only.
+// ID so channel-specific emote lookup can fetch channel emotes.
 func scheduleBroadcasterIDLookup(m *shellModel) tea.Cmd {
 	if !m.services.broadcast.Has(broadcast.FeatureUsers) {
 		return nil
@@ -37,8 +35,6 @@ func scheduleBroadcasterIDLookup(m *shellModel) tea.Cmd {
 	state.broadcaster.requested = true
 	key := twitch.ChannelKey(channel)
 	return helixCommand(lifetimeContext(*m), m.services.broadcast, func(ctx context.Context, session *broadcast.Session) tea.Msg {
-		// An unresolved channel leaves userID empty, which the apply step
-		// ignores; the error itself is not surfaced.
 		userID, _ := session.UserID(ctx, channel)
 		return broadcasterIDResolvedMsg{channel: key, userID: userID}
 	})
@@ -53,41 +49,50 @@ func applyBroadcasterIDResult(m *shellModel, msg broadcasterIDResolvedMsg) {
 	}
 }
 
-// scheduleEmoteIndexLookup fetches the active channel's searchable emote set
-// (global + channel-specific) once per channel; the EmoteIndex itself
-// handles TTL-based refresh, so this only needs to guard against re-issuing
-// a redundant in-flight request for a channel already resolved this session.
+// scheduleEmoteIndexLookup fetches the active channel's searchable emotes for
+// its current broadcaster ID (global-only before ID resolution, then refreshed
+// once the broadcaster ID arrives).
 func scheduleEmoteIndexLookup(m *shellModel) tea.Cmd {
 	if m.emotes.emoteIndex == nil {
 		return nil
 	}
-	channel := activeChannelName(*m)
-	key := twitch.ChannelKey(channel)
-	if _, ok := m.emotes.emoteEntries[key]; ok {
+	key := twitch.ChannelKey(activeChannelName(*m))
+	if key == "" {
 		return nil
 	}
-	if m.emotes.emoteEntriesRequested == nil {
-		m.emotes.emoteEntriesRequested = make(map[string]bool)
-	}
-	if m.emotes.emoteEntriesRequested[key] {
-		return nil
-	}
-	m.emotes.emoteEntriesRequested[key] = true
 	broadcasterID := activeChannelState(*m).broadcaster.id
+	if loadedID, ok := m.emotes.emoteLoadedID[key]; ok && loadedID == broadcasterID {
+		return nil
+	}
+	if pendingID, ok := m.emotes.emotePendingID[key]; ok && pendingID == broadcasterID {
+		return nil
+	}
+	if m.emotes.emotePendingID == nil {
+		m.emotes.emotePendingID = make(map[string]string)
+	}
+	m.emotes.emotePendingID[key] = broadcasterID
 	index := m.emotes.emoteIndex
 	lifetime := lifetimeContext(*m)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
-
 		entries, err := index.Load(ctx, broadcasterID)
-		return emoteIndexResolvedMsg{channel: key, entries: entries, err: err}
+		return emoteIndexResolvedMsg{channel: key, broadcasterID: broadcasterID, entries: entries, err: err}
 	}
 }
 
 func applyEmoteIndexResult(m *shellModel, msg emoteIndexResolvedMsg) {
+	if pendingID, ok := m.emotes.emotePendingID[msg.channel]; ok && pendingID == msg.broadcasterID {
+		delete(m.emotes.emotePendingID, msg.channel)
+	}
 	if msg.err != nil {
-		delete(m.emotes.emoteEntriesRequested, msg.channel)
+		return
+	}
+	if _, open := m.channels.states[msg.channel]; !open {
+		m.emotes.forget(msg.channel)
+		return
+	}
+	if loadedID, ok := m.emotes.emoteLoadedID[msg.channel]; ok && loadedID != "" && msg.broadcasterID == "" {
 		return
 	}
 	activeChannel := msg.channel == twitch.ChannelKey(activeChannelName(*m))
@@ -98,7 +103,11 @@ func applyEmoteIndexResult(m *shellModel, msg emoteIndexResolvedMsg) {
 	if m.emotes.emoteEntries == nil {
 		m.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)
 	}
+	if m.emotes.emoteLoadedID == nil {
+		m.emotes.emoteLoadedID = make(map[string]string)
+	}
 	m.emotes.emoteEntries[msg.channel] = msg.entries
+	m.emotes.emoteLoadedID[msg.channel] = msg.broadcasterID
 	if activeChannel {
 		m.overlays.emotePicker.Selected = emoteIndexByName(visibleEmotePickerEntries(*m), pickerSelection, m.overlays.emotePicker.Selected)
 	}
@@ -156,14 +165,17 @@ func activeEmoteEntries(m shellModel) []assets.EmoteEntry {
 	return entries
 }
 
-// emoteIndexState is the emote metadata behind autocomplete and the emote
-// picker.
-//
-// emoteEntriesRequested is tracked separately from emoteEntries so a channel
-// whose lookup legitimately returned nothing is not re-fetched on every
-// keystroke.
+// emoteIndexState holds searchable emote metadata per channel, tracking the
+// broadcaster ID behind both cached and in-flight lookups.
 type emoteIndexState struct {
-	emoteIndex            *assets.EmoteIndex
-	emoteEntries          map[string][]assets.EmoteEntry
-	emoteEntriesRequested map[string]bool
+	emoteIndex     *assets.EmoteIndex
+	emoteEntries   map[string][]assets.EmoteEntry
+	emoteLoadedID  map[string]string
+	emotePendingID map[string]string
+}
+
+func (s *emoteIndexState) forget(key string) {
+	delete(s.emoteEntries, key)
+	delete(s.emoteLoadedID, key)
+	delete(s.emotePendingID, key)
 }

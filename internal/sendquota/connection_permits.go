@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -73,6 +74,7 @@ func reserveConnectionAt(path string, count int, now time.Time) (time.Duration, 
 			retained = append(retained, at)
 		}
 	}
+	slices.SortFunc(retained, time.Time.Compare)
 	if len(retained)+count > 20 {
 		return retained[len(retained)+count-21].Add(10 * time.Second).Sub(now), nil
 	}

@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
@@ -131,6 +134,39 @@ func TestProduceOversizedRecordReceipt(t *testing.T) {
 			if !strings.Contains(stderr.String(), "input record exceeds 64 KiB") {
 				t.Fatalf("stderr %s", stderr.String())
 			}
+		})
+	}
+}
+
+// TestForEachFileRecordEarlyStopExitsReaderGoroutine proves under synctest and
+// -race that stopping early on a file or stdin cancels the per-file reader,
+// closes the opened file, and leaves no reader goroutine behind.
+func TestForEachFileRecordEarlyStopExitsReaderGoroutine(t *testing.T) {
+	t.Parallel()
+	content := strings.Repeat("hello\n", 1000)
+	path := filepath.Join(t.TempDir(), "records.txt")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name string
+		path string
+	}{
+		{name: "file", path: path},
+		{name: "stdin", path: "-"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				seen := 0
+				err := forEachFileRecord(context.Background(), tt.path, strings.NewReader(content), "newline", func(context.Context, []byte) bool {
+					seen++
+					return false
+				})
+				if !errors.Is(err, errBatchStopped) || seen != 1 {
+					t.Fatalf("forEachFileRecord = %v (seen=%d), want errBatchStopped after 1 record", err, seen)
+				}
+			})
 		})
 	}
 }

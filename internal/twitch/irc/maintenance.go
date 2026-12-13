@@ -52,12 +52,16 @@ func (c *Client) startMaintenance(ctx context.Context, lease *heldLease, emit fu
 	maintenance, cancel := context.WithCancel(ctx)
 	fail := func(err error) {
 		emit(twitch.Event{Kind: twitch.EventError, Err: err})
-		_ = c.Close()
+		_ = c.stop()
 	}
 	var checking sync.WaitGroup
 	checking.Go(func() { watchLease(maintenance, c.done, lease, fail) })
 	if c.validation.check != nil {
-		checking.Go(func() { c.validation.run(maintenance, c.done, fail) })
+		checking.Go(func() {
+			c.validation.run(maintenance, c.done, func(err error) {
+				fail(credentialSafeError(err, c.recovery.snapshot(&c.mu)...))
+			})
+		})
 	}
 	return func() { cancel(); checking.Wait() }
 }
@@ -75,7 +79,10 @@ func watchLease(ctx context.Context, done <-chan struct{}, lease *heldLease, fai
 			fail(err)
 			return
 		case channel := <-lease.removals:
-			if err := removeLeased(lease, channel); err != nil {
+			if err := removeLeased(ctx, lease, channel); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
 				fail(err)
 				return
 			}
@@ -85,8 +92,8 @@ func watchLease(ctx context.Context, done <-chan struct{}, lease *heldLease, fai
 
 // removeLeased releases one channel. A lease already closed has released
 // every channel, so that is not an error.
-func removeLeased(lease leaseStore, channel string) error {
-	bounded, cancel := context.WithTimeout(context.Background(), leaseRemoveTimeout)
+func removeLeased(ctx context.Context, lease leaseStore, channel string) error {
+	bounded, cancel := context.WithTimeout(ctx, leaseRemoveTimeout)
 	defer cancel()
 	err := lease.Remove(bounded, channel)
 	if errors.Is(err, sendquota.ErrLeaseClosed) {
@@ -115,7 +122,14 @@ func (v tokenValidation) run(ctx context.Context, done <-chan struct{}, fail fun
 			err := v.check(bounded)
 			cancel()
 			if err != nil {
-				fail(credentialSafeError(err))
+				select {
+				case <-ctx.Done():
+					return
+				case <-done:
+					return
+				default:
+				}
+				fail(err)
 				return
 			}
 		}

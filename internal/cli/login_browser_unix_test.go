@@ -53,6 +53,7 @@ func readBrowserPID(t *testing.T, pidFile string) int {
 }
 
 func TestOpenBrowserLeavesBrowserRunningAfterLoginContextEnds(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	pid := startLongLivedBrowser(t, ctx)
 

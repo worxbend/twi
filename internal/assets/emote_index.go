@@ -12,7 +12,10 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-const defaultEmoteIndexTTL = 24 * time.Hour
+const (
+	defaultEmoteIndexTTL   = 24 * time.Hour
+	maxCachedEmoteChannels = 64
+)
 
 // sharedFetchTimeout bounds one shared fetch. The fetch runs detached from
 // the caller that started it (see cached), so it needs a limit of its own.
@@ -145,6 +148,7 @@ func (idx *EmoteIndex) fetchAndStore(ctx context.Context, key string, fetch func
 	}
 	emotes := emoteEntries(metadata)
 
+	now := idx.now()
 	idx.mu.Lock()
 	// Initialize here rather than requiring a constructor. EmoteIndex is
 	// otherwise usable as &EmoteIndex{Lister: l} -- every other field has a
@@ -153,9 +157,46 @@ func (idx *EmoteIndex) fetchAndStore(ctx context.Context, key string, fetch func
 	if idx.entries == nil {
 		idx.entries = make(map[string]emoteIndexEntry)
 	}
-	idx.entries[key] = emoteIndexEntry{fetchedAt: idx.now(), emotes: emotes}
+	idx.entries[key] = emoteIndexEntry{fetchedAt: now, emotes: emotes}
+	idx.pruneEntriesLocked(now, key)
 	idx.mu.Unlock()
 	return emotes, nil
+}
+
+// pruneEntriesLocked drops expired channel entries and, if more than
+// maxCachedEmoteChannels channel keys remain, evicts the oldest channel
+// entries while keeping the pinned global key ("") and keepKey.
+func (idx *EmoteIndex) pruneEntriesLocked(now time.Time, keepKey string) {
+	ttl := idx.ttl()
+	channelCount := 0
+	for k, entry := range idx.entries {
+		if k == "" {
+			continue
+		}
+		if k != keepKey && !now.Before(entry.fetchedAt.Add(ttl)) {
+			delete(idx.entries, k)
+			continue
+		}
+		channelCount++
+	}
+	for channelCount > maxCachedEmoteChannels {
+		oldestKey := ""
+		var oldestAt time.Time
+		for k, entry := range idx.entries {
+			if k == "" || k == keepKey {
+				continue
+			}
+			if oldestKey == "" || entry.fetchedAt.Before(oldestAt) || (entry.fetchedAt.Equal(oldestAt) && k < oldestKey) {
+				oldestKey = k
+				oldestAt = entry.fetchedAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(idx.entries, oldestKey)
+		channelCount--
+	}
 }
 
 func (idx *EmoteIndex) ttl() time.Duration {
@@ -192,24 +233,46 @@ func emoteEntries(metadata []twitch.EmoteMetadata) []EmoteEntry {
 	return entries
 }
 
-// mergeEmoteEntries deduplicates by name across cached lists, keeping the
-// first occurrence (callers pass channel emotes before global emotes so
-// channel-specific emotes win on name collision), then sorts by name. The
-// result is a fresh slice that shares nothing with the cached inputs, so the
-// caller cannot corrupt the cache through it.
-func mergeEmoteEntries(lists ...[]EmoteEntry) []EmoteEntry {
-	seen := make(map[string]bool)
-	entries := make([]EmoteEntry, 0)
-	for _, list := range lists {
-		for _, entry := range list {
-			if entry.Name == "" || seen[entry.Name] {
-				continue
-			}
-			seen[entry.Name] = true
-			entries = append(entries, entry)
+// mergeEmoteEntries merges two name-sorted, deduplicated slices in O(m+n)
+// without allocating a map. On name collision, primary wins (callers pass
+// channel emotes before global emotes). The returned slice is freshly
+// allocated so callers cannot mutate cached inputs.
+func mergeEmoteEntries(primary, fallback []EmoteEntry) []EmoteEntry {
+	entries := make([]EmoteEntry, 0, len(primary)+len(fallback))
+	i, j := 0, 0
+	for i < len(primary) && j < len(fallback) {
+		a, b := primary[i], fallback[j]
+		if a.Name == "" {
+			i++
+			continue
+		}
+		if b.Name == "" {
+			j++
+			continue
+		}
+		switch cmp := strings.Compare(a.Name, b.Name); {
+		case cmp < 0:
+			entries = append(entries, a)
+			i++
+		case cmp > 0:
+			entries = append(entries, b)
+			j++
+		default:
+			entries = append(entries, a)
+			i++
+			j++
 		}
 	}
-	sortEmoteEntries(entries)
+	for ; i < len(primary); i++ {
+		if primary[i].Name != "" {
+			entries = append(entries, primary[i])
+		}
+	}
+	for ; j < len(fallback); j++ {
+		if fallback[j].Name != "" {
+			entries = append(entries, fallback[j])
+		}
+	}
 	return entries
 }
 

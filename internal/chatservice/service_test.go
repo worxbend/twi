@@ -187,43 +187,40 @@ func TestIdentityExclusionDoesNotWaitForReadinessTimeout(t *testing.T) {
 }
 
 func TestStartupAuthRetriesPreserveInitialReadinessDeadline(t *testing.T) {
-	client := &fakeClient{events: make(chan twitch.Event, 8)}
-	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: 20 * time.Millisecond})
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-	events, err := service.Run(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		ticker := time.NewTicker(time.Millisecond)
-		defer ticker.Stop()
+	synctest.Test(t, func(t *testing.T) {
+		client := &fakeClient{events: make(chan twitch.Event, 8)}
+		service, err := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ConnectTimeout: 20 * time.Millisecond})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		events, err := service.Run(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 4 {
+			client.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect, Reason: "refreshing access token"}}
+			synctest.Sleep(5 * time.Millisecond)
+		}
+		synctest.Wait()
 		for {
 			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				select {
-				case client.events <- twitch.Event{Kind: twitch.EventConnection, Connection: twitch.ConnectionEvent{Type: twitch.ConnectionEventReconnect, Reason: "refreshing access token"}}:
-				case <-ctx.Done():
+			case e, ok := <-events:
+				if !ok {
+					t.Fatal("startup retries ended without EventFailed")
+				}
+				if e.Kind == EventGap {
+					t.Fatalf("startup refresh became capture gap: %+v", e)
+				}
+				if e.Kind == EventFailed {
 					return
 				}
+			default:
+				t.Fatal("startup retries renewed initial timeout")
 			}
 		}
-	}()
-	for {
-		select {
-		case e := <-events:
-			if e.Kind == EventGap {
-				t.Fatalf("startup refresh became capture gap: %+v", e)
-			}
-			if e.Kind == EventFailed {
-				return
-			}
-		case <-ctx.Done():
-			t.Fatal("startup retries renewed initial timeout")
-		}
-	}
+	})
 }
 func TestReconnectAfterObservedRecordRequiresGapBeforeReadiness(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -324,6 +321,7 @@ type runScenario struct {
 	rejectRevalidation bool
 	steps              []runStep
 	want               runTrace
+	wantErrIs          error
 }
 
 type runTrace struct {
@@ -331,6 +329,7 @@ type runTrace struct {
 	Readers []string // ReaderChanged arguments: "reader<i>" or "nil"
 	Closed  []int    // indexes of readers whose Close ran
 	Done    bool     // run closed its output before the test cancelled it
+	LastErr error    // Err of the last EventFailed, if any
 }
 
 type runHarness struct {
@@ -401,6 +400,9 @@ func (h *runHarness) collect(events <-chan Event, done chan<- struct{}) {
 	for e := range events {
 		h.mu.Lock()
 		h.trace.Events = append(h.trace.Events, describeEvent(e))
+		if e.Kind == EventFailed {
+			h.trace.LastErr = e.Err
+		}
 		h.mu.Unlock()
 	}
 	h.mu.Lock()
@@ -411,7 +413,7 @@ func (h *runHarness) collect(events <-chan Event, done chan<- struct{}) {
 func (h *runHarness) snapshot() runTrace {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	trace := runTrace{Events: slices.Clone(h.trace.Events), Readers: slices.Clone(h.trace.Readers), Done: h.trace.Done}
+	trace := runTrace{Events: slices.Clone(h.trace.Events), Readers: slices.Clone(h.trace.Readers), Done: h.trace.Done, LastErr: h.trace.LastErr}
 	for i, fake := range h.fakes {
 		if fake.closed.Load() {
 			trace.Closed = append(trace.Closed, i)
@@ -611,13 +613,14 @@ var runScenarios = []runScenario{
 	{
 		name:      "reconnect attempts run out",
 		config:    Config{Channels: twitchtest.MustChannels("alpha"), MaxReconnects: 2},
-		failDials: map[int]error{1: errDialRefused, 2: errDialRefused},
+		failDials: map[int]error{1: errDialRefused, 2: fmt.Errorf("s3cr3t-token: %w", errDialRefused)},
 		steps: []runStep{
 			stepSend(0, upRoomState("alpha")), stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)),
 			stepAdvance(2 * time.Second),
 		},
 		want: runTrace{Events: pinEvents(pinReady, []string{"gap disconnected", "error err=chat reconnect attempts exhausted"}),
 			Readers: []string{"reader0", "nil", "nil"}, Closed: []int{0}, Done: true},
+		wantErrIs: errDialRefused,
 	},
 	{
 		name:    "startup reconnect keeps the initial readiness deadline",
@@ -698,6 +701,9 @@ func TestRunEventSequences(t *testing.T) {
 					!slices.Equal(got.Closed, sc.want.Closed) || got.Done != sc.want.Done {
 					t.Errorf("trace\n got: %+v\nwant: %+v", got, sc.want)
 				}
+				if sc.wantErrIs != nil && !errors.Is(got.LastErr, sc.wantErrIs) {
+					t.Errorf("LastErr = %v, want errors.Is(%v)", got.LastErr, sc.wantErrIs)
+				}
 			})
 		})
 	}
@@ -764,6 +770,30 @@ func TestChatServiceCloseStopsWorkers(t *testing.T) {
 			default:
 				t.Fatal("cancel left the run goroutine blocked")
 			}
+		}
+	})
+}
+
+type slowConnectReader struct{ closed, exited atomic.Bool }
+
+func (r *slowConnectReader) Connect(ctx context.Context) (<-chan twitch.Event, error) {
+	defer r.exited.Store(true)
+	<-ctx.Done()
+	time.Sleep(time.Millisecond)
+	return nil, ctx.Err()
+}
+func (r *slowConnectReader) Close() error { r.closed.Store(true); return nil }
+
+func TestOpenSessionStartupTimeoutWaitsForConnectExit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reader := &slowConnectReader{}
+		startup, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		defer cancel()
+		if _, err := OpenSession(context.Background(), startup, reader); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("OpenSession() err = %v, want DeadlineExceeded", err)
+		}
+		if !reader.closed.Load() || !reader.exited.Load() {
+			t.Fatalf("after OpenSession timeout: closed=%v exited=%v, want both true", reader.closed.Load(), reader.exited.Load())
 		}
 	})
 }

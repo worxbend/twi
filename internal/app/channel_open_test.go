@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,21 +20,38 @@ import (
 // and closing a channel reaches the wire.
 type joiningChatClient struct {
 	*livechattest.Fake
-	joined   []string
-	departed []string
+	mu          sync.Mutex
+	joined      []string
+	departed    []string
+	hasDeadline bool
+	onOp        func(op, channel string)
 }
 
 func newJoiningChatClient() *joiningChatClient {
 	return &joiningChatClient{Fake: livechattest.NewFake(1)}
 }
 
-func (c *joiningChatClient) JoinChannel(_ context.Context, channel string) error {
+func (c *joiningChatClient) JoinChannel(ctx context.Context, channel string) error {
+	_, ok := ctx.Deadline()
+	if c.onOp != nil {
+		c.onOp("join", channel)
+	}
+	c.mu.Lock()
+	c.hasDeadline = c.hasDeadline || ok
 	c.joined = append(c.joined, channel)
+	c.mu.Unlock()
 	return nil
 }
 
-func (c *joiningChatClient) PartChannel(_ context.Context, channel string) error {
+func (c *joiningChatClient) PartChannel(ctx context.Context, channel string) error {
+	_, ok := ctx.Deadline()
+	if c.onOp != nil {
+		c.onOp("part", channel)
+	}
+	c.mu.Lock()
+	c.hasDeadline = c.hasDeadline || ok
 	c.departed = append(c.departed, channel)
+	c.mu.Unlock()
 	return nil
 }
 
@@ -77,32 +95,54 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 func TestOpenChannelJoinsTransportAndClosingParts(t *testing.T) {
 	client := newJoiningChatClient()
 	model := emptyChannelModel(t, client)
-	openChannel(&model, "#Alpha")
+	joinAlpha := openChannel(&model, "#Alpha")
 	if got, want := activeChannelName(model), "Alpha"; got != want {
 		t.Fatalf("active channel after open = %q, want %q", got, want)
 	}
-	if got := client.joined; len(got) != 1 || got[0] != "Alpha" {
-		t.Fatalf("joined = %#v, want [Alpha]", got)
+	if len(client.joined) != 0 {
+		t.Fatalf("openChannel joined synchronously: %#v, want async tea.Cmd", client.joined)
 	}
-	openChannel( // Reopening an open channel switches to it without a second join.
-		&model, "beta")
-	openChannel(&model, "alpha")
+	if joinAlpha == nil {
+		t.Fatal("openChannel returned nil cmd, want async join command")
+	}
+	joinAlpha()
+	if got := client.joined; len(got) != 1 || got[0] != "Alpha" || !client.hasDeadline {
+		t.Fatalf("joined = %#v deadline=%v, want [Alpha] with timeout deadline", got, client.hasDeadline)
+	}
+	joinBeta := openChannel(&model, "beta")
+	if joinBeta == nil {
+		t.Fatal("openChannel(beta) returned nil cmd")
+	}
+	joinBeta()
+	// Reopening an open channel switches to it without a second join.
+	if reopen := openChannel(&model, "alpha"); reopen != nil {
+		t.Fatal("reopening an open channel returned non-nil cmd, want nil")
+	}
 	if got := len(client.joined); got != 2 {
 		t.Fatalf("join count after reopening = %d, want 2", got)
 	}
 	if got, want := activeChannelName(model), "Alpha"; got != want {
 		t.Fatalf("active channel after reopen = %q, want %q", got, want)
 	}
-	closeChannel(&model, "alpha")
+	partAlpha := closeChannel(&model, "alpha")
+	if len(client.departed) != 0 {
+		t.Fatalf("closeChannel parted synchronously: %#v, want async tea.Cmd", client.departed)
+	}
+	if partAlpha == nil {
+		t.Fatal("closeChannel returned nil cmd, want async part command")
+	}
+	partAlpha()
 	if got := client.departed; len(got) != 1 || got[0] != "alpha" {
 		t.Fatalf("departed = %#v, want [alpha]", got)
 	}
 	if got, want := activeChannelName(model), "beta"; got != want {
 		t.Fatalf("active channel after close = %q, want %q", got, want)
 	}
-	closeChannel( // Closing the last channel lands back on the empty state instead of
-		// leaving a phantom channel behind.
-		&model, "beta")
+	// Closing the last channel lands back on the empty state instead of
+	// leaving a phantom channel behind.
+	if partBeta := closeChannel(&model, "beta"); partBeta != nil {
+		partBeta()
+	}
 	if !model.channels.empty() {
 		t.Fatalf("channels after closing the last one = %#v, want empty", model.channels.channelNames())
 	}
@@ -183,7 +223,7 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	model.followedChannels.Channels = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
 	model.overlays.active = overlayChannels
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	model = updated.(shellModel)
 	if model.overlays.active == overlayChannels {
 		t.Fatal("channelPicker.open after enter = true, want false")
@@ -191,8 +231,49 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	if got, want := activeChannelName(model), "gamma"; got != want {
 		t.Fatalf("active channel after picker enter = %q, want %q", got, want)
 	}
+	if len(client.joined) != 0 {
+		t.Fatalf("picker enter joined synchronously: %#v, want async cmd", client.joined)
+	}
+	(&shellHarness{t: t, m: model}).run(cmd)
 	if got := client.joined; len(got) != 1 || got[0] != "gamma" {
 		t.Fatalf("joined = %#v, want [gamma]", got)
+	}
+}
+
+func TestChannelTransportOpsSerializeAcrossConcurrentCommands(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var mu sync.Mutex
+	inFlight, maxInFlight := 0, 0
+	client := newJoiningChatClient()
+	client.onOp = func(op, _ string) {
+		mu.Lock()
+		inFlight++
+		if inFlight > maxInFlight {
+			maxInFlight = inFlight
+		}
+		mu.Unlock()
+		if op == "join" {
+			close(started)
+			<-release
+		}
+		mu.Lock()
+		inFlight--
+		mu.Unlock()
+	}
+
+	h := &shellHarness{t: t, m: emptyChannelModel(t, client)}
+	joinCmd := openChannel(&h.m, "alpha")
+	partCmd := closeChannel(&h.m, "alpha")
+	done := make(chan struct{}, 2)
+	go func() { joinCmd(); done <- struct{}{} }()
+	<-started
+	go func() { partCmd(); done <- struct{}{} }()
+	close(release)
+	<-done
+	<-done
+	if maxInFlight != 1 {
+		t.Fatalf("max concurrent channel transport ops = %d, want 1 (serialized)", maxInFlight)
 	}
 }
 

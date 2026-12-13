@@ -68,12 +68,10 @@ func splashViewAt(m shellModel, now time.Time) string {
 	logoLines := make([]string, 0, len(logo))
 	for row, line := range logo {
 		centered := centeredFittedLine(line, contentWidth)
-		logoLines = append(logoLines, gradientForegroundText(
-			centered,
-			m.theme.Accent, gradientEndColor(m), canvas,
-			phase+row*2,
-			true,
-		))
+		logoLines = append(logoLines, gradientForegroundText(centered, gradientStyle{
+			start: m.theme.Accent, end: gradientEndColor(m), background: canvas,
+			phase: phase + row*2, bold: true,
+		}))
 	}
 
 	elapsed := splashElapsed(m, now)
@@ -98,7 +96,10 @@ func splashViewAt(m shellModel, now time.Time) string {
 	// been placed, so it never pushes the logo or the progress bar off a
 	// short terminal.
 	chatRows := splashChatRows(m, fraction, contentWidth, splashChatBudget(height, len(logo)))
-	lines := splashLinesForHeight(height, logoLines, taglineLine, decorativeLine, blankLine, progressLine, phaseLine, chatRows)
+	lines := splashLinesForHeight(height, splashParts{
+		logo: logoLines, tagline: taglineLine, decorative: decorativeLine,
+		blank: blankLine, progress: progressLine, phase: phaseLine, chat: chatRows,
+	})
 
 	content := strings.Join(lines, "\n")
 	return lipgloss.NewStyle().
@@ -121,30 +122,32 @@ func splashChatBudget(height, logoLines int) int {
 	return min(spare, splashChatMaxRows)
 }
 
-func splashLinesForHeight(height int, logo []string, tagline, decorative, blank, progress, phase string, chat []string) []string {
-	if height <= 1 {
-		return logo[:1]
+type splashParts struct {
+	logo, chat                                  []string
+	tagline, decorative, blank, progress, phase string
+}
+
+func splashLinesForHeight(height int, parts splashParts) []string {
+	switch {
+	case height <= 1:
+		return parts.logo[:1]
+	case height == 2:
+		return []string{parts.logo[0], parts.phase}
+	case height == 3:
+		return []string{parts.logo[0], parts.progress, parts.phase}
+	case height == 4:
+		return []string{parts.logo[0], parts.tagline, parts.progress, parts.phase}
+	case height == 5:
+		return []string{parts.logo[0], parts.tagline, parts.decorative, parts.progress, parts.phase}
 	}
-	if height == 2 {
-		return []string{logo[0], phase}
+	lines := make([]string, 0, len(parts.logo)+5+len(parts.chat))
+	lines = append(lines, parts.logo...)
+	lines = append(lines, parts.tagline, parts.decorative)
+	if len(parts.chat) > 0 {
+		lines = append(lines, parts.blank)
+		lines = append(lines, parts.chat...)
 	}
-	if height == 3 {
-		return []string{logo[0], progress, phase}
-	}
-	if height == 4 {
-		return []string{logo[0], tagline, progress, phase}
-	}
-	if height == 5 {
-		return []string{logo[0], tagline, decorative, progress, phase}
-	}
-	lines := make([]string, 0, len(logo)+5+len(chat))
-	lines = append(lines, logo...)
-	lines = append(lines, tagline, decorative)
-	if len(chat) > 0 {
-		lines = append(lines, blank)
-		lines = append(lines, chat...)
-	}
-	lines = append(lines, blank, progress, phase)
+	lines = append(lines, parts.blank, parts.progress, parts.phase)
 	return lines
 }
 
@@ -231,13 +234,7 @@ func widestLine(lines []string) int {
 }
 
 func clampFraction(value float64) float64 {
-	if value < 0 {
-		return 0
-	}
-	if value > 1 {
-		return 1
-	}
-	return value
+	return min(max(value, 0), 1)
 }
 
 // centeredPlainLine center-pads plain (non-ANSI) text to width with spaces.

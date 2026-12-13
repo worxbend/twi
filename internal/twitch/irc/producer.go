@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -46,6 +47,7 @@ type producerSession struct {
 	done    chan struct{}
 	welcome chan error
 	roomsMu sync.Mutex
+	closed  bool
 	rooms   map[string]*producerRoom
 	// lease holds every room of the session, under roomsMu. It is opened
 	// with the first room and closed with the session.
@@ -85,23 +87,36 @@ func NewProducer(ctx context.Context, config ProducerConfig) (*Producer, error) 
 func (p *Producer) Close() error {
 	p.cancel()
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.closeSession(p.session)
+	session := p.session
 	p.session = nil
+	p.mu.Unlock()
+	p.shutdownSession(session)
 	return nil
 }
+
 func (p *Producer) closeSession(s *producerSession) {
 	if s == nil {
 		return
 	}
 	s.closeOnce.Do(func() {
-		_ = s.conn.Close()
 		s.roomsMu.Lock()
+		s.closed = true
 		lease := s.lease
+		s.lease = nil
 		s.roomsMu.Unlock()
+		_ = s.conn.Close()
 		closeLease(lease)
 	})
 }
+
+func (p *Producer) shutdownSession(s *producerSession) {
+	if s == nil {
+		return
+	}
+	p.closeSession(s)
+	<-s.done
+}
+
 func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) error {
 	if err := validateProducerWire(message); err != nil {
 		return err
@@ -121,17 +136,17 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 	if p.session != nil {
 		select {
 		case <-p.session.done:
-			p.closeSession(p.session)
+			p.shutdownSession(p.session)
 			p.session = nil
 		default:
 		}
 	}
-	token := twitch.NormalizeIRCOAuthToken(p.config.Token())
-	if token == "" {
-		return twitch.ErrAuthFailed
+	token, err := validateProducerToken(p.config.Token())
+	if err != nil {
+		return err
 	}
 	if p.session == nil || p.session.token != token {
-		p.closeSession(p.session)
+		p.shutdownSession(p.session)
 		p.session = nil
 		if err := p.connect(ctx, token); err != nil {
 			return err
@@ -140,26 +155,46 @@ func (p *Producer) Send(ctx context.Context, message twitch.OutboundMessage) err
 	session := p.session
 	select {
 	case <-session.done:
+		p.shutdownSession(session)
+		p.session = nil
 		return errors.New("IRC producer connection ended before write")
 	default:
 	}
 	if err := p.ensureRoom(ctx, session, channel.String()); err != nil {
 		return err
 	}
+	command := producerPrivmsgCommand(channel.String(), message)
+	err = p.write(ctx, session, command)
+	if err != nil {
+		p.shutdownSession(session)
+		p.session = nil
+	}
+	return err
+}
+
+func producerPrivmsgCommand(channel string, message twitch.OutboundMessage) string {
 	text := message.Text
 	if message.Action {
 		text = actionWireTextPreservingSpaces(text)
 	}
-	command := "PRIVMSG #" + channel.String() + " :" + text
+	command := "PRIVMSG #" + channel + " :" + text
 	if message.ReplyToMessageID != "" {
 		command = "@reply-parent-msg-id=" + message.ReplyToMessageID + " " + command
 	}
-	err = p.write(ctx, session, command)
-	if err != nil {
-		p.closeSession(session)
-		p.session = nil
+	return command
+}
+
+func validateProducerToken(raw string) (string, error) {
+	for _, r := range raw {
+		if unicode.IsControl(r) {
+			return "", fmt.Errorf("IRC OAuth token contains forbidden control: %w", twitch.ErrAuthFailed)
+		}
 	}
-	return err
+	token := twitch.NormalizeIRCOAuthToken(raw)
+	if token == "" {
+		return "", twitch.ErrAuthFailed
+	}
+	return token, nil
 }
 func actionWireTextPreservingSpaces(text string) string { return "\x01ACTION " + text + "\x01" }
 func (p *Producer) write(ctx context.Context, s *producerSession, line string) error {
@@ -194,10 +229,18 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 		return twitch.NewSafeError("IRC producer connection failed", err)
 	}
 	session := &producerSession{conn: conn, token: token, done: make(chan struct{}), welcome: make(chan error, 1), rooms: map[string]*producerRoom{}}
-	stop := context.AfterFunc(p.ctx, func() { p.closeSession(session) })
+	afterDone := make(chan struct{})
+	stop := context.AfterFunc(p.ctx, func() {
+		defer close(afterDone)
+		p.closeSession(session)
+	})
 	go func() {
-		defer stop()
 		defer close(session.done)
+		defer func() {
+			if !stop() {
+				<-afterDone
+			}
+		}()
 		defer p.closeSession(session)
 		reader := newLineScanner(conn)
 		for reader.Scan() {
@@ -205,30 +248,44 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 				return
 			}
 		}
+		readErr := reader.Err()
+		if readErr == nil {
+			readErr = io.EOF
+		}
+		session.signalWelcome(twitch.NewSafeError("IRC connection closed before registration", readErr))
 	}()
 	for _, line := range registrationLines([]string{gempir.TagsCapability, gempir.CommandsCapability}, token, p.config.Login) {
 		if err := p.write(ctx, session, line); err != nil {
-			p.closeSession(session)
+			p.shutdownSession(session)
 			return err
 		}
 	}
-	select {
-	case err := <-session.welcome:
-		if err != nil {
-			p.closeSession(session)
-			return err
-		}
-	case <-session.done:
-		return fmt.Errorf("IRC authentication did not complete: %w", twitch.ErrAuthFailed)
-	case <-ctx.Done():
-		p.closeSession(session)
-		return ctx.Err()
-	case <-p.ctx.Done():
-		p.closeSession(session)
-		return p.ctx.Err()
+	if err := p.awaitWelcome(ctx, session); err != nil {
+		p.shutdownSession(session)
+		return err
 	}
 	p.session = session
 	return nil
+}
+
+func (p *Producer) awaitWelcome(ctx context.Context, session *producerSession) error {
+	select {
+	case err := <-session.welcome:
+		return err
+	case <-session.done:
+		select {
+		case err := <-session.welcome:
+			if err != nil {
+				return err
+			}
+		default:
+		}
+		return twitch.NewSafeError("IRC connection closed before registration", io.EOF)
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.ctx.Done():
+		return p.ctx.Err()
+	}
 }
 
 // handleServerLine acts on one line from Twitch and reports whether to keep

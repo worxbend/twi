@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -50,6 +51,27 @@ func TestPreferencesFileSavesWhatWriteNonSecretFileWrites(t *testing.T) {
 	}
 	if string(saved) != string(expected) {
 		t.Fatalf("saved file =\n%s\nwant\n%s", saved, expected)
+	}
+}
+
+func TestPreferencesFileIsolatesDefaultChannelsSlice(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	cfg := Default()
+	cfg.Path = path
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+
+	file := cfg.PreferencesFile()
+	cfg.Chat.DefaultChannels[0] = "mutated"
+
+	if err := file.Save(cfg.UI); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(saved), `default_channels = "alpha,beta"`) {
+		t.Fatalf("saved config mutated DefaultChannels:\n%s", saved)
 	}
 }
 

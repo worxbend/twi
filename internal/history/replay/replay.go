@@ -141,9 +141,27 @@ type session struct {
 
 func fail(cause Cause, err error) error { return &Error{Cause: cause, Err: err} }
 
+func failIncompleteOrRead(err error) error {
+	if errors.Is(err, history.ErrIncomplete) {
+		return fail(CauseIncomplete, err)
+	}
+	return fail(CauseRead, err)
+}
+
+func failCursorOrRead(err error) error {
+	if errors.Is(err, history.ErrCursorExpired) {
+		return fail(CauseCursor, err)
+	}
+	return fail(CauseRead, err)
+}
+
 // tolerate warns about an incomplete-history err when the query allows
-// partial history; otherwise it is the replay's failure.
+// partial history; otherwise it is the replay's failure. Any other error is a
+// store read failure and is never tolerated.
 func (s *session) tolerate(err error) error {
+	if !errors.Is(err, history.ErrIncomplete) {
+		return fail(CauseRead, err)
+	}
 	if !s.q.AllowPartial {
 		return fail(CauseIncomplete, err)
 	}

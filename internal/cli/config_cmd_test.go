@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -128,5 +130,35 @@ func TestConfigShowWarnsAndContinuesWhenCredentialStoreFails(t *testing.T) {
 	}
 	if !strings.Contains(run.stderr, "warning") || !strings.Contains(run.stderr, "keyring unavailable") {
 		t.Fatalf("stderr = %q, want credential-store warning", run.stderr)
+	}
+}
+
+type ctxCapturingStore struct {
+	gotCtx context.Context
+}
+
+func (s *ctxCapturingStore) LoadCredentials(ctx context.Context) (auth.SavedCredential, bool, error) {
+	s.gotCtx = ctx
+	return auth.SavedCredential{}, false, nil
+}
+func (s *ctxCapturingStore) SaveCredentials(context.Context, auth.SavedCredential) error { return nil }
+func (s *ctxCapturingStore) DeleteCredentials(context.Context) error                     { return nil }
+
+func TestConfigShowPropagatesContextToCredentials(t *testing.T) {
+	t.Parallel()
+	type ctxKey struct{}
+	ctx := context.WithValue(context.Background(), ctxKey{}, "marker")
+	store := &ctxCapturingStore{}
+	r := newTestRunner(t)
+	r.newCredentialStore = func() (credentials.Store, error) { return store, nil }
+	var stdout, stderr bytes.Buffer
+
+	code := r.RunContext(ctx, []string{"config", "show", "--config", filepath.Join(t.TempDir(), "missing.toml")}, strings.NewReader(""), &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("code = %d, want 0; stderr=%q", code, stderr.String())
+	}
+	if store.gotCtx == nil || store.gotCtx.Value(ctxKey{}) != "marker" {
+		t.Fatalf("credential store received ctx=%v, want caller context propagated", store.gotCtx)
 	}
 }

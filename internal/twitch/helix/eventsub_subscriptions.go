@@ -67,7 +67,7 @@ func (c *EventSubSubscriptionsClient) Create(ctx context.Context, sub EventSubSu
 	ctx, cancel := c.attemptContext(ctx)
 	defer cancel()
 	request := eventSubCreateRequest{Type: sub.Type, Version: sub.Version, Condition: sub.Condition, Transport: eventSubTransport{Method: "websocket", SessionID: sub.SessionID}}
-	resp, err := c.doJSON(ctx, http.MethodPost, c.endpoint, request, eventSubCreateLabels)
+	resp, err := c.doJSON(ctx, writeRequest{method: http.MethodPost, endpoint: c.endpoint, body: request}, eventSubCreateLabels)
 	if err != nil {
 		return EventSubCost{}, err
 	}

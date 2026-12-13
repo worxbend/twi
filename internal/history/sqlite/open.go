@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 // startupTimeout bounds each startup phase of open: checking the schema, then
@@ -152,15 +153,24 @@ func acquireWriter(s *Store, mode openMode) (err error) {
 	if mode.mayCreate() {
 		flags |= os.O_CREATE
 	}
-	f, err := os.OpenFile(s.path, flags, 0600)
+	f, err := privatefs.OpenNoFollow(s.path, flags, 0600)
 	if err != nil {
+		return err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = historyFiles.CheckFileInfo(s.path, info); err != nil {
+		_ = f.Close()
 		return err
 	}
 	return f.Close()
 }
 
 // sqliteDSN is the SQLite URI for the store: the open mode, a 3 s busy
-// timeout and FULL synchronous commits.
+// timeout, FULL synchronous commits, and WAL bounds on writer connections.
 func sqliteDSN(path string, mode openMode) string {
 	u := url.URL{Scheme: "file", Path: path}
 	q := u.Query()
@@ -169,6 +179,10 @@ func sqliteDSN(path string, mode openMode) string {
 	}
 	q.Add("_pragma", "busy_timeout(3000)")
 	q.Add("_pragma", "synchronous(FULL)")
+	if mode.writes() {
+		q.Add("_pragma", "wal_autocheckpoint(256)")
+		q.Add("_pragma", fmt.Sprintf("journal_size_limit(%d)", history.MaintenanceReserveBytes))
+	}
 	u.RawQuery = q.Encode()
 	return u.String()
 }

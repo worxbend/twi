@@ -42,6 +42,7 @@ type Roster struct {
 	// membershipSeen records whether Twitch has ever sent membership for this
 	// channel. Until it has, presence is inferred from message recency alone.
 	membershipSeen bool
+	presentCount   int
 }
 
 // Chatter is everything twi knows about one chatter in one channel.
@@ -121,7 +122,22 @@ func (r *Roster) evictOldest() {
 		return r.entries[keys[i]].LastSeen.Before(r.entries[keys[j]].LastSeen)
 	})
 	for _, key := range keys[:len(r.entries)-rosterMaxEntries] {
+		if entry := r.entries[key]; entry != nil && entry.Present {
+			r.presentCount--
+		}
 		delete(r.entries, key)
+	}
+}
+
+func (r *Roster) setPresent(entry *Chatter, present bool) {
+	if entry.Present == present {
+		return
+	}
+	entry.Present = present
+	if present {
+		r.presentCount++
+	} else {
+		r.presentCount--
 	}
 }
 
@@ -173,7 +189,7 @@ func (r *Roster) observeAuthor(message twitch.ChatMessage) *Chatter {
 	}
 	// Anyone sending a message is in the channel, whatever membership last
 	// said - a PART can arrive late or be missed entirely.
-	entry.Present = true
+	r.setPresent(entry, true)
 	applyBadgeRoles(entry, message.Badges)
 	return entry
 }
@@ -192,7 +208,7 @@ func (r *Roster) ObserveMembership(event twitch.MembershipEvent) {
 	if entry == nil {
 		return
 	}
-	entry.Present = event.Type == twitch.MembershipJoin
+	r.setPresent(entry, event.Type == twitch.MembershipJoin)
 }
 
 // applyBadgeRoles adds the roles Twitch badge sets grant to entry. Roles are
@@ -257,14 +273,14 @@ func (r *Roster) ActiveCount(now time.Time) int {
 	if r == nil {
 		return 0
 	}
+	if r.membershipSeen {
+		return r.presentCount
+	}
+	if now.IsZero() {
+		return 0
+	}
 	count := 0
 	for _, entry := range r.entries {
-		if r.membershipSeen {
-			if entry.Present {
-				count++
-			}
-			continue
-		}
 		if entry.Messages > 0 && now.Sub(entry.LastSeen) <= rosterActiveWindow {
 			count++
 		}

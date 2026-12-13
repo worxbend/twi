@@ -6,7 +6,7 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-var CredentialRedactor = secret.NewRedactor()
+var credentialRedactor = secret.NewRedactor()
 
 // helixAuthFailedDetail is the Helix counterpart of livechat's IRC auth
 // failure detail, whose IRC wording and chat:read scope do not fit a Helix call.
@@ -43,5 +43,5 @@ func HelixSafeDetail(err error) string {
 }
 
 func RedactCredentialText(value string) string {
-	return CredentialRedactor.Redact(value)
+	return credentialRedactor.Redact(value)
 }

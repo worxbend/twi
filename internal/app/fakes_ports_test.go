@@ -118,15 +118,16 @@ func (f *appFakeMarkerManager) CreateStreamMarker(_ context.Context, _ string, d
 }
 
 type fakeEmoteListerForApp struct {
-	global []twitch.EmoteMetadata
+	global  []twitch.EmoteMetadata
+	channel map[string][]twitch.EmoteMetadata
 }
 
 func (f *fakeEmoteListerForApp) GetGlobalEmotes(context.Context) ([]twitch.EmoteMetadata, error) {
 	return f.global, nil
 }
 
-func (f *fakeEmoteListerForApp) GetChannelEmotes(context.Context, string) ([]twitch.EmoteMetadata, error) {
-	return nil, nil
+func (f *fakeEmoteListerForApp) GetChannelEmotes(_ context.Context, channelID string) ([]twitch.EmoteMetadata, error) {
+	return f.channel[channelID], nil
 }
 
 type appFakeSystemNotifier struct {

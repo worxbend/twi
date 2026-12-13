@@ -20,11 +20,11 @@ import (
 // the loopback callback server, so a stalled local client cannot hold it open.
 const loginCallbackServerTimeout = 10 * time.Second
 
-// localLoginCallbackWaiter serves the OAuth redirect on the loopback address
+// CallbackWaiter serves the OAuth redirect on the loopback address
 // and hands exactly one callback whose state matches expectedState to Wait.
 // Requests with any other state are rejected without taking the slot, so a
 // local process or web page cannot block or hijack the real redirect.
-type localLoginCallbackWaiter struct {
+type CallbackWaiter struct {
 	server        *http.Server
 	expectedState secret.Secret
 	callbackHost  string
@@ -39,7 +39,7 @@ type localLoginCallbackWaiter struct {
 // NewCallbackWaiter starts listening before the browser opens. It
 // takes the login's state up front because Twitch may redirect at once when
 // the user has already authorized the app.
-func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*localLoginCallbackWaiter, error) {
+func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*CallbackWaiter, error) {
 	// An empty expected state would make an empty received state match.
 	if !expectedState.Present() {
 		return nil, errors.New("OAuth callback requires the login state")
@@ -54,7 +54,7 @@ func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*loc
 		return nil, fmt.Errorf("listen on OAuth callback address: %w", err)
 	}
 
-	waiter := &localLoginCallbackWaiter{
+	waiter := &CallbackWaiter{
 		expectedState: expectedState,
 		callbackHost:  parsed.Host,
 		callbackPath:  parsed.EscapedPath(),
@@ -83,7 +83,7 @@ func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*loc
 	return waiter, nil
 }
 
-func (w *localLoginCallbackWaiter) serveCallback(rw http.ResponseWriter, r *http.Request) {
+func (w *CallbackWaiter) serveCallback(rw http.ResponseWriter, r *http.Request) {
 	rw.Header().Set("Cache-Control", "no-store")
 	rw.Header().Set("Referrer-Policy", "no-referrer")
 	switch {
@@ -113,11 +113,13 @@ func (w *localLoginCallbackWaiter) serveCallback(rw http.ResponseWriter, r *http
 	}
 }
 
-func (w *localLoginCallbackWaiter) stateMatches(received string) bool {
+func (w *CallbackWaiter) stateMatches(received string) bool {
 	return subtle.ConstantTimeCompare([]byte(received), []byte(w.expectedState.Reveal())) == 1
 }
 
-func (w *localLoginCallbackWaiter) Wait(ctx context.Context) (auth.LoginCallback, error) {
+// Wait blocks until a callback carrying the expected OAuth state arrives,
+// the loopback server fails, or ctx ends.
+func (w *CallbackWaiter) Wait(ctx context.Context) (auth.LoginCallback, error) {
 	select {
 	case query := <-w.done:
 		return auth.LoginCallbackFromQuery(query, w.expectedState), nil
@@ -128,7 +130,8 @@ func (w *localLoginCallbackWaiter) Wait(ctx context.Context) (auth.LoginCallback
 	}
 }
 
-func (w *localLoginCallbackWaiter) Close() error {
+// Close shuts down the loopback callback server. It is safe to call more than once.
+func (w *CallbackWaiter) Close() error {
 	w.closeOnce.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()

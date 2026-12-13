@@ -59,7 +59,13 @@ func newWiring(env paths.Env) wiring {
 }
 
 // newIRCClient is the IRC chat client over cfg.
-func newIRCClient(cfg irc.Config) (twitch.ChatClient, error) { return irc.NewClient(cfg) }
+func newIRCClient(cfg irc.Config) (twitch.ChatClient, error) {
+	client, err := irc.NewClient(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
 
 // newTokenValidator checks a token against Twitch for doctor and live chat.
 func newTokenValidator() auth.TokenValidator {

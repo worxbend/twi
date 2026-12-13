@@ -15,7 +15,7 @@ var historyFiles = privatefs.HistoryPolicy()
 // restrictStoreFiles makes the store and its WAL files owner-only.
 func restrictStoreFiles(path string) error {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		if e := os.Chmod(path+suffix, 0600); e != nil && !os.IsNotExist(e) {
+		if e := os.Chmod(path+suffix, 0600); e != nil && !errors.Is(e, os.ErrNotExist) {
 			return e
 		}
 	}

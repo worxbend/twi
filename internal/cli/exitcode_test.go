@@ -282,6 +282,28 @@ func TestOutcomeExitPinsProducerCodes(t *testing.T) {
 	}
 }
 
+type testLocalFailure bool
+
+func (f testLocalFailure) Error() string      { return "local failure" }
+func (f testLocalFailure) LocalFailure() bool { return bool(f) }
+
+func TestClassifyDataErrorRecognizesLocalFailure(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		err  error
+		want exitCode
+	}{
+		{name: "credential store", err: fmt.Errorf("reload: %w", auth.ErrCredentialStore), want: exitLocalIO},
+		{name: "local failure true", err: testLocalFailure(true), want: exitLocalIO},
+		{name: "local failure false", err: testLocalFailure(false), want: exitUnavailable},
+	} {
+		if got := classifyDataError(tt.err); got != tt.want {
+			t.Errorf("%s: classifyDataError = %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestRunContextExitCodesPerFailureClass(t *testing.T) {
 	t.Parallel()
 	for _, pin := range exitPins {

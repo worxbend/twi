@@ -84,18 +84,20 @@ func (c *ChannelsClient) ModifyChannelInformation(ctx context.Context, broadcast
 	if err != nil {
 		return credentialSafeUserError("create Twitch channel information update request", err, c.token())
 	}
-	return send(ctx, c.transport, http.MethodPatch, endpoint,
-		helixChannelUpdateRequest{
+	return c.send(ctx, writeRequest{
+		method:   http.MethodPatch,
+		endpoint: endpoint,
+		body: helixChannelUpdateRequest{
 			Title:               update.Title,
 			GameID:              update.GameID,
 			BroadcasterLanguage: update.Language,
 			Tags:                update.Tags,
 		},
-		writeLabels{
-			encodeAction: "encode Twitch channel information update",
-			createAction: "create Twitch channel information update request",
-			errorLabels:  channelErrorLabels("modify Twitch channel information", "Modify Channel Information"),
-		})
+	}, writeLabels{
+		encodeAction: "encode Twitch channel information update",
+		createAction: "create Twitch channel information update request",
+		errorLabels:  channelErrorLabels("modify Twitch channel information", "Modify Channel Information"),
+	})
 }
 
 // channelErrorLabels describes a Get/Modify Channel Information failure.

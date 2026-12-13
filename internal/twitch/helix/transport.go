@@ -51,18 +51,24 @@ func newTransport(cfg ClientConfig) transport {
 	}
 }
 
-// httpClientOrDefault returns the configured client, or a default so a
-// zero-valued config still produces a bounded one. A positive RequestTimeout
-// already bounds every attempt, so the default then carries no timeout of its
-// own: a second, shorter cap would silently override the operator's choice.
+// noRedirectClient shallow-copies base (or allocates one with fallbackTimeout
+// when nil) and refuses HTTP redirects so credentials are never forwarded.
+func noRedirectClient(base *http.Client, fallbackTimeout time.Duration) *http.Client {
+	client := http.Client{Timeout: fallbackTimeout}
+	if base != nil {
+		client = *base
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
+}
+
+// httpClientOrDefault returns a redirect-safe copy of the configured client, or
+// a default bounded by defaultHTTPTimeout unless RequestTimeout is set.
 func httpClientOrDefault(cfg ClientConfig) *http.Client {
-	if cfg.HTTPClient != nil {
-		return cfg.HTTPClient
-	}
 	if cfg.RequestTimeout > 0 {
-		return &http.Client{}
+		return noRedirectClient(cfg.HTTPClient, 0)
 	}
-	return &http.Client{Timeout: defaultHTTPTimeout}
+	return noRedirectClient(cfg.HTTPClient, defaultHTTPTimeout)
 }
 
 // attemptContext bounds one request attempt by RequestTimeout, when one is
@@ -120,17 +126,21 @@ func (t transport) newGetRequest(ctx context.Context, endpoint, action string) (
 	return req, nil
 }
 
-// newJSONRequest builds an authenticated Helix request whose body is body
-// encoded as a JSON document, which is how every Helix write sends its
-// payload. labels supplies the two messages a failure before the request
-// leaves twi is reported under: one for encoding the payload, one for building
-// the request around it.
-func (t transport) newJSONRequest(ctx context.Context, method, endpoint string, body any, labels writeLabels) (*http.Request, error) {
-	encoded, err := json.Marshal(body)
+// writeRequest describes the HTTP target and JSON payload of one Helix write.
+type writeRequest struct {
+	method   string
+	endpoint string
+	body     any
+}
+
+// newJSONRequest builds an authenticated Helix request whose body is encoded as
+// JSON. labels supplies the error messages for encoding and request creation.
+func (t transport) newJSONRequest(ctx context.Context, write writeRequest, labels writeLabels) (*http.Request, error) {
+	encoded, err := json.Marshal(write.body)
 	if err != nil {
 		return nil, credentialSafeUserError(labels.encodeAction, err, t.token())
 	}
-	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(encoded))
+	req, err := http.NewRequestWithContext(ctx, write.method, write.endpoint, bytes.NewReader(encoded))
 	if err != nil {
 		return nil, credentialSafeUserError(labels.createAction, err, t.token())
 	}
@@ -260,14 +270,10 @@ func getJSONOnce[T any](ctx context.Context, t transport, endpoint string, label
 	if err != nil {
 		return decoded, credentialSafeUserError(labels.action, err, t.token())
 	}
-	if !isSuccess(resp) {
-		failure := t.responseError(resp, labels)
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			return decoded, credentialSafeUserError("close Twitch error response", closeErr, t.token())
-		}
-		return decoded, failure
-	}
 	defer resp.Body.Close()
+	if !isSuccess(resp) {
+		return decoded, t.responseError(resp, labels)
+	}
 	if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
 		return decoded, credentialSafeUserError("decode Twitch "+labels.subject+" response", err, t.token())
 	}
@@ -298,38 +304,30 @@ type writeLabels struct {
 }
 
 // sendJSON performs one authenticated Helix write and decodes the response.
-//
-// It is the write-path twin of getJSON: the adapter method supplies the URL,
-// the payload and the labels, and gets back a decoded wire type. What used to
-// sit inline in each adapter -- encode, build, send, close, check the status,
-// decode -- lives here once.
-func sendJSON[T any](ctx context.Context, t transport, method, endpoint string, body any, labels writeLabels) (T, error) {
+func sendJSON[T any](ctx context.Context, t transport, req writeRequest, labels writeLabels) (T, error) {
 	var decoded T
-	ctx, cancel := t.attemptContext(ctx)
-	defer cancel()
-
-	resp, err := t.doJSON(ctx, method, endpoint, body, labels)
-	if err != nil {
-		return decoded, err
-	}
-	defer resp.Body.Close()
-
-	if !isSuccess(resp) {
-		return decoded, t.responseError(resp, labels.errorLabels)
-	}
-	if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
-		return decoded, credentialSafeUserError(labels.decodeAction, err, t.token())
-	}
-	return decoded, nil
+	err := t.doWrite(ctx, req, labels, func(resp *http.Response) error {
+		if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
+			return credentialSafeUserError(labels.decodeAction, err, t.token())
+		}
+		return nil
+	})
+	return decoded, err
 }
 
 // send performs one authenticated Helix write whose success carries no body to
 // read: Twitch answers Modify Channel Information with 204 No Content.
-func send(ctx context.Context, t transport, method, endpoint string, body any, labels writeLabels) error {
+func (t transport) send(ctx context.Context, req writeRequest, labels writeLabels) error {
+	return t.doWrite(ctx, req, labels, nil)
+}
+
+// doWrite runs one bounded Helix JSON write, verifies a 2xx status, and calls
+// onSuccess before closing the response body.
+func (t transport) doWrite(ctx context.Context, req writeRequest, labels writeLabels, onSuccess func(*http.Response) error) error {
 	ctx, cancel := t.attemptContext(ctx)
 	defer cancel()
 
-	resp, err := t.doJSON(ctx, method, endpoint, body, labels)
+	resp, err := t.doJSON(ctx, req, labels)
 	if err != nil {
 		return err
 	}
@@ -338,14 +336,17 @@ func send(ctx context.Context, t transport, method, endpoint string, body any, l
 	if !isSuccess(resp) {
 		return t.responseError(resp, labels.errorLabels)
 	}
+	if onSuccess != nil {
+		return onSuccess(resp)
+	}
 	return nil
 }
 
 // doJSON builds one JSON Helix request and sends it. The caller owns the
 // returned response and is responsible for closing its body, and bounds the
 // attempt with attemptContext around both.
-func (t transport) doJSON(ctx context.Context, method, endpoint string, body any, labels writeLabels) (*http.Response, error) {
-	req, err := t.newJSONRequest(ctx, method, endpoint, body, labels)
+func (t transport) doJSON(ctx context.Context, write writeRequest, labels writeLabels) (*http.Response, error) {
+	req, err := t.newJSONRequest(ctx, write, labels)
 	if err != nil {
 		return nil, err
 	}

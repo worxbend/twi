@@ -2,10 +2,12 @@ package widget
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -127,7 +129,8 @@ func (a *ActivityLog) RecordMembership(channel string, event twitch.MembershipEv
 
 	if at.Sub(a.MembershipBurstAt) > MembershipBurstWindow {
 		a.MembershipBurstCount = 0
-		a.MembershipBurstIndex = -1
+		a.MembershipBurstIndex = 0
+		a.membershipBurstOpen = false
 	}
 	a.MembershipBurstAt = at
 	a.MembershipBurstCount++
@@ -155,13 +158,14 @@ func (a *ActivityLog) RecordMembership(channel string, event twitch.MembershipEv
 	}
 	// Rewrite the existing summary row in place while the burst continues so
 	// one noisy reconnect costs the log a single line, not hundreds.
-	if a.MembershipBurstIndex >= 0 && a.MembershipBurstIndex < len(a.Entries) &&
+	if a.membershipBurstOpen && a.MembershipBurstIndex >= 0 && a.MembershipBurstIndex < len(a.Entries) &&
 		a.Entries[a.MembershipBurstIndex].Kind == ActivityMembership {
 		a.Entries[a.MembershipBurstIndex] = summary
 		return
 	}
 	a.Add(summary)
 	a.MembershipBurstIndex = len(a.Entries) - 1
+	a.membershipBurstOpen = true
 }
 
 func (a *ActivityLog) Add(entry ActivityEntry) {
@@ -171,12 +175,16 @@ func (a *ActivityLog) Add(entry ActivityEntry) {
 	a.Entries = append(a.Entries, entry)
 	if len(a.Entries) > MaxActivityEntries {
 		trimmed := len(a.Entries) - MaxActivityEntries
-		a.Entries = a.Entries[trimmed:]
+		a.Entries = slices.Delete(a.Entries, 0, trimmed)
 		// Trimming shifts every index left; keep the in-place membership
 		// summary row pointing at the same entry, or drop it if it aged out.
-		a.MembershipBurstIndex -= trimmed
-		if a.MembershipBurstIndex < 0 {
-			a.MembershipBurstIndex = -1
+		if a.membershipBurstOpen {
+			if a.MembershipBurstIndex < trimmed {
+				a.MembershipBurstIndex = 0
+				a.membershipBurstOpen = false
+			} else {
+				a.MembershipBurstIndex -= trimmed
+			}
 		}
 	}
 }
@@ -221,10 +229,10 @@ func (a *ActivityLog) RecordNewFollowers(page []broadcast.Follower) {
 	}
 }
 
-// activityLog backs the activity column: the entries it lists, and the
-// bookkeeping that keeps them meaningful.
+// ActivityLog backs the activity column: the entries it lists, and the
+// bookkeeping that keeps them meaningful. Its zero value is ready to use.
 //
-// seenFollowerIDs suppresses repeats, because the followers endpoint returns
+// SeenFollowerIDs suppresses repeats, because the followers endpoint returns
 // the same recent followers on every poll. The membershipBurst fields collapse
 // the flood of JOIN/PART lines Twitch delivers in batches into a single
 // summarised entry instead of scrolling everything else away.
@@ -234,11 +242,30 @@ type ActivityLog struct {
 	MembershipBurstAt    time.Time
 	MembershipBurstCount int
 	MembershipBurstIndex int
+	membershipBurstOpen  bool
 }
 
-// newActivityLog returns an empty log with no membership burst open.
+// NewActivityLog returns an empty log with no membership burst open.
 func NewActivityLog() ActivityLog {
-	// -1 means "no membership burst is being coalesced". Zero would
-	// name the first activity row as an open burst before one exists.
-	return ActivityLog{MembershipBurstIndex: -1}
+	return ActivityLog{}
+}
+
+// ActivityKindGlyph returns the display glyph and semantic palette color for kind.
+func ActivityKindGlyph(kind ActivityKind, palette theme.Palette) (string, string) {
+	switch kind {
+	case ActivityFollow:
+		return "♥", palette.Success
+	case ActivityIRCEvent:
+		return "★", palette.Accent
+	case ActivityClip:
+		return "✂", palette.Warning
+	case ActivityCheer:
+		return "◈", palette.Warning
+	case ActivityStreamStatus:
+		return "●", palette.Success
+	case ActivityMembership:
+		return "⇄", palette.Muted
+	default:
+		return "·", palette.Muted
+	}
 }

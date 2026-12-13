@@ -1,6 +1,7 @@
 package render
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -65,6 +66,9 @@ func segmentInto(text string, buf []clusterCell) []clusterCell {
 	}
 	offset := 0
 	for cluster, width := range termtext.Clusters(text) {
+		if offset > math.MaxUint32 {
+			break
+		}
 		var flags uint8
 		if strings.TrimSpace(cluster) == "" {
 			flags |= clusterSpace
@@ -72,13 +76,62 @@ func segmentInto(text string, buf []clusterCell) []clusterCell {
 		if cluster == "\n" {
 			flags |= clusterNewline
 		}
-		buf = append(buf, clusterCell{
-			offset: uint32(offset),
-			bytes:  uint16(len(cluster)),
-			width:  uint8(width),
-			flags:  flags,
-		})
+		buf = appendClusterCells(buf, offset, cluster, clampCellWidth(width), flags)
 		offset += len(cluster)
 	}
 	return buf
+}
+
+// appendClusterCells records cluster in buf, splitting clusters larger than
+// math.MaxUint16 bytes on UTF-8 rune boundaries so clusterCell.bytes never
+// truncates and no bytes are lost or cut mid-rune.
+func appendClusterCells(buf []clusterCell, offset int, cluster string, width, flags uint8) []clusterCell {
+	if len(cluster) <= math.MaxUint16 {
+		return append(buf, clusterCell{
+			offset: uint32(offset),
+			bytes:  uint16(len(cluster)),
+			width:  width,
+			flags:  flags,
+		})
+	}
+	for len(cluster) > 0 {
+		if offset > math.MaxUint32 {
+			break
+		}
+		chunk := runeAlignedLimit(cluster, math.MaxUint16)
+		buf = append(buf, clusterCell{
+			offset: uint32(offset),
+			bytes:  uint16(chunk),
+			width:  width,
+			flags:  flags,
+		})
+		offset += chunk
+		cluster = cluster[chunk:]
+		width = 0
+	}
+	return buf
+}
+
+func clampCellWidth(width int) uint8 {
+	if width <= 0 {
+		return 0
+	}
+	if width > math.MaxUint8 {
+		return math.MaxUint8
+	}
+	return uint8(width)
+}
+
+func runeAlignedLimit(s string, maxBytes int) int {
+	if len(s) <= maxBytes {
+		return len(s)
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	if cut == 0 {
+		return maxBytes
+	}
+	return cut
 }

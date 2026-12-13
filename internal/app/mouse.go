@@ -49,8 +49,7 @@ func onMouse(m *shellModel, msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		if closeHit {
-			closeChannel(m, state.name)
-			return nil
+			return closeChannel(m, state.name)
 		}
 		m.focus = focusSidebar
 		m.panes.sidebarSelected = index
@@ -101,7 +100,7 @@ func mouseInChatRegion(m shellModel, event tea.Mouse, layout shellLayout) bool {
 // the bottom of the window. The composer spans the full width, so only the
 // row really decides.
 func mouseInComposer(m shellModel, event tea.Mouse, layout shellLayout) bool {
-	composerTop := layout.tabBarHeight + layout.statusHeight + layout.chat.height
+	composerTop := layout.tabBarHeight + layout.statusHeight + layout.chat.height + layout.overlay.height
 	return event.X >= 0 &&
 		event.X < layout.width &&
 		event.Y >= composerTop &&

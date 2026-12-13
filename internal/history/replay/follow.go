@@ -33,11 +33,11 @@ func (s *session) poll(ctx context.Context) (done bool, err error) {
 	if s.req.Idle > 0 && s.now().Sub(s.lastOutput) >= s.req.Idle {
 		return true, nil
 	}
+	if err = s.r.ValidatePosition(ctx, s.position); err != nil {
+		return true, failCursorOrRead(err)
+	}
 	if done, err = s.atUntil(ctx); done || err != nil {
 		return true, err
-	}
-	if err = s.r.ValidatePosition(ctx, s.position); err != nil {
-		return true, fail(CauseCursor, err)
 	}
 	if err = s.checkCapture(ctx); err != nil {
 		return true, err

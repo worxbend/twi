@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -12,7 +12,13 @@ func gradientPhase(m shellModel, width int) int {
 	if width <= 0 || m.motion.off() || m.frames.lastFrameAt.IsZero() {
 		return 0
 	}
-	return int(m.frames.lastFrameAt.UnixMilli()/gradientPeriod(m).Milliseconds()) % width
+	period := gradientPeriod(m).Milliseconds()
+	if period <= 0 {
+		return 0
+	}
+	idx := m.frames.lastFrameAt.UnixMilli() / period
+	w := int64(width)
+	return int(((idx % w) + w) % w)
 }
 
 // gradientEndColor keeps decorative gradients visible when a colorful theme
@@ -32,24 +38,31 @@ func gradientEndFor(p theme.Palette) string {
 	return p.Success
 }
 
-func gradientForegroundText(value, start, end, background string, phase int, bold bool) string {
-	width := uniseg.StringWidth(value)
+type gradientStyle struct {
+	start, end, background string
+	phase                  int
+	bold                   bool
+}
+
+func gradientForegroundText(value string, style gradientStyle) string {
+	width := termtext.Width(value)
 	if width <= 0 {
 		return ""
 	}
-	colors := theme.SeamlessGradient(start, end, width)
+	colors := theme.SeamlessGradient(style.start, style.end, width)
+	if len(colors) == 0 {
+		return value
+	}
 	var builder strings.Builder
-	cell := 0
-	graphemes := uniseg.NewGraphemes(value)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		color := colors[(cell+phase)%len(colors)]
+	cell, n := 0, len(colors)
+	for cluster, clusterWidth := range termtext.Clusters(value) {
+		color := colors[((cell+style.phase)%n+n)%n]
 		builder.WriteString(lipgloss.NewStyle().
 			Foreground(lipgloss.Color(color)).
-			Background(lipgloss.Color(background)).
-			Bold(bold).
+			Background(lipgloss.Color(style.background)).
+			Bold(style.bold).
 			Render(cluster))
-		cell += uniseg.StringWidth(cluster)
+		cell += clusterWidth
 	}
 	return builder.String()
 }

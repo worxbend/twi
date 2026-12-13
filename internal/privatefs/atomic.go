@@ -39,7 +39,7 @@ func (p Policy) WriteAtomic(ctx context.Context, path string, data []byte, mode 
 // checking the opened file against the policy, so the file judged is the file
 // read. It reads at most limit bytes and fails with ErrTooLarge beyond that.
 func (p Policy) ReadFileNoFollow(path string, limit int64) ([]byte, error) {
-	file, err := OpenNoFollow(path, os.O_RDONLY, 0)
+	file, err := OpenReadNoFollow(path)
 	if err != nil {
 		return nil, err
 	}

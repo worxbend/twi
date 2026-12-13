@@ -199,20 +199,28 @@ func forEachProducerRecord(ctx context.Context, files []string, stdin io.Reader,
 // even while a read blocks. A close error counts only after a clean EOF.
 func forEachFileRecord(ctx context.Context, path string, stdin io.Reader, delimiter string, fn func(context.Context, []byte) bool) (err error) {
 	reader := stdin
+	var file *os.File
 	if path != "-" {
-		file, openErr := os.Open(path)
+		var openErr error
+		file, openErr = os.Open(path)
 		if openErr != nil {
 			return fmt.Errorf("%w: %w", errInputOpen, openErr)
 		}
-		defer func() {
+		reader = file
+	}
+	readCtx, cancelRead := context.WithCancel(ctx)
+	records := make(chan producerRead, 1)
+	done := make(chan struct{})
+	defer func() {
+		cancelRead()
+		if file != nil {
 			if closeErr := file.Close(); err == nil {
 				err = closeErr
 			}
-		}()
-		reader = file
-	}
-	records := make(chan producerRead, 1)
-	go readProducerRecords(ctx, reader, delimiter, records)
+			<-done
+		}
+	}()
+	go readProducerRecords(readCtx, reader, delimiter, records, done)
 	for {
 		select {
 		case <-ctx.Done():
@@ -245,14 +253,15 @@ type producerRead struct {
 	err error
 }
 
-func readProducerRecords(ctx context.Context, reader io.Reader, delimiter string, out chan<- producerRead) {
+func readProducerRecords(ctx context.Context, reader io.Reader, delimiter string, out chan<- producerRead, done chan<- struct{}) {
+	defer close(done)
 	defer close(out)
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 4096), maxProduceRecord+2)
 	if delimiter == "nul" {
 		scanner.Split(splitProducerNUL)
 	}
-	for scanner.Scan() {
+	for ctx.Err() == nil && scanner.Scan() {
 		record := producerRead{raw: append([]byte(nil), scanner.Bytes()...)}
 		select {
 		case out <- record:
@@ -260,7 +269,7 @@ func readProducerRecords(ctx context.Context, reader io.Reader, delimiter string
 			return
 		}
 	}
-	if err := scanner.Err(); err != nil {
+	if err := scanner.Err(); err != nil && ctx.Err() == nil {
 		select {
 		case out <- producerRead{err: err}:
 		case <-ctx.Done():

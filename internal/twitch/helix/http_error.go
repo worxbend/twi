@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -156,7 +155,7 @@ func (t transport) httpError(resp *http.Response, labels errorLabels) *HTTPError
 		old := strings.TrimPrefix(resp.Request.Header.Get("Authorization"), "Bearer ")
 		secrets = append(secrets, secret.NewSecret(old))
 	}
-	detail = textsafe.Display(secret.NewRedactor(secrets...).Redact(detail))
+	detail = secret.NewRedactor(secrets...).RedactDisplay(detail)
 	delay, reset, remaining, limit := quotaHeaders(resp.Header, t.retry.Now())
 	ambiguous := resp.StatusCode >= 500 && resp.Request != nil && resp.Request.Method != http.MethodGet && resp.Request.Method != http.MethodHead
 	return &HTTPError{Operation: labels.action, Endpoint: labels.endpoint, StatusCode: resp.StatusCode, Detail: detail, RetryAfter: delay, RateLimitReset: reset, RateLimitRemaining: remaining, RateLimitLimit: limit, Ambiguous: ambiguous}

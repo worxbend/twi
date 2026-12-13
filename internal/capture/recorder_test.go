@@ -481,3 +481,157 @@ func TestCaptureRecorderCloseStopsFlusher(t *testing.T) {
 		synctest.Wait()
 	})
 }
+
+type noopPruner struct{}
+
+func (noopPruner) Prune(context.Context, history.Retention, bool) (history.PruneReport, error) {
+	return history.PruneReport{}, nil
+}
+
+func TestOpenValidatesMaintenance(t *testing.T) {
+	channels := mustChannels(t, "alpha")
+	invalid := []struct {
+		name string
+		m    *Maintenance
+	}{
+		{name: "nil store", m: &Maintenance{Interval: time.Second}},
+		{name: "zero interval", m: &Maintenance{Store: noopPruner{}, Interval: 0}},
+		{name: "negative interval", m: &Maintenance{Store: noopPruner{}, Interval: -time.Second}},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Open(context.Background(), &fakeStore{}, channels, automation.TransportIRC, Options{Maintenance: tc.m}); err == nil {
+				t.Fatalf("Open accepted invalid maintenance %+v", tc.m)
+			}
+		})
+	}
+	r, err := Open(context.Background(), &fakeStore{}, channels, automation.TransportIRC, Options{
+		Maintenance: &Maintenance{Store: noopPruner{}, Interval: time.Hour},
+	})
+	if err != nil {
+		t.Fatalf("Open rejected valid maintenance: %v", err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecorderObserveRejectedOnceShutdownBegins(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{gateCall: "end:clean=true", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+		r := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		if err := r.Observe(context.Background(), readyEvent("alpha", at)); err != nil {
+			t.Fatal(err)
+		}
+		closed := make(chan error, 1)
+		go func() { closed <- r.Close() }()
+		<-store.entered
+
+		// Drain has finished and EndCapture is still running (r.done is open).
+		// Observe must reject late events instead of queuing them post-drain.
+		if err := r.Observe(context.Background(), messageEvent("alpha", "late", at)); !errors.Is(err, ErrStopped) {
+			t.Fatalf("Observe during shutdown = %v, want ErrStopped", err)
+		}
+		close(store.gate)
+		if err := <-closed; err != nil {
+			t.Fatal(err)
+		}
+		if got := len(r.queue); got != 0 {
+			t.Fatalf("queue still holds %d undrained commands after Close", got)
+		}
+	})
+}
+
+func TestRecorderObserveBlockedOnFullQueueUnblocksOnClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{gateCall: "begin:alpha", gate: make(chan struct{}), entered: make(chan struct{}, 1)}
+		r := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		if err := r.Observe(context.Background(), readyEvent("alpha", at)); err != nil {
+			t.Fatal(err)
+		}
+		<-store.entered
+		for range queueSize {
+			if err := r.Observe(context.Background(), messageEvent("alpha", "m", at)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		observeErr := make(chan error, 1)
+		go func() {
+			observeErr <- r.Observe(context.Background(), messageEvent("alpha", "blocked", at))
+		}()
+		synctest.Wait()
+
+		close(store.gate)
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-observeErr; !errors.Is(err, ErrStopped) {
+			t.Fatalf("blocked Observe = %v, want ErrStopped", err)
+		}
+	})
+}
+
+func TestRecorderContextDeadlineExceededIsCleanShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeStore{
+			beats: true,
+			heartbeatFn: func(ctx context.Context) error {
+				<-ctx.Done()
+				return ctx.Err()
+			},
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), history.HeartbeatInterval+50*time.Millisecond)
+		defer cancel()
+		r, err := Open(ctx, store, mustChannels(t, "alpha"), automation.TransportIRC, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Offer(readyEvent("alpha", time.Now().UTC()))
+		time.Sleep(history.HeartbeatInterval + 100*time.Millisecond)
+		synctest.Wait()
+
+		if err := r.Close(); err != nil {
+			t.Fatalf("Close() = %v, want clean shutdown on DeadlineExceeded", err)
+		}
+		if gaps := store.storedGaps(); len(gaps) != 0 {
+			t.Fatalf("gaps = %+v, want none on clean DeadlineExceeded shutdown", gaps)
+		}
+		if calls := store.recorded(); calls[len(calls)-1] != "end:clean=true" {
+			t.Fatalf("store calls = %q, want clean end", calls)
+		}
+	})
+}
+
+func TestRecorderShutdownBudgetCancelsStuckInFlightCommit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, 1)
+		store := &fakeStore{
+			appendFn: func(ctx context.Context, _ []automation.Record) error {
+				select {
+				case entered <- struct{}{}:
+				default:
+				}
+				<-ctx.Done()
+				return ctx.Err()
+			},
+		}
+		r := openFake(t, store, "alpha")
+		at := time.Now().UTC()
+		r.Offer(readyEvent("alpha", at))
+		r.Offer(messageEvent("alpha", "stuck", at))
+		time.Sleep(FlushInterval)
+		<-entered
+
+		start := time.Now()
+		err := r.Close()
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Close() = %v, want context.Canceled from ShutdownBudget", err)
+		}
+		if elapsed := time.Since(start); elapsed != ShutdownBudget {
+			t.Fatalf("Close() waited %v, want ShutdownBudget (%v)", elapsed, ShutdownBudget)
+		}
+		synctest.Wait()
+	})
+}

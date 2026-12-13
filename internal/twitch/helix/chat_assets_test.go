@@ -236,3 +236,31 @@ func TestHelixChatAssetsClientDeduplicatesMetadataOptions(t *testing.T) {
 		t.Fatalf("formats = %#v, want deduplicated static", metadata[0].Formats)
 	}
 }
+
+func TestHelixChatAssetsClientSanitizesDisplayFields(t *testing.T) {
+	emotes := helixEmotesResponse{
+		Data: []helixEmote{{
+			ID:     "25",
+			Name:   "\x1b[31mKappa\u202e",
+			Images: helixEmoteImages{URL2X: "https://static-cdn.jtvnw.net/emoticons/v2/25/static/light/2.0"},
+		}},
+	}.emotes()
+	if len(emotes) != 1 || emotes[0].Name != "[31mKappa" {
+		t.Fatalf("emotes = %#v, want sanitized name", emotes)
+	}
+
+	badges := helixBadgesResponse{
+		Data: []helixBadgeSet{{
+			SetID: "vip",
+			Versions: []helixBadgeVersion{{
+				ID:          "1",
+				Title:       "\x1b]0;pwn\x07VIP",
+				Description: "\x1b[2JVery Important\u202e",
+				ImageURL2X:  "https://static-cdn.jtvnw.net/badges/v1/vip/2",
+			}},
+		}},
+	}.badges()
+	if len(badges) != 1 || badges[0].Title != "]0;pwnVIP" || badges[0].Description != "[2JVery Important" {
+		t.Fatalf("badges = %#v, want sanitized title and description", badges)
+	}
+}

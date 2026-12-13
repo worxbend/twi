@@ -13,5 +13,5 @@ func credentialFilePlatformPolicy() credentialFilePlatform {
 }
 
 func openCredentialFileNoFollow(path string) (*os.File, error) {
-	return privatefs.OpenNoFollow(path, os.O_RDONLY, 0)
+	return privatefs.OpenReadNoFollow(path)
 }

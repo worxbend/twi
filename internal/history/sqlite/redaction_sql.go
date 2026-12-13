@@ -59,15 +59,15 @@ func replyRedactionSQL() string {
  ))`
 }
 
-func (s *Store) protectedPayloadColumns() string {
-	if s.schema >= schemaRedactionPersisted {
+func protectedPayloadColumns(schema int) string {
+	if schema >= schemaRedactionPersisted {
 		return "e.seq,e.payload,e.deleted,0 AS reply_deleted"
 	}
 	return "e.seq,e.payload," + effectiveDeletedSQL(eventAlias) + " AS deleted," + replyRedactionSQL() + " AS reply_deleted"
 }
 
-func (s *Store) visibleMessageSQL() string {
-	if s.schema >= schemaRedactionPersisted {
+func visibleMessageSQL(schema int) string {
+	if schema >= schemaRedactionPersisted {
 		return "kind='message' AND deleted=0"
 	}
 	return "kind='message' AND NOT " + effectiveDeletedSQL(eventAlias)

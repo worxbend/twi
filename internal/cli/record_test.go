@@ -10,8 +10,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/history/sqlite"
@@ -299,4 +302,102 @@ func TestRecordCommandStorageFailureGapTarget(t *testing.T) {
 	if len(captures) != 1 || captures[0].Channel != "alpha" || captures[0].Clean || captures[0].Ended == nil {
 		t.Fatalf("captures = %+v, want one ended unclean alpha capture", captures)
 	}
+}
+
+type noopHistoryWriteStore struct {
+	onClose func()
+}
+
+func (s *noopHistoryWriteStore) AppendBatch(context.Context, []automation.Record) ([]history.AppendResult, error) {
+	return nil, nil
+}
+func (s *noopHistoryWriteStore) BeginCapture(context.Context, string, string, automation.Transport, time.Time) error {
+	return nil
+}
+func (s *noopHistoryWriteStore) Heartbeat(context.Context, string, time.Time) error { return nil }
+func (s *noopHistoryWriteStore) EndCapture(context.Context, string, time.Time, bool) error {
+	return nil
+}
+func (s *noopHistoryWriteStore) EndChannelCapture(context.Context, string, string, time.Time, bool) error {
+	return nil
+}
+func (s *noopHistoryWriteStore) AddGap(context.Context, history.Gap) error { return nil }
+func (s *noopHistoryWriteStore) Status(context.Context) (history.StoreStatus, error) {
+	return history.StoreStatus{}, nil
+}
+func (s *noopHistoryWriteStore) Prune(context.Context, history.Retention, bool) (history.PruneReport, error) {
+	return history.PruneReport{}, nil
+}
+func (s *noopHistoryWriteStore) Close() error {
+	if s.onClose != nil {
+		s.onClose()
+	}
+	return nil
+}
+
+func TestRunRecordDrainsServiceBeforeStoreClose(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		reader := &closingTestReader{events: []twitch.Event{
+			{Kind: twitch.EventError, Err: auth.ErrCredentialStore},
+		}}
+		closedBeforeStore := false
+		r := newTestRunner(t)
+		r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{
+				Channels: twitchtest.MustChannels("alpha"),
+				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
+			})
+		}
+		r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+			return &noopHistoryWriteStore{onClose: func() {
+				closedBeforeStore = reader.closed.Load()
+			}}, nil
+		}
+		var stdout, stderr bytes.Buffer
+
+		code := r.runRecord(context.Background(), invocation{
+			args:   []string{"--channel", "alpha"},
+			stdout: &stdout,
+			stderr: &stderr,
+		})
+
+		if code != exitLocalIO {
+			t.Fatalf("code = %d, want %d; stderr=%q", code, exitLocalIO, stderr.String())
+		}
+		if !closedBeforeStore {
+			t.Fatal("store.Close ran before chatservice closed its transport")
+		}
+	})
+}
+
+func TestRunRecordDrainsServiceOnStoreOpenError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		reader := &closingTestReader{}
+		r := newTestRunner(t)
+		r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{
+				Channels: twitchtest.MustChannels("alpha"),
+				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
+			})
+		}
+		r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+			return nil, errors.New("disk full")
+		}
+		var stdout, stderr bytes.Buffer
+
+		code := r.runRecord(context.Background(), invocation{
+			args:   []string{"--channel", "alpha"},
+			stdout: &stdout,
+			stderr: &stderr,
+		})
+
+		if code != exitLocalIO {
+			t.Fatalf("code = %d, want %d; stderr=%q", code, exitLocalIO, stderr.String())
+		}
+		if !reader.closed.Load() {
+			t.Fatal("runRecord returned before chatservice closed its transport on store open error")
+		}
+	})
 }

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -68,7 +67,7 @@ func (s *Store) ReserveChannels(ctx context.Context, account string, channels []
 		return nil, err
 	}
 	id := hex.EncodeToString(nonce)
-	path := accountJournalPath(dir, strings.ToLower(account))
+	path := accountJournalPath(dir, account)
 	release, err := lock(ctx, path+"-"+id+".lease")
 	if err != nil {
 		return nil, err
@@ -96,6 +95,7 @@ func (l *ChannelLease) Add(ctx context.Context, channels []string) error {
 	return l.update(ctx, next, false)
 }
 func (l *ChannelLease) Remove(ctx context.Context, channel string) error {
+	channel = twitch.ChannelKey(channel)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {

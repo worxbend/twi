@@ -79,7 +79,7 @@ func (c *SendChatClient) Send(ctx context.Context, input SendChatRequest) (twitc
 	}
 }
 func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (twitch.SendReceipt, error) {
-	req, err := c.newJSONRequest(ctx, http.MethodPost, c.endpoint, input, writeLabels{encodeAction: "encode chat send", createAction: "create chat send"})
+	req, err := c.newJSONRequest(ctx, writeRequest{method: http.MethodPost, endpoint: c.endpoint, body: input}, writeLabels{encodeAction: "encode chat send", createAction: "create chat send"})
 	if err != nil {
 		return twitch.SendReceipt{}, err
 	}

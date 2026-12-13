@@ -202,3 +202,70 @@ func TestSanitizeSystemNotificationTextCutsWholeGraphemeClusters(t *testing.T) {
 		})
 	}
 }
+
+func TestDesktopNotificationCommandInsertsDoubleDashBeforeHyphenArgs(t *testing.T) {
+	const (
+		title = "--urgency=critical"
+		body  = "-e do shell script"
+	)
+	for _, goos := range []string{"darwin", "linux", "freebsd", "netbsd", "openbsd"} {
+		t.Run(goos, func(t *testing.T) {
+			_, args, ok := desktopNotificationCommand(goos, title, body)
+			if !ok {
+				t.Fatalf("desktopNotificationCommand(%q) returned ok=false", goos)
+			}
+			if len(args) < 3 {
+				t.Fatalf("args too short: %#v", args)
+			}
+			tail := args[len(args)-3:]
+			if tail[0] != "--" || tail[1] != title || tail[2] != body {
+				t.Fatalf("args tail = %#v, want [-- %q %q]", tail, title, body)
+			}
+		})
+	}
+	_, args, ok := desktopNotificationCommand("linux", "-u", "")
+	if !ok || len(args) < 2 || args[len(args)-2] != "--" || args[len(args)-1] != "-u" {
+		t.Fatalf("linux empty-body args = %#v ok=%v, want [-- -u] tail", args, ok)
+	}
+}
+
+func TestSanitizeSystemNotificationTextStripsControlsAndBidiBeforeRedacting(t *testing.T) {
+	tests := []struct {
+		name      string
+		input     string
+		forbidden []string
+		wantSub   string
+	}{
+		{
+			name:      "escape-split oauth token",
+			input:     "leak oa\x1buth:secret-token here",
+			forbidden: []string{"\x1b", "secret-token"},
+			wantSub:   "<redacted>",
+		},
+		{
+			name:      "bidi-split access_token",
+			input:     "access_\u202etoken=secret-val\u202c done",
+			forbidden: []string{"\u202e", "\u202c", "secret-val"},
+			wantSub:   "<redacted>",
+		},
+		{
+			name:      "bidi override in plain text",
+			input:     "Raid \u202ein\u202c   #example",
+			forbidden: []string{"\u202e", "\u202c"},
+			wantSub:   "Raid in #example",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := sanitizeSystemNotificationText(tt.input, bodyCells)
+			for _, bad := range tt.forbidden {
+				if strings.Contains(got, bad) {
+					t.Errorf("sanitizeSystemNotificationText(%q) = %q, contains forbidden %q", tt.input, got, bad)
+				}
+			}
+			if !strings.Contains(got, tt.wantSub) {
+				t.Errorf("sanitizeSystemNotificationText(%q) = %q, want substring %q", tt.input, got, tt.wantSub)
+			}
+		})
+	}
+}

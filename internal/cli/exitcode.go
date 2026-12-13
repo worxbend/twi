@@ -48,8 +48,9 @@ func classifyDataError(err error) exitCode {
 		return exitAuth
 	}
 	var local dataLocalError
+	var localFailure interface{ LocalFailure() bool }
 	var path *os.PathError
-	if errors.As(err, &local) || errors.As(err, &path) {
+	if errors.As(err, &local) || (errors.As(err, &localFailure) && localFailure.LocalFailure()) || errors.As(err, &path) {
 		return exitLocalIO
 	}
 	return exitUnavailable

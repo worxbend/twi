@@ -2,7 +2,6 @@ package helix
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -17,16 +16,15 @@ import (
 
 // credentialSafeError wraps err with a message safe to display and to log.
 //
-// A cancelled or timed-out context is returned unchanged: that is the caller's
-// own doing, and wrapping it would hide the sentinel value the caller checks
-// for. Every other error keeps its text with the credential values in
-// credentials replaced by a placeholder, and keeps err reachable through
-// errors.Is and errors.As.
+// A bare cancelled or timed-out context is returned unchanged: it carries no
+// remote or URL text to redact. Every other error -- including wrapped context
+// errors such as *url.Error -- keeps its cause reachable through errors.Is and
+// errors.As while its displayed text is sanitized and redacted.
 func credentialSafeError(action string, err error, credentials auth.TokenCredentials) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if err == context.Canceled || err == context.DeadlineExceeded {
 		return err
 	}
 	return twitch.NewSafeError(action+": "+redactCredentials(err.Error(), credentials), err)
@@ -55,7 +53,7 @@ func redactCredentials(value string, credentials auth.TokenCredentials) string {
 	for _, raw := range secrets {
 		values = append(values, secret.NewSecret(raw))
 	}
-	return secret.NewRedactor(values...).Redact(value)
+	return secret.NewRedactor(values...).RedactDisplay(value)
 }
 
 // credentialSecrets lists the distinct, non-empty secret values in

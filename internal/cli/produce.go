@@ -26,21 +26,37 @@ const maxProduceRecord = 64 * 1024
 
 var errRecordTooLarge = errors.New("input record exceeds 64 KiB")
 
-type producerOptions struct {
-	transport                         automation.Transport
-	authMode, senderLogin, sharedChat string
-	dataOptions
-	messages, files                              stringList
-	inputFormat, delimiter, reply, onError, rate string
-	action, skipEmpty, broadcast, dryRun         bool
-	interval, timeout, duration                  time.Duration
+type producerAuth struct {
+	transport   automation.Transport
+	authMode    string
+	senderLogin string
+	sharedChat  string
 }
 
-// parseProducer parses the `twi produce` command line. A non-nil error has
-// already been reported: errHelp after help, any other after a usage error.
-func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, error) {
-	var o producerOptions
-	fs := flag.NewFlagSet("produce", flag.ContinueOnError)
+type producerInput struct {
+	messages    stringList
+	files       stringList
+	inputFormat string
+	delimiter   string
+	reply       string
+	action      bool
+	skipEmpty   bool
+	broadcast   bool
+}
+
+type producerOptions struct {
+	dataOptions
+	producerAuth
+	producerInput
+	onError  string
+	rate     string
+	dryRun   bool
+	interval time.Duration
+	timeout  time.Duration
+	duration time.Duration
+}
+
+func addProducerFlags(fs *flag.FlagSet, o *producerOptions) {
 	addDataFlags(fs, &o.dataOptions, false)
 	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportHelix), "send transport: helix or explicit unconfirmed irc")
 	fs.StringVar(&o.authMode, "auth", "user", "authorization: user or app")
@@ -65,65 +81,90 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, er
 		fmt.Fprintln(fs.Output(), "Usage: twi produce -t CHANNEL [-m TEXT | --file PATH] [--dry-run]")
 		fs.PrintDefaults()
 	}
+}
+
+// parseProducer parses the `twi produce` command line. A non-nil error has
+// already been reported: errHelp after help, any other after a usage error.
+func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, error) {
+	var o producerOptions
+	fs := flag.NewFlagSet("produce", flag.ContinueOnError)
+	addProducerFlags(fs, &o)
 	if err := parseFlags(fs, args, stdout, stderr); err != nil {
 		return o, err
 	}
-	invalid := func(message string) (producerOptions, error) {
-		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New(message))
+	if err := validateProducerOptions(fs, &o); err != nil {
+		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return o, errUsage
 	}
+	return o, nil
+}
+
+func validateProducerOptions(fs *flag.FlagSet, o *producerOptions) error {
 	if fs.NArg() != 0 {
-		return invalid("stray positional arguments")
+		return errors.New("stray positional arguments")
 	}
 	if err := validateDataOptions(&o.dataOptions); err != nil {
-		return invalid(err.Error())
+		return err
 	}
-	if o.transport != automation.TransportHelix && o.transport != automation.TransportIRC || o.authMode != "user" && o.authMode != "app" {
-		return invalid("transport must be helix or irc; auth must be user or app")
+	if err := validateProducerAuth(&o.producerAuth); err != nil {
+		return err
 	}
-	if o.authMode == "app" {
-		if o.transport != automation.TransportHelix || o.senderLogin == "" {
-			return invalid("app sending requires Helix and explicit --sender")
-		}
-		if o.sharedChat == "" {
-			o.sharedChat = "source"
-		}
-		if o.sharedChat != "source" && o.sharedChat != "all" {
-			return invalid("shared-chat must be source or all")
-		}
-		if channel, err := twitch.ParseChannel(o.senderLogin); err != nil {
-			return invalid("invalid app sender login")
-		} else {
-			o.senderLogin = channel.String()
-		}
-	} else if o.senderLogin != "" || o.sharedChat != "" {
-		return invalid("sender/shared-chat options require --auth app")
+	return validateProducerInputOptions(*o)
+}
+
+func validateProducerAuth(a *producerAuth) error {
+	if a.transport != automation.TransportHelix && a.transport != automation.TransportIRC || a.authMode != "user" && a.authMode != "app" {
+		return errors.New("transport must be helix or irc; auth must be user or app")
 	}
+	if a.authMode != "app" {
+		if a.senderLogin != "" || a.sharedChat != "" {
+			return errors.New("sender/shared-chat options require --auth app")
+		}
+		return nil
+	}
+	if a.transport != automation.TransportHelix || a.senderLogin == "" {
+		return errors.New("app sending requires Helix and explicit --sender")
+	}
+	if a.sharedChat == "" {
+		a.sharedChat = "source"
+	}
+	if a.sharedChat != "source" && a.sharedChat != "all" {
+		return errors.New("shared-chat must be source or all")
+	}
+	channel, err := twitch.ParseChannel(a.senderLogin)
+	if err != nil {
+		return errors.New("invalid app sender login")
+	}
+	a.senderLogin = channel.String()
+	return nil
+}
+
+func validateProducerInputOptions(o producerOptions) error {
 	if o.action && (o.transport != automation.TransportIRC || o.inputFormat == "jsonl") {
-		return invalid("--action requires IRC lines input; JSONL uses per-record action")
+		return errors.New("--action requires IRC lines input; JSONL uses per-record action")
 	}
 	if len(o.messages) > 0 && len(o.files) > 0 {
-		return invalid("--message and --file are mutually exclusive")
+		return errors.New("--message and --file are mutually exclusive")
 	}
 	if o.inputFormat != "lines" && o.inputFormat != "jsonl" || o.delimiter != "newline" && o.delimiter != "nul" || o.onError != "stop" && o.onError != "continue" || o.rate != "wait" && o.rate != "fail" {
-		return invalid("unsupported producer option")
+		return errors.New("unsupported producer option")
 	}
 	if o.timeout <= 0 || o.interval < 0 || o.duration < 0 {
-		return invalid("invalid producer duration")
+		return errors.New("invalid producer duration")
 	}
 	if o.inputFormat == "jsonl" && (o.broadcast || o.reply != "" || o.delimiter != "newline" || len(o.messages) > 0) {
-		return invalid("JSONL conflicts with broadcast, reply-to, delimiter, or message")
+		return errors.New("JSONL conflicts with broadcast, reply-to, delimiter, or message")
 	}
 	if o.inputFormat == "lines" && (len(o.channels) == 0 || len(o.channels) > 1 && !o.broadcast) {
-		return invalid("lines require one channel or explicit --broadcast")
+		return errors.New("lines require one channel or explicit --broadcast")
 	}
 	if o.reply != "" && len(o.channels) > 1 {
-		return invalid("reply-to cannot broadcast")
+		return errors.New("reply-to cannot broadcast")
 	}
 	if first := slices.Index(o.files, "-"); first >= 0 && slices.Contains(o.files[first+1:], "-") {
-		return invalid("stdin may appear only once")
+		return errors.New("stdin may appear only once")
 	}
-	return o, nil
+	return nil
 }
 func validateProducerInput(raw []byte, o producerOptions) (automation.ProducerInput, []string, error) {
 	var input automation.ProducerInput

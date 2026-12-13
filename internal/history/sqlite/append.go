@@ -42,7 +42,7 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 	moderation := batchModeration{}
 	facts := batchFacts{}
 	for i, record := range records {
-		stored, inserted, err := s.appendRecord(ctx, lookup, facts, record)
+		stored, inserted, err := appendRecord(ctx, s, lookup, facts, record)
 		if err != nil {
 			return nil, storageError(err)
 		}
@@ -91,7 +91,7 @@ func (m batchModeration) changed(i int, result history.AppendResult) bool {
 
 // appendRecord normalizes, redacts and stores r through lookup, the batch's
 // transaction and statements, and applies r when it is moderation.
-func (s *Store) appendRecord(ctx context.Context, lookup moderationLookup, facts batchFacts, r automation.Record) (history.StoredRecord, bool, error) {
+func appendRecord(ctx context.Context, s *Store, lookup moderationLookup, facts batchFacts, r automation.Record) (history.StoredRecord, bool, error) {
 	r, e := history.NormalizeObserved(r, s.now())
 	if e != nil {
 		return history.StoredRecord{Record: r}, false, e
@@ -102,7 +102,7 @@ func (s *Store) appendRecord(ctx context.Context, lookup moderationLookup, facts
 		}
 	}
 	if history.IsModerationKind(history.KindOf(r)) {
-		if e = s.moderate(ctx, lookup.tx, r); e != nil {
+		if e = moderate(ctx, lookup.tx, r); e != nil {
 			return history.StoredRecord{Record: r}, false, e
 		}
 	}

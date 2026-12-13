@@ -312,9 +312,24 @@ func messageGroupSeparatorColored(m shellModel, block chatRowBlock, colors block
 	}
 	label := messageGroupAuthorLabel(blockMessage(block))
 	if label == "" || colors.authorColor == "" {
-		return messageGroupPlainRuleString(m, rowWidth)
+		label, colors.authorColor, colors.background = "", "", ""
 	}
-	return m.messageGroupHeaderString(label, colors.authorColor, colors.background, rowWidth)
+	key := groupSeparatorKey{
+		label: label, color: colors.authorColor, background: colors.background,
+		border: m.theme.Border, surface: m.theme.Surface, rowWidth: rowWidth,
+	}
+	cache := rowCacheOf(m)
+	if cache != nil {
+		if line, ok := cache.separators[key]; ok {
+			return line
+		}
+	}
+	line := messageGroupPlainRuleString(m, rowWidth)
+	if label != "" {
+		line = m.messageGroupHeaderString(label, colors.authorColor, colors.background, rowWidth)
+	}
+	cache.storeSeparator(key, line)
+	return line
 }
 
 // messageGroupPlainRuleString is the bare horizontal rule drawn when a group
@@ -358,15 +373,9 @@ func (m shellModel) messageGroupHeaderString(label, color, background string, ro
 
 	rule := lipgloss.NewStyle().Foreground(lipgloss.Color(m.theme.Border)).Background(lipgloss.Color(background))
 	title := lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Background(lipgloss.Color(background)).Bold(true)
-
-	var b strings.Builder
-	b.WriteString(rule.Render(left))
-	b.WriteString(rule.Render(" "))
-	b.WriteString(title.Render(name))
+	right := " " + rightCap
 	if fillWidth > 0 {
-		b.WriteString(rule.Render(strings.Repeat("─", fillWidth)))
+		right = strings.Repeat("─", fillWidth) + right
 	}
-	b.WriteString(rule.Render(" "))
-	b.WriteString(rule.Render(rightCap))
-	return b.String()
+	return rule.Render(left+" ") + title.Render(name) + rule.Render(right)
 }

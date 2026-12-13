@@ -27,10 +27,11 @@ type writer struct {
 	pending     []automation.Record
 	// inflight is the batch a commit goroutine stores while pending fills.
 	// A failed batch stays here for failureGaps.
-	inflight    []automation.Record
-	committing  bool
-	committed   chan error // the in-flight commit's result
-	lastDurable time.Time
+	inflight     []automation.Record
+	committing   bool
+	cancelCommit context.CancelFunc
+	committed    chan error // the in-flight commit's result
+	lastDurable  time.Time
 }
 
 func newWriter(store Store, transport automation.Transport, selected map[string]bool, opts Options) *writer {
@@ -85,7 +86,7 @@ func (w *writer) loop(ctx context.Context, queue <-chan command) error {
 				err = w.store.Heartbeat(ctx, w.session, at)
 			}
 		case <-maintain:
-			if err = w.settle(); err == nil {
+			if err = w.settle(commands); err == nil {
 				_, err = w.maintenance.Store.Prune(ctx, w.maintenance.Retention, false)
 			}
 		}
@@ -150,7 +151,7 @@ func (w *writer) markReady(ctx context.Context, channel string, at time.Time) er
 	if !w.captures(channel) || w.ready[channel] {
 		return nil
 	}
-	if err := w.settle(); err != nil {
+	if err := w.settle(ctx); err != nil {
 		return err
 	}
 	if err := w.store.BeginCapture(ctx, channel, w.session, w.transport, orNow(at)); err != nil {
@@ -258,7 +259,7 @@ func (w *writer) storeHandedOver(ctx context.Context, queue <-chan command) (tim
 
 // flush makes every batched record durable before it returns.
 func (w *writer) flush(ctx context.Context) error {
-	if err := w.settle(); err != nil {
+	if err := w.settle(ctx); err != nil {
 		return err
 	}
 	if len(w.pending) == 0 {
@@ -277,16 +278,18 @@ func (w *writer) flush(ctx context.Context) error {
 // draining. It waits for the commit before it: one batch is in flight at a
 // time, memory stays at two batches, and records commit in order.
 func (w *writer) startCommit(ctx context.Context) error {
-	if err := w.settle(); err != nil {
+	if err := w.settle(ctx); err != nil {
 		return err
 	}
 	if len(w.pending) == 0 {
 		return nil
 	}
 	w.pending, w.inflight = w.inflight, w.pending
+	commitCtx, cancelCommit := context.WithCancel(context.WithoutCancel(ctx))
 	w.committing = true
+	w.cancelCommit = cancelCommit
 	go func(batch []automation.Record) {
-		_, err := w.store.AppendBatch(ctx, batch)
+		_, err := w.store.AppendBatch(commitCtx, batch)
 		w.committed <- err
 	}(w.inflight)
 	return nil
@@ -294,16 +297,25 @@ func (w *writer) startCommit(ctx context.Context) error {
 
 // settle waits for the in-flight commit. Every other store call goes
 // through it first, so store calls never overlap and keep event order.
-func (w *writer) settle() error {
+// When ctx expires (such as ShutdownBudget during Close), the in-flight
+// commit is cancelled so shutdown does not block indefinitely.
+func (w *writer) settle(ctx context.Context) error {
 	if !w.committing {
 		return nil
 	}
-	return w.settled(<-w.committed)
+	stop := context.AfterFunc(ctx, w.cancelCommit)
+	err := <-w.committed
+	stop()
+	return w.settled(err)
 }
 
 // settled takes the in-flight commit's result.
 func (w *writer) settled(err error) error {
 	w.committing = false
+	if w.cancelCommit != nil {
+		w.cancelCommit()
+		w.cancelCommit = nil
+	}
 	if err != nil {
 		return err
 	}

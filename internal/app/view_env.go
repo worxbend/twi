@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/worxbend/twi/internal/app/timeline"
@@ -39,6 +40,7 @@ type shellEnv struct {
 	notifications             systemNotifications
 	followedChannels          broadcast.FollowedChannelList
 	followedChannelsRequested bool
+	channelOpMu               *sync.Mutex
 }
 type termState struct {
 	width           int

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -53,5 +54,21 @@ func TestCredentialSafeIRCErrorRedactsOAuthPattern(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "<redacted>") {
 		t.Fatalf("error = %q, want redacted token marker", err.Error())
+	}
+}
+
+func TestCredentialSafeIRCErrorRedactsExplicitSecretsAndControls(t *testing.T) {
+	err := credentialSafeError(
+		errors.New("socket failed \x1b[31mbare-secret-xyz\x1b[0m"),
+		secret.NewSecret("bare-secret-xyz"),
+	)
+	if err == nil {
+		t.Fatal("credentialSafeError returned nil, want error")
+	}
+	if strings.Contains(err.Error(), "bare-secret-xyz") || strings.Contains(err.Error(), "\x1b") {
+		t.Fatalf("error leaked bare secret or control escape: %q", err.Error())
+	}
+	if !strings.Contains(err.Error(), "<redacted>") {
+		t.Fatalf("error = %q, want redacted marker", err.Error())
 	}
 }

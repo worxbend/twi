@@ -309,3 +309,22 @@ func TestLiveChatStartAndRunErrorsAreRedacted(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveChatStderrRedactsControlSplitConfiguredSecrets(t *testing.T) {
+	t.Parallel()
+	r := newTestRunner(t)
+	withLiveToken(t, r, auth.TokenValidationValid)
+	r.newChatSource = func(context.Context, config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
+		return nil, errors.New("dial failed for pin-\x1btoken")
+	}
+
+	run := runCLI(t, r, liveChatArgs(t)...)
+
+	if run.code != 1 {
+		t.Fatalf("Run returned %d, want 1; stderr=%q", run.code, run.stderr)
+	}
+	if !strings.Contains(run.stderr, "<redacted>") {
+		t.Fatalf("stderr = %q, want redaction marker", run.stderr)
+	}
+	assertOutputDoesNotContain(t, run.stderr, "pin-token", "\x1b")
+}

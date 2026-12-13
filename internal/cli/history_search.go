@@ -27,22 +27,31 @@ func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout
 		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("--query and limit between 1 and 1000 required"))
 		return exitUsage
 	}
+	if ctx.Err() != nil {
+		return exitOK
+	}
 	store, err := d.openHistoryReader(o.historyPath)
 	if err != nil {
-		dataDiagnostic(stderr, o, "storage_failed", err)
-		return exitLocalIO
+		return historyFailure(ctx, stderr, o, "history_unavailable", err)
 	}
 	defer store.Close()
 	records, err := store.Search(ctx, *phrase, o.channels, *limit)
 	if err != nil {
-		dataDiagnostic(stderr, o, "storage_failed", err)
-		return exitLocalIO
+		if ctx.Err() != nil {
+			return exitOK
+		}
+		return historyFailure(ctx, stderr, o, "storage_failed", err)
 	}
 	for _, r := range records {
+		if ctx.Err() != nil {
+			return exitOK
+		}
 		r, visible, err := store.Refresh(ctx, r, false)
 		if err != nil {
-			dataDiagnostic(stderr, o, "storage_failed", err)
-			return exitLocalIO
+			if ctx.Err() != nil {
+				return exitOK
+			}
+			return historyFailure(ctx, stderr, o, "storage_failed", err)
 		}
 		if visible {
 			if err := output.Write(stdout, r.Record, o.format, false); err != nil {

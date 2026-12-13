@@ -117,7 +117,7 @@ func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 		t.Errorf("fullUsername: mock %v, live %v", mock.display.fullUsername, live.display.fullUsername)
 	}
 	if mock.activity.MembershipBurstIndex != live.activity.MembershipBurstIndex {
-		t.Errorf("membershipBurstIndex: mock %d, live %d; -1 means no burst is open",
+		t.Errorf("membershipBurstIndex: mock %d, live %d; want matching initial burst index",
 			mock.activity.MembershipBurstIndex, live.activity.MembershipBurstIndex)
 	}
 	if mock.motion != live.motion {

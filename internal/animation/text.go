@@ -38,7 +38,6 @@ const DefaultCursor = "▌"
 const (
 	shimmerBand = 3
 	shimmerRest = 6
-	bounceTrail = 3
 )
 
 // TextCell is one styled run of an animated label. Cells carry resolved
@@ -261,114 +260,6 @@ func shimmerCells(units []textCluster, cfg TextConfig, elapsed time.Duration) []
 		}
 		cells = append(cells, cell)
 		column += unit.width
-	}
-	return cells
-}
-
-// bounceCells draws the label at its current position on the track, preceded
-// by progressively fainter ghosts of the positions it just left. Ghosts are
-// drawn before the label so the label always wins any overlap.
-func bounceCells(units []textCluster, cfg TextConfig, elapsed time.Duration) []TextCell {
-	width := clustersWidth(units)
-	track := max(cfg.Width, width)
-	travel := track - width
-	if travel <= 0 {
-		return staticTextCells(units, cfg)
-	}
-
-	position, direction := pingPong(phaseColumns(elapsed, cfg), travel)
-	row := newColumnTrack(track, cfg.Base)
-	for ghost := bounceTrail; ghost >= 1; ghost-- {
-		at := position - direction*ghost
-		if at < 0 || at > travel {
-			continue
-		}
-		intensity := float64(bounceTrail-ghost+1) / float64(bounceTrail+1)
-		row.draw(at, units, theme.Mix(cfg.Trail, cfg.Base, intensity), false)
-	}
-	row.draw(position, units, cfg.Base, cfg.Bold)
-	return row.cells()
-}
-
-// pingPong maps a monotonic step count onto a position in [0,travel] that
-// reverses at each end, plus the direction it is currently moving.
-func pingPong(steps, travel int) (int, int) {
-	if travel <= 0 {
-		return 0, 1
-	}
-	position := wrapIndex(steps, travel*2)
-	if position <= travel {
-		return position, 1
-	}
-	return travel*2 - position, -1
-}
-
-// columnTrack is a fixed-width row of terminal cells. Wide clusters occupy
-// their first column and mark the rest as continuations, so overlapping draws
-// can never widen or narrow the rendered track.
-type columnTrack struct {
-	columns []TextCell
-	filled  []bool
-	base    string
-}
-
-func newColumnTrack(width int, base string) *columnTrack {
-	track := &columnTrack{
-		columns: make([]TextCell, width),
-		filled:  make([]bool, width),
-		base:    base,
-	}
-	for i := range track.columns {
-		track.columns[i] = TextCell{Text: " ", Foreground: base}
-	}
-	return track
-}
-
-func (t *columnTrack) draw(column int, units []textCluster, foreground string, bold bool) {
-	for _, unit := range units {
-		if column >= len(t.columns) {
-			return
-		}
-		if column >= 0 {
-			t.clearContinuation(column)
-			t.columns[column] = TextCell{Text: unit.text, Foreground: foreground, Bold: bold}
-			t.filled[column] = false
-			for offset := 1; offset < unit.width && column+offset < len(t.columns); offset++ {
-				t.clearContinuation(column + offset)
-				t.columns[column+offset] = TextCell{}
-				t.filled[column+offset] = true
-			}
-		}
-		column += unit.width
-	}
-}
-
-// clearContinuation replaces the wide cluster that owns column with blanks so
-// a partially overwritten cluster cannot leave a dangling extra cell.
-func (t *columnTrack) clearContinuation(column int) {
-	if !t.filled[column] {
-		return
-	}
-	for owner := column - 1; owner >= 0; owner-- {
-		if t.filled[owner] {
-			continue
-		}
-		width := termtext.Width(t.columns[owner].Text)
-		for offset := 0; offset < width && owner+offset < len(t.columns); offset++ {
-			t.columns[owner+offset] = TextCell{Text: " ", Foreground: t.base}
-			t.filled[owner+offset] = false
-		}
-		return
-	}
-}
-
-func (t *columnTrack) cells() []TextCell {
-	cells := make([]TextCell, 0, len(t.columns))
-	for index, cell := range t.columns {
-		if t.filled[index] {
-			continue
-		}
-		cells = append(cells, cell)
 	}
 	return cells
 }

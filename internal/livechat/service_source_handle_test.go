@@ -279,14 +279,16 @@ func TestServiceChatSourceHandle(t *testing.T) {
 // and membership streams hold one value so a second one is dropped.
 func (c serviceHandleCase) newSource() (*ServiceSource, *callRecorder) {
 	source := &ServiceSource{
-		parent:        context.Background(),
-		transport:     "irc",
-		messages:      make(chan twitch.ChatMessage, c.messageBuffer),
-		states:        make(chan ConnectionState, 16),
-		moderations:   moderationOutbox{events: make(chan twitch.ModerationEvent, 4)},
-		users:         make(chan twitch.UserState, 1),
-		memberships:   make(chan twitch.MembershipEvent, 1),
-		readyChannels: map[string]bool{},
+		parent:    context.Background(),
+		transport: "irc",
+		streams: sourceStreams{
+			messages:    make(chan twitch.ChatMessage, c.messageBuffer),
+			states:      make(chan ConnectionState, 16),
+			moderations: moderationOutbox{events: make(chan twitch.ModerationEvent, 4)},
+			users:       make(chan twitch.UserState, 1),
+			memberships: make(chan twitch.MembershipEvent, 1),
+		},
+		gen: generationState{readyChannels: map[string]bool{}},
 	}
 	recorder := &callRecorder{}
 	if c.recorder == withRecorder {
@@ -321,8 +323,8 @@ func moderation(channel string) chatservice.Event {
 
 // fillModerations leaves the moderation stream full, as a stalled UI would.
 func fillModerations(source *ServiceSource) {
-	for range cap(source.moderations.events) {
-		source.moderations.events <- twitch.ModerationEvent{}
+	for range cap(source.streams.moderations.events) {
+		source.streams.moderations.events <- twitch.ModerationEvent{}
 	}
 }
 
@@ -378,8 +380,8 @@ func TestServiceChatSourceModerationDeliveredWhenReadWithinWait(t *testing.T) {
 		<-source.Moderations()
 		<-done
 
-		if got := len(source.Moderations()); got != cap(source.moderations.events) {
-			t.Fatalf("moderation stream holds %d, want %d with the waiting event delivered", got, cap(source.moderations.events))
+		if got := len(source.Moderations()); got != cap(source.streams.moderations.events) {
+			t.Fatalf("moderation stream holds %d, want %d with the waiting event delivered", got, cap(source.streams.moderations.events))
 		}
 		if got := source.DroppedMessages(); got != 0 {
 			t.Fatalf("DroppedMessages() = %d, want 0", got)
@@ -408,7 +410,7 @@ func TestServiceChatSourceModerationBurstDoesNotStallCapture(t *testing.T) {
 		if got := len(recorder.recorded()); got != burst+1 {
 			t.Fatalf("recorder saw %d records, want %d", got, burst+1)
 		}
-		if got, want := source.DroppedMessages(), uint64(burst-cap(source.moderations.events)); got != want {
+		if got, want := source.DroppedMessages(), uint64(burst-cap(source.streams.moderations.events)); got != want {
 			t.Fatalf("DroppedMessages() = %d, want %d", got, want)
 		}
 		if got := len(source.Messages()); got != 1 {
@@ -445,8 +447,8 @@ func TestServiceChatSourceModerationGivesUpWhenContextEnds(t *testing.T) {
 
 	source.handle(ctx, moderation("alpha"))
 
-	if got := len(source.Moderations()); got != cap(source.moderations.events) {
-		t.Fatalf("moderation stream holds %d, want the %d queued before", got, cap(source.moderations.events))
+	if got := len(source.Moderations()); got != cap(source.streams.moderations.events) {
+		t.Fatalf("moderation stream holds %d, want the %d queued before", got, cap(source.streams.moderations.events))
 	}
 	if got := source.DroppedMessages(); got != 0 {
 		t.Fatalf("DroppedMessages() = %d, want 0: shutdown is not a drop", got)

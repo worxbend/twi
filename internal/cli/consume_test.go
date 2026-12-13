@@ -6,10 +6,13 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
 func readyEvent(channel string) chatservice.Event {
@@ -79,7 +82,7 @@ func (c consumeLiveCase) options() consumeOptions {
 	if channels == nil {
 		channels = []string{"alpha"}
 	}
-	o := consumeOptions{count: c.count, allowPartial: c.allowPartial, transport: "irc"}
+	o := consumeOptions{streamLimits: streamLimits{count: c.count}, allowPartial: c.allowPartial, transport: "irc"}
 	o.channels = channels
 	o.format = "jsonl"
 	return o
@@ -110,5 +113,77 @@ func TestConsumeLiveReturnsZeroWhenContextEnds(t *testing.T) {
 
 	if code != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
 		t.Fatalf("code = %d, stdout %q, stderr %q; want 0 and no output", code, stdout.String(), stderr.String())
+	}
+}
+
+type closingTestReader struct {
+	events []twitch.Event
+	closed atomic.Bool
+}
+
+func (r *closingTestReader) Close() error {
+	r.closed.Store(true)
+	return nil
+}
+
+func (r *closingTestReader) Connect(ctx context.Context) (<-chan twitch.Event, error) {
+	ch := make(chan twitch.Event, len(r.events))
+	for _, ev := range r.events {
+		ch <- ev
+	}
+	go func() {
+		<-ctx.Done()
+		close(ch)
+	}()
+	return ch, nil
+}
+
+func TestRunConsumeDrainsServiceAndClosesTransportBeforeReturn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		reader := &closingTestReader{events: []twitch.Event{
+			{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}},
+			{Kind: twitch.EventMessage, Message: twitch.ChatMessage{ID: "m1", Channel: "alpha", AuthorLogin: "viewer", Text: "hi"}},
+		}}
+		r := newTestRunner(t)
+		r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{
+				Channels: twitchtest.MustChannels("alpha"),
+				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
+			})
+		}
+		var stdout, stderr bytes.Buffer
+
+		code := r.runConsume(context.Background(), invocation{
+			args:   []string{"--channel", "alpha", "--count", "1"},
+			stdout: &stdout,
+			stderr: &stderr,
+		})
+
+		if code != exitOK {
+			t.Fatalf("code = %d, want 0; stderr=%q", code, stderr.String())
+		}
+		if !reader.closed.Load() {
+			t.Fatal("runConsume returned before chatservice closed its transport")
+		}
+	})
+}
+
+func TestRunConsumeFlagErrorDoesNotDuplicateDiagnostic(t *testing.T) {
+	t.Parallel()
+	r := newTestRunner(t)
+	var stdout, stderr bytes.Buffer
+
+	code := r.runConsume(context.Background(), invocation{
+		args:   []string{"--nope"},
+		stdout: &stdout,
+		stderr: &stderr,
+	})
+
+	if code != exitUsage {
+		t.Fatalf("code = %d, want %d; stderr=%q", code, exitUsage, stderr.String())
+	}
+	if strings.Contains(stderr.String(), "invalid_arguments:") {
+		t.Fatalf("stderr duplicated flag error as dataDiagnostic: %q", stderr.String())
 	}
 }

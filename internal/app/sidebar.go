@@ -109,8 +109,7 @@ func handleSidebarKey(m *shellModel, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		switchToSelectedSidebarChannel(m)
 		return nil, true
 	case "delete":
-		closeChannel(m, selectedSidebarChannel(*m))
-		return nil, true
+		return closeChannel(m, selectedSidebarChannel(*m)), true
 	default:
 		if msg.Text == "" {
 			break
@@ -132,8 +131,7 @@ func handleSidebarKey(m *shellModel, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			m.focus = focusChat
 			return nil, true
 		case 'x', 'd':
-			closeChannel(m, selectedSidebarChannel(*m))
-			return nil, true
+			return closeChannel(m, selectedSidebarChannel(*m)), true
 		}
 		// i/o/a mean "start typing" everywhere outside the composer, the
 		// sidebar included.

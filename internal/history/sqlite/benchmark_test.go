@@ -65,7 +65,7 @@ func BenchmarkRecordedWorkload(b *testing.B) {
 	}
 	b.ReportMetric(float64(time.Since(began).Microseconds())/1000, "replay-ms")
 	b.ReportMetric(float64(maxPage), "max-page")
-	bytes, e := s.storeBytes()
+	bytes, e := storeBytes(s.path)
 	if e != nil {
 		b.Fatal(e)
 	}

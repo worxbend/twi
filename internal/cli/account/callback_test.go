@@ -174,7 +174,7 @@ func TestNewLocalLoginCallbackWaiterRequiresExpectedState(t *testing.T) {
 
 // startLoginCallbackWaiter starts a real loopback waiter that expects the
 // state "state-secret" and closes it when the test ends.
-func startLoginCallbackWaiter(t *testing.T) (*localLoginCallbackWaiter, string) {
+func startLoginCallbackWaiter(t *testing.T) (*CallbackWaiter, string) {
 	t.Helper()
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
 	waiter, err := NewCallbackWaiter(redirectURI, secret.NewSecret("state-secret"))
@@ -187,7 +187,7 @@ func startLoginCallbackWaiter(t *testing.T) (*localLoginCallbackWaiter, string) 
 
 // completeLegitimateCallback sends the real Twitch redirect, requires it to
 // be accepted, and returns what Wait hands to the login.
-func completeLegitimateCallback(t *testing.T, waiter *localLoginCallbackWaiter, redirectURI string) auth.LoginCallback {
+func completeLegitimateCallback(t *testing.T, waiter *CallbackWaiter, redirectURI string) auth.LoginCallback {
 	t.Helper()
 	if status := sendCallback(t, redirectURI+"?code=callback-code&state=state-secret", "").StatusCode; status != http.StatusOK {
 		t.Fatalf("legitimate callback status = %d, want %d", status, http.StatusOK)

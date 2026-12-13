@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
@@ -218,6 +221,107 @@ func TestAcknowledgedSenderMapsOutcomes(t *testing.T) {
 				t.Fatalf("rate-limited send = %+v, %v", result, err)
 			case tt.wantText != "" && (err == nil || err.Error() != tt.wantText || result.RateLimited):
 				t.Fatalf("failed send = %+v, %v; want error %q", result, err, tt.wantText)
+			}
+		})
+	}
+}
+
+func newClosingDelivery(t *testing.T, closed *int) *producer.Service {
+	t.Helper()
+	delivery, err := producer.New(producer.Config{
+		Auth:     transportAuth{},
+		Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
+		Quota:    permitFunc(func(context.Context, string, string, producer.Role) error { return nil }),
+		Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
+			return producer.Acknowledgement{Sent: true}, nil
+		}),
+		Close: func() error { *closed++; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return delivery
+}
+
+func TestAcknowledgedSenderCloseNilSafeAndWrappers(t *testing.T) {
+	t.Parallel()
+	var nilSender *acknowledgedSender
+	if err := nilSender.Close(); err != nil {
+		t.Fatalf("nilSender.Close() = %v", err)
+	}
+	if err := (&acknowledgedSender{}).Close(); err != nil {
+		t.Fatalf("zero acknowledgedSender.Close() = %v", err)
+	}
+
+	var hClosed, sClosed, iClosed int
+	hSource := &historySendingSource{acknowledgedSender: &acknowledgedSender{delivery: newClosingDelivery(t, &hClosed)}}
+	sSource := &serviceSendingSource{acknowledgedSender: &acknowledgedSender{delivery: newClosingDelivery(t, &sClosed)}}
+	iSource := &ircSendingSource{sender: &acknowledgedSender{delivery: newClosingDelivery(t, &iClosed)}}
+	if err := errors.Join(hSource.Close(), sSource.Close(), iSource.Close()); err != nil {
+		t.Fatalf("wrapper Close = %v", err)
+	}
+	if hClosed != 1 || sClosed != 1 || iClosed != 1 {
+		t.Fatalf("close counts = (%d, %d, %d), want (1, 1, 1)", hClosed, sClosed, iClosed)
+	}
+}
+
+func TestWithAcknowledgedSendsClosesSenderWhenSourceIsNotIRC(t *testing.T) {
+	t.Parallel()
+	closed := 0
+	r := newTestRunner(t)
+	r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
+		return newClosingDelivery(t, &closed), nil
+	}
+	var stderr bytes.Buffer
+
+	source, code := r.withAcknowledgedSends(context.Background(), livechattest.NewFake(1), config.Default(), credentials.Resolution{}, &stderr)
+
+	if source != nil || code != exitUsage || closed != 1 {
+		t.Fatalf("withAcknowledgedSends = %v, %d, closed=%d; want nil, exitUsage, closed=1", source, code, closed)
+	}
+}
+
+func TestHistoryAndServiceChatWireClientOptionsAndCloseSender(t *testing.T) {
+	t.Parallel()
+	path, _, _ := historyFixture(t, 1)
+	for _, tt := range []struct {
+		name string
+		args []string
+	}{
+		{name: "history", args: []string{"chat", "--config", filepath.Join(t.TempDir(), "missing.toml"), "--channel", "alpha", "--history", path, "--allow-send"}},
+		{name: "eventsub", args: []string{"chat", "--config", filepath.Join(t.TempDir(), "missing.toml"), "--channel", "alpha", "--transport", "eventsub", "--allow-send"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			closed := 0
+			var gotOpts app.ClientOptions
+			r := newTestRunner(t)
+			installMemoryCredentialStore(r)
+			r.notifier = stubSystemNotifier{}
+			r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+				return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
+			}
+			r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
+				return newClosingDelivery(t, &closed), nil
+			}
+			r.runLiveChat = func(_ io.Writer, _ config.Config, _ livechat.Source, opts app.ClientOptions) error {
+				gotOpts = opts
+				return nil
+			}
+
+			run := runCLI(t, r, tt.args...)
+
+			if run.code != 0 {
+				t.Fatalf("code = %d, want 0; stderr=%q", run.code, run.stderr)
+			}
+			if closed != 1 {
+				t.Fatalf("sender closed = %d, want 1", closed)
+			}
+			if _, ok := gotOpts.SystemNotifier.(stubSystemNotifier); !ok {
+				t.Fatalf("SystemNotifier = %T, want stubSystemNotifier", gotOpts.SystemNotifier)
+			}
+			if gotOpts.Preferences == nil {
+				t.Fatal("Preferences = nil, want cfg.PreferencesFile()")
 			}
 		})
 	}

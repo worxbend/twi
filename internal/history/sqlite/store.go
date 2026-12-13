@@ -85,9 +85,22 @@ func (s *Store) ValidatePosition(ctx context.Context, seq int64) error {
 	}
 	return nil
 }
+
+// sqlQuerier is the read subset shared by *sql.DB and *sql.Tx so query helpers
+// can execute either standalone or inside a single read transaction without
+// re-entering the one-connection pool.
+type sqlQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 func (s *Store) HighWater(ctx context.Context) (int64, error) {
+	return highWater(ctx, s.db)
+}
+
+func highWater(ctx context.Context, q sqlQuerier) (int64, error) {
 	var n int64
-	e := s.db.QueryRowContext(ctx, "SELECT "+highWaterExpr).Scan(&n)
+	e := q.QueryRowContext(ctx, "SELECT "+highWaterExpr).Scan(&n)
 	return n, e
 }
 

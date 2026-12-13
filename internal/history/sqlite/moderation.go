@@ -23,7 +23,7 @@ const (
 const tombstoneRowsSQL = "INSERT OR IGNORE INTO tombstones(channel,message_id,deleted_at) SELECT channel,message_id,?"
 
 // moderate applies deletion and reply redaction entirely in SQLite, bounding Go memory.
-func (s *Store) moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
+func moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
 	predicate := moderatedKindsSQL
 	args := []any{r.Channel.Login}
 	if history.IsMessageDeletion(history.KindOf(r)) {

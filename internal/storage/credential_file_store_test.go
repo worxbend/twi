@@ -182,3 +182,29 @@ func TestCredentialFileStoreLoadMissingFile(t *testing.T) {
 		t.Fatalf("LoadCredentials with missing file in unsafe dir = ok %v err %v, want missing without error", ok, err)
 	}
 }
+
+func TestCredentialFileStoreSaveCancellationPreservesContextSentinels(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "twi", "credentials.json")
+	store := newCredentialFileStoreForTest(t, path)
+	record := credentialFixture()
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := store.SaveCredentials(canceledCtx, record); !errors.Is(err, context.Canceled) {
+		t.Fatalf("SaveCredentials(canceled) = %v, want context.Canceled", err)
+	}
+
+	deadlineCtx, cancelDeadline := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancelDeadline()
+	if err := store.SaveCredentials(deadlineCtx, record); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("SaveCredentials(deadline) = %v, want context.DeadlineExceeded", err)
+	}
+
+	for _, sentinel := range []error{context.Canceled, context.DeadlineExceeded} {
+		err := credentialOperationError("save credential file", path, sentinel, record.Redactor())
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("credentialOperationError(%v) does not match errors.Is: %v", sentinel, err)
+		}
+		assertCredentialErrorDoesNotLeak(t, err, record.AccessToken.Reveal(), record.RefreshToken.Reveal())
+	}
+}

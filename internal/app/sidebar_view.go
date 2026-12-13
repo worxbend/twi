@@ -15,20 +15,14 @@ const (
 	sidebarCloseAffordance = " ✕"
 )
 
-// activeChatterLabel renders the live count of chatters twi considers active
-// in the current channel. It lives in the chat pane title so it is visible on
-// every frame rather than being dropped by the status bar's width budget.
-//
-// The count is best-effort by construction (see timeline.Roster): with
-// membership it is JOIN/PART presence, without it, recent speakers. The "~"
-// marks the second case so a small number does not read as an authoritative
-// viewer count.
+// activeChatterLabel renders the active chatter count in the chat pane title
+// (JOIN/PART presence when available, else "~" + recent speakers).
 func activeChatterLabel(m shellModel) string {
 	state := activeChannelState(m)
 	count := 0
 	membershipSeen := false
 	if state.roster != nil {
-		count = state.roster.ActiveCount(metricsNow(m))
+		count = state.roster.ActiveCount(chatMetaNow(m))
 		membershipSeen = state.roster.MembershipSeen()
 	}
 	if membershipSeen {

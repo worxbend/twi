@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -257,5 +258,106 @@ func TestRevokeGrantErrorsNeverCarryTokens(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRevokeGrantRedactsTransportAndReadErrorsPreservingUnwrap(t *testing.T) {
+	t.Parallel()
+	causeSentinel := errors.New("dial tok-\x1baccess tok-refresh fresh-\x1baccess fresh-refresh tok-secret")
+	credential := Credential{
+		Client:  ClientApp{ID: "client-id", Secret: "tok-secret"},
+		Access:  "tok-access",
+		Refresh: "tok-refresh",
+	}
+	for _, tt := range revokeErrorTransportCases(causeSentinel) {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			endpoint := TokenEndpoint{
+				URL:       "https://id.example/token",
+				RevokeURL: "https://id.example/revoke",
+				Client:    &http.Client{Transport: oauthRoundTripFunc(tt.transport)},
+			}
+			_, err := endpoint.RevokeGrant(context.Background(), credential)
+			if !errors.Is(err, tt.wantCause) {
+				t.Fatalf("RevokeGrant error = %v, want errors.Is(_, %v)", err, tt.wantCause)
+			}
+			text := fmt.Sprintf("%v %+v %#v", err, err, err)
+			for _, leaked := range tt.wantRedacted {
+				if strings.Contains(text, leaked) {
+					t.Fatalf("error %q carries %q", text, leaked)
+				}
+			}
+		})
+	}
+}
+
+type revokeErrorCase struct {
+	name         string
+	transport    func(*http.Request) (*http.Response, error)
+	wantCause    error
+	wantRedacted []string
+}
+
+func revokeErrorTransportCases(causeSentinel error) []revokeErrorCase {
+	savedSecrets := []string{"tok-access", "tok-refresh", "tok-secret", "\x1b"}
+	allSecrets := []string{"tok-access", "tok-refresh", "fresh-access", "fresh-refresh", "tok-secret", "\x1b"}
+	readErrResp := func(req *http.Request, status int) *http.Response {
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: errReadCloser{err: causeSentinel}, Request: req}
+	}
+	return []revokeErrorCase{
+		{
+			name:         "revoke transport error echoes saved tokens",
+			transport:    func(*http.Request) (*http.Response, error) { return nil, causeSentinel },
+			wantCause:    causeSentinel,
+			wantRedacted: savedSecrets,
+		},
+		{
+			name: "refresh body read error echoes saved tokens",
+			transport: func(req *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(req.URL.Path, "/revoke") {
+					return fakeHTTPResponse(req, revokeInvalid), nil
+				}
+				return readErrResp(req, http.StatusOK), nil
+			},
+			wantCause:    ErrTokenResponseUnreadable,
+			wantRedacted: savedSecrets,
+		},
+		{
+			name: "second revoke transport error echoes saved and minted tokens",
+			transport: func(req *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(req.URL.Path, "/token") {
+					return fakeHTTPResponse(req, refreshOK), nil
+				}
+				if body, _ := io.ReadAll(req.Body); strings.Contains(string(body), "fresh-access") {
+					return nil, causeSentinel
+				}
+				return fakeHTTPResponse(req, revokeInvalid), nil
+			},
+			wantCause:    causeSentinel,
+			wantRedacted: allSecrets,
+		},
+		{
+			name: "second revoke body read error echoes saved and minted tokens",
+			transport: func(req *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(req.URL.Path, "/token") {
+					return fakeHTTPResponse(req, refreshOK), nil
+				}
+				if body, _ := io.ReadAll(req.Body); strings.Contains(string(body), "fresh-access") {
+					return readErrResp(req, http.StatusInternalServerError), nil
+				}
+				return fakeHTTPResponse(req, revokeInvalid), nil
+			},
+			wantCause:    ErrTokenResponseUnreadable,
+			wantRedacted: allSecrets,
+		},
+	}
+}
+
+func fakeHTTPResponse(req *http.Request, answer fakeAnswer) *http.Response {
+	return &http.Response{
+		StatusCode: answer.status,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(answer.body)),
+		Request:    req,
 	}
 }

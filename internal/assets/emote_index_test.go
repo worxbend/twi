@@ -3,6 +3,7 @@ package assets
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -320,5 +321,56 @@ func TestEmoteIndexEndedContextStartsNoFetch(t *testing.T) {
 	}
 	if calls := lister.calls.Load(); calls != 0 {
 		t.Fatalf("fetches = %d, want 0 for a caller whose context had already ended", calls)
+	}
+}
+
+func TestEmoteIndexBoundsChannelsAndPinsGlobal(t *testing.T) {
+	now := time.Date(2026, 7, 12, 0, 0, 0, 0, time.UTC)
+	channelEmotes := make(map[string][]twitch.EmoteMetadata, maxCachedEmoteChannels+10)
+	for i := range maxCachedEmoteChannels + 5 {
+		id := fmt.Sprintf("ch-%03d", i)
+		channelEmotes[id] = []twitch.EmoteMetadata{{ID: id, Name: "emote_" + id}}
+	}
+	lister := &fakeEmoteLister{
+		global:  []twitch.EmoteMetadata{{ID: "g1", Name: "Kappa"}},
+		channel: channelEmotes,
+	}
+	idx := &EmoteIndex{Lister: lister, Now: func() time.Time { return now }}
+
+	for i := range maxCachedEmoteChannels + 5 {
+		now = now.Add(time.Second)
+		id := fmt.Sprintf("ch-%03d", i)
+		if _, err := idx.Load(context.Background(), id); err != nil {
+			t.Fatalf("Load(%s) error = %v", id, err)
+		}
+	}
+
+	if got, want := len(idx.entries), maxCachedEmoteChannels+1; got != want {
+		t.Fatalf("len(entries) = %d, want %d (max %d channels + pinned global)", got, want, maxCachedEmoteChannels)
+	}
+	if _, ok := idx.entries[""]; !ok {
+		t.Fatal("global key \"\" was evicted, want it pinned")
+	}
+	for i := range 5 {
+		evicted := fmt.Sprintf("ch-%03d", i)
+		if _, ok := idx.entries[evicted]; ok {
+			t.Fatalf("oldest channel %q still cached after eviction", evicted)
+		}
+	}
+	newest := fmt.Sprintf("ch-%03d", maxCachedEmoteChannels+4)
+	if _, ok := idx.entries[newest]; !ok {
+		t.Fatalf("newest channel %q was evicted", newest)
+	}
+	if lister.globalCalls != 1 {
+		t.Fatalf("globalCalls = %d, want 1", lister.globalCalls)
+	}
+
+	// Advancing past TTL prunes expired channel entries on the next insert.
+	now = now.Add(defaultEmoteIndexTTL + time.Minute)
+	if _, err := idx.Load(context.Background(), "ch-000"); err != nil {
+		t.Fatalf("Load(ch-000) after expiry error = %v", err)
+	}
+	if got := len(idx.entries); got != 2 {
+		t.Fatalf("len(entries) after TTL expiry prune = %d, want 2 (global + fresh channel)", got)
 	}
 }

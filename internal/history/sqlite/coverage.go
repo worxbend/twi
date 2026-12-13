@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -50,53 +51,68 @@ func (s *Store) Healthy(ctx context.Context, channels []string, at time.Time) er
 	}
 	return nil
 }
+
+type coverageWindow struct {
+	start, end, now time.Time
+}
+
 func (s *Store) CheckCoverage(ctx context.Context, channels []string, start, end time.Time) error {
-	if end.Before(start) {
+	return checkCoverage(ctx, s.db, channels, coverageWindow{start: start, end: end, now: s.now()})
+}
+
+func checkCoverage(ctx context.Context, q sqlQuerier, channels []string, w coverageWindow) error {
+	if w.end.Before(w.start) {
 		return fmt.Errorf("%w: invalid coverage interval", history.ErrIncomplete)
 	}
-	now := s.now()
 	for _, channel := range channels {
-		rows, e := s.db.QueryContext(ctx, "SELECT started,ended,heartbeat FROM capture_intervals WHERE channel=? AND started<=? ORDER BY started", channel, end.UnixNano())
-		if e != nil {
+		if e := checkChannelCoverage(ctx, q, channel, w); e != nil {
 			return e
 		}
-		position := start
-		for rows.Next() {
-			var begin, beat int64
-			var finish sql.NullInt64
-			if e = rows.Scan(&begin, &finish, &beat); e != nil {
-				rows.Close()
-				return e
-			}
-			last := fromNanos(beat)
-			if finish.Valid {
-				last = fromNanos(finish.Int64)
-			} else if now.Sub(last) <= history.HeartbeatFreshness && now.After(last) {
-				last = now
-			}
-			if fromNanos(begin).After(position) || last.Before(position) {
-				continue
-			}
-			if last.After(position) {
-				position = last
-			}
-		}
-		e = rows.Err()
-		rows.Close()
-		if e != nil {
+	}
+	return nil
+}
+
+func checkChannelCoverage(ctx context.Context, q sqlQuerier, channel string, w coverageWindow) error {
+	rows, e := q.QueryContext(ctx, "SELECT started,ended,heartbeat FROM capture_intervals WHERE channel=? AND started<=? ORDER BY started", channel, w.end.UnixNano())
+	if e != nil {
+		return e
+	}
+	position := w.start
+	for rows.Next() {
+		var begin, beat int64
+		var finish sql.NullInt64
+		if e = rows.Scan(&begin, &finish, &beat); e != nil {
+			rows.Close()
 			return e
 		}
-		if position.Before(end) {
-			return fmt.Errorf("%w: uncovered interval for #%s", history.ErrIncomplete, channel)
+		last := fromNanos(beat)
+		if finish.Valid {
+			last = fromNanos(finish.Int64)
+		} else if w.now.Sub(last) <= history.HeartbeatFreshness && w.now.After(last) {
+			last = w.now
 		}
-		var cause string
-		e = s.db.QueryRowContext(ctx, "SELECT cause FROM capture_gaps WHERE channel=? AND started<? AND ended>? LIMIT 1", channel, end.UnixNano(), start.UnixNano()).Scan(&cause)
-		if e != nil && e != sql.ErrNoRows {
-			return e
+		if fromNanos(begin).After(position) || last.Before(position) {
+			continue
 		}
-		if e == nil {
-			return fmt.Errorf("%w: capture gap for #%s (%s)", history.ErrIncomplete, channel, cause)
+		if last.After(position) {
+			position = last
 		}
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return e
+	}
+	if position.Before(w.end) {
+		return fmt.Errorf("%w: uncovered interval for #%s", history.ErrIncomplete, channel)
+	}
+	var cause string
+	e = q.QueryRowContext(ctx, "SELECT cause FROM capture_gaps WHERE channel=? AND started<? AND ended>? LIMIT 1", channel, w.end.UnixNano(), w.start.UnixNano()).Scan(&cause)
+	if e != nil && !errors.Is(e, sql.ErrNoRows) {
+		return e
+	}
+	if e == nil {
+		return fmt.Errorf("%w: capture gap for #%s (%s)", history.ErrIncomplete, channel, cause)
 	}
 	return nil
 }
@@ -107,17 +123,16 @@ func (s *Store) CoverageStarts(ctx context.Context, channels []string, after int
 	out := map[string]time.Time{}
 	var resume sql.NullInt64
 	if after > 0 {
-		if e := s.db.QueryRowContext(ctx, "SELECT received_at FROM events WHERE seq<=? ORDER BY seq DESC LIMIT 1", after).Scan(&resume); e != nil && e != sql.ErrNoRows {
+		if e := s.db.QueryRowContext(ctx, "SELECT received_at FROM events WHERE seq<=? ORDER BY seq DESC LIMIT 1", after).Scan(&resume); e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return nil, e
 		}
 	}
 	for _, channel := range channels {
-		var n sql.NullInt64
-		if e := s.db.QueryRowContext(ctx, "SELECT MIN(received_at) FROM events WHERE channel=? AND seq>?", channel, after).Scan(&n); e != nil {
-			return nil, e
-		}
-		if resume.Valid {
-			n = resume
+		n := resume
+		if !n.Valid {
+			if e := s.db.QueryRowContext(ctx, "SELECT MIN(received_at) FROM events WHERE channel=? AND seq>?", channel, after).Scan(&n); e != nil {
+				return nil, e
+			}
 		}
 		if !n.Valid {
 			if e := s.db.QueryRowContext(ctx, "SELECT MIN(started) FROM capture_intervals WHERE channel=?", channel).Scan(&n); e != nil {
@@ -144,7 +159,7 @@ func (s *Store) CheckRetention(ctx context.Context, q history.Query) error {
 	for _, channel := range q.Channels {
 		var bound int64
 		e := s.db.QueryRowContext(ctx, "SELECT "+field+" FROM retention_state WHERE channel=?", channel).Scan(&bound)
-		if e == sql.ErrNoRows {
+		if errors.Is(e, sql.ErrNoRows) {
 			continue
 		}
 		if e != nil {

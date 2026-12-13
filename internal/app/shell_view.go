@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func (m shellModel) View() tea.View {
@@ -103,10 +104,9 @@ func paintSizedCanvas(content string, width, height int, paint canvasPaint, chan
 	if len(lines) != height {
 		return "", false
 	}
-	// A line shorter than the frame is padded by lipgloss. Display width is
-	// at least the byte length, so this catches every short line.
+	// Lipgloss pads lines narrower than width and wraps lines wider than width.
 	for _, line := range lines {
-		if len(line) < width {
+		if ansi.StringWidth(line) != width {
 			return "", false
 		}
 	}

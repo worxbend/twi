@@ -81,3 +81,57 @@ func TestStoreEntryPointsValidateQueries(t *testing.T) {
 		}
 	}
 }
+
+func TestTailBoundaryTransactionalOnWriter(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return at.Add(5 * time.Second) }
+	if err := s.BeginCapture(ctx, "alpha", "s1", "irc", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Heartbeat(ctx, "s1", at.Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 3; i++ {
+		if _, _, err := s.Append(ctx, message("alpha", "m"+string(rune('0'+i)), at.Add(time.Duration(i)*time.Second))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sel, err := s.TailBoundary(ctx, history.Query{Channels: []string{"alpha"}, Last: 2})
+	if err != nil {
+		t.Fatalf("TailBoundary on writer failed: %v", err)
+	}
+	if sel.HighWater != 3 || sel.Starts["alpha"] != 2 || sel.Counts["alpha"] != 2 {
+		t.Fatalf("unexpected tail selection: %+v", sel)
+	}
+	// Ensure the read-only transaction cleanly returned the writer connection for further writes.
+	if _, _, err := s.Append(ctx, message("alpha", "m4", at.Add(4*time.Second))); err != nil {
+		t.Fatalf("Append after TailBoundary failed: %v", err)
+	}
+}
+
+func TestCoverageStartsSkipsEventScanOnResume(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	if err := s.BeginCapture(ctx, "alpha", "s1", "irc", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BeginCapture(ctx, "quiet", "s1", "irc", at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Append(ctx, message("alpha", "m1", at.Add(10*time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	starts, err := s.CoverageStarts(ctx, []string{"alpha", "quiet"}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := at.Add(10 * time.Second)
+	for _, ch := range []string{"alpha", "quiet"} {
+		if !starts[ch].Equal(want) {
+			t.Fatalf("CoverageStarts[%s] = %v, want %v", ch, starts[ch], want)
+		}
+	}
+}

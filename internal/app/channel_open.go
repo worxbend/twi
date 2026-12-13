@@ -1,49 +1,50 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// openChannel adds a channel to the open set, makes it active, and asks the
-// transport to join it. A transport that cannot join on a live connection
-// (the mock source, or one that is momentarily disconnected) is not an
-// error: the channel is still tracked locally and the next reconnect picks
-// it up, so opening never fails in a way the user has to recover from.
-func openChannel(m *shellModel, channel string) {
+// openChannel adds a channel to the open set, makes it active, and returns a
+// command to join it on the transport asynchronously.
+func openChannel(m *shellModel, channel string) tea.Cmd {
 	name := twitch.NormalizeChannel(channel)
 	if name == "" {
-		return
+		return nil
 	}
 	alreadyOpen := channelIsOpen(*m, name)
 	if !m.channels.open(name) {
-		return
+		return nil
 	}
 	m.after.refreshActiveChannel()
+	var cmd tea.Cmd
 	if !alreadyOpen {
-		joinChannelOnTransport(*m, name)
+		cmd = joinChannelOnTransport(*m, name)
 		m.activity.Add(activityEntry{
 			Kind: activityChannel,
 			Text: fmt.Sprintf("opened #%s", name),
 		})
 	}
 	debugChannelOpened(*m, name)
+	return cmd
 }
 
-// closeChannel leaves a channel and drops its buffered messages. Closing the
-// last open channel is allowed and lands on the empty state rather than
-// quitting: the session still has a connection, a composer, and a picker.
-func closeChannel(m *shellModel, channel string) {
+// closeChannel leaves a channel, drops its buffered state, and returns a
+// command to part it on the transport asynchronously.
+func closeChannel(m *shellModel, channel string) tea.Cmd {
 	name := twitch.NormalizeChannel(channel)
 	if name == "" || !channelIsOpen(*m, name) {
-		return
+		return nil
 	}
 	if !m.channels.part(name) {
-		return
+		return nil
 	}
-	partChannelOnTransport(*m, name)
+	m.emotes.forget(twitch.ChannelKey(name))
+	cmd := partChannelOnTransport(*m, name)
 	m.activity.Add(activityEntry{
 		Kind: activityChannel,
 		Text: fmt.Sprintf("closed #%s", name),
@@ -51,6 +52,7 @@ func closeChannel(m *shellModel, channel string) {
 	clampSidebarSelection(m)
 	m.after.refreshActiveChannel()
 	debugChannelClosed(*m, name)
+	return cmd
 }
 
 func channelIsOpen(m shellModel, channel string) bool {
@@ -58,23 +60,37 @@ func channelIsOpen(m shellModel, channel string) bool {
 	return ok
 }
 
-func joinChannelOnTransport(m shellModel, channel string) {
-	joiner, ok := m.services.client.(ChannelJoiner)
-	if !ok {
-		return
-	}
-	if err := joiner.JoinChannel(lifetimeContext(m), channel); err != nil {
-		debugChannelJoinFailed(m, channel, err)
-	}
+func joinChannelOnTransport(m shellModel, channel string) tea.Cmd {
+	return runChannelTransportOp(m, channel, ChannelJoiner.JoinChannel, debugChannelJoinFailed)
 }
 
-func partChannelOnTransport(m shellModel, channel string) {
+func partChannelOnTransport(m shellModel, channel string) tea.Cmd {
+	return runChannelTransportOp(m, channel, ChannelJoiner.PartChannel, debugChannelPartFailed)
+}
+
+func runChannelTransportOp(
+	m shellModel,
+	channel string,
+	op func(ChannelJoiner, context.Context, string) error,
+	onErr func(shellModel, string, error),
+) tea.Cmd {
 	joiner, ok := m.services.client.(ChannelJoiner)
 	if !ok {
-		return
+		return nil
 	}
-	if err := joiner.PartChannel(lifetimeContext(m), channel); err != nil {
-		debugChannelPartFailed(m, channel, err)
+	lifetime := lifetimeContext(m)
+	mu := m.channelOpMu
+	return func() tea.Msg {
+		if mu != nil {
+			mu.Lock()
+			defer mu.Unlock()
+		}
+		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
+		defer cancel()
+		if err := op(joiner, ctx, channel); err != nil {
+			onErr(m, channel, err)
+		}
+		return nil
 	}
 }
 

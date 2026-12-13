@@ -3,6 +3,7 @@ package livechat
 import (
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"time"
 )
 
@@ -17,6 +18,10 @@ func noteConnectionPanic(recovered any, emit func(ConnectionState)) {
 	if recovered == nil {
 		return
 	}
-	slog.Default().Error("chat source panicked", slog.String("panic", fmt.Sprint(recovered)))
+	slog.Default().Error(
+		"chat source panicked",
+		slog.String("panic", credentialRedactor.Redact(fmt.Sprint(recovered))),
+		slog.String("stack", string(debug.Stack())),
+	)
 	emit(ConnectionState{Status: ConnectionFailed, Detail: connectionInternalError, At: time.Now()})
 }

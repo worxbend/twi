@@ -32,7 +32,7 @@ func leftClick(model shellModel, x, y int) shellModel {
 // that silently drifts when the layout changes.
 func composerRow(model shellModel) int {
 	layout := model.layout()
-	return layout.tabBarHeight + layout.statusHeight + layout.chat.height
+	return layout.tabBarHeight + layout.statusHeight + layout.chat.height + layout.overlay.height
 }
 
 func TestClickFocusesComposerAndChat(t *testing.T) {
@@ -64,5 +64,28 @@ func TestMouseFocusIgnoredWhenMouseDisabled(t *testing.T) {
 	model = leftClick(model, 4, composerRow(model))
 	if model.focus != focusChat {
 		t.Fatalf("focus changed to %v with mouse support disabled", model.focus)
+	}
+}
+
+func TestClickComposerWithInspectOverlayOpen(t *testing.T) {
+	model := mouseFocusModel(t)
+	model.overlays.active = overlayInspect
+	model.focus = focusChat
+	layout := model.layout()
+	if layout.overlay.height <= 0 {
+		t.Fatal("test setup: inspect overlay not laid out")
+	}
+
+	// Clicking inside the inspect overlay must not hit-test the composer.
+	overlayRow := layout.tabBarHeight + layout.statusHeight + layout.chat.height + 1
+	model = leftClick(model, 4, overlayRow)
+	if model.focus != focusChat {
+		t.Fatalf("focus after clicking inspect overlay = %v, want chat", model.focus)
+	}
+
+	// Clicking below the inspect overlay lands on the composer.
+	model = leftClick(model, 4, composerRow(model))
+	if model.focus != focusComposer {
+		t.Fatalf("focus after clicking composer below inspect overlay = %v, want composer", model.focus)
 	}
 }

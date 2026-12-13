@@ -114,9 +114,12 @@ func RecorderSegment(recording bool, failure error, tokens theme.Tokens) []Run {
 	return []Run{badge, SeparatorRun(StatusSeparator, tokens)}
 }
 
-// metricsSegment is the telemetry and its separator: every metric from
-// statusWidthFullMetrics, only the first from statusWidthCompactMetrics.
+// MetricsSegment is the telemetry and its separator: every metric from
+// StatusWidthFullMetrics, only the first from StatusWidthCompactMetrics.
 func MetricsSegment(metrics []StatusMetric, live bool, width int, tokens theme.Tokens) []Run {
+	if len(metrics) == 0 {
+		return nil
+	}
 	switch {
 	case width >= StatusWidthFullMetrics:
 	case width >= StatusWidthCompactMetrics:

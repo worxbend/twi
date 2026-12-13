@@ -83,5 +83,5 @@ func (c *Client) observeOwnPart(channel string, emit func(twitch.Event)) {
 		return
 	}
 	emit(twitch.Event{Kind: twitch.EventError, Err: errLeaseReleaseStuck})
-	_ = c.Close()
+	_ = c.stop()
 }

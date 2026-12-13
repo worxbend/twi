@@ -39,7 +39,11 @@ func historyFixture(t *testing.T, n int) (string, *sqlite.Store, time.Time) {
 	return path, s, time.Now().UTC()
 }
 func historyOptions(path string) consumeOptions {
-	return consumeOptions{dataOptions: dataOptions{channels: []string{"alpha"}, historyPath: path, format: "jsonl"}, offset: "beginning", historical: true, timeField: "event", events: "messages"}
+	return consumeOptions{
+		dataOptions:      dataOptions{channels: []string{"alpha"}, historyPath: path, format: "jsonl"},
+		historySelection: historySelection{offset: "beginning", historical: true, timeField: "event"},
+		events:           "messages",
+	}
 }
 func TestHistoryReplayPagesAndResume(t *testing.T) {
 	t.Parallel()

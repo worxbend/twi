@@ -192,3 +192,17 @@ func TestClosedUserStateStreamIsNotAFailure(t *testing.T) {
 		t.Fatalf("connection status = %v, want it unchanged at %v", got, before)
 	}
 }
+
+func TestActiveChatterLabelExcludesStaleSpeakersWhenAnimationOff(t *testing.T) {
+	now := time.Date(2026, 8, 1, 12, 30, 0, 0, time.UTC)
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	h := newMockHarness(t, "alpha", cfg, &appFakeClock{now: now})
+	roster := h.channel("alpha").roster
+	roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "recent", Timestamp: now.Add(-time.Minute)})
+	roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "stale", Timestamp: now.Add(-30 * time.Minute)})
+
+	if got, want := activeChatterLabel(h.m), "👥 ~1"; got != want {
+		t.Fatalf("activeChatterLabel() = %q, want %q (stale speaker must not be counted with animation off)", got, want)
+	}
+}

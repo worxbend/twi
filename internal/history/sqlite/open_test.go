@@ -111,3 +111,18 @@ func currentStore(t *testing.T) string {
 	}
 	return s.path
 }
+
+func TestSQLiteDSNIncludesWALPragmasForWritersOnly(t *testing.T) {
+	wantLimit := "_pragma=journal_size_limit%284194304%29"
+	wantCheckpoint := "_pragma=wal_autocheckpoint%28256%29"
+	for _, mode := range []openMode{modeWriterCreate, modeWriterExisting} {
+		dsn := sqliteDSN("/tmp/chat.db", mode)
+		if !strings.Contains(dsn, wantCheckpoint) || !strings.Contains(dsn, wantLimit) {
+			t.Fatalf("writer mode %d DSN %q missing WAL pragmas", mode, dsn)
+		}
+	}
+	readerDSN := sqliteDSN("/tmp/chat.db", modeReader)
+	if strings.Contains(readerDSN, "wal_autocheckpoint") || strings.Contains(readerDSN, "journal_size_limit") {
+		t.Fatalf("reader DSN %q should not set writer WAL pragmas", readerDSN)
+	}
+}

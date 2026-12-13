@@ -2,12 +2,15 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"time"
+
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
-	"time"
 )
 
 // historyMaintainer is what status, upgrade and prune use of a store.
@@ -34,63 +37,95 @@ func runHistory(ctx context.Context, d historyDeps, in invocation) exitCode {
 		fmt.Fprintln(stderr, "unknown history command")
 		return exitUsage
 	}
+	req, code, ok := parseHistoryMaintenance(in.args[0], in.args[1:], stdout, stderr)
+	if !ok {
+		return code
+	}
+	return d.executeHistoryMaintenance(ctx, req, stdout, stderr)
+}
+
+type historyMaintenanceRequest struct {
+	subcmd string
+	o      dataOptions
+	policy history.Retention
+	dry    bool
+}
+
+func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Writer) (historyMaintenanceRequest, exitCode, bool) {
 	o := dataOptions{format: "jsonl", diagnosticFormat: "text", connectTimeout: defaultConnectTimeout}
-	fs := flag.NewFlagSet("history "+in.args[0], flag.ContinueOnError)
+	fs := flag.NewFlagSet("history "+subcmd, flag.ContinueOnError)
 	fs.StringVar(&o.historyPath, "history", "", "history database path")
 	fs.StringVar(&o.format, "format", "jsonl", "jsonl or text")
 	fs.StringVar(&o.diagnosticFormat, "diagnostic-format", "text", "text or jsonl")
 	age := history.DefaultRetentionAge
 	budget := defaultHistoryBudget
 	dry := false
-	if in.args[0] == "prune" {
+	if subcmd == "prune" {
 		fs.DurationVar(&age, "retention", age, "retained age")
 		fs.StringVar(&budget, "max-bytes", budget, "target store budget")
 		fs.BoolVar(&dry, "dry-run", false, "preview pruning")
 	}
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "Usage: twi history %s [--history PATH]\n", in.args[0])
+		fmt.Fprintf(fs.Output(), "Usage: twi history %s [--history PATH]\n", subcmd)
 		fs.PrintDefaults()
 	}
-	if err := parseFlags(fs, in.args[1:], stdout, stderr); err != nil {
-		return parseExit(err)
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return historyMaintenanceRequest{}, parseExit(err), false
+	}
+	if err := validateDataOptions(&o); err != nil {
+		dataDiagnostic(stderr, o, "invalid_arguments", err)
+		return historyMaintenanceRequest{}, exitUsage, false
+	}
+	if fs.NArg() > 0 {
+		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("unexpected positional arguments"))
+		return historyMaintenanceRequest{}, exitUsage, false
 	}
 	maxBytes, err := parseByteBudget(budget)
-	if err != nil || age <= 0 || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "invalid retention arguments")
-		return exitUsage
+	if err != nil || age <= 0 {
+		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("invalid retention arguments"))
+		return historyMaintenanceRequest{}, exitUsage, false
 	}
-	if err = validateDataOptions(&o); err != nil {
-		dataDiagnostic(stderr, o, "invalid_arguments", err)
-		return exitUsage
-	}
-	var store historyMaintainer
+	return historyMaintenanceRequest{
+		subcmd: subcmd,
+		o:      o,
+		policy: history.Retention{Age: age, MaxBytes: maxBytes},
+		dry:    dry,
+	}, exitOK, true
+}
+
+func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyMaintenanceRequest, stdout, stderr io.Writer) exitCode {
+	var (
+		store historyMaintainer
+		err   error
+	)
 	// Maintenance requires an existing database. Upgrade never changes retention
 	// policy or starts network recording; dry-run pruning remains read-only.
-	if in.args[0] == "upgrade" || in.args[0] == "prune" && !dry {
-		store, err = d.openExistingHistoryWriter(ctx, o.historyPath)
+	if req.subcmd == "upgrade" || req.subcmd == "prune" && !req.dry {
+		store, err = d.openExistingHistoryWriter(ctx, req.o.historyPath)
 	} else {
-		store, err = d.openHistoryReader(o.historyPath)
+		store, err = d.openHistoryReader(req.o.historyPath)
 	}
 	if err != nil {
-		dataDiagnostic(stderr, o, "history_unavailable", err)
+		dataDiagnostic(stderr, req.o, "history_unavailable", err)
 		return classifyHistoryError(err)
 	}
 	defer store.Close()
-	if in.args[0] == "status" || in.args[0] == "upgrade" {
+	if req.subcmd == "status" || req.subcmd == "upgrade" {
 		result, e := store.Status(ctx)
 		err = e
 		if err == nil {
-			err = output.WriteHistoryStatus(stdout, historyStatusV1(result), o.format)
+			err = output.WriteHistoryStatus(stdout, historyStatusV1(result), req.o.format)
 		}
 	} else {
-		result, e := store.Prune(ctx, history.Retention{Age: age, MaxBytes: maxBytes, Now: time.Now().UTC()}, dry)
+		req.policy.Now = time.Now().UTC()
+		result, e := store.Prune(ctx, req.policy, req.dry)
 		err = e
 		if err == nil {
-			err = output.WriteHistoryPrune(stdout, historyPruneV1(result), o.format)
+			err = output.WriteHistoryPrune(stdout, historyPruneV1(result), req.o.format)
 		}
 	}
 	if err != nil {
-		dataDiagnostic(stderr, o, "storage_failed", err)
+		dataDiagnostic(stderr, req.o, "storage_failed", err)
 		return exitLocalIO
 	}
 	return exitOK

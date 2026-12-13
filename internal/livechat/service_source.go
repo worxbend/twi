@@ -28,21 +28,49 @@ type ServiceSource struct {
 	parent         context.Context
 	lifetimeCancel context.CancelFunc
 	recorder       Recorder
-	messages       chan twitch.ChatMessage
-	states         chan ConnectionState
-	moderations    moderationOutbox
-	users          chan twitch.UserState
-	memberships    chan twitch.MembershipEvent
+	transport      automation.Transport
+	streams        sourceStreams
 	counters       lossCounters
 	lifecycle      sync.Mutex
 	mu             sync.Mutex
-	cancel         context.CancelFunc
-	stopped        chan struct{}
-	closed         bool
+	gen            generationState
 	once           sync.Once
-	transport      automation.Transport
-	identity       auth.TokenIdentity
-	readyChannels  map[string]bool
+}
+
+// sourceStreams holds the five output streams owned by a ServiceSource.
+type sourceStreams struct {
+	messages    chan twitch.ChatMessage
+	states      chan ConnectionState
+	moderations moderationOutbox
+	users       chan twitch.UserState
+	memberships chan twitch.MembershipEvent
+}
+
+func newSourceStreams() sourceStreams {
+	return sourceStreams{
+		messages:    make(chan twitch.ChatMessage, chatSourceBuffer),
+		states:      make(chan ConnectionState, chatSourceBuffer),
+		moderations: moderationOutbox{events: make(chan twitch.ModerationEvent, chatSourceBuffer)},
+		users:       make(chan twitch.UserState, chatSourceBuffer),
+		memberships: make(chan twitch.MembershipEvent, chatSourceBuffer),
+	}
+}
+
+func (s *sourceStreams) close() {
+	close(s.messages)
+	close(s.states)
+	close(s.moderations.events)
+	close(s.users)
+	close(s.memberships)
+}
+
+// generationState holds the per-generation fields guarded by ServiceSource.mu.
+type generationState struct {
+	cancel        context.CancelFunc
+	stopped       chan struct{}
+	closed        bool
+	identity      auth.TokenIdentity
+	readyChannels map[string]bool
 }
 
 // lossCounters count what a ServiceSource could not deliver to the UI.
@@ -66,11 +94,7 @@ func NewServiceSource(ctx context.Context, factory func(context.Context) (*chats
 		parent:         lifetime,
 		recorder:       recorder,
 		transport:      transport,
-		messages:       make(chan twitch.ChatMessage, chatSourceBuffer),
-		states:         make(chan ConnectionState, chatSourceBuffer),
-		moderations:    moderationOutbox{events: make(chan twitch.ModerationEvent, chatSourceBuffer)},
-		users:          make(chan twitch.UserState, chatSourceBuffer),
-		memberships:    make(chan twitch.MembershipEvent, chatSourceBuffer),
+		streams:        newSourceStreams(),
 	}
 	if factory == nil {
 		lifetimeCancel()
@@ -82,18 +106,20 @@ func NewServiceSource(ctx context.Context, factory func(context.Context) (*chats
 	}
 	return c, nil
 }
-func (c *ServiceSource) Messages() <-chan twitch.ChatMessage        { return c.messages }
-func (c *ServiceSource) ConnectionStates() <-chan ConnectionState   { return c.states }
-func (c *ServiceSource) Moderations() <-chan twitch.ModerationEvent { return c.moderations.events }
-func (c *ServiceSource) UserStates() <-chan twitch.UserState        { return c.users }
-func (c *ServiceSource) Memberships() <-chan twitch.MembershipEvent { return c.memberships }
+func (c *ServiceSource) Messages() <-chan twitch.ChatMessage      { return c.streams.messages }
+func (c *ServiceSource) ConnectionStates() <-chan ConnectionState { return c.streams.states }
+func (c *ServiceSource) Moderations() <-chan twitch.ModerationEvent {
+	return c.streams.moderations.events
+}
+func (c *ServiceSource) UserStates() <-chan twitch.UserState        { return c.streams.users }
+func (c *ServiceSource) Memberships() <-chan twitch.MembershipEvent { return c.streams.memberships }
 func (c *ServiceSource) DroppedMessages() uint64                    { return c.counters.dropped.Load() }
 func (c *ServiceSource) MalformedNotifications() uint64             { return c.counters.malformed.Load() }
 func (c *ServiceSource) emitState(ctx context.Context, state ConnectionState) {
 	if criticalConnectionState(state.Status) && c.parent != nil {
 		ctx = c.parent
 	}
-	emitConnectionState(ctx, c.states, state)
+	emitConnectionState(ctx, c.streams.states, state)
 }
 
 func criticalConnectionState(status ConnectionStatus) bool {
@@ -137,19 +163,19 @@ func (c *ServiceSource) start(startup context.Context) error {
 	}
 	done := make(chan struct{})
 	c.mu.Lock()
-	if c.closed {
+	if c.gen.closed {
 		c.mu.Unlock()
 		cancel()
 		drain(events)
 		return ErrClosed
 	}
-	c.readyChannels = map[string]bool{}
-	c.identity = service.Identity()
-	c.cancel = cancel
-	c.stopped = done
+	c.gen.readyChannels = map[string]bool{}
+	c.gen.identity = service.Identity()
+	c.gen.cancel = cancel
+	c.gen.stopped = done
 	c.mu.Unlock()
 	c.emitState(run, ConnectionState{Status: ConnectionConnecting, Detail: "connecting to Twitch " + string(c.transport), At: time.Now()})
-	go c.runLoop(run, events, done)
+	go c.runLoop(run, cancel, events, done)
 	return nil
 }
 
@@ -185,8 +211,9 @@ func (c *ServiceSource) openService(startup, run context.Context, cancel context
 }
 
 // runLoop is one generation's event goroutine. It ends when run ends or the
-// stream closes, then ends recorder coverage and closes done.
-func (c *ServiceSource) runLoop(run context.Context, events <-chan chatservice.Event, done chan<- struct{}) {
+// stream closes, cancels and drains the generation so even a panic tears it
+// down immediately, then ends recorder coverage and closes done.
+func (c *ServiceSource) runLoop(run context.Context, cancel context.CancelFunc, events <-chan chatservice.Event, done chan<- struct{}) {
 	defer close(done)
 	defer func() {
 		if c.recorder != nil {
@@ -194,12 +221,15 @@ func (c *ServiceSource) runLoop(run context.Context, events <-chan chatservice.E
 		}
 	}()
 	defer func() {
+		cancel()
+		drain(events)
+	}()
+	defer func() {
 		noteConnectionPanic(recover(), func(state ConnectionState) { c.emitState(run, state) })
 	}()
 	for {
 		select {
 		case <-run.Done():
-			drain(events)
 			return
 		case event, ok := <-events:
 			if !ok {
@@ -228,7 +258,7 @@ func (c *ServiceSource) Reconnect(ctx context.Context) error {
 	}
 	defer c.lifecycle.Unlock()
 	c.mu.Lock()
-	closed, cancel, done := c.closed, c.cancel, c.stopped
+	closed, cancel, done := c.gen.closed, c.gen.cancel, c.gen.stopped
 	c.mu.Unlock()
 	if closed {
 		return ErrClosed
@@ -251,26 +281,22 @@ func (c *ServiceSource) Close() error {
 		// Cancel before taking the lifecycle lock: an in-flight reconnect may be
 		// blocked in transport startup while holding that lock.
 		c.mu.Lock()
-		c.closed = true
+		c.gen.closed = true
 		c.lifetimeCancel()
-		if c.cancel != nil {
-			c.cancel()
+		if c.gen.cancel != nil {
+			c.gen.cancel()
 		}
 		c.mu.Unlock()
 		c.lifecycle.Lock()
 		defer c.lifecycle.Unlock()
 		c.mu.Lock()
-		cancel, done := c.cancel, c.stopped
+		cancel, done := c.gen.cancel, c.gen.stopped
 		c.mu.Unlock()
 		if cancel != nil {
 			cancel()
 			<-done
 		}
-		close(c.messages)
-		close(c.states)
-		close(c.moderations.events)
-		close(c.users)
-		close(c.memberships)
+		c.streams.close()
 	})
 	return nil
 }
@@ -286,7 +312,7 @@ func (c *ServiceSource) channelJoined(channel string) {
 func (c *ServiceSource) channelParted(channel string) {
 	key := twitch.ChannelKey(channel)
 	c.mu.Lock()
-	delete(c.readyChannels, key)
+	delete(c.gen.readyChannels, key)
 	c.mu.Unlock()
 	if c.recorder != nil {
 		c.recorder.PartChannel(key, time.Now().UTC())
@@ -296,5 +322,5 @@ func (c *ServiceSource) channelParted(channel string) {
 func (c *ServiceSource) Identity() auth.TokenIdentity {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.identity
+	return c.gen.identity
 }

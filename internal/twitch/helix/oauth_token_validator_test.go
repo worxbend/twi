@@ -257,6 +257,61 @@ func TestOAuthTokenValidatorDoesNotRequireLiveCredentials(t *testing.T) {
 	}
 }
 
+func TestOAuthTokenValidatorDoesNotFollowRedirectsOrMutateClient(t *testing.T) {
+	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			forwarded := false
+			target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded = true }))
+			defer target.Close()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, target.URL, status)
+			}))
+			defer server.Close()
+
+			callerClient := &http.Client{}
+			validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{
+				Endpoint:   server.URL,
+				HTTPClient: callerClient,
+			})
+			_, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{OAuthToken: "oauth:access-token"})
+			if err == nil || forwarded {
+				t.Fatalf("err = %v forwarded = %t, want redirect refused", err, forwarded)
+			}
+			if !strings.Contains(err.Error(), fmt.Sprintf("HTTP %d", status)) {
+				t.Fatalf("error = %q, want HTTP %d", err.Error(), status)
+			}
+			if callerClient.CheckRedirect != nil {
+				t.Fatal("caller HTTPClient.CheckRedirect was mutated")
+			}
+		})
+	}
+}
+
+func TestOAuthTokenValidatorSanitizesRemoteIdentity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"client_id":"client-id","login":"\u001b[31mviewer\u202e","scopes":["chat:read","chat:edit"],"user_id":"\u001b]0;title\u000742","expires_in":3600}`)
+	}))
+	defer server.Close()
+
+	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
+	result, err := validator.ValidateToken(context.Background(), auth.TokenCredentials{
+		Username:   "other",
+		OAuthToken: "oauth:access-token",
+	})
+	if err != nil {
+		t.Fatalf("ValidateToken error = %v", err)
+	}
+	want := auth.TokenIdentity{UserID: "]0;title42", Login: "[31mviewer"}
+	if result.Identity != want {
+		t.Fatalf("identity = %#v, want %#v", result.Identity, want)
+	}
+	for _, bad := range []string{"\x1b", "\x07", "\u202e"} {
+		if strings.Contains(result.Identity.Login+result.Identity.UserID+result.Detail, bad) {
+			t.Fatalf("sanitized result still contains %q: %#v", bad, result)
+		}
+	}
+}
+
 type oauthValidatorRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f oauthValidatorRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {

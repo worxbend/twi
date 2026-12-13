@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 // ClipsClient creates clips through Twitch Helix "Create Clip".
@@ -37,8 +38,8 @@ func (c *ClipsClient) CreateClip(ctx context.Context, broadcasterID string) (bro
 		return broadcast.Clip{}, err
 	}
 
-	decoded, err := sendJSON[helixCreateClipResponse](ctx, c.transport, http.MethodPost, c.endpoint,
-		helixCreateClipRequest{BroadcasterID: broadcasterID},
+	decoded, err := sendJSON[helixCreateClipResponse](ctx, c.transport,
+		writeRequest{method: http.MethodPost, endpoint: c.endpoint, body: helixCreateClipRequest{BroadcasterID: broadcasterID}},
 		writeLabels{
 			encodeAction: "encode Twitch clip request",
 			createAction: "create Twitch clip request",
@@ -52,8 +53,8 @@ func (c *ClipsClient) CreateClip(ctx context.Context, broadcasterID string) (bro
 		return broadcast.Clip{}, fmt.Errorf("create Twitch clip: empty response")
 	}
 	return broadcast.Clip{
-		ID:      strings.TrimSpace(decoded.Data[0].ID),
-		EditURL: strings.TrimSpace(decoded.Data[0].EditURL),
+		ID:      strings.TrimSpace(textsafe.Display(decoded.Data[0].ID)),
+		EditURL: strings.TrimSpace(textsafe.Display(decoded.Data[0].EditURL)),
 	}, nil
 }
 

@@ -25,7 +25,6 @@ type (
 	run                        = widget.Run
 	lineSpan                   = widget.LineSpan
 	formLine                   = widget.FormLine
-	activityKind               = widget.ActivityKind
 	activityEntry              = widget.ActivityEntry
 	activityLog                = widget.ActivityLog
 	statusSnapshot             = widget.StatusSnapshot

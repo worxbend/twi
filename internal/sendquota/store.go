@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/paths"
@@ -68,9 +69,10 @@ func (s *Store) dir(namespace string) (string, error) {
 func (s *Store) clock() time.Time { return s.now().UTC() }
 
 // accountJournalPath names account's journal in dir by its SHA-256, so the
-// file name reveals nothing about the account.
+// file name reveals nothing about the account. Account names are folded to
+// lowercase so mixed-case spellings share one quota journal.
 func accountJournalPath(dir, account string) string {
-	hash := sha256.Sum256([]byte(account))
+	hash := sha256.Sum256([]byte(strings.ToLower(account)))
 	return filepath.Join(dir, hex.EncodeToString(hash[:]))
 }
 

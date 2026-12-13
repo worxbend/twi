@@ -14,12 +14,25 @@ import (
 
 func TestGradientForegroundTextPreservesDisplayWidth(t *testing.T) {
 	const label = " ✦ twi 視聴者"
-	line := gradientForegroundText(label, "#ff8000", "#00c0ff", "#000000", 3, true)
-	if got, want := lipgloss.Width(line), lipgloss.Width(label); got != want {
-		t.Fatalf("gradient text width = %d, want %d: %q", got, want, line)
+	for _, phase := range []int{-7, -1, 0, 3} {
+		line := gradientForegroundText(label, gradientStyle{
+			start: "#ff8000", end: "#00c0ff", background: "#000000", phase: phase, bold: true,
+		})
+		if got, want := lipgloss.Width(line), lipgloss.Width(label); got != want {
+			t.Fatalf("gradient text width (phase=%d) = %d, want %d: %q", phase, got, want, line)
+		}
+		if got := ansi.Strip(line); got != label {
+			t.Fatalf("gradient text (phase=%d) = %q, want %q", phase, got, label)
+		}
 	}
-	if got := ansi.Strip(line); got != label {
-		t.Fatalf("gradient text = %q, want %q", got, label)
+}
+
+func TestGradientPhaseNormalizesNegativeTimestamps(t *testing.T) {
+	model := newMockModel("alpha", config.Default())
+	model.frames.lastFrameAt = time.UnixMilli(-5000)
+	phase := gradientPhase(model, 12)
+	if phase < 0 || phase >= 12 {
+		t.Fatalf("gradientPhase(negative timestamp) = %d, want in [0, 12)", phase)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/broadcast"
 )
 
@@ -50,5 +51,28 @@ func TestCredentialsSourceDoesNotFlattenErrors(t *testing.T) {
 	}
 	if strings.Contains(string(source), "errors.New(action") {
 		t.Fatal("credentials.go builds an error with errors.New(action...), which drops the cause; use twitch.NewSafeError")
+	}
+}
+
+func TestCredentialSafeErrorRedactsWrappedContextAndControlSplitTokens(t *testing.T) {
+	creds := auth.TokenCredentials{
+		OAuthToken:   "oauth:s3cr3t-token",
+		RefreshToken: "refresh-token",
+		ClientSecret: "client-secret",
+	}
+	for _, sentinel := range []error{context.Canceled, context.DeadlineExceeded} {
+		if got := credentialSafeError("call helix", sentinel, creds); got != sentinel {
+			t.Fatalf("bare %v wrapped as %v, want unchanged", sentinel, got)
+		}
+		wrapped := fmt.Errorf("GET https://api.example?token=s3cr3t-\x1btoken&refresh=refresh-\x1btoken: %w", sentinel)
+		got := credentialSafeError("call helix", wrapped, creds)
+		if !errors.Is(got, sentinel) {
+			t.Fatalf("wrapped error %v lost errors.Is(_, %v)", got, sentinel)
+		}
+		for _, leaked := range []string{"s3cr3t-token", "refresh-token", "\x1b"} {
+			if strings.Contains(got.Error(), leaked) {
+				t.Fatalf("wrapped context error leaked %q: %q", leaked, got.Error())
+			}
+		}
 	}
 }

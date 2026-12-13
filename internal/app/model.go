@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -69,6 +70,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 			channels:      channels,
 			settings:      shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
 			notifications: newSystemNotifications(clock),
+			channelOpMu:   new(sync.Mutex),
 		},
 		lookState: lookState{
 			motion:         motionSetting{config: animationConfig},
@@ -120,7 +122,8 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 	}
 	model.emotes.emoteIndex = opts.EmoteIndex
 	model.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)
-	model.emotes.emoteEntriesRequested = make(map[string]bool)
+	model.emotes.emoteLoadedID = make(map[string]string)
+	model.emotes.emotePendingID = make(map[string]string)
 	model.debugLogger = opts.DebugLogger
 	model.recorder = opts.Recorder
 	model.settings.saving = newPreferenceSaving(opts.Preferences)

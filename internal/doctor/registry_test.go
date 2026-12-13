@@ -131,7 +131,6 @@ func environmentScenarios() []goldenScenario {
 			cfg.UI.StreamStatusMode = "off"
 			writeFixture(t, filepath.Join(root, "cache"), "not a directory")
 			opts.Environ = []string{"TERM=xterm"}
-			opts.ReachabilityProbe = nil
 		}},
 		{name: "direct-color terminal", setup: func(_ *testing.T, _ string, cfg *config.Config, opts *Options) {
 			cfg.Twitch.ClientID = "client-id"
