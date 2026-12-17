@@ -8,7 +8,6 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
 )
 
@@ -112,18 +111,18 @@ func TestResolveStoreFailures(t *testing.T) {
 	}{
 		{name: "default store unsupported on this platform",
 			open: func(string) (Store, error) {
-				return nil, storage.ErrUnsupportedCredentialFilePlatform
+				return nil, auth.ErrUnsupportedCredentialPlatform
 			},
-			wantStoreErr: storage.ErrUnsupportedCredentialFilePlatform},
+			wantStoreErr: auth.ErrUnsupportedCredentialPlatform},
 		{name: "default store unavailable", open: func(string) (Store, error) { return nil, nil }},
 		{name: "default store fails to load", open: func(string) (Store, error) {
 			return storagetest.FailingCredentialStore{Err: loadErr}, nil
 		}, wantErr: true, wantStoreErr: loadErr},
 		{name: "named store unsupported", account: "work",
 			open: func(string) (Store, error) {
-				return nil, storage.ErrUnsupportedCredentialFilePlatform
+				return nil, auth.ErrUnsupportedCredentialPlatform
 			},
-			wantErr: true, wantStoreErr: storage.ErrUnsupportedCredentialFilePlatform},
+			wantErr: true, wantStoreErr: auth.ErrUnsupportedCredentialPlatform},
 		{name: "named store unavailable", account: "work", open: func(string) (Store, error) { return nil, nil }, wantErr: true},
 		{name: "named account without a saved record", account: "work", open: openStore(nil), wantErr: true},
 	}

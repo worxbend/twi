@@ -54,9 +54,14 @@ func NewStore(root string, now func() time.Time) *Store {
 
 // dir returns the journal directory for namespace.
 func (s *Store) dir(namespace string) (string, error) {
-	root := s.root
+	var root string
+	var env paths.Env
+	if s != nil {
+		root = s.root
+		env = s.env
+	}
 	if root == "" {
-		base, err := s.env.OrSystem().StateDir()
+		base, err := env.OrSystem().StateDir()
 		if err != nil {
 			return "", err
 		}
@@ -66,7 +71,12 @@ func (s *Store) dir(namespace string) (string, error) {
 }
 
 // clock is the Store's current time in UTC, the form journals record.
-func (s *Store) clock() time.Time { return s.now().UTC() }
+func (s *Store) clock() time.Time {
+	if s == nil || s.now == nil {
+		return time.Now().UTC()
+	}
+	return s.now().UTC()
+}
 
 // accountJournalPath names account's journal in dir by its SHA-256, so the
 // file name reveals nothing about the account. Account names are folded to

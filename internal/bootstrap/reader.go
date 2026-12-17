@@ -2,7 +2,9 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 
@@ -14,7 +16,6 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/runtimeauth"
-	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/helix"
@@ -22,28 +23,60 @@ import (
 )
 
 func (w wiring) eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels []string, allowPartial bool, connectTimeout time.Duration) (func(context.Context) (chatservice.Reader, error), error) {
-	helixConfig := helix.ClientConfig{ClientID: cfg.Twitch.ClientID, OAuthTokenSource: manager.Token}
+	helixConfig := helix.ClientConfig{
+		ClientID:         cfg.Twitch.ClientID,
+		Endpoint:         w.endpoints.helix,
+		OAuthTokenSource: manager.Token,
+		RequestTimeout:   connectTimeout,
+	}
 	lookup := helix.NewUsersClient(helixConfig)
+	roles := helix.NewModeratedChannelsClient(helixConfig)
+	subscriber := eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helixConfig)}
 	return func(ctx context.Context) (chatservice.Reader, error) {
 		users, err := lookup.GetUsers(ctx, broadcast.UserLookupRequest{UserLogins: channels})
 		if err != nil {
-			return nil, err
+			return nil, classifyHelixAuthError(err)
 		}
 		resolved, excluded, err := resolveEventSubChannels(channels, users, allowPartial)
 		if err != nil {
 			return nil, err
 		}
-		roles := helix.NewModeratedChannelsClient(helixConfig)
 		moderated, err := resolveModeratorChannels(ctx, roles, manager.Identity(), manager.Scopes(), resolved)
 		if err != nil {
-			return nil, err
+			return nil, classifyHelixAuthError(err)
 		}
-		client, err := eventsub.NewClient(eventsub.Config{ModeratorChannels: moderated, Scopes: manager.Scopes(), ConnectTimeout: connectTimeout, AccountLogin: manager.Identity().Login, UserID: manager.Identity().UserID, Subscriber: eventSubSubscriber{helix.NewEventSubSubscriptionsClient(helixConfig)}, Channels: resolved, ExcludedChannels: excluded, Quota: w.quota})
+		client, err := eventsub.NewClient(eventsub.Config{
+			ModeratorChannels: moderated,
+			Scopes:            manager.Scopes(),
+			ConnectTimeout:    connectTimeout,
+			AccountLogin:      manager.Identity().Login,
+			UserID:            manager.Identity().UserID,
+			Subscriber:        subscriber,
+			Channels:          resolved,
+			ExcludedChannels:  excluded,
+			Quota:             w.quota,
+		})
 		if err != nil {
 			return nil, err
 		}
 		return client, nil
 	}, nil
+}
+
+// classifyHelixAuthError joins twitch.ErrAuthFailed onto Helix 401/403 and
+// missing-scope rejections while keeping any *helix.HTTPError reachable via
+// errors.AsType.
+func classifyHelixAuthError(err error) error {
+	if err == nil || errors.Is(err, twitch.ErrAuthFailed) {
+		return err
+	}
+	if broadcast.IsMissingScope(err) {
+		return errors.Join(err, twitch.ErrAuthFailed)
+	}
+	if httpErr, ok := errors.AsType[*helix.HTTPError](err); ok && (httpErr.StatusCode == http.StatusUnauthorized || httpErr.StatusCode == http.StatusForbidden) {
+		return errors.Join(err, twitch.ErrAuthFailed)
+	}
+	return err
 }
 
 // eventSubSubscriber adapts the Helix subscriptions client to the eventsub
@@ -151,16 +184,10 @@ func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Re
 }
 
 func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Config {
-	credentials := manager.Credentials()
-	ircCfg := irc.Config{Username: manager.Identity().Login, OAuthToken: manager.Token(), Secrets: ircSecrets(credentials), Channels: channels}
-	if credentials.RefreshAvailable() {
-		ircCfg.RefreshOAuth = func(ctx context.Context, at time.Time) (auth.RefreshResult, error) {
-			if err := manager.Refresh(ctx); err != nil {
-				return auth.RefreshResult{}, err
-			}
-			refreshed := manager.Credentials()
-			return auth.RefreshResult{AccessToken: secret.NewSecret(twitch.NormalizeIRCOAuthToken(refreshed.OAuthToken.Reveal())), RefreshToken: refreshed.RefreshToken, RefreshedAt: at, RefreshTokenUpdated: refreshed.RefreshToken != credentials.RefreshToken}, nil
-		}
+	creds := manager.Credentials()
+	ircCfg := irc.Config{Username: manager.Identity().Login, OAuthToken: manager.Token(), Secrets: ircSecrets(creds), Channels: channels}
+	if creds.RefreshAvailable() {
+		ircCfg.RefreshOAuth = newIRCRefreshHook(manager, nil)
 	}
 	return ircCfg
 }

@@ -117,7 +117,7 @@ func (e TokenEndpoint) decodeTokenSet(body []byte) (TokenSet, error) {
 		TokenType:    strings.TrimSpace(decoded.TokenType),
 		Scopes:       Scopes(decoded.Scope...),
 	}
-	if expiresIn := clampExpiresIn(decoded.ExpiresIn); expiresIn > 0 {
+	if expiresIn := ClampExpiresIn(decoded.ExpiresIn); expiresIn > 0 {
 		tokens.ExpiresAt = e.now().Add(expiresIn)
 	}
 	return tokens, nil
@@ -125,7 +125,9 @@ func (e TokenEndpoint) decodeTokenSet(body []byte) (TokenSet, error) {
 
 const maxExpiresInSeconds = math.MaxInt64 / int64(time.Second)
 
-func clampExpiresIn(seconds int64) time.Duration {
+// ClampExpiresIn converts an OAuth expires_in second count to a non-negative
+// duration, clamping values that would overflow time.Duration to math.MaxInt64.
+func ClampExpiresIn(seconds int64) time.Duration {
 	if seconds <= 0 {
 		return 0
 	}

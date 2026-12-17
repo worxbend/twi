@@ -36,8 +36,8 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 	if err != nil {
 		return err
 	}
-	text := strings.TrimSpace(message.Text)
-	if text == "" {
+	wire := strings.TrimSpace(sanitizeText(strings.TrimSpace(message.Text)))
+	if wire == "" {
 		return errors.New("message text cannot be empty")
 	}
 	if err := validateReplyParentID(replyTo); err != nil {
@@ -46,7 +46,6 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 	if err := c.requireConnected(); err != nil {
 		return err
 	}
-	wire := sanitizeText(text)
 	if message.Action {
 		// Sanitize first, so a pasted CTCP delimiter in the user's text is
 		// dropped with the other controls; then wrap. Truncating here keeps

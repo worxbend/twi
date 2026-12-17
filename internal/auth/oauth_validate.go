@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/textsafe"
+	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
 
 type oauthValidatedToken struct {
@@ -52,29 +52,34 @@ func (f *TwitchOAuthLoginFlow) validateAccessToken(ctx context.Context, accessTo
 	}
 
 	var decoded oauthValidateResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOAuthResponseBodySize)).Decode(&decoded); err != nil {
+	if err := jsonbody.Decode(resp.Body, maxOAuthResponseBodySize, &decoded); err != nil {
 		return oauthValidatedToken{}, oauthSafeError("decode Twitch OAuth validation response", err, redactor)
 	}
+	clientID := strings.TrimSpace(textsafe.Display(decoded.ClientID))
 	userID := strings.TrimSpace(textsafe.Display(decoded.UserID))
 	login := strings.TrimSpace(textsafe.Display(decoded.Login))
 	if userID == "" || login == "" {
 		return oauthValidatedToken{}, errors.New("validate Twitch OAuth token: validation response did not include a user identity")
 	}
-	if strings.TrimSpace(decoded.ClientID) == "" {
+	if clientID == "" {
 		return oauthValidatedToken{}, errors.New("validate Twitch OAuth token: validation response did not include a client ID")
 	}
 	if decoded.ExpiresIn <= 0 {
 		return oauthValidatedToken{}, errors.New("validate Twitch OAuth token: Twitch reported an expired access token; restart login")
 	}
+	rawScopes := make([]string, len(decoded.Scopes))
+	for i, scope := range decoded.Scopes {
+		rawScopes[i] = textsafe.Display(scope)
+	}
 
 	return oauthValidatedToken{
-		ClientID: strings.TrimSpace(decoded.ClientID),
+		ClientID: clientID,
 		Identity: Identity{
 			UserID: userID,
 			Login:  login,
 		},
-		Scopes:    Scopes(decoded.Scopes...),
-		ExpiresAt: f.now().Add(time.Duration(decoded.ExpiresIn) * time.Second),
+		Scopes:    Scopes(rawScopes...),
+		ExpiresAt: f.now().Add(ClampExpiresIn(decoded.ExpiresIn)),
 	}, nil
 }
 

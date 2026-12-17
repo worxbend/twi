@@ -29,7 +29,7 @@ var _ broadcast.MarkerManager = (*MarkersClient)(nil)
 
 // NewMarkersClient creates a MarkerManager backed by Twitch Helix HTTP.
 // The returned client performs no network I/O until a method is called.
-func NewMarkersClient(cfg MarkersClientConfig) *MarkersClient {
+func NewMarkersClient(cfg ClientConfig) *MarkersClient {
 	return &MarkersClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixStreamMarkersURL),
 		transport: newTransport(cfg),
@@ -125,7 +125,7 @@ func toStreamMarker(m helixMarker) broadcast.StreamMarker {
 		CreatedAt:       createdAt,
 		Description:     textsafe.Display(m.Description),
 		PositionSeconds: m.PositionSeconds,
-		URL:             strings.TrimSpace(m.URL),
+		URL:             strings.TrimSpace(textsafe.Display(m.URL)),
 	}
 }
 

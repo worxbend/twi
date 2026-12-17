@@ -3,9 +3,12 @@ package helix
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"net/url"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 type authorizationGrantWire struct {
@@ -43,6 +46,9 @@ func (c *AuthorizationClient) GetGrants(ctx context.Context, ids []string) ([]au
 		Data []authorizationGrantWire `json:"data"`
 	}](ctx, c.transport, parsed.String(), errorLabels{action: "get Twitch application grants", subject: "application grants", endpoint: "Get Authorization By User"})
 	if err != nil {
+		if httpErr, ok := errors.AsType[*HTTPError](err); ok && (httpErr.StatusCode == http.StatusUnauthorized || httpErr.StatusCode == http.StatusForbidden) {
+			return nil, fmt.Errorf("%w: %w", err, twitch.ErrAuthFailed)
+		}
 		return nil, err
 	}
 	grants := make([]auth.AuthorizationGrant, 0, len(result.Data))

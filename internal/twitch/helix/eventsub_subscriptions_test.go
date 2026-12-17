@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -133,6 +134,40 @@ func TestEventSubSubscriptionsClientErrorsKeepCauseWithoutSecrets(t *testing.T) 
 		}
 		if strings.Contains(fmt.Sprintf("%+v", tc.err), eventSubTestToken) {
 			t.Errorf("%s: error text leaked the token: %v", tc.name, tc.err)
+		}
+	}
+}
+
+type errReadCloser struct{ err error }
+
+func (e errReadCloser) Read([]byte) (int, error) { return 0, e.err }
+func (e errReadCloser) Close() error             { return nil }
+
+func TestEventSubSubscriptionsClientCreateRedactsRotatedTokenOnDecodeError(t *testing.T) {
+	var token atomic.Value
+	token.Store("oauth:OLD_EVENTSUB_SECRET")
+	httpClient := &http.Client{Transport: eventSubRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		token.Store("oauth:NEW_EVENTSUB_SECRET")
+		return &http.Response{
+			StatusCode: http.StatusAccepted,
+			Header:     http.Header{},
+			Body:       errReadCloser{err: fmt.Errorf("read failed: OLD_EVENTSUB_SECRET NEW_EVENTSUB_SECRET")},
+			Request:    req,
+		}, nil
+	})}
+	client := NewEventSubSubscriptionsClient(ClientConfig{
+		Endpoint:         "https://api.example/helix/eventsub/subscriptions",
+		HTTPClient:       httpClient,
+		ClientID:         "client-id",
+		OAuthTokenSource: func() string { return token.Load().(string) },
+	})
+	_, err := client.Create(context.Background(), moderateSubscription())
+	if err == nil {
+		t.Fatal("Create error = nil, want decode error")
+	}
+	for _, leaked := range []string{"OLD_EVENTSUB_SECRET", "NEW_EVENTSUB_SECRET"} {
+		if strings.Contains(err.Error(), leaked) {
+			t.Fatalf("Create decode error leaked %q: %q", leaked, err.Error())
 		}
 	}
 }

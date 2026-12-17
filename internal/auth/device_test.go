@@ -88,13 +88,36 @@ func TestDeviceChallengeRejectsUnsafeVerificationAndBody(t *testing.T) {
 }
 
 func TestDeviceLoginCancellationAndDeniedErrorsStayPrivate(t *testing.T) {
-	for _, response := range []string{`{"message":"access_denied"}`, `{"message":"private-device access-secret client-secret"}`} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(400); fmt.Fprint(w, response) }))
+	responses := []struct {
+		body            string
+		wantStatusError bool
+	}{
+		{body: `{"message":"access_denied"}`},
+		{body: `{"error":"private-\u001bdevice USER-CODE client-secret","error_description":"\u001b[31mprivate-device USER-\u001bCODE client-\u001bsecret\u0007"}`, wantStatusError: true},
+	}
+	for _, tc := range responses {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(400)
+			fmt.Fprint(w, tc.body)
+		}))
 		flow := NewTwitchDeviceLogin(DeviceLoginConfig{OAuth: TwitchOAuthLoginFlowConfig{TokenEndpoint: server.URL}, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
-		challenge := DeviceChallenge{DeviceCode: secret.NewSecret("private-device"), Interval: time.Second, ExpiresAt: time.Now().Add(time.Minute)}
+		challenge := DeviceChallenge{
+			DeviceCode: secret.NewSecret("private-device"),
+			UserCode:   secret.NewSecret("USER-CODE"),
+			Interval:   time.Second,
+			ExpiresAt:  time.Now().Add(time.Minute),
+		}
 		_, err := flow.WaitDevice(context.Background(), LoginRequest{ClientID: "client", ClientSecret: secret.NewSecret("client-secret")}, challenge)
-		if err == nil || strings.Contains(err.Error(), "private-device") || strings.Contains(err.Error(), "client-secret") {
-			t.Fatal("unsafe exchange failure", err)
+		if err == nil {
+			t.Fatal("WaitDevice unexpectedly succeeded")
+		}
+		assertTextDoesNotLeak(t, err.Error(), "private-device", "USER-CODE", "client-secret", "\x1b", "\x07")
+		statusErr, ok := errors.AsType[*TokenStatusError](err)
+		if ok != tc.wantStatusError {
+			t.Fatalf("errors.AsType[*TokenStatusError] = %t, want %t (err=%v)", ok, tc.wantStatusError, err)
+		}
+		if ok {
+			assertTextDoesNotLeak(t, statusErr.Code+"\n"+statusErr.Detail, "private-device", "USER-CODE", "client-secret", "\x1b", "\x07")
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()

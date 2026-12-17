@@ -12,6 +12,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/secret"
 )
 
 var errTransportSentinel = errors.New("transport sentinel")
@@ -74,5 +75,30 @@ func TestCredentialSafeErrorRedactsWrappedContextAndControlSplitTokens(t *testin
 				t.Fatalf("wrapped context error leaked %q: %q", leaked, got.Error())
 			}
 		}
+	}
+}
+
+func TestRequestAuthSecretsCoversPrefixedAndCaseInsensitiveBearer(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet, "https://api.example/helix/users", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "  bearer   OLD_REQUEST_SECRET  ")
+
+	redactor := secret.NewRedactor(requestAuthSecrets("OAuth:NEW_LIVE_SECRET", req)...)
+	got := redactor.RedactDisplay("echo oauth:NEW_LIVE_SECRET NEW_LIVE_SECRET OLD_REQUEST_SECRET")
+	for _, leaked := range []string{"NEW_LIVE_SECRET", "OLD_REQUEST_SECRET"} {
+		if strings.Contains(got, leaked) {
+			t.Fatalf("redacted text leaked %q: %q", leaked, got)
+		}
+	}
+
+	req.Header.Set("Authorization", "Basic not-a-bearer")
+	nilRedactor := secret.NewRedactor(requestAuthSecrets("oauth:LIVE_ONLY_SECRET", nil)...)
+	if got := nilRedactor.RedactDisplay("echo LIVE_ONLY_SECRET"); strings.Contains(got, "LIVE_ONLY_SECRET") {
+		t.Fatalf("nil-request redactor leaked bare live token: %q", got)
+	}
+	if got := secret.NewRedactor(requestAuthSecrets("", req)...).RedactDisplay("echo not-a-bearer"); !strings.Contains(got, "not-a-bearer") {
+		t.Fatalf("non-bearer header unexpectedly treated as bearer secret: %q", got)
 	}
 }

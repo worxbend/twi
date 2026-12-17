@@ -36,6 +36,7 @@ const acquireTimeout = 30 * time.Second
 // refreshes.
 type Tokens struct {
 	provider  TokenProvider
+	Now       func() time.Time // optional clock seam; defaults to time.Now
 	refreshes singleflight.Group
 
 	mu                 sync.RWMutex
@@ -46,6 +47,13 @@ type Tokens struct {
 func NewTokens(provider TokenProvider) *Tokens { return &Tokens{provider: provider} }
 func (t *Tokens) Token() string                { return t.current().Reveal() }
 
+func (t *Tokens) now() time.Time {
+	if t != nil && t.Now != nil {
+		return t.Now()
+	}
+	return time.Now()
+}
+
 // ValidateIfDue replaces a missing or expiring token, and revalidates the
 // current one hourly, replacing it when the provider rejects it.
 func (t *Tokens) ValidateIfDue(ctx context.Context) error {
@@ -55,10 +63,11 @@ func (t *Tokens) ValidateIfDue(ctx context.Context) error {
 	t.mu.RLock()
 	token, expires, validated := t.token, t.expires, t.validated
 	t.mu.RUnlock()
-	if !token.Present() || time.Until(expires) < time.Minute {
+	now := t.now()
+	if !token.Present() || expires.Sub(now) < time.Minute {
 		return t.refreshFrom(ctx, token)
 	}
-	if time.Since(validated) < time.Hour {
+	if !validated.IsZero() && now.Sub(validated) < time.Hour {
 		return nil
 	}
 	if err := t.provider.Validate(ctx, token); err != nil {
@@ -67,7 +76,7 @@ func (t *Tokens) ValidateIfDue(ctx context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.token == token {
-		t.validated = time.Now()
+		t.validated = t.now()
 	}
 	return nil
 }
@@ -117,7 +126,7 @@ func (t *Tokens) replace(ctx context.Context, stale secret.Secret) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.token, t.expires, t.validated = token, expires, time.Now()
+	t.token, t.expires, t.validated = token, expires, t.now()
 	return nil
 }
 

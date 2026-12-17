@@ -58,6 +58,11 @@ func TestWriteAtomicRevalidatesTheTempFile(t *testing.T) {
 		t.Fatalf("WriteAtomic(0640) = %v, want ErrInsecure", err)
 	}
 	assertNoEntries(t, dir)
+
+	missingPath := filepath.Join(dir, "missing", "credentials.json")
+	if err := privatefs.CredentialPolicy().WriteAtomic(context.Background(), missingPath, []byte("new"), 0o640); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("WriteAtomic(missing dir, 0640) = %v, want ErrInsecure before temp creation", err)
+	}
 }
 
 func TestReadFileNoFollow(t *testing.T) {
@@ -101,8 +106,15 @@ func TestSyncDir(t *testing.T) {
 		t.Fatalf("SyncDir(missing) = %v, want os.ErrNotExist", err)
 	}
 	link := symlinkToPrivateDir(t, resolvedTempDir(t))
-	if err := privatefs.SyncDir(link); err == nil || (!errors.Is(err, syscall.ELOOP) && !errors.Is(err, syscall.EMLINK)) {
-		t.Fatalf("SyncDir(symlink) = %v, want ELOOP", err)
+	if err := privatefs.SyncDir(link); err == nil || (!errors.Is(err, syscall.ELOOP) && !errors.Is(err, syscall.EMLINK) && !errors.Is(err, syscall.ENOTDIR)) {
+		t.Fatalf("SyncDir(symlink) = %v, want ELOOP/EMLINK/ENOTDIR", err)
+	}
+	fifo := filepath.Join(dir, "pipe")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("Mkfifo: %v", err)
+	}
+	if err := privatefs.SyncDir(fifo); !errors.Is(err, syscall.ENOTDIR) {
+		t.Fatalf("SyncDir(fifo) = %v, want ENOTDIR", err)
 	}
 }
 

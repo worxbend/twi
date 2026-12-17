@@ -27,6 +27,10 @@ var searchSchemaDDL = `
 // Search matches a literal phrase. FTS operators and SQL are never evaluated
 // from user input. Results contain only retained, unmoderated messages.
 func (s *Store) Search(ctx context.Context, phrase string, channels []string, limit int) ([]history.StoredRecord, error) {
+	db, err := requireOpen(s)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(phrase) == "" || len(phrase) > 4096 || limit < 1 || limit > 1000 {
 		return nil, errors.New("search requires a phrase up to 4096 bytes and limit between 1 and 1000")
 	}
@@ -40,7 +44,7 @@ func (s *Store) Search(ctx context.Context, phrase string, channels []string, li
 	}
 	query += " ORDER BY e.seq DESC LIMIT ?"
 	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

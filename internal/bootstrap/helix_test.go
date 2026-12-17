@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/worxbend/twi/internal/config"
@@ -18,35 +19,37 @@ func TestHelixFactoriesReturnNilWithoutCredentials(t *testing.T) {
 	t.Parallel()
 	var empty config.Config
 	tokenSource := func() string { return "" }
+	interactive := newRedirectSafeHTTPClient(helixInteractiveTimeout)
+	background := newRedirectSafeHTTPClient(helixBackgroundTimeout)
 
-	if got := newFollowedChannelLookup(empty, tokenSource); got != nil {
+	if got := newFollowedChannelLookup(empty, tokenSource, background); got != nil {
 		t.Errorf("newFollowedChannelLookup = %#v, want a nil interface", got)
 	}
-	if got := newChannelManager(empty, tokenSource); got != nil {
+	if got := newChannelManager(empty, tokenSource, background); got != nil {
 		t.Errorf("newChannelManager = %#v, want a nil interface", got)
 	}
-	if got := newGameLookup(empty, tokenSource); got != nil {
+	if got := newGameLookup(empty, tokenSource, background); got != nil {
 		t.Errorf("newGameLookup = %#v, want a nil interface", got)
 	}
-	if got := newUserLookup(empty, tokenSource); got != nil {
+	if got := newUserLookup(empty, tokenSource, interactive); got != nil {
 		t.Errorf("newUserLookup = %#v, want a nil interface", got)
 	}
-	if got := newMarkerManager(empty, tokenSource); got != nil {
+	if got := newMarkerManager(empty, tokenSource, background); got != nil {
 		t.Errorf("newMarkerManager = %#v, want a nil interface", got)
 	}
-	if got := newClipManager(empty, tokenSource); got != nil {
+	if got := newClipManager(empty, tokenSource, background); got != nil {
 		t.Errorf("newClipManager = %#v, want a nil interface", got)
 	}
-	if got := newFollowerLookup(empty, tokenSource); got != nil {
+	if got := newFollowerLookup(empty, tokenSource, background); got != nil {
 		t.Errorf("newFollowerLookup = %#v, want a nil interface", got)
 	}
-	if got := newSubscriptionLookup(empty, tokenSource); got != nil {
+	if got := newSubscriptionLookup(empty, tokenSource, background); got != nil {
 		t.Errorf("newSubscriptionLookup = %#v, want a nil interface", got)
 	}
-	if got := newStreamStatusResolver(empty, tokenSource); got != nil {
+	if got := newStreamStatusResolver(empty, tokenSource, interactive); got != nil {
 		t.Errorf("newStreamStatusResolver = %#v, want a nil interface", got)
 	}
-	if got := newEmoteIndex(empty, tokenSource); got != nil {
+	if got := newEmoteIndex(empty, tokenSource, interactive); got != nil {
 		t.Errorf("newEmoteIndex = %#v, want nil", got)
 	}
 }
@@ -59,17 +62,33 @@ func TestHelixFactoriesBuildWithCredentials(t *testing.T) {
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.OAuthToken = "oauth:token"
 	tokenSource := func() string { return "oauth:token" }
+	interactive := newRedirectSafeHTTPClient(helixInteractiveTimeout)
+	background := newRedirectSafeHTTPClient(helixBackgroundTimeout)
 
-	if got := newChannelManager(cfg, tokenSource); got == nil {
+	if got := newChannelManager(cfg, tokenSource, background); got == nil {
 		t.Error("newChannelManager = nil, want an adapter")
 	}
-	if got := newClipManager(cfg, tokenSource); got == nil {
+	if got := newClipManager(cfg, tokenSource, background); got == nil {
 		t.Error("newClipManager = nil, want an adapter")
 	}
-	if got := newStreamStatusResolver(cfg, tokenSource); got == nil {
+	if got := newStreamStatusResolver(cfg, tokenSource, interactive); got == nil {
 		t.Error("newStreamStatusResolver = nil, want an adapter")
 	}
-	if got := newEmoteIndex(cfg, tokenSource); got == nil {
+	if got := newEmoteIndex(cfg, tokenSource, interactive); got == nil {
 		t.Error("newEmoteIndex = nil, want an emote index")
+	}
+}
+
+func TestRedirectSafeHTTPClientRefusesRedirects(t *testing.T) {
+	t.Parallel()
+	client := newRedirectSafeHTTPClient(helixInteractiveTimeout)
+	if client.Timeout != helixInteractiveTimeout {
+		t.Fatalf("Timeout = %v, want %v", client.Timeout, helixInteractiveTimeout)
+	}
+	if client.CheckRedirect == nil {
+		t.Fatal("CheckRedirect is nil, want redirect refusal")
+	}
+	if err := client.CheckRedirect(nil, nil); err != http.ErrUseLastResponse {
+		t.Fatalf("CheckRedirect = %v, want http.ErrUseLastResponse", err)
 	}
 }

@@ -61,6 +61,27 @@ func TestHTTPErrorSanitizesBeforeRedactingControlSplitTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPErrorRedactsCaseInsensitivePaddedBearerAndRotatedOAuthToken(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet, "https://api.example/helix/users", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "  bEaReR   OLD_PADDED_SECRET  ")
+	resp := &http.Response{
+		StatusCode: http.StatusUnauthorized,
+		Header:     http.Header{},
+		Body:       io.NopCloser(strings.NewReader("echo OLD_PADDED_SECRET NEW_ROTATED_SECRET")),
+		Request:    req,
+	}
+	tr := newTransport(ClientConfig{OAuthToken: "oauth:NEW_ROTATED_SECRET"})
+	got := tr.httpError(resp, errorLabels{action: "lookup Twitch users", endpoint: "Get Users"})
+	for _, leaked := range []string{"OLD_PADDED_SECRET", "NEW_ROTATED_SECRET"} {
+		if strings.Contains(got.Error(), leaked) {
+			t.Fatalf("httpError leaked %q: %q", leaked, got.Error())
+		}
+	}
+}
 func TestExplicit429WaitsForHeadersAndRetriesAcceptedSend(t *testing.T) {
 	now := time.Unix(2000000000, 0)
 	calls := 0

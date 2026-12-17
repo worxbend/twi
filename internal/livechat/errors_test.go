@@ -1,10 +1,12 @@
 package livechat
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -82,5 +84,30 @@ func TestCredentialRedactionHandlesNilControlsAndConnectionStateErr(t *testing.T
 	}
 	if strings.Contains(state.Err.Error(), "secret-token") {
 		t.Fatalf("ConnectionState.Err leaked token: %q", state.Err.Error())
+	}
+}
+
+func TestNoteConnectionPanicUsesRedactDisplay(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+
+	var emitted ConnectionState
+	noteConnectionPanic("oa\x1buth:tok123 https://user:url\x1bpass@example.com/ws\x07", func(state ConnectionState) {
+		emitted = state
+	})
+
+	if emitted.Status != ConnectionFailed || emitted.Detail != connectionInternalError {
+		t.Fatalf("emitted = %+v, want failed internal error", emitted)
+	}
+	got := buf.String()
+	for _, bad := range []string{"tok123", "urlpass", "\x1b", "\x07"} {
+		if strings.Contains(got, bad) {
+			t.Fatalf("panic log leaked %q: %s", bad, got)
+		}
+	}
+	if !strings.Contains(got, "%3Credacted%3E@example.com") {
+		t.Fatalf("panic log missing redacted URL userinfo: %s", got)
 	}
 }

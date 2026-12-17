@@ -23,8 +23,11 @@ func (p Policy) WriteAtomic(ctx context.Context, path string, data []byte, mode 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := p.CheckFileMode(mode); err != nil {
+		return err
+	}
 	dir := filepath.Dir(path)
-	tmpPath, err := writeTemp(dir, "."+filepath.Base(path)+".tmp-", data, mode)
+	tmpPath, err := writeTemp(p, dir, "."+filepath.Base(path)+".tmp-", data, mode)
 	if err != nil {
 		return err
 	}
@@ -97,6 +100,10 @@ func (p Policy) checkTemp(tmpPath string, mode fs.FileMode) error {
 	if err != nil {
 		return err
 	}
+	return checkTempInfo(p, tmpPath, info, mode)
+}
+
+func checkTempInfo(p Policy, tmpPath string, info fs.FileInfo, mode fs.FileMode) error {
 	if err := p.CheckFileInfo(tmpPath, info); err != nil {
 		return err
 	}
@@ -106,17 +113,15 @@ func (p Policy) checkTemp(tmpPath string, mode fs.FileMode) error {
 	return nil
 }
 
-// writeTemp creates a temp file in dir from pattern, sets mode, writes data
-// and syncs it. It returns the temp path, or removes the file on failure.
-func writeTemp(dir, pattern string, data []byte, mode fs.FileMode) (string, error) {
+// writeTemp creates a temp file in dir from pattern, sets mode, verifies the
+// opened temp file against p, writes data and syncs it. It returns the temp
+// path, or removes the file on failure.
+func writeTemp(p Policy, dir, pattern string, data []byte, mode fs.FileMode) (string, error) {
 	file, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", err
 	}
-	err = fillTemp(file, data, mode)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
+	err = errors.Join(fillTemp(p, file, data, mode), file.Close())
 	if err != nil {
 		_ = os.Remove(file.Name())
 		return "", err
@@ -124,8 +129,15 @@ func writeTemp(dir, pattern string, data []byte, mode fs.FileMode) (string, erro
 	return file.Name(), nil
 }
 
-func fillTemp(file *os.File, data []byte, mode fs.FileMode) error {
+func fillTemp(p Policy, file *os.File, data []byte, mode fs.FileMode) error {
 	if err := file.Chmod(mode); err != nil {
+		return err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if err := checkTempInfo(p, file.Name(), info, mode); err != nil {
 		return err
 	}
 	if _, err := file.Write(data); err != nil {

@@ -3,10 +3,11 @@ package sendquota
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
+
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // Role is a destination-specific privilege proven by Twitch identity or own
@@ -83,12 +84,6 @@ func (s *Store) AcquireForRole(ctx context.Context, permit Permit) error {
 	if err != nil {
 		return err
 	}
-	if !permit.Role.valid() {
-		return errors.New("invalid Twitch send role")
-	}
-	if permit.Interval < 0 {
-		return errors.New("send interval must not be negative")
-	}
 	if err := ensureStateDir(dir, "quota directory must be private and not a symlink"); err != nil {
 		return err
 	}
@@ -128,6 +123,7 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 	if interval < 0 {
 		return nil, errors.New("send interval must not be negative")
 	}
+	channel = twitch.ChannelKey(channel)
 	effectiveInterval := interval
 	if !role.Privileged() && effectiveInterval < time.Second {
 		effectiveInterval = time.Second
@@ -147,7 +143,7 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 		if age < 30*time.Second || p.Until.After(now) {
 			retained = append(retained, p)
 		}
-		if p.Channel == channel {
+		if twitch.ChannelKey(p.Channel) == channel {
 			pace = max(pace, p.channelDelay(role, effectiveInterval, now))
 		}
 	}
@@ -199,12 +195,5 @@ func accountWindowDelay(recent []time.Time, role Role, now time.Time) time.Durat
 
 // write replaces the journal at path with data.
 func (data journal) write(path string) error {
-	bytes, err := json.Marshal(data)
-	if err != nil {
-		return err
-	}
-	if len(bytes) > 65536 {
-		return errors.New("quota journal capacity exceeded")
-	}
-	return writeJournal(path, bytes)
+	return quotaJournal.write(path, data, "quota journal capacity exceeded")
 }

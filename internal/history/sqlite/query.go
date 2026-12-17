@@ -25,6 +25,10 @@ func (s *Store) ReadAfter(ctx context.Context, q history.Query, after int64, lim
 }
 
 func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]history.StoredRecord, int64, error) {
+	db, e := requireOpen(s)
+	if e != nil {
+		return nil, page.after, e
+	}
 	if e := q.Validate(); e != nil {
 		return nil, page.after, e
 	}
@@ -33,7 +37,7 @@ func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]hist
 		return nil, page.after, e
 	}
 	query, args := buildReadQuery(s.schema, q, field, page)
-	rows, e := s.db.QueryContext(ctx, query, args...)
+	rows, e := db.QueryContext(ctx, query, args...)
 	if e != nil {
 		return nil, page.after, e
 	}
@@ -92,6 +96,9 @@ func buildReadQuery(schema int, q history.Query, field string, page readPage) (s
 // ReadThrough returns one bounded page within a previously captured high-water mark.
 // The completed scan position advances over filtered rows, including empty pages.
 func (s *Store) ReadThrough(ctx context.Context, q history.Query, after, high int64, limit int) ([]history.StoredRecord, int64, error) {
+	if _, e := requireOpen(s); e != nil {
+		return nil, after, e
+	}
 	if limit <= 0 || limit > history.MaxPageSize {
 		return nil, after, fmt.Errorf("page size must be between 1 and %d", history.MaxPageSize)
 	}
@@ -100,12 +107,16 @@ func (s *Store) ReadThrough(ctx context.Context, q history.Query, after, high in
 
 // Refresh enforces current moderation state before a buffered record is emitted.
 func (s *Store) Refresh(ctx context.Context, r history.StoredRecord, all bool) (history.StoredRecord, bool, error) {
+	db, e := requireOpen(s)
+	if e != nil {
+		return r, false, e
+	}
 	stored := storedEvent{seq: r.Seq}
 	columns := "e.payload,e.deleted,0"
 	if s.schema < schemaRedactionPersisted {
 		columns = "e.payload," + effectiveDeletedSQL(eventAlias) + "," + replyRedactionSQL()
 	}
-	e := s.db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
+	e = db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
 	if errors.Is(e, sql.ErrNoRows) {
 		return r, false, history.ErrCursorExpired
 	}
@@ -123,13 +134,17 @@ func (s *Store) Refresh(ctx context.Context, r history.StoredRecord, all bool) (
 // channel/sequence index. Its Go memory grows only with selected channel count.
 func (s *Store) TailBoundary(ctx context.Context, q history.Query) (history.TailSelection, error) {
 	out := history.TailSelection{Starts: map[string]int64{}, Received: map[string]time.Time{}, Counts: map[string]int64{}}
+	db, e := requireOpen(s)
+	if e != nil {
+		return out, e
+	}
 	if q.Last <= 0 || len(q.Channels) == 0 {
 		return out, fmt.Errorf("tail requires positive count and explicit channels")
 	}
 	if e := q.Validate(); e != nil {
 		return out, e
 	}
-	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, e := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if e != nil {
 		return out, e
 	}
@@ -139,7 +154,7 @@ func (s *Store) TailBoundary(ctx context.Context, q history.Query) (history.Tail
 		return out, e
 	}
 	out.HighWater = high
-	p := tailParams{query: q, high: high, visible: visibleMessageSQL(s.schema), now: s.now()}
+	p := tailParams{query: q, high: high, visible: visibleMessageSQL(s.schema), now: storeNow(s)}
 	for _, channel := range q.Channels {
 		if e = tailChannelBoundary(ctx, tx, channel, p, &out); e != nil {
 			return out, e
@@ -196,7 +211,7 @@ func tailChannelBoundary(ctx context.Context, db sqlQuerier, channel string, p t
 		end = p.now
 	}
 	if e = checkCoverage(ctx, db, []string{channel}, coverageWindow{start: out.Received[channel], end: end, now: p.now}); e != nil {
-		if !p.query.AllowPartial {
+		if !p.query.AllowPartial || !errors.Is(e, history.ErrIncomplete) {
 			return e
 		}
 		out.Warnings = append(out.Warnings, e)

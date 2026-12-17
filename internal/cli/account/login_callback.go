@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,12 +26,14 @@ const loginCallbackServerTimeout = 10 * time.Second
 // Requests with any other state are rejected without taking the slot, so a
 // local process or web page cannot block or hijack the real redirect.
 type CallbackWaiter struct {
-	server        *http.Server
-	expectedState secret.Secret
-	callbackHost  string
-	callbackPath  string
-	done          chan url.Values
-	errs          chan error
+	server          *http.Server
+	expectedState   secret.Secret
+	callbackHost    string
+	callbackPath    string
+	done            chan url.Values
+	errs            chan error
+	serveDone       chan struct{}
+	shutdownTimeout time.Duration
 
 	closeOnce sync.Once
 	closeErr  error
@@ -55,24 +58,25 @@ func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*Cal
 	}
 
 	waiter := &CallbackWaiter{
-		expectedState: expectedState,
-		callbackHost:  parsed.Host,
-		callbackPath:  parsed.EscapedPath(),
-		done:          make(chan url.Values, 1),
-		errs:          make(chan error, 1),
+		expectedState:   expectedState,
+		callbackHost:    parsed.Host,
+		callbackPath:    parsed.EscapedPath(),
+		done:            make(chan url.Values, 1),
+		errs:            make(chan error, 1),
+		serveDone:       make(chan struct{}),
+		shutdownTimeout: time.Second,
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc(parsed.EscapedPath(), waiter.serveCallback)
-
 	waiter.server = &http.Server{
-		Handler:           mux,
+		Handler:           http.HandlerFunc(waiter.serveCallback),
+		MaxHeaderBytes:    8 << 10,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       loginCallbackServerTimeout,
 		WriteTimeout:      loginCallbackServerTimeout,
 		IdleTimeout:       loginCallbackServerTimeout,
 	}
 	go func() {
+		defer close(waiter.serveDone)
 		if err := waiter.server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			select {
 			case waiter.errs <- err:
@@ -86,6 +90,9 @@ func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*Cal
 func (w *CallbackWaiter) serveCallback(rw http.ResponseWriter, r *http.Request) {
 	rw.Header().Set("Cache-Control", "no-store")
 	rw.Header().Set("Referrer-Policy", "no-referrer")
+	rw.Header().Set("X-Content-Type-Options", "nosniff")
+	rw.Header().Set("X-Frame-Options", "DENY")
+	rw.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 	switch {
 	case r.Method != http.MethodGet:
 		http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
@@ -130,12 +137,22 @@ func (w *CallbackWaiter) Wait(ctx context.Context) (auth.LoginCallback, error) {
 	}
 }
 
-// Close shuts down the loopback callback server. It is safe to call more than once.
+// Close shuts down the loopback callback server and waits for its serve
+// goroutine to exit. It is safe to call more than once.
 func (w *CallbackWaiter) Close() error {
 	w.closeOnce.Do(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		timeout := w.shutdownTimeout
+		if timeout <= 0 {
+			timeout = time.Second
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
-		w.closeErr = w.server.Shutdown(ctx)
+		err := w.server.Shutdown(ctx)
+		if err != nil {
+			err = errors.Join(err, w.server.Close())
+		}
+		<-w.serveDone
+		w.closeErr = err
 	})
 	return w.closeErr
 }
@@ -151,12 +168,16 @@ func validateLocalLoginRedirectURI(rawRedirectURI string) (*url.URL, error) {
 	if parsed.User != nil {
 		return nil, errors.New("redirect URI must not include user info")
 	}
+	if parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+		return nil, errors.New("redirect URI must not include a query string or fragment")
+	}
 	host := strings.ToLower(strings.Trim(parsed.Hostname(), "[]"))
 	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
 		return nil, errors.New("redirect URI host must be localhost, 127.0.0.1, or ::1")
 	}
-	if parsed.Port() == "" {
-		return nil, errors.New("redirect URI must include an explicit localhost port")
+	port, err := strconv.Atoi(parsed.Port())
+	if err != nil || port < 1 || port > 65535 {
+		return nil, errors.New("redirect URI must include an explicit localhost port between 1 and 65535")
 	}
 	if strings.TrimSpace(parsed.EscapedPath()) == "" || parsed.EscapedPath() == "/" {
 		return nil, errors.New("redirect URI must include a callback path")

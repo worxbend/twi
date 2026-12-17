@@ -34,10 +34,10 @@ func (s *secretSet) add(secrets ...secret.Secret) {
 	s.redactor = s.redactor.With(secrets...)
 }
 
-// redact removes the registered secrets and the known credential patterns. A
-// nil set still applies the patterns.
+// redact removes terminal controls, registered secrets, and known credential
+// patterns. A nil set still applies control stripping and the patterns.
 func (s *secretSet) redact(value string) string {
-	return s.currentRedactor().Redact(value)
+	return s.currentRedactor().RedactDisplay(value)
 }
 
 // currentRedactor returns a snapshot that is safe to use after the lock is

@@ -77,6 +77,22 @@ func (j journalFile) mapReadError(err error) error {
 	}
 }
 
+// write marshals v as JSON, enforces j.limit, and atomically replaces path.
+func (j journalFile) write(path string, v any, capacityMsg string) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) > j.limit {
+		msg := capacityMsg
+		if msg == "" {
+			msg = j.oversized
+		}
+		return localStateError{message: msg, cause: privatefs.ErrTooLarge}
+	}
+	return writeJournal(path, data)
+}
+
 // writeJournal atomically replaces the journal at path with data, mode 0600.
 // Callers hold the journal's lock; the write is not cancellable, as before
 // privatefs, so a reservation that was decided is recorded.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
@@ -269,5 +270,28 @@ func TestHelixFollowedChannelsClientRedactsToken(t *testing.T) {
 	}
 	if got := err.Error(); strings.Contains(got, "supersecrettoken") {
 		t.Fatalf("error leaked the OAuth token: %s", got)
+	}
+}
+
+func TestHelixFollowedChannelsClientSanitizesDisplayFields(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"total":1,"data":[{"broadcaster_id":"55","broadcaster_login":"\u001b[31m\u001b]0;t\u0007alpha\u202e","broadcaster_name":"\u001b[2JAlpha\u202e","followed_at":"2026-07-14T22:22:08Z"}],"pagination":{}}`)
+	}))
+	defer server.Close()
+
+	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	followed, err := client.GetFollowedChannels(t.Context(), "123")
+	if err != nil {
+		t.Fatalf("GetFollowedChannels error = %v", err)
+	}
+	if len(followed.Channels) != 1 {
+		t.Fatalf("followed = %#v, want 1 entry", followed.Channels)
+	}
+	got := followed.Channels[0]
+	if got.BroadcasterLogin != "[31m]0;talpha" || got.BroadcasterName != "[2JAlpha" {
+		t.Fatalf("followed entry = %#v, want sanitized login and name", got)
+	}
+	if textsafe.NeedsSanitizing(got.BroadcasterLogin) || textsafe.NeedsSanitizing(got.BroadcasterName) {
+		t.Fatalf("followed entry %#v is not display-safe", got)
 	}
 }

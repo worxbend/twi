@@ -82,7 +82,7 @@ func NormalizeReconnectMessage(message gempir.ReconnectMessage, at time.Time) tw
 		Connection: twitch.ConnectionEvent{
 			Type:   twitch.ConnectionEventReconnect,
 			At:     at,
-			Reason: strings.TrimSpace(message.Raw),
+			Reason: strings.TrimSpace(textsafe.Display(message.Raw)),
 		},
 	}
 }

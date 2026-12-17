@@ -17,6 +17,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/paths"
@@ -322,6 +323,20 @@ func TestClassifyDataErrorRecognizesLocalFailure(t *testing.T) {
 	quotaErr := sendquota.NewStore(quotaDir, nil).AcquireForRole(context.Background(), sendquota.Permit{Account: "u", Channel: "c", Role: sendquota.RoleNormal, Policy: sendquota.FailFast})
 	if classifyDataError(quotaErr) != exitLocalIO || producer.ClassifyAuthError(quotaErr) != producer.OutcomeLocalFailure {
 		t.Errorf("sendquota insecure error (%v) mapped to data=%d auth=%d", quotaErr, classifyDataError(quotaErr), producer.ClassifyAuthError(quotaErr))
+	}
+	openHistory := filepath.Join(t.TempDir(), "cursor")
+	if err := os.WriteFile(openHistory, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(openHistory, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	historyErr := history.CheckFile(openHistory, true)
+	if !errors.Is(historyErr, privatefs.ErrInsecure) {
+		t.Errorf("history.CheckFile insecure error (%v) lost privatefs.ErrInsecure", historyErr)
+	}
+	if classifyDataError(historyErr) != exitLocalIO || producer.ClassifyAuthError(historyErr) != producer.OutcomeLocalFailure {
+		t.Errorf("history.CheckFile insecure error (%v) mapped to data=%d auth=%d", historyErr, classifyDataError(historyErr), producer.ClassifyAuthError(historyErr))
 	}
 }
 

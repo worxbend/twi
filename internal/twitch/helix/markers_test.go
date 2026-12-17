@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
@@ -169,4 +170,38 @@ func TestHelixMarkersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		t.Fatal("CreateStreamMarker error = nil, want API error")
 	}
 	assertTokenValidatorErrorDoesNotLeak(t, err, "oauth:access-token", "access-token", "Bearer bearer-secret", "bearer-secret")
+}
+
+func TestHelixMarkersClientSanitizesDisplayFields(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			fmt.Fprint(w, `{"data":[{"id":"123","created_at":"2026-07-14T20:00:00Z","description":"\u001b[31mhype\u202e","position_seconds":10,"URL":"\u001b]0;x\u0007https://twitch.tv/videos/1\u202e"}]}`)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"user_id":"123","user_name":"streamer","videos":[{"video_id":"v1","markers":[{"id":"m1","created_at":"2026-07-14T20:00:00Z","description":"\u001b[2Jfirst\u202e","position_seconds":10,"URL":"\u001b[31m\u001b]0;u\u0007https://twitch.tv/videos/v1\u202e"}]}]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
+	created, err := client.CreateStreamMarker(t.Context(), "123", "hype")
+	if err != nil {
+		t.Fatalf("CreateStreamMarker error = %v", err)
+	}
+	if created.Description != "[31mhype" || created.URL != "]0;xhttps://twitch.tv/videos/1" {
+		t.Fatalf("created = %#v, want sanitized description and URL", created)
+	}
+	if textsafe.NeedsSanitizing(created.Description) || textsafe.NeedsSanitizing(created.URL) {
+		t.Fatalf("created marker %#v is not display-safe", created)
+	}
+
+	listed, err := client.GetStreamMarkers(t.Context(), "123", 20)
+	if err != nil {
+		t.Fatalf("GetStreamMarkers error = %v", err)
+	}
+	if len(listed) != 1 || listed[0].Description != "[2Jfirst" || listed[0].URL != "[31m]0;uhttps://twitch.tv/videos/v1" {
+		t.Fatalf("listed = %#v, want sanitized marker", listed)
+	}
+	if textsafe.NeedsSanitizing(listed[0].Description) || textsafe.NeedsSanitizing(listed[0].URL) {
+		t.Fatalf("listed marker %#v is not display-safe", listed[0])
+	}
 }

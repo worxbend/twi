@@ -91,3 +91,28 @@ func TestAddSecretsIsSafeDuringLogging(t *testing.T) {
 		t.Fatal("a record logged after AddSecrets returned was not redacted")
 	}
 }
+
+func TestLoggerRedactDisplayStripsControlSplitSecretsAndURLCredentials(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := New(&buf, Options{
+		Enabled: true,
+		Secrets: []secret.Secret{secret.NewSecret("splitsecret")},
+	})
+
+	logger.Log(t.Context(), "test.controls",
+		slog.String("split", "bad \x1b[31msplit\x1bsecret\x07"),
+		slog.String("url", "dial https://user:url\x1bpass@example.com/path"),
+		slog.String("basic", "Authorization:\x1b Basic dXNlcjpwYXNz"),
+	)
+
+	output := buf.String()
+	for _, bad := range []string{"splitsecret", "urlpass", "dXNlcjpwYXNz", `\u001b`, `\u0007`} {
+		if strings.Contains(output, bad) {
+			t.Fatalf("debug log leaked %q", bad)
+		}
+	}
+	if !strings.Contains(output, "%3Credacted%3E@example.com") {
+		t.Fatal("debug log missing redacted URL userinfo")
+	}
+}

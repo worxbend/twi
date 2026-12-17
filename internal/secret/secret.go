@@ -9,6 +9,7 @@ package secret
 
 import (
 	"cmp"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -47,11 +48,19 @@ var (
 	// which is worth keeping readable.
 	oauthHeaderPattern = regexp.MustCompile(`(?i)(authorization["']?\s*:\s*["']?oauth\s+)[^\s"'&?]+`)
 
+	// basicHeaderPattern catches HTTP Basic credentials in an "Authorization:
+	// Basic <token>" header, also as a quoted JSON pair.
+	basicHeaderPattern = regexp.MustCompile(`(?i)(authorization["']?\s*:\s*["']?basic\s+)[^\s"'&?]+`)
+
+	// rawURLPattern finds URLs whose userinfo component may carry embedded
+	// credentials across HTTP, WebSocket, and IRC schemes.
+	rawURLPattern = regexp.MustCompile(`(?i)\b(?:https?|wss?|ircs?)://[^\s"'<>]+`)
+
 	// authorizationParamPattern catches credentials passed in an
-	// authorization=... query or form pair, with an optional OAuth or Bearer
-	// prefix separated by whitespace or %20. Requiring "=" leaves plain prose
-	// mentioning authorization untouched.
-	authorizationParamPattern = regexp.MustCompile(`(?i)(authorization["']?\s*=\s*["']?(?:(?:oauth|bearer)(?:\s+|%20))?)[^\s"'&?]+`)
+	// authorization=... query or form pair, with an optional OAuth, Bearer, or
+	// Basic prefix separated by whitespace or %20. Requiring "=" leaves plain
+	// prose mentioning authorization untouched.
+	authorizationParamPattern = regexp.MustCompile(`(?i)(authorization["']?\s*=\s*["']?(?:(?:oauth|bearer|basic)(?:\s+|%20))?)[^\s"'&?]+`)
 )
 
 // Secret wraps a sensitive auth value. Its default string formatting is
@@ -170,12 +179,32 @@ func (r Redactor) Redact(value string) string {
 	for _, secret := range r.secrets {
 		value = strings.ReplaceAll(value, secret, marker)
 	}
+	value = redactURLsInText(value, marker)
 	value = oauthQuotedTokenPattern.ReplaceAllString(value, marker)
 	value = oauthTokenPattern.ReplaceAllString(value, marker)
 	value = bearerTokenPattern.ReplaceAllString(value, "${1}"+marker)
 	value = oauthHeaderPattern.ReplaceAllString(value, "${1}"+marker)
+	value = basicHeaderPattern.ReplaceAllString(value, "${1}"+marker)
 	value = authorizationParamPattern.ReplaceAllString(value, "${1}"+marker)
 	return redactCredentialKeys(value, marker)
+}
+
+func redactURLsInText(value, marker string) string {
+	return rawURLPattern.ReplaceAllStringFunc(value, func(token string) string {
+		return redactURLToken(token, marker)
+	})
+}
+
+func redactURLToken(value, marker string) string {
+	trimmed := strings.TrimRight(value, ".,);]")
+	suffix := strings.TrimPrefix(value, trimmed)
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed == nil || !parsed.IsAbs() || parsed.User == nil {
+		return value
+	}
+	clone := *parsed
+	clone.User = url.User(marker)
+	return clone.String() + suffix
 }
 
 // RedactDisplay makes text that may hold remote input safe to print on a

@@ -53,15 +53,25 @@ func TestParseCredentialFileRejectsUnsupportedFormatAndUnknownFields(t *testing.
 	if _, err := ParseCredentialFile([]byte(`{"version":2,"twitch":{}}`)); !errors.Is(err, ErrUnsupportedCredentialFileFormat) {
 		t.Fatalf("ParseCredentialFile version error = %v, want ErrUnsupportedCredentialFileFormat", err)
 	}
-	if _, err := ParseCredentialFile([]byte(`{"version":1,"twitch":{},"access_token":"oauth:secret"}`)); err == nil {
-		t.Fatal("ParseCredentialFile accepted unknown top-level field")
+	if _, err := ParseCredentialFile([]byte(`{"version":1,"twitch":{},"access_token":"oauth:secret"}`)); !errors.Is(err, ErrMalformedCredentialFile) {
+		t.Fatalf("ParseCredentialFile unknown field error = %v, want ErrMalformedCredentialFile", err)
 	} else if strings.Contains(err.Error(), "oauth:secret") {
 		t.Fatalf("ParseCredentialFile error leaked unknown field value: %v", err)
 	}
 
-	if _, err := ParseCredentialFile([]byte(`{"version":1,"twitch":{"expires_at":"oauth:timestamp-secret"}}`)); err == nil {
-		t.Fatal("ParseCredentialFile accepted malformed timestamp")
+	if _, err := ParseCredentialFile([]byte(`{"version":1,"twitch":{"access_token":123}}`)); !errors.Is(err, ErrMalformedCredentialFile) {
+		t.Fatalf("ParseCredentialFile type mismatch error = %v, want ErrMalformedCredentialFile", err)
+	}
+
+	if _, err := ParseCredentialFile([]byte(`{"version":1,"twitch":{"expires_at":"oauth:timestamp-secret"}}`)); !errors.Is(err, ErrMalformedCredentialFile) {
+		t.Fatalf("ParseCredentialFile malformed timestamp error = %v, want ErrMalformedCredentialFile", err)
 	} else if strings.Contains(err.Error(), "oauth:timestamp-secret") || strings.Contains(err.Error(), "timestamp-secret") {
 		t.Fatal("ParseCredentialFile timestamp error leaked raw value")
+	}
+
+	if _, err := ParseCredentialFile([]byte(`{"version":1,"twitch":{"updated_at":"bad-updated-secret"}}`)); !errors.Is(err, ErrMalformedCredentialFile) {
+		t.Fatalf("ParseCredentialFile malformed updated_at error = %v, want ErrMalformedCredentialFile", err)
+	} else if strings.Contains(err.Error(), "bad-updated-secret") {
+		t.Fatal("ParseCredentialFile updated_at error leaked raw value")
 	}
 }

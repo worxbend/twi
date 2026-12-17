@@ -38,6 +38,9 @@ func New(buffer int, done <-chan struct{}) *Sink {
 // Emit queues event without blocking. Several goroutines may emit at once.
 // It must not be called after Close.
 func (s *Sink) Emit(ctx context.Context, event twitch.Event) {
+	if s.stopped(ctx) {
+		return
+	}
 	select {
 	case s.events <- event:
 		return
@@ -48,6 +51,9 @@ func (s *Sink) Emit(ctx context.Context, event twitch.Event) {
 	default:
 	}
 
+	if s.stopped(ctx) {
+		return
+	}
 	select {
 	case <-s.events:
 		s.dropped.Add(1)
@@ -61,6 +67,17 @@ func (s *Sink) Emit(ctx context.Context, event twitch.Event) {
 	case <-s.done:
 	default:
 		s.dropped.Add(1)
+	}
+}
+
+func (s *Sink) stopped(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return true
+	case <-s.done:
+		return true
+	default:
+		return false
 	}
 }
 

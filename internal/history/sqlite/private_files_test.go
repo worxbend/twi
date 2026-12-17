@@ -3,11 +3,14 @@
 package sqlite
 
 import (
-	"github.com/worxbend/twi/internal/history"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 // TestOpenWriterThroughSymlinkedAncestor pins how a store reached through a
@@ -58,7 +61,7 @@ func TestOpenWriterRejectsSymlinkInWritableDirectory(t *testing.T) {
 	}
 
 	_, err := OpenWriter(filepath.Join(link, "sub", "history.sqlite3"))
-	assertMessage(t, err, "history directory must not contain symlinks")
+	assertInsecureLocalFailure(t, err, "history directory must not contain symlinks")
 	if _, err := os.Lstat(filepath.Join(real, "sub")); !os.IsNotExist(err) {
 		t.Fatalf("refused open created the store directory through the symlink: %v", err)
 	}
@@ -74,18 +77,18 @@ func TestPrivateFileMessages(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := Open(link)
-		assertMessage(t, err, "history path must be a regular file, not a symlink")
+		assertInsecureLocalFailure(t, err, "history path must be a regular file, not a symlink")
 	})
 	t.Run("group-readable store file", func(t *testing.T) {
 		path := writeFileWithMode(t, privateTempDir(t), "chat.db", 0o640)
 		_, err := Open(path)
-		assertMessage(t, err, "history file permissions must be private (0600)")
+		assertInsecureLocalFailure(t, err, "history file permissions must be private (0600)")
 	})
 	t.Run("group-readable lock file", func(t *testing.T) {
 		dir := privateTempDir(t)
 		writeFileWithMode(t, dir, "chat.db.lock", 0o644)
 		_, err := OpenWriter(filepath.Join(dir, "chat.db"))
-		assertMessage(t, err, "history file permissions must be private (0600)")
+		assertInsecureLocalFailure(t, err, "history file permissions must be private (0600)")
 	})
 	t.Run("group-readable directory", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "open")
@@ -96,7 +99,7 @@ func TestPrivateFileMessages(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := OpenWriter(filepath.Join(dir, "chat.db"))
-		assertMessage(t, err, "history directory permissions must be private (0700)")
+		assertInsecureLocalFailure(t, err, "history directory permissions must be private (0700)")
 	})
 	t.Run("symlinked directory", func(t *testing.T) {
 		root := t.TempDir()
@@ -109,7 +112,7 @@ func TestPrivateFileMessages(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := OpenWriter(filepath.Join(link, "chat.db"))
-		assertMessage(t, err, "history directory must not contain symlinks")
+		assertInsecureLocalFailure(t, err, "history directory must not contain symlinks")
 	})
 }
 
@@ -130,12 +133,12 @@ func TestCheckpointFileMessages(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := history.ReadCheckpoint(link)
-		assertMessage(t, err, "history path must be a regular file, not a symlink")
+		assertInsecureLocalFailure(t, err, "history path must be a regular file, not a symlink")
 	})
 	t.Run("group-readable cursor file", func(t *testing.T) {
 		path := writeFileWithMode(t, t.TempDir(), "cursor", 0o644)
 		err := history.WriteCheckpoint(path, history.Checkpoint{SchemaVersion: 1})
-		assertMessage(t, err, "history file permissions must be private (0600)")
+		assertInsecureLocalFailure(t, err, "history file permissions must be private (0600)")
 	})
 	t.Run("unsupported cursor version", func(t *testing.T) {
 		path := writeFileWithMode(t, t.TempDir(), "cursor", 0o600)
@@ -199,6 +202,18 @@ func assertMessage(t *testing.T, err error, want string) {
 	}
 }
 
+func assertInsecureLocalFailure(t *testing.T, err error, want string) {
+	t.Helper()
+	assertMessage(t, err, want)
+	if !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("errors.Is(%v, privatefs.ErrInsecure) = false, want true", err)
+	}
+	var local interface{ LocalFailure() bool }
+	if !errors.As(err, &local) || !local.LocalFailure() {
+		t.Fatalf("error %v (%T) does not report LocalFailure() == true", err, err)
+	}
+}
+
 func TestAcquireWriterRejectsSymlinkAndInsecureFile(t *testing.T) {
 	dir := privateTempDir(t)
 	target := writeFileWithMode(t, dir, "target.db", 0o600)
@@ -247,6 +262,8 @@ func TestRestrictStoreFilesRefusesSymlinkAndNonRegular(t *testing.T) {
 	}
 	if err := restrictStoreFiles(db2); err == nil {
 		t.Fatal("restrictStoreFiles accepted directory at -shm path")
+	} else {
+		assertInsecureLocalFailure(t, err, "history path must be a regular file, not a symlink")
 	}
 	shmInfo, err := os.Lstat(db2 + "-shm")
 	if err != nil {

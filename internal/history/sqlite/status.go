@@ -13,12 +13,15 @@ import (
 const statusListLimit = 1024
 
 func (s *Store) Status(ctx context.Context) (history.StoreStatus, error) {
+	db, e := requireOpen(s)
+	if e != nil {
+		return history.StoreStatus{}, e
+	}
 	out := history.StoreStatus{UUID: s.uuid, Path: s.path, PrivateFiles: privateFilesOK(s.path)}
-	var e error
 	if out.Bytes, e = storeBytes(s.path); e != nil {
 		return out, e
 	}
-	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, e := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if e != nil {
 		return out, e
 	}
@@ -32,7 +35,7 @@ func (s *Store) Status(ctx context.Context) (history.StoreStatus, error) {
 	if out.LowWater, out.HighWater, e = waterMarks(ctx, tx); e != nil {
 		return out, e
 	}
-	if out.Captures, out.CapturesTruncated, e = listCaptures(ctx, tx, statusListLimit, s.now()); e != nil {
+	if out.Captures, out.CapturesTruncated, e = listCaptures(ctx, tx, statusListLimit, storeNow(s)); e != nil {
 		return out, e
 	}
 	out.Gaps, out.GapsTruncated, e = listGaps(ctx, tx, statusListLimit)

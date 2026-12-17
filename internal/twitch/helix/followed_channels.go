@@ -37,7 +37,7 @@ var _ broadcast.FollowedChannelLookup = (*FollowedChannelsClient)(nil)
 // NewFollowedChannelsClient creates a FollowedChannelLookup backed by
 // Twitch Helix HTTP. The returned client performs no network I/O until
 // GetFollowedChannels is called.
-func NewFollowedChannelsClient(cfg FollowedChannelsClientConfig) *FollowedChannelsClient {
+func NewFollowedChannelsClient(cfg ClientConfig) *FollowedChannelsClient {
 	return &FollowedChannelsClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixFollowedChannelsURL),
 		transport: newTransport(cfg),
@@ -79,7 +79,7 @@ func (c *FollowedChannelsClient) GetFollowedChannels(ctx context.Context, userID
 	}
 	err := paginate(ctx, c.transport, walk, func(page helixFollowedChannelsResponse) bool {
 		for _, item := range page.Data {
-			login := strings.TrimSpace(item.BroadcasterLogin)
+			login := strings.TrimSpace(textsafe.Display(item.BroadcasterLogin))
 			if login == "" || seen[strings.ToLower(login)] {
 				continue
 			}

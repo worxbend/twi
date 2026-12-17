@@ -334,3 +334,49 @@ func TestIRCClientCloseJoinsLeaseCloseError(t *testing.T) {
 		}
 	})
 }
+
+type failingDisconnectSession struct {
+	*fakeIRCSession
+	disconnectErr error
+}
+
+func (s *failingDisconnectSession) Disconnect() error {
+	_ = s.fakeIRCSession.Disconnect()
+	return s.disconnectErr
+}
+
+func TestIRCClientStopPreservesDisconnectErrorForClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wantErr := errors.New("disconnect sentinel")
+		base := &fakeIRCSession{}
+		base.holdOpen()
+		session := &failingDisconnectSession{fakeIRCSession: base, disconnectErr: wantErr}
+		client, err := NewClient(Config{
+			Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"},
+			sessionFactory: func(_, _ string, _ []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+				base.bind(onConnect, onMessage)
+				return session
+			},
+			reserveChannels: newBlockingLease().reserve,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		events, err := client.Connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		// First stop() (e.g. from maintenance) captures stopErr; Close() must
+		// still return it instead of dropping it behind closeOnce.
+		if err := client.stop(); !errors.Is(err, wantErr) {
+			t.Fatalf("stop err = %v, want %v", err, wantErr)
+		}
+		if err := client.Close(); !errors.Is(err, wantErr) {
+			t.Fatalf("Close err = %v, want %v", err, wantErr)
+		}
+		for range events {
+		}
+	})
+}

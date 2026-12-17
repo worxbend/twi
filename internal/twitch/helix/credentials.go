@@ -35,14 +35,20 @@ func credentialSafeSecretsError(action string, err error, secrets ...secret.Secr
 	return twitch.NewSafeError(action+": "+secret.NewRedactor(secrets...).RedactDisplay(err.Error()), err)
 }
 
-// requestAuthSecrets collects both the current live token and any Bearer token
-// sent on req, so an in-flight token rotation cannot leak either value.
+// requestAuthSecrets collects the current live token (raw and bare) and any
+// Bearer token sent on req, so an in-flight token rotation cannot leak either
+// value.
 func requestAuthSecrets(liveToken string, req *http.Request) []secret.Secret {
-	secrets := []secret.Secret{secret.NewSecret(liveToken)}
+	secrets := []secret.Secret{
+		secret.NewSecret(liveToken),
+		secret.NewSecret(twitch.BareAccessToken(liveToken)),
+	}
 	if req != nil {
 		if header := strings.TrimSpace(req.Header.Get("Authorization")); header != "" {
 			if prefix, token, ok := strings.Cut(header, " "); ok && strings.EqualFold(prefix, "bearer") {
-				secrets = append(secrets, secret.NewSecret(token))
+				if token = strings.TrimSpace(token); token != "" {
+					secrets = append(secrets, secret.NewSecret(token))
+				}
 			}
 		}
 	}

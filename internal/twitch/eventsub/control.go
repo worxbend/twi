@@ -125,7 +125,7 @@ func normalizeHeldMessage(frame envelope) (twitch.Event, bool, error) {
 	}
 	return twitch.Event{
 		Kind: twitch.EventModeration,
-		Moderation: twitch.ModerationEvent{
+		Moderation: sanitizeModeration(twitch.ModerationEvent{
 			Type:            kind,
 			Action:          action,
 			DeliveryID:      frame.Metadata.ID,
@@ -134,6 +134,6 @@ func normalizeHeldMessage(frame envelope) (twitch.Event, bool, error) {
 			TargetUserID:    data.UserID,
 			TargetMessageID: data.MessageID,
 			Timestamp:       frame.Metadata.At,
-		},
+		}),
 	}, true, nil
 }

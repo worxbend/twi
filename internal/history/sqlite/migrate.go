@@ -77,7 +77,7 @@ func initialize(ctx context.Context, db *sql.DB) error {
 	id := hex.EncodeToString(b)
 	// auto_vacuum is fixed by the first CREATE TABLE, so it precedes the transaction.
 	if _, err := db.ExecContext(ctx, "PRAGMA auto_vacuum=INCREMENTAL"); err != nil {
-		return err
+		return storageError(err)
 	}
 	return commitSchema(ctx, db, schemaInitialized, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, initialTablesDDL); err != nil {
@@ -112,17 +112,17 @@ func migrate(ctx context.Context, db *sql.DB, from int) error {
 func commitSchema(ctx context.Context, db *sql.DB, version int, apply func(context.Context, *sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return storageError(err)
 	}
 	defer tx.Rollback()
 	if err = apply(ctx, tx); err != nil {
-		return err
+		return storageError(err)
 	}
 	// PRAGMA takes no bound parameters; version is a compile-time schema number.
 	if _, err = tx.ExecContext(ctx, "PRAGMA user_version="+strconv.Itoa(version)); err != nil {
-		return err
+		return storageError(err)
 	}
-	return tx.Commit()
+	return storageError(tx.Commit())
 }
 
 func execMigration(ddl string) func(context.Context, *sql.Tx) error {

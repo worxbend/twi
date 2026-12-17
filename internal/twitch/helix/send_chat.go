@@ -82,7 +82,7 @@ func (c *SendChatClient) sendOnce(ctx context.Context, input SendChatRequest) (t
 	if err != nil {
 		return twitch.SendReceipt{}, err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.client().Do(req)
 	if err != nil {
 		return twitch.SendReceipt{}, classifiedSendError(credentialSafeSecretsError("send chat", err, requestAuthSecrets(c.token(), req)...), twitch.ErrSendOutcomeUnknown)
 	}

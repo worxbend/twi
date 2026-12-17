@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // Device-flow rejections. Each rule has its own sentinel so a test can tell
@@ -158,7 +160,7 @@ func validateDeviceToken(tokens TokenSet, now time.Time) error {
 }
 
 // classifyDevicePollError maps a refused token poll to the next step.
-func classifyDevicePollError(refusal *TokenStatusError) (devicePollAction, error) {
+func classifyDevicePollError(refusal *TokenStatusError, redactor secret.Redactor) (devicePollAction, error) {
 	if refusal.Status == http.StatusBadRequest {
 		switch refusal.Code {
 		case "authorization_pending":
@@ -171,7 +173,12 @@ func classifyDevicePollError(refusal *TokenStatusError) (devicePollAction, error
 			return devicePollStop, errDeviceExpired
 		}
 	}
-	return devicePollStop, fmt.Errorf("device token exchange: %w", refusal)
+	safe := &TokenStatusError{
+		Status: refusal.Status,
+		Code:   redactor.RedactDisplay(refusal.Code),
+		Detail: redactor.RedactDisplay(refusal.Detail),
+	}
+	return devicePollStop, fmt.Errorf("device token exchange: %w", safe)
 }
 
 // slowerDeviceInterval is the poll interval after a slow_down answer: five

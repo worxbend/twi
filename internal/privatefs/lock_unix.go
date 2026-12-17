@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -19,6 +20,9 @@ const lockRetry = 20 * time.Millisecond
 // Lock takes the lock on path, retrying a lock another holder has until ctx
 // is done.
 func Lock(ctx context.Context, path string) (*FileLock, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	file, err := openLockFile(path, os.O_CREATE)
 	if err != nil {
 		return nil, err
@@ -67,25 +71,28 @@ func LockHeld(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_ = unix.Flock(int(file.Fd()), unix.LOCK_UN) // the deferred Close releases it too
+	_ = flockRetry(file, unix.LOCK_UN) // the deferred Close releases it too
 	return false, nil
 }
 
-// Unlock releases the lock and closes its file.
+// Unlock releases the lock and closes its file. It is safe on a nil, zero, or
+// already-unlocked FileLock.
 func (l *FileLock) Unlock() error {
-	unlockErr := unix.Flock(int(l.file.Fd()), unix.LOCK_UN)
-	closeErr := l.file.Close()
-	if unlockErr != nil {
-		return unlockErr
+	if l == nil || l.file == nil {
+		return nil
 	}
-	return closeErr
+	file := l.file
+	l.file = nil
+	unlockErr := flockRetry(file, unix.LOCK_UN)
+	closeErr := file.Close()
+	return errors.Join(unlockErr, closeErr)
 }
 
 // openLockFile opens a lock file read-write with the extra flag (os.O_CREATE
 // or 0) without following a symlink, and checks the opened file: regular,
 // owned, no group or other bit.
 func openLockFile(path string, flag int) (*os.File, error) {
-	file, err := OpenNoFollow(path, flag|os.O_RDWR, 0o600)
+	file, err := OpenNoFollow(path, flag|os.O_RDWR|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +109,16 @@ func openLockFile(path string, flag int) (*os.File, error) {
 }
 
 func flockNonBlocking(file *os.File) error {
-	return unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	return flockRetry(file, unix.LOCK_EX|unix.LOCK_NB)
+}
+
+func flockRetry(file *os.File, how int) error {
+	for {
+		err := unix.Flock(int(file.Fd()), how)
+		if !errors.Is(err, unix.EINTR) {
+			return err
+		}
+	}
 }
 
 // lockResult wraps file as a held lock, or closes it when taking the lock

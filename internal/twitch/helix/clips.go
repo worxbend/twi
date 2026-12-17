@@ -20,7 +20,7 @@ var _ broadcast.ClipManager = (*ClipsClient)(nil)
 
 // NewClipsClient creates a ClipManager backed by Twitch Helix HTTP. The
 // returned client performs no network I/O until CreateClip is called.
-func NewClipsClient(cfg ClipsClientConfig) *ClipsClient {
+func NewClipsClient(cfg ClientConfig) *ClipsClient {
 	return &ClipsClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixClipsURL),
 		transport: newTransport(cfg),

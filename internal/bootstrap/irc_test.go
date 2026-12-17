@@ -156,3 +156,40 @@ func TestSharedIRCRefreshReportsOnlyItsOwnPersistFailure(t *testing.T) {
 		t.Fatalf("OnOAuthRefresh = %v, want nil: this refresh saved nothing that failed", err)
 	}
 }
+
+func TestSharedIRCRefreshReportsAccurateRefreshTokenUpdatedAndNormalizesAccess(t *testing.T) {
+	t.Parallel()
+	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: "oauth:old", Refresh: "refresh-1"}, nil)
+	step := 0
+	account := sharedIRCRefresh(runtimeauth.Config{
+		Env:         testEnv(t),
+		Credentials: auth.TokenCredentialsFor(holder.Current()),
+		Required:    auth.RequiredChatScopes(),
+		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
+		}),
+		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+			step++
+			if step == 1 {
+				return auth.RefreshResult{AccessToken: "bare-rotated", RefreshToken: "refresh-2"}, nil
+			}
+			return auth.RefreshResult{AccessToken: "bare-unchanged"}, nil
+		},
+	}, holder, debuglog.Logger{})
+
+	first, err := account.refresh(context.Background(), time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("first refresh error = %v", err)
+	}
+	if first.AccessToken != "oauth:bare-rotated" || first.RefreshToken != "refresh-2" || !first.RefreshTokenUpdated {
+		t.Fatalf("first refresh = %+v, want normalized oauth:bare-rotated with RefreshTokenUpdated=true", first)
+	}
+
+	second, err := account.refresh(context.Background(), time.Date(2026, 9, 1, 11, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("second refresh error = %v", err)
+	}
+	if second.AccessToken != "oauth:bare-unchanged" || second.RefreshToken != "refresh-2" || second.RefreshTokenUpdated {
+		t.Fatalf("second refresh = %+v, want normalized oauth:bare-unchanged with RefreshTokenUpdated=false", second)
+	}
+}

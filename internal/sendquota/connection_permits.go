@@ -2,7 +2,6 @@ package sendquota
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -81,9 +80,5 @@ func reserveConnectionAt(path string, count int, now time.Time) (time.Duration, 
 	for range count {
 		retained = append(retained, now)
 	}
-	data, err := json.Marshal(retained)
-	if err != nil {
-		return 0, err
-	}
-	return 0, writeJournal(path, data)
+	return 0, connectionJournal.write(path, retained, connectionJournal.oversized)
 }

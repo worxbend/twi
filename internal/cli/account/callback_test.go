@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -135,13 +136,25 @@ func TestLocalLoginCallbackWaiterForwardsDenialWithMatchingState(t *testing.T) {
 func TestLocalLoginCallbackWaiterResponseIsNotCachedOrReferred(t *testing.T) {
 	_, redirectURI := startLoginCallbackWaiter(t)
 
-	response := sendCallback(t, redirectURI+"?code=callback-code&state=state-secret", "")
-
-	if got := response.Header.Get("Cache-Control"); got != "no-store" {
-		t.Fatalf("Cache-Control = %q, want no-store", got)
-	}
-	if got := response.Header.Get("Referrer-Policy"); got != "no-referrer" {
-		t.Fatalf("Referrer-Policy = %q, want no-referrer", got)
+	for name, target := range map[string]string{
+		"callback":   redirectURI + "?code=callback-code&state=state-secret",
+		"wrong path": strings.Replace(redirectURI, "/oauth/twitch/callback", "/wrong", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			response := sendCallback(t, target, "")
+			wantHeaders := map[string]string{
+				"Cache-Control":           "no-store",
+				"Referrer-Policy":         "no-referrer",
+				"X-Content-Type-Options":  "nosniff",
+				"X-Frame-Options":         "DENY",
+				"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+			}
+			for header, want := range wantHeaders {
+				if got := response.Header.Get(header); got != want {
+					t.Fatalf("%s = %q, want %q", header, got, want)
+				}
+			}
+		})
 	}
 }
 
@@ -149,6 +162,9 @@ func TestLocalLoginCallbackWaiterBoundsServerTimeouts(t *testing.T) {
 	waiter, _ := startLoginCallbackWaiter(t)
 
 	server := waiter.server
+	if server.MaxHeaderBytes != 8<<10 {
+		t.Fatalf("MaxHeaderBytes = %d, want %d", server.MaxHeaderBytes, 8<<10)
+	}
 	for name, got := range map[string]time.Duration{
 		"ReadHeaderTimeout": server.ReadHeaderTimeout,
 		"ReadTimeout":       server.ReadTimeout,
@@ -158,6 +174,62 @@ func TestLocalLoginCallbackWaiterBoundsServerTimeouts(t *testing.T) {
 		if got <= 0 || got > 10*time.Second {
 			t.Fatalf("%s = %s, want a bound in (0, 10s]", name, got)
 		}
+	}
+}
+
+func TestLocalLoginCallbackWaiterCloseForcesHeldConnectionAndWaits(t *testing.T) {
+	waiter, _ := startLoginCallbackWaiter(t)
+	waiter.shutdownTimeout = 30 * time.Millisecond
+
+	conn, err := net.DialTimeout("tcp", waiter.callbackHost, time.Second)
+	if err != nil {
+		t.Fatalf("dial loopback callback server: %v", err)
+	}
+	defer conn.Close()
+
+	// Send an incomplete HTTP request so the connection enters StateActive and
+	// prevents graceful Shutdown from completing before the timeout.
+	if _, err := io.WriteString(conn, "GET /oauth/twitch/callback HTTP/1.1\r\nHost: "+waiter.callbackHost+"\r\n"); err != nil {
+		t.Fatalf("write partial request: %v", err)
+	}
+	// Let the server accept and start reading headers on the connection.
+	time.Sleep(15 * time.Millisecond)
+
+	err = waiter.Close()
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Close error = %v, want context.DeadlineExceeded fallback", err)
+	}
+	select {
+	case <-waiter.serveDone:
+	default:
+		t.Fatal("Close returned while Serve goroutine was still running")
+	}
+}
+
+func TestValidateLocalLoginRedirectURIRejectsInvalidURIs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		uri  string
+	}{
+		{"query string", "http://127.0.0.1:8080/callback?foo=bar"},
+		{"empty query", "http://127.0.0.1:8080/callback?"},
+		{"fragment", "http://127.0.0.1:8080/callback#frag"},
+		{"port zero", "http://127.0.0.1:0/callback"},
+		{"port above 65535", "http://127.0.0.1:65536/callback"},
+		{"missing port", "http://127.0.0.1/callback"},
+		{"userinfo", "http://user:pass@127.0.0.1:8080/callback"},
+		{"https scheme", "https://127.0.0.1:8080/callback"},
+		{"remote host", "http://example.com:8080/callback"},
+		{"root path", "http://127.0.0.1:8080/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := validateLocalLoginRedirectURI(tc.uri); err == nil {
+				t.Fatalf("validateLocalLoginRedirectURI(%q) = nil, want error", tc.uri)
+			}
+		})
+	}
+	if _, err := validateLocalLoginRedirectURI("http://127.0.0.1:65535/callback"); err != nil {
+		t.Fatalf("validateLocalLoginRedirectURI valid port 65535 error = %v", err)
 	}
 }
 

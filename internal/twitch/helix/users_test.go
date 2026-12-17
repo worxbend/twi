@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 func TestHelixUsersClientSuccessBatchesIDsAndLogins(t *testing.T) {
@@ -171,5 +172,28 @@ func TestHelixUsersClientSkipsEmptyLookupWithoutHTTP(t *testing.T) {
 	}
 	if len(users) != 0 {
 		t.Fatalf("users = %#v, want none", users)
+	}
+}
+
+func TestHelixUsersClientSanitizesDisplayFields(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"42","login":"\u001b[31m\u001b]0;t\u0007viewer\u202e","display_name":"\u001b[2JViewer\u202e"}]}`)
+	}))
+	defer server.Close()
+
+	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
+	users, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{UserIDs: []string{"42"}})
+	if err != nil {
+		t.Fatalf("GetUsers error = %v", err)
+	}
+	if len(users) != 1 {
+		t.Fatalf("users = %#v, want 1 entry", users)
+	}
+	got := users[0]
+	if got.Login != "[31m]0;tviewer" || got.DisplayName != "[2JViewer" {
+		t.Fatalf("user = %#v, want sanitized login and display name", got)
+	}
+	if textsafe.NeedsSanitizing(got.Login) || textsafe.NeedsSanitizing(got.DisplayName) {
+		t.Fatalf("user %#v is not display-safe", got)
 	}
 }

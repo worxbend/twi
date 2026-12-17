@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -55,6 +54,20 @@ func NewOAuthTokenValidator(cfg OAuthTokenValidatorConfig) *OAuthTokenValidator 
 	}
 }
 
+func (v *OAuthTokenValidator) client() *http.Client {
+	if v.httpClient != nil {
+		return v.httpClient
+	}
+	return noRedirectClient(nil, defaultHTTPTimeout)
+}
+
+func (v *OAuthTokenValidator) currentTime() time.Time {
+	if v.now != nil {
+		return v.now()
+	}
+	return time.Now()
+}
+
 // ValidateToken validates credentials through Twitch OAuth and maps the
 // response onto the shared token validation model without exposing credential
 // values in returned errors.
@@ -72,13 +85,13 @@ func (v *OAuthTokenValidator) ValidateToken(ctx context.Context, credentials aut
 		}, nil
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointOrDefault(v.endpoint, auth.DefaultTwitchOAuthValidateURL), nil)
 	if err != nil {
 		return auth.TokenValidationResult{}, credentialSafeError("create Twitch OAuth validation request", err, credentials)
 	}
 	req.Header.Set("Authorization", "OAuth "+token)
 
-	resp, err := v.httpClient.Do(req)
+	resp, err := v.client().Do(req)
 	if err != nil {
 		return auth.TokenValidationResult{}, credentialSafeError("validate Twitch OAuth token", err, credentials)
 	}
@@ -95,7 +108,7 @@ func (v *OAuthTokenValidator) ValidateToken(ctx context.Context, credentials aut
 	if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
 		return auth.TokenValidationResult{}, credentialSafeError("decode Twitch OAuth validation response", err, credentials)
 	}
-	return validationResultFromOAuthResponse(decoded, credentials, v.now()), nil
+	return validationResultFromOAuthResponse(decoded, credentials, v.currentTime()), nil
 }
 
 func unauthorizedValidationResult(body io.Reader, credentials auth.TokenCredentials) (auth.TokenValidationResult, error) {
@@ -145,18 +158,6 @@ type oauthValidateErrorResponse struct {
 	Message string `json:"message"`
 }
 
-const maxExpiresInSeconds = math.MaxInt64 / int64(time.Second)
-
-func clampExpiresIn(seconds int64) time.Duration {
-	if seconds <= 0 {
-		return 0
-	}
-	if seconds > maxExpiresInSeconds {
-		return time.Duration(math.MaxInt64)
-	}
-	return time.Duration(seconds) * time.Second
-}
-
 func validationResultFromOAuthResponse(resp oauthValidateResponse, credentials auth.TokenCredentials, now time.Time) auth.TokenValidationResult {
 	rawScopes := make([]string, len(resp.Scopes))
 	for i, scope := range resp.Scopes {
@@ -164,7 +165,7 @@ func validationResultFromOAuthResponse(resp oauthValidateResponse, credentials a
 	}
 	scopes := auth.Scopes(rawScopes...)
 	missing := auth.MissingRequiredChatScopes(scopes)
-	expiresAt := now.Add(clampExpiresIn(resp.ExpiresIn))
+	expiresAt := now.Add(auth.ClampExpiresIn(resp.ExpiresIn))
 	clientID := strings.TrimSpace(textsafe.Display(resp.ClientID))
 	userID := strings.TrimSpace(textsafe.Display(resp.UserID))
 	login := strings.TrimSpace(textsafe.Display(resp.Login))

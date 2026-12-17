@@ -13,28 +13,38 @@ import (
 
 func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (history.PruneReport, error) {
 	out := history.PruneReport{DryRun: dry}
+	if s == nil {
+		return out, errStoreClosed
+	}
+	var db *sql.DB
+	if dry {
+		var e error
+		if db, e = requireOpen(s); e != nil {
+			return out, e
+		}
+	} else {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if e := requireWriter(s); e != nil {
+			return out, e
+		}
+		db = s.db
+	}
 	if r.Age <= 0 || r.MaxBytes <= 0 {
 		return out, errors.New("retention age and byte budget must be positive")
 	}
 	if r.Now.IsZero() {
-		r.Now = s.now()
-	}
-	if !dry {
-		if e := requireWriter(s); e != nil {
-			return out, e
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
+		r.Now = storeNow(s)
 	}
 	bytes, e := storeBytes(s.path)
 	if e != nil {
 		return out, e
 	}
 	out.Bytes = bytes
-	if out.Through, out.Records, e = planPrune(ctx, s.db, r, bytes); e != nil || dry {
+	if out.Through, out.Records, e = planPrune(ctx, db, r, bytes); e != nil || dry {
 		return out, e
 	}
-	if e = applyRetention(ctx, s.db, r, out.Through); e != nil {
+	if e = applyRetention(ctx, db, r, out.Through); e != nil {
 		return out, e
 	}
 	return reclaimSpace(ctx, s, r.MaxBytes, out)

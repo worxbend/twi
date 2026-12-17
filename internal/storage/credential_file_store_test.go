@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -206,5 +207,44 @@ func TestCredentialFileStoreSaveCancellationPreservesContextSentinels(t *testing
 			t.Fatalf("credentialOperationError(%v) does not match errors.Is: %v", sentinel, err)
 		}
 		assertCredentialErrorDoesNotLeak(t, err, record.AccessToken.Reveal(), record.RefreshToken.Reveal())
+	}
+}
+
+func TestCredentialFileStoreHandlesConcurrentDeletionCleanly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "twi", "credentials.json")
+	store := newCredentialFileStoreForTest(t, path)
+	record := credentialFixture()
+	ctx := context.Background()
+
+	for range 25 {
+		if err := store.SaveCredentials(ctx, record); err != nil {
+			t.Fatalf("SaveCredentials: %v", err)
+		}
+		var wg sync.WaitGroup
+		errCh := make(chan error, 3)
+		start := make(chan struct{})
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			<-start
+			if _, _, err := store.LoadCredentials(ctx); err != nil {
+				errCh <- err
+			}
+		}()
+		for range 2 {
+			go func() {
+				defer wg.Done()
+				<-start
+				if err := store.DeleteCredentials(ctx); err != nil {
+					errCh <- err
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		close(errCh)
+		for err := range errCh {
+			t.Fatalf("concurrent load/delete returned unexpected error: %v", err)
+		}
 	}
 }

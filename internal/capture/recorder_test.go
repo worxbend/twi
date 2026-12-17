@@ -680,3 +680,13 @@ func TestWriterClearsBuffersAndComputesEarliestReceivedAt(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenRejectsNilStore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, err := Open(t.Context(), nil, mustChannels(t, "alpha"), automation.TransportIRC, Options{})
+		if err == nil || r != nil {
+			t.Fatalf("Open(nil store) = (%v, %v), want nil recorder and error", r, err)
+		}
+		synctest.Wait()
+	})
+}

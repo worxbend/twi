@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -254,6 +256,257 @@ func TestProducerForgetsARoomTwitchNeverConfirms(t *testing.T) {
 		synctest.Wait()
 		if joins := countLines(lines, "JOIN "); joins != 2 {
 			t.Fatalf("server saw %d JOINs, want 2 (a timed-out room is forgotten)", joins)
+		}
+	})
+}
+
+type deadlineInspectConn struct {
+	net.Conn
+	writeDeadline time.Time
+	writeErr      error
+	readErr       error
+	readReady     <-chan struct{}
+}
+
+func (c *deadlineInspectConn) SetWriteDeadline(t time.Time) error {
+	c.writeDeadline = t
+	if c.writeErr != nil {
+		return c.writeErr
+	}
+	return c.Conn.SetWriteDeadline(t)
+}
+
+func (c *deadlineInspectConn) SetReadDeadline(t time.Time) error {
+	if c.readReady != nil {
+		<-c.readReady
+	}
+	if c.readErr != nil {
+		return c.readErr
+	}
+	return c.Conn.SetReadDeadline(t)
+}
+
+func TestProducerWriteClampsLongDeadlineAndChecksSetDeadlineError(t *testing.T) {
+	t.Parallel()
+	t.Run("long caller deadline is clamped to writeTimeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			client, server := net.Pipe()
+			defer client.Close()
+			defer server.Close()
+			go func() {
+				_, _ = bufio.NewReader(server).ReadString('\n')
+			}()
+			inspected := &deadlineInspectConn{Conn: client}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+			defer cancel()
+			start := time.Now()
+			if err := (&Producer{}).write(ctx, &producerSession{conn: inspected}, "PING :twi"); err != nil {
+				t.Fatalf("write err = %v", err)
+			}
+			if got, want := inspected.writeDeadline.Sub(start), writeTimeout; got != want {
+				t.Fatalf("write deadline offset = %s, want %s", got, want)
+			}
+		})
+	})
+
+	t.Run("short caller deadline tightens write deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			client, server := net.Pipe()
+			defer client.Close()
+			defer server.Close()
+			go func() {
+				_, _ = bufio.NewReader(server).ReadString('\n')
+			}()
+			inspected := &deadlineInspectConn{Conn: client}
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			start := time.Now()
+			if err := (&Producer{}).write(ctx, &producerSession{conn: inspected}, "PING :twi"); err != nil {
+				t.Fatalf("write err = %v", err)
+			}
+			if got, want := inspected.writeDeadline.Sub(start), 2*time.Second; got != want {
+				t.Fatalf("write deadline offset = %s, want %s", got, want)
+			}
+		})
+	})
+
+	t.Run("SetWriteDeadline error returns safe write error", func(t *testing.T) {
+		t.Parallel()
+		client, server := net.Pipe()
+		defer client.Close()
+		defer server.Close()
+		wantErr := errors.New("deadline failed")
+		inspected := &deadlineInspectConn{Conn: client, writeErr: wantErr}
+		err := (&Producer{}).write(context.Background(), &producerSession{conn: inspected}, "PING :twi")
+		if !errors.Is(err, wantErr) || err.Error() != "IRC write outcome unknown" {
+			t.Fatalf("write err = %v, want safe error wrapping %v", err, wantErr)
+		}
+	})
+}
+
+func TestProducerReadSessionReportsSetReadDeadlineError(t *testing.T) {
+	t.Parallel()
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	ready := servePreRegistration(server, nil)
+	wantErr := errors.New("read deadline failed")
+	producer := newDialProducer(t, func(context.Context) (net.Conn, error) {
+		return &deadlineInspectConn{Conn: client, readReady: ready, readErr: wantErr}, nil
+	})
+	err := producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("Send err = %v, want wrapped %v", err, wantErr)
+	}
+}
+
+type failPongWriteConn struct{ net.Conn }
+
+func (c failPongWriteConn) Write(line []byte) (int, error) {
+	if bytes.HasPrefix(line, []byte("PONG ")) {
+		return 0, errors.New("pong write failed")
+	}
+	return c.Conn.Write(line)
+}
+
+func TestProducerRedialsAfterFailedPongAndReconnect(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		trigger  string
+		failPong bool
+	}{
+		{name: "failed PONG write", trigger: "PING :tmi.twitch.tv\r\n", failPong: true},
+		{name: "server RECONNECT", trigger: ":tmi.twitch.tv RECONNECT\r\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assertProducerRedialsOnTrigger(t, tc.name, tc.trigger, tc.failPong)
+		})
+	}
+}
+
+func assertProducerRedialsOnTrigger(t *testing.T, name, trigger string, failPong bool) {
+	t.Helper()
+	const roomState = "@room-id=1 :tmi.twitch.tv ROOMSTATE #alpha\r\n"
+	firstClient, firstServer := net.Pipe()
+	secondClient, secondServer := net.Pipe()
+	serveProducerConn(t, firstServer, roomState)
+	secondLines := serveProducerConn(t, secondServer, roomState)
+	var firstConn net.Conn = firstClient
+	if failPong {
+		firstConn = failPongWriteConn{firstClient}
+	}
+	conns := []net.Conn{firstConn, secondClient}
+	var dials atomic.Int32
+	producer := newDialProducer(t, func(context.Context) (net.Conn, error) {
+		return conns[int(dials.Add(1))-1], nil
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := producer.Send(ctx, twitch.OutboundMessage{Channel: "alpha", Text: "first"}); err != nil {
+		t.Fatalf("first Send err = %v", err)
+	}
+	producer.mu.Lock()
+	firstDone := producer.session.done
+	producer.mu.Unlock()
+	if _, err := firstServer.Write([]byte(trigger)); err != nil {
+		t.Fatalf("write trigger err = %v", err)
+	}
+	select {
+	case <-firstDone:
+	case <-ctx.Done():
+		t.Fatalf("session stayed open after %s", name)
+	}
+	if err := producer.Send(ctx, twitch.OutboundMessage{Channel: "alpha", Text: "second"}); err != nil {
+		t.Fatalf("second Send err = %v", err)
+	}
+	if dials.Load() != 2 {
+		t.Fatalf("dials = %d, want 2", dials.Load())
+	}
+	for {
+		select {
+		case line := <-secondLines:
+			if line == "PRIVMSG #alpha :second" {
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal("second Send never wrote to replacement connection")
+		}
+	}
+}
+
+func TestProducerRejectsBareAndSeparatorTokensBeforeDial(t *testing.T) {
+	t.Parallel()
+	cases := []string{"", "   ", "oauth:", "OAUTH:", "  oauth:  ", "oauth:abc def", "abc def", "oauth:a,b", "oauth:a:b"}
+	for _, raw := range cases {
+		t.Run("token_"+raw, func(t *testing.T) {
+			t.Parallel()
+			dialed := false
+			allow := func(context.Context, string) error { return nil }
+			noLease := func(context.Context, string, []string) (*sendquota.ChannelLease, error) { return nil, nil }
+			producer, err := NewProducer(context.Background(), ProducerConfig{
+				Login:           "bot",
+				Token:           func() string { return raw },
+				Dial:            func(context.Context) (net.Conn, error) { dialed = true; return nil, errors.New("must not dial") },
+				ReserveAuth:     allow,
+				ReserveJoin:     allow,
+				ReserveChannels: noLease,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer producer.Close()
+			err = producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
+			if !errors.Is(err, twitch.ErrAuthFailed) {
+				t.Fatalf("Send(%q) err = %v, want twitch.ErrAuthFailed", raw, err)
+			}
+			if dialed {
+				t.Fatalf("invalid token %q opened a connection", raw)
+			}
+		})
+	}
+}
+
+func TestProducerLeaseWatcherClosesSessionOnLeaseErrorAndJoinsOnClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		store := sendquota.NewStore(root, nil)
+		client, server := net.Pipe()
+		serveProducerConn(t, server, "@room-id=1 :tmi.twitch.tv ROOMSTATE #alpha\r\n")
+		allow := func(context.Context, string) error { return nil }
+		producer, err := NewProducer(t.Context(), ProducerConfig{
+			Login:           "bot",
+			Token:           func() string { return "fake-token" },
+			Dial:            func(context.Context) (net.Conn, error) { return client, nil },
+			ReserveAuth:     allow,
+			ReserveJoin:     allow,
+			ReserveChannels: store.ReserveChannels,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer producer.Close()
+
+		if err := producer.Send(t.Context(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"}); err != nil {
+			t.Fatalf("Send err = %v", err)
+		}
+		producer.mu.Lock()
+		sessionDone := producer.session.done
+		producer.mu.Unlock()
+
+		// Remove the lease store directory so the next heartbeat fails and emits
+		// on ChannelLease.Errors().
+		if err := os.RemoveAll(root); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Sleep(5 * time.Second)
+		synctest.Wait()
+		select {
+		case <-sessionDone:
+		default:
+			t.Fatal("producer session stayed open after ChannelLease error")
 		}
 	})
 }

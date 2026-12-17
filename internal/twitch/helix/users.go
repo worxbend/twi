@@ -20,7 +20,7 @@ var _ broadcast.UserLookup = (*UsersClient)(nil)
 
 // NewUsersClient creates a UserLookup backed by Twitch Helix HTTP. The
 // returned client performs no network I/O until GetUsers is called.
-func NewUsersClient(cfg UsersClientConfig) *UsersClient {
+func NewUsersClient(cfg ClientConfig) *UsersClient {
 	return &UsersClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixUsersURL),
 		transport: newTransport(cfg),
@@ -53,12 +53,14 @@ func (c *UsersClient) GetUsers(ctx context.Context, req broadcast.UserLookupRequ
 	}
 	users := make([]broadcast.UserIdentity, 0, len(decoded.Data))
 	for _, item := range decoded.Data {
-		if strings.TrimSpace(item.ID) == "" && strings.TrimSpace(item.Login) == "" {
+		id := strings.TrimSpace(item.ID)
+		login := strings.TrimSpace(textsafe.Display(item.Login))
+		if id == "" && login == "" {
 			continue
 		}
 		users = append(users, broadcast.UserIdentity{
-			UserID:          strings.TrimSpace(item.ID),
-			Login:           strings.TrimSpace(item.Login),
+			UserID:          id,
+			Login:           login,
 			DisplayName:     textsafe.Display(strings.TrimSpace(item.DisplayName)),
 			ProfileImageURL: strings.TrimSpace(item.ProfileImageURL),
 		})

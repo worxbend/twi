@@ -2,6 +2,7 @@ package irc
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -459,5 +460,66 @@ func assertTextAndFragments(t *testing.T, text string, frags []twitch.MessageFra
 	}
 	if !reflect.DeepEqual(frags, wantFrags) {
 		t.Errorf("Fragments = %#v, want %#v", frags, wantFrags)
+	}
+}
+
+func TestNormalizeClearChatClampsBanDuration(t *testing.T) {
+	t.Parallel()
+	maxWant := time.Duration(maxBanDurationSeconds) * time.Second
+	cases := []struct {
+		name     string
+		seconds  int
+		wantType twitch.ModerationType
+		wantDur  time.Duration
+	}{
+		{name: "negative clamped to zero", seconds: -42, wantType: twitch.ModerationUserBanned, wantDur: 0},
+		{name: "zero stays zero", seconds: 0, wantType: twitch.ModerationUserBanned, wantDur: 0},
+		{name: "normal timeout", seconds: 600, wantType: twitch.ModerationUserTimedOut, wantDur: 10 * time.Minute},
+		{name: "overflow clamped to max safe seconds", seconds: math.MaxInt, wantType: twitch.ModerationUserTimedOut, wantDur: maxWant},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			event := NormalizeClearChatMessage(gempir.ClearChatMessage{
+				Channel:        "alpha",
+				TargetUsername: "viewer",
+				BanDuration:    tc.seconds,
+			})
+			if event.Moderation.Type != tc.wantType {
+				t.Fatalf("Type = %q, want %q", event.Moderation.Type, tc.wantType)
+			}
+			if event.Moderation.BanDuration != tc.wantDur || event.Moderation.BanDuration < 0 {
+				t.Fatalf("BanDuration = %v, want %v", event.Moderation.BanDuration, tc.wantDur)
+			}
+		})
+	}
+}
+
+func TestNormalizeUserNoticeAndReconnectSanitizeDisplayFields(t *testing.T) {
+	t.Parallel()
+	rawParams := map[string]string{
+		"msg-param-recipient-display-name": "\x1b[31mAlice\u202e\x07",
+		"msg-param-months":                 "12\u009b[2J",
+	}
+	noticeEvent := NormalizeUserNoticeMessage(gempir.UserNoticeMessage{
+		Channel:   "alpha",
+		MsgParams: rawParams,
+	})
+	if got, want := noticeEvent.UserNotice.Params["msg-param-recipient-display-name"], "[31mAlice"; got != want {
+		t.Fatalf("Params[recipient] = %q, want %q", got, want)
+	}
+	if got, want := noticeEvent.UserNotice.Params["msg-param-months"], "12[2J"; got != want {
+		t.Fatalf("Params[months] = %q, want %q", got, want)
+	}
+	rawParams["msg-param-months"] = "mutated"
+	if got := noticeEvent.UserNotice.Params["msg-param-months"]; got == "mutated" {
+		t.Fatal("UserNotice.Params shares source MsgParams map")
+	}
+
+	reconnectEvent := NormalizeReconnectMessage(gempir.ReconnectMessage{
+		Raw: " \x1b[31m:tmi.twitch.tv RECONNECT\u202e\x07\r\n",
+	}, time.Unix(100, 0).UTC())
+	if got, want := reconnectEvent.Connection.Reason, "[31m:tmi.twitch.tv RECONNECT"; got != want {
+		t.Fatalf("Reconnect Reason = %q, want %q", got, want)
 	}
 }

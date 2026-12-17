@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/paths"
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 // NewNamedCredentialStore uses the existing private-file persistence contract,
@@ -44,13 +45,15 @@ func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err erro
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = credentialPolicy().CheckDir(dir); errors.Is(err, os.ErrNotExist) {
-		return []string{}, nil, nil
-	}
+	dirFile, exists, err := openAccountsDir(dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	entries, err := os.ReadDir(dir)
+	if !exists {
+		return []string{}, nil, nil
+	}
+	defer dirFile.Close()
+	entries, err := dirFile.ReadDir(-1)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -70,10 +73,41 @@ func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err erro
 	return names, skipped, nil
 }
 
+// openAccountsDir opens dir without following a symlink and validates the
+// opened directory descriptor against credentialPolicy. On an open failure,
+// it falls back to CheckDir so symlink and permission violations preserve
+// ErrInsecureCredentialPermissions diagnostics.
+func openAccountsDir(dir string) (*os.File, bool, error) {
+	file, err := privatefs.OpenReadNoFollow(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		if checkErr := credentialPolicy().CheckDir(dir); checkErr != nil {
+			if errors.Is(checkErr, os.ErrNotExist) {
+				return nil, false, nil
+			}
+			return nil, false, checkErr
+		}
+		return nil, false, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, false, err
+	}
+	if err := credentialPolicy().CheckDirInfo(dir, info); err != nil {
+		_ = file.Close()
+		return nil, false, err
+	}
+	return file, true, nil
+}
+
 // checkAccountEntry reports why entry, the record of account name in dir,
 // cannot be listed: its name, its type, owner and mode
 // (privatefs.CheckFileInfo, with the chown or chmod that fixes them), then
-// whether it opens for reading.
+// whether it opens for reading and still satisfies credentialPolicy on the
+// opened descriptor.
 func checkAccountEntry(dir, name string, entry fs.DirEntry) error {
 	if err := auth.ValidateAccountName(name); err != nil {
 		return err
@@ -90,5 +124,13 @@ func checkAccountEntry(dir, name string, entry fs.DirEntry) error {
 	if err != nil {
 		return err
 	}
-	return file.Close()
+	openedInfo, statErr := file.Stat()
+	closeErr := file.Close()
+	if statErr != nil {
+		return statErr
+	}
+	if err := credentialPolicy().CheckFileInfo(path, openedInfo); err != nil {
+		return err
+	}
+	return closeErr
 }

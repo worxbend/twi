@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/paths"
 )
@@ -41,5 +42,20 @@ func TestAccountJournalPathFoldsAccountCase(t *testing.T) {
 	}
 	if err := store.AcquireForRole(context.Background(), failFast("viewer", "alpha")); !errors.Is(err, ErrLimited) {
 		t.Fatalf("AcquireForRole(viewer) = %v, want ErrLimited", err)
+	}
+}
+
+func TestZeroAndNilStoreClockDefaultsToUTCNow(t *testing.T) {
+	t.Parallel()
+	for name, s := range map[string]*Store{"nil": nil, "zero": {}} {
+		before := time.Now().UTC()
+		got := s.clock()
+		after := time.Now().UTC()
+		if got.Location() != time.UTC {
+			t.Errorf("%s clock location = %v, want UTC", name, got.Location())
+		}
+		if got.Before(before) || got.After(after) {
+			t.Errorf("%s clock = %v, want within [%v, %v]", name, got, before, after)
+		}
 	}
 }

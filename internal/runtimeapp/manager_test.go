@@ -155,3 +155,54 @@ func TestTokensRejectNilReceiverOrProvider(t *testing.T) {
 		})
 	}
 }
+
+type clockedProvider struct {
+	now       func() time.Time
+	acquires  int
+	validates int
+}
+
+func (p *clockedProvider) Acquire(context.Context) (secret.Secret, time.Time, error) {
+	p.acquires++
+	return secret.NewSecret("fake-app-token"), p.now().Add(2 * time.Hour), nil
+}
+
+func (p *clockedProvider) Validate(context.Context, secret.Secret) error {
+	p.validates++
+	return nil
+}
+
+func TestTokensNowDrivesExpirationAndRevalidation(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	provider := &clockedProvider{now: func() time.Time { return now }}
+	tokens := NewTokens(provider)
+	tokens.Now = func() time.Time { return now }
+
+	if err := tokens.ValidateIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(59 * time.Minute)
+	if err := tokens.ValidateIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if provider.acquires != 1 || provider.validates != 0 {
+		t.Fatalf("before 1h: acquires=%d validates=%d, want 1/0", provider.acquires, provider.validates)
+	}
+
+	now = now.Add(time.Minute)
+	if err := tokens.ValidateIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if provider.acquires != 1 || provider.validates != 1 {
+		t.Fatalf("at 1h: acquires=%d validates=%d, want 1/1", provider.acquires, provider.validates)
+	}
+
+	now = now.Add(59*time.Minute + 30*time.Second)
+	if err := tokens.ValidateIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if provider.acquires != 2 {
+		t.Fatalf("near expiry: acquires=%d, want 2", provider.acquires)
+	}
+}

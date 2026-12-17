@@ -109,10 +109,10 @@ var productionRules = []rule{
 	{
 		pkgs: []string{"internal/credentials"},
 		allow: []string{
-			"internal/auth", "internal/secret", "internal/storage", "internal/twitch", "internal/config",
+			"internal/auth", "internal/secret", "internal/twitch", "internal/config",
 		},
 		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L2: credential use cases; storage and config are declared compromises (T-107)",
+		why: "ADR 0011 L2: credential use cases; config is a declared compromise (T-107)",
 	},
 	{
 		pkgs:         []string{"internal/runtimeauth"},

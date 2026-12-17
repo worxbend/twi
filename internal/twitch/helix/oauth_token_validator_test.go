@@ -325,6 +325,30 @@ func TestOAuthTokenValidatorSanitizesRemoteIdentity(t *testing.T) {
 	}
 }
 
+func TestZeroValueOAuthTokenValidatorDoesNotPanic(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"client_id":"client","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3600}`)
+	}))
+	defer server.Close()
+
+	validator := OAuthTokenValidator{endpoint: server.URL}
+	result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
+		Username:   "viewer",
+		OAuthToken: "oauth:access-token",
+	})
+	if err != nil || result.Status != auth.TokenValidationValid {
+		t.Fatalf("zero-client/now ValidateToken = %+v, %v; want valid without panic", result, err)
+	}
+
+	var zero OAuthTokenValidator
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := zero.ValidateToken(ctx, auth.TokenCredentials{OAuthToken: "oauth:access-token"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("zero ValidateToken(canceled) = %v, want context.Canceled", err)
+	}
+}
+
 type oauthValidatorRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f oauthValidatorRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
@@ -79,4 +80,27 @@ func TestHelixFollowersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		t.Fatal("GetChannelFollowers error = nil, want API error")
 	}
 	assertTokenValidatorErrorDoesNotLeak(t, err, "oauth:access-token", "access-token", "Bearer bearer-secret", "bearer-secret")
+}
+
+func TestHelixFollowersClientSanitizesDisplayFields(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"total":1,"data":[{"user_id":"11111","user_login":"\u001b[31m\u001b]0;u\u0007user1\u202e","user_name":"\u001b[2JUser1\u202e","followed_at":"2026-07-14T22:22:08Z"}]}`)
+	}))
+	defer server.Close()
+
+	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL})
+	page, err := client.GetChannelFollowers(t.Context(), "123", 20)
+	if err != nil {
+		t.Fatalf("GetChannelFollowers error = %v", err)
+	}
+	if len(page.Followers) != 1 {
+		t.Fatalf("followers = %#v, want 1 entry", page.Followers)
+	}
+	got := page.Followers[0]
+	if got.UserLogin != "[31m]0;uuser1" || got.UserName != "[2JUser1" {
+		t.Fatalf("follower = %#v, want sanitized login and name", got)
+	}
+	if textsafe.NeedsSanitizing(got.UserLogin) || textsafe.NeedsSanitizing(got.UserName) {
+		t.Fatalf("follower %#v is not display-safe", got)
+	}
 }

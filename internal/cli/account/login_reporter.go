@@ -153,6 +153,6 @@ func (l *Reporter) event(ctx context.Context, step string, attrs ...slog.Attr) {
 // to the debug log, then print the redacted error -- with the secrets known
 // at that point.
 func (l *Reporter) failure(ctx context.Context, step, action string, err error) {
-	l.event(ctx, step, slog.String("error", l.redactor.Redact(err.Error())))
+	l.event(ctx, step, slog.String("error", l.redactor.RedactDisplay(err.Error())))
 	PrintError(l.Stderr, action, err, l.redactor)
 }

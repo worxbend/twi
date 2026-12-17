@@ -19,7 +19,12 @@ func newDeliveryDeduper() *deliveryDeduper {
 }
 
 // firstSeen records id and reports whether it was not remembered yet.
+// Empty IDs are not recorded so notifications without a delivery ID are never
+// dropped as duplicates and never consume a slot in the dedupe window.
 func (d *deliveryDeduper) firstSeen(id string) bool {
+	if id == "" {
+		return true
+	}
 	if _, ok := d.seen[id]; ok {
 		return false
 	}

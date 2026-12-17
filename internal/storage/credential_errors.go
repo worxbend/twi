@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"strings"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 )
 
@@ -15,7 +16,7 @@ var (
 	ErrInsecureCredentialPermissions = errors.New("insecure credential permissions")
 	// ErrUnsupportedCredentialFilePlatform reports that the restrictive local
 	// credential-file fallback is unavailable for the current platform.
-	ErrUnsupportedCredentialFilePlatform = errors.New("unsupported credential file platform")
+	ErrUnsupportedCredentialFilePlatform = auth.ErrUnsupportedCredentialPlatform
 	// ErrUnsupportedCredentialFileFormat reports a credential record with an
 	// unsupported schema version.
 	ErrUnsupportedCredentialFileFormat = errors.New("unsupported credential file format")

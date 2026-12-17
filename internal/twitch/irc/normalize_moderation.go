@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"math"
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
@@ -8,6 +9,18 @@ import (
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
+
+const maxBanDurationSeconds = math.MaxInt64 / int64(time.Second)
+
+func clampBanDuration(seconds int) time.Duration {
+	if seconds <= 0 {
+		return 0
+	}
+	if int64(seconds) >= maxBanDurationSeconds {
+		return time.Duration(maxBanDurationSeconds) * time.Second
+	}
+	return time.Duration(seconds) * time.Second
+}
 
 func NormalizeClearChatMessage(message gempir.ClearChatMessage) twitch.Event {
 	eventType := twitch.ModerationChatCleared
@@ -27,7 +40,7 @@ func NormalizeClearChatMessage(message gempir.ClearChatMessage) twitch.Event {
 			Timestamp:    message.Time,
 			TargetUserID: message.TargetUserID,
 			TargetLogin:  textsafe.Display(message.TargetUsername),
-			BanDuration:  time.Duration(message.BanDuration) * time.Second,
+			BanDuration:  clampBanDuration(message.BanDuration),
 			Text:         textsafe.Display(message.Message),
 			RawTags:      cloneNonEmpty(message.Tags),
 		},

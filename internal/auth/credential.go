@@ -26,6 +26,10 @@ func (credentialStoreFailure) LocalFailure() bool { return true }
 // writer changed it since. The token manager adopts that record.
 var ErrSavedCredentialsChanged = errors.New("saved credentials changed since they were loaded")
 
+// ErrUnsupportedCredentialPlatform reports that local saved-credential
+// persistence is unavailable on the current platform.
+var ErrUnsupportedCredentialPlatform = errors.New("unsupported credential file platform")
+
 // ClientApp is the Twitch application a credential was issued to. Secret is
 // empty when the application is a public client or when no secret was
 // configured; `twi login` never saves one. twi cannot tell the two apart:

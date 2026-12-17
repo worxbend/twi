@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -132,5 +133,58 @@ func TestLockHeldRejectsUnsafeLockFiles(t *testing.T) {
 	}
 	if _, err := privatefs.TryLock(open); !errors.Is(err, privatefs.ErrInsecure) {
 		t.Fatalf("TryLock(0644 lock) = %v, want ErrInsecure", err)
+	}
+}
+
+func TestFileLockUnlockNilZeroAndDouble(t *testing.T) {
+	t.Parallel()
+	var nilLock *privatefs.FileLock
+	if err := nilLock.Unlock(); err != nil {
+		t.Fatalf("nil Unlock = %v, want nil", err)
+	}
+	var zeroLock privatefs.FileLock
+	if err := zeroLock.Unlock(); err != nil {
+		t.Fatalf("zero Unlock = %v, want nil", err)
+	}
+
+	path := filepath.Join(resolvedTempDir(t), "double.lock")
+	held, err := privatefs.Lock(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Lock = %v, want nil", err)
+	}
+	if err := held.Unlock(); err != nil {
+		t.Fatalf("first Unlock = %v, want nil", err)
+	}
+	if err := held.Unlock(); err != nil {
+		t.Fatalf("second Unlock = %v, want nil", err)
+	}
+}
+
+func TestLockPreCanceledDoesNotCreateFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(resolvedTempDir(t), "canceled.lock")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	lock, err := privatefs.Lock(ctx, path)
+	if !errors.Is(err, context.Canceled) || lock != nil {
+		t.Fatalf("Lock(canceled) = %v, %v; want nil, context.Canceled", lock, err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("pre-canceled Lock created lock file: %v", err)
+	}
+}
+
+func TestLockRejectsFIFOWithoutBlocking(t *testing.T) {
+	t.Parallel()
+	fifo := filepath.Join(resolvedTempDir(t), "pipe.lock")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("Mkfifo: %v", err)
+	}
+	if _, err := privatefs.TryLock(fifo); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("TryLock(fifo) = %v, want ErrInsecure", err)
+	}
+	if _, err := privatefs.LockHeld(fifo); !errors.Is(err, privatefs.ErrInsecure) {
+		t.Fatalf("LockHeld(fifo) = %v, want ErrInsecure", err)
 	}
 }

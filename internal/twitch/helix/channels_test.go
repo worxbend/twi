@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
@@ -162,4 +163,35 @@ func TestHelixChannelsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 		t.Fatal("GetChannelInformation error = nil, want API error")
 	}
 	assertTokenValidatorErrorDoesNotLeak(t, err, "oauth:access-token", "access-token", "Bearer bearer-secret", "bearer-secret")
+}
+
+func TestHelixChannelsClientSanitizesDisplayFields(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"broadcaster_id":"123","broadcaster_login":"\u001b[31malpha\u202e","broadcaster_name":"\u001b]0;x\u0007Alpha","game_id":"509658","game_name":"Just\u202eChatting","title":"Hi\u001b[2J","broadcaster_language":"\u001b]0;lang\u0007en\u202e","tags":["\u001b[31mEng"]}]}`)
+	}))
+	defer server.Close()
+
+	client := NewChannelsClient(ChannelsClientConfig{Endpoint: server.URL})
+	info, err := client.GetChannelInformation(t.Context(), "123")
+	if err != nil {
+		t.Fatalf("GetChannelInformation error = %v", err)
+	}
+	want := broadcast.ChannelInfo{
+		BroadcasterID:    "123",
+		BroadcasterLogin: "[31malpha",
+		BroadcasterName:  "]0;xAlpha",
+		GameID:           "509658",
+		GameName:         "JustChatting",
+		Title:            "Hi[2J",
+		Language:         "]0;langen",
+		Tags:             []string{"[31mEng"},
+	}
+	if !reflect.DeepEqual(info, want) {
+		t.Fatalf("info = %#v, want %#v", info, want)
+	}
+	for _, field := range []string{info.BroadcasterLogin, info.BroadcasterName, info.GameName, info.Title, info.Language, info.Tags[0]} {
+		if textsafe.NeedsSanitizing(field) {
+			t.Fatalf("field %q is not display-safe", field)
+		}
+	}
 }

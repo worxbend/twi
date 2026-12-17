@@ -50,6 +50,7 @@ type clientLifecycle struct {
 	connectDone chan struct{}
 	sessionDone chan struct{}
 	leaseErr    error
+	stopErr     error
 }
 
 func (l *clientLifecycle) isClosed() bool {
@@ -158,7 +159,6 @@ func NewClient(cfg Config) (*Client, error) {
 // running inside startSession or its maintenance goroutines must call stop
 // rather than Close to avoid self-deadlock.
 func (c *Client) stop() error {
-	var err error
 	c.closeOnce.Do(func() {
 		c.mu.Lock()
 		close(c.done)
@@ -169,13 +169,13 @@ func (c *Client) stop() error {
 			cancel()
 		}
 		if client != nil {
-			err = client.Disconnect()
-			if errors.Is(err, gempir.ErrConnectionIsNotOpen) {
-				err = nil
+			err := client.Disconnect()
+			if !errors.Is(err, gempir.ErrConnectionIsNotOpen) {
+				c.stopErr = err
 			}
 		}
 	})
-	return err
+	return c.stopErr
 }
 
 func recordLeaseErr(c *Client, err error) {

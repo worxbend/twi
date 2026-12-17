@@ -2,7 +2,9 @@ package irc
 
 import (
 	"strings"
+	"unicode/utf8"
 
+	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -43,15 +45,31 @@ func sanitizeText(text string) string {
 }
 
 func truncateChatMessage(text string) string {
-	runes := []rune(text)
-	if len(runes) <= twitch.MaxChatMessageRunes {
+	if utf8.RuneCountInString(text) <= twitch.MaxChatMessageRunes {
 		return text
 	}
-	action := len(runes) > 0 && runes[0] == ctcpDelimiter &&
-		runes[len(runes)-1] == ctcpDelimiter
-	if !action {
-		return string(runes[:twitch.MaxChatMessageRunes])
+	action := len(text) >= 2 && text[0] == ctcpDelimiter && text[len(text)-1] == ctcpDelimiter
+	limit := twitch.MaxChatMessageRunes
+	if action {
+		// Leave room to close the CTCP wrapper.
+		limit--
 	}
-	// Leave room to close the CTCP wrapper.
-	return string(runes[:twitch.MaxChatMessageRunes-1]) + string(ctcpDelimiter)
+	end := 0
+	used := 0
+	state := -1
+	rest := text
+	for rest != "" {
+		var cluster string
+		cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+		count := utf8.RuneCountInString(cluster)
+		if used+count > limit {
+			break
+		}
+		used += count
+		end += len(cluster)
+	}
+	if !action {
+		return text[:end]
+	}
+	return text[:end] + string(ctcpDelimiter)
 }

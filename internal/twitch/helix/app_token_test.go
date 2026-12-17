@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/secret"
 )
@@ -128,5 +129,43 @@ func TestAppTokenDecodeErrorsPreserveCause(t *testing.T) {
 	}
 	if err := client.Validate(context.Background(), secret.NewSecret("fake-app")); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Validate decode error = %v, want context.Canceled in chain", err)
+	}
+}
+
+func TestAppTokenClientUsesInjectedNowAndZeroValueDoesNotPanic(t *testing.T) {
+	t.Parallel()
+	fixedNow := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			_, _ = w.Write([]byte(`{"access_token":"fake-app","token_type":"bearer","expires_in":1800}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"client_id":"client","expires_in":1800}`))
+	}))
+	defer server.Close()
+
+	client := NewAppTokenClient(AppTokenConfig{
+		ClientID:     "client",
+		ClientSecret: secret.NewSecret("fake-secret"),
+		TokenURL:     server.URL + "/token",
+		ValidateURL:  server.URL + "/validate",
+		Now:          func() time.Time { return fixedNow },
+	})
+	_, expiresAt, err := client.Acquire(context.Background())
+	if err != nil {
+		t.Fatalf("Acquire error = %v", err)
+	}
+	if want := fixedNow.Add(1800 * time.Second); !expiresAt.Equal(want) {
+		t.Fatalf("expiresAt = %v, want %v", expiresAt, want)
+	}
+
+	var zero AppTokenClient
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := zero.Acquire(ctx); err == nil {
+		t.Fatal("zero AppTokenClient.Acquire = nil, want error")
+	}
+	if err := zero.Validate(ctx, secret.NewSecret("fake-app")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("zero AppTokenClient.Validate = %v, want context.Canceled", err)
 	}
 }

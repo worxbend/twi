@@ -74,21 +74,34 @@ func appendRecords(t *testing.T, s *Store, batch []automation.Record) {
 // once-per-batch legacy-notice count.
 func TestPerReplyLookupsDoNotScanChannel(t *testing.T) {
 	s := openPerfStore(t)
-	for name, query := range map[string]string{
-		"reply parent deleted":         replyParentDeletedSQL,
-		"reply parent behind boundary": replyParentBoundarySQL,
-	} {
-		t.Run(name, func(t *testing.T) {
-			assertNoChannelScan(t, s.db, query, "perf", "m1", "perf", "m1")
+	cases := []struct {
+		name  string
+		query string
+		args  []any
+	}{
+		{name: "reply parent state", query: replyParentStateSQL, args: []any{"perf", "m1"}},
+		{name: "channel has boundary", query: channelHasBoundarySQL, args: []any{"perf"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assertNoChannelScan(t, s.db, tc.query, tc.args...)
 		})
 	}
 }
 
 // TestBatchRefreshesLegacyNoticeFact pins the batchFacts invalidation: once a
-// record in a batch erases a legacy notice, later replies in the same batch
-// must lose their parent preview, as they would in a batch of their own.
+// record in a batch erases a legacy notice, later replies to an unseen parent
+// in the same batch must lose their parent preview, as they would in a batch
+// of their own.
 func TestBatchRefreshesLegacyNoticeFact(t *testing.T) {
 	at := time.Now().UTC()
+	delSub := automation.Record{
+		Type:            "message_deleted",
+		Channel:         automation.Channel{ID: "alpha", Login: "alpha"},
+		TargetMessageID: "sub",
+		EventAt:         at,
+		ReceivedAt:      at,
+	}
 	cases := []struct {
 		name  string
 		setup []automation.Record
@@ -96,23 +109,23 @@ func TestBatchRefreshesLegacyNoticeFact(t *testing.T) {
 	}{
 		{
 			name:  "deleted legacy notice stored mid-batch",
-			setup: []automation.Record{{Type: "user_banned", Channel: automation.Channel{ID: "alpha", Login: "alpha"}, TargetUserID: "noticer", EventAt: at, ReceivedAt: at}},
-			erase: legacyNotice("", at.Add(-time.Second)),
+			setup: []automation.Record{delSub},
+			erase: legacyNotice("sub", at.Add(-time.Second)),
 		},
 		{
 			name:  "moderation erases a stored legacy notice mid-batch",
 			setup: []automation.Record{legacyNotice("sub", at.Add(-time.Second))},
-			erase: automation.Record{Type: "user_banned", Channel: automation.Channel{ID: "alpha", Login: "alpha"}, TargetUserID: "noticer", EventAt: at, ReceivedAt: at},
+			erase: delSub,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := fixture(t)
 			ctx := context.Background()
-			if _, err := s.AppendBatch(ctx, append([]automation.Record{message("alpha", "parent", at.Add(-time.Minute))}, tc.setup...)); err != nil {
+			if _, err := s.AppendBatch(ctx, tc.setup); err != nil {
 				t.Fatal(err)
 			}
-			results, err := s.AppendBatch(ctx, []automation.Record{replyTo("parent", "before", at), tc.erase, replyTo("parent", "after", at)})
+			results, err := s.AppendBatch(ctx, []automation.Record{replyTo("unseen", "before", at), tc.erase, replyTo("unseen", "after", at)})
 			if err != nil {
 				t.Fatal(err)
 			}

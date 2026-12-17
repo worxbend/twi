@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
@@ -32,22 +33,16 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	c.mu.Unlock()
 	defer close(connectDone)
 
-	lease, channelCount, err := c.reserveInitialLease(runCtx)
+	lease, leased, err := c.reserveInitialLease(runCtx)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	c.mu.Lock()
-	if c.isClosed() {
-		c.mu.Unlock()
-		recordLeaseErr(c, lease.Close())
+	client, channelCount, err := installInitialLease(runCtx, c, lease, leased)
+	if err != nil {
 		cancel()
-		return nil, gempir.ErrClientDisconnected
+		return nil, err
 	}
-	c.channelLease = lease
-	c.sessionDone = make(chan struct{})
-	client := c.client
-	c.mu.Unlock()
 
 	if reclaimed := lease.ReclaimedCount(); reclaimed > 0 {
 		c.logger.Log(runCtx, "twitch.quota.stale_channel_leases_reclaimed", slog.Int("leases", reclaimed))
@@ -61,16 +56,54 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 }
 
 // reserveInitialLease leases the configured channels for this account and
-// reports how many channels it leased.
-func (c *Client) reserveInitialLease(ctx context.Context) (*heldLease, int, error) {
+// reports which channels it leased.
+func (c *Client) reserveInitialLease(ctx context.Context) (*heldLease, []string, error) {
 	c.mu.RLock()
 	initialChannels := append([]string(nil), c.channels...)
 	c.mu.RUnlock()
 	store, err := c.ports.reserveChannels(ctx, strings.ToLower(c.username), initialChannels)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
-	return newHeldLease(store), len(initialChannels), nil
+	return newHeldLease(store), initialChannels, nil
+}
+
+// installInitialLease extends lease with any channels joined while
+// reserveInitialLease was in flight, then publishes the lease under c.mu.
+func installInitialLease(ctx context.Context, c *Client, lease *heldLease, leased []string) (chatSession, int, error) {
+	for {
+		c.mu.Lock()
+		if c.isClosed() {
+			c.mu.Unlock()
+			recordLeaseErr(c, lease.Close())
+			return nil, 0, gempir.ErrClientDisconnected
+		}
+		extra := unleasedChannels(c.channels, leased)
+		if len(extra) == 0 {
+			c.channelLease = lease
+			c.sessionDone = make(chan struct{})
+			client := c.client
+			count := len(c.channels)
+			c.mu.Unlock()
+			return client, count, nil
+		}
+		c.mu.Unlock()
+		if err := lease.Add(ctx, extra); err != nil {
+			recordLeaseErr(c, lease.Close())
+			return nil, 0, err
+		}
+		leased = union(leased, extra)
+	}
+}
+
+func unleasedChannels(current, leased []string) []string {
+	var extra []string
+	for _, channel := range current {
+		if !slices.Contains(leased, channel) {
+			extra = append(extra, channel)
+		}
+	}
+	return extra
 }
 
 // startSession owns one Connect: it runs the session until it ends, with

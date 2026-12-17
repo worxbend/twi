@@ -30,7 +30,7 @@ func (s *session) follow(ctx context.Context) error {
 
 // poll is one follow step. done reports that the follow ended.
 func (s *session) poll(ctx context.Context) (done bool, err error) {
-	if s.req.Idle > 0 && s.now().Sub(s.lastOutput) >= s.req.Idle {
+	if s.req.Idle > 0 && s.clock().Sub(s.lastOutput) >= s.req.Idle {
 		return true, nil
 	}
 	if err = s.r.ValidatePosition(ctx, s.position); err != nil {
@@ -46,10 +46,10 @@ func (s *session) poll(ctx context.Context) (done bool, err error) {
 	if err != nil {
 		return true, fail(CauseRead, err)
 	}
-	s.position = next
 	if done, err = s.emit(ctx, records); done || err != nil {
 		return true, err
 	}
+	s.position = next
 	if err = s.checkpoint(s.position); err != nil {
 		return true, err
 	}
@@ -60,8 +60,9 @@ func (s *session) poll(ctx context.Context) (done bool, err error) {
 // coverage since the run's start has a gap, and stops the follow on one
 // unless the query allows partial history.
 func (s *session) checkCapture(ctx context.Context) error {
-	healthErr := s.cov.Healthy(ctx, s.q.Channels, s.now())
-	coverageErr := s.cov.CheckCoverage(ctx, s.q.Channels, s.req.Start, s.now())
+	now := s.clock()
+	healthErr := s.cov.Healthy(ctx, s.q.Channels, now)
+	coverageErr := s.cov.CheckCoverage(ctx, s.q.Channels, s.req.Start, now)
 	for _, issue := range []error{healthErr, coverageErr} {
 		if issue == nil {
 			continue
@@ -85,7 +86,7 @@ func (s *session) checkCapture(ctx context.Context) error {
 // a recorder commits its batches asynchronously, so such a record can
 // become durable after Until.
 func (s *session) atUntil(ctx context.Context) (done bool, err error) {
-	if s.q.Until.IsZero() || s.now().Before(s.q.Until) {
+	if s.q.Until.IsZero() || s.clock().Before(s.q.Until) {
 		return false, nil
 	}
 	settled, err := s.settled(ctx)
@@ -114,7 +115,7 @@ func (s *session) settled(ctx context.Context) (bool, error) {
 		if past {
 			continue
 		}
-		live, err := s.healthy(ctx, channel, s.now())
+		live, err := s.healthy(ctx, channel, s.clock())
 		if err != nil || live {
 			return false, err
 		}
@@ -152,6 +153,9 @@ func (s *session) finish(ctx context.Context) error {
 		return fail(CauseRead, err)
 	}
 	for s.position < high {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if done, err := s.page(ctx, high); done || err != nil {
 			return err
 		}

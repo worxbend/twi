@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
 // HTTPError retains safe server status and quota information through error wrapping.
@@ -76,6 +74,13 @@ func normalizeRetryPolicy(p *RetryPolicy) RetryPolicy {
 	return value
 }
 
+func (p RetryPolicy) now() time.Time {
+	if p.Now != nil {
+		return p.Now()
+	}
+	return time.Now()
+}
+
 // next reports how long to wait before retrying after failure, or false when
 // the caller should return failure now: it is not retryable, waiting is off,
 // attempts are spent, the delay exceeds MaxDelay, or the wait would outlast
@@ -85,7 +90,7 @@ func (p RetryPolicy) next(ctx context.Context, failure *HTTPError, attempt int, 
 	if !retryable(failure) || !p.Wait || attempt >= p.MaxRetries {
 		return 0, false
 	}
-	delay := rateDelay(failure, p.Now())
+	delay := rateDelay(failure, p.now())
 	if delay > p.MaxDelay {
 		return 0, false
 	}
@@ -150,13 +155,8 @@ func (t transport) httpError(resp *http.Response, labels errorLabels) *HTTPError
 	}
 	// Both the request's token and the current live token are private: rotation may
 	// have happened while this request was in flight.
-	secrets := []secret.Secret{secret.NewSecret(t.token()), secret.NewSecret(twitch.BareAccessToken(t.token()))}
-	if resp.Request != nil {
-		old := strings.TrimPrefix(resp.Request.Header.Get("Authorization"), "Bearer ")
-		secrets = append(secrets, secret.NewSecret(old))
-	}
-	detail = secret.NewRedactor(secrets...).RedactDisplay(detail)
-	delay, reset, remaining, limit := quotaHeaders(resp.Header, t.retry.Now())
+	detail = secret.NewRedactor(requestAuthSecrets(t.token(), resp.Request)...).RedactDisplay(detail)
+	delay, reset, remaining, limit := quotaHeaders(resp.Header, t.retry.now())
 	ambiguous := resp.StatusCode >= 500 && resp.Request != nil && resp.Request.Method != http.MethodGet && resp.Request.Method != http.MethodHead
 	return &HTTPError{Operation: labels.action, Endpoint: labels.endpoint, StatusCode: resp.StatusCode, Detail: detail, RetryAfter: delay, RateLimitReset: reset, RateLimitRemaining: remaining, RateLimitLimit: limit, Ambiguous: ambiguous}
 }

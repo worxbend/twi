@@ -98,3 +98,16 @@ func assertCredentialErrorDoesNotLeak(t *testing.T, err error, secrets ...string
 		}
 	}
 }
+
+func TestErrUnsupportedCredentialFilePlatformMatchesAuthSentinel(t *testing.T) {
+	t.Parallel()
+	if got := ErrUnsupportedCredentialFilePlatform.Error(); got != "unsupported credential file platform" {
+		t.Fatalf("ErrUnsupportedCredentialFilePlatform.Error() = %q, want %q", got, "unsupported credential file platform")
+	}
+	if !errors.Is(ErrUnsupportedCredentialFilePlatform, auth.ErrUnsupportedCredentialPlatform) {
+		t.Fatalf("storage sentinel does not match auth.ErrUnsupportedCredentialPlatform")
+	}
+	if !errors.Is(auth.ErrUnsupportedCredentialPlatform, ErrUnsupportedCredentialFilePlatform) {
+		t.Fatalf("auth sentinel does not match storage.ErrUnsupportedCredentialFilePlatform")
+	}
+}

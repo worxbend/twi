@@ -35,7 +35,7 @@ func BenchmarkLeaseHeartbeat(b *testing.B) {
 	b.Cleanup(func() { _ = lease.Close() })
 	for b.Loop() {
 		lease.mu.Lock()
-		err := lease.update(context.Background(), lease.channels, false)
+		err := lease.saveChannels(context.Background(), lease.channels)
 		lease.mu.Unlock()
 		if err != nil {
 			b.Fatal(err)

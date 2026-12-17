@@ -3,10 +3,13 @@ package auth
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/secret"
 )
@@ -127,4 +130,35 @@ func TestNoRedirectClientAvoidsDefaultClientAndNeverMutatesCaller(t *testing.T) 
 	if err := copied.CheckRedirect(nil, nil); err != http.ErrUseLastResponse {
 		t.Fatalf("copied CheckRedirect = %v, want http.ErrUseLastResponse", err)
 	}
+}
+
+func TestValidateAccessTokenClampsExpiresInOverflowAndSanitizesFields(t *testing.T) {
+	now := time.Date(2026, 7, 2, 14, 0, 0, 0, time.UTC)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w,
+			`{"client_id":"\u001b[31mclient-id\u202e","login":"viewer","scopes":["chat:read","\u001b[32mchat:edit\u0007"],"user_id":"42","expires_in":%d}`,
+			int64(math.MaxInt64),
+		)
+	}))
+	defer server.Close()
+
+	flow := NewTwitchOAuthLoginFlow(TwitchOAuthLoginFlowConfig{
+		ValidateEndpoint: server.URL,
+		Now:              func() time.Time { return now },
+	})
+	validated, err := flow.validateAccessToken(context.Background(), secret.NewSecret("access-token"), secret.NewRedactor())
+	if err != nil {
+		t.Fatalf("validateAccessToken error = %v", err)
+	}
+	if !validated.ExpiresAt.After(now) {
+		t.Fatalf("ExpiresAt = %v, want clamped future time after %v", validated.ExpiresAt, now)
+	}
+	if validated.ClientID != "[31mclient-id" {
+		t.Fatalf("ClientID = %q, want %q", validated.ClientID, "[31mclient-id")
+	}
+	wantScopes := []Scope{"chat:read", "[32mchat:edit"}
+	if !reflect.DeepEqual(validated.Scopes, wantScopes) {
+		t.Fatalf("Scopes = %#v, want %#v", validated.Scopes, wantScopes)
+	}
+	assertTextDoesNotLeak(t, validated.ClientID+strings.Join(ScopeValues(validated.Scopes), " "), "\x1b", "\x07", "\u202e")
 }

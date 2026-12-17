@@ -20,7 +20,7 @@ var _ broadcast.StreamLookup = (*StreamsClient)(nil)
 
 // NewStreamsClient creates a StreamLookup backed by Twitch Helix HTTP.
 // The returned client performs no network I/O until GetStreams is called.
-func NewStreamsClient(cfg StreamsClientConfig) *StreamsClient {
+func NewStreamsClient(cfg ClientConfig) *StreamsClient {
 	return &StreamsClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixStreamsURL),
 		transport: newTransport(cfg),

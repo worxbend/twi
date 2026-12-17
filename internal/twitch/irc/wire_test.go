@@ -197,3 +197,65 @@ func TestWriteLine(t *testing.T) {
 		})
 	}
 }
+
+// TestDialTLSAddrBoundsStalledHandshake verifies that dialTLSAddr (used by
+// dialTwitchIRC) bounds a stalled TLS handshake to timeout and still honors
+// an earlier caller context deadline.
+func TestDialTLSAddrBoundsStalledHandshake(t *testing.T) {
+	t.Parallel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := make(chan net.Conn, 4)
+	t.Cleanup(func() {
+		_ = listener.Close()
+		for {
+			select {
+			case conn := <-accepted:
+				_ = conn.Close()
+			default:
+				return
+			}
+		}
+	})
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			accepted <- conn
+		}
+	}()
+
+	t.Run("bounds stalled TLS handshake by dial timeout", func(t *testing.T) {
+		started := time.Now()
+		conn, err := dialTLSAddr(context.Background(), listener.Addr().String(), 60*time.Millisecond)
+		if conn != nil {
+			_ = conn.Close()
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("dialTLSAddr err = %v, want context.DeadlineExceeded", err)
+		}
+		if elapsed := time.Since(started); elapsed > 2*time.Second {
+			t.Fatalf("dialTLSAddr took %s, expected prompt timeout", elapsed)
+		}
+	})
+
+	t.Run("respects earlier caller deadline", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
+		started := time.Now()
+		conn, err := dialTLSAddr(ctx, listener.Addr().String(), 5*time.Second)
+		if conn != nil {
+			_ = conn.Close()
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("dialTLSAddr err = %v, want context.DeadlineExceeded", err)
+		}
+		if elapsed := time.Since(started); elapsed > 2*time.Second {
+			t.Fatalf("dialTLSAddr took %s, did not respect earlier caller deadline", elapsed)
+		}
+	})
+}

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
@@ -368,5 +369,59 @@ func TestIRCClientRequestsMembershipCapability(t *testing.T) {
 		if !requested {
 			t.Errorf("capability %q not requested; got %v", capability, real.Capabilities)
 		}
+	}
+}
+
+func TestManagedSessionAfterFuncCancelsBlockedReadCleanly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		session, server := managedPipe(t, nil)
+		ctx, cancel := context.WithCancel(t.Context())
+		result := make(chan error, 1)
+		go func() { result <- session.ConnectContext(ctx) }()
+		initialSetup(t, server)
+		fmt.Fprint(server, ":tmi.twitch.tv 001 viewer :Welcome\r\n")
+		synctest.Wait()
+		cancel()
+		if err := <-result; !errors.Is(err, context.Canceled) {
+			t.Fatalf("ConnectContext err = %v, want context.Canceled", err)
+		}
+	})
+}
+
+func TestManagedSessionJoinRespectsSessionDone(t *testing.T) {
+	t.Parallel()
+	session := newManagedSession("viewer", "oauth:test-token", nil, nil, nil)
+	done := make(chan struct{})
+	close(done)
+	session.registered = true
+	session.sessionDone = done
+	for range cap(session.joins) {
+		session.joins <- "filled"
+	}
+	session.Join("alpha")
+	if session.terminal != nil {
+		t.Fatalf("Join on ended session overwrote terminal = %v, want nil", session.terminal)
+	}
+}
+
+func TestManagedSessionAnswerWireStripsControlCharsFromPong(t *testing.T) {
+	t.Parallel()
+	session := newManagedSession("viewer", "oauth:test-token", nil, nil, nil)
+	consumed := session.answerWire(context.Background(), &gempir.PingMessage{
+		Message: "tmi.twitch.tv\r\nPRIVMSG #victim :injected\x00\u0085",
+	})
+	if !consumed {
+		t.Fatal("PING was not consumed")
+	}
+	select {
+	case line := <-session.controls:
+		if strings.ContainsAny(line, "\r\n\x00\u0085") {
+			t.Fatalf("PONG payload retained control characters: %q", line)
+		}
+		if want := "PONG :tmi.twitch.tvPRIVMSG #victim :injected"; line != want {
+			t.Fatalf("PONG line = %q, want %q", line, want)
+		}
+	default:
+		t.Fatal("answerWire did not enqueue PONG")
 	}
 }

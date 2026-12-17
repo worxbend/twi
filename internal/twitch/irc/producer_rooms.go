@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
@@ -164,6 +165,9 @@ func (p *Producer) leaseRoom(ctx context.Context, s *producerSession, channel st
 	if err != nil {
 		return err
 	}
+	if lease == nil {
+		return nil
+	}
 	s.roomsMu.Lock()
 	if s.closed {
 		s.roomsMu.Unlock()
@@ -171,6 +175,14 @@ func (p *Producer) leaseRoom(ctx context.Context, s *producerSession, channel st
 		return p.sessionClosedError()
 	}
 	s.lease = lease
+	stopWatch := s.leaseStop
+	s.wg.Go(func() {
+		select {
+		case <-lease.Errors():
+			p.closeSession(s)
+		case <-stopWatch:
+		}
+	})
 	s.roomsMu.Unlock()
 	return nil
 }
@@ -229,7 +241,10 @@ func (p *Producer) readSession(session *producerSession) {
 	reader := newLineScanner(session.conn)
 	timeout := p.readTimeout()
 	for {
-		_ = session.conn.SetReadDeadline(time.Now().Add(timeout))
+		if err := session.conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+			session.signalWelcome(twitch.NewSafeError("IRC connection closed before registration", err))
+			return
+		}
 		if !reader.Scan() {
 			break
 		}
@@ -242,4 +257,28 @@ func (p *Producer) readSession(session *producerSession) {
 		readErr = io.EOF
 	}
 	session.signalWelcome(twitch.NewSafeError("IRC connection closed before registration", readErr))
+}
+
+// signalWelcome reports the registration outcome to connect; only the first
+// outcome counts.
+func (s *producerSession) signalWelcome(err error) {
+	select {
+	case s.welcome <- err:
+	default:
+	}
+}
+
+func producerCommand(line string) (string, []string) {
+	fields := strings.Fields(line)
+	index := 0
+	if index < len(fields) && strings.HasPrefix(fields[index], "@") {
+		index++
+	}
+	if index < len(fields) && strings.HasPrefix(fields[index], ":") {
+		index++
+	}
+	if index >= len(fields) {
+		return "", nil
+	}
+	return fields[index], fields[index+1:]
 }

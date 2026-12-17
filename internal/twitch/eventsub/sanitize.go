@@ -42,11 +42,13 @@ func sanitizeUserNotice(notice twitch.UserNotice) twitch.UserNotice {
 }
 
 func sanitizeModeration(event twitch.ModerationEvent) twitch.ModerationEvent {
+	event.Action = textsafe.Display(event.Action)
 	event.ModeratorLogin = textsafe.Display(event.ModeratorLogin)
 	event.ModeratorName = textsafe.Display(event.ModeratorName)
 	event.TargetLogin = textsafe.Display(event.TargetLogin)
 	event.TargetName = textsafe.Display(event.TargetName)
 	event.Reason = textsafe.Display(event.Reason)
+	event.Text = textsafe.Display(event.Text)
 	event.Parameters = sanitizeValues(event.Parameters)
 	return event
 }

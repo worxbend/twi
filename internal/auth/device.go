@@ -128,13 +128,14 @@ func (f *TwitchDeviceLogin) WaitDevice(parent context.Context, request LoginRequ
 	defer cancel()
 	interval := challenge.Interval
 	app := ClientApp{ID: request.ClientID, Secret: request.ClientSecret}
+	redactor := secret.NewRedactor(request.ClientSecret, challenge.DeviceCode, challenge.UserCode)
 	for {
 		if err := f.wait(ctx, interval); err != nil {
 			return LoginResult{}, err
 		}
 		tokens, err := f.oauth.tokens.PollDevice(ctx, app, challenge.DeviceCode, request.RequiredScopes())
 		if refusal, ok := errors.AsType[*TokenStatusError](err); ok {
-			action, stop := classifyDevicePollError(refusal)
+			action, stop := classifyDevicePollError(refusal, redactor)
 			switch action {
 			case devicePollRetry:
 				continue

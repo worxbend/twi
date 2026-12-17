@@ -30,7 +30,7 @@ var _ broadcast.FollowerLookup = (*FollowersClient)(nil)
 // NewFollowersClient creates a FollowerLookup backed by Twitch Helix
 // HTTP. The returned client performs no network I/O until
 // GetChannelFollowers is called.
-func NewFollowersClient(cfg FollowersClientConfig) *FollowersClient {
+func NewFollowersClient(cfg ClientConfig) *FollowersClient {
 	return &FollowersClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixChannelFollowersURL),
 		transport: newTransport(cfg),
@@ -76,7 +76,7 @@ func (c *FollowersClient) GetChannelFollowers(ctx context.Context, broadcasterID
 		followedAt, _ := time.Parse(time.RFC3339, item.FollowedAt)
 		followers = append(followers, broadcast.Follower{
 			UserID:     strings.TrimSpace(item.UserID),
-			UserLogin:  strings.TrimSpace(item.UserLogin),
+			UserLogin:  strings.TrimSpace(textsafe.Display(item.UserLogin)),
 			UserName:   textsafe.Display(strings.TrimSpace(item.UserName)),
 			FollowedAt: followedAt,
 		})

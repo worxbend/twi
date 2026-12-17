@@ -383,3 +383,47 @@ func TestRedactorRedactsHyphenCredentialKeysAndEscSplitMarkers(t *testing.T) {
 		t.Fatalf("RedactDisplay = %q, want ESC-split markers redacted without controls", got)
 	}
 }
+
+func TestRedactorRedactsEmbeddedURLUserinfo(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"https", "open https://user:secretpass@example.com/path", "open https://%3Credacted%3E@example.com/path"},
+		{"ws", "dial ws://user:secretpass@irc-ws.example:80/ws", "dial ws://%3Credacted%3E@irc-ws.example:80/ws"},
+		{"wss", "dial wss://user:secretpass@eventsub.example/ws", "dial wss://%3Credacted%3E@eventsub.example/ws"},
+		{"irc", "dial irc://user:secretpass@irc.chat.twitch.tv:6667", "dial irc://%3Credacted%3E@irc.chat.twitch.tv:6667"},
+		{"ircs punctuation", "dial (ircs://user:secretpass@irc.example:6697).", "dial (ircs://%3Credacted%3E@irc.example:6697)."},
+		{"userinfo and query", "https://user:secretpass@example.com/cb?access_token=tok123", "https://%3Credacted%3E@example.com/cb?access_token=" + RedactedSecret},
+		{"clean url", "https://example.com/path", "https://example.com/path"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NewRedactor().Redact(tc.input); got != tc.want {
+				t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+	got := NewRedactor().WithPlaceholder("[redacted]").Redact("https://user:secretpass@example.com/path")
+	if strings.Contains(got, "secretpass") || !strings.Contains(got, "%5Bredacted%5D@") {
+		t.Fatalf("Redact with placeholder = %q, want encoded custom placeholder", got)
+	}
+}
+
+func TestRedactorRedactsAuthorizationBasicHeader(t *testing.T) {
+	for _, tc := range []struct{ name, input, want string }{
+		{"header", "Authorization: Basic dXNlcjpwYXNz==", "Authorization: Basic " + RedactedSecret},
+		{"lower case", "authorization: basic dXNlcjpwYXNz", "authorization: basic " + RedactedSecret},
+		{"no space after colon", "Authorization:Basic dXNlcjpwYXNz", "Authorization:Basic " + RedactedSecret},
+		{"json", `{"Authorization":"Basic dXNlcjpwYXNz"}`, `{"Authorization":"Basic ` + RedactedSecret + `"}`},
+		{"spaced json", `{"Authorization": "Basic dXNlcjpwYXNz"}`, `{"Authorization": "Basic ` + RedactedSecret + `"}`},
+		{"param", "authorization=Basic%20dXNlcjpwYXNz", "authorization=Basic%20" + RedactedSecret},
+		{"prose", "Basic authentication failed", "Basic authentication failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NewRedactor().Redact(tc.input); got != tc.want {
+				t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}

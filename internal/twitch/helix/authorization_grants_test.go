@@ -2,12 +2,14 @@ package helix
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestAppGrantLookupIsExplicitAndBounded(t *testing.T) {
@@ -29,5 +31,33 @@ func TestAppGrantLookupIsExplicitAndBounded(t *testing.T) {
 	}
 	if _, err := client.GetGrants(context.Background(), make([]string, 11)); err == nil {
 		t.Fatal("unbounded grant query")
+	}
+}
+
+func TestAuthorizationClientGetGrantsClassifiesAuthFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		status   int
+		wantAuth bool
+	}{
+		{http.StatusUnauthorized, true},
+		{http.StatusForbidden, true},
+		{http.StatusBadRequest, false},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+			}))
+			defer server.Close()
+			client := NewAuthorizationClient(ClientConfig{Endpoint: server.URL, OAuthToken: "app-token"})
+			_, err := client.GetGrants(context.Background(), []string{"sender"})
+			httpErr, ok := errors.AsType[*HTTPError](err)
+			if !ok || httpErr.StatusCode != tc.status {
+				t.Fatalf("GetGrants error = %v, want *HTTPError with status %d", err, tc.status)
+			}
+			if errors.Is(err, twitch.ErrAuthFailed) != tc.wantAuth {
+				t.Fatalf("errors.Is(%v, twitch.ErrAuthFailed) = %v, want %v", err, !tc.wantAuth, tc.wantAuth)
+			}
+		})
 	}
 }

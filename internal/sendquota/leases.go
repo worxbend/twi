@@ -4,10 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,10 +16,18 @@ import (
 var ErrChannelLimit = errors.New("account concurrent channel limit exceeded")
 var ErrLeaseClosed = errors.New("channel lease closed")
 
-const leaseStaleAfter = 30 * time.Second
+const (
+	leaseStaleAfter        = 30 * time.Second
+	leaseHeartbeatInterval = 5 * time.Second
+	leaseUpdateTimeout     = 3 * time.Second
+	leaseNonceBytes        = 16
+	leaseIDHexLength       = leaseNonceBytes * 2
+	maxChannelLeases       = 1000
+	leaseJournalLimit      = 1 << 20
+)
 
 var leaseJournal = journalFile{
-	limit:     1 << 20,
+	limit:     leaseJournalLimit,
 	insecure:  "invalid private channel lease journal",
 	oversized: "invalid private channel lease journal",
 	invalid:   "invalid channel lease journal",
@@ -64,7 +71,7 @@ func (s *Store) ReserveChannels(ctx context.Context, account string, channels []
 	if err := ensureStateDir(dir, "channel lease directory must be private"); err != nil {
 		return nil, err
 	}
-	nonce := make([]byte, 16)
+	nonce := make([]byte, leaseNonceBytes)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
@@ -75,7 +82,7 @@ func (s *Store) ReserveChannels(ctx context.Context, account string, channels []
 		return nil, err
 	}
 	lease := &ChannelLease{path: path, id: id, now: s.clock, release: release, errors: make(chan error, 1), done: make(chan struct{})}
-	if err = lease.update(ctx, channels, false); err != nil {
+	if err = lease.saveChannels(ctx, channels); err != nil {
 		release()
 		_ = os.Remove(path + "-" + id + ".lease")
 		return nil, err
@@ -92,9 +99,7 @@ func (l *ChannelLease) Add(ctx context.Context, channels []string) error {
 	if l.closed {
 		return ErrLeaseClosed
 	}
-	next := append([]string(nil), l.channels...)
-	next = append(next, channels...)
-	return l.update(ctx, next, false)
+	return l.saveChannels(ctx, slices.Concat(l.channels, channels))
 }
 func (l *ChannelLease) Remove(ctx context.Context, channel string) error {
 	channel = twitch.ChannelKey(channel)
@@ -109,7 +114,7 @@ func (l *ChannelLease) Remove(ctx context.Context, channel string) error {
 			next = append(next, existing)
 		}
 	}
-	return l.update(ctx, next, false)
+	return l.saveChannels(ctx, next)
 }
 func (l *ChannelLease) Close() error {
 	l.closeOnce.Do(func() {
@@ -117,12 +122,12 @@ func (l *ChannelLease) Close() error {
 			l.cancel()
 			<-l.done
 		}
-		ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, stop := context.WithTimeout(context.Background(), leaseUpdateTimeout)
 		defer stop()
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		l.closed = true
-		l.closeErr = l.update(ctx, nil, true)
+		l.closeErr = l.clearLease(ctx)
 		if l.release != nil {
 			l.release()
 		}
@@ -132,7 +137,7 @@ func (l *ChannelLease) Close() error {
 }
 func (l *ChannelLease) heartbeat(ctx context.Context) {
 	defer close(l.done)
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(leaseHeartbeatInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -144,8 +149,8 @@ func (l *ChannelLease) heartbeat(ctx context.Context) {
 				l.mu.Unlock()
 				return
 			}
-			bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
-			err := l.update(bounded, l.channels, false)
+			bounded, cancel := context.WithTimeout(ctx, leaseUpdateTimeout)
+			err := l.saveChannels(bounded, l.channels)
 			cancel()
 			l.mu.Unlock()
 			if err != nil {
@@ -158,7 +163,22 @@ func (l *ChannelLease) heartbeat(ctx context.Context) {
 		}
 	}
 }
-func (l *ChannelLease) update(ctx context.Context, channels []string, remove bool) error {
+
+func (l *ChannelLease) saveChannels(ctx context.Context, channels []string) error {
+	canonical := canonicalizeChannels(channels)
+	return l.mutateJournal(ctx, func(kept []channelLeaseRecord, now time.Time) ([]channelLeaseRecord, []string) {
+		record := channelLeaseRecord{ID: l.id, PID: os.Getpid(), Channels: canonical, Heartbeat: now}
+		return append(kept, record), canonical
+	})
+}
+
+func (l *ChannelLease) clearLease(ctx context.Context) error {
+	return l.mutateJournal(ctx, func(kept []channelLeaseRecord, _ time.Time) ([]channelLeaseRecord, []string) {
+		return kept, nil
+	})
+}
+
+func (l *ChannelLease) mutateJournal(ctx context.Context, next func([]channelLeaseRecord, time.Time) ([]channelLeaseRecord, []string)) error {
 	release, err := lock(ctx, l.path+".lock")
 	if err != nil {
 		return err
@@ -173,20 +193,17 @@ func (l *ChannelLease) update(ctx context.Context, channels []string, remove boo
 	if err != nil {
 		return err
 	}
-	canonical := canonicalizeChannels(channels)
-	if !remove {
-		kept = append(kept, channelLeaseRecord{ID: l.id, PID: os.Getpid(), Channels: canonical, Heartbeat: now})
-	}
+	kept, channels := next(kept, now)
 	if countDistinctRooms(kept) > twitch.MaxJoinedChannels {
 		return ErrChannelLimit
 	}
-	if len(kept) > 1000 {
-		return errors.New("channel lease instance capacity exceeded")
+	if len(kept) > maxChannelLeases {
+		return localStateError{message: "channel lease instance capacity exceeded"}
 	}
 	if err = writeLeaseJournal(l.path, channelLeaseJournal{Leases: kept}); err != nil {
 		return err
 	}
-	l.channels = canonical
+	l.channels = channels
 	l.reclaimed += len(reclaimedIDs)
 	for _, id := range reclaimedIDs {
 		_ = os.Remove(l.path + "-" + id + ".lease")
@@ -243,28 +260,21 @@ func readLeaseJournal(path string) (channelLeaseJournal, error) {
 	if err := leaseJournal.read(path, &journal); err != nil {
 		return journal, err
 	}
-	if len(journal.Leases) > 1000 {
-		return journal, errors.New("channel lease journal capacity exceeded")
+	if len(journal.Leases) > maxChannelLeases {
+		return journal, localStateError{message: "channel lease journal capacity exceeded"}
 	}
 	for _, record := range journal.Leases {
-		if len(record.ID) != 32 || len(record.Channels) > twitch.MaxJoinedChannels {
-			return journal, errors.New("invalid channel lease record")
+		if len(record.ID) != leaseIDHexLength || len(record.Channels) > twitch.MaxJoinedChannels {
+			return journal, localStateError{message: "invalid channel lease record"}
 		}
 		if _, err := hex.DecodeString(record.ID); err != nil {
-			return journal, errors.New("invalid channel lease identity")
+			return journal, localStateError{message: "invalid channel lease identity"}
 		}
 	}
 	return journal, nil
 }
 func writeLeaseJournal(path string, journal channelLeaseJournal) error {
-	data, err := json.Marshal(journal)
-	if err != nil {
-		return err
-	}
-	if len(data) > 1<<20 {
-		return fmt.Errorf("channel lease journal exceeds 1 MiB")
-	}
-	return writeJournal(path, data)
+	return leaseJournal.write(path, journal, "channel lease journal exceeds 1 MiB")
 }
 
 func (l *ChannelLease) ReclaimedCount() int { l.mu.Lock(); defer l.mu.Unlock(); return l.reclaimed }

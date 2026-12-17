@@ -7,15 +7,12 @@ import (
 	"log/slog"
 	"net/url"
 	"reflect"
-	"regexp"
 	"strings"
 
 	"github.com/worxbend/twi/internal/secret"
 )
 
 const Redacted = secret.RedactedSecret
-
-var rawURLPattern = regexp.MustCompile(`(?i)\b(?:https?|wss?|ircs?)://[^\s"'<>]+`)
 
 // Options configures an opt-in debug logger. Secrets are explicit raw values
 // that must be removed from every string or error field before writing.
@@ -71,8 +68,7 @@ func (l Logger) Redact(value string) string {
 	if value == "" {
 		return ""
 	}
-	value = l.secrets.redact(value)
-	return redactURLsInText(value)
+	return l.secrets.redact(value)
 }
 
 // Log writes one structured debug record with an event name and sanitized
@@ -164,22 +160,6 @@ func (l Logger) safeAnyValue(value any) string {
 		return ""
 	}
 	return fmt.Sprintf("<%s>", typ.String())
-}
-
-func redactURLsInText(value string) string {
-	return rawURLPattern.ReplaceAllStringFunc(value, redactURLToken)
-}
-
-func redactURLToken(value string) string {
-	trimmed := strings.TrimRight(value, ".,);]")
-	suffix := strings.TrimPrefix(value, trimmed)
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed == nil || !parsed.IsAbs() || parsed.User == nil {
-		return value
-	}
-	clone := *parsed
-	clone.User = url.User(Redacted)
-	return clone.String() + suffix
 }
 
 func urlHasCredentialMarker(parsed *url.URL) bool {

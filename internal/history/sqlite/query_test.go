@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -200,5 +201,155 @@ func TestReadOnlySnapshotsReleaseSingleConnection(t *testing.T) {
 	}
 	if _, _, err := s.Append(ctx, message("alpha", "after-snapshots", at.Add(11*time.Second))); err != nil {
 		t.Fatalf("Append after read-only snapshot reads failed: %v", err)
+	}
+}
+
+type cancelOnCoverageQuerier struct {
+	sqlQuerier
+	cancel context.CancelFunc
+}
+
+func (q cancelOnCoverageQuerier) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	if strings.Contains(query, "capture_intervals") {
+		q.cancel()
+		return nil, ctx.Err()
+	}
+	return q.sqlQuerier.QueryContext(ctx, query, args...)
+}
+
+func TestTailBoundaryAllowPartialReturnsContextAndDBErrors(t *testing.T) {
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+
+	t.Run("canceled context before query", func(t *testing.T) {
+		s := fixture(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		sel, err := s.TailBoundary(ctx, history.Query{Channels: []string{"alpha"}, Last: 1, AllowPartial: true})
+		if !errors.Is(err, context.Canceled) || len(sel.Warnings) != 0 {
+			t.Fatalf("TailBoundary = warnings %v, err %v; want context.Canceled with no warnings", sel.Warnings, err)
+		}
+	})
+
+	t.Run("canceled context during coverage check", func(t *testing.T) {
+		s := fixture(t)
+		if _, _, err := s.Append(context.Background(), message("alpha", "m1", at)); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		out := history.TailSelection{Starts: map[string]int64{}, Received: map[string]time.Time{}, Counts: map[string]int64{}}
+		p := tailParams{query: history.Query{Channels: []string{"alpha"}, Last: 1, AllowPartial: true}, high: 1, visible: visibleMessageSQL(s.schema), now: at}
+		err := tailChannelBoundary(ctx, cancelOnCoverageQuerier{sqlQuerier: s.db, cancel: cancel}, "alpha", p, &out)
+		if !errors.Is(err, context.Canceled) || len(out.Warnings) != 0 {
+			t.Fatalf("tailChannelBoundary = warnings %v, err %v; want context.Canceled with no warnings", out.Warnings, err)
+		}
+	})
+
+	t.Run("db error during coverage check", func(t *testing.T) {
+		s := fixture(t)
+		ctx := context.Background()
+		if _, _, err := s.Append(ctx, message("alpha", "m1", at)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.ExecContext(ctx, "DROP TABLE capture_intervals"); err != nil {
+			t.Fatal(err)
+		}
+		sel, err := s.TailBoundary(ctx, history.Query{Channels: []string{"alpha"}, Last: 1, AllowPartial: true})
+		if err == nil || errors.Is(err, history.ErrIncomplete) || len(sel.Warnings) != 0 {
+			t.Fatalf("TailBoundary = warnings %v, err %v; want DB error with no warnings", sel.Warnings, err)
+		}
+	})
+}
+
+func TestCheckCoverageZeroWidthWindowAndPointGaps(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return at.Add(10 * time.Second) }
+
+	if err := s.CheckCoverage(ctx, []string{"unrecorded"}, at, at); !errors.Is(err, history.ErrIncomplete) {
+		t.Fatalf("unrecorded zero-width CheckCoverage = %v, want ErrIncomplete", err)
+	}
+
+	if err := s.BeginCapture(ctx, "alpha", "s-before", "irc", at.Add(-10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EndCapture(ctx, "s-before", at.Add(-5*time.Second), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckCoverage(ctx, []string{"alpha"}, at, at); !errors.Is(err, history.ErrIncomplete) {
+		t.Fatalf("uncovered instant CheckCoverage = %v, want ErrIncomplete", err)
+	}
+
+	if err := s.BeginCapture(ctx, "alpha", "s-cover", "irc", at.Add(-2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Heartbeat(ctx, "s-cover", at.Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddGap(ctx, history.Gap{Channel: "alpha", Start: at.Add(-2 * time.Second), End: at, Cause: "ended-at-instant"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckCoverage(ctx, []string{"alpha"}, at, at); err != nil {
+		t.Fatalf("covered zero-width CheckCoverage = %v, want nil", err)
+	}
+
+	if err := s.AddGap(ctx, history.Gap{Channel: "alpha", Start: at, End: at.Add(time.Nanosecond), Cause: "point-drop"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CheckCoverage(ctx, []string{"alpha"}, at, at); !errors.Is(err, history.ErrIncomplete) {
+		t.Fatalf("point-gap zero-width CheckCoverage = %v, want ErrIncomplete", err)
+	}
+}
+
+func TestCheckRetentionChecksAllChannelsWhenUnfiltered(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	for _, rec := range []struct {
+		channel, id string
+		ts          time.Time
+	}{
+		{"beta", "b-old", at.Add(-2 * time.Hour)},
+		{"alpha", "a-old", at.Add(-2 * time.Hour)},
+		{"alpha", "a-new", at},
+	} {
+		if _, _, err := s.Append(ctx, message(rec.channel, rec.id, rec.ts)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Prune(ctx, history.Retention{Age: time.Hour, MaxBytes: 1 << 30, Now: at}, false); err != nil {
+		t.Fatal(err)
+	}
+	err := s.CheckRetention(ctx, history.Query{Since: at.Add(-3 * time.Hour), TimeField: history.TimeReceived})
+	if !errors.Is(err, history.ErrIncomplete) || !strings.Contains(err.Error(), "#alpha") {
+		t.Fatalf("unfiltered CheckRetention = %v, want ErrIncomplete for #alpha", err)
+	}
+	if err := s.CheckRetention(ctx, history.Query{Since: at.Add(-time.Minute), TimeField: history.TimeReceived}); err != nil {
+		t.Fatalf("unfiltered CheckRetention after prune bound = %v, want nil", err)
+	}
+}
+
+func TestCoverageStartsPopulatesValidChannelsAlongsideMissingErrors(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	if err := s.BeginCapture(ctx, "alpha", "s1", "irc", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BeginCapture(ctx, "gamma", "s2", "irc", at.Add(10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	starts, err := s.CoverageStarts(ctx, []string{"beta", "alpha", "delta", "gamma"}, 0)
+	if !errors.Is(err, history.ErrIncomplete) {
+		t.Fatalf("CoverageStarts err = %v, want ErrIncomplete", err)
+	}
+	msg := err.Error()
+	betaIdx, deltaIdx := strings.Index(msg, "#beta"), strings.Index(msg, "#delta")
+	if betaIdx < 0 || deltaIdx < 0 || betaIdx >= deltaIdx {
+		t.Fatalf("CoverageStarts err = %q, want #beta before #delta", msg)
+	}
+	if len(starts) != 2 || !starts["alpha"].Equal(at) || !starts["gamma"].Equal(at.Add(10*time.Second)) {
+		t.Fatalf("CoverageStarts map = %v, want alpha=%v and gamma=%v", starts, at, at.Add(10*time.Second))
 	}
 }

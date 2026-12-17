@@ -20,7 +20,7 @@ func noteConnectionPanic(recovered any, emit func(ConnectionState)) {
 	}
 	slog.Default().Error(
 		"chat source panicked",
-		slog.String("panic", credentialRedactor.Redact(fmt.Sprint(recovered))),
+		slog.String("panic", credentialRedactor.RedactDisplay(fmt.Sprint(recovered))),
 		slog.String("stack", string(debug.Stack())),
 	)
 	emit(ConnectionState{Status: ConnectionFailed, Detail: connectionInternalError, At: time.Now()})

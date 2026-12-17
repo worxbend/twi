@@ -31,14 +31,9 @@ var identityLookups = []identityLookup{
 		sources: []string{`predicate += " AND message_id=?`, `" FROM events WHERE "+predicate+" AND message_id<>''"`},
 	},
 	{
-		name:    "reply parent deleted",
-		sql:     "SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)",
-		sources: []string{"SELECT count(*) FROM (SELECT message_id FROM tombstones WHERE channel=? AND message_id=? UNION SELECT message_id FROM events WHERE channel=? AND message_id=? AND message_id<>'' AND deleted=1)"},
-	},
-	{
-		name:    "reply parent behind boundary",
-		sql:     "SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')",
-		sources: []string{"SELECT count(*) FROM moderation_boundaries WHERE channel=? AND NOT EXISTS(SELECT 1 FROM events WHERE channel=? AND message_id=? AND message_id<>'')"},
+		name:    "reply parent state",
+		sql:     "SELECT COUNT(*),COALESCE(MAX(deleted),0) FROM events WHERE channel=? AND message_id=? AND message_id<>''",
+		sources: []string{"SELECT COUNT(*),COALESCE(MAX(deleted),0) FROM events WHERE channel=? AND message_id=? AND message_id<>''"},
 	},
 	{
 		name:    "message deletion redaction",
@@ -119,6 +114,57 @@ func TestReplyWithEmptyParentKeepsLegacyRedaction(t *testing.T) {
 				t.Fatalf("reply preview = %q, want %q", got.Record.Reply.Text, tc.wantText)
 			}
 		})
+	}
+}
+
+func TestLiveReplyParentRetainsPreviewWithDeletedLegacyNotice(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Now().UTC()
+	notice := message("alpha", "sub", at)
+	notice.Type = "user_notice"
+	notice.SystemText = "system body"
+	delNotice := automation.Record{
+		Type:            "message_deleted",
+		Channel:         notice.Channel,
+		TargetMessageID: "sub",
+		EventAt:         at,
+		ReceivedAt:      at,
+	}
+	liveParent := message("alpha", "live-parent", at.Add(time.Second))
+	for _, rec := range []automation.Record{notice, delNotice, liveParent} {
+		if _, _, err := s.Append(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	liveReply := message("alpha", "reply-live", at.Add(2*time.Second))
+	liveReply.Author.ID = "replier"
+	liveReply.Reply = &automation.Reply{ParentID: "live-parent", Text: "live preview"}
+	gotLive, _, err := s.Append(ctx, liveReply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotLive.Record.Reply.Text != "live preview" {
+		t.Fatalf("live parent reply preview = %q, want %q", gotLive.Record.Reply.Text, "live preview")
+	}
+	var storedPreview string
+	if err := s.db.QueryRow("SELECT COALESCE(json_extract(payload,'$.reply.text'),'') FROM events WHERE seq=?", gotLive.Seq).Scan(&storedPreview); err != nil {
+		t.Fatal(err)
+	}
+	if storedPreview != "live preview" {
+		t.Fatalf("stored live parent reply preview = %q, want %q", storedPreview, "live preview")
+	}
+
+	unseenReply := message("alpha", "reply-unseen", at.Add(3*time.Second))
+	unseenReply.Author.ID = "replier"
+	unseenReply.Reply = &automation.Reply{ParentID: "unseen-parent", Text: "unknown preview"}
+	gotUnseen, _, err := s.Append(ctx, unseenReply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotUnseen.Record.Reply.Text != "" {
+		t.Fatalf("unseen parent reply preview = %q, want empty", gotUnseen.Record.Reply.Text)
 	}
 }
 

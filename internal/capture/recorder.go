@@ -36,6 +36,7 @@ var (
 	// ErrInvalidLoss rejects an overflow gap with a zero or inverted interval
 	// or a count above MaxInt64.
 	ErrInvalidLoss = errors.New("invalid recorder loss interval or count")
+	errStore       = errors.New("recorder requires a history store")
 	errChannels    = errors.New("recorder attachment requires explicit channels")
 	errMaintenance = errors.New("recorder maintenance requires store and positive interval")
 )
@@ -81,6 +82,9 @@ type Recorder struct {
 // lifetime; Close ends it earlier. The caller keeps owning store and closes
 // it after Close returns.
 func Open(ctx context.Context, store Store, channels []twitch.Channel, transport automation.Transport, opts Options) (*Recorder, error) {
+	if store == nil {
+		return nil, errStore
+	}
 	selected, err := selection(channels, transport)
 	if err != nil {
 		return nil, err

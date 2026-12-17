@@ -23,5 +23,5 @@ func OpenReadNoFollow(path string) (*os.File, error) {
 
 // openSyncDir opens dir without following a symlink at the final path component.
 func openSyncDir(dir string) (*os.File, error) {
-	return OpenNoFollow(dir, os.O_RDONLY, 0)
+	return OpenNoFollow(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
 }

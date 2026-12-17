@@ -53,7 +53,8 @@ func TestSinkDropsOldestWhenFull(t *testing.T) {
 }
 
 // TestSinkEmitAfterStopDoesNotBlockOrCount pins shutdown: once the context
-// or the done channel ends, Emit returns at once without counting a drop.
+// or the done channel ends, Emit returns at once without enqueueing on a
+// non-full sink, evicting unread items, or counting a drop.
 func TestSinkEmitAfterStopDoesNotBlockOrCount(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -69,11 +70,29 @@ func TestSinkEmitAfterStopDoesNotBlockOrCount(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			sink := New(1, test.done)
-			sink.Emit(t.Context(), message("1"))
-			sink.Emit(test.ctx, message("2"))
-			if got := sink.Dropped(); got != 0 {
-				t.Fatalf("Dropped() = %d after shutdown, want 0", got)
+			nonFull := New(4, test.done)
+			for i := range 32 {
+				nonFull.Emit(test.ctx, message(fmt.Sprintf("stopped-%d", i)))
+			}
+			if got := nonFull.Dropped(); got != 0 {
+				t.Fatalf("non-full Dropped() = %d after shutdown, want 0", got)
+			}
+			if got := drain(nonFull); len(got) != 0 {
+				t.Fatalf("non-full buffered events after shutdown = %v, want empty", got)
+			}
+
+			liveDone := make(chan struct{})
+			full := New(1, liveDone)
+			full.Emit(t.Context(), message("1"))
+			if test.done != nil {
+				close(liveDone)
+			}
+			full.Emit(test.ctx, message("2"))
+			if got := full.Dropped(); got != 0 {
+				t.Fatalf("full Dropped() = %d after shutdown, want 0", got)
+			}
+			if got := fmt.Sprint(drain(full)); got != "[1]" {
+				t.Fatalf("full buffered events after shutdown = %s, want [1]", got)
 			}
 		})
 	}

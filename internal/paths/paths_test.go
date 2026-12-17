@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -357,5 +358,55 @@ func TestFromEnvironHomeDirMirrorsUserHomeDir(t *testing.T) {
 		if got := outcome(env.homeDir()); got != tt.want {
 			t.Errorf("%s homeDir(%q) = %q, want %q", tt.goos, tt.environ, got, tt.want)
 		}
+	}
+}
+
+func TestFromEnvironStateDirAndHistoryDBObserveMutatedGOOS(t *testing.T) {
+	t.Parallel()
+	env := FromEnviron([]string{"USERPROFILE=/users/win", "home=/usr/p9"})
+	tests := []struct {
+		goos      string
+		wantState string
+		wantDB    string
+	}{
+		{"windows", filepath.Join("/users/win", ".local", "state", "twi"), filepath.Join("/users/win", ".local", "state", "twi", "history.sqlite3")},
+		{"plan9", filepath.Join("/usr/p9", ".local", "state", "twi"), filepath.Join("/usr/p9", ".local", "state", "twi", "history.sqlite3")},
+		{"android", filepath.Join("/sdcard", ".local", "state", "twi"), filepath.Join("/sdcard", ".local", "state", "twi", "history.sqlite3")},
+	}
+	for _, tt := range tests {
+		env.GOOS = tt.goos
+		if got := outcome(env.StateDir()); got != tt.wantState {
+			t.Errorf("%s StateDir() = %q, want %q", tt.goos, got, tt.wantState)
+		}
+		if got := outcome(env.HistoryDB()); got != tt.wantDB {
+			t.Errorf("%s HistoryDB() = %q, want %q", tt.goos, got, tt.wantDB)
+		}
+	}
+}
+
+func TestZeroAndPartialEnvNeverPanic(t *testing.T) {
+	t.Parallel()
+	emptyLookup := func(string) (string, bool) { return "", false }
+	envs := []struct {
+		name string
+		env  Env
+	}{
+		{"zero", Env{}},
+		{"goos only", Env{GOOS: "windows"}},
+		{"lookup only", Env{LookupEnv: emptyLookup}},
+	}
+	for _, tc := range envs {
+		for _, r := range resolvers {
+			if _, err := r.resolve(tc.env); err == nil {
+				t.Errorf("%s %s() = nil error, want error for missing env vars", tc.name, r.name)
+			}
+		}
+	}
+	partial := Env{LookupEnv: emptyLookup}.OrSystem()
+	if partial.GOOS != runtime.GOOS {
+		t.Errorf("OrSystem() GOOS = %q, want %q", partial.GOOS, runtime.GOOS)
+	}
+	if (Env{GOOS: "windows"}).OrSystem().LookupEnv == nil {
+		t.Error("OrSystem() with nil LookupEnv did not fall back to System()")
 	}
 }

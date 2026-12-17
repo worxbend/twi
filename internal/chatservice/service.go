@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -166,6 +167,10 @@ func (s *Service) readerChanged(reader Reader) {
 
 func (s *Service) run(ctx context.Context, session *Session, upstream <-chan twitch.Event, output chan Event, initialTimeout time.Duration) {
 	defer close(output)
+	var validationWG sync.WaitGroup
+	defer validationWG.Wait()
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
 	defer s.readerChanged(nil)
 	st := newRunState(session, upstream, output, s.config.Channels)
 	defer func() { _ = st.session.Close() }()
@@ -174,8 +179,7 @@ func (s *Service) run(ctx context.Context, session *Session, upstream <-chan twi
 	}
 	st.startDeadline(initialTimeout)
 	defer st.deadline.Stop()
-	validation := time.NewTicker(s.config.ValidationInterval)
-	defer validation.Stop()
+	validationErr := s.startValidationLoop(runCtx, &validationWG)
 	dropped := time.NewTicker(100 * time.Millisecond)
 	defer dropped.Stop()
 	st.loss = newLossCounter()
@@ -187,10 +191,13 @@ func (s *Service) run(ctx context.Context, session *Session, upstream <-chan twi
 			if !s.onDeadline(ctx, st) {
 				return
 			}
-		case <-validation.C:
-			if !s.onValidate(ctx, st) {
+		case err := <-validationErr:
+			if ctx.Err() != nil {
 				return
 			}
+			st.emit(ctx, Event{Kind: EventGap, Gap: GapAuthorizationFailed, Err: err})
+			st.emit(ctx, Event{Kind: EventFailed, Err: err})
+			return
 		case <-dropped.C:
 			if !st.reportCounters(ctx) {
 				return
@@ -226,19 +233,36 @@ func (s *Service) onDeadline(ctx context.Context, st *runState) bool {
 	return false
 }
 
-// onValidate re-checks authorization on the validation tick.
-func (s *Service) onValidate(ctx context.Context, st *runState) bool {
-	if s.config.Validate != nil {
-		bounded, cancel := context.WithTimeout(ctx, s.config.ConnectTimeout)
-		err := s.config.Validate(bounded)
-		cancel()
-		if err != nil {
-			st.emit(ctx, Event{Kind: EventGap, Gap: GapAuthorizationFailed, Err: err})
-			st.emit(ctx, Event{Kind: EventFailed, Err: err})
-			return false
-		}
+// startValidationLoop runs periodic OAuth re-validation on a single
+// Service.run-owned goroutine so slow validation I/O never stalls st.upstream.
+// At most one validation runs at a time, and any failure is sent on the
+// buffered-1 channel before the goroutine returns.
+func (s *Service) startValidationLoop(ctx context.Context, wg *sync.WaitGroup) <-chan error {
+	if s.config.Validate == nil {
+		return nil
 	}
-	return true
+	failed := make(chan error, 1)
+	wg.Go(func() {
+		ticker := time.NewTicker(s.config.ValidationInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				bounded, cancel := context.WithTimeout(ctx, s.config.ConnectTimeout)
+				err := s.config.Validate(bounded)
+				cancel()
+				if err != nil {
+					if ctx.Err() == nil {
+						failed <- err
+					}
+					return
+				}
+			}
+		}
+	})
+	return failed
 }
 
 // handleUpstream handles one receive from the reader's event stream; ok is

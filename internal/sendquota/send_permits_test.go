@@ -195,3 +195,30 @@ func TestAccountWindowDelaySortsOutOfOrderPermits(t *testing.T) {
 		t.Fatalf("accountWindowDelay = %s, want %s", got, want)
 	}
 }
+
+func TestSendPermitCanonicalizesChannelKeys(t *testing.T) {
+	t.Parallel()
+	store := testStore(t.TempDir())
+	ctx := t.Context()
+	if err := store.AcquireForRole(ctx, failFast("user", " #Alpha ")); err != nil {
+		t.Fatalf("initial permit: %v", err)
+	}
+	if err := store.AcquireForRole(ctx, failFast("user", "alpha")); !errors.Is(err, ErrLimited) {
+		t.Fatalf("canonicalized spelling = %v, want ErrLimited", err)
+	}
+
+	path := accountJournalPath(t.TempDir(), "legacy")
+	legacy, err := json.Marshal(journal{
+		Permits: []permitRecord{{At: fixedNow, Channel: " #LegacyRoom ", Until: fixedNow.Add(time.Second), Role: RoleNormal}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	limit, err := reserveRoleAt(path, "legacyroom", RoleNormal, time.Second, fixedNow)
+	if err != nil || limit == nil || limit.Reason != ChannelPace {
+		t.Fatalf("reserveRoleAt against legacy spelling = %v, %v; want ChannelPace limit", limit, err)
+	}
+}

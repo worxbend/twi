@@ -103,9 +103,29 @@ func New(r history.Reader, cov history.CoverageReader) *Replayer {
 	return &Replayer{r: r, cov: cov, now: time.Now}
 }
 
+// clock returns the current time from p.now, defaulting to time.Now when unset.
+func (p *Replayer) clock() time.Time {
+	if p == nil || p.now == nil {
+		return time.Now()
+	}
+	return p.now()
+}
+
 // Run replays req into sink. A cancelled ctx ends it without error between
 // records; every failure is an *Error.
 func (p *Replayer) Run(ctx context.Context, req Request, sink Sink) error {
+	if p == nil {
+		return fail(CauseRead, errors.New("replay requires a replayer"))
+	}
+	if p.r == nil {
+		return fail(CauseRead, errors.New("replay requires a history reader"))
+	}
+	if p.cov == nil {
+		return fail(CauseRead, errors.New("replay requires a coverage reader"))
+	}
+	if sink == nil {
+		return fail(CauseDeliver, errors.New("replay requires a sink"))
+	}
 	s := &session{Replayer: p, req: req, sink: sink, q: req.Query, position: req.From}
 	tailReceived, err := s.resolveStart(ctx)
 	if err != nil {
@@ -114,7 +134,7 @@ func (p *Replayer) Run(ctx context.Context, req Request, sink Sink) error {
 	if err = s.verifyCoverage(ctx, tailReceived); err != nil {
 		return err
 	}
-	s.lastOutput = p.now()
+	s.lastOutput = p.clock()
 	if done, err := s.snapshot(ctx); done || err != nil {
 		return err
 	}

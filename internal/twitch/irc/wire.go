@@ -29,10 +29,17 @@ const (
 )
 
 // dialTwitchIRC opens a TLS connection to Twitch chat. TLS takes the server
-// name from twitchIRCAddr.
+// name from twitchIRCAddr. Both TCP connect and TLS handshake are bounded by
+// dialTimeout while respecting any earlier caller deadline.
 func dialTwitchIRC(ctx context.Context) (net.Conn, error) {
-	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: dialTimeout}, Config: &tls.Config{MinVersion: tls.VersionTLS12}}
-	return dialer.DialContext(ctx, "tcp", twitchIRCAddr)
+	return dialTLSAddr(ctx, twitchIRCAddr, dialTimeout)
+}
+
+func dialTLSAddr(ctx context.Context, addr string, timeout time.Duration) (net.Conn, error) {
+	dialCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: timeout}, Config: &tls.Config{MinVersion: tls.VersionTLS12}}
+	return dialer.DialContext(dialCtx, "tcp", addr)
 }
 
 // registrationLines are the lines that open a session, in order.

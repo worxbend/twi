@@ -22,34 +22,49 @@ const (
 // moderation removes, deleted at the moderation's bound event time.
 const tombstoneRowsSQL = "INSERT OR IGNORE INTO tombstones(channel,message_id,deleted_at) SELECT channel,message_id,?"
 
+// validateModerationTarget rejects moderation records missing the identity
+// required to scope their redaction before anything is written.
+func validateModerationTarget(r automation.Record) error {
+	kind := history.KindOf(r)
+	if history.IsMessageDeletion(kind) && r.TargetMessageID == "" {
+		return errors.New("message deletion lacks target identity")
+	}
+	if history.IsUserScopedModeration(kind) && r.TargetUserID == "" && r.Author.Login == "" {
+		return errors.New("user moderation lacks target identity")
+	}
+	return nil
+}
+
 // moderate applies deletion and reply redaction entirely in SQLite, bounding Go memory.
 func moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
+	if e := validateModerationTarget(r); e != nil {
+		return e
+	}
+	kind := history.KindOf(r)
 	predicate := moderatedKindsSQL
 	args := []any{r.Channel.Login}
-	if history.IsMessageDeletion(history.KindOf(r)) {
-		if r.TargetMessageID == "" {
-			return errors.New("message deletion lacks target identity")
-		}
+	if history.IsMessageDeletion(kind) {
 		predicate += " AND message_id=? AND message_id<>''"
 		args = append(args, r.TargetMessageID)
 		if _, e := tx.ExecContext(ctx, "INSERT OR IGNORE INTO tombstones VALUES(?,?,?)", r.Channel.Login, r.TargetMessageID, r.EventAt.UnixNano()); e != nil {
 			return e
 		}
-	} else if r.TargetUserID != "" {
-		predicate += authorIDPredicate
-		args = append(args, r.TargetUserID)
-	} else if history.IsUserScopedModeration(history.KindOf(r)) {
-		if r.Author.Login == "" {
-			return errors.New("user moderation lacks target identity")
+	} else {
+		userID, userLogin := "", ""
+		timePredicate := " AND event_at<=?"
+		if r.TargetUserID != "" {
+			predicate += authorIDPredicate
+			args = append(args, r.TargetUserID)
+			userID, timePredicate = r.TargetUserID, " AND +event_at<=?"
+		} else if history.IsUserScopedModeration(kind) {
+			predicate += authorLoginPredicate
+			args = append(args, r.Author.Login)
+			userLogin, timePredicate = r.Author.Login, " AND +event_at<=?"
 		}
-		predicate += authorLoginPredicate
-		args = append(args, r.Author.Login)
-	}
-	if !history.IsMessageDeletion(history.KindOf(r)) {
-		userID, userLogin := r.TargetUserID, ""
-		if userID == "" && history.IsUserScopedModeration(history.KindOf(r)) {
-			userLogin = r.Author.Login
-		}
+		// Unary + on user-scoped moderation disqualifies event_channel_time so
+		// SQLite keeps the narrower event_author_id/event_author_login index.
+		predicate += timePredicate
+		args = append(args, r.EventAt.UnixNano())
 		if _, e := tx.ExecContext(ctx, "INSERT INTO moderation_boundaries VALUES(?,?,?,?) ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)", r.Channel.Login, userID, userLogin, r.EventAt.UnixNano()); e != nil {
 			return e
 		}
@@ -69,16 +84,16 @@ func moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
 }
 
 // replyParents selects the message ids whose stored replies lose their parent
-// preview once r removes the rows predicate selects. A channel clear selects
-// none: it deletes, and so already redacts, every reply it could reach.
+// preview once r removes the rows predicate selects.
 func replyParents(r automation.Record, predicate string, args []any) (string, []any) {
-	if history.IsMessageDeletion(history.KindOf(r)) {
+	kind := history.KindOf(r)
+	if history.IsMessageDeletion(kind) {
 		return "?", []any{r.TargetMessageID}
 	}
-	if predicate == moderatedKindsSQL {
-		return "", nil
+	if kind == history.KindChatCleared || history.IsUserScopedModeration(kind) {
+		return "SELECT message_id FROM events WHERE " + predicate + " AND message_id<>''", args
 	}
-	return "SELECT message_id FROM events WHERE " + predicate + " AND message_id<>''", args
+	return "", nil
 }
 
 // redactRowsSQL marks the live rows predicate selects deleted and blanks

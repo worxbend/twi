@@ -49,9 +49,23 @@ func (m openMode) sqliteMode() string {
 	}
 }
 
-func Open(path string) (*Store, error) { return open(context.Background(), path, modeReader) }
+func Open(path string) (*Store, error) {
+	return OpenContext(context.Background(), path)
+}
+
+// OpenContext opens a read-only history store, respecting ctx cancellation.
+func OpenContext(ctx context.Context, path string) (*Store, error) {
+	return open(ctx, path, modeReader)
+}
+
 func OpenWriter(path string) (*Store, error) {
-	return open(context.Background(), path, modeWriterCreate)
+	return OpenWriterContext(context.Background(), path)
+}
+
+// OpenWriterContext opens or creates a writer history store, respecting ctx
+// cancellation.
+func OpenWriterContext(ctx context.Context, path string) (*Store, error) {
+	return open(ctx, path, modeWriterCreate)
 }
 
 // OpenExistingWriter upgrades/maintains an existing private store without creating one.
@@ -190,26 +204,29 @@ func sqliteDSN(path string, mode openMode) string {
 // startStore checks the schema, migrates and starts a writer, then loads the
 // store identity. The identity load shares the timeout of the phase before it.
 func startStore(parent context.Context, s *Store, mode openMode) error {
-	ctx, cancel := context.WithTimeout(parent, startupTimeout)
-	defer cancel()
-	version, err := checkSchema(ctx, s.db, mode)
+	checkCtx, cancelCheck := context.WithTimeout(parent, startupTimeout)
+	version, err := checkSchema(checkCtx, s.db, mode)
 	if err != nil {
+		cancelCheck()
 		return err
 	}
-	if mode.writes() {
-		if err = migrate(parent, s.db, version); err != nil {
-			return err
-		}
-		ctx, cancel = context.WithTimeout(parent, startupTimeout)
-		defer cancel()
-		if err = startWriter(ctx, s.db); err != nil {
-			return err
-		}
-		if s.appendSQL, err = prepareAppendStatements(ctx, s.db); err != nil {
-			return err
-		}
+	if !mode.writes() {
+		defer cancelCheck()
+		return loadIdentity(checkCtx, s)
 	}
-	return loadIdentity(ctx, s)
+	cancelCheck()
+	if err = migrate(parent, s.db, version); err != nil {
+		return err
+	}
+	writerCtx, cancelWriter := context.WithTimeout(parent, startupTimeout)
+	defer cancelWriter()
+	if err = startWriter(writerCtx, s.db); err != nil {
+		return err
+	}
+	if s.appendSQL, err = prepareAppendStatements(writerCtx, s.db); err != nil {
+		return err
+	}
+	return loadIdentity(writerCtx, s)
 }
 
 // checkSchema pings the store and refuses a schema that mode cannot use. Only
@@ -245,7 +262,7 @@ func checkSchema(ctx context.Context, db *sql.DB, mode openMode) (int, error) {
 // intervals a crashed writer left open.
 func startWriter(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=%d;", history.MaintenanceReserveBytes)); err != nil {
-		return err
+		return storageError(err)
 	}
 	return recoverUncleanCaptures(ctx, db)
 }
@@ -258,7 +275,7 @@ func startWriter(ctx context.Context, db *sql.DB) error {
 // missing. TestProcessKillRecoveryAndInterruptedMigration pins the rule.
 func recoverUncleanCaptures(ctx context.Context, db *sql.DB) error {
 	_, err := db.ExecContext(ctx, "UPDATE capture_intervals SET ended=heartbeat, clean=0 WHERE ended IS NULL")
-	return err
+	return storageError(err)
 }
 
 // loadIdentity reads the schema the store ended at and its uuid into s.

@@ -21,20 +21,23 @@ func (s *Store) Append(ctx context.Context, r automation.Record) (history.Stored
 // AppendBatch atomically commits at most MaxBatch observed records, in input order.
 // Moderation in a batch affects earlier records and prevents later resurrection.
 func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([]history.AppendResult, error) {
+	if s == nil {
+		return nil, errStoreClosed
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := requireWriter(s); err != nil {
 		return nil, err
 	}
 	if len(records) == 0 || len(records) > history.MaxBatch {
 		return nil, errors.New("history batch requires 1 to 100 records")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := reserveDisk(s.path); err != nil {
 		return nil, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, storageError(err)
 	}
 	defer tx.Rollback()
 	lookup := moderationLookup{tx: tx, stmts: s.appendSQL.bind(ctx, tx)}
@@ -46,8 +49,10 @@ func (s *Store) AppendBatch(ctx context.Context, records []automation.Record) ([
 		if err != nil {
 			return nil, storageError(err)
 		}
-		moderation.observe(i, stored.Record)
-		facts.observe(stored.Record)
+		if inserted {
+			moderation.observe(i, stored.Record)
+			facts.observe(stored.Record)
+		}
 		results = append(results, history.AppendResult{StoredRecord: stored, Inserted: inserted})
 	}
 	for i := range results {
@@ -92,23 +97,29 @@ func (m batchModeration) changed(i int, result history.AppendResult) bool {
 // appendRecord normalizes, redacts and stores r through lookup, the batch's
 // transaction and statements, and applies r when it is moderation.
 func appendRecord(ctx context.Context, s *Store, lookup moderationLookup, facts batchFacts, r automation.Record) (history.StoredRecord, bool, error) {
-	r, e := history.NormalizeObserved(r, s.now())
+	r, e := history.NormalizeObserved(r, storeNow(s))
 	if e != nil {
 		return history.StoredRecord{Record: r}, false, e
 	}
-	if history.IsRedactableKind(history.KindOf(r)) {
+	kind := history.KindOf(r)
+	if history.IsRedactableKind(kind) {
 		if r, e = lookup.redactModerated(ctx, facts, r); e != nil {
 			return history.StoredRecord{Record: r}, false, e
 		}
 	}
-	if history.IsModerationKind(history.KindOf(r)) {
-		if e = moderate(ctx, lookup.tx, r); e != nil {
+	if history.IsModerationKind(kind) {
+		if e = validateModerationTarget(r); e != nil {
 			return history.StoredRecord{Record: r}, false, e
 		}
 	}
 	seq, inserted, e := insertEvent(ctx, lookup.stmts.insertEvent, r)
 	if e != nil || !inserted {
 		return history.StoredRecord{Record: r}, false, e
+	}
+	if history.IsModerationKind(kind) {
+		if e = moderate(ctx, lookup.tx, r); e != nil {
+			return history.StoredRecord{Record: r}, false, e
+		}
 	}
 	c := s.Cursor(seq)
 	r.Cursor = &c

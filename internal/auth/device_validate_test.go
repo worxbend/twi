@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/worxbend/twi/internal/secret"
 )
 
 func validDeviceAuthorization() deviceAuthorizationResponse {
@@ -134,7 +136,8 @@ func TestClassifyDevicePollError(t *testing.T) {
 		{name: "not json", status: http.StatusBadGateway, body: `<html>`, wantAction: devicePollStop, wantText: "device token exchange: Twitch returned HTTP 502"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			action, err := classifyDevicePollError(newTokenStatusError(tt.status, []byte(tt.body)))
+			redactor := secret.NewRedactor(secret.NewSecret("private-device"))
+			action, err := classifyDevicePollError(newTokenStatusError(tt.status, []byte(tt.body)), redactor)
 			if action != tt.wantAction {
 				t.Fatalf("action = %v, want %v", action, tt.wantAction)
 			}
@@ -148,9 +151,12 @@ func TestClassifyDevicePollError(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, tt.wantText)
 			}
 			if strings.HasPrefix(tt.wantText, "device token exchange:") {
-				var status *TokenStatusError
-				if !errors.As(err, &status) || status.Status != tt.status {
-					t.Fatalf("errors.As(err, *TokenStatusError) = %v, want status %d", status, tt.status)
+				status, ok := errors.AsType[*TokenStatusError](err)
+				if !ok || status.Status != tt.status {
+					t.Fatalf("errors.AsType[*TokenStatusError](err) = %v, want status %d", status, tt.status)
+				}
+				if strings.Contains(status.Code, "private-device") || strings.Contains(status.Detail, "private-device") {
+					t.Fatalf("status error leaked device code: %#v", status)
 				}
 			}
 		})

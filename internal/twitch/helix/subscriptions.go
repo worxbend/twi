@@ -28,7 +28,7 @@ var _ broadcast.SubscriptionLookup = (*SubscriptionsClient)(nil)
 // NewSubscriptionsClient creates a SubscriptionLookup backed by Twitch
 // Helix HTTP. The returned client performs no network I/O until
 // GetBroadcasterSubscriptions is called.
-func NewSubscriptionsClient(cfg SubscriptionsClientConfig) *SubscriptionsClient {
+func NewSubscriptionsClient(cfg ClientConfig) *SubscriptionsClient {
 	return &SubscriptionsClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixSubscriptionsURL),
 		transport: newTransport(cfg),

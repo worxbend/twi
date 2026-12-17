@@ -136,3 +136,21 @@ func TestGetJSONOncePreservesHTTPErrorWhenBodyCloseFails(t *testing.T) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
 	}
 }
+
+func TestZeroValueTransportDoesNotPanic(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"message":"rate limited"}`))
+	}))
+	defer server.Close()
+
+	var zero transport
+	labels := errorLabels{action: "lookup Twitch users", subject: "user lookup", endpoint: "Get Users"}
+	_, err := getJSON[struct{}](context.Background(), zero, server.URL, labels)
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("zero transport getJSON = %v, want 429 *HTTPError without panic", err)
+	}
+}

@@ -44,6 +44,7 @@ type managedSession struct {
 	registered, started bool
 	conn                net.Conn
 	cancel              context.CancelFunc
+	sessionDone         <-chan struct{}
 	terminal            error
 	closed              bool
 }
@@ -97,6 +98,7 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 	s.started = true
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
+	s.sessionDone = ctx.Done()
 	s.mu.Unlock()
 	defer cancel()
 	if err := s.reserve(ctx, sendquota.ConnectionAuth, 1); err != nil {
@@ -116,17 +118,13 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 	s.mu.Unlock()
 	defer conn.Close()
 	// Cancellation closes the socket, including a blocked read or write.
-	stopped := make(chan struct{})
-	watchDone := make(chan struct{})
-	go func() {
-		defer close(watchDone)
-		select {
-		case <-ctx.Done():
-			_ = conn.Close()
-		case <-stopped:
+	afterDone := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { defer close(afterDone); _ = conn.Close() })
+	defer func() {
+		if !stop() {
+			<-afterDone
 		}
 	}()
-	defer func() { close(stopped); <-watchDone }()
 	for _, line := range registrationLines(s.Capabilities, s.token, s.username) {
 		if err = s.write(conn, line); err != nil {
 			return s.result(ctx, err)
@@ -170,7 +168,7 @@ func (s *managedSession) readLoop(ctx context.Context, conn net.Conn) error {
 func (s *managedSession) answerWire(ctx context.Context, parsed gempir.Message) bool {
 	switch message := parsed.(type) {
 	case *gempir.PingMessage:
-		s.enqueue(ctx, s.controls, "PONG :"+message.Message)
+		s.enqueue(ctx.Done(), s.controls, "PONG :"+stripControlChars(message.Message))
 		return true
 	case *gempir.PongMessage:
 		return true
@@ -186,7 +184,7 @@ func (s *managedSession) answerWire(ctx context.Context, parsed gempir.Message) 
 		if first {
 			s.onConnect()
 			for _, channel := range channels {
-				s.enqueue(ctx, s.joins, channel)
+				s.enqueue(ctx.Done(), s.joins, channel)
 			}
 		}
 		return true
@@ -261,10 +259,15 @@ func (s *managedSession) writeUnlocked(conn net.Conn, line string) error {
 	}
 	return writeLine(conn, line)
 }
-func (s *managedSession) enqueue(ctx context.Context, queue chan string, line string) {
+func (s *managedSession) enqueue(done <-chan struct{}, queue chan string, line string) {
+	select {
+	case <-done:
+		return
+	default:
+	}
 	select {
 	case queue <- line:
-	case <-ctx.Done():
+	case <-done:
 	default:
 		s.fail(errors.New("IRC outbound queue full; session closed"))
 	}
@@ -330,7 +333,7 @@ func (s *managedSession) pinger(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.enqueue(ctx, s.controls, "PING :twi")
+			s.enqueue(ctx.Done(), s.controls, "PING :twi")
 		}
 	}
 }
@@ -353,11 +356,11 @@ func (s *managedSession) Join(channels ...string) {
 		}
 	}
 	active := s.registered
-	ctx := context.Background()
+	done := s.sessionDone
 	s.mu.Unlock()
 	if active {
 		for _, channel := range added {
-			s.enqueue(ctx, s.joins, channel)
+			s.enqueue(done, s.joins, channel)
 		}
 	}
 }

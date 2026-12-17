@@ -154,3 +154,57 @@ func writeBadAccountEntries(t *testing.T, validPath string) map[string]error {
 	}
 	return want
 }
+
+func TestListNamedAccountsRejectsUnsafeAccountsDir(t *testing.T) {
+	t.Parallel()
+	skipIfNotUnix(t, "symlink and mode checks are Unix-specific")
+
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, accountsDir string)
+	}{
+		{
+			name: "symlinked accounts dir",
+			setup: func(t *testing.T, accountsDir string) {
+				target := filepath.Join(t.TempDir(), "real-accounts")
+				mustNoErr(t, os.MkdirAll(target, 0o700))
+				mustNoErr(t, os.MkdirAll(filepath.Dir(accountsDir), 0o700))
+				mustNoErr(t, os.Symlink(target, accountsDir))
+			},
+		},
+		{
+			name: "open permissions accounts dir",
+			setup: func(t *testing.T, accountsDir string) {
+				mustNoErr(t, os.MkdirAll(accountsDir, 0o700))
+				mustNoErr(t, os.Chmod(accountsDir, 0o755))
+			},
+		},
+		{
+			name: "regular file at accounts dir",
+			setup: func(t *testing.T, accountsDir string) {
+				mustNoErr(t, os.MkdirAll(filepath.Dir(accountsDir), 0o700))
+				mustNoErr(t, os.WriteFile(accountsDir, []byte("not a dir"), 0o600))
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := paths.FromEnviron([]string{"XDG_CONFIG_HOME=" + t.TempDir(), "HOME=" + t.TempDir()})
+			accountsDir, err := env.AccountsDir()
+			mustNoErr(t, err)
+			tc.setup(t, accountsDir)
+			if _, _, err := ListNamedAccounts(env); !errors.Is(err, ErrInsecureCredentialPermissions) {
+				t.Fatalf("ListNamedAccounts(%s) = %v, want ErrInsecureCredentialPermissions", tc.name, err)
+			}
+		})
+	}
+}
+
+func mustNoErr(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}

@@ -77,7 +77,7 @@ func (c *EventSubSubscriptionsClient) Create(ctx context.Context, sub EventSubSu
 	}
 	var decoded eventSubCreateResponse
 	if err := jsonbody.Decode(resp.Body, maxResponseBodySize, &decoded); err != nil {
-		return EventSubCost{}, credentialSafeUserError(eventSubCreateLabels.decodeAction, err, c.token())
+		return EventSubCost{}, credentialSafeSecretsError(eventSubCreateLabels.decodeAction, err, requestAuthSecrets(c.token(), resp.Request)...)
 	}
 	return EventSubCost{Total: decoded.TotalCost, Max: decoded.MaxCost}, nil
 }

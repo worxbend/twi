@@ -193,3 +193,50 @@ func TestClientAndSessionRejectChannelSmuggling(t *testing.T) {
 		t.Fatalf("invalid channels queued wire traffic: outgoing=%d joins=%d", len(session.outgoing), len(session.joins))
 	}
 }
+
+func TestTruncateChatMessagePreservesGraphemeClusters(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		input     string
+		want      string
+		wantRunes int
+	}{
+		{
+			name:      "ZWJ family emoji at 500-rune boundary",
+			input:     strings.Repeat("x", twitch.MaxChatMessageRunes-2) + "👨‍👩‍👧‍👦" + "tail",
+			want:      strings.Repeat("x", twitch.MaxChatMessageRunes-2),
+			wantRunes: twitch.MaxChatMessageRunes - 2,
+		},
+		{
+			name:      "flag emoji at 500-rune boundary",
+			input:     strings.Repeat("x", twitch.MaxChatMessageRunes-1) + "🇺🇸",
+			want:      strings.Repeat("x", twitch.MaxChatMessageRunes-1),
+			wantRunes: twitch.MaxChatMessageRunes - 1,
+		},
+		{
+			name:      "combining acute accent at 500-rune boundary",
+			input:     strings.Repeat("x", twitch.MaxChatMessageRunes-1) + "e\u0301",
+			want:      strings.Repeat("x", twitch.MaxChatMessageRunes-1),
+			wantRunes: twitch.MaxChatMessageRunes - 1,
+		},
+		{
+			name:      "action with ZWJ emoji keeps closing CTCP delimiter",
+			input:     "\x01ACTION " + strings.Repeat("x", twitch.MaxChatMessageRunes-11) + "👨‍👩‍👧‍👦" + "\x01",
+			want:      "\x01ACTION " + strings.Repeat("x", twitch.MaxChatMessageRunes-11) + "\x01",
+			wantRunes: twitch.MaxChatMessageRunes - 2,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := truncateChatMessage(tc.input)
+			if got != tc.want {
+				t.Fatalf("truncateChatMessage = %q, want %q", got, tc.want)
+			}
+			if gotRunes := len([]rune(got)); gotRunes != tc.wantRunes {
+				t.Fatalf("len(runes) = %d, want %d", gotRunes, tc.wantRunes)
+			}
+		})
+	}
+}

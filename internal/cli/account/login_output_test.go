@@ -3,12 +3,14 @@ package account
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
 )
 
@@ -73,6 +75,30 @@ func TestLoginStartLogsRedirectURIViaURLFields(t *testing.T) {
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("debug log missing %q:\n%s", want, output)
+		}
+	}
+}
+
+func TestReporterFailureUsesRedactDisplay(t *testing.T) {
+	var logBuf, stderr bytes.Buffer
+	reporter := &Reporter{
+		Stderr:   &stderr,
+		logger:   debuglog.New(&logBuf, debuglog.Options{Enabled: true}),
+		redactor: secret.NewRedactor(secret.NewSecret("splitsecret")),
+		Flow:     "oauth",
+	}
+
+	err := errors.New("boom split\x1bsecret https://user:url\x1bpass@example.com/cb\x07")
+	reporter.failure(context.Background(), "complete_failed", "complete login", err)
+
+	for name, output := range map[string]string{"debuglog": logBuf.String(), "stderr": stderr.String()} {
+		for _, bad := range []string{"splitsecret", "urlpass", "\x1b", "\x07", `\u001b`, `\u0007`} {
+			if strings.Contains(output, bad) {
+				t.Fatalf("%s leaked %q:\n%s", name, bad, output)
+			}
+		}
+		if !strings.Contains(output, "%3Credacted%3E@example.com") {
+			t.Fatalf("%s missing redacted URL userinfo:\n%s", name, output)
 		}
 	}
 }

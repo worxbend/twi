@@ -6,12 +6,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/privatefs"
 )
@@ -171,4 +173,98 @@ func TestJournalFileMapReadError(t *testing.T) {
 	if got := j.mapReadError(context.Canceled); !errors.Is(got, context.Canceled) {
 		t.Fatalf("mapReadError(context.Canceled) = %v, want context.Canceled", got)
 	}
+}
+
+func TestJournalWriteCapacityErrorsAreLocalFailures(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	oversizedPermits := make([]permitRecord, 1200)
+	for i := range oversizedPermits {
+		oversizedPermits[i] = permitRecord{At: fixedNow, Channel: "alpha", Until: fixedNow.Add(time.Second), Role: RoleNormal}
+	}
+	err := (journal{Permits: oversizedPermits}).write(filepath.Join(dir, "quota"))
+	assertStateMessage(t, err, "quota journal capacity exceeded")
+	assertLocalFailure(t, err)
+	if !errors.Is(err, privatefs.ErrTooLarge) {
+		t.Fatalf("quota write capacity error lost ErrTooLarge: %v", err)
+	}
+
+	oversizedTimes := make([]time.Time, 3000)
+	for i := range oversizedTimes {
+		oversizedTimes[i] = fixedNow
+	}
+	err = connectionJournal.write(filepath.Join(dir, "conn"), oversizedTimes, connectionJournal.oversized)
+	assertStateMessage(t, err, "invalid private connection quota journal")
+	assertLocalFailure(t, err)
+	if !errors.Is(err, privatefs.ErrTooLarge) {
+		t.Fatalf("connection write capacity error lost ErrTooLarge: %v", err)
+	}
+
+	err = writeLeaseJournal(filepath.Join(dir, "lease-big"), channelLeaseJournal{
+		Leases: []channelLeaseRecord{{ID: strings.Repeat("a", leaseIDHexLength), PID: 1, Channels: []string{strings.Repeat("a", leaseJournalLimit)}, Heartbeat: fixedNow}},
+	})
+	assertStateMessage(t, err, "channel lease journal exceeds 1 MiB")
+	assertLocalFailure(t, err)
+	if !errors.Is(err, privatefs.ErrTooLarge) {
+		t.Fatalf("lease write capacity error lost ErrTooLarge: %v", err)
+	}
+}
+
+func TestLeaseStructuralAndCapacityErrorsAreLocalFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		leases []channelLeaseRecord
+		want   string
+	}{
+		{"bad lease record id length", []channelLeaseRecord{{ID: "short", PID: 1, Channels: []string{"alpha"}, Heartbeat: fixedNow}}, "invalid channel lease record"},
+		{"non-hex lease identity", []channelLeaseRecord{{ID: strings.Repeat("z", leaseIDHexLength), PID: 1, Channels: []string{"alpha"}, Heartbeat: fixedNow}}, "invalid channel lease identity"},
+		{"too many leases on read", makeLeaseRecords(maxChannelLeases + 1), "channel lease journal capacity exceeded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "leases")
+			raw, err := json.Marshal(channelLeaseJournal{Leases: tc.leases})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err = readLeaseJournal(path)
+			assertStateMessage(t, err, tc.want)
+			assertLocalFailure(t, err)
+		})
+	}
+
+	t.Run("instance capacity exceeded on save", func(t *testing.T) {
+		root := t.TempDir()
+		leaseDir := filepath.Join(root, channelLeaseNamespace)
+		if err := os.MkdirAll(leaseDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := accountJournalPath(leaseDir, "account")
+		if err := writeLeaseJournal(path, channelLeaseJournal{Leases: makeLeaseRecords(maxChannelLeases)}); err != nil {
+			t.Fatal(err)
+		}
+		lease, err := testStore(root).ReserveChannels(context.Background(), "account", []string{"alpha"})
+		if lease != nil {
+			_ = lease.Close()
+		}
+		assertStateMessage(t, err, "channel lease instance capacity exceeded")
+		assertLocalFailure(t, err)
+	})
+}
+
+func makeLeaseRecords(count int) []channelLeaseRecord {
+	records := make([]channelLeaseRecord, count)
+	for i := range count {
+		records[i] = channelLeaseRecord{
+			ID:        fmt.Sprintf("%032x", i+1),
+			PID:       1,
+			Channels:  []string{"alpha"},
+			Heartbeat: fixedNow,
+		}
+	}
+	return records
 }

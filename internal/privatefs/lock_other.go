@@ -25,7 +25,12 @@ func LockHeld(path string) (bool, error) {
 
 // Unlock closes the lock file. Non-unix builds never hand out a FileLock.
 func (l *FileLock) Unlock() error {
-	return l.file.Close()
+	if l == nil || l.file == nil {
+		return nil
+	}
+	file := l.file
+	l.file = nil
+	return file.Close()
 }
 
 func unsupportedLock(path string) error {

@@ -160,7 +160,7 @@ func (s *session) deliver(ctx context.Context, r history.StoredRecord) (done boo
 		return true, nil
 	}
 	s.delivered++
-	s.lastOutput = s.now()
+	s.lastOutput = s.clock()
 	if err = s.checkpoint(r.Seq); err != nil {
 		return true, err
 	}

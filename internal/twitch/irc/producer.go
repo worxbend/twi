@@ -58,6 +58,8 @@ type producerSession struct {
 	// lease holds every room of the session, under roomsMu. It is opened
 	// with the first room and closed with the session.
 	lease     *sendquota.ChannelLease
+	leaseStop chan struct{}
+	wg        sync.WaitGroup
 	closeOnce sync.Once
 }
 
@@ -112,6 +114,9 @@ func (p *Producer) closeSession(s *producerSession) {
 		s.closed = true
 		lease := s.lease
 		s.lease = nil
+		if s.leaseStop != nil {
+			close(s.leaseStop)
+		}
 		s.roomsMu.Unlock()
 		_ = s.conn.Close()
 		closeLease(lease)
@@ -205,6 +210,16 @@ func validateProducerToken(raw string) (string, error) {
 	if token == "" {
 		return "", twitch.ErrAuthFailed
 	}
+	body := token
+	if strings.HasPrefix(strings.ToLower(token), "oauth:") {
+		body = token[len("oauth:"):]
+	}
+	if body == "" {
+		return "", twitch.ErrAuthFailed
+	}
+	if hasWireSeparator(body) {
+		return "", fmt.Errorf("IRC OAuth token contains forbidden separator: %w", twitch.ErrAuthFailed)
+	}
 	return token, nil
 }
 func actionWireTextPreservingSpaces(text string) string { return "\x01ACTION " + text + "\x01" }
@@ -215,10 +230,12 @@ func (p *Producer) write(ctx context.Context, s *producerSession, line string) e
 		return err
 	}
 	deadline := time.Now().Add(writeTimeout)
-	if value, ok := ctx.Deadline(); ok {
+	if value, ok := ctx.Deadline(); ok && value.Before(deadline) {
 		deadline = value
 	}
-	_ = s.conn.SetWriteDeadline(deadline)
+	if err := s.conn.SetWriteDeadline(deadline); err != nil {
+		return twitch.NewSafeError("IRC write outcome unknown", err)
+	}
 	finished := make(chan struct{})
 	stopped := context.AfterFunc(ctx, func() { _ = s.conn.SetWriteDeadline(time.Now()); close(finished) })
 	defer func() {
@@ -239,7 +256,14 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 	if err != nil {
 		return twitch.NewSafeError("IRC producer connection failed", err)
 	}
-	session := &producerSession{conn: conn, token: token, done: make(chan struct{}), welcome: make(chan error, 1), rooms: map[string]*producerRoom{}}
+	session := &producerSession{
+		conn:      conn,
+		token:     token,
+		done:      make(chan struct{}),
+		welcome:   make(chan error, 1),
+		rooms:     map[string]*producerRoom{},
+		leaseStop: make(chan struct{}),
+	}
 	afterDone := make(chan struct{})
 	stop := context.AfterFunc(p.ctx, func() {
 		defer close(afterDone)
@@ -247,6 +271,7 @@ func (p *Producer) connect(ctx context.Context, token string) error {
 	})
 	go func() {
 		defer close(session.done)
+		defer session.wg.Wait()
 		defer func() {
 			if !stop() {
 				<-afterDone
@@ -296,8 +321,13 @@ func (p *Producer) handleServerLine(s *producerSession, line string) bool {
 	switch command {
 	case "PING":
 		bounded, cancel := context.WithTimeout(p.ctx, 5*time.Second)
-		_ = p.write(bounded, s, "PONG "+strings.Join(params, " "))
+		err := p.write(bounded, s, "PONG "+strings.Join(params, " "))
 		cancel()
+		if err != nil {
+			return false
+		}
+	case "RECONNECT":
+		return false
 	case "001":
 		s.signalWelcome(nil)
 	case "NOTICE":
@@ -327,30 +357,6 @@ func (s *producerSession) handleNotice(line string) bool {
 		s.answerRoom(channel, &JoinRefusedError{Channel: channel, Notice: textsafe.Display(notice.MsgID)})
 	}
 	return true
-}
-
-// signalWelcome reports the registration outcome to connect; only the first
-// outcome counts.
-func (s *producerSession) signalWelcome(err error) {
-	select {
-	case s.welcome <- err:
-	default:
-	}
-}
-
-func producerCommand(line string) (string, []string) {
-	fields := strings.Fields(line)
-	index := 0
-	if index < len(fields) && strings.HasPrefix(fields[index], "@") {
-		index++
-	}
-	if index < len(fields) && strings.HasPrefix(fields[index], ":") {
-		index++
-	}
-	if index >= len(fields) {
-		return "", nil
-	}
-	return fields[index], fields[index+1:]
 }
 
 func validateProducerWire(message twitch.OutboundMessage) error {

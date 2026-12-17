@@ -19,6 +19,7 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
@@ -128,5 +129,104 @@ func TestHeadlessIRCRefreshKeepsReadOnlyCapabilityAndSinglePersistence(t *testin
 	}
 	if next := headlessIRCConfig(manager, []string{"alpha"}); next.OAuthToken != "oauth:replacement" || !slices.Contains(next.Secrets, secret.NewSecret("rotated")) {
 		t.Fatal("reconnect factory retained stale credentials")
+	}
+}
+
+func TestHeadlessIRCRefreshReportsAccurateRefreshTokenUpdatedAcrossRefreshes(t *testing.T) {
+	t.Parallel()
+	var step atomic.Int32
+	creds := auth.TokenCredentials{Username: "reader", OAuthToken: "old", RefreshToken: "refresh-1", ClientID: "client", ClientSecret: "secret"}
+	manager := runtimeauth.New(runtimeauth.Config{
+		Env:         testEnv(t),
+		Credentials: creds,
+		Required:    []auth.Scope{auth.ScopeChatRead},
+		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+			return auth.TokenValidationResult{Status: auth.TokenValidationMissingScope, Identity: auth.TokenIdentity{UserID: "1", Login: "reader"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+		}),
+		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+			if step.Add(1) == 1 {
+				return auth.RefreshResult{AccessToken: "bare-1", RefreshToken: "refresh-2"}, nil
+			}
+			return auth.RefreshResult{AccessToken: "bare-2"}, nil
+		},
+	})
+	if err := manager.Validate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ircCfg := headlessIRCConfig(manager, []string{"alpha"})
+
+	first, err := ircCfg.RefreshOAuth(context.Background(), time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("first RefreshOAuth error = %v", err)
+	}
+	if first.AccessToken != "oauth:bare-1" || first.RefreshToken != "refresh-2" || !first.RefreshTokenUpdated {
+		t.Fatalf("first RefreshOAuth = %+v, want oauth:bare-1 / refresh-2 / RefreshTokenUpdated=true", first)
+	}
+
+	second, err := ircCfg.RefreshOAuth(context.Background(), time.Date(2026, 9, 1, 11, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("second RefreshOAuth error = %v", err)
+	}
+	if second.AccessToken != "oauth:bare-2" || second.RefreshToken != "refresh-2" || second.RefreshTokenUpdated {
+		t.Fatalf("second RefreshOAuth = %+v, want oauth:bare-2 / refresh-2 / RefreshTokenUpdated=false", second)
+	}
+}
+
+func TestEventSubFactoryClassifiesHelixAuthFailures(t *testing.T) {
+	t.Parallel()
+	scopes, _ := auth.CapabilityScopes("moderation-read")
+	cases := []struct {
+		name            string
+		userStatus      int
+		moderatedStatus int
+		wantStatus      int
+		wantAuth        bool
+	}{
+		{name: "users 401", userStatus: http.StatusUnauthorized, wantStatus: http.StatusUnauthorized, wantAuth: true},
+		{name: "users 403", userStatus: http.StatusForbidden, wantStatus: http.StatusForbidden, wantAuth: true},
+		{name: "users 500", userStatus: http.StatusInternalServerError, wantStatus: http.StatusInternalServerError, wantAuth: false},
+		{name: "moderated 401", userStatus: http.StatusOK, moderatedStatus: http.StatusUnauthorized, wantStatus: http.StatusUnauthorized, wantAuth: true},
+		{name: "moderated 403", userStatus: http.StatusOK, moderatedStatus: http.StatusForbidden, wantStatus: http.StatusForbidden, wantAuth: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Has("login") {
+					w.WriteHeader(tc.userStatus)
+					if tc.userStatus == http.StatusOK {
+						fmt.Fprint(w, `{"data":[{"id":"2","login":"alpha"}]}`)
+					}
+					return
+				}
+				w.WriteHeader(tc.moderatedStatus)
+			}))
+			defer server.Close()
+			w := testState(t)
+			w.endpoints.helix = server.URL
+			manager := runtimeauth.New(runtimeauth.Config{
+				Env: testEnv(t), Credentials: auth.TokenCredentials{Username: "reader", OAuthToken: "tok", ClientID: "client"},
+				Required: []auth.Scope{auth.ScopeUserReadChat},
+				Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+					return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{UserID: "1", Login: "reader"}, Scopes: scopes}, nil
+				}),
+			})
+			if err := manager.Validate(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			cfg := config.Default()
+			cfg.Twitch.ClientID = "client"
+			factory, err := w.eventSubFactory(cfg, manager, []string{"alpha"}, false, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = factory(context.Background())
+			httpErr, ok := errors.AsType[*helix.HTTPError](err)
+			if !ok || httpErr.StatusCode != tc.wantStatus {
+				t.Fatalf("factory error = %v, want *helix.HTTPError with status %d", err, tc.wantStatus)
+			}
+			if errors.Is(err, twitch.ErrAuthFailed) != tc.wantAuth {
+				t.Fatalf("errors.Is(%v, twitch.ErrAuthFailed) = %v, want %v", err, !tc.wantAuth, tc.wantAuth)
+			}
+		})
 	}
 }

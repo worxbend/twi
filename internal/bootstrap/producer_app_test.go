@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,8 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/twitch"
+	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
 // appSend is the Send Chat Message request the fake Helix received.
@@ -96,5 +99,46 @@ func TestNewAppProducerDeliverySendsEndToEnd(t *testing.T) {
 	}
 	if send.body.ForSourceOnly == nil || !*send.body.ForSourceOnly {
 		t.Fatal("app send was not isolated to the source chat")
+	}
+}
+
+func TestNewAppProducerDeliveryClassifiesSenderLookupAuthFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		status   int
+		wantAuth bool
+	}{
+		{http.StatusUnauthorized, true},
+		{http.StatusForbidden, true},
+		{http.StatusBadRequest, false},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("POST /token", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, `{"access_token":"app-token","expires_in":3600,"token_type":"bearer"}`)
+			})
+			mux.HandleFunc("GET /validate", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, `{"client_id":"client","expires_in":3600}`)
+			})
+			mux.HandleFunc("GET /helix", func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			w := testState(t)
+			w.endpoints = twitchEndpoints{oauthToken: server.URL + "/token", oauthValidate: server.URL + "/validate", helix: server.URL + "/helix"}
+			cfg := config.Default()
+			cfg.Twitch.ClientID, cfg.Twitch.ClientSecret = "client", secret.NewSecret("app-secret")
+			settings := cli.DeliverySettings{Transport: automation.TransportHelix, Auth: "app", SenderLogin: "bot", Rate: "wait", ConnectTimeout: 5 * time.Second, RequestTimeout: 5 * time.Second}
+
+			_, err := w.newProducerDelivery(context.Background(), cfg, credentials.Resolution{}, settings)
+			httpErr, ok := errors.AsType[*helix.HTTPError](err)
+			if !ok || httpErr.StatusCode != tc.status {
+				t.Fatalf("newProducerDelivery error = %v, want *helix.HTTPError with status %d", err, tc.status)
+			}
+			if errors.Is(err, twitch.ErrAuthFailed) != tc.wantAuth {
+				t.Fatalf("errors.Is(%v, twitch.ErrAuthFailed) = %v, want %v", err, !tc.wantAuth, tc.wantAuth)
+			}
+		})
 	}
 }

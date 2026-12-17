@@ -18,7 +18,6 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/secret"
-	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -122,7 +121,7 @@ func (r *Resolution) load(ctx context.Context, open Opener, account string) (aut
 // store is unsupported on this platform.
 func (r *Resolution) storeFailure(err error, account string) error {
 	r.StoreErr = err
-	if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) && account == "" {
+	if errors.Is(err, auth.ErrUnsupportedCredentialPlatform) && account == "" {
 		return nil
 	}
 	return err

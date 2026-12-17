@@ -410,3 +410,41 @@ func TestIRCClientSendRefusesAfterDisconnect(t *testing.T) {
 		t.Fatalf("Send after disconnect = %v, want ErrNotConnected", err)
 	}
 }
+
+func TestIRCClientSendRejectsControlOnlyTextBeforeQuotaAndDuplicates(t *testing.T) {
+	t.Parallel()
+	permits := 0
+	session := &fakeIRCSession{}
+	client, err := NewClient(Config{
+		ReservePermit: func(context.Context, string, string) error {
+			permits++
+			return nil
+		},
+		Username:       "viewer",
+		OAuthToken:     "oauth:token",
+		Channels:       []string{"example"},
+		sessionFactory: fixedSession(session),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.connected.Store(true)
+
+	for _, text := range []string{"\x07", "\x01\x01", "\x07\r\n\x1b", " \x00 \x7f "} {
+		if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: text}); err == nil {
+			t.Errorf("Send(%q) = nil, want empty-message error", text)
+		}
+		if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: text, Action: true}); err == nil {
+			t.Errorf("Send action(%q) = nil, want empty-message error", text)
+		}
+	}
+	if permits != 0 {
+		t.Fatalf("control-only sends reserved %d permits, want 0", permits)
+	}
+	if len(session.saidLines()) != 0 {
+		t.Fatalf("control-only sends queued %v, want none", session.saidLines())
+	}
+	if err := client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: "real message"}); err != nil {
+		t.Fatalf("valid Send after control-only rejections = %v, want nil", err)
+	}
+}

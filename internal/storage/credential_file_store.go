@@ -100,6 +100,9 @@ func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (auth.SavedCr
 	}
 
 	file, err := openCredentialFileNoFollow(s.plan.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return auth.SavedCredential{}, false, nil
+	}
 	if err != nil {
 		return auth.SavedCredential{}, false, loadErr(err)
 	}
@@ -174,6 +177,9 @@ func (s *CredentialFileStore) DeleteCredentials(ctx context.Context) error {
 		return nil
 	}
 	if err := os.Remove(s.plan.Path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
 		return deleteErr(err)
 	}
 	if err := privatefs.SyncDir(filepath.Dir(s.plan.Path)); err != nil {

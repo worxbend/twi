@@ -84,7 +84,7 @@ func normalizeChatClearDelete(frame envelope, data chatMessagePayload) (twitch.E
 	}
 	return twitch.Event{
 		Kind: twitch.EventModeration,
-		Moderation: twitch.ModerationEvent{
+		Moderation: sanitizeModeration(twitch.ModerationEvent{
 			DeliveryID:      frame.Metadata.ID,
 			Type:            kind,
 			Channel:         data.BroadcasterLogin,
@@ -92,7 +92,7 @@ func normalizeChatClearDelete(frame envelope, data chatMessagePayload) (twitch.E
 			Timestamp:       frame.Metadata.At,
 			TargetMessageID: data.ID,
 			TargetUserID:    data.TargetUserID,
-		},
+		}),
 	}, nil
 }
 

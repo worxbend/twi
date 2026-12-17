@@ -2,6 +2,7 @@ package irc
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -170,5 +171,97 @@ func TestIRCClientJoinAndDepartTrackChannels(t *testing.T) {
 	}
 	if got := session.departed; len(got) != 1 || got[0] != "alpha" {
 		t.Fatalf("session departed = %#v, want [alpha]", got)
+	}
+}
+
+func TestIRCClientJoinRejectsCanceledContextAndClosedClient(t *testing.T) {
+	t.Parallel()
+	lease := newBlockingLease()
+	client, session, _ := leasedClient(t, lease, "alpha")
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := client.Join(canceled, "beta"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Join(canceled) = %v, want context.Canceled", err)
+	}
+	if len(lease.adding) != 0 {
+		t.Fatal("canceled Join still called lease.Add")
+	}
+
+	// Close while Join is blocked in lease.Add -> recordJoined must reject with ErrClientDisconnected.
+	joined := make(chan error, 1)
+	go func() { joined <- client.Join(context.Background(), "beta") }()
+	<-lease.adding
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- client.Close() }()
+	<-client.done
+	lease.unblock()
+	if err := <-joined; !errors.Is(err, gempir.ErrClientDisconnected) {
+		t.Fatalf("Join raced with Close = %v, want ErrClientDisconnected", err)
+	}
+	if err := <-closeDone; err != nil {
+		t.Fatalf("Close err = %v", err)
+	}
+	if err := client.Join(context.Background(), "gamma"); !errors.Is(err, gempir.ErrClientDisconnected) {
+		t.Fatalf("Join after Close = %v, want ErrClientDisconnected", err)
+	}
+	if slices.Contains(session.joinedChannels(), "beta") || slices.Contains(session.joinedChannels(), "gamma") {
+		t.Fatalf("closed client still forwarded joins: %v", session.joinedChannels())
+	}
+}
+
+func TestIRCClientConnectLeasesChannelsJoinedDuringInitialReserve(t *testing.T) {
+	t.Parallel()
+	reserveEntered := make(chan struct{})
+	releaseReserve := make(chan struct{})
+	lease := newBlockingLease()
+	lease.unblock()
+	session := &fakeIRCSession{}
+	session.holdOpen()
+
+	client, err := NewClient(Config{
+		Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"alpha"},
+		sessionFactory: fixedSession(session),
+		reserveChannels: func(ctx context.Context, account string, channels []string) (leaseStore, error) {
+			close(reserveEntered)
+			<-releaseReserve
+			return lease.reserve(ctx, account, channels)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connectDone := make(chan error, 1)
+	go func() {
+		_, err := client.Connect(context.Background())
+		connectDone <- err
+	}()
+	<-reserveEntered
+
+	if err := client.Join(context.Background(), "beta"); err != nil {
+		t.Fatalf("Join during initial reserve = %v", err)
+	}
+	close(releaseReserve)
+	if err := <-connectDone; err != nil {
+		t.Fatalf("Connect err = %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	if got := <-lease.adding; !slices.Equal(got, []string{"beta"}) {
+		t.Fatalf("lease.Add got %v, want [beta]", got)
+	}
+}
+
+func TestIRCClientRecordJoinedRedirectsWhenLeaseInstalledConcurrently(t *testing.T) {
+	t.Parallel()
+	lease := newBlockingLease()
+	lease.unblock()
+	client, _, _ := leasedClient(t, lease, "alpha")
+	// Simulate a Join that snapshotted lease == nil before Connect installed c.channelLease.
+	session, installed, err := client.recordJoined(nil, []string{"beta"})
+	if err != nil || session != nil || installed == nil {
+		t.Fatalf("recordJoined(nil, [beta]) = (%v, %v, %v), want (nil, non-nil lease, nil)", session, installed, err)
+	}
+	if slices.Contains(joinedOnClient(client), "beta") {
+		t.Fatal("recordJoined committed beta before lease.Add")
 	}
 }

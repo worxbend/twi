@@ -26,7 +26,7 @@ var _ broadcast.GameLookup = (*GamesClient)(nil)
 
 // NewGamesClient creates a GameLookup backed by Twitch Helix HTTP. The
 // returned client performs no network I/O until SearchCategories is called.
-func NewGamesClient(cfg GamesClientConfig) *GamesClient {
+func NewGamesClient(cfg ClientConfig) *GamesClient {
 	return &GamesClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixSearchCategoriesURL),
 		transport: newTransport(cfg),

@@ -26,11 +26,15 @@ func System() Env {
 	return Env{GOOS: runtime.GOOS, LookupEnv: os.LookupEnv, UserHomeDir: os.UserHomeDir}
 }
 
-// OrSystem is e, or the running process's environment when e is the zero
-// Env, so a caller's zero-value config keeps working without one.
+// OrSystem is e, or the running process's environment when e has no LookupEnv,
+// so a caller's zero-value config keeps working without one. An empty GOOS
+// defaults to runtime.GOOS.
 func (e Env) OrSystem() Env {
 	if e.LookupEnv == nil {
 		return System()
+	}
+	if e.GOOS == "" {
+		e.GOOS = runtime.GOOS
 	}
 	return e
 }
@@ -49,12 +53,13 @@ func FromEnviron(environ []string) Env {
 			vars[key] = value
 		}
 	}
-	env := Env{GOOS: runtime.GOOS, LookupEnv: func(key string) (string, bool) {
-		value, ok := vars[key]
-		return value, ok
-	}}
-	env.UserHomeDir = env.homeDir
-	return env
+	return Env{
+		GOOS: runtime.GOOS,
+		LookupEnv: func(key string) (string, bool) {
+			value, ok := vars[key]
+			return value, ok
+		},
+	}
 }
 
 // ConfigFile is the flat config file, <user config dir>/twi/config.toml.
@@ -80,7 +85,15 @@ func (e Env) CacheDir() (string, error) {
 func (e Env) StateDir() (string, error) {
 	base := e.getenv("XDG_STATE_HOME")
 	if base == "" {
-		home, err := e.UserHomeDir()
+		var (
+			home string
+			err  error
+		)
+		if e.UserHomeDir != nil {
+			home, err = e.UserHomeDir()
+		} else {
+			home, err = e.homeDir()
+		}
 		if err != nil {
 			return "", err
 		}
@@ -182,6 +195,9 @@ func (e Env) homeDir() (string, error) {
 
 // getenv treats a set-but-empty variable as unset, like os.Getenv callers do.
 func (e Env) getenv(key string) string {
+	if e.LookupEnv == nil {
+		return ""
+	}
 	value, _ := e.LookupEnv(key)
 	return value
 }

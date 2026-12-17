@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -32,10 +33,10 @@ func ParseCredentialFile(data []byte) (auth.SavedCredential, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&file); err != nil {
-		return auth.SavedCredential{}, fmt.Errorf("decode credential file: %w", err)
+		return auth.SavedCredential{}, fmt.Errorf("%w: invalid JSON", ErrMalformedCredentialFile)
 	}
 	var extra json.RawMessage
-	if err := decoder.Decode(&extra); err != io.EOF {
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return auth.SavedCredential{}, fmt.Errorf("%w: trailing data", ErrMalformedCredentialFile)
 	}
 	if file.Version != CredentialFileRecordVersion {
@@ -116,7 +117,7 @@ func parseCredentialTime(field, value string) (time.Time, error) {
 	}
 	parsed, err := time.Parse(time.RFC3339Nano, value)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid credential %s", field)
+		return time.Time{}, fmt.Errorf("%w: invalid credential %s", ErrMalformedCredentialFile, field)
 	}
 	return parsed, nil
 }

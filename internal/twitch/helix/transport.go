@@ -22,21 +22,24 @@ import (
 // login flow's timeout.
 const defaultHTTPTimeout = 15 * time.Second
 
-// transport carries the HTTP plumbing every Helix adapter in this
-// package shares: the HTTP client to send on, the registered application's
-// Client-Id, and the accessor for the current OAuth token.
-//
-// Each adapter used to declare those three fields itself and then repeat the
-// same token(), setAuthHeaders() and non-2xx error handling - nine
-// near-identical copies of each. Embedding one value gives them a single
-// definition, so changing how twi authenticates to Helix, or how it reports a
-// Helix failure, is one edit instead of nine.
+// transport carries the shared HTTP plumbing embedded by every Helix adapter:
+// the HTTP client, Client-Id, OAuth token accessor, retry policy, and timeout.
 type transport struct {
 	httpClient       *http.Client
 	clientID         string
 	oauthTokenSource func() string
 	retry            RetryPolicy
 	attemptTimeout   time.Duration
+}
+
+func (t transport) client() *http.Client {
+	if t.httpClient != nil {
+		return t.httpClient
+	}
+	if t.attemptTimeout > 0 {
+		return noRedirectClient(nil, 0)
+	}
+	return noRedirectClient(nil, defaultHTTPTimeout)
 }
 
 // newTransport builds the shared plumbing from the fields every Helix
@@ -187,12 +190,8 @@ func isSuccess(resp *http.Response) bool {
 	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
-// ClientConfig configures a Helix adapter.
-//
-// Every adapter in this package takes exactly these settings, so there is one
-// struct and the per-adapter names below are aliases for it. The struct used
-// to be declared nine times, identically down to its doc comment, which meant
-// nine edits to add a setting.
+// ClientConfig configures a Helix adapter. Per-adapter names below are
+// exported type aliases for compatibility.
 type ClientConfig struct {
 	// OAuthTokenSource, when set, is read on every request so a token
 	// refreshed mid-session takes effect. OAuthToken is the static fallback
@@ -225,18 +224,7 @@ type (
 	UsersClientConfig            = ClientConfig
 )
 
-// getJSON performs one authenticated Helix GET and decodes the response.
-//
-// Every read-path adapter method ran this same sequence inline -- build the
-// request, send it, check the status, decode the body -- with four
-// credentialSafeUserError call sites apiece and eleven copies in total. The
-// adapters are now only what actually differs between them: the URL to call,
-// the labels to report a failure under, and mapping the decoded payload to a
-// domain type.
-//
-// It is generic over the wire type so the caller gets a decoded value rather
-// than passing a pointer into an out-parameter, which keeps the shape of every
-// adapter method the same.
+// getJSON performs one authenticated Helix GET with retries and decodes JSON.
 func getJSON[T any](ctx context.Context, t transport, endpoint string, labels errorLabels) (T, error) {
 	for attempt := 0; ; attempt++ {
 		decoded, err := getJSONOnce[T](ctx, t, endpoint, labels)
@@ -266,7 +254,7 @@ func getJSONOnce[T any](ctx context.Context, t transport, endpoint string, label
 	if err != nil {
 		return decoded, err
 	}
-	resp, err := t.httpClient.Do(req)
+	resp, err := t.client().Do(req)
 	if err != nil {
 		return decoded, credentialSafeSecretsError(labels.action, err, requestAuthSecrets(t.token(), req)...)
 	}
@@ -350,7 +338,7 @@ func (t transport) doJSON(ctx context.Context, write writeRequest, labels writeL
 	if err != nil {
 		return nil, err
 	}
-	resp, err := t.httpClient.Do(req)
+	resp, err := t.client().Do(req)
 	if err != nil {
 		return nil, credentialSafeSecretsError(labels.action, err, requestAuthSecrets(t.token(), req)...)
 	}

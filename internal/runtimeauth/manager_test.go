@@ -247,3 +247,93 @@ func TestPersistReceivesTheRefreshResponse(t *testing.T) {
 		t.Errorf("persisted expiry %v refreshed at %v, want an hour from %v", persisted.ExpiresAt, persisted.RefreshedAt, before)
 	}
 }
+
+func TestConfigNowDrivesValidateIfDueAndRefreshedAt(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	now := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	var validations int
+	manager := New(Config{
+		Credentials: refreshCredentials(),
+		Required:    []auth.Scope{auth.ScopeChatRead},
+		Now:         func() time.Time { return now },
+		Validator: validatorFunc(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+			validations++
+			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+		}),
+		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+			return auth.RefreshResult{AccessToken: "rotated", RefreshToken: "refresh-2"}, nil
+		},
+	})
+
+	if err := manager.ValidateIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(59 * time.Minute)
+	if err := manager.ValidateIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if validations != 1 {
+		t.Fatalf("validations before 1h = %d, want 1", validations)
+	}
+	now = now.Add(time.Minute)
+	if err := manager.ValidateIfDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if validations != 2 {
+		t.Fatalf("validations at 1h = %d, want 2", validations)
+	}
+
+	outcome, err := manager.RefreshDetail(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !outcome.Result.RefreshedAt.Equal(now) {
+		t.Fatalf("RefreshedAt = %v, want %v", outcome.Result.RefreshedAt, now)
+	}
+}
+
+func TestRefreshDetailReportsRotationAndPersistWarning(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	step := 0
+	persistErr := errors.New("disk full")
+	var failPersist bool
+	manager := New(Config{
+		Credentials: refreshCredentials(),
+		Required:    []auth.Scope{auth.ScopeChatRead},
+		Validator: validatorFunc(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
+			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "reader", UserID: "42"}, Scopes: []auth.Scope{auth.ScopeChatRead}}, nil
+		}),
+		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
+			step++
+			switch step {
+			case 1:
+				return auth.RefreshResult{AccessToken: "t1", RefreshToken: "r1"}, nil
+			case 2:
+				return auth.RefreshResult{AccessToken: "t2"}, nil
+			default:
+				return auth.RefreshResult{AccessToken: "t3", RefreshToken: "r1"}, nil
+			}
+		},
+		Persist: func(context.Context, secret.Secret, auth.RefreshResult) error {
+			if failPersist {
+				return persistErr
+			}
+			return nil
+		},
+	})
+
+	first, err := manager.RefreshDetail(context.Background())
+	if err != nil || !first.Result.RefreshTokenUpdated || first.Result.AccessToken != "oauth:t1" || first.Result.RefreshToken != "r1" || first.PersistWarning != nil {
+		t.Fatalf("first RefreshDetail = %+v, %v; want rotated oauth:t1/r1", first, err)
+	}
+	failPersist = true
+	second, err := manager.RefreshDetail(context.Background())
+	if err != nil || second.Result.RefreshTokenUpdated || second.Result.AccessToken != "oauth:t2" || second.Result.RefreshToken != "r1" || !errors.Is(second.PersistWarning, persistErr) {
+		t.Fatalf("second RefreshDetail = %+v, %v; want unchanged refresh token with persist warning", second, err)
+	}
+	failPersist = false
+	third, err := manager.RefreshDetail(context.Background())
+	if err != nil || third.Result.RefreshTokenUpdated || third.Result.AccessToken != "oauth:t3" || third.Result.RefreshToken != "r1" {
+		t.Fatalf("third RefreshDetail = %+v, %v; want RefreshTokenUpdated=false when identical refresh token returned", third, err)
+	}
+}

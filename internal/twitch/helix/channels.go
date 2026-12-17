@@ -23,7 +23,7 @@ var _ broadcast.ChannelManager = (*ChannelsClient)(nil)
 // NewChannelsClient creates a ChannelManager backed by Twitch Helix
 // HTTP. The returned client performs no network I/O until a method is
 // called.
-func NewChannelsClient(cfg ChannelsClientConfig) *ChannelsClient {
+func NewChannelsClient(cfg ClientConfig) *ChannelsClient {
 	return &ChannelsClient{
 		endpoint:  endpointOrDefault(cfg.Endpoint, defaultHelixChannelsURL),
 		transport: newTransport(cfg),
@@ -55,12 +55,12 @@ func (c *ChannelsClient) GetChannelInformation(ctx context.Context, broadcasterI
 	item := decoded.Data[0]
 	return broadcast.ChannelInfo{
 		BroadcasterID:    strings.TrimSpace(item.BroadcasterID),
-		BroadcasterLogin: strings.TrimSpace(item.BroadcasterLogin),
+		BroadcasterLogin: strings.TrimSpace(textsafe.Display(item.BroadcasterLogin)),
 		BroadcasterName:  textsafe.Display(strings.TrimSpace(item.BroadcasterName)),
 		GameID:           strings.TrimSpace(item.GameID),
 		GameName:         textsafe.Display(strings.TrimSpace(item.GameName)),
 		Title:            textsafe.Display(item.Title),
-		Language:         strings.TrimSpace(item.BroadcasterLanguage),
+		Language:         strings.TrimSpace(textsafe.Display(item.BroadcasterLanguage)),
 		Tags:             sanitizeDisplayList(item.Tags),
 	}, nil
 }

@@ -31,12 +31,23 @@ func NormalizeUserNoticeMessage(message gempir.UserNoticeMessage) twitch.Event {
 			Text:        textsafe.Display(message.Message),
 			SystemText:  textsafe.Display(message.SystemMsg),
 			MessageID:   message.MsgID,
-			Params:      cloneNonEmpty(message.MsgParams),
+			Params:      sanitizeDisplayParams(message.MsgParams),
 			Emotes:      emotes,
 			Fragments:   normalizeMessageFragments(message.Message, emotes),
 			RawTags:     cloneNonEmpty(message.Tags),
 		},
 	}
+}
+
+func sanitizeDisplayParams(params map[string]string) map[string]string {
+	if len(params) == 0 {
+		return nil
+	}
+	clean := make(map[string]string, len(params))
+	for key, value := range params {
+		clean[key] = textsafe.Display(value)
+	}
+	return clean
 }
 
 // normalizeChatMessage builds the internal message from a PRIVMSG.

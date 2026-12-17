@@ -21,34 +21,55 @@ type AppTokenClient struct {
 	clientID              string
 	secret                secret.Secret
 	tokenURL, validateURL string
+	now                   func() time.Time
 }
 type AppTokenConfig struct {
 	HTTPClient            *http.Client
 	ClientID              string
 	ClientSecret          secret.Secret
 	TokenURL, ValidateURL string
+	Now                   func() time.Time
 }
 
 func NewAppTokenClient(config AppTokenConfig) *AppTokenClient {
+	now := config.Now
+	if now == nil {
+		now = time.Now
+	}
 	return &AppTokenClient{
 		client:      noRedirectClient(config.HTTPClient, defaultHTTPTimeout),
 		clientID:    config.ClientID,
 		secret:      config.ClientSecret,
 		tokenURL:    endpointOrDefault(config.TokenURL, auth.DefaultTwitchOAuthTokenURL),
 		validateURL: endpointOrDefault(config.ValidateURL, auth.DefaultTwitchOAuthValidateURL),
+		now:         now,
 	}
+}
+
+func (c *AppTokenClient) httpClient() *http.Client {
+	if c.client != nil {
+		return c.client
+	}
+	return noRedirectClient(nil, defaultHTTPTimeout)
+}
+
+func (c *AppTokenClient) currentTime() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
 }
 func (c *AppTokenClient) Acquire(ctx context.Context) (secret.Secret, time.Time, error) {
 	if c.clientID == "" || !c.secret.Present() {
 		return secret.NewSecret(""), time.Time{}, fmt.Errorf("app sending requires client ID and client secret: %w", twitch.ErrAuthFailed)
 	}
 	values := url.Values{"client_id": {c.clientID}, "client_secret": {c.secret.Reveal()}, "grant_type": {"client_credentials"}}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL, strings.NewReader(values.Encode()))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpointOrDefault(c.tokenURL, auth.DefaultTwitchOAuthTokenURL), strings.NewReader(values.Encode()))
 	if err != nil {
 		return secret.NewSecret(""), time.Time{}, twitch.NewSafeError("cannot create app token request", err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := c.client.Do(request)
+	response, err := c.httpClient().Do(request)
 	if err != nil {
 		return secret.NewSecret(""), time.Time{}, twitch.NewSafeError("app token endpoint unavailable", err)
 	}
@@ -74,15 +95,15 @@ func (c *AppTokenClient) Acquire(ctx context.Context) (secret.Secret, time.Time,
 	if err := c.Validate(ctx, token); err != nil {
 		return secret.NewSecret(""), time.Time{}, err
 	}
-	return token, time.Now().Add(time.Duration(result.Expires) * time.Second), nil
+	return token, c.currentTime().Add(time.Duration(result.Expires) * time.Second), nil
 }
 func (c *AppTokenClient) Validate(ctx context.Context, token secret.Secret) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.validateURL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointOrDefault(c.validateURL, auth.DefaultTwitchOAuthValidateURL), nil)
 	if err != nil {
 		return twitch.NewSafeError("cannot create app validation request", err)
 	}
 	request.Header.Set("Authorization", "OAuth "+token.Reveal())
-	response, err := c.client.Do(request)
+	response, err := c.httpClient().Do(request)
 	if err != nil {
 		return twitch.NewSafeError("app token validation unavailable", err)
 	}

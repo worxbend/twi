@@ -100,7 +100,7 @@ func (w wiring) newAppProducerDelivery(ctx context.Context, cfg config.Config, s
 	users := helix.NewUsersClient(hc)
 	sender, err := users.GetUsers(setup, broadcast.UserLookupRequest{UserLogins: []string{s.SenderLogin}})
 	if err != nil {
-		return nil, err
+		return nil, classifyHelixAuthError(err)
 	}
 	if len(sender) != 1 {
 		return nil, fmt.Errorf("explicit app sender login unavailable: %w", twitch.ErrAuthFailed)

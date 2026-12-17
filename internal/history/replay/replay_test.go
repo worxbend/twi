@@ -72,12 +72,15 @@ func memoryWith(t *testing.T, n int) *historytest.Memory {
 	t.Helper()
 	m := historytest.NewMemory()
 	at := time.Now().UTC()
-	records := make([]automation.Record, n)
-	for i := range records {
-		records[i] = automation.Record{Type: "message", ID: fmt.Sprint(i), Channel: automation.Channel{Login: "alpha"}, EventAt: at, ReceivedAt: at}
-	}
-	if _, err := m.AppendBatch(context.Background(), records); err != nil {
-		t.Fatal(err)
+	for start := 0; start < n; start += history.MaxBatch {
+		end := min(start+history.MaxBatch, n)
+		records := make([]automation.Record, end-start)
+		for i := range records {
+			records[i] = automation.Record{Type: "message", ID: fmt.Sprint(start + i), Channel: automation.Channel{Login: "alpha"}, EventAt: at, ReceivedAt: at}
+		}
+		if _, err := m.AppendBatch(context.Background(), records); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return m
 }
@@ -454,5 +457,167 @@ func TestVerifyCoverageIteratesChannelsInDeterministicSortedOrder(t *testing.T) 
 				t.Fatalf("warning[%d] = %q, want %q", i, out.warnings[i].err.Error(), want)
 			}
 		}
+	}
+}
+
+func TestVerifyCoverageChecksRecordedGapsAlongsideUnrecordedChannels(t *testing.T) {
+	at := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	missingErr := fmt.Errorf("%w: #unrecorded was never recorded", history.ErrIncomplete)
+	gapErr := fmt.Errorf("%w: capture gap for #recorded (network)", history.ErrIncomplete)
+	makeCov := func() *coverage {
+		return &coverage{
+			starts:    map[string]time.Time{"recorded": at},
+			startsErr: missingErr,
+			checkFn: func(ch []string) error {
+				if ch[0] == "recorded" {
+					return gapErr
+				}
+				return nil
+			},
+		}
+	}
+
+	req := Request{
+		Query: history.Query{Channels: []string{"unrecorded", "recorded"}},
+		Start: at.Add(time.Minute),
+	}
+	covStrict := makeCov()
+	if err := New(memoryWith(t, 1), covStrict).Run(context.Background(), req, &sink{}); !errors.Is(err, history.ErrIncomplete) {
+		t.Fatalf("strict Run = %v, want ErrIncomplete", err)
+	}
+	if len(covStrict.checked) != 0 {
+		t.Fatalf("strict checked = %v, want none", covStrict.checked)
+	}
+
+	req.Query.AllowPartial = true
+	covPartial := makeCov()
+	out := &sink{}
+	if err := New(memoryWith(t, 1), covPartial).Run(context.Background(), req, out); err != nil {
+		t.Fatalf("partial Run failed: %v", err)
+	}
+	if !slices.Equal(covPartial.checked, []string{"recorded"}) {
+		t.Fatalf("partial checked = %v, want [recorded]", covPartial.checked)
+	}
+	if len(out.warnings) != 2 {
+		t.Fatalf("warnings = %v, want 2 warnings", out.warnings)
+	}
+	if out.warnings[0].cause != CauseIncomplete || out.warnings[0].err.Error() != missingErr.Error() {
+		t.Fatalf("warning[0] = %+v, want %v", out.warnings[0], missingErr)
+	}
+	if out.warnings[1].cause != CauseIncomplete || out.warnings[1].err.Error() != gapErr.Error() {
+		t.Fatalf("warning[1] = %+v, want %v", out.warnings[1], gapErr)
+	}
+}
+
+func TestReplayerRunGuardsNilDependenciesAndDefaultsClock(t *testing.T) {
+	m := memoryWith(t, 1)
+	cov := &coverage{}
+	out := &sink{}
+	cases := []struct {
+		name      string
+		replayer  *Replayer
+		sink      Sink
+		wantCause Cause
+	}{
+		{"nil receiver", nil, out, CauseRead},
+		{"nil reader", &Replayer{cov: cov}, out, CauseRead},
+		{"nil coverage", &Replayer{r: m}, out, CauseRead},
+		{"nil sink", New(m, cov), nil, CauseDeliver},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.replayer.Run(context.Background(), request(), tc.sink)
+			var failure *Error
+			if !errors.As(err, &failure) || failure.Cause != tc.wantCause {
+				t.Fatalf("Run = %#v, want *replay.Error with cause %v", err, tc.wantCause)
+			}
+		})
+	}
+	zeroClock := &Replayer{r: m, cov: cov}
+	delivered := &sink{}
+	if err := zeroClock.Run(context.Background(), request(), delivered); err != nil {
+		t.Fatalf("Run with nil now = %v, want nil", err)
+	}
+	if !slices.Equal(delivered.delivered, []int64{1}) {
+		t.Fatalf("delivered = %v, want [1]", delivered.delivered)
+	}
+}
+
+type cancelAfterSink struct {
+	sink
+	cancelAt int64
+	cancel   context.CancelFunc
+	deliverE error
+	failAt   int64
+}
+
+func (s *cancelAfterSink) Deliver(ctx context.Context, r history.StoredRecord) (bool, error) {
+	if s.failAt > 0 && r.Seq == s.failAt {
+		return false, s.deliverE
+	}
+	stop, err := s.sink.Deliver(ctx, r)
+	if s.cancelAt > 0 && r.Seq == s.cancelAt && s.cancel != nil {
+		s.cancel()
+	}
+	return stop, err
+}
+
+type ctxCheckingReader struct {
+	history.Reader
+	reads int
+}
+
+func (r *ctxCheckingReader) ReadThrough(ctx context.Context, q history.Query, after, high int64, limit int) ([]history.StoredRecord, int64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, after, err
+	}
+	r.reads++
+	return r.Reader.ReadThrough(ctx, q, after, high, limit)
+}
+
+func TestFollowFinishChecksContextBetweenPages(t *testing.T) {
+	m := &ctxCheckingReader{Reader: memoryWith(t, pageSize+5)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out := &cancelAfterSink{cancelAt: pageSize, cancel: cancel}
+	req := request()
+	req.Follow = true
+	req.Query.Until = req.Start.Add(time.Hour)
+	s := &session{Replayer: New(m, &coverage{}), req: req, sink: out, q: req.Query}
+	if err := s.finish(ctx); err != nil {
+		t.Fatalf("finish() after mid-drain cancel = %v, want nil", err)
+	}
+	if m.reads != 1 || len(out.delivered) != pageSize {
+		t.Fatalf("reads=%d delivered=%d, want 1 page (%d records)", m.reads, len(out.delivered), pageSize)
+	}
+	if s.position != pageSize {
+		t.Fatalf("position = %d, want %d", s.position, pageSize)
+	}
+}
+
+func TestFollowPollAdvancesPositionOnlyAfterEmitSucceeds(t *testing.T) {
+	m := memoryWith(t, 3)
+	deliverErr := errors.New("broken pipe")
+	out := &cancelAfterSink{failAt: 2, deliverE: deliverErr}
+	req := request()
+	req.Follow = true
+	s := &session{Replayer: New(m, &coverage{}), req: req, sink: out, q: req.Query, lastOutput: time.Now()}
+	done, err := s.poll(context.Background())
+	if !done {
+		t.Fatal("poll() done = false on deliver error, want true")
+	}
+	assertCause(t, err, CauseDeliver, deliverErr)
+	if s.position != 0 {
+		t.Fatalf("position advanced to %d despite failed emit, want 0", s.position)
+	}
+
+	okSink := &sink{}
+	s.sink = okSink
+	done, err = s.poll(context.Background())
+	if done || err != nil {
+		t.Fatalf("poll() = (%v, %v), want (false, nil)", done, err)
+	}
+	if s.position != 3 || !slices.Equal(okSink.delivered, []int64{1, 2, 3}) {
+		t.Fatalf("position=%d delivered=%v, want 3 and [1 2 3]", s.position, okSink.delivered)
 	}
 }

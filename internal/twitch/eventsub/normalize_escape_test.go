@@ -101,6 +101,16 @@ func TestEventSubNormalizeEscapesEveryDisplayField(t *testing.T) {
 		"unban request": hostileFrame(t, "channel.moderate", hostileModeration("approve_unban_request", withTarget(map[string]any{
 			"is_approved": true, "moderator_message": hostile,
 		}))),
+		"held message": hostileFrame(t, "channel.chat.user_message_hold", map[string]any{
+			"broadcaster_user_id": "1", "broadcaster_user_login": "alpha", "user_id": "2", "message_id": "held",
+		}),
+		"held message update": hostileFrame(t, "channel.chat.user_message_update", map[string]any{
+			"broadcaster_user_id": "1", "broadcaster_user_login": "alpha", "user_id": "2", "message_id": "held", "status": hostile,
+		}),
+		"message delete": hostileFrame(t, "channel.chat.message_delete", map[string]any{
+			"broadcaster_user_id": "1", "broadcaster_user_login": "alpha", "target_user_id": "2", "message_id": "del",
+		}),
+		"unknown moderate action": hostileFrame(t, "channel.moderate", hostileModeration("custom_"+hostile, nil)),
 	}
 	for name, frame := range frames {
 		t.Run(name, func(t *testing.T) {
@@ -148,5 +158,10 @@ func TestEventSubSanitizedFieldsKeepTheirText(t *testing.T) {
 	}
 	if event.Moderation.Reason != want || event.Moderation.Parameters["cited_rule_0"] != want {
 		t.Errorf("moderation = %+v, want sanitized reason and parameters", event.Moderation)
+	}
+
+	sanitized := sanitizeModeration(twitch.ModerationEvent{Action: "custom_" + hostile, Text: hostile})
+	if sanitized.Action != "custom_"+want || sanitized.Text != want {
+		t.Errorf("sanitizeModeration = %+v, want sanitized Action and Text", sanitized)
 	}
 }
