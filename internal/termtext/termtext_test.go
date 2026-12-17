@@ -77,6 +77,17 @@ func TestTakeKeepsWholeClustersThatFit(t *testing.T) {
 	})
 }
 
+func TestTakeWithWidthReportsThePrefixCells(t *testing.T) {
+	for _, in := range []string{"", "hello", cjk, "a" + family + "b", flag + flag, eAcute + eAcute, mixedRow} {
+		for cells := -1; cells <= Width(in)+1; cells++ {
+			prefix, used := TakeWithWidth(in, cells)
+			if want := Take(in, cells); prefix != want || used != Width(want) {
+				t.Fatalf("TakeWithWidth(%q, %d) = (%q, %d), want (%q, %d)", in, cells, prefix, used, want, Width(want))
+			}
+		}
+	}
+}
+
 func TestTakeTailKeepsWholeClustersFromTheEnd(t *testing.T) {
 	runCutCases(t, "TakeTail", TakeTail, []cutCase{
 		{"ascii suffix", "0123456789tail", 4, "tail"},

@@ -25,6 +25,8 @@ type Sender interface {
 // manual reconnect restart.
 type ChatTransportFactory func(context.Context) (twitch.ChatClient, error)
 
+// ConnectionState is one change of a source's connection status, for one
+// channel when Channel is set.
 type ConnectionState struct {
 	Status  ConnectionStatus
 	Channel string
@@ -33,6 +35,7 @@ type ConnectionState struct {
 	At      time.Time
 }
 
+// ConnectionStatus is the phase a ConnectionState reports.
 type ConnectionStatus string
 
 const (
@@ -44,6 +47,7 @@ const (
 	ConnectionFailed       ConnectionStatus = "failed"
 )
 
+// SendRequest is one outbound chat message; Action sends it as /me.
 type SendRequest struct {
 	Channel          string
 	Text             string
@@ -51,6 +55,9 @@ type SendRequest struct {
 	Action           bool
 }
 
+// SendResult is what a Sender learned about one send. Only a non-zero
+// AcceptedAt means Twitch accepted it; RateLimited means it was refused for
+// going too fast, so a later retry may succeed.
 type SendResult struct {
 	// QueuedAt marks an unconfirmed IRC enqueue, never server acceptance.
 	QueuedAt    time.Time

@@ -48,7 +48,7 @@ func openCategoryPicker(m *shellModel) tea.Cmd {
 	// The generation carries over (bumped) rather than resetting to zero: a
 	// search still in flight from a previous open must stay stale.
 	m.overlays.categoryPicker = categoryPickerState{
-		FilterList: widget.FilterList{Query: query},
+		Query:      query,
 		generation: m.overlays.categoryPicker.generation + 1,
 	}
 	return scheduleCategorySearch(m)

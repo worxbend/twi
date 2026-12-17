@@ -135,7 +135,7 @@ func TestApplyNewFollowerActivityReseedsOversizedSeenSet(t *testing.T) {
 
 func TestAppendActivityBoundsLogSize(t *testing.T) {
 	activity := widget.NewActivityLog()
-	for i := 0; i < widget.MaxActivityEntries+10; i++ {
+	for range widget.MaxActivityEntries + 10 {
 		activity.Add(widget.ActivityEntry{Kind: widget.ActivityIRCEvent, Text: "entry"})
 	}
 	if len(activity.Entries) != widget.MaxActivityEntries {

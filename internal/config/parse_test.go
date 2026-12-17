@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -50,7 +49,7 @@ func TestLoadStripsInlineCommentsOutsideQuotes(t *testing.T) {
 	if cfg.Twitch.Username != "file_user" {
 		t.Fatalf("username = %q, want file_user", cfg.Twitch.Username)
 	}
-	if !reflect.DeepEqual(cfg.Chat.DefaultChannels, []string{"beta"}) {
+	if !slices.Equal(cfg.Chat.DefaultChannels, []string{"beta"}) {
 		t.Fatalf("channels = %#v, want [beta]", cfg.Chat.DefaultChannels)
 	}
 	if cfg.UI.AnimationMode != "reduced" {
@@ -96,7 +95,7 @@ func TestLoadBracketListKeepsQuotedCommasTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"a, b", "c"}; !reflect.DeepEqual(cfg.Chat.DefaultChannels, want) {
+	if want := []string{"a, b", "c"}; !slices.Equal(cfg.Chat.DefaultChannels, want) {
 		t.Fatalf("channels = %#v, want %#v", cfg.Chat.DefaultChannels, want)
 	}
 }

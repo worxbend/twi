@@ -27,7 +27,7 @@ type LineEditor struct {
 func (e *LineEditor) Insert(text string) (capped bool) {
 	combined := e.Text + SanitizeTypedText(text)
 	if e.MaxRunes > 0 {
-		combined, capped = TruncateRunesAtClusterBoundary(combined, e.MaxRunes)
+		combined, capped = truncateRunesAtClusterBoundary(combined, e.MaxRunes)
 	}
 	if len(combined) < len(e.Text) {
 		combined = e.Text
@@ -89,12 +89,12 @@ func SanitizeTypedText(text string) string {
 	}, text)
 }
 
-// TruncateRunesAtClusterBoundary caps text at maxRunes runes, the unit
+// truncateRunesAtClusterBoundary caps text at maxRunes runes, the unit
 // Twitch's message limit counts in, without cutting through a grapheme
 // cluster: splitting a ZWJ sequence or a flag's regional indicators would
 // leave the composer holding a broken glyph. The cap lands on the last
 // cluster that still fits. capped reports whether anything was cut.
-func TruncateRunesAtClusterBoundary(text string, maxRunes int) (truncated string, capped bool) {
+func truncateRunesAtClusterBoundary(text string, maxRunes int) (truncated string, capped bool) {
 	runes, cut := 0, 0
 	for cluster := range termtext.Clusters(text) {
 		clusterRunes := utf8.RuneCountInString(cluster)

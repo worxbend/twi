@@ -51,10 +51,17 @@ func ClassifyAuthError(err error) Outcome {
 	}
 }
 
-// isLocalFailure reports an error that says it happened on this machine.
-// auth.ErrCredentialStore does; matching the behaviour keeps producer free of
-// runtimeauth and of each port's own sentinels (ADR 0011).
+// localFailureError is an error that says whether it happened on this
+// machine. auth.ErrCredentialStore is one; matching the behaviour keeps
+// producer free of runtimeauth and of each port's own sentinels (ADR 0011).
+type localFailureError interface {
+	error
+	LocalFailure() bool
+}
+
+// isLocalFailure reports whether the first localFailureError in err's tree
+// says it happened on this machine.
 func isLocalFailure(err error) bool {
-	var local interface{ LocalFailure() bool }
-	return errors.As(err, &local) && local.LocalFailure()
+	local, ok := errors.AsType[localFailureError](err)
+	return ok && local.LocalFailure()
 }

@@ -106,6 +106,11 @@ func NewServiceSource(ctx context.Context, factory func(context.Context) (*chats
 	}
 	return c, nil
 }
+
+// Messages and the other stream accessors return channels that stay open
+// across reconnects. DroppedMessages and MalformedNotifications count, since
+// the source started, what it could not deliver: events lost to a slow
+// consumer or upstream, and notifications skipped as malformed.
 func (c *ServiceSource) Messages() <-chan twitch.ChatMessage      { return c.streams.messages }
 func (c *ServiceSource) ConnectionStates() <-chan ConnectionState { return c.streams.states }
 func (c *ServiceSource) Moderations() <-chan twitch.ModerationEvent {
@@ -319,6 +324,7 @@ func (c *ServiceSource) channelParted(channel string) {
 	}
 }
 
+// Identity is the token identity of the current service generation.
 func (c *ServiceSource) Identity() auth.TokenIdentity {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -98,8 +98,7 @@ func withModeration(r automation.Record, m twitch.ModerationEvent) automation.Re
 	r.ModerationParameters = maps.Clone(m.Parameters)
 	r.BanDurationMS = m.BanDuration.Milliseconds()
 	if !m.ExpiresAt.IsZero() {
-		expires := m.ExpiresAt
-		r.TimeoutExpiresAt = &expires
+		r.TimeoutExpiresAt = new(m.ExpiresAt)
 	}
 	r.SourceChannel = sourceChannel(m.SourceChannelID, m.SourceChannelLogin)
 	r.Reason = m.Reason

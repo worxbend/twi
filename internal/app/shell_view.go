@@ -97,21 +97,23 @@ func paintSizedCanvas(content string, width, height int, paint canvasPaint, chan
 	if !ok {
 		return "", false
 	}
-	lines := strings.Split(content, "\n")
-	if len(lines) != height {
-		return "", false
-	}
 	// Lipgloss pads lines narrower than width and wraps lines wider than width.
-	for _, line := range lines {
-		if ansi.StringWidth(line) != width {
+	lines := 0
+	for line := range strings.SplitSeq(content, "\n") {
+		lines++
+		if lines > height || ansi.StringWidth(line) != width {
 			return "", false
 		}
 	}
+	if lines != height {
+		return "", false
+	}
 	var b strings.Builder
 	extra := len(prefix) + len(suffix)
-	b.Grow(len(content) + len(lines)*extra + len(lines))
-	for i, line := range lines {
-		if i > 0 {
+	b.Grow(len(content) + height*extra + height)
+	for line := range strings.SplitSeq(content, "\n") {
+		// Every line is width > 0 cells, so only the first finds b empty.
+		if b.Len() > 0 {
 			b.WriteByte('\n')
 		}
 		b.WriteString(prefix)

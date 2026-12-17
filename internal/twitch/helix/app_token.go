@@ -15,6 +15,14 @@ import (
 	"github.com/worxbend/twi/internal/twitch/jsonbody"
 )
 
+const (
+	// maxAppTokenResponseSize bounds the token and validation responses,
+	// which are a few hundred bytes of JSON.
+	maxAppTokenResponseSize = 64 << 10
+	// maxAppTokenLifetime rejects an expires_in no real app token carries.
+	maxAppTokenLifetime = 365 * 24 * time.Hour
+)
+
 // AppTokenClient obtains only client-credentials tokens; it never falls back to a user token.
 type AppTokenClient struct {
 	client                *http.Client
@@ -74,8 +82,8 @@ func (c *AppTokenClient) Acquire(ctx context.Context) (secret.Secret, time.Time,
 		return secret.NewSecret(""), time.Time{}, twitch.NewSafeError("app token endpoint unavailable", err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != 200 {
-		if response.StatusCode == 400 || response.StatusCode == 401 || response.StatusCode == 403 {
+	if response.StatusCode != http.StatusOK {
+		if response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 			return secret.NewSecret(""), time.Time{}, fmt.Errorf("app token rejected (HTTP %d): %w", response.StatusCode, twitch.ErrAuthFailed)
 		}
 		return secret.NewSecret(""), time.Time{}, fmt.Errorf("app token endpoint unavailable (HTTP %d)", response.StatusCode)
@@ -85,10 +93,10 @@ func (c *AppTokenClient) Acquire(ctx context.Context) (secret.Secret, time.Time,
 		Expires int64  `json:"expires_in"`
 		Type    string `json:"token_type"`
 	}
-	if err := jsonbody.Decode(response.Body, 64*1024, &result); err != nil {
+	if err := jsonbody.Decode(response.Body, maxAppTokenResponseSize, &result); err != nil {
 		return secret.NewSecret(""), time.Time{}, twitch.NewSafeError("invalid app token response", err)
 	}
-	if result.Token == "" || result.Expires <= 0 || result.Expires > 365*24*60*60 || !strings.EqualFold(result.Type, "bearer") {
+	if result.Token == "" || result.Expires <= 0 || result.Expires > int64(maxAppTokenLifetime/time.Second) || !strings.EqualFold(result.Type, "bearer") {
 		return secret.NewSecret(""), time.Time{}, errors.New("invalid app token response")
 	}
 	token := secret.NewSecret(result.Token)
@@ -108,8 +116,8 @@ func (c *AppTokenClient) Validate(ctx context.Context, token secret.Secret) erro
 		return twitch.NewSafeError("app token validation unavailable", err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != 200 {
-		if response.StatusCode == 401 || response.StatusCode == 403 {
+	if response.StatusCode != http.StatusOK {
+		if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 			return fmt.Errorf("app token validation rejected (HTTP %d): %w", response.StatusCode, twitch.ErrAuthFailed)
 		}
 		return fmt.Errorf("app validation endpoint unavailable (HTTP %d)", response.StatusCode)
@@ -120,7 +128,7 @@ func (c *AppTokenClient) Validate(ctx context.Context, token secret.Secret) erro
 		Login    string `json:"login"`
 		Expires  int64  `json:"expires_in"`
 	}
-	if err := jsonbody.Decode(response.Body, 64*1024, &result); err != nil {
+	if err := jsonbody.Decode(response.Body, maxAppTokenResponseSize, &result); err != nil {
 		return twitch.NewSafeError("invalid app validation response", err)
 	}
 	if result.ClientID != c.clientID || result.UserID != "" || result.Login != "" || result.Expires <= 0 {

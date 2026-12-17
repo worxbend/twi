@@ -250,10 +250,10 @@ func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.
 	// Compare visible chat rows, not the whole view: the chat pane title
 	// carries a live active-chatter count that correctly moves as the burst's
 	// distinct authors arrive, while the scrolled page must stay put.
-	beforeVisible := visibleChatPage(h.m)
+	beforeVisible := visibleChatPage(h)
 	beforeOffset := h.scroll()
 
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		cmd := h.send(chatArrived(mockIncomingMessage("example", fmt.Sprintf("offscreen-%02d", i), fmt.Sprintf("offscreen burst %02d", i))))
 		if cmd != nil {
 			t.Fatalf("off-screen burst message %02d returned command %#v, want no reveal tick", i, cmd)
@@ -272,7 +272,7 @@ func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.
 	if h.scroll() <= beforeOffset {
 		t.Fatalf("scrollOffset after off-screen burst = %d, want > %d to preserve visible page", h.scroll(), beforeOffset)
 	}
-	afterVisible := visibleChatPage(h.m)
+	afterVisible := visibleChatPage(h)
 	if afterVisible != beforeVisible {
 		t.Fatalf("off-screen static burst changed visible scrolled page:\nbefore:\n%s\nafter:\n%s", beforeVisible, afterVisible)
 	}
@@ -371,7 +371,7 @@ func TestMockShellResizeReflowsActiveRevealInBothDirections(t *testing.T) {
 
 func highThroughputBurstMessages(channel string, count int, startedAt time.Time) []twitch.ChatMessage {
 	messages := make([]twitch.ChatMessage, 0, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		text := fmt.Sprintf("burst message %02d", i)
 		message := twitch.ChatMessage{
 			ID:          fmt.Sprintf("burst-%02d", i),

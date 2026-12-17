@@ -71,6 +71,7 @@ func RenderRunsUnpadded(width int, background string, runs ...Run) (line string,
 		return "", 0
 	}
 	var builder strings.Builder
+	builder.Grow(width + len(runs)*styledRunBytes)
 	for _, piece := range runs {
 		if used >= width {
 			break
@@ -78,7 +79,7 @@ func RenderRunsUnpadded(width int, background string, runs ...Run) (line string,
 		if piece.Text == "" {
 			continue
 		}
-		text := termtext.Take(piece.Text, width-used)
+		text, cells := termtext.TakeWithWidth(piece.Text, width-used)
 		if text == "" {
 			break
 		}
@@ -92,14 +93,19 @@ func RenderRunsUnpadded(width int, background string, runs ...Run) (line string,
 			Bold(piece.Bold).
 			Italic(piece.Italic).
 			Render(text))
-		used += termtext.Width(text)
+		used += cells
 	}
 	return builder.String(), used
 }
 
-// Keycap styles one keyboard hint the way help and footer surfaces draw it:
+// styledRunBytes is about what one styled run adds around its text: a 24-bit
+// foreground and background, attributes, and the reset. It sizes a line's
+// Builder once instead of letting it grow run by run.
+const styledRunBytes = 48
+
+// keycap styles one keyboard hint the way help and footer surfaces draw it:
 // raised fill, accent text, bold -- the keyboard-equivalent of a button.
-func Keycap(label string, tokens theme.Tokens) Run {
+func keycap(label string, tokens theme.Tokens) Run {
 	return Run{
 		Text:       label,
 		Foreground: tokens.Accent,
@@ -189,10 +195,12 @@ func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []str
 	for index, line := range rows.Lines {
 		switch {
 		case index == 0:
-			styled[index] = RenderRuns(width, tokens.SurfaceHi, PickerHeaderRuns(line, tokens)...)
+			styled[index] = RenderRuns(width, tokens.SurfaceHi, pickerHeaderRuns(line, tokens)...)
 		case index == rows.SelectedRow:
-			rest := strings.TrimPrefix(line, PickerSelectedPrefix)
-			prefix := line[:len(line)-len(rest)]
+			prefix, rest := "", line
+			if after, marked := strings.CutPrefix(line, PickerSelectedPrefix); marked {
+				prefix, rest = PickerSelectedPrefix, after
+			}
 			styled[index] = RenderRuns(width, tokens.Selection,
 				Run{Text: prefix, Foreground: tokens.Accent, Background: tokens.Selection, Bold: true},
 				Run{Text: rest, Foreground: tokens.SelectionText, Background: tokens.Selection, Bold: true},
@@ -206,9 +214,9 @@ func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []str
 	return styled
 }
 
-// PickerHeaderRuns styles an overlay's query row: the prompt name in bold
+// pickerHeaderRuns styles an overlay's query row: the prompt name in bold
 // accent, the typed query (everything from the first ": ") in primary text.
-func PickerHeaderRuns(line string, tokens theme.Tokens) []Run {
+func pickerHeaderRuns(line string, tokens theme.Tokens) []Run {
 	name, query, found := strings.Cut(line, ": ")
 	runs := []Run{{Text: name, Foreground: tokens.Accent, Background: tokens.SurfaceHi, Bold: true}}
 	if found {
@@ -270,12 +278,12 @@ func PadFormLines(lines []FormLine, width, height int) []FormLine {
 func StyleFormLines(tokens theme.Tokens, lines []FormLine, width int) []string {
 	styled := make([]string, len(lines))
 	for index, line := range lines {
-		styled[index] = StyleFormLine(line, width, tokens)
+		styled[index] = styleFormLine(line, width, tokens)
 	}
 	return styled
 }
 
-func StyleFormLine(line FormLine, width int, tokens theme.Tokens) string {
+func styleFormLine(line FormLine, width int, tokens theme.Tokens) string {
 	switch line.Kind {
 	case FormHeader:
 		name, hint, found := strings.Cut(line.Text, " (")
@@ -298,20 +306,4 @@ func StyleFormLine(line FormLine, width int, tokens theme.Tokens) string {
 	default:
 		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Text})
 	}
-}
-
-// SplitCells breaks a single-line string into its grapheme clusters, one per
-// display cell in order. Double-width clusters occupy two cells, so the
-// returned slice holds the cluster followed by an empty string for the
-// continuation cell; styling the continuation identically keeps spans aligned
-// with what hit-testing measures.
-func SplitCells(line string) []string {
-	cells := make([]string, 0, len(line))
-	for cluster, width := range termtext.Clusters(line) {
-		cells = append(cells, cluster)
-		for extra := width - 1; extra > 0; extra-- {
-			cells = append(cells, "")
-		}
-	}
-	return cells
 }

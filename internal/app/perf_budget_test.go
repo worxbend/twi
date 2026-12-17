@@ -69,12 +69,12 @@ func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
 	recent := workloadMessage(state.name, oldCount, clock.now.Add(-2*time.Minute))
 	state.timeline.seedSettled(append(state.timeline.messages, recent))
 	advanceFrame(h, clock, 0)
-	before := rowCacheSnapshot(h.m)
+	before := rowCacheSnapshot(h)
 
 	advanceFrame(h, clock, 61*time.Second)
-	afterBoundary := rowCacheSnapshot(h.m)
+	afterBoundary := rowCacheSnapshot(h)
 	advanceFrame(h, clock, 0)
-	afterRepeat := rowCacheSnapshot(h.m)
+	afterRepeat := rowCacheSnapshot(h)
 
 	stale := 0
 	for _, id := range oldIDs {
@@ -111,8 +111,8 @@ func advanceFrame(h *shellHarness, clock *appFakeClock, step time.Duration) {
 
 // rowCacheSnapshot records the identity of each cached row slice; an entry
 // whose first row moved was re-rendered (a cache miss).
-func rowCacheSnapshot(model shellModel) map[string]*render.Row {
-	cache := activeChannelState(model).timeline.rowCache
+func rowCacheSnapshot(h *shellHarness) map[string]*render.Row {
+	cache := h.channel(harnessActiveChannel(h)).timeline.rowCache
 	identities := make(map[string]*render.Row, len(cache.entries))
 	for id, entry := range cache.entries {
 		if len(entry.rows) > 0 {

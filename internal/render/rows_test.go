@@ -1,7 +1,7 @@
 package render
 
 import (
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,31 +11,30 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func TestRowsSnapshotNormalWidth(t *testing.T) {
-	now := time.Date(2026, 7, 1, 20, 0, 0, 0, time.Local)
+// rowsSnapshotCase is one message and the plain rows Rows renders for it.
+type rowsSnapshotCase struct {
+	name string
+	msg  twitch.ChatMessage
+	want []string
+}
 
-	tests := []struct {
-		name string
-		msg  twitch.ChatMessage
-		want []string
-	}{
+func TestRowsSnapshotNormalWidth(t *testing.T) {
+	for _, tt := range normalWidthSnapshotCases(time.Date(2026, 7, 1, 20, 0, 0, 0, time.Local)) {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := plainRows(tt.msg, 72); !slices.Equal(got, tt.want) {
+				t.Fatalf("rows mismatch\n got: %#v\nwant: %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+// normalWidthSnapshotCases covers one message of every shape Rows
+// distinguishes, each short enough to fit a 72-cell row.
+func normalWidthSnapshotCases(now time.Time) []rowsSnapshotCase {
+	return []rowsSnapshotCase{
 		{
 			name: "normal with fragments",
-			msg: twitch.ChatMessage{
-				Timestamp:   now,
-				DisplayName: "alice",
-				AuthorColor: "#222222",
-				Badges:      []twitch.Badge{{SetID: "moderator", ID: "1"}},
-				Type:        twitch.MessageTypeChat,
-				Fragments: []twitch.MessageFragment{
-					{Type: twitch.FragmentText, Text: "hello "},
-					{Type: twitch.FragmentMention, Text: "@bob"},
-					{Type: twitch.FragmentText, Text: " "},
-					{Type: twitch.FragmentEmoji, Text: "😀"},
-					{Type: twitch.FragmentText, Text: " "},
-					{Type: twitch.FragmentEmote, Text: "Kappa", Ref: twitch.AssetRef{Kind: "twitch_emote", ID: "25"}},
-				},
-			},
+			msg:  fragmentSnapshotMessage(now),
 			// Badges default to single-cell glyphs; display.BadgeModeText still
 			// renders "[moderator]" (see TestBadgeModesRenderBadgesDifferently).
 			want: []string{"20:00 ⚔ alice: hello @bob 😀 Kappa"},
@@ -85,13 +84,25 @@ func TestRowsSnapshotNormalWidth(t *testing.T) {
 			want: []string{"20:04 mod: [message deleted]"},
 		},
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := plainRows(tt.msg, 72); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("rows mismatch\n got: %#v\nwant: %#v", got, tt.want)
-			}
-		})
+// fragmentSnapshotMessage is a badged chat message whose body arrives as typed
+// fragments: text, a mention, an emoji and an emote.
+func fragmentSnapshotMessage(now time.Time) twitch.ChatMessage {
+	return twitch.ChatMessage{
+		Timestamp:   now,
+		DisplayName: "alice",
+		AuthorColor: "#222222",
+		Badges:      []twitch.Badge{{SetID: "moderator", ID: "1"}},
+		Type:        twitch.MessageTypeChat,
+		Fragments: []twitch.MessageFragment{
+			{Type: twitch.FragmentText, Text: "hello "},
+			{Type: twitch.FragmentMention, Text: "@bob"},
+			{Type: twitch.FragmentText, Text: " "},
+			{Type: twitch.FragmentEmoji, Text: "😀"},
+			{Type: twitch.FragmentText, Text: " "},
+			{Type: twitch.FragmentEmote, Text: "Kappa", Ref: twitch.AssetRef{Kind: "twitch_emote", ID: "25"}},
+		},
 	}
 }
 
@@ -114,7 +125,7 @@ func TestRowsSnapshotNarrowWrapping(t *testing.T) {
 	}
 
 	got := plainRows(msg, 28)
-	if !reflect.DeepEqual(got, want) {
+	if !slices.Equal(got, want) {
 		t.Fatalf("rows mismatch\n got: %#v\nwant: %#v", got, want)
 	}
 	for _, row := range Rows(msg, DefaultOptions(28)) {

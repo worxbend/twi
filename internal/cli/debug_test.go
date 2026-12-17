@@ -10,9 +10,13 @@ import (
 	"testing"
 
 	"github.com/worxbend/twi/internal/app"
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -147,6 +151,64 @@ func TestHistoryAndServiceChatDebugLogFlagWritesRedactedEvents(t *testing.T) {
 			}
 			assertOutputDoesNotContain(t, output, "oauth:debug-access-secret", "debug-access-secret", "debug-refresh-secret", "debug-client-secret")
 			assertOutputDoesNotContain(t, run.stderr, "oauth:debug-access-secret", "debug-access-secret", "debug-refresh-secret", "debug-client-secret")
+		})
+	}
+}
+
+// EventSub chat and the history sender load saved credentials after the
+// debug log opened, and an EventSub reader refresh installs tokens later
+// still. The session learns each, so a failure quoting one bare prints it on
+// neither the debug log nor stderr.
+func TestServiceAndHistorySendChatRedactLoadedAndRotatedTokens(t *testing.T) {
+	t.Parallel()
+	const savedAccess, savedRefresh, rotatedAccess = "savedaccessfixture", "savedrefreshfixture", "rotatedaccessfixture"
+	historyPath, _, _ := historyFixture(t, 1)
+	for _, tt := range []struct {
+		name   string
+		args   []string
+		leaked []string
+	}{
+		{name: "eventsub", args: []string{"--transport", "eventsub"}, leaked: []string{savedAccess, savedRefresh, rotatedAccess}},
+		{name: "history allow-send", args: []string{"--history", historyPath, "--allow-send"}, leaked: []string{savedAccess, savedRefresh}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newTestRunner(t)
+			installMemoryCredentialStore(r).SetCredentials(auth.SavedCredential{Login: "viewer", ClientID: "client", AccessToken: savedAccess, RefreshToken: savedRefresh})
+			r.newReader = func(_ config.Config, _ credentials.Resolution, req ReaderRequest) (*chatservice.Service, error) {
+				req.Secrets.AddSecrets(secret.NewSecret(rotatedAccess)) // as the reader's token manager does on a refresh
+				return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
+			}
+			r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
+				var closed int
+				return newClosingDelivery(t, &closed), nil
+			}
+			r.runLiveChat = func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error {
+				return errors.New("terminal failed " + strings.Join(tt.leaked, " "))
+			}
+			logPath := filepath.Join(t.TempDir(), "debug.log")
+			args := append([]string{"chat", "--config", filepath.Join(t.TempDir(), "missing.toml"), "--channel", "alpha", "--debug-log", "--debug-log-path", logPath}, tt.args...)
+
+			run := runCLI(t, r, args...)
+
+			if run.code != 1 || !strings.Contains(run.stderr, "terminal failed") {
+				t.Fatalf("Run returned %d, stderr %q; want 1 and the redacted TUI failure", run.code, run.stderr)
+			}
+			data, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatalf("ReadFile debug log returned error: %v", err)
+			}
+			if !strings.Contains(string(data), `"event":"cli.chat.failed"`) {
+				t.Fatal("debug log missing the cli.chat.failed event")
+			}
+			for _, token := range tt.leaked {
+				if strings.Contains(run.stderr, token) {
+					t.Errorf("stderr leaked a loaded token: %q", run.stderr)
+				}
+				if strings.Contains(string(data), token) {
+					t.Error("debug log leaked a loaded token")
+				}
+			}
 		})
 	}
 }

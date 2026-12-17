@@ -8,8 +8,11 @@ import (
 	"github.com/worxbend/twi/internal/sendquota"
 )
 
+// Channel is a resolved broadcaster; both fields are required.
 type Channel struct{ Login, ID string }
 
+// Config configures NewClient. AccountLogin, UserID, Subscriber and 1 to
+// twitch.MaxEventSubReadChannels Channels are required.
 type Config struct {
 	Scopes            []auth.Scope
 	ModeratorChannels []string

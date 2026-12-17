@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -111,9 +112,9 @@ func refreshRevealRows(m *shellModel, state *channelState, onlyDeleted bool) {
 	now := chatMetaNow(*m)
 	var previous chatGroupIdentity
 	hasPrevious := false
-	for i := len(state.timeline.messages) - 1; i >= 0; i-- {
+	for i, message := range slices.Backward(state.timeline.messages) {
 		if state.messageFilters.Matches(state.timeline.traits[i]) {
-			previous, hasPrevious = chatGroupIdentityOf(state.timeline.messages[i]), true
+			previous, hasPrevious = chatGroupIdentityOf(message), true
 			break
 		}
 	}

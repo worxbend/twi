@@ -13,6 +13,11 @@ import (
 	"github.com/worxbend/twi/internal/privatefs"
 )
 
+// Store is one private SQLite history file. A Store from Open or
+// OpenContext is a reader: every write returns history.ErrReadOnly. The
+// writer opens hold an exclusive cross-process lock (history.ErrWriterBusy
+// for a second writer) until Close. Methods are safe for concurrent use;
+// writes are serialized under one mutex on a single connection.
 type Store struct {
 	db         *sql.DB
 	path, uuid string
@@ -97,25 +102,33 @@ func (s *Store) Close() error {
 	}
 	return errors.Join(stmtErr, dbErr, lockErr)
 }
+
+// UUID is the store identity cursors and checkpoints carry; "" for a nil Store.
 func (s *Store) UUID() string {
 	if s == nil {
 		return ""
 	}
 	return s.uuid
 }
+
+// Cursor is the opaque ADR 0008 cursor of seq in this store.
 func (s *Store) Cursor(seq int64) string {
 	return history.Position{Store: s.UUID(), Seq: seq}.String()
 }
+
+// ParseCursor returns the sequence of a cursor this store issued. A cursor
+// of another store, or of a position no longer served, is
+// history.ErrCursorExpired.
 func (s *Store) ParseCursor(ctx context.Context, cursor string) (int64, error) {
 	if s == nil {
 		return 0, errStoreClosed
 	}
-	p, e := history.DecodeCursor(cursor, s.uuid)
-	if e != nil {
-		return 0, e
+	p, err := history.DecodeCursor(cursor, s.uuid)
+	if err != nil {
+		return 0, err
 	}
-	if e = s.ValidatePosition(ctx, p.Seq); e != nil {
-		return 0, e
+	if err = s.ValidatePosition(ctx, p.Seq); err != nil {
+		return 0, err
 	}
 	return p.Seq, nil
 }
@@ -127,13 +140,13 @@ func (s *Store) ValidatePosition(ctx context.Context, seq int64) error {
 	if seq < 0 {
 		return history.ErrCursorExpired
 	}
-	db, e := requireOpen(s)
-	if e != nil {
-		return e
+	db, err := requireOpen(s)
+	if err != nil {
+		return err
 	}
-	low, high, e := waterMarks(ctx, db)
-	if e != nil {
-		return e
+	low, high, err := waterMarks(ctx, db)
+	if err != nil {
+		return err
 	}
 	if (low > 0 && seq <= low) || seq > high {
 		return history.ErrCursorExpired
@@ -149,18 +162,20 @@ type sqlQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// HighWater is the newest sequence the store ever assigned, 0 when empty.
+// Pruning never lowers it.
 func (s *Store) HighWater(ctx context.Context) (int64, error) {
-	db, e := requireOpen(s)
-	if e != nil {
-		return 0, e
+	db, err := requireOpen(s)
+	if err != nil {
+		return 0, err
 	}
 	return highWater(ctx, db)
 }
 
 func highWater(ctx context.Context, q sqlQuerier) (int64, error) {
 	var n int64
-	e := q.QueryRowContext(ctx, "SELECT "+highWaterExpr).Scan(&n)
-	return n, e
+	err := q.QueryRowContext(ctx, "SELECT "+highWaterExpr).Scan(&n)
+	return n, err
 }
 
 // wallClock is the default Store clock: the current time in UTC.

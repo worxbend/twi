@@ -67,27 +67,26 @@ func emptyChannelModel(t *testing.T, client livechat.Source) shellModel {
 }
 
 func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
-	model := emptyChannelModel(t, livechattest.NewFake(1))
-	if !model.channels.empty() {
+	h := newHarness(t, emptyChannelModel(t, livechattest.NewFake(1)))
+	if !h.m.channels.empty() {
 		t.Fatal("channels.empty() = false for a channel-less start, want true")
 	}
 
-	view := model.View().Content
+	view := h.m.View().Content
 	for _, want := range []string{"No channels open.", "/channels", "no channel open"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("empty-state view missing %q:\n%s", want, view)
 		}
 	}
-	activeChannelState( // Sending with nothing open must fail locally rather than reaching a
-		// transport with an empty channel name.
-		model).composer.text = "hello"
-	model.focus = focusComposer
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
+	// Sending with nothing open must fail locally rather than reaching a
+	// transport with an empty channel name.
+	h.setComposer("hello")
+	h.m.focus = focusComposer
+	cmd := h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd != nil {
 		t.Fatalf("send with no channel returned command %#v, want nil", cmd)
 	}
-	notice := activeChannelState(model).composer.notice
+	notice := harnessChannelNotice(h)
 	if notice.Kind != widget.NoticeError || !strings.Contains(notice.Text, "no channel open") {
 		t.Fatalf("notice = %+v, want the no-channel error", notice)
 	}
@@ -150,25 +149,23 @@ func TestOpenChannelJoinsTransportAndClosingParts(t *testing.T) {
 }
 
 func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
-	model := emptyChannelModel(t, livechattest.NewFake(1))
-	model.focus = focusComposer
-	activeChannelState(model).composer.text = "/channels"
-	updated, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if model.overlays.active != overlayChannels {
+	h := newHarness(t, emptyChannelModel(t, livechattest.NewFake(1)))
+	h.m.focus = focusComposer
+	h.setComposer("/channels")
+	h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !h.overlayOpen(overlayChannels) {
 		t.Fatal("channelPicker.open after /channels = false, want true")
 	}
-	if got := activeChannelState(model).composer.text; got != "" {
+	if got := h.composer(); got != "" {
 		t.Fatalf("composer text after /channels = %q, want empty", got)
 	}
-	closeOverlay(&model, overlayChannels)
-	activeChannelState(model).composer.text = "/channels #alpha"
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if model.overlays.active == overlayChannels {
+	closeOverlay(&h.m, overlayChannels)
+	h.setComposer("/channels #alpha")
+	h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if h.overlayOpen(overlayChannels) {
 		t.Fatal("channelPicker.open after /channels <name> = true, want false")
 	}
-	if got, want := activeChannelName(model), "alpha"; got != want {
+	if got, want := harnessActiveChannel(h), "alpha"; got != want {
 		t.Fatalf("active channel after /channels alpha = %q, want %q", got, want)
 	}
 }
@@ -220,22 +217,21 @@ func TestChannelPickerEntriesListOpenFollowedAndTypedNames(t *testing.T) {
 
 func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	client := newJoiningChatClient()
-	model := emptyChannelModel(t, client)
-	model.followedChannels.Channels = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
-	model.overlays.active = overlayChannels
+	h := newHarness(t, emptyChannelModel(t, client))
+	h.m.followedChannels.Channels = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
+	h.m.overlays.active = overlayChannels
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	model = updated.(shellModel)
-	if model.overlays.active == overlayChannels {
+	cmd := h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if h.overlayOpen(overlayChannels) {
 		t.Fatal("channelPicker.open after enter = true, want false")
 	}
-	if got, want := activeChannelName(model), "gamma"; got != want {
+	if got, want := harnessActiveChannel(h), "gamma"; got != want {
 		t.Fatalf("active channel after picker enter = %q, want %q", got, want)
 	}
 	if len(client.joined) != 0 {
 		t.Fatalf("picker enter joined synchronously: %#v, want async cmd", client.joined)
 	}
-	(&shellHarness{t: t, m: model}).run(cmd)
+	h.run(cmd)
 	if got := client.joined; len(got) != 1 || got[0] != "gamma" {
 		t.Fatalf("joined = %#v, want [gamma]", got)
 	}

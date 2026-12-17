@@ -42,7 +42,7 @@ func ParseClipCommand(draft string) (offsets ClipOffsets, ok bool, err error) {
 		return ClipOffsets{}, true, errors.New(Usage)
 	}
 	if len(args) >= 1 {
-		ago, label, parseErr := ParseClipOffset(args[0])
+		ago, label, parseErr := parseClipOffset(args[0])
 		if parseErr != nil {
 			return ClipOffsets{}, true, parseErr
 		}
@@ -51,7 +51,7 @@ func ParseClipCommand(draft string) (offsets ClipOffsets, ok bool, err error) {
 		offsets.StartLabel = label
 	}
 	if len(args) == 2 {
-		ago, label, parseErr := ParseClipOffset(args[1])
+		ago, label, parseErr := parseClipOffset(args[1])
 		if parseErr != nil {
 			return ClipOffsets{}, true, parseErr
 		}
@@ -65,9 +65,9 @@ func ParseClipCommand(draft string) (offsets ClipOffsets, ok bool, err error) {
 	return offsets, true, nil
 }
 
-// ParseClipOffset parses one "T-<number><unit>" token (unit is s, m, or h),
+// parseClipOffset parses one "T-<number><unit>" token (unit is s, m, or h),
 // returning how long ago it refers to and a normalized label for display.
-func ParseClipOffset(token string) (time.Duration, string, error) {
+func parseClipOffset(token string) (time.Duration, string, error) {
 	invalid := fmt.Errorf("invalid offset %q, expected T-<number><s|m|h>, e.g. T-5m", token)
 	lower := strings.ToLower(strings.TrimSpace(token))
 	if !strings.HasPrefix(lower, "t-") || len(lower) < 3 {

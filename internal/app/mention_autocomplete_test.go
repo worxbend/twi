@@ -11,30 +11,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func TestComposerMentionPrefixOnlyMatchesWordLeadingAt(t *testing.T) {
-	for _, test := range []struct {
-		draft  string
-		prefix string
-		ok     bool
-	}{
-		{"@ali", "ali", true},
-		{"hey @ali", "ali", true},
-		{"@", "", true},
-		{"hey", "", false},
-		{"", "", false},
-		// An "@" mid-word is an address or a handle already typed out, not a
-		// completion request.
-		{"mail@example", "", false},
-		// A completed mention followed by more text is no longer being typed.
-		{"@alice said", "", false},
-	} {
-		prefix, ok := composerMentionPrefix(test.draft)
-		if ok != test.ok || prefix != test.prefix {
-			t.Errorf("composerMentionPrefix(%q) = (%q, %v), want (%q, %v)", test.draft, prefix, ok, test.prefix, test.ok)
-		}
-	}
-}
-
 // mentionTestHarness returns a composer-focused harness whose roster holds three
 // chatters sharing a "stream" prefix, most recently seen first.
 func mentionTestHarness(t *testing.T) *shellHarness {

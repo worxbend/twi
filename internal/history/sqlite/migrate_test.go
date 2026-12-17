@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -240,9 +241,7 @@ func assertUpgradedIdentity(t *testing.T, s *Store) {
 func assertSchemaMatchesFresh(t *testing.T, db *sql.DB, fresh map[string]string, from int) {
 	t.Helper()
 	want := make(map[string]string, len(fresh))
-	for key, ddl := range fresh {
-		want[key] = ddl
-	}
+	maps.Copy(want, fresh)
 	if from < 3 {
 		want["table tombstones"] = normalizeSQL(upgradedTombstonesSQL)
 	}

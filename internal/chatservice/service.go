@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -122,7 +123,7 @@ func (s *Service) Identity() auth.TokenIdentity {
 
 // SelectedChannels returns a copy of the capture selection.
 func (s *Service) SelectedChannels() []twitch.Channel {
-	return append([]twitch.Channel(nil), s.config.Channels...)
+	return slices.Clone(s.config.Channels)
 }
 
 // Run starts a bounded reader. Callers must cancel the context when done.

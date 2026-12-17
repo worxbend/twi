@@ -13,10 +13,11 @@ import (
 )
 
 // makeDataReader opens the headless reader req selects, with the saved
-// credentials of req.Account.
+// credentials of req.Account. req.Secrets learns those credentials before
+// any error can quote them.
 func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatservice.Service, error) {
 	if req.Transport == automation.TransportEventSub && len(req.Channels) > twitch.MaxEventSubReadChannels {
-		return nil, fmt.Errorf("EventSub supports up to %d selected channels", twitch.MaxEventSubReadChannels)
+		return nil, errTooManyEventSubChannels
 	}
 	if err := parse.ValidateAccount(req.Account); err != nil {
 		return nil, err
@@ -26,6 +27,9 @@ func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatse
 		return nil, dataLocalError{err}
 	}
 	credentialStatus, err := r.applyAccountCredentials(ctx, &cfg, req.Account)
+	if req.Secrets != nil {
+		req.Secrets.AddSecrets(cfg.Twitch.OAuthToken, cfg.Twitch.RefreshToken, cfg.Twitch.ClientSecret)
+	}
 	if err != nil {
 		return nil, dataLocalError{err}
 	}
@@ -34,6 +38,10 @@ func (r *runner) makeDataReader(ctx context.Context, req ReaderRequest) (*chatse
 	}
 	return r.newReader(cfg, credentialStatus, req)
 }
+
+// errTooManyEventSubChannels rejects a selection one EventSub session cannot
+// read.
+var errTooManyEventSubChannels = fmt.Errorf("EventSub supports up to %d selected channels", twitch.MaxEventSubReadChannels)
 
 func isAuthDataError(err error) bool { return errors.Is(err, twitch.ErrAuthFailed) }
 

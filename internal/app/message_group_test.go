@@ -13,9 +13,9 @@ import (
 )
 
 func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
-	model := groupedChatTestModel()
-	layout := model.layout()
-	blocks := visibleChatRowBlocks(model, layout)
+	h := groupedChatTestHarness(t)
+	layout := h.m.layout()
+	blocks := visibleChatRowBlocks(h.m, layout)
 
 	wantGroups := []int{0, 0, 1, 1, 2}
 	wantSeparators := []bool{false, false, true, false, true}
@@ -42,7 +42,7 @@ func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
 		}
 	}
 
-	rows := chatRows(model, layout)
+	rows := chatRows(h.m, layout)
 	if got, want := len(rows), 7; got != want {
 		t.Fatalf("rendered row count = %d, want %d (5 messages + 2 author separators)", got, want)
 	}
@@ -60,8 +60,8 @@ func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
 }
 
 func TestAuthorSeparatorRowsAreNotMouseSelectable(t *testing.T) {
-	model := groupedChatTestModel()
-	layout := model.layout()
+	h := groupedChatTestHarness(t)
+	layout := h.m.layout()
 
 	for _, test := range []struct {
 		row    int
@@ -74,7 +74,7 @@ func TestAuthorSeparatorRowsAreNotMouseSelectable(t *testing.T) {
 		{row: 5, wantOK: false},
 		{row: 6, wantID: "alice-3", wantOK: true},
 	} {
-		message, ok := messageAtVisibleChatRow(model, layout, test.row)
+		message, ok := messageAtVisibleChatRow(h.m, layout, test.row)
 		if ok != test.wantOK || message.ID != test.wantID {
 			t.Errorf("message at visible row %d = (%q, %v), want (%q, %v)", test.row, message.ID, ok, test.wantID, test.wantOK)
 		}
@@ -117,13 +117,13 @@ func TestAuthorlessEventsRemainSeparateGroups(t *testing.T) {
 func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 12
-	state := activeChannelState(model)
-	state.timeline.seedSettled(make([]twitch.ChatMessage, 10))
-	for index := range state.timeline.messages {
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 88, 12
+	harnessSeedSettled(h, make([]twitch.ChatMessage, 10))
+	messages := h.messages()
+	for index := range messages {
 		author := fmt.Sprintf("viewer-%d", index%2)
-		state.timeline.messages[index] = twitch.ChatMessage{
+		messages[index] = twitch.ChatMessage{
 			ID:          fmt.Sprintf("message-%d", index),
 			Channel:     "alpha",
 			AuthorLogin: author,
@@ -132,56 +132,52 @@ func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 			Text:        "short",
 		}
 	}
-	state.timeline.dropReveals()
+	harnessDropReveals(h)
 
-	layout := model.layout()
-	rows := chatRows(model, layout)
+	layout := h.m.layout()
+	rows := chatRows(h.m, layout)
 	want := len(rows) - layout.chat.contentHeight
 	if want <= 0 {
 		t.Fatalf("test setup produced max scroll %d from %d rows and %d visible rows", want, len(rows), layout.chat.contentHeight)
 	}
-	if got := maxScrollOffset(model); got != want {
+	if got := maxScrollOffset(h.m); got != want {
 		t.Fatalf("max scroll offset = %d, want %d including author separators", got, want)
 	}
-	scrollBy(&model, want+10)
-	if got := state.timeline.scrollOffset; got != want {
+	scrollBy(&h.m, want+10)
+	if got := h.scroll(); got != want {
 		t.Fatalf("clamped scroll offset = %d, want %d", got, want)
 	}
 }
 
 func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	activeChannelState(model).timeline.seedSettled(numberedMockMessages("example", 30))
+	h := newMockHarness(t, "example", config.Default(), nil)
+	harnessSeedSettled(h, numberedMockMessages("example", 30))
 
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 12})
-	model = updated.(shellModel)
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
-	model = updated.(shellModel)
-	state := activeChannelState(model)
-	if state.timeline.scrollOffset == 0 {
+	h.resize(72, 12)
+	h.press(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if h.scroll() == 0 {
 		t.Fatal("test setup failed: expected a scrolled viewport")
 	}
 	// Compare the visible chat rows rather than the whole view: the chat pane
 	// title carries a live active-chatter count, which correctly changes when
 	// a new author speaks even though the scrolled page must not move.
-	beforeVisible := visibleChatPage(model)
-	beforeRows := len(chatRows(model, model.layout()))
-	beforeOffset := state.timeline.scrollOffset
+	beforeVisible := visibleChatPage(h)
+	beforeRows := len(h.chatRows())
+	beforeOffset := h.scroll()
 
 	message := mockIncomingMessage("example", "different-author", "off-screen different author")
 	message.AuthorLogin = "another-viewer"
 	message.DisplayName = "another-viewer"
-	updated, cmd := model.Update(chatArrived(message))
-	model = updated.(shellModel)
+	cmd := h.send(chatArrived(message))
 	if cmd != nil {
 		t.Fatalf("scrolled append returned command %#v, want no reveal tick", cmd)
 	}
-	afterRows := len(chatRows(model, model.layout()))
+	afterRows := len(h.chatRows())
 	wantOffset := beforeOffset + afterRows - beforeRows
-	if got := activeChannelState(model).timeline.scrollOffset; got != wantOffset {
+	if got := h.scroll(); got != wantOffset {
 		t.Fatalf("scroll offset after different-author append = %d, want %d including separator delta", got, wantOffset)
 	}
-	if afterVisible := visibleChatPage(model); afterVisible != beforeVisible {
+	if afterVisible := visibleChatPage(h); afterVisible != beforeVisible {
 		t.Fatalf("different-author append changed the visible scrolled page:\nbefore:\n%s\nafter:\n%s", beforeVisible, afterVisible)
 	}
 }
@@ -209,19 +205,19 @@ func TestMessageGroupSeparatorPreservesResponsiveWidth(t *testing.T) {
 	}
 }
 
-func groupedChatTestModel() shellModel {
+func groupedChatTestHarness(t *testing.T) *shellHarness {
+	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 22
-	activeChannelState(model).timeline.seedSettled([]twitch.ChatMessage{
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 88, 22
+	harnessSeedSettled(h, []twitch.ChatMessage{
 		{ID: "alice-1", Channel: "alpha", AuthorLogin: "Alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "first"},
 		{ID: "alice-2", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "second"},
 		{ID: "bob-1", Channel: "alpha", AuthorLogin: "bob", DisplayName: "Bob", Type: twitch.MessageTypeChat, Text: "third"},
 		{ID: "bob-2", Channel: "alpha", AuthorLogin: "BOB", DisplayName: "Bob", Type: twitch.MessageTypeChat, Text: "fourth"},
 		{ID: "alice-3", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "fifth"},
 	})
-	active := activeChannelState(model)
-	active.timeline.dropReveals()
-	return model
+	harnessDropReveals(h)
+	return h
 }

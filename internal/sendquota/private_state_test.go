@@ -144,10 +144,17 @@ func assertStateMessage(t *testing.T, err error, want string) {
 	}
 }
 
+// localFailureError is the behaviour producer and cli match to classify a
+// failure as local to this machine.
+type localFailureError interface {
+	error
+	LocalFailure() bool
+}
+
 func assertLocalFailure(t *testing.T, err error) {
 	t.Helper()
-	var local interface{ LocalFailure() bool }
-	if !errors.As(err, &local) || !local.LocalFailure() {
+	local, ok := errors.AsType[localFailureError](err)
+	if !ok || !local.LocalFailure() {
 		t.Fatalf("error %v (%T) does not report LocalFailure() == true", err, err)
 	}
 }

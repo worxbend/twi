@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
+
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"

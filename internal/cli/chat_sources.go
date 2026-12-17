@@ -19,18 +19,55 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// chatSessionLog reports a chat session's failures on its debug log and
+// stderr. It is the session's credentials.SecretSink: credentials the
+// session loads, and tokens its refreshes install, after the log opened are
+// redacted from both from then on.
 type chatSessionLog struct {
-	cfg    config.Config
 	logger debuglog.Logger
 	stderr io.Writer
+
+	mu sync.Mutex
+	// redactor starts as cfg's redactChatError redactor and only grows.
+	redactor secret.Redactor
 }
 
-func (l chatSessionLog) fail(ctx context.Context, prefix string, err error) {
+func newChatSessionLog(cfg config.Config, logger debuglog.Logger, stderr io.Writer) *chatSessionLog {
+	return &chatSessionLog{logger: logger, stderr: stderr, redactor: parse.TwitchRedactor(cfg)}
+}
+
+// AddSecrets registers secrets with the debug log and the stderr redaction.
+// It is safe for concurrent use: a reader refresh may call it mid-session.
+func (l *chatSessionLog) AddSecrets(secrets ...secret.Secret) {
+	l.logger.AddSecrets(secrets...)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.redactor = l.redactor.With(secrets...)
+}
+
+// learnCredentials registers the credentials loaded for the session with
+// AddSecrets.
+func (l *chatSessionLog) learnCredentials(loaded config.TwitchConfig) {
+	l.AddSecrets(loaded.OAuthToken, loaded.RefreshToken, loaded.ClientSecret)
+}
+
+// fail logs err as cli.chat.failed and reports it on stderr.
+func (l *chatSessionLog) fail(ctx context.Context, prefix string, err error) {
 	l.logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
-	message := redactChatError(l.cfg, err)
+	l.report(prefix, err)
+}
+
+// report prints err on stderr, after prefix when set, redacted as
+// redactChatError does with every secret the session has learned.
+func (l *chatSessionLog) report(prefix string, err error) {
+	l.mu.Lock()
+	redactor := l.redactor
+	l.mu.Unlock()
+	message := redactChatErrorWith(redactor, err)
 	if prefix != "" {
 		fmt.Fprintf(l.stderr, "%s: %s\n", prefix, message)
 		return
@@ -46,7 +83,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 		return exitInternal
 	}
 	defer closeLog()
-	session := chatSessionLog{cfg: cfg, logger: logger, stderr: stderr}
+	session := newChatSessionLog(cfg, logger, stderr)
 	logger.Log(ctx, "cli.chat.start", slog.Bool("mock", false), slog.String("source", "history"), slog.Int("channel_count", len(cfg.Chat.DefaultChannels)))
 	source, err := livechat.NewHistorySource(ctx, r.historySourceOpener(opts.historyPath), cfg.Chat.DefaultChannels, cfg.Chat.ScrollbackLimit)
 	if err != nil {
@@ -56,7 +93,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 	var display livechat.Source = source
 	defer func() { _ = display.Close() }()
 	if opts.allowSend {
-		sender, code := r.chatSender(ctx, cfg, opts.account, stderr)
+		sender, code := r.chatSender(ctx, cfg, opts.account, session)
 		if sender == nil {
 			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
@@ -79,12 +116,12 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		return exitInternal
 	}
 	defer closeLog()
-	session := chatSessionLog{cfg: cfg, logger: logger, stderr: stderr}
+	session := newChatSessionLog(cfg, logger, stderr)
 	logger.Log(ctx, "cli.chat.start", slog.Bool("mock", false), slog.String("source", string(opts.transport)), slog.Int("channel_count", len(cfg.Chat.DefaultChannels)))
-	channels, err := recordedChannels(cfg, opts.recordHistory)
+	channels, err := eventSubChatChannels(cfg)
 	if err != nil {
 		session.fail(ctx, "", err)
-		return exitLocalIO
+		return exitUsage
 	}
 	recorder, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, opts.transport)
 	if err != nil {
@@ -93,12 +130,12 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	defer func() {
 		if err := closeRecorder(); err != nil {
-			fmt.Fprintln(stderr, redactChatError(cfg, err))
+			session.report("", err)
 			result = exitLocalIO
 		}
 	}()
 	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: defaultConnectTimeout})
+		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: defaultConnectTimeout, Secrets: session})
 	}, opts.transport, recorder)
 	if err != nil {
 		session.fail(ctx, "", err)
@@ -110,7 +147,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		cfg.Twitch.Username = login
 	}
 	if opts.allowSend {
-		sender, code := r.chatSender(ctx, cfg, opts.account, stderr)
+		sender, code := r.chatSender(ctx, cfg, opts.account, session)
 		if sender == nil {
 			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
@@ -126,13 +163,18 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	return exitOK
 }
 
-// recordedChannels parses the configured selection when path records.
-// An empty path records nothing, so the names stay unparsed.
-func recordedChannels(cfg config.Config, path string) ([]twitch.Channel, error) {
-	if path == "" {
-		return nil, nil
+// eventSubChatChannels is the configured selection of `twi chat --transport
+// eventsub`, checked before anything opens: every name valid, and no more
+// than one EventSub session reads.
+func eventSubChatChannels(cfg config.Config) ([]twitch.Channel, error) {
+	channels, err := cfg.Chat.Channels()
+	if err != nil {
+		return nil, err
 	}
-	return cfg.Chat.Channels()
+	if len(channels) > twitch.MaxEventSubReadChannels {
+		return nil, errTooManyEventSubChannels
+	}
+	return channels, nil
 }
 
 // openChatRecorder opens the --record-history store at path and a capture
@@ -194,18 +236,20 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 }
 
 // chatSender loads the saved credentials of account into a copy of cfg and
-// builds the acknowledged sender. It reports failures on stderr: a credential
-// load is local storage on every chat path; sender setup keeps the producer
-// class.
-func (r *runner) chatSender(ctx context.Context, cfg config.Config, account string, stderr io.Writer) (*acknowledgedSender, exitCode) {
+// builds the acknowledged sender. session learns the loaded credentials, so
+// its debug log and stderr redact them. It reports failures on stderr: a
+// credential load is local storage on every chat path; sender setup keeps
+// the producer class.
+func (r *runner) chatSender(ctx context.Context, cfg config.Config, account string, session *chatSessionLog) (*acknowledgedSender, exitCode) {
 	status, err := r.applyAccountCredentials(ctx, &cfg, account)
+	session.learnCredentials(cfg.Twitch)
 	if err != nil {
-		fmt.Fprintf(stderr, "load credentials: %s\n", redactChatError(cfg, err))
+		session.report("load credentials", err)
 		return nil, exitLocalIO
 	}
 	sender, err := r.newAcknowledgedSender(ctx, cfg, status)
 	if err != nil {
-		fmt.Fprintln(stderr, redactChatError(cfg, err))
+		session.report("", err)
 		return nil, classifyProducerError(err)
 	}
 	return sender, exitOK

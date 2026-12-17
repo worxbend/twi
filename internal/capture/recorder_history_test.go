@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -79,15 +80,17 @@ func TestRecorderFlushesOnClose(t *testing.T) {
 }
 
 func TestRecorderFlushesQuietPartialBatch(t *testing.T) {
-	h := openHistory(t, "alpha")
-	defer h.close(t)
-	h.Offer(readyEvent("alpha", time.Now().UTC()))
-	h.Offer(messageEvent("alpha", "quiet-partial", time.Now().UTC()))
-	s := h.reader(t)
-	eventually(t, func() bool {
-		rows, _, err := s.ReadAfter(context.Background(), history.Query{}, 0, 10)
-		return err == nil && len(rows) == 1
-	}, "partial batch never became durable before close")
+	synctest.Test(t, func(t *testing.T) {
+		h := openHistory(t, "alpha")
+		defer h.close(t)
+		h.Offer(readyEvent("alpha", time.Now().UTC()))
+		h.Offer(messageEvent("alpha", "quiet-partial", time.Now().UTC()))
+		synctest.Sleep(FlushInterval)
+		rows, _, err := h.reader(t).ReadAfter(context.Background(), history.Query{}, 0, 10)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("rows = %v, %v; want the partial batch durable one FlushInterval later, before close", rows, err)
+		}
+	})
 }
 
 func TestRecorderReadinessAndDisconnectCoverage(t *testing.T) {
@@ -108,26 +111,30 @@ func TestRecorderReadinessAndDisconnectCoverage(t *testing.T) {
 }
 
 func TestRecorderPartChannelLeavesOthersHealthy(t *testing.T) {
-	ctx := context.Background()
-	h := openHistory(t, "alpha", "beta")
-	defer h.close(t)
-	at := time.Now().UTC()
-	h.Offer(readyEvent("alpha", at))
-	h.Offer(readyEvent("beta", at))
-	s := h.reader(t)
-	// Healthy fails for a channel the run goroutine has not begun yet, so
-	// wait for both captures first: only then does a failing alpha prove
-	// the part landed.
-	eventually(t, func() bool {
-		return s.Healthy(ctx, []string{"alpha", "beta"}, at) == nil
-	}, "ready channels never became healthy")
-	h.PartChannel("alpha", at.Add(time.Millisecond))
-	eventually(t, func() bool {
-		return errors.Is(s.Healthy(ctx, []string{"alpha"}, at), history.ErrIncomplete)
-	}, "parted channel stayed healthy")
-	if err := s.Healthy(ctx, []string{"beta"}, at); err != nil {
-		t.Fatal("other channel lost", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		h := openHistory(t, "alpha", "beta")
+		defer h.close(t)
+		at := time.Now().UTC()
+		h.Offer(readyEvent("alpha", at))
+		h.Offer(readyEvent("beta", at))
+		s := h.reader(t)
+		// Healthy fails for a channel the run goroutine has not begun yet, so
+		// both captures must be healthy first: only then does a failing alpha
+		// prove the part landed.
+		synctest.Wait()
+		if err := s.Healthy(ctx, []string{"alpha", "beta"}, at); err != nil {
+			t.Fatal("ready channels not healthy:", err)
+		}
+		h.PartChannel("alpha", at.Add(time.Millisecond))
+		synctest.Wait()
+		if err := s.Healthy(ctx, []string{"alpha"}, at); !errors.Is(err, history.ErrIncomplete) {
+			t.Fatalf("parted channel health = %v, want %v", err, history.ErrIncomplete)
+		}
+		if err := s.Healthy(ctx, []string{"beta"}, at); err != nil {
+			t.Fatal("other channel lost", err)
+		}
+	})
 }
 
 // recordedCoverage is the history a recorder left behind, as sorted
@@ -282,22 +289,4 @@ func hugeMessageEvent(channel string, at time.Time) chatservice.Event {
 		Kind:    twitch.EventMessage,
 		Message: twitch.ChatMessage{ID: "too-large", Channel: channel, AuthorLogin: "viewer", Text: strings.Repeat("x", 1<<20)},
 	}}
-}
-
-// eventuallyTimeout only bounds a wait that is going to fail: a passing wait
-// returns as soon as done holds, so the deadline is sized for a loaded CI
-// host or -race, not for a fast run.
-const eventuallyTimeout = 10 * time.Second
-
-// eventually polls done until it holds. done must be false until the
-// behaviour under test happened (see TestRecorderPartChannelLeavesOthersHealthy).
-func eventually(t *testing.T, done func() bool, failure string) {
-	t.Helper()
-	deadline := time.Now().Add(eventuallyTimeout)
-	for !done() {
-		if time.Now().After(deadline) {
-			t.Fatal(failure)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 }

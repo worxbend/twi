@@ -25,6 +25,7 @@ import (
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
 
@@ -126,6 +127,27 @@ var exitPins = []exitPin{
 		}
 		r.newCredentialStore = func() (credentials.Store, error) { return nil, errors.New("store broken") }
 		return []string{"chat", "--config", missingConfig(t), "--channel", "alpha", "--transport", "eventsub", "--allow-send"}
+	}},
+	// EventSub chat checks its selection before it opens a recorder or the
+	// reader, as IRC chat does (was 7 with --record-history, else the
+	// reader's class).
+	{name: "chat eventsub with an invalid channel is usage", want: 2, stderr: "invalid channel login", args: func(t *testing.T, r *runner) []string {
+		refuseServiceChatOpens(t, r)
+		setEnv(r, "TWI_DEFAULT_CHANNELS=bad channel!")
+		return []string{"chat", "--config", missingConfig(t), "--transport", "eventsub"}
+	}},
+	{name: "chat eventsub recording an invalid channel is usage", want: 2, stderr: "invalid channel login", args: func(t *testing.T, r *runner) []string {
+		refuseServiceChatOpens(t, r)
+		setEnv(r, "TWI_DEFAULT_CHANNELS=bad channel!")
+		return []string{"chat", "--config", missingConfig(t), "--transport", "eventsub", "--record-history", filepath.Join(t.TempDir(), "history.db")}
+	}},
+	{name: "chat eventsub over the EventSub channel cap is usage", want: 2, stderr: fmt.Sprintf("EventSub supports up to %d selected channels", twitch.MaxEventSubReadChannels), args: func(t *testing.T, r *runner) []string {
+		refuseServiceChatOpens(t, r)
+		return []string{"chat", "--config", missingConfig(t), "--transport", "eventsub", "--channels", pinChannelList(twitch.MaxEventSubReadChannels + 1)}
+	}},
+	{name: "chat eventsub recording over the EventSub channel cap is usage", want: 2, stderr: fmt.Sprintf("EventSub supports up to %d selected channels", twitch.MaxEventSubReadChannels), args: func(t *testing.T, r *runner) []string {
+		refuseServiceChatOpens(t, r)
+		return []string{"chat", "--config", missingConfig(t), "--transport", "eventsub", "--channels", pinChannelList(twitch.MaxEventSubReadChannels + 1), "--record-history", filepath.Join(t.TempDir(), "history.db")}
 	}},
 
 	{name: "login with an unknown flag is usage", want: 2, args: fixedArgs("login", "--nope")},
@@ -413,6 +435,20 @@ func withLiveToken(t *testing.T, r *runner, status auth.TokenValidationStatus) {
 	fake := twitchtest.NewFakeTokenValidator()
 	fake.SetDefault(auth.TokenValidationResult{Status: status, Identity: auth.TokenIdentity{Login: "viewer"}, Scopes: auth.RequiredChatScopes()}, nil)
 	r.newLiveTokenValidator = func() auth.TokenValidator { return fake }
+}
+
+// refuseServiceChatOpens fails the test if EventSub chat opens its reader or
+// a history recorder.
+func refuseServiceChatOpens(t *testing.T, r *runner) {
+	t.Helper()
+	r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+		t.Error("EventSub chat opened its reader for a rejected channel selection")
+		return nil, errors.New("reader opened")
+	}
+	r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+		t.Error("EventSub chat opened a history recorder for a rejected channel selection")
+		return nil, errors.New("recorder opened")
+	}
 }
 
 func withFailingTUI(r *runner) {

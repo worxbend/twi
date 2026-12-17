@@ -49,6 +49,8 @@ func (m openMode) sqliteMode() string {
 	}
 }
 
+// Open opens an existing store at path read-only; it never creates or
+// migrates one. It is OpenContext without cancellation.
 func Open(path string) (*Store, error) {
 	return OpenContext(context.Background(), path)
 }
@@ -58,6 +60,9 @@ func OpenContext(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, modeReader)
 }
 
+// OpenWriter opens or creates the store at path and takes its writer lock,
+// failing with history.ErrWriterBusy while another writer holds it. The
+// caller owns the Store and must Close it to release the lock.
 func OpenWriter(path string) (*Store, error) {
 	return OpenWriterContext(context.Background(), path)
 }

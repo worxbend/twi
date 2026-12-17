@@ -92,7 +92,7 @@ func streamInfoFieldLines(m shellModel, width int) []widget.FormLine {
 		lines = widget.FormLines(widget.FormHeader, " Stream Info (enter=edit/select category, ctrl+s=save, esc=dismiss)")
 	}
 
-	for field := streamInfoField(0); field < streamInfoFieldCount; field++ {
+	for field := range streamInfoFieldCount {
 		prefix, kind := "  ", widget.FormField
 		value := m.streamInfo.values[field]
 		if m.streamInfo.selected == field {

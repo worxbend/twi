@@ -9,11 +9,9 @@ import (
 
 func chatView(m shellModel, layout shellLayout) string {
 	rows := visibleChatRows(m, layout)
-
-	if len(rows) < layout.chat.contentHeight {
-		for len(rows) < layout.chat.contentHeight {
-			rows = append(rows, "")
-		}
+	// A framed pane fills these empty rows with its surface on the fast path.
+	for len(rows) < layout.chat.contentHeight {
+		rows = append(rows, "")
 	}
 
 	content := strings.Join(rows, "\n")

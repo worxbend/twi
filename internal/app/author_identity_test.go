@@ -46,8 +46,8 @@ func TestAuthorIdentityPerCase(t *testing.T) {
 			if got := messageAuthorColor(m, test.message); got != wantColor {
 				t.Errorf("messageAuthorColor = %q, want the color of %q (%q)", got, test.colorIdentity, wantColor)
 			}
-			if got := messageGroupAuthorLabel(test.message); got != test.headerLabel {
-				t.Errorf("messageGroupAuthorLabel = %q, want %q", got, test.headerLabel)
+			if got := test.message.AuthorLabel(); got != test.headerLabel {
+				t.Errorf("AuthorLabel = %q, want %q", got, test.headerLabel)
 			}
 			test.message.Bits = 5
 			if got, want := widget.CheerActivityText(test.message), test.cheerName+" cheered 5 bits"; got != want {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -158,5 +159,65 @@ func TestHistoryWriterCloseFailureReportsStorageFailed(t *testing.T) {
 				t.Fatalf("diagnostic = %q, want storage_failed with close error", stderr.String())
 			}
 		})
+	}
+}
+
+// failingMaintenanceStore is a history writer whose Status and Prune fail
+// with err, or succeed when err is nil.
+type failingMaintenanceStore struct {
+	noopHistoryWriteStore
+	err error
+}
+
+func (s *failingMaintenanceStore) Status(context.Context) (history.StoreStatus, error) {
+	return history.StoreStatus{}, s.err
+}
+
+func (s *failingMaintenanceStore) Prune(context.Context, history.Retention, bool) (history.PruneReport, error) {
+	return history.PruneReport{}, s.err
+}
+
+// History maintenance tells a store failure from a failure to write its
+// result: storage_failed and output_failed, both local failures (exit 7).
+func TestHistoryMaintenanceSeparatesStoreAndOutputFailures(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		storeErr error
+		stdout   io.Writer
+		wantCode string
+		wantText string
+	}{
+		{name: "store", storeErr: errors.New("database locked"), stdout: io.Discard, wantCode: "storage_failed", wantText: "database locked"},
+		{name: "output", stdout: shortCLIWriter{}, wantCode: "output_failed", wantText: "closed pipe"},
+	} {
+		for _, subcmd := range []string{"upgrade", "prune"} {
+			t.Run(tt.name+" "+subcmd, func(t *testing.T) {
+				t.Parallel()
+				deps := historyDeps{
+					openExistingHistoryWriter: func(context.Context, string) (HistoryWriteStore, error) {
+						return &failingMaintenanceStore{err: tt.storeErr}, nil
+					},
+				}
+				var stderr bytes.Buffer
+
+				code := runHistory(context.Background(), deps, invocation{
+					args:   []string{subcmd, "--history", "/tmp/unused.db", "--diagnostic-format", "jsonl"},
+					stdout: tt.stdout,
+					stderr: &stderr,
+				})
+
+				if code != exitLocalIO {
+					t.Fatalf("code = %d, want %d; stderr=%q", code, exitLocalIO, stderr.String())
+				}
+				var diag map[string]any
+				if err := json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &diag); err != nil {
+					t.Fatalf("stderr is not one JSONL diagnostic: %v (%q)", err, stderr.String())
+				}
+				if diag["code"] != tt.wantCode || !strings.Contains(stderr.String(), tt.wantText) {
+					t.Fatalf("diagnostic = %q, want %s naming %q", stderr.String(), tt.wantCode, tt.wantText)
+				}
+			})
+		}
 	}
 }

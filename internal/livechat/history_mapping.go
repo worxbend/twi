@@ -46,7 +46,8 @@ func historyChatMessage(record automation.Record) twitch.ChatMessage {
 		DisplayName:         record.Author.DisplayName,
 		Text:                record.Text,
 		Type:                kind,
-		Provenance:          twitch.Provenance{DeliveryID: record.DeliveryID, SourceMessageID: record.SourceMessageID},
+		DeliveryID:          record.DeliveryID,
+		SourceMessageID:     record.SourceMessageID,
 		SystemEventID:       record.Reason,
 	}
 	for _, badge := range record.Badges {

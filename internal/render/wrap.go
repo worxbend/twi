@@ -22,10 +22,10 @@ func wrap(prefix []Fragment, content []segmented, width int) []Row {
 		indentWidth = width / 2
 	}
 
-	contCap := rowFragmentCap(len(content))
+	contCap := rowFragmentCap(len(content), width)
 	b := rowBuilder{
 		rows:    make([]Row, 0, 2),
-		current: Row{Fragments: make([]Fragment, 0, len(prefix)+min(len(content), 16))},
+		current: Row{Fragments: make([]Fragment, 0, len(prefix)+contCap-1)},
 		width:   width,
 		contCap: contCap,
 	}
@@ -38,11 +38,15 @@ func wrap(prefix []Fragment, content []segmented, width int) []Row {
 	return append(b.rows, b.current)
 }
 
-func rowFragmentCap(contentLen int) int {
+// rowFragmentCap sizes a row's fragment slice for contentLen content pieces
+// on a row width cells wide: one per piece plus the indent, bounded by what
+// a row can hold. Emoji and mentions alternate with text, so a busy row of
+// two-cell chips holds about width/2 fragments.
+func rowFragmentCap(contentLen, width int) int {
 	if contentLen <= 1 {
 		return 2
 	}
-	return min(contentLen+1, 16)
+	return min(contentLen+1, max(width/2, 16))
 }
 
 // rowBuilder is the wrapper's work in progress: the rows finished so far, the

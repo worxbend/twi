@@ -3,7 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -111,7 +111,7 @@ func TestLoadIgnoresEmptyEnvValues(t *testing.T) {
 	if cfg.Twitch.ClientID != "file-client-id" {
 		t.Fatalf("client ID = %q, want file-client-id", cfg.Twitch.ClientID)
 	}
-	if !reflect.DeepEqual(cfg.Chat.DefaultChannels, []string{"fileone"}) {
+	if !slices.Equal(cfg.Chat.DefaultChannels, []string{"fileone"}) {
 		t.Fatalf("channels = %#v, want fileone", cfg.Chat.DefaultChannels)
 	}
 	if cfg.UI.AnimationMode != "reduced" {
@@ -136,7 +136,8 @@ func TestEnvNamesFor(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
-			if got := EnvNamesFor(tt.key); !reflect.DeepEqual(got, tt.want) {
+			// A key config does not read names nothing: nil, not empty.
+			if got := EnvNamesFor(tt.key); !slices.Equal(got, tt.want) || (got == nil) != (tt.want == nil) {
 				t.Fatalf("EnvNamesFor(%q) = %q, want %q", tt.key, got, tt.want)
 			}
 		})

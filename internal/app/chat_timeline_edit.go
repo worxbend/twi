@@ -9,6 +9,8 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// QueueReveal records message as animating in under id, the id its rows
+// were enqueued under in revealQueue.
 func (t *chatTimeline) QueueReveal(id string, message twitch.ChatMessage) {
 	if t == nil {
 		return
@@ -184,12 +186,9 @@ func (t *chatTimeline) removeMessageAt(index int) {
 		t.rowCache.forget(t.messages[index].ID)
 		dropRawTags(t, t.messages[index].ID)
 	}
-	copy(t.messages[index:], t.messages[index+1:])
-	t.messages[len(t.messages)-1] = twitch.ChatMessage{}
-	t.messages = t.messages[:len(t.messages)-1]
+	t.messages = slices.Delete(t.messages, index, index+1)
 	if hadParallelTraits {
-		copy(t.traits[index:], t.traits[index+1:])
-		t.traits = t.traits[:len(t.traits)-1]
+		t.traits = slices.Delete(t.traits, index, index+1)
 	} else {
 		t.reclassify()
 	}
@@ -252,13 +251,10 @@ func (t *chatTimeline) removeActiveRevealID(id string) {
 	if t == nil {
 		return
 	}
-	for i, activeID := range t.activeOrder {
-		if activeID != id {
-			continue
-		}
-		copy(t.activeOrder[i:], t.activeOrder[i+1:])
-		t.activeOrder = t.activeOrder[:len(t.activeOrder)-1]
-		return
+	// slices.Delete zeroes the vacated tail slot, so the backing array does
+	// not keep the removed ID alive.
+	if i := slices.Index(t.activeOrder, id); i >= 0 {
+		t.activeOrder = slices.Delete(t.activeOrder, i, i+1)
 	}
 }
 

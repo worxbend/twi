@@ -80,13 +80,11 @@ func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
 	defer cancelService()
 	service, err := r.openReader(serviceCtx, o.readerRequest(o.transport, false))
 	if err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "setup_failed", err)
-		return classifyDataError(err)
+		return recordReaderFailure(ctx, stderr, o.dataOptions, "setup_failed", err)
 	}
 	events, err := service.Run(serviceCtx)
 	if err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
-		return classifyDataError(err)
+		return recordReaderFailure(ctx, stderr, o.dataOptions, "connection_failed", err)
 	}
 	defer drainChatService(cancelService, events)
 	store, err := r.openHistoryWriter(o.historyPath)
@@ -124,6 +122,17 @@ func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
 		return exitLocalIO
 	}
 	return code
+}
+
+// recordReaderFailure reports err, which kept the reader from starting, as
+// a code diagnostic and returns the exit code. ctx's own cancellation is a
+// normal stop, as in consume: exitOK without a diagnostic.
+func recordReaderFailure(ctx context.Context, stderr io.Writer, o dataOptions, code string, err error) exitCode {
+	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return exitOK
+	}
+	dataDiagnostic(stderr, o, code, err)
+	return classifyDataError(err)
 }
 
 func recordShutdownDiagnostic(ctx context.Context, w io.Writer, o dataOptions, err error) {

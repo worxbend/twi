@@ -38,8 +38,7 @@ func visibleMessage(r history.StoredRecord) bool {
 func lastPerChannel(records []history.StoredRecord, n int) []history.StoredRecord {
 	kept := map[string]int{}
 	var out []history.StoredRecord
-	for i := len(records) - 1; i >= 0; i-- {
-		r := records[i]
+	for _, r := range slices.Backward(records) {
 		channel := r.Record.Channel.Login
 		if visibleMessage(r) && kept[channel] < n {
 			kept[channel]++

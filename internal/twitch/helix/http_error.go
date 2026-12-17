@@ -10,6 +10,17 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
+// RetryPolicy defaults to two retries, each only when its wait is at most two
+// minutes, and never allows more than five retries.
+const (
+	defaultMaxRetries    = 2
+	maxRetriesCap        = 5
+	defaultMaxRetryDelay = 2 * time.Minute
+	// maxRetryAfter bounds a delta-seconds Retry-After header; a larger value
+	// is ignored rather than trusted.
+	maxRetryAfter = 24 * time.Hour
+)
+
 // HTTPError retains safe server status and quota information through error wrapping.
 // Ambiguous means a write may have reached Twitch without a reliable acceptance response.
 type HTTPError struct {
@@ -35,7 +46,11 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("%s: twitch %s returned HTTP %d%s", e.Operation, e.Endpoint, e.StatusCode, detail)
 }
 func (e *HTTPError) RetryableRead() bool {
-	return e.StatusCode == 429 || e.StatusCode == 502 || e.StatusCode == 503 || e.StatusCode == 504
+	switch e.StatusCode {
+	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
 }
 func (e *HTTPError) RetryableSend() bool {
 	return e.StatusCode == http.StatusTooManyRequests && !e.Ambiguous
@@ -52,7 +67,7 @@ type RetryPolicy struct {
 }
 
 func normalizeRetryPolicy(p *RetryPolicy) RetryPolicy {
-	value := RetryPolicy{MaxRetries: 2, Wait: true, MaxDelay: 2 * time.Minute, Now: time.Now, WaitFunc: waitForRetry}
+	value := RetryPolicy{MaxRetries: defaultMaxRetries, Wait: true, MaxDelay: defaultMaxRetryDelay, Now: time.Now, WaitFunc: waitForRetry}
 	if p != nil {
 		value = *p
 		if value.Now == nil {
@@ -62,15 +77,10 @@ func normalizeRetryPolicy(p *RetryPolicy) RetryPolicy {
 			value.WaitFunc = waitForRetry
 		}
 		if value.MaxDelay <= 0 {
-			value.MaxDelay = 2 * time.Minute
+			value.MaxDelay = defaultMaxRetryDelay
 		}
 	}
-	if value.MaxRetries < 0 {
-		value.MaxRetries = 0
-	}
-	if value.MaxRetries > 5 {
-		value.MaxRetries = 5
-	}
+	value.MaxRetries = min(max(value.MaxRetries, 0), maxRetriesCap)
 	return value
 }
 
@@ -117,10 +127,7 @@ func waitForRetry(ctx context.Context, d time.Duration) error {
 	}
 }
 func rateDelay(e *HTTPError, now time.Time) time.Duration {
-	delay := e.RetryAfter
-	if remaining := e.RateLimitReset.Sub(now); remaining > delay {
-		delay = remaining
-	}
+	delay := max(e.RetryAfter, e.RateLimitReset.Sub(now))
 	if delay <= 0 {
 		delay = time.Second
 	}
@@ -130,7 +137,7 @@ func quotaHeaders(header http.Header, now time.Time) (time.Duration, time.Time, 
 	var delay time.Duration
 	var reset time.Time
 	if raw := header.Get("Retry-After"); raw != "" {
-		if n, err := strconv.ParseInt(raw, 10, 64); err == nil && n >= 0 && n <= 86400 {
+		if n, err := strconv.ParseInt(raw, 10, 64); err == nil && n >= 0 && n <= int64(maxRetryAfter/time.Second) {
 			delay = time.Duration(n) * time.Second
 		} else if at, err := http.ParseTime(raw); err == nil && at.After(now) {
 			delay = at.Sub(now)
@@ -157,6 +164,6 @@ func (t transport) httpError(resp *http.Response, labels errorLabels) *HTTPError
 	// have happened while this request was in flight.
 	detail = secret.NewRedactor(requestAuthSecrets(t.token(), resp.Request)...).RedactDisplay(detail)
 	delay, reset, remaining, limit := quotaHeaders(resp.Header, t.retry.now())
-	ambiguous := resp.StatusCode >= 500 && resp.Request != nil && resp.Request.Method != http.MethodGet && resp.Request.Method != http.MethodHead
+	ambiguous := resp.StatusCode >= http.StatusInternalServerError && resp.Request != nil && resp.Request.Method != http.MethodGet && resp.Request.Method != http.MethodHead
 	return &HTTPError{Operation: labels.action, Endpoint: labels.endpoint, StatusCode: resp.StatusCode, Detail: detail, RetryAfter: delay, RateLimitReset: reset, RateLimitRemaining: remaining, RateLimitLimit: limit, Ambiguous: ambiguous}
 }

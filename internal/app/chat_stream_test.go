@@ -218,6 +218,48 @@ func TestStreamCommandsExitImmediatelyOnLifetimeCancel(t *testing.T) {
 	})
 }
 
+// TestReceiveBatchSizesForBurstsOnlyWhenOneArrives pins the allocation
+// receiveBatch makes: a lone value gets a one-slot batch, and only a second
+// ready value sizes it for max.
+func TestReceiveBatchSizesForBurstsOnlyWhenOneArrives(t *testing.T) {
+	t.Run("lone value", func(t *testing.T) {
+		ch := make(chan int, 1)
+		ch <- 7
+		if got := readIntBatch(t, ch, 64); cap(got.numbers) != 1 {
+			t.Fatalf("lone batch cap = %d, want 1", cap(got.numbers))
+		}
+	})
+
+	t.Run("burst", func(t *testing.T) {
+		ch := make(chan int, 2)
+		ch <- 1
+		ch <- 2
+		if got := readIntBatch(t, ch, 64); !slices.Equal(got.numbers, []int{1, 2}) || cap(got.numbers) != 64 {
+			t.Fatalf("burst batch = %v cap %d, want [1 2] cap 64", got.numbers, cap(got.numbers))
+		}
+	})
+
+	t.Run("max one reads only the first", func(t *testing.T) {
+		ch := make(chan int, 2)
+		ch <- 1
+		ch <- 2
+		got := readIntBatch(t, ch, 1)
+		if !got.ok || !slices.Equal(got.numbers, []int{1}) || len(ch) != 1 {
+			t.Fatalf("batch = %+v, left %d, want [1] and 1 left", got, len(ch))
+		}
+	})
+
+	t.Run("close right after one value", func(t *testing.T) {
+		ch := make(chan int, 1)
+		ch <- 4
+		close(ch)
+		got := readIntBatch(t, ch, 64)
+		if got.ok || !slices.Equal(got.numbers, []int{4}) {
+			t.Fatalf("batch = %+v, want [4] closed", got)
+		}
+	})
+}
+
 type intBatch struct {
 	numbers []int
 	ok      bool

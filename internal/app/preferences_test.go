@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -260,25 +261,31 @@ func TestPreferencesFlushSurvivesStorePanic(t *testing.T) {
 }
 
 func TestQuitGivesUpOnAHungPreferencesSave(t *testing.T) {
-	store := hungPreferencesStore{release: make(chan struct{})}
-	t.Cleanup(func() { close(store.release) })
-	h := newPreferencesHarness(t, store)
-	quit := &quittingTerminal{t: t, keys: []tea.KeyPressMsg{ctrlG}, saveWait: 20 * time.Millisecond}
+	synctest.Test(t, func(t *testing.T) {
+		store := hungPreferencesStore{release: make(chan struct{})}
+		// runShell leaves the hung save running; release it so the bubble
+		// ends with no goroutine left.
+		t.Cleanup(func() { close(store.release) })
+		h := newPreferencesHarness(t, store)
+		const saveWait = 20 * time.Millisecond
+		quit := &quittingTerminal{t: t, keys: []tea.KeyPressMsg{ctrlG}, saveWait: saveWait}
 
-	returned := make(chan error, 1)
-	go func() { returned <- runShell(&bytes.Buffer{}, h.m, ClientOptions{}, quit.terminal()) }()
-	select {
-	case err := <-returned:
-		if err != nil {
-			t.Fatalf("runShell error = %v", err)
+		returned := make(chan error, 1)
+		go func() { returned <- runShell(&bytes.Buffer{}, h.m, ClientOptions{}, quit.terminal()) }()
+		synctest.Sleep(saveWait)
+		select {
+		case err := <-returned:
+			if err != nil {
+				t.Fatalf("runShell error = %v", err)
+			}
+		default:
+			t.Fatal("runShell still waiting on a hung save, want it to give up after saveWait")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("runShell still waiting on a hung save, want it to give up after saveWait")
-	}
 
-	if got := quit.stderr.String(); !strings.Contains(got, "UI preferences may not be saved") {
-		t.Fatalf("stderr = %q, want it to report the abandoned save", got)
-	}
+		if got := quit.stderr.String(); !strings.Contains(got, "UI preferences may not be saved") {
+			t.Fatalf("stderr = %q, want it to report the abandoned save", got)
+		}
+	})
 }
 
 type gatedPreferencesStore struct {

@@ -289,12 +289,24 @@ func harnessSetScroll(h *shellHarness, offset int) {
 	activeChannelState(h.m).timeline.scrollOffset = offset
 }
 
+// harnessDropReveals discards the active channel's in-flight reveals, so
+// every message renders settled.
+func harnessDropReveals(h *shellHarness) {
+	activeChannelState(h.m).timeline.dropReveals()
+}
+
 func harnessActiveRoster(h *shellHarness) *timeline.Roster {
 	return activeChannelState(h.m).roster
 }
 
 func harnessChatText(h *shellHarness) string {
 	return ansi.Strip(strings.Join(h.chatRows(), "\n"))
+}
+
+// harnessChannelNotice is the active channel's own notice, with its kind,
+// before the status line merges it with the shell's.
+func harnessChannelNotice(h *shellHarness) widget.StatusNotice {
+	return activeChannelState(h.m).composer.notice
 }
 
 // The helpers below are the only test code that knows how stream info, the

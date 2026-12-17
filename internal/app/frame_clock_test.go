@@ -67,14 +67,14 @@ func TestFrameIntervalFollowsVisibleMotion(t *testing.T) {
 }
 
 func TestFrameTickRearmsAtTheVisibleInterval(t *testing.T) {
-	model := framePaletteModel(display.MotionFast, false)
-	model.ticks.frame = true
+	h := newHarness(t, framePaletteModel(display.MotionFast, false))
+	h.m.ticks.frame = true
 
-	updated, cmd := model.Update(frameMsg{At: time.Unix(10, 0)})
+	cmd := h.send(frameMsg{At: time.Unix(10, 0)})
 	if cmd == nil {
 		t.Fatal("FrameMsg returned nil cmd, want the next tick")
 	}
-	if got := updated.(shellModel).frameInterval(); got != 45*time.Millisecond {
+	if got := h.m.frameInterval(); got != 45*time.Millisecond {
 		t.Fatalf("re-armed interval = %s, want 45ms", got)
 	}
 }

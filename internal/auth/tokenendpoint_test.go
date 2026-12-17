@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -71,9 +72,7 @@ func TestTokenEndpointSendsEachGrantsFormFields(t *testing.T) {
 					t.Fatalf("grant error = %v", err)
 				}
 				want := url.Values{"client_id": {"client-id"}}
-				for key, values := range grant.want {
-					want[key] = values
-				}
+				maps.Copy(want, grant.want)
 				if clientSecret.Present() {
 					want.Set("client_secret", clientSecret.Reveal())
 				}

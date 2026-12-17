@@ -2,26 +2,10 @@ package app
 
 import (
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/app/widget"
-	"github.com/worxbend/twi/internal/render"
-	"github.com/worxbend/twi/internal/twitch"
 )
-
-// roleGlyph returns the icon the message renderer draws for the badge of the
-// highest role in roles, so a user reads identically in the suggestion strip
-// and in chat. It returns "" when roles is empty.
-func roleGlyph(roles twitch.Role) string {
-	setID := roles.BadgeSetID()
-	if setID == "" {
-		return ""
-	}
-	glyph, _ := render.BadgeGlyph(setID)
-	return glyph
-}
 
 // mentionSuggestionLimit bounds how many completions are offered at once. The
 // suggestion strip is one composer row, so more than this cannot be shown
@@ -44,31 +28,6 @@ type mentionAutocompleteState struct {
 	dismissed    bool
 }
 
-// composerMentionPrefix returns the @mention word the caret sits in, without
-// its leading "@".
-//
-// The composer is append-only (the caret is always at the end - see
-// composerInputSegments), so this only has to inspect the trailing word. The "@"
-// must start a word, so an email-like "a@b" never triggers completion.
-func composerMentionPrefix(text string) (string, bool) {
-	before, prefix, ok := strings.CutLast(text, "@")
-	if !ok {
-		return "", false
-	}
-	if before != "" {
-		last, _ := utf8.DecodeLastRuneInString(before)
-		if !unicode.IsSpace(last) {
-			return "", false
-		}
-	}
-	for _, r := range prefix {
-		if !twitch.IsMentionRune(r) {
-			return "", false
-		}
-	}
-	return prefix, true
-}
-
 // mentionSuggestions returns the completions offered for the current draft,
 // or nil when the strip should be hidden.
 func mentionSuggestions(m shellModel) []*timeline.Chatter {
@@ -76,7 +35,7 @@ func mentionSuggestions(m shellModel) []*timeline.Chatter {
 		return nil
 	}
 	state := activeChannelState(m)
-	prefix, ok := composerMentionPrefix(state.composer.text)
+	prefix, ok := widget.MentionPrefix(state.composer.text)
 	if !ok {
 		return nil
 	}
@@ -136,7 +95,7 @@ func acceptMentionSuggestion(m *shellModel) bool {
 
 // dismissMentionSuggestions hides the strip for the current word only.
 func dismissMentionSuggestions(m *shellModel) bool {
-	prefix, ok := composerMentionPrefix(activeChannelState(*m).composer.text)
+	prefix, ok := widget.MentionPrefix(activeChannelState(*m).composer.text)
 	if !ok {
 		return false
 	}
@@ -157,36 +116,8 @@ func resetMentionSelection(m *shellModel) {
 	m.mentionAutocomplete.selected = 0
 }
 
-// composerMentionSegments renders the suggestion strip: the selected
-// candidate is highlighted, each entry carries its role glyph, and the list
-// is truncated to whatever width the composer has.
+// composerMentionSegments renders the suggestion strip for matches with the
+// live selection highlighted.
 func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []widget.Run {
-	if len(matches) == 0 {
-		return nil
-	}
-	selected := mentionSelectedIndex(m, matches)
-	segments := []widget.Run{{Text: "@", Foreground: m.theme.Accent, Bold: true}}
-	for i, entry := range matches {
-		if i > 0 {
-			segments = append(segments, widget.Run{Text: " ", Foreground: m.theme.Muted})
-		}
-		label := entry.Name()
-		if mention := entry.MentionName(); mention != label {
-			label += " (" + mention + ")" // what tab inserts, e.g. 田中 (tanaka)
-		}
-		if glyph := roleGlyph(entry.Roles); glyph != "" {
-			label = glyph + label
-		}
-		if i == selected {
-			segments = append(segments, widget.Run{
-				Text:       "[" + label + "]",
-				Foreground: m.theme.Accent,
-				Bold:       true,
-			})
-			continue
-		}
-		segments = append(segments, widget.Run{Text: label, Foreground: m.theme.Muted})
-	}
-	segments = append(segments, widget.Run{Text: "  tab", Foreground: m.theme.Muted, Italic: true})
-	return segments
+	return widget.MentionStrip(matches, mentionSelectedIndex(m, matches), m.theme.Palette)
 }

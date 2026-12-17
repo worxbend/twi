@@ -1,12 +1,14 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,8 +19,10 @@ import (
 	"github.com/worxbend/twi/internal/cli"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/storage/storagetest"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
 	"github.com/worxbend/twi/internal/twitch/helix"
@@ -226,6 +230,64 @@ func TestEventSubFactoryClassifiesHelixAuthFailures(t *testing.T) {
 			}
 			if errors.Is(err, twitch.ErrAuthFailed) != tc.wantAuth {
 				t.Fatalf("errors.Is(%v, twitch.ErrAuthFailed) = %v, want %v", err, !tc.wantAuth, tc.wantAuth)
+			}
+		})
+	}
+}
+
+// A reader's token manager registers every token it installs on
+// req.Secrets before installing it, as the live IRC holder does: a refresh
+// grant's tokens and saved tokens another process wrote. The chat session
+// is that sink, so its debug log never prints a rotated token bare.
+func TestReaderAuthRegistersInstalledTokensOnSecrets(t *testing.T) {
+	t.Parallel()
+	const grantedAccess, grantedRefresh = "grantedaccessfixture", "grantedrefreshfixture"
+	const adoptedAccess, adoptedRefresh = "adoptedaccessfixture", "adoptedrefreshfixture"
+	for _, tt := range []struct {
+		name   string
+		status func(t *testing.T) credentials.Resolution
+		tokens []string
+	}{
+		{name: "refresh grant", status: func(*testing.T) credentials.Resolution { return credentials.Resolution{} }, tokens: []string{grantedAccess, grantedRefresh}},
+		{name: "saved by another process", status: func(t *testing.T) credentials.Resolution {
+			store := storagetest.NewMemoryCredentialStore()
+			if err := store.SaveCredentials(context.Background(), auth.SavedCredential{Login: "reader", ClientID: "client", AccessToken: adoptedAccess, RefreshToken: adoptedRefresh}); err != nil {
+				t.Fatal(err)
+			}
+			return credentials.Resolution{Source: credentials.SourceStore, Store: store}
+		}, tokens: []string{adoptedAccess, adoptedRefresh}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mux := http.NewServeMux()
+			mux.HandleFunc("POST /token", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprintf(w, `{"access_token":%q,"refresh_token":%q,"expires_in":3600,"token_type":"bearer"}`, grantedAccess, grantedRefresh)
+			})
+			mux.HandleFunc("GET /validate", func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, `{"client_id":"client","login":"reader","user_id":"1","scopes":["user:read:chat"],"expires_in":3600}`)
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			w := testState(t)
+			w.endpoints.oauthToken, w.endpoints.oauthValidate = server.URL+"/token", server.URL+"/validate"
+			cfg := config.Default()
+			cfg.Twitch = config.TwitchConfig{Username: "reader", ClientID: "client", OAuthToken: "oauth:startupaccess", RefreshToken: "startuprefresh"}
+			var buf bytes.Buffer
+			logger := debuglog.New(&buf, debuglog.Options{Enabled: true})
+
+			manager := w.readerAuth(cfg, tt.status(t), cli.ReaderRequest{Transport: automation.TransportEventSub, Secrets: logger})
+			if err := manager.Refresh(context.Background()); err != nil {
+				t.Fatalf("Refresh returned error: %v", err)
+			}
+			logger.Log(context.Background(), "test.installed_token", debuglog.Err("error", errors.New("rejected "+strings.Join(tt.tokens, " "))))
+
+			if got := manager.Credentials().OAuthToken.Reveal(); got != "oauth:"+tt.tokens[0] {
+				t.Fatal("manager did not install the expected access token")
+			}
+			for _, token := range tt.tokens {
+				if strings.Contains(buf.String(), token) {
+					t.Error("debug log contains an installed token unredacted")
+				}
 			}
 		})
 	}

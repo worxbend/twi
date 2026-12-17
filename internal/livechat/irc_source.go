@@ -36,6 +36,9 @@ type IRCSource struct {
 	stopRejoin   context.CancelFunc
 }
 
+// NewIRCSource connects through factory, which is called again on every
+// reconnect, and reads channels until ctx ends or Close. The caller owns the
+// source and must Close it.
 func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []string, recorder Recorder, logger debuglog.Logger) (*IRCSource, error) {
 	if factory == nil {
 		return nil, errors.New("live IRC source requires transport factory")
@@ -142,6 +145,9 @@ func (c *IRCSource) current() (twitch.ChatClient, error) {
 	}
 	return c.ircTransport, nil
 }
+
+// Send enqueues request on the current IRC transport. Success sets only
+// QueuedAt: IRC confirms nothing. Without a transport it is ErrDisconnected.
 func (c *IRCSource) Send(ctx context.Context, request SendRequest) (SendResult, error) {
 	transport, err := c.current()
 	if err != nil {
@@ -157,6 +163,9 @@ func (c *IRCSource) Send(ctx context.Context, request SendRequest) (SendResult, 
 	}
 	return SendResult{QueuedAt: time.Now(), Detail: "queued (delivery unconfirmed)"}, nil
 }
+
+// JoinChannel joins value on the current transport and records it, so a
+// reconnect joins it again. Without a transport it is ErrDisconnected.
 func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
 	channel, err := twitch.ParseChannel(value)
 	if err != nil {
@@ -182,6 +191,9 @@ func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
 	c.source.channelJoined(channel.String())
 	return nil
 }
+
+// PartChannel leaves value and records it, so a reconnect stays out.
+// Without a transport it is ErrDisconnected.
 func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
 	channel, err := twitch.ParseChannel(value)
 	if err != nil {

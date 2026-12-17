@@ -114,6 +114,7 @@ func (r *Row) Append(fragment Fragment) {
 // Plain returns the row fallback text without terminal styling.
 func (r Row) Plain() string {
 	var builder strings.Builder
+	builder.Grow(rowTextBytes(r.Fragments, 0))
 	for _, fragment := range r.Fragments {
 		builder.WriteString(fragmentFallbackText(fragment))
 	}
@@ -125,6 +126,7 @@ func (r Row) Plain() string {
 // rendering path).
 func (r Row) TerminalString() string {
 	var builder strings.Builder
+	builder.Grow(rowTextBytes(r.Fragments, styledFragmentBytes))
 	for _, fragment := range r.Fragments {
 		builder.WriteString(renderFragment(fragment))
 	}
@@ -152,10 +154,26 @@ func (r Row) Width() int {
 // their own background (e.g. the avatar-initials chip) are left untouched.
 func (r Row) TerminalStringWithBackground(background string) string {
 	var builder strings.Builder
+	builder.Grow(rowTextBytes(r.Fragments, styledFragmentBytes))
 	for _, fragment := range r.Fragments {
 		builder.WriteString(renderFragment(fragmentWithDefaultBackground(fragment, background)))
 	}
 	return builder.String()
+}
+
+// styledFragmentBytes is about what styling adds around one fragment's
+// text: a 24-bit foreground and background, attributes, and the reset.
+const styledFragmentBytes = 48
+
+// rowTextBytes estimates the bytes fragments print, plus perFragment for
+// each, so a row's Builder is sized once rather than grown per fragment. A
+// reserved width counts as at least that many bytes of padding.
+func rowTextBytes(fragments []Fragment, perFragment int) int {
+	n := 0
+	for _, fragment := range fragments {
+		n += max(len(fragment.Text), fragment.WidthCells) + perFragment
+	}
+	return n
 }
 
 // fragmentWithDefaultBackground fills in a fragment's background only when it

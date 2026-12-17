@@ -71,8 +71,8 @@ const initialTablesDDL = `CREATE TABLE store_metadata(singleton INTEGER PRIMARY 
 // initialize creates a new store at schemaInitialized with a random identity.
 func initialize(ctx context.Context, db *sql.DB) error {
 	b := make([]byte, 16)
-	if _, e := rand.Read(b); e != nil {
-		return e
+	if _, err := rand.Read(b); err != nil {
+		return err
 	}
 	id := hex.EncodeToString(b)
 	// auto_vacuum is fixed by the first CREATE TABLE, so it precedes the transaction.

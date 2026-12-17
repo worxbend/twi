@@ -38,10 +38,7 @@ var _ auth.TokenValidator = (*OAuthTokenValidator)(nil)
 // validation. The returned validator does not perform network I/O until
 // ValidateToken is called.
 func NewOAuthTokenValidator(cfg OAuthTokenValidatorConfig) *OAuthTokenValidator {
-	endpoint := strings.TrimSpace(cfg.Endpoint)
-	if endpoint == "" {
-		endpoint = auth.DefaultTwitchOAuthValidateURL
-	}
+	endpoint := endpointOrDefault(cfg.Endpoint, auth.DefaultTwitchOAuthValidateURL)
 	httpClient := noRedirectClient(cfg.HTTPClient, defaultHTTPTimeout)
 	now := cfg.Now
 	if now == nil {

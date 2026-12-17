@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 	"testing"
-	"time"
+	"testing/synctest"
 )
 
 type blockedWriter struct{ started, release chan struct{} }
@@ -18,21 +18,26 @@ func (w blockedWriter) Write(p []byte) (int, error) {
 }
 func TestCancellationReleasesBlockedOutput(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithCancel(context.Background())
-	sink := blockedWriter{make(chan struct{}), make(chan struct{})}
-	done := make(chan error, 1)
-	go func() { _, err := (contextWriter{ctx, sink}).Write([]byte("record")); done <- err }()
-	<-sink.started
-	cancel()
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatal(err)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		sink := blockedWriter{make(chan struct{}), make(chan struct{})}
+		// The sink write outlives the canceled Write; release it so the
+		// bubble ends with no goroutine left.
+		defer close(sink.release)
+		done := make(chan error, 1)
+		go func() { _, err := (contextWriter{ctx, sink}).Write([]byte("record")); done <- err }()
+		<-sink.started
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("blocked output ignored cancellation")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("blocked output ignored cancellation")
-	}
-	close(sink.release)
+	})
 }
 
 func TestContextWriterReportsShortWrite(t *testing.T) {

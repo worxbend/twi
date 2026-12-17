@@ -13,8 +13,8 @@ import (
 
 func reserveDisk(path string) error {
 	var stat unix.Statfs_t
-	if e := unix.Statfs(filepath.Dir(path), &stat); e != nil {
-		return e
+	if err := unix.Statfs(filepath.Dir(path), &stat); err != nil {
+		return err
 	}
 	return checkFreeDisk(stat.Bavail, stat.Bsize)
 }

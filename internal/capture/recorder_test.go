@@ -450,8 +450,7 @@ func TestRecorderHeartbeatFollowsDurableRecords(t *testing.T) {
 		r.Offer(messageEvent("alpha", "m1", at))
 		<-store.entered // the 100 ms flush commits m1 and blocks
 		r.Offer(messageEvent("alpha", "m2", time.Now().UTC()))
-		time.Sleep(history.HeartbeatInterval)
-		synctest.Wait()
+		synctest.Sleep(history.HeartbeatInterval)
 		close(store.gate)
 		synctest.Wait()
 
@@ -565,12 +564,19 @@ func TestRecorderObserveBlockedOnFullQueueUnblocksOnClose(t *testing.T) {
 		}()
 		synctest.Wait()
 
-		close(store.gate)
-		if err := r.Close(); err != nil {
-			t.Fatal(err)
-		}
+		// Close marks the recorder stopped before it waits for the run
+		// goroutine, which the gate still holds with the queue full, so the
+		// blocked Observe can only see the stop. Opening the gate first would
+		// let the run goroutine free a slot the blocked Observe could take.
+		closed := make(chan error, 1)
+		go func() { closed <- r.Close() }()
+		synctest.Wait()
 		if err := <-observeErr; !errors.Is(err, ErrStopped) {
 			t.Fatalf("blocked Observe = %v, want ErrStopped", err)
+		}
+		close(store.gate)
+		if err := <-closed; err != nil {
+			t.Fatal(err)
 		}
 	})
 }
@@ -591,8 +597,7 @@ func TestRecorderContextDeadlineExceededIsCleanShutdown(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Offer(readyEvent("alpha", time.Now().UTC()))
-		time.Sleep(history.HeartbeatInterval + 100*time.Millisecond)
-		synctest.Wait()
+		synctest.Sleep(history.HeartbeatInterval + 100*time.Millisecond)
 
 		if err := r.Close(); err != nil {
 			t.Fatalf("Close() = %v, want clean shutdown on DeadlineExceeded", err)
@@ -623,7 +628,7 @@ func TestRecorderShutdownBudgetCancelsStuckInFlightCommit(t *testing.T) {
 		at := time.Now().UTC()
 		r.Offer(readyEvent("alpha", at))
 		r.Offer(messageEvent("alpha", "stuck", at))
-		time.Sleep(FlushInterval)
+		synctest.Sleep(FlushInterval)
 		<-entered
 
 		start := time.Now()

@@ -174,11 +174,32 @@ func (v *chatViewport) renderMessage(message *twitch.ChatMessage, continues bool
 	return rows, len(rows)
 }
 
+// animatingRowCount is animatingSpan(v.collectAnimating()) without building
+// the blocks: it walks the reveals for their separators and frame heights.
 func (v *chatViewport) animatingRowCount() int {
-	if v.state == nil || len(v.state.timeline.activeOrder) == 0 {
+	state := v.state
+	if state == nil || len(state.timeline.activeOrder) == 0 {
 		return 0
 	}
-	return animatingSpan(v.collectAnimating())
+	previous, havePrevious := v.lastSettledIdentity()
+	total := 0
+	for _, id := range state.timeline.activeOrder {
+		message, ok := state.timeline.activeMessages[id]
+		if !ok || !state.messageFilters.Matches(state.timeline.activeTraits[id]) {
+			continue
+		}
+		identity := chatGroupIdentityOf(message)
+		if separator, _ := visibleGroupLink(1, identity, previous); havePrevious && separator {
+			total++
+		}
+		var rows []render.Row
+		if state.timeline.revealQueue != nil {
+			rows, _ = state.timeline.revealQueue.FrameOf(id)
+		}
+		total += max(len(rows), 1)
+		previous, havePrevious = identity, true
+	}
+	return total
 }
 
 type animBlock struct {
@@ -197,7 +218,7 @@ func (v *chatViewport) collectAnimating() []animBlock {
 	}
 	groups := v.tailGroup
 	previous, havePrevious := v.lastSettledIdentity()
-	var blocks []animBlock
+	blocks := make([]animBlock, 0, len(state.timeline.activeOrder))
 	for _, id := range state.timeline.activeOrder {
 		message, ok := state.timeline.activeMessages[id]
 		if !ok {

@@ -15,29 +15,29 @@ import (
 // BenchmarkRecordedWorkload exercises durable three-channel writes followed by
 // bounded snapshot pages while the same store receives future records.
 func BenchmarkRecordedWorkload(b *testing.B) {
-	s, e := OpenWriter(filepath.Join(b.TempDir(), "private", "history.db"))
-	if e != nil {
-		b.Fatal(e)
+	s, err := OpenWriter(filepath.Join(b.TempDir(), "private", "history.db"))
+	if err != nil {
+		b.Fatal(err)
 	}
 	defer s.Close()
 	ctx := context.Background()
 	at := time.Now().UTC()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		r := message(fmt.Sprintf("channel%d", i%3), fmt.Sprint(i), at.Add(time.Duration(i)*time.Millisecond))
-		if _, _, e = s.Append(ctx, r); e != nil {
-			b.Fatal(e)
+	appended := 0
+	for b.Loop() {
+		r := message(fmt.Sprintf("channel%d", appended%3), fmt.Sprint(appended), at.Add(time.Duration(appended)*time.Millisecond))
+		if _, _, err = s.Append(ctx, r); err != nil {
+			b.Fatal(err)
 		}
+		appended++
 	}
-	b.StopTimer()
-	high, e := s.HighWater(ctx)
-	if e != nil {
-		b.Fatal(e)
+	high, err := s.HighWater(ctx)
+	if err != nil {
+		b.Fatal(err)
 	}
-	reader, e := Open(s.path)
-	if e != nil {
-		b.Fatal(e)
+	reader, err := Open(s.path)
+	if err != nil {
+		b.Fatal(err)
 	}
 	defer reader.Close()
 	began := time.Now()
@@ -45,9 +45,9 @@ func BenchmarkRecordedWorkload(b *testing.B) {
 	rowsSeen := 0
 	maxPage := 0
 	for position < high {
-		rows, next, e := reader.ReadThrough(ctx, history.Query{}, position, high, 256)
-		if e != nil {
-			b.Fatal(e)
+		rows, next, err := reader.ReadThrough(ctx, history.Query{}, position, high, 256)
+		if err != nil {
+			b.Fatal(err)
 		}
 		if len(rows) > maxPage {
 			maxPage = len(rows)
@@ -56,18 +56,18 @@ func BenchmarkRecordedWorkload(b *testing.B) {
 		position = next
 		// Simulate processing a page while ingestion continues; new records must not
 		// enter the original snapshot. Pages release their SQLite snapshot promptly.
-		if _, _, e = s.Append(ctx, message("channel0", fmt.Sprintf("future-%d", position), at.Add(time.Hour))); e != nil {
-			b.Fatal(e)
+		if _, _, err = s.Append(ctx, message("channel0", fmt.Sprintf("future-%d", position), at.Add(time.Hour))); err != nil {
+			b.Fatal(err)
 		}
 	}
-	if rowsSeen != b.N || maxPage > 256 {
+	if rowsSeen != appended || maxPage > 256 {
 		b.Fatal(rowsSeen, maxPage)
 	}
 	b.ReportMetric(float64(time.Since(began).Microseconds())/1000, "replay-ms")
 	b.ReportMetric(float64(maxPage), "max-page")
-	bytes, e := storeBytes(s.path)
-	if e != nil {
-		b.Fatal(e)
+	bytes, err := storeBytes(s.path)
+	if err != nil {
+		b.Fatal(err)
 	}
 	b.ReportMetric(float64(bytes), "store-bytes")
 }

@@ -52,6 +52,9 @@ type Chatter struct {
 	Login       string
 	DisplayName string
 	Color       string
+	// displayNameLower is DisplayName lowercased when observeAuthor set it,
+	// so completion matching does not lowercase every chatter per keystroke.
+	displayNameLower string
 
 	// Present is JOIN/PART state. It is only meaningful once the roster has
 	// seen any membership traffic at all (see Roster.membershipSeen).
@@ -180,8 +183,8 @@ func (r *Roster) observeAuthor(message twitch.ChatMessage) *Chatter {
 	if entry == nil {
 		return nil
 	}
-	if name := strings.TrimSpace(message.DisplayName); name != "" {
-		entry.DisplayName = name
+	if name := strings.TrimSpace(message.DisplayName); name != "" && name != entry.DisplayName {
+		entry.DisplayName, entry.displayNameLower = name, strings.ToLower(name)
 	}
 	if color := strings.TrimSpace(message.AuthorColor); color != "" {
 		entry.Color = color
@@ -315,7 +318,7 @@ func completionMatches(entry *Chatter, prefix string) bool {
 	if strings.HasPrefix(entry.Login, prefix) {
 		return true
 	}
-	return strings.HasPrefix(strings.ToLower(entry.DisplayName), prefix)
+	return strings.HasPrefix(entry.displayNameLower, prefix)
 }
 
 // insertRankedCompletion puts entry into ranked, which is ordered newest

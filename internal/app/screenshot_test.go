@@ -60,9 +60,9 @@ func screenshotScenes() []screenshotScene {
 	}
 }
 
-// screenshotModel builds a deterministic, populated chat so every screenshot
-// shows the same conversation under different settings.
-func screenshotModel(t *testing.T, theme string, layout string, width, height int) shellModel {
+// newScreenshotHarness builds a deterministic, populated chat so every
+// screenshot shows the same conversation under different settings.
+func newScreenshotHarness(t *testing.T, theme string, layout string, width, height int) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
@@ -73,17 +73,17 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 
 	at := time.Date(2026, 8, 1, 20, 14, 0, 0, time.UTC)
 	now := at.Add(8 * time.Minute)
-	model := newMockModelWithClock("pixelforge", cfg, &appFakeClock{now: now})
-	model.width, model.height = width, height
-	model.frames.splashSkipped = true
+	h := newMockHarness(t, "pixelforge", cfg, &appFakeClock{now: now})
+	h.m.width, h.m.height = width, height
+	h.m.frames.splashSkipped = true
 	// View reads the last animation tick as "now"; left zero, author meta
 	// falls back to the wall clock and "seen 3mo" drifts with the calendar.
-	model.frames.lastFrameAt = now
+	h.m.frames.lastFrameAt = now
 
 	messages := screenshotMessages(at)
-	state := activeChannelState(model)
-	state.timeline.seedSettled(messages)
-	state.timeline.dropReveals()
+	harnessSeedSettled(h, messages)
+	harnessDropReveals(h)
+	state := h.channel("pixelforge")
 	state.stream.live = true
 	state.stream.since = at.Add(-97 * time.Minute)
 	state.stream.viewerCount = 1284
@@ -95,14 +95,14 @@ func screenshotModel(t *testing.T, theme string, layout string, width, height in
 		{UserLogin: "syntaxerror", FollowedAt: at.Add(-63 * 24 * time.Hour)},
 	})
 	for _, login := range []string{"nova_dev", "syntaxerror", "lurkbot", "quietviewer", "chatfan22"} {
-		applyMembershipEvent(&model, twitch.MembershipEvent{
+		applyMembershipEvent(&h.m, twitch.MembershipEvent{
 			Type: twitch.MembershipJoin, Channel: "pixelforge", Login: login, At: at,
 		})
 	}
-	model.activity.Add(widget.ActivityEntry{Kind: widget.ActivityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
-	model.activity.Add(widget.ActivityEntry{Kind: widget.ActivityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
-	model.activity.Add(widget.ActivityEntry{Kind: widget.ActivityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
-	return model
+	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
+	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
+	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
+	return h
 }
 
 // screenshotMessages is the conversation every screenshot shows, one message
@@ -136,27 +136,27 @@ func screenshotMessages(at time.Time) []twitch.ChatMessage {
 }
 
 func sceneGrouped(t *testing.T) string {
-	model := screenshotModel(t, "claude", "grouped", 132, 30)
-	return model.View().Content
+	h := newScreenshotHarness(t, "claude", "grouped", 132, 30)
+	return h.m.View().Content
 }
 
 func sceneInline(t *testing.T) string {
-	model := screenshotModel(t, "tokyo-night", "inline", 132, 30)
-	return model.View().Content
+	h := newScreenshotHarness(t, "tokyo-night", "inline", 132, 30)
+	return h.m.View().Content
 }
 
 func sceneMentions(t *testing.T) string {
-	model := screenshotModel(t, "catppuccin-mocha", "grouped", 132, 30)
-	model.focus = focusComposer
-	activeChannelState(model).composer.text = "great point @nov"
-	return model.View().Content
+	h := newScreenshotHarness(t, "catppuccin-mocha", "grouped", 132, 30)
+	h.m.focus = focusComposer
+	h.setComposer("great point @nov")
+	return h.m.View().Content
 }
 
 func sceneThemePicker(t *testing.T) string {
-	model := screenshotModel(t, "claude", "grouped", 132, 30)
-	toggleThemeSettings(&model)
-	for i := 0; i < 9; i++ {
-		handleThemeSettingsKey(&model, tea.KeyPressMsg{Code: tea.KeyDown})
+	h := newScreenshotHarness(t, "claude", "grouped", 132, 30)
+	toggleThemeSettings(&h.m)
+	for range 9 {
+		handleThemeSettingsKey(&h.m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
-	return model.View().Content
+	return h.m.View().Content
 }

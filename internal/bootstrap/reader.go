@@ -148,11 +148,7 @@ func resolveModeratorChannels(ctx context.Context, lookup broadcast.ModeratedCha
 
 // newDataReader builds the reader req selects over cfg's credentials.
 func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Resolution, req cli.ReaderRequest) (*chatservice.Service, error) {
-	required := []auth.Scope{auth.ScopeChatRead}
-	if req.Transport == automation.TransportEventSub {
-		required = []auth.Scope{auth.ScopeUserReadChat}
-	}
-	manager := runtimeauth.New(w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...))
+	manager := w.readerAuth(cfg, credentialStatus, req)
 	factory := func(context.Context) (chatservice.Reader, error) {
 		ircCfg := headlessIRCConfig(manager, req.Channels)
 		ircCfg.Quota = w.quota
@@ -181,6 +177,42 @@ func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Re
 		return nil, err
 	}
 	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: req.AllowPartial, Factory: factory, Channels: selected, ConnectTimeout: req.ConnectTimeout, Validate: manager.Validate})
+}
+
+// readerAuth is the token manager of the reader req selects. req.Secrets,
+// when set, learns every token the manager can install before it installs
+// it, as the live IRC session's holder does: a refresh grant's tokens and
+// the saved tokens another process wrote.
+func (w wiring) readerAuth(cfg config.Config, credentialStatus credentials.Resolution, req cli.ReaderRequest) *runtimeauth.Manager {
+	required := []auth.Scope{auth.ScopeChatRead}
+	if req.Transport == automation.TransportEventSub {
+		required = []auth.Scope{auth.ScopeUserReadChat}
+	}
+	authConfig := w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...)
+	if req.Secrets != nil {
+		learnInstalledTokens(&authConfig, req.Secrets)
+	}
+	return runtimeauth.New(authConfig)
+}
+
+// learnInstalledTokens wraps authConfig's Refresh and Reload, the only
+// sources of tokens a runtimeauth.Manager installs, so sink learns each
+// token they return.
+func learnInstalledTokens(authConfig *runtimeauth.Config, sink credentials.SecretSink) {
+	if refresh := authConfig.Refresh; refresh != nil {
+		authConfig.Refresh = func(ctx context.Context, creds auth.TokenCredentials) (auth.RefreshResult, error) {
+			result, err := refresh(ctx, creds)
+			sink.AddSecrets(result.AccessToken, result.RefreshToken)
+			return result, err
+		}
+	}
+	if reload := authConfig.Reload; reload != nil {
+		authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {
+			latest, err := reload(ctx)
+			sink.AddSecrets(latest.OAuthToken, latest.RefreshToken, latest.ClientSecret)
+			return latest, err
+		}
+	}
 }
 
 func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Config {

@@ -156,6 +156,26 @@ func TestRosterCompletionsLimitKeepsRank(t *testing.T) {
 	if got := loginNames(roster.Completions("stra", 5)); !slices.Equal(got, []string{"de"}) {
 		t.Fatalf("Completions(stra) = %v, want [de]", got)
 	}
+	// A later message with a renamed display name moves the match with it.
+	roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "bea", DisplayName: "Beatrix", Timestamp: now.Add(time.Minute)})
+	if got := loginNames(roster.Completions("beat", 5)); !slices.Equal(got, []string{"bea"}) {
+		t.Fatalf("Completions(beat) after rename = %v, want [bea]", got)
+	}
+	if got := loginNames(roster.Completions("ann", 5)); !slices.Equal(got, []string{"ann"}) {
+		t.Fatalf("Completions(ann) after rename = %v, want [ann]", got)
+	}
+}
+
+func TestCompletionMatchesDoesNotAllocate(t *testing.T) {
+	roster := NewRoster()
+	roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "bea", DisplayName: "Annabelle", Timestamp: time.Unix(1, 0)})
+	entry, ok := roster.Lookup("bea")
+	if !ok || !completionMatches(entry, "anna") {
+		t.Fatal("display name Annabelle does not complete anna")
+	}
+	if allocs := testing.AllocsPerRun(100, func() { _ = completionMatches(entry, "anna") }); allocs != 0 {
+		t.Fatalf("completionMatches allocs = %v, want 0", allocs)
+	}
 }
 
 func loginNames(matches []*Chatter) []string {
@@ -188,7 +208,7 @@ func TestRosterApplyFollowersOnlyAnnotatesKnownChatters(t *testing.T) {
 func TestRosterEvictionIsBatchedPastTheCap(t *testing.T) {
 	roster := NewRoster()
 	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	for i := 0; i < rosterMaxEntries+rosterEvictionSlack; i++ {
+	for i := range rosterMaxEntries + rosterEvictionSlack {
 		roster.ensure("user"+strconv.Itoa(i), at.Add(time.Duration(i)*time.Second))
 	}
 	if got, want := len(roster.entries), rosterMaxEntries+rosterEvictionSlack; got != want {
@@ -224,7 +244,7 @@ func TestRosterActiveCountHandlesZeroNowAndPresentEviction(t *testing.T) {
 	}
 
 	evictedRoster := NewRoster()
-	for i := 0; i < rosterMaxEntries+rosterEvictionSlack+1; i++ {
+	for i := range rosterMaxEntries + rosterEvictionSlack + 1 {
 		evictedRoster.ObserveMembership(twitch.MembershipEvent{
 			Type:  twitch.MembershipJoin,
 			Login: "user" + strconv.Itoa(i),

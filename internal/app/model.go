@@ -66,38 +66,32 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		cfg.Chat.ScrollbackLimit,
 	)
 	model := shellModel{
-		shellEnv: shellEnv{
-			lifetime:      context.Background(),
-			channels:      channels,
-			settings:      shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
-			notifications: widget.NewSystemNotifications(clock),
-			channelOpMu:   new(sync.Mutex),
+		lifetime:       context.Background(),
+		channels:       channels,
+		settings:       shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
+		notifications:  widget.NewSystemNotifications(clock),
+		channelOpMu:    new(sync.Mutex),
+		motion:         motionSetting{config: animationConfig},
+		mouseEnabled:   cfg.UI.EnableMouse,
+		showAvatars:    cfg.UI.AvatarMode.ShowsAvatars(),
+		debugRecording: cfg.Debug.Enabled,
+		emojiIcons:     true,
+		display: displayState{
+			messageLayout:   display.NormalizeLayoutMode(string(cfg.UI.MessageLayout)),
+			badgeMode:       display.NormalizeBadgeMode(string(cfg.UI.BadgeMode)),
+			highlightEmotes: cfg.UI.HighlightEmotes,
+			fullUsername:    cfg.UI.FullUsername,
 		},
-		lookState: lookState{
-			motion:         motionSetting{config: animationConfig},
-			mouseEnabled:   cfg.UI.EnableMouse,
-			showAvatars:    cfg.UI.AvatarMode.ShowsAvatars(),
-			debugRecording: cfg.Debug.Enabled,
-			emojiIcons:     true,
-			display: displayState{
-				messageLayout:   display.NormalizeLayoutMode(string(cfg.UI.MessageLayout)),
-				badgeMode:       display.NormalizeBadgeMode(string(cfg.UI.BadgeMode)),
-				highlightEmotes: cfg.UI.HighlightEmotes,
-				fullUsername:    cfg.UI.FullUsername,
-			},
-		},
-		flightState: flightState{ticks: new(tickScheduleState)},
+		ticks: new(tickScheduleState),
 		panes: paneState{
 			sidebarWidthOverride:  cfg.UI.SidebarWidth,
 			activityWidthOverride: cfg.UI.ActivityWidth,
 		},
-		activity: widget.NewActivityLog(),
-		termState: termState{
-			width:           defaultShellWidth,
-			height:          defaultShellHeight,
-			focus:           focusChat,
-			terminalFocused: true,
-		},
+		activity:        widget.NewActivityLog(),
+		width:           defaultShellWidth,
+		height:          defaultShellHeight,
+		focus:           focusChat,
+		terminalFocused: true,
 	}
 	setTheme(&model, theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)))
 	return model

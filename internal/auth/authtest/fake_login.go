@@ -5,6 +5,7 @@ package authtest
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -147,9 +148,7 @@ func (f *FakeLoginFlow) CompleteCalls() []auth.LoginCallback {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	calls := make([]auth.LoginCallback, len(f.completeCalls))
-	copy(calls, f.completeCalls)
-	return calls
+	return slices.Clone(f.completeCalls)
 }
 
 func cloneLoginRequest(request auth.LoginRequest) auth.LoginRequest {
@@ -174,10 +173,10 @@ func cloneTokenSet(tokens auth.TokenSet) auth.TokenSet {
 }
 
 // cloneScopes mirrors auth's unexported helper, so the fake never shares a
-// caller's backing array.
+// caller's backing array. An empty list clones to nil, as it does in auth.
 func cloneScopes(scopes []auth.Scope) []auth.Scope {
-	if scopes == nil {
+	if len(scopes) == 0 {
 		return nil
 	}
-	return append([]auth.Scope(nil), scopes...)
+	return slices.Clone(scopes)
 }

@@ -1,5 +1,7 @@
 package app
 
+import "github.com/worxbend/twi/internal/app/widget"
+
 // Pane visibility and sizing for the two side columns.
 //
 // The channel sidebar and the activity column both borrow width from chat,
@@ -31,10 +33,6 @@ const (
 	// paneResizeStep is how much one keypress moves a pane edge. Two cells
 	// is small enough to land on a specific width without feeling slow.
 	paneResizeStep = 2
-	// minChatWidthAfterPanes is the chat column the side panes must leave
-	// behind. Below this, messages wrap into an unreadable ribbon, so a
-	// resize stops here rather than honoring the request.
-	minChatWidthAfterPanes = 32
 )
 
 const (
@@ -71,7 +69,7 @@ func activityVisibleFor(m shellModel, width, chatHeight int) bool {
 		// A deliberate show still needs enough width to leave chat readable,
 		// but does not require the auto threshold: someone who asked for the
 		// column on a 90-column terminal should get it.
-		return width >= minChatWidthAfterPanes+activityMinSize
+		return width >= widget.MinChatWidthAfterPanes+activityMinSize
 	case activityHidden:
 		return false
 	default:
@@ -91,7 +89,7 @@ func resizeSidebar(m *shellModel, delta int) {
 	if layout.sidebarWidth <= 0 {
 		return
 	}
-	m.panes.sidebarWidthOverride = clampPaneWidth(
+	m.panes.sidebarWidthOverride = widget.ClampPaneWidth(
 		layout.sidebarWidth+delta, sidebarMinSize, sidebarMaxSize,
 		layout.width, layout.activityWidth,
 	)
@@ -102,7 +100,7 @@ func resizeActivity(m *shellModel, delta int) {
 	if layout.activityWidth <= 0 {
 		return
 	}
-	m.panes.activityWidthOverride = clampPaneWidth(
+	m.panes.activityWidthOverride = widget.ClampPaneWidth(
 		layout.activityWidth+delta, activityMinSize, activityMaxSize,
 		layout.width, layout.sidebarWidth,
 	)
@@ -125,30 +123,6 @@ func resizeFocusedPane(m *shellModel, delta int) {
 func resetPaneWidths(m *shellModel) {
 	m.panes.sidebarWidthOverride = 0
 	m.panes.activityWidthOverride = 0
-}
-
-// clampPaneWidth keeps a pane inside its own bounds and inside what the
-// terminal can spare once the other side pane has taken its share.
-func clampPaneWidth(want, minimum, maximum, totalWidth, otherPaneWidth int) int {
-	want = min(max(want, minimum), maximum)
-	affordable := totalWidth - otherPaneWidth - minChatWidthAfterPanes
-	// If the terminal cannot afford even the minimum, leave the pane at its
-	// floor and let the layout decide to drop it entirely.
-	return max(min(want, affordable), minimum)
-}
-
-type paneWidthBounds struct {
-	override, fallback, minimum, maximum int
-}
-
-// paneWidthOrDefault resolves an override against the responsive default and
-// clamps both so chat keeps minChatWidthAfterPanes on narrow terminals.
-func paneWidthOrDefault(bounds paneWidthBounds, totalWidth, otherPaneWidth int) int {
-	want := bounds.fallback
-	if bounds.override > 0 {
-		want = bounds.override
-	}
-	return clampPaneWidth(want, bounds.minimum, bounds.maximum, totalWidth, otherPaneWidth)
 }
 
 // paneState is the standing show/hide and width choices for the columns

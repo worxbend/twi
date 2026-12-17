@@ -3,7 +3,8 @@
 //
 // It owns small presentation primitives and state helpers that do not need
 // access to shellModel: styled text runs and line-span rendering, the status
-// bar, filter-list and line-editor state, keymap bindings, clip command
+// bar, the help bar, the theme picker page, the @mention strip, pane
+// geometry, filter-list and line-editor state, keymap bindings, clip command
 // parsing, the activity log, system notification throttling, Helix error
 // redaction, and asynchronous preference persistence.
 //

@@ -5,16 +5,25 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// lockWaitBound is how long a test waits for work that must not depend on a
-// blocked lease. Passing runs finish at once; only a regression waits it out.
-const lockWaitBound = 5 * time.Second
+// lockFree reports whether a lock is free once every other goroutine in the
+// bubble has settled. Work blocked on a sync lock is not durably blocked, so
+// it would hang synctest.Wait rather than fail the test: check the lock that
+// work takes before waiting on it.
+func lockFree(tryLock func() bool, unlock func()) bool {
+	synctest.Wait()
+	if !tryLock() {
+		return false
+	}
+	unlock()
+	return true
+}
 
 // leasedClient connects a client whose channel lease is lease, on a fake
 // session held open like a live one. Cleanup unblocks the lease first, so a
@@ -63,73 +72,87 @@ func joinedOnClient(client *Client) []string {
 // fsynced, and the read loop takes that lock to record a USERSTATE role, so
 // a slow lease stalled chat delivery and PING handling.
 func TestJoinDoesNotBlockUserStateBehindLeaseAdd(t *testing.T) {
-	lease := newBlockingLease()
-	client, session, _ := leasedClient(t, lease, "alpha")
-	joined := make(chan error, 1)
-	go func() { joined <- client.Join(context.Background(), "beta") }()
-	if got := <-lease.adding; !slices.Equal(got, []string{"beta"}) {
-		t.Fatalf("lease Add got %v, want [beta]", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		lease := newBlockingLease()
+		client, session, _ := leasedClient(t, lease, "alpha")
+		joined := make(chan error, 1)
+		go func() { joined <- client.Join(context.Background(), "beta") }()
+		if got := <-lease.adding; !slices.Equal(got, []string{"beta"}) {
+			t.Fatalf("lease Add got %v, want [beta]", got)
+		}
+		// USERSTATE takes the client lock for reading.
+		if !lockFree(client.mu.TryRLock, client.mu.RUnlock) {
+			t.Fatal("USERSTATE delivery waited for a blocked lease Add: Join holds the client lock")
+		}
 
-	delivered := make(chan struct{})
-	go func() {
-		defer close(delivered)
-		session.deliver(&gempir.UserStateMessage{Channel: "alpha", User: gempir.User{Badges: map[string]int{"moderator": 1}}})
-	}()
-	// On failure, let the stuck delivery finish before Close ends the stream.
-	t.Cleanup(func() { lease.unblock(); <-delivered })
-	select {
-	case <-delivered:
-	case <-time.After(lockWaitBound):
-		t.Fatal("USERSTATE delivery waited for a blocked lease Add")
-	}
+		delivered := make(chan struct{})
+		go func() {
+			defer close(delivered)
+			session.deliver(&gempir.UserStateMessage{Channel: "alpha", User: gempir.User{Badges: map[string]int{"moderator": 1}}})
+		}()
+		// On failure, let the stuck delivery finish before Close ends the stream.
+		t.Cleanup(func() { lease.unblock(); <-delivered })
+		synctest.Wait()
+		select {
+		case <-delivered:
+		default:
+			t.Fatal("USERSTATE delivery waited for a blocked lease Add")
+		}
 
-	lease.unblock()
-	if err := <-joined; err != nil {
-		t.Fatalf("Join = %v, want nil", err)
-	}
-	if got := client.roles.forChannel("alpha"); got != sendquota.RoleModerator {
-		t.Fatalf("role = %s, want moderator from the USERSTATE delivered mid-Join", got)
-	}
-	if got := joinedOnClient(client); !slices.Equal(got, []string{"alpha", "beta"}) {
-		t.Fatalf("channels = %v, want [alpha beta]", got)
-	}
-	if got := session.joinedChannels(); !slices.Equal(got, []string{"beta"}) {
-		t.Fatalf("session joins = %v, want [beta]", got)
-	}
+		lease.unblock()
+		if err := <-joined; err != nil {
+			t.Fatalf("Join = %v, want nil", err)
+		}
+		if got := client.roles.forChannel("alpha"); got != sendquota.RoleModerator {
+			t.Fatalf("role = %s, want moderator from the USERSTATE delivered mid-Join", got)
+		}
+		if got := joinedOnClient(client); !slices.Equal(got, []string{"alpha", "beta"}) {
+			t.Fatalf("channels = %v, want [alpha beta]", got)
+		}
+		if got := session.joinedChannels(); !slices.Equal(got, []string{"beta"}) {
+			t.Fatalf("session joins = %v, want [beta]", got)
+		}
+	})
 }
 
 // TestJoinKeepsDepartThatLandsDuringLeaseAdd checks the merge after the
 // unlocked Add: a Depart that completes while Join waits on the lease must
 // not be undone when Join records its channels.
 func TestJoinKeepsDepartThatLandsDuringLeaseAdd(t *testing.T) {
-	lease := newBlockingLease()
-	client, session, _ := leasedClient(t, lease, "alpha")
-	joined := make(chan error, 1)
-	go func() { joined <- client.Join(context.Background(), "beta") }()
-	<-lease.adding
-
-	departed := make(chan error, 1)
-	go func() { departed <- client.Part(context.Background(), "alpha") }()
-	select {
-	case err := <-departed:
-		if err != nil {
-			t.Fatalf("Depart = %v, want nil", err)
+	synctest.Test(t, func(t *testing.T) {
+		lease := newBlockingLease()
+		client, session, _ := leasedClient(t, lease, "alpha")
+		joined := make(chan error, 1)
+		go func() { joined <- client.Join(context.Background(), "beta") }()
+		<-lease.adding
+		// Part takes the client lock for writing.
+		if !lockFree(client.mu.TryLock, client.mu.Unlock) {
+			t.Fatal("Depart waited for a blocked lease Add: Join holds the client lock")
 		}
-	case <-time.After(lockWaitBound):
-		t.Fatal("Depart waited for a blocked lease Add")
-	}
 
-	lease.unblock()
-	if err := <-joined; err != nil {
-		t.Fatalf("Join = %v, want nil", err)
-	}
-	if got := joinedOnClient(client); !slices.Equal(got, []string{"beta"}) {
-		t.Fatalf("channels = %v, want [beta]: the Depart must survive the Join", got)
-	}
-	if got := session.joinedChannels(); !slices.Equal(got, []string{"beta"}) {
-		t.Fatalf("session joins = %v, want [beta]", got)
-	}
+		departed := make(chan error, 1)
+		go func() { departed <- client.Part(context.Background(), "alpha") }()
+		synctest.Wait()
+		select {
+		case err := <-departed:
+			if err != nil {
+				t.Fatalf("Depart = %v, want nil", err)
+			}
+		default:
+			t.Fatal("Depart waited for a blocked lease Add")
+		}
+
+		lease.unblock()
+		if err := <-joined; err != nil {
+			t.Fatalf("Join = %v, want nil", err)
+		}
+		if got := joinedOnClient(client); !slices.Equal(got, []string{"beta"}) {
+			t.Fatalf("channels = %v, want [beta]: the Depart must survive the Join", got)
+		}
+		if got := session.joinedChannels(); !slices.Equal(got, []string{"beta"}) {
+			t.Fatalf("session joins = %v, want [beta]", got)
+		}
+	})
 }
 
 // Join and Depart also maintain the reconnect channel list, so a reconnect

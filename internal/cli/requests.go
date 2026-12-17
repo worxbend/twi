@@ -4,11 +4,16 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/credentials"
 )
 
 // ReaderRequest is what opening a headless chat reader needs. Data commands
 // build it from their flags and the EventSub TUI from its chat options, so no
 // caller fabricates another command's options (CLI-020).
+//
+// Secrets, when not nil, learns the credentials the reader loads and every
+// token its refreshes install, before the reader uses them, so the caller's
+// debug log and error output can redact them.
 type ReaderRequest struct {
 	Account        string
 	Channels       []string
@@ -16,6 +21,7 @@ type ReaderRequest struct {
 	Transport      automation.Transport
 	ConnectTimeout time.Duration
 	AllowPartial   bool
+	Secrets        credentials.SecretSink
 }
 
 // readerRequest is the reader a data command's flags select.

@@ -157,32 +157,14 @@ type paneGeometry struct {
 // newPaneGeometry derives the content rows from a pane's height: a framed
 // pane loses two rows to its border.
 func newPaneGeometry(height int, framed bool) paneGeometry {
-	contentHeight := height
-	if framed {
-		contentHeight = height - 2
-	}
-	return paneGeometry{height: height, framed: framed, contentHeight: max(contentHeight, 0)}
+	return paneGeometry{height: height, framed: framed, contentHeight: widget.PaneContentHeight(height, framed)}
 }
 
 // sizeOverlayPane sizes one of the overlay panes that share the strip above
-// the composer.
-//
-// remaining is the rows still unclaimed by the panes around it, height and
-// width are the terminal's, and tallHeight is the size the pane grows to when
-// the terminal is tall enough to afford it. The pane always leaves at least
-// one row for the chat behind it, and collapses to nothing rather than
-// rendering shorter than the three rows a bordered pane needs.
+// the composer (see widget.OverlayPaneHeight); height and width are the
+// terminal's. A pane is framed once it has the rows and columns for a border.
 func sizeOverlayPane(remaining, height, width, tallHeight int) paneGeometry {
-	paneHeight := 5
-	if height >= 18 {
-		paneHeight = tallHeight
-	}
-	if paneHeight > remaining-1 {
-		paneHeight = remaining - 1
-	}
-	if paneHeight < 3 {
-		paneHeight = 0
-	}
+	paneHeight := widget.OverlayPaneHeight(remaining, height, tallHeight)
 	return newPaneGeometry(paneHeight, paneHeight >= 3 && width >= 5)
 }
 
@@ -196,8 +178,8 @@ func sidebarWidth(m shellModel, width, chatHeight, activityWidth int) int {
 	}
 	// The activity column is measured first and passed in as the competing
 	// pane, so the two can never together starve chat.
-	bounds := paneWidthBounds{override: m.panes.sidebarWidthOverride, fallback: fallback, minimum: sidebarMinSize, maximum: sidebarMaxSize}
-	return paneWidthOrDefault(bounds, width, activityWidth)
+	bounds := widget.PaneWidthBounds{Override: m.panes.sidebarWidthOverride, Fallback: fallback, Minimum: sidebarMinSize, Maximum: sidebarMaxSize}
+	return bounds.Resolve(width, activityWidth)
 }
 
 // activityWidthFor decides the right-hand activity log column's width.
@@ -212,16 +194,12 @@ func activityWidthFor(m shellModel, width, chatHeight int) int {
 	if width >= 140 {
 		fallback = activityLogWideSize
 	}
-	bounds := paneWidthBounds{override: m.panes.activityWidthOverride, fallback: fallback, minimum: activityMinSize, maximum: activityMaxSize}
-	return paneWidthOrDefault(bounds, width, 0)
+	bounds := widget.PaneWidthBounds{Override: m.panes.activityWidthOverride, Fallback: fallback, Minimum: activityMinSize, Maximum: activityMaxSize}
+	return bounds.Resolve(width, 0)
 }
 
 func chatRowWidth(m shellModel, layout shellLayout) int {
-	rowWidth := layout.chatWidth
-	if layout.chat.framed {
-		rowWidth = layout.chatWidth - 4
-	}
-	return max(rowWidth, 1)
+	return widget.PaneContentWidth(layout.chatWidth, layout.chat.framed)
 }
 
 // chatContentTooNarrow reports that the message column is below

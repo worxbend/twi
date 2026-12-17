@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/config"
@@ -470,5 +471,46 @@ func TestIdentityColorCacheClearsOnPaletteChangeAndAtCap(t *testing.T) {
 	}
 	if _, ok := capped.identityColors["overflow"]; !ok {
 		t.Fatal("overflow key missing after the cap clear")
+	}
+}
+
+// TestStyledLinesFollowTheBlockKey pins the painted-line memo: one key per
+// message, a slot per row, and a new key releasing every line painted with
+// the old one.
+func TestStyledLinesFollowTheBlockKey(t *testing.T) {
+	cache := newChatRowCache()
+	message := twitch.ChatMessage{ID: "m-1", Text: "hi"}
+	opts := render.DefaultOptions(40)
+	cache.seed(message, opts, []render.Row{{}, {}})
+	wide := styledBlockKey{rowWidth: 40, background: "#111111", gutter: 4}
+	cache.storeStyled("m-1", wide, 0, "row 0")
+	cache.storeStyled("m-1", wide, 1, "row 1")
+	cache.storeStyled("m-1", wide, 2, "past the rows")
+	if line, ok := cache.lookupStyled("m-1", wide, 1); !ok || line != "row 1" {
+		t.Fatalf("lookupStyled(row 1) = (%q, %v), want (row 1, true)", line, ok)
+	}
+	if _, ok := cache.lookupStyled("m-1", wide, 2); ok {
+		t.Fatal("a row the entry does not hold was cached")
+	}
+	narrow := wide
+	narrow.rowWidth = 30
+	cache.storeStyled("m-1", narrow, 0, "narrow row 0")
+	if _, ok := cache.lookupStyled("m-1", wide, 1); ok {
+		t.Fatal("the old key still serves a line after a new key painted")
+	}
+	if _, ok := cache.lookupStyled("m-1", narrow, 1); ok {
+		t.Fatal("row 1 kept its old line under the new key")
+	}
+	if got := cache.entries["m-1"].styled.lines; !slices.Equal(got, []string{"narrow row 0", ""}) {
+		t.Fatalf("styledLines = %q, want only the new key's line", got)
+	}
+}
+
+// TestRowCacheEntryStaysInline keeps the entry within the 128 bytes a Go map
+// stores inline. A larger value is allocated on its own for every message,
+// which cost the busy-one workload about 2% of its frame time.
+func TestRowCacheEntryStaysInline(t *testing.T) {
+	if size := unsafe.Sizeof(chatRowCacheEntry{}); size > 128 {
+		t.Fatalf("chatRowCacheEntry is %d bytes, want at most 128", size)
 	}
 }

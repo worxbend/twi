@@ -12,15 +12,14 @@ import (
 )
 
 func TestTabSwitchAltThreeOpensMiscTab(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	model.width, model.height = 88, 20
+	h := newMockHarness(t, "example", config.Default(), nil)
+	h.m.width, h.m.height = 88, 20
 
-	updated, _ := model.Update(tea.KeyPressMsg{Code: '3', Mod: tea.ModAlt})
-	model = updated.(shellModel)
-	if model.activeTab != tabMarkers {
-		t.Fatalf("activeTab after alt+3 = %v, want tabMarkers", model.activeTab)
+	h.press(tea.KeyPressMsg{Code: '3', Mod: tea.ModAlt})
+	if h.m.activeTab != tabMarkers {
+		t.Fatalf("activeTab after alt+3 = %v, want tabMarkers", h.m.activeTab)
 	}
-	view := model.View().Content
+	view := h.m.View().Content
 	if !strings.Contains(view, "*3:Misc") {
 		t.Fatalf("view missing active misc tab marker:\n%s", view)
 	}

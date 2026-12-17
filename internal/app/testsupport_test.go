@@ -62,7 +62,7 @@ func lineCount(value string) int {
 func numberedMockMessages(channel string, count int) []twitch.ChatMessage {
 	startedAt := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	messages := make([]twitch.ChatMessage, 0, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		messages = append(messages, twitch.ChatMessage{
 			ID:          fmt.Sprintf("mock-%02d", i),
 			Channel:     channel,
@@ -115,8 +115,8 @@ func assertLinesExactWidth(t *testing.T, view string, width int) {
 
 // visibleChatPage returns the chat rows currently on screen, which is what
 // "the visible scrolled page" means for scroll-stability assertions.
-func visibleChatPage(model shellModel) string {
-	layout := model.layout()
-	rows := visibleRows(chatRows(model, layout), layout.chat.contentHeight, activeChannelState(model).timeline.scrollOffset)
+func visibleChatPage(h *shellHarness) string {
+	layout := h.m.layout()
+	rows := visibleRows(chatRows(h.m, layout), layout.chat.contentHeight, h.scroll())
 	return strings.Join(rows, "\n")
 }

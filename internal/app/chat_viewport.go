@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	"github.com/worxbend/twi/internal/app/timeline"
@@ -212,25 +213,22 @@ func (v *chatViewport) TotalRows() int {
 	return v.settledRows + v.animatingRowCount()
 }
 
-// Window returns the blocks that cover the row range starting at start, and
-// the offset of that range inside the returned blocks. count below zero runs
-// through the end. The pointers are valid only until the next mutation.
-func (v *chatViewport) Window(start, count int) ([]chatRowBlock, int) {
+// visibleWindow returns the blocks covering the height rows that end
+// scrollOffset rows above the bottom (chatWindowStart), the offset of the
+// first of those rows inside the returned blocks, and the total row count.
+// The reveals in flight are collected once for both the total and the
+// blocks. The pointers are valid only until the next mutation.
+func (v *chatViewport) visibleWindow(height, scrollOffset int) (blocks []chatRowBlock, rel, total int) {
 	if v == nil || !v.ready || v.state == nil {
-		return nil, 0
+		return nil, 0, 0
 	}
 	anim := v.collectAnimating()
-	total := v.settledRows + animatingSpan(anim)
-	if start < 0 {
-		start = 0
+	total = v.settledRows + animatingSpan(anim)
+	start := chatWindowStart(total, height, scrollOffset)
+	if count := min(height, total-start); count > 0 {
+		blocks, rel = v.blocksCovering(start, start+count, anim, total)
 	}
-	if count < 0 || start+count > total {
-		count = total - start
-	}
-	if count <= 0 {
-		return nil, 0
-	}
-	return v.blocksCovering(start, start+count, anim, total)
+	return blocks, rel, total
 }
 
 func (v *chatViewport) blocksCovering(start, end int, anim []animBlock, total int) ([]chatRowBlock, int) {
@@ -254,7 +252,7 @@ func (v *chatViewport) blocksCovering(start, end int, anim []animBlock, total in
 	if len(hits) == 0 {
 		return nil, 0
 	}
-	reverseHits(hits)
+	slices.Reverse(hits)
 	blocks := make([]chatRowBlock, len(hits))
 	for i, hit := range hits {
 		blocks[i] = v.materialize(hit.index, nSettled, anim)
@@ -265,12 +263,6 @@ func (v *chatViewport) blocksCovering(start, end int, anim []animBlock, total in
 type blockHit struct {
 	index int
 	at    int
-}
-
-func reverseHits(hits []blockHit) {
-	for left, right := 0, len(hits)-1; left < right; left, right = left+1, right-1 {
-		hits[left], hits[right] = hits[right], hits[left]
-	}
 }
 
 func combinedSpan(index, nSettled int, settled []retainedBlock, anim []animBlock) int {

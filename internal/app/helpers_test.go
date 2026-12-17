@@ -54,7 +54,7 @@ func formatStatusMetrics(m shellModel, now time.Time, debugRecording bool) strin
 func documentedKeys() map[string]bool {
 	keys := make(map[string]bool, len(widget.KeyBindings)*2)
 	for _, binding := range widget.KeyBindings {
-		for _, key := range strings.Split(binding.Keys, "/") {
+		for key := range strings.SplitSeq(binding.Keys, "/") {
 			key = strings.TrimSpace(key)
 			if key == "" {
 				continue

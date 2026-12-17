@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -156,8 +157,10 @@ func channelPickerEntries(m shellModel) []channelPickerEntry {
 	query := strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.Query))
 	query = strings.TrimPrefix(query, "#")
 
-	entries := make([]channelPickerEntry, 0, len(m.followedChannels.Channels)+len(m.channels.channelNames())+1)
-	seen := make(map[string]bool)
+	open := m.channels.channelNames()
+	follows := m.followedChannels.Channels
+	entries := make([]channelPickerEntry, 0, len(follows)+len(open)+len(m.settings.identity.Channels)+1)
+	seen := make(map[string]bool, cap(entries))
 	add := func(entry channelPickerEntry) {
 		key := twitch.ChannelKey(entry.login)
 		if key == "" || seen[key] {
@@ -174,18 +177,11 @@ func channelPickerEntries(m shellModel) []channelPickerEntry {
 	// Open channels borrow the follow list's display name when it is known, so
 	// a query matching only the display name still surfaces the open row
 	// first (with its "open" label) instead of the lower-priority follow row.
-	displayNames := make(map[string]string, len(m.followedChannels.Channels))
-	for _, channel := range m.followedChannels.Channels {
-		displayNames[twitch.ChannelKey(channel.BroadcasterLogin)] = channel.BroadcasterName
+	displays := openDisplayNames(open, follows)
+	for i, name := range open {
+		add(channelPickerEntry{login: name, display: cmp.Or(displays[i], name), open: true})
 	}
-	for _, name := range m.channels.channelNames() {
-		display := name
-		if followed := displayNames[twitch.ChannelKey(name)]; followed != "" {
-			display = followed
-		}
-		add(channelPickerEntry{login: name, display: display, open: true})
-	}
-	for _, channel := range m.followedChannels.Channels {
+	for _, channel := range follows {
 		add(channelPickerEntry{
 			login:    channel.BroadcasterLogin,
 			display:  channel.BroadcasterName,
@@ -207,6 +203,21 @@ func channelPickerEntries(m shellModel) []channelPickerEntry {
 	return entries
 }
 
+// openDisplayNames is the display name the last follow-list entry for each
+// open channel carries, or "", from one walk over the follow list.
+func openDisplayNames(open []string, follows []broadcast.FollowedChannel) []string {
+	keys, names := make([]string, len(open)), make([]string, len(open))
+	for i, name := range open {
+		keys[i] = twitch.ChannelKey(name)
+	}
+	for _, channel := range follows {
+		if i := slices.Index(keys, twitch.ChannelKey(channel.BroadcasterLogin)); i >= 0 {
+			names[i] = channel.BroadcasterName
+		}
+	}
+	return names
+}
+
 func channelPickerView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, layout, overlayPaneSpec{
 		icon:   m.paneIcon(paneChannels),
@@ -223,18 +234,19 @@ func channelPickerRows(m shellModel, width, height int) widget.FilterListRows {
 	picker := m.overlays.channelPicker
 	header := widget.QueryHeader("Open channel", picker.Query)
 	entries := channelPickerEntries(m)
-	labels := make([]string, len(entries))
-	for i, entry := range entries {
-		labels[i] = channelPickerEntryLabel(entry)
-	}
 	view := widget.FilterListView{
 		Header:   header,
 		Status:   picker.status(m.followedChannels),
-		Labels:   labels,
+		Labels:   make([]string, len(entries)),
 		Selected: picker.Selected,
 		// Any typed name gets a row of its own, so the list is empty only
 		// before anything is typed.
 		Empty: "no open or followed channels - type a name",
+	}
+	// Only the drawn labels are formatted: the follow list can be long.
+	start, end := view.LabelWindow(len(entries), height)
+	for i := start; i < end; i++ {
+		view.Labels[i] = channelPickerEntryLabel(entries[i])
 	}
 	return view.Rows(width, height)
 }

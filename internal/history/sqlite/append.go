@@ -10,6 +10,8 @@ import (
 	"github.com/worxbend/twi/internal/history"
 )
 
+// Append is AppendBatch of one record. The bool is false when the record was
+// already stored; a reader Store returns history.ErrReadOnly.
 func (s *Store) Append(ctx context.Context, r automation.Record) (history.StoredRecord, bool, error) {
 	results, err := s.AppendBatch(ctx, []automation.Record{r})
 	if err != nil {
@@ -97,28 +99,28 @@ func (m batchModeration) changed(i int, result history.AppendResult) bool {
 // appendRecord normalizes, redacts and stores r through lookup, the batch's
 // transaction and statements, and applies r when it is moderation.
 func appendRecord(ctx context.Context, s *Store, lookup moderationLookup, facts batchFacts, r automation.Record) (history.StoredRecord, bool, error) {
-	r, e := history.NormalizeObserved(r, storeNow(s))
-	if e != nil {
-		return history.StoredRecord{Record: r}, false, e
+	r, err := history.NormalizeObserved(r, storeNow(s))
+	if err != nil {
+		return history.StoredRecord{Record: r}, false, err
 	}
 	kind := history.KindOf(r)
 	if history.IsRedactableKind(kind) {
-		if r, e = lookup.redactModerated(ctx, facts, r); e != nil {
-			return history.StoredRecord{Record: r}, false, e
+		if r, err = lookup.redactModerated(ctx, facts, r); err != nil {
+			return history.StoredRecord{Record: r}, false, err
 		}
 	}
 	if history.IsModerationKind(kind) {
-		if e = validateModerationTarget(r); e != nil {
-			return history.StoredRecord{Record: r}, false, e
+		if err = validateModerationTarget(r); err != nil {
+			return history.StoredRecord{Record: r}, false, err
 		}
 	}
-	seq, inserted, e := insertEvent(ctx, lookup.stmts.insertEvent, r)
-	if e != nil || !inserted {
-		return history.StoredRecord{Record: r}, false, e
+	seq, inserted, err := insertEvent(ctx, lookup.stmts.insertEvent, r)
+	if err != nil || !inserted {
+		return history.StoredRecord{Record: r}, false, err
 	}
 	if history.IsModerationKind(kind) {
-		if e = moderate(ctx, lookup.tx, r); e != nil {
-			return history.StoredRecord{Record: r}, false, e
+		if err = moderate(ctx, lookup.tx, r); err != nil {
+			return history.StoredRecord{Record: r}, false, err
 		}
 	}
 	c := s.Cursor(seq)
@@ -146,15 +148,15 @@ type moderationLookup struct {
 // parent. facts is the batch's cache for the parent lookup; it stays out of
 // moderationLookup so the per-batch map does not escape to the heap.
 func (l moderationLookup) redactModerated(ctx context.Context, facts batchFacts, r automation.Record) (automation.Record, error) {
-	erased, e := l.isErased(ctx, r)
-	if e != nil {
-		return r, e
+	erased, err := l.isErased(ctx, r)
+	if err != nil {
+		return r, err
 	}
 	r.Deleted = erased
 	if r.Reply != nil {
-		hidden, e := l.replyParentHidden(ctx, facts, r.Channel.Login, r.Reply.ParentID)
-		if e != nil {
-			return r, e
+		hidden, err := l.replyParentHidden(ctx, facts, r.Channel.Login, r.Reply.ParentID)
+		if err != nil {
+			return r, err
 		}
 		if hidden {
 			history.RedactReply(&r)
@@ -173,11 +175,11 @@ func (l moderationLookup) redactModerated(ctx context.Context, facts batchFacts,
 // the driver forces to the heap, so a clean record costs one allocation.
 func (l moderationLookup) isErased(ctx context.Context, r automation.Record) (bool, error) {
 	var n int
-	if e := l.stmts.tombstoned.QueryRowContext(ctx, r.Channel.Login, r.ID).Scan(&n); e != nil || n > 0 {
-		return n > 0, e
+	if err := l.stmts.tombstoned.QueryRowContext(ctx, r.Channel.Login, r.ID).Scan(&n); err != nil || n > 0 {
+		return n > 0, err
 	}
-	if e := l.stmts.behindBoundary.QueryRowContext(ctx, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil || n > 0 {
-		return n > 0, e
+	if err := l.stmts.behindBoundary.QueryRowContext(ctx, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); err != nil || n > 0 {
+		return n > 0, err
 	}
 	if history.KindOf(r) != history.KindUserNotice {
 		return false, nil

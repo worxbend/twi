@@ -1,6 +1,9 @@
 package auth
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Scope is a Twitch OAuth scope requested or granted during login.
 type Scope string
@@ -150,11 +153,13 @@ func ScopeValues(scopes []Scope) []string {
 	return values
 }
 
+// cloneScopes copies scopes so callers never share a backing array. An empty
+// list clones to nil, which keeps omitted and empty grants indistinguishable.
 func cloneScopes(scopes []Scope) []Scope {
-	if scopes == nil {
+	if len(scopes) == 0 {
 		return nil
 	}
-	return append([]Scope(nil), scopes...)
+	return slices.Clone(scopes)
 }
 
 // CapabilityScopes maps an explicit login capability to its minimal scope set.
@@ -171,9 +176,9 @@ func CapabilityScopes(capability string) ([]Scope, bool) {
 	case "channel-bot":
 		return []Scope{ScopeChannelBot}, true
 	case "moderation-read":
-		return append([]Scope{ScopeUserReadChat, ScopeUserReadModeratedChannels}, ModerationScopes()...), true
+		return slices.Concat([]Scope{ScopeUserReadChat, ScopeUserReadModeratedChannels}, ModerationScopes()), true
 	case "validation":
-		return append([]Scope{ScopeChatRead, ScopeChatEdit, ScopeUserReadChat, ScopeUserWriteChat, ScopeModeratorManageChatMessages, ScopeUserReadModeratedChannels, ScopeUserBot, ScopeChannelBot}, ModerationScopes()...), true
+		return slices.Concat([]Scope{ScopeChatRead, ScopeChatEdit, ScopeUserReadChat, ScopeUserWriteChat, ScopeModeratorManageChatMessages, ScopeUserReadModeratedChannels, ScopeUserBot, ScopeChannelBot}, ModerationScopes()), true
 	case "eventsub", "eventsub-read":
 		return []Scope{ScopeUserReadChat}, true
 	default:

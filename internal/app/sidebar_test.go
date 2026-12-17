@@ -18,56 +18,54 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(1)
-	model := newLiveModelWithClock("alpha", cfg, client, nil)
-	model.width = 88
-	model.height = 15
+	h := newLiveHarness(t, "alpha", cfg, client)
+	h.m.width = 88
+	h.m.height = 15
 
-	alpha := model.channels.ensure("alpha")
-	beta := model.channels.ensure("beta")
+	alpha := h.m.channels.ensure("alpha")
+	beta := h.m.channels.ensure("beta")
 	alpha.status = livechat.ConnectionState{Status: livechat.ConnectionConnected, Channel: "alpha"}
 	beta.status = livechat.ConnectionState{Status: livechat.ConnectionDisconnected, Channel: "beta"}
 	alpha.composer.text = "alpha draft"
 	beta.composer.text = "beta draft"
 	beta.timeline.unread = 2
-	model.focus = focusChat
+	h.m.focus = focusChat
 
-	view := ansi.Strip(model.View().Content)
+	view := h.view()
 	for _, want := range []string{"Channels", "> * #alpha", "! #beta 2", "alpha draft"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("sidebar view missing %q:\n%s", want, view)
 		}
 	}
 
-	updated, cmd := model.Update(tea.KeyPressMsg{Text: string([]rune{']'})})
-	model = updated.(shellModel)
+	cmd := h.typeText(string([]rune{']'}))
 	if cmd != nil {
 		t.Fatalf("channel switch returned command %#v, want nil", cmd)
 	}
-	if got, want := activeChannelName(model), "beta"; got != want {
+	if got, want := harnessActiveChannel(h), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if got, want := alpha.composer.text, "alpha draft"; got != want {
 		t.Fatalf("alpha draft after switch = %q, want %q", got, want)
 	}
-	if got, want := activeChannelState(model).composer.text, "beta draft"; got != want {
+	if got, want := h.composer(), "beta draft"; got != want {
 		t.Fatalf("active beta draft = %q, want %q", got, want)
 	}
 	if got := beta.timeline.unread; got != 0 {
 		t.Fatalf("beta unread after activation = %d, want 0", got)
 	}
-	view = ansi.Strip(model.View().Content)
+	view = h.view()
 	for _, want := range []string{"> ! #beta", "beta draft"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("active beta view missing %q:\n%s", want, view)
 		}
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Text: string([]rune{'['})})
-	model = updated.(shellModel)
-	if got, want := activeChannelName(model), "alpha"; got != want {
+	h.typeText(string([]rune{'['}))
+	if got, want := harnessActiveChannel(h), "alpha"; got != want {
 		t.Fatalf("active channel after switch back = %q, want %q", got, want)
 	}
-	if got, want := activeChannelState(model).composer.text, "alpha draft"; got != want {
+	if got, want := h.composer(), "alpha draft"; got != want {
 		t.Fatalf("restored alpha draft = %q, want %q", got, want)
 	}
 }
@@ -81,34 +79,33 @@ func TestSidebarKeepsTheSelectedChannelVisible(t *testing.T) {
 	for i := range cfg.Chat.DefaultChannels {
 		cfg.Chat.DefaultChannels[i] = fmt.Sprintf("channel%d", i)
 	}
-	model := newShellModel("channel0", cfg, nil)
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	model = updated.(shellModel)
-	model.panes.sidebarSelected = selected
+	h := newHarness(t, newShellModel("channel0", cfg, nil))
+	h.resize(120, 40)
+	h.m.panes.sidebarSelected = selected
 
-	layout := model.layout()
+	layout := h.m.layout()
 	if layout.columnContentHeight() >= selected {
 		t.Fatalf("test setup: sidebar shows %d rows, so selection %d needs no window", layout.columnContentHeight(), selected)
 	}
-	sidebar := ansi.Strip(sidebarView(model, layout))
+	sidebar := ansi.Strip(sidebarView(h.m, layout))
 	if !strings.Contains(sidebar, "#channel80") {
 		t.Fatalf("sidebar missing selected channel:\n%s", sidebar)
 	}
 	if strings.Contains(sidebar, "#channel0") {
 		t.Fatalf("sidebar rendered a channel above the window:\n%s", sidebar)
 	}
-	if got := model.statusSnapshot().Channel.Count; got != channelCount {
+	if got := h.m.statusSnapshot().Channel.Count; got != channelCount {
 		t.Fatalf("status channel count = %d, want %d", got, channelCount)
 	}
 
 	top := layout.tabBarHeight + layout.statusHeight + 1
 	hitSelected := false
 	for row := range layout.columnContentHeight() {
-		index, _, ok := sidebarRowAtMouse(model, tea.Mouse{X: 2, Y: top + row, Button: tea.MouseLeft}, layout)
+		index, _, ok := sidebarRowAtMouse(h.m, tea.Mouse{X: 2, Y: top + row, Button: tea.MouseLeft}, layout)
 		if !ok {
 			continue
 		}
-		state := model.channels.states[model.channels.order[index]]
+		state := h.m.channels.states[h.m.channels.order[index]]
 		if state == nil {
 			t.Fatalf("row %d hit index %d with no channel", row, index)
 		}
@@ -181,10 +178,10 @@ func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 		{name: "wide", width: 124, height: 17, wantSidebar: true, wantWideSize: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			updated, _ := model.Update(tea.WindowSizeMsg{Width: tt.width, Height: tt.height})
-			rendered := updated
-			layout := rendered.(shellModel).layout()
-			view := ansi.Strip(rendered.View().Content)
+			h := newHarness(t, model)
+			h.resize(tt.width, tt.height)
+			layout := h.m.layout()
+			view := h.view()
 
 			assertViewFits(t, view, tt.width, tt.height)
 			if (layout.sidebarWidth > 0) != tt.wantSidebar {
@@ -228,11 +225,11 @@ func TestSidebarCloseAffordanceAlignsWithMouseHitTest(t *testing.T) {
 		t.Fatalf("sidebar lines = %d, want >= 2", len(lines))
 	}
 	rowLine := lines[1]
-	idx := strings.Index(rowLine, sidebarCloseAffordance)
-	if idx < 0 {
+	before, _, ok := strings.Cut(rowLine, sidebarCloseAffordance)
+	if !ok {
 		t.Fatalf("selected sidebar row missing close affordance: %q", rowLine)
 	}
-	glyphStart := termtext.Width(rowLine[:idx])
+	glyphStart := termtext.Width(before)
 	glyphWidth := termtext.Width(sidebarCloseAffordance)
 	rowY := layout.tabBarHeight + layout.statusHeight + 1
 

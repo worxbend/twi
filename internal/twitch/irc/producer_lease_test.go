@@ -123,8 +123,7 @@ func TestProducerReleasesARefusedRoomFromItsLease(t *testing.T) {
 
 	err := producer.Send(ctx, twitch.OutboundMessage{Channel: "refused", Text: "hello"})
 
-	var refused *JoinRefusedError
-	if !errors.As(err, &refused) {
+	if _, ok := errors.AsType[*JoinRefusedError](err); !ok {
 		t.Fatalf("Send to #refused = %v, want JoinRefusedError", err)
 	}
 	if err := otherRooms(store, "other", 99); err != nil {

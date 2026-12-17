@@ -2,6 +2,10 @@ package twitch
 
 import "time"
 
+// Event is one normalized chat event, the port type of ChatClient. Kind
+// names the one payload field that is set: Message, Notice, UserNotice,
+// RoomState (also for EventChannelReady), Moderation, UserState, Membership,
+// Connection, Raw, or Err for EventError.
 type Event struct {
 	Kind       EventKind
 	Message    ChatMessage
@@ -16,6 +20,7 @@ type Event struct {
 	Err        error
 }
 
+// EventKind names which payload of an Event is set.
 type EventKind string
 
 // The kinds a transport may report. EventError is deliberately kept even
@@ -36,6 +41,8 @@ const (
 	EventError        EventKind = "error"
 )
 
+// Notice is a server notice about channel or account state, or a rejected
+// login (AuthFailed).
 type Notice struct {
 	Channel string
 	ID      string
@@ -55,6 +62,9 @@ type Notice struct {
 	RawTags map[string]string
 }
 
+// UserNotice is a Twitch user notice such as a sub, raid or announcement.
+// MessageID names its kind, SystemText is Twitch's description of it, Text
+// is the user's own message if any, and Params holds kind-specific values.
 type UserNotice struct {
 	Provenance
 	ID          string
@@ -76,6 +86,8 @@ type UserNotice struct {
 	RawTags map[string]string
 }
 
+// RoomState identifies a room and, when Twitch reported them, its chat-mode
+// settings in State.
 type RoomState struct {
 	Channel string
 	RoomID  string
@@ -120,6 +132,7 @@ type ModerationEvent struct {
 	RawTags map[string]string
 }
 
+// ModerationType classifies a ModerationEvent.
 type ModerationType string
 
 const (
@@ -131,6 +144,8 @@ const (
 	ModerationMessageDeleted      ModerationType = "message_deleted"
 )
 
+// UserState is the authenticated user's own identity, badges and emote sets
+// in a channel.
 type UserState struct {
 	Channel     string
 	AuthorLogin string
@@ -158,6 +173,7 @@ type MembershipEvent struct {
 	At      time.Time
 }
 
+// MembershipType says whether a MembershipEvent is a join or a part.
 type MembershipType string
 
 const (
@@ -165,6 +181,8 @@ const (
 	MembershipPart MembershipType = "part"
 )
 
+// ConnectionEvent is a change of the transport connection. Reason describes
+// it; Err, when set, is the failure behind a disconnect.
 type ConnectionEvent struct {
 	Type   ConnectionEventType
 	At     time.Time
@@ -172,6 +190,7 @@ type ConnectionEvent struct {
 	Err    error
 }
 
+// ConnectionEventType is the kind of a ConnectionEvent.
 type ConnectionEventType string
 
 const (
@@ -180,6 +199,8 @@ const (
 	ConnectionEventDisconnect ConnectionEventType = "disconnect"
 )
 
+// RawEvent carries a transport message no other kind models, kept for
+// diagnostics. Text is display-safe; Raw and RawTags are not.
 type RawEvent struct {
 	RawType string
 	Text    string

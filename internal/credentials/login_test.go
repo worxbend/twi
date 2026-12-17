@@ -288,8 +288,9 @@ func TestLoginServicesRejectNilDependenciesAndDefaultOptionalHooks(t *testing.T)
 		}
 		deviceStore := storagetest.NewMemoryCredentialStore()
 		deviceSvc := DeviceLoginService{
-			LoginSession: LoginSession{Store: deviceStore, Timeout: time.Minute},
-			Flow:         &stubDeviceFlow{},
+			Store:   deviceStore,
+			Timeout: time.Minute,
+			Flow:    &stubDeviceFlow{},
 		}
 		if _, err := deviceSvc.Run(context.Background(), auth.LoginRequest{ClientID: "client"}); err != nil {
 			t.Fatalf("device Run with defaults err = %v", err)

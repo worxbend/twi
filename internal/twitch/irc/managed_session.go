@@ -10,6 +10,7 @@ import (
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
+
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -61,19 +62,15 @@ func newManagedSession(username, token string, channels []string, onConnect func
 		onMessage = func(gempir.Message) {}
 	}
 	return &managedSession{
-		sessionConfig: sessionConfig{
-			dial:         dialTwitchIRC,
-			reserve:      connectionPermits(sendquota.Default(), username),
-			pingInterval: 30 * time.Second,
-			readTimeout:  90 * time.Second,
-			onConnect:    onConnect,
-			onMessage:    onMessage,
-		},
-		sessionQueues: sessionQueues{
-			outgoing: make(chan string, 128),
-			controls: make(chan string, 16),
-			joins:    make(chan string, twitch.MaxJoinedChannels),
-		},
+		dial:         dialTwitchIRC,
+		reserve:      connectionPermits(sendquota.Default(), username),
+		pingInterval: 30 * time.Second,
+		readTimeout:  90 * time.Second,
+		onConnect:    onConnect,
+		onMessage:    onMessage,
+		outgoing:     make(chan string, 128),
+		controls:     make(chan string, 16),
+		joins:        make(chan string, twitch.MaxJoinedChannels),
 		Capabilities: []string{
 			gempir.TagsCapability,
 			gempir.CommandsCapability,

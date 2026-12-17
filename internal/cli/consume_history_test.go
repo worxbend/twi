@@ -27,7 +27,7 @@ func historyFixture(t *testing.T, n int) (string, *sqlite.Store, time.Time) {
 	if e = s.BeginCapture(context.Background(), "alpha", "session", "irc", at.Add(-time.Minute)); e != nil {
 		t.Fatal(e)
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		_, _, e = s.Append(context.Background(), automation.Record{Type: "message", ID: fmt.Sprint(i), Channel: automation.Channel{ID: "1", Login: "alpha"}, Text: "hello", EventAt: at, ReceivedAt: at})
 		if e != nil {
 			t.Fatal(e)
@@ -40,9 +40,13 @@ func historyFixture(t *testing.T, n int) (string, *sqlite.Store, time.Time) {
 }
 func historyOptions(path string) consumeOptions {
 	return consumeOptions{
-		dataOptions:      dataOptions{channels: []string{"alpha"}, historyPath: path, format: "jsonl"},
-		historySelection: historySelection{offset: "beginning", historical: true, timeField: "event"},
-		events:           "messages",
+		channels:    []string{"alpha"},
+		historyPath: path,
+		format:      "jsonl",
+		offset:      "beginning",
+		historical:  true,
+		timeField:   "event",
+		events:      "messages",
 	}
 }
 func TestHistoryReplayPagesAndResume(t *testing.T) {
@@ -191,7 +195,7 @@ func TestHistoryTailAllEventsUsesPerChannelBoundaries(t *testing.T) {
 		t.Fatal(code, diagnostics.String())
 	}
 	var ids []string
-	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+	for line := range bytes.SplitSeq(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
 		var r automation.Record
 		if e := json.Unmarshal(line, &r); e != nil {
 			t.Fatal(e)

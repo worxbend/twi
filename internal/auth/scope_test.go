@@ -1,13 +1,13 @@
 package auth
 
 import (
-	"reflect"
+	"slices"
 	"testing"
 )
 
 func TestRequiredChatScopesAndMissingScopes(t *testing.T) {
 	required := RequiredChatScopes()
-	if !reflect.DeepEqual(required, []Scope{ScopeChatRead, ScopeChatEdit}) {
+	if !slices.Equal(required, []Scope{ScopeChatRead, ScopeChatEdit}) {
 		t.Fatalf("required chat scopes = %#v, want read/edit", required)
 	}
 
@@ -16,7 +16,7 @@ func TestRequiredChatScopesAndMissingScopes(t *testing.T) {
 		t.Fatalf("RequiredChatScopes allowed mutation, first scope = %q", got)
 	}
 
-	if missing := MissingScopes([]Scope{ScopeChatEdit}, RequiredChatScopes()); !reflect.DeepEqual(missing, []Scope{ScopeChatRead}) {
+	if missing := MissingScopes([]Scope{ScopeChatEdit}, RequiredChatScopes()); !slices.Equal(missing, []Scope{ScopeChatRead}) {
 		t.Fatalf("missing = %#v, want chat:read", missing)
 	}
 }
@@ -50,7 +50,7 @@ func TestCapabilityScopesWireValues(t *testing.T) {
 			t.Run("capability="+capability, func(t *testing.T) {
 				t.Parallel()
 				scopes, ok := CapabilityScopes(capability)
-				if got := ScopeValues(scopes); !ok || !reflect.DeepEqual(got, tt.want) {
+				if got := ScopeValues(scopes); !ok || !slices.Equal(got, tt.want) {
 					t.Fatalf("CapabilityScopes(%q) = %q, %v; want %q, true", capability, got, ok, tt.want)
 				}
 			})
@@ -59,20 +59,20 @@ func TestCapabilityScopesWireValues(t *testing.T) {
 	if scopes, ok := CapabilityScopes("unknown"); ok || scopes != nil {
 		t.Fatalf("CapabilityScopes(unknown) = %q, %v; want nil, false", scopes, ok)
 	}
-	if got := ScopeValues(LoginScopes()); !reflect.DeepEqual(got, loginWire) {
+	if got := ScopeValues(LoginScopes()); !slices.Equal(got, loginWire) {
 		t.Fatalf("LoginScopes = %q, want %q", got, loginWire)
 	}
-	if got := ScopeValues(ModerationScopes()); !reflect.DeepEqual(got, moderationWireScopes) {
+	if got := ScopeValues(ModerationScopes()); !slices.Equal(got, moderationWireScopes) {
 		t.Fatalf("ModerationScopes = %q, want %q", got, moderationWireScopes)
 	}
 }
 
 func TestScopesConvertsNonEmptyStrings(t *testing.T) {
 	got := Scopes(" chat:read ", "", "chat:edit")
-	if !reflect.DeepEqual(got, []Scope{ScopeChatRead, ScopeChatEdit}) {
+	if !slices.Equal(got, []Scope{ScopeChatRead, ScopeChatEdit}) {
 		t.Fatalf("Scopes = %#v, want read/edit", got)
 	}
-	if values := ScopeValues(got); !reflect.DeepEqual(values, []string{"chat:read", "chat:edit"}) {
+	if values := ScopeValues(got); !slices.Equal(values, []string{"chat:read", "chat:edit"}) {
 		t.Fatalf("ScopeValues = %#v, want string values", values)
 	}
 }

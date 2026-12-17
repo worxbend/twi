@@ -64,21 +64,21 @@ func writeMessageRowGolden(t *testing.T, out *strings.Builder, model shellModel,
 }
 
 func TestAnimatingStyledRowFollowsText(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
+	h := newMockHarness(t, "alpha", config.Default(), nil)
 	message := mockIncomingMessage("alpha", "m-anim", "hello there")
 	full := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hello there"}}}
-	activeChannelState(model).timeline.rowCache.seed(message, renderOptions(model, 36), []render.Row{full})
-	model.frames.lastFrameAt = time.UnixMilli(1600)
+	h.channel("alpha").timeline.rowCache.seed(message, renderOptions(h.m, 36), []render.Row{full})
+	h.m.frames.lastFrameAt = time.UnixMilli(1600)
 	partial := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hel"}}}
 	block := chatRowBlock{message: &message, rows: []render.Row{partial}, animating: true}
 	style := chatLineStyle{
 		rowWidth: 40,
-		colors:   paintBlock(model, block, 0, gradientPhase(model, railGradientSteps)),
-		muted:    model.theme.Muted,
+		colors:   paintBlock(h.m, block, 0, gradientPhase(h.m, railGradientSteps)),
+		muted:    h.m.theme.Muted,
 	}
-	first := styledChatLine(model, block, 0, partial, style)
+	first := styledChatLine(h.m, block, 0, partial, style)
 	grown := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hello"}}}
-	second := styledChatLine(model, block, 0, grown, style)
+	second := styledChatLine(h.m, block, 0, grown, style)
 	if second == first || !strings.Contains(ansi.Strip(second), "hello") {
 		t.Fatalf("animating row did not follow the grown text\nfirst %q\nsecond %q", first, second)
 	}

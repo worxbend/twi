@@ -86,37 +86,37 @@ func RenderStatusBar(snapshot StatusSnapshot, width int, tokens theme.Tokens) st
 		return ""
 	}
 	runs := []Run{{Text: " ", Foreground: tokens.Muted}}
-	runs = append(runs, RecorderSegment(snapshot.Recording, snapshot.RecorderErr, tokens)...)
-	runs = append(runs, MetricsSegment(snapshot.Metrics, snapshot.Live, width, tokens)...)
+	runs = append(runs, recorderSegment(snapshot.Recording, snapshot.RecorderErr, tokens)...)
+	runs = append(runs, metricsSegment(snapshot.Metrics, snapshot.Live, width, tokens)...)
 	runs = append(runs, ChannelSegments(snapshot.Channel, width, tokens)...)
-	runs = append(runs, AlertSegments(snapshot.Alerts, width, tokens)...)
+	runs = append(runs, alertSegments(snapshot.Alerts, width, tokens)...)
 	runs = append(runs, DetailSegment(snapshot, width, tokens)...)
 	runs = append(runs, FocusSegment(snapshot.Focus, snapshot.Animation, width, tokens)...)
 	return RenderRuns(width, tokens.Surface, runs...)
 }
 
-// Separated puts the status separator in front of segments.
-func Separated(tokens theme.Tokens, segments ...Run) []Run {
+// separated puts the status separator in front of segments.
+func separated(tokens theme.Tokens, segments ...Run) []Run {
 	return append([]Run{SeparatorRun(StatusSeparator, tokens)}, segments...)
 }
 
-// RecorderSegment is the history recorder's badge and its separator: REC
+// recorderSegment is the history recorder's badge and its separator: REC
 // while it records, ERROR and the failure once it fails, nothing without a
 // recorder.
-func RecorderSegment(recording bool, failure error, tokens theme.Tokens) []Run {
+func recorderSegment(recording bool, failure error, tokens theme.Tokens) []Run {
 	if !recording {
 		return nil
 	}
 	badge := Run{Text: "HISTORY REC", Foreground: tokens.OnSuccess, Background: tokens.Success, Bold: true}
 	if failure != nil {
-		badge = Run{Text: "HISTORY ERROR " + RedactCredentialText(failure.Error()), Foreground: tokens.OnError, Background: tokens.Error, Bold: true}
+		badge = Run{Text: "HISTORY ERROR " + redactCredentialText(failure.Error()), Foreground: tokens.OnError, Background: tokens.Error, Bold: true}
 	}
 	return []Run{badge, SeparatorRun(StatusSeparator, tokens)}
 }
 
-// MetricsSegment is the telemetry and its separator: every metric from
+// metricsSegment is the telemetry and its separator: every metric from
 // StatusWidthFullMetrics, only the first from StatusWidthCompactMetrics.
-func MetricsSegment(metrics []StatusMetric, live bool, width int, tokens theme.Tokens) []Run {
+func metricsSegment(metrics []StatusMetric, live bool, width int, tokens theme.Tokens) []Run {
 	if len(metrics) == 0 {
 		return nil
 	}
@@ -143,37 +143,37 @@ func ChannelSegments(channel StatusChannel, width int, tokens theme.Tokens) []Ru
 	}
 	runs := []Run{name}
 	if channel.Count > 1 && width >= StatusWidthChannelCount {
-		runs = append(runs, Separated(tokens, Run{Text: fmt.Sprintf("channels=%d", channel.Count), Foreground: tokens.Muted})...)
+		runs = append(runs, separated(tokens, Run{Text: fmt.Sprintf("channels=%d", channel.Count), Foreground: tokens.Muted})...)
 	}
 	if channel.Unread > 0 && width >= StatusWidthUnreadCount {
 		unread := Run{Text: fmt.Sprintf("unread=%d", channel.Unread), Foreground: tokens.WarningText, Bold: true}
-		runs = append(runs, Separated(tokens, unread)...)
+		runs = append(runs, separated(tokens, unread)...)
 	}
 	return runs
 }
 
-// AlertSegments are the loss badges, the armed clear-chat prompt, the last
+// alertSegments are the loss badges, the armed clear-chat prompt, the last
 // system notification and the active filters, each behind a separator.
-func AlertSegments(alerts StatusAlerts, width int, tokens theme.Tokens) []Run {
+func alertSegments(alerts StatusAlerts, width int, tokens theme.Tokens) []Run {
 	var runs []Run
 	// Dropped messages are shown unconditionally once any exist, at any width.
 	// Chat quietly losing messages is exactly the thing a moderator must not
 	// have to discover for themselves, so this outranks the decorations above
 	// it in the same line.
-	for _, segment := range LossSegments(alerts.Dropped, alerts.Malformed, tokens) {
-		runs = append(runs, Separated(tokens, segment)...)
+	for _, segment := range lossSegments(alerts.Dropped, alerts.Malformed, tokens) {
+		runs = append(runs, separated(tokens, segment)...)
 	}
 	// The prompt is the whole point of the guard: an armed confirmation the
 	// user cannot see is worse than no guard at all.
 	if alerts.PendingClear {
 		confirm := Run{Text: "clear chat? ctrl+L again to confirm", Foreground: tokens.WarningText, Bold: true}
-		runs = append(runs, Separated(tokens, confirm)...)
+		runs = append(runs, separated(tokens, confirm)...)
 	}
 	if alerts.Notification != nil && width >= StatusWidthNotification {
-		runs = append(runs, Separated(tokens, Run{Text: "notify: " + SystemNotificationSummary(*alerts.Notification), Foreground: tokens.Muted})...)
+		runs = append(runs, separated(tokens, Run{Text: "notify: " + systemNotificationSummary(*alerts.Notification), Foreground: tokens.Muted})...)
 	}
 	if alerts.FilterSummary != "" && width >= StatusWidthFilterSummary {
-		runs = append(runs, Separated(tokens, Run{Text: "filter=" + alerts.FilterSummary, Foreground: tokens.Info})...)
+		runs = append(runs, separated(tokens, Run{Text: "filter=" + alerts.FilterSummary, Foreground: tokens.Info})...)
 	}
 	return runs
 }
@@ -181,8 +181,8 @@ func AlertSegments(alerts StatusAlerts, width int, tokens theme.Tokens) []Run {
 // DetailSegment is the feedback slot when it has something and fits, else
 // the connection detail where it fits.
 func DetailSegment(snapshot StatusSnapshot, width int, tokens theme.Tokens) []Run {
-	if feedback := FeedbackRuns(snapshot.Notices, snapshot.SendStatus, tokens); width >= StatusWidthFeedback && len(feedback) > 0 {
-		return Separated(tokens, feedback...)
+	if feedback := feedbackRuns(snapshot.Notices, snapshot.SendStatus, tokens); width >= StatusWidthFeedback && len(feedback) > 0 {
+		return separated(tokens, feedback...)
 	}
 	channel := snapshot.Channel
 	if width >= StatusWidthChannelDetail && channel.Detail != "" && (channel.Count == 1 || width >= StatusWidthDetailMultiChannel) {
@@ -203,9 +203,9 @@ func FocusSegment(focus string, animation display.MotionMode, width int, tokens 
 	}
 }
 
-// FeedbackRuns is the status line's feedback slot: each notice, then the
+// feedbackRuns is the status line's feedback slot: each notice, then the
 // channel's send status, joined by the status separator.
-func FeedbackRuns(notices []StatusNotice, sendStatus string, tokens theme.Tokens) []Run {
+func feedbackRuns(notices []StatusNotice, sendStatus string, tokens theme.Tokens) []Run {
 	var runs []Run
 	appendSegment := func(segment Run) {
 		if len(runs) > 0 {
@@ -237,10 +237,10 @@ func NoticeColor(kind NoticeKind, tokens theme.Tokens) string {
 	}
 }
 
-// LossSegments returns one badge per kind of chat twi could not show:
+// lossSegments returns one badge per kind of chat twi could not show:
 // messages dropped by a full buffer, and notifications the transport skipped
 // as malformed. A badge appears once its count is above zero.
-func LossSegments(dropped, malformed uint64, tokens theme.Tokens) []Run {
+func lossSegments(dropped, malformed uint64, tokens theme.Tokens) []Run {
 	var segments []Run
 	if dropped > 0 {
 		segments = append(segments, Run{Text: fmt.Sprintf("dropped=%d", dropped), Foreground: tokens.OnError, Background: tokens.Error, Bold: true})
@@ -266,10 +266,10 @@ func StatusMetricRuns(parts []StatusMetric, live bool, tokens theme.Tokens) []Ru
 		}
 		switch part.Kind {
 		case MetricLive:
-			runs = append(runs, LiveBadgeRuns(part.Text, live, tokens)...)
+			runs = append(runs, liveBadgeRuns(part.Text, live, tokens)...)
 		case MetricRecording:
 			solid := !strings.HasPrefix(part.Text, "·")
-			runs = append(runs, BadgeTextRun(part.Text, theme.KindError, solid, tokens))
+			runs = append(runs, badgeTextRun(part.Text, theme.KindError, solid, tokens))
 		case MetricCount:
 			runs = append(runs, Run{Text: part.Text, Foreground: tokens.Muted})
 		default:
@@ -279,25 +279,25 @@ func StatusMetricRuns(parts []StatusMetric, live bool, tokens theme.Tokens) []Ru
 	return runs
 }
 
-// LiveBadgeRuns styles "LIVE 0:00" (or its pulsing "·LIVE" form, or OFFLINE):
+// liveBadgeRuns styles "LIVE 0:00" (or its pulsing "·LIVE" form, or OFFLINE):
 // the badge word solid, the elapsed time beside it in the same hue.
-func LiveBadgeRuns(text string, live bool, tokens theme.Tokens) []Run {
+func liveBadgeRuns(text string, live bool, tokens theme.Tokens) []Run {
 	if !live {
 		return []Run{{Text: text, Foreground: tokens.Muted, Background: tokens.SurfaceHi, Bold: true}}
 	}
 	word, rest, _ := strings.Cut(text, " ")
 	solid := !strings.HasPrefix(word, "·")
-	runs := []Run{BadgeTextRun(word, theme.KindError, solid, tokens)}
+	runs := []Run{badgeTextRun(word, theme.KindError, solid, tokens)}
 	if rest != "" {
 		runs = append(runs, Run{Text: " " + rest, Foreground: tokens.ErrorText})
 	}
 	return runs
 }
 
-// BadgeTextRun draws label as a solid kind-colored badge, or as the soft
+// badgeTextRun draws label as a solid kind-colored badge, or as the soft
 // variant when solid is false (the pulse's dim beat). The label's own text
 // never changes.
-func BadgeTextRun(label string, kind theme.Kind, solid bool, tokens theme.Tokens) Run {
+func badgeTextRun(label string, kind theme.Kind, solid bool, tokens theme.Tokens) Run {
 	if !solid {
 		foreground, background := tokens.SoftBadge(kind)
 		return Run{Text: label, Foreground: foreground, Background: background, Bold: true}

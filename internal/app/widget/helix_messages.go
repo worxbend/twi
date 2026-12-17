@@ -19,7 +19,7 @@ type HelixErrorCase struct {
 
 // HelixUserMessage turns a non-nil Helix error into user-facing text:
 // missingScope when the token lacks the endpoint's scope, else the message of
-// the first extra case that matches err, else HelixSafeDetail(err).
+// the first extra case that matches err, else helixSafeDetail(err).
 func HelixUserMessage(err error, missingScope string, extra ...HelixErrorCase) string {
 	if broadcast.IsMissingScope(err) {
 		return missingScope
@@ -29,22 +29,22 @@ func HelixUserMessage(err error, missingScope string, extra ...HelixErrorCase) s
 			return c.Message
 		}
 	}
-	return HelixSafeDetail(err)
+	return helixSafeDetail(err)
 }
 
-// HelixSafeDetail renders a Helix error for display. Its text can echo the
+// helixSafeDetail renders a Helix error for display. Its text can echo the
 // request, token included, so it is always redacted; a credential rejection
 // gets a re-login hint instead.
-func HelixSafeDetail(err error) string {
+func helixSafeDetail(err error) string {
 	if err == nil {
 		return ""
 	}
 	if twitch.IsAuthError(err) {
 		return HelixAuthFailedDetail
 	}
-	return RedactCredentialText(err.Error())
+	return redactCredentialText(err.Error())
 }
 
-func RedactCredentialText(value string) string {
+func redactCredentialText(value string) string {
 	return credentialRedactor.RedactDisplay(value)
 }

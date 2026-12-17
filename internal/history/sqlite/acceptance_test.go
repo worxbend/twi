@@ -65,8 +65,8 @@ func TestSQLiteDiskFullRollsBackBatch(t *testing.T) {
 	if !errors.Is(err, history.ErrStorageFull) {
 		t.Fatalf("expected real SQLite full: %v", err)
 	}
-	if high, e := s.HighWater(ctx); e != nil || high != 0 {
-		t.Fatal("failed transaction persisted", high, e)
+	if high, err := s.HighWater(ctx); err != nil || high != 0 {
+		t.Fatal("failed transaction persisted", high, err)
 	}
 }
 

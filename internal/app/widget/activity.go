@@ -48,9 +48,9 @@ const (
 // bury every other activity kind under hundreds of "x joined" rows.
 const MembershipActivityBurst = 5
 
-// MembershipBurstWindow is how close together membership events must arrive
+// membershipBurstWindow is how close together membership events must arrive
 // to count as one burst.
-const MembershipBurstWindow = 2 * time.Second
+const membershipBurstWindow = 2 * time.Second
 
 // ActivityEntry is one row in the activity log column.
 type ActivityEntry struct {
@@ -62,7 +62,7 @@ type ActivityEntry struct {
 
 // RecordMessage appends an activity log entry for a Twitch
 // system event twi already classifies for desktop notifications (raid, sub,
-// resub, gift sub, etc. - see SystemNotificationFromMessage and SystemEventLabel
+// resub, gift sub, etc. - see SystemNotificationFromMessage and systemEventLabel
 // in notification_policy.go), or for a cheer (a plain chat message carrying
 // a "bits" tag, which SystemNotificationFromMessage never classifies since
 // it isn't a USERNOTICE). Any other plain chat message produces no activity
@@ -94,7 +94,7 @@ func (a *ActivityLog) RecordMessage(message twitch.ChatMessage) {
 	a.Add(ActivityEntry{
 		Kind:    ActivityIRCEvent,
 		Channel: notification.Channel,
-		Text:    SystemNotificationSummary(notification),
+		Text:    systemNotificationSummary(notification),
 		At:      at,
 	})
 }
@@ -127,7 +127,7 @@ func (a *ActivityLog) RecordMembership(channel string, event twitch.MembershipEv
 		return
 	}
 
-	if at.Sub(a.MembershipBurstAt) > MembershipBurstWindow {
+	if at.Sub(a.MembershipBurstAt) > membershipBurstWindow {
 		a.MembershipBurstCount = 0
 		a.MembershipBurstIndex = 0
 		a.membershipBurstOpen = false

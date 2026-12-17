@@ -14,17 +14,13 @@ func anyOverlayOpen(m shellModel) bool {
 	return m.overlays.active != overlayNone
 }
 
-func padPaneLines(lines []string, width, height int) []string {
-	return widget.PadPaneLines(lines, width, height)
-}
-
 // fitBlock fits a multi-line block to exactly height rows of width cells.
 func fitBlock(value string, width, height int) string {
 	if height <= 0 {
 		return ""
 	}
 	lines := strings.Split(value, "\n")
-	out := padPaneLines(lines, width, height)
+	out := widget.PadPaneLines(lines, width, height)
 	return strings.Join(out, "\n")
 }
 
@@ -52,11 +48,7 @@ type overlayPaneSpec struct {
 // finding all five.
 func renderOverlayPane(m shellModel, layout shellLayout, spec overlayPaneSpec) string {
 	width := max(layout.width, 1)
-	// A framed pane spends two columns per side on border and padding.
-	contentWidth := width
-	if spec.pane.framed {
-		contentWidth = max(width-4, 1)
-	}
+	contentWidth := widget.PaneContentWidth(width, spec.pane.framed)
 	content := strings.Join(spec.lines(contentWidth, spec.pane.contentHeight), "\n")
 	if !spec.pane.framed {
 		return fitBlock(content, width, spec.pane.height)

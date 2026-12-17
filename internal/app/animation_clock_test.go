@@ -61,20 +61,19 @@ func TestAnimationConfigForKeepsFastMotionForOtherValues(t *testing.T) {
 func TestUpdateFrameMsgAdvancesAndReschedules(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "fast"
-	model := newMockModel("alpha", cfg)
-	model.ticks.frame = true
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.ticks.frame = true
 
 	now := time.Now()
-	updated, cmd := model.Update(frameMsg{At: now})
-	model = updated.(shellModel)
+	cmd := h.send(frameMsg{At: now})
 
-	if model.frames.lastFrameAt != now {
-		t.Fatalf("lastFrameAt = %v, want %v", model.frames.lastFrameAt, now)
+	if h.m.frames.lastFrameAt != now {
+		t.Fatalf("lastFrameAt = %v, want %v", h.m.frames.lastFrameAt, now)
 	}
 	if cmd == nil {
 		t.Fatal("Update(FrameMsg) returned nil cmd, want a re-scheduled frame tick")
 	}
-	if !model.ticks.frame {
+	if !h.m.ticks.frame {
 		t.Fatal("frame tick scheduled = false after FrameMsg, want true")
 	}
 }

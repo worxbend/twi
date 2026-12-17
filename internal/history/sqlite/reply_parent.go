@@ -24,16 +24,16 @@ const (
 // moderation boundary or a deleted legacy notice may have removed it.
 func (l moderationLookup) replyParentHidden(ctx context.Context, facts batchFacts, channel, parentID string) (bool, error) {
 	var n int
-	if e := l.stmts.tombstoned.QueryRowContext(ctx, channel, parentID).Scan(&n); e != nil || n > 0 {
-		return n > 0, e
+	if err := l.stmts.tombstoned.QueryRowContext(ctx, channel, parentID).Scan(&n); err != nil || n > 0 {
+		return n > 0, err
 	}
 	stateSQL := replyParentStateSQL
 	if parentID == "" {
 		stateSQL = legacyReplyParentStateSQL
 	}
 	var count, maxDeleted int
-	if e := l.tx.QueryRowContext(ctx, stateSQL, channel, parentID).Scan(&count, &maxDeleted); e != nil {
-		return false, e
+	if err := l.tx.QueryRowContext(ctx, stateSQL, channel, parentID).Scan(&count, &maxDeleted); err != nil {
+		return false, err
 	}
 	if maxDeleted > 0 {
 		return true, nil
@@ -41,8 +41,8 @@ func (l moderationLookup) replyParentHidden(ctx context.Context, facts batchFact
 	if count > 0 {
 		return false, nil
 	}
-	if e := l.tx.QueryRowContext(ctx, channelHasBoundarySQL, channel).Scan(&n); e != nil {
-		return false, e
+	if err := l.tx.QueryRowContext(ctx, channelHasBoundarySQL, channel).Scan(&n); err != nil {
+		return false, err
 	}
 	if n > 0 {
 		return true, nil
@@ -65,8 +65,8 @@ func (f batchFacts) legacyNoticeErased(ctx context.Context, tx *sql.Tx, channel 
 		return erased, nil
 	}
 	var n int
-	if e := tx.QueryRowContext(ctx, legacyNoticeErasedSQL, channel).Scan(&n); e != nil {
-		return false, e
+	if err := tx.QueryRowContext(ctx, legacyNoticeErasedSQL, channel).Scan(&n); err != nil {
+		return false, err
 	}
 	f[channel] = n > 0
 	return n > 0, nil

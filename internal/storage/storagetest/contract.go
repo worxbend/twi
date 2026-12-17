@@ -3,7 +3,7 @@ package storagetest
 import (
 	"context"
 	"errors"
-	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -20,7 +20,7 @@ import (
 func RunCredentialStoreContract(t *testing.T, newStore func(*testing.T) storage.CredentialStore) {
 	t.Helper()
 	t.Run("empty store loads as a miss", func(t *testing.T) {
-		if _, ok, err := newStore(t).LoadCredentials(context.Background()); err != nil || ok {
+		if _, ok, err := newStore(t).LoadCredentials(t.Context()); err != nil || ok {
 			t.Fatalf("LoadCredentials on empty store = ok %t, err %v; want miss", ok, err)
 		}
 	})
@@ -39,12 +39,12 @@ func assertSaveLoadRoundTrip(t *testing.T, store storage.CredentialStore) {
 	t.Helper()
 	want := contractRecord()
 	saved := contractRecord()
-	if err := store.SaveCredentials(context.Background(), saved); err != nil {
+	if err := store.SaveCredentials(t.Context(), saved); err != nil {
 		t.Fatalf("SaveCredentials returned error: %v", err)
 	}
 	saved.Scopes[0] = auth.ScopeChatEdit
 
-	got, ok, err := store.LoadCredentials(context.Background())
+	got, ok, err := store.LoadCredentials(t.Context())
 	if err != nil || !ok {
 		t.Fatalf("LoadCredentials after save = ok %t, err %v; want the saved record", ok, err)
 	}
@@ -53,22 +53,22 @@ func assertSaveLoadRoundTrip(t *testing.T, store storage.CredentialStore) {
 
 func assertDeleteEmpties(t *testing.T, store storage.CredentialStore) {
 	t.Helper()
-	if err := store.SaveCredentials(context.Background(), contractRecord()); err != nil {
+	if err := store.SaveCredentials(t.Context(), contractRecord()); err != nil {
 		t.Fatalf("SaveCredentials returned error: %v", err)
 	}
 	for attempt := 1; attempt <= 2; attempt++ {
-		if err := store.DeleteCredentials(context.Background()); err != nil {
+		if err := store.DeleteCredentials(t.Context()); err != nil {
 			t.Fatalf("DeleteCredentials attempt %d returned error: %v", attempt, err)
 		}
 	}
-	if _, ok, err := store.LoadCredentials(context.Background()); err != nil || ok {
+	if _, ok, err := store.LoadCredentials(t.Context()); err != nil || ok {
 		t.Fatalf("LoadCredentials after delete = ok %t, err %v; want miss", ok, err)
 	}
 }
 
 func assertCanceledContextFails(t *testing.T, store storage.CredentialStore) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, _, err := store.LoadCredentials(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("LoadCredentials canceled error = %v, want context.Canceled", err)
@@ -79,7 +79,7 @@ func assertCanceledContextFails(t *testing.T, store storage.CredentialStore) {
 	if err := store.DeleteCredentials(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("DeleteCredentials canceled error = %v, want context.Canceled", err)
 	}
-	if _, ok, err := store.LoadCredentials(context.Background()); err != nil || ok {
+	if _, ok, err := store.LoadCredentials(t.Context()); err != nil || ok {
 		t.Fatalf("LoadCredentials after canceled save = ok %t, err %v; want miss", ok, err)
 	}
 }
@@ -95,7 +95,7 @@ func assertSameRecord(t *testing.T, got, want auth.SavedCredential) {
 	if got.AccessToken.Reveal() != want.AccessToken.Reveal() || got.RefreshToken.Reveal() != want.RefreshToken.Reveal() {
 		t.Fatal("loaded tokens differ from the saved tokens")
 	}
-	if !reflect.DeepEqual(got.Scopes, want.Scopes) {
+	if !slices.Equal(got.Scopes, want.Scopes) {
 		t.Fatalf("loaded scopes = %#v, want %#v", got.Scopes, want.Scopes)
 	}
 	if !got.ExpiresAt.Equal(want.ExpiresAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {

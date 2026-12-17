@@ -47,7 +47,7 @@ func groupedRows(msg twitch.ChatMessage, opts Options, cells []clusterCell) []Ro
 
 	content := messageContent(msg, opts, cells)
 	indentFragment := []Fragment{{Kind: FragmentText, Text: strings.Repeat(" ", indent)}}
-	contCap := rowFragmentCap(len(content))
+	contCap := rowFragmentCap(len(content), opts.Width)
 	body := rowBuilder{
 		width:   opts.Width,
 		current: Row{Fragments: make([]Fragment, 0, contCap)},

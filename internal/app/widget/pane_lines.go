@@ -39,35 +39,46 @@ func RenderPaneBodyLipgloss(content string, s PaneBodyStyle) string {
 }
 
 // RenderPaneBodyFast builds the pane body in one pre-grown Builder when every
-// line matches the exact inner content width and line count.
+// line is empty or matches the exact inner content width, and the line count
+// matches. A negative padding or a frame with no inner width falls back.
 func RenderPaneBodyFast(content string, s PaneBodyStyle) (string, bool) {
 	innerWidth := s.Width - 2
 	contentWidth := innerWidth - 2*s.Padding
-	if s.ContentHeight <= 0 || contentWidth <= 0 || strings.ContainsAny(content, "\r\t") {
+	if s.Padding < 0 || innerWidth <= 0 || s.ContentHeight <= 0 || contentWidth <= 0 || strings.ContainsAny(content, "\r\t") {
 		return "", false
 	}
 	sentinel := lipgloss.NewStyle().Foreground(lipgloss.Color(s.FG)).Background(lipgloss.Color(s.Surface)).Render("\x00")
-	cut := strings.IndexByte(sentinel, 0)
-	if cut < 0 {
+	before, after, ok := strings.Cut(sentinel, "\x00")
+	if !ok {
 		return "", false
 	}
-	prefix, suffix := sentinel[:cut], sentinel[cut+1:]
-	count := 0
+	prefix, suffix := before, after
+	count, blanks := 0, 0
 	for line := range strings.SplitSeq(content, "\n") {
 		count++
-		if count > s.ContentHeight || ansi.StringWidth(line) != contentWidth {
+		if count > s.ContentHeight || (line != "" && ansi.StringWidth(line) != contentWidth) {
 			return "", false
+		}
+		if line == "" {
+			blanks++
 		}
 	}
 	if count != s.ContentHeight {
 		return "", false
+	}
+	// Lip Gloss fills a short line after its right padding, in the background
+	// alone, so an empty line ends in one fill as wide as the content. The
+	// fill is built once and shared by every empty line.
+	blank := ""
+	if blanks > 0 {
+		blank = BackgroundSpaces(contentWidth, s.Surface)
 	}
 	left := lipgloss.NewStyle().Foreground(lipgloss.Color(s.RailColor)).Background(lipgloss.Color(s.CanvasBG)).Render("│")
 	right := lipgloss.NewStyle().Foreground(lipgloss.Color(s.FrameColor)).Background(lipgloss.Color(s.CanvasBG)).Render("│")
 	bottom := lipgloss.NewStyle().Foreground(lipgloss.Color(s.FrameColor)).Background(lipgloss.Color(s.CanvasBG)).Render("└" + strings.Repeat("─", innerWidth) + "┘")
 	pad := BackgroundSpaces(s.Padding, s.Surface)
 	var b strings.Builder
-	b.Grow(len(content) + s.ContentHeight*(len(left)+len(right)+len(pad)*2+len(prefix)+len(suffix)+1) + len(bottom))
+	b.Grow(len(content) + s.ContentHeight*(len(left)+len(right)+len(pad)*2+len(prefix)+len(suffix)+1) + blanks*len(blank) + len(bottom))
 	for line := range strings.SplitSeq(content, "\n") {
 		b.WriteString(left)
 		b.WriteString(pad)
@@ -75,6 +86,9 @@ func RenderPaneBodyFast(content string, s PaneBodyStyle) (string, bool) {
 		b.WriteString(line)
 		b.WriteString(suffix)
 		b.WriteString(pad)
+		if line == "" {
+			b.WriteString(blank)
+		}
 		b.WriteString(right)
 		b.WriteByte('\n')
 	}
@@ -101,6 +115,20 @@ func PadPaneLines(lines []string, width, height int) []string {
 		out = append(out, termtext.Fit(line, width))
 	}
 	return out
+}
+
+// PadRows appends blank rows of width cells until lines holds height rows.
+// Every added row shares one blank string. Lines already height rows or
+// longer are returned unchanged.
+func PadRows(lines []string, width, height int) []string {
+	if len(lines) >= height {
+		return lines
+	}
+	blank := termtext.Fit("", width)
+	for len(lines) < height {
+		lines = append(lines, blank)
+	}
+	return lines
 }
 
 // PaneGradientEnd picks a contrasting palette stop for a focused pane's gradient.

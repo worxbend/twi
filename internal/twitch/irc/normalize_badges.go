@@ -26,7 +26,7 @@ func normalizeBadges(in map[string]int, tags map[string]string) []twitch.Badge {
 		badges = append(badges, twitch.Badge{
 			SetID: textsafe.Display(key),
 			ID:    strconv.Itoa(in[key]),
-			Info:  textsafe.Display(info[key]),
+			Info:  textsafe.Display(info.lookup(key)),
 		})
 	}
 	return badges
@@ -39,12 +39,12 @@ func userLogin(user gempir.User, tags map[string]string) string {
 	return textsafe.Display(user.Name)
 }
 
-func parseBadges(raw string, info map[string]string) []twitch.Badge {
+func parseBadges(raw string, info badgeInfo) []twitch.Badge {
 	if raw == "" {
 		return nil
 	}
 
-	var badges []twitch.Badge
+	badges := make([]twitch.Badge, 0, strings.Count(raw, ",")+1)
 	for rawBadge := range strings.SplitSeq(raw, ",") {
 		setID, id, ok := strings.Cut(rawBadge, "/")
 		if !ok || setID == "" {
@@ -53,23 +53,46 @@ func parseBadges(raw string, info map[string]string) []twitch.Badge {
 		badges = append(badges, twitch.Badge{
 			SetID: textsafe.Display(setID),
 			ID:    textsafe.Display(id),
-			Info:  textsafe.Display(info[setID]),
+			Info:  textsafe.Display(info.lookup(setID)),
 		})
+	}
+	if len(badges) == 0 {
+		return nil
 	}
 	return badges
 }
 
-func parseBadgeInfo(raw string) map[string]string {
-	if raw == "" {
-		return nil
+// badgeInfo is a parsed badge-info tag: badge set ID to its info value, such
+// as subscriber tenure. Twitch nearly always sends one entry, which is kept
+// in key and value; a map is built only for a second distinct entry.
+type badgeInfo struct {
+	key, value string
+	many       map[string]string
+}
+
+func (b badgeInfo) lookup(setID string) string {
+	if b.many != nil {
+		return b.many[setID]
 	}
-	info := make(map[string]string)
+	if setID != "" && setID == b.key {
+		return b.value
+	}
+	return ""
+}
+
+func parseBadgeInfo(raw string) badgeInfo {
+	var info badgeInfo
 	for badge := range strings.SplitSeq(raw, ",") {
 		key, value, ok := strings.Cut(badge, "/")
-		if !ok || key == "" {
-			continue
+		switch {
+		case !ok || key == "":
+		case info.many != nil:
+			info.many[key] = value
+		case info.key == "" || info.key == key:
+			info.key, info.value = key, value
+		default:
+			info.many = map[string]string{info.key: info.value, key: value}
 		}
-		info[key] = value
 	}
 	return info
 }

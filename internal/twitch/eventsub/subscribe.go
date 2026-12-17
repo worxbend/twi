@@ -49,7 +49,7 @@ func (c *Client) subscribeAll(ctx context.Context, session string) error {
 	var jobs []subscribeJob
 	for _, channel := range c.config.Channels {
 		for _, kind := range c.subscriptions(channel) {
-			jobs = append(jobs, subscribeJob{channel, kind})
+			jobs = append(jobs, subscribeJob{channel: channel, kind: kind})
 		}
 	}
 	first, finishFirst := context.WithTimeout(startup, 10*time.Second)

@@ -13,13 +13,13 @@ import (
 )
 
 func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 88, 20
-	model.focus = focusComposer
-	activeChannelState(model).composer.text = "hello chat"
-	layout := model.layout()
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 88, 20
+	h.m.focus = focusComposer
+	h.setComposer("hello chat")
+	layout := h.m.layout()
 
-	view := ansi.Strip(composerView(model, layout))
+	view := ansi.Strip(composerView(h.m, layout))
 	if got, want := lineCount(view), 4; got != want {
 		t.Fatalf("composer height = %d, want %d:\n%s", got, want, view)
 	}
@@ -37,48 +37,48 @@ func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
 }
 
 func TestComposerFocusCueIsAGlyph(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 72, 18
-	layout := model.layout()
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 72, 18
+	layout := h.m.layout()
 
-	unfocused := ansi.Strip(composerView(model, layout))
+	unfocused := ansi.Strip(composerView(h.m, layout))
 	if strings.Contains(unfocused, "▌") || !strings.Contains(unfocused, "│") {
 		t.Fatalf("unfocused composer rail = %q, want │ and not ▌", unfocused)
 	}
-	model.focus = focusComposer
-	focused := ansi.Strip(composerView(model, layout))
+	h.m.focus = focusComposer
+	focused := ansi.Strip(composerView(h.m, layout))
 	if !strings.Contains(focused, "▌") || strings.Contains(focused, "│") {
 		t.Fatalf("focused composer rail = %q, want ▌ and not │", focused)
 	}
 }
 
 func TestComposerFocusSwapsPlaceholderForBlockCursor(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 72, 18
-	layout := model.layout()
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 72, 18
+	layout := h.m.layout()
 
-	unfocused := ansi.Strip(composerView(model, layout))
+	unfocused := ansi.Strip(composerView(h.m, layout))
 	if !strings.Contains(unfocused, "Message #alpha…") || strings.Contains(unfocused, "█") {
 		t.Fatalf("unfocused composer should show placeholder without cursor:\n%s", unfocused)
 	}
 
-	model.focus = focusComposer
-	focused := ansi.Strip(composerView(model, layout))
+	h.m.focus = focusComposer
+	focused := ansi.Strip(composerView(h.m, layout))
 	if strings.Contains(focused, "Message #alpha…") || !strings.Contains(focused, "█") {
 		t.Fatalf("focused empty composer should show only the block cursor:\n%s", focused)
 	}
 }
 
 func TestComposerCursorBlinksFromSharedFrameClock(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 72, 18
-	model.focus = focusComposer
-	layout := model.layout()
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 72, 18
+	h.m.focus = focusComposer
+	layout := h.m.layout()
 
-	model.frames.lastFrameAt = time.UnixMilli(1000)
-	visible := ansi.Strip(composerView(model, layout))
-	model.frames.lastFrameAt = time.UnixMilli(1500)
-	hidden := ansi.Strip(composerView(model, layout))
+	h.m.frames.lastFrameAt = time.UnixMilli(1000)
+	visible := ansi.Strip(composerView(h.m, layout))
+	h.m.frames.lastFrameAt = time.UnixMilli(1500)
+	hidden := ansi.Strip(composerView(h.m, layout))
 	if !strings.Contains(visible, "█") || strings.Contains(hidden, "█") {
 		t.Fatalf("cursor blink states incorrect:\nvisible:\n%s\nhidden:\n%s", visible, hidden)
 	}
@@ -88,12 +88,12 @@ func TestComposerCursorBlinksFromSharedFrameClock(t *testing.T) {
 }
 
 func TestComposerKeepsLongUnicodeDraftTailBesideCursor(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 32, 18
-	model.focus = focusComposer
-	activeChannelState(model).composer.text = strings.Repeat("old-", 12) + "latest 😀"
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 32, 18
+	h.m.focus = focusComposer
+	h.setComposer(strings.Repeat("old-", 12) + "latest 😀")
 
-	view := ansi.Strip(composerView(model, model.layout()))
+	view := ansi.Strip(composerView(h.m, h.m.layout()))
 	if !strings.Contains(view, "latest 😀█") {
 		t.Fatalf("composer did not keep the draft tail beside its cursor:\n%s", view)
 	}
@@ -110,15 +110,14 @@ func TestTakeTailPreservesWideGrapheme(t *testing.T) {
 }
 
 func TestComposerShowsReplyAndSendStateInSurface(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 88, 20
-	model.focus = focusComposer
-	state := activeChannelState(model)
-	state.composer.text = "thanks!"
-	state.composer.replyTo = &composerReplyContext{MessageID: "parent", Author: "viewer", Text: "question for chat"}
-	state.sending.state = composerSendRateLimited
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 88, 20
+	h.m.focus = focusComposer
+	h.setComposer("thanks!")
+	h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "question for chat"})
+	h.sending().state = composerSendRateLimited
 
-	view := ansi.Strip(composerView(model, model.layout()))
+	view := ansi.Strip(composerView(h.m, h.m.layout()))
 	for _, want := range []string{"Replying to viewer", "question for chat", "thanks!", "rate limited"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("reply composer missing %q:\n%s", want, view)
@@ -131,12 +130,12 @@ func TestComposerShowsReplyAndSendStateInSurface(t *testing.T) {
 
 func TestComposerCompactsWithoutOverflow(t *testing.T) {
 	for _, width := range []int{24, 8, 7, 5, 4, 1} {
-		model := newMockModel("alpha", config.Default())
-		model.width, model.height = width, 8
-		model.focus = focusComposer
-		activeChannelState(model).composer.text = "hello 😀 表"
-		layout := model.layout()
-		view := ansi.Strip(composerView(model, layout))
+		h := newMockHarness(t, "alpha", config.Default(), nil)
+		h.m.width, h.m.height = width, 8
+		h.m.focus = focusComposer
+		h.setComposer("hello 😀 表")
+		layout := h.m.layout()
+		view := ansi.Strip(composerView(h.m, layout))
 
 		if got := lineCount(view); got != layout.composerHeight {
 			t.Fatalf("width %d composer height = %d, want %d:\n%s", width, got, layout.composerHeight, view)
@@ -147,35 +146,35 @@ func TestComposerCompactsWithoutOverflow(t *testing.T) {
 
 func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 	for _, width := range []int{5, 6, 7} {
-		model := newMockModel("alpha", config.Default())
-		model.width, model.height = width, 8
-		model.focus = focusComposer
-		activeChannelState(model).composer.text = "hello"
-		layout := model.layout()
+		h := newMockHarness(t, "alpha", config.Default(), nil)
+		h.m.width, h.m.height = width, 8
+		h.m.focus = focusComposer
+		h.setComposer("hello")
+		layout := h.m.layout()
 		if layout.composerFramed {
 			t.Fatalf("width %d composerFramed = true, want readable plain fallback", width)
 		}
-		if view := ansi.Strip(composerView(model, layout)); !strings.Contains(view, "ello") || !strings.Contains(view, "█") {
+		if view := ansi.Strip(composerView(h.m, layout)); !strings.Contains(view, "ello") || !strings.Contains(view, "█") {
 			t.Fatalf("width %d fallback hid the draft:\n%s", width, view)
 		}
 	}
 
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 8, 8
-	model.focus = focusComposer
-	activeChannelState(model).composer.text = "hello"
-	if layout := model.layout(); !layout.composerFramed || !strings.Contains(composerView(model, layout), "█") {
-		t.Fatalf("width 8 should use the compact surface with a cursor:\n%s", composerView(model, layout))
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 8, 8
+	h.m.focus = focusComposer
+	h.setComposer("hello")
+	if layout := h.m.layout(); !layout.composerFramed || !strings.Contains(composerView(h.m, layout), "█") {
+		t.Fatalf("width 8 should use the compact surface with a cursor:\n%s", composerView(h.m, layout))
 	}
 }
 
 func TestPlainComposerKeepsLongDraftTailVisible(t *testing.T) {
 	for _, width := range []int{5, 6, 7} {
-		model := newMockModel("alpha", config.Default())
-		model.width, model.height = width, 8
-		model.focus = focusComposer
-		activeChannelState(model).composer.text = "old-old-newest"
-		view := ansi.Strip(composerView(model, model.layout()))
+		h := newMockHarness(t, "alpha", config.Default(), nil)
+		h.m.width, h.m.height = width, 8
+		h.m.focus = focusComposer
+		h.setComposer("old-old-newest")
+		view := ansi.Strip(composerView(h.m, h.m.layout()))
 		if !strings.Contains(view, "est█") || strings.Contains(view, "old-") {
 			t.Fatalf("width %d plain fallback did not keep the draft tail visible:\n%s", width, view)
 		}
@@ -183,18 +182,17 @@ func TestPlainComposerKeepsLongDraftTailVisible(t *testing.T) {
 }
 
 func TestCompactComposerKeepsReplyContextVisible(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 48, 8
-	model.focus = focusComposer
-	state := activeChannelState(model)
-	state.composer.text = "reply draft"
-	state.composer.replyTo = &composerReplyContext{MessageID: "parent", Author: "viewer", Text: "original message"}
-	layout := model.layout()
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.m.width, h.m.height = 48, 8
+	h.m.focus = focusComposer
+	h.setComposer("reply draft")
+	h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "original message"})
+	layout := h.m.layout()
 	if layout.composerHeight != 3 {
 		t.Fatalf("compact composer height = %d, want 3", layout.composerHeight)
 	}
 
-	view := ansi.Strip(composerView(model, layout))
+	view := ansi.Strip(composerView(h.m, layout))
 	for _, want := range []string{"Replying to viewer", "reply draft", "Chat", "#alpha"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("compact reply composer missing %q:\n%s", want, view)

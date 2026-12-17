@@ -2,6 +2,7 @@ package helix
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -89,11 +90,7 @@ func (t transport) attemptContext(ctx context.Context) (context.Context, context
 // config left it blank. Every Helix client resolves its endpoint this way, so
 // pointing one at a test server is a matter of setting its config field.
 func endpointOrDefault(value, fallback string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return fallback
-	}
-	return value
+	return cmp.Or(strings.TrimSpace(value), fallback)
 }
 
 // token returns the OAuth token to present on the next request, read now

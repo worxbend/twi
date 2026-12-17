@@ -65,25 +65,25 @@ func TestChannelMetricsErrorLeavesCountsUnknown(t *testing.T) {
 }
 
 func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
-	newModelWithFollowerPage := func(username string) shellModel {
+	newHarnessWithFollowerPage := func(username string) *shellHarness {
 		cfg := config.Default()
 		cfg.Twitch.Username = username
-		model := newMockModel("example", cfg)
-		useBroadcast(&model, "", broadcast.Ports{
+		h := newMockHarness(t, "example", cfg, nil)
+		useBroadcast(&h.m, "", broadcast.Ports{
 			Followers: &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
 				{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
 			}}},
 		})
-		activeChannelState(model).roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "viewer", Timestamp: time.Now()})
-		return model
+		harnessActiveRoster(h).ObserveMessage(twitch.ChatMessage{AuthorLogin: "viewer", Timestamp: time.Now()})
+		return h
 	}
 	followerPage := broadcast.FollowersPage{Total: 1, Followers: []broadcast.Follower{
 		{UserID: "1", UserLogin: "viewer", UserName: "Viewer"},
 	}}
 
-	watching := newModelWithFollowerPage("streamer")
-	onChannelMetricsResolved(&watching, channelMetricsResolvedMsg{followers: followerPage})
-	entry, ok := activeChannelState(watching).roster.Lookup("viewer")
+	watching := newHarnessWithFollowerPage("streamer")
+	onChannelMetricsResolved(&watching.m, channelMetricsResolvedMsg{followers: followerPage})
+	entry, ok := harnessActiveRoster(watching).Lookup("viewer")
 	if !ok {
 		t.Fatal("roster entry for viewer missing")
 	}
@@ -91,32 +91,31 @@ func TestChannelMetricsAnnotatesRosterOnlyForOwnChannel(t *testing.T) {
 		t.Fatal("roster annotated from the logged-in user's followers while watching another channel")
 	}
 
-	own := newModelWithFollowerPage("example")
-	onChannelMetricsResolved(&own, channelMetricsResolvedMsg{followers: followerPage})
-	entry, ok = activeChannelState(own).roster.Lookup("viewer")
+	own := newHarnessWithFollowerPage("example")
+	onChannelMetricsResolved(&own.m, channelMetricsResolvedMsg{followers: followerPage})
+	entry, ok = harnessActiveRoster(own).Lookup("viewer")
 	if !ok || !entry.FollowKnown {
 		t.Fatal("roster not annotated while watching the logged-in user's own channel")
 	}
 }
 
 func TestChannelMetricsTickReschedulesAndResolvesAgain(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	useBroadcast(&model, "123", broadcast.Ports{Followers: &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1}}})
+	h := newMockHarness(t, "example", config.Default(), nil)
+	useBroadcast(&h.m, "123", broadcast.Ports{Followers: &appFakeFollowerLookup{page: broadcast.FollowersPage{Total: 1}}})
 
-	cmd := scheduleChannelMetricsTick(&model)
+	cmd := scheduleChannelMetricsTick(&h.m)
 	if cmd == nil {
 		t.Fatal("scheduleChannelMetricsTick returned nil, want a tick command")
 	}
-	if !model.ticks.channelMetrics {
+	if !h.m.ticks.channelMetrics {
 		t.Fatal("channelMetrics tick scheduled = false after scheduling, want true")
 	}
-	if again := scheduleChannelMetricsTick(&model); again != nil {
+	if again := scheduleChannelMetricsTick(&h.m); again != nil {
 		t.Fatal("scheduleChannelMetricsTick returned non-nil while already scheduled, want nil")
 	}
 
-	updated, batchCmd := model.Update(channelMetricsTickMsg{})
-	model = updated.(shellModel)
-	if !model.ticks.channelMetrics {
+	batchCmd := h.send(channelMetricsTickMsg{})
+	if !h.m.ticks.channelMetrics {
 		t.Fatal("channelMetrics tick scheduled = false after tick fired and rescheduled, want true")
 	}
 	if batchCmd == nil {

@@ -95,7 +95,7 @@ func TestSplashViewWordmarkLineHasNoUnstyledGapBetweenResets(t *testing.T) {
 
 	view := splashView(model)
 	var wordmarkLine string
-	for _, line := range strings.Split(view, "\n") {
+	for line := range strings.SplitSeq(view, "\n") {
 		if strings.Contains(line, "twi") {
 			wordmarkLine = line
 			break
@@ -135,7 +135,7 @@ func TestCenteredPlainLineStyledAsOneUnstyledFreeSpan(t *testing.T) {
 	// ...)) leaves the padding, added after the inner ANSI reset, fully
 	// unstyled — demonstrated here for contrast.
 	buggy := lipgloss.JoinVertical(lipgloss.Center, style.Render("twi"), strings.Repeat("x", 26))
-	wordmarkLine := strings.SplitN(buggy, "\n", 2)[0]
+	wordmarkLine, _, _ := strings.Cut(buggy, "\n")
 	if strings.HasSuffix(wordmarkLine, "\x1b[m") {
 		t.Fatal("expected the pad-after-styling approach to leave trailing unstyled padding, but it didn't — centeredPlainLine's fix may no longer be necessary, or this test's premise is stale")
 	}
@@ -156,7 +156,7 @@ func TestBorderedFramesApplyBackgroundToBorderCharacters(t *testing.T) {
 	// even if Background() is set on the same style. Regression test for
 	// that gap: check the actual top-border LINE, not just the content.
 	chat := chatView(model, layout)
-	topBorderLine := strings.SplitN(chat, "\n", 2)[0]
+	topBorderLine, _, _ := strings.Cut(chat, "\n")
 	if !strings.Contains(topBorderLine, backgroundCode+"m") {
 		t.Fatalf("chatView top border line missing background code %q: %q", backgroundCode, topBorderLine)
 	}

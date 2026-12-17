@@ -144,8 +144,8 @@ func TestIncompleteRetentionFailsUnlessPartialAllowed(t *testing.T) {
 	m := memoryWith(t, 1)
 	pruned := fmt.Errorf("%w: pruned", history.ErrIncomplete)
 	err := New(m, &coverage{retention: pruned}).Run(context.Background(), request(), &sink{})
-	var failure *Error
-	if !errors.As(err, &failure) || failure.Cause != CauseIncomplete || err.Error() != pruned.Error() || !errors.Is(err, history.ErrIncomplete) {
+	failure, ok := errors.AsType[*Error](err)
+	if !ok || failure.Cause != CauseIncomplete || err.Error() != pruned.Error() || !errors.Is(err, history.ErrIncomplete) {
 		t.Fatalf("error = %#v, want the incomplete-history cause with the store's text", err)
 	}
 	req := request()
@@ -187,8 +187,8 @@ func TestFollowStopsOnACaptureGapAfterWarningOnce(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	err := New(m, cov).Run(ctx, req, out)
-	var failure *Error
-	if !errors.As(err, &failure) || failure.Cause != CauseCaptureGap {
+	failure, ok := errors.AsType[*Error](err)
+	if !ok || failure.Cause != CauseCaptureGap {
 		t.Fatalf("error = %v, want a capture gap", err)
 	}
 	if len(out.warnings) != 1 || out.warnings[0].cause != CauseCaptureGap {
@@ -279,8 +279,8 @@ func TestFollowPastUntilFailsOnAHealthReadError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	err := New(memoryWith(t, 1), cov).Run(ctx, followPastUntil(), &sink{})
-	var failure *Error
-	if !errors.As(err, &failure) || failure.Cause != CauseRead || !errors.Is(err, broken) {
+	failure, ok := errors.AsType[*Error](err)
+	if !ok || failure.Cause != CauseRead || !errors.Is(err, broken) {
 		t.Fatalf("Run = %v, want the read failure", err)
 	}
 }
@@ -315,8 +315,8 @@ func (r *failingReader) ValidatePosition(ctx context.Context, seq int64) error {
 
 func assertCause(t *testing.T, err error, wantCause Cause, wantErr error) {
 	t.Helper()
-	var failure *Error
-	if !errors.As(err, &failure) || failure.Cause != wantCause || !errors.Is(err, wantErr) {
+	failure, ok := errors.AsType[*Error](err)
+	if !ok || failure.Cause != wantCause || !errors.Is(err, wantErr) {
 		t.Fatalf("Run = %#v, want cause %v wrapping %v", err, wantCause, wantErr)
 	}
 }
@@ -527,8 +527,8 @@ func TestReplayerRunGuardsNilDependenciesAndDefaultsClock(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.replayer.Run(context.Background(), request(), tc.sink)
-			var failure *Error
-			if !errors.As(err, &failure) || failure.Cause != tc.wantCause {
+			failure, ok := errors.AsType[*Error](err)
+			if !ok || failure.Cause != tc.wantCause {
 				t.Fatalf("Run = %#v, want *replay.Error with cause %v", err, tc.wantCause)
 			}
 		})

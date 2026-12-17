@@ -28,25 +28,25 @@ func TestPruneDryRunPlanIsPinnedAndReadOnly(t *testing.T) {
 			s := fixture(t)
 			ctx := context.Background()
 			for i, id := range []string{"1", "2", "3"} {
-				if _, _, e := s.Append(ctx, message("alpha", id, at.Add(time.Duration(i-2)*time.Hour))); e != nil {
-					t.Fatal(e)
+				if _, _, err := s.Append(ctx, message("alpha", id, at.Add(time.Duration(i-2)*time.Hour))); err != nil {
+					t.Fatal(err)
 				}
 			}
 			retention := history.Retention{Age: 90 * time.Minute, MaxBytes: tt.maxBytes, Now: at}
-			first, e := s.Prune(ctx, retention, true)
-			if e != nil || first.Records != tt.records || first.Through != tt.through || !first.DryRun || first.Bytes <= 0 {
-				t.Fatalf("dry run = %+v, %v; want records %d through %d", first, e, tt.records, tt.through)
+			first, err := s.Prune(ctx, retention, true)
+			if err != nil || first.Records != tt.records || first.Through != tt.through || !first.DryRun || first.Bytes <= 0 {
+				t.Fatalf("dry run = %+v, %v; want records %d through %d", first, err, tt.records, tt.through)
 			}
-			second, e := s.Prune(ctx, retention, true)
-			if e != nil || second != first {
-				t.Fatalf("repeated dry run = %+v, %v; want %+v", second, e, first)
+			second, err := s.Prune(ctx, retention, true)
+			if err != nil || second != first {
+				t.Fatalf("repeated dry run = %+v, %v; want %+v", second, err, first)
 			}
-			high, e := s.HighWater(ctx)
-			if e != nil || high != 3 {
-				t.Fatalf("high water = %d, %v", high, e)
+			high, err := s.HighWater(ctx)
+			if err != nil || high != 3 {
+				t.Fatalf("high water = %d, %v", high, err)
 			}
-			if rows, _, e := s.ReadAfter(ctx, history.Query{Channels: []string{"alpha"}, AllowPartial: true}, 0, 10); e != nil || len(rows) != 3 {
-				t.Fatalf("dry run deleted rows: %d, %v", len(rows), e)
+			if rows, _, err := s.ReadAfter(ctx, history.Query{Channels: []string{"alpha"}, AllowPartial: true}, 0, 10); err != nil || len(rows) != 3 {
+				t.Fatalf("dry run deleted rows: %d, %v", len(rows), err)
 			}
 		})
 	}

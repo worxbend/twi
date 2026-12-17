@@ -49,10 +49,10 @@ type MessageContext struct {
 
 // DefaultOptions returns renderer options using the default theme palette.
 func DefaultOptions(width int) Options {
-	return Options{Settings: Settings{
+	return Options{
 		Width:   width,
 		Palette: theme.DefaultPalette(),
-	}}
+	}
 }
 
 func (o Options) layout() display.LayoutMode {

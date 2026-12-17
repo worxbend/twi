@@ -29,7 +29,7 @@ func TestMockChatSourcePlaysItsFeedOnceInOrder(t *testing.T) {
 			}
 		}
 
-		time.Sleep(10 * mockIncomingDelay)
+		synctest.Sleep(10 * mockIncomingDelay)
 		select {
 		case extra := <-source.Messages():
 			t.Fatalf("feed sent %q after its last message", extra.ID)

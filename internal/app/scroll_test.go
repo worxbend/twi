@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -81,12 +80,11 @@ func TestCompletingRevealBatchWhileScrolledKeepsViewport(t *testing.T) {
 }
 
 func TestMockShellPageKeysScrollViewport(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	activeChannelState(model).timeline.seedSettled(numberedMockMessages("example", 12))
+	h := newMockHarness(t, "example", config.Default(), nil)
+	harnessSeedSettled(h, numberedMockMessages("example", 12))
 
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 72, Height: 13})
-	model = updated.(shellModel)
-	bottom := ansi.Strip(model.View().Content)
+	h.resize(72, 13)
+	bottom := h.view()
 	if !strings.Contains(bottom, "message-11") {
 		t.Fatalf("bottom viewport missing latest message:\n%s", bottom)
 	}
@@ -94,33 +92,29 @@ func TestMockShellPageKeysScrollViewport(t *testing.T) {
 		t.Fatalf("bottom viewport unexpectedly contains oldest message:\n%s", bottom)
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
-	model = updated.(shellModel)
-	scrolled := ansi.Strip(model.View().Content)
+	h.press(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	scrolled := h.view()
 	if !strings.Contains(scrolled, "message-04") {
 		t.Fatalf("page up viewport missing previous page message:\n%s", scrolled)
 	}
-	if activeChannelState(model).timeline.scrollOffset == 0 {
+	if h.scroll() == 0 {
 		t.Fatal("scrollOffset = 0 after page up, want non-zero")
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
-	model = updated.(shellModel)
-	if !strings.Contains(ansi.Strip(model.View().Content), "message-00") {
-		t.Fatalf("second page up viewport missing oldest message:\n%s", ansi.Strip(model.View().Content))
+	h.press(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if !strings.Contains(h.view(), "message-00") {
+		t.Fatalf("second page up viewport missing oldest message:\n%s", h.view())
 	}
 
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
-	model = updated.(shellModel)
-	if activeChannelState(model).timeline.scrollOffset == 0 {
+	h.press(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	if h.scroll() == 0 {
 		t.Fatal("scrollOffset after one page down = 0, want still scrolled")
 	}
-	updated, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
-	model = updated.(shellModel)
-	if activeChannelState(model).timeline.scrollOffset != 0 {
-		t.Fatalf("scrollOffset after second page down = %d, want 0", activeChannelState(model).timeline.scrollOffset)
+	h.press(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	if h.scroll() != 0 {
+		t.Fatalf("scrollOffset after second page down = %d, want 0", h.scroll())
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "message-11") {
-		t.Fatalf("second page down viewport missing latest message:\n%s", ansi.Strip(model.View().Content))
+	if !strings.Contains(h.view(), "message-11") {
+		t.Fatalf("second page down viewport missing latest message:\n%s", h.view())
 	}
 }

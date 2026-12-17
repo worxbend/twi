@@ -134,8 +134,7 @@ func TestRefreshRequestBuildFailureKeepsCauseBehindRedactedText(t *testing.T) {
 		t.Fatal("missing error")
 	}
 	assertRedactedText(t, err)
-	var parse *url.Error
-	if !errors.As(err, &parse) {
+	if _, ok := errors.AsType[*url.Error](err); !ok {
 		t.Fatalf("cause unreachable: %v", err)
 	}
 }
@@ -152,8 +151,7 @@ func TestRefreshMalformedResponseKeepsCauseBehindRedactedText(t *testing.T) {
 		t.Fatal("missing error")
 	}
 	assertRedactedText(t, err)
-	var syntax *json.SyntaxError
-	if !errors.As(err, &syntax) {
+	if _, ok := errors.AsType[*json.SyntaxError](err); !ok {
 		t.Fatalf("cause unreachable: %v", err)
 	}
 }

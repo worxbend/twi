@@ -28,11 +28,12 @@ func DecodeCursor(cursor, store string) (Position, error) {
 	if err != nil {
 		return Position{}, ErrCursorExpired
 	}
-	parts := strings.Split(string(b), ":")
-	if len(parts) != 2 || parts[0] != store {
+	cursorStore, rawSeq, ok := strings.Cut(string(b), ":")
+	if !ok || cursorStore != store {
 		return Position{}, ErrCursorExpired
 	}
-	seq, err := strconv.ParseInt(parts[1], 10, 64)
+	// ParseInt rejects a second ":", so "store:1:2" stays expired.
+	seq, err := strconv.ParseInt(rawSeq, 10, 64)
 	if err != nil || seq < 0 {
 		return Position{}, ErrCursorExpired
 	}

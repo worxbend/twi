@@ -107,7 +107,9 @@ func TestErrUnsupportedCredentialFilePlatformMatchesAuthSentinel(t *testing.T) {
 	if !errors.Is(ErrUnsupportedCredentialFilePlatform, auth.ErrUnsupportedCredentialPlatform) {
 		t.Fatalf("storage sentinel does not match auth.ErrUnsupportedCredentialPlatform")
 	}
-	if !errors.Is(auth.ErrUnsupportedCredentialPlatform, ErrUnsupportedCredentialFilePlatform) {
-		t.Fatalf("auth sentinel does not match storage.ErrUnsupportedCredentialFilePlatform")
+	// The storage sentinel aliases the auth one, so errors from either layer
+	// match both; identity also covers the reverse errors.Is direction.
+	if ErrUnsupportedCredentialFilePlatform != auth.ErrUnsupportedCredentialPlatform {
+		t.Fatalf("storage.ErrUnsupportedCredentialFilePlatform is not the auth.ErrUnsupportedCredentialPlatform value")
 	}
 }

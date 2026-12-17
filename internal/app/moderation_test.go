@@ -11,21 +11,20 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func moderationTestModel(t *testing.T) shellModel {
+func moderationTestHarness(t *testing.T) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
-	model := newMockModelWithClock("example", cfg, clock)
+	h := newMockHarness(t, "example", cfg, clock)
 
-	state := activeChannelState(model)
-	state.timeline.seedSettled([]twitch.ChatMessage{
+	harnessSeedSettled(h, []twitch.ChatMessage{
 		{ID: "a1", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice", Text: "hello everyone", Type: twitch.MessageTypeChat},
 		{ID: "b1", Channel: "example", AuthorLogin: "badactor", DisplayName: "BadActor", Text: "an abusive slur goes here", Type: twitch.MessageTypeChat},
 		{ID: "b2", Channel: "example", AuthorLogin: "badactor", DisplayName: "BadActor", Text: "and another one", Type: twitch.MessageTypeChat},
 		{ID: "a2", Channel: "example", AuthorLogin: "alice", DisplayName: "Alice", Text: "unrelated chatter", Type: twitch.MessageTypeChat},
 	})
-	return model
+	return h
 }
 
 // TestModerationDeleteDoesNotReprintRemovedText is the regression this whole
@@ -34,9 +33,9 @@ func moderationTestModel(t *testing.T) shellModel {
 // deleting a message put its text on screen a second time, on a terminal that
 // is frequently being streamed.
 func TestModerationDeleteDoesNotReprintRemovedText(t *testing.T) {
-	model := moderationTestModel(t)
+	h := moderationTestHarness(t)
 	const removed = "an abusive slur goes here"
-	applyModeration(&model, twitch.ModerationEvent{
+	applyModeration(&h.m, twitch.ModerationEvent{
 		Type:            twitch.ModerationMessageDeleted,
 		Channel:         "example",
 		TargetLogin:     "badactor",
@@ -45,9 +44,9 @@ func TestModerationDeleteDoesNotReprintRemovedText(t *testing.T) {
 		Timestamp:       time.Now(),
 	})
 
-	state := activeChannelState(model)
+	messages := h.messages()
 	occurrences := 0
-	for _, msg := range state.timeline.messages {
+	for _, msg := range messages {
 		if strings.Contains(msg.Text, removed) {
 			occurrences++
 		}
@@ -55,10 +54,10 @@ func TestModerationDeleteDoesNotReprintRemovedText(t *testing.T) {
 	if occurrences != 1 {
 		t.Fatalf("removed text appears in %d retained messages, want exactly 1 (the original, now flagged deleted)", occurrences)
 	}
-	if len(state.timeline.messages) != 4 {
-		t.Fatalf("len(messages) = %d, want 4; a moderation action must not append a message", len(state.timeline.messages))
+	if len(messages) != 4 {
+		t.Fatalf("len(messages) = %d, want 4; a moderation action must not append a message", len(messages))
 	}
-	for _, msg := range state.timeline.messages {
+	for _, msg := range messages {
 		if msg.ID == "b1" && !msg.Deleted {
 			t.Fatal("target message b1 was not flagged deleted")
 		}
@@ -71,20 +70,20 @@ func TestModerationDeleteDoesNotReprintRemovedText(t *testing.T) {
 // TestModerationDeleteRemovesTextFromRenderedOutput closes the loop: flagging
 // the message is only useful if the words actually leave the screen.
 func TestModerationDeleteRemovesTextFromRenderedOutput(t *testing.T) {
-	model := moderationTestModel(t)
+	h := moderationTestHarness(t)
 	const removed = "an abusive slur goes here"
 
-	if !strings.Contains(ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n")), removed) {
+	if !strings.Contains(harnessChatText(h), removed) {
 		t.Fatal("test setup: the message under test is not on screen before deletion")
 	}
-	applyModeration(&model, twitch.ModerationEvent{
+	applyModeration(&h.m, twitch.ModerationEvent{
 		Type:            twitch.ModerationMessageDeleted,
 		Channel:         "example",
 		TargetMessageID: "b1",
 		Text:            removed,
 	})
 
-	rendered := ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n"))
+	rendered := harnessChatText(h)
 	if strings.Contains(rendered, removed) {
 		t.Fatal("deleted message text is still rendered on screen")
 	}
@@ -99,15 +98,14 @@ func TestModerationDeleteRemovesTextFromRenderedOutput(t *testing.T) {
 func TestModerationBanRedactsEveryMessageFromTarget(t *testing.T) {
 	for _, kind := range []twitch.ModerationType{twitch.ModerationUserBanned, twitch.ModerationUserTimedOut} {
 		t.Run(string(kind), func(t *testing.T) {
-			model := moderationTestModel(t)
-			applyModeration(&model, twitch.ModerationEvent{
+			h := moderationTestHarness(t)
+			applyModeration(&h.m, twitch.ModerationEvent{
 				Type:        kind,
 				Channel:     "example",
 				TargetLogin: "BadActor",
 			})
 
-			state := activeChannelState(model)
-			for _, msg := range state.timeline.messages {
+			for _, msg := range h.messages() {
 				wantDeleted := msg.AuthorLogin == "badactor"
 				if msg.Deleted != wantDeleted {
 					t.Fatalf("message %s (author %s) Deleted = %v, want %v",
@@ -119,19 +117,18 @@ func TestModerationBanRedactsEveryMessageFromTarget(t *testing.T) {
 }
 
 func TestModerationChatClearedEmptiesBuffer(t *testing.T) {
-	model := moderationTestModel(t)
-	state := activeChannelState(model)
-	state.timeline.scrollOffset = 12
-	applyModeration(&model, twitch.ModerationEvent{
+	h := moderationTestHarness(t)
+	harnessSetScroll(h, 12)
+	applyModeration(&h.m, twitch.ModerationEvent{
 		Type:    twitch.ModerationChatCleared,
 		Channel: "example",
 	})
 
-	if len(state.timeline.messages) != 0 {
-		t.Fatalf("len(messages) = %d, want 0 after a chat clear", len(state.timeline.messages))
+	if got := len(h.messages()); got != 0 {
+		t.Fatalf("len(messages) = %d, want 0 after a chat clear", got)
 	}
-	if state.timeline.scrollOffset != 0 {
-		t.Fatalf("scrollOffset = %d, want 0 after a chat clear", state.timeline.scrollOffset)
+	if got := h.scroll(); got != 0 {
+		t.Fatalf("scrollOffset = %d, want 0 after a chat clear", got)
 	}
 }
 

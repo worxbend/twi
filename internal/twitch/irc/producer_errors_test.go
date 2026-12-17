@@ -64,8 +64,17 @@ func TestProducerWriteErrorKeepsCause(t *testing.T) {
 	}
 }
 
+// hangupPipeConn is a net.Pipe end whose read deadlines always succeed.
+// net.Pipe rejects SetReadDeadline once the peer has closed, which a TCP
+// socket does not, so a server that hangs up before the producer's read loop
+// starts would otherwise surface io.ErrClosedPipe instead of the read outcome
+// under test.
+type hangupPipeConn struct{ net.Conn }
+
+func (hangupPipeConn) SetReadDeadline(time.Time) error { return nil }
+
 type errReadConn struct {
-	net.Conn
+	hangupPipeConn
 	ready   <-chan struct{}
 	readErr error
 }
@@ -103,7 +112,7 @@ func TestProducerPrematureDisconnectIsTransientNotAuthFailed(t *testing.T) {
 		t.Parallel()
 		client, server := net.Pipe()
 		servePreRegistration(server, nil)
-		producer := newDialProducer(t, func(context.Context) (net.Conn, error) { return client, nil })
+		producer := newDialProducer(t, func(context.Context) (net.Conn, error) { return hangupPipeConn{client}, nil })
 
 		err := producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})
 		if err == nil || errors.Is(err, twitch.ErrAuthFailed) || twitch.IsAuthError(err) {
@@ -119,7 +128,7 @@ func TestProducerPrematureDisconnectIsTransientNotAuthFailed(t *testing.T) {
 		client, server := net.Pipe()
 		ready := servePreRegistration(server, nil)
 		producer := newDialProducer(t, func(context.Context) (net.Conn, error) {
-			return errReadConn{Conn: client, ready: ready, readErr: errReadSentinel}, nil
+			return errReadConn{hangupPipeConn: hangupPipeConn{client}, ready: ready, readErr: errReadSentinel}, nil
 		})
 
 		err := producer.Send(context.Background(), twitch.OutboundMessage{Channel: "alpha", Text: "hello"})

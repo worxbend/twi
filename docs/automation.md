@@ -109,10 +109,12 @@ failure as 7.
 
 Interactive commands use the same codes:
 
-- `twi chat`: 2 for flags, conflicting options, an invalid account or an
-  invalid channel; 3 when the OAuth token is missing, rejected or lacks a
-  scope; 7 when saved credentials cannot be loaded, or a history database
-  cannot be attached or recorded; 1 when the config or debug log cannot be
+- `twi chat`: 2 for flags, conflicting options, an invalid account, an
+  invalid channel, or more than 42 channels with `--transport eventsub`
+  (checked before a history recorder or the reader opens); 3 when the
+  OAuth token is missing, rejected or lacks a scope; 7 when saved
+  credentials cannot be loaded, or a history database cannot be attached or
+  recorded; 1 when the config or debug log cannot be
   loaded, the chat source cannot start, or the terminal UI fails (every
   source). `--transport
   eventsub` startup failures and `--allow-send` sender setup failures use the

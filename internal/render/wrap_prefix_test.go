@@ -158,10 +158,13 @@ func TestWrappingBreaksBetweenWords(t *testing.T) {
 			// A break through a word leaves a non-space at the end of one row
 			// and a non-space at the start of the next, with no space between
 			// them in the original text.
-			lastWord := plain[strings.LastIndex(plain, " ")+1:]
+			lastWord := plain
+			if _, after, ok := strings.CutLast(plain, " "); ok {
+				lastWord = after
+			}
 			firstWord := next
-			if idx := strings.Index(next, " "); idx >= 0 {
-				firstWord = next[:idx]
+			if before, _, ok := strings.Cut(next, " "); ok {
+				firstWord = before
 			}
 			if lastWord != "" && firstWord != "" &&
 				strings.Contains(msg.Text, lastWord+firstWord) &&

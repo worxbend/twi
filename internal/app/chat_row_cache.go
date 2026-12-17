@@ -36,18 +36,26 @@ type chatRowCacheEntry struct {
 	meta           authorMetaKey
 	deleted        bool
 	rows           []render.Row
-	// styled is the terminal line for one painted row. It dies with the
-	// entry, so a settings, meta, continuesGroup, or deleted change drops
-	// it. Animating frames never write it: their text changes while the
-	// key stays put.
-	styled map[styledRowKey]string
+	// styled is the painted lines for rows from the first paint on. It dies
+	// with the entry, so a settings, meta, continuesGroup, or deleted change
+	// drops it. Animating frames never write it: their text changes while
+	// the key stays put. A pointer keeps the entry inline in the map.
+	styled *styledLines
 }
 
-// styledRowKey is what can change a painted line without replacing the row
-// entry. gutter is the gutter width in cells. separatorBefore is the rail
-// corner: trim clears it on the new head while the wrapped rows stay cached.
-type styledRowKey struct {
-	row             int
+// styledLines is one entry's lines, all painted with key: lines[i] is the
+// line for rows[i], or "" before it is painted. A new key clears them all,
+// so a resize or recolor releases the old variants at once.
+type styledLines struct {
+	key   styledBlockKey
+	lines []string
+}
+
+// styledBlockKey is what can change a message's painted lines without
+// replacing the row entry. gutter is the gutter width in cells.
+// separatorBefore is the rail corner: trim clears it on the new head while
+// the wrapped rows stay cached.
+type styledBlockKey struct {
 	rowWidth        int
 	background      string
 	rail            string
@@ -255,8 +263,7 @@ func styledChatLine(m shellModel, block chatRowBlock, rowIndex int, row render.R
 	if block.animating || block.message == nil || block.message.ID == "" {
 		return messageRowColored(block, rowIndex, row, style.rowWidth, style.colors)
 	}
-	key := styledRowKey{
-		row:             rowIndex,
+	key := styledBlockKey{
 		rowWidth:        style.rowWidth,
 		background:      style.colors.background,
 		rail:            style.colors.rail,
@@ -265,39 +272,46 @@ func styledChatLine(m shellModel, block chatRowBlock, rowIndex int, row render.R
 		separatorBefore: block.separatorBefore,
 	}
 	cache := rowCacheOf(m)
-	if line, ok := cache.lookupStyled(block.message.ID, key); ok {
+	if line, ok := cache.lookupStyled(block.message.ID, key, rowIndex); ok {
 		return line
 	}
 	line := messageRowColored(block, rowIndex, row, style.rowWidth, style.colors)
-	cache.storeStyled(block.message.ID, key, line)
+	cache.storeStyled(block.message.ID, key, rowIndex, line)
 	return line
 }
 
-func (c *chatRowCache) lookupStyled(id string, key styledRowKey) (string, bool) {
+func (c *chatRowCache) lookupStyled(id string, key styledBlockKey, row int) (string, bool) {
 	if c == nil || id == "" {
 		return "", false
 	}
 	entry, ok := c.entries[id]
-	if !ok {
+	if !ok || entry.styled == nil || entry.styled.key != key || row < 0 || row >= len(entry.styled.lines) {
 		return "", false
 	}
-	line, ok := entry.styled[key]
-	return line, ok
+	line := entry.styled.lines[row]
+	return line, line != ""
 }
 
-func (c *chatRowCache) storeStyled(id string, key styledRowKey, line string) {
+// storeStyled keeps line as row's painted line. Lines are only kept for
+// rows the entry holds, all painted with one key: a new key clears the old
+// lines in place, and the first store allocates one slot per row.
+func (c *chatRowCache) storeStyled(id string, key styledBlockKey, row int, line string) {
 	if c == nil || id == "" {
 		return
 	}
 	entry, ok := c.entries[id]
-	if !ok {
+	if !ok || row < 0 || row >= len(entry.rows) {
 		return
 	}
-	if entry.styled == nil {
-		entry.styled = make(map[styledRowKey]string)
+	switch {
+	case entry.styled == nil:
+		entry.styled = &styledLines{key: key, lines: make([]string, len(entry.rows))}
+		c.entries[id] = entry
+	case entry.styled.key != key:
+		entry.styled.key = key
+		clear(entry.styled.lines)
 	}
-	entry.styled[key] = line
-	c.entries[id] = entry
+	entry.styled.lines[row] = line
 }
 
 func (c *chatRowCache) storeSeparator(key groupSeparatorKey, line string) {

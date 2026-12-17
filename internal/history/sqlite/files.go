@@ -53,21 +53,21 @@ func restrictRegularFile(path string) error {
 // privateDirectory creates a missing store directory, after checking the
 // ancestors it would be created under, then validates it.
 func privateDirectory(path string) error {
-	if e := ancestryError(historyFiles.CheckCreatable(path)); e != nil {
-		return e
+	if err := ancestryError(historyFiles.CheckCreatable(path)); err != nil {
+		return err
 	}
-	if e := os.MkdirAll(path, 0700); e != nil {
-		return e
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return err
 	}
 	return validateDirectory(path)
 }
 func validateDirectory(path string) error {
-	if e := ancestryError(historyFiles.CheckAncestry(path)); e != nil {
-		return e
+	if err := ancestryError(historyFiles.CheckAncestry(path)); err != nil {
+		return err
 	}
-	i, e := os.Lstat(path)
-	if e != nil {
-		return e
+	i, err := os.Lstat(path)
+	if err != nil {
+		return err
 	}
 	switch {
 	case i.Mode()&os.ModeSymlink != 0 || !i.IsDir():
@@ -82,19 +82,19 @@ func validateDirectory(path string) error {
 
 // ancestryError gives a privatefs ancestry violation history's message; other
 // errors, and nil, pass through.
-func ancestryError(e error) error {
-	if errors.Is(e, privatefs.ErrInsecure) {
+func ancestryError(err error) error {
+	if errors.Is(err, privatefs.ErrInsecure) {
 		return insecureFileError("history directory must not contain symlinks")
 	}
-	return e
+	return err
 }
 
 // lockWriter takes the store's single-writer lock for the store's lifetime.
 // A lock another writer holds is ErrWriterBusy.
 func lockWriter(path string) (*privatefs.FileLock, error) {
-	lock, e := privatefs.TryLock(path)
-	if errors.Is(e, privatefs.ErrLocked) {
+	lock, err := privatefs.TryLock(path)
+	if errors.Is(err, privatefs.ErrLocked) {
 		return nil, history.ErrWriterBusy
 	}
-	return lock, e
+	return lock, err
 }

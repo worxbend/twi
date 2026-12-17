@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/app/widget"
@@ -160,14 +159,15 @@ func TestSplashChatIsDeterministic(t *testing.T) {
 // should be stuck watching it.
 func TestSplashIsSkippable(t *testing.T) {
 	model, _ := splashTestModel(t, 80, 24)
+	h := newHarness(t, model)
 	// No frame has ticked and no clock is injected, so the shell clock falls
 	// back to the wall clock. The deadline has to lead real now.
-	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
-	if !splashActive(model) {
+	h.m.frames.splashUntil = time.Now().Add(widget.SplashDuration)
+	if !splashActive(h.m) {
 		t.Fatal("test setup: splash is not active")
 	}
-	updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune{'x'})})
-	if splashActive(updated.(shellModel)) {
+	h.typeText(string([]rune{'x'}))
+	if splashActive(h.m) {
 		t.Fatal("splash survived a keypress; a ten-second wait must be escapable")
 	}
 }
@@ -239,11 +239,11 @@ func splashChatRowsPlain(t *testing.T, fraction float64) []string {
 func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "fast"
-	model := newMockModel("alpha", cfg)
-	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.m.width, h.m.height = 88, 22
+	h.m.frames.splashUntil = time.Now().Add(widget.SplashDuration)
 
-	view := ansi.Strip(model.View().Content)
+	view := h.view()
 	if !strings.Contains(view, "twi") {
 		t.Fatalf("splash view missing wordmark:\n%s", view)
 	}
@@ -251,13 +251,12 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 		t.Fatalf("splash view leaked normal dashboard content:\n%s", view)
 	}
 
-	updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune("x"))})
-	model = updated.(shellModel)
-	if splashActive(model) {
+	h.typeText(string([]rune("x")))
+	if splashActive(h.m) {
 		t.Fatal("splashActive() = true after keypress, want false")
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
-		t.Fatalf("view after splash skip missing normal dashboard content:\n%s", ansi.Strip(model.View().Content))
+	if !strings.Contains(h.view(), "focus=chat") {
+		t.Fatalf("view after splash skip missing normal dashboard content:\n%s", h.view())
 	}
 }
 

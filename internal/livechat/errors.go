@@ -9,10 +9,14 @@ import (
 )
 
 var (
+	// ErrReconnectUnavailable is a manual reconnect of a source that has none.
 	ErrReconnectUnavailable = errors.New("manual reconnect unavailable for this chat source")
-	ErrReconnectInProgress  = errors.New("manual reconnect already in progress")
-	ErrClosed               = errors.New("live chat client closed")
-	ErrDisconnected         = errors.New("live chat client disconnected; reconnect with ctrl+r")
+	// ErrReconnectInProgress is Reconnect while another reconnect runs.
+	ErrReconnectInProgress = errors.New("manual reconnect already in progress")
+	// ErrClosed is a start or Reconnect once the source's Close has begun.
+	ErrClosed = errors.New("live chat client closed")
+	// ErrDisconnected is a send, join or part while no transport is current.
+	ErrDisconnected = errors.New("live chat client disconnected; reconnect with ctrl+r")
 )
 
 var credentialRedactor = secret.NewRedactor()

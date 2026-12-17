@@ -48,10 +48,10 @@ func TestIsolatedFilesystemFull(t *testing.T) {
 	chunk := make([]byte, 256*1024)
 	var wrote int
 	for wrote < 16*1024*1024 {
-		n, e := f.Write(chunk)
+		n, writeErr := f.Write(chunk)
 		wrote += n
-		if e != nil {
-			err = e
+		if writeErr != nil {
+			err = writeErr
 			break
 		}
 	}

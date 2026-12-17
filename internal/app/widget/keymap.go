@@ -97,8 +97,8 @@ var KeyBindings = []KeyBinding{
 	{Keys: "pgup/pgdn", Description: "page", Context: KeyContextPicker},
 }
 
-// KeyBindingsIn returns the bindings of one context, in table order.
-func KeyBindingsIn(context KeyContext) []KeyBinding {
+// keyBindingsIn returns the bindings of one context, in table order.
+func keyBindingsIn(context KeyContext) []KeyBinding {
 	var out []KeyBinding
 	for _, binding := range KeyBindings {
 		if binding.Context == context {
@@ -108,10 +108,10 @@ func KeyBindingsIn(context KeyContext) []KeyBinding {
 	return out
 }
 
-// KeyBindingsInGroup returns the global bindings for one help section.
-func KeyBindingsInGroup(group KeyGroup) []KeyBinding {
+// keyBindingsInGroup returns the global bindings for one help section.
+func keyBindingsInGroup(group KeyGroup) []KeyBinding {
 	var out []KeyBinding
-	for _, binding := range KeyBindingsIn(KeyContextGlobal) {
+	for _, binding := range keyBindingsIn(KeyContextGlobal) {
 		if binding.Group == group {
 			out = append(out, binding)
 		}
@@ -121,16 +121,16 @@ func KeyBindingsInGroup(group KeyGroup) []KeyBinding {
 
 // HelpGroupLine renders one expanded-help row from the table.
 func HelpGroupLine(group KeyGroup) string {
-	return KeysHelpLine(KeyBindingsInGroup(group))
+	return keysHelpLine(keyBindingsInGroup(group))
 }
 
 // ContextHelpLine renders the footer shown while a surface has the keys.
 func ContextHelpLine(context KeyContext) string {
-	return KeysHelpLine(KeyBindingsIn(context))
+	return keysHelpLine(keyBindingsIn(context))
 }
 
-// KeysHelpLine renders bindings as one "keys: description" help row.
-func KeysHelpLine(bindings []KeyBinding) string {
+// keysHelpLine renders bindings as one "keys: description" help row.
+func keysHelpLine(bindings []KeyBinding) string {
 	parts := make([]string, 0, len(bindings))
 	for _, binding := range bindings {
 		parts = append(parts, binding.Keys+": "+binding.Description)

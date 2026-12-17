@@ -47,3 +47,39 @@ func TestTextHasMentionAllocations(t *testing.T) {
 		t.Fatal("unexpected mention match on plain message")
 	}
 }
+
+func TestMessageIsErrorMatchesTagsIgnoringCase(t *testing.T) {
+	tests := []struct {
+		name    string
+		message twitch.ChatMessage
+		want    bool
+	}{
+		{"level error", twitch.ChatMessage{RawTags: map[string]string{"level": "error"}}, true},
+		{"key and value case", twitch.ChatMessage{RawTags: map[string]string{" Severity ": " ERROR "}}, true},
+		{"twi_type warning", twitch.ChatMessage{RawTags: map[string]string{"twi_type": "warning"}}, false},
+		{"msg-id marker", twitch.ChatMessage{RawTags: map[string]string{"MSG-ID": "Invalid_User"}}, true},
+		{"marker under another key", twitch.ChatMessage{RawTags: map[string]string{"display-name": "ErrorBot"}}, false},
+		{"notice text", twitch.ChatMessage{Type: twitch.MessageTypeNotice, Text: "Login FAILED"}, true},
+		{"chat text", twitch.ChatMessage{Text: "login failed"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := MessageIsError(tt.message); got != tt.want {
+				t.Fatalf("MessageIsError = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMessageIsErrorAllocations(t *testing.T) {
+	message := twitch.ChatMessage{
+		Text: "Hello Chat",
+		RawTags: map[string]string{
+			"display-name": "Alice", "color": "#FF4500", "badges": "Moderator/1",
+			"msg-id": "highlighted-message", "Level": "Info",
+		},
+	}
+	if allocs := testing.AllocsPerRun(100, func() { _ = MessageIsError(message) }); allocs != 0 {
+		t.Fatalf("MessageIsError allocs = %v, want 0", allocs)
+	}
+}

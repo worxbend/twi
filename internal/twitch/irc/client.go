@@ -8,6 +8,7 @@ import (
 	"time"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
+
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
@@ -136,20 +137,21 @@ func NewClient(cfg Config) (*Client, error) {
 	done := make(chan struct{})
 
 	c := &Client{
-		accountSession: accountSession{token: token, channels: channels},
-		validation:     tokenValidation{check: cfg.ValidateOAuth, interval: cfg.ValidationInterval},
-		ports:          portsFrom(cfg),
-		username:       username,
-		now:            now,
+		token:      token,
+		channels:   channels,
+		validation: tokenValidation{check: cfg.ValidateOAuth, interval: cfg.ValidationInterval},
+		ports:      portsFrom(cfg),
+		username:   username,
+		now:        now,
 		recovery: authRecovery{
 			refresh:   cfg.RefreshOAuth,
 			onRefresh: cfg.OnOAuthRefresh,
 			secrets:   secrets,
 		},
-		logger:          logger,
-		duplicates:      newDuplicateGuard(now),
-		clientLifecycle: clientLifecycle{done: done},
-		events:          eventstream.New(buffer, done),
+		logger:     logger,
+		duplicates: newDuplicateGuard(now),
+		done:       done,
+		events:     eventstream.New(buffer, done),
 	}
 	c.client = c.newSession(token, channels)
 	return c, nil

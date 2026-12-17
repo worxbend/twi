@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/worxbend/twi/internal/history"
 	"strings"
+
+	"github.com/worxbend/twi/internal/history"
 )
 
 // createSearch adds an external-content FTS index (schema 6).
@@ -49,5 +50,5 @@ func (s *Store) Search(ctx context.Context, phrase string, channels []string, li
 		return nil, err
 	}
 	defer rows.Close()
-	return decodeEvents(rows, s.uuid)
+	return decodeEvents(rows, s.uuid, limit)
 }

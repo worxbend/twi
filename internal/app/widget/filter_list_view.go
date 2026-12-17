@@ -68,15 +68,16 @@ func (v FilterListView) Rows(width, height int) FilterListRows {
 		rows.StatusRow = len(lines)
 		lines = append(lines, "  "+v.Status)
 	}
-	// PickerWindow sizes the list as a pane under one header row; the status
+	// pickerWindow sizes the list as a pane under one header row; the status
 	// row, when drawn, takes one more row off that pane.
 	listPane := height - len(lines) + 1
 	switch {
 	case listPane <= 1:
 	case len(v.Labels) > 0:
 		rows.SelectedRow = len(lines) - 1 + PickerSelectedLine(v.Selected, len(v.Labels), listPane)
-		start, selected := PickerWindow(v.Selected, len(v.Labels), listPane)
-		for i := start; i < len(v.Labels) && len(lines) < height; i++ {
+		start, end := v.LabelWindow(len(v.Labels), height)
+		selected := DrawnSelection(v.Selected, len(v.Labels))
+		for i := start; i < end; i++ {
 			prefix := "  "
 			if i == selected {
 				prefix = PickerSelectedPrefix
@@ -91,6 +92,21 @@ func (v FilterListView) Rows(width, height int) FilterListRows {
 	return rows
 }
 
+// LabelWindow is the range [start, end) of a list of total labels that Rows
+// draws in height rows, given the view's Status and Selected. A caller with
+// many entries formats only those labels and leaves the rest "".
+func (v FilterListView) LabelWindow(total, height int) (start, end int) {
+	headerRows := 1
+	if v.Status != "" && height > 1 {
+		headerRows = 2
+	}
+	if total <= 0 || height-headerRows+1 <= 1 {
+		return 0, 0
+	}
+	start, _ = pickerWindow(v.Selected, total, height-headerRows+1)
+	return start, min(total, start+height-headerRows)
+}
+
 // DrawnSelection is the entry a list draws highlighted, and so the one enter
 // and a click act on: selected, clamped into the count entries (0 when there
 // are none). The rows behind these panes can change under the highlight - a
@@ -100,26 +116,26 @@ func DrawnSelection(selected, count int) int {
 	return max(0, min(selected, count-1))
 }
 
-// PickerWindow decides which slice of a selectable list a pane should draw and
+// pickerWindow decides which slice of a selectable list a pane should draw and
 // which entry in it is highlighted.
 //
 // It returns the index to start drawing from and the selection to highlight,
 // with an out-of-range selection clamped (see DrawnSelection). One row of the
 // pane goes to the filter line above the list, which is why the window is one
 // shorter than the pane.
-func PickerWindow(selected, total, paneHeight int) (start, active int) {
+func pickerWindow(selected, total, paneHeight int) (start, active int) {
 	selected = DrawnSelection(selected, total)
 	return ListWindowStart(selected, total, paneHeight-1), selected
 }
 
 // PickerSelectedLine computes which row index of a picker's drawn lines
 // holds the highlight: one header row plus the selection's offset inside the
-// window PickerWindow draws, or -1 when no entry row is drawn.
+// window pickerWindow draws, or -1 when no entry row is drawn.
 func PickerSelectedLine(selected, total, height int) int {
 	if total <= 0 || height <= 1 {
 		return -1
 	}
-	start, active := PickerWindow(selected, total, height)
+	start, active := pickerWindow(selected, total, height)
 	return 1 + active - start
 }
 

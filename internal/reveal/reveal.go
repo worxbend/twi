@@ -1,7 +1,9 @@
 package reveal
 
 import (
+	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/display"
@@ -47,9 +49,21 @@ type revealUnit struct {
 	row, frag, end int
 }
 
-// splitUnits lists the reveal units of rows in display order.
+// splitUnits lists the reveal units of rows in display order. An atomic
+// fragment is one unit and a grapheme cluster holds at least one rune, so
+// the slice is sized once, exactly for ASCII and plain CJK text.
 func splitUnits(rows []render.Row) []revealUnit {
-	units := make([]revealUnit, 0)
+	n := 0
+	for _, row := range rows {
+		for _, fragment := range row.Fragments {
+			if isAtomic(fragment) {
+				n++
+			} else {
+				n += utf8.RuneCountInString(fragment.Text)
+			}
+		}
+	}
+	units := make([]revealUnit, 0, n)
 	for rowIndex, row := range rows {
 		for fragIndex, fragment := range row.Fragments {
 			units = appendFragmentUnits(units, rowIndex, fragIndex, fragment)
@@ -104,7 +118,7 @@ func newSequence(rows []render.Row, cfg resolvedConfig, now time.Time) Sequence 
 }
 
 // Done reports whether every reveal unit is visible.
-func (s Sequence) Done() bool {
+func (s *Sequence) Done() bool {
 	return s.complete || s.visibleUnits >= len(s.units)
 }
 
@@ -265,17 +279,10 @@ func cloneRows(rows []render.Row) []render.Row {
 	}
 	out := make([]render.Row, len(rows))
 	for i, row := range rows {
-		out[i].Fragments = cloneFragments(row.Fragments)
+		if len(row.Fragments) > 0 {
+			out[i].Fragments = slices.Clone(row.Fragments)
+		}
 	}
-	return out
-}
-
-func cloneFragments(fragments []render.Fragment) []render.Fragment {
-	if len(fragments) == 0 {
-		return nil
-	}
-	out := make([]render.Fragment, len(fragments))
-	copy(out, fragments)
 	return out
 }
 

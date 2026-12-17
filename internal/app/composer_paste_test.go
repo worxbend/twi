@@ -24,10 +24,10 @@ func composerTestModel(t *testing.T) shellModel {
 // single line it will actually be sent as, rather than letting the transport
 // silently rewrite it at send time.
 func TestComposerPasteCollapsesLineBreaks(t *testing.T) {
-	model := composerTestModel(t)
-	insertComposerText(&model, "first line\nsecond line\r\nthird")
+	h := newHarness(t, composerTestModel(t))
+	insertComposerText(&h.m, "first line\nsecond line\r\nthird")
 
-	got := activeChannelState(model).composer.text
+	got := h.composer()
 	if strings.ContainsAny(got, "\r\n") {
 		t.Fatalf("composerText = %q, still contains a line break", got)
 	}
@@ -37,23 +37,22 @@ func TestComposerPasteCollapsesLineBreaks(t *testing.T) {
 }
 
 func TestComposerPasteCapsAtTwitchLimit(t *testing.T) {
-	model := composerTestModel(t)
-	insertComposerText(&model, strings.Repeat("x", 700))
+	h := newHarness(t, composerTestModel(t))
+	insertComposerText(&h.m, strings.Repeat("x", 700))
 
-	state := activeChannelState(model)
-	if runes := []rune(state.composer.text); len(runes) != twitch.MaxChatMessageRunes {
+	if runes := []rune(h.composer()); len(runes) != twitch.MaxChatMessageRunes {
 		t.Fatalf("composer holds %d runes, want %d", len(runes), twitch.MaxChatMessageRunes)
 	}
-	if state.composer.notice.Text != draftCappedFeedback {
-		t.Fatalf("notice = %q after the composer capped a paste, want %q", state.composer.notice.Text, draftCappedFeedback)
+	if notice := harnessChannelNotice(h); notice.Text != draftCappedFeedback {
+		t.Fatalf("notice = %q after the composer capped a paste, want %q", notice.Text, draftCappedFeedback)
 	}
 }
 
 func TestComposerPasteDropsControlCharacters(t *testing.T) {
-	model := composerTestModel(t)
-	insertComposerText(&model, "hel\x07lo\x1b[31m")
+	h := newHarness(t, composerTestModel(t))
+	insertComposerText(&h.m, "hel\x07lo\x1b[31m")
 
-	if got, want := activeChannelState(model).composer.text, "hello[31m"; got != want {
+	if got, want := h.composer(), "hello[31m"; got != want {
 		t.Fatalf("composerText = %q, want %q", got, want)
 	}
 }
@@ -90,12 +89,11 @@ func TestComposerKeyEditing(t *testing.T) {
 }
 
 func TestComposerTypingStillWorks(t *testing.T) {
-	model := composerTestModel(t)
+	h := newHarness(t, composerTestModel(t))
 	for _, r := range "gg wp" {
-		updated, _ := model.Update(tea.KeyPressMsg{Text: string([]rune{r})})
-		model = updated.(shellModel)
+		h.typeText(string([]rune{r}))
 	}
-	if got, want := activeChannelState(model).composer.text, "gg wp"; got != want {
+	if got, want := h.composer(), "gg wp"; got != want {
 		t.Fatalf("composerText = %q, want %q", got, want)
 	}
 }
@@ -103,11 +101,10 @@ func TestComposerTypingStillWorks(t *testing.T) {
 // TestComposerPasteArrivesThroughUpdate covers the real path: bracketed paste
 // reaches the model as one native paste event, not as individual keystrokes.
 func TestComposerPasteArrivesThroughUpdate(t *testing.T) {
-	model := composerTestModel(t)
-	updated, _ := model.Update(tea.PasteMsg{Content: "one\ntwo"})
-	model = updated.(shellModel)
+	h := newHarness(t, composerTestModel(t))
+	h.send(tea.PasteMsg{Content: "one\ntwo"})
 
-	if got, want := activeChannelState(model).composer.text, "one two"; got != want {
+	if got, want := h.composer(), "one two"; got != want {
 		t.Fatalf("composerText = %q, want %q", got, want)
 	}
 }

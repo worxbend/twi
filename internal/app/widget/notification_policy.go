@@ -18,24 +18,24 @@ import (
 const SystemNotificationWindow = 5 * time.Second
 
 func SystemNotificationFromMessage(message twitch.ChatMessage) (SystemNotification, bool) {
-	eventID := NormalizedSystemEventID(message)
+	eventID := normalizedSystemEventID(message)
 	if eventID == "" {
 		return SystemNotification{}, false
 	}
 
 	channel := twitch.NormalizeChannel(message.Channel)
 	return SystemNotification{
-		Title:   SystemNotificationTitle(eventID, channel, 1),
+		Title:   systemNotificationTitle(eventID, channel, 1),
 		Body:    strings.TrimSpace(message.Text),
 		Channel: channel,
 		EventID: eventID,
 	}, true
 }
 
-// SystemNotificationTitle names the kind of event, how many when a summary
+// systemNotificationTitle names the kind of event, how many when a summary
 // covers more than one, and the channel: "Gift subscription x12 in #chan".
-func SystemNotificationTitle(eventID, channel string, count int) string {
-	title := SystemEventLabel(eventID)
+func systemNotificationTitle(eventID, channel string, count int) string {
+	title := systemEventLabel(eventID)
 	if title == "" {
 		title = "Twitch event"
 	}
@@ -48,7 +48,7 @@ func SystemNotificationTitle(eventID, channel string, count int) string {
 	return title
 }
 
-func NormalizedSystemEventID(message twitch.ChatMessage) string {
+func normalizedSystemEventID(message twitch.ChatMessage) string {
 	if eventID := strings.ToLower(strings.TrimSpace(message.SystemEventID)); eventID != "" {
 		return eventID
 	}
@@ -58,7 +58,7 @@ func NormalizedSystemEventID(message twitch.ChatMessage) string {
 	return ""
 }
 
-func SystemEventLabel(eventID string) string {
+func systemEventLabel(eventID string) string {
 	switch strings.ToLower(strings.TrimSpace(eventID)) {
 	case "raid":
 		return "Raid"
@@ -83,11 +83,11 @@ func SystemEventLabel(eventID string) string {
 	case "system":
 		return "System"
 	default:
-		return HumanizeSystemEventID(eventID)
+		return humanizeSystemEventID(eventID)
 	}
 }
 
-func HumanizeSystemEventID(eventID string) string {
+func humanizeSystemEventID(eventID string) string {
 	eventID = strings.TrimSpace(eventID)
 	if eventID == "" {
 		return ""
@@ -107,7 +107,7 @@ func HumanizeSystemEventID(eventID string) string {
 	return strings.Join(parts, " ")
 }
 
-func SystemNotificationSummary(notification SystemNotification) string {
+func systemNotificationSummary(notification SystemNotification) string {
 	summary := strings.TrimSpace(notification.Title)
 	body := strings.TrimSpace(notification.Body)
 	if body == "" {
@@ -181,7 +181,7 @@ func (n *SystemNotifications) Release(msg SystemNotificationFlushMsg) (SystemNot
 // speak for the others.
 func (n *SystemNotifications) Record(notification SystemNotification, count int) SystemNotification {
 	if count > 1 {
-		notification.Title = SystemNotificationTitle(notification.EventID, notification.Channel, count)
+		notification.Title = systemNotificationTitle(notification.EventID, notification.Channel, count)
 		notification.Body = ""
 	}
 	n.Last = &notification

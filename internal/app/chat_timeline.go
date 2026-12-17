@@ -284,6 +284,3 @@ func (t *chatTimeline) noteViewportAppend(drop int) {
 	vp.Append(&t.messages[len(t.messages)-1])
 	vp.noteSynced(t.version)
 }
-
-// QueueReveal records message as animating in under id, the id its rows
-// were enqueued under in revealQueue.

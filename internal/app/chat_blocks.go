@@ -54,19 +54,13 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 		return visibleChatRowsFromBlocks(m, layout, active, rowWidth, height)
 	}
 	viewport.ensure(m, active, layout)
-	total := viewport.TotalRows()
+	// Mirrors visibleRows: scrollOffset counts rows hidden below the
+	// viewport, so the window ends that far from the bottom.
+	blocks, rel, total := viewport.visibleWindow(height, active.timeline.scrollOffset)
 	if total == 0 && active.messageFilters.Active() {
 		return []string{widget.BackgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
 	}
-	if total <= height {
-		blocks, rel := viewport.Window(0, total)
-		return styleChatRowWindow(m, blocks, rowWidth, rel, -1)
-	}
-
-	// Mirrors visibleRows: scrollOffset counts rows hidden below the
-	// viewport, so the window ends that far from the bottom.
-	start := chatWindowStart(total, height, active.timeline.scrollOffset)
-	blocks, rel := viewport.Window(start, height)
+	// A backlog shorter than height ends inside the window, so height bounds both.
 	return styleChatRowWindow(m, blocks, rowWidth, rel, height)
 }
 

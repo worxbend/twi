@@ -27,8 +27,8 @@ const (
 	SplashDuration = 10 * time.Second
 )
 
-// SplashLogo is the full-size startup wordmark.
-var SplashLogo = []string{
+// splashLogo is the full-size startup wordmark.
+var splashLogo = []string{
 	"████████╗██╗    ██╗██╗",
 	"╚══██╔══╝██║    ██║██║",
 	"   ██║   ██║ █╗ ██║██║",
@@ -48,7 +48,7 @@ func SplashLogoForSize(width, height int) []string {
 	if width < 38 || height < 13 {
 		return []string{"╭── ✦ twi ✦ ──╮"}
 	}
-	return SplashLogo
+	return splashLogo
 }
 
 // SplashChatBudget returns how many chat rows the terminal can spare once
@@ -111,18 +111,18 @@ func SplashContentWidth(width int) int {
 	return min(width-2, 54)
 }
 
-// SplashSkipHint tells the user the splash is optional. Ten seconds is a
+// splashSkipHint tells the user the splash is optional. Ten seconds is a
 // long time to look at a progress bar without knowing you can leave, and a
 // skippable wait nobody knows is skippable is just a wait.
-func SplashSkipHint(fraction float64) string {
+func splashSkipHint(fraction float64) string {
 	if fraction < 0.12 {
 		return ""
 	}
 	return "press any key to skip"
 }
 
-// SplashPhaseLabel returns the boot stage label for fraction and channel.
-func SplashPhaseLabel(fraction float64, channel string) string {
+// splashPhaseLabel returns the boot stage label for fraction and channel.
+func splashPhaseLabel(fraction float64, channel string) string {
 	switch {
 	case fraction < 0.22:
 		return "◌ twi · loading palette"
@@ -138,8 +138,8 @@ func SplashPhaseLabel(fraction float64, channel string) string {
 // SplashPhaseLine formats and styles the centered phase status line, appending
 // the skip hint when it fits within contentWidth.
 func SplashPhaseLine(fraction float64, channel string, contentWidth int, muted, canvas string) string {
-	phaseLabel := SplashPhaseLabel(fraction, channel)
-	if hint := SplashSkipHint(fraction); hint != "" && contentWidth >= termtext.Width(phaseLabel)+termtext.Width(hint)+5 {
+	phaseLabel := splashPhaseLabel(fraction, channel)
+	if hint := splashSkipHint(fraction); hint != "" && contentWidth >= termtext.Width(phaseLabel)+termtext.Width(hint)+5 {
 		phaseLabel += "   ·   " + hint
 	}
 	return StyledText(CenteredFittedLine(phaseLabel, contentWidth), muted, canvas, false)

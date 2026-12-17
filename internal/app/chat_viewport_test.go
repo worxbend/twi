@@ -58,11 +58,11 @@ func TestViewportMatchesFullRebuild(t *testing.T) {
 			height := 16 + rng.IntN(20)
 			h.resize(width, height)
 		default:
-			state := activeChannelState(h.m)
-			if len(state.timeline.messages) == 0 {
+			messages := h.messages()
+			if len(messages) == 0 {
 				break
 			}
-			target := state.timeline.messages[rng.IntN(len(state.timeline.messages))]
+			target := messages[rng.IntN(len(messages))]
 			h.send(chatClientModerationMsg{
 				event: twitch.ModerationEvent{
 					Type:            twitch.ModerationMessageDeleted,
@@ -75,31 +75,62 @@ func TestViewportMatchesFullRebuild(t *testing.T) {
 		if step%5 == 4 {
 			h.send(tea.KeyPressMsg{Code: tea.KeyPgUp})
 		}
-		assertViewportMatchesReference(t, h.m, step)
+		assertViewportMatchesReference(t, h, step)
 	}
 }
 
-func assertViewportMatchesReference(t *testing.T, model shellModel, step int) {
+func assertViewportMatchesReference(t *testing.T, h *shellHarness, step int) {
 	t.Helper()
-	layout := model.layout()
-	rows := chatRows(model, layout)
-	if got := chatRowCount(model, layout); got != len(rows) {
+	layout := h.m.layout()
+	rows := chatRows(h.m, layout)
+	if got := chatRowCount(h.m, layout); got != len(rows) {
 		t.Fatalf("step %d: chatRowCount = %d, full rebuild %d", step, got, len(rows))
 	}
 
-	active := activeChannelState(model)
-	offsets := []int{0, 1, 3, active.timeline.scrollOffset, len(rows)}
+	offsets := []int{0, 1, 3, h.scroll(), len(rows)}
 	seen := make(map[int]struct{}, len(offsets))
 	for _, offset := range offsets {
 		if _, ok := seen[offset]; ok {
 			continue
 		}
 		seen[offset] = struct{}{}
-		active.timeline.scrollOffset = offset
+		harnessSetScroll(h, offset)
 		want := visibleRows(rows, layout.chat.contentHeight, offset)
-		got := visibleChatRows(model, layout)
+		got := visibleChatRows(h.m, layout)
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("step %d offset %d: viewport rows differ from the full rebuild (%d rows vs %d)", step, offset, len(got), len(want))
 		}
+	}
+}
+
+// TestAnimatingRowCountMatchesCollectedBlocks pins the count-only walk to the
+// blocks visibleWindow draws while reveals are in flight, and keeps it free
+// of allocations: chatRowCount runs it on several Update paths per message.
+func TestAnimatingRowCountMatchesCollectedBlocks(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "fast"
+	h := newMockHarness(t, "example", cfg, nil)
+	h.resize(100, 24)
+	for i, author := range []string{"alpha", "alpha", "beta", "alpha", "gamma"} {
+		message := mockIncomingMessage("example", fmt.Sprintf("m-%d", i), fmt.Sprintf("line %d from %s with enough text to wrap the column", i, author))
+		message.AuthorLogin, message.DisplayName = author, author
+		h.send(chatArrived(message))
+	}
+	state := h.channel("example")
+	if len(state.timeline.activeOrder) == 0 {
+		t.Fatal("no reveal in flight; the test needs animating messages")
+	}
+	viewport := state.ensureViewport()
+	viewport.ensure(h.m, state, h.m.layout())
+	if got, want := viewport.animatingRowCount(), animatingSpan(viewport.collectAnimating()); got != want {
+		t.Fatalf("animatingRowCount = %d, collected blocks span %d", got, want)
+	}
+	if allocs := testing.AllocsPerRun(20, func() { _ = viewport.animatingRowCount() }); allocs != 0 {
+		t.Fatalf("animatingRowCount allocs = %v, want 0", allocs)
+	}
+	layout := h.m.layout()
+	want := visibleRows(chatRows(h.m, layout), layout.chat.contentHeight, state.timeline.scrollOffset)
+	if got := visibleChatRows(h.m, layout); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("visible rows differ from the full rebuild while animating (%d rows vs %d)", len(got), len(want))
 	}
 }

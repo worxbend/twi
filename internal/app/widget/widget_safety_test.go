@@ -130,16 +130,16 @@ func TestStyleLineSpansWideClustersAndSpans(t *testing.T) {
 }
 
 func TestWidgetCredentialRedactionNilAndRecorderSegment(t *testing.T) {
-	if got := HelixSafeDetail(nil); got != "" {
-		t.Fatalf("HelixSafeDetail(nil) = %q, want empty", got)
+	if got := helixSafeDetail(nil); got != "" {
+		t.Fatalf("helixSafeDetail(nil) = %q, want empty", got)
 	}
-	if got := RedactCredentialText("err \x1boauth:tok\x07"); strings.Contains(got, "tok") || strings.ContainsAny(got, "\x1b\x07") {
-		t.Fatalf("RedactCredentialText = %q, want controls stripped and token redacted", got)
+	if got := redactCredentialText("err \x1boauth:tok\x07"); strings.Contains(got, "tok") || strings.ContainsAny(got, "\x1b\x07") {
+		t.Fatalf("redactCredentialText = %q, want controls stripped and token redacted", got)
 	}
 	tokens := theme.For(theme.DefaultPalette())
-	runs := RecorderSegment(true, errors.New("write \x1boauth:secret-token"), tokens)
+	runs := recorderSegment(true, errors.New("write \x1boauth:secret-token"), tokens)
 	if len(runs) == 0 || strings.Contains(runs[0].Text, "secret-token") || strings.Contains(runs[0].Text, "\x1b") {
-		t.Fatalf("RecorderSegment leaked secret or control: %+v", runs)
+		t.Fatalf("recorderSegment leaked secret or control: %+v", runs)
 	}
 }
 

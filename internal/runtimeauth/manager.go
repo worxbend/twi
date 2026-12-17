@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -206,7 +207,7 @@ func (m *Manager) applyLocked(result auth.TokenValidationResult) error {
 		m.creds.Username = result.Identity.Login
 	}
 	m.identity = result.Identity
-	m.scopes = append([]auth.Scope(nil), result.Scopes...)
+	m.scopes = slices.Clone(result.Scopes)
 	m.validatedAt = m.now()
 	return nil
 }
@@ -232,5 +233,5 @@ func (m *Manager) Credentials() auth.TokenCredentials {
 func (m *Manager) Scopes() []auth.Scope {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return append([]auth.Scope(nil), m.scopes...)
+	return slices.Clone(m.scopes)
 }

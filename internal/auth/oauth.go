@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -67,14 +68,8 @@ var _ LoginFlow = (*TwitchOAuthLoginFlow)(nil)
 // NewTwitchOAuthLoginFlow creates a Twitch OAuth LoginFlow. The returned flow
 // performs no network I/O until CompleteLogin is called.
 func NewTwitchOAuthLoginFlow(cfg TwitchOAuthLoginFlowConfig) *TwitchOAuthLoginFlow {
-	authorizeEndpoint := strings.TrimSpace(cfg.AuthorizeEndpoint)
-	if authorizeEndpoint == "" {
-		authorizeEndpoint = DefaultTwitchOAuthAuthorizeURL
-	}
-	validateEndpoint := strings.TrimSpace(cfg.ValidateEndpoint)
-	if validateEndpoint == "" {
-		validateEndpoint = DefaultTwitchOAuthValidateURL
-	}
+	authorizeEndpoint := cmp.Or(strings.TrimSpace(cfg.AuthorizeEndpoint), DefaultTwitchOAuthAuthorizeURL)
+	validateEndpoint := cmp.Or(strings.TrimSpace(cfg.ValidateEndpoint), DefaultTwitchOAuthValidateURL)
 	requestTimeout := cfg.RequestTimeout
 	if requestTimeout <= 0 {
 		requestTimeout = defaultOAuthRequestTimeout

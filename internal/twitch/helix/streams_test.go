@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -27,7 +27,7 @@ func TestHelixStreamsClientReturnsLiveAndOfflineChannels(t *testing.T) {
 			return
 		}
 		logins := r.URL.Query()["user_login"]
-		if !reflect.DeepEqual(logins, []string{"alpha", "beta"}) {
+		if !slices.Equal(logins, []string{"alpha", "beta"}) {
 			t.Errorf("logins = %#v, want lowercase unique logins", logins)
 			http.Error(w, "bad logins", http.StatusBadRequest)
 			return

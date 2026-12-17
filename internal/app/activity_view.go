@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/app/widget"
-	"github.com/worxbend/twi/internal/termtext"
 )
 
 // activityLogView renders the right-hand activity log column: raids,
@@ -29,9 +28,7 @@ func activityLogView(m shellModel, layout shellLayout) string {
 	for _, entry := range entries {
 		lines = append(lines, activityLogLine(m, entry, contentWidth))
 	}
-	for len(lines) < rows {
-		lines = append(lines, termtext.Fit("", contentWidth))
-	}
+	lines = widget.PadRows(lines, contentWidth, rows)
 	if len(lines) > rows {
 		lines = lines[:rows]
 	}
@@ -62,26 +59,16 @@ func activityLogLine(m shellModel, entry widget.ActivityEntry, width int) string
 		text = "#" + entry.Channel + " " + text
 	}
 
-	var builder strings.Builder
-	used := 0
-	write := func(value, foreground string, bold bool) {
-		value = termtext.Fit(value, min(termtext.Width(value), max(width-used, 0)))
-		if value == "" {
-			return
-		}
-		builder.WriteString(widget.StyledText(value, foreground, m.theme.Surface, bold))
-		used += termtext.Width(value)
-	}
-
+	line := widget.StyledLine{Width: width, Background: m.theme.Surface}
 	if width >= 18 && !entry.At.IsZero() {
-		write(" "+entry.At.Local().Format("15:04"), m.theme.Muted, false)
+		line.Write(" "+entry.At.Local().Format("15:04"), m.theme.Muted, false)
 	}
 	if width >= 12 {
-		write(" "+glyph, color, true)
+		line.Write(" "+glyph, color, true)
 	}
-	write(" "+text, m.theme.Foreground, false)
-	if used < width {
-		builder.WriteString(widget.StyledText(strings.Repeat(" ", width-used), m.theme.Muted, m.theme.Surface, false))
+	line.Write(" "+text, m.theme.Foreground, false)
+	if line.Used < width {
+		line.WriteStyled(widget.StyledText(strings.Repeat(" ", width-line.Used), m.theme.Muted, m.theme.Surface, false))
 	}
-	return builder.String()
+	return line.String()
 }

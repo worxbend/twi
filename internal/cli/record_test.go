@@ -443,3 +443,39 @@ func TestRunRecordReportsStoreCloseFailureOnCleanExit(t *testing.T) {
 		}
 	})
 }
+
+// A stop while the reader is still starting ends `twi record` as it ends
+// `twi consume`: exit 0, no setup_failed or connection_failed diagnostic,
+// and no store opened.
+func TestRunRecordCancelledDuringReaderStartupExitsCleanly(t *testing.T) {
+	t.Parallel()
+	for _, stage := range []string{"open", "run"} {
+		t.Run(stage, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r := newTestRunner(t)
+			r.openReader = func(readerCtx context.Context, _ ReaderRequest) (*chatservice.Service, error) {
+				cancel()
+				if stage == "open" {
+					return nil, fmt.Errorf("resolve channels: %w", readerCtx.Err())
+				}
+				return chatservice.New(chatservice.Config{
+					Channels: twitchtest.MustChannels("alpha"),
+					Validate: func(ctx context.Context) error { return ctx.Err() },
+					Factory:  func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil },
+				})
+			}
+			r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+				t.Error("record opened its store after the reader was cancelled")
+				return nil, errors.New("store opened")
+			}
+			var stdout, stderr bytes.Buffer
+
+			code := r.runRecord(ctx, invocation{args: []string{"--channel", "alpha"}, stdout: &stdout, stderr: &stderr})
+
+			if code != exitOK || stderr.Len() != 0 {
+				t.Fatalf("code = %d, stderr = %q; want %d and no diagnostic", code, stderr.String(), exitOK)
+			}
+		})
+	}
+}

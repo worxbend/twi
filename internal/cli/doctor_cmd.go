@@ -12,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/textsafe"
 )
 
@@ -32,7 +33,7 @@ func (r *runner) runDoctorContext(ctx context.Context, in invocation) exitCode {
 		return exitUsage
 	}
 	if err := parse.ValidateAccount(account); err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, parse.RedactErrorText(err.Error()))
 		return exitUsage
 	}
 	overrides := config.Overrides{ConfigPath: cfgPath}
@@ -60,7 +61,7 @@ func (r *runner) runDoctorContext(ctx context.Context, in invocation) exitCode {
 
 	report := r.buildDoctorReport(ctx, cfg, loadErr)
 	if credentialReportable(credentialStatus) {
-		printDoctorCheck(stdout, credentialFileDoctorCheck(credentialStatus))
+		printDoctorCheck(stdout, credentialFileDoctorCheck(credentialStatus, parse.TwitchRedactor(cfg).WithPlaceholder(doctorRedactedMarker)))
 	}
 	for _, check := range report.Checks {
 		printDoctorCheck(stdout, check)
@@ -84,7 +85,14 @@ func credentialReportable(s credentials.Resolution) bool {
 	return s.Label != "" || s.Location != "" || s.Present || s.StoreErr != nil
 }
 
-func credentialFileDoctorCheck(status credentials.Resolution) doctor.Check {
+// doctorRedactedMarker is the placeholder doctor lines print for a
+// credential, as internal/doctor's checks do.
+const doctorRedactedMarker = "[redacted]"
+
+// credentialFileDoctorCheck reports the credential load in status. redactor
+// removes the configured secrets and credential patterns from a store error
+// while keeping the rest of its text, which names what failed.
+func credentialFileDoctorCheck(status credentials.Resolution, redactor secret.Redactor) doctor.Check {
 	label := strings.TrimSpace(status.Label)
 	if label == "" {
 		label = "credential store"
@@ -98,7 +106,7 @@ func credentialFileDoctorCheck(status credentials.Resolution) doctor.Check {
 		return doctor.Check{
 			Name:   label,
 			Status: doctor.StatusWarn,
-			Detail: fmt.Sprintf("%s load failed: %s; using env/config/defaults", displayLocation, config.RedactDisplayValue(status.StoreErr.Error())),
+			Detail: fmt.Sprintf("%s load failed: %s; using env/config/defaults", displayLocation, redactor.RedactDisplay(status.StoreErr.Error())),
 		}
 	}
 	if status.Present {

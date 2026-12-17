@@ -32,8 +32,7 @@ func TestCredentialSafeErrorKeepsCauseAndRedactsText(t *testing.T) {
 	if !errors.Is(err, errTransportSentinel) {
 		t.Fatalf("GetUsers error = %v, want errors.Is to reach the transport sentinel", err)
 	}
-	var urlErr *url.Error
-	if !errors.As(err, &urlErr) {
+	if _, ok := errors.AsType[*url.Error](err); !ok {
 		t.Fatalf("GetUsers error = %v, want errors.As to reach *url.Error", err)
 	}
 	for _, text := range []string{err.Error(), fmt.Sprintf("%v", err), fmt.Sprintf("%+v", err)} {

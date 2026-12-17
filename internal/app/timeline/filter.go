@@ -266,15 +266,17 @@ func MessageIsSystemNotice(message twitch.ChatMessage) bool {
 // or, for a notice or system message, by its ID and text.
 func MessageIsError(message twitch.ChatMessage) bool {
 	for key, value := range message.RawTags {
-		key = strings.ToLower(strings.TrimSpace(key))
-		value = strings.ToLower(strings.TrimSpace(value))
+		// Keys and values are matched case-insensitively. Only a value whose
+		// key names a marker is lowercased, so the other tags of every
+		// message cost no copy.
+		key = strings.TrimSpace(key)
 		// "twi.kind" was also matched here, against a value its only writer
 		// never produced. These three remain because a caller can construct a
 		// message carrying them, and the filter is meant to honour that.
-		if (key == "level" || key == "severity" || key == "twi_type") && value == "error" {
+		if tagKeyIs(key, "level", "severity", "twi_type") && strings.EqualFold(strings.TrimSpace(value), "error") {
 			return true
 		}
-		if (key == "msg-id" || key == "notice-id" || key == "system-msg") && hasErrorMarker(value) {
+		if tagKeyIs(key, "msg-id", "notice-id", "system-msg") && hasErrorMarker(strings.ToLower(strings.TrimSpace(value))) {
 			return true
 		}
 	}
@@ -282,6 +284,16 @@ func MessageIsError(message twitch.ChatMessage) bool {
 		return false
 	}
 	return hasErrorMarker(strings.ToLower(strings.TrimSpace(message.ID + " " + message.Text)))
+}
+
+// tagKeyIs reports whether key equals one of names, ignoring case.
+func tagKeyIs(key string, names ...string) bool {
+	for _, name := range names {
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // errorMarkers are the substrings that mark a notice or system message as an

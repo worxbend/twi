@@ -37,8 +37,8 @@ func validateModerationTarget(r automation.Record) error {
 
 // moderate applies deletion and reply redaction entirely in SQLite, bounding Go memory.
 func moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
-	if e := validateModerationTarget(r); e != nil {
-		return e
+	if err := validateModerationTarget(r); err != nil {
+		return err
 	}
 	kind := history.KindOf(r)
 	predicate := moderatedKindsSQL
@@ -46,8 +46,8 @@ func moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
 	if history.IsMessageDeletion(kind) {
 		predicate += " AND message_id=? AND message_id<>''"
 		args = append(args, r.TargetMessageID)
-		if _, e := tx.ExecContext(ctx, "INSERT OR IGNORE INTO tombstones VALUES(?,?,?)", r.Channel.Login, r.TargetMessageID, r.EventAt.UnixNano()); e != nil {
-			return e
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO tombstones VALUES(?,?,?)", r.Channel.Login, r.TargetMessageID, r.EventAt.UnixNano()); err != nil {
+			return err
 		}
 	} else {
 		userID, userLogin := "", ""
@@ -65,22 +65,22 @@ func moderate(ctx context.Context, tx *sql.Tx, r automation.Record) error {
 		// SQLite keeps the narrower event_author_id/event_author_login index.
 		predicate += timePredicate
 		args = append(args, r.EventAt.UnixNano())
-		if _, e := tx.ExecContext(ctx, "INSERT INTO moderation_boundaries VALUES(?,?,?,?) ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)", r.Channel.Login, userID, userLogin, r.EventAt.UnixNano()); e != nil {
-			return e
+		if _, err := tx.ExecContext(ctx, "INSERT INTO moderation_boundaries VALUES(?,?,?,?) ON CONFLICT(channel,user_id,user_login) DO UPDATE SET before_at=MAX(before_at,excluded.before_at)", r.Channel.Login, userID, userLogin, r.EventAt.UnixNano()); err != nil {
+			return err
 		}
 	}
-	if _, e := tx.ExecContext(ctx, tombstoneRowsSQL+" FROM events WHERE "+predicate+" AND message_id<>''", append([]any{r.EventAt.UnixNano()}, args...)...); e != nil {
-		return e
+	if _, err := tx.ExecContext(ctx, tombstoneRowsSQL+" FROM events WHERE "+predicate+" AND message_id<>''", append([]any{r.EventAt.UnixNano()}, args...)...); err != nil {
+		return err
 	}
-	if _, e := tx.ExecContext(ctx, redactRowsSQL(predicate), args...); e != nil {
-		return e
+	if _, err := tx.ExecContext(ctx, redactRowsSQL(predicate), args...); err != nil {
+		return err
 	}
 	parents, parentArgs := replyParents(r, predicate, args)
 	if parents == "" {
 		return nil
 	}
-	_, e := tx.ExecContext(ctx, replyPreviewsSQL(parents), append([]any{r.Channel.Login}, parentArgs...)...)
-	return e
+	_, err := tx.ExecContext(ctx, replyPreviewsSQL(parents), append([]any{r.Channel.Login}, parentArgs...)...)
+	return err
 }
 
 // replyParents selects the message ids whose stored replies lose their parent

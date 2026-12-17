@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ import (
 
 // TestSiteDrift fails when site/index.html teaches a theme count, a key, a
 // swatch, or a release note the code no longer has. The site may show a
-// subset of keyBindings; it may not invent a chord.
+// subset of widget.KeyBindings; it may not invent a chord.
 func TestSiteDrift(t *testing.T) {
 	page := readSiteIndex(t)
 	presetCount := len(theme.PresetNames())
@@ -106,7 +107,7 @@ func assertSiteKeyRows(t *testing.T, page string) {
 			continue
 		}
 		if !siteChordIsDocumented(chord) {
-			t.Errorf("keyrow %q is not in keyBindings", chord)
+			t.Errorf("keyrow %q is not in widget.KeyBindings", chord)
 		}
 	}
 }
@@ -162,11 +163,11 @@ func htmlSection(page, id string) (string, bool) {
 		return "", false
 	}
 	rest := page[start:]
-	end := strings.Index(rest, "</section>")
-	if end < 0 {
+	before, _, ok := strings.Cut(rest, "</section>")
+	if !ok {
 		return "", false
 	}
-	return rest[:end], true
+	return before, true
 }
 
 func firstHeading(section string) (string, bool) {
@@ -228,12 +229,7 @@ func slashSeparatedAlternative(keys, chord string) bool {
 	if keys == "[/]" || keys == "</>" || !strings.Contains(keys, "/") {
 		return false
 	}
-	for _, alt := range strings.Split(keys, "/") {
-		if alt == chord {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(strings.Split(keys, "/"), chord)
 }
 
 type siteThemeCard struct {
@@ -243,7 +239,7 @@ type siteThemeCard struct {
 
 func siteThemeCards(section string) []siteThemeCard {
 	var cards []siteThemeCard
-	for _, line := range strings.Split(section, "\n") {
+	for line := range strings.SplitSeq(section, "\n") {
 		if !strings.Contains(line, `class="theme"`) {
 			continue
 		}

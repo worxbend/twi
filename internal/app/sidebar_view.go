@@ -58,9 +58,7 @@ func sidebarView(m shellModel, layout shellLayout) string {
 	if total == 0 {
 		lines = append(lines, termtext.Fit(" (none open)", contentWidth))
 	}
-	for len(lines) < rows {
-		lines = append(lines, termtext.Fit("", contentWidth))
-	}
+	lines = widget.PadRows(lines, contentWidth, rows)
 	if len(lines) > rows {
 		lines = lines[:rows]
 	}
@@ -146,27 +144,17 @@ func sidebarChannelLine(m shellModel, state *channelState, active bool, contentW
 		budget = contentWidth - closeWidth
 	}
 
-	var b strings.Builder
-	used := 0
-	write := func(value, foreground string, bold bool) {
-		value = termtext.Fit(value, min(termtext.Width(value), max(budget-used, 0)))
-		if value == "" {
-			return
-		}
-		b.WriteString(widget.StyledText(value, foreground, m.theme.Surface, bold))
-		used += termtext.Width(value)
-	}
-
-	write(marker, m.theme.Foreground, false)
-	write(" "+status, statusColor, true)
-	write(" #"+state.name, m.theme.Foreground, false)
-	write(suffix, m.theme.Muted, false)
+	line := widget.StyledLine{Width: budget, Background: m.theme.Surface}
+	line.Write(marker, m.theme.Foreground, false)
+	line.Write(" "+status, statusColor, true)
+	line.Write(" #"+state.name, m.theme.Foreground, false)
+	line.Write(suffix, m.theme.Muted, false)
 
 	if drawClose {
-		b.WriteString(widget.BackgroundSpaces(budget-used, m.theme.Surface))
-		b.WriteString(widget.StyledText(sidebarCloseAffordance, m.theme.Muted, m.theme.Surface, false))
+		line.WriteStyled(widget.BackgroundSpaces(budget-line.Used, m.theme.Surface))
+		line.WriteStyled(widget.StyledText(sidebarCloseAffordance, m.theme.Muted, m.theme.Surface, false))
 	} else {
-		b.WriteString(widget.BackgroundSpaces(contentWidth-used, m.theme.Surface))
+		line.WriteStyled(widget.BackgroundSpaces(contentWidth-line.Used, m.theme.Surface))
 	}
-	return b.String()
+	return line.String()
 }

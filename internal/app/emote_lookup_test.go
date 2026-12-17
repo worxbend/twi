@@ -3,7 +3,6 @@ package app
 import (
 	"testing"
 
-	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
@@ -68,7 +67,7 @@ func TestScheduleEmoteIndexLookupResolvesAndSkipsWhenCached(t *testing.T) {
 
 func TestApplyEmoteIndexResultPreservesVisibleSelectionsByName(t *testing.T) {
 	model := newLiveModelWithClockAndOptions("alpha", config.Default(), livechattest.NewFake(1), nil, ClientOptions{})
-	model.overlays.emotePicker = emotePickerState{FilterList: widget.FilterList{Selected: 4}}
+	model.overlays.emotePicker = emotePickerState{Selected: 4}
 	model.overlays.active = overlayEmotes
 	applyEmoteIndexResult(&model, emoteIndexResolvedMsg{
 		channel: "alpha",

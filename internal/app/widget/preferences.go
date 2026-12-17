@@ -33,15 +33,15 @@ type PreferenceSaving struct {
 	// seq is the newest save the shell asked for.
 	seq uint64
 	// writer is shared by every copy of the model; nil means no store.
-	writer *PreferenceWriter
+	writer *preferenceWriter
 }
 
-// PreferenceWriter runs saves one at a time and never writes a snapshot older
+// preferenceWriter runs saves one at a time and never writes a snapshot older
 // than one it already tried. Bubble Tea runs commands concurrently, so two
 // quick toggles may reach the store in either order; each save carries the
 // whole snapshot, so skipping the older one loses nothing. It also tries each
 // snapshot at most once, so the save on exit never repeats a command's save.
-type PreferenceWriter struct {
+type preferenceWriter struct {
 	store  PreferencesStore
 	mu     sync.Mutex
 	newest uint64
@@ -53,7 +53,7 @@ func NewPreferenceSaving(store PreferencesStore) PreferenceSaving {
 	if store == nil {
 		return PreferenceSaving{}
 	}
-	return PreferenceSaving{writer: &PreferenceWriter{store: store}}
+	return PreferenceSaving{writer: &preferenceWriter{store: store}}
 }
 
 // Save returns the command that saves prefs and reports the outcome under
@@ -69,7 +69,7 @@ func (s *PreferenceSaving) Save(label string, prefs config.UIPreferences) tea.Cm
 	}
 }
 
-func (w *PreferenceWriter) Write(seq uint64, prefs config.UIPreferences) error {
+func (w *preferenceWriter) Write(seq uint64, prefs config.UIPreferences) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	switch {

@@ -45,8 +45,9 @@ func (e storedEvent) decode(uuid string) (history.StoredRecord, error) {
 
 // decodeEvents decodes every row of a protectedPayloadColumns select from the
 // store with uuid. A scan or decode error discards the rows read so far; an
-// iteration error returns them with it.
-func decodeEvents(rows *sql.Rows, uuid string) ([]history.StoredRecord, error) {
+// iteration error returns them with it. sizeHint, an upper bound on the rows,
+// sizes the result on the first row, so a query with no rows stays nil.
+func decodeEvents(rows *sql.Rows, uuid string, sizeHint int) ([]history.StoredRecord, error) {
 	var out []history.StoredRecord
 	for rows.Next() {
 		var e storedEvent
@@ -56,6 +57,9 @@ func decodeEvents(rows *sql.Rows, uuid string) ([]history.StoredRecord, error) {
 		r, err := e.decode(uuid)
 		if err != nil {
 			return nil, err
+		}
+		if out == nil {
+			out = make([]history.StoredRecord, 0, sizeHint)
 		}
 		out = append(out, r)
 	}

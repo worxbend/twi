@@ -1,15 +1,17 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/worxbend/twi/internal/secret"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // DeviceLoginFlow obtains user consent without a browser on the local machine.
@@ -44,11 +46,11 @@ type TwitchDeviceLogin struct {
 	wait     func(context.Context, time.Duration) error
 }
 
+// NewTwitchDeviceLogin builds the device flow on an OAuth flow from
+// cfg.OAuth, whose HTTP client, timeout and clock it shares. It performs no
+// network I/O until BeginDevice.
 func NewTwitchDeviceLogin(cfg DeviceLoginConfig) *TwitchDeviceLogin {
-	endpoint := cfg.DeviceEndpoint
-	if endpoint == "" {
-		endpoint = "https://id.twitch.tv/oauth2/device"
-	}
+	endpoint := cmp.Or(cfg.DeviceEndpoint, "https://id.twitch.tv/oauth2/device")
 	wait := cfg.Wait
 	if wait == nil {
 		wait = func(ctx context.Context, interval time.Duration) error {

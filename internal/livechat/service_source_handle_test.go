@@ -349,8 +349,7 @@ func TestServiceChatSourceModerationWaitIsBounded(t *testing.T) {
 			t.Fatal("handle returned at once while the moderation stream was full, want a bounded wait")
 		default:
 		}
-		time.Sleep(moderationDeliveryTimeout)
-		synctest.Wait()
+		synctest.Sleep(moderationDeliveryTimeout)
 		select {
 		case <-done:
 		default:

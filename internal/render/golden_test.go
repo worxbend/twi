@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,9 @@ const rowsGoldenPath = "testdata/rows.golden"
 // goldenNow anchors every relative timestamp and author-meta duration in the
 // golden, so the file does not depend on when the test runs.
 var goldenNow = time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC)
+
+// goldenClock is the timestamp of most golden messages.
+var goldenClock = goldenNow.Add(-18 * time.Minute)
 
 type goldenFixture struct {
 	name           string
@@ -78,39 +82,61 @@ func goldenOptions(layout display.LayoutMode, width int, fixture goldenFixture) 
 	return opts
 }
 
+// goldenFixtures lists every golden message in the order the golden file
+// records them.
 func goldenFixtures() []goldenFixture {
-	clock := goldenNow.Add(-18 * time.Minute)
-	chat := func(text string) twitch.ChatMessage {
-		return twitch.ChatMessage{
-			Timestamp:   clock,
-			AuthorID:    "1001",
-			AuthorLogin: "twibot",
-			DisplayName: "TwiBot",
-			Type:        twitch.MessageTypeChat,
-			Text:        text,
-		}
-	}
+	return slices.Concat(goldenCoreFixtures(), goldenRichFixtures())
+}
 
-	plain := chat("hello chat, how is everyone doing tonight?")
+// goldenChat is a chat message from TwiBot at goldenClock.
+func goldenChat(text string) twitch.ChatMessage {
+	return twitch.ChatMessage{
+		Timestamp:   goldenClock,
+		AuthorID:    "1001",
+		AuthorLogin: "twibot",
+		DisplayName: "TwiBot",
+		Type:        twitch.MessageTypeChat,
+		Text:        text,
+	}
+}
+
+// goldenCoreFixtures covers the message types and states: chat, action,
+// notice, system, deleted, reply and first message.
+func goldenCoreFixtures() []goldenFixture {
+	plain := goldenChat("hello chat, how is everyone doing tonight?")
 	plain.Badges = []twitch.Badge{{SetID: "broadcaster", ID: "1"}, {SetID: "subscriber", ID: "12"}}
 
-	action := chat("dances wildly across the stage")
+	action := goldenChat("dances wildly across the stage")
 	action.Type = twitch.MessageTypeAction
 
-	notice := twitch.ChatMessage{Timestamp: clock, Type: twitch.MessageTypeNotice, Text: "Now hosting example."}
+	notice := twitch.ChatMessage{Timestamp: goldenClock, Type: twitch.MessageTypeNotice, Text: "Now hosting example."}
 	system := twitch.ChatMessage{Type: twitch.MessageTypeSystem, Text: "connected to #example"}
 
-	deleted := chat("this message was removed")
+	deleted := goldenChat("this message was removed")
 	deleted.Deleted = true
 
-	reply := chat("@viewer yes it is")
+	reply := goldenChat("@viewer yes it is")
 	reply.Timestamp = goldenNow.Add(-2 * time.Minute)
 	reply.Reply = &twitch.Reply{ParentAuthor: "Viewer", ParentText: "is   the\nstream live?"}
 
-	first := chat("hi everyone, first time here")
+	first := goldenChat("hi everyone, first time here")
 	first.FirstMessage = true
 
-	ircEmotes := chat("Kappa hello Kappa PogChamp")
+	return []goldenFixture{
+		{name: "plain", msg: plain},
+		{name: "action", msg: action},
+		{name: "notice", msg: notice},
+		{name: "system", msg: system},
+		{name: "deleted", msg: deleted},
+		{name: "reply", msg: reply},
+		{name: "first-message", msg: first},
+	}
+}
+
+// goldenRichFixtures covers message bodies and author context: emote ranges,
+// EventSub fragments, emoji, CJK text, mentions, author meta and grouping.
+func goldenRichFixtures() []goldenFixture {
+	ircEmotes := goldenChat("Kappa hello Kappa PogChamp")
 	ircEmotes.Emotes = []twitch.Emote{
 		{ID: "25", Name: "Kappa", Start: 12, End: 16},
 		{ID: "25", Name: "Kappa", Start: 0, End: 4},
@@ -118,7 +144,7 @@ func goldenFixtures() []goldenFixture {
 		{ID: "99", Name: "OutOfRange", Start: 30, End: 34},
 	}
 
-	eventSub := chat("")
+	eventSub := goldenChat("")
 	eventSub.Fragments = []twitch.MessageFragment{
 		{Type: twitch.FragmentText, Text: "gg "},
 		{Type: twitch.FragmentMention, Text: "@streamer"},
@@ -132,31 +158,24 @@ func goldenFixtures() []goldenFixture {
 		{Type: twitch.FragmentBits, Text: "cheer100", Bits: 100},
 	}
 
-	cjk := chat("こんにちは世界、今日はいい天気ですね")
+	cjk := goldenChat("こんにちは世界、今日はいい天気ですね")
 	cjk.AuthorLogin = "nihongo_user"
 	cjk.DisplayName = "日本語ユーザー"
 
 	return []goldenFixture{
-		{name: "plain", msg: plain},
-		{name: "action", msg: action},
-		{name: "notice", msg: notice},
-		{name: "system", msg: system},
-		{name: "deleted", msg: deleted},
-		{name: "reply", msg: reply},
-		{name: "first-message", msg: first},
 		{name: "irc-emote-range", msg: ircEmotes},
 		{name: "eventsub-fragments", msg: eventSub},
-		{name: "emoji", msg: chat("hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️")},
+		{name: "emoji", msg: goldenChat("hi ☕️ 👍🏽 👩\u200d💻 🇺🇸 ♥️")},
 		{name: "cjk", msg: cjk},
-		{name: "mention-in-email", msg: chat("mail me at someone@example.com or ping @mod_team")},
-		{name: "author-meta", msg: chat("back again"), meta: AuthorMeta{
+		{name: "mention-in-email", msg: goldenChat("mail me at someone@example.com or ping @mod_team")},
+		{name: "author-meta", msg: goldenChat("back again"), meta: AuthorMeta{
 			Role:             "mod",
 			SubscribedMonths: 14,
 			FollowKnown:      true,
 			FollowsSince:     goldenNow.Add(-400 * 24 * time.Hour),
 			FirstSeen:        goldenNow.Add(-3 * time.Hour),
 		}},
-		{name: "continues-group", msg: chat("and one more thing"), continuesGroup: true},
+		{name: "continues-group", msg: goldenChat("and one more thing"), continuesGroup: true},
 	}
 }
 

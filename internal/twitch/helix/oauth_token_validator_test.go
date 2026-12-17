@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +52,7 @@ func TestOAuthTokenValidatorSuccess(t *testing.T) {
 	if result.Identity != (auth.TokenIdentity{UserID: "42", Login: "viewer"}) {
 		t.Fatalf("identity = %#v, want viewer identity", result.Identity)
 	}
-	if !reflect.DeepEqual(result.Scopes, []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}) {
+	if !slices.Equal(result.Scopes, []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}) {
 		t.Fatalf("scopes = %#v, want IRC scopes", result.Scopes)
 	}
 	if len(result.MissingScopes) != 0 {
@@ -130,7 +130,7 @@ func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 			if result.Status != tt.wantStatus {
 				t.Fatalf("status = %q, want %q; result=%#v", result.Status, tt.wantStatus, result)
 			}
-			if tt.wantMissing != nil && !reflect.DeepEqual(result.MissingScopes, tt.wantMissing) {
+			if tt.wantMissing != nil && !slices.Equal(result.MissingScopes, tt.wantMissing) {
 				t.Fatalf("missing scopes = %#v, want %#v", result.MissingScopes, tt.wantMissing)
 			}
 			if tt.wantDetail != "" && !strings.Contains(result.Detail, tt.wantDetail) {

@@ -215,8 +215,13 @@ func liveTokenValidationDetail(validation auth.TokenValidationResult, fallback s
 // redactChatError strips terminal controls and redacts configured secrets,
 // credential patterns, and strict markers from err for stderr display.
 func redactChatError(cfg config.Config, err error) string {
+	return redactChatErrorWith(parse.TwitchRedactor(cfg), err)
+}
+
+// redactChatErrorWith is redactChatError over redactor's secrets.
+func redactChatErrorWith(redactor secret.Redactor, err error) string {
 	if err == nil {
 		return ""
 	}
-	return config.RedactDisplayValue(parse.TwitchRedactor(cfg).RedactDisplay(err.Error()))
+	return config.RedactDisplayValue(redactor.RedactDisplay(err.Error()))
 }

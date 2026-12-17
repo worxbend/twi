@@ -45,6 +45,10 @@ type HistorySource struct {
 
 var _ Source = (*HistorySource)(nil)
 
+// NewHistorySource opens the store through open, replays up to tail
+// messages per channel (a default when tail <= 0, capped at
+// historyMaxTail), then follows new records until ctx ends or Close. The
+// caller owns the source and must Close it.
 func NewHistorySource(ctx context.Context, open HistoryOpener, channels []string, tail int) (*HistorySource, error) {
 	if open == nil {
 		return nil, errors.New("history attachment requires store opener")
@@ -76,6 +80,9 @@ func NewHistorySource(ctx context.Context, open HistoryOpener, channels []string
 	go source.run(run, feed, channels, boundary)
 	return source, nil
 }
+
+// Messages, ConnectionStates and Moderations are closed when the source's
+// goroutine ends. Close stops it and waits for it; it is idempotent.
 func (c *HistorySource) Messages() <-chan twitch.ChatMessage        { return c.messages }
 func (c *HistorySource) ConnectionStates() <-chan ConnectionState   { return c.states }
 func (c *HistorySource) Moderations() <-chan twitch.ModerationEvent { return c.moderations }

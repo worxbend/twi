@@ -232,14 +232,6 @@ func railGlyph(block chatRowBlock, rowIndex, rowCount int) string {
 	return "│"
 }
 
-// messageGroupAuthorLabel is the name a group header names its box after, or
-// "" for messages with no real author (notices, twi's own status lines) --
-// messageGroupSeparatorString falls back to a plain rule for those rather
-// than titling a box with nobody's name.
-func messageGroupAuthorLabel(message twitch.ChatMessage) string {
-	return message.AuthorLabel()
-}
-
 // messageGroupSeparatorString draws the rule that opens a message group:
 // a titled header naming the author when there is one to name and the pane
 // is wide enough, or the bare horizontal rule it has always been otherwise.
@@ -260,7 +252,10 @@ func messageGroupSeparatorColored(m shellModel, block chatRowBlock, colors block
 	if rowWidth <= 0 {
 		return ""
 	}
-	label := messageGroupAuthorLabel(blockMessage(block))
+	// A message with no real author (notices, twi's own status lines) has
+	// no label: the header falls back to a plain rule rather than titling a
+	// box with nobody's name.
+	label := blockMessage(block).AuthorLabel()
 	if label == "" || colors.authorColor == "" {
 		label, colors.authorColor, colors.background = "", "", ""
 	}

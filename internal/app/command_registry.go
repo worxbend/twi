@@ -48,7 +48,7 @@ func paletteRelayout(action func(*shellModel)) func(*shellModel) tea.Cmd {
 
 // staticPaletteCommands returns the palette rows that do not depend on the
 // shell's state, in the order the palette lists them. Each shortcut must name
-// a key in keyBindings; TestPaletteShortcutsAreDocumented fails otherwise.
+// a key in widget.KeyBindings; TestPaletteShortcutsAreDocumented fails otherwise.
 //
 // sync.Once builds the table on first use because a package-level var
 // initializer cannot: several runs open or close an overlay, the overlay

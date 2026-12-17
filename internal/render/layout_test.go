@@ -268,14 +268,14 @@ func TestAllLayoutsRespectWidthBudget(t *testing.T) {
 
 	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 		for width := MinimumWidth; width <= 100; width++ {
-			opts := Options{Settings: Settings{
+			opts := Options{
 				Width:           width,
 				Palette:         theme.DefaultPalette(),
 				Assets:          FallbackAssetOptions(),
 				Layout:          layout,
 				HighlightEmotes: true,
 				FullUsername:    true,
-			}}
+			}
 			for _, row := range Rows(msg, opts) {
 				if got := row.Width(); got > width {
 					t.Fatalf("layout %q at width %d produced a %d-cell row: %q", layout, width, got, row.Plain())

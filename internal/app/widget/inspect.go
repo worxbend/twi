@@ -43,7 +43,7 @@ func InspectEmptyLines(width, height int) []string {
 		" Inspect: no selected message",
 		" Select with up/down or click a message, then press i.",
 	}
-	return FitInspectLines(lines, width, height)
+	return fitInspectLines(lines, width, height)
 }
 
 // InspectMessageLines formats the redacted diagnostic view of message and its
@@ -64,7 +64,7 @@ func InspectMessageLines(message twitch.ChatMessage, rawTags map[string]string, 
 		lines = append(lines, InspectReplyLine(message.Reply))
 	}
 	if len(message.Fragments) > 0 {
-		lines = append(lines, InspectFragmentsLine(message.Fragments))
+		lines = append(lines, inspectFragmentsLine(message.Fragments))
 	}
 	if len(message.Emotes) > 0 {
 		lines = append(lines, InspectEmotesLine(message.Emotes))
@@ -72,12 +72,12 @@ func InspectMessageLines(message twitch.ChatMessage, rawTags map[string]string, 
 	if strings.TrimSpace(message.Text) != "" {
 		lines = append(lines, "text: "+RedactDiagnosticText(compactDiagnosticText(message.Text)))
 	}
-	return FitInspectLines(lines, width, height)
+	return fitInspectLines(lines, width, height)
 }
 
-// FitInspectLines clamps lines to at most height entries, redacts control
+// fitInspectLines clamps lines to at most height entries, redacts control
 // characters and credentials on each line, and fits every line to width cells.
-func FitInspectLines(lines []string, width, height int) []string {
+func fitInspectLines(lines []string, width, height int) []string {
 	if height <= 0 {
 		return nil
 	}
@@ -183,8 +183,8 @@ func InspectReplyLine(reply *twitch.Reply) string {
 	return "reply: " + strings.Join(parts, " ")
 }
 
-// InspectFragmentsLine formats parsed message fragments and their asset refs.
-func InspectFragmentsLine(fragments []twitch.MessageFragment) string {
+// inspectFragmentsLine formats parsed message fragments and their asset refs.
+func inspectFragmentsLine(fragments []twitch.MessageFragment) string {
 	parts := make([]string, 0, len(fragments))
 	for _, fragment := range fragments {
 		label := string(fragment.Type)

@@ -32,7 +32,7 @@ func TestChatTimestampsAdvanceWithAnimationOff(t *testing.T) {
 		if row := chatRowWith(t, h.chatRows(), "hello there"); !strings.Contains(row, "now ") {
 			t.Fatalf("new message row = %q, want the relative timestamp \"now\"", row)
 		}
-		time.Sleep(2 * time.Minute)
+		synctest.Sleep(2 * time.Minute)
 		if row := chatRowWith(t, h.chatRows(), "hello there"); !strings.Contains(row, "2m ") {
 			t.Fatalf("row two minutes later = %q, want the relative timestamp \"2m\"", row)
 		}
@@ -54,8 +54,8 @@ func chatRowWith(t *testing.T, rows []string, text string) string {
 // the pane shows one "too narrow" line and hides the transcript. At and above
 // it, the message is drawn and every painted row fills the pane width.
 func TestChatContentWidths(t *testing.T) {
-	model := newMockModel("example", config.Default())
-	activeChannelState(model).timeline.seedSettled([]twitch.ChatMessage{{
+	h := newMockHarness(t, "example", config.Default(), nil)
+	harnessSeedSettled(h, []twitch.ChatMessage{{
 		ID:          "narrow-1",
 		Channel:     "example",
 		Timestamp:   time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC),
@@ -68,11 +68,11 @@ func TestChatContentWidths(t *testing.T) {
 	for contentWidth := 1; contentWidth <= 12; contentWidth++ {
 		t.Run(fmt.Sprintf("content-%02d", contentWidth), func(t *testing.T) {
 			layout, rowWidth := layoutWithContentWidth(contentWidth)
-			if got := chatMessageContentWidth(model, layout); got != contentWidth {
+			if got := chatMessageContentWidth(h.m, layout); got != contentWidth {
 				t.Fatalf("chatMessageContentWidth = %d, want %d", got, contentWidth)
 			}
 
-			rows := chatRows(model, layout)
+			rows := chatRows(h.m, layout)
 			plain := ansi.Strip(strings.Join(rows, "\n"))
 			if contentWidth < render.MinimumWidth {
 				if len(rows) != 1 {

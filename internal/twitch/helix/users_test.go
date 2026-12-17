@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -37,12 +36,12 @@ func TestHelixUsersClientSuccessBatchesIDsAndLogins(t *testing.T) {
 		}
 		ids := r.URL.Query()["id"]
 		logins := r.URL.Query()["login"]
-		if !reflect.DeepEqual(ids, []string{"42", "99"}) {
+		if !slices.Equal(ids, []string{"42", "99"}) {
 			t.Errorf("ids = %#v, want 42 and 99 once", ids)
 			http.Error(w, "bad ids", http.StatusBadRequest)
 			return
 		}
-		if !reflect.DeepEqual(logins, []string{"viewer", "mod"}) {
+		if !slices.Equal(logins, []string{"viewer", "mod"}) {
 			t.Errorf("logins = %#v, want lowercase unique logins", logins)
 			http.Error(w, "bad logins", http.StatusBadRequest)
 			return

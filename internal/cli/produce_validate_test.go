@@ -18,8 +18,8 @@ import (
 // "invalid record identifier" for a reply, checked after the text).
 func TestValidateProducerInputPinsItsMessages(t *testing.T) {
 	t.Parallel()
-	irc := producerOptions{producerAuth: producerAuth{transport: automation.TransportIRC}, producerInput: producerInput{inputFormat: "lines", action: true}}
-	jsonl := producerOptions{producerAuth: producerAuth{transport: automation.TransportHelix}, producerInput: producerInput{inputFormat: "jsonl"}, dataOptions: dataOptions{channels: parse.StringList{"alpha"}}}
+	irc := producerOptions{transport: automation.TransportIRC, inputFormat: "lines", action: true}
+	jsonl := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl", channels: parse.StringList{"alpha"}}
 	for _, tt := range []struct {
 		name, raw    string
 		o            producerOptions

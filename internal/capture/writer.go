@@ -181,8 +181,7 @@ func (w *writer) overflow(ctx context.Context, e chatservice.Event) error {
 	for channel := range w.ready {
 		gap := history.Gap{Channel: channel, Start: e.Since, End: e.At.Add(time.Nanosecond), Cause: string(e.Gap)}
 		if len(w.ready) == 1 && e.Lost > 0 {
-			lost := int64(e.Lost)
-			gap.Lost = &lost
+			gap.Lost = new(int64(e.Lost))
 		}
 		if err := w.store.AddGap(ctx, gap); err != nil {
 			return err

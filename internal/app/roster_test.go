@@ -51,7 +51,7 @@ func TestMembershipBurstCollapsesIntoOneSummaryRow(t *testing.T) {
 	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 
 	const joins = 40
-	for i := 0; i < joins; i++ {
+	for i := range joins {
 		applyMembershipEvent(&model, twitch.MembershipEvent{
 			Type:    twitch.MembershipJoin,
 			Channel: "alpha",

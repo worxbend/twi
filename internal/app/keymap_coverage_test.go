@@ -10,7 +10,7 @@ import (
 	"github.com/worxbend/twi/internal/app/widget"
 )
 
-// bindingForKeys finds an entry of the keyBindings table by its Keys value -
+// bindingForKeys finds an entry of the widget.KeyBindings table by its Keys value -
 // the exact string the table uses, such as "ctrl+e" or "1-4". It lives here
 // because the coverage tests below are the only thing that looks a binding up
 // this way; the shell itself dispatches on the key, never on the table.
@@ -75,7 +75,7 @@ func TestEveryHandledCtrlKeyIsDocumented(t *testing.T) {
 		if exempt[key] || documented[key] {
 			continue
 		}
-		t.Errorf("%s is handled in %s but is not in keyBindings, so it appears in no help surface", key, file)
+		t.Errorf("%s is handled in %s but is not in widget.KeyBindings, so it appears in no help surface", key, file)
 	}
 }
 
@@ -84,7 +84,7 @@ func TestEveryHandledCtrlKeyIsDocumented(t *testing.T) {
 func TestCompactFooterOnlyNamesDocumentedKeys(t *testing.T) {
 	for _, entry := range widget.CompactFooter {
 		if _, ok := bindingForKeys(entry.Keys); !ok {
-			t.Errorf("compact footer names %q, which is not in keyBindings", entry.Keys)
+			t.Errorf("compact footer names %q, which is not in widget.KeyBindings", entry.Keys)
 		}
 	}
 }
@@ -123,7 +123,7 @@ var (
 // TestEveryContextualKeyIsDocumented extends the ctrl-key guard to the
 // surfaces with keys of their own (FEAT-024). The sidebar's j/k/l/h/x/d and
 // the Stream Info tab's ctrl+s were handled but named by no help surface.
-// Every key a surface's handler switches on must now be in keyBindings under
+// Every key a surface's handler switches on must now be in widget.KeyBindings under
 // that surface's context, so its footer names it.
 func TestEveryContextualKeyIsDocumented(t *testing.T) {
 	// The arrows move in every list and the editing keys work in every input,
@@ -157,7 +157,7 @@ func TestEveryContextualKeyIsDocumented(t *testing.T) {
 					key = label
 				}
 				if !exempt[key] && !documented[key] {
-					t.Errorf("%s handles %q, but keyBindings has no such key in its context", surface.file, key)
+					t.Errorf("%s handles %q, but widget.KeyBindings has no such key in its context", surface.file, key)
 				}
 			}
 		}
@@ -174,7 +174,7 @@ func documentedKeysIn(context widget.KeyContext) map[string]bool {
 		if binding.Context != context {
 			continue
 		}
-		for _, key := range strings.Split(binding.Keys, "/") {
+		for key := range strings.SplitSeq(binding.Keys, "/") {
 			keys[strings.TrimSpace(key)] = true
 		}
 	}
@@ -216,7 +216,7 @@ func TestCommandPaletteReachesEveryDisplayKey(t *testing.T) {
 // TestPaletteShortcutsAreDocumented keeps the palette's shortcut column from
 // naming a binding the keymap does not have. Every command row must show a
 // shortcut, and each key of a composite label ("q / ctrl+c") must be in
-// keyBindings. Channel rows are the only exemption: their column shows the
+// widget.KeyBindings. Channel rows are the only exemption: their column shows the
 // channel ("#name", or "active"), not a key.
 func TestPaletteShortcutsAreDocumented(t *testing.T) {
 	model := chatModelWithMessages(t, 1, nil)
@@ -225,9 +225,9 @@ func TestPaletteShortcutsAreDocumented(t *testing.T) {
 		if command.channel != "" {
 			continue
 		}
-		for _, key := range strings.Split(command.shortcut, " / ") {
+		for key := range strings.SplitSeq(command.shortcut, " / ") {
 			if !documented[key] {
-				t.Errorf("palette entry %q advertises %q, which is not in keyBindings", command.title, key)
+				t.Errorf("palette entry %q advertises %q, which is not in widget.KeyBindings", command.title, key)
 			}
 		}
 	}
@@ -253,7 +253,7 @@ func TestEveryLeaderChordIsDocumented(t *testing.T) {
 	for chord, what := range chords {
 		key := "space " + string(chord)
 		if !documented[key] {
-			t.Errorf("leader chord %q (%s) is not in keyBindings, so the help never mentions it", key, what)
+			t.Errorf("leader chord %q (%s) is not in widget.KeyBindings, so the help never mentions it", key, what)
 		}
 	}
 }
@@ -264,7 +264,7 @@ func TestPaneSizingKeysAreDocumented(t *testing.T) {
 	documented := documentedKeys()
 	for _, key := range []string{"<", ">", "="} {
 		if !documented[key] {
-			t.Errorf("pane key %q is handled but not documented in keyBindings", key)
+			t.Errorf("pane key %q is handled but not documented in widget.KeyBindings", key)
 		}
 	}
 }

@@ -45,37 +45,37 @@ func sidebarVisibleFor(m shellModel, width, chatHeight int) bool {
 	case sidebarHidden:
 		return false
 	default:
-		return len(m.channels.channelNames()) >= 2
+		return m.channels.channelCount() >= 2
 	}
 }
 
 // clampSidebarSelection keeps the highlighted sidebar row inside the open
 // channel list as channels are opened and closed.
 func clampSidebarSelection(m *shellModel) {
-	names := m.channels.channelNames()
-	if len(names) == 0 {
+	count := m.channels.channelCount()
+	if count == 0 {
 		m.panes.sidebarSelected = 0
 		return
 	}
 	if m.panes.sidebarSelected < 0 {
 		m.panes.sidebarSelected = 0
 	}
-	if m.panes.sidebarSelected >= len(names) {
-		m.panes.sidebarSelected = len(names) - 1
+	if m.panes.sidebarSelected >= count {
+		m.panes.sidebarSelected = count - 1
 	}
 }
 
 func moveSidebarSelection(m *shellModel, delta int) {
-	names := m.channels.channelNames()
-	if len(names) == 0 {
+	count := m.channels.channelCount()
+	if count == 0 {
 		m.panes.sidebarSelected = 0
 		return
 	}
 	m.panes.sidebarSelected += delta
 	if m.panes.sidebarSelected < 0 {
-		m.panes.sidebarSelected = len(names) - 1
+		m.panes.sidebarSelected = count - 1
 	}
-	if m.panes.sidebarSelected >= len(names) {
+	if m.panes.sidebarSelected >= count {
 		m.panes.sidebarSelected = 0
 	}
 }

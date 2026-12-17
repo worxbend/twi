@@ -1,8 +1,6 @@
 package app
 
 import (
-	"strings"
-
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -46,42 +44,7 @@ func helpView(m shellModel, width, height int) string {
 }
 
 func renderHelp(m shellModel, width, height int) string {
-	lines := helpLines(m, width, height)
-	if len(lines) > 0 && width >= 6 {
-		lines[0] = "⌨ " + strings.TrimLeft(lines[0], " ")
-	}
-	tokens := tokens(m)
-	styled := make([]string, len(lines))
-	for i, line := range lines {
-		styled[i] = widget.RenderRuns(width, tokens.Surface, helpLineRuns(line, tokens)...)
-	}
-	return strings.Join(styled, "\n")
-}
-
-// helpLineRuns styles one help row without changing its text: the "keys"
-// half of each "keys: description" part becomes a keycap (raised fill,
-// accent, bold), descriptions stay muted, and the " | " group separators
-// recede to faint. Parts with no ": " (the compact fallbacks) pass through
-// quietly.
-func helpLineRuns(line string, tokens theme.Tokens) []widget.Run {
-	var runs []widget.Run
-	parts := strings.Split(line, " | ")
-	for index, part := range parts {
-		if index > 0 {
-			runs = append(runs, widget.SeparatorRun(" | ", tokens))
-		}
-		if keys, description, found := strings.Cut(part, ": "); found {
-			runs = append(runs, widget.Keycap(keys, tokens))
-			runs = append(runs, widget.Run{Text: ": ", Foreground: tokens.Faint})
-			runs = append(runs, widget.Run{Text: description, Foreground: tokens.Muted})
-		} else if rest, ok := strings.CutPrefix(part, "⌨ "); ok {
-			runs = append(runs, widget.Run{Text: "⌨ ", Foreground: tokens.Accent, Bold: true})
-			runs = append(runs, widget.Run{Text: rest, Foreground: tokens.Muted})
-		} else {
-			runs = append(runs, widget.Run{Text: part, Foreground: tokens.Muted})
-		}
-	}
-	return runs
+	return widget.RenderHelpBar(helpLines(m, width, height), width, tokens(m))
 }
 
 func helpLines(m shellModel, width, height int) []string {
@@ -120,7 +83,7 @@ func helpLines(m shellModel, width, height int) []string {
 			" ?: help | ctrl+c: quit",
 		}
 	} else {
-		// Wide help is generated from keyBindings; display toggles go last so
+		// Wide help is generated from widget.KeyBindings; display toggles go last so
 		// navigation keys survive truncation on short terminals.
 		lines = []string{
 			widget.HelpGroupLine(widget.KeyGroupChat),

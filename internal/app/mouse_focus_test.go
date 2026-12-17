@@ -3,28 +3,17 @@ package app
 import (
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/config"
 )
 
-func mouseFocusModel(t *testing.T) shellModel {
+func mouseFocusHarness(t *testing.T) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.UI.EnableMouse = true
-	model := newMockModel("alpha", cfg)
-
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 26})
-	return updated.(shellModel)
-}
-
-func leftClick(model shellModel, x, y int) shellModel {
-	updated, _ := model.Update(tea.MouseClickMsg(tea.Mouse{
-		X:      x,
-		Y:      y,
-		Button: tea.MouseLeft,
-	}))
-	return updated.(shellModel)
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.resize(100, 26)
+	return h
 }
 
 // composerRow returns a Y coordinate inside the composer for the current
@@ -36,19 +25,19 @@ func composerRow(model shellModel) int {
 }
 
 func TestClickFocusesComposerAndChat(t *testing.T) {
-	model := mouseFocusModel(t)
-	layout := model.layout()
+	h := mouseFocusHarness(t)
+	layout := h.m.layout()
 
-	model.focus = focusChat
-	model = leftClick(model, 4, composerRow(model))
-	if model.focus != focusComposer {
-		t.Fatalf("focus after clicking the composer = %v, want composer", model.focus)
+	h.m.focus = focusChat
+	harnessLeftClick(h, 4, composerRow(h.m))
+	if got := h.focus(); got != focusComposer {
+		t.Fatalf("focus after clicking the composer = %v, want composer", got)
 	}
 
 	chatRow := layout.tabBarHeight + layout.statusHeight + 1
-	model = leftClick(model, layout.sidebarWidth+2, chatRow)
-	if model.focus != focusChat {
-		t.Fatalf("focus after clicking chat = %v, want chat", model.focus)
+	harnessLeftClick(h, layout.sidebarWidth+2, chatRow)
+	if got := h.focus(); got != focusChat {
+		t.Fatalf("focus after clicking chat = %v, want chat", got)
 	}
 }
 
@@ -56,36 +45,35 @@ func TestMouseFocusIgnoredWhenMouseDisabled(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.UI.EnableMouse = false
-	model := newMockModel("alpha", cfg)
-	updated, _ := model.Update(tea.WindowSizeMsg{Width: 100, Height: 26})
-	model = updated.(shellModel)
-	model.focus = focusChat
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.resize(100, 26)
+	h.m.focus = focusChat
 
-	model = leftClick(model, 4, composerRow(model))
-	if model.focus != focusChat {
-		t.Fatalf("focus changed to %v with mouse support disabled", model.focus)
+	harnessLeftClick(h, 4, composerRow(h.m))
+	if got := h.focus(); got != focusChat {
+		t.Fatalf("focus changed to %v with mouse support disabled", got)
 	}
 }
 
 func TestClickComposerWithInspectOverlayOpen(t *testing.T) {
-	model := mouseFocusModel(t)
-	model.overlays.active = overlayInspect
-	model.focus = focusChat
-	layout := model.layout()
+	h := mouseFocusHarness(t)
+	h.m.overlays.active = overlayInspect
+	h.m.focus = focusChat
+	layout := h.m.layout()
 	if layout.overlay.height <= 0 {
 		t.Fatal("test setup: inspect overlay not laid out")
 	}
 
 	// Clicking inside the inspect overlay must not hit-test the composer.
 	overlayRow := layout.tabBarHeight + layout.statusHeight + layout.chat.height + 1
-	model = leftClick(model, 4, overlayRow)
-	if model.focus != focusChat {
-		t.Fatalf("focus after clicking inspect overlay = %v, want chat", model.focus)
+	harnessLeftClick(h, 4, overlayRow)
+	if got := h.focus(); got != focusChat {
+		t.Fatalf("focus after clicking inspect overlay = %v, want chat", got)
 	}
 
 	// Clicking below the inspect overlay lands on the composer.
-	model = leftClick(model, 4, composerRow(model))
-	if model.focus != focusComposer {
-		t.Fatalf("focus after clicking composer below inspect overlay = %v, want composer", model.focus)
+	harnessLeftClick(h, 4, composerRow(h.m))
+	if got := h.focus(); got != focusComposer {
+		t.Fatalf("focus after clicking composer below inspect overlay = %v, want composer", got)
 	}
 }

@@ -3,8 +3,8 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,7 +42,7 @@ func TestLoadPrecedence(t *testing.T) {
 	if cfg.Twitch.OAuthToken != "file_token" {
 		t.Fatalf("token = %q, want file_token", cfg.Twitch.OAuthToken)
 	}
-	if !reflect.DeepEqual(cfg.Chat.DefaultChannels, []string{"cli"}) {
+	if !slices.Equal(cfg.Chat.DefaultChannels, []string{"cli"}) {
 		t.Fatalf("channels = %#v, want cli override", cfg.Chat.DefaultChannels)
 	}
 	if cfg.UI.AnimationMode != "reduced" {

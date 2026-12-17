@@ -90,14 +90,14 @@ func debugSendComplete(m shellModel, send queuedComposerSend, result livechat.Se
 func debugChannelOpened(m shellModel, channel string) {
 	m.debugLogger.Log(context.Background(), debugEventChannelOpened,
 		slog.String(debugKeyChannel, channel),
-		slog.Int("open_channels", len(m.channels.channelNames())),
+		slog.Int("open_channels", m.channels.channelCount()),
 	)
 }
 
 func debugChannelClosed(m shellModel, channel string) {
 	m.debugLogger.Log(context.Background(), debugEventChannelClosed,
 		slog.String(debugKeyChannel, channel),
-		slog.Int("open_channels", len(m.channels.channelNames())),
+		slog.Int("open_channels", m.channels.channelCount()),
 	)
 }
 

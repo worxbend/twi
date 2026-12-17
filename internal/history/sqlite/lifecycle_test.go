@@ -92,9 +92,7 @@ func TestConcurrentCloseAndCoverageWritesAreRaceFree(t *testing.T) {
 	var wg sync.WaitGroup
 	start := make(chan struct{})
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			_ = s.BeginCapture(ctx, "alpha", "sess", "irc", at)
 			_ = s.Heartbeat(ctx, "sess", at)
@@ -102,14 +100,12 @@ func TestConcurrentCloseAndCoverageWritesAreRaceFree(t *testing.T) {
 			_ = s.EndChannelCapture(ctx, "alpha", "sess", at, true)
 			_ = s.EndCapture(ctx, "sess", at, true)
 			_, _ = s.HighWater(ctx)
-		}()
+		})
 	}
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		<-start
 		_ = s.Close()
-	}()
+	})
 	close(start)
 	wg.Wait()
 }
@@ -132,8 +128,8 @@ func TestStorageFullMappedOnCoverageMigrationAndStartupWrites(t *testing.T) {
 		t.Fatalf("AddGap on full DB = %v, want ErrStorageFull", err)
 	}
 	err := commitSchema(ctx, s.db, s.schema, func(ctx context.Context, tx *sql.Tx) error {
-		_, e := tx.ExecContext(ctx, "INSERT INTO capture_gaps(channel,started,ended,cause) VALUES('alpha',1,2,?)", big)
-		return e
+		_, err := tx.ExecContext(ctx, "INSERT INTO capture_gaps(channel,started,ended,cause) VALUES('alpha',1,2,?)", big)
+		return err
 	})
 	if !errors.Is(err, history.ErrStorageFull) {
 		t.Fatalf("commitSchema on full DB = %v, want ErrStorageFull", err)

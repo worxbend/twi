@@ -41,6 +41,13 @@ const (
 	exitPartialBatch = parse.PartialBatch
 )
 
+// localFailureError is an error that says whether it happened on this
+// machine, such as auth.ErrCredentialStore.
+type localFailureError interface {
+	error
+	LocalFailure() bool
+}
+
 // classifyDataError maps a live reader failure: authorization, then local
 // configuration or file errors, else network.
 func classifyDataError(err error) exitCode {
@@ -50,8 +57,7 @@ func classifyDataError(err error) exitCode {
 	if _, ok := errors.AsType[dataLocalError](err); ok {
 		return exitLocalIO
 	}
-	var localFailure interface{ LocalFailure() bool }
-	if errors.As(err, &localFailure) && localFailure.LocalFailure() {
+	if local, ok := errors.AsType[localFailureError](err); ok && local.LocalFailure() {
 		return exitLocalIO
 	}
 	if _, ok := errors.AsType[*os.PathError](err); ok {

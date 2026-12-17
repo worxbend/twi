@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/worxbend/twi/internal/broadcast"
@@ -50,7 +50,7 @@ func (f *appFakeGameLookup) SearchCategories(_ context.Context, query string, li
 			matches = append(matches, game)
 		}
 	}
-	sort.Slice(matches, func(i, j int) bool { return matches[i].Name < matches[j].Name })
+	slices.SortFunc(matches, func(a, b broadcast.Game) int { return strings.Compare(a.Name, b.Name) })
 	if limit > 0 && len(matches) > limit {
 		matches = matches[:limit]
 	}

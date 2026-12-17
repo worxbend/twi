@@ -191,7 +191,7 @@ func TestSchema7KeepsUnrelatedAndPostDeleteNotifications(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer legacy.Close()
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if _, _, err = writer.Append(ctx, message("alpha", fmt.Sprint(i), at)); err != nil {
 			t.Fatal(err)
 		}

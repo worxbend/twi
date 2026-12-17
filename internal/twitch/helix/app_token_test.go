@@ -102,8 +102,7 @@ func TestAppTokenTransportErrorsKeepCauseWithoutSecrets(t *testing.T) {
 		if tc.want != nil && !errors.Is(tc.err, tc.want) {
 			t.Errorf("%s: error = %v, want errors.Is to reach the transport sentinel", tc.name, tc.err)
 		}
-		var urlErr *url.Error
-		if !errors.As(tc.err, &urlErr) {
+		if _, ok := errors.AsType[*url.Error](tc.err); !ok {
 			t.Errorf("%s: error = %v, want errors.As to reach *url.Error", tc.name, tc.err)
 		}
 		if strings.Contains(fmt.Sprintf("%+v", tc.err), credential) {

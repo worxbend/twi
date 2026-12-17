@@ -82,17 +82,20 @@ func (c consumeLiveCase) options() consumeOptions {
 	if channels == nil {
 		channels = []string{"alpha"}
 	}
-	o := consumeOptions{streamLimits: streamLimits{count: c.count}, allowPartial: c.allowPartial, transport: "irc"}
-	o.channels = channels
-	o.format = "jsonl"
-	return o
+	return consumeOptions{
+		count:        c.count,
+		allowPartial: c.allowPartial,
+		transport:    "irc",
+		channels:     channels,
+		format:       "jsonl",
+	}
 }
 
 // messageIDsInOrder lists the ids of events' messages in the order they
 // appear in output.
 func messageIDsInOrder(output string, events []chatservice.Event) []string {
 	var ids []string
-	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
 		for _, event := range events {
 			id := event.Twitch.Message.ID
 			if id != "" && strings.Contains(line, `"`+id+`"`) {

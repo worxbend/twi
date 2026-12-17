@@ -40,7 +40,8 @@ var eventSubCreateLabels = writeLabels{
 	encodeAction: "encode EventSub subscription request",
 	createAction: "create EventSub subscription request",
 	decodeAction: "decode EventSub subscription response",
-	errorLabels:  errorLabels{action: "create EventSub subscription", endpoint: "Create EventSub Subscription"},
+	action:       "create EventSub subscription",
+	endpoint:     "Create EventSub Subscription",
 }
 
 type eventSubCreateRequest struct {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -42,7 +43,7 @@ func TestUnitsRevealGraphemesWithoutInvalidUTF8(t *testing.T) {
 		{"e\u0301a"},
 		{"e\u0301a😀"},
 	}
-	if got := plainFrame(sequence.Frame()); !reflect.DeepEqual(got, wantFrames[0]) {
+	if got := plainFrame(sequence.Frame()); !slices.Equal(got, wantFrames[0]) {
 		t.Fatalf("initial frame = %#v, want %#v", got, wantFrames[0])
 	}
 	for i := 1; i < len(wantFrames); i++ {
@@ -50,7 +51,7 @@ func TestUnitsRevealGraphemesWithoutInvalidUTF8(t *testing.T) {
 			t.Fatalf("advance %d did not change frame", i)
 		}
 		got := plainFrame(sequence.Frame())
-		if !reflect.DeepEqual(got, wantFrames[i]) {
+		if !slices.Equal(got, wantFrames[i]) {
 			t.Fatalf("frame %d = %#v, want %#v", i, got, wantFrames[i])
 		}
 		for _, line := range got {
@@ -85,7 +86,7 @@ func TestSemanticAndStyledFragmentsRevealAsCompleteUnits(t *testing.T) {
 		if !sequence.Advance(now.Add(time.Duration(i+1) * time.Millisecond)) {
 			t.Fatalf("advance %d did not change frame", i+1)
 		}
-		if got := plainFrame(sequence.Frame()); !reflect.DeepEqual(got, want) {
+		if got := plainFrame(sequence.Frame()); !slices.Equal(got, want) {
 			t.Fatalf("frame %d = %#v, want %#v", i+1, got, want)
 		}
 	}
@@ -144,12 +145,12 @@ func TestFixedWidthFallbackFramesDoNotCoalesce(t *testing.T) {
 	sequence := NewSequence(rows, cfg, now)
 
 	sequence.Advance(now.Add(time.Millisecond))
-	if got, want := plainFrame(sequence.Frame()), []string{"😀"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(sequence.Frame()), []string{"😀"}; !slices.Equal(got, want) {
 		t.Fatalf("first fixed-width frame = %#v, want %#v", got, want)
 	}
 	sequence.Advance(now.Add(2 * time.Millisecond))
 	frame := sequence.Frame()
-	if got, want := plainFrame(frame), []string{"😀😀"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(frame), []string{"😀😀"}; !slices.Equal(got, want) {
 		t.Fatalf("second fixed-width frame = %#v, want %#v", got, want)
 	}
 	if got, want := len(frame[0].Fragments), 2; got != want {
@@ -205,7 +206,7 @@ func TestRevealOffModeSkipsUnitSplit(t *testing.T) {
 	if len(off.units) != 0 {
 		t.Fatalf("units = %d, want 0", len(off.units))
 	}
-	if got, want := plainFrame(off.Frame()), []string{"abcd"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(off.Frame()), []string{"abcd"}; !slices.Equal(got, want) {
 		t.Fatalf("frame = %#v, want %#v", got, want)
 	}
 
@@ -233,17 +234,17 @@ func TestModesProduceDeterministicFrames(t *testing.T) {
 	if !off.Done() {
 		t.Fatal("off mode should complete immediately")
 	}
-	if got, want := plainFrame(off.Frame()), []string{"abcd"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(off.Frame()), []string{"abcd"}; !slices.Equal(got, want) {
 		t.Fatalf("off frame = %#v, want %#v", got, want)
 	}
 
 	fast := NewSequence(rows, cfg, now)
 	fast.Advance(now.Add(time.Millisecond))
-	if got, want := plainFrame(fast.Frame()), []string{"a"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(fast.Frame()), []string{"a"}; !slices.Equal(got, want) {
 		t.Fatalf("fast frame 1 = %#v, want %#v", got, want)
 	}
 	fast.Advance(now.Add(2 * time.Millisecond))
-	if got, want := plainFrame(fast.Frame()), []string{"ab"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(fast.Frame()), []string{"ab"}; !slices.Equal(got, want) {
 		t.Fatalf("fast frame 2 = %#v, want %#v", got, want)
 	}
 
@@ -253,7 +254,7 @@ func TestModesProduceDeterministicFrames(t *testing.T) {
 		t.Fatal("reduced mode advanced before its interval")
 	}
 	reduced.Advance(now.Add(2 * time.Millisecond))
-	if got, want := plainFrame(reduced.Frame()), []string{"abc"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(reduced.Frame()), []string{"abc"}; !slices.Equal(got, want) {
 		t.Fatalf("reduced frame = %#v, want %#v", got, want)
 	}
 }
@@ -288,7 +289,7 @@ func TestQueueCompletesOldestRevealOnOverflow(t *testing.T) {
 	if overflowed.ID != "one" || overflowed.Reason != CompletionOverflow {
 		t.Fatalf("overflow = %#v, want oldest reveal completed by overflow", overflowed)
 	}
-	if got, want := plainFrame(overflowed.Rows), []string{"one"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(overflowed.Rows), []string{"one"}; !slices.Equal(got, want) {
 		t.Fatalf("overflow frame = %#v, want %#v", got, want)
 	}
 	if _, ok := queue.FrameOf("one"); ok {
@@ -304,7 +305,7 @@ func TestQueueBurstOverflowIsDeterministicAndBounded(t *testing.T) {
 	queue := NewQueue(cfg, clock)
 
 	overflowed := make([]string, 0)
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		id := fmt.Sprintf("message-%02d", i)
 		result := queue.Enqueue(id, textRows(id))
 		if !result.Queued {
@@ -318,7 +319,7 @@ func TestQueueBurstOverflowIsDeterministicAndBounded(t *testing.T) {
 			if reveal.Reason != CompletionOverflow {
 				t.Fatalf("overflow reason for %s = %q, want %q", reveal.ID, reveal.Reason, CompletionOverflow)
 			}
-			if got, want := plainFrame(reveal.Rows), []string{reveal.ID}; !reflect.DeepEqual(got, want) {
+			if got, want := plainFrame(reveal.Rows), []string{reveal.ID}; !slices.Equal(got, want) {
 				t.Fatalf("overflow rows for %s = %#v, want %#v", reveal.ID, got, want)
 			}
 		}
@@ -333,7 +334,7 @@ func TestQueueBurstOverflowIsDeterministicAndBounded(t *testing.T) {
 		"message-05",
 		"message-06",
 	}
-	if !reflect.DeepEqual(overflowed, wantOverflowed) {
+	if !slices.Equal(overflowed, wantOverflowed) {
 		t.Fatalf("overflowed IDs = %#v, want %#v", overflowed, wantOverflowed)
 	}
 	if got, want := queue.Len(), cfg.MaxQueued; got != want {
@@ -368,7 +369,7 @@ func TestQueueUsesFakeClockForCompletion(t *testing.T) {
 	if !result.Changed || len(result.Completed) != 1 || result.Completed[0].Reason != CompletionFinished {
 		t.Fatalf("second advance = %#v, want completed reveal", result)
 	}
-	if got, want := plainFrame(result.Completed[0].Rows), []string{"ab"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(result.Completed[0].Rows), []string{"ab"}; !slices.Equal(got, want) {
 		t.Fatalf("completed frame = %#v, want %#v", got, want)
 	}
 }
@@ -386,7 +387,7 @@ func TestFrameIsReusedUntilProgressChanges(t *testing.T) {
 	}
 	before := plainFrame(sequence.Frame())
 	sequence.Advance(now.Add(51 * time.Millisecond))
-	if after := plainFrame(sequence.Frame()); reflect.DeepEqual(after, before) {
+	if after := plainFrame(sequence.Frame()); slices.Equal(after, before) {
 		t.Fatalf("frame after advancing = %#v, want one more unit visible", after)
 	}
 }
@@ -404,7 +405,7 @@ func TestQueueFrameOfFindsQueuedReveals(t *testing.T) {
 	if !ok {
 		t.Fatal("FrameOf(message) found nothing, want the queued reveal")
 	}
-	if got, want := plainFrame(frame), []string{"ab"}; !reflect.DeepEqual(got, want) {
+	if got, want := plainFrame(frame), []string{"ab"}; !slices.Equal(got, want) {
 		t.Fatalf("FrameOf(message) = %#v, want %#v", got, want)
 	}
 	if frame, ok := queue.FrameOf("missing"); ok || frame != nil {
@@ -597,7 +598,7 @@ func TestSequenceAdvanceBoundaryOverflowSafety(t *testing.T) {
 		if !seq.Done() {
 			t.Fatal("Done() = false, want true")
 		}
-		if got, want := plainFrame(seq.Frame()), []string{"hello world"}; !reflect.DeepEqual(got, want) {
+		if got, want := plainFrame(seq.Frame()), []string{"hello world"}; !slices.Equal(got, want) {
 			t.Fatalf("Frame() = %#v, want %#v", got, want)
 		}
 	})
@@ -613,7 +614,7 @@ func TestSequenceAdvanceBoundaryOverflowSafety(t *testing.T) {
 		if !seq.Done() {
 			t.Fatal("Done() = false, want true")
 		}
-		if got, want := plainFrame(seq.Frame()), []string{"hello world"}; !reflect.DeepEqual(got, want) {
+		if got, want := plainFrame(seq.Frame()), []string{"hello world"}; !slices.Equal(got, want) {
 			t.Fatalf("Frame() = %#v, want %#v", got, want)
 		}
 	})

@@ -186,13 +186,17 @@ func receiveBatch[T any](lifetime context.Context, ch <-chan T, max int, wrap fu
 		if !ok {
 			return wrap(nil, false)
 		}
-		batch := make([]T, 1, max)
-		batch[0] = first
+		// Most wakeups find one value, so the batch is sized for a burst
+		// only once a second value is ready.
+		batch := []T{first}
 		for len(batch) < max {
 			select {
 			case next, open := <-ch:
 				if !open {
 					return wrap(batch, false)
+				}
+				if len(batch) == 1 {
+					batch = append(make([]T, 0, max), first)
 				}
 				batch = append(batch, next)
 			default:

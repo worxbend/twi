@@ -116,28 +116,41 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 			_ = store.Close()
 		}
 	}()
-	if req.subcmd == "status" || req.subcmd == "upgrade" {
-		result, e := store.Status(ctx)
-		err = e
-		if err == nil {
-			err = output.WriteHistoryStatus(stdout, historyStatusV1(result), req.o.format)
-		}
-	} else {
-		req.policy.Now = time.Now().UTC()
-		result, e := store.Prune(ctx, req.policy, req.dry)
-		err = e
-		if err == nil {
-			err = output.WriteHistoryPrune(stdout, historyPruneV1(result), req.o.format)
-		}
-	}
-	if err != nil {
-		dataDiagnostic(stderr, req.o, "storage_failed", err)
-		return exitLocalIO
+	if code := maintainHistory(ctx, store, req, stdout, stderr); code != exitOK {
+		return code
 	}
 	closeErr := store.Close()
 	store = nil
 	if writer && closeErr != nil {
 		dataDiagnostic(stderr, req.o, "storage_failed", closeErr)
+		return exitLocalIO
+	}
+	return exitOK
+}
+
+// maintainHistory runs req's status or prune on store and writes the result
+// to stdout. A store failure is storage_failed and a failure to write the
+// result output_failed; both exit as local failures.
+func maintainHistory(ctx context.Context, store historyMaintainer, req historyMaintenanceRequest, stdout, stderr io.Writer) exitCode {
+	var storeErr, outputErr error
+	if req.subcmd == "status" || req.subcmd == "upgrade" {
+		var result history.StoreStatus
+		if result, storeErr = store.Status(ctx); storeErr == nil {
+			outputErr = output.WriteHistoryStatus(stdout, historyStatusV1(result), req.o.format)
+		}
+	} else {
+		req.policy.Now = time.Now().UTC()
+		var result history.PruneReport
+		if result, storeErr = store.Prune(ctx, req.policy, req.dry); storeErr == nil {
+			outputErr = output.WriteHistoryPrune(stdout, historyPruneV1(result), req.o.format)
+		}
+	}
+	switch {
+	case storeErr != nil:
+		dataDiagnostic(stderr, req.o, "storage_failed", storeErr)
+		return exitLocalIO
+	case outputErr != nil:
+		dataDiagnostic(stderr, req.o, "output_failed", outputErr)
 		return exitLocalIO
 	}
 	return exitOK

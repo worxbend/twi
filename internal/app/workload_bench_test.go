@@ -271,10 +271,7 @@ func reportRetainedMemory(b *testing.B, channels int, build func() shellModel) {
 	runtime.GC()
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)
-	live := int64(after.HeapAlloc) - int64(before.HeapAlloc)
-	if live < 0 {
-		live = 0
-	}
+	live := max(int64(after.HeapAlloc)-int64(before.HeapAlloc), 0)
 	b.ResetTimer()
 	for b.Loop() {
 	}

@@ -46,6 +46,12 @@ func Take(s string, cells int) string {
 	return prefix
 }
 
+// TakeWithWidth is Take that also reports the cells the prefix occupies, so
+// a caller laying out a line does not walk the prefix again to measure it.
+func TakeWithWidth(s string, cells int) (prefix string, used int) {
+	return takePrefix(s, cells)
+}
+
 // takePrefix is Take that also reports the cells the prefix occupies.
 func takePrefix(s string, cells int) (prefix string, used int) {
 	if cells <= 0 {

@@ -55,8 +55,12 @@ func BackgroundStyledLine(text, background string) string {
 	return lipgloss.NewStyle().Background(lipgloss.Color(background)).Render(text)
 }
 
-// MessageGroupPlainRule draws the bare horizontal rule separating message groups.
+// MessageGroupPlainRule draws the bare horizontal rule separating message
+// groups. A row with no cells draws nothing.
 func MessageGroupPlainRule(border, surface string, rowWidth int) string {
+	if rowWidth <= 0 {
+		return ""
+	}
 	line := strings.Repeat("─", rowWidth)
 	if rowWidth >= 5 {
 		line = "  " + strings.Repeat("─", rowWidth-4) + "  "

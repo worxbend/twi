@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -311,5 +312,28 @@ func TestDoctorReportsConfigLoadErrorAndUsesEnvFallback(t *testing.T) {
 	}
 	if strings.Contains(run.stdout, "oauth:secret") {
 		t.Fatalf("doctor output leaked token: %s", run.stdout)
+	}
+}
+
+// A credential store error can quote configured secrets that carry no
+// credential marker. The doctor line redacts them, and a key/value
+// credential, while keeping the text that says what failed.
+func TestDoctorCredentialStoreErrorRedactsConfiguredSecrets(t *testing.T) {
+	t.Parallel()
+	r := newTestRunner(t)
+	setEnv(r, "TWI_TWITCH_CLIENT_SECRET=doctorstoreclientsecret")
+	r.newCredentialStore = func() (credentials.Store, error) {
+		return nil, errors.New("credential file unreadable near doctorstoreclientsecret; refresh_token=doctorstorerefresh")
+	}
+	r.buildDoctorReport = func(context.Context, config.Config, error) doctor.Report { return doctor.Report{} }
+
+	run := runCLI(t, r, "doctor", "--config", t.TempDir()+"/missing.toml")
+
+	if run.code != 0 {
+		t.Fatalf("Run returned %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	want := "[warn] credential store: credential store load failed: credential file unreadable near [redacted]; refresh_token=[redacted]; using env/config/defaults\n"
+	if run.stdout != want {
+		t.Fatalf("doctor output = %q, want %q", run.stdout, want)
 	}
 }

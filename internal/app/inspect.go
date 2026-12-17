@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/app/widget"
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -15,11 +14,7 @@ func inspectView(m shellModel, layout shellLayout) string {
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			lines := inspectLines(m, width, height)
-			for len(lines) < height {
-				lines = append(lines, termtext.Fit("", width))
-			}
-			return lines
+			return widget.PadRows(inspectLines(m, width, height), width, height)
 		},
 	})
 }

@@ -46,7 +46,7 @@ func TestNativeAltShortcutWorksWithoutPrintableText(t *testing.T) {
 }
 
 func TestNativeMouseReleaseAndDragDoNotChangeFocus(t *testing.T) {
-	h := newHarness(t, mouseFocusModel(t))
+	h := mouseFocusHarness(t)
 	y := composerRow(h.m)
 	for _, msg := range []tea.Msg{
 		tea.MouseReleaseMsg{X: 4, Y: y, Button: tea.MouseLeft},

@@ -81,18 +81,17 @@ func TestOuterBackgroundStopsAtFirstInnerReset(t *testing.T) {
 	b := lipgloss.NewStyle().Foreground(lipgloss.Color("#00ff00")).Render("BBB")
 	out := lipgloss.NewStyle().Background(lipgloss.Color(bg)).Render(a + b)
 
-	bAt := strings.Index(out, "BBB")
-	if bAt < 0 {
+	before, _, ok := strings.Cut(out, "BBB")
+	if !ok {
 		t.Fatalf("second span missing from %q", out)
 	}
 	// The second span is drawn only after a reset, and the SGR that opens it
 	// does not repeat the outer background.
-	before := out[:bAt]
-	reset := strings.LastIndex(before, "\x1b[m")
-	if reset < 0 {
+	_, afterReset, ok := strings.CutLast(before, "\x1b[m")
+	if !ok {
 		t.Fatalf("no reset before the second span: %q", out)
 	}
-	if strings.Contains(before[reset:], code) {
+	if strings.Contains(afterReset, code) {
 		t.Fatalf("outer background %q reaches the second span: %q", code, out)
 	}
 }

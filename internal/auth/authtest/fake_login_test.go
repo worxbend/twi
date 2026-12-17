@@ -3,7 +3,7 @@ package authtest
 import (
 	"context"
 	"errors"
-	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/worxbend/twi/internal/auth"
@@ -116,7 +116,7 @@ func TestFakeLoginFlowClonesScopeSlices(t *testing.T) {
 		t.Fatalf("BeginLogin error = %v", err)
 	}
 	requestScopes[0] = auth.ScopeChatEdit
-	if got := challenge.Scopes; !reflect.DeepEqual(got, []auth.Scope{auth.ScopeChatRead}) {
+	if got := challenge.Scopes; !slices.Equal(got, []auth.Scope{auth.ScopeChatRead}) {
 		t.Fatalf("challenge scopes = %#v, want queued snapshot", got)
 	}
 	challenge.Scopes[0] = auth.ScopeChatEdit
@@ -125,19 +125,19 @@ func TestFakeLoginFlowClonesScopeSlices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompleteLogin error = %v", err)
 	}
-	if got := result.Scopes; !reflect.DeepEqual(got, []auth.Scope{auth.ScopeChatRead}) {
+	if got := result.Scopes; !slices.Equal(got, []auth.Scope{auth.ScopeChatRead}) {
 		t.Fatalf("result scopes = %#v, want queued snapshot", got)
 	}
-	if got := result.Tokens.Scopes; !reflect.DeepEqual(got, []auth.Scope{auth.ScopeChatRead}) {
+	if got := result.Tokens.Scopes; !slices.Equal(got, []auth.Scope{auth.ScopeChatRead}) {
 		t.Fatalf("token scopes = %#v, want queued snapshot", got)
 	}
 
 	requests := fake.BeginRequests()
-	if got := requests[0].Scopes; !reflect.DeepEqual(got, []auth.Scope{auth.ScopeChatRead}) {
+	if got := requests[0].Scopes; !slices.Equal(got, []auth.Scope{auth.ScopeChatRead}) {
 		t.Fatalf("recorded request scopes = %#v, want request snapshot", got)
 	}
 	requests[0].Scopes[0] = auth.ScopeChatEdit
-	if got := fake.BeginRequests()[0].Scopes; !reflect.DeepEqual(got, []auth.Scope{auth.ScopeChatRead}) {
+	if got := fake.BeginRequests()[0].Scopes; !slices.Equal(got, []auth.Scope{auth.ScopeChatRead}) {
 		t.Fatalf("recorded request scopes after caller mutation = %#v, want stable snapshot", got)
 	}
 }

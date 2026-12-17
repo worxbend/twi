@@ -37,8 +37,8 @@ func TestLimitErrorNamesTheBindingLimit(t *testing.T) {
 			if !errors.Is(err, ErrLimited) {
 				t.Fatalf("error = %v, want one matching ErrLimited", err)
 			}
-			var limit *LimitError
-			if !errors.As(err, &limit) {
+			limit, ok := errors.AsType[*LimitError](err)
+			if !ok {
 				t.Fatalf("error = %T, want *LimitError", err)
 			}
 			if limit.Reason != tc.wantReason || limit.RetryAfter != tc.wantRetry {

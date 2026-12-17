@@ -24,10 +24,10 @@ type SplashMascot struct {
 	Face string
 }
 
-// SplashMascots are deliberately kaomoji rather than emoji: they render at a
+// splashMascots are deliberately kaomoji rather than emoji: they render at a
 // predictable width in every terminal twi supports, including the ones that
 // draw emoji at one cell and break alignment everywhere else.
-var SplashMascots = []SplashMascot{
+var splashMascots = []SplashMascot{
 	{Name: "bitbuddy", Face: "(•‿•)"},
 	{Name: "pixelcat", Face: "(=^･ω･^=)"},
 	{Name: "moddington", Face: "ʕ•ᴥ•ʔ"},
@@ -45,25 +45,25 @@ type SplashChatLine struct {
 // lurks, a raid lands. It is short enough to finish inside the splash and
 // generic enough not to imply anything about the user's own channel.
 var SplashChatScript = []SplashChatLine{
-	{0, "hey chat 👋"},
-	{1, "nyaa~ terminal gang"},
-	{2, "keeping it civil in here"},
-	{3, "just lurking, as is tradition"},
-	{4, "RAID INCOMING"},
-	{0, "gg that was fast"},
-	{1, "no browser tab in sight"},
+	{Mascot: 0, Text: "hey chat 👋"},
+	{Mascot: 1, Text: "nyaa~ terminal gang"},
+	{Mascot: 2, Text: "keeping it civil in here"},
+	{Mascot: 3, Text: "just lurking, as is tradition"},
+	{Mascot: 4, Text: "RAID INCOMING"},
+	{Mascot: 0, Text: "gg that was fast"},
+	{Mascot: 1, Text: "no browser tab in sight"},
 }
 
 const (
-	// SplashChatStart and SplashChatEnd bound the chat inside the splash, so
+	// SplashChatStart and splashChatEnd bound the chat inside the splash, so
 	// the logo lands first and the last line is readable before the dashboard
 	// replaces it.
 	SplashChatStart = 0.14
-	SplashChatEnd   = 0.94
-	// SplashChatTypeShare is how much of each message's slot is spent typing
+	splashChatEnd   = 0.94
+	// splashChatTypeShare is how much of each message's slot is spent typing
 	// it in. The remainder holds it steady, which is what makes the sequence
 	// readable rather than a blur.
-	SplashChatTypeShare = 0.55
+	splashChatTypeShare = 0.55
 	// SplashChatMaxRows caps how much vertical room the chat may claim.
 	SplashChatMaxRows = 5
 )
@@ -95,7 +95,7 @@ func SplashChatRows(palette theme.Palette, canvas string, fraction float64, widt
 		if i == revealed-1 && typing < 1 {
 			text = termtext.TruncateToFraction(text, typing)
 		}
-		rows = append(rows, colors.row(SplashMascots[line.Mascot], text, width, i == revealed-1 && typing < 1))
+		rows = append(rows, colors.row(splashMascots[line.Mascot], text, width, i == revealed-1 && typing < 1))
 	}
 	return rows
 }
@@ -141,7 +141,7 @@ func SplashChatProgress(fraction float64) (revealed int, typing float64) {
 	if fraction < SplashChatStart {
 		return 0, 0
 	}
-	span := SplashChatEnd - SplashChatStart
+	span := splashChatEnd - SplashChatStart
 	if span <= 0 {
 		return len(SplashChatScript), 1
 	}
@@ -156,6 +156,6 @@ func SplashChatProgress(fraction float64) (revealed int, typing float64) {
 		return len(SplashChatScript), 1
 	}
 	within := (progress - float64(index)*slot) / slot
-	typing = ClampFraction(within / SplashChatTypeShare)
+	typing = ClampFraction(within / splashChatTypeShare)
 	return index + 1, typing
 }

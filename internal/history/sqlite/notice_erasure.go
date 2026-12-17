@@ -16,8 +16,8 @@ var erasedNoticeSQL = "SELECT count(*) FROM events e WHERE channel=? AND kind='u
 // notice r: same channel and author, or no author, at or after r's event time.
 func (l moderationLookup) noticeErased(ctx context.Context, r automation.Record) (bool, error) {
 	var n int
-	if e := l.tx.QueryRowContext(ctx, erasedNoticeSQL, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); e != nil {
-		return false, e
+	if err := l.tx.QueryRowContext(ctx, erasedNoticeSQL, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); err != nil {
+		return false, err
 	}
 	return n > 0, nil
 }

@@ -65,28 +65,26 @@ func normalizeChatNotification(frame envelope) (twitch.Event, bool, error) {
 		return twitch.Event{}, true, malformed("EventSub notification missing channel or type")
 	}
 	notice := twitch.UserNotice{
-		Provenance: twitch.Provenance{
-			DeliveryID:         frame.Metadata.ID,
-			SourceChannelID:    data.SourceID,
-			SourceChannelLogin: data.SourceLogin,
-			SourceMessageID:    data.SourceMessageID,
-		},
-		ID:          data.MessageID,
-		MessageID:   data.NoticeType,
-		Channel:     data.BroadcasterLogin,
-		RoomID:      data.BroadcasterID,
-		Timestamp:   frame.Metadata.At,
-		AuthorID:    data.ChatterID,
-		AuthorLogin: data.ChatterLogin,
-		DisplayName: data.ChatterName,
-		AuthorColor: data.Color,
-		Text:        data.Message.Text,
-		SystemText:  data.System,
-		Fragments:   normalizeFragments(data.Message.Fragments),
-		Badges:      normalizeBadges(data.Badges),
-		Params:      map[string]string{},
+		DeliveryID:         frame.Metadata.ID,
+		SourceChannelID:    data.SourceID,
+		SourceChannelLogin: data.SourceLogin,
+		SourceMessageID:    data.SourceMessageID,
+		ID:                 data.MessageID,
+		MessageID:          data.NoticeType,
+		Channel:            data.BroadcasterLogin,
+		RoomID:             data.BroadcasterID,
+		Timestamp:          frame.Metadata.At,
+		AuthorID:           data.ChatterID,
+		AuthorLogin:        data.ChatterLogin,
+		DisplayName:        data.ChatterName,
+		AuthorColor:        data.Color,
+		Text:               data.Message.Text,
+		SystemText:         data.System,
+		Fragments:          normalizeFragments(data.Message.Fragments),
+		Badges:             normalizeBadges(data.Badges),
+		Params:             map[string]string{},
+		SourceBadges:       normalizeBadges(data.SourceBadges),
 	}
-	notice.SourceBadges = normalizeBadges(data.SourceBadges)
 	switch data.NoticeType {
 	case "raid":
 		notice.Params["viewer_count"] = strconv.Itoa(data.Raid.Viewers)

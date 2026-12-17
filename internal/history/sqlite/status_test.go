@@ -28,13 +28,13 @@ INSERT INTO capture_gaps(channel,started,ended,cause,lost) SELECT 'alpha',i,i+1,
 			s := fixture(t)
 			ctx := context.Background()
 			if tt.rows > 0 {
-				if _, e := s.db.ExecContext(ctx, seed, tt.rows, tt.rows); e != nil {
-					t.Fatal(e)
+				if _, err := s.db.ExecContext(ctx, seed, tt.rows, tt.rows); err != nil {
+					t.Fatal(err)
 				}
 			}
-			status, e := s.Status(ctx)
-			if e != nil {
-				t.Fatal(e)
+			status, err := s.Status(ctx)
+			if err != nil {
+				t.Fatal(err)
 			}
 			if len(status.Captures) != tt.listed || status.CapturesTruncated != tt.truncated {
 				t.Errorf("captures = %d truncated %t; want %d truncated %t", len(status.Captures), status.CapturesTruncated, tt.listed, tt.truncated)

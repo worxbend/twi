@@ -5,14 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/worxbend/twi/internal/auth"
+
 	"github.com/worxbend/twi/internal/sendquota"
 	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
@@ -24,6 +26,10 @@ const (
 	defaultConnectTimeout = 30 * time.Second
 )
 
+// Client reads chat for its configured channels over one EventSub WebSocket
+// session, following Twitch's session reconnects. It is single-use: Connect
+// once, then Close, which the caller owns. Its methods are safe for
+// concurrent use.
 type Client struct {
 	sockets          map[*websocket.Conn]struct{}
 	closed           bool
@@ -44,6 +50,8 @@ type Client struct {
 	acquirePermit func(ctx context.Context, account string, kind sendquota.ConnectionKind, count int) error
 }
 
+// NewClient validates config, copies its slices and fills its defaults. It
+// opens no connection.
 func NewClient(config Config) (*Client, error) {
 	if config.AccountLogin == "" || config.UserID == "" || config.Subscriber == nil || len(config.Channels) == 0 || len(config.Channels) > twitch.MaxEventSubReadChannels {
 		return nil, errors.New("EventSub requires account, user, subscriber and 1 to 42 channels")
@@ -78,10 +86,10 @@ func NewClient(config Config) (*Client, error) {
 		config.Quota = sendquota.Default()
 	}
 	config.Buffer = max(config.Buffer, len(config.Channels)+2)
-	config.Scopes = append([]auth.Scope(nil), config.Scopes...)
-	config.ModeratorChannels = append([]string(nil), config.ModeratorChannels...)
-	config.Channels = append([]Channel(nil), config.Channels...)
-	config.ExcludedChannels = append([]string(nil), config.ExcludedChannels...)
+	config.Scopes = slices.Clone(config.Scopes)
+	config.ModeratorChannels = slices.Clone(config.ModeratorChannels)
+	config.Channels = slices.Clone(config.Channels)
+	config.ExcludedChannels = slices.Clone(config.ExcludedChannels)
 	candidate := &Client{config: config, sockets: make(map[*websocket.Conn]struct{}), events: eventstream.New(config.Buffer, nil), acquirePermit: config.Quota.AcquireConnection}
 	count := 0
 	for _, channel := range config.Channels {
@@ -103,11 +111,8 @@ func (c *Client) stop() (chan struct{}, chan struct{}) {
 	cancel := c.cancel
 	connectDone := c.connectDone
 	done := c.done
-	sockets := make([]*websocket.Conn, 0, len(c.sockets))
-	for socket := range c.sockets {
-		sockets = append(sockets, socket)
-		delete(c.sockets, socket)
-	}
+	sockets := slices.Collect(maps.Keys(c.sockets))
+	clear(c.sockets)
 	c.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -131,6 +136,9 @@ func (c *Client) releaseLease() error {
 	return c.leaseErr
 }
 
+// Close ends the session, waits for an in-flight Connect and the session's
+// goroutines, and releases the channel lease. It may be called before
+// Connect and more than once.
 func (c *Client) Close() error {
 	connectDone, done := c.stop()
 	if connectDone != nil {
@@ -153,6 +161,10 @@ func abortEventSubConnect(c *Client, conn *websocket.Conn) {
 	_ = c.releaseLease()
 }
 
+// Connect reserves the channels' quota lease, opens the session, creates its
+// subscriptions and returns the event stream, closed when the session ends.
+// It may be called once: a second call, or a call after Close, fails.
+// Cancelling parent ends the session; Close is still required.
 func (c *Client) Connect(parent context.Context) (<-chan twitch.Event, error) {
 	c.mu.Lock()
 	if c.started || c.closed {
@@ -344,5 +356,5 @@ func (c *Client) setTerminal(err error) { c.mu.Lock(); c.terminal = err; c.mu.Un
 
 // UnavailableChannels reports selected identities absent from the lookup result.
 func (c *Client) UnavailableChannels() []string {
-	return append([]string(nil), c.config.ExcludedChannels...)
+	return slices.Clone(c.config.ExcludedChannels)
 }

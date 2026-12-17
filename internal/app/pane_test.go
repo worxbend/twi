@@ -221,14 +221,14 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 	for _, status := range []string{model.theme.Error, model.theme.Warning, model.theme.Success} {
 		corner := widget.StyledText("┌", status, canvasBackground(model), true)
 		for _, view := range views {
-			line := strings.SplitN(view.view, "\n", 2)[0]
+			line, _, _ := strings.Cut(view.view, "\n")
 			if strings.Contains(line, corner) {
 				t.Errorf("%s frame corner uses status colour %s", view.name, status)
 			}
 		}
 	}
 	for _, view := range views {
-		line := strings.SplitN(view.view, "\n", 2)[0]
+		line, _, _ := strings.Cut(view.view, "\n")
 		if !strings.Contains(line, accentCorner) {
 			t.Errorf("%s frame corner is not Accent", view.name)
 		}

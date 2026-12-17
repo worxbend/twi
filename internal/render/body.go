@@ -14,14 +14,19 @@ func messageContent(msg twitch.ChatMessage, opts Options, cells []clusterCell) [
 		return []segmented{{fragment: deletedFragment(opts)}}
 	}
 
-	var pieces []segmented
-	for _, fragment := range replyFragments(msg, opts) {
+	reply, notice := replyFragments(msg, opts), noticeFragments(msg, opts)
+	body := bodyFragments(msg, opts, cells)
+	if len(reply) == 0 && len(notice) == 0 {
+		return body
+	}
+	pieces := make([]segmented, 0, len(reply)+len(notice)+len(body))
+	for _, fragment := range reply {
 		pieces = append(pieces, segmented{fragment: fragment})
 	}
-	for _, fragment := range noticeFragments(msg, opts) {
+	for _, fragment := range notice {
 		pieces = append(pieces, segmented{fragment: fragment})
 	}
-	return append(pieces, bodyFragments(msg, opts, cells)...)
+	return append(pieces, body...)
 }
 
 // deletedFragment stands in for a message a moderator removed. The text is
@@ -153,13 +158,9 @@ func emoteFallbackFragments(msg twitch.ChatMessage, opts Options) []segmented {
 		return nil
 	}
 
-	emotes := make([]twitch.Emote, len(msg.Emotes))
-	copy(emotes, msg.Emotes)
+	emotes := slices.Clone(msg.Emotes)
 	slices.SortStableFunc(emotes, func(a, b twitch.Emote) int {
-		if a.Start != b.Start {
-			return cmp.Compare(a.Start, b.Start)
-		}
-		return cmp.Compare(a.End, b.End)
+		return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
 	})
 
 	pieces := make([]segmented, 0, len(emotes)*2+1)

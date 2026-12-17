@@ -3,6 +3,8 @@ package irc
 import (
 	"cmp"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	gempir "github.com/gempir/go-twitch-irc/v4"
 
@@ -27,10 +29,7 @@ func normalizeEmotes(in []*gempir.Emote) []twitch.Emote {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b twitch.Emote) int {
-		if a.Start != b.Start {
-			return cmp.Compare(a.Start, b.Start)
-		}
-		return cmp.Compare(a.End, b.End)
+		return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
 	})
 	return out
 }
@@ -74,37 +73,54 @@ func normalizeMessageFragments(raw string, emotes []twitch.Emote) []twitch.Messa
 }
 
 // splitMentionFragments sanitizes raw, then finds mentions in what is shown.
+// textsafe.Display returns valid UTF-8, so the scan walks bytes and slices
+// fragments out of the sanitized text instead of copying it to runes. Text
+// with no '@' is one fragment.
 func splitMentionFragments(raw string) []twitch.MessageFragment {
-	runes := []rune(textsafe.Display(raw))
-	if len(runes) == 0 {
+	text := textsafe.Display(raw)
+	if text == "" {
 		return nil
+	}
+	if strings.IndexByte(text, '@') < 0 {
+		return []twitch.MessageFragment{{Type: twitch.FragmentText, Text: text}}
 	}
 	var fragments []twitch.MessageFragment
 	start := 0
-	for i := 0; i < len(runes); {
-		if runes[i] != '@' || i+1 >= len(runes) || !isMentionRune(runes[i+1]) {
+	for i := 0; i < len(text); {
+		at := strings.IndexByte(text[i:], '@')
+		if at < 0 {
+			break
+		}
+		i += at
+		end := mentionEnd(text, i+1)
+		if end == i+1 {
 			i++
 			continue
 		}
 		if i > start {
-			fragments = append(fragments, twitch.MessageFragment{Type: twitch.FragmentText, Text: string(runes[start:i])})
+			fragments = append(fragments, twitch.MessageFragment{Type: twitch.FragmentText, Text: text[start:i]})
 		}
-		end := i + 2
-		for end < len(runes) && isMentionRune(runes[end]) {
-			end++
-		}
-		fragments = append(fragments, twitch.MessageFragment{Type: twitch.FragmentMention, Text: string(runes[i:end])})
+		fragments = append(fragments, twitch.MessageFragment{Type: twitch.FragmentMention, Text: text[i:end]})
 		i = end
 		start = end
 	}
-	if start < len(runes) {
-		fragments = append(fragments, twitch.MessageFragment{Type: twitch.FragmentText, Text: string(runes[start:])})
+	if start < len(text) {
+		fragments = append(fragments, twitch.MessageFragment{Type: twitch.FragmentText, Text: text[start:]})
 	}
 	return fragments
 }
 
-func isMentionRune(r rune) bool {
-	return twitch.IsMentionRune(r)
+// mentionEnd is the byte offset after the mention runes of text that start
+// at from, or from itself when the rune there cannot be part of a login.
+func mentionEnd(text string, from int) int {
+	for from < len(text) {
+		r, size := utf8.DecodeRuneInString(text[from:])
+		if !twitch.IsMentionRune(r) {
+			break
+		}
+		from += size
+	}
+	return from
 }
 
 func coalesceMessageFragments(in []twitch.MessageFragment) []twitch.MessageFragment {

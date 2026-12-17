@@ -73,7 +73,7 @@ func viewGoldenScenes() []viewGoldenScene {
 // standard 132x30 screenshot size, grouped layout, claude theme.
 func screenshotHarness(t *testing.T) *shellHarness {
 	t.Helper()
-	return &shellHarness{t: t, m: screenshotModel(t, "claude", "grouped", 132, 30)}
+	return newScreenshotHarness(t, "claude", "grouped", 132, 30)
 }
 
 func sceneEmptyChannel(t *testing.T) string {
@@ -83,7 +83,7 @@ func sceneEmptyChannel(t *testing.T) string {
 }
 
 func sceneNarrow(t *testing.T) string {
-	return (&shellHarness{t: t, m: screenshotModel(t, "claude", "grouped", 48, 10)}).view()
+	return newScreenshotHarness(t, "claude", "grouped", 48, 10).view()
 }
 
 func sceneReplyMode(t *testing.T) string {
