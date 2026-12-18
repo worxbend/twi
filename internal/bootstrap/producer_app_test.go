@@ -121,7 +121,7 @@ func TestNewAppProducerDeliveryClassifiesSenderLookupAuthFailures(t *testing.T) 
 				fmt.Fprint(w, `{"client_id":"client","expires_in":3600}`)
 			})
 			mux.HandleFunc("GET /helix", func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(tc.status)
+				writeHelixError(w, tc.status)
 			})
 			server := httptest.NewServer(mux)
 			defer server.Close()

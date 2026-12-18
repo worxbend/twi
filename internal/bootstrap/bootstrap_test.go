@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,6 +64,18 @@ func testEnv(t *testing.T) paths.Env {
 func testState(t *testing.T) wiring {
 	t.Helper()
 	return newWiring(testEnv(t))
+}
+
+// writeHelixError fails a fake Helix request as Twitch does: the status and
+// a JSON error body. The body matters. The adapters' clients use
+// http.DefaultTransport, which puts a connection back in its idle pool
+// before it hands over a response that has no body, and every
+// httptest.Server.Close in a parallel test closes that pool's idle
+// connections. The request then fails with "CloseIdleConnections called".
+func writeHelixError(w http.ResponseWriter, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, `{"error":%q,"status":%d,"message":"fixture"}`, http.StatusText(status), status)
 }
 
 // privateEnviron is a fresh HOME with its XDG directories, plus extra.

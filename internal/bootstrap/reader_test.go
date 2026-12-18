@@ -249,13 +249,14 @@ func TestEventSubFactoryClassifiesHelixAuthFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Query().Has("login") {
-					w.WriteHeader(tc.userStatus)
-					if tc.userStatus == http.StatusOK {
-						fmt.Fprint(w, `{"data":[{"id":"2","login":"alpha"}]}`)
+					if tc.userStatus != http.StatusOK {
+						writeHelixError(w, tc.userStatus)
+						return
 					}
+					fmt.Fprint(w, `{"data":[{"id":"2","login":"alpha"}]}`)
 					return
 				}
-				w.WriteHeader(tc.moderatedStatus)
+				writeHelixError(w, tc.moderatedStatus)
 			}))
 			defer server.Close()
 			w := testState(t)
