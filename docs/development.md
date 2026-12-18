@@ -251,6 +251,14 @@ Golden or snapshot coverage should include:
 - Narrow and wide layouts.
 - Normal messages, mentions, replies, `/me`, notices, deleted messages, badges, emote tokens, emoji glyphs, and partial reveal frames.
 
+Golden tests compare through `internal/goldentest.Assert`, which reports the
+first differing lines. `go test ./internal/<pkg> -update` rewrites one
+package's goldens, and `TWI_UPDATE_GOLDENS=1 go test ./...` rewrites those of
+every package that uses it (`internal/cli`, `internal/doctor` and
+`internal/history/sqlite` today; `internal/app` and `internal/render` still
+take their own `-update` flag). Regenerate only for a deliberate change and
+review the diff.
+
 Manual verification should include:
 
 - `twi chat --mock`.

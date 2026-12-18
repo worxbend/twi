@@ -1,14 +1,11 @@
 package sqlite
 
 import (
-	"flag"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-)
 
-var updateRedactionSQL = flag.Bool("update", false, "rewrite testdata/redaction_sql.golden from the current fragments")
+	"github.com/worxbend/twi/internal/goldentest"
+)
 
 // redactionSQLGolden pins the exact text of the legacy redaction fragments and
 // the statements built from them (DATA-011), and of every statement that
@@ -46,19 +43,5 @@ func TestRedactionSQLFragmentsAreStable(t *testing.T) {
 	for _, fragment := range redactionSQLFragments() {
 		got.WriteString("== " + fragment.name + "\n" + fragment.sql + "\n")
 	}
-	if *updateRedactionSQL {
-		if err := os.MkdirAll(filepath.Dir(redactionSQLGolden), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(redactionSQLGolden, []byte(got.String()), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(redactionSQLGolden)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.String() != string(want) {
-		t.Fatalf("redaction SQL changed; it must stay byte-identical\ngot:\n%s\nwant:\n%s", got.String(), want)
-	}
+	goldentest.Assert(t, redactionSQLGolden, got.String())
 }

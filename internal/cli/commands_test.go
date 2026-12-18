@@ -1,18 +1,15 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/goldentest"
 )
-
-var updateGolden = flag.Bool("update", false, "rewrite testdata/help goldens from the current output")
 
 func TestHelp(t *testing.T) {
 	t.Parallel()
@@ -166,26 +163,7 @@ func TestHelpGolden(t *testing.T) {
 
 			got := fmt.Sprintf("exit %d\n-- stdout --\n%s-- stderr --\n%s", run.code, run.stdout, run.stderr)
 
-			assertGolden(t, filepath.Join("testdata", "help", pin.name+".golden"), got)
+			goldentest.Assert(t, filepath.Join("testdata", "help", pin.name+".golden"), got)
 		})
-	}
-}
-
-func assertGolden(t *testing.T, path, got string) {
-	t.Helper()
-	if *updateGolden {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read golden (run with -update to create it): %v", err)
-	}
-	if got != string(want) {
-		t.Fatalf("output differs from %s (run with -update after an intended change)\ngot:\n%s\nwant:\n%s", path, got, want)
 	}
 }

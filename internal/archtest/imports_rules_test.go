@@ -225,6 +225,10 @@ var productionRules = []rule{
 		why: "ADR 0011: auth and twitch test doubles over their package's types; only tests import them (ARCH-021)",
 	},
 	{
+		pkgs: []string{"internal/goldentest"},
+		why:  "ADR 0011: the golden-file assertion every package's tests share; stdlib only, and only tests import it (ARCH-021)",
+	},
+	{
 		pkgs: []string{"internal/broadcast/broadcasttest"}, allow: []string{"internal/broadcast"},
 		why: "ADR 0011: broadcast port fakes for the Session tests; only tests import them",
 	},

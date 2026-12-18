@@ -101,6 +101,7 @@ support package; production code must not import it.
 | `internal/archtest` | — | test | Import-edge and size-budget tests. No production files. |
 | `internal/auth/authtest` | Identity & Access | test | Auth test doubles. |
 | `internal/broadcast/broadcasttest` | Broadcast metadata | test | Scripted fakes of the broadcast ports. |
+| `internal/goldentest` | — | test | Golden-file assertion with one `-update` flag and `TWI_UPDATE_GOLDENS=1`. |
 | `internal/history/historytest` | Recording / History | test | In-memory history store and the `history.Reader` contract test. |
 | `internal/livechat/livechattest` | Chat | test | Scripted livechat Source and Sender. |
 | `internal/storage/storagetest` | Identity & Access | test | Credential-store doubles and the `CredentialStore` contract test. |

@@ -3,7 +3,6 @@ package doctor
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,11 +12,10 @@ import (
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/goldentest"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
-
-var updateGolden = flag.Bool("update", false, "rewrite testdata/report.golden from the current output")
 
 // goldenExpiry is a fixed token expiry, so the golden report is stable.
 var goldenExpiry = time.Date(2026, 7, 2, 12, 30, 0, 0, time.UTC)
@@ -70,7 +68,7 @@ type goldenScenario struct {
 // TestReportGolden pins the full text of the report, line by line, across
 // every check's states, so restructuring the checks cannot change the output.
 func TestReportGolden(t *testing.T) {
-	if !*updateGolden {
+	if !goldentest.Updating() {
 		t.Parallel()
 	}
 	var out strings.Builder
@@ -95,26 +93,7 @@ func TestReportGolden(t *testing.T) {
 			fmt.Fprintf(&out, "%s | %s | %s\n", check.Name, check.Status, detail)
 		}
 	}
-	assertGolden(t, filepath.Join("testdata", "report.golden"), out.String())
-}
-
-func assertGolden(t *testing.T, path, got string) {
-	t.Helper()
-	if *updateGolden {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read golden (run with -update to create it): %v", err)
-	}
-	if got != string(want) {
-		t.Fatalf("report differs from %s (run with -update after an intended change)\ngot:\n%s\nwant:\n%s", path, got, want)
-	}
+	goldentest.Assert(t, filepath.Join("testdata", "report.golden"), out.String())
 }
 
 func environmentScenarios() []goldenScenario {
