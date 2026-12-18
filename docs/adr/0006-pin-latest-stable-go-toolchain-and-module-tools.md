@@ -78,12 +78,18 @@ twi does not call. `go1.27.5` fixes all six, and the
 [Go release feed](https://go.dev/dl/?mode=json) lists it as the latest stable
 release. The baseline is now `go 1.27.0` with `toolchain go1.27.5`.
 
-The `golang:1.27.5-bookworm` image exists on Docker Hub. The Snap Store's `go`
-1.27/stable channel has carried 1.27.5 on amd64 and arm64 since 2026-12-14.
-The snap build takes Go from that channel, and `override-build` requires it to
-match the `go.mod` toolchain exactly, so the stable channel can move past the
-pin and break the snap build. When it does, bump the pin to the channel's
-release rather than relaxing the check.
+The Docker build and runtime bases moved from Debian 12 bookworm to Debian 13
+trixie, the current Debian stable release: `golang:1.27.5-trixie` builds and
+`debian:trixie-slim` runs. Both images exist on Docker Hub. The runtime stays a
+slim Debian image rather than a distroless one, because the Dockerfile creates
+the non-root `twi` user with `groupadd` and `useradd`, and
+`scripts/container-recorder-smoke.sh` reads its UID with `id`.
+
+The Snap Store's `go` 1.27/stable channel has carried 1.27.5 on amd64 and arm64
+since 2026-12-14. The snap build takes Go from that channel, and
+`override-build` requires it to match the `go.mod` toolchain exactly, so the
+stable channel can move past the pin and break the snap build. When it does,
+bump the pin to the channel's release rather than relaxing the check.
 
 Module tools were refreshed to `golang.org/x/vuln v1.11.0`,
 `honnef.co/go/tools v0.8.2` (staticcheck 2026.2.2) and
@@ -99,5 +105,10 @@ history.
 - Run `go test -race ./...` for concurrency, networking, asset cache, and animation scheduler changes.
 - Run `go vet ./...`.
 - Run `go list -m -u all` during dependency review.
+- Update `modernc.org/sqlite` only with `go get modernc.org/sqlite@vX.Y.Z`.
+  It supports only the `modernc.org/libc` and `modernc.org/memory` versions its
+  own `go.mod` requires, so those two move only through sqlite: never `go get`
+  them directly and never run `go get -u ./...`. `scripts/check-sqlite-libc.sh`
+  must pass.
 - Run `go tool govulncheck ./...` after `govulncheck` is added as a module tool.
 - Run `go tool staticcheck ./...` if `staticcheck` is added and compatible.

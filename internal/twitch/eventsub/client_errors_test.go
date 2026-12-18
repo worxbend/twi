@@ -42,6 +42,29 @@ func TestDialErrorKeepsCauseWithoutSecrets(t *testing.T) {
 	if strings.Contains(fmt.Sprintf("%+v", dialErr), token) {
 		t.Errorf("dial error text leaked the token: %v", dialErr)
 	}
+	if dialErr.Error() != "EventSub WebSocket connection failed" || errors.Is(dialErr, websocket.ErrBadStatus) {
+		t.Errorf("transport failure = %q (ErrBadStatus %t), want a connection failure", dialErr, errors.Is(dialErr, websocket.ErrBadStatus))
+	}
+}
+
+// TestDialReportsRejectedHandshake pins that a server answering the opening
+// handshake with a status other than 101 reads as a rejected handshake, not
+// as a network failure, and still matches websocket.ErrBadStatus.
+func TestDialReportsRejectedHandshake(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "slow down", http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	endpoint := "ws" + strings.TrimPrefix(server.URL, "http")
+	client, err := NewClient(Config{AccountLogin: "fixture", UserID: "user", Subscriber: newRecordingSubscriber(), Channels: []Channel{{"alpha", "1"}}, URL: endpoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, dialErr := client.welcome(context.Background(), endpoint)
+	if dialErr == nil || dialErr.Error() != "EventSub WebSocket handshake rejected" || !errors.Is(dialErr, websocket.ErrBadStatus) {
+		t.Fatalf("dial error = %v, want a rejected handshake that matches websocket.ErrBadStatus", dialErr)
+	}
 }
 
 type stubSubscriber struct {

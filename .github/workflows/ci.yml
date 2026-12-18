@@ -51,6 +51,7 @@ jobs:
       - name: Check formatting and module files
         run: |
           scripts/check-toolchain.sh
+          scripts/check-sqlite-libc.sh
           python3 scripts/verify-action-pins.py
           python3 scripts/check-workflow-permissions.py
           go version

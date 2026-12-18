@@ -107,6 +107,19 @@ report their build revision and `development` unless an explicit version is supp
   `Usage: twi <command>`. Exit codes and flags are unchanged.
 - `twi doctor` says that without stream status polling the status bar shows no
   LIVE/OFFLINE badge. It used to say the badge would show OFFLINE.
+- **Dependency refresh:** the SQLite driver `modernc.org/sqlite` moves from
+  v1.60.1 to v1.64.0, which bundles SQLite 3.54.1 instead of 3.53.4. History
+  stores keep their schema and need no upgrade. In the history benchmarks a
+  100-record append batch makes about 12% fewer allocations and takes about
+  7% less time. `github.com/coder/websocket`, which carries EventSub, moves to
+  v1.8.17 and `golang.org/x/term` to v0.49.0. When the EventSub server answers
+  the WebSocket handshake with any HTTP status but 101, the error now reads
+  "EventSub WebSocket handshake rejected" instead of "EventSub WebSocket
+  connection failed".
+- **Docker images on Debian 13 trixie:** the image builds on
+  `golang:1.27.5-trixie` and runs on `debian:trixie-slim` instead of the
+  bookworm images. The non-root `twi` user (UID/GID 10001), the `/config`,
+  `/cache` and `/state` directories and the entrypoint are unchanged.
 
 ### Added
 

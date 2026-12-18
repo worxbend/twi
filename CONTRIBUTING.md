@@ -37,6 +37,7 @@ Run this before sending a PR when the change is not trivial:
 
 ```sh
 scripts/check-toolchain.sh
+scripts/check-sqlite-libc.sh
 scripts/check-test-coupling.sh
 go mod tidy
 go fmt ./...

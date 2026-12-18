@@ -49,6 +49,9 @@ func (c *Client) welcome(ctx context.Context, endpoint string) (*websocket.Conn,
 		if ctx.Err() != nil {
 			return nil, envelope{}, ctx.Err()
 		}
+		if errors.Is(err, websocket.ErrBadStatus) {
+			return nil, envelope{}, twitch.NewSafeError("EventSub WebSocket handshake rejected", err)
+		}
 		return nil, envelope{}, twitch.NewSafeError("EventSub WebSocket connection failed", err)
 	}
 	c.mu.Lock()

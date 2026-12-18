@@ -19,5 +19,6 @@ jobs:
       - name: Verify toolchain and review available module updates
         run: |
           scripts/check-toolchain.sh
+          scripts/check-sqlite-libc.sh
           go list -m -u all
           go tool govulncheck ./...

@@ -96,6 +96,8 @@ staticcheck check.
 The same job also runs:
 
 - the toolchain check, `scripts/check-toolchain.sh`;
+- the SQLite driver pin check, `scripts/check-sqlite-libc.sh` (see
+  [Updating dependencies](#updating-dependencies));
 - the action-pin and workflow-permission checks,
   `scripts/verify-action-pins.py` and `scripts/check-workflow-permissions.py`;
 - the site reference check, `scripts/check-site.py site/index.html`, and the
@@ -179,6 +181,40 @@ Planned primary dependencies:
 - Lip Gloss for layout and styling.
 - go-twitch-irc for the MVP Twitch IRC transport.
 - Helix-compatible adapters for user identity metadata and Twitch emote/badge metadata (emote autocomplete only; avatars, badges, emotes, and emoji always render as text).
+
+### Updating dependencies
+
+Bump each module by name, review its release notes, and let Go rewrite
+`go.mod` and `go.sum`:
+
+```sh
+go list -m -u all
+go get example.com/module@vX.Y.Z
+go mod tidy
+scripts/check-sqlite-libc.sh
+go mod verify
+go test ./...
+go test -race ./internal/history/... ./internal/capture/...
+go tool govulncheck ./...
+```
+
+- Never run `go get -u ./...`. It upgrades every dependency of the named
+  packages to its latest release, including the two below that must not move
+  on their own.
+- `modernc.org/sqlite` supports only the `modernc.org/libc` and
+  `modernc.org/memory` versions its own `go.mod` requires
+  ([cznic/sqlite#177](https://gitlab.com/cznic/sqlite/-/issues/177)). A newer
+  libc still compiles, so nothing else catches the mismatch. Update the driver
+  only with `go get modernc.org/sqlite@vX.Y.Z`; libc and memory move only
+  through it, so never `go get` them directly, and ignore the newer libc and
+  memory versions `go list -m -u all` lists.
+- `scripts/check-sqlite-libc.sh` compares the selected libc and memory with the
+  selected sqlite's requirements in `go mod graph`. CI and the weekly
+  dependency review run it, and it exits 1 naming each module that differs.
+- Toolchain and module-tool bumps follow the checklist in
+  [ADR 0006](adr/0006-pin-latest-stable-go-toolchain-and-module-tools.md).
+  `scripts/check-toolchain.sh` checks that the Dockerfile, these docs,
+  [docker.md](docker.md) and the Snap Go track match the `go.mod` toolchain.
 
 ## Testing Strategy
 

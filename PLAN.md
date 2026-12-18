@@ -990,7 +990,9 @@ remove those overrides: they are not dependencies of this application's or its
 pinned tools' loaded packages. Do not add unused direct requirements merely to
 erase graph-only notices. Required modules use their current selected release
 lines; separate-module-path majors are considered migrations, not silent patches.
-Debian bookworm and Snap core24 remain the existing platform baselines.
+Snap core24 remains the existing platform baseline. The Docker images moved
+from Debian 12 bookworm to Debian 13 trixie on 2026-12-18 (`golang:*-trixie`
+to build, `debian:trixie-slim` to run); see the ADR 0006 2026-12-18 update.
 
 ### Verification actually performed
 

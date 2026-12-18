@@ -248,6 +248,28 @@ The reply batch time ranges did not overlap (13.15-13.66 ms against
 10.01-10.58 ms). A reply's prepared parent-state lookup costs about five more
 allocations than the ad hoc query did, which the merged check more than repays.
 
+Driver refresh (2026-12-18, same CPU, Go 1.27.5, all 16 threads, load average
+under 2). `modernc.org/sqlite` moved from v1.60.1 (SQLite 3.53.4) to v1.64.0
+(SQLite 3.54.1, `modernc.org/libc` v1.80.1); twi's code did not change. The
+driver's changelog says that on Go 1.27 it scans INTEGER and FLOAT columns
+without boxing each value and makes two allocations fewer per `Exec`. Before
+and after test binaries were interleaved, six samples each, medians; every
+change in the table is significant at p<=0.004 with `benchstat`:
+
+```sh
+go test -run '^$' -bench 'BenchmarkAppendBatch100$|BenchmarkAppendBatch100Replies$|BenchmarkRefreshPage$' -benchmem -count=6 ./internal/history/sqlite
+go test -run '^$' -bench BenchmarkRecordedWorkload -benchtime=10000x -benchmem -count=6 ./internal/history/sqlite
+```
+
+| Measurement | sqlite v1.60.1 | sqlite v1.64.0 |
+| --- | ---: | ---: |
+| `BenchmarkAppendBatch100` (plain), 20k rows | 7.98 ms, 6,830 allocs, 531 KiB | 7.37 ms (-7.6%), 6,032 allocs (-11.7%), 510 KiB |
+| `BenchmarkAppendBatch100Replies`, 20k rows | 10.29 ms, 12,732 allocs, 763 KiB | 9.59 ms (-6.8%), 11,532 allocs (-9.4%), 744 KiB |
+| `BenchmarkRefreshPage`, one 128-record page | 1.047 ms, 3,807 allocs | 1.015 ms (-3.1%), 3,551 allocs (-6.7%) |
+| `BenchmarkRecordedWorkload`, per append | 123.3 µs, 92 allocs | 117.3 µs (-4.9%), 86 allocs (-6.5%) |
+
+Replay time and the store's size on disk did not change.
+
 # Recorder bursts
 
 ```sh

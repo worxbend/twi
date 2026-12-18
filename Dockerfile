@@ -2,7 +2,7 @@
 
 ARG GO_VERSION=1.27.5
 
-FROM golang:${GO_VERSION}-bookworm AS build
+FROM golang:${GO_VERSION}-trixie AS build
 WORKDIR /src
 ARG TWI_VERSION=development
 
@@ -14,7 +14,7 @@ COPY internal ./internal
 
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/worxbend/twi/internal/cli.buildVersion=${TWI_VERSION}" -o /out/twi ./cmd/twi
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:trixie-slim AS runtime
 
 RUN groupadd --system --gid 10001 twi \
 	&& useradd --system --uid 10001 --gid twi --home-dir /home/twi --create-home twi \
