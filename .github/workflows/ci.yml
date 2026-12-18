@@ -68,9 +68,6 @@ jobs:
           python3 scripts/check-site.py site/index.html
           node scripts/walkthrough_pressed_test.js
 
-      - name: Check app test coupling ratchet
-        run: scripts/check-test-coupling.sh
-
       - name: Vet
         run: |
           go vet ./...
@@ -81,6 +78,16 @@ jobs:
 
       - name: Race tests
         run: go test -race ./...
+
+      # These tests chown files to another user, so they skip unless run as
+      # root (ADR 0013). Only the test binaries run under sudo; go stays
+      # unprivileged.
+      - name: Root-only private-file ownership tests
+        run: |
+          go test -c -o "$RUNNER_TEMP/privatefs.test" ./internal/privatefs
+          go test -c -o "$RUNNER_TEMP/storage.test" ./internal/storage
+          (cd internal/privatefs && sudo "$RUNNER_TEMP/privatefs.test" -test.run 'Foreign|Owner' -test.v)
+          (cd internal/storage && sudo "$RUNNER_TEMP/storage.test" -test.run 'Foreign|Owner|TestListNamedAccountsSkipsAndReportsBadEntries' -test.v)
 
       - name: Vulnerability scan
         run: go tool govulncheck ./...

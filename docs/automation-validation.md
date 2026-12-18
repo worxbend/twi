@@ -55,6 +55,30 @@ built with checksums. Container recorder TERM/INT and permission checks passed.
 Snapcraft packed the actual package; packaged binary and metadata smokes passed.
 See [release evidence](release.md) for reproducible commands and artifact scope.
 
+## Schema validation
+
+`internal/automation/schematest` compiles every `docs/schemas/*.schema.json`
+once per test binary with
+[jsonschema-go](https://pkg.go.dev/github.com/google/jsonschema-go/jsonschema)
+(draft 2020-12) and validates a record against the schema its `type` names:
+`send_result`, `diagnostic`, `history_status` and `history_prune` have their
+own schemas, and every other type, `moderation_action` and `message_deleted`
+included, is an event (`event-v1.schema.json`). `format` keywords such as
+`date-time` are annotations there, not assertions; the DTO tests pin
+timestamp layout.
+
+- `TestEveryFixtureValidates` checks every line of
+  [fixtures.jsonl](schemas/fixtures.jsonl) and that it holds each record type.
+- `TestValidateRejectsRecordsOutsideTheSchema` checks that out-of-schema
+  records fail, such as a `send_result` with status `bogus`.
+- The `internal/cli` data-contract tests validate the stdout they capture
+  (diagnostics, history status, produce receipts), and the `cmd/twi`
+  testscripts validate the binary's own output with `valid-jsonl`.
+
+The reflection tests of the DTO JSON tags (`TestContract*TagsMatch*Schema` in
+`internal/automation/contract_test.go`) stay: they check every field of the Go
+types against the schemas, which a validated sample cannot.
+
 ## Live Twitch evidence
 
 User authorized account/channel `worxbend`. Provided credentials were saved only

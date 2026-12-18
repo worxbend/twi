@@ -3,6 +3,9 @@ package debuglog
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -165,4 +168,72 @@ func TestLoggerRedactRedactsUserinfoAcrossSchemes(t *testing.T) {
 			t.Errorf("Redact(%q) = %q, want credential-free URL unchanged", clean, got)
 		}
 	}
+}
+
+// tokenValuer is a slog.LogValuer that resolves to a group holding a token.
+type tokenValuer struct{ token string }
+
+func (v tokenValuer) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("authorization", "Bearer "+v.token), slog.Int("attempt", 2))
+}
+
+// TestLoggerSanitizesNestedAttrs covers the attribute shapes a caller can
+// hand Log besides plain strings: groups, nested groups, errors inside
+// slog.Any, a LogValuer and nil. Every string reached is redacted, a group
+// child with no key is dropped, and other values keep their kind.
+func TestLoggerSanitizesNestedAttrs(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := New(&buf, Options{Enabled: true, Secrets: []secret.Secret{secret.NewSecret("explicit-secret-value")}})
+	logger.Log(context.Background(), "attrs.test",
+		slog.Group("request",
+			slog.String("token", "oauth:group-secret"),
+			slog.String("", "keyless-secret"),
+			slog.Group("nested",
+				slog.String("refresh", "explicit-secret-value"),
+				slog.Any("err", errors.New("refresh failed: access_token=nested-error-secret")),
+			),
+		),
+		slog.Any("failure", fmt.Errorf("dial: %w", errors.New("rejected oauth:wrapped-error-secret"))),
+		slog.Any("valuer", tokenValuer{token: "valuer-secret"}),
+		slog.Any("missing", nil),
+		slog.Int("count", 3),
+	)
+	output := buf.String()
+	for _, leaked := range []string{
+		"group-secret", "keyless-secret", "explicit-secret-value", "nested-error-secret", "wrapped-error-secret", "valuer-secret",
+	} {
+		if strings.Contains(output, leaked) {
+			t.Fatalf("debug log leaked %q:\n%s", leaked, output)
+		}
+	}
+	var record map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+		t.Fatalf("debug record %q: %v", output, err)
+	}
+	redacted := secret.RedactedSecret
+	for path, want := range map[string]any{
+		"request.token":          redacted,
+		"request.nested.refresh": redacted,
+		"request.nested.err":     "refresh failed: access_token=" + redacted,
+		"failure":                "dial: rejected " + redacted,
+		"valuer.authorization":   "Bearer " + redacted,
+		"valuer.attempt":         float64(2),
+		"missing":                "",
+		"count":                  float64(3),
+	} {
+		if got := recordField(record, path); got != want {
+			t.Errorf("%s = %#v, want %#v\n%s", path, got, want, output)
+		}
+	}
+}
+
+// recordField follows a dotted path through a decoded JSON record.
+func recordField(record map[string]any, path string) any {
+	var value any = record
+	for key := range strings.SplitSeq(path, ".") {
+		group, _ := value.(map[string]any)
+		value = group[key]
+	}
+	return value
 }

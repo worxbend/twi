@@ -179,3 +179,32 @@ adapter read an event's `Raw` payload, and the automation record
 events themselves stay: `chatservice` reports its drop and malformed counts
 on every upstream event, and the IRC client stamps its last-event time from
 them, so removing them would change when both happen.
+
+## Amendment 2026-12-18 (MT-11): the identifier exemptions are a list
+
+**The identifier paths are named once.** `adaptertest.IdentifierPaths` lists
+the `twitch.Event` field paths, as `AssertDisplaySafe` names them, that
+"Identifiers are not display fields" exempts:
+
+- message, user, room, delivery, emote and emote-set ids, with the emote,
+  badge and fragment `Ref` asset references built from them;
+- channel logins taken from Twitch routing fields (`Channel`,
+  `SourceChannelLogin`);
+- author colours;
+- type tags (`Type`, `PlatformMessageType`, fragment `Type`).
+
+A field missing from the list is a display field and must be sanitised.
+Adding a path widens the exemption and needs this ADR's rule for it; removing
+one, once an adapter sanitises the field, narrows it. The list does not
+change the decision above: neither adapter sanitises these fields yet, and
+the render strip still applies when they are drawn.
+
+**Fuzz targets hold both adapters to the rule.**
+`FuzzWireLineIsDisplaySafe` (`internal/twitch/irc`) parses an arbitrary IRC
+wire line with `parseWireLine`, normalizes it, and calls `AssertDisplaySafe`
+with `IdentifierPaths` and the IRC raw maps (`RawTags`, `UserNotice.Params`)
+as exempt paths; its seeds include the malformed lines that panicked before
+MT-10. `FuzzNormalizeIsDisplaySafe` (`internal/twitch/eventsub`) does the
+same for an arbitrary subscription type and event payload. The escape tests
+stay: they fill every display field with `adaptertest.Hostile`, which random
+input rarely reaches.

@@ -1,0 +1,10 @@
+# An unknown command is a usage error: exit 2, the name on stderr, and the
+# command list after it.
+exits 2 twi bogus
+stderr '^unknown command "bogus"$'
+stderr '^Usage:$'
+! stdout .
+
+# So is an unknown flag of a known command.
+exits 2 twi consume --no-such-flag
+! stdout .

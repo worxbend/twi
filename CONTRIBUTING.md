@@ -38,7 +38,6 @@ Run this before sending a PR when the change is not trivial:
 ```sh
 scripts/check-toolchain.sh
 scripts/check-sqlite-libc.sh
-scripts/check-test-coupling.sh
 go mod tidy
 go fmt ./...
 gofmt -s -l internal cmd
@@ -60,7 +59,7 @@ go run ./cmd/twi config show
 git diff --check
 ```
 
-`scripts/check-test-coupling.sh` fails when an `internal/app` test-coupling count differs from `scripts/test-coupling-baseline.txt`; a change that lowers a count records the new number there.
+`go test ./internal/archtest` (part of `go test ./...`) holds the size budgets and the `internal/app` test-coupling counts to `internal/archtest/testdata/budgets.json`, whose entries only go down: a change that lowers a count runs `go test ./internal/archtest -run TestBudgets -args -ratchet` and commits the lower entry.
 
 `gofmt -s -l`, `go fix -diff` and `go tool deadcode -test` must print nothing; CI fails on any output. `staticcheck.conf` turns on every staticcheck check, doc-comment and naming style included. The `U1000` run without tests reports production code that only tests use. The Windows vet type-checks the `!unix` files, such as the fail-closed credential store, that a Linux build skips. `go test -shuffle=on` runs tests in a random order and prints the seed; rerun a failure with `-shuffle=<seed>`. The walkthrough check needs Node.js.
 

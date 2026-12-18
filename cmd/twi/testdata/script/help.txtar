@@ -1,0 +1,15 @@
+# --help, help and every command's --help print usage on stdout and exit 0.
+exec twi --help
+stdout '^Usage:$'
+stdout '^  twi produce '
+! stderr .
+exec twi help
+stdout '^Usage:$'
+exec twi produce --help
+stdout '^Usage: twi produce '
+exec twi history status --help
+stdout '^Usage:'
+
+# version prints the build version on one line.
+exec twi version
+stdout '^twi '

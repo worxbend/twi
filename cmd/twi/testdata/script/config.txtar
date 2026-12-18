@@ -1,0 +1,22 @@
+# config path prints where twi reads config.toml: under XDG_CONFIG_HOME, even
+# when the file does not exist yet.
+exec twi config path
+stdout '^'${XDG_CONFIG_HOME@R}'/twi/config\.toml$'
+! stderr .
+! exists $XDG_CONFIG_HOME/twi/config.toml
+
+# config show prints the effective settings in the file's own syntax, with
+# empty credentials, and writes nothing.
+exec twi config show
+stdout '^path = "'${XDG_CONFIG_HOME@R}'/twi/config\.toml"$'
+stdout '^twitch_oauth_token = ""$'
+! exists $XDG_CONFIG_HOME/twi/config.toml
+
+# A value from config.toml shows up in config show.
+mkdir $XDG_CONFIG_HOME/twi
+cp config.toml $XDG_CONFIG_HOME/twi/config.toml
+exec twi config show
+stdout '^theme_name = "dracula"$'
+
+-- config.toml --
+theme_name = "dracula"

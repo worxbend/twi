@@ -30,7 +30,8 @@ const statusLineReadWidth = 240
 // shellHarness drives a shellModel the way the Bubble Tea runtime does and
 // reads back what a user can observe. Tests written against it survive a
 // split of shellModel or channelState: only the readers below change.
-// scripts/check-test-coupling.sh counts the direct model access it replaces.
+// internal/archtest counts the direct model access it replaces (the
+// test-coupling budgets).
 type shellHarness struct {
 	t testing.TB
 	m shellModel

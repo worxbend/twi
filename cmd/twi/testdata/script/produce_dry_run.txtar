@@ -1,0 +1,28 @@
+# produce --dry-run validates each message and prints one send_result receipt
+# per message, as validated, without credentials and without sending.
+exec twi produce -t example -m hello --dry-run
+stdout -count=1 '"type":"send_result"'
+stdout '"input_index":1,"channel":\{"id":"","login":"example"\},"status":"validated"'
+! stderr .
+valid-jsonl stdout
+
+# Lines read from stdin become one receipt each, in input order.
+stdin messages.txt
+exec twi produce -t example --dry-run
+stdout -count=2 '"status":"validated"'
+stdout '"input_index":2,'
+valid-jsonl stdout
+
+# The text format prints one line per receipt instead.
+exec twi produce -t example -m hello --dry-run --format text
+stdout '^1 #example validated'
+
+# Without a channel, lines input is a usage error: exit 2 and an
+# invalid_arguments diagnostic on stderr.
+exits 2 twi produce -m hello --dry-run
+stderr '^invalid_arguments: '
+! stdout .
+
+-- messages.txt --
+first
+second

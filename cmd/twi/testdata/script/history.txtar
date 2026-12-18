@@ -1,0 +1,20 @@
+# history status and consume read a store seeded with one message in alpha.
+seed-history $XDG_STATE_HOME/history.db
+
+exec twi history status --history $XDG_STATE_HOME/history.db
+stdout -count=1 '"type":"history_status"'
+stdout '"high_water":1,'
+valid-jsonl stdout
+
+exec twi consume -t alpha --last 1 --history $XDG_STATE_HOME/history.db
+stdout -count=1 '"type":"message"'
+stdout '"text":"hello"'
+stdout '"source":"history"'
+valid-jsonl stdout
+
+# A store that does not exist is history_unavailable, exit 6, and nothing
+# is created.
+exits 6 twi history status --history $WORK/missing/history.db
+stderr '^history_unavailable: '
+! stdout .
+! exists $WORK/missing

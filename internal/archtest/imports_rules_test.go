@@ -229,6 +229,11 @@ var productionRules = []rule{
 		why:  "ADR 0011: the golden-file assertion every package's tests share; stdlib only, and only tests import it (ARCH-021)",
 	},
 	{
+		pkgs: []string{"internal/automation/schematest"}, allowThirdParty: []string{"github.com/google/jsonschema-go/..."},
+		why: "ADR 0011: validates JSON records against docs/schemas with jsonschema-go; no internal imports, " +
+			"so automation's own tests can use it, and only tests import it (ARCH-021)",
+	},
+	{
 		pkgs: []string{"internal/broadcast/broadcasttest"}, allow: []string{"internal/broadcast"},
 		why: "ADR 0011: broadcast port fakes for the Session tests; only tests import them",
 	},

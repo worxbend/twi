@@ -326,7 +326,8 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `bootstrap` | everything except `app` internals and `cmd/twi`; the only importer of `twitch/irc\|helix\|eventsub` and `history/sqlite` | all | `cmd/twi` |
 | `cmd/twi` | `cli`, `bootstrap` | none | everything else |
 | `goldentest` | none | none | everything internal; stdlib only, imported by `_test.go` files alone |
-| any production file | | | any `*test` support package (`twitchtest`, `authtest`, `storagetest`, `livechattest`, `historytest`, `broadcasttest`, `adaptertest`, `goldentest`, `archtest`) |
+| `automation/schematest` | none | jsonschema-go (`github.com/google/jsonschema-go`, MT-11) | everything internal, so `automation`'s own tests can import it; imported by `_test.go` files alone |
+| any production file | | | any `*test` support package (`twitchtest`, `authtest`, `storagetest`, `livechattest`, `historytest`, `broadcasttest`, `adaptertest`, `goldentest`, `automation/schematest`, `archtest`) |
 
 Edges at `b7702a9` that this table denies are recorded as known violations,
 each with the task that removes it: `app -> auth` (T-079), `app -> automation`,
@@ -498,9 +499,28 @@ ADR:
   <= 15, parameters per function <= 5, non-test lines per package <= 3,750
   (4,000 until iteration 5 lowered it to just above the largest package
   without an entry).
+- `coupling_test.go` (MT-11) counts, in the same walk, how often the
+  `internal/app` tests outside `harness_test.go` reach past `shellHarness`
+  into the model: `.m` selectors, `shellModel` type assertions,
+  `shellHarness{}` literals, calls of the `newMockModel` and `newLiveModel`
+  constructors, of `activeChannelState` and of `.channel(`. Each count is a
+  `test-coupling:internal/app.<metric>` key with a budget of 0, held to its
+  `budgets.json` entry like a size budget. It replaces
+  `scripts/check-test-coupling.sh`, whose grep counts also matched comments
+  and strings, and its baseline file.
 
 Entries only ratchet down. A task that earns a lower value lowers the entry in
 the same commit.
+
+Amendment 2026-12-18 (MT-11), test-only modules: a third-party module that
+only tests use still needs a home. `github.com/google/jsonschema-go` is
+imported by `automation/schematest` alone (its row above, enforced by
+`allowThirdParty`), and `github.com/rogpeppe/go-internal` (`testscript`) by
+`cmd/twi/script_test.go` alone. archtest checks the third-party imports of
+production files only, so `cmd/twi`'s row does not govern that test file;
+neither module is a dependency of the `twi` binary. A new third-party
+module, test-only or not, amends this ADR and its archtest row in the same
+change.
 
 ### Naming decisions
 

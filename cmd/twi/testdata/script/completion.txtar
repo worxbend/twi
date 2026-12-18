@@ -1,0 +1,11 @@
+# completion prints a script for bash, zsh or fish that completes the
+# command names; any other shell is a usage error.
+exec twi completion bash
+stdout '^complete -W .*\bproduce consume record history\b.* twi$'
+exec twi completion zsh
+stdout '^#compdef twi$'
+exec twi completion fish
+stdout '^complete -c twi '
+exits 2 twi completion tcsh
+stderr 'unsupported completion shell'
+! stdout .

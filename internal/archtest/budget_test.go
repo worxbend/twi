@@ -1,6 +1,8 @@
 // Package archtest also holds the size and complexity budgets of plan 3.5
 // (TEST-016). budget_test.go parses every .go file under internal/ and cmd/
-// with go/parser, skipping testdata/ directories and generated files.
+// with go/parser, skipping testdata/ directories and generated files. The
+// same walk counts the internal/app test-coupling metrics of
+// coupling_test.go, held to budgets.json entries the same way.
 //
 // _test.go files are budgeted. A test file may have 800 lines, and the
 // function, parameter, method and field budgets apply to test code as they
@@ -160,6 +162,13 @@ var compareBudgetsCases = []compareBudgetsCase{
 		hints: []string{"remove budgets.json entry file:gone.go: nothing measures it any more"},
 	},
 	{
+		name:     "test coupling past its entry names the harness",
+		measured: measurements{"test-coupling:internal/app.harness_model_reach": {524, 0}},
+		file:     budgetFile{Entries: map[string]int{"test-coupling:internal/app.harness_model_reach": 523}},
+		failures: []string{"test-coupling:internal/app.harness_model_reach is 524, over its budgets.json entry of 523: " +
+			"drive the model through shellHarness (internal/app/harness_test.go) instead; never raise an entry"},
+	},
+	{
 		name:     "reason without an entry fails",
 		file:     budgetFile{Reasons: map[string]string{"file:gone.go": "data table"}},
 		failures: []string{"budgets.json reason for file:gone.go has no entry: remove the reason"},
@@ -293,10 +302,10 @@ func compareBudgets(measured measurements, file budgetFile) (failures, hints []s
 		case m.value <= m.budget:
 		case !listed:
 			failures = append(failures, fmt.Sprintf("%s is %d, over the budget of %d, and has no "+
-				"budgets.json entry: split it", key, m.value, m.budget))
+				"budgets.json entry: %s", key, m.value, m.budget, budgetAdvice(key)))
 		case m.value > entry:
 			failures = append(failures, fmt.Sprintf("%s is %d, over its budgets.json entry of %d: "+
-				"split it; never raise an entry", key, m.value, entry))
+				"%s; never raise an entry", key, m.value, entry, budgetAdvice(key)))
 		}
 	}
 	for _, key := range sortedKeys(file.Entries) {
@@ -431,6 +440,7 @@ func (c *collector) measureFile(rel string, file *ast.File) {
 			c.measureStructs(scope, decl)
 		}
 	}
+	c.measureCoupling(rel, file)
 }
 
 func (c *collector) measureFunc(scope string, decl *ast.FuncDecl) {

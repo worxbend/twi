@@ -274,6 +274,30 @@ redirect a write or a read to a directory the user does not own: the opened
 directory must be the judged inode and pass the owner and mode rules. After
 `OpenDir`, a swap above a storage or sendquota file changes nothing.
 
+## Verification
+
+The contract table in `internal/privatefs/privatefs_test.go` and the
+`storage`, `history` and `sendquota` tests named above run in every
+`go test ./...`. The owner rule needs a file or directory owned by another
+user, and only root can make one, so six tests skip for a normal user:
+`TestCheckDirRejectsForeignOwnedAncestor` and
+`TestCheckFileRejectsForeignOwnerWhenRequired` (`privatefs`), and
+`TestCredentialFileStoreLoadRefusesForeignOwnedFile`,
+`TestCredentialFileStoreSaveRefusesForeignOwnedDirectory`,
+`TestCredentialFileStoreSaveReplacesForeignOwnedFile` and
+`TestCredentialFileStoreDeleteRemovesForeignOwnedFile` (`storage`);
+`TestListNamedAccountsSkipsAndReportsBadEntries` checks its foreign-owned
+account only as root.
+
+CI runs them as root since MT-11: the "Root-only private-file ownership
+tests" step of the `go-quality` job in `.github/workflows/ci.yml` builds the
+`privatefs` and `storage` test binaries without privilege
+(`go test -c -o "$RUNNER_TEMP/privatefs.test" ./internal/privatefs`) and runs
+only those binaries under `sudo`, from their package directories, filtered to
+`Foreign|Owner` (and `TestListNamedAccountsSkipsAndReportsBadEntries` for
+`storage`). Locally, the same binaries pass as root in a user namespace:
+`unshare --map-root-user --map-users=auto --map-groups=auto`.
+
 ## Open changes
 
 None. The credential owner check, the last one, landed in T-207 (see Target

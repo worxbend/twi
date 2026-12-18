@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/textsafe"
@@ -82,14 +85,28 @@ func TestHelixUsersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}
 }
 
+// TestHelixUsersClientRateLimitLikeResponse retries a 429 read twice on a
+// fake clock, each time waiting until Ratelimit-Reset, then reports the rate
+// limit: three requests, two recorded waits, no real sleep.
 func TestHelixUsersClientRateLimitLikeResponse(t *testing.T) {
+	fixedNow := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
+	const resetIn = 30 * time.Second
+	var hits atomic.Int32
 	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Ratelimit-Reset", "1780000000")
+		hits.Add(1)
+		w.Header().Set("Ratelimit-Reset", strconv.FormatInt(fixedNow.Add(resetIn).Unix(), 10))
 		w.WriteHeader(http.StatusTooManyRequests)
 		fmt.Fprint(w, `{"status":429,"message":"rate limit exceeded"}`)
 	})
+	var waits []time.Duration
+	record := func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
 
-	client := NewUsersClient(ClientConfig{Endpoint: server.URL})
+	client := NewUsersClient(ClientConfig{Endpoint: server.URL, RetryPolicy: &RetryPolicy{
+		MaxRetries: 2, Wait: true, Now: func() time.Time { return fixedNow }, WaitFunc: record,
+	}})
 	_, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{UserLogins: []string{"viewer"}})
 	if err == nil {
 		t.Fatal("GetUsers error = nil, want rate-limit-like error")
@@ -98,6 +115,12 @@ func TestHelixUsersClientRateLimitLikeResponse(t *testing.T) {
 		if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(want)) {
 			t.Fatalf("error = %q, want it to contain %q", err.Error(), want)
 		}
+	}
+	if got := hits.Load(); got != 3 {
+		t.Errorf("server hits = %d, want 3: the first request and two retries", got)
+	}
+	if want := []time.Duration{resetIn, resetIn}; !slices.Equal(waits, want) {
+		t.Errorf("waits = %v, want %v: each retry waits until Ratelimit-Reset", waits, want)
 	}
 }
 

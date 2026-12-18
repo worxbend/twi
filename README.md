@@ -678,11 +678,10 @@ git diff --check origin/main...HEAD
 The same job also runs the toolchain check (`scripts/check-toolchain.sh`), the
 SQLite driver pin check (`scripts/check-sqlite-libc.sh`), the
 action-pin and workflow-permission checks, the site reference and walkthrough
-checks, the test-coupling ratchet (`scripts/check-test-coupling.sh` against
-`scripts/test-coupling-baseline.txt`), the release dry-run with its Docker
-image, the supervisor example validation, and the PTY keyboard, mouse, paste,
-focus and resize acceptance test. Only the snap build and the tag release
-workflow run separately. Credentialed Twitch chat stays a manual check.
+checks, the root-only private-file ownership tests, the release dry-run with
+its Docker image, the supervisor example validation, and the PTY keyboard,
+mouse, paste, focus and resize acceptance test. Only the snap build and the tag
+release workflow run separately. Credentialed Twitch chat stays a manual check.
 
 If your PR targets a different base branch, replace `origin/main` with that
 branch. Use plain `git diff --check` for uncommitted local changes.

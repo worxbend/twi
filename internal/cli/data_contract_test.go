@@ -16,14 +16,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation/schematest"
 	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 )
 
 // The contract test below pins the diagnostic record that dataflags.Diagnostic
-// emits. The automation package pins the tags and fixtures of every
-// published DTO.
+// emits. The automation package pins the tags of every published DTO, and
+// schematest validates the fixtures and the JSONL these tests capture against
+// docs/schemas.
 
 const contractSchemaDir = "../../docs/schemas"
 
@@ -47,6 +49,7 @@ func TestContractDiagnosticMatchesSchemaAndFixture(t *testing.T) {
 	if !contractJSONEqual(t, line, out.Bytes()) {
 		t.Errorf("diagnostic output differs from fixture\nfixture: %s\nemitted: %s", bytes.TrimSpace(line), bytes.TrimSpace(out.Bytes()))
 	}
+	schematest.AssertJSONL(t, out.Bytes())
 	var emitted map[string]any
 	if err := json.Unmarshal(out.Bytes(), &emitted); err != nil {
 		t.Fatal(err)
@@ -210,6 +213,7 @@ func TestChannelOccurrenceOrder(t *testing.T) {
 	if !(strings.Index(value, `"login":"alpha"`) < strings.Index(value, `"login":"beta"`) && strings.Index(value, `"login":"beta"`) < strings.Index(value, `"login":"gamma"`)) {
 		t.Fatal(value)
 	}
+	schematest.AssertJSONL(t, out.Bytes())
 }
 func TestLegacyCommandOutputFailure(t *testing.T) {
 	t.Parallel()
@@ -234,16 +238,23 @@ func (halfCLIWriter) Write(p []byte) (int, error) { return len(p) / 2, nil }
 func TestShortWriteFailsCommandOutput(t *testing.T) {
 	t.Parallel()
 	historyPath, _, _ := historyFixture(t, 1)
-	for _, args := range [][]string{
-		{"version"},
-		{"produce", "--dry-run", "-t", "alpha", "-m", "hello"},
-		{"produce", "--dry-run", "-t", "alpha", "-m", "hello", "--format", "text"},
-		{"history", "status", "--history", historyPath},
-		{"history", "status", "--history", historyPath, "--format", "text"},
+	for _, tt := range []struct {
+		args  []string
+		jsonl bool // the control run's stdout is JSONL records
+	}{
+		{[]string{"version"}, false},
+		{[]string{"produce", "--dry-run", "-t", "alpha", "-m", "hello"}, true},
+		{[]string{"produce", "--dry-run", "-t", "alpha", "-m", "hello", "--format", "text"}, false},
+		{[]string{"history", "status", "--history", historyPath}, true},
+		{[]string{"history", "status", "--history", historyPath, "--format", "text"}, false},
 	} {
+		args := tt.args
 		var out, diagnostics bytes.Buffer
 		if code := newTestRunner(t).RunContext(context.Background(), args, strings.NewReader(""), &out, &diagnostics); code != 0 || out.Len() == 0 {
 			t.Fatal("control run failed", args, code, diagnostics.String())
+		}
+		if tt.jsonl {
+			schematest.AssertJSONL(t, out.Bytes())
 		}
 		diagnostics.Reset()
 		if code := newTestRunner(t).RunContext(context.Background(), args, strings.NewReader(""), halfCLIWriter{}, &diagnostics); code != 7 {

@@ -102,10 +102,8 @@ The same job also runs:
   `scripts/verify-action-pins.py` and `scripts/check-workflow-permissions.py`;
 - the site reference check, `scripts/check-site.py site/index.html`, and the
   walkthrough control check, `node scripts/walkthrough_pressed_test.js`;
-- the test-coupling ratchet, `scripts/check-test-coupling.sh`, which fails when
-  an `internal/app` test-coupling count differs from
-  `scripts/test-coupling-baseline.txt`: record a lower count in the change
-  that earns it;
+- the root-only private-file ownership tests in `internal/privatefs` and
+  `internal/storage`, whose test binaries run under `sudo` (ADR 0013);
 - the release dry-run with its Docker image (below);
 - the supervisor example validation,
   `scripts/operations/validate-supervisors.py`;
@@ -258,6 +256,30 @@ every package that uses it (`internal/cli`, `internal/doctor` and
 `internal/history/sqlite` today; `internal/app` and `internal/render` still
 take their own `-update` flag). Regenerate only for a deliberate change and
 review the diff.
+
+Contract and boundary coverage:
+
+- Automation JSON Lines are checked against `docs/schemas` through
+  `internal/automation/schematest` (see
+  [automation-validation.md](automation-validation.md#schema-validation)).
+- `cmd/twi/testdata/script/*.txtar` are
+  [testscript](https://pkg.go.dev/github.com/rogpeppe/go-internal/testscript)
+  scripts that run the real `twi` binary offline under a private `$WORK`
+  (exit codes, stdout and stderr, and receipts validated against the
+  schemas); `go test ./cmd/twi` runs them.
+- Fuzz targets cover the trust boundaries: IRC wire lines and EventSub
+  payloads must normalize to display-safe events (`FuzzWireLineIsDisplaySafe`,
+  `FuzzNormalizeIsDisplaySafe`), plus EventSub reconnect URLs,
+  `textsafe.Display`, `secret.RedactDisplay`, credential-file parse errors,
+  history cursors and config value quoting. `go test ./...` runs their seeds;
+  fuzz one with `go test ./internal/twitch/irc -run '^$' -fuzz
+  FuzzWireLineIsDisplaySafe -fuzztime 30s`, and commit a crasher it writes
+  under `testdata/fuzz` together with its fix.
+- `internal/archtest` holds size budgets and the `internal/app`
+  test-coupling counts (direct `shellModel` and `channelState` access past
+  `shellHarness`) to `internal/archtest/testdata/budgets.json`; entries only
+  go down, through `go test ./internal/archtest -run TestBudgets -args
+  -ratchet`.
 
 Manual verification should include:
 

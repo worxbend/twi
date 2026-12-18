@@ -31,6 +31,38 @@ func SafeHostileBadge() twitch.Badge {
 	return twitch.Badge{SetID: textsafe.Display(HostileBadgeSet), ID: textsafe.Display(HostileBadgeVersion), Info: textsafe.Display(Hostile)}
 }
 
+// IdentifierPaths are the twitch.Event field paths, as AssertDisplaySafe
+// names them, that ADR 0012 does not count as display fields: message, user,
+// room, emote set and asset ids (and the emote CDN URLs built from an emote
+// id), channel logins taken from Twitch routing fields, colours, and type
+// tags. Neither adapter sanitises them. A test that puts hostile bytes in
+// every wire field, such as a fuzz target, passes them as exempt paths; a
+// test that only fills display fields does not need them.
+var IdentifierPaths = []string{
+	// Chat messages.
+	"Message.PlatformMessageType", "Message.Type", "Message.ID", "Message.Channel", "Message.ChannelID",
+	"Message.AuthorID", "Message.AuthorColor", "Message.SystemEventID", "Message.Reply.ParentMessageID",
+	"Message.Reply.ParentAuthorID", "Message.Emotes.ID", "Message.Fragments.Type",
+	"Message.Provenance.DeliveryID", "Message.Provenance.SourceChannelID",
+	"Message.Provenance.SourceChannelLogin", "Message.Provenance.SourceMessageID",
+	"Message.Badges.Ref", "Message.Emotes.Ref", "Message.Fragments.Ref", "Message.Provenance.SourceBadges.Ref",
+	// Notices and user notices.
+	"Notice.Channel", "Notice.ID",
+	"UserNotice.ID", "UserNotice.Channel", "UserNotice.RoomID", "UserNotice.AuthorID", "UserNotice.AuthorColor",
+	"UserNotice.MessageID", "UserNotice.Emotes.ID", "UserNotice.Fragments.Type",
+	"UserNotice.Provenance.DeliveryID", "UserNotice.Provenance.SourceChannelID",
+	"UserNotice.Provenance.SourceChannelLogin", "UserNotice.Provenance.SourceMessageID",
+	"UserNotice.Badges.Ref", "UserNotice.Emotes.Ref", "UserNotice.Fragments.Ref",
+	"UserNotice.Provenance.SourceBadges.Ref",
+	// Room, moderation, user state and membership events.
+	"RoomState.Channel", "RoomState.RoomID",
+	"Moderation.Type", "Moderation.Channel", "Moderation.RoomID", "Moderation.DeliveryID", "Moderation.ModeratorID",
+	"Moderation.TargetUserID", "Moderation.TargetMessageID", "Moderation.SourceChannelID",
+	"Moderation.SourceChannelLogin",
+	"UserState.Channel", "UserState.AuthorID", "UserState.AuthorColor", "UserState.EmoteSets", "UserState.Badges.Ref",
+	"Membership.Type", "Membership.Channel",
+}
+
 // AssertDisplaySafe fails t for every string reachable from ev that
 // textsafe.Display would change (ADR 0012).
 //
