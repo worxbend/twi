@@ -1,6 +1,10 @@
 package history
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/worxbend/twi/internal/privatefs"
+)
 
 // ErrStorageFull is the error of a write the store refused for lack of
 // space: the disk, the history budget or the maintenance reserve. Callers
@@ -24,3 +28,12 @@ var ErrWriterBusy = errors.New("history writer already active")
 // ErrReadOnly is the error of every write to a store opened without the
 // writer lock (sqlite.OpenContext).
 var ErrReadOnly = errors.New("history opened read-only")
+
+// InsecureFileError is a history file or directory that fails the private-file
+// policy (ADR 0013). Its text is history's own user-facing message; it still
+// matches privatefs.ErrInsecure and reports LocalFailure() for callers.
+type InsecureFileError string
+
+func (e InsecureFileError) Error() string      { return string(e) }
+func (e InsecureFileError) Unwrap() error      { return privatefs.ErrInsecure }
+func (e InsecureFileError) LocalFailure() bool { return true }

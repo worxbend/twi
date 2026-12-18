@@ -7,7 +7,6 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
@@ -65,10 +64,10 @@ type HistoryReadStore interface {
 }
 
 // HistoryWriteStore is what capture and maintenance use of the store's one
-// writer. capture.Store carries the gap write, so record and chat can open
-// a recorder without a second declaration of that method.
+// writer: history.CaptureWriter for the recorder, plus status, retention and
+// Close.
 type HistoryWriteStore interface {
-	capture.Store
+	history.CaptureWriter
 	historyMaintainer
 }
 

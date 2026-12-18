@@ -16,7 +16,7 @@ import (
 // 0008 addendum: coverage is the capture interval, and gap rows name only
 // ready channels.
 type writer struct {
-	store       Store
+	store       history.CaptureWriter
 	session     string
 	transport   automation.Transport
 	maintenance *Maintenance
@@ -33,7 +33,7 @@ type writer struct {
 	lastDurable  time.Time
 }
 
-func newWriter(store Store, transport automation.Transport, selected map[string]bool, opts Options) *writer {
+func newWriter(store history.CaptureWriter, transport automation.Transport, selected map[string]bool, opts Options) *writer {
 	return &writer{
 		store:       store,
 		session:     newSessionID(opts.SessionPrefix),

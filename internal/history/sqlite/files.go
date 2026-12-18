@@ -12,14 +12,6 @@ import (
 // own user-facing messages, so it composes the policy's single-rule checks.
 var historyFiles = privatefs.HistoryPolicy()
 
-// insecureFileError keeps history's user-facing private-file message while
-// preserving privatefs.ErrInsecure and LocalFailure() for callers.
-type insecureFileError string
-
-func (e insecureFileError) Error() string      { return string(e) }
-func (e insecureFileError) Unwrap() error      { return privatefs.ErrInsecure }
-func (e insecureFileError) LocalFailure() bool { return true }
-
 // restrictStoreFiles makes the store and its WAL files owner-only through
 // no-follow file descriptors so symlinks or non-regular files are never chmodded.
 func restrictStoreFiles(path string) error {
@@ -45,7 +37,7 @@ func restrictRegularFile(path string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return insecureFileError("history path must be a regular file, not a symlink")
+		return history.InsecureFileError("history path must be a regular file, not a symlink")
 	}
 	return file.Chmod(0o600)
 }
@@ -71,11 +63,11 @@ func validateDirectory(path string) error {
 	}
 	switch {
 	case i.Mode()&os.ModeSymlink != 0 || !i.IsDir():
-		return insecureFileError("history directory must not contain symlinks")
+		return history.InsecureFileError("history directory must not contain symlinks")
 	case !privatefs.Owned(i):
-		return insecureFileError("history directory must belong to current user")
+		return history.InsecureFileError("history directory must belong to current user")
 	case historyFiles.CheckDirMode(i.Mode()) != nil:
-		return insecureFileError("history directory permissions must be private (0700)")
+		return history.InsecureFileError("history directory permissions must be private (0700)")
 	}
 	return nil
 }
@@ -84,7 +76,7 @@ func validateDirectory(path string) error {
 // errors, and nil, pass through.
 func ancestryError(err error) error {
 	if errors.Is(err, privatefs.ErrInsecure) {
-		return insecureFileError("history directory must not contain symlinks")
+		return history.InsecureFileError("history directory must not contain symlinks")
 	}
 	return err
 }

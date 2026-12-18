@@ -70,8 +70,9 @@ Relationships to keep explicit:
 1. Twitch IRC, EventSub and Helix wire formats -> adapters (ACL) -> `twitch`
    model. Adapters own display sanitisation.
 2. `chatservice` -> `livechat` (customer/supplier). `livechat` never imports UI.
-3. `chatservice.Event` -> `capture` (translation) -> `history.Writer` port ->
-   `history/sqlite`.
+3. `chatservice.Event` -> `capture` (translation) -> `history.CaptureWriter`
+   port -> `history/sqlite`. `capture`'s retention runs through
+   `history.Pruner`; `history.Writer` is both plus `Close`.
 4. `twitch.Event` -> `automation/fromtwitch` -> `automation.Record` (published
    language).
 5. Presentation consumes `livechat.Source`, `broadcast.Session` and preference

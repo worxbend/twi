@@ -62,14 +62,6 @@ func WriteCheckpoint(path string, c Checkpoint) error {
 // own user-facing messages, so it composes the policy's single-rule checks.
 var historyFiles = privatefs.HistoryPolicy()
 
-// insecureFileError keeps history's user-facing private-file message while
-// preserving privatefs.ErrInsecure and LocalFailure() for callers.
-type insecureFileError string
-
-func (e insecureFileError) Error() string      { return string(e) }
-func (e insecureFileError) Unwrap() error      { return privatefs.ErrInsecure }
-func (e insecureFileError) LocalFailure() bool { return true }
-
 // CheckFile reports, with history's messages, whether path is a private
 // regular file the user owns. A missing file passes unless required.
 func CheckFile(path string, required bool) error {
@@ -82,11 +74,11 @@ func CheckFile(path string, required bool) error {
 	}
 	switch {
 	case historyFiles.CheckFileType(info) != nil:
-		return insecureFileError("history path must be a regular file, not a symlink")
+		return InsecureFileError("history path must be a regular file, not a symlink")
 	case !privatefs.Owned(info):
-		return insecureFileError("history file must belong to current user")
+		return InsecureFileError("history file must belong to current user")
 	case historyFiles.CheckFileMode(info.Mode()) != nil:
-		return insecureFileError("history file permissions must be private (0600)")
+		return InsecureFileError("history file permissions must be private (0600)")
 	}
 	return nil
 }

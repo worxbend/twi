@@ -48,15 +48,26 @@ type CoverageReader interface {
 	Healthy(ctx context.Context, channels []string, at time.Time) error
 }
 
-// Writer persists observed records and the capture coverage that vouches
-// for them. Gap rows are written through capture.Store, so that signature
-// stays in one place.
-type Writer interface {
+// CaptureWriter persists observed records, the capture coverage that vouches
+// for them and the gaps in it. It is what capture.Recorder drives; its calls
+// never overlap.
+type CaptureWriter interface {
 	AppendBatch(ctx context.Context, records []automation.Record) ([]AppendResult, error)
 	BeginCapture(ctx context.Context, channel, session string, transport automation.Transport, at time.Time) error
 	Heartbeat(ctx context.Context, session string, at time.Time) error
 	EndCapture(ctx context.Context, session string, at time.Time, clean bool) error
 	EndChannelCapture(ctx context.Context, channel, session string, at time.Time, clean bool) error
+	AddGap(ctx context.Context, g Gap) error
+}
+
+// Pruner applies a retention policy.
+type Pruner interface {
 	Prune(ctx context.Context, r Retention, dry bool) (PruneReport, error)
+}
+
+// Writer is the store's one writer: capture, retention and Close.
+type Writer interface {
+	CaptureWriter
+	Pruner
 	Close() error
 }

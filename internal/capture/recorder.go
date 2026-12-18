@@ -52,7 +52,7 @@ type command func(ctx context.Context, w *writer) error
 
 // Recorder turns chatservice events into history writes.
 //
-// Ownership: the run goroutine, started by Open, owns the Store and every
+// Ownership: the run goroutine, started by Open, owns the store and every
 // writer field. Callers hand it commands through a bounded queue, so no
 // caller ever waits on store I/O except through Observe, which waits only
 // for queue room. The run goroutine hands each full batch to one commit
@@ -81,7 +81,7 @@ type Recorder struct {
 // already parsed; Open does not parse them again. ctx bounds the recorder's
 // lifetime; Close ends it earlier. The caller keeps owning store and closes
 // it after Close returns.
-func Open(ctx context.Context, store Store, channels []twitch.Channel, transport automation.Transport, opts Options) (*Recorder, error) {
+func Open(ctx context.Context, store history.CaptureWriter, channels []twitch.Channel, transport automation.Transport, opts Options) (*Recorder, error) {
 	if store == nil {
 		return nil, errStore
 	}
