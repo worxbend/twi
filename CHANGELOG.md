@@ -151,13 +151,16 @@ report their build revision and `development` unless an explicit version is supp
 - **`install.sh` installs on macOS:** the release installer now picks
   `twi_darwin_amd64` or `twi_darwin_arm64` on macOS as well as the Linux
   binaries. When the install directory is not on `PATH`, it adds the line
-  only to the startup file of the shell in `$SHELL` (`~/.bashrc` for bash,
-  `~/.zshrc` for zsh) and, for any other shell, prints the line to add
-  instead of writing to both bash and zsh files.
+  only to the startup file of the shell in `$SHELL`: `~/.zshrc` for zsh;
+  for bash, `~/.bashrc` on Linux and, on macOS, whose terminals start bash
+  as a login shell, the first of `~/.bash_profile`, `~/.bash_login` and
+  `~/.profile` that exists, else `~/.bash_profile`. For any other shell it
+  prints the line to add instead of writing to both bash and zsh files.
 - **Releases are published as drafts first:** a tagged release is created as
   a draft, gets its assets, and only then becomes visible, so an installer
   never sees a release with missing binaries. The release workflow first
-  requires a passing CI run for the tagged commit, and a tag with a hyphen,
+  requires a passing CI run for the tagged commit, waiting up to 30 minutes
+  for one still queued or in progress, and a tag with a hyphen,
   such as `v0.20.0-rc.1`, is published as a prerelease that never becomes
   Latest.
 - `twi login --dry-run` marks a redirect URI the login callback would refuse,

@@ -175,11 +175,12 @@ install -m 0755 twi_linux_amd64 "$HOME/.local/bin/twi"
 twi --help
 ```
 
-On Linux and macOS, published releases can also be installed with a curl-pipe
-script that downloads the matching binary, verifies its checksum, and wires
-`~/.local/bin` into `PATH` through the startup file of your shell (bash or zsh;
-for other shells it prints the line to add). It also installs the `twi(1)` man
-page into `~/.local/share/man/man1` when the release has one:
+Published releases can also be installed with a curl-pipe script that
+downloads the matching binary, verifies its checksum, and wires `~/.local/bin`
+into `PATH` through the startup file of your shell (`~/.zshrc` for zsh; for
+bash, `~/.bashrc` on Linux and the login file, usually `~/.bash_profile`, on
+macOS; for other shells it prints the line to add). It also installs the
+`twi(1)` man page into `~/.local/share/man/man1` when the release has one:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf \
@@ -190,6 +191,12 @@ To pin a release, end the pipe with `sh -s -- --version vX.Y.Z` instead of
 `sh`. To also check the binary's signed build provenance before installing it,
 end it with `TWI_INSTALL_VERIFY=attestation sh`; that needs an authenticated
 GitHub CLI. More detail: [Release Packaging](docs/release.md).
+
+macOS support, the man page and `TWI_INSTALL_VERIFY` start with the
+`install.sh` of the first release after v0.19.0. v0.19.0's script, which
+`releases/latest` serves until then, installs on Linux only, adds the `PATH`
+line to both `~/.bashrc` and `~/.zshrc`, and ignores `TWI_INSTALL_VERIFY`:
+it installs without any provenance check (v0.19.0 has no attestations).
 
 With a Go toolchain you can also build and install from source:
 

@@ -100,7 +100,11 @@ The installer checks the attestation too when asked to. With
 downloaded binary, with `--repo worxbend/twi` and the release workflow as
 signer, after the checksum and before installing anything. It needs an
 authenticated GitHub CLI (`gh auth login`) and stops when `gh` is missing or
-the check fails, which it does for releases without attestations:
+the check fails, which it does for releases without attestations. The check,
+macOS installs and the man page need the `install.sh` of the first release
+after v0.19.0: v0.19.0's script, which `releases/latest` serves until then,
+installs on Linux only and ignores `TWI_INSTALL_VERIFY`, so it installs
+without any provenance check.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf \
@@ -253,8 +257,11 @@ never overlap, and a started run is never cancelled. After the build job, the
 
 1. Requires a successful `ci.yml` run for the tagged commit. Pushing a tag does
    not run CI, so tag a commit whose push to `main` passed; for a commit that is
-   not on `main`, run CI on its branch by hand first. Without a passing run the
-   job stops before it creates anything; re-run it once CI has passed.
+   not on `main`, run CI on its branch by hand first. A run that is still
+   queued or in progress, as when `main` and the tag are pushed together, is
+   waited for, up to 30 minutes. Without a passing run, or when CI is still
+   running after that, the job stops before it creates anything; re-run it once
+   CI has passed.
 2. Signs the build provenance attestation.
 3. Refuses to continue if a release or draft for the tag already exists.
 4. Creates a draft release with `--verify-tag`, so the tag must already exist

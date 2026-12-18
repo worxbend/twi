@@ -7,8 +7,11 @@ Usage: install.sh [--version TAG] [--dir DIR]
 
 Download a twi release binary from GitHub Releases, verify its sha256
 checksum, and install it as `twi` in a directory on PATH. If that directory
-is not already on PATH, add it to ~/.bashrc or ~/.zshrc, whichever matches
-$SHELL; for any other shell, print the line to add. The twi(1) man page,
+is not already on PATH, add it to the startup file of the shell in $SHELL:
+~/.zshrc for zsh; for bash, ~/.bashrc on Linux and, on macOS, where
+terminals start bash as a login shell, the first of ~/.bash_profile,
+~/.bash_login and ~/.profile that exists (else ~/.bash_profile). For any
+other shell, print the line to add. The twi(1) man page,
 checksum-verified too, goes to share/man/man1 beside that directory; a
 release without one or a directory that cannot be written only warns.
 
@@ -193,12 +196,31 @@ add_path_line() {
 	echo "added $install_dir to PATH in $rc_file" >&2
 }
 
+# Linux terminals start bash as an interactive non-login shell, which reads
+# ~/.bashrc. macOS terminals start a login shell, which reads only the first
+# of ~/.bash_profile, ~/.bash_login and ~/.profile that exists, so the line
+# goes there; creating ~/.bash_profile beside an existing ~/.profile would
+# stop bash from reading ~/.profile.
+bash_startup_file() {
+	if [ "$goos" != darwin ]; then
+		echo "$HOME/.bashrc"
+		return 0
+	fi
+	for startup_file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+		if [ -e "$startup_file" ]; then
+			echo "$startup_file"
+			return 0
+		fi
+	done
+	echo "$HOME/.bash_profile"
+}
+
 case ":$PATH:" in
 *":$install_dir:"*) ;;
 *)
 	login_shell=${SHELL:-}
 	case "${login_shell##*/}" in
-	bash) rc_file="$HOME/.bashrc" ;;
+	bash) rc_file=$(bash_startup_file) ;;
 	zsh) rc_file="${ZDOTDIR:-$HOME}/.zshrc" ;;
 	*) rc_file= ;;
 	esac
