@@ -49,6 +49,11 @@ func (s *session) poll(ctx context.Context) (done bool, err error) {
 	if done, err = s.emit(ctx, records); done || err != nil {
 		return true, err
 	}
+	if next == s.position {
+		// Nothing new: the position is checkpointed already. A sink such as
+		// consume --cursor-file would rewrite the same cursor every poll.
+		return false, nil
+	}
 	s.position = next
 	if err = s.checkpoint(s.position); err != nil {
 		return true, err

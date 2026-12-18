@@ -129,6 +129,14 @@ report their build revision and `development` unless an explicit version is supp
   the terminal refused during the session (EAGAIN on a terminal left
   non-blocking, EIO or EPIPE after a hangup); `twi chat` still exits 0 for
   it, as before.
+- **Faster history reads:** `twi history search` for a word many stored
+  messages contain no longer sorts every match before it keeps the newest
+  `--limit`. In a 200,000-message store where every message matched, a
+  search took 0.55 ms instead of 360 ms. `twi consume --last N` and
+  `twi chat --history` start each tail at its first message instead of
+  walking the channel from the oldest stored record: at 50,000 messages a
+  `--last 10` tail reads 44 database pages instead of 263. Results and their
+  order are unchanged.
 
 ### Added
 
@@ -615,6 +623,9 @@ report their build revision and `development` unless an explicit version is supp
   cut between whole characters as the chat draws them. An Indic conjunct
   such as `क्ष` at the limit is dropped whole instead of being sent as `क्`
   with a dangling virama.
+- An idle `twi consume --follow --cursor-file FILE` no longer rewrites and
+  fsyncs its cursor file 10 times a second. It writes the cursor only when
+  its position moves.
 
 ### Security
 

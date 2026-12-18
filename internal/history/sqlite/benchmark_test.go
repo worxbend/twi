@@ -242,11 +242,12 @@ func perfModeration(round, index int, at time.Time) automation.Record {
 
 // BenchmarkRefreshPage times Refresh over one 128-record replay page of a
 // 2,000-message store: replay and follow re-read every buffered record under
-// the current moderation state before they emit it.
+// the current moderation state before they emit it. Like those callers, it
+// passes a cancellable context.
 func BenchmarkRefreshPage(b *testing.B) {
 	s := openPerfStore(b)
 	seedPerfMessages(b, s, 0, 2000, time.Now().UTC().Add(-time.Hour))
-	ctx := context.Background()
+	ctx := b.Context()
 	q := history.Query{Channels: []string{perfChannel}, AllEvents: true, AllowPartial: true}
 	page, _, err := s.ReadAfter(ctx, q, 0, 128)
 	if err != nil || len(page) != 128 {
@@ -259,5 +260,35 @@ func BenchmarkRefreshPage(b *testing.B) {
 				b.Fatal(err)
 			}
 		}
+	}
+}
+
+// searchRows is how many messages BenchmarkSearch seeds.
+const searchRows = 200_000
+
+// BenchmarkSearch times `twi history search` for "body", which every seeded
+// message contains, over 200k messages: the newest 100 matches, in every
+// channel and in a channel list. A search that sorts its matches pays for
+// all 200k; one that reads the index newest first stops at 100.
+func BenchmarkSearch(b *testing.B) {
+	s := openPerfStore(b)
+	seedPerfMessages(b, s, 0, searchRows, time.Now().UTC().Add(-time.Hour))
+	for _, bench := range []struct {
+		name     string
+		channels []string
+	}{
+		{"all-channels", nil},
+		{"channel-list", []string{perfChannel, "other"}},
+	} {
+		b.Run(bench.name, func(b *testing.B) {
+			ctx := b.Context()
+			b.ReportAllocs()
+			for b.Loop() {
+				records, err := s.Search(ctx, "body", bench.channels, 100)
+				if err != nil || len(records) != 100 {
+					b.Fatalf("search: %d records, %v", len(records), err)
+				}
+			}
+		})
 	}
 }

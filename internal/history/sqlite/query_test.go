@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
 )
 
@@ -162,6 +165,124 @@ func TestBuildReadQueryEmitsVisibilityFilterAtMostOnce(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestTailReadDoesNotScaleWithStoreSize pins RUN-2: a --last 10 tail of a
+// channel reads about as many pages at 50k rows as at 5k. Before lowerBound,
+// its first page walked the channel's index entries from seq 0 to the tail.
+func TestTailReadDoesNotScaleWithStoreSize(t *testing.T) {
+	if testing.Short() {
+		t.Skip("seeds 50k rows")
+	}
+	if raceEnabled {
+		t.Skip("seeds 50k rows, which race instrumentation makes slow")
+	}
+	t.Parallel()
+	s := openPerfStore(t)
+	at := time.Now().UTC().Add(-time.Hour)
+	seedPerfMessages(t, s, 0, perfSmallStore, at)
+	atSmall := tailPages(t, s)
+	seedPerfMessages(t, s, perfSmallStore, perfLargeStore, at)
+	atLarge := tailPages(t, s)
+	assertPagesDoNotScale(t, "--last 10 tail", atSmall, atLarge)
+}
+
+// tailPages reads perfChannel's last 10 messages as readHistory does, tail
+// selection and pages, and returns the database pages that fetched.
+func tailPages(t *testing.T, s *Store) int {
+	t.Helper()
+	q := history.Query{Channels: []string{perfChannel}, Last: 10, AllowPartial: true}
+	var records []history.StoredRecord
+	var err error
+	pages := pageReads(t, s, func() { records, _, err = readHistory(context.Background(), s, q) })
+	if err != nil || len(records) != q.Last {
+		t.Fatalf("tail read %d records, %v; want %d", len(records), err, q.Last)
+	}
+	return pages
+}
+
+// TestLowerBoundKeepsTailPages checks lowerBound against the read it
+// replaced, which started every page at after: page by page, tails over
+// busy, quiet and moderated channels, and starts that leave a channel
+// unbounded, return the same records and scan positions, with and without
+// control events.
+func TestLowerBoundKeepsTailPages(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Now().UTC()
+	batch := make([]automation.Record, 60)
+	for i := range batch {
+		batch[i] = message(fmt.Sprintf("chan%d", i%3), fmt.Sprint(i), at.Add(time.Duration(i)*time.Millisecond))
+	}
+	appendRecords(t, s, batch)
+	appendRecords(t, s, []automation.Record{{Type: "message_deleted", Channel: batch[54].Channel, TargetMessageID: "54", EventAt: at, ReceivedAt: at}})
+	for _, q := range []history.Query{
+		{Channels: []string{"chan0", "chan2"}, Last: 5},
+		{Channels: []string{"chan1", "quiet"}, Last: 3},
+		{Channels: []string{"chan0", "chan1"}, ChannelStarts: map[string]int64{"chan0": 40}},
+	} {
+		high, err := s.HighWater(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q.Last > 0 {
+			q.AllowPartial = true
+			selection, err := s.TailBoundary(ctx, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			high, q.ChannelStarts, q.Last = selection.HighWater, selection.Starts, 0
+		}
+		for _, all := range []bool{false, true} {
+			q.AllEvents = all
+			assertPagesMatchUnbounded(t, s, q, high)
+		}
+	}
+}
+
+// assertPagesMatchUnbounded pages q through high, four records a page, and
+// compares each page with the same query bound below by after alone.
+func assertPagesMatchUnbounded(t *testing.T, s *Store, q history.Query, high int64) {
+	t.Helper()
+	ctx := context.Background()
+	const limit = 4
+	for after := int64(0); after < high; {
+		got, scan, err := s.ReadThrough(ctx, q, after, high, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		query, args := buildReadQuery(s.schema, q, "event_at", readPage{after: after, high: high, limit: limit})
+		if args[0] != lowerBound(q, after) {
+			t.Fatalf("first argument %v is not the lower bound", args[0])
+		}
+		args[0] = after
+		rows, err := s.db.QueryContext(ctx, query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := decodeEvents(rows, s.uuid, limit)
+		rows.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantScan := max(after, high)
+		if len(want) == limit {
+			wantScan = want[limit-1].Seq
+		}
+		if !slices.Equal(seqs(got), seqs(want)) || scan != wantScan {
+			t.Fatalf("channels %v from %v, all events %v, after %d: seqs %v scan %d, unbounded read has %v scan %d",
+				q.Channels, q.ChannelStarts, q.AllEvents, after, seqs(got), scan, seqs(want), wantScan)
+		}
+		after = scan
+	}
+}
+
+func seqs(records []history.StoredRecord) []int64 {
+	out := make([]int64, len(records))
+	for i, r := range records {
+		out[i] = r.Seq
+	}
+	return out
 }
 
 func TestReadThroughClampsScanWhenAfterExceedsHigh(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -94,6 +95,83 @@ func TestErasedLookupIsIndexed(t *testing.T) {
 	for line := range strings.SplitSeq(plan, "\n") {
 		if strings.HasPrefix(line, "SCAN ") && line != "SCAN CONSTANT ROW" {
 			t.Fatalf("plan scans a table (%q):\n%s", line, plan)
+		}
+	}
+}
+
+// TestSearchReadsMatchesNewestFirst pins RUN-1: Search walks the FTS5
+// doclist newest first and reads events by primary key, so it stops at its
+// limit. Ordering by e.seq instead made SQLite sort every match of a common
+// phrase in a temporary B-tree. The plan is checked without statistics and
+// after ANALYZE, each with and without a channel list.
+func TestSearchReadsMatchesNewestFirst(t *testing.T) {
+	s := openPerfStore(t)
+	assertSearchPlans(t, s)
+	seedPerfMessages(t, s, 0, 200, time.Now().UTC().Add(-time.Hour))
+	if _, err := s.db.ExecContext(context.Background(), "ANALYZE"); err != nil {
+		t.Fatal(err)
+	}
+	assertSearchPlans(t, s)
+}
+
+func assertSearchPlans(t *testing.T, s *Store) {
+	t.Helper()
+	for _, channels := range [][]string{nil, {perfChannel, "other"}} {
+		query, args := searchQuery(s.schema, "hello", channels, 100)
+		plan := explainPlan(t, s.db, query, args...)
+		t.Logf("search plan, channels %v:\n%s", channels, plan)
+		lines := strings.Split(plan, "\n")
+		if !strings.HasPrefix(lines[0], "SCAN f VIRTUAL TABLE INDEX ") || strings.Contains(plan, "USE TEMP B-TREE") {
+			t.Fatalf("search with channels %v does not read the FTS index in order:\n%s", channels, plan)
+		}
+		if !strings.Contains(plan, "SEARCH e USING INTEGER PRIMARY KEY") {
+			t.Fatalf("search with channels %v does not read events by primary key:\n%s", channels, plan)
+		}
+	}
+}
+
+// TestSearchMatchesLegacyOrder checks Search against the ORDER BY e.seq
+// query it replaced: the same newest visible matches, in the same order, cut
+// at the limit, from every channel and from a channel list, where moderation
+// removed some matches and other messages do not match.
+func TestSearchMatchesLegacyOrder(t *testing.T) {
+	s := fixture(t)
+	ctx := context.Background()
+	at := time.Now().UTC()
+	batch := make([]automation.Record, 90)
+	for i := range batch {
+		batch[i] = message(fmt.Sprintf("chan%d", i%3), fmt.Sprint(i), at.Add(time.Duration(i)*time.Millisecond))
+		if i%4 == 0 {
+			batch[i].Text = "unrelated"
+		}
+	}
+	appendRecords(t, s, batch)
+	appendRecords(t, s, []automation.Record{
+		{Type: "message_deleted", Channel: batch[85].Channel, TargetMessageID: "85", EventAt: at, ReceivedAt: at},
+		{Type: "user_banned", Channel: batch[1].Channel, TargetUserID: "user", EventAt: at.Add(10 * time.Millisecond), ReceivedAt: at},
+	})
+	for _, channels := range [][]string{nil, {"chan1"}, {"chan0", "chan2"}} {
+		for _, limit := range []int{5, 100} {
+			got, err := s.Search(ctx, "body", channels, limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			query, args := searchQuery(s.schema, "body", channels, limit)
+			if strings.Count(query, " ORDER BY f.rowid DESC ") != 1 {
+				t.Fatalf("search query no longer orders by f.rowid:\n%s", query)
+			}
+			rows, err := s.db.QueryContext(ctx, strings.Replace(query, " ORDER BY f.rowid DESC ", " ORDER BY e.seq DESC ", 1), args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := decodeEvents(rows, s.uuid, limit)
+			rows.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(want) == 0 || !slices.Equal(seqs(got), seqs(want)) {
+				t.Fatalf("search in %v, limit %d = %v; legacy order gives %v", channels, limit, seqs(got), seqs(want))
+			}
 		}
 	}
 }

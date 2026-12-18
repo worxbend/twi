@@ -9,8 +9,10 @@ import (
 	"github.com/worxbend/twi/internal/history"
 )
 
-// createSearch adds an external-content FTS index (schema 6).
-// Triggers remove moderated and retained-away content in the same transaction.
+// createSearch adds the schema 6 FTS5 message index. It is not an
+// external-content table: FTS5 keeps its own copy of each visible message's
+// text, under rowid events.seq. Triggers remove moderated and retained-away
+// content in the same transaction.
 func createSearch(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, searchSchemaDDL)
 	return err
@@ -35,20 +37,28 @@ func (s *Store) Search(ctx context.Context, phrase string, channels []string, li
 	if strings.TrimSpace(phrase) == "" || len(phrase) > 4096 || limit < 1 || limit > 1000 {
 		return nil, errors.New("search requires a phrase up to 4096 bytes and limit between 1 and 1000")
 	}
-	match := `"` + strings.ReplaceAll(phrase, `"`, `""`) + `"`
-	query := `SELECT ` + protectedPayloadColumns(s.schema) + ` FROM event_search f JOIN events e ON e.seq=f.rowid WHERE event_search MATCH ? AND ` + visibleMessageSQL(s.schema)
-	args := []any{match}
-	if len(channels) > 0 {
-		inChannels, channelArgs := inList("e.channel", channels)
-		query += " AND " + inChannels
-		args = append(args, channelArgs...)
-	}
-	query += " ORDER BY e.seq DESC LIMIT ?"
-	args = append(args, limit)
+	query, args := searchQuery(s.schema, phrase, channels, limit)
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	return decodeEvents(rows, s.uuid, limit)
+}
+
+// searchQuery is Search's statement: phrase as one quoted FTS5 phrase, the
+// newest limit visible matches, in channels when any are given. It orders by
+// f.rowid, which the JOIN makes e.seq: FTS5 then walks the phrase's doclist
+// newest first and stops at the limit. ORDER BY e.seq made SQLite sort every
+// match in a temporary B-tree first.
+func searchQuery(schema int, phrase string, channels []string, limit int) (string, []any) {
+	match := `"` + strings.ReplaceAll(phrase, `"`, `""`) + `"`
+	query := `SELECT ` + protectedPayloadColumns(schema) + ` FROM event_search f JOIN events e ON e.seq=f.rowid WHERE event_search MATCH ? AND ` + visibleMessageSQL(schema)
+	args := []any{match}
+	if len(channels) > 0 {
+		inChannels, channelArgs := inList("e.channel", channels)
+		query += " AND " + inChannels
+		args = append(args, channelArgs...)
+	}
+	return query + " ORDER BY f.rowid DESC LIMIT ?", append(args, limit)
 }

@@ -68,7 +68,7 @@ func read(ctx context.Context, s *Store, q history.Query, page readPage) ([]hist
 
 func buildReadQuery(schema int, q history.Query, field string, page readPage) (string, []any) {
 	where := []string{"seq>?", "seq<=?"}
-	args := []any{page.after, page.high}
+	args := []any{lowerBound(q, page.after), page.high}
 	if len(q.Channels) > 0 {
 		channels, channelArgs := inList("channel", q.Channels)
 		where = append(where, channels)
@@ -106,6 +106,23 @@ func buildReadQuery(schema int, q history.Query, field string, page readPage) (s
 	return query, args
 }
 
+// lowerBound is the seq a read may start after: after, raised to just before
+// the earliest of q's ChannelStarts. No row below a channel's start is
+// selected, so the raise changes no result, but SQLite then seeks to the
+// tail instead of walking each channel's event_channel_seq entries from
+// after, which for a fresh tail is seq 0. A channel without a start bounds
+// nothing. The page's scan position still comes from after.
+func lowerBound(q history.Query, after int64) int64 {
+	if len(q.ChannelStarts) == 0 || len(q.Channels) == 0 {
+		return after
+	}
+	first := q.ChannelStarts[q.Channels[0]]
+	for _, channel := range q.Channels[1:] {
+		first = min(first, q.ChannelStarts[channel])
+	}
+	return max(after, first-1)
+}
+
 // ReadThrough returns one bounded page within a previously captured high-water mark.
 // The completed scan position advances over filtered rows, including empty pages.
 func (s *Store) ReadThrough(ctx context.Context, q history.Query, after, high int64, limit int) ([]history.StoredRecord, int64, error) {
@@ -119,13 +136,20 @@ func (s *Store) ReadThrough(ctx context.Context, q history.Query, after, high in
 }
 
 // Refresh enforces current moderation state before a buffered record is emitted.
+// A cancelled ctx fails it first. The lookup itself reads one row by primary
+// key, so it runs without ctx's cancellation: under a cancellable ctx,
+// database/sql and the driver each start a goroutine per query to watch ctx,
+// which made every refresh about a third slower.
 func (s *Store) Refresh(ctx context.Context, r history.StoredRecord, all bool) (history.StoredRecord, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return r, false, err
+	}
 	stmt, err := refreshStatement(ctx, s)
 	if err != nil {
 		return r, false, err
 	}
 	stored := storedEvent{seq: r.Seq}
-	err = stmt.QueryRowContext(ctx, r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
+	err = stmt.QueryRowContext(context.WithoutCancel(ctx), r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, false, fmt.Errorf("%w: record no longer stored", history.ErrCursorExpired)
 	}

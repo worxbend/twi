@@ -268,7 +268,7 @@ func TestRefreshBufferedModeration(t *testing.T) {
 }
 
 // TestRefreshPreparedStatement pins Refresh's prepared query: a cancelled
-// first Refresh leaves no failed statement behind, a record refreshed once is
+// first Refresh fails before it prepares anything, a record refreshed once is
 // re-read under moderation that lands later, and Close releases the statement.
 func TestRefreshPreparedStatement(t *testing.T) {
 	s := fixture(t)
@@ -280,8 +280,8 @@ func TestRefreshPreparedStatement(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, _, err = s.Refresh(cancelled, r, false); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Refresh under a cancelled context = %v, want context.Canceled", err)
+	if _, _, err = s.Refresh(cancelled, r, false); !errors.Is(err, context.Canceled) || s.refreshSQL != nil {
+		t.Fatalf("Refresh under a cancelled context = %v and prepared %v, want context.Canceled and nothing prepared", err, s.refreshSQL != nil)
 	}
 	if _, visible, err := s.Refresh(ctx, r, false); err != nil || !visible {
 		t.Fatalf("Refresh after a cancelled one = %v, %v; want the record visible", visible, err)

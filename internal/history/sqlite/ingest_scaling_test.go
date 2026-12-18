@@ -20,6 +20,11 @@ func TestReplyIngestDoesNotScaleWithStoreSize(t *testing.T) {
 	if raceEnabled {
 		t.Skip("seeds 50k rows, which race instrumentation makes slow")
 	}
+	if !perfBudgets() {
+		// Page counts do not depend on host load; only the wall-clock
+		// budget needs the test to run alone.
+		t.Parallel()
+	}
 	s := openPerfStore(t)
 	at := time.Now().UTC().Add(-time.Hour)
 	seedPerfMessages(t, s, 0, perfSmallStore, at)

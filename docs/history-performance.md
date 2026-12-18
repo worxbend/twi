@@ -83,6 +83,34 @@ starting a recorder or changing retention policy. Read-only schema-6 stores appl
 logical privacy protection immediately; an explicit writer persists repairs as
 schema 7. The schema-6 FTS index remains message-event-only.
 
+Search reads the FTS5 index newest first and stops once it has `--limit`
+visible matches. Until 2026-12-18 it ordered by `e.seq`: SQLite then
+collected every match and sorted them in a temporary B-tree before applying
+the limit, so a common word cost time in proportion to the messages that
+contain it. It now orders by the FTS rowid, which the join makes the same
+sequence number, so FTS5 walks the phrase's doclist backwards.
+`TestSearchReadsMatchesNewestFirst` pins the plan, `SCAN f VIRTUAL TABLE
+INDEX 192:M2` with no `USE TEMP B-TREE`, without statistics and after
+`ANALYZE`, with and without a channel list. `TestSearchMatchesLegacyOrder`
+checks that results and their order match the old query's.
+
+```sh
+go test -run '^$' -bench 'BenchmarkSearch$' -benchmem -count=6 ./internal/history/sqlite
+```
+
+`BenchmarkSearch` seeds 200,000 messages that all contain "body" and searches
+for it with the default limit of 100, in every channel and in a two-channel
+list, under the benchmark's cancellable context. Before and after binaries
+were interleaved, six samples each, compared with `benchstat` (2026-12-18,
+same CPU, Go 1.27.5, all 16 threads, load average 2-4):
+
+| Measurement | Before (`ORDER BY e.seq`) | After (`ORDER BY f.rowid`) |
+| --- | ---: | ---: |
+| `BenchmarkSearch/all-channels`, 200k matches | 358.3 ms, 1,340 allocs | 0.551 ms (-99.8%, p=0.002), 1,285 allocs |
+| `BenchmarkSearch/channel-list`, 200k matches | 360.6 ms, 1,348 allocs | 0.563 ms (-99.8%, p=0.002), 1,294 allocs |
+
+The slowest of the twelve samples after the change took 0.74 ms.
+
 `capture.Open` starts the recorder that `twi record` and
 `twi chat --record-history` share. A ready event starts capture only after
 confirmed channel readiness; a transport loss writes a gap and ends coverage.
@@ -350,6 +378,24 @@ threads, load average about 1):
 
 Per record that is 14.6 µs before and 8.1 µs after.
 
+Until 2026-12-18 `BenchmarkRefreshPage` passed `context.Background()`, but
+replay and the chat history source pass a cancellable context. Under one,
+`database/sql` and the SQLite driver each start a goroutine per query to
+watch it, so a page cost about a third more than the benchmark showed. The
+benchmark now passes `b.Context()`. `Refresh` returns a cancelled context's
+error first, then runs its one-row primary-key read under
+`context.WithoutCancel`. Before and after binaries were interleaved, ten
+samples each, compared with `benchstat` (2026-12-18, same CPU, Go 1.27.5,
+all 16 threads, load average 1-2):
+
+| Measurement | Before, `context.Background()` | Before, `b.Context()` | After, `b.Context()` |
+| --- | ---: | ---: | ---: |
+| `BenchmarkRefreshPage`, one 128-record page | 1.041 ms, 3,550 allocs, 268 KiB | 1.399 ms, 4,752 allocs, 327 KiB | 1.030 ms (-26.4% against `b.Context()` before, p=0.000), 3,678 allocs, 270 KiB |
+
+The one extra allocation per record is the `WithoutCancel` wrapper. Under
+`context.Background()` the new `Refresh` measured 1.026 ms and 3,678
+allocations, so the benchmark's context no longer changes the result.
+
 # Schema 8 moderation columns
 
 Schema 8 copies `author.id`, `author.login` and `reply.parent_id` from each
@@ -400,13 +446,19 @@ Since T-174, `TestReplyIngestDoesNotScaleWithStoreSize` and
 `TestModerationCostIsIndexed` gate on pages read, not wall time. They count
 SQLite page fetches (`sqlite3_db_status` cache hits plus misses) on the writer
 connection, so host load cannot fail them. Their wall-clock budgets run only
-with `TWI_PERF_BUDGETS=1`, which the non-blocking `perf-evidence` CI job sets.
-Measured on the loaded host above:
+with `TWI_PERF_BUDGETS=1`, which the non-blocking `perf-evidence` CI job sets;
+without it they run in parallel. `TestTailReadDoesNotScaleWithStoreSize`
+(2026-12-18) counts the pages a `--last 10` tail of one channel reads, tail
+selection and pages, and always runs in parallel; it skips under `-short` and
+`-race` like the other two. Before 2026-12-18 the first page of a tail
+walked the channel's `event_channel_seq` entries from sequence 0 up to the
+tail. Measured on the loaded host above, the tail test on an idle one:
 
 | Test | Healthy | Regression it catches |
 | --- | ---: | ---: |
 | `TestReplyIngestDoesNotScaleWithStoreSize` | 4,908 pages at 5k, 5,952 at 50k (ratio 1.21) | per-reply lookups without `event_message_identity`: ratio 9.31 |
 | `TestModerationCostIsIndexed` | 481 pages at 5k, 503 at 50k (ratio 1.05) | `event_author_id` dropped: ratio 8.00 |
+| `TestTailReadDoesNotScaleWithStoreSize` | 41 pages at 5k, 44 at 50k (ratio 1.07) | tail pages read from sequence 0: 61 at 5k, 263 at 50k (ratio 4.31) |
 
 Dropping `event_deleted_notice` makes each reply batch walk the channel once,
 which reads ratio 2.16 and just fails the 2x limit;

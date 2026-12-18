@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -206,6 +207,36 @@ func TestFollowEndsAfterIdle(t *testing.T) {
 	if err := New(m, &coverage{}).Run(ctx, req, &sink{}); err != nil || ctx.Err() != nil {
 		t.Fatalf("Run = %v, ctx %v; want a clean idle end", err, ctx.Err())
 	}
+}
+
+// TestIdleFollowDoesNotCheckpointAgain pins RUN-3: a follow poll that
+// reads nothing new leaves the sink's position alone, while one that scans
+// past a filtered record still checkpoints it. consume --cursor-file
+// rewrote and fsynced its cursor every poll while a channel was quiet.
+// Health check 10 is the ninth poll's; it stores a record of another
+// channel, and the idle end comes at the fiftieth poll.
+func TestIdleFollowDoesNotCheckpointAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := memoryWith(t, 1)
+		var appendErr error
+		cov := &coverage{healthy: func(call int) error {
+			if call == 10 {
+				other := automation.Record{Type: "message", ID: "other", Channel: automation.Channel{Login: "beta"}, EventAt: time.Now(), ReceivedAt: time.Now()}
+				_, appendErr = m.AppendBatch(context.Background(), []automation.Record{other})
+			}
+			return nil
+		}}
+		req := request()
+		req.Follow = true
+		req.Idle = 50 * followPoll
+		out := &sink{}
+		if err := New(m, cov).Run(t.Context(), req, out); err != nil || appendErr != nil {
+			t.Fatalf("Run = %v, append %v", err, appendErr)
+		}
+		if !slices.Equal(out.checkpoints, []int64{1, 1, 1, 2}) || cov.calls != 50 {
+			t.Fatalf("checkpoints %v after %d health checks, want [1 1 1 2] after 50", out.checkpoints, cov.calls)
+		}
+	})
 }
 
 // followPastUntil is a follow from the snapshot's end whose Until passed
