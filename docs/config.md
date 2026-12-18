@@ -12,9 +12,10 @@ This document describes the configuration model for `twi`. The implemented parse
 - Config output redacts OAuth tokens and client secrets.
 - `twi doctor` diagnostics report the effective config file path, credential
   presence, Twitch OAuth identity/expiry/scope validation, refresh availability,
-  username mismatch, selected feature modes, Twitch IRC reachability, terminal
-  hints, and cache directory writability/pruning without printing token or client
-  secret values.
+  username mismatch, selected feature modes, Twitch IRC, Helix and EventSub
+  reachability, terminal hints, cache directory writability/pruning, the debug
+  log, the history store and the build without printing token or client secret
+  values.
 - Redacted structured debug logging is opt-in through flat config, environment,
   or command flags for chat, login, and doctor. Debug records use curated fields
   for auth, network, asset, render, send, and connection diagnostics rather
@@ -398,6 +399,8 @@ validation, or other degraded optional behavior.
 
 The current diagnostics include:
 
+- The build: twi version and VCS revision, as `twi version` prints them, and
+  the Go release and GOOS/GOARCH it was built with.
 - Config file path existence/readability. When the file loads with warnings,
   such as a setting value twi cannot use or an invalid custom theme color
   (see [Setting-value warnings](#setting-value-warnings)), this line is a
@@ -409,7 +412,10 @@ The current diagnostics include:
 - Token validation status, including Twitch identity, required and granted
   scopes, expiry, username mismatch, refresh availability, cancellation, and
   API-error states.
-- Twitch IRC reachability to `irc.chat.twitch.tv:6697`.
+- Twitch reachability: a TLS handshake, with no request, to IRC chat
+  (`irc.chat.twitch.tv:6697`), the Helix API (`api.twitch.tv:443`) and
+  EventSub (`eventsub.wss.twitch.tv:443`), all at once within one 800 ms
+  timeout.
 - Terminal, true-color/256-color, configured mouse support, and mouse
   capability hints from environment variables.
 - Cache directory writability, checked on Unix without writing anything. A
@@ -417,6 +423,10 @@ The current diagnostics include:
 - A leftover `assets` directory under the cache from the removed image
   renderer, with its file count and size. Doctor only reports it; delete it
   yourself.
+- The debug log: disabled, with how to enable it and the file it would write,
+  or enabled, with its path and size.
+- The default history store's path and size, read with a stat only; `twi
+  history status` reports its coverage.
 - Selected avatar, animation, theme, stream-status, and
   emote-autocomplete modes, warning on unrecognized values.
 - Stream-status polling readiness (`stream_status_mode` plus Twitch API

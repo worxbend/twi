@@ -18,6 +18,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -201,7 +202,7 @@ func (d historyDeps) openChatRecorder(ctx context.Context, path string, channels
 	if err != nil {
 		return nil, nil, err
 	}
-	rec, err := capture.Open(ctx, store, channels, transport, capture.Options{SessionPrefix: "tui-"})
+	rec, err := capture.Open(ctx, store, channels, transport, capture.Options{SessionPrefix: history.TUISessionPrefix})
 	if err != nil {
 		return nil, nil, errors.Join(err, store.Close())
 	}

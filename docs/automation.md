@@ -19,6 +19,8 @@ twi consume -t alpha --since 10m
 twi consume -t alpha --last 10 --follow
 twi consume -t alpha --offset beginning --follow --cursor-file ./alpha.cursor
 twi history status
+twi history sessions -t alpha --since 24h
+twi history backup --to /path/to/private/backups/history.sqlite3
 twi history upgrade --history /path/to/existing/history.sqlite3
 twi history prune --dry-run
 ```
@@ -69,10 +71,10 @@ controlled-channel validation. Use explicit `--transport eventsub` with
 
 Moderation removes retained message bodies/fragments/reply previews. Logical
 redaction cannot retract previous stdout, backups, or prove physical secure erase.
-Back up a stopped recorder by copying its database after a clean shutdown. For a
-live backup use SQLite's backup API/tool; copying only the main file during WAL
-activity can lose committed data. Restore with private modes and preserve the
-store UUID. Newer schema versions fail clearly on older binaries.
+Back up with `twi history backup` after stopping the recorder ([Backups](#backups));
+copying only the main file during WAL activity can lose committed data. Restore
+with private modes and preserve the store UUID. Newer schema versions fail
+clearly on older binaries.
 
 Cursor files save store identity, scan position, selection fingerprint, and resolved
 time bounds. First use requires a selector. Changed selections/different stores/
@@ -211,6 +213,43 @@ COMMAND ...` accepts literal assignments only, rejects unsafe files, and never
 evaluates shell code or prints credential values. Live checks are opt-in through
 `scripts/live-validation.py`; see [implementation evidence](automation-validation.md).
 
+## Recorded sessions
+
+`twi history sessions` lists recorder sessions, newest first, as one
+`history_session` record each ([schema](schemas/history-session-v1.schema.json)):
+
+```sh
+twi history sessions
+twi history sessions -t alpha --since 24h --limit 10 --format text
+```
+
+A session is the capture intervals one `twi record` or `twi chat
+--record-history` run wrote; `origin` is `record` or `tui`. Sessions are a
+read-only view over those intervals, not stored rows. Each channel lists its
+intervals (a part and rejoin adds one), `message_count`, the visible messages
+it received within them, and `partial`, set when retention removed records
+from its first interval. `ended` is null while an interval is open, `clean`
+means every interval ended in an orderly stop, and `healthy` that an open
+interval's heartbeat is fresh. A crashed session stays open until the next
+writer starts and ends it, unclean, at its last heartbeat. `-t` selects the
+sessions that captured a channel and still lists all of their channels;
+`--since` keeps sessions still capturing at or after the time; `--limit`, 1 to
+1000 (default 100), keeps the newest.
+
+Export a session's messages for one channel with consume over the session's
+`started` and `ended` (leave out `--until` while it is open):
+
+```sh
+twi consume --source history -t alpha --time-field received \
+  --since 2026-10-12T12:00:00Z --until 2026-10-12T13:00:00Z --allow-partial
+```
+
+Events carry no session. The export, like `message_count`, is the channel's
+stored messages in that window, so it also returns messages another recorder
+stored for the same channel then. Retention deletes a session once all of its
+intervals ended before the retention cutoff, and a `partial` channel has
+already lost its oldest messages.
+
 ## Explicit offline history upgrade
 
 Stop the recorder holding the database writer lease, then run:
@@ -225,7 +264,7 @@ retention policy. It performs supported schema migrations and returns the normal
 `history_status` JSON with `database_schema`. Store UUID, sequence numbers, and
 cursor positions remain stable. Cancellation interrupts migration and rolls
 back the active transaction. Keep a consistent backup before upgrading valuable
-stores; use a consistent SQLite backup after stopping the writer.
+stores: run `twi history backup` after stopping the writer.
 
 Schema7 repairs previously removed notice/message bodies and reply previews,
 including older user-clear controls that did not apply their privacy effects.
@@ -236,23 +275,37 @@ require an explicit writer upgrade; `history prune --dry-run` stays read-only
 and cannot upgrade them. Physical remnants in old WAL pages/backups are outside
 the logical redaction guarantee.
 
-Create a consistent private backup with Python's SQLite backup API, including
-committed data in the source WAL. Stop the writer and attached readers first;
-choose a fresh destination inside a private directory:
+## Backups
+
+Copy the store into a new private file:
 
 ```sh
-umask 077
-python3 - /path/to/history.sqlite3 /path/to/private/history-backup.sqlite3 <<'PY'
-import os, pathlib, sqlite3, sys, urllib.parse
-source = pathlib.Path(sys.argv[1]).resolve(strict=True)
-destination = pathlib.Path(sys.argv[2])
-fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-os.close(fd)
-with sqlite3.connect('file:' + urllib.parse.quote(str(source)) + '?mode=ro', uri=True) as reader:
-    with sqlite3.connect(destination) as backup:
-        reader.backup(backup)
-PY
+twi history backup --to /path/to/private/backups/history-2026-10-12.sqlite3
 ```
+
+The command takes the store's writer lock without opening the store as a
+writer, so nothing migrates or prunes it during the copy. Stop the recorder,
+or the `twi chat --record-history` session, first: while one runs, the backup
+exits 7 with `history_unavailable`. Readers may keep running. A missing store
+exits 6. The destination must not exist and its directory must pass the
+private-file policy (0700, created when missing); an existing destination or
+an unsafe directory exits 7 with `storage_failed` before anything is written.
+
+The copy is a consistent SQLite snapshot (`VACUUM INTO`) that includes the
+committed contents of the WAL, written with mode 0600. twi then merges its
+search index and vacuums it, so the copy keeps no search terms or free pages
+left over from moderated and pruned messages, and checks its integrity, store
+UUID and schema. A failed or interrupted backup removes the partial file. On success it prints one
+`history_backup` record ([schema](schemas/history-backup-v1.schema.json)): the
+copy's absolute path, size, store UUID, schema and high-water mark.
+
+The copy keeps the store's UUID and sequence numbers, so the store's cursors
+and cursor files stay valid against it, and `twi history status --history COPY`
+reads it. Redaction stays logical (ADR 0008, ADR 0013): the copy holds the
+records the store held when it was taken, and reads of it apply the same
+moderation. A schema 6 store, which applies moderation only when it is read,
+keeps moderated text in the copy as it does in the store. Later moderation
+never reaches a copy, and neither file proves physical secure erase.
 
 To recover, stop all processes using the store, preserve the failed database
 and any matching `-wal`/`-shm` files together, and restore the consistent backup

@@ -372,7 +372,7 @@ var productionRules = []rule{
 		allow: []string{
 			"internal/cli/parse", "internal/cli/dataflags", "internal/automation", "internal/history", "internal/output",
 		},
-		why: "ADR 0011 L5: history status, prune, upgrade and search over the store openers cli hands them. " +
+		why: "ADR 0011 L5: history status, prune, upgrade, search, sessions and backup over the store openers cli hands them. " +
 			"historycmd never imports cli, bootstrap or the SQLite adapter",
 	},
 	{

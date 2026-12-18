@@ -25,7 +25,7 @@ func TestDoctorRunsWithoutCredentialsAndUsesWarnings(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:  []string{"TERM=dumb"},
 		CacheDir: cacheDir,
-		ReachabilityProbe: func(context.Context) error {
+		ReachabilityProbe: func(context.Context, string) error {
 			return errors.New("network unavailable")
 		},
 	})
@@ -71,7 +71,7 @@ func TestDoctorReportsCredentialPresenceAndValidationWithoutSecrets(t *testing.T
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 		TokenValidator:    validator,
 	})
 
@@ -117,7 +117,7 @@ func TestDoctorReportsMultipleChannelsAsConfigured(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "channels")
@@ -193,7 +193,7 @@ func TestDoctorReportsTokenValidationStates(t *testing.T) {
 			report := RunWithOptions(t.Context(), cfg, Options{
 				Environ:           []string{"TERM=xterm-256color"},
 				CacheDir:          filepath.Join(t.TempDir(), "cache"),
-				ReachabilityProbe: func(context.Context) error { return nil },
+				ReachabilityProbe: func(context.Context, string) error { return nil },
 				TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 					Result: tt.result,
 				}),
@@ -221,7 +221,7 @@ func TestDoctorReportsTokenValidationContext(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 		TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 			Result: auth.TokenValidationResult{
 				Status:           auth.TokenValidationMissingScope,
@@ -264,7 +264,7 @@ func TestDoctorRedactsValidatorErrors(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:  []string{"TERM=xterm-256color"},
 		CacheDir: filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error {
+		ReachabilityProbe: func(context.Context, string) error {
 			return nil
 		},
 		TokenValidator: validator,
@@ -297,7 +297,7 @@ func TestDoctorStripsControlsBeforeRedacting(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 		TokenValidator:    validator,
 	})
 
@@ -319,7 +319,7 @@ func TestDoctorContinuesWhenValidationCanceled(t *testing.T) {
 	report := RunWithOptions(ctx, cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 		TokenValidator: twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{
 			Result: auth.TokenValidationResult{Status: auth.TokenValidationValid},
 		}),
@@ -353,7 +353,7 @@ func TestDoctorReportsLeftoverAssetCache(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          cacheDir,
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "legacy asset cache")
@@ -383,7 +383,7 @@ func TestDoctorReportsNoLeftoverAssetCacheWhenAbsent(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	if check := doctorCheck(t, report, "legacy asset cache"); check.Status != StatusOK {
@@ -409,7 +409,7 @@ func TestDoctorLeftoverAssetCachePathDoesNotLeakSecrets(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          cacheDir,
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 	assertDoctorDoesNotLeak(t, report, "access_token=secret-token", "secret-token")
 }
@@ -425,7 +425,7 @@ func TestDoctorWarnsOnUnknownThemeAndStreamStatusModes(t *testing.T) {
 		Environ:           []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
 		ThemeNames:        theme.Names(),
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "feature modes")
@@ -444,7 +444,7 @@ func TestDoctorStreamStatusCheckStates(t *testing.T) {
 	cacheDir := filepath.Join(t.TempDir(), "cache")
 	opts := Options{
 		CacheDir:          cacheDir,
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	}
 
 	off := config.Default()
@@ -544,7 +544,7 @@ func TestDoctorAcceptsSecretlessPublicClientRefresh(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "client secret")
@@ -584,7 +584,7 @@ func TestDoctorNamesMissingRefreshCredential(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 		TokenValidator:    validator,
 	})
 
@@ -605,7 +605,7 @@ func TestDoctorClientSecretStaysSoftWithoutRefreshToken(t *testing.T) {
 	report := RunWithOptions(t.Context(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color"},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "client secret")

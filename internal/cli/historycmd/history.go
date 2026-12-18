@@ -15,8 +15,8 @@ import (
 	"github.com/worxbend/twi/internal/output"
 )
 
-// Run runs `twi history` with in's arguments: status, prune, upgrade or
-// search.
+// Run runs `twi history` with in's arguments: status, prune, upgrade,
+// search, sessions or backup.
 func (h Hooks) Run(ctx context.Context, in Invocation) exitCode {
 	stdout, stderr := dataflags.Streams(ctx, in.Stdout, in.Stderr)
 	if len(in.Args) == 0 {
@@ -27,8 +27,13 @@ func (h Hooks) Run(ctx context.Context, in Invocation) exitCode {
 		fmt.Fprintln(stdout, "Usage: twi "+Synopsis)
 		return exitOK
 	}
-	if in.Args[0] == "search" {
+	switch in.Args[0] {
+	case "search":
 		return h.runHistorySearch(ctx, in.Args[1:], stdout, stderr)
+	case "sessions":
+		return h.runHistorySessions(ctx, in.Args[1:], stdout, stderr)
+	case "backup":
+		return h.runHistoryBackup(ctx, in.Args[1:], stdout, stderr)
 	}
 	if in.Args[0] != "status" && in.Args[0] != "prune" && in.Args[0] != "upgrade" {
 		fmt.Fprintln(stderr, "unknown history command")
@@ -48,12 +53,21 @@ type historyMaintenanceRequest struct {
 	dry    bool
 }
 
-func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Writer) (historyMaintenanceRequest, exitCode, bool) {
-	o := dataflags.Options{Format: "jsonl", DiagnosticFormat: "text", ConnectTimeout: dataflags.DefaultConnectTimeout}
-	fs := flag.NewFlagSet("history "+subcmd, flag.ContinueOnError)
+// historyFlags is the flag set of `twi history name`, with the flags every
+// history subcommand but search shares bound to o and o's defaults set.
+func historyFlags(name, synopsis string, o *dataflags.Options) *flag.FlagSet {
+	*o = dataflags.Options{Format: "jsonl", DiagnosticFormat: "text", ConnectTimeout: dataflags.DefaultConnectTimeout}
+	fs := flag.NewFlagSet("history "+name, flag.ContinueOnError)
 	fs.StringVar(&o.HistoryPath, "history", "", "history database path")
 	fs.StringVar(&o.Format, "format", "jsonl", "jsonl or text")
 	fs.StringVar(&o.DiagnosticFormat, "diagnostic-format", "text", "text or jsonl")
+	parse.SetUsage(fs, synopsis)
+	return fs
+}
+
+func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Writer) (historyMaintenanceRequest, exitCode, bool) {
+	var o dataflags.Options
+	fs := historyFlags(subcmd, "history "+subcmd+" [--history PATH]", &o)
 	age := history.DefaultRetentionAge
 	budget := dataflags.DefaultHistoryBudget
 	dry := false
@@ -62,7 +76,6 @@ func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Wri
 		fs.StringVar(&budget, "max-bytes", budget, "target store budget")
 		fs.BoolVar(&dry, "dry-run", false, "preview pruning")
 	}
-	parse.SetUsage(fs, "history "+subcmd+" [--history PATH]")
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return historyMaintenanceRequest{}, parse.Exit(err), false
 	}

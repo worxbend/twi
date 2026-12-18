@@ -14,12 +14,19 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
+// printLoginDryRun describes the browser login a real run would start. A
+// redirect URI the callback listener would refuse is shown with the reason;
+// the dry run still succeeds.
 func printLoginDryRun(stdout io.Writer, cfg config.Config, redirectURI string, timeout time.Duration, capability string) {
 	redactor := parse.TwitchRedactor(cfg)
 
 	fmt.Fprintln(stdout, "Twitch OAuth login dry run")
 	fmt.Fprintf(stdout, "Requested scopes: %s\n", strings.Join(auth.ScopeValues(loginCapabilityScopes(capability)), ", "))
-	fmt.Fprintf(stdout, "Redirect URI: %s\n", redactor.RedactDisplay(redirectURI))
+	shown := redactor.RedactDisplay(redirectURI)
+	if _, err := validateLocalLoginRedirectURI(redirectURI); err != nil {
+		shown += " (invalid: " + redactor.RedactDisplay(err.Error()) + ")"
+	}
+	fmt.Fprintf(stdout, "Redirect URI: %s\n", shown)
 	fmt.Fprintf(stdout, "Timeout: %s\n", timeout)
 	fmt.Fprintf(stdout, "Client ID: %s\n", presentMissing(strings.TrimSpace(cfg.Twitch.ClientID) != ""))
 	fmt.Fprintf(stdout, "Client secret: %s\n", presentMissing(cfg.Twitch.ClientSecret.Present()))

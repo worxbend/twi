@@ -1,3 +1,3 @@
-// Package historycmd runs twi history status, prune, upgrade and search over
-// the history store openers cli hands it.
+// Package historycmd runs twi history status, prune, upgrade, search,
+// sessions and backup over the history store openers cli hands it.
 package historycmd

@@ -19,8 +19,17 @@ func runVersion(_ *runner, _ context.Context, in invocation) exitCode {
 		fmt.Fprintln(errout, "version takes no arguments")
 		return exitUsage
 	}
-	version := buildVersion
-	revision := "unknown"
+	version, revision := buildIdentity()
+	if _, err := fmt.Fprintf(out, "twi %s (%s)\n", version, revision); err != nil {
+		return exitLocalIO
+	}
+	return exitOK
+}
+
+// buildIdentity is the release version and VCS revision of this binary, as
+// `twi version` and the doctor build line report them.
+func buildIdentity() (version, revision string) {
+	version, revision = buildVersion, "unknown"
 	if info, ok := debug.ReadBuildInfo(); ok {
 		if (version == "development" || version == "") && info.Main.Version != "" && info.Main.Version != "(devel)" {
 			version = info.Main.Version
@@ -31,8 +40,5 @@ func runVersion(_ *runner, _ context.Context, in invocation) exitCode {
 			}
 		}
 	}
-	if _, err := fmt.Fprintf(out, "twi %s (%s)\n", version, revision); err != nil {
-		return exitLocalIO
-	}
-	return exitOK
+	return version, revision
 }

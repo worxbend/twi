@@ -50,6 +50,8 @@ func testDependencies() Dependencies {
 		OpenHistoryReader:         sqliteHistory.openHistoryReader,
 		OpenHistoryWriter:         sqliteHistory.openHistoryWriter,
 		OpenExistingHistoryWriter: sqliteHistory.openExistingHistoryWriter,
+		OpenHistorySessions:       sqliteHistory.openHistorySessions,
+		BackupHistory:             sqliteHistory.backupHistory,
 		OpenCredentialStore:       openFileCredentialStore,
 		ListAccounts:              storage.ListNamedAccounts,
 	}
@@ -88,4 +90,12 @@ var sqliteHistory = historyDeps{
 		}
 		return store, nil
 	},
+	openHistorySessions: func(ctx context.Context, path string) (HistorySessionStore, error) {
+		store, err := sqlite.OpenContext(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		return sqlite.SessionReader{Store: store}, nil
+	},
+	backupHistory: sqlite.Backup,
 }

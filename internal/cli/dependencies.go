@@ -45,6 +45,8 @@ func newRunner(deps Dependencies, environ []string) *runner {
 		openHistoryReader:         deps.OpenHistoryReader,
 		openHistoryWriter:         deps.OpenHistoryWriter,
 		openExistingHistoryWriter: deps.OpenExistingHistoryWriter,
+		openHistorySessions:       deps.OpenHistorySessions,
+		backupHistory:             deps.BackupHistory,
 	}
 	r.credentialDeps = credentialDeps{
 		newCredentialStore: func() (credentials.Store, error) {
@@ -108,11 +110,12 @@ func newChatDeps(r *runner, deps Dependencies) chatDeps {
 func newDoctorDeps(r *runner, newTokenValidator func() auth.TokenValidator) doctorDeps {
 	return doctorDeps{
 		newDoctorTokenValidator: newTokenValidator,
-		doctorReachabilityProbe: doctor.ProbeTwitchIRCReachability,
+		doctorReachabilityProbe: doctor.ProbeTLS,
 		buildDoctorReport: func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report {
 			return doctor.RunWithOptions(ctx, cfg, doctor.Options{
 				Environ:           r.environ,
 				ThemeNames:        theme.Names(),
+				Build:             doctor.RuntimeBuild(buildIdentity()),
 				ConfigLoadError:   cfgErr,
 				ReachabilityProbe: r.doctorReachabilityProbe,
 				TokenValidator:    r.newDoctorTokenValidator(),

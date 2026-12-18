@@ -24,7 +24,7 @@ func TestDoctorCacheCheckWithMissingDefaultCacheDir(t *testing.T) {
 
 	report := RunWithOptions(context.Background(), cfg, Options{
 		Environ:           []string{"TERM=xterm-256color", "HOME=" + home},
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	check := doctorCheck(t, report, "cache directory")

@@ -34,3 +34,14 @@ type StoreStatus struct {
 	Captures          []Capture
 	Gaps              []Gap
 }
+
+// BackupReport describes a backup copy of a store: its absolute path and
+// size, and the identity, schema and high-water mark it kept.
+// automation.HistoryBackup publishes it.
+type BackupReport struct {
+	Path           string
+	Bytes          int64
+	UUID           string
+	DatabaseSchema int
+	HighWater      int64
+}

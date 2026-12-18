@@ -59,7 +59,7 @@ func TestDoctorReportsThemeProblems(t *testing.T) {
 	t.Parallel()
 	path := writeThemeConfig(t, `theme_name = "bogus"`, `theme_accent = "nope"`)
 	r := newTestRunner(t)
-	r.doctorReachabilityProbe = func(context.Context) error { return nil }
+	r.doctorReachabilityProbe = func(context.Context, string) error { return nil }
 
 	run := runCLI(t, r, "doctor", "--config", path)
 

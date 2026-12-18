@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/worxbend/twi/internal/cli"
+	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/history/sqlite"
 )
 
@@ -59,4 +60,28 @@ func (w wiring) openExistingSQLiteHistoryWriter(ctx context.Context, path string
 		return nil, err
 	}
 	return store, nil
+}
+
+// openSQLiteHistorySessions opens the local history at path read-only to
+// list its recorder sessions.
+func (w wiring) openSQLiteHistorySessions(ctx context.Context, path string) (cli.HistorySessionStore, error) {
+	path, err := w.historyPath(path)
+	if err != nil {
+		return nil, err
+	}
+	store, err := sqlite.OpenContext(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	return sqlite.SessionReader{Store: store}, nil
+}
+
+// backupSQLiteHistory copies the local history at path into the new private
+// file to, holding the store's writer lock.
+func (w wiring) backupSQLiteHistory(ctx context.Context, path, to string) (history.BackupReport, error) {
+	path, err := w.historyPath(path)
+	if err != nil {
+		return history.BackupReport{}, err
+	}
+	return sqlite.Backup(ctx, path, to)
 }

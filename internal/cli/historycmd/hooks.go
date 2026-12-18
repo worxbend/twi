@@ -9,7 +9,7 @@ import (
 
 // Synopsis heads `twi history --help` and the history line of the top-level
 // usage.
-const Synopsis = "history status|prune|search|upgrade [--history PATH]"
+const Synopsis = "history status|prune|search|upgrade|sessions|backup [--history PATH]"
 
 // historyMaintainer is what status, upgrade and prune use of a store.
 type historyMaintainer interface {
@@ -34,14 +34,23 @@ type WriteStore interface {
 	historyMaintainer
 }
 
+// SessionStore is what sessions uses of a store opened read-only.
+type SessionStore interface {
+	history.SessionReader
+	Close() error
+}
+
 // Hooks are the store openers these commands call. cli fills them when the
 // command starts, so a test replacement made before Run is the one that runs.
-// Neither creates a missing store: status, search and a dry-run prune read,
-// and prune and upgrade need the store to exist. An empty path is the
-// default store.
+// None creates a missing store: status, search, sessions and a dry-run prune
+// read, and prune and upgrade need the store to exist. Backup copies the
+// store at path into the new file to while holding its writer lock. An empty
+// path is the default store.
 type Hooks struct {
 	OpenReader         func(ctx context.Context, path string) (ReadStore, error)
 	OpenExistingWriter func(ctx context.Context, path string) (WriteStore, error)
+	OpenSessions       func(ctx context.Context, path string) (SessionStore, error)
+	Backup             func(ctx context.Context, path, to string) (history.BackupReport, error)
 }
 
 // Invocation is the command's arguments after "history", and its streams.

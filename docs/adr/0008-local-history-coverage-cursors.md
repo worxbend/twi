@@ -111,3 +111,23 @@ still in the reader's own buffer, not yet handed to the recorder, is not
 covered by rule 1. With `--time-field event` a record whose event time is
 before the until can still be received after it; coverage describes
 observation time, so the follow cannot vouch for such late events.
+
+## Addendum (2026-12-18, MT-14): sessions and backups
+
+Session listing (`twi history sessions`) is a read-only view over
+`capture_intervals`: a session is the intervals that share a session id,
+grouped when read, with no stored row and no schema change. Events carry no
+session, so a session's message counts, and the consume window that exports
+it, are the channel's stored events within its intervals, whichever recorder
+stored them. Retention deletes intervals that ended before its cutoff, and so
+the sessions made of them; a channel whose first interval starts at or before
+its retention bound is reported partial.
+
+`twi history backup` holds the writer lock for the whole copy, so it never runs
+beside a recorder and never migrates or prunes. It copies with `VACUUM INTO`,
+then merges the copy's FTS5 index (`optimize`) and vacuums it, so the copy
+carries no search terms or free pages of moderated or pruned messages, and
+checks its integrity, UUID and schema. Redaction semantics stay logical, not
+physical: a copy holds the records the store held when it was taken, reads of
+it apply the same moderation, later moderation never reaches it, and neither
+file proves physical erasure (ADR 0013).

@@ -26,3 +26,17 @@ print are validated against `docs/schemas`, as are the records the
 the contract: a change that breaks one changes the contract and needs this
 ADR's versioning rule. Commands that reach Twitch, such as `doctor`, stay out
 of them.
+
+## Amendment 2026-12-18 (MT-14): history_session and history_backup
+
+`twi history sessions` and `twi history backup` add two record types within
+schema version 1: `history_session`
+([schema](../schemas/history-session-v1.schema.json)), one recorder session
+per line, and `history_backup` ([schema](../schemas/history-backup-v1.schema.json)),
+the copy a backup wrote. The change is additive: no existing record changed,
+and a consumer that skips unknown `type` values is unaffected. Both commands
+keep the contract: records on stdout, diagnostics on stderr, `--format text`
+through the same terminal-safe text, and the documented exit codes (6 for a
+missing store; 7 for a running writer, an existing or unsafe backup
+destination, or a storage failure). `cmd/twi/testdata/script/history.txtar`
+runs both.

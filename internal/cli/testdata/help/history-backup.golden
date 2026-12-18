@@ -1,0 +1,12 @@
+exit 0
+-- stdout --
+Usage: twi history backup --to PATH [--history PATH]
+  -diagnostic-format string
+    	text or jsonl (default "text")
+  -format string
+    	jsonl or text (default "jsonl")
+  -history string
+    	history database path
+  -to string
+    	new private backup file; must not exist
+-- stderr --

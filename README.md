@@ -81,8 +81,9 @@ go run ./cmd/twi chat --mock --channel demo   # 👈 no credentials, no network,
 
 Use `twi produce` (`-P`), `twi consume` (`-C`), and foreground `twi record`
 for shell workflows. History requires an earlier recorder; it never backfills
-arbitrary Twitch chat. See [Automation](docs/automation.md) for commands, schemas,
-coverage, retention, cursors, and exit codes.
+arbitrary Twitch chat. `twi history sessions` lists what was recorded and
+`twi history backup` copies the store. See [Automation](docs/automation.md) for
+commands, schemas, coverage, retention, cursors, backups, and exit codes.
 
 ## 🤔 Why It Exists
 
@@ -323,7 +324,7 @@ Do not paste real tokens into commits, screenshots, issue comments, terminal rec
 | Mock chat | Ready | `twi chat --mock [--channel demo]` runs without Twitch credentials or network access. |
 | Multi-channel live IRC read/send | Partial | `twi chat --channel <channel> [--channel other]` or `--channels a,b` (and `twi chat` with no channel at all, which starts empty and waits for `/channels`) validates startup credentials when Twitch OAuth validation is reachable, then can read, send, reply, and send `/me` actions for configured channels when env/config credentials or saved credentials on supported Unix platforms are present; broader live manual evidence remains future work. |
 | Config commands | Ready | `twi config show` prints effective flat config with secrets redacted; `twi config path` shows the default config path. |
-| Diagnostics | Ready | `twi doctor` checks config path, credential presence, Twitch OAuth identity/expiry/scope validation, refresh availability, username mismatch, Twitch IRC reachability, terminal hints, cache writability/pruning, and feature modes. Live chat also preflights token validation before IRC startup when validation is reachable. |
+| Diagnostics | Ready | `twi doctor` reports the build and checks config path, credential presence, Twitch OAuth identity/expiry/scope validation, refresh availability, username mismatch, Twitch IRC, Helix and EventSub reachability (TLS handshakes), terminal hints, cache writability/pruning, the debug log, the history store's size, and feature modes. Live chat also preflights token validation before IRC startup when validation is reachable. |
 | Debug logging | Ready | Redacted JSON debug logs can be enabled with `debug_logging = true`, `TWI_DEBUG_LOG=true`, or `--debug-log` on chat, login, and doctor. Logs use curated fields for auth, transport, send, asset, and render diagnostics instead of raw struct or raw tag dumps. |
 | Avatar metadata | Partial | When live chat runs with `avatar_mode = "initials"` (the default) plus Twitch API credentials and a writable cache, visible author display names are batched through Helix Get Users to render a per-author `[XY]` initials chip; `avatar_mode = "off"` hides the chip. There is no image rendering path. |
 | Emote/badge metadata | Partial | Live startup can wire Twitch IRC fragment data for emotes and Helix-backed fallback emote/badge metadata behind config, cache, credential, and terminal gates, always rendering compact badge labels (for example `[mod]`, `[sub]`, `[vip]`) and matched emote text tokens (for example `Kappa`). |

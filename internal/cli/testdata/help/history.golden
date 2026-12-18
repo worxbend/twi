@@ -1,4 +1,4 @@
 exit 0
 -- stdout --
-Usage: twi history status|prune|search|upgrade [--history PATH]
+Usage: twi history status|prune|search|upgrade|sessions|backup [--history PATH]
 -- stderr --

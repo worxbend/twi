@@ -10,6 +10,8 @@ channel default was explicitly supplied.
 - [Diagnostics](diagnostic-v1.schema.json)
 - [History status](history-status-v1.schema.json)
 - [History prune](history-prune-v1.schema.json)
+- [History session](history-session-v1.schema.json)
+- [History backup](history-backup-v1.schema.json)
 - [Producer input](producer-input-v1.schema.json)
 - [Example records](fixtures.jsonl)
 

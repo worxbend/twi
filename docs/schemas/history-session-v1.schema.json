@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "twi history_session v1",
+  "description": "One recorder session from `twi history sessions`: a read-only view over the store's capture intervals that share a session id.",
+  "type": "object",
+  "required": [
+    "type",
+    "schema_version",
+    "session",
+    "origin",
+    "transport",
+    "started",
+    "ended",
+    "clean",
+    "healthy",
+    "channels"
+  ],
+  "properties": {
+    "type": {
+      "const": "history_session"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "session": {
+      "type": "string"
+    },
+    "origin": {
+      "description": "tui for a `twi chat --record-history` session, record for a `twi record` session.",
+      "enum": [
+        "tui",
+        "record"
+      ]
+    },
+    "transport": {
+      "type": "string"
+    },
+    "started": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended": {
+      "description": "The latest end of the session's intervals; null while one is open.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "clean": {
+      "description": "True when every interval ended in an orderly stop.",
+      "type": "boolean"
+    },
+    "healthy": {
+      "description": "True when an open interval's heartbeat is at most 15 seconds old.",
+      "type": "boolean"
+    },
+    "channels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "channel",
+          "intervals",
+          "message_count",
+          "partial"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "started",
+                "ended",
+                "clean"
+              ],
+              "properties": {
+                "started": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ended": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "clean": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "message_count": {
+            "description": "Visible messages of the channel received within its intervals. Events carry no session, so a concurrent recorder's messages for the channel count too.",
+            "type": "integer"
+          },
+          "partial": {
+            "description": "True when retention removed records from the channel's first interval.",
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

@@ -28,10 +28,12 @@ const eventSchema = "event-v1.schema.json"
 
 // recordSchemas names the schema of each record type that is not an event.
 var recordSchemas = map[string]string{
-	"send_result":    "send-result-v1.schema.json",
-	"diagnostic":     "diagnostic-v1.schema.json",
-	"history_status": "history-status-v1.schema.json",
-	"history_prune":  "history-prune-v1.schema.json",
+	"send_result":     "send-result-v1.schema.json",
+	"diagnostic":      "diagnostic-v1.schema.json",
+	"history_status":  "history-status-v1.schema.json",
+	"history_prune":   "history-prune-v1.schema.json",
+	"history_session": "history-session-v1.schema.json",
+	"history_backup":  "history-backup-v1.schema.json",
 }
 
 // compiled holds every schema in docs/schemas, keyed by file name.

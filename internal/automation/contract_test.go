@@ -58,11 +58,15 @@ func TestContractFixturesDecodeStrictly(t *testing.T) {
 			assertStrictRoundTrip(t, line, &HistoryStatus{})
 		case RecordTypeHistoryPrune:
 			assertStrictRoundTrip(t, line, &HistoryPrune{})
+		case RecordTypeHistorySession:
+			assertStrictRoundTrip(t, line, &HistorySession{})
+		case RecordTypeHistoryBackup:
+			assertStrictRoundTrip(t, line, &HistoryBackup{})
 		default:
 			t.Errorf("fixture type %q has no contract test", head.Type)
 		}
 	}
-	for _, want := range []string{RecordTypeMessage, RecordTypeSendResult, RecordTypeDiagnostic, RecordTypeHistoryStatus, RecordTypeHistoryPrune} {
+	for _, want := range []string{RecordTypeMessage, RecordTypeSendResult, RecordTypeDiagnostic, RecordTypeHistoryStatus, RecordTypeHistoryPrune, RecordTypeHistorySession, RecordTypeHistoryBackup} {
 		if !seen[want] {
 			t.Errorf("fixtures.jsonl has no %q record", want)
 		}
@@ -94,6 +98,14 @@ func TestContractHistoryStatusTagsMatchSchema(t *testing.T) {
 
 func TestContractHistoryPruneTagsMatchSchema(t *testing.T) {
 	assertTagsMatchSchema(t, "", reflect.TypeFor[HistoryPrune](), loadSchema(t, "history-prune-v1.schema.json"), nil)
+}
+
+func TestContractHistorySessionTagsMatchSchema(t *testing.T) {
+	assertTagsMatchSchema(t, "", reflect.TypeFor[HistorySession](), loadSchema(t, "history-session-v1.schema.json"), nil)
+}
+
+func TestContractHistoryBackupTagsMatchSchema(t *testing.T) {
+	assertTagsMatchSchema(t, "", reflect.TypeFor[HistoryBackup](), loadSchema(t, "history-backup-v1.schema.json"), nil)
 }
 
 func readFixtures(t *testing.T) []byte {

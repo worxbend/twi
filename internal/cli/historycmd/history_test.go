@@ -29,9 +29,10 @@ func TestHistoryPruneDefaultsToSevenDayRetention(t *testing.T) {
 	}
 }
 
-// TestHistoryOutputBytesArePinned pins the exact bytes of history status and
-// prune in both formats (T-072, DATA-015), so moving the published
-// history_status and history_prune DTOs cannot reorder or rename a field.
+// TestHistoryOutputBytesArePinned pins the exact bytes of history status,
+// prune and sessions in both formats (T-072, DATA-015), so moving the
+// published history_status, history_prune and history_session DTOs cannot
+// reorder or rename a field.
 func TestHistoryOutputBytesArePinned(t *testing.T) {
 	t.Parallel()
 	path, uuid := pinnedHistoryStore(t)
@@ -51,6 +52,9 @@ func TestHistoryOutputBytesArePinned(t *testing.T) {
 		{"status text", []string{"status", "--format", "text"}, "store <uuid> sequence 2 retained after 0 captures 2 gaps 2\n"},
 		{"prune jsonl", []string{"prune", "--dry-run", "--retention", "1h"}, `{"schema_version":1,"type":"history_prune","records":2,"through":2,"bytes":0,"dry_run":true}` + "\n"},
 		{"prune text", []string{"prune", "--dry-run", "--retention", "1h", "--format", "text"}, "records 2 through 2 bytes 0 dry-run true\n"},
+		{"sessions jsonl", []string{"sessions"}, `{"type":"history_session","schema_version":1,"session":"open","origin":"record","transport":"eventsub","started":"2020-01-02T04:00:00Z","ended":null,"clean":false,"healthy":false,"channels":[{"channel":"beta","intervals":[{"started":"2020-01-02T04:00:00Z","ended":null,"clean":false}],"message_count":0,"partial":false}]}` + "\n" +
+			`{"type":"history_session","schema_version":1,"session":"closed","origin":"record","transport":"irc","started":"2020-01-02T03:00:00Z","ended":"2020-01-02T03:30:00Z","clean":true,"healthy":false,"channels":[{"channel":"alpha","intervals":[{"started":"2020-01-02T03:00:00Z","ended":"2020-01-02T03:30:00Z","clean":true}],"message_count":2,"partial":false}]}` + "\n"},
+		{"sessions text", []string{"sessions", "--format", "text", "-t", "alpha"}, "session closed record irc started 2020-01-02T03:00:00Z ended 2020-01-02T03:30:00Z clean true healthy false channels alpha messages 2\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

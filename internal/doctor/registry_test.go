@@ -20,16 +20,21 @@ import (
 // goldenExpiry is a fixed token expiry, so the golden report is stable.
 var goldenExpiry = time.Date(2026, 7, 2, 12, 30, 0, 0, time.UTC)
 
+// goldenBuild is a fixed build, so the golden report does not depend on
+// the toolchain or platform that runs it.
+var goldenBuild = Build{Version: "v1.2.3", Revision: "0123abc", GoVersion: "go1.27.5", Platform: "linux/amd64"}
+
 // TestReportCheckOrder pins the order `twi doctor` prints its checks in.
 func TestReportCheckOrder(t *testing.T) {
 	t.Parallel()
 	report := RunWithOptions(t.Context(), config.Default(), Options{
 		Environ:           []string{},
 		CacheDir:          filepath.Join(t.TempDir(), "cache"),
-		ReachabilityProbe: func(context.Context) error { return nil },
+		ReachabilityProbe: func(context.Context, string) error { return nil },
 	})
 
 	want := []string{
+		"build",
 		"config file",
 		"twitch username",
 		"oauth token",
@@ -44,6 +49,8 @@ func TestReportCheckOrder(t *testing.T) {
 		"terminal mouse",
 		"cache directory",
 		"legacy asset cache",
+		"debug log",
+		"history store",
 		"feature modes",
 		"stream status polling",
 	}
@@ -79,8 +86,10 @@ func TestReportGolden(t *testing.T) {
 		opts := Options{
 			Environ:           []string{"TERM=xterm-256color"},
 			ThemeNames:        theme.Names(),
+			Build:             goldenBuild,
 			CacheDir:          filepath.Join(root, "cache"),
-			ReachabilityProbe: func(context.Context) error { return nil },
+			HistoryPath:       filepath.Join(root, "state", "history.sqlite3"),
+			ReachabilityProbe: func(context.Context, string) error { return nil },
 		}
 		scenario.setup(t, root, &cfg, &opts)
 
@@ -100,7 +109,7 @@ func environmentScenarios() []goldenScenario {
 	return []goldenScenario{
 		{name: "no credentials", setup: func(_ *testing.T, _ string, _ *config.Config, opts *Options) {
 			opts.Environ = []string{"TERM=dumb"}
-			opts.ReachabilityProbe = func(context.Context) error { return errors.New("network unavailable") }
+			opts.ReachabilityProbe = func(context.Context, string) error { return errors.New("network unavailable") }
 		}},
 		{name: "full setup", setup: fullSetup},
 		{name: "odd environment", setup: func(t *testing.T, root string, cfg *config.Config, opts *Options) {
@@ -113,7 +122,16 @@ func environmentScenarios() []goldenScenario {
 			cfg.UI.MessageLayout = "sideways"
 			cfg.UI.StreamStatusMode = "off"
 			writeFixture(t, filepath.Join(root, "cache"), "not a directory")
+			cfg.Debug = config.DebugConfig{Enabled: true, LogPath: filepath.Join(root, "logs", "twi.log")}
+			mkdirFixture(t, filepath.Dir(opts.HistoryPath), 0o700)
+			mkdirFixture(t, opts.HistoryPath, 0o700)
 			opts.Environ = []string{"TERM=xterm"}
+			opts.ReachabilityProbe = func(_ context.Context, address string) error {
+				if address == "eventsub.wss.twitch.tv:443" {
+					return errors.New("tls: handshake failure")
+				}
+				return nil
+			}
 		}},
 		{name: "direct-color terminal", setup: func(_ *testing.T, _ string, cfg *config.Config, opts *Options) {
 			cfg.Twitch.ClientID = "client-id"
@@ -123,6 +141,7 @@ func environmentScenarios() []goldenScenario {
 		{name: "config path unavailable", setup: func(_ *testing.T, _ string, cfg *config.Config, opts *Options) {
 			cfg.Path = ""
 			opts.Environ = []string{"TERM=screen-truecolor"}
+			opts.Build, opts.HistoryPath = Build{}, ""
 		}},
 		{name: "config loaded with warnings", setup: func(t *testing.T, root string, cfg *config.Config, _ *Options) {
 			cfg.Path = filepath.Join(root, "config.toml")
@@ -143,7 +162,13 @@ func fullSetup(t *testing.T, root string, cfg *config.Config, opts *Options) {
 	cfg.Twitch.ClientID = "client-id"
 	cfg.Twitch.ClientSecret = "client-secret"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+	cfg.Debug.Enabled = true
 	writeFixture(t, filepath.Join(root, "cache", "assets", "emote.png"), "12345")
+	writeFixture(t, filepath.Join(root, "cache", "debug.log"), "{}\n")
+	writeFixture(t, opts.HistoryPath, "")
+	if err := os.Truncate(opts.HistoryPath, 2_500_000); err != nil {
+		t.Fatal(err)
+	}
 	opts.Environ = []string{"TERM=xterm-256color", "COLORTERM=truecolor"}
 	opts.TokenValidator = fakeValidator(auth.TokenValidationResult{
 		Status:           auth.TokenValidationValid,

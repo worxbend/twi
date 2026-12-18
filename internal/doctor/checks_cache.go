@@ -103,12 +103,18 @@ func directorySize(root string) (bytes int64, files int) {
 }
 
 func legacyAssetCacheDir(cacheDir string, environ []string) (string, error) {
-	if strings.TrimSpace(cacheDir) != "" {
-		return filepath.Join(cacheDir, "assets"), nil
-	}
-	dir, err := paths.FromEnviron(environ).CacheDir()
+	dir, err := cacheDirectory(cacheDir, environ)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "assets"), nil
+}
+
+// cacheDirectory is cacheDir, or twi's cache directory under environ when
+// cacheDir is blank.
+func cacheDirectory(cacheDir string, environ []string) (string, error) {
+	if strings.TrimSpace(cacheDir) != "" {
+		return cacheDir, nil
+	}
+	return paths.FromEnviron(environ).CacheDir()
 }

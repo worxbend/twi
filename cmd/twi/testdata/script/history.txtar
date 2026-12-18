@@ -18,3 +18,25 @@ exits 6 twi history status --history $WORK/missing/history.db
 stderr '^history_unavailable: '
 ! stdout .
 ! exists $WORK/missing
+
+# history sessions lists the seeded capture as one `twi record` session.
+exec twi history sessions --history $XDG_STATE_HOME/history.db
+stdout -count=1 '"type":"history_session"'
+stdout '"origin":"record"'
+stdout '"message_count":1,'
+valid-jsonl stdout
+
+# history backup copies the store into a new private file, which history
+# status then reads as a store.
+exec twi history backup --history $XDG_STATE_HOME/history.db --to $WORK/backups/history.db
+stdout -count=1 '"type":"history_backup"'
+stdout '"high_water":1}'
+valid-jsonl stdout
+exec twi history status --history $WORK/backups/history.db
+stdout '"high_water":1,'
+valid-jsonl stdout
+
+# A backup never replaces a file: an existing destination exits 7.
+exits 7 twi history backup --history $XDG_STATE_HOME/history.db --to $WORK/backups/history.db
+stderr '^storage_failed: '
+! stdout .

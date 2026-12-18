@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
+	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
@@ -53,6 +54,11 @@ type Dependencies struct {
 	OpenHistoryReader         func(ctx context.Context, path string) (HistoryReadStore, error)
 	OpenHistoryWriter         func(ctx context.Context, path string) (HistoryWriteStore, error)
 	OpenExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
+	// OpenHistorySessions opens the local history at path read-only to list
+	// its recorder sessions. BackupHistory copies it into the new private
+	// file to while holding its writer lock (twi history backup).
+	OpenHistorySessions func(ctx context.Context, path string) (HistorySessionStore, error)
+	BackupHistory       func(ctx context.Context, path, to string) (history.BackupReport, error)
 	// OpenCredentialStore opens account's credential store under env, the
 	// default store when empty; ListAccounts lists env's named accounts and
 	// reports each entry it left out, naming the entry, in skipped.
@@ -61,11 +67,13 @@ type Dependencies struct {
 }
 
 // HistoryReadStore is what the history readers use of a store opened
-// read-only, and HistoryWriteStore what capture and maintenance use of the
-// store's one writer. cli/historycmd defines both.
+// read-only, HistoryWriteStore what capture and maintenance use of the
+// store's one writer, and HistorySessionStore what `twi history sessions`
+// uses. cli/historycmd defines them.
 type (
-	HistoryReadStore  = historycmd.ReadStore
-	HistoryWriteStore = historycmd.WriteStore
+	HistoryReadStore    = historycmd.ReadStore
+	HistoryWriteStore   = historycmd.WriteStore
+	HistorySessionStore = historycmd.SessionStore
 )
 
 // The runner's seams, grouped by the commands that use them. runner embeds
@@ -81,11 +89,13 @@ type dataDeps struct {
 	newReader    func(cfg config.Config, status credentials.Resolution, req ReaderRequest) (*chatservice.Service, error)
 }
 
-// historyDeps opens the local history store.
+// historyDeps opens and backs up the local history store.
 type historyDeps struct {
 	openHistoryReader         func(ctx context.Context, path string) (HistoryReadStore, error)
 	openHistoryWriter         func(ctx context.Context, path string) (HistoryWriteStore, error)
 	openExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
+	openHistorySessions       func(ctx context.Context, path string) (HistorySessionStore, error)
+	backupHistory             func(ctx context.Context, path, to string) (history.BackupReport, error)
 }
 
 // credentialDeps opens and lists the credential stores, and revokes saved
@@ -115,7 +125,7 @@ type chatDeps struct {
 // doctorDeps runs the read-only doctor checks.
 type doctorDeps struct {
 	newDoctorTokenValidator func() auth.TokenValidator
-	doctorReachabilityProbe func(context.Context) error
+	doctorReachabilityProbe doctor.ReachabilityProbe
 	buildDoctorReport       func(ctx context.Context, cfg config.Config, cfgErr error) doctor.Report
 }
 

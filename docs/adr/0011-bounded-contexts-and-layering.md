@@ -263,6 +263,16 @@ existing-store writer openers only: no history command creates a store.
 and `output`; it imports neither `cli`, `bootstrap` nor `history/sqlite`, and
 only `cli` imports it.
 
+Amendment 2026-12-18 (MT-14, `history sessions` and `history backup`): the
+two commands join `historycmd`, and its hooks gain `OpenSessions`, a
+read-only opener of the `historycmd.SessionStore` port (`history.SessionReader`
+plus `Close`; `cli.HistorySessionStore` aliases it), and `Backup`.
+`cli.Dependencies` gains `OpenHistorySessions` and `BackupHistory`, which
+bootstrap fills from `history/sqlite`: the `sqlite.SessionReader` wrapper,
+which keeps `Store` within its method budget, and `sqlite.Backup`. A backup
+writes a new file at the destination the user names, never at a store path,
+so still no history command creates a store. No import edge changed.
+
 ### Allowed import edges
 
 Read as "package may import these internal packages". Anything not listed is
@@ -322,7 +332,7 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `cli/parse` | `config`, `twitch` (channel rules), `debuglog`, `paths`, `secret`, `auth` (account names), `theme` (session-config color warnings) | none | `cli`, `bootstrap`, `twitch/irc\|helix\|eventsub` |
 | `cli/account` | `cli/parse`, `config`, `auth`, `credentials`, `secret`, `debuglog`, `display`, `paths` | none | `cli`, `bootstrap`, `theme`, `twitch/irc\|helix\|eventsub` |
 | `cli/dataflags` | `cli/parse` (exit codes), `automation` (diagnostic record), `twitch` (channel rules), `history` (storage sentinels), `output` (checked writer) | none | `cli`, `bootstrap`, `twitch/irc\|helix\|eventsub`, `history/sqlite` |
-| `cli/historycmd` | `cli/parse`, `cli/dataflags`, `automation` (history_status and history_prune records), `history` (store ports), `output` (record encoders) | none | `cli`, `bootstrap`, `twitch/irc\|helix\|eventsub`, `history/sqlite` |
+| `cli/historycmd` | `cli/parse`, `cli/dataflags`, `automation` (history_status, history_prune, history_session and history_backup records), `history` (store ports), `output` (record encoders) | none | `cli`, `bootstrap`, `twitch/irc\|helix\|eventsub`, `history/sqlite` |
 | `bootstrap` | everything except `app` internals and `cmd/twi`; the only importer of `twitch/irc\|helix\|eventsub` and `history/sqlite` | all | `cmd/twi` |
 | `cmd/twi` | `cli`, `bootstrap` | none | everything else |
 | `goldentest` | none | none | everything internal; stdlib only, imported by `_test.go` files alone |

@@ -102,3 +102,23 @@ func TestReporterFailureUsesRedactDisplay(t *testing.T) {
 		}
 	}
 }
+
+// TestLoginDryRunNamesAnUnusableRedirectURI: the dry run shows why the
+// callback listener would refuse the redirect URI, and still exits 0.
+func TestLoginDryRunNamesAnUnusableRedirectURI(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ uri, want string }{
+		{"https://example.com:1337/cb", "Redirect URI: https://example.com:1337/cb (invalid: redirect URI must use http with localhost or 127.0.0.1)\n"},
+		{"http://localhost:1337/cb", "Redirect URI: http://localhost:1337/cb\n"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := Hooks{}.Login(context.Background(), Invocation{
+			Args:   []string{"--dry-run", "--config", filepath.Join(t.TempDir(), "missing.toml"), "--redirect-uri", tt.uri},
+			Stdout: &stdout,
+			Stderr: &stderr,
+		})
+		if code != exitOK || !strings.Contains(stdout.String(), tt.want) {
+			t.Fatalf("login --dry-run --redirect-uri %s = %d\n%s%s\nwant a line %q", tt.uri, code, stdout.String(), stderr.String(), tt.want)
+		}
+	}
+}

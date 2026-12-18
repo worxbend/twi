@@ -40,18 +40,26 @@ type Options struct {
 	Environ []string
 	// ThemeNames lists the legal theme_name values (theme.Names). doctor
 	// does not import theme, so the caller passes them.
-	ThemeNames        []string
-	CacheDir          string
+	ThemeNames []string
+	// Build is the build line's binary; cli passes RuntimeBuild.
+	Build    Build
+	CacheDir string
+	// HistoryPath is the history store the history store line points at;
+	// empty is the default store under Environ.
+	HistoryPath       string
 	ConfigLoadError   error
 	ReachabilityProbe ReachabilityProbe
 	TokenValidator    auth.TokenValidator
 }
 
-type ReachabilityProbe func(context.Context) error
+// ReachabilityProbe checks that address, a Twitch host:port, answers. The
+// reachability check calls it once per endpoint, concurrently, under one
+// timeout; ProbeTLS is the default.
+type ReachabilityProbe func(ctx context.Context, address string) error
 
 func RunWithOptions(ctx context.Context, cfg config.Config, opts Options) Report {
 	if opts.ReachabilityProbe == nil {
-		opts.ReachabilityProbe = ProbeTwitchIRCReachability
+		opts.ReachabilityProbe = ProbeTLS
 	}
 
 	env := checkEnv{cfg: cfg, opts: opts, vars: envMap(opts.Environ)}

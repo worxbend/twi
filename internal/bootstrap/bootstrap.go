@@ -32,6 +32,8 @@ func Dependencies(environ []string) cli.Dependencies {
 		OpenHistoryReader:         w.openSQLiteHistoryReader,
 		OpenHistoryWriter:         w.openSQLiteHistoryWriter,
 		OpenExistingHistoryWriter: w.openExistingSQLiteHistoryWriter,
+		OpenHistorySessions:       w.openSQLiteHistorySessions,
+		BackupHistory:             w.backupSQLiteHistory,
 		OpenCredentialStore:       openCredentialStore,
 		ListAccounts:              storage.ListNamedAccounts,
 	}

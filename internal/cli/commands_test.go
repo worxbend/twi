@@ -135,6 +135,8 @@ var helpGoldenPins = []struct {
 	{"history-prune", []string{"history", "prune", "--help"}},
 	{"history-upgrade", []string{"history", "upgrade", "--help"}},
 	{"history-search", []string{"history", "search", "--help"}},
+	{"history-sessions", []string{"history", "sessions", "--help"}},
+	{"history-backup", []string{"history", "backup", "--help"}},
 	{"version", []string{"version", "--help"}},
 	{"completion", []string{"completion", "--help"}},
 	{"completion-bash", []string{"completion", "bash"}},

@@ -7,7 +7,7 @@ Usage:
   twi produce (-P) --channel name [--message TEXT] [--dry-run]
   twi consume (-C) --channel name [--last N | --since TIME] [--follow]
   twi record --channel name [--history PATH]
-  twi history status|prune|search|upgrade [--history PATH]
+  twi history status|prune|search|upgrade|sessions|backup [--history PATH]
   twi version
   twi completion bash|zsh|fish
   twi account list|show NAME|remove NAME

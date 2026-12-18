@@ -156,6 +156,10 @@ report their build revision and `development` unless an explicit version is supp
   requires a passing CI run for the tagged commit, and a tag with a hyphen,
   such as `v0.20.0-rc.1`, is published as a prerelease that never becomes
   Latest.
+- `twi login --dry-run` marks a redirect URI the login callback would refuse,
+  such as `https://example.com:1337/cb`, with the reason, for example
+  `(invalid: redirect URI must use http with localhost or 127.0.0.1)`. The dry
+  run still exits 0.
 
 ### Added
 
@@ -198,6 +202,24 @@ report their build revision and `development` unless an explicit version is supp
   release workflow and installs nothing if that fails. It needs an
   authenticated GitHub CLI; releases published before attestations were added
   fail the check.
+- `twi history sessions [-t CH] [--since TIME] [--limit N]` lists the
+  recorder sessions in the history store, newest first, as `history_session`
+  records: origin (`record` or `tui`), transport, start and end, whether it
+  stopped cleanly and is still healthy, and per channel its capture intervals,
+  message count and whether retention has removed part of it. A session's
+  messages export with `twi consume --source history --time-field received
+  --since STARTED --until ENDED`.
+- `twi history backup --to PATH [--history PATH]` copies the history store
+  into a new private file while no recorder runs, without the search terms
+  of moderated or pruned messages, checks the copy, and prints a
+  `history_backup` record. A running recorder, an existing destination or an
+  unsafe directory exits 7 before anything is written; an interrupted backup
+  leaves no file. It replaces the Python snippet in the backup docs.
+- `twi doctor` reports the build (version, revision, Go release and
+  platform), whether the debug log is on and where it writes, and the history
+  store's path and size. Its reachability line now completes a TLS handshake
+  with Twitch IRC, the Helix API and EventSub at once, instead of opening a
+  TCP connection to IRC only.
 
 ### Fixed
 

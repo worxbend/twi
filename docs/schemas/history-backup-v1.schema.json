@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "twi history_backup v1",
+  "description": "The private copy `twi history backup` wrote.",
+  "type": "object",
+  "required": [
+    "type",
+    "schema_version",
+    "path",
+    "bytes",
+    "store_uuid",
+    "database_schema",
+    "high_water"
+  ],
+  "properties": {
+    "type": {
+      "const": "history_backup"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "path": {
+      "description": "Absolute path of the copy.",
+      "type": "string"
+    },
+    "bytes": {
+      "type": "integer"
+    },
+    "store_uuid": {
+      "description": "The store identity, kept by the copy, so cursors of the store stay valid against it.",
+      "type": "string"
+    },
+    "database_schema": {
+      "type": "integer"
+    },
+    "high_water": {
+      "type": "integer"
+    }
+  }
+}

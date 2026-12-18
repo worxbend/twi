@@ -21,6 +21,7 @@ type checker func(context.Context, checkEnv) Check
 // checks is the report, in the order `twi doctor` prints it.
 // TestReportCheckOrder pins that order.
 var checks = []checker{
+	func(_ context.Context, e checkEnv) Check { return buildCheck(e.opts.Build) },
 	func(_ context.Context, e checkEnv) Check {
 		return configPathCheck(e.cfg.Path, e.cfg.Warnings, e.opts.ConfigLoadError)
 	},
@@ -46,6 +47,12 @@ var checks = []checker{
 	func(_ context.Context, e checkEnv) Check { return cacheCheck(e.opts.CacheDir, e.opts.Environ) },
 	func(_ context.Context, e checkEnv) Check {
 		return legacyAssetCacheCheck(e.opts.CacheDir, e.opts.Environ)
+	},
+	func(_ context.Context, e checkEnv) Check {
+		return debugLogCheck(e.cfg.Debug, e.opts.CacheDir, e.opts.Environ)
+	},
+	func(_ context.Context, e checkEnv) Check {
+		return historyStoreCheck(e.opts.HistoryPath, e.opts.Environ)
 	},
 	func(_ context.Context, e checkEnv) Check { return featureModesCheck(e.cfg, e.opts.ThemeNames) },
 	func(_ context.Context, e checkEnv) Check { return streamStatusCheck(e.cfg) },

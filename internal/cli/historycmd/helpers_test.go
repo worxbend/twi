@@ -31,6 +31,14 @@ var sqliteHistory = Hooks{
 		}
 		return store, nil
 	},
+	OpenSessions: func(ctx context.Context, path string) (SessionStore, error) {
+		store, err := sqlite.OpenContext(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		return sqlite.SessionReader{Store: store}, nil
+	},
+	Backup: sqlite.Backup,
 }
 
 // historyFixture is a store of n alpha messages under one open capture,

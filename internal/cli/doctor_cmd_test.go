@@ -39,7 +39,7 @@ func TestDoctorDoesNotPrintSecrets(t *testing.T) {
 			CacheDir:        t.TempDir(),
 			ConfigLoadError: cfgErr,
 			TokenValidator:  validator,
-			ReachabilityProbe: func(context.Context) error {
+			ReachabilityProbe: func(context.Context, string) error {
 				return nil
 			},
 		})
@@ -153,7 +153,7 @@ func TestDoctorLoadsStoredCredentialsWithoutPrintingTokens(t *testing.T) {
 	r.newDoctorTokenValidator = func() auth.TokenValidator {
 		return fake
 	}
-	r.doctorReachabilityProbe = func(context.Context) error {
+	r.doctorReachabilityProbe = func(context.Context, string) error {
 		return nil
 	}
 
@@ -208,7 +208,7 @@ func TestDoctorEnvCredentialsTakePrecedenceOverStoredCredentials(t *testing.T) {
 	r.newDoctorTokenValidator = func() auth.TokenValidator {
 		return fake
 	}
-	r.doctorReachabilityProbe = func(context.Context) error {
+	r.doctorReachabilityProbe = func(context.Context, string) error {
 		return nil
 	}
 
@@ -248,7 +248,7 @@ func TestDefaultDoctorReportWiresTokenValidator(t *testing.T) {
 	r.newDoctorTokenValidator = func() auth.TokenValidator {
 		return fake
 	}
-	r.doctorReachabilityProbe = func(context.Context) error {
+	r.doctorReachabilityProbe = func(context.Context, string) error {
 		return nil
 	}
 
@@ -294,7 +294,7 @@ func TestDoctorReportsConfigLoadErrorAndUsesEnvFallback(t *testing.T) {
 			Environ:         []string{"TERM=xterm-256color"},
 			CacheDir:        t.TempDir(),
 			ConfigLoadError: cfgErr,
-			ReachabilityProbe: func(context.Context) error {
+			ReachabilityProbe: func(context.Context, string) error {
 				return nil
 			},
 		})

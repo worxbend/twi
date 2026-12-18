@@ -40,6 +40,7 @@ func TestEveryFixtureValidates(t *testing.T) {
 	}
 	for _, want := range []string{
 		"message", "moderation_action", "message_deleted", "send_result", "diagnostic", "history_status", "history_prune",
+		"history_session", "history_backup",
 	} {
 		if !seen[want] {
 			t.Errorf("fixtures.jsonl has no %q record to validate", want)
@@ -77,6 +78,8 @@ func TestValidateRejectsRecordsOutsideTheSchema(t *testing.T) {
 		{"message with a numeric id", "message", func(r map[string]any) { r["id"] = 7 }, "id"},
 		{"message_deleted without a channel", "message_deleted", func(r map[string]any) { delete(r, "channel") }, "channel"},
 		{"history_prune with a text record count", "history_prune", func(r map[string]any) { r["records"] = "ten" }, "records"},
+		{"history_session origin outside the enum", "history_session", func(r map[string]any) { r["origin"] = "daemon" }, "origin"},
+		{"history_backup without store_uuid", "history_backup", func(r map[string]any) { delete(r, "store_uuid") }, "store_uuid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
