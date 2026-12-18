@@ -65,8 +65,9 @@ func (st *appendStatements) close() error {
 
 // refreshStatement returns s's prepared Refresh query, preparing it on the
 // first Refresh: re-parsing it for every replayed record cost about 44% of a
-// page's Refresh time. A failed prepare is not kept, so a cancelled first
-// Refresh does not fail the later ones. Store.Close closes the statement.
+// page's Refresh time. A failed prepare is not kept, so a prepare cut short
+// by cancellation does not fail later Refresh calls. Store.Close closes the
+// statement.
 func refreshStatement(ctx context.Context, s *Store) (*sql.Stmt, error) {
 	if s == nil {
 		return nil, errStoreClosed

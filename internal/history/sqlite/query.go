@@ -108,10 +108,12 @@ func buildReadQuery(schema int, q history.Query, field string, page readPage) (s
 
 // lowerBound is the seq a read may start after: after, raised to just before
 // the earliest of q's ChannelStarts. No row below a channel's start is
-// selected, so the raise changes no result, but SQLite then seeks to the
-// tail instead of walking each channel's event_channel_seq entries from
-// after, which for a fresh tail is seq 0. A channel without a start bounds
-// nothing. The page's scan position still comes from after.
+// selected, so the raise changes no result, but SQLite then seeks to that
+// earliest start instead of walking each channel's event_channel_seq entries
+// from after, which for a fresh tail is seq 0. With several channels each is
+// walked from that earliest start, not its own, so one quiet channel whose
+// tail starts early makes the others read from there too. A channel without
+// a start bounds nothing. The page's scan position still comes from after.
 func lowerBound(q history.Query, after int64) int64 {
 	if len(q.ChannelStarts) == 0 || len(q.Channels) == 0 {
 		return after

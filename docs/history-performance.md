@@ -452,7 +452,13 @@ without it they run in parallel. `TestTailReadDoesNotScaleWithStoreSize`
 selection and pages, and always runs in parallel; it skips under `-short` and
 `-race` like the other two. Before 2026-12-18 the first page of a tail
 walked the channel's `event_channel_seq` entries from sequence 0 up to the
-tail. Measured on the loaded host above, the tail test on an idle one:
+tail. It now starts at the earliest of the selected channels' first tail
+messages, so a single-channel tail seeks straight to its start. A tail of
+several channels where one quiet channel's tail starts early still walks
+every channel from that point; reading each channel from its own start, for
+example with a `UNION ALL` per channel, would remove that and is left for a
+later change. Measured on the loaded host above, the tail test on an idle
+one:
 
 | Test | Healthy | Regression it catches |
 | --- | ---: | ---: |
