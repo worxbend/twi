@@ -50,7 +50,7 @@ func TestCheckFileContract(t *testing.T) {
 			t.Parallel()
 			path := tc.make(t, resolvedTempDir(t))
 			assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckFile(path, true), tc.credential)
-			assertVerdict(t, "history", privatefs.HistoryPolicy().CheckFile(path, true), tc.history)
+			assertVerdict(t, "history", privatefs.StatePolicy().CheckFile(path, true), tc.history)
 		})
 	}
 }
@@ -91,7 +91,7 @@ func TestCheckDirContract(t *testing.T) {
 			t.Parallel()
 			path := tc.make(t, resolvedTempDir(t))
 			assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckDir(path), tc.credential)
-			assertVerdict(t, "history", privatefs.HistoryPolicy().CheckDir(path), tc.history)
+			assertVerdict(t, "history", privatefs.StatePolicy().CheckDir(path), tc.history)
 		})
 	}
 }
@@ -104,7 +104,7 @@ func TestCheckAncestryStopsASymlinkLoop(t *testing.T) {
 	root := resolvedTempDir(t)
 	symlinkTo(t, filepath.Join(root, "b"), filepath.Join(root, "a"))
 	symlinkTo(t, filepath.Join(root, "a"), filepath.Join(root, "b"))
-	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckAncestry(filepath.Join(root, "a")), reject)
+	assertVerdict(t, "history", privatefs.StatePolicy().CheckAncestry(filepath.Join(root, "a")), reject)
 }
 
 func TestCheckDirRejectsForeignOwnedAncestor(t *testing.T) {
@@ -116,7 +116,7 @@ func TestCheckDirRejectsForeignOwnedAncestor(t *testing.T) {
 	if err := os.Chown(filepath.Dir(leaf), 65534, 65534); err != nil {
 		t.Fatalf("chown fixture: %v", err)
 	}
-	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckDir(leaf), reject)
+	assertVerdict(t, "history", privatefs.StatePolicy().CheckDir(leaf), reject)
 	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckDir(leaf), accept)
 }
 
@@ -131,7 +131,7 @@ func TestCheckAncestryJudgesTheWorkingDirectory(t *testing.T) {
 	t.Chdir(work)
 
 	for _, path := range []string{"state", "./state", "../work/state"} {
-		assertVerdict(t, path, privatefs.HistoryPolicy().CheckDir(path), reject)
+		assertVerdict(t, path, privatefs.StatePolicy().CheckDir(path), reject)
 	}
 	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckDir("state"), accept)
 }
@@ -142,7 +142,7 @@ func TestCheckAncestryRejectsDotDotAfterAName(t *testing.T) {
 	t.Parallel()
 	root := realDirWithLeaf(t, resolvedTempDir(t))
 	path := filepath.Join(root, "leaf") + "/../leaf"
-	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckAncestry(path), reject)
+	assertVerdict(t, "history", privatefs.StatePolicy().CheckAncestry(path), reject)
 }
 
 // TestCheckAncestryAcceptsSystemLayouts walks the real layouts the rule must
@@ -154,7 +154,7 @@ func TestCheckAncestryAcceptsSystemLayouts(t *testing.T) {
 		if _, err := os.Lstat(dir); err != nil {
 			continue
 		}
-		if err := privatefs.HistoryPolicy().CheckAncestry(dir); err != nil {
+		if err := privatefs.StatePolicy().CheckAncestry(dir); err != nil {
 			t.Errorf("CheckAncestry(%s) = %v, want nil", dir, err)
 		}
 	}
@@ -163,7 +163,7 @@ func TestCheckAncestryAcceptsSystemLayouts(t *testing.T) {
 func TestCheckFileMissing(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "missing")
-	for _, policy := range []privatefs.Policy{privatefs.CredentialPolicy(), privatefs.HistoryPolicy()} {
+	for _, policy := range []privatefs.Policy{privatefs.CredentialPolicy(), privatefs.StatePolicy()} {
 		if err := policy.CheckFile(path, false); err != nil {
 			t.Fatalf("%s CheckFile(missing, optional) = %v, want nil", policy.Label, err)
 		}
@@ -182,7 +182,7 @@ func TestCheckFileRejectsForeignOwnerWhenRequired(t *testing.T) {
 	if err := os.Chown(path, 65534, 65534); err != nil {
 		t.Fatalf("chown fixture: %v", err)
 	}
-	assertVerdict(t, "history", privatefs.HistoryPolicy().CheckFile(path, true), reject)
+	assertVerdict(t, "history", privatefs.StatePolicy().CheckFile(path, true), reject)
 	assertVerdict(t, "credential", privatefs.CredentialPolicy().CheckFile(path, true), reject)
 }
 
@@ -310,7 +310,7 @@ func TestCheckReplaceTarget(t *testing.T) {
 func TestEnsureDirCreatesPrivateDirectories(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(resolvedTempDir(t), "a", "b", "twi")
-	for _, policy := range []privatefs.Policy{privatefs.CredentialPolicy(), privatefs.HistoryPolicy()} {
+	for _, policy := range []privatefs.Policy{privatefs.CredentialPolicy(), privatefs.StatePolicy()} {
 		if err := policy.EnsureDir(dir); err != nil {
 			t.Fatalf("%s EnsureDir = %v, want nil", policy.Label, err)
 		}
@@ -335,7 +335,7 @@ func TestEnsureDirContract(t *testing.T) {
 				want   verdict
 			}{
 				{"credential", privatefs.CredentialPolicy(), tc.credential},
-				{"history", privatefs.HistoryPolicy(), tc.history},
+				{"history", privatefs.StatePolicy(), tc.history},
 			}
 			for _, pc := range policies {
 				parent := tc.make(t, resolvedTempDir(t))

@@ -17,9 +17,9 @@ import (
 const refreshLockNamespace = "auth-lock"
 
 // refreshLockFiles is the private-file rule for the refresh lock directory:
-// history's rule (ADR 0013), named for messages.
+// the state rule (ADR 0013), named for messages.
 var refreshLockFiles = func() privatefs.Policy {
-	policy := privatefs.HistoryPolicy()
+	policy := privatefs.StatePolicy()
 	policy.Label = "OAuth refresh lock"
 	return policy
 }()

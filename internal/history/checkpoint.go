@@ -60,7 +60,7 @@ func WriteCheckpoint(path string, c Checkpoint) error {
 
 // historyFiles is the store's private-file rule (ADR 0013). history keeps its
 // own user-facing messages, so it composes the policy's single-rule checks.
-var historyFiles = privatefs.HistoryPolicy()
+var historyFiles = privatefs.StatePolicy()
 
 // CheckFile reports, with history's messages, whether path is a private
 // regular file the user owns. A missing file passes unless required.

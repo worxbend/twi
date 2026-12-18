@@ -12,7 +12,7 @@ import (
 )
 
 // resolvedTempDir returns a temp dir with its symlinks resolved, so the
-// ancestor walk of HistoryPolicy does not trip on a platform temp root such as
+// ancestor walk of StatePolicy does not trip on a platform temp root such as
 // macOS /var -> /private/var.
 func resolvedTempDir(t *testing.T) string {
 	t.Helper()

@@ -27,7 +27,7 @@ func (insecureFileError) Error() string      { return "insecure private file per
 func (insecureFileError) LocalFailure() bool { return true }
 
 // Policy is one set of private-file rules. The zero value is not useful; start
-// from CredentialPolicy or HistoryPolicy.
+// from CredentialPolicy or StatePolicy.
 type Policy struct {
 	// MaxFileMode and MaxDirMode are the permission bits a file or directory
 	// may carry. Stricter modes pass: a mode passes when it has no bit
@@ -56,10 +56,12 @@ func CredentialPolicy() Policy {
 	return Policy{MaxFileMode: 0o600, MaxDirMode: 0o700, RejectSpecialBits: true, RequireOwner: true, Label: "credential"}
 }
 
-// HistoryPolicy returns the history store's rules: owned by the effective
-// user, no group or other bit on files or directories, and no symlink in any
-// ancestor of a directory. Special bits are not checked.
-func HistoryPolicy() Policy {
+// StatePolicy returns the rules for private files under twi's state
+// directory: owned by the effective user, no group or other bit on files or
+// directories, and no symlink in any ancestor of a directory. Special bits are
+// not checked. The history store uses it as is, so Label is "history"; the
+// send quota state and the OAuth refresh lock set their own Label.
+func StatePolicy() Policy {
 	return Policy{MaxFileMode: 0o700, MaxDirMode: 0o700, RequireOwner: true, CheckAncestors: true, Label: "history"}
 }
 

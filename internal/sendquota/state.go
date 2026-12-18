@@ -10,10 +10,10 @@ import (
 )
 
 // statePolicy is the private-file rule for quota, connection and lease state:
-// history's rule (ADR 0013), named for messages. sendquota keeps its own
+// the state rule (ADR 0013), named for messages. sendquota keeps its own
 // user-facing messages and uses the policy's single-rule checks.
 var statePolicy = func() privatefs.Policy {
-	policy := privatefs.HistoryPolicy()
+	policy := privatefs.StatePolicy()
 	policy.Label = "send quota"
 	return policy
 }()

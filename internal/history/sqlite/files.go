@@ -10,7 +10,7 @@ import (
 
 // historyFiles is the store's private-file rule (ADR 0013). history keeps its
 // own user-facing messages, so it composes the policy's single-rule checks.
-var historyFiles = privatefs.HistoryPolicy()
+var historyFiles = privatefs.StatePolicy()
 
 // restrictStoreFiles makes the store and its WAL files owner-only through
 // no-follow file descriptors so symlinks or non-regular files are never chmodded.

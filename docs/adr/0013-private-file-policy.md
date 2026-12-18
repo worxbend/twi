@@ -65,11 +65,16 @@ above are encoded, not resolved:
 
 - `CredentialPolicy()`: 0600/0700 or stricter, special bits rejected, leaf
   directory only, owned by the effective user (T-207; no owner check before).
-- `HistoryPolicy()`: no group or other bit (`MaxFileMode` and `MaxDirMode`
+- `StatePolicy()`: no group or other bit (`MaxFileMode` and `MaxDirMode`
   0700), owner required, every ancestor checked, special bits not checked.
 
-sendquota's rules match `HistoryPolicy()`, and its lock checks are those of
+sendquota's rules match `StatePolicy()`, and its lock checks are those of
 `Lock` and `LockHeld`.
+
+Until 2026-12-18 `StatePolicy()` was named for the history store alone.
+History, sendquota and the `runtimeauth` refresh lock all keep their files
+under twi's state directory, so the policy is now named for that directory.
+The rules and the default `history` label did not change.
 
 ### Target rule for a leaf
 
@@ -132,7 +137,7 @@ deepest existing ancestor, judged as a holder), so a refused path leaves no
 new directory behind. `/home`, `/var/home`, `/private/var` and `/tmp/...`
 pass (`TestCheckAncestryAcceptsSystemLayouts`).
 
-The rule covers `HistoryPolicy` users: history, sendquota and the
+The rule covers `StatePolicy` users: history, sendquota and the
 `runtimeauth` refresh lock. `CredentialPolicy` checks only the leaf.
 `TestOpenWriterThroughSymlinkedAncestor` and
 `TestOpenWriterRejectsSymlinkInWritableDirectory` (history),
