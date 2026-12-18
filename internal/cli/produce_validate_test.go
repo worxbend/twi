@@ -19,7 +19,7 @@ import (
 func TestValidateProducerInputPinsItsMessages(t *testing.T) {
 	t.Parallel()
 	irc := producerOptions{transport: automation.TransportIRC, inputFormat: "lines", action: true}
-	jsonl := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl", channels: parse.StringList{"alpha"}}
+	jsonl := producerOptions{transport: automation.TransportHelix, inputFormat: "jsonl", Channels: parse.StringList{"alpha"}}
 	for _, tt := range []struct {
 		name, raw    string
 		o            producerOptions

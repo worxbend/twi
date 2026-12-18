@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/producer"
@@ -57,7 +58,7 @@ type producerOptions struct {
 }
 
 func addProducerFlags(fs *flag.FlagSet, o *producerOptions) {
-	addDataFlags(fs, &o.dataOptions, false)
+	dataflags.AddFlags(fs, &o.dataOptions, false)
 	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportHelix), "send transport: helix or explicit unconfirmed irc")
 	fs.StringVar(&o.authMode, "auth", "user", "authorization: user or app")
 	fs.StringVar(&o.senderLogin, "sender", "", "explicit app-token sender login")
@@ -90,7 +91,7 @@ func parseProducer(args []string, stdout, stderr io.Writer) (producerOptions, er
 		return o, err
 	}
 	if err := validateProducerOptions(fs, &o); err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
+		dataflags.Diagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return o, parse.ErrUsage
 	}
 	return o, nil
@@ -100,7 +101,7 @@ func validateProducerOptions(fs *flag.FlagSet, o *producerOptions) error {
 	if fs.NArg() != 0 {
 		return errors.New("stray positional arguments")
 	}
-	if err := validateDataOptions(&o.dataOptions); err != nil {
+	if err := dataflags.Validate(&o.dataOptions); err != nil {
 		return err
 	}
 	if err := validateProducerAuth(&o.producerAuth); err != nil {
@@ -152,10 +153,10 @@ func validateProducerInputOptions(o producerOptions) error {
 	if o.inputFormat == "jsonl" && (o.broadcast || o.reply != "" || o.delimiter != "newline" || len(o.messages) > 0) {
 		return errors.New("JSONL conflicts with broadcast, reply-to, delimiter, or message")
 	}
-	if o.inputFormat == "lines" && (len(o.channels) == 0 || len(o.channels) > 1 && !o.broadcast) {
+	if o.inputFormat == "lines" && (len(o.Channels) == 0 || len(o.Channels) > 1 && !o.broadcast) {
 		return errors.New("lines require one channel or explicit --broadcast")
 	}
-	if o.reply != "" && len(o.channels) > 1 {
+	if o.reply != "" && len(o.Channels) > 1 {
 		return errors.New("reply-to cannot broadcast")
 	}
 	if first := slices.Index(o.files, "-"); first >= 0 && slices.Contains(o.files[first+1:], "-") {
@@ -194,7 +195,7 @@ func validateProducerInput(raw []byte, o producerOptions) (automation.ProducerIn
 	if len(input.ClientID) > producer.MaxIdentifierBytes || textsafe.NeedsSanitizing(input.ClientID) {
 		return input, nil, errors.New("invalid record identifier")
 	}
-	channels := []string(o.channels)
+	channels := []string(o.Channels)
 	if o.inputFormat == "jsonl" {
 		if input.Channel == "" {
 			if len(channels) != 1 {
@@ -227,39 +228,39 @@ func (r *runner) runProduce(ctx context.Context, in invocation) exitCode {
 		ctx, cancel = context.WithTimeout(ctx, o.duration)
 		defer cancel()
 	}
-	stdout, stderr := dataStreams(ctx, in.stdout, in.stderr)
+	stdout, stderr := dataflags.Streams(ctx, in.stdout, in.stderr)
 	if len(o.messages) == 0 && (len(o.files) == 0 || slices.Contains(o.files, "-")) {
 		if f, ok := in.stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("provide --message, --file, or piped stdin"))
+			dataflags.Diagnostic(stderr, o.dataOptions, "invalid_arguments", errors.New("provide --message, --file, or piped stdin"))
 			return exitUsage
 		}
 	}
 	// Explicit finite arguments are validated before any authentication or send.
 	for _, message := range o.messages {
 		if _, _, err := validateProducerInput([]byte(message), o); err != nil {
-			dataDiagnostic(stderr, o.dataOptions, "invalid_input", err)
+			dataflags.Diagnostic(stderr, o.dataOptions, "invalid_input", err)
 			return exitUsage
 		}
 	}
-	batch := &produceBatch{o: o, receipts: receiptWriter{out: stdout, format: o.format}, stderr: stderr}
+	batch := &produceBatch{o: o, receipts: receiptWriter{out: stdout, format: o.Format}, stderr: stderr}
 	if !o.dryRun {
-		cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: o.configPath})
+		cfg, err := config.Load(r.environ, config.Overrides{ConfigPath: o.ConfigPath})
 		if err != nil {
-			dataDiagnostic(stderr, o.dataOptions, "config_error", err)
+			dataflags.Diagnostic(stderr, o.dataOptions, "config_error", err)
 			return exitLocalIO
 		}
-		credentialStatus, err := r.applyAccountCredentials(ctx, &cfg, o.account)
+		credentialStatus, err := r.applyAccountCredentials(ctx, &cfg, o.Account)
 		if err != nil {
-			dataDiagnostic(stderr, o.dataOptions, "credentials_error", err)
+			dataflags.Diagnostic(stderr, o.dataOptions, "credentials_error", err)
 			return exitLocalIO
 		}
 		if strings.TrimSpace(cfg.Twitch.ClientID) == "" || o.authMode == "app" && !cfg.Twitch.ClientSecret.Present() || o.authMode != "app" && !cfg.Twitch.OAuthToken.Present() {
-			dataDiagnostic(stderr, o.dataOptions, "credentials_missing", errors.New("producer requires OAuth token and Twitch client ID; run twi login --capability chat-send"))
+			dataflags.Diagnostic(stderr, o.dataOptions, "credentials_missing", errors.New("producer requires OAuth token and Twitch client ID; run twi login --capability chat-send"))
 			return exitAuth
 		}
 		if batch.delivery, err = r.openDelivery(ctx, cfg, credentialStatus, o.deliverySettings()); err != nil {
 			code := classifyProducerError(err)
-			dataDiagnostic(stderr, o.dataOptions, deliveryOpenDiagnosticCode(code), err)
+			dataflags.Diagnostic(stderr, o.dataOptions, deliveryOpenDiagnosticCode(code), err)
 			return code
 		}
 		defer batch.delivery.Close()

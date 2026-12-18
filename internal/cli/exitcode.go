@@ -5,7 +5,6 @@ import (
 	"os"
 
 	"github.com/worxbend/twi/internal/cli/parse"
-	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/producer"
 )
 
@@ -51,16 +50,6 @@ func classifyDataError(err error) exitCode {
 		return exitLocalIO
 	}
 	return exitUnavailable
-}
-
-// classifyHistoryError maps a history store failure: coverage, cursor or a
-// missing store, else local storage. Unlike classifyDataError the default is
-// local, because a history read never touches the network.
-func classifyHistoryError(err error) exitCode {
-	if errors.Is(err, history.ErrIncomplete) || errors.Is(err, history.ErrCursorExpired) || errors.Is(err, os.ErrNotExist) {
-		return exitCoverage
-	}
-	return exitLocalIO
 }
 
 // classifyProducerError maps a send setup failure with the producer's rule:

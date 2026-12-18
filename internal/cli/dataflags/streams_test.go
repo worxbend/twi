@@ -1,4 +1,4 @@
-package cli
+package dataflags
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func TestCancellationReleasesBlockedOutput(t *testing.T) {
 		// bubble ends with no goroutine left.
 		defer close(sink.release)
 		done := make(chan error, 1)
-		go func() { _, err := (contextWriter{ctx, sink}).Write([]byte("record")); done <- err }()
+		go func() { _, err := (ContextWriter{ctx, sink}).Write([]byte("record")); done <- err }()
 		<-sink.started
 		cancel()
 		synctest.Wait()
@@ -40,17 +40,23 @@ func TestCancellationReleasesBlockedOutput(t *testing.T) {
 	})
 }
 
+// halfWriter accepts half of every write and reports no error, which the
+// io.Writer contract forbids.
+type halfWriter struct{}
+
+func (halfWriter) Write(p []byte) (int, error) { return len(p) / 2, nil }
+
 func TestContextWriterReportsShortWrite(t *testing.T) {
 	t.Parallel()
-	n, err := (contextWriter{context.Background(), halfCLIWriter{}}).Write([]byte("record"))
+	n, err := (ContextWriter{context.Background(), halfWriter{}}).Write([]byte("record"))
 	if n != 3 || !errors.Is(err, io.ErrShortWrite) {
 		t.Fatal(n, err)
 	}
 }
 
 // BenchmarkContextWriter measures the per-write goroutine and copy that
-// contextWriter adds on the consume path: 10k JSONL records per iteration,
-// written directly and through contextWriter, to io.Discard and to a pipe.
+// ContextWriter adds on the consume path: 10k JSONL records per iteration,
+// written directly and through ContextWriter, to io.Discard and to a pipe.
 func BenchmarkContextWriter(b *testing.B) {
 	record := []byte(`{"schema_version":1,"type":"message","id":"8b2f0c1e-1d4b-4c55-9d1e-6a0f6c1f2a10","channel":{"id":"12345","login":"alpha"},"author":{"id":"67890","login":"viewer","display_name":"Viewer"},"text":"hello from the benchmark","event_at":"2026-11-29T12:00:00.123Z","received_at":"2026-11-29T12:00:00.125Z","time_source":"irc_server","transport":"irc","source":"live"}` + "\n")
 	run := func(b *testing.B, sink io.Writer) {
@@ -65,9 +71,9 @@ func BenchmarkContextWriter(b *testing.B) {
 		}
 	}
 	b.Run("discard/direct", func(b *testing.B) { run(b, io.Discard) })
-	b.Run("discard/context", func(b *testing.B) { run(b, contextWriter{context.Background(), io.Discard}) })
+	b.Run("discard/context", func(b *testing.B) { run(b, ContextWriter{context.Background(), io.Discard}) })
 	b.Run("pipe/direct", func(b *testing.B) { run(b, benchmarkPipe(b)) })
-	b.Run("pipe/context", func(b *testing.B) { run(b, contextWriter{context.Background(), benchmarkPipe(b)}) })
+	b.Run("pipe/context", func(b *testing.B) { run(b, ContextWriter{context.Background(), benchmarkPipe(b)}) })
 }
 
 // benchmarkPipe returns the write end of an os.Pipe whose read end is drained

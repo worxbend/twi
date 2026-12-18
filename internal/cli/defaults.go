@@ -2,14 +2,11 @@ package cli
 
 import "time"
 
-// Defaults shared by the data commands and the TUI paths that reuse them;
-// flag help prints them. History retention uses history.DefaultRetentionAge.
+// Defaults the commands and the TUI paths that reuse them share; flag help
+// prints them. The data-command defaults are in cli/dataflags.
 const (
-	defaultConnectTimeout = 30 * time.Second
 	// defaultRequestTimeout bounds each Twitch API request attempt.
 	defaultRequestTimeout = 15 * time.Second
-	// defaultHistoryBudget is history.DefaultMaxBytes as a --max-bytes value.
-	defaultHistoryBudget = "1GiB"
 	// liveStartupBufferLimit caps records held until every channel is ready.
 	liveStartupBufferLimit = 1024
 )

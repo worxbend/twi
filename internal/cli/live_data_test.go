@@ -81,7 +81,7 @@ func TestMakeDataReaderSelectsTransportAndClassifiesErrors(t *testing.T) {
 				return &chatservice.Service{}, nil
 			}
 
-			service, err := r.makeDataReader(context.Background(), tt.options(t).readerRequest(tt.transport, false))
+			service, err := r.makeDataReader(context.Background(), readerRequest(tt.options(t), tt.transport, false))
 
 			if tt.wantCode != 0 {
 				if service != nil || err == nil || !strings.Contains(err.Error(), tt.wantErr) || classifyDataError(err) != tt.wantCode {
@@ -109,5 +109,5 @@ func (c makeDataReaderCase) options(t *testing.T) dataOptions {
 	for i := range channels {
 		channels[i] = fmt.Sprintf("chan%02d", i)
 	}
-	return dataOptions{account: c.account, channels: channels, configPath: path, connectTimeout: time.Second}
+	return dataOptions{Account: c.account, Channels: channels, ConfigPath: path, ConnectTimeout: time.Second}
 }

@@ -15,7 +15,7 @@ import (
 const twitchRequestTimeout = 5 * time.Second
 
 // reconnectTimeout bounds a manual reconnect. It matches the CLI's
-// defaultConnectTimeout: a reconnect tears the session down and starts a
+// dataflags.DefaultConnectTimeout: a reconnect tears the session down and starts a
 // whole new one, joining every channel, so it is not one API call.
 const reconnectTimeout = 30 * time.Second
 

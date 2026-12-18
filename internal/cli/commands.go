@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -92,7 +93,7 @@ func findCommand(name string) (command, bool) {
 
 // runTracked runs cmd on ctx-bound streams; a failed write exits exitLocalIO.
 func (r *runner) runTracked(ctx context.Context, cmd command, in invocation) exitCode {
-	stdout, stderr := dataStreams(ctx, in.stdout, in.stderr)
+	stdout, stderr := dataflags.Streams(ctx, in.stdout, in.stderr)
 	out, diagnostics := &trackedWriter{writer: stdout}, &trackedWriter{writer: stderr}
 	in.stdout, in.stderr = out, diagnostics
 	code := cmd.run(r, ctx, in)

@@ -40,9 +40,9 @@ func historyFixture(t *testing.T, n int) (string, *sqlite.Store, time.Time) {
 }
 func historyOptions(path string) consumeOptions {
 	return consumeOptions{
-		channels:    []string{"alpha"},
-		historyPath: path,
-		format:      "jsonl",
+		Channels:    []string{"alpha"},
+		HistoryPath: path,
+		Format:      "jsonl",
 		offset:      "beginning",
 		historical:  true,
 		timeField:   "event",
@@ -91,7 +91,7 @@ func TestHistoryCoverageFailsBeforeOutput(t *testing.T) {
 	t.Parallel()
 	path, _, at := historyFixture(t, 1)
 	o := historyOptions(path)
-	o.channels = []string{"missing"}
+	o.Channels = []string{"missing"}
 	var out, diagnostics bytes.Buffer
 	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != 6 || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
@@ -186,7 +186,7 @@ func TestHistoryTailAllEventsUsesPerChannelBoundaries(t *testing.T) {
 	appendRecord("alpha", "message", "alpha-tail")
 	appendRecord("alpha", "notice", "alpha-after")
 	o := historyOptions(path)
-	o.channels = []string{"alpha", "beta"}
+	o.Channels = []string{"alpha", "beta"}
 	o.offset = ""
 	o.last = 1
 	o.events = "all"

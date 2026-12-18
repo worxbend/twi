@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/twitch"
@@ -44,7 +45,7 @@ type consumeOptions struct {
 }
 
 func addConsumeFlags(fs *flag.FlagSet, o *consumeOptions) {
-	addDataFlags(fs, &o.dataOptions, true)
+	dataflags.AddFlags(fs, &o.dataOptions, true)
 	fs.StringVar(&o.source, "source", "auto", "auto, live, or history")
 	fs.StringVar(&o.offset, "offset", "", "beginning, end, or -N")
 	fs.StringVar(&o.offset, "o", "", "beginning, end, or -N")
@@ -85,13 +86,13 @@ func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, erro
 }
 
 func validateConsumeOptions(fs *flag.FlagSet, o *consumeOptions) error {
-	if err := validateDataOptions(&o.dataOptions); err != nil {
+	if err := dataflags.Validate(&o.dataOptions); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
 	}
-	if len(o.channels) == 0 {
+	if len(o.Channels) == 0 {
 		return errors.New("explicit channels required")
 	}
 	selected := countStartSelectors(o.historySelection)
@@ -174,7 +175,7 @@ func validateConsumeHistory(o *consumeOptions, selected int) error {
 	if o.exit && !o.historical {
 		return errors.New("exit requires historical selection")
 	}
-	if !o.historical && o.historyPath != "" {
+	if !o.historical && o.HistoryPath != "" {
 		return errors.New("history path requires historical selection")
 	}
 	if _, err := history.ParseTimeField(o.timeField); err != nil {
@@ -187,13 +188,13 @@ func validateConsumeOutput(o consumeOptions) error {
 	if o.events != "messages" && o.events != "all" {
 		return errors.New("events must be messages or all")
 	}
-	if o.textOnly && (o.format != "text" || o.events != "messages") {
+	if o.textOnly && (o.Format != "text" || o.events != "messages") {
 		return errors.New("text-only requires text message output")
 	}
 	if !o.transport.IsReader() {
 		return errors.New("invalid transport")
 	}
-	if !o.historical && (len(o.channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.channels) > twitch.MaxEventSubReadChannels)) {
+	if !o.historical && (len(o.Channels) > twitch.MaxJoinedChannels || (o.transport == automation.TransportEventSub && len(o.Channels) > twitch.MaxEventSubReadChannels)) {
 		return errors.New("too many selected channels for reader transport")
 	}
 	return nil

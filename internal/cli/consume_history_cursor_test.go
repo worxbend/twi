@@ -103,7 +103,7 @@ func TestHistoryAfterRejectsForeignCursor(t *testing.T) {
 	o := historyOptions(path)
 	o.offset = ""
 	o.after = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA6MQ"
-	o.diagnosticFormat = "jsonl"
+	o.DiagnosticFormat = "jsonl"
 	var out, diagnostics bytes.Buffer
 	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
@@ -176,7 +176,7 @@ func TestHistoryEventTimeSinceNotesCoverageUnlessQuiet(t *testing.T) {
 	o.since = at.Add(-time.Hour).Format(time.RFC3339Nano)
 	o.allowPartial = true
 	for _, quiet := range []bool{false, true} {
-		o.quiet = quiet
+		o.Quiet = quiet
 		var out, diagnostics bytes.Buffer
 		if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitOK {
 			t.Fatal(code, diagnostics.String())

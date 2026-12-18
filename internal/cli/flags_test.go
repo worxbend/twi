@@ -11,6 +11,7 @@ import (
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/cli/account"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 )
 
@@ -104,11 +105,11 @@ func parseDataChannels(t *testing.T, flagName, value string) string {
 	var o dataOptions
 	fs := flag.NewFlagSet("data", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	addDataFlags(fs, &o, false)
+	dataflags.AddFlags(fs, &o, false)
 	if err := fs.Parse([]string{flagName, value}); err != nil {
 		t.Fatalf("parse %s %q: %v", flagName, value, err)
 	}
-	return channelListResult(o.channels, validateDataOptions(&o))
+	return channelListResult(o.Channels, dataflags.Validate(&o))
 }
 
 // TestChannelListPathsPinTheirRules pins what each channel-list path does

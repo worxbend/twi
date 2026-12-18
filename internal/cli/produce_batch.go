@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/output"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/textsafe"
@@ -64,15 +65,15 @@ func (b *produceBatch) finish(ctx context.Context, err error) exitCode {
 	case errors.Is(err, errBatchCancelled):
 		return b.exitCode(exitUnavailable)
 	case errors.Is(err, errInputOpen):
-		dataDiagnostic(b.stderr, b.o.dataOptions, "input_error", err)
+		dataflags.Diagnostic(b.stderr, b.o.dataOptions, "input_error", err)
 		return b.exitCode(exitLocalIO)
 	case errors.Is(err, bufio.ErrTooLong):
 		b.index++
 		b.recordInvalid(ctx, automation.ProducerInput{}, errRecordTooLarge)
-		dataDiagnostic(b.stderr, b.o.dataOptions, "invalid_input", errRecordTooLarge)
+		dataflags.Diagnostic(b.stderr, b.o.dataOptions, "invalid_input", errRecordTooLarge)
 		return b.exitCode(exitUsage)
 	default:
-		dataDiagnostic(b.stderr, b.o.dataOptions, "input_error", fmt.Errorf("producer input read failed: %w", err))
+		dataflags.Diagnostic(b.stderr, b.o.dataOptions, "input_error", fmt.Errorf("producer input read failed: %w", err))
 		return b.exitCode(exitLocalIO)
 	}
 }
@@ -151,7 +152,7 @@ func (b *produceBatch) record(receipt automation.SendResult, channel string, out
 	receipt.Transport, receipt.Authorization, receipt.ObservedAt = b.o.transport, b.o.authMode, time.Now().UTC()
 	receipt.ForSourceOnly = b.o.deliverySettings().ForSourceOnly()
 	if err := b.receipts.write(b.index, channel, receipt); err != nil {
-		dataDiagnostic(b.stderr, b.o.dataOptions, "output_failed", errors.New("cannot write producer receipt"))
+		dataflags.Diagnostic(b.stderr, b.o.dataOptions, "output_failed", errors.New("cannot write producer receipt"))
 		b.firstFailure, b.localIOFailure = exitLocalIO, true
 		return false
 	}

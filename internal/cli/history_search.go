@@ -7,6 +7,7 @@ import (
 	"io"
 	"syscall"
 
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/output"
 )
@@ -18,34 +19,34 @@ func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout
 	var o dataOptions
 	fs := flag.NewFlagSet("history search", flag.ContinueOnError)
 	parse.SetUsage(fs, historySearchSynopsis)
-	addDataFlags(fs, &o, true)
+	dataflags.AddFlags(fs, &o, true)
 	phrase := fs.String("query", "", "literal phrase to search in captured messages")
 	limit := fs.Int("limit", 100, "maximum results, 1 to 1000")
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return parse.Exit(err)
 	}
-	if err := validateDataOptions(&o); err != nil {
-		dataDiagnostic(stderr, o, "invalid_arguments", err)
+	if err := dataflags.Validate(&o); err != nil {
+		dataflags.Diagnostic(stderr, o, "invalid_arguments", err)
 		return exitUsage
 	}
 	if fs.NArg() != 0 || *phrase == "" || len(*phrase) > 4096 || *limit < 1 || *limit > 1000 {
-		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("--query and limit between 1 and 1000 required"))
+		dataflags.Diagnostic(stderr, o, "invalid_arguments", errors.New("--query and limit between 1 and 1000 required"))
 		return exitUsage
 	}
 	if ctx.Err() != nil {
 		return exitOK
 	}
-	store, err := d.openHistoryReader(ctx, o.historyPath)
+	store, err := d.openHistoryReader(ctx, o.HistoryPath)
 	if err != nil {
-		return historyFailure(ctx, stderr, o, "history_unavailable", err)
+		return dataflags.HistoryFailure(ctx, stderr, o, "history_unavailable", err)
 	}
 	defer store.Close()
-	records, err := store.Search(ctx, *phrase, o.channels, *limit)
+	records, err := store.Search(ctx, *phrase, o.Channels, *limit)
 	if err != nil {
 		if ctx.Err() != nil {
 			return exitOK
 		}
-		return historyFailure(ctx, stderr, o, "storage_failed", err)
+		return dataflags.HistoryFailure(ctx, stderr, o, "storage_failed", err)
 	}
 	for _, r := range records {
 		if ctx.Err() != nil {
@@ -56,14 +57,14 @@ func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout
 			if ctx.Err() != nil {
 				return exitOK
 			}
-			return historyFailure(ctx, stderr, o, "storage_failed", err)
+			return dataflags.HistoryFailure(ctx, stderr, o, "storage_failed", err)
 		}
 		if visible {
-			if err := output.Write(stdout, r.Record, o.format, false); err != nil {
+			if err := output.Write(stdout, r.Record, o.Format, false); err != nil {
 				if errors.Is(err, syscall.EPIPE) || ctx.Err() != nil {
 					return exitOK
 				}
-				dataDiagnostic(stderr, o, "output_failed", err)
+				dataflags.Diagnostic(stderr, o, "output_failed", err)
 				return exitLocalIO
 			}
 		}

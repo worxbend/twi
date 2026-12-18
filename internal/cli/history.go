@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/output"
@@ -22,7 +23,7 @@ type historyMaintainer interface {
 }
 
 func runHistory(ctx context.Context, d historyDeps, in invocation) exitCode {
-	stdout, stderr := dataStreams(ctx, in.stdout, in.stderr)
+	stdout, stderr := dataflags.Streams(ctx, in.stdout, in.stderr)
 	if len(in.args) == 0 {
 		fmt.Fprintln(stderr, "Usage: twi "+historySynopsis)
 		return exitUsage
@@ -53,13 +54,13 @@ type historyMaintenanceRequest struct {
 }
 
 func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Writer) (historyMaintenanceRequest, exitCode, bool) {
-	o := dataOptions{format: "jsonl", diagnosticFormat: "text", connectTimeout: defaultConnectTimeout}
+	o := dataOptions{Format: "jsonl", DiagnosticFormat: "text", ConnectTimeout: dataflags.DefaultConnectTimeout}
 	fs := flag.NewFlagSet("history "+subcmd, flag.ContinueOnError)
-	fs.StringVar(&o.historyPath, "history", "", "history database path")
-	fs.StringVar(&o.format, "format", "jsonl", "jsonl or text")
-	fs.StringVar(&o.diagnosticFormat, "diagnostic-format", "text", "text or jsonl")
+	fs.StringVar(&o.HistoryPath, "history", "", "history database path")
+	fs.StringVar(&o.Format, "format", "jsonl", "jsonl or text")
+	fs.StringVar(&o.DiagnosticFormat, "diagnostic-format", "text", "text or jsonl")
 	age := history.DefaultRetentionAge
-	budget := defaultHistoryBudget
+	budget := dataflags.DefaultHistoryBudget
 	dry := false
 	if subcmd == "prune" {
 		fs.DurationVar(&age, "retention", age, "retained age")
@@ -70,17 +71,17 @@ func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Wri
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return historyMaintenanceRequest{}, parse.Exit(err), false
 	}
-	if err := validateDataOptions(&o); err != nil {
-		dataDiagnostic(stderr, o, "invalid_arguments", err)
+	if err := dataflags.Validate(&o); err != nil {
+		dataflags.Diagnostic(stderr, o, "invalid_arguments", err)
 		return historyMaintenanceRequest{}, exitUsage, false
 	}
 	if fs.NArg() > 0 {
-		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("unexpected positional arguments"))
+		dataflags.Diagnostic(stderr, o, "invalid_arguments", errors.New("unexpected positional arguments"))
 		return historyMaintenanceRequest{}, exitUsage, false
 	}
-	maxBytes, err := parseByteBudget(budget)
+	maxBytes, err := dataflags.ParseByteBudget(budget)
 	if err != nil || age <= 0 {
-		dataDiagnostic(stderr, o, "invalid_arguments", errors.New("invalid retention arguments"))
+		dataflags.Diagnostic(stderr, o, "invalid_arguments", errors.New("invalid retention arguments"))
 		return historyMaintenanceRequest{}, exitUsage, false
 	}
 	return historyMaintenanceRequest{
@@ -100,13 +101,13 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 	// policy or starts network recording; dry-run pruning remains read-only.
 	writer := req.subcmd == "upgrade" || req.subcmd == "prune" && !req.dry
 	if writer {
-		store, err = d.openExistingHistoryWriter(ctx, req.o.historyPath)
+		store, err = d.openExistingHistoryWriter(ctx, req.o.HistoryPath)
 	} else {
-		store, err = d.openHistoryReader(ctx, req.o.historyPath)
+		store, err = d.openHistoryReader(ctx, req.o.HistoryPath)
 	}
 	if err != nil {
-		dataDiagnostic(stderr, req.o, "history_unavailable", err)
-		return classifyHistoryError(err)
+		dataflags.Diagnostic(stderr, req.o, "history_unavailable", err)
+		return dataflags.ClassifyHistoryError(err)
 	}
 	defer func() {
 		if store != nil {
@@ -119,7 +120,7 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 	closeErr := store.Close()
 	store = nil
 	if writer && closeErr != nil {
-		dataDiagnostic(stderr, req.o, "storage_failed", closeErr)
+		dataflags.Diagnostic(stderr, req.o, "storage_failed", closeErr)
 		return exitLocalIO
 	}
 	return exitOK
@@ -133,21 +134,21 @@ func maintainHistory(ctx context.Context, store historyMaintainer, req historyMa
 	if req.subcmd == "status" || req.subcmd == "upgrade" {
 		var result history.StoreStatus
 		if result, storeErr = store.Status(ctx); storeErr == nil {
-			outputErr = output.WriteHistoryStatus(stdout, historyStatusV1(result), req.o.format)
+			outputErr = output.WriteHistoryStatus(stdout, historyStatusV1(result), req.o.Format)
 		}
 	} else {
 		req.policy.Now = time.Now().UTC()
 		var result history.PruneReport
 		if result, storeErr = store.Prune(ctx, req.policy, req.dry); storeErr == nil {
-			outputErr = output.WriteHistoryPrune(stdout, historyPruneV1(result), req.o.format)
+			outputErr = output.WriteHistoryPrune(stdout, historyPruneV1(result), req.o.Format)
 		}
 	}
 	switch {
 	case storeErr != nil:
-		dataDiagnostic(stderr, req.o, "storage_failed", storeErr)
+		dataflags.Diagnostic(stderr, req.o, "storage_failed", storeErr)
 		return exitLocalIO
 	case outputErr != nil:
-		dataDiagnostic(stderr, req.o, "output_failed", outputErr)
+		dataflags.Diagnostic(stderr, req.o, "output_failed", outputErr)
 		return exitLocalIO
 	}
 	return exitOK

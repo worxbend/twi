@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
@@ -146,7 +147,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		}
 	}()
 	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: defaultConnectTimeout, Secrets: session})
+		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: dataflags.DefaultConnectTimeout, Secrets: session})
 	}, opts.transport, recorder)
 	if err != nil {
 		session.fail(ctx, "", err)
@@ -271,7 +272,7 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 // sender's Reload and Persist (CLI-005). secrets learns the tokens the
 // sender's delivery installs.
 func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink) (*acknowledgedSender, error) {
-	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: "user", Rate: "wait", RequestTimeout: defaultRequestTimeout, ConnectTimeout: defaultConnectTimeout, Secrets: secrets})
+	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: "user", Rate: "wait", RequestTimeout: defaultRequestTimeout, ConnectTimeout: dataflags.DefaultConnectTimeout, Secrets: secrets})
 	if err != nil {
 		return nil, err
 	}

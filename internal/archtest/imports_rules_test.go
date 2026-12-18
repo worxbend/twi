@@ -337,6 +337,7 @@ var productionRules = []rule{
 			"internal/automation/fromtwitch",
 			"internal/app", "internal/theme", "internal/config", "internal/output",
 			"internal/debuglog", "internal/doctor", "internal/cli/parse", "internal/cli/account",
+			"internal/cli/dataflags",
 		},
 		allowThirdParty: []string{xterm},
 		denyExternal:    adapterLibs, transitive: true,
@@ -352,6 +353,14 @@ var productionRules = []rule{
 		},
 		why: "ADR 0011 L5: shared flag, config and exit-code helpers (T-132). theme supplies the " +
 			"session-config color warnings. parse never imports cli or bootstrap",
+	},
+	{
+		pkgs: []string{"internal/cli/dataflags"},
+		allow: []string{
+			"internal/cli/parse", "internal/automation", "internal/twitch", "internal/history", "internal/output",
+		},
+		why: "ADR 0011 L5: the flags, diagnostics, history exit codes and output streams consume, record, " +
+			"produce and history share. dataflags never imports cli or bootstrap",
 	},
 	{
 		pkgs: []string{"internal/cli/account"},

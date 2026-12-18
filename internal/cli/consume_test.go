@@ -86,8 +86,8 @@ func (c consumeLiveCase) options() consumeOptions {
 		count:        c.count,
 		allowPartial: c.allowPartial,
 		transport:    "irc",
-		channels:     channels,
-		format:       "jsonl",
+		Channels:     channels,
+		Format:       "jsonl",
 	}
 }
 
@@ -187,6 +187,6 @@ func TestRunConsumeFlagErrorDoesNotDuplicateDiagnostic(t *testing.T) {
 		t.Fatalf("code = %d, want %d; stderr=%q", code, exitUsage, stderr.String())
 	}
 	if strings.Contains(stderr.String(), "invalid_arguments:") {
-		t.Fatalf("stderr duplicated flag error as dataDiagnostic: %q", stderr.String())
+		t.Fatalf("stderr duplicated flag error as a data diagnostic: %q", stderr.String())
 	}
 }

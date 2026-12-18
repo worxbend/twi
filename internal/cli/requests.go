@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/credentials"
 )
 
@@ -24,9 +25,12 @@ type ReaderRequest struct {
 	Secrets        credentials.SecretSink
 }
 
+// dataOptions are the flags every data command shares.
+type dataOptions = dataflags.Options
+
 // readerRequest is the reader a data command's flags select.
-func (o dataOptions) readerRequest(transport automation.Transport, allowPartial bool) ReaderRequest {
-	return ReaderRequest{Account: o.account, Channels: o.channels, ConfigPath: o.configPath, Transport: transport, ConnectTimeout: o.connectTimeout, AllowPartial: allowPartial}
+func readerRequest(o dataOptions, transport automation.Transport, allowPartial bool) ReaderRequest {
+	return ReaderRequest{Account: o.Account, Channels: o.Channels, ConfigPath: o.ConfigPath, Transport: transport, ConnectTimeout: o.ConnectTimeout, AllowPartial: allowPartial}
 }
 
 // DeliverySettings is what opening a producer delivery needs (CLI-020): Auth
@@ -44,7 +48,7 @@ type DeliverySettings struct {
 
 // deliverySettings is the delivery produce's flags select.
 func (o producerOptions) deliverySettings() DeliverySettings {
-	return DeliverySettings{Transport: o.transport, Auth: o.authMode, SenderLogin: o.senderLogin, SharedChat: o.sharedChat, Rate: o.rate, MinInterval: o.interval, RequestTimeout: o.timeout, ConnectTimeout: o.connectTimeout}
+	return DeliverySettings{Transport: o.transport, Auth: o.authMode, SenderLogin: o.senderLogin, SharedChat: o.sharedChat, Rate: o.rate, MinInterval: o.interval, RequestTimeout: o.timeout, ConnectTimeout: o.ConnectTimeout}
 }
 
 // ForSourceOnly is an app-token send's Helix for_source_only: true unless --shared-chat all.

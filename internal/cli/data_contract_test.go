@@ -16,11 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/history"
 )
 
-// The contract test below pins the diagnostic record that dataDiagnostic
+// The contract test below pins the diagnostic record that dataflags.Diagnostic
 // emits. The automation package pins the tags and fixtures of every
 // published DTO.
 
@@ -42,7 +43,7 @@ func TestContractDiagnosticMatchesSchemaAndFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	dataDiagnostic(&out, dataOptions{diagnosticFormat: "jsonl"}, fixture.Code, errors.New(fixture.Message))
+	dataflags.Diagnostic(&out, dataOptions{DiagnosticFormat: "jsonl"}, fixture.Code, errors.New(fixture.Message))
 	if !contractJSONEqual(t, line, out.Bytes()) {
 		t.Errorf("diagnostic output differs from fixture\nfixture: %s\nemitted: %s", bytes.TrimSpace(line), bytes.TrimSpace(out.Bytes()))
 	}
@@ -58,7 +59,7 @@ func TestContractDiagnosticMatchesSchemaAndFixture(t *testing.T) {
 func TestDataDiagnosticNamesStorageFullOnce(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	dataDiagnostic(&out, dataOptions{}, "history_failed", fmt.Errorf("%w: SQLite write exhausted capacity", history.ErrStorageFull))
+	dataflags.Diagnostic(&out, dataOptions{}, "history_failed", fmt.Errorf("%w: SQLite write exhausted capacity", history.ErrStorageFull))
 	if want := "storage_full: history storage full: SQLite write exhausted capacity\n"; out.String() != want {
 		t.Fatalf("diagnostic = %q, want %q", out.String(), want)
 	}
@@ -174,7 +175,7 @@ func TestConsumeInvalid(t *testing.T) {
 func TestRelativeTimeFixed(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
-	got, err := parseDataTime("10m", start)
+	got, err := dataflags.ParseTime("10m", start)
 	if err != nil || !got.Equal(start.Add(-10*time.Minute)) {
 		t.Fatal(got, err)
 	}

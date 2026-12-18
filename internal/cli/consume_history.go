@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/history/replay"
 	"github.com/worxbend/twi/internal/output"
@@ -28,12 +29,12 @@ var historyCodes = map[replay.Cause]string{
 func (d historyDeps) consumeHistory(ctx context.Context, o consumeOptions, start time.Time, stdout, stderr io.Writer) exitCode {
 	q, err := historyQuery(o, start)
 	if err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
+		dataflags.Diagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return exitUsage
 	}
-	store, err := d.openHistoryReader(ctx, o.historyPath)
+	store, err := d.openHistoryReader(ctx, o.HistoryPath)
 	if err != nil {
-		return historyFailure(ctx, stderr, o.dataOptions, "history_unavailable", err)
+		return dataflags.HistoryFailure(ctx, stderr, o.dataOptions, "history_unavailable", err)
 	}
 	defer store.Close()
 	run := &historyRun{o: o, stdout: stdout, stderr: stderr, store: store,
@@ -50,16 +51,16 @@ func (d historyDeps) consumeHistory(ctx context.Context, o consumeOptions, start
 // historyQuery is the selection o names, with its time bounds resolved
 // against start.
 func historyQuery(o consumeOptions, start time.Time) (history.Query, error) {
-	q := history.Query{Channels: []string(o.channels), Last: o.last, AllEvents: o.eventsAll(), AllowPartial: o.allowPartial}
+	q := history.Query{Channels: []string(o.Channels), Last: o.last, AllEvents: o.eventsAll(), AllowPartial: o.allowPartial}
 	var err error
 	if q.TimeField, err = history.ParseTimeField(o.timeField); err == nil && o.since != "" {
-		q.Since, err = parseDataTime(o.since, start)
+		q.Since, err = dataflags.ParseTime(o.since, start)
 	}
 	if err != nil {
 		return q, err
 	}
 	if o.until != "" {
-		if q.Until, err = parseDataTime(o.until, start); err != nil {
+		if q.Until, err = dataflags.ParseTime(o.until, start); err != nil {
 			return q, err
 		}
 		if !q.Since.IsZero() && !q.Until.After(q.Since) {
@@ -70,29 +71,6 @@ func historyQuery(o consumeOptions, start time.Time) (history.Query, error) {
 		return q, fmt.Errorf("future until requires follow")
 	}
 	return q, nil
-}
-
-// historyFailure reports err under code and maps it to an exit code. A
-// failure caused by the run's own cancellation is a clean exit.
-func historyFailure(ctx context.Context, stderr io.Writer, o dataOptions, code string, err error) exitCode {
-	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-		return exitOK
-	}
-	dataDiagnostic(stderr, o, code, err)
-	return classifyHistoryError(err)
-}
-
-// historyLocalFailure reports a failure of the run's own output or cursor
-// file under code. It is a local input/output failure whatever err wraps: a
-// cursor file whose directory is missing fails with os.ErrNotExist, which
-// classifyHistoryError would take for a missing store. A failure caused by
-// the run's own cancellation is a clean exit.
-func historyLocalFailure(ctx context.Context, stderr io.Writer, o dataOptions, code string, err error) exitCode {
-	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-		return exitOK
-	}
-	dataDiagnostic(stderr, o, code, err)
-	return exitLocalIO
 }
 
 // historyRun is the cli side of one consume --history replay: cursor
@@ -126,9 +104,9 @@ func (h *historyRun) resume(ctx context.Context, req *replay.Request) (code exit
 	case err == nil:
 		return h.resumeCheckpoint(ctx, cp, req)
 	case !errors.Is(err, os.ErrNotExist):
-		return historyLocalFailure(ctx, h.stderr, h.o.dataOptions, "checkpoint_failed", err), false
+		return dataflags.HistoryLocalFailure(ctx, h.stderr, h.o.dataOptions, "checkpoint_failed", err), false
 	case h.o.offset == "" && h.o.last == 0 && h.o.since == "":
-		dataDiagnostic(h.stderr, h.o.dataOptions, "invalid_arguments", errors.New("first cursor-file use requires initial selector"))
+		dataflags.Diagnostic(h.stderr, h.o.dataOptions, "invalid_arguments", errors.New("first cursor-file use requires initial selector"))
 		return exitUsage, false
 	}
 	return exitOK, true
@@ -156,7 +134,7 @@ func (h *historyRun) resumeCheckpoint(ctx context.Context, cp history.Checkpoint
 // Deliver writes r. A closed pipe or the run's cancellation stops the replay
 // quietly.
 func (h *historyRun) Deliver(ctx context.Context, r history.StoredRecord) (bool, error) {
-	err := output.Write(h.stdout, r.Record, h.o.format, h.o.textOnly)
+	err := output.Write(h.stdout, r.Record, h.o.Format, h.o.textOnly)
 	if err != nil && (ctx.Err() != nil || errors.Is(err, syscall.EPIPE)) {
 		return true, nil
 	}
@@ -175,14 +153,14 @@ func (h *historyRun) Checkpoint(seq int64) error {
 // Warn reports a replay warning; --quiet drops the informational event-time
 // note.
 func (h *historyRun) Warn(cause replay.Cause, err error) {
-	if cause == replay.CauseEventTime && h.o.quiet {
+	if cause == replay.CauseEventTime && h.o.Quiet {
 		return
 	}
-	dataDiagnostic(h.stderr, h.o.dataOptions, historyCodes[cause], err)
+	dataflags.Diagnostic(h.stderr, h.o.dataOptions, historyCodes[cause], err)
 }
 
 func (h *historyRun) fail(ctx context.Context, code string, err error) exitCode {
-	return historyFailure(ctx, h.stderr, h.o.dataOptions, code, err)
+	return dataflags.HistoryFailure(ctx, h.stderr, h.o.dataOptions, code, err)
 }
 
 // exit maps the replay's result to an exit code. A capture gap was already
@@ -198,7 +176,7 @@ func (h *historyRun) exit(ctx context.Context, err error) exitCode {
 		case replay.CauseCaptureGap:
 			return exitCoverage
 		case replay.CauseCheckpoint, replay.CauseDeliver:
-			return historyLocalFailure(ctx, h.stderr, h.o.dataOptions, historyCodes[failure.Cause], err)
+			return dataflags.HistoryLocalFailure(ctx, h.stderr, h.o.dataOptions, historyCodes[failure.Cause], err)
 		}
 		code = historyCodes[failure.Cause]
 	}

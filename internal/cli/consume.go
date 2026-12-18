@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/automation/fromtwitch"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/output"
 )
@@ -21,7 +22,7 @@ func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 	o, err := parseConsume(in.args, stdout, stderr)
 	if err != nil {
 		if !errors.Is(err, parse.ErrHelp) && !errors.Is(err, parse.ErrUsage) {
-			dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
+			dataflags.Diagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		}
 		return parse.Exit(err)
 	}
@@ -32,17 +33,17 @@ func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 		ctx, stop = context.WithTimeout(ctx, o.duration)
 		defer stop()
 	}
-	stdout, stderr = dataStreams(ctx, stdout, stderr)
+	stdout, stderr = dataflags.Streams(ctx, stdout, stderr)
 	if o.historical {
 		return r.consumeHistory(ctx, o, start, stdout, stderr)
 	}
-	service, err := r.openReader(ctx, o.readerRequest(o.transport, o.allowPartial))
+	service, err := r.openReader(ctx, readerRequest(o.dataOptions, o.transport, o.allowPartial))
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 			return exitOK
 		}
 		code := classifyDataError(err)
-		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
+		dataflags.Diagnostic(stderr, o.dataOptions, "connection_failed", err)
 		return code
 	}
 	events, err := service.Run(ctx)
@@ -50,7 +51,7 @@ func (r *runner) runConsume(ctx context.Context, in invocation) exitCode {
 		return exitOK
 	}
 	if err != nil {
-		dataDiagnostic(stderr, o.dataOptions, "connection_failed", err)
+		dataflags.Diagnostic(stderr, o.dataOptions, "connection_failed", err)
 		return classifyDataError(err)
 	}
 	defer drainChatService(cancel, events)
@@ -81,8 +82,8 @@ type liveConsumer struct {
 }
 
 func newLiveConsumer(o consumeOptions, stdout, stderr io.Writer) *liveConsumer {
-	selected := make(map[string]bool, len(o.channels))
-	for _, ch := range o.channels {
+	selected := make(map[string]bool, len(o.Channels))
+	for _, ch := range o.Channels {
 		selected[ch] = true
 	}
 	return &liveConsumer{
@@ -92,7 +93,7 @@ func newLiveConsumer(o consumeOptions, stdout, stderr io.Writer) *liveConsumer {
 		ready:    map[string]bool{},
 		excluded: map[string]bool{},
 		selected: selected,
-		wanted:   len(o.channels),
+		wanted:   len(o.Channels),
 	}
 }
 
@@ -106,11 +107,11 @@ func (c *liveConsumer) emit(ctx context.Context, r automation.Record) (exitCode,
 	if !c.o.eventsAll() && r.Type != automation.RecordTypeMessage {
 		return exitOK, false
 	}
-	if err := output.Write(c.stdout, r, c.o.format, c.o.textOnly); err != nil {
+	if err := output.Write(c.stdout, r, c.o.Format, c.o.textOnly); err != nil {
 		if ctx.Err() != nil || errors.Is(err, syscall.EPIPE) {
 			return exitOK, true
 		}
-		dataDiagnostic(c.stderr, c.o.dataOptions, "output_failed", err)
+		dataflags.Diagnostic(c.stderr, c.o.dataOptions, "output_failed", err)
 		return exitLocalIO, true
 	}
 	c.emitted++
@@ -143,7 +144,7 @@ func (c *liveConsumer) handleEvent(ctx context.Context, e chatservice.Event) (ex
 		if ctx.Err() != nil {
 			return exitOK, true
 		}
-		dataDiagnostic(c.stderr, c.o.dataOptions, "channel_unavailable", e.Err)
+		dataflags.Diagnostic(c.stderr, c.o.dataOptions, "channel_unavailable", e.Err)
 		return classifyDataError(e.Err), true
 	case chatservice.EventGap:
 		return c.onGap(e)
@@ -164,10 +165,10 @@ func (c *liveConsumer) handleEvent(ctx context.Context, e chatservice.Event) (ex
 
 func (c *liveConsumer) onGap(e chatservice.Event) (exitCode, bool) {
 	if isAuthDataError(e.Err) {
-		dataDiagnostic(c.stderr, c.o.dataOptions, "auth_failed", e.Err)
+		dataflags.Diagnostic(c.stderr, c.o.dataOptions, "auth_failed", e.Err)
 		return exitAuth, true
 	}
-	dataDiagnostic(c.stderr, c.o.dataOptions, "capture_gap", errors.New(string(e.Gap)))
+	dataflags.Diagnostic(c.stderr, c.o.dataOptions, "capture_gap", errors.New(string(e.Gap)))
 	// A validation gap that is not an auth failure, such as a refresh the
 	// credential store could not save, carries its terminal class in the next event.
 	if e.Gap == chatservice.GapAuthorizationFailed {
@@ -188,7 +189,7 @@ func (c *liveConsumer) onUnavailable(ctx context.Context, e chatservice.Event) (
 		c.wanted--
 		delete(c.ready, e.Channel)
 	}
-	dataDiagnostic(c.stderr, c.o.dataOptions, "channel_unavailable", fmt.Errorf("#%s excluded: %s", e.Channel, e.Reason))
+	dataflags.Diagnostic(c.stderr, c.o.dataOptions, "channel_unavailable", fmt.Errorf("#%s excluded: %s", e.Channel, e.Reason))
 	filtered := c.pending[:0]
 	for _, r := range c.pending {
 		if !c.excluded[r.Channel.Login] {
@@ -206,7 +207,7 @@ func (c *liveConsumer) onReceived(ctx context.Context, e chatservice.Event) (exi
 	}
 	if len(c.ready) < c.wanted {
 		if len(c.pending) >= liveStartupBufferLimit {
-			dataDiagnostic(c.stderr, c.o.dataOptions, "capture_gap", errors.New("startup buffer full"))
+			dataflags.Diagnostic(c.stderr, c.o.dataOptions, "capture_gap", errors.New("startup buffer full"))
 			if !c.o.allowPartial {
 				return exitCoverage, true
 			}
@@ -232,7 +233,7 @@ func consumeLive(ctx context.Context, o consumeOptions, events <-chan chatservic
 				if ctx.Err() != nil {
 					return exitOK
 				}
-				dataDiagnostic(stderr, o.dataOptions, "connection_failed", errors.New("reader stopped"))
+				dataflags.Diagnostic(stderr, o.dataOptions, "connection_failed", errors.New("reader stopped"))
 				return exitUnavailable
 			}
 			if code, done := c.handleEvent(ctx, e); done {
