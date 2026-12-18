@@ -99,7 +99,7 @@ func newChatDeps(r *runner, deps Dependencies) chatDeps {
 		newLiveClientOptions: deps.NewLiveClientOptions,
 		runLiveChat: func(w io.Writer, cfg config.Config, source livechat.Source, opts app.ClientOptions) error {
 			opts.Preferences = cfg.PreferencesFile()
-			return shellExit(app.RunClientWithOptions(w, cfg.Shell(), source, r.withNotifier(opts)))
+			return app.RunClientWithOptions(w, cfg.Shell(), source, r.withNotifier(opts))
 		},
 		newLiveTokenValidator: func() auth.TokenValidator { return r.newDoctorTokenValidator() },
 	}

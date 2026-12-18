@@ -1,11 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -33,10 +35,6 @@ type ClientOptions struct {
 	// Sender sends what the composer submits. Nil sends through the source
 	// when it is a livechat.Sender; with neither, sending is unavailable.
 	Sender livechat.Sender
-}
-
-type fdWriter interface {
-	Fd() uintptr
 }
 
 // shellTerminal is what a built shell runs on: interactive reports whether w
@@ -82,8 +80,10 @@ func RunClientWithOptions(w io.Writer, shell config.ShellSettings, client livech
 }
 
 // runShell runs a built shell on terminal. Without an interactive terminal it
-// prints one frame and returns, so tests and redirected commands do not block
-// waiting for keyboard input.
+// prints one frame and returns its write error, so redirected commands do not
+// wait for keyboard input. An interactive run drops the frame write a terminal
+// refused (EAGAIN, or EIO or EPIPE after a hangup), which Program.Run returns
+// after a normal quit since Bubble Tea v2.1.3.
 func runShell(w io.Writer, model shellModel, opts ClientOptions, terminal shellTerminal) error {
 	if !terminal.interactive(w) {
 		_, err := fmt.Fprintln(w, ansi.Strip(model.View().Content))
@@ -95,11 +95,7 @@ func runShell(w io.Writer, model shellModel, opts ClientOptions, terminal shellT
 	// Everything the shell asks Twitch for hangs off this context, so quitting
 	// cancels the requests still in flight rather than leaving their goroutines
 	// waiting on a socket nobody is going to read.
-	base := opts.Context
-	if base == nil {
-		base = context.Background()
-	}
-	lifetime, stop := context.WithCancel(base)
+	lifetime, stop := context.WithCancel(cmp.Or(opts.Context, context.Background()))
 	defer stop()
 	model.lifetime = lifetime
 
@@ -107,10 +103,14 @@ func runShell(w io.Writer, model shellModel, opts ClientOptions, terminal shellT
 	if shell, ok := final.(shellModel); ok {
 		savePreferencesOnExit(lifetime, shell, terminal)
 	}
+	if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Op == "write" &&
+		(errors.Is(pathErr.Err, syscall.EAGAIN) || errors.Is(pathErr.Err, syscall.EIO) || errors.Is(pathErr.Err, syscall.EPIPE)) {
+		return nil
+	}
 	return err
 }
 
 func isInteractiveTerminal(w io.Writer) bool {
-	file, ok := w.(fdWriter)
+	file, ok := w.(interface{ Fd() uintptr })
 	return ok && term.IsTerminal(int(file.Fd()))
 }

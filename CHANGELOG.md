@@ -120,15 +120,17 @@ report their build revision and `development` unless an explicit version is supp
   `golang:1.27.5-trixie` and runs on `debian:trixie-slim` instead of the
   bookworm images. The non-root `twi` user (UID/GID 10001), the `/config`,
   `/cache` and `/state` directories and the entrypoint are unchanged.
-- **Terminal UI libraries:** Bubble Tea moves from v2.1.0 to v2.4.1, Lip
-  Gloss from v2.0.6 to v2.1.1 and `github.com/charmbracelet/x/ansi` from
-  v0.11.9 to v0.12.1. An idle chat UI stops its frame ticker after about half
-  a second without changes and starts it again on the next one, and Lip Gloss
-  no longer loops forever on text with zero-width characters. Chat views and
-  screenshots are unchanged. On quit, Bubble Tea now returns a frame write
-  the terminal refused during the session (EAGAIN on a terminal left
-  non-blocking, EIO or EPIPE after a hangup); `twi chat` still exits 0 for
-  it, as before.
+- **Terminal UI libraries:** Bubble Tea moves from v2.1.0 to v2.4.1, Lip Gloss
+  from v2.0.6 to v2.1.1 and `github.com/charmbracelet/x/ansi` from v0.11.9 to
+  v0.12.1. An idle chat UI stops its frame ticker after about half a second
+  without changes and starts it again on the next one, and Lip Gloss no longer
+  loops forever drawing a border whose edge characters have zero width, which
+  twi's rounded borders never hit. Chat views and screenshots are unchanged.
+  On quit, Bubble Tea now returns a frame write the terminal refused during
+  the session (EAGAIN on a terminal left non-blocking, EIO or EPIPE after a
+  hangup); the interactive `twi chat` still exits 0 for it, as before. When
+  stdout is not a terminal, `twi chat` still exits 1 if the one frame it
+  prints cannot be written.
 - **Faster history reads:** `twi history search` for a word many stored
   messages contain no longer sorts every match before it keeps the newest
   `--limit`. In a 200,000-message store where every message matched, a

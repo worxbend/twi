@@ -86,11 +86,12 @@ smoke passes its three exit paths.
 Since v2.1.3, `Program.Run` returns, after a normal quit, the first frame
 write the terminal refused during the session. A tty a parent left
 non-blocking refuses a write with EAGAIN when its reader stalls, and a hung-up
-terminal answers EIO or EPIPE. `twi chat` treats those three write errors as a
-normal exit (`shellExit` in `internal/cli/chat_cmd.go`), so the shell still
+terminal answers EIO or EPIPE. The interactive shell treats those three write
+errors as a normal exit (`runShell` in `internal/app/run.go`), so it still
 exits 0 after `q`. Any other error, including a read error or ENOSPC, still
-exits 1. When SIGINT or SIGTERM ends the shell, `twi chat` prints nothing on
-stderr, and `cmd/twi` exits 130 or 143.
+exits 1. So does a failed write of the one frame `twi chat` prints when
+stdout is not a terminal, whatever the errno. When SIGINT or SIGTERM ends the
+shell, `twi chat` prints nothing on stderr, and `cmd/twi` exits 130 or 143.
 
 A probe that sets the PTY non-blocking and stalls the reader through 60
 resizes exits 1 on the new libraries without that handling, with `mock chat:
