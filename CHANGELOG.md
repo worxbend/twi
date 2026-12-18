@@ -922,8 +922,10 @@ report their build revision and `development` unless an explicit version is supp
 - Saved credentials, the accounts directory and the send-quota, connection
   and channel-lease state are read, written, removed and locked through the
   directory twi checked, held open. Swapping a directory above them after the
-  check no longer moves the file twi reads or writes elsewhere. Error
-  messages are unchanged.
+  check no longer moves the file twi reads, writes or locks elsewhere. Error
+  messages are unchanged, except that a symlink in place of a send-quota or
+  channel-lease lock file now fails as an insecure lock, as one in place of
+  a journal already did, instead of with `too many levels of symbolic links`.
 
 ## [0.19.0] — 2026-10-12
 

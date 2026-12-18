@@ -23,7 +23,9 @@ type connectionState struct {
 
 // MalformedLines counts lines from Twitch that the parser rejected, across
 // every session of the Client. Each was skipped and logged as
-// twitch.irc.malformed_line; the session kept reading.
+// twitch.irc.malformed_line; the session kept reading. The count is
+// diagnostic only: Client does not implement chatservice.MalformedReporter,
+// so a skipped line raises no EventMalformed and shows only in the debug log.
 func (s *connectionState) MalformedLines() uint64 { return s.malformed.Load() }
 
 // observe tracks registration state from one event on its way past: Send

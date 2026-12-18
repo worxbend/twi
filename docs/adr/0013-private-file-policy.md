@@ -212,11 +212,14 @@ with `os.OpenRoot`, and requires the opened directory to be the judged inode
   `Root.Lstat`, renames it over the name with `Root.Rename`, and syncs the
   held directory.
 - `Remove` removes a regular file only; `Sync` syncs the held directory.
-- `Lock` and `LockHeld` open the lock file by path with the no-follow open
-  `Lock` and `LockHeld` use, then require it to be the entry in the root. A
-  lock taken in a swapped directory would guard nothing in the judged one,
-  so it fails with the policy's error; a lock file removed after the probe
-  opened it is not held.
+- `Lock` and `LockHeld` open the lock file in the root, before any wait,
+  and apply the lock-file checks of `Lock`. A missing file is created with
+  `O_CREATE|O_EXCL`; an existing one is judged and inode-checked as `Open`
+  judges a file, so a symlink fails with the policy's error. A lock in a
+  swapped directory would guard nothing in the judged one, so neither looks
+  at the directory now at the path: a holder there neither blocks `Lock`
+  nor counts for `LockHeld`, and a lock file missing from the root is not
+  held.
 
 Non-unix builds fail closed: `OpenDir` returns `errors.ErrUnsupported`, as
 `OpenNoFollow` does.
@@ -231,10 +234,16 @@ symlink whose target stays inside the root, even with `O_NOFOLLOW` on the
 final component, and `OpenRoot` follows symlinks in the directory name. So
 `os.Root` does not replace `OpenNoFollow` or the leaf rule. `Dir` judges
 every entry by `Lstat` before it opens it and compares inodes after,
-`OpenDir` compares the opened directory with the judged one, and locks keep
-the path-based no-follow open with an inode check against the root. Only an
-exclusive create never follows a symlink in `os.Root`, so `WriteAtomic`'s
-temp file needs no such check.
+`OpenDir` compares the opened directory with the judged one, and locks are
+opened in the root the same way. Only an exclusive create never follows a
+symlink in `os.Root`, so `WriteAtomic`'s temp file and a lock file `Lock`
+creates need no such check.
+
+Until the MT-10 review, `Dir`'s locks opened the lock file by path and
+compared it with the root's entry only once the lock was taken. After a
+swap `Lock` waited for a holder of the replacement's lock until its context
+ended, created a missing lock file in the replacement, and `LockHeld`
+reported a live lock as not held when the replacement lacked its file.
 
 ### Migrated callers
 

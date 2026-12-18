@@ -41,6 +41,7 @@ func TestPrivateStateMessages(t *testing.T) {
 		{"open connection directory", chmodDir(0o750), connect, "connection quota directory must be private"},
 		{"open lease directory", chmodDir(0o750), reserve, "channel lease directory must be private"},
 		{"open quota lock", fileInState(accountFile("user")+".lock", 0o644, ""), acquire, "quota lock must be private regular file"},
+		{"open symlinked quota lock", symlinkInState(accountFile("user") + ".lock"), acquire, "quota lock must be private regular file"},
 		{"open quota journal", fileInState(accountFile("user"), 0o644, ""), acquire, "quota journal must be private regular file"},
 		{"oversized quota journal", fileInState(accountFile("user"), 0o600, strings.Repeat(" ", 65537)), acquire, "quota journal oversized"},
 		{"corrupt quota journal", fileInState(accountFile("user"), 0o600, "{"), acquire, "invalid quota journal"},
@@ -132,6 +133,20 @@ func fileInState(name string, mode os.FileMode, content string) func(t *testing.
 			t.Fatal(err)
 		}
 		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// symlinkInState puts a symlink at name to a private regular file beside it,
+// which the state directory's lock must not follow.
+func symlinkInState(name string) func(t *testing.T, dir string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "target"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("target", filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)
 		}
 	}

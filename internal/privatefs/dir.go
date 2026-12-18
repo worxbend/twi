@@ -58,7 +58,12 @@ func (d *Dir) Close() error { return d.root.Close() }
 // Open opens name, a regular file in d, for reading. It never blocks on a
 // FIFO. The caller applies the owner and mode rules to the opened file, as
 // ReadOpenFile does.
-func (d *Dir) Open(name string) (*os.File, error) {
+func (d *Dir) Open(name string) (*os.File, error) { return d.open(name, readFlags) }
+
+// open opens name, an existing regular file in d, with flag. The entry is
+// judged by Lstat and CheckFileType first, and the file opened must be that
+// inode: os.Root would follow a symlink swapped in after the Lstat.
+func (d *Dir) open(name string, flag int) (*os.File, error) {
 	judged, err := d.root.Lstat(name)
 	if err != nil {
 		return nil, err
@@ -66,7 +71,7 @@ func (d *Dir) Open(name string) (*os.File, error) {
 	if err := d.policy.CheckFileType(judged); err != nil {
 		return nil, err
 	}
-	file, err := d.root.OpenFile(name, readFlags, 0)
+	file, err := d.root.OpenFile(name, flag, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -147,31 +152,7 @@ func (d *Dir) Sync() error {
 	return nil
 }
 
-// Lock takes the lock on name, a lock file in d, as Lock does. The file
-// locked must be the entry in d, so a swapped directory cannot move a lock
-// away from the files it guards.
-func (d *Dir) Lock(ctx context.Context, name string) (*FileLock, error) {
-	lock, err := Lock(ctx, d.join(name))
-	if err != nil {
-		return nil, err
-	}
-	if err := d.holds(name, lock.file); err != nil {
-		return nil, errors.Join(err, lock.Unlock())
-	}
-	return lock, nil
-}
-
 func (d *Dir) join(name string) string { return filepath.Join(d.path, name) }
-
-// holds checks that file, opened from d's path, is the entry name in d. An
-// entry removed since the open reports fs.ErrNotExist.
-func (d *Dir) holds(name string, file *os.File) error {
-	entry, err := d.root.Lstat(name)
-	if err != nil {
-		return err
-	}
-	return d.same(entry, file)
-}
 
 func (d *Dir) same(judged fs.FileInfo, file *os.File) error {
 	opened, err := file.Stat()

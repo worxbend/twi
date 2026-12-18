@@ -11,6 +11,7 @@ import (
 	"slices"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/privatefs"
 )
@@ -92,10 +93,9 @@ func TestDirReadAndRemoveStayInJudgedDirectory(t *testing.T) {
 	}
 }
 
-// TestDirLockRefusesAFileOutsideTheJudgedDirectory: a lock taken by path
-// after the swap would guard nothing in the judged directory, so Lock and
-// LockHeld refuse it; before the swap both work.
-func TestDirLockRefusesAFileOutsideTheJudgedDirectory(t *testing.T) {
+// TestDirLockAndLockHeld: a lock taken through the Dir is held; an unlocked
+// or missing lock file is not.
+func TestDirLockAndLockHeld(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	held, err := privatefs.OpenDir(privatefs.StatePolicy(), resolvedDir(t, dir))
@@ -118,20 +118,98 @@ func TestDirLockRefusesAFileOutsideTheJudgedDirectory(t *testing.T) {
 			t.Fatalf("LockHeld(%s) unlocked = %v, %v; want false, nil", name, locked, err)
 		}
 	}
+}
 
+// TestDirLockStaysInJudgedDirectory: after the swap Lock and LockHeld still
+// work on the lock files of the directory checked. A holder of the
+// replacement's lock neither blocks the Dir nor counts as its holder, a
+// missing lock file is created in the judged directory only, and a live lock
+// missing from the replacement is still held.
+func TestDirLockStaysInJudgedDirectory(t *testing.T) {
+	t.Parallel()
 	swapped, path, judged := swappedDir(t)
 	for _, dir := range []string{path, judged} {
 		if err := os.WriteFile(filepath.Join(dir, "state.lock"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if lock, err := swapped.Lock(context.Background(), "state.lock"); !errors.Is(err, privatefs.ErrInsecure) {
-		_ = lock.Unlock()
-		t.Fatalf("Lock after the swap = %v, want ErrInsecure", err)
+	other := lockPath(t, filepath.Join(path, "state.lock"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	lock, err := swapped.Lock(ctx, "state.lock")
+	if err != nil {
+		t.Fatalf("Lock after the swap = %v; want the judged file's lock, not a wait on the replacement's", err)
 	}
-	if _, err := swapped.LockHeld("state.lock"); !errors.Is(err, privatefs.ErrInsecure) {
-		t.Fatalf("LockHeld after the swap = %v, want ErrInsecure", err)
+	if locked, err := privatefs.LockHeld(filepath.Join(judged, "state.lock")); err != nil || !locked {
+		t.Fatalf("judged state.lock held = %v, %v; want the Dir's lock on it", locked, err)
 	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	if locked, err := swapped.LockHeld("state.lock"); err != nil || locked {
+		t.Fatalf("LockHeld after the swap = %v, %v; the replacement's holder guards nothing in the judged directory", locked, err)
+	}
+	if err := other.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+
+	fresh, err := swapped.Lock(ctx, "fresh.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Unlock()
+	assertPerm(t, filepath.Join(judged, "fresh.lock"), 0o600)
+	if _, err := os.Lstat(filepath.Join(path, "fresh.lock")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Lock created its file in the swapped directory: %v", err)
+	}
+	live := lockPath(t, filepath.Join(judged, "lease.lock"))
+	defer live.Unlock()
+	if locked, err := swapped.LockHeld("lease.lock"); err != nil || !locked {
+		t.Fatalf("LockHeld(live lease missing from the swapped path) = %v, %v; want true", locked, err)
+	}
+}
+
+// TestDirLockRefusesInRootSymlink: os.Root follows a symlink that stays in
+// the directory, so the lock file must be judged as Open judges a file; a
+// dangling one is not created through.
+func TestDirLockRefusesInRootSymlink(t *testing.T) {
+	t.Parallel()
+	dir := resolvedDir(t, t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "real.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{"link.lock": "real.lock", "dangling.lock": "target.lock"} {
+		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held, err := privatefs.OpenDir(privatefs.StatePolicy(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	for _, name := range []string{"link.lock", "dangling.lock"} {
+		if lock, err := held.Lock(context.Background(), name); !errors.Is(err, privatefs.ErrInsecure) {
+			_ = lock.Unlock()
+			t.Errorf("Lock(%s) = %v, want ErrInsecure", name, err)
+		}
+		if _, err := held.LockHeld(name); !errors.Is(err, privatefs.ErrInsecure) {
+			t.Errorf("LockHeld(%s) = %v, want ErrInsecure", name, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "target.lock")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Lock created a dangling symlink's target: %v", err)
+	}
+}
+
+// lockPath takes the lock on path by path, as another process would.
+func lockPath(t *testing.T, path string) *privatefs.FileLock {
+	t.Helper()
+	lock, err := privatefs.Lock(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lock
 }
 
 func TestDirReadRejectsInRootSymlink(t *testing.T) {
