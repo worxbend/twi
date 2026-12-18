@@ -22,6 +22,7 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
@@ -54,7 +55,7 @@ func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
 		return nil, deliveryErr
 	}
 
-	sender, err := r.newAcknowledgedSender(t.Context(), config.Default(), status, nil)
+	sender, err := r.newAcknowledgedSender(t.Context(), sendAccount{cfg: config.Default(), status: status}, nil)
 
 	if sender != nil || !errors.Is(err, deliveryErr) {
 		t.Fatalf("newAcknowledgedSender = %v, %v; want nil and the seam's error", sender, err)
@@ -82,7 +83,7 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 			Scopes:   []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
 		}})
 	}
-	r.newChatSource = func(context.Context, config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
+	r.newChatSource = func(context.Context, config.Config, *runtimeauth.Manager, debuglog.Logger, livechat.Recorder) (livechat.Source, error) {
 		return livechattest.NewFake(1), nil
 	}
 	var senderStatus credentials.Resolution
@@ -99,8 +100,8 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 }
 
 // Live IRC chat with --allow-send hands its session to the sender's delivery
-// as the secret sink, so a token the delivery's refresh installs is redacted
-// from the session's stderr and, like the live holder's, its debug log.
+// as the secret sink, so a token the delivery installs is redacted from the
+// session's stderr and its debug log, as the session's token manager's are.
 func TestLiveChatAllowSendRedactsSenderRotatedTokens(t *testing.T) {
 	t.Parallel()
 	const rotatedSender = "rotatedsenderfixture"
@@ -111,7 +112,7 @@ func TestLiveChatAllowSendRedactsSenderRotatedTokens(t *testing.T) {
 		}})
 	}
 	var sessionLog debuglog.Logger
-	r.newChatSource = func(_ context.Context, _ config.Config, _ *credentials.Holder, logger debuglog.Logger, _ credentials.Resolution, _ livechat.Recorder) (livechat.Source, error) {
+	r.newChatSource = func(_ context.Context, _ config.Config, _ *runtimeauth.Manager, logger debuglog.Logger, _ livechat.Recorder) (livechat.Source, error) {
 		sessionLog = logger
 		return livechattest.NewFake(1), nil
 	}
@@ -321,7 +322,7 @@ func TestWithAcknowledgedSendsClosesSenderWhenSourceIsNotIRC(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 
-	source, code := r.withAcknowledgedSends(t.Context(), livechattest.NewFake(1), config.Default(), credentials.Resolution{}, newChatSessionLog(config.Default(), debuglog.Logger{}, &stderr))
+	source, code := r.withAcknowledgedSends(t.Context(), livechattest.NewFake(1), sendAccount{cfg: config.Default()}, newChatSessionLog(config.Default(), debuglog.Logger{}, &stderr))
 
 	if source != nil || code != exitUsage || closed != 1 {
 		t.Fatalf("withAcknowledgedSends = %v, %d, closed=%d; want nil, exitUsage, closed=1", source, code, closed)

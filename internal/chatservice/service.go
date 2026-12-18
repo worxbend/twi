@@ -61,8 +61,13 @@ type Config struct {
 	Buffer             int
 	Validate           func(context.Context) error
 	ValidationInterval time.Duration
-	MaxReconnects      int
-	AllowPartial       bool
+	// MaxReconnects bounds the reconnect attempts the run makes before the
+	// selection is ready again, and the run fails once they are used up.
+	// Zero is 5, which headless readers keep. The TUI passes math.MaxInt and
+	// reconnects until its context ends (ADR 0010). An authentication
+	// failure or a reader's TerminalError ends the run whatever the budget.
+	MaxReconnects int
+	AllowPartial  bool
 	// AllowEmptySelection permits the TUI channel picker to start before joining.
 	AllowEmptySelection bool
 }

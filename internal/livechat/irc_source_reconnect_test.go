@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -141,6 +143,51 @@ func TestIRCSourceKeepsHealthyChannelsWhenOneNeverBecomesReady(t *testing.T) {
 			}
 		default:
 			t.Error("alpha delivered no message after typoo was excluded")
+		}
+	})
+}
+
+// RUN-6: the TUI's IRC source rides out a network outage of any length. It
+// gave up after chatservice's headless budget of five refused dials, about
+// 8 s of backoff, and the user had to press ctrl+r. Here 20 dials are
+// refused before the network returns, and the source reconnects on its
+// own without reporting a failure.
+func TestIRCSourceReconnectsAfterALongOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first, second := newFakeTwitchTransport(4), newFakeTwitchTransport(4)
+		var dials, refused atomic.Int32
+		factory := func(context.Context) (twitch.ChatClient, error) {
+			switch dials.Add(1) {
+			case 1:
+				return first, nil
+			case 22:
+				return second, nil
+			default:
+				refused.Add(1)
+				return nil, errors.New("dial tcp: network is unreachable")
+			}
+		}
+		client, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		first.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		second.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		synctest.Wait()
+		drainStates(client)
+
+		openReconnectWindow(first)
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+
+		if refused.Load() != 20 || !second.connectCalled() {
+			t.Fatalf("refused %d dials, replacement connected %t; want 20 refused, then the replacement", refused.Load(), second.connectCalled())
+		}
+		for _, state := range drainStates(client) {
+			if strings.HasPrefix(state, string(ConnectionFailed)) {
+				t.Errorf("state %q: the outage ended the session", state)
+			}
 		}
 	})
 }

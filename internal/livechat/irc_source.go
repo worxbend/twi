@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -52,8 +53,11 @@ var (
 // NewIRCSource connects through factory, which is called again on every
 // reconnect, and reads channels until ctx ends or Close. A channel that is not
 // ready by the readiness deadline fails alone, as a ConnectionFailed naming
-// it; the session ends only when no channel is ready. The caller owns the
-// source and must Close it.
+// it; the session ends only when no channel is ready. The source is the
+// TUI's, so it reconnects until ctx ends or Close: an outage longer than the
+// headless budget of five attempts, about 8 s, does not end chat (ADR 0010).
+// An authentication failure still ends the session at once. The caller owns
+// the source and must Close it.
 func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []string, recorder Recorder, logger debuglog.Logger) (*IRCSource, error) {
 	if factory == nil {
 		return nil, errors.New("live IRC source requires transport factory")
@@ -65,7 +69,7 @@ func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []
 		if err != nil {
 			return nil, err
 		}
-		return chatservice.New(chatservice.Config{Channels: selected, AllowEmptySelection: true, AllowPartial: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
+		return chatservice.New(chatservice.Config{Channels: selected, AllowEmptySelection: true, AllowPartial: true, MaxReconnects: math.MaxInt, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
 	}, automation.TransportIRC, recorder)
 	if err != nil {
 		endLifetime()

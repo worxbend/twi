@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
@@ -34,10 +35,14 @@ func testDependencies() Dependencies {
 		OpenDelivery: func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
 			return nil, errNotWired
 		},
-		NewChatTransport: func(config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution) livechat.ChatTransportFactory {
+		NewChatAuth: func(cfg config.Config, _ credentials.Resolution, _ credentials.SecretSink) *runtimeauth.Manager {
+			// No validator or refresh: a test that reaches the network through it fails.
+			return runtimeauth.New(runtimeauth.Config{Credentials: cfg.Twitch.TokenCredentials()})
+		},
+		NewChatTransport: func(config.Config, *runtimeauth.Manager, debuglog.Logger) livechat.ChatTransportFactory {
 			return func(context.Context) (twitch.ChatClient, error) { return nil, errNotWired }
 		},
-		NewLiveClientOptions: func(config.Config, *credentials.Holder) app.ClientOptions { return app.ClientOptions{} },
+		NewLiveClientOptions: func(config.Config, func() string) app.ClientOptions { return app.ClientOptions{} },
 		NewTokenValidator: func() auth.TokenValidator {
 			return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Err: errNotWired})
 		},

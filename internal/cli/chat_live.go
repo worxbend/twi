@@ -41,10 +41,12 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		return code
 	}
 
-	// One holder is shared by the IRC transport and every Helix client, so a
-	// refresh reaches all of them rather than only the connection that
-	// performed it. The logger learns each rotated token through it.
-	holder := credentials.NewHolder(cfg.Twitch.TokenCredentials().Credential(), logger)
+	// One token manager serves the IRC transports, every Helix client and an
+	// --allow-send sender, so a refresh reaches all of them rather than only
+	// the one that made it (ADR 0010). The session learns each token it
+	// installs.
+	session := newChatSessionLog(cfg, logger, stderr)
+	account := r.newChatAuth(cfg, status, session)
 	capture, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, automation.TransportIRC)
 	if err != nil {
 		fmt.Fprintf(stderr, "history recorder: %s\n", redactChatError(cfg, err))
@@ -56,7 +58,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 			result = exitLocalIO
 		}
 	}()
-	client, err := r.newChatSource(ctx, cfg, holder, logger, status, capture)
+	client, err := r.newChatSource(ctx, cfg, account, logger, capture)
 	if err != nil {
 		logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
 		fmt.Fprintf(stderr, "start Twitch IRC chat: %s\n", redactChatError(cfg, err))
@@ -64,14 +66,14 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	}
 	if opts.allowSend {
 		var code exitCode
-		if client, code = r.withAcknowledgedSends(ctx, client, cfg, status, newChatSessionLog(cfg, logger, stderr)); code != exitOK {
+		if client, code = r.withAcknowledgedSends(ctx, client, sendAccount{cfg: cfg, status: status, session: account}, session); code != exitOK {
 			return code
 		}
 	}
-	options := r.newLiveClientOptionsWithHolder(cfg, holder)
+	options := r.newLiveClientOptions(cfg, account.Token)
 	options.DebugLogger, options.Context, options.Recorder = logger, ctx, capture
 	if err := r.runLiveChat(stdout, cfg, client, options); err != nil {
-		newChatSessionLog(cfg, logger, stderr).shellFailed(ctx, "live chat", err)
+		session.shellFailed(ctx, "live chat", err)
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false))

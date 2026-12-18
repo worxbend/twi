@@ -16,35 +16,40 @@ import (
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
-// liveIRCTransportFactory builds a transport from whatever credentials are
-// current, not from the ones present at startup.
+// newChatAuth is the live IRC chat's one token manager over cfg's
+// credentials as status resolved them (ADR 0010). The chat's IRC transports,
+// its Helix features and an --allow-send delivery all use it, so a refresh
+// any of them makes is the token each of them uses next. Twitch spends a
+// refresh token when it rotates it: a second manager holding the same one
+// would fail its next refresh. secrets, when not nil, learns each token
+// before the manager installs it (SEC-005).
+func (w wiring) newChatAuth(cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink) *runtimeauth.Manager {
+	return w.newTokenManager(cfg, status, secrets, auth.RequiredChatScopes()...)
+}
+
+// liveIRCTransportFactory builds each transport from manager's credentials
+// as they are when it connects, not from the ones present at startup.
 //
-// The factory is called again for every manual reconnect, and a refresh in
-// between rotates both tokens. Reading through the holder is what makes ctrl+r
-// work after a refresh; capturing cfg by value is what made it rebuild the
-// client with credentials Twitch had already invalidated.
+// The factory is called again for every reconnect, and a refresh in between
+// rotates both tokens. Reading the manager is what makes ctrl+r work after a
+// refresh; capturing cfg by value is what once made it rebuild the client
+// with credentials Twitch had already invalidated.
 //
-// One token manager serves every reconnect, so the account's validation and
-// refresh state outlives each connection.
-func (w wiring) liveIRCTransportFactory(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) livechat.ChatTransportFactory {
-	account := w.liveIRCAuth(cfg, holder, logger, credentialStatus)
+// The one manager also keeps the account's validation and refresh state
+// across connections.
+func (w wiring) liveIRCTransportFactory(cfg config.Config, manager *runtimeauth.Manager, logger debuglog.Logger) livechat.ChatTransportFactory {
+	account := newIRCAuth(manager, logger)
 	return func(context.Context) (twitch.ChatClient, error) {
-		ircCfg := liveIRCConfig(cfg, holder, account, logger)
+		ircCfg := liveIRCConfig(cfg, manager, account, logger)
 		ircCfg.Quota = w.quota
 		return w.newIRCClient(ircCfg)
 	}
 }
 
-// liveIRCAuth is the chat session's token upkeep over one runtimeauth manager.
-func (w wiring) liveIRCAuth(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution) ircAuth {
-	creds := auth.TokenCredentialsFor(holder.Current())
-	return sharedIRCRefresh(w.newRuntimeAuthConfig(creds, cfg, credentialStatus, auth.RequiredChatScopes()...), holder, logger)
-}
-
-// liveIRCConfig assembles the transport config from the credentials that are
-// current right now, which is the whole point of the holder.
-func liveIRCConfig(cfg config.Config, holder *credentials.Holder, account ircAuth, logger debuglog.Logger) irc.Config {
-	creds := auth.TokenCredentialsFor(holder.Current())
+// liveIRCConfig assembles the transport config from manager's credentials as
+// they are right now.
+func liveIRCConfig(cfg config.Config, manager *runtimeauth.Manager, account ircAuth, logger debuglog.Logger) irc.Config {
+	creds := manager.Credentials()
 	ircCfg := irc.Config{
 		ValidateOAuth:  account.validate,
 		Username:       creds.Username,
@@ -98,22 +103,14 @@ func newIRCRefreshHook(manager *runtimeauth.Manager, onOutcome func(runtimeauth.
 	}
 }
 
-// sharedIRCRefresh keeps token rotation and persistence inside the account
-// lock. A failed save keeps the new token active: the IRC refresh reports the
-// failure through OnOAuthRefresh, and a refresh the hourly validation started
-// logs it.
-func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder, logger debuglog.Logger) ircAuth {
-	persist := authConfig.Persist
-	authConfig.Persist = func(ctx context.Context, replaced secret.Secret, refreshed auth.RefreshResult) error {
-		holder.ApplyRefresh(refreshed)
-		if persist == nil {
-			return nil
-		}
-		return persist(ctx, replaced, refreshed)
-	}
-	upkeep := &ircTokenUpkeep{manager: runtimeauth.New(authConfig), holder: holder, logger: logger}
+// newIRCAuth is the chat session's IRC token upkeep over manager. Token
+// rotation and persistence stay inside the account lock. A failed save keeps
+// the new token active: the IRC refresh reports the failure through
+// OnOAuthRefresh, and a refresh the hourly validation started logs it.
+func newIRCAuth(manager *runtimeauth.Manager, logger debuglog.Logger) ircAuth {
+	upkeep := &ircTokenUpkeep{manager: manager, logger: logger}
 	return ircAuth{
-		refresh:   newIRCRefreshHook(upkeep.manager, upkeep.recordRefresh),
+		refresh:   newIRCRefreshHook(manager, upkeep.recordRefresh),
 		onRefresh: upkeep.onRefresh,
 		validate:  upkeep.validate,
 	}
@@ -122,7 +119,6 @@ func sharedIRCRefresh(authConfig runtimeauth.Config, holder *credentials.Holder,
 // ircTokenUpkeep is the chat session's token upkeep over one manager.
 type ircTokenUpkeep struct {
 	manager *runtimeauth.Manager
-	holder  *credentials.Holder
 	logger  debuglog.Logger
 
 	mu sync.Mutex
@@ -140,7 +136,6 @@ type rotationWarning struct {
 }
 
 func (u *ircTokenUpkeep) recordRefresh(outcome runtimeauth.RefreshOutcome) {
-	u.holder.ApplyRefresh(outcome.Result)
 	u.mu.Lock()
 	u.unsaved = rotationWarning{token: outcome.Result.AccessToken, err: outcome.PersistWarning}
 	u.mu.Unlock()
@@ -148,7 +143,6 @@ func (u *ircTokenUpkeep) recordRefresh(outcome runtimeauth.RefreshOutcome) {
 
 // onRefresh returns the save failure of refreshed, once.
 func (u *ircTokenUpkeep) onRefresh(_ context.Context, refreshed auth.RefreshResult) error {
-	u.holder.ApplyRefresh(refreshed)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	warning := u.unsaved
@@ -159,16 +153,12 @@ func (u *ircTokenUpkeep) onRefresh(_ context.Context, refreshed auth.RefreshResu
 	return warning.err
 }
 
-// validate is the hourly token check. A Validate that adopts the token
-// another process saved installs it without calling Persist, so the holder
-// catches up here.
+// validate is the hourly token check. A refresh it starts that cannot save
+// its rotation keeps the rotation for this session and is logged.
 func (u *ircTokenUpkeep) validate(ctx context.Context) error {
 	outcome, err := u.manager.ValidateDetail(ctx)
 	if outcome.PersistWarning != nil {
 		u.logger.Log(ctx, "cli.irc.validate_refresh.persistence_failed", debuglog.Err("error", outcome.PersistWarning))
-	}
-	if current := u.manager.Credentials(); current.OAuthToken != u.holder.Current().Access || current.RefreshToken != u.holder.Current().Refresh {
-		u.holder.ApplyRefresh(auth.RefreshResult{AccessToken: current.OAuthToken, RefreshToken: current.RefreshToken})
 	}
 	return err
 }

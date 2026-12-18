@@ -9,20 +9,19 @@ import (
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/twitch/helix"
 )
 
-// newLiveClientOptions builds the Helix-backed features against a live token
-// source, so a mid-session refresh reaches them.
+// newLiveClientOptions builds the Helix-backed features against tokenSource,
+// the live chat's token manager's current token, so a mid-session refresh
+// reaches them.
 //
 // Without it, every client froze the startup token at construction: after the
 // IRC transport refreshed, chat kept working while the LIVE indicator,
 // follower and subscriber counts, /clip, stream markers, Stream Info and the
 // emote index all began returning 401 -- a failure mode that looks like
 // several unrelated features breaking at once.
-func newLiveClientOptions(cfg config.Config, holder *credentials.Holder) app.ClientOptions {
-	tokenSource := holder.TokenSource()
+func newLiveClientOptions(cfg config.Config, tokenSource func() string) app.ClientOptions {
 	interactive := newRedirectSafeHTTPClient(helixInteractiveTimeout)
 	background := newRedirectSafeHTTPClient(helixBackgroundTimeout)
 	session := broadcast.NewSession(broadcast.Self{Login: cfg.Twitch.Username}, broadcast.Ports{

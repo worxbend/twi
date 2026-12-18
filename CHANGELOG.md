@@ -646,6 +646,17 @@ report their build revision and `development` unless an explicit version is supp
 - A quoted config value that looks like a list, such as
   `twitch_username = "[x]"`, keeps its brackets when it is read back. Before,
   they were stripped, so twi wrote `[x]` and read `x`.
+- A long `twi chat --allow-send` session over IRC with environment
+  credentials no longer fails its second token refresh. The sender refreshed
+  the single-use refresh token with a manager of its own, so the next refresh
+  by the IRC connection was refused. The connection, the Twitch API features
+  and the sender now share one token manager.
+- `twi chat` and `twi chat --record-history` recover on their own after a
+  network outage longer than about 8 s. They gave up after five reconnect
+  attempts and needed `ctrl+r`; they now keep reconnecting, with the backoff
+  still capped at 16 s, until you quit. An authentication failure still ends
+  the session at once, and `consume` and `record` still exit 4 after five
+  failed reconnects.
 
 ### Security
 

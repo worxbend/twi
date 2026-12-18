@@ -1,7 +1,7 @@
 // Package credentials holds the Identity & Access use cases that sit between
 // the cli and the credential store: which credentials a command uses
-// (Resolve), what a token rotation writes to the saved record, and the live
-// credentials of a chat session (Holder).
+// (Resolve) and what a token rotation writes to the saved record. A chat
+// session's live credentials are its runtimeauth manager's (ADR 0010).
 //
 // Precedence (ADR 0010): an environment or config-file token beats the saved
 // record of the default store, which only fills what is unset; config.Load

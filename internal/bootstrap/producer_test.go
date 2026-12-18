@@ -14,12 +14,12 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/cli"
-	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/sendquota"
+	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/helix"
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
@@ -93,27 +93,43 @@ func TestNewUserProducerDeliverySelectsTheTransport(t *testing.T) {
 	}
 }
 
+// A chat session's manager requires only the chat scopes, so an
+// --allow-send delivery over it checks its own: a token without
+// user:write:chat still fails sender setup with the missing scope.
+func TestUserDeliveryOverAChatManagerChecksItsOwnScopes(t *testing.T) {
+	t.Parallel()
+	var sends atomic.Int32
+	settings := cli.DeliverySettings{Transport: automation.TransportHelix, ConnectTimeout: time.Second, RequestTimeout: time.Second, Rate: cli.RateWait}
+
+	delivery, err := newUserProducerDelivery(context.Background(), validUserManager(auth.RequiredChatScopes()...), fakeHelixChat(t, &sends), irc.ProducerConfig{}, settings)
+
+	missing, ok := errors.AsType[*runtimeauth.ScopeMissingError](err)
+	if delivery != nil || !ok || len(missing.Missing) != 1 || missing.Missing[0] != auth.ScopeUserWriteChat || !errors.Is(err, twitch.ErrAuthFailed) {
+		t.Fatalf("newUserProducerDelivery = %v, %v; want the missing user:write:chat refused as an auth failure", delivery, err)
+	}
+}
+
 // §10.6: a refresh whose saved-token write fails keeps the new token, and the
 // write error reaches the IRC transport once, through OnOAuthRefresh.
-func TestSharedIRCRefreshReportsPersistFailureOnce(t *testing.T) {
+func TestIRCAuthReportsPersistFailureOnce(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"access_token":"replacement","refresh_token":"rotated","expires_in":3600,"scope":["chat:read","chat:edit"]}`)
 	}))
 	defer server.Close()
-	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:old"), Refresh: secret.NewSecret("refresh")}, nil)
 	diskFull := errors.New("disk full")
-	authConfig := runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(), Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
+	manager := runtimeauth.New(runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentials{Username: "viewer", ClientID: "client", OAuthToken: "oauth:old", RefreshToken: "refresh"},
+		Required: auth.RequiredChatScopes(), Refresh: runtimeauth.EndpointRefresh(auth.TokenEndpoint{URL: server.URL}),
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
 		}),
-		Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { return diskFull }}
-	account := sharedIRCRefresh(authConfig, holder, debuglog.Logger{})
+		Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { return diskFull }})
+	account := newIRCAuth(manager, debuglog.Logger{})
 
 	refreshed, err := account.refresh(context.Background(), time.Now())
 
-	if err != nil || holder.Current().Access.Reveal() != "oauth:replacement" || holder.Current().Refresh.Reveal() != "rotated" {
-		t.Fatalf("refresh = %v; holder keeps the rotated tokens: %t", err, holder.Current().Access.Reveal() == "oauth:replacement")
+	if current := manager.Credentials(); err != nil || current.OAuthToken.Reveal() != "oauth:replacement" || current.RefreshToken.Reveal() != "rotated" {
+		t.Fatalf("refresh = %v; the manager keeps the rotated tokens: %t", err, current.OAuthToken.Reveal() == "oauth:replacement")
 	}
 	if err := account.onRefresh(context.Background(), refreshed); !errors.Is(err, diskFull) {
 		t.Fatalf("first OnOAuthRefresh = %v, want the persist failure", err)

@@ -20,6 +20,7 @@ import (
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -147,7 +148,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		}
 	}()
 	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: dataflags.DefaultConnectTimeout, Secrets: session})
+		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: dataflags.DefaultConnectTimeout, Interactive: true, Secrets: session})
 	}, opts.transport, recorder)
 	if err != nil {
 		session.fail(ctx, "", err)
@@ -248,10 +249,11 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 }
 
 // chatSender loads the saved credentials of account into a copy of cfg and
-// builds the acknowledged sender. session learns the loaded credentials and
-// every token the sender's refreshes install, so its debug log and stderr
-// redact them. It reports failures on stderr: a credential load is local
-// storage on every chat path; sender setup keeps the producer class.
+// builds the acknowledged sender over its own token manager. session learns
+// the loaded credentials and every token the sender's refreshes install, so
+// its debug log and stderr redact them. It reports failures on stderr: a
+// credential load is local storage on every chat path; sender setup keeps the
+// producer class.
 func (r *runner) chatSender(ctx context.Context, cfg config.Config, account string, session *chatSessionLog) (*acknowledgedSender, exitCode) {
 	status, err := r.applyAccountCredentials(ctx, &cfg, account)
 	session.learnCredentials(cfg.Twitch)
@@ -259,7 +261,7 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 		session.report("load credentials", err)
 		return nil, exitLocalIO
 	}
-	sender, err := r.newAcknowledgedSender(ctx, cfg, status, session)
+	sender, err := r.newAcknowledgedSender(ctx, sendAccount{cfg: cfg, status: status}, session)
 	if err != nil {
 		session.report("", err)
 		return nil, classifyProducerError(err)
@@ -267,12 +269,22 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 	return sender, exitOK
 }
 
-// newAcknowledgedSender takes cfg and status from one credential resolution;
-// resolving again would mark the applied saved token as shadowed and drop the
-// sender's Reload and Persist (CLI-005). secrets learns the tokens the
-// sender's delivery installs.
-func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink) (*acknowledgedSender, error) {
-	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: automation.AuthorizationUser, Rate: RateWait, RequestTimeout: defaultRequestTimeout, ConnectTimeout: dataflags.DefaultConnectTimeout, Secrets: secrets})
+// sendAccount is the account an acknowledged sender sends as: cfg's
+// credentials as status resolved them. session, when not nil, is the live
+// chat's token manager over that same resolution, which the sender then
+// shares instead of building its own (ADR 0010).
+type sendAccount struct {
+	cfg     config.Config
+	status  credentials.Resolution
+	session *runtimeauth.Manager
+}
+
+// newAcknowledgedSender takes account's cfg and status from one credential
+// resolution; resolving again would mark the applied saved token as shadowed
+// and drop the sender's Reload and Persist (CLI-005). secrets learns the
+// tokens the sender's delivery installs.
+func (d dataDeps) newAcknowledgedSender(ctx context.Context, account sendAccount, secrets credentials.SecretSink) (*acknowledgedSender, error) {
+	delivery, err := d.openDelivery(ctx, account.cfg, account.status, DeliverySettings{Transport: automation.TransportHelix, Auth: automation.AuthorizationUser, Rate: RateWait, RequestTimeout: defaultRequestTimeout, ConnectTimeout: dataflags.DefaultConnectTimeout, Secrets: secrets, Session: account.session})
 	if err != nil {
 		return nil, err
 	}
@@ -280,13 +292,14 @@ func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, 
 }
 
 // withAcknowledgedSends routes the live IRC source's sends through the
-// acknowledged Helix sender, closing source when it fails. session learns the
-// tokens the sender installs and reports a failure on stderr. The wrapper
-// embeds the concrete *livechat.IRCSource because the TUI probes its source
-// for optional capabilities (moderation, membership, reconnect, channel
-// joins); a wrapper around the livechat.Source interface would hide them.
-func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, cfg config.Config, status credentials.Resolution, session *chatSessionLog) (livechat.Source, exitCode) {
-	sender, err := d.newAcknowledgedSender(ctx, cfg, status, session)
+// acknowledged Helix sender of account, closing source when it fails. session
+// learns the tokens the sender installs and reports a failure on stderr. The
+// wrapper embeds the concrete *livechat.IRCSource because the TUI probes its
+// source for optional capabilities (moderation, membership, reconnect,
+// channel joins); a wrapper around the livechat.Source interface would hide
+// them.
+func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, account sendAccount, session *chatSessionLog) (livechat.Source, exitCode) {
+	sender, err := d.newAcknowledgedSender(ctx, account, session)
 	if err != nil {
 		_ = source.Close()
 		session.report("", err)

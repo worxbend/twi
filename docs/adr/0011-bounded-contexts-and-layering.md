@@ -61,9 +61,9 @@ The vocabulary for each context is defined in [the glossary](../glossary.md).
 
 The "Packages at `b7702a9`" column is a snapshot of that commit. Some files
 it names are gone: `cli/cli.go`, `cli/runtime_auth.go` and
-`cli/credential_holder.go`. Credential resolution and the holder now live in
-`credentials` (T-107). The runtimeauth and transport wiring lives in
-`bootstrap` (T-132).
+`cli/credential_holder.go`. Credential resolution now lives in
+`credentials` (T-107); the holder moved there too and is gone since MT-09.
+The runtimeauth and transport wiring lives in `bootstrap` (T-132).
 
 Relationships to keep explicit:
 
@@ -181,6 +181,14 @@ Known compromises:
   secrets through its own `SecretSink` port, so `credentials` does not
   import `debuglog`. The cli keeps flag parsing, printing and the login
   flows (`LoginService` is not extracted yet).
+  Amendment 2026-12-18 (MT-09): `credentials.Holder` is removed. A live
+  chat's credentials are its one `runtimeauth.Manager`, which bootstrap
+  builds (`cli.Dependencies.NewChatAuth`, ADR 0010) and which its IRC
+  transports, Helix features and `--allow-send` delivery share.
+  `credentials.SecretSink` stays: the managers bootstrap builds learn every
+  token they install through it, and `credentials` still does not import
+  `debuglog`. `auth.Credential.WithRotatedTokens`, which only the holder
+  used, is removed with it.
 
 ### Composition root
 
@@ -197,7 +205,9 @@ Amendment 2026-11-29 (T-132), as built:
   producer delivery (`OpenDelivery`), the live IRC transport
   (`NewChatTransport`), the chat UI's Helix features
   (`NewLiveClientOptions`), the token validator, the system notifier and
-  the history store openers. `HistoryReadStore` and `HistoryWriteStore` are
+  the history store openers. MT-09 added the live chat's token manager
+  (`NewChatAuth`), which `NewChatTransport`, `NewLiveClientOptions` and a
+  live chat's `OpenDelivery` then take. `HistoryReadStore` and `HistoryWriteStore` are
   cli-owned interfaces over the `history` ports. `cmd/twi` runs
   `cli.New(bootstrap.Dependencies(environ)).RunContext(ctx, process)` with
   one `os.Environ()` for both.

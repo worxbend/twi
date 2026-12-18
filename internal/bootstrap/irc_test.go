@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -42,8 +43,9 @@ func TestLiveIRCTransportFactoryBuildsOneTokenManager(t *testing.T) {
 		built = append(built, cfg)
 		return nil, nil
 	}
-	holder := credentials.NewHolder(auth.Credential{Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:token")}, nil)
-	factory := w.liveIRCTransportFactory(config.Default(), holder, debuglog.Logger{}, credentials.Resolution{})
+	cfg := config.Default()
+	cfg.Twitch = config.TwitchConfig{ClientID: "client", OAuthToken: "oauth:token"}
+	factory := w.liveIRCTransportFactory(cfg, w.newChatAuth(cfg, credentials.Resolution{}, nil), debuglog.Logger{})
 
 	for range 2 {
 		if _, err := factory(context.Background()); err != nil {
@@ -64,20 +66,20 @@ func TestLiveIRCTransportFactoryBuildsOneTokenManager(t *testing.T) {
 // out to belong to another Twitch account is refused, as it is within one
 // connection. A manager per reconnect forgot the account each time.
 func TestLiveIRCReconnectsShareOneTokenManager(t *testing.T) {
-	holder := credentials.NewHolder(auth.Credential{Client: auth.ClientApp{ID: "client"}, Access: secret.NewSecret("oauth:token")}, nil)
 	var validations atomic.Int32
-	account := sharedIRCRefresh(runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(),
+	manager := runtimeauth.New(runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentials{ClientID: "client", OAuthToken: "oauth:token"}, Required: auth.RequiredChatScopes(),
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			userID := map[int32]string{1: "first-account", 2: "other-account"}[validations.Add(1)]
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{UserID: userID}, Scopes: auth.RequiredChatScopes()}, nil
-		})}, holder, debuglog.Logger{})
+		})})
+	account := newIRCAuth(manager, debuglog.Logger{})
 	cfg := config.Default()
 
-	first := liveIRCConfig(cfg, holder, account, debuglog.Logger{})
+	first := liveIRCConfig(cfg, manager, account, debuglog.Logger{})
 	if err := first.ValidateOAuth(context.Background()); err != nil {
 		t.Fatalf("first connection ValidateOAuth = %v", err)
 	}
-	reconnected := liveIRCConfig(cfg, holder, account, debuglog.Logger{})
+	reconnected := liveIRCConfig(cfg, manager, account, debuglog.Logger{})
 
 	if err := reconnected.ValidateOAuth(context.Background()); !errors.Is(err, twitch.ErrAuthFailed) {
 		t.Fatalf("reconnect ValidateOAuth = %v, want the account change refused", err)
@@ -86,13 +88,13 @@ func TestLiveIRCReconnectsShareOneTokenManager(t *testing.T) {
 
 // When a connection's ValidateOAuth finds the token expired, and another
 // process has already saved a refreshed one, the manager adopts that token.
-// The holder must follow, or the next reconnect and every Helix call keep
-// the expired token until the next refresh.
-func TestLiveIRCValidateAdoptionUpdatesHolder(t *testing.T) {
+// The next reconnect and every Helix call read the manager, so they move to
+// the adopted token at once instead of keeping the expired one until the
+// next refresh.
+func TestLiveIRCValidateAdoptionReachesTheNextConnection(t *testing.T) {
 	t.Parallel()
-	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: "oauth:stale", Refresh: "refresh-stale"}, nil)
 	saved := auth.TokenCredentials{Username: "viewer", ClientID: "client", OAuthToken: "oauth:saved-elsewhere", RefreshToken: "refresh-saved-elsewhere"}
-	account := sharedIRCRefresh(runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(),
+	manager := runtimeauth.New(runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentials{Username: "viewer", ClientID: "client", OAuthToken: "oauth:stale", RefreshToken: "refresh-stale"}, Required: auth.RequiredChatScopes(),
 		Validator: readOnlyValidator(func(_ context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			if c.OAuthToken == "oauth:stale" {
 				return auth.TokenValidationResult{Status: auth.TokenValidationExpired}, nil
@@ -102,14 +104,16 @@ func TestLiveIRCValidateAdoptionUpdatesHolder(t *testing.T) {
 		Reload: func(context.Context) (auth.TokenCredentials, error) { return saved, nil },
 		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
 			return auth.RefreshResult{}, errors.New("granted a refresh although another process had saved one")
-		}}, holder, debuglog.Logger{})
+		}})
+	account := newIRCAuth(manager, debuglog.Logger{})
 
-	if err := liveIRCConfig(config.Default(), holder, account, debuglog.Logger{}).ValidateOAuth(context.Background()); err != nil {
+	if err := liveIRCConfig(config.Default(), manager, account, debuglog.Logger{}).ValidateOAuth(context.Background()); err != nil {
 		t.Fatalf("ValidateOAuth = %v, want the saved token adopted", err)
 	}
 
-	if got := holder.Current(); got.Access != saved.OAuthToken || got.Refresh != saved.RefreshToken {
-		t.Fatal("holder still has the expired tokens after the manager adopted the saved ones")
+	next := liveIRCConfig(config.Default(), manager, account, debuglog.Logger{})
+	if next.OAuthToken != saved.OAuthToken.Reveal() || !slices.Contains(next.Secrets, saved.RefreshToken) || manager.Token() != saved.OAuthToken.Reveal() {
+		t.Fatal("the next connection or the Helix token still has the expired tokens after the manager adopted the saved ones")
 	}
 }
 
@@ -118,13 +122,12 @@ func TestLiveIRCValidateAdoptionUpdatesHolder(t *testing.T) {
 // adopted a token another process saved, so its OnOAuthRefresh reports
 // nothing. The old Persist wrapper parked the first failure and handed it
 // to whichever OnOAuthRefresh came next; the validation's failure is logged.
-func TestSharedIRCRefreshReportsOnlyItsOwnPersistFailure(t *testing.T) {
+func TestIRCAuthReportsOnlyItsOwnPersistFailure(t *testing.T) {
 	t.Parallel()
 	var debugLog bytes.Buffer
 	logger := debuglog.New(&debugLog, debuglog.Options{Enabled: true})
-	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: "oauth:old", Refresh: "refresh-old"}, nil)
 	saved := auth.TokenCredentials{Username: "viewer", ClientID: "client", OAuthToken: "oauth:old", RefreshToken: "refresh-old"}
-	account := sharedIRCRefresh(runtimeauth.Config{Env: testEnv(t), Credentials: auth.TokenCredentialsFor(holder.Current()), Required: auth.RequiredChatScopes(),
+	manager := runtimeauth.New(runtimeauth.Config{Env: testEnv(t), Credentials: saved, Required: auth.RequiredChatScopes(),
 		Validator: readOnlyValidator(func(_ context.Context, c auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			if c.OAuthToken == "oauth:old" {
 				return auth.TokenValidationResult{Status: auth.TokenValidationExpired}, nil
@@ -135,7 +138,8 @@ func TestSharedIRCRefreshReportsOnlyItsOwnPersistFailure(t *testing.T) {
 		Refresh: func(context.Context, auth.TokenCredentials) (auth.RefreshResult, error) {
 			return auth.RefreshResult{AccessToken: "oauth:rotated", RefreshToken: "refresh-rotated"}, nil
 		},
-		Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { return errors.New("disk full") }}, holder, logger)
+		Persist: func(context.Context, secret.Secret, auth.RefreshResult) error { return errors.New("disk full") }})
+	account := newIRCAuth(manager, logger)
 
 	if err := account.validate(context.Background()); err != nil {
 		t.Fatalf("validate = %v, want the unsaved rotation kept for this session", err)
@@ -143,8 +147,8 @@ func TestSharedIRCRefreshReportsOnlyItsOwnPersistFailure(t *testing.T) {
 	if want := `"event":"cli.irc.validate_refresh.persistence_failed","error":"disk full"`; !strings.Contains(debugLog.String(), want) {
 		t.Fatalf("debug log missing %s:\n%s", want, debugLog.String())
 	}
-	if holder.Current().Access != "oauth:rotated" {
-		t.Fatal("holder lost the rotation the store could not save")
+	if manager.Token() != "oauth:rotated" {
+		t.Fatal("the manager lost the rotation the store could not save")
 	}
 	saved = auth.TokenCredentials{Username: "viewer", ClientID: "client", OAuthToken: "oauth:saved-elsewhere", RefreshToken: "refresh-elsewhere"}
 	refreshed, err := account.refresh(context.Background(), time.Now())
@@ -157,13 +161,12 @@ func TestSharedIRCRefreshReportsOnlyItsOwnPersistFailure(t *testing.T) {
 	}
 }
 
-func TestSharedIRCRefreshReportsAccurateRefreshTokenUpdatedAndNormalizesAccess(t *testing.T) {
+func TestIRCAuthReportsAccurateRefreshTokenUpdatedAndNormalizesAccess(t *testing.T) {
 	t.Parallel()
-	holder := credentials.NewHolder(auth.Credential{Login: "viewer", Client: auth.ClientApp{ID: "client"}, Access: "oauth:old", Refresh: "refresh-1"}, nil)
 	step := 0
-	account := sharedIRCRefresh(runtimeauth.Config{
+	account := newIRCAuth(runtimeauth.New(runtimeauth.Config{
 		Env:         testEnv(t),
-		Credentials: auth.TokenCredentialsFor(holder.Current()),
+		Credentials: auth.TokenCredentials{Username: "viewer", ClientID: "client", OAuthToken: "oauth:old", RefreshToken: "refresh-1"},
 		Required:    auth.RequiredChatScopes(),
 		Validator: readOnlyValidator(func(context.Context, auth.TokenCredentials) (auth.TokenValidationResult, error) {
 			return auth.TokenValidationResult{Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer", UserID: "1"}, Scopes: auth.RequiredChatScopes()}, nil
@@ -175,7 +178,7 @@ func TestSharedIRCRefreshReportsAccurateRefreshTokenUpdatedAndNormalizesAccess(t
 			}
 			return auth.RefreshResult{AccessToken: "bare-unchanged"}, nil
 		},
-	}, holder, debuglog.Logger{})
+	}), debuglog.Logger{})
 
 	first, err := account.refresh(context.Background(), time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC))
 	if err != nil {

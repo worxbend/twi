@@ -16,6 +16,7 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 )
 
@@ -29,12 +30,17 @@ type Dependencies struct {
 	// OpenDelivery validates cfg's credentials and opens the producer
 	// delivery settings select.
 	OpenDelivery func(ctx context.Context, cfg config.Config, status credentials.Resolution, settings DeliverySettings) (*producer.Service, error)
+	// NewChatAuth builds the live IRC chat's one token manager over cfg's
+	// credentials as status resolved them; secrets learns each token it
+	// installs before it installs it. The chat's transports, its Twitch API
+	// features and an --allow-send delivery share it (ADR 0010).
+	NewChatAuth func(cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink) *runtimeauth.Manager
 	// NewChatTransport builds the live chat's IRC transports from the
-	// credentials holder has when each one connects.
-	NewChatTransport func(cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, status credentials.Resolution) livechat.ChatTransportFactory
+	// credentials manager has when each one connects.
+	NewChatTransport func(cfg config.Config, manager *runtimeauth.Manager, logger debuglog.Logger) livechat.ChatTransportFactory
 	// NewLiveClientOptions builds the chat UI's Twitch API features over
-	// holder's token.
-	NewLiveClientOptions func(cfg config.Config, holder *credentials.Holder) app.ClientOptions
+	// token, which returns the session's current access token.
+	NewLiveClientOptions func(cfg config.Config, token func() string) app.ClientOptions
 	// NewTokenValidator checks a token for doctor and live chat.
 	NewTokenValidator func() auth.TokenValidator
 	// Notifier shows the chat UI's system notifications.
@@ -94,14 +100,16 @@ type credentialDeps struct {
 	lockCredentials         func(ctx context.Context, store credentials.Store, action func() error) error
 }
 
-// chatDeps builds the live IRC chat source and runs the TUI over a source.
-// notifier is the system notifier the TUI gets unless a caller chose one.
+// chatDeps builds the live IRC chat's token manager and source and runs the
+// TUI over a source. notifier is the system notifier the TUI gets unless a
+// caller chose one.
 type chatDeps struct {
-	notifier                       app.SystemNotifier
-	newChatSource                  func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error)
-	newLiveClientOptionsWithHolder func(cfg config.Config, holder *credentials.Holder) app.ClientOptions
-	runLiveChat                    func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error
-	newLiveTokenValidator          func() auth.TokenValidator
+	notifier              app.SystemNotifier
+	newChatAuth           func(cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink) *runtimeauth.Manager
+	newChatSource         func(ctx context.Context, cfg config.Config, manager *runtimeauth.Manager, logger debuglog.Logger, recorder livechat.Recorder) (livechat.Source, error)
+	newLiveClientOptions  func(cfg config.Config, token func() string) app.ClientOptions
+	runLiveChat           func(io.Writer, config.Config, livechat.Source, app.ClientOptions) error
+	newLiveTokenValidator func() auth.TokenValidator
 }
 
 // doctorDeps runs the read-only doctor checks.

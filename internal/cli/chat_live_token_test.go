@@ -11,10 +11,10 @@ import (
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -37,7 +37,7 @@ func TestLiveChatTokenValidationMissingScopeStopsBeforeClient(t *testing.T) {
 	r.newLiveTokenValidator = func() auth.TokenValidator {
 		return fakeValidator
 	}
-	r.newChatSource = func(context.Context, config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
+	r.newChatSource = func(context.Context, config.Config, *runtimeauth.Manager, debuglog.Logger, livechat.Recorder) (livechat.Source, error) {
 		t.Fatal("newChatSource called after definitive token validation failure")
 		return nil, nil
 	}
@@ -86,7 +86,7 @@ func TestLiveChatTokenValidationHintsWhenEnvTokenShadowsStoredCredentials(t *tes
 	r.newLiveTokenValidator = func() auth.TokenValidator {
 		return fakeValidator
 	}
-	r.newChatSource = func(context.Context, config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
+	r.newChatSource = func(context.Context, config.Config, *runtimeauth.Manager, debuglog.Logger, livechat.Recorder) (livechat.Source, error) {
 		t.Fatal("newChatSource called after definitive token validation failure")
 		return nil, nil
 	}
@@ -126,7 +126,7 @@ func TestLiveChatTokenValidationTransientFailureWarnsAndContinues(t *testing.T) 
 		return fakeValidator
 	}
 	fakeClient := livechattest.NewFake(1)
-	r.newChatSource = func(context.Context, config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
+	r.newChatSource = func(context.Context, config.Config, *runtimeauth.Manager, debuglog.Logger, livechat.Recorder) (livechat.Source, error) {
 		return fakeClient, nil
 	}
 	r.runLiveChat = func(stdout io.Writer, _ config.Config, client livechat.Source, _ app.ClientOptions) error {

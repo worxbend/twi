@@ -255,8 +255,15 @@ Live Twitch observation parity requires controlled credentialed validation.
 
 `internal/chatservice` owns live readiness, bounded ingestion, reconnect gaps,
 and periodic auth checks. Its reader port requires Connect/Close only; EventSub
-does not pretend to send. `internal/runtimeauth` validates capability scopes and
-coordinates token rotation using private account locks. `internal/sendquota`
+does not pretend to send. Each consumer sets its reconnect budget: headless
+`consume` and `record` keep five attempts (about 8 s of backoff, then exit 4
+for their service manager to restart them), while the TUI reconnects with
+backoff capped at 16 s until the user quits. An authentication failure or a
+terminal reader error ends either at once. `internal/runtimeauth` validates
+capability scopes and coordinates token rotation using private account locks.
+A live IRC chat has one token manager, built by bootstrap and shared by its
+IRC connections, its Helix features and the `--allow-send` sender, so a
+single-use refresh token one of them rotates is the one the others use next. `internal/sendquota`
 reserves global/account and canonical channel permits before producer/TUI sends.
 `internal/history/sqlite` owns private SQLite WAL transactions, deduplication, retention,
 moderation redaction, coverage, and opaque cursors. `internal/automation` owns

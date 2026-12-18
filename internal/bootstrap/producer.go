@@ -26,32 +26,44 @@ func (w wiring) newProducerDelivery(ctx context.Context, cfg config.Config, stat
 	if s.Auth == automation.AuthorizationApp {
 		return w.newAppProducerDelivery(ctx, cfg, s)
 	}
-	return newUserProducerDelivery(ctx, w.deliveryAuth(cfg, status, s), helix.ClientConfig{ClientID: cfg.Twitch.ClientID, Endpoint: w.endpoints.helix}, irc.ProducerConfig{Quota: w.quota}, s)
+	manager := s.Session
+	if manager == nil {
+		manager = w.deliveryAuth(cfg, status, s)
+	}
+	return newUserProducerDelivery(ctx, manager, helix.ClientConfig{ClientID: cfg.Twitch.ClientID, Endpoint: w.endpoints.helix}, irc.ProducerConfig{Quota: w.quota}, s)
 }
 
-// deliveryAuth is the token manager of the user-token delivery s selects.
-// s.Secrets, when set, learns the starting credentials and, as readerAuth's
-// sink does, every token the manager installs before it installs it.
+// deliveryAuth is the token manager of the user-token delivery s selects,
+// when it sends for no chat session. s.Secrets, when set, learns the starting
+// credentials and, as readerAuth's sink does, every token the manager
+// installs before it installs it.
 func (w wiring) deliveryAuth(cfg config.Config, status credentials.Resolution, s cli.DeliverySettings) *runtimeauth.Manager {
-	required := []auth.Scope{auth.ScopeUserWriteChat}
-	if s.Transport == automation.TransportIRC {
-		required = []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}
-	}
-	authConfig := w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...)
 	if s.Secrets != nil {
-		starting := authConfig.Credentials
+		starting := cfg.Twitch.TokenCredentials()
 		s.Secrets.AddSecrets(starting.OAuthToken, starting.RefreshToken, starting.ClientSecret)
-		learnInstalledTokens(&authConfig, s.Secrets)
 	}
-	return runtimeauth.New(authConfig)
+	return w.newTokenManager(cfg, status, s.Secrets, deliveryScopes(s)...)
 }
 
-// newUserProducerDelivery builds a user-token delivery on hc and ic, which a test points at fakes.
+// deliveryScopes are the scopes the user-token delivery s selects needs.
+func deliveryScopes(s cli.DeliverySettings) []auth.Scope {
+	if s.Transport == automation.TransportIRC {
+		return []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}
+	}
+	return []auth.Scope{auth.ScopeUserWriteChat}
+}
+
+// newUserProducerDelivery builds a user-token delivery on hc and ic, which a
+// test points at fakes. A chat session's manager requires only the scopes
+// chat needs, so the delivery checks its own once the token validates.
 func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, hc helix.ClientConfig, ic irc.ProducerConfig, s cli.DeliverySettings) (*producer.Service, error) {
 	setup, cancel := context.WithTimeout(ctx, s.ConnectTimeout)
 	defer cancel()
 	if err := manager.Validate(setup); err != nil {
 		return nil, err
+	}
+	if missing := auth.MissingScopes(manager.Scopes(), deliveryScopes(s)); len(missing) > 0 {
+		return nil, &runtimeauth.ScopeMissingError{Missing: missing}
 	}
 	hc = helixSendConfig(hc, manager.Token, s)
 	config := producerConfig(manager, moderatorProof{manager, helix.NewModeratedChannelsClient(hc)}, hc, ic.Quota, s)

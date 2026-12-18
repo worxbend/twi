@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -51,6 +52,19 @@ func TestNewDataReaderSelectsTransport(t *testing.T) {
 				t.Fatalf("newDataReader = %v, %v; want %d selected channels", service, err, tt.channels)
 			}
 		})
+	}
+}
+
+// RUN-6: the TUI's EventSub reader reconnects until the user quits; a
+// headless reader keeps chatservice's default budget, so consume and record
+// still exit after five failed reconnects.
+func TestReaderReconnectsUntilQuitOnlyWhenInteractive(t *testing.T) {
+	t.Parallel()
+	if got := readerReconnects(cli.ReaderRequest{Interactive: true}); got != math.MaxInt {
+		t.Errorf("interactive reader budget = %d, want math.MaxInt", got)
+	}
+	if got := readerReconnects(cli.ReaderRequest{}); got != 0 {
+		t.Errorf("headless reader budget = %d, want 0, chatservice's default", got)
 	}
 }
 
@@ -233,12 +247,11 @@ func TestEventSubFactoryClassifiesHelixAuthFailures(t *testing.T) {
 }
 
 // A reader's token manager registers every token it installs on
-// req.Secrets before installing it, as the live IRC holder does: a refresh
-// grant's tokens and saved tokens another process wrote. The chat session
-// is that sink, so its debug log never prints a rotated token bare.
+// req.Secrets before installing it, and the live chat's on its sink: a
+// refresh grant's tokens and saved tokens another process wrote. The chat
+// session is that sink, so its debug log never prints a rotated token bare.
 func TestReaderAuthRegistersInstalledTokensOnSecrets(t *testing.T) {
 	t.Parallel()
-	const grantedAccess, grantedRefresh = "grantedaccessfixture", "grantedrefreshfixture"
 	const adoptedAccess, adoptedRefresh = "adoptedaccessfixture", "adoptedrefreshfixture"
 	for _, tt := range []struct {
 		name   string
@@ -254,38 +267,59 @@ func TestReaderAuthRegistersInstalledTokensOnSecrets(t *testing.T) {
 			return credentials.Resolution{Source: credentials.SourceStore, Store: store}
 		}, tokens: []string{adoptedAccess, adoptedRefresh}},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			mux := http.NewServeMux()
-			mux.HandleFunc("POST /token", func(w http.ResponseWriter, _ *http.Request) {
-				fmt.Fprintf(w, `{"access_token":%q,"refresh_token":%q,"expires_in":3600,"token_type":"bearer"}`, grantedAccess, grantedRefresh)
+		for _, build := range []struct {
+			name    string
+			manager func(w wiring, cfg config.Config, status credentials.Resolution, sink credentials.SecretSink) *runtimeauth.Manager
+		}{
+			{name: "reader", manager: func(w wiring, cfg config.Config, status credentials.Resolution, sink credentials.SecretSink) *runtimeauth.Manager {
+				return w.readerAuth(cfg, status, cli.ReaderRequest{Transport: automation.TransportEventSub, Secrets: sink})
+			}},
+			{name: "live chat", manager: wiring.newChatAuth},
+		} {
+			t.Run(build.name+"/"+tt.name, func(t *testing.T) {
+				t.Parallel()
+				assertInstalledTokensLearned(t, build.manager, tt.status(t), tt.tokens)
 			})
-			mux.HandleFunc("GET /validate", func(w http.ResponseWriter, _ *http.Request) {
-				fmt.Fprint(w, `{"client_id":"client","login":"reader","user_id":"1","scopes":["user:read:chat"],"expires_in":3600}`)
-			})
-			server := httptest.NewServer(mux)
-			defer server.Close()
-			w := testState(t)
-			w.endpoints.oauthToken, w.endpoints.oauthValidate = server.URL+"/token", server.URL+"/validate"
-			cfg := config.Default()
-			cfg.Twitch = config.TwitchConfig{Username: "reader", ClientID: "client", OAuthToken: "oauth:startupaccess", RefreshToken: "startuprefresh"}
-			var buf bytes.Buffer
-			logger := debuglog.New(&buf, debuglog.Options{Enabled: true})
+		}
+	}
+}
 
-			manager := w.readerAuth(cfg, tt.status(t), cli.ReaderRequest{Transport: automation.TransportEventSub, Secrets: logger})
-			if err := manager.Refresh(context.Background()); err != nil {
-				t.Fatalf("Refresh returned error: %v", err)
-			}
-			logger.Log(context.Background(), "test.installed_token", debuglog.Err("error", errors.New("rejected "+strings.Join(tt.tokens, " "))))
+// grantedAccess and grantedRefresh are what assertInstalledTokensLearned's
+// token endpoint grants.
+const grantedAccess, grantedRefresh = "grantedaccessfixture", "grantedrefreshfixture"
 
-			if got := manager.Credentials().OAuthToken.Reveal(); got != "oauth:"+tt.tokens[0] {
-				t.Fatal("manager did not install the expected access token")
-			}
-			for _, token := range tt.tokens {
-				if strings.Contains(buf.String(), token) {
-					t.Error("debug log contains an installed token unredacted")
-				}
-			}
-		})
+// assertInstalledTokensLearned refreshes the manager build makes over status
+// and checks that its sink learned tokens, the ones it installs, first.
+func assertInstalledTokensLearned(t *testing.T, build func(wiring, config.Config, credentials.Resolution, credentials.SecretSink) *runtimeauth.Manager, status credentials.Resolution, tokens []string) {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /token", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"access_token":%q,"refresh_token":%q,"expires_in":3600,"token_type":"bearer"}`, grantedAccess, grantedRefresh)
+	})
+	mux.HandleFunc("GET /validate", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"client_id":"client","login":"reader","user_id":"1","scopes":["user:read:chat","chat:read","chat:edit"],"expires_in":3600}`)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	w := testState(t)
+	w.endpoints.oauthToken, w.endpoints.oauthValidate = server.URL+"/token", server.URL+"/validate"
+	cfg := config.Default()
+	cfg.Twitch = config.TwitchConfig{Username: "reader", ClientID: "client", OAuthToken: "oauth:startupaccess", RefreshToken: "startuprefresh"}
+	var buf bytes.Buffer
+	logger := debuglog.New(&buf, debuglog.Options{Enabled: true})
+
+	manager := build(w, cfg, status, logger)
+	if err := manager.Refresh(context.Background()); err != nil {
+		t.Fatalf("Refresh returned error: %v", err)
+	}
+	logger.Log(context.Background(), "test.installed_token", debuglog.Err("error", errors.New("rejected "+strings.Join(tokens, " "))))
+
+	if got := manager.Credentials().OAuthToken.Reveal(); got != "oauth:"+tokens[0] {
+		t.Fatal("manager did not install the expected access token")
+	}
+	for _, token := range tokens {
+		if strings.Contains(buf.String(), token) {
+			t.Error("debug log contains an installed token unredacted")
+		}
 	}
 }

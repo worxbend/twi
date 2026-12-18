@@ -15,6 +15,7 @@ import (
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/paths"
+	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -57,22 +58,7 @@ func newRunner(deps Dependencies, environ []string) *runner {
 			return lockCredentialStore(ctx, paths.FromEnviron(r.environ), store, action)
 		},
 	}
-	r.chatDeps = chatDeps{
-		notifier: deps.Notifier,
-		newChatSource: func(ctx context.Context, cfg config.Config, holder *credentials.Holder, logger debuglog.Logger, credentialStatus credentials.Resolution, recorder livechat.Recorder) (livechat.Source, error) {
-			source, err := livechat.NewIRCSource(ctx, deps.NewChatTransport(cfg, holder, logger, credentialStatus), parse.ChannelKeys(cfg.Chat.DefaultChannels), recorder, logger)
-			if err != nil {
-				return nil, err
-			}
-			return source, nil
-		},
-		newLiveClientOptionsWithHolder: deps.NewLiveClientOptions,
-		runLiveChat: func(w io.Writer, cfg config.Config, source livechat.Source, opts app.ClientOptions) error {
-			opts.Preferences = cfg.PreferencesFile()
-			return shellExit(app.RunClientWithOptions(w, cfg, source, r.withNotifier(opts)))
-		},
-		newLiveTokenValidator: func() auth.TokenValidator { return r.newDoctorTokenValidator() },
-	}
+	r.chatDeps = newChatDeps(r, deps)
 	r.doctorDeps = newDoctorDeps(r, deps.NewTokenValidator)
 	r.loginDeps = loginDeps{
 		newLoginFlow: func() auth.LoginFlow {
@@ -93,6 +79,28 @@ func newRunner(deps Dependencies, environ []string) *runner {
 		browserExitGracePeriod: 500 * time.Millisecond,
 	}
 	return r
+}
+
+// newChatDeps wires the chat seams. The default shell reads r's notifier and
+// doctor validator when it runs.
+func newChatDeps(r *runner, deps Dependencies) chatDeps {
+	return chatDeps{
+		notifier:    deps.Notifier,
+		newChatAuth: deps.NewChatAuth,
+		newChatSource: func(ctx context.Context, cfg config.Config, manager *runtimeauth.Manager, logger debuglog.Logger, recorder livechat.Recorder) (livechat.Source, error) {
+			source, err := livechat.NewIRCSource(ctx, deps.NewChatTransport(cfg, manager, logger), parse.ChannelKeys(cfg.Chat.DefaultChannels), recorder, logger)
+			if err != nil {
+				return nil, err
+			}
+			return source, nil
+		},
+		newLiveClientOptions: deps.NewLiveClientOptions,
+		runLiveChat: func(w io.Writer, cfg config.Config, source livechat.Source, opts app.ClientOptions) error {
+			opts.Preferences = cfg.PreferencesFile()
+			return shellExit(app.RunClientWithOptions(w, cfg, source, r.withNotifier(opts)))
+		},
+		newLiveTokenValidator: func() auth.TokenValidator { return r.newDoctorTokenValidator() },
+	}
 }
 
 // newDoctorDeps wires the doctor seams. The report reads r's environment,

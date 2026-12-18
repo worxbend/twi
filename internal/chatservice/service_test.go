@@ -685,7 +685,14 @@ var runScenarios = []runScenario{
 }
 
 func TestRunEventSequences(t *testing.T) {
-	for _, sc := range runScenarios {
+	testRunScenarios(t, runScenarios)
+}
+
+// testRunScenarios runs each scenario in its own bubble and compares the
+// trace with the one it wants.
+func testRunScenarios(t *testing.T, scenarios []runScenario) {
+	t.Helper()
+	for _, sc := range scenarios {
 		t.Run(sc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				got := runPinned(t, sc)

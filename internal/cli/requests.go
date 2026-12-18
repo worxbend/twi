@@ -6,6 +6,7 @@ import (
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/runtimeauth"
 )
 
 // ReaderRequest is what opening a headless chat reader needs. Data commands
@@ -15,6 +16,10 @@ import (
 // Secrets, when not nil, learns the credentials the reader loads and every
 // token its refreshes install, before the reader uses them, so the caller's
 // debug log and error output can redact them.
+//
+// Interactive marks the TUI's reader: it reconnects until the user quits,
+// where a headless reader gives up after chatservice's default budget and
+// its command exits (ADR 0010).
 type ReaderRequest struct {
 	Account        string
 	Channels       []string
@@ -22,6 +27,7 @@ type ReaderRequest struct {
 	Transport      automation.Transport
 	ConnectTimeout time.Duration
 	AllowPartial   bool
+	Interactive    bool
 	Secrets        credentials.SecretSink
 }
 
@@ -40,6 +46,11 @@ func readerRequest(o dataOptions, transport automation.Transport, allowPartial b
 // Secrets, when not nil, learns the credentials a user-token delivery loads
 // and every token its refreshes install, before the delivery uses them, so
 // the caller's debug log and error output can redact them.
+//
+// Session, when not nil, is the token manager of the live chat the delivery
+// sends for, over the same credential resolution: a user-token delivery uses
+// it instead of building a second manager over the same refresh token, so a
+// refresh either of them makes is the token both use next (ADR 0010).
 type DeliverySettings struct {
 	Transport                                   automation.Transport
 	Auth                                        automation.Authorization
@@ -48,6 +59,7 @@ type DeliverySettings struct {
 	Rate                                        RateMode
 	MinInterval, RequestTimeout, ConnectTimeout time.Duration
 	Secrets                                     credentials.SecretSink
+	Session                                     *runtimeauth.Manager
 }
 
 // deliverySettings is the delivery produce's flags select.

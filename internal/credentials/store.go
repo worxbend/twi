@@ -4,7 +4,14 @@ import (
 	"context"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/secret"
 )
+
+// SecretSink learns secrets it must redact from then on. debuglog.Logger is
+// one.
+type SecretSink interface {
+	AddSecrets(...secret.Secret)
+}
 
 // Store is the port to one saved-credential store: the default store or a
 // named account's (ADR 0010). Implementations keep raw token values out of

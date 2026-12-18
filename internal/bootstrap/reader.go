@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"time"
@@ -175,43 +176,31 @@ func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Re
 	if err != nil {
 		return nil, err
 	}
-	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: req.AllowPartial, Factory: factory, Channels: selected, ConnectTimeout: req.ConnectTimeout, Validate: manager.Validate})
+	return chatservice.New(chatservice.Config{Identity: manager.Identity, AllowPartial: req.AllowPartial, Factory: factory, Channels: selected, ConnectTimeout: req.ConnectTimeout, Validate: manager.Validate, MaxReconnects: readerReconnects(req)})
 }
 
 // readerAuth is the token manager of the reader req selects. req.Secrets,
 // when set, learns every token the manager can install before it installs
-// it, as the live IRC session's holder does: a refresh grant's tokens and
+// it, as the live chat's manager's sink does: a refresh grant's tokens and
 // the saved tokens another process wrote.
 func (w wiring) readerAuth(cfg config.Config, credentialStatus credentials.Resolution, req cli.ReaderRequest) *runtimeauth.Manager {
 	required := []auth.Scope{auth.ScopeChatRead}
 	if req.Transport == automation.TransportEventSub {
 		required = []auth.Scope{auth.ScopeUserReadChat}
 	}
-	authConfig := w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, credentialStatus, required...)
-	if req.Secrets != nil {
-		learnInstalledTokens(&authConfig, req.Secrets)
-	}
-	return runtimeauth.New(authConfig)
+	return w.newTokenManager(cfg, credentialStatus, req.Secrets, required...)
 }
 
-// learnInstalledTokens wraps authConfig's Refresh and Reload, the only
-// sources of tokens a runtimeauth.Manager installs, so sink learns each
-// token they return.
-func learnInstalledTokens(authConfig *runtimeauth.Config, sink credentials.SecretSink) {
-	if refresh := authConfig.Refresh; refresh != nil {
-		authConfig.Refresh = func(ctx context.Context, creds auth.TokenCredentials) (auth.RefreshResult, error) {
-			result, err := refresh(ctx, creds)
-			sink.AddSecrets(result.AccessToken, result.RefreshToken)
-			return result, err
-		}
+// readerReconnects is the reconnect budget of the reader req selects. An
+// interactive reader, the TUI's, retries until the user quits, so a network
+// outage does not end chat (ADR 0010). A headless one keeps chatservice's
+// default of five attempts, which an outage of about 8 s uses up: consume and
+// record then exit 4, and their supervisor restarts them (docs/operations.md).
+func readerReconnects(req cli.ReaderRequest) int {
+	if req.Interactive {
+		return math.MaxInt
 	}
-	if reload := authConfig.Reload; reload != nil {
-		authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {
-			latest, err := reload(ctx)
-			sink.AddSecrets(latest.OAuthToken, latest.RefreshToken, latest.ClientSecret)
-			return latest, err
-		}
-	}
+	return 0
 }
 
 func headlessIRCConfig(manager *runtimeauth.Manager, channels []string) irc.Config {

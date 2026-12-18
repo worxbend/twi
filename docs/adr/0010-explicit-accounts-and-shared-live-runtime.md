@@ -72,3 +72,29 @@ Tests cover parallel dependency overrides, explicit-account precedence, missing
 accounts, private files and symlinks, session cancellation/close ownership,
 producer acknowledgement/retry boundaries, read-only replay/follow/moderation,
 recording before display overflow, and shared-runtime manual replacement.
+
+## Amendment 2026-12-18 (MT-09)
+
+A live IRC chat builds one `runtimeauth.Manager` for its account. Its IRC
+transports, the Helix clients behind the chat UI's Twitch features and the
+acknowledged sender that `--allow-send` adds all use that manager, so a
+refresh made by any of them is the one the next IRC connection logs in
+with. Twitch's refresh tokens are single use: with environment credentials,
+which are never saved, a second manager over the same refresh token failed
+the next refresh after the sender's first one. The sender shares the
+session's manager only when it sends as the session's account and credential
+resolution. Where the sender resolves an account of its own, as on
+`chat --history`, it keeps its own manager, as before. The delivery checks
+`user:write:chat` (or `chat:edit` for IRC sends) itself, because the chat
+manager requires only the scopes chat reads with. `credentials.Holder`, which
+copied refreshed tokens between the IRC transport and the Helix clients, is
+removed.
+
+The reconnect budget is a per-consumer setting, not a property of the shared
+runtime. `chatservice.Config.MaxReconnects` defaults to five attempts, which
+headless `consume` and `record` keep: they exit 4 when an outage of about 8 s
+uses them up, and their service manager restarts them. The terminal UI, IRC
+and EventSub alike, passes `math.MaxInt` and reconnects with the same backoff,
+capped at 16 s, until the user quits; it no longer needs a manual reconnect
+after a longer outage. An authentication failure or a reader's terminal error
+still ends the session at once, whatever the budget.

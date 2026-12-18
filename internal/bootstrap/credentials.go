@@ -24,6 +24,37 @@ func (w wiring) newRuntimeAuthConfig(creds auth.TokenCredentials, cfg config.Con
 	return authConfig
 }
 
+// newTokenManager is the runtimeauth manager of cfg's credentials as status
+// resolved them, needing required. secrets, when not nil, learns every token
+// the manager installs before it installs it (learnInstalledTokens).
+func (w wiring) newTokenManager(cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink, required ...auth.Scope) *runtimeauth.Manager {
+	authConfig := w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...)
+	if secrets != nil {
+		learnInstalledTokens(&authConfig, secrets)
+	}
+	return runtimeauth.New(authConfig)
+}
+
+// learnInstalledTokens wraps authConfig's Refresh and Reload, the only
+// sources of tokens a runtimeauth.Manager installs, so sink learns each
+// token they return before the manager installs it (SEC-005).
+func learnInstalledTokens(authConfig *runtimeauth.Config, sink credentials.SecretSink) {
+	if refresh := authConfig.Refresh; refresh != nil {
+		authConfig.Refresh = func(ctx context.Context, creds auth.TokenCredentials) (auth.RefreshResult, error) {
+			result, err := refresh(ctx, creds)
+			sink.AddSecrets(result.AccessToken, result.RefreshToken)
+			return result, err
+		}
+	}
+	if reload := authConfig.Reload; reload != nil {
+		authConfig.Reload = func(ctx context.Context) (auth.TokenCredentials, error) {
+			latest, err := reload(ctx)
+			sink.AddSecrets(latest.OAuthToken, latest.RefreshToken, latest.ClientSecret)
+			return latest, err
+		}
+	}
+}
+
 // configureStoredRuntimeAuth enables coordinated refresh only for the active
 // saved token, under the store's lock that login and logout also take.
 func configureStoredRuntimeAuth(authConfig *runtimeauth.Config, cfg config.Config, status credentials.Resolution) {

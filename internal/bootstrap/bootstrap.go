@@ -24,6 +24,7 @@ func Dependencies(environ []string) cli.Dependencies {
 	return cli.Dependencies{
 		NewReader:                 w.newDataReader,
 		OpenDelivery:              w.newProducerDelivery,
+		NewChatAuth:               w.newChatAuth,
 		NewChatTransport:          w.liveIRCTransportFactory,
 		NewLiveClientOptions:      newLiveClientOptions,
 		NewTokenValidator:         newTokenValidator,

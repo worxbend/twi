@@ -81,7 +81,7 @@ var exitPins = []exitPin{
 	}},
 	{name: "chat IRC TUI failure fails internally", want: 1, stderr: "live chat: terminal gone", args: func(t *testing.T, r *runner) []string {
 		withLiveToken(t, r, auth.TokenValidationValid)
-		r.newChatSource = func(context.Context, config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
+		r.newChatSource = func(context.Context, config.Config, *runtimeauth.Manager, debuglog.Logger, livechat.Recorder) (livechat.Source, error) {
 			return livechattest.NewFake(1), nil
 		}
 		withFailingTUI(r)

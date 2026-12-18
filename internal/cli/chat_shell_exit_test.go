@@ -14,10 +14,10 @@ import (
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
+	"github.com/worxbend/twi/internal/runtimeauth"
 )
 
 func TestShellExitDropsRefusedFrameWrites(t *testing.T) {
@@ -55,7 +55,7 @@ func TestChatShellEndedBySignalPrintsNothing(t *testing.T) {
 	}{
 		{name: "live IRC", args: func(t *testing.T, r *runner) []string {
 			withLiveToken(t, r, auth.TokenValidationValid)
-			r.newChatSource = func(context.Context, config.Config, *credentials.Holder, debuglog.Logger, credentials.Resolution, livechat.Recorder) (livechat.Source, error) {
+			r.newChatSource = func(context.Context, config.Config, *runtimeauth.Manager, debuglog.Logger, livechat.Recorder) (livechat.Source, error) {
 				return livechattest.NewFake(1), nil
 			}
 			return liveChatArgs(t)
