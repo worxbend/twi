@@ -136,80 +136,6 @@ report their build revision and `development` unless an explicit version is supp
   channels are open than the pane can show, and a click selects the channel
   drawn under the cursor. Before, only the first screenful was drawn, so the
   highlight could move off screen.
-
-### Security
-
-- `twi chat --allow-send` redacts the tokens its sender installs on a
-  refresh, or adopts from another process's save, from the debug log, as it
-  already did for the reader's. History and EventSub chat redact them from
-  errors on stderr too. Before, a token the sender rotated could print bare.
-- The tab bar drops the same control and bidi characters as chat text. A
-  right-to-left override in the signed-in login or the channel name no longer
-  reaches the terminal, and control bytes are removed rather than shown as a
-  replacement character.
-- Saved credentials are refused when the credential file or its directory
-  belongs to another user, root included (unless twi runs as root): loading
-  fails before reading, and the error prints the `sudo chown` fix. `twi
-  login` still installs a new file you own over such a file, `twi logout`
-  and `twi account remove NAME` still delete it, and `twi account list`
-  reports it as a skipped entry. A container that runs as a different uid
-  than the file's owner must chown the file or log in again.
-- The `twi login` code exchange and the token refresh no longer follow an
-  HTTP redirect from the Twitch token endpoint, which would have replayed the
-  client secret and refresh token to the new host. A token response over
-  4 KiB is refused (the refresh accepted up to 64 KiB).
-- **Signed release provenance:** tagged releases now carry a GitHub build
-  provenance attestation for every asset; verify with `gh attestation verify`.
-- OAuth login errors strip terminal escape and bidi control characters from
-  Twitch responses and callback text, and cap that text at 256 characters.
-- `twi login` errors and `twi doctor` lines strip terminal control characters
-  before redacting secrets. Redaction no longer eats the word after "code:" or
-  "state:" in prose, so a failed token exchange reads "exchange Twitch OAuth
-  code: Twitch returned HTTP 400". Credential values in every key form stay
-  redacted.
-- `twi chat`, `twi login` and `twi doctor` warn when `config.toml` holds a
-  token or client secret but is readable by group/other, and print the
-  `chmod 600` fix. The file still loads.
-- `twi login`'s localhost callback now rejects a request whose OAuth state or
-  Host does not match with `400`, so a forged request can no longer block the
-  real Twitch redirect. The callback server also bounds read, write and idle
-  time at 10 seconds and sends `Cache-Control: no-store` and
-  `Referrer-Policy: no-referrer`.
-- A failed manual chat reconnect returns an error whose text has the OAuth
-  token redacted, so logging it can no longer leak the token. The status bar
-  message is unchanged.
-- `twi chat` redacts the OAuth token from the error it prints and logs when
-  the live chat source fails to start. The rest of the message, including an
-  auth failure's login hint, is unchanged.
-- `twi chat` prints `[redacted]` in place of a "start Twitch IRC chat" or
-  "live chat" error whose text carries a credential pair such as
-  `access_token=` or URL user info. Before, those two errors printed raw.
-- The project website sets a strict Content-Security-Policy (same-origin
-  only, no inline script or style, Trusted Types required), and
-  `scripts/check-site.py` fails on inline code that the policy would block.
-- The Stream Info, Stream Markers, clip and category search errors redact
-  OAuth tokens and bearer credentials instead of showing the raw Twitch
-  error. A rejected login on those screens and the follow list now says "run
-  `twi login`" instead of the chat connection's IRC hint.
-- `twi login` errors, chat and Twitch API errors, and `twi doctor` now redact
-  the token in an `Authorization: OAuth <token>` header, in any letter case
-  and as a quoted JSON pair. Before, only the debug log did.
-- `twi logout` and `twi account remove` send Twitch the bare access token.
-  After any refresh the saved token carries the IRC `oauth:` prefix, which
-  Twitch called invalid, so logout redeemed the refresh token and revoked only
-  the fresh token, leaving the saved one live until it expired.
-- A token refresh saves its rotation only over the token it replaced. If the
-  saved credentials changed meanwhile, it keeps them and the session adopts
-  them, so a `twi login` of another account during a refresh can no longer
-  end up holding the first account's tokens under the new identity. `twi
-  login` (when saving) and `twi logout` (read, revoke, delete) now take the
-  same per-store lock as the refresh, so logout can no longer revoke an old
-  token, call the grant "already invalid" and delete the record while a
-  session's fresh tokens stay live. `twi logout` exits 7 when it cannot take
-  that lock.
-
-### Fixed
-
 - The channel and category pickers keep the typed query in their header while
   a request is in flight or after it failed. "loading follows...",
   "searching...", errors and the missing-credentials note now sit in a muted
@@ -472,9 +398,14 @@ report their build revision and `development` unless an explicit version is supp
 - **`twi chat --allow-send` token refresh:** the acknowledged sender now
   reloads and saves rotated tokens for your saved login, and a configured
   token identical to the saved one no longer counts as overriding it.
-- **Patched Go toolchain:** builds now use Go 1.27.4, which fixes reachable
-  standard-library vulnerabilities GO-2026-6859 (`net/http`) and GO-2026-6809
-  (`crypto/x509`).
+- **Patched Go toolchain:** builds now use Go 1.27.5. It fixes reachable
+  standard-library vulnerabilities GO-2026-6859 (`net/http`), GO-2026-6809
+  (`crypto/x509`) and GO-2026-7038 (`encoding/json`). GO-2026-7038 matters
+  because twi decodes untrusted JSON from Twitch: a crafted response could
+  make decoding use memory out of proportion to its size. GO-2026-7049,
+  GO-2026-7051 and GO-2026-7052 (`net/http`) are also fixed; they are low risk
+  or do not apply to twi. GO-2026-7039 and GO-2026-7037 (`mime/multipart`)
+  sit in imported packages whose vulnerable code twi does not call.
 - `twi setup` validates default channels as Twitch logins and asks again on an
   invalid name instead of saving it; `" #beta"` now saves as `beta`. The wizard
   also redacts a credential-shaped config path.
@@ -581,6 +512,77 @@ report their build revision and `development` unless an explicit version is supp
   Before, the highlight was drawn on the first row while enter ran the
   last one, the channel picker's enter cancelled instead of opening a channel,
   and the category picker's enter cleared the category.
+
+### Security
+
+- `twi chat --allow-send` redacts the tokens its sender installs on a
+  refresh, or adopts from another process's save, from the debug log, as it
+  already did for the reader's. History and EventSub chat redact them from
+  errors on stderr too. Before, a token the sender rotated could print bare.
+- The tab bar drops the same control and bidi characters as chat text. A
+  right-to-left override in the signed-in login or the channel name no longer
+  reaches the terminal, and control bytes are removed rather than shown as a
+  replacement character.
+- Saved credentials are refused when the credential file or its directory
+  belongs to another user, root included (unless twi runs as root): loading
+  fails before reading, and the error prints the `sudo chown` fix. `twi
+  login` still installs a new file you own over such a file, `twi logout`
+  and `twi account remove NAME` still delete it, and `twi account list`
+  reports it as a skipped entry. A container that runs as a different uid
+  than the file's owner must chown the file or log in again.
+- The `twi login` code exchange and the token refresh no longer follow an
+  HTTP redirect from the Twitch token endpoint, which would have replayed the
+  client secret and refresh token to the new host. A token response over
+  4 KiB is refused (the refresh accepted up to 64 KiB).
+- **Signed release provenance:** tagged releases now carry a GitHub build
+  provenance attestation for every asset; verify with `gh attestation verify`.
+- OAuth login errors strip terminal escape and bidi control characters from
+  Twitch responses and callback text, and cap that text at 256 characters.
+- `twi login` errors and `twi doctor` lines strip terminal control characters
+  before redacting secrets. Redaction no longer eats the word after "code:" or
+  "state:" in prose, so a failed token exchange reads "exchange Twitch OAuth
+  code: Twitch returned HTTP 400". Credential values in every key form stay
+  redacted.
+- `twi chat`, `twi login` and `twi doctor` warn when `config.toml` holds a
+  token or client secret but is readable by group/other, and print the
+  `chmod 600` fix. The file still loads.
+- `twi login`'s localhost callback now rejects a request whose OAuth state or
+  Host does not match with `400`, so a forged request can no longer block the
+  real Twitch redirect. The callback server also bounds read, write and idle
+  time at 10 seconds and sends `Cache-Control: no-store` and
+  `Referrer-Policy: no-referrer`.
+- A failed manual chat reconnect returns an error whose text has the OAuth
+  token redacted, so logging it can no longer leak the token. The status bar
+  message is unchanged.
+- `twi chat` redacts the OAuth token from the error it prints and logs when
+  the live chat source fails to start. The rest of the message, including an
+  auth failure's login hint, is unchanged.
+- `twi chat` prints `[redacted]` in place of a "start Twitch IRC chat" or
+  "live chat" error whose text carries a credential pair such as
+  `access_token=` or URL user info. Before, those two errors printed raw.
+- The project website sets a strict Content-Security-Policy (same-origin
+  only, no inline script or style, Trusted Types required), and
+  `scripts/check-site.py` fails on inline code that the policy would block.
+- The Stream Info, Stream Markers, clip and category search errors redact
+  OAuth tokens and bearer credentials instead of showing the raw Twitch
+  error. A rejected login on those screens and the follow list now says "run
+  `twi login`" instead of the chat connection's IRC hint.
+- `twi login` errors, chat and Twitch API errors, and `twi doctor` now redact
+  the token in an `Authorization: OAuth <token>` header, in any letter case
+  and as a quoted JSON pair. Before, only the debug log did.
+- `twi logout` and `twi account remove` send Twitch the bare access token.
+  After any refresh the saved token carries the IRC `oauth:` prefix, which
+  Twitch called invalid, so logout redeemed the refresh token and revoked only
+  the fresh token, leaving the saved one live until it expired.
+- A token refresh saves its rotation only over the token it replaced. If the
+  saved credentials changed meanwhile, it keeps them and the session adopts
+  them, so a `twi login` of another account during a refresh can no longer
+  end up holding the first account's tokens under the new identity. `twi
+  login` (when saving) and `twi logout` (read, revoke, delete) now take the
+  same per-store lock as the refresh, so logout can no longer revoke an old
+  token, call the grant "already invalid" and delete the record while a
+  session's fresh tokens stay live. `twi logout` exits 7 when it cannot take
+  that lock.
 
 ### Changed
 

@@ -5,8 +5,8 @@ This document summarizes the development workflow and architecture for `twi`. It
 ## Current State
 
 - `PLAN.md` is the source of truth for architecture, milestones, and quality gates.
-- The current stable Go version was verified as `go1.27.4` on 2026-11-28.
-- The Go module uses `go 1.27.0` and `toolchain go1.27.4`.
+- The current stable Go version was verified as `go1.27.5` on 2026-12-18.
+- The Go module uses `go 1.27.0` and `toolchain go1.27.5`.
 - `govulncheck`, `staticcheck` and `deadcode` are pinned as Go module tools.
 - Use Go modules only. Do not use GOPATH workflows.
 - Ready behavior: a deterministic non-network Bubble Tea mock shell, config path/show commands, and text/initials/Unicode/badge/emote-token fallback rendering.

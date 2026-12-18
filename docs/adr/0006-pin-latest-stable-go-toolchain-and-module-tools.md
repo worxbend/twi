@@ -65,6 +65,33 @@ The `golang:1.27.4-bookworm` image exists on Docker Hub, and the Snap Store's
 back from 1.27/candidate to 1.27/stable. Module tools are unchanged. The
 2026-10-11 update above is retained as history.
 
+### 2026-12-18 update
+
+`go tool govulncheck ./...` reported four reachable standard-library
+vulnerabilities in `go1.27.4`: GO-2026-7052 (HTTP/2 trailer forwarding in
+`net/http/httputil.ReverseProxy`), GO-2026-7051 (IDNA processing in
+`net/http`), GO-2026-7049 (HTTP/2 pooling through an HTTPS proxy in
+`net/http`) and GO-2026-7038 (decoding in `encoding/json`). It also listed
+GO-2026-7039 (`mime/multipart`) and GO-2026-7037 (media-type parsing in
+`net/http` and `mime/multipart`) in imported packages whose vulnerable symbols
+twi does not call. `go1.27.5` fixes all six, and the
+[Go release feed](https://go.dev/dl/?mode=json) lists it as the latest stable
+release. The baseline is now `go 1.27.0` with `toolchain go1.27.5`.
+
+The `golang:1.27.5-bookworm` image exists on Docker Hub. The Snap Store's `go`
+1.27/stable channel has carried 1.27.5 on amd64 and arm64 since 2026-12-14.
+The snap build takes Go from that channel, and `override-build` requires it to
+match the `go.mod` toolchain exactly, so the stable channel can move past the
+pin and break the snap build. When it does, bump the pin to the channel's
+release rather than relaxing the check.
+
+Module tools were refreshed to `golang.org/x/vuln v1.11.0`,
+`honnef.co/go/tools v0.8.2` (staticcheck 2026.2.2) and
+`golang.org/x/tools v0.54.0` (deadcode). Through the shared module graph this
+also raised `golang.org/x/sys` to v0.51.0 and `golang.org/x/sync` to v0.25.0.
+The decision itself is unchanged; the 2026-11-28 update above is retained as
+history.
+
 - Run `go version` before implementation work that depends on the toolchain.
 - Run `go mod tidy` after dependency or tool changes.
 - Run `go fmt ./...`.

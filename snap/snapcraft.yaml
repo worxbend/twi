@@ -39,13 +39,14 @@ parts:
   twi:
     plugin: go
     source: .
-    # core24's golang-go apt package predates go.mod's `toolchain go1.27.4`;
-    # with GOTOOLCHAIN=auto that mismatch makes `go version` print a
-    # "downloading go1.27.4" message instead of a parseable version string,
-    # which fails snapcraft's go-plugin environment check. Source Go from the
-    # snap instead. As of 2026-11-28, 1.27/stable carries Go 1.27.4 on amd64
-    # and arm64, so the build uses stable again. If stable lags a future
-    # pinned toolchain, use 1.27/candidate until stable includes it.
+    # core24's golang-go apt package predates go.mod's `toolchain` line; with
+    # GOTOOLCHAIN=auto that mismatch makes `go version` print a "downloading"
+    # message instead of a parseable version string, which fails snapcraft's
+    # go-plugin environment check. Source Go from the go snap instead. Its
+    # 1.27/stable channel must carry exactly the toolchain pinned in go.mod:
+    # override-build fails when they differ. If stable lags a newly pinned
+    # toolchain, use 1.27/candidate until stable includes it; if stable moves
+    # past the pin, bump the go.mod toolchain and the Dockerfile to match.
     build-snaps:
       - go/1.27/stable
     build-environment:
@@ -55,6 +56,7 @@ parts:
       craftctl default
       expected=$(awk '$1 == "toolchain" {print $2}' go.mod)
       actual=$(go version | awk '{print $3}')
+      echo "snap go $actual, go.mod $expected"
       test "$actual" = "$expected"
       CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/worxbend/twi/internal/cli.buildVersion=$(craftctl get version)" -o "$CRAFT_PART_INSTALL/bin/twi" ./cmd/twi
     override-pull: |
