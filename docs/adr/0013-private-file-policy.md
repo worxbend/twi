@@ -192,7 +192,7 @@ file as 0666. Owner errors carry no chown hint on non-unix builds.
   or `CheckDir`. The `runtimeauth` refresh lock uses `EnsureDir` and
   `Lock` and reports privatefs's messages.
 
-## Amendment 2026-12-18 (MT-10): a held directory
+## Amendment 2026-12-18: a held directory
 
 The ancestor rule leaves one gap: callers checked a directory by path and
 then reopened files by path, so an entry above the leaf swapped between the
@@ -239,7 +239,7 @@ opened in the root the same way. Only an exclusive create never follows a
 symlink in `os.Root`, so `WriteAtomic`'s temp file and a lock file `Lock`
 creates need no such check.
 
-Until the MT-10 review, `Dir`'s locks opened the lock file by path and
+Until this amendment was reviewed, `Dir`'s locks opened the lock file by path and
 compared it with the root's entry only once the lock was taken. After a
 swap `Lock` waited for a holder of the replacement's lock until its context
 ended, created a missing lock file in the replacement, and `LockHeld`
@@ -298,7 +298,7 @@ user, and only root can make one, so six tests skip for a normal user:
 `TestListNamedAccountsSkipsAndReportsBadEntries` checks its foreign-owned
 account only as root.
 
-CI runs them as root since MT-11: the "Root-only private-file ownership
+CI runs them as root since 2026-12-18: the "Root-only private-file ownership
 tests" step of the `test` job in `.github/workflows/ci.yml` builds the
 `privatefs` and `storage` test binaries without privilege
 (`go test -c -o "$RUNNER_TEMP/privatefs.test" ./internal/privatefs`) and runs

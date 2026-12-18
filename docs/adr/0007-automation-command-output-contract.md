@@ -11,7 +11,7 @@ exit codes. Text output reuses terminal safety protections.
 Consequences: scripts can compose commands without terminal state. Output evolves
 additively within schema v1; incompatible meaning changes require a new version.
 
-## Amendment 2026-12-18 (MT-11): executable contract examples
+## Amendment 2026-12-18: executable contract examples
 
 The offline contract is also executable. `cmd/twi/testdata/script/*.txtar`
 are [testscript](https://pkg.go.dev/github.com/rogpeppe/go-internal/testscript)
@@ -27,7 +27,7 @@ the contract: a change that breaks one changes the contract and needs this
 ADR's versioning rule. Commands that reach Twitch, such as `doctor`, stay out
 of them.
 
-## Amendment 2026-12-18 (MT-14): history_session and history_backup
+## Amendment 2026-12-18: history_session and history_backup
 
 `twi history sessions` and `twi history backup` add two record types within
 schema version 1: `history_session`

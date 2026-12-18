@@ -62,7 +62,7 @@ The vocabulary for each context is defined in [the glossary](../glossary.md).
 The "Packages at `b7702a9`" column is a snapshot of that commit. Some files
 it names are gone: `cli/cli.go`, `cli/runtime_auth.go` and
 `cli/credential_holder.go`. Credential resolution now lives in
-`credentials` (T-107); the holder moved there too and is gone since MT-09.
+`credentials` (T-107); the holder moved there too and was removed on 2026-12-18.
 The runtimeauth and transport wiring lives in `bootstrap` (T-132).
 
 Relationships to keep explicit:
@@ -103,7 +103,7 @@ history storage change and must respect ADR 0007 and ADR 0008.
 | L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `config` for `TwitchConfig`; the earlier `credentials` -> `storage` sentinel exception was closed by moving `auth.ErrUnsupportedCredentialPlatform` to L1). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
 | L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits); `doctor` may import `config` (read-only checks). |
 | L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`). Never imports L3 or L5, with three declared exceptions for `app` and `app/widget` only, as their rows list: `config` (UI preference types; `app` takes `config.ShellSettings`, never `config.Config`), `assets` (`EmoteIndex`), `notify` (`Throttle` only, a pure rate limit, `app/widget`; delivery goes through app's `SystemNotifier` port, T-125). `app/<sub>` never imports `app`. |
-| L5 Composition | `bootstrap`, `cli`, `cli/parse`, `cli/account`, `cli/dataflags`, `cli/historycmd`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClientWithOptions` and `app.RunMockWithOptions`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` since T-205, see Composition root). `cli/parse` and `cli/account` hold the shared flag parser and the login, logout, account and setup commands (T-132); `cli/dataflags` holds what the data commands share and `cli/historycmd` the history commands (MT-08). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
+| L5 Composition | `bootstrap`, `cli`, `cli/parse`, `cli/account`, `cli/dataflags`, `cli/historycmd`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClientWithOptions` and `app.RunMockWithOptions`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` since T-205, see Composition root). `cli/parse` and `cli/account` hold the shared flag parser and the login, logout, account and setup commands (T-132); `cli/dataflags` holds what the data commands share and `cli/historycmd` the history commands (2026-12-18). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
 
 Amendment 2026-12-18: `termtext` measures and segments text with
 `github.com/charmbracelet/x/ansi` grapheme width instead of `uniseg`. lipgloss
@@ -153,7 +153,7 @@ now. The reason is one segmentation model, not upstream maintenance.
   already linked through x/ansi; it becomes a direct requirement, not a new
   module.
 - The `reveal` row keeps its uniseg deny. `termtext`, `textsafe`, `emoji` and
-  `display` stay separate packages. Since MT-16 no test imports uniseg
+  `display` stay separate packages. Since 2026-12-18 no test imports uniseg
   either: the width oracles measure with `termtext` and x/ansi, so uniseg is
   an `// indirect` requirement that lipgloss pulls in.
 
@@ -182,7 +182,7 @@ Known compromises:
   secrets through its own `SecretSink` port, so `credentials` does not
   import `debuglog`. The cli keeps flag parsing, printing and the login
   flows (`LoginService` is not extracted yet).
-  Amendment 2026-12-18 (MT-09): `credentials.Holder` is removed. A live
+  Amendment 2026-12-18: `credentials.Holder` is removed. A live
   chat's credentials are its one `runtimeauth.Manager`, which bootstrap
   builds (`cli.Dependencies.NewChatAuth`, or an EventSub chat's first
   reader into `cli.SessionAuth`, ADR 0010) and which its transports or
@@ -207,7 +207,7 @@ Amendment 2026-11-29 (T-132), as built:
   producer delivery (`OpenDelivery`), the live IRC transport
   (`NewChatTransport`), the chat UI's Helix features
   (`NewLiveClientOptions`), the token validator, the system notifier and
-  the history store openers. MT-09 added the live IRC chat's token manager
+  the history store openers. Since 2026-12-18 it also builds the live IRC chat's token manager
   (`NewChatAuth`): `NewChatTransport` takes the manager,
   `NewLiveClientOptions` takes its `Token`, and the chat's `OpenDelivery`
   receives it as `DeliverySettings.Session`. An EventSub chat's `NewReader`
@@ -243,7 +243,7 @@ parser, exit-code values and session-config load live in `internal/cli/parse`,
 which imports `theme` for the session-config color warnings. `cli` imports
 both. Neither imports `cli` or `bootstrap`. Nothing else imports them.
 
-Amendment 2026-12-18 (MT-08, `cli/dataflags`): `internal/cli` was 22 lines
+Amendment 2026-12-18 (`cli/dataflags`): `internal/cli` was 22 lines
 under its package-lines budget. What consume, record, produce and history
 share moved out unchanged into `internal/cli/dataflags`: the common data flags
 and their validation (`dataflags.Options`), the diagnostic writer, the
@@ -254,7 +254,7 @@ the diagnostic record, `history` for the storage sentinels, `twitch` for the
 channel rules and `output` for the checked writer. `cli` imports it; it
 imports neither `cli` nor `bootstrap`, and nothing else imports it.
 
-Amendment 2026-12-18 (MT-08, `cli/historycmd`): `twi history status`,
+Amendment 2026-12-18 (`cli/historycmd`): `twi history status`,
 `prune`, `upgrade` and `search` moved unchanged into
 `internal/cli/historycmd`, which now defines the store ports `ReadStore` and
 `WriteStore`; `cli.HistoryReadStore` and `cli.HistoryWriteStore` are aliases
@@ -268,7 +268,7 @@ existing-store writer openers only: no history command creates a store.
 and `output`; it imports neither `cli`, `bootstrap` nor `history/sqlite`, and
 only `cli` imports it.
 
-Amendment 2026-12-18 (MT-14, `history sessions` and `history backup`): the
+Amendment 2026-12-18 (`history sessions` and `history backup`): the
 two commands join `historycmd`, and its hooks gain `OpenSessions`, a
 read-only opener of the `historycmd.SessionStore` port (`history.SessionReader`
 plus `Close`; `cli.HistorySessionStore` aliases it), and `Backup`.
@@ -341,7 +341,7 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `bootstrap` | everything except `app` internals and `cmd/twi`; the only importer of `twitch/irc\|helix\|eventsub` and `history/sqlite` | all | `cmd/twi` |
 | `cmd/twi` | `cli`, `bootstrap` | none | everything else |
 | `goldentest` | none | none | everything internal; stdlib only, imported by `_test.go` files alone |
-| `automation/schematest` | none | jsonschema-go (`github.com/google/jsonschema-go`, MT-11) | everything internal, so `automation`'s own tests can import it; imported by `_test.go` files alone |
+| `automation/schematest` | none | jsonschema-go (`github.com/google/jsonschema-go`) | everything internal, so `automation`'s own tests can import it; imported by `_test.go` files alone |
 | any production file | | | any `*test` support package (`twitchtest`, `authtest`, `storagetest`, `livechattest`, `historytest`, `broadcasttest`, `adaptertest`, `goldentest`, `automation/schematest`, `archtest`) |
 
 Edges at `b7702a9` that this table denies are recorded as known violations,
@@ -379,7 +379,7 @@ T-095 moved the chat sources from `app` to `livechat`, and the translation
 went with them: `livechat` may import `automation/fromtwitch` until T-097's
 `capture.Recorder` observes `chatservice.Event` directly and the import
 leaves `livechat`. The IRC source logs failed rejoins; `livechat` imported `debuglog` for its
-`Logger` until MT-16 gave it a consumer-owned `DebugLogger`.
+`Logger` until it got a consumer-owned `DebugLogger` on 2026-12-18.
 The history source first read local history through a livechat-owned
 `HistoryFeed`, because `history` still linked SQLite; T-101 kept it, since
 `livechat -> history` would have made `app` reach `modernc.org/sqlite`
@@ -514,13 +514,13 @@ ADR:
   <= 15, parameters per function <= 5, non-test lines per package <= 3,750
   (4,000 until iteration 5 lowered it to just above the largest package
   without an entry), and operations per struct type <= 60
-  (`type-ops:<pkg>.<T>`, MT-16): its distinct method names plus the
+  (`type-ops:<pkg>.<T>`, since 2026-12-18): its distinct method names plus the
   package's non-test functions whose first parameter is `T` or `*T`.
   Checkpoint C6 is measured on `type-ops`, not `type-methods`: `app` keeps
   most `shellModel` behaviour in free functions over `*shellModel`, which a
   method count does not see, so turning a method into such a function no
   longer lowers the measure.
-- `coupling_test.go` (MT-11) counts, in the same walk, how often the
+- `coupling_test.go` counts, in the same walk, how often the
   `internal/app` tests outside `harness_test.go` reach past `shellHarness`
   into the model: `.m` selectors, `shellModel` type assertions,
   `shellHarness{}` literals, calls of the `newMockModel` and `newLiveModel`
@@ -533,7 +533,7 @@ ADR:
 Entries only ratchet down. A task that earns a lower value lowers the entry in
 the same commit.
 
-Amendment 2026-12-18 (MT-16): `app`, `livechat` and `twitch/irc` no longer
+Amendment 2026-12-18: `app`, `livechat` and `twitch/irc` no longer
 import `debuglog`. Each owns the logger interface it uses: `app.DebugLogger`
 (`Log`, `Enabled`), `livechat.DebugLogger` (`Log`) and `irc.DebugLogger`
 (`Log`, `AddSecrets`), and each treats a nil logger as a no-op;
@@ -548,7 +548,7 @@ one (`Default`, the `Load` functions), or dot-imports `config`.
 so `cli` hands the acknowledged Helix sender to the shell instead of
 wrapping the source in a type per source kind.
 
-Amendment 2026-12-18 (MT-11), test-only modules: a third-party module that
+Amendment 2026-12-18, test-only modules: a third-party module that
 only tests use still needs a home. `github.com/google/jsonschema-go` is
 imported by `automation/schematest` alone (its row above, enforced by
 `allowThirdParty`), and `github.com/rogpeppe/go-internal` (`testscript`) by

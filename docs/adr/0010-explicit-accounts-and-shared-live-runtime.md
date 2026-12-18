@@ -73,7 +73,7 @@ accounts, private files and symlinks, session cancellation/close ownership,
 producer acknowledgement/retry boundaries, read-only replay/follow/moderation,
 recording before display overflow, and shared-runtime manual replacement.
 
-## Amendment 2026-12-18 (MT-09)
+## Amendment 2026-12-18
 
 A live IRC chat builds one `runtimeauth.Manager` for its account. Its IRC
 transports, the Helix clients behind the chat UI's Twitch features and the

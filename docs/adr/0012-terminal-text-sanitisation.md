@@ -158,7 +158,7 @@ it. `adaptertest` is test support: production code must not import it
   new string field is left raw.
 - `internal/archtest` has a row for `internal/twitch/adaptertest`.
 
-## Amendment 2026-12-18 (MT-10)
+## Amendment 2026-12-18
 
 **Badge set and version are display fields.** A text badge label shows both
 (`[subscriber/12]`, `render.badgeName`). The IRC adapter already passed the
@@ -180,7 +180,7 @@ events themselves stay: `chatservice` reports its drop and malformed counts
 on every upstream event, and the IRC client stamps its last-event time from
 them, so removing them would change when both happen.
 
-## Amendment 2026-12-18 (MT-11): the identifier exemptions are a list
+## Amendment 2026-12-18: the identifier exemptions are a list
 
 **The identifier paths are named once.** `adaptertest.IdentifierPaths` lists
 the `twitch.Event` field paths, as `AssertDisplaySafe` names them, that
@@ -203,8 +203,8 @@ the render strip still applies when they are drawn.
 `FuzzWireLineIsDisplaySafe` (`internal/twitch/irc`) parses an arbitrary IRC
 wire line with `parseWireLine`, normalizes it, and calls `AssertDisplaySafe`
 with `IdentifierPaths` and the IRC raw maps (`RawTags`, `UserNotice.Params`)
-as exempt paths; its seeds include the malformed lines that panicked before
-MT-10. `FuzzNormalizeIsDisplaySafe` (`internal/twitch/eventsub`) does the
+as exempt paths; its seeds include malformed lines that used to panic the
+IRC parser. `FuzzNormalizeIsDisplaySafe` (`internal/twitch/eventsub`) does the
 same for an arbitrary subscription type and event payload. The escape tests
 stay: they fill every display field with `adaptertest.Hostile`, which random
 input rarely reaches.

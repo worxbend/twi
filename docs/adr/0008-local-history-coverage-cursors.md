@@ -112,7 +112,7 @@ covered by rule 1. With `--time-field event` a record whose event time is
 before the until can still be received after it; coverage describes
 observation time, so the follow cannot vouch for such late events.
 
-## Addendum (2026-12-18, MT-14): sessions and backups
+## Addendum (2026-12-18): sessions and backups
 
 Session listing (`twi history sessions`) is a read-only view over
 `capture_intervals`: a session is the intervals that share a session id,
