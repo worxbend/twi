@@ -1,6 +1,7 @@
 #!/bin/sh
-# modernc.org/sqlite supports only the modernc.org/libc and modernc.org/memory
-# versions its own go.mod pins (https://gitlab.com/cznic/sqlite/-/issues/177).
+# modernc.org/sqlite supports only the modernc.org/libc version its own go.mod
+# pins (https://gitlab.com/cznic/sqlite/-/issues/177); twi also keeps
+# modernc.org/memory at sqlite's pin, because libc requires that same version.
 # `go get -u ./...` or a bot that bumps either one alone still builds, so
 # check the selected versions against the pins of the selected sqlite.
 set -eu

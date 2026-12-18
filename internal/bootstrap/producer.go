@@ -79,11 +79,11 @@ func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, 
 }
 
 // producerConfig is the producer configuration both deliveries start from:
-// auth and proof, s's lookup and refresh timeouts, channel lookup and sends
+// authz and proof, s's lookup and refresh timeouts, channel lookup and sends
 // over Helix client hc, and pacing by quota. An IRC delivery replaces the
 // sender; an app-token delivery adds its destination check.
-func producerConfig(auth producer.Authorization, proof producer.RoleProof, hc helix.ClientConfig, quota *sendquota.Store, s cli.DeliverySettings) producer.Config {
-	return producer.Config{Auth: auth, RoleProof: proof, LookupTimeout: s.ConnectTimeout, RefreshTimeout: s.RequestTimeout,
+func producerConfig(authz producer.Authorization, proof producer.RoleProof, hc helix.ClientConfig, quota *sendquota.Store, s cli.DeliverySettings) producer.Config {
+	return producer.Config{Auth: authz, RoleProof: proof, LookupTimeout: s.ConnectTimeout, RefreshTimeout: s.RequestTimeout,
 		Resolver: channelResolver{helix.NewUsersClient(hc)}, Quota: sendPermits{quota, s},
 		Sender: helixSender{helix.NewSendChatClient(hc), s.ForSourceOnly()}}
 }

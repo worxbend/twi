@@ -105,7 +105,8 @@ history.
   `race`, `vuln` (govulncheck) and `package`.
 - Run `go list -m -u all` during dependency review.
 - Update `modernc.org/sqlite` only with `go get modernc.org/sqlite@vX.Y.Z`.
-  It supports only the `modernc.org/libc` and `modernc.org/memory` versions its
-  own `go.mod` requires, so those two move only through sqlite: never `go get`
-  them directly and never run `go get -u ./...`. `scripts/check-sqlite-libc.sh`
-  must pass.
+  It supports only the `modernc.org/libc` version its own `go.mod` requires
+  (cznic/sqlite#177); twi also keeps `modernc.org/memory` at sqlite's pin,
+  because libc requires that same version. Those two move only through sqlite:
+  never `go get` them directly and never run `go get -u ./...`.
+  `scripts/check-sqlite-libc.sh` must pass.

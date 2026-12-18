@@ -218,13 +218,14 @@ go tool govulncheck ./...
 - Never run `go get -u ./...`. It upgrades every dependency of the named
   packages to its latest release, including the two below that must not move
   on their own.
-- `modernc.org/sqlite` supports only the `modernc.org/libc` and
-  `modernc.org/memory` versions its own `go.mod` requires
-  ([cznic/sqlite#177](https://gitlab.com/cznic/sqlite/-/issues/177)). A newer
-  libc still compiles, so nothing else catches the mismatch. Update the driver
-  only with `go get modernc.org/sqlite@vX.Y.Z`; libc and memory move only
-  through it, so never `go get` them directly, and ignore the newer libc and
-  memory versions `go list -m -u all` lists.
+- `modernc.org/sqlite` supports only the `modernc.org/libc` version its own
+  `go.mod` requires
+  ([cznic/sqlite#177](https://gitlab.com/cznic/sqlite/-/issues/177)); twi also
+  keeps `modernc.org/memory` at sqlite's pin, because libc requires that same
+  version. A newer libc still compiles, so nothing else catches the mismatch.
+  Update the driver only with `go get modernc.org/sqlite@vX.Y.Z`; libc and
+  memory move only through it, so never `go get` them directly, and ignore the
+  newer libc and memory versions `go list -m -u all` lists.
 - `scripts/check-sqlite-libc.sh` compares the selected libc and memory with the
   selected sqlite's requirements in `go mod graph`. CI and the weekly
   dependency review run it, and it exits 1 naming each module that differs.
