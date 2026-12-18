@@ -328,7 +328,7 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `render` | `twitch`, `theme`, `textsafe`, `emoji`, `termtext`, `display` | lipgloss, x/ansi | `animation`, `reveal`, `app`, L2, adapters |
 | `reveal` | `render`, `termtext` (reveal units are its clusters), `display` | none | `app`, bubbletea, uniseg |
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
-| `app` | `termtext`, `textsafe`, `display`, `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `animation`, `theme`, `config` (`ShellSettings` and UI preference types only; `shell_config_test.go` fails a non-test file that names `config.Config`), `assets` (`EmoteIndex`, declared exception), `app/timeline` (T-139), `app/widget`, `app/chrome` | bubbletea, lipgloss, x/ansi, x/term (`IsTerminal`) | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
+| `app` | `termtext`, `textsafe`, `display`, `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `animation`, `theme`, `config` (`ShellSettings` and UI preference types only; `shell_config_test.go` fails a non-test file that names `config.Config` or a `config` function returning one, such as `Default` or a `Load` function, or dot-imports `config`), `assets` (`EmoteIndex`, declared exception), `app/timeline` (T-139), `app/widget`, `app/chrome` | bubbletea, lipgloss, x/ansi, x/term (`IsTerminal`) | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | `app/timeline` | `twitch`, `broadcast` (`Follower` for `Roster.ApplyFollowers`), `render`, `reveal` (T-139) | none | `app`, bubbletea (also through an import), lipgloss (its own import; `render` may) |
 | `app/widget` | `twitch`, `livechat`, `broadcast`, `render`, `theme`, `config`, `assets`, `notify`, `secret`, `termtext`, `textsafe`, `display`, `app/timeline` | bubbletea, lipgloss, x/ansi | `app`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | `app/chrome` | `app/widget`, `livechat` (`ConnectionStatus`), `theme`, `termtext`, `display` (`MotionMode`) | lipgloss, x/ansi | `app`, `animation`, `debuglog`, `config`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
@@ -541,11 +541,12 @@ import `debuglog`. Each owns the logger interface it uses: `app.DebugLogger`
 `app/widget` no longer imports `reveal`: `NewSystemNotifications` takes a
 `now func() time.Time`. `app` takes `config.ShellSettings` (`Config.Shell()`:
 UI preferences, session identity, scrollback limit and the debug flag, no
-credential) instead of `config.Config`, and an archtest check keeps
-`config.Config` out of its non-test files. `app.ClientOptions.Sender` carries
-the sender the composer submits through, so `cli` hands the acknowledged
-Helix sender to the shell instead of wrapping the source in a type per
-source kind.
+credential) instead of `config.Config`, and an archtest check fails a
+non-test file that names `config.Config` or a `config` function returning
+one (`Default`, the `Load` functions), or dot-imports `config`.
+`app.ClientOptions.Sender` carries the sender the composer submits through,
+so `cli` hands the acknowledged Helix sender to the shell instead of
+wrapping the source in a type per source kind.
 
 Amendment 2026-12-18 (MT-11), test-only modules: a third-party module that
 only tests use still needs a home. `github.com/google/jsonschema-go` is
