@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -213,22 +212,6 @@ func doctorCheck(t *testing.T, report doctor.Report, name string) doctor.Check {
 	}
 	t.Fatalf("doctor report missing check %q: %#v", name, report.Checks)
 	return doctor.Check{}
-}
-
-func freeLocalPort(t *testing.T) int {
-	t.Helper()
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen on ephemeral port: %v", err)
-	}
-	defer listener.Close()
-
-	addr, ok := listener.Addr().(*net.TCPAddr)
-	if !ok {
-		t.Fatalf("listener addr = %T, want *net.TCPAddr", listener.Addr())
-	}
-	return addr.Port
 }
 
 func assertOutputDoesNotContain(t *testing.T, output string, values ...string) {

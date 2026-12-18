@@ -142,23 +142,23 @@ func TestNextClientModerationCommandIsNilForSourcesWithoutModeration(t *testing.
 	}
 }
 
-// RunClient without a terminal prints one frame and returns; it still owns
-// and closes the client.
+// RunClientWithOptions without a terminal prints one frame and returns; it
+// still owns and closes the client.
 func TestRunClientWithoutTerminalPrintsOneFrameAndClosesClient(t *testing.T) {
 	cfg := config.Default()
 	cfg.Chat.DefaultChannels = []string{"example"}
 	client := livechattest.NewFake(1)
 	var out bytes.Buffer
 
-	if err := RunClient(&out, cfg, client); err != nil {
-		t.Fatalf("RunClient error = %v", err)
+	if err := RunClientWithOptions(&out, cfg, client, ClientOptions{}); err != nil {
+		t.Fatalf("RunClientWithOptions error = %v", err)
 	}
 
 	if !strings.Contains(out.String(), "example") {
 		t.Fatalf("frame does not name the channel:\n%s", out.String())
 	}
 	if err := client.FeedMessage(twitch.ChatMessage{}); err != livechattest.ErrClosed {
-		t.Fatalf("FeedMessage after RunClient = %v, want client closed", err)
+		t.Fatalf("FeedMessage after RunClientWithOptions = %v, want client closed", err)
 	}
 }
 

@@ -40,9 +40,9 @@ const unknownBadgeGlyph = "•"
 //
 // The glyphs are plain Unicode symbols, not Nerd Font private-use codepoints,
 // so they render in an unpatched terminal font. Every one is deliberately
-// width-1 under uniseg so BadgeGlyphWidth stays accurate and badge columns line
-// up between rows - emoji-presentation characters would be width-2 and break
-// that alignment. TestBadgeStylesStayInSync enforces both properties.
+// width-1 under termtext so BadgeGlyphWidth stays accurate and badge columns
+// line up between rows - emoji-presentation characters would be width-2 and
+// break that alignment. TestBadgeStylesStayInSync enforces both properties.
 //
 // The colors separate authority (broadcaster, moderator) from status
 // (subscriber, VIP) while keeping the icons readable as a group.

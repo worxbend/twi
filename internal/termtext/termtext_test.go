@@ -3,10 +3,11 @@ package termtext
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"unicode/utf8"
 
-	"github.com/rivo/uniseg"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // The shared fixtures every cut is checked against. Zero-width joiners are
@@ -16,6 +17,7 @@ const (
 	flag     = "\U0001F1EF\U0001F1F5"                       // one cluster, 2 cells
 	eAcute   = "e\u0301"                                    // one cluster, 1 cell
 	cjk      = "日本語"                                        // three clusters, 6 cells
+	keycap   = "1\uFE0F\u20E3"                              // one cluster, 2 cells
 	mixedRow = "a" + family + flag + eAcute + "日"
 )
 
@@ -32,6 +34,7 @@ func TestWidthCountsTerminalCells(t *testing.T) {
 		{"flag is one wide cluster", flag, 2},
 		{"combining mark adds no cell", eAcute, 1},
 		{"mixed row", mixedRow, 8},
+		{"esc adds no cell and what follows it prints", "a\x1b[2Jb", 5},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,6 +77,8 @@ func TestTakeKeepsWholeClustersThatFit(t *testing.T) {
 		{"flag is not split", flag + flag, 3, flag},
 		{"combining mark stays with its base", eAcute + eAcute, 1, eAcute},
 		{"width one cannot hold a wide glyph", "日", 1, ""},
+		{"keycap is two cells", keycap + "x", 2, keycap},
+		{"keycap is not half drawn", "x" + keycap, 2, "x"},
 	})
 }
 
@@ -114,6 +119,7 @@ func TestFitPadsOrCutsWithoutEllipsis(t *testing.T) {
 		{"dropped wide cluster leaves a pad cell", "日本", 3, "日 "},
 		{"width one with a wide glyph", "日", 1, " "},
 		{"zwj family pads after the cluster", family, 3, family + " "},
+		{"keycap pads after two cells", keycap, 3, keycap + " "},
 	})
 }
 
@@ -237,25 +243,100 @@ func TestClustersStopsWhenTheLoopBreaks(t *testing.T) {
 	}
 }
 
-// referenceClusters is how render, app and animation segmented text before
-// termtext existed: uniseg.Graphemes, then StringWidth on each cluster. Every
-// cut in this package must keep producing the same clusters and widths.
-func referenceClusters(s string) []clusterCell {
-	var out []clusterCell
-	graphemes := uniseg.NewGraphemes(s)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		out = append(out, clusterCell{cluster, uniseg.StringWidth(cluster)})
+// agreeWithAnsi fails unless plain text s measures the same by Width and by
+// x/ansi's StringWidth, and its clusters agree with both. It is the
+// contract that lets a row cut here sit in a lipgloss frame.
+func agreeWithAnsi(t *testing.T, s string) {
+	t.Helper()
+	if got, want := Width(s), ansi.StringWidth(s); got != want {
+		t.Fatalf("Width(%q) = %d, ansi.StringWidth = %d", s, got, want)
 	}
-	return out
+	clustersAgree(t, s)
 }
 
-// TestClustersMatchesTheGraphemesReference walks Unicode scalar values in
+// clustersAgree fails unless the cells Clusters yields add up to Width(s)
+// and the clusters joined back together are s. It holds for any bytes.
+func clustersAgree(t *testing.T, s string) {
+	t.Helper()
+	joined, sum := joinClusters(s)
+	if width := Width(s); sum != width {
+		t.Fatalf("cluster widths of %q sum to %d, Width = %d", s, sum, width)
+	}
+	if joined != s {
+		t.Fatalf("Clusters(%q) joined = %q", s, joined)
+	}
+}
+
+// joinClusters puts the clusters of s back together and adds up their cells.
+func joinClusters(s string) (joined string, cells int) {
+	var builder strings.Builder
+	for cluster, width := range Clusters(s) {
+		builder.WriteString(cluster)
+		cells += width
+	}
+	return builder.String(), cells
+}
+
+// plainText is s as termtext expects it: valid UTF-8 without ESC, which
+// would start an escape sequence that ansi.StringWidth skips.
+func plainText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x1b", "")
+}
+
+// TestWidthAgreesWithAnsi covers the text rivo/uniseg measured differently
+// from x/ansi (keycaps, VS16 after a text character, U+2630, U+2E3B, U+0600)
+// next to the text both always agreed on. The wants are x/ansi's widths.
+func TestWidthAgreesWithAnsi(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want int
+	}{
+		{"ascii", "hello", 5},
+		{"cjk", cjk, 6},
+		{"zwj family", family, 2},
+		{"flag", flag, 2},
+		{"skin tone", "\U0001F44D\U0001F3FD", 2},
+		{"keycap", keycap, 2},
+		{"text character with VS16", "a\uFE0F", 2},
+		{"U+2630 trigram for heaven", "\u2630", 2},
+		{"U+2E3B three-em dash", "\u2E3B", 1},
+		{"U+0600 arabic number sign", "\u0600", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			agreeWithAnsi(t, tc.in)
+			if got := Width(tc.in); got != tc.want {
+				t.Fatalf("Width(%q) = %d, want %d", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestWidthCountsPrintableASCIIRunsAsClusters pins the shortcut Width takes
+// over printable ASCII to the clusters it skips: every pair of printable
+// bytes, then each byte before text that can join it (a combining accent, a
+// variation selector, a keycap, ZWJ), wide text, controls, and invalid bytes.
+func TestWidthCountsPrintableASCIIRunsAsClusters(t *testing.T) {
+	tails := []string{"", "x", "\u0301", "\uFE0F", "\uFE0F\u20E3", "\u200d", "\u200d" + family, cjk, family, flag, "\r\n", "\t", "\x1b[1m", "\x7f", "\xff", "\u0600x"}
+	for a := byte(' '); a <= '~'; a++ {
+		for b := byte(' '); b <= '~'; b++ {
+			clustersAgree(t, string([]byte{a, b}))
+		}
+		for _, tail := range tails {
+			clustersAgree(t, string(a)+tail)
+			clustersAgree(t, "ab"+string(a)+tail+"cd")
+			clustersAgree(t, tail+string(a)+"z")
+		}
+	}
+}
+
+// TestClustersAgreeWithAnsiAcrossScalars walks Unicode scalar values in
 // contexts that exercise the stateful segmentation rules (combining marks,
 // ZWJ sequences, regional indicator pairs, emoji modifiers, Hangul). It
 // visits every value in the blocks those rules mostly draw on and samples
-// the rest; a full sweep of every value takes about 12s.
-func TestClustersMatchesTheGraphemesReference(t *testing.T) {
+// the rest.
+func TestClustersAgreeWithAnsiAcrossScalars(t *testing.T) {
 	contexts := [][2]string{
 		{"a", "\u0301b"},
 		{"\U0001F468\u200d", "\u200d\U0001F467"},
@@ -270,35 +351,27 @@ func TestClustersMatchesTheGraphemesReference(t *testing.T) {
 	}
 	for _, span := range ranges {
 		for r := span.lo; r < span.hi; r += span.step {
-			if !utf8.ValidRune(r) {
+			// ESC starts an escape sequence; termtext takes plain text.
+			if !utf8.ValidRune(r) || r == '\x1b' {
 				continue
 			}
 			for _, context := range contexts {
-				s := context[0] + string(r) + context[1]
-				got, want := collectClusters(s), referenceClusters(s)
-				if !slices.Equal(got, want) {
-					t.Fatalf("Clusters(%q) = %+v, want %+v", s, got, want)
-				}
+				agreeWithAnsi(t, context[0]+string(r)+context[1])
 			}
 		}
 	}
 }
 
-func FuzzClustersMatchesTheGraphemesReference(f *testing.F) {
-	for _, seed := range []string{"", "hello", cjk, family, flag, eAcute, mixedRow, "\xff\xfe", "\r\n"} {
+func FuzzClustersAgreeWithAnsi(f *testing.F) {
+	seeds := []string{
+		"", "hello", cjk, family, flag, eAcute, mixedRow, keycap, "a\uFE0F",
+		"\u2630", "\u2E3B", "\u0600", "\xff\xfe", "\r\n", "\x1b[31mred",
+	}
+	for _, seed := range seeds {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		got, want := collectClusters(s), referenceClusters(s)
-		if !slices.Equal(got, want) {
-			t.Fatalf("Clusters(%q) = %+v, want %+v", s, got, want)
-		}
-		total := 0
-		for _, cell := range got {
-			total += cell.width
-		}
-		if total != Width(s) {
-			t.Fatalf("cluster widths of %q sum to %d, Width = %d", s, total, Width(s))
-		}
+		clustersAgree(t, s)
+		agreeWithAnsi(t, plainText(s))
 	})
 }

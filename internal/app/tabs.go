@@ -33,10 +33,10 @@ func switchToTab(m *shellModel, tab shellTab) tea.Cmd {
 // aligned on the right when space permits.
 //
 // The line is assembled as plain text first -- the same run tabAtMouse
-// measures -- and then colored by cell spans via styleLineSpans, so the drawn
-// layout and the hit-tested layout cannot drift apart. The active pill
-// extends one cell into the surrounding separator spaces, which changes only
-// background color, never glyphs.
+// measures -- and then colored by cell spans via widget.StyleLineSpans, so
+// the drawn layout and the hit-tested layout cannot drift apart. The active
+// pill extends one cell into the surrounding separator spaces, which changes
+// only background color, never glyphs.
 func tabBarLine(m shellModel, width int) string {
 	if width <= 0 {
 		return ""

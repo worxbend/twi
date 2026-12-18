@@ -196,18 +196,19 @@ func TestMessageGroupSurfaceAndRailFollowAuthorColor(t *testing.T) {
 
 	alice := chatRowBlock{message: &h.messages()[0]}
 	bobby := chatRowBlock{message: &h.messages()[2]}
+	phase := gradientPhase(h.m, railGradientSteps)
 
 	// Two different authors at the same stripe parity must still be
 	// distinguishable, which is the whole point of tinting by identity.
-	if messageGroupBackground(h.m, alice, 0) == messageGroupBackground(h.m, bobby, 0) {
+	if paintBlock(h.m, alice, 0, phase).background == paintBlock(h.m, bobby, 0, phase).background {
 		t.Fatal("different authors share a group background at the same stripe parity")
 	}
-	if messageRailColor(h.m, alice, 0) == messageRailColor(h.m, bobby, 0) {
+	if paintBlock(h.m, alice, 0, phase).rail == paintBlock(h.m, bobby, 0, phase).rail {
 		t.Fatal("different authors share a rail color")
 	}
 	// The same author is stable across frames and stripe parity changes hue
 	// only slightly, so a user's block stays recognizable.
-	if messageRailColor(h.m, alice, 0) != messageRailColor(h.m, alice, 1) {
+	if paintBlock(h.m, alice, 0, phase).rail != paintBlock(h.m, alice, 1, phase).rail {
 		t.Fatal("one author's rail color changed with stripe parity")
 	}
 }
@@ -220,7 +221,7 @@ func TestNoticeRowsKeepNeutralAccentTreatment(t *testing.T) {
 
 	// A notice has no real author, so it must not be tinted by a fabricated
 	// identity color.
-	if got, want := messageGroupBackground(h.m, notice, 0), h.m.theme.Background; got != want {
+	if got, want := paintBlock(h.m, notice, 0, gradientPhase(h.m, railGradientSteps)).background, h.m.theme.Background; got != want {
 		t.Fatalf("notice background = %q, want the untinted theme background %q", got, want)
 	}
 }

@@ -3,6 +3,7 @@ package irc
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -57,9 +58,10 @@ func (c *Client) startMaintenance(ctx context.Context, lease *heldLease, emit fu
 	var checking sync.WaitGroup
 	checking.Go(func() { watchLease(maintenance, c.done, lease, fail) })
 	if c.validation.check != nil {
+		safe := func(err error) error { return credentialSafeError(err, c.recovery.snapshot(&c.mu)...) }
 		checking.Go(func() {
-			c.validation.run(maintenance, c.done, func(err error) {
-				fail(credentialSafeError(err, c.recovery.snapshot(&c.mu)...))
+			c.validation.run(maintenance, c.done, func(err error) { fail(safe(err)) }, func(err error) {
+				c.logger.Log(maintenance, "twitch.irc.validate.transient_failure", slog.String("error", safe(err).Error()))
 			})
 		})
 	}
@@ -102,9 +104,12 @@ func removeLeased(ctx context.Context, lease leaseStore, channel string) error {
 	return err
 }
 
-// run checks the token every interval and calls fail with the first error,
-// made credential-safe.
-func (v tokenValidation) run(ctx context.Context, done <-chan struct{}, fail func(error)) {
+// run checks the token every interval. Only a rejection of the token
+// (twitch.IsAuthError) ends the session: run calls fail with it and returns.
+// Any other failure, such as a network error or a Twitch 5xx, is a transient
+// outage that must not end chat (docs/auth.md): run hands it to transient
+// and checks again at the next tick.
+func (v tokenValidation) run(ctx context.Context, done <-chan struct{}, fail, transient func(error)) {
 	interval := v.interval
 	if interval <= 0 {
 		interval = time.Hour
@@ -128,6 +133,10 @@ func (v tokenValidation) run(ctx context.Context, done <-chan struct{}, fail fun
 				case <-done:
 					return
 				default:
+				}
+				if !twitch.IsAuthError(err) {
+					transient(err)
+					continue
 				}
 				fail(err)
 				return

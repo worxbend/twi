@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -33,12 +32,7 @@ type viewGoldenScene struct {
 //
 // only for a deliberate visual change, and review the diff.
 func TestViewGolden(t *testing.T) {
-	// Timestamps render in time.Local; pinning it keeps goldens independent
-	// of the machine's TZ. The swap is safe because this test is sequential:
-	// parallel tests start only after every sequential test has returned.
-	saved := time.Local
-	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = saved })
+	useUTCLocal(t)
 
 	for _, scene := range viewGoldenScenes() {
 		t.Run(scene.name, func(t *testing.T) {

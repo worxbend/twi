@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -307,10 +306,7 @@ func TestChannelPickerFetchesTheFollowListOnce(t *testing.T) {
 //
 //	go test ./internal/app -run TestChannelPickerViewGolden -update
 func TestChannelPickerViewGolden(t *testing.T) {
-	// Sequential: the time.Local swap is not safe beside parallel tests.
-	saved := time.Local
-	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = saved })
+	useUTCLocal(t)
 
 	follows := []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},

@@ -156,12 +156,13 @@ func TestHistoryAndServiceChatDebugLogFlagWritesRedactedEvents(t *testing.T) {
 }
 
 // EventSub chat and the history sender load saved credentials after the
-// debug log opened, and an EventSub reader refresh installs tokens later
-// still. The session learns each, so a failure quoting one bare prints it on
-// neither the debug log nor stderr.
+// debug log opened, and an EventSub reader refresh or an --allow-send
+// delivery refresh installs tokens later still. The session learns each, so
+// a failure quoting one bare prints it on neither the debug log nor stderr.
 func TestServiceAndHistorySendChatRedactLoadedAndRotatedTokens(t *testing.T) {
 	t.Parallel()
 	const savedAccess, savedRefresh, rotatedAccess = "savedaccessfixture", "savedrefreshfixture", "rotatedaccessfixture"
+	const rotatedSender = "rotatedsenderfixture"
 	historyPath, _, _ := historyFixture(t, 1)
 	for _, tt := range []struct {
 		name   string
@@ -169,7 +170,8 @@ func TestServiceAndHistorySendChatRedactLoadedAndRotatedTokens(t *testing.T) {
 		leaked []string
 	}{
 		{name: "eventsub", args: []string{"--transport", "eventsub"}, leaked: []string{savedAccess, savedRefresh, rotatedAccess}},
-		{name: "history allow-send", args: []string{"--history", historyPath, "--allow-send"}, leaked: []string{savedAccess, savedRefresh}},
+		{name: "eventsub allow-send", args: []string{"--transport", "eventsub", "--allow-send"}, leaked: []string{savedAccess, savedRefresh, rotatedAccess, rotatedSender}},
+		{name: "history allow-send", args: []string{"--history", historyPath, "--allow-send"}, leaked: []string{savedAccess, savedRefresh, rotatedSender}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -179,7 +181,11 @@ func TestServiceAndHistorySendChatRedactLoadedAndRotatedTokens(t *testing.T) {
 				req.Secrets.AddSecrets(secret.NewSecret(rotatedAccess)) // as the reader's token manager does on a refresh
 				return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
 			}
-			r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
+			r.openDelivery = func(_ context.Context, _ config.Config, _ credentials.Resolution, settings DeliverySettings) (*producer.Service, error) {
+				if settings.Secrets == nil {
+					return nil, errors.New("delivery settings carry no secret sink")
+				}
+				settings.Secrets.AddSecrets(secret.NewSecret(rotatedSender)) // as the delivery's token manager does on a refresh
 				var closed int
 				return newClosingDelivery(t, &closed), nil
 			}

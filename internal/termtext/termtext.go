@@ -5,6 +5,14 @@
 // bytes, one rune pair, one grapheme cluster -- and two cells wide. Every cut
 // here follows one rule: never split a grapheme cluster, and drop a wide
 // cluster that would cross the limit rather than half-draw it.
+//
+// Cell widths follow x/ansi grapheme width, the measure lipgloss and the
+// frame checks use, so a row cut here is as wide as the frame takes it to
+// be. Input is plain text (valid UTF-8 with no escape sequences, as
+// textsafe.Display leaves it), and on plain text Width equals
+// ansi.StringWidth. Width does not parse escape sequences: an ESC counts no
+// cell and the bytes after it count as text, which is what is left to print
+// once the ESC is stripped.
 package termtext
 
 import (
@@ -12,15 +20,47 @@ import (
 	"math"
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // ellipsis marks text that Truncate shortened.
 const ellipsis = "..."
 
-// Width is how many terminal cells s occupies.
+// Width is how many terminal cells s occupies: the sum of the cells its
+// clusters occupy, so a cut never disagrees with the measure.
+//
+// Runs of printable ASCII are counted without segmenting them. Each such
+// byte is its own one-cell cluster when another printable ASCII byte follows
+// it: no grapheme rule joins two of them. The last byte of a run can start a
+// cluster with what follows it (a combining accent, a keycap), so it is
+// segmented with the rest.
 func Width(s string) int {
-	return uniseg.StringWidth(s)
+	width := 0
+	for s != "" {
+		run := printableASCIIPrefix(s)
+		if run == len(s) {
+			return width + run
+		}
+		if run > 0 {
+			width += run - 1
+			s = s[run-1:]
+		}
+		cluster, cells := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		width += cells
+		s = s[len(cluster):]
+	}
+	return width
+}
+
+// printableASCIIPrefix is how many leading bytes of s are printable ASCII,
+// space through tilde.
+func printableASCIIPrefix(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] < ' ' || s[i] > '~' {
+			return i
+		}
+	}
+	return len(s)
 }
 
 // Clusters yields the grapheme clusters of s with the cells each occupies:
@@ -28,14 +68,12 @@ func Width(s string) int {
 // letter with a combining accent is one cluster.
 func Clusters(s string) iter.Seq2[string, int] {
 	return func(yield func(string, int) bool) {
-		rest, state := s, -1
-		for rest != "" {
-			var cluster string
-			var width int
-			cluster, rest, width, state = uniseg.FirstGraphemeClusterInString(rest, state)
+		for rest := s; rest != ""; {
+			cluster, width := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
 			if !yield(cluster, width) {
 				return
 			}
+			rest = rest[len(cluster):]
 		}
 	}
 }

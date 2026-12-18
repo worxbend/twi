@@ -240,7 +240,7 @@ func TestEmptyAuthorMetaRendersNothing(t *testing.T) {
 	}
 }
 
-func TestHumanizeDurationPicksOneUnit(t *testing.T) {
+func TestAgeOfPicksOneUnit(t *testing.T) {
 	for _, test := range []struct {
 		in   time.Duration
 		want string
@@ -253,8 +253,8 @@ func TestHumanizeDurationPicksOneUnit(t *testing.T) {
 		{800 * 24 * time.Hour, "2y"},
 		{-time.Hour, "0m"},
 	} {
-		if got := humanizeDuration(test.in); got != test.want {
-			t.Errorf("humanizeDuration(%v) = %q, want %q", test.in, got, test.want)
+		if got := ageOf(test.in).String(); got != test.want {
+			t.Errorf("ageOf(%v).String() = %q, want %q", test.in, got, test.want)
 		}
 	}
 }

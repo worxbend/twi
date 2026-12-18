@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
 # Ratchet on how often internal/app tests reach into shell internals
 # (T-006, TEST-002). shellHarness in internal/app/harness_test.go replaces
-# both patterns below, so the harness file itself is not counted:
-#   updated.(shellModel)   an Update result cast by hand
-#   activeChannelState(    channelState fields read directly
+# the patterns below, so the harness file itself is not counted. Each metric
+# counts every occurrence of a fixed string:
+#   updated_shellmodel_casts    .(shellModel)
+#     a tea.Model cast back to shellModel by hand; mustShell is the one cast
+#   active_channel_state_calls  activeChannelState(
+#     channelState fields read directly
+#   harness_model_reach         h.m.
+#     a harness test reaching past the harness into a shellModel field or method
+#   harness_channel_reach       h.channel(
+#     a harness test holding a channelState to read or write its fields
+#   harness_literals            &shellHarness{
+#     a harness built by hand instead of by newHarness and its siblings
 #
 # Fails when a count rises above scripts/test-coupling-baseline.txt. When a
 # count falls, it names the lower number to record, so the baseline only
@@ -18,10 +27,19 @@ shopt -s inherit_errexit nullglob
 readonly baseline_file=scripts/test-coupling-baseline.txt
 readonly test_dir=internal/app
 readonly harness_file=harness_test.go
-readonly -a metric_names=(updated_shellmodel_casts active_channel_state_calls)
+readonly -a metric_names=(
+  updated_shellmodel_casts
+  active_channel_state_calls
+  harness_model_reach
+  harness_channel_reach
+  harness_literals
+)
 declare -Ar metric_patterns=(
-  [updated_shellmodel_casts]='updated.(shellModel)'
+  [updated_shellmodel_casts]='.(shellModel)'
   [active_channel_state_calls]='activeChannelState('
+  [harness_model_reach]='h.m.'
+  [harness_channel_reach]='h.channel('
+  [harness_literals]='&shellHarness{'
 )
 
 declare -A baseline=()

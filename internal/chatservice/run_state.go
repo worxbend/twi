@@ -2,6 +2,7 @@ package chatservice
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/worxbend/twi/internal/twitch"
@@ -92,6 +93,19 @@ func (st *runState) excludeUnready(ctx context.Context) bool {
 		}
 	}
 	return true
+}
+
+// unready returns, sorted, the selected channels that are neither ready nor
+// excluded.
+func (st *runState) unready() []string {
+	var logins []string
+	for _, channel := range st.channels {
+		if login := channel.String(); !st.ready[login] && !st.excluded[login] {
+			logins = append(logins, login)
+		}
+	}
+	slices.Sort(logins)
+	return logins
 }
 
 // markReady records readiness for a selected channel and completes startup

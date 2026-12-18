@@ -129,12 +129,14 @@ func (t *chatTimeline) trimScrollback(limit int) int {
 	t.forgetHead(drop)
 	// Reslice into a fresh backing array rather than sliding in place: the
 	// old array keeps every dropped message alive otherwise, which defeats
-	// the point of trimming on a long stream.
-	kept := make([]twitch.ChatMessage, limit)
+	// the point of trimming on a long stream. The spare capacity takes the
+	// appends up to the next trim without growing the array again.
+	headroom := limit + scrollbackTrimMargin(limit) + 1
+	kept := make([]twitch.ChatMessage, limit, headroom)
 	copy(kept, t.messages[drop:])
 	t.messages = kept
 	if len(t.traits) == drop+limit {
-		keptTraits := make([]timeline.MessageTraits, limit)
+		keptTraits := make([]timeline.MessageTraits, limit, headroom)
 		copy(keptTraits, t.traits[drop:])
 		t.traits = keptTraits
 		return drop

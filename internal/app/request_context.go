@@ -14,6 +14,11 @@ import (
 // the goroutine survives until the process exits.
 const twitchRequestTimeout = 5 * time.Second
 
+// reconnectTimeout bounds a manual reconnect. It matches the CLI's
+// defaultConnectTimeout: a reconnect tears the session down and starts a
+// whole new one, joining every channel, so it is not one API call.
+const reconnectTimeout = 30 * time.Second
+
 // lifetimeContext returns the context that is cancelled when the shell exits.
 // newShellModel sets it, so it is never nil.
 func lifetimeContext(m shellModel) context.Context {

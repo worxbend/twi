@@ -70,7 +70,7 @@ func TestObservedSelfMessageWinsRegardlessOfAcknowledgementOrder(t *testing.T) {
 
 func TestConfirmedMessageReplacesCachedEchoRowsOnNonEmptyTimeline(t *testing.T) {
 	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	h := &shellHarness{t: t, m: echoRetentionModel()}
+	h := newHarness(t, echoRetentionModel())
 	h.resize(96, 20)
 
 	// Seed an earlier message so the local echo lands at index > 0.

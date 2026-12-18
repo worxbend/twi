@@ -3,7 +3,7 @@ package render
 import (
 	"testing"
 
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -21,7 +21,7 @@ func TestBadgeStylesStayInSync(t *testing.T) {
 	for setID, style := range badgeStyles {
 		if style.glyph == "" {
 			t.Errorf("badge %q has no glyph", setID)
-		} else if got := uniseg.StringWidth(style.glyph); got != 1 {
+		} else if got := termtext.Width(style.glyph); got != 1 {
 			t.Errorf("badge %q glyph %q width = %d cells, want 1", setID, style.glyph, got)
 		}
 
@@ -55,8 +55,8 @@ func TestUnknownBadgeSetFallsBack(t *testing.T) {
 	if ok {
 		t.Errorf("BadgeGlyph reported an unknown set as known: %q", fallback)
 	}
-	if uniseg.StringWidth(fallback) != 1 {
-		t.Errorf("unknown-badge fallback %q width = %d cells, want 1", fallback, uniseg.StringWidth(fallback))
+	if termtext.Width(fallback) != 1 {
+		t.Errorf("unknown-badge fallback %q width = %d cells, want 1", fallback, termtext.Width(fallback))
 	}
 	if got := badgeGlyphColor(setID, tokens); got != tokens.Muted {
 		t.Errorf("badgeGlyphColor(%q) = %q, want the muted color %q", setID, got, tokens.Muted)

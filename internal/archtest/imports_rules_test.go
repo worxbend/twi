@@ -51,10 +51,16 @@ var (
 var productionRules = []rule{
 	{
 		pkgs: slices.DeleteFunc(slices.Clone(kernel), func(p string) bool {
-			return p == "internal/secret"
+			return p == "internal/secret" || p == "internal/termtext"
 		}),
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L0 kernel: stdlib (plus x/sys, uniseg) only, no internal imports",
+	},
+	{
+		pkgs: []string{"internal/termtext"}, denyExternal: innerLayerDeny, transitive: true,
+		allowExternal: []string{"github.com/charmbracelet/x/ansi"},
+		why: "ADR 0011 L0 kernel: termtext measures with x/ansi, the one width model it shares " +
+			"with lipgloss and the frame checks; no other UI or adapter library, no internal imports",
 	},
 	{
 		pkgs: []string{"internal/secret"}, allow: []string{"internal/textsafe"},

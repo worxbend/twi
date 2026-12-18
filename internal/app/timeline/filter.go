@@ -160,12 +160,6 @@ func MentionTarget(login string) string {
 	return normalizeMentionLogin(login)
 }
 
-// MessageMentionsLogin reports whether message @mentions mentionLogin, or
-// mentions anyone when mentionLogin is empty.
-func MessageMentionsLogin(message twitch.ChatMessage, mentionLogin string) bool {
-	return MessageMentionsTarget(message, MentionTarget(mentionLogin))
-}
-
 // MessageMentionsTarget reports whether message @mentions target.
 // target is a MentionTarget result; an empty target matches any mention.
 func MessageMentionsTarget(message twitch.ChatMessage, target string) bool {

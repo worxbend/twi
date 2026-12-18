@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -33,13 +34,33 @@ type Run struct {
 
 // StyledText draws text in one foreground on an explicit background, the
 // single-style counterpart to RenderRuns for callers that do their own width
-// math.
+// math. An empty or unparsable color is left unset, as lipgloss leaves it.
+//
+// A single line is wrapped in its SGR codes directly, byte for byte what
+// lipgloss.Style.Render writes for it: Render runs its whole block layout
+// (wrapping, padding, borders, margins) even for one span, and that was a
+// quarter of a busy frame's CPU. Text with a newline, carriage return or
+// tab still goes through lipgloss, which splits lines and expands tabs.
 func StyledText(text, foreground, background string, bold bool) string {
-	return lipgloss.NewStyle().
-		Foreground(lipgloss.Color(foreground)).
-		Background(lipgloss.Color(background)).
-		Bold(bold).
-		Render(text)
+	if strings.ContainsAny(text, "\n\r\t") {
+		return lipgloss.NewStyle().
+			Foreground(lipgloss.Color(foreground)).
+			Background(lipgloss.Color(background)).
+			Bold(bold).
+			Render(text)
+	}
+	var attrs [3]string
+	style := ansi.Style(attrs[:0])
+	if bold {
+		style = style.Bold()
+	}
+	if color := lipgloss.Color(foreground); color != (lipgloss.NoColor{}) {
+		style = style.ForegroundColor(color)
+	}
+	if color := lipgloss.Color(background); color != (lipgloss.NoColor{}) {
+		style = style.BackgroundColor(color)
+	}
+	return style.Styled(text)
 }
 
 // BackgroundSpaces paints count blank cells in background; zero or a
@@ -48,9 +69,7 @@ func BackgroundSpaces(count int, background string) string {
 	if count <= 0 {
 		return ""
 	}
-	return lipgloss.NewStyle().
-		Background(lipgloss.Color(background)).
-		Render(strings.Repeat(" ", count))
+	return StyledText(strings.Repeat(" ", count), "", background, false)
 }
 
 // RenderRuns draws runs left to right on background, padded or truncated to

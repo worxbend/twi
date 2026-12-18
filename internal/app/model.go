@@ -94,6 +94,7 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		terminalFocused: true,
 	}
 	setTheme(&model, theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)))
+	stampUpdate(&model)
 	return model
 }
 

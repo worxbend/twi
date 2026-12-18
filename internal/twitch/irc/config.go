@@ -14,6 +14,8 @@ import (
 // session. OAuthToken must be an IRC token with the oauth: prefix.
 type Config struct {
 	// ValidateOAuth performs bounded hourly token maintenance when supplied.
+	// Only an error that wraps twitch.ErrAuthFailed ends the session; any
+	// other is logged as transient and checked again at the next interval.
 	ValidateOAuth      func(context.Context) error
 	ValidationInterval time.Duration
 	// RefreshOAuth asks the shared account owner for new tokens after Twitch

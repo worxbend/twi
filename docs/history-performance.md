@@ -211,6 +211,43 @@ moderation reached; `BenchmarkAppendBatch100AfterDeletion`, one deletion then
 99 messages, went from 11,400 to 7,900 allocations per batch before the
 prepared statements landed.
 
+Iteration 4 (2026-12-18, same CPU, Go 1.27.4, all 16 threads, load average
+under 2). A CPU profile of the reply batch still put statement preparation
+(`newStmt`) at about 10% of samples: the parent-state and channel-boundary
+lookups replies run were ad hoc. A writer now prepares them with the
+others. The tombstone and boundary checks every redactable record runs are
+one `EXISTS ... OR EXISTS ...` statement, which saves one `database/sql`
+execution, about 20 allocations, per record; `TestErasedLookupIsIndexed`
+pins its plan. Separately, prune's age cutoff was
+`MAX(seq) WHERE received_at<?`, which no index serves, so SQLite walked rowids
+backwards from the newest event. An idle prune, which `twi record` runs every
+few seconds under the write mutex, took 9.5 ms at 50k rows, 39 ms at 200k
+and 80 ms at 400k, and blocked ingest meanwhile. The cutoff now skips from
+channel to channel and reads only each channel's expired range of
+`event_channel_received`; `TestPruneCutoffUsesChannelReceivedIndex` pins the
+plan, and `TestPruneCutoffMatchesLegacyCutoff` compares it with the old query.
+`BenchmarkPruneIdle` seeds 200,000 messages over eight channels through
+`AppendBatch` (about 17 s) and times one prune with nothing to remove.
+
+```sh
+go test -run '^$' -bench 'BenchmarkAppendBatch100$|BenchmarkAppendBatch100Replies$|BenchmarkPruneIdle$' -benchmem -count=6 ./internal/history/sqlite
+```
+
+Before (iteration 3) and after binaries were interleaved, six one-second
+samples each, medians; each change in the table is significant at p<=0.004 with
+`benchstat`:
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| `BenchmarkAppendBatch100` (plain), 20k rows | 8.41 ms, 8,824 allocs, 619 KB | 8.01 ms, 6,829 allocs, 543 KB |
+| `BenchmarkAppendBatch100Replies`, 20k rows | 13.41 ms, 14,224 allocs, 825 KB | 10.33 ms, 12,731 allocs, 781 KB |
+| `BenchmarkAppendBatch100AfterDeletion`, 20k rows | 8.62 ms, 8,822 allocs | 8.17 ms, 6,848 allocs |
+| `BenchmarkPruneIdle`, 200k rows | 38.06 ms | 0.19 ms |
+
+The reply batch time ranges did not overlap (13.15-13.66 ms against
+10.01-10.58 ms). A reply's prepared parent-state lookup costs about five more
+allocations than the ad hoc query did, which the merged check more than repays.
+
 # Recorder bursts
 
 ```sh

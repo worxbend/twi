@@ -37,7 +37,9 @@ type IRCSource struct {
 }
 
 // NewIRCSource connects through factory, which is called again on every
-// reconnect, and reads channels until ctx ends or Close. The caller owns the
+// reconnect, and reads channels until ctx ends or Close. A channel that is not
+// ready by the readiness deadline fails alone, as a ConnectionFailed naming
+// it; the session ends only when no channel is ready. The caller owns the
 // source and must Close it.
 func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []string, recorder Recorder, logger debuglog.Logger) (*IRCSource, error) {
 	if factory == nil {
@@ -50,7 +52,7 @@ func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []
 		if err != nil {
 			return nil, err
 		}
-		return chatservice.New(chatservice.Config{Channels: selected, AllowEmptySelection: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
+		return chatservice.New(chatservice.Config{Channels: selected, AllowEmptySelection: true, AllowPartial: true, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
 	}, automation.TransportIRC, recorder)
 	if err != nil {
 		endLifetime()
@@ -165,13 +167,17 @@ func (c *IRCSource) Send(ctx context.Context, request SendRequest) (SendResult, 
 }
 
 // JoinChannel joins value on the current transport and records it, so a
-// reconnect joins it again. Without a transport it is ErrDisconnected.
+// reconnect joins it again. Between transports it records the join for the
+// next transport to replay. Once the source is closed it is ErrDisconnected.
 func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
 	channel, err := twitch.ParseChannel(value)
 	if err != nil {
 		return err
 	}
 	transport, err := c.current()
+	if errors.Is(err, ErrDisconnected) {
+		return c.recordWithoutTransport(channel.String(), c.channels.recordJoin, c.source.channelJoined)
+	}
 	if err != nil {
 		return err
 	}
@@ -193,13 +199,17 @@ func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
 }
 
 // PartChannel leaves value and records it, so a reconnect stays out.
-// Without a transport it is ErrDisconnected.
+// Between transports it records the part for the next transport to replay.
+// Once the source is closed it is ErrDisconnected.
 func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
 	channel, err := twitch.ParseChannel(value)
 	if err != nil {
 		return err
 	}
 	transport, err := c.current()
+	if errors.Is(err, ErrDisconnected) {
+		return c.recordWithoutTransport(channel.String(), c.channels.recordPart, c.source.channelParted)
+	}
 	if err != nil {
 		return err
 	}
@@ -217,5 +227,24 @@ func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
 	}
 	c.ircMu.Unlock()
 	c.source.channelParted(channel.String())
+	return nil
+}
+
+// recordWithoutTransport records a join or part made while no transport is
+// current, as during a reconnect, so the next transport replays it, then
+// reports it to the source. A transport adopted since current() returned
+// replays it at once. Once the lifetime has ended it is ErrDisconnected.
+func (c *IRCSource) recordWithoutTransport(channel string, record, report func(string)) error {
+	c.ircMu.Lock()
+	if c.lifetime.Err() != nil {
+		c.ircMu.Unlock()
+		return ErrDisconnected
+	}
+	record(channel)
+	if c.ircTransport != nil {
+		c.startReplayLocked()
+	}
+	c.ircMu.Unlock()
+	report(channel)
 	return nil
 }

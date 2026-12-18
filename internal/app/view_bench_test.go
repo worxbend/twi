@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/twitch"
@@ -18,20 +19,33 @@ const (
 	benchFollowCount = 500
 )
 
-// benchStaticShell is a sized, animation-off shell. Animation off keeps the
-// frame on the static list and redact work instead of reveal progress.
-func benchStaticShell(b *testing.B) shellModel {
+// benchInsertKey is vim's insert key: from the chat view it focuses the
+// composer, where the composer and overlay benchmarks draw their frames.
+var benchInsertKey = tea.KeyPressMsg{Text: "i"}
+
+// benchStaticShell is a sized, animation-off shell with the chat view
+// focused. Animation off keeps the frame on the static list and redact work
+// instead of reveal progress.
+func benchStaticShell(b *testing.B) *shellHarness {
 	b.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModel("example", cfg)
-	model.width, model.height = 120, 40
-	model.focus = focusComposer
-	return model
+	h := newMockHarness(b, "example", cfg, nil)
+	h.resize(120, 40)
+	return h
 }
 
-func seedMentionRoster(model shellModel) {
-	roster := activeChannelState(model).roster
+// benchFocusComposer presses the insert key and checks that it landed.
+func benchFocusComposer(b *testing.B, h *shellHarness) {
+	b.Helper()
+	h.press(benchInsertKey)
+	if got := h.focus(); got != focusComposer {
+		b.Fatalf("focus after insert key = %v, want composer", got)
+	}
+}
+
+func seedMentionRoster(h *shellHarness) {
+	roster := harnessActiveRoster(h)
 	base := time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 	for i := range benchMentionRosterSize {
 		roster.ObserveMessage(twitch.ChatMessage{
@@ -84,43 +98,57 @@ func benchView(b *testing.B, model shellModel) {
 }
 
 func BenchmarkComposerViewWithMentions(b *testing.B) {
-	model := benchStaticShell(b)
-	seedMentionRoster(model)
-	activeChannelState(model).composer.text = "@a"
-	if len(mentionSuggestions(model)) == 0 {
+	h := benchStaticShell(b)
+	benchFocusComposer(b, h)
+	seedMentionRoster(h)
+	h.setComposer("@a")
+	if len(mentionSuggestions(h.m)) == 0 {
 		b.Fatal("fixture offers no mention suggestions")
 	}
-	benchView(b, model)
+	benchView(b, h.m)
 }
 
 func BenchmarkCommandPaletteView(b *testing.B) {
-	model := benchStaticShell(b)
-	model.overlays.active = overlayPalette
-	if len(visibleCommandPaletteCommands(model)) == 0 {
-		b.Fatal("fixture palette is empty")
+	h := benchStaticShell(b)
+	benchFocusComposer(b, h)
+	h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	if !h.overlayOpen(overlayPalette) || len(visibleCommandPaletteCommands(h.m)) == 0 {
+		b.Fatal("fixture palette is closed or empty")
 	}
-	benchView(b, model)
+	benchView(b, h.m)
 }
 
+// BenchmarkChannelPickerView opens the picker with /channels, which keeps
+// the composer focused, then delivers the follow list as Helix would.
 func BenchmarkChannelPickerView(b *testing.B) {
-	model := benchStaticShell(b)
-	model.overlays.active = overlayChannels
-	model.followedChannels.Channels = benchFollowedChannels()
-	if got := len(channelPickerEntries(model)); got < benchFollowCount {
+	h := benchStaticShell(b)
+	benchFocusComposer(b, h)
+	h.setComposer("/channels")
+	h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
+	h.send(followedChannelsResolvedMsg{follows: broadcast.FollowedChannelList{Channels: benchFollowedChannels()}})
+	if !h.overlayOpen(overlayChannels) {
+		b.Fatal("fixture channel picker is closed")
+	}
+	if got := len(channelPickerEntries(h.m)); got < benchFollowCount {
 		b.Fatalf("picker entries = %d, want at least %d follows", got, benchFollowCount)
 	}
-	benchView(b, model)
+	benchView(b, h.m)
 }
 
+// BenchmarkInspectView inspects the reply target. K opens the panel from the
+// chat view; the panel takes no keys, so the insert key then reaches it.
 func BenchmarkInspectView(b *testing.B) {
-	model := benchStaticShell(b)
+	h := benchStaticShell(b)
 	message := benchInspectMessage()
-	state := activeChannelState(model)
-	state.timeline.seedSettled([]twitch.ChatMessage{message})
-	state.composer.replyTo = &composerReplyContext{MessageID: message.ID, Author: message.DisplayName, Text: message.Text}
-	model.overlays.active = overlayInspect
-	if _, ok := selectedInspectMessage(model); !ok {
+	harnessSeedSettled(h, []twitch.ChatMessage{message})
+	h.setReply(&composerReplyContext{MessageID: message.ID, Author: message.DisplayName, Text: message.Text})
+	h.press(tea.KeyPressMsg{Text: "K"})
+	benchFocusComposer(b, h)
+	if !h.overlayOpen(overlayInspect) {
+		b.Fatal("fixture inspect panel is closed")
+	}
+	if _, ok := selectedInspectMessage(h.m); !ok {
 		b.Fatal("fixture has no selected inspect message")
 	}
-	benchView(b, model)
+	benchView(b, h.m)
 }

@@ -413,7 +413,10 @@ point, and starting with none is fine.
 
 Opening a channel joins it on the existing IRC connection, so no reconnect is
 needed; closing one parts it. Both are also reflected in the reconnect list, so
-a manual `ctrl+r` rejoins exactly what is open.
+a manual `ctrl+r` rejoins exactly what is open. A refused join marks the
+channel failed with the reason, and the activity column records a refused join
+or part. A source that cannot join after connecting, such as EventSub, says so
+on the opened channel's status: add the channel to the startup list instead.
 
 ## 📊 Stream Info Tab
 

@@ -55,9 +55,10 @@ func resetThemeSettings(m *shellModel) {
 }
 
 // handleThemeSettingsKey needs no explicit terminal-background side effect:
-// View() re-derives the OSC 11 background sequence from m.theme on every
-// render (see themeBackgroundSequence), so changing m.theme here is enough
-// to keep the terminal background in sync with the live preview.
+// View() re-derives the terminal background (OSC 11) from m.theme on every
+// render (see tea.View.BackgroundColor, set in shell_view.go), so changing
+// m.theme here is enough to keep the terminal background in sync with the
+// live preview.
 func handleThemeSettingsKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":

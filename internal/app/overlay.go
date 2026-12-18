@@ -15,13 +15,9 @@ func anyOverlayOpen(m shellModel) bool {
 }
 
 // fitBlock fits a multi-line block to exactly height rows of width cells.
+// The block may be styled: no row is cut inside an escape sequence.
 func fitBlock(value string, width, height int) string {
-	if height <= 0 {
-		return ""
-	}
-	lines := strings.Split(value, "\n")
-	out := widget.PadPaneLines(lines, width, height)
-	return strings.Join(out, "\n")
+	return strings.Join(widget.FitStyledLines(strings.Split(value, "\n"), width, height), "\n")
 }
 
 // overlayPaneSpec describes one overlay pane's chrome and how to fill it.

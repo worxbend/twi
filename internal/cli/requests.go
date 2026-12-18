@@ -31,10 +31,15 @@ func (o dataOptions) readerRequest(transport automation.Transport, allowPartial 
 
 // DeliverySettings is what opening a producer delivery needs (CLI-020): Auth
 // is user or app, SharedChat (app only) source or all, Rate wait or fail.
+//
+// Secrets, when not nil, learns the credentials a user-token delivery loads
+// and every token its refreshes install, before the delivery uses them, so
+// the caller's debug log and error output can redact them.
 type DeliverySettings struct {
 	Transport                                   automation.Transport
 	Auth, SenderLogin, SharedChat, Rate         string
 	MinInterval, RequestTimeout, ConnectTimeout time.Duration
+	Secrets                                     credentials.SecretSink
 }
 
 // deliverySettings is the delivery produce's flags select.

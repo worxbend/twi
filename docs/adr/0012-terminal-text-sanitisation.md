@@ -81,9 +81,9 @@ versions, locally built strings), and it costs nothing on clean text because
 `RawTags` on every event and the IRC `UserNotice.Params` map are the
 protocol's own key/value pairs, kept so the inspect panel can show a message
 as Twitch sent it. They are exempt from the ingest rule. Code that shows them
-sanitises them itself (`redactDiagnosticText` in `internal/app`). EventSub
-has no raw tag map; its parameter maps hold curated values and are
-sanitised.
+sanitises them itself (`widget.RedactDiagnosticText` and
+`widget.InspectRawTagsLine` in `internal/app/widget`). EventSub has no raw
+tag map; its parameter maps hold curated values and are sanitised.
 
 ### Identifiers are not display fields
 

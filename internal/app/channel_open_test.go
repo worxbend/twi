@@ -259,7 +259,7 @@ func TestChannelTransportOpsSerializeAcrossConcurrentCommands(t *testing.T) {
 		mu.Unlock()
 	}
 
-	h := &shellHarness{t: t, m: emptyChannelModel(t, client)}
+	h := newHarness(t, emptyChannelModel(t, client))
 	joinCmd := openChannel(&h.m, "alpha")
 	partCmd := closeChannel(&h.m, "alpha")
 	done := make(chan struct{}, 2)

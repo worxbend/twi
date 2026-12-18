@@ -91,8 +91,8 @@ func resolveStreamStatusCommand(m shellModel) tea.Cmd {
 // state from a Get Streams poll and, once a channel's status is known from a
 // prior poll, logs an activity entry for a live<->offline transition. The
 // very first poll for a channel only establishes that baseline silently, the
-// same convention activityLog.recordNewFollowers uses, so twi doesn't log a
-// misleading "went live" for a stream that was already live before twi
+// same convention widget.ActivityLog.RecordNewFollowers uses, so twi doesn't
+// log a misleading "went live" for a stream that was already live before twi
 // started.
 func applyStreamStatusResults(m *shellModel, results []broadcast.StreamInfo) {
 	for _, result := range results {
@@ -141,10 +141,11 @@ func recordChatBytes(m *shellModel, message twitch.ChatMessage, at time.Time) {
 // tick. Heap bytes come from runtime/metrics, which does not stop the world
 // the way runtime.ReadMemStats does, and the read is still throttled to the
 // cadence the status bar's mem=NNMB figure needs. Unavailable on platforms
-// without sampleProcessCPUTime support (see status_metrics_unix.go /
-// status_metrics_other.go). CPU time is a sum over all threads, so the raw
-// delta/wall ratio can exceed 1 on a multicore machine; dividing by NumCPU
-// normalizes cpuPercent to the usual 0-100 scale.
+// without widget.SampleProcessCPUTime support (see
+// internal/app/widget/status_metrics_unix.go and status_metrics_other.go).
+// CPU time is a sum over all threads, so the raw delta/wall ratio can exceed
+// 1 on a multicore machine; dividing by NumCPU normalizes cpuPercent to the
+// usual 0-100 scale.
 func sampleResourceUsage(m *shellModel, now time.Time) {
 	cpuTime, ok := widget.SampleProcessCPUTime()
 	if !ok {

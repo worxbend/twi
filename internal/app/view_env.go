@@ -51,7 +51,9 @@ type termState struct {
 	activeTab       shellTab
 }
 type lookState struct {
-	theme          activeTheme
+	// theme is shared by every copy of the model and never mutated through
+	// the pointer: setTheme swaps in a whole new one.
+	theme          *activeTheme
 	motion         motionSetting
 	showAvatars    bool
 	mouseEnabled   bool

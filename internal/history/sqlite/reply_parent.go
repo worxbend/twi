@@ -12,7 +12,8 @@ import (
 // message_id, so SQLite can prove the partial index event_message_identity
 // applies instead of walking the whole channel (PERF-031). An empty parent id
 // can never use that index, so it keeps the legacy form, which also matches
-// stored rows with an empty message_id.
+// stored rows with an empty message_id. The indexed form and the boundary
+// check are prepared append statements; the rare legacy form runs ad hoc.
 const (
 	replyParentStateSQL       = "SELECT COUNT(*),COALESCE(MAX(deleted),0) FROM events WHERE channel=? AND message_id=? AND message_id<>''"
 	legacyReplyParentStateSQL = "SELECT COUNT(*),COALESCE(MAX(deleted),0) FROM events WHERE channel=? AND message_id=?"
@@ -27,12 +28,14 @@ func (l moderationLookup) replyParentHidden(ctx context.Context, facts batchFact
 	if err := l.stmts.tombstoned.QueryRowContext(ctx, channel, parentID).Scan(&n); err != nil || n > 0 {
 		return n > 0, err
 	}
-	stateSQL := replyParentStateSQL
+	var state *sql.Row
 	if parentID == "" {
-		stateSQL = legacyReplyParentStateSQL
+		state = l.tx.QueryRowContext(ctx, legacyReplyParentStateSQL, channel, parentID)
+	} else {
+		state = l.stmts.replyParentState.QueryRowContext(ctx, channel, parentID)
 	}
 	var count, maxDeleted int
-	if err := l.tx.QueryRowContext(ctx, stateSQL, channel, parentID).Scan(&count, &maxDeleted); err != nil {
+	if err := state.Scan(&count, &maxDeleted); err != nil {
 		return false, err
 	}
 	if maxDeleted > 0 {
@@ -41,7 +44,7 @@ func (l moderationLookup) replyParentHidden(ctx context.Context, facts batchFact
 	if count > 0 {
 		return false, nil
 	}
-	if err := l.tx.QueryRowContext(ctx, channelHasBoundarySQL, channel).Scan(&n); err != nil {
+	if err := l.stmts.channelHasBoundary.QueryRowContext(ctx, channel).Scan(&n); err != nil {
 		return false, err
 	}
 	if n > 0 {

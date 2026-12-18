@@ -8,10 +8,10 @@ import (
 )
 
 // activityLogView renders the right-hand activity log column: raids,
-// subs/resubs/gift subs (from IRC, via activityLog.recordMessage), and new
-// followers (from polling and diffing Get Channel Followers, via
-// activityLog.recordNewFollowers) - most recent entries at the bottom, matching
-// chat's own bottom-anchored scroll convention.
+// subs/resubs/gift subs (from IRC, via widget.ActivityLog.RecordMessage), and
+// new followers (from polling and diffing Get Channel Followers, via
+// widget.ActivityLog.RecordNewFollowers) - most recent entries at the bottom,
+// matching chat's own bottom-anchored scroll convention.
 func activityLogView(m shellModel, layout shellLayout) string {
 	if layout.activityWidth <= 0 {
 		return ""

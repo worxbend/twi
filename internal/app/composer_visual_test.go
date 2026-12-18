@@ -265,8 +265,8 @@ func TestReplyContextLineNamesAuthorAndRedactsText(t *testing.T) {
 	}
 }
 
-// keycapOne is "1" with emoji presentation and the combining keycap: termtext
-// measures it one cell wide, lipgloss two.
+// keycapOne is "1" with emoji presentation and the combining keycap: two
+// cells wide by termtext and lipgloss alike, now both measure with x/ansi.
 const keycapOne = "1\uFE0F\u20E3"
 
 func TestComposerKeepsCursorAfterKeycapAtTheEdge(t *testing.T) {

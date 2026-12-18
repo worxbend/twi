@@ -186,8 +186,9 @@ func TestMessageGroupSeparatorPreservesResponsiveWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	notice := chatRowBlock{message: &twitch.ChatMessage{Type: twitch.MessageTypeNotice}}
 	named := chatRowBlock{message: &twitch.ChatMessage{AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat}}
+	phase := gradientPhase(model, railGradientSteps)
 	for width := 1; width <= 60; width++ {
-		plain := messageGroupSeparatorString(model, notice, 0, width)
+		plain := messageGroupSeparatorColored(model, notice, paintBlock(model, notice, 0, phase), width)
 		if got := lipgloss.Width(plain); got != width {
 			t.Fatalf("plain separator width at %d cells = %d: %q", width, got, ansi.Strip(plain))
 		}
@@ -195,7 +196,7 @@ func TestMessageGroupSeparatorPreservesResponsiveWidth(t *testing.T) {
 			t.Fatalf("plain separator at %d cells has no visible rule: %q", width, ansi.Strip(plain))
 		}
 
-		line := messageGroupSeparatorString(model, named, 0, width)
+		line := messageGroupSeparatorColored(model, named, paintBlock(model, named, 0, phase), width)
 		if got := lipgloss.Width(line); got != width {
 			t.Fatalf("named header width at %d cells = %d: %q", width, got, ansi.Strip(line))
 		}

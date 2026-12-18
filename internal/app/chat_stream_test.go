@@ -351,7 +351,7 @@ func batchPinMessages() []twitch.ChatMessage {
 
 func applyPinSingles(t *testing.T, model shellModel, messages []twitch.ChatMessage) shellModel {
 	t.Helper()
-	h := &shellHarness{t: t, m: model}
+	h := newHarness(t, model)
 	for _, message := range messages {
 		h.send(chatClientMessageMsg{message: message, ok: true})
 	}
@@ -360,7 +360,7 @@ func applyPinSingles(t *testing.T, model shellModel, messages []twitch.ChatMessa
 
 func applyPinBatch(t *testing.T, model shellModel, messages []twitch.ChatMessage) shellModel {
 	t.Helper()
-	h := &shellHarness{t: t, m: model}
+	h := newHarness(t, model)
 	h.send(chatClientMessageBatchMsg{messages: messages, ok: true})
 	return h.m
 }

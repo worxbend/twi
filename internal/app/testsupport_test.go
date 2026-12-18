@@ -85,10 +85,21 @@ func messagesContainText(messages []twitch.ChatMessage, text string) bool {
 	return false
 }
 
+// useUTCLocal pins time.Local to UTC for the test, because timestamps render
+// in the local zone and goldens must not depend on the machine's TZ. Call it
+// only from sequential tests: parallel tests start after every sequential
+// test has returned, so the swap and its cleanup never race with them.
+func useUTCLocal(t testing.TB) {
+	t.Helper()
+	saved := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = saved })
+}
+
 // assertViewFits enforces the core TUI layout contract: the view is exactly
 // height lines tall (skipped when height is 0) and no line is wider than
 // width cells.
-func assertViewFits(t *testing.T, view string, width, height int) {
+func assertViewFits(t testing.TB, view string, width, height int) {
 	t.Helper()
 	if height > 0 {
 		if got := lineCount(view); got != height {

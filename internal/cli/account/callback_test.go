@@ -233,14 +233,24 @@ func TestValidateLocalLoginRedirectURIRejectsInvalidURIs(t *testing.T) {
 	}
 }
 
+// An empty expected state is refused before the waiter binds. The test holds
+// the redirect port, so a waiter that listened first would fail to bind
+// rather than refuse the state.
 func TestNewLocalLoginCallbackWaiterRequiresExpectedState(t *testing.T) {
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
+	occupied, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on ephemeral port: %v", err)
+	}
+	defer occupied.Close()
+	redirectURI := "http://" + occupied.Addr().String() + "/oauth/twitch/callback"
 
 	waiter, err := NewCallbackWaiter(redirectURI, secret.NewSecret(" "))
 
-	if err == nil {
-		_ = waiter.Close()
-		t.Fatal("newLocalLoginCallbackWaiter accepted an empty expected state")
+	if err == nil || err.Error() != "OAuth callback requires the login state" {
+		if waiter != nil {
+			_ = waiter.Close()
+		}
+		t.Fatalf("NewCallbackWaiter(empty state) error = %v, want the missing login state refusal", err)
 	}
 }
 

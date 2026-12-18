@@ -232,11 +232,15 @@ func (s *channelStateSet) newState(name string) *channelState {
 // ensureViewport returns the channel's chat projection, creating it on the
 // first read. An idle channel keeps a nil viewport: the zero value embeds
 // two copies of the theme tokens, and a list of quiet channels would retain
-// that for every tab it has not drawn. A nil row cache is a bare test
-// timeline and stays on the full walk.
+// that for every tab it has not drawn. A state built without newState has
+// no row cache yet; it gets one here, so every channel draws through the
+// viewport. Only a nil state returns nil.
 func (s *channelState) ensureViewport() *chatViewport {
-	if s == nil || s.timeline.rowCache == nil {
+	if s == nil {
 		return nil
+	}
+	if s.timeline.rowCache == nil {
+		s.timeline.rowCache = newChatRowCache()
 	}
 	if s.timeline.viewport != nil {
 		return s.timeline.viewport

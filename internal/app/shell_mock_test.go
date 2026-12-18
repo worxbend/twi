@@ -15,8 +15,8 @@ func TestRunMockRendersInitialShellForNonInteractiveOutput(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"example"}
 
 	var out bytes.Buffer
-	if err := RunMock(&out, cfg); err != nil {
-		t.Fatalf("RunMock returned error: %v", err)
+	if err := RunMockWithOptions(&out, cfg, ClientOptions{}); err != nil {
+		t.Fatalf("RunMockWithOptions returned error: %v", err)
 	}
 
 	view := out.String()

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,7 +54,7 @@ func TestNewAcknowledgedSenderUsesProducerDeliverySeam(t *testing.T) {
 		return nil, deliveryErr
 	}
 
-	sender, err := r.newAcknowledgedSender(t.Context(), config.Default(), status)
+	sender, err := r.newAcknowledgedSender(t.Context(), config.Default(), status, nil)
 
 	if sender != nil || !errors.Is(err, deliveryErr) {
 		t.Fatalf("newAcknowledgedSender = %v, %v; want nil and the seam's error", sender, err)
@@ -94,6 +95,44 @@ func TestLiveChatAllowSendKeepsSavedTokenRefreshPersistence(t *testing.T) {
 
 	if senderStatus.Source != credentials.SourceStore || senderStatus.Store != credentials.Store(store) {
 		t.Fatalf("sender status source %v, store %v; want the saved store's status", senderStatus.Source, senderStatus.Store)
+	}
+}
+
+// Live IRC chat with --allow-send hands its session to the sender's delivery
+// as the secret sink, so a token the delivery's refresh installs is redacted
+// from the session's stderr and, like the live holder's, its debug log.
+func TestLiveChatAllowSendRedactsSenderRotatedTokens(t *testing.T) {
+	t.Parallel()
+	const rotatedSender = "rotatedsenderfixture"
+	r := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=client", "TWI_TWITCH_OAUTH_TOKEN=oauth:startaccessfixture")
+	r.newLiveTokenValidator = func() auth.TokenValidator {
+		return twitchtest.NewFakeTokenValidator(twitchtest.FakeTokenValidationOutcome{Result: auth.TokenValidationResult{
+			Status: auth.TokenValidationValid, Identity: auth.TokenIdentity{Login: "viewer"}, Scopes: []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit},
+		}})
+	}
+	var sessionLog debuglog.Logger
+	r.newChatSource = func(_ context.Context, _ config.Config, _ *credentials.Holder, logger debuglog.Logger, _ credentials.Resolution, _ livechat.Recorder) (livechat.Source, error) {
+		sessionLog = logger
+		return livechattest.NewFake(1), nil
+	}
+	r.openDelivery = func(_ context.Context, _ config.Config, _ credentials.Resolution, settings DeliverySettings) (*producer.Service, error) {
+		if settings.Secrets == nil {
+			return nil, errors.New("delivery settings carry no secret sink")
+		}
+		settings.Secrets.AddSecrets(secret.NewSecret(rotatedSender)) // as the delivery's token manager does on a refresh
+		return nil, errors.New("sender validation failed for " + rotatedSender)
+	}
+
+	run := runCLI(t, r, "chat", "--allow-send", "--config", t.TempDir()+"/missing.toml", "--channel", "someone", "--debug-log", "--debug-log-path", filepath.Join(t.TempDir(), "debug.log"))
+
+	if run.code != int(exitUnavailable) || !strings.Contains(run.stderr, "sender validation failed for") {
+		t.Fatalf("Run returned %d, stderr %q; want %d and the sender failure", run.code, run.stderr, exitUnavailable)
+	}
+	if strings.Contains(run.stderr, rotatedSender) {
+		t.Fatalf("stderr leaked the sender's rotated token: %q", run.stderr)
+	}
+	if !sessionLog.Enabled() || strings.Contains(sessionLog.Redact(rotatedSender), rotatedSender) {
+		t.Fatal("the session's debug log did not learn the sender's rotated token")
 	}
 }
 
@@ -280,7 +319,7 @@ func TestWithAcknowledgedSendsClosesSenderWhenSourceIsNotIRC(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 
-	source, code := r.withAcknowledgedSends(t.Context(), livechattest.NewFake(1), config.Default(), credentials.Resolution{}, &stderr)
+	source, code := r.withAcknowledgedSends(t.Context(), livechattest.NewFake(1), config.Default(), credentials.Resolution{}, newChatSessionLog(config.Default(), debuglog.Logger{}, &stderr))
 
 	if source != nil || code != exitUsage || closed != 1 {
 		t.Fatalf("withAcknowledgedSends = %v, %d, closed=%d; want nil, exitUsage, closed=1", source, code, closed)

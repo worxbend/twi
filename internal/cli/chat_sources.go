@@ -236,10 +236,10 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 }
 
 // chatSender loads the saved credentials of account into a copy of cfg and
-// builds the acknowledged sender. session learns the loaded credentials, so
-// its debug log and stderr redact them. It reports failures on stderr: a
-// credential load is local storage on every chat path; sender setup keeps
-// the producer class.
+// builds the acknowledged sender. session learns the loaded credentials and
+// every token the sender's refreshes install, so its debug log and stderr
+// redact them. It reports failures on stderr: a credential load is local
+// storage on every chat path; sender setup keeps the producer class.
 func (r *runner) chatSender(ctx context.Context, cfg config.Config, account string, session *chatSessionLog) (*acknowledgedSender, exitCode) {
 	status, err := r.applyAccountCredentials(ctx, &cfg, account)
 	session.learnCredentials(cfg.Twitch)
@@ -247,7 +247,7 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 		session.report("load credentials", err)
 		return nil, exitLocalIO
 	}
-	sender, err := r.newAcknowledgedSender(ctx, cfg, status)
+	sender, err := r.newAcknowledgedSender(ctx, cfg, status, session)
 	if err != nil {
 		session.report("", err)
 		return nil, classifyProducerError(err)
@@ -257,9 +257,10 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 
 // newAcknowledgedSender takes cfg and status from one credential resolution;
 // resolving again would mark the applied saved token as shadowed and drop the
-// sender's Reload and Persist (CLI-005).
-func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentials.Resolution) (*acknowledgedSender, error) {
-	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: "user", Rate: "wait", RequestTimeout: defaultRequestTimeout, ConnectTimeout: defaultConnectTimeout})
+// sender's Reload and Persist (CLI-005). secrets learns the tokens the
+// sender's delivery installs.
+func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink) (*acknowledgedSender, error) {
+	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: "user", Rate: "wait", RequestTimeout: defaultRequestTimeout, ConnectTimeout: defaultConnectTimeout, Secrets: secrets})
 	if err != nil {
 		return nil, err
 	}
@@ -267,22 +268,23 @@ func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, 
 }
 
 // withAcknowledgedSends routes the live IRC source's sends through the
-// acknowledged Helix sender, closing source when it fails. The wrapper embeds
-// the concrete *livechat.IRCSource because the TUI probes its source for
-// optional capabilities (moderation, membership, reconnect, channel joins); a
-// wrapper around the livechat.Source interface would hide them.
-func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, cfg config.Config, status credentials.Resolution, stderr io.Writer) (livechat.Source, exitCode) {
-	sender, err := d.newAcknowledgedSender(ctx, cfg, status)
+// acknowledged Helix sender, closing source when it fails. session learns the
+// tokens the sender installs and reports a failure on stderr. The wrapper
+// embeds the concrete *livechat.IRCSource because the TUI probes its source
+// for optional capabilities (moderation, membership, reconnect, channel
+// joins); a wrapper around the livechat.Source interface would hide them.
+func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, cfg config.Config, status credentials.Resolution, session *chatSessionLog) (livechat.Source, exitCode) {
+	sender, err := d.newAcknowledgedSender(ctx, cfg, status, session)
 	if err != nil {
 		_ = source.Close()
-		fmt.Fprintln(stderr, redactChatError(cfg, err))
+		session.report("", err)
 		return nil, classifyProducerError(err)
 	}
 	ircSource, ok := source.(*livechat.IRCSource)
 	if !ok {
 		_ = sender.Close()
 		_ = source.Close()
-		fmt.Fprintln(stderr, "acknowledged sends require the shared IRC source")
+		fmt.Fprintln(session.stderr, "acknowledged sends require the shared IRC source")
 		return nil, exitUsage
 	}
 	return &ircSendingSource{IRCSource: ircSource, sender: sender}, exitOK

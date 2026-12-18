@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
 func (m shellModel) View() tea.View {
@@ -33,7 +34,14 @@ func viewContent(m shellModel) string {
 	if env.overlayOpen && overlayOpen && panel.fullScreen {
 		return panel.view(m, layout)
 	}
+	rows := dashboardRows(m, layout, panel)
+	return paintCanvas(rows, layout.width, max(m.height, 1), canvasPaint{fg: env.palette.Foreground, bg: env.tokens.Canvas}, m.channels)
+}
 
+// dashboardRows stacks the regions layout sized, top to bottom, with the
+// sidebar and the activity column zipped beside the chat. Each region is
+// already the frame's width, so the rows need only line breaks between them.
+func dashboardRows(m shellModel, layout shellLayout, panel overlayPanel) string {
 	regions := make([]string, 0, 4)
 	if layout.tabBarHeight > 0 {
 		regions = append(regions, tabBarLine(m, layout.width))
@@ -44,10 +52,10 @@ func viewContent(m shellModel) string {
 	if layout.chat.height > 0 {
 		chat := chatView(m, layout)
 		if layout.sidebarWidth > 0 {
-			chat = lipgloss.JoinHorizontal(lipgloss.Top, sidebarView(m, layout), chat)
+			chat = widget.JoinColumns(sidebarView(m, layout), chat)
 		}
 		if layout.activityWidth > 0 {
-			chat = lipgloss.JoinHorizontal(lipgloss.Top, chat, activityLogView(m, layout))
+			chat = widget.JoinColumns(chat, activityLogView(m, layout))
 		}
 		regions = append(regions, chat)
 	}
@@ -63,9 +71,7 @@ func viewContent(m shellModel) string {
 	if layout.helpHeight > 0 {
 		regions = append(regions, helpView(m, layout.width, layout.helpHeight))
 	}
-
-	joined := lipgloss.JoinVertical(lipgloss.Left, regions...)
-	return paintCanvas(joined, layout.width, max(m.height, 1), canvasPaint{fg: env.palette.Foreground, bg: env.tokens.Canvas}, m.channels)
+	return strings.Join(regions, "\n")
 }
 
 // canvasPaint is the frame foreground and background applied to every cell.
@@ -75,8 +81,8 @@ type canvasPaint struct {
 }
 
 // paintCanvas applies the frame foreground and background. An already-sized
-// frame only needs that SGR around each line. Lipgloss Width/Height walks
-// every cell to do the same wrap, which dominates a steady View.
+// frame only needs that SGR around each line, far cheaper than Lip Gloss
+// walking every cell; any other frame is clipped first, never wrapped.
 func paintCanvas(content string, width, height int, paint canvasPaint, channels *channelStateSet) string {
 	if painted, ok := paintSizedCanvas(content, width, height, paint, channels); ok {
 		return painted
@@ -86,7 +92,7 @@ func paintCanvas(content string, width, height int, paint canvasPaint, channels 
 		Height(height).
 		Background(lipgloss.Color(paint.bg)).
 		Foreground(lipgloss.Color(paint.fg)).
-		Render(content)
+		Render(widget.ClipBlock(content, width, height))
 }
 
 func paintSizedCanvas(content string, width, height int, paint canvasPaint, channels *channelStateSet) (string, bool) {
@@ -97,7 +103,7 @@ func paintSizedCanvas(content string, width, height int, paint canvasPaint, chan
 	if !ok {
 		return "", false
 	}
-	// Lipgloss pads lines narrower than width and wraps lines wider than width.
+	// The fallback pads lines narrower than width and clips wider ones.
 	lines := 0
 	for line := range strings.SplitSeq(content, "\n") {
 		lines++

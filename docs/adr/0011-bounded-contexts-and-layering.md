@@ -57,7 +57,7 @@ The vocabulary for each context is defined in [the glossary](../glossary.md).
 | **Presentation** (TUI) | supporting | `app`, `render`, `animation`, `theme`, `emoji`, `textsafe`, `assets` | `app` (shell and routing), `app/{chatview,timeline,markers,streaminfo,themesettings,palette,pickers}`, `render`, `reveal`, `animation` (text effects), `theme`, `display` (vocabulary leaf), `assets` (emote metadata adapter, unchanged) | Customer of `livechat`, `broadcast` and `capture` through consumer-owned interfaces. |
 | **Configuration** | generic | `config` | `config` (file adapter, typed settings, diagnostics), `display` for mode vocabularies | `config` does not import UI packages. |
 | **Diagnostics** | generic | `doctor`, `debuglog` | `doctor` (checks registry), `debuglog` (logger, secure file open) | Read-only consumers of config, storage and privatefs. |
-| **Platform kernel** (shared, small, explicit) | generic | copies spread over storage, history, sendquota, config, cli; `textsafe`, `emoji` | `privatefs`, `paths`, `termtext`, `secret`, `textsafe`, `emoji` | Shared kernel: stdlib (plus `x/sys`, `uniseg`) only, no domain types. |
+| **Platform kernel** (shared, small, explicit) | generic | copies spread over storage, history, sendquota, config, cli; `textsafe`, `emoji` | `privatefs`, `paths`, `termtext`, `secret`, `textsafe`, `emoji` | Shared kernel: stdlib (plus `x/sys`, `uniseg`, and `x/ansi` in `termtext`) only, no domain types. |
 
 The "Packages at `b7702a9`" column is a snapshot of that commit. Some files
 it names are gone: `cli/cli.go`, `cli/runtime_auth.go` and
@@ -97,12 +97,23 @@ history storage change and must respect ADR 0007 and ADR 0008.
 
 | Layer | Packages | Rule |
 | --- | --- | --- |
-| L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/rivo/uniseg` (`textsafe`, `emoji`, `termtext`). No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
+| L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`), `github.com/rivo/uniseg` (`textsafe`, `emoji`) and `github.com/charmbracelet/x/ansi` (`termtext`, for cell width and grapheme segmentation only). No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
 | L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `SavedCredential`, `Scope`, `RefreshResult`, `TokenIdentity`, `TokenValidationResult`, `AuthorizationGrant`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
 | L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `config` for `TwitchConfig`; the earlier `credentials` -> `storage` sentinel exception was closed by moving `auth.ErrUnsupportedCredentialPlatform` to L1). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
 | L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits) and `debuglog` (logger); `doctor` may import `config` and `storage` (read-only checks). |
 | L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`, `capture` interfaces). Never imports L3 or L5, with four declared exceptions for `app` only: `config` (UI preference types), `debuglog` (Logger), `assets` (`EmoteIndex`), `notify` (`Throttle` only, a pure rate limit; delivery goes through app's `SystemNotifier` port, T-125). `app/<sub>` never imports `app`. |
-| L5 Composition | `bootstrap`, `cli`, `cli/parse`, `cli/account`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClient`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` since T-205, see Composition root). `cli/parse` and `cli/account` hold the shared flag parser and the login, logout, account and setup commands (T-132). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
+| L5 Composition | `bootstrap`, `cli`, `cli/parse`, `cli/account`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClientWithOptions` and `app.RunMockWithOptions`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` since T-205, see Composition root). `cli/parse` and `cli/account` hold the shared flag parser and the login, logout, account and setup commands (T-132). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
+
+Amendment 2026-12-18: `termtext` measures and segments text with
+`github.com/charmbracelet/x/ansi` grapheme width instead of `uniseg`. lipgloss
+joins and sizes the frame, and the shell checks it, with x/ansi. Below
+U+30000 uniseg disagreed on keycaps (`1\uFE0F\u20E3`: 1 cell against 2), on
+75,090 code points followed by VS16 (U+FE0F) and on 434 single code points
+(U+2630 1 cell against 2, U+2E3B 4 against 1). A row cut exact by one
+measure was too wide by the other, so one chat message with a keycap wrapped
+the 80x24 frame to 39 lines. `termtext` may import x/ansi for cell width and
+grapheme segmentation only; `textsafe` and `emoji` keep uniseg. A package
+whose row denies charm libraries through its imports cannot take `termtext`.
 
 Known compromises:
 
@@ -185,7 +196,8 @@ denied. Third-party: only listed roots are allowed in the layer.
 | --- | --- | --- | --- |
 | `secret` | `textsafe` (`RedactDisplay`, T-079) | none | everything else internal |
 | `display`, `paths` | none | none | everything internal |
-| `textsafe`, `emoji`, `termtext` | none | uniseg | everything internal |
+| `textsafe`, `emoji` | none | uniseg | everything internal |
+| `termtext` | none | x/ansi (cell width and grapheme segmentation only) | everything internal, every other UI or adapter library |
 | `privatefs` | none | x/sys | everything internal |
 | `automation` | none | none | everything internal |
 | `twitch` | `secret` | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json`, gempir |
@@ -215,10 +227,11 @@ denied. Third-party: only listed roots are allowed in the layer.
 | `render` | `twitch`, `theme`, `textsafe`, `emoji`, `termtext`, `display` | lipgloss, x/ansi | `animation`, `reveal`, `app`, L2, adapters |
 | `reveal` | `render`, `display` | none | `app`, bubbletea |
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
-| `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` (`Throttle` only; delivery goes through the `SystemNotifier` port, T-125), `app/timeline` (T-139) | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
-| `app/timeline` | `twitch`, `render`, `reveal` (T-139) | none | `app`, bubbletea (also through an import), lipgloss (its own import; `render` may) |
+| `app` | L0, `twitch`, `livechat`, `broadcast`, `capture` (interfaces), `history` (ports), `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `notify` (`Throttle` only; delivery goes through the `SystemNotifier` port, T-125), `app/timeline` (T-139), `app/widget` | bubbletea, lipgloss, x/ansi | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
+| `app/timeline` | `twitch`, `broadcast` (`Follower` for `Roster.ApplyFollowers`), `render`, `reveal` (T-139) | none | `app`, bubbletea (also through an import), lipgloss (its own import; `render` may) |
+| `app/widget` | `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `theme`, `config`, `assets`, `notify`, `secret`, `termtext`, `textsafe`, `display`, `app/timeline` | bubbletea, lipgloss, x/ansi | `app`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite |
 | `app/<sub>` | same as `app` minus `app` itself | same | `app` |
-| `cli` | L0, L1, L2 entry points, `app` (`RunClient` entry), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor`, `cli/parse`, `cli/account` | none | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (since T-205), `sendquota`, `assets`, `notify` |
+| `cli` | L0, L1, L2 entry points, `app` (`RunClientWithOptions` and `RunMockWithOptions` entries), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor`, `cli/parse`, `cli/account` | none | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (since T-205), `sendquota`, `assets`, `notify` |
 | `cli/parse` | `config`, `twitch` (channel rules), `debuglog`, `paths`, `secret`, `auth` (account names), `theme` (session-config color warnings) | none | `cli`, `bootstrap`, `twitch/irc\|helix\|eventsub` |
 | `cli/account` | `cli/parse`, `config`, `auth`, `credentials`, `secret`, `debuglog`, `display`, `paths` | none | `cli`, `bootstrap`, `theme`, `twitch/irc\|helix\|eventsub` |
 | `bootstrap` | everything except `app` internals and `cmd/twi`; the only importer of `twitch/irc\|helix\|eventsub` and `history/sqlite` | all | `cmd/twi` |
@@ -364,7 +377,7 @@ the same commit.
 | Composition root | `internal/bootstrap`, introduced last (T-132); cli keeps the runner as command adapter | Removes adapter imports from cli. |
 | History source location | `livechat/history_source.go` over the `history.Reader` port with an injected opener | Avoids `history` importing `livechat`. |
 | UI-free timeline | `internal/app/timeline` | Matches glossary. |
-| Text input | `internal/app/line_editor.go` with `lineEditor` | One file name. |
+| Text input | `internal/app/widget/line_editor.go` with `widget.LineEditor` | One file name. |
 | Overlay registry | `overlay_registry.go`, interface `overlayPanel` | |
 | Size ratchet | Go test in `internal/archtest` | One mechanism, works on every platform. |
 | Fakes location | `livechat/livechattest` after T-095; before that `app/fake_chat_test.go` plus a cli-local stub | Avoids an import cycle between `app` tests and `livechat`. |

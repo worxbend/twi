@@ -50,9 +50,6 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 	}
 
 	viewport := active.ensureViewport()
-	if viewport == nil {
-		return visibleChatRowsFromBlocks(m, layout, active, rowWidth, height)
-	}
 	viewport.ensure(m, active, layout)
 	// Mirrors visibleRows: scrollOffset counts rows hidden below the
 	// viewport, so the window ends that far from the bottom.
@@ -64,26 +61,12 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 	return styleChatRowWindow(m, blocks, rowWidth, rel, height)
 }
 
-// visibleChatRowsFromBlocks is the pre-viewport window. A channel built
-// without a viewport (a bare test timeline) still has to draw.
-func visibleChatRowsFromBlocks(m shellModel, layout shellLayout, active *channelState, rowWidth, height int) []string {
-	blocks := visibleChatRowBlocks(m, layout)
-	total := chatRowBlockCount(blocks)
-	if total == 0 && active.messageFilters.Active() {
-		return []string{widget.BackgroundStyledLine(emptyFilterRow(m, rowWidth), m.theme.Background)}
-	}
-	if total <= height {
-		return styleChatRowWindow(m, blocks, rowWidth, 0, -1)
-	}
-	start := chatWindowStart(total, height, active.timeline.scrollOffset)
-	return styleChatRowWindow(m, blocks, rowWidth, start, height)
-}
-
-// chatWindowStart returns the first row of the scroll window - the same
-// window visibleChatRows styles and messageAtVisibleChatRow hit-tests -
-// given the total row count, the height of the visible area, and how many
-// rows are scrolled off the bottom. Both callers share it so the renderer
-// and the mouse hit-tester cannot drift apart.
+// chatWindowStart returns the first row of the scroll window, given the
+// total row count, the height of the visible area, and how many rows are
+// scrolled off the bottom. visibleRows windows plain row lists with it, and
+// chatViewport.visibleWindow windows the chat backlog. visibleChatRows and
+// messageAtVisibleChatRow both read that chat window, so the renderer and
+// the mouse hit-tester cannot drift apart.
 func chatWindowStart(total, height, scrollOffset int) int {
 	if total <= height {
 		return 0
@@ -103,108 +86,13 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 		return len(noChannelRows(m, chatRowWidth(m, layout)))
 	}
 	active := activeChannelState(m)
-	var count int
-	if viewport := active.ensureViewport(); viewport != nil {
-		viewport.ensure(m, active, layout)
-		count = viewport.TotalRows()
-	} else {
-		count = countVisibleChatRows(m, active, chatMessageContentWidth(m, layout))
-	}
+	viewport := active.ensureViewport()
+	viewport.ensure(m, active, layout)
+	count := viewport.TotalRows()
 	if count == 0 && active.messageFilters.Active() {
 		return 1
 	}
 	return count
-}
-
-// countVisibleChatRows walks the same visible messages and separator rule as
-// visibleChatRowBlocks. It reads row lengths from the cache instead of
-// building a block per message. TestChatRowCountMatchesChatRows pins the two.
-func countVisibleChatRows(m shellModel, active *channelState, contentWidth int) int {
-	if active == nil {
-		return 0
-	}
-	counter := chatRowCounter{
-		inputs: settledRowInputs{
-			cache:    active.timeline.rowCache,
-			active:   active,
-			now:      chatMetaNow(m),
-			paneOpts: renderOptions(m, contentWidth),
-		},
-	}
-	active.timeline.syncMentionLogin(m.settings.identity.Login)
-	if len(active.timeline.traits) != len(active.timeline.messages) {
-		active.timeline.reclassify()
-	}
-	for index := range active.timeline.messages {
-		message := &active.timeline.messages[index]
-		if !active.messageFilters.Matches(active.timeline.traits[index]) {
-			continue
-		}
-		counter.addSettled(message)
-	}
-	for _, id := range active.timeline.activeOrder {
-		message, ok := active.timeline.activeMessages[id]
-		if !ok || !active.messageFilters.Matches(active.timeline.activeTraits[id]) {
-			continue
-		}
-		var rows []render.Row
-		if active.timeline.revealQueue != nil {
-			rows, _ = active.timeline.revealQueue.FrameOf(id)
-		}
-		counter.addRevealed(&message, rows)
-	}
-	return counter.total
-}
-
-// settledRowInputs is the pane-wide render context shared by every settled
-// message in one count. Now and the channel are resolved once, not per row.
-type settledRowInputs struct {
-	cache    *chatRowCache
-	active   *channelState
-	now      time.Time
-	paneOpts render.Options
-}
-
-// chatRowCounter is the separator-and-length walk for one count.
-type chatRowCounter struct {
-	inputs   settledRowInputs
-	total    int
-	index    int
-	previous chatGroupIdentity
-}
-
-func (c *chatRowCounter) addSettled(message *twitch.ChatMessage) {
-	identity := chatGroupIdentityOf(*message)
-	_, continues := visibleGroupLink(c.index, identity, c.previous)
-	c.commit(identity, settledRowLen(c.inputs, message, continues))
-}
-
-func (c *chatRowCounter) addRevealed(message *twitch.ChatMessage, rows []render.Row) {
-	n := len(rows)
-	if n == 0 {
-		n = 1
-	}
-	c.commit(chatGroupIdentityOf(*message), n)
-}
-
-func (c *chatRowCounter) commit(identity chatGroupIdentity, rowLen int) {
-	if separator, _ := visibleGroupLink(c.index, identity, c.previous); separator {
-		c.total++
-	}
-	c.total += rowLen
-	c.previous = identity
-	c.index++
-}
-
-func settledRowLen(inputs settledRowInputs, message *twitch.ChatMessage, continues bool) int {
-	opts := inputs.paneOpts
-	opts.ContinuesGroup = continues
-	opts.Meta = authorMetaAt(inputs.active, inputs.now, *message)
-	n := len(cachedMessageRows(inputs.cache, message, opts))
-	if n == 0 {
-		return 1
-	}
-	return n
 }
 
 func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
@@ -299,26 +187,13 @@ func authorMeta(m shellModel, message twitch.ChatMessage) render.AuthorMeta {
 	return authorMetaAt(activeChannelState(m), chatMetaNow(m), message)
 }
 
-// chatMetaNow is the clock shared by every message in one pass.
-//
-// Truncated to the minute because rendered ages change at minute granularity
-// at their finest. The row cache keys on that rendered text, not on this
-// clock, so a later minute misses only rows whose text changed.
-//
-// The frame clock has not ticked when the result would otherwise be zero:
-// animation is off, or this is the first frame. Use the injected clock, then
-// the wall clock, so that window still has a time to measure ages from.
+// chatMetaNow is shellModel.now truncated to the minute, the clock shared by
+// every message in one pass. With no frame tick or injected clock it is the
+// last Update's minute, so Update's row count and View's rows agree. Ages
+// change at minute granularity at their finest, and the row cache keys on
+// the drawn text, not this clock, so a later minute misses only rows it changed.
 func chatMetaNow(m shellModel) time.Time {
-	now := metricsNow(m)
-	if now.IsZero() {
-		if m.channels != nil && m.channels.clock != nil {
-			now = m.channels.clock.Now()
-		}
-		if now.IsZero() {
-			now = time.Now()
-		}
-	}
-	return now.Truncate(time.Minute)
+	return m.now().Truncate(time.Minute)
 }
 
 func authorMetaAt(state *channelState, now time.Time, message twitch.ChatMessage) render.AuthorMeta {

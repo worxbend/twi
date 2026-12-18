@@ -50,7 +50,7 @@ func requestReconnect(m *shellModel) tea.Cmd {
 	debugConnectionState(*m, debugEventReconnectRequested, state)
 	lifetime := lifetimeContext(*m)
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
+		ctx, cancel := context.WithTimeout(lifetime, reconnectTimeout)
 		defer cancel()
 
 		return reconnectCompletedMsg{

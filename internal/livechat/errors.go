@@ -15,7 +15,9 @@ var (
 	ErrReconnectInProgress = errors.New("manual reconnect already in progress")
 	// ErrClosed is a start or Reconnect once the source's Close has begun.
 	ErrClosed = errors.New("live chat client closed")
-	// ErrDisconnected is a send, join or part while no transport is current.
+	// ErrDisconnected is a send while no transport is current, or a join or
+	// part once the source is closed. IRCSource records a join or part made
+	// between transports and replays it on the next one.
 	ErrDisconnected = errors.New("live chat client disconnected; reconnect with ctrl+r")
 )
 

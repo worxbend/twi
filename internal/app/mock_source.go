@@ -18,16 +18,10 @@ import (
 // demonstrate and test the UI without credentials or network; the shell
 // itself (model.go, update.go, shell_view.go) knows nothing about any of it.
 
-// RunMock starts the deterministic non-network mock chat shell. When stdout is
-// not an interactive terminal, it writes the initial Bubble Tea view and exits
-// so tests and redirected commands do not block waiting for keyboard input.
-func RunMock(w io.Writer, cfg config.Config) error {
-	return RunMockWithOptions(w, cfg, ClientOptions{})
-}
-
 // RunMockWithOptions starts the deterministic non-network mock chat shell with
-// optional app services and diagnostics. Non-interactive behavior matches
-// RunMock.
+// optional app services and diagnostics. When stdout is not an interactive
+// terminal, it writes the initial Bubble Tea view and exits so tests and
+// redirected commands do not block waiting for keyboard input.
 func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) error {
 	return runMock(w, cfg, opts, processTerminal())
 }

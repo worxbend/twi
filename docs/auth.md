@@ -99,6 +99,20 @@ Transient validation failures print a redacted warning and continue to IRC
 authentication so a temporary validation outage does not block chat when IRC
 would still accept the token.
 
+The same rule holds for the hourly validation during a session (`twi chat`,
+`twi record`, `twi consume`). A network failure, a timeout, or a Twitch
+answer other than a rejection of the token is transient: the session keeps
+reading and the next hourly check runs as scheduled. The IRC chat session
+also writes a redacted entry to the debug log. Only an authorization
+rejection ends the session: an expired or revoked token that refresh cannot
+replace, a token for another account or client application, or a missing
+required scope. `record` then writes an `authorization_failed` capture gap,
+and `record` and `consume` exit with the authorization status. `record`,
+`consume` and `twi chat --transport eventsub` also stop when a refresh
+during that check cannot save the rotated token, as described above for
+headless commands; the IRC chat session keeps the rotated token and logs the
+warning.
+
 ## OAuth Login Flow
 
 `twi login` provides the current interactive OAuth entry point. It uses Twitch's

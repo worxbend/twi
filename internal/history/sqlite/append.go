@@ -129,9 +129,13 @@ func appendRecord(ctx context.Context, s *Store, lookup moderationLookup, facts 
 }
 
 // Lookups that decide whether moderation stored earlier removed a record.
+// tombstonedSQL asks whether a message deletion named an id. erasedSQL asks
+// that or whether a channel clear or a ban, timeout or clear of the author at
+// or after the event time (a boundary) removed the record, in one statement:
+// every database/sql statement execution costs about 20 allocations.
 const (
-	tombstonedSQL     = "SELECT count(*) FROM tombstones WHERE channel=? AND message_id=?"
-	behindBoundarySQL = "SELECT count(*) FROM moderation_boundaries WHERE channel=? AND before_at>=? AND (user_id='' AND user_login='' OR user_id=? AND user_id<>'' OR user_login=? AND user_login<>'')"
+	tombstonedSQL = "SELECT count(*) FROM tombstones WHERE channel=? AND message_id=?"
+	erasedSQL     = "SELECT EXISTS(SELECT 1 FROM tombstones WHERE channel=?1 AND message_id=?2) OR EXISTS(SELECT 1 FROM moderation_boundaries WHERE channel=?1 AND before_at>=?3 AND (user_id='' AND user_login='' OR user_id=?4 AND user_id<>'' OR user_login=?5 AND user_login<>''))"
 )
 
 // moderationLookup answers, inside one AppendBatch transaction, whether
@@ -171,14 +175,12 @@ func (l moderationLookup) redactModerated(ctx context.Context, facts batchFacts,
 // isErased reports whether earlier moderation removed r: a message deletion
 // that named its id (tombstone), a channel clear or a ban, timeout or clear
 // of its author at or after its event time (boundary), or, for a user notice,
-// a deleted legacy notice that erases it. Both counts scan into one n, which
-// the driver forces to the heap, so a clean record costs one allocation.
+// a deleted legacy notice that erases it. One erasedSQL execution answers the
+// tombstone and boundary checks, so a clean message pays for one statement
+// instead of two.
 func (l moderationLookup) isErased(ctx context.Context, r automation.Record) (bool, error) {
 	var n int
-	if err := l.stmts.tombstoned.QueryRowContext(ctx, r.Channel.Login, r.ID).Scan(&n); err != nil || n > 0 {
-		return n > 0, err
-	}
-	if err := l.stmts.behindBoundary.QueryRowContext(ctx, r.Channel.Login, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); err != nil || n > 0 {
+	if err := l.stmts.erased.QueryRowContext(ctx, r.Channel.Login, r.ID, r.EventAt.UnixNano(), r.Author.ID, r.Author.Login).Scan(&n); err != nil || n > 0 {
 		return n > 0, err
 	}
 	if history.KindOf(r) != history.KindUserNotice {

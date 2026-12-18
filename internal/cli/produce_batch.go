@@ -53,6 +53,8 @@ func (b *produceBatch) run(ctx context.Context, stdin io.Reader) error {
 }
 
 // finish reports how the input loop ended and returns the batch exit status.
+// An input failure's diagnostic keeps its cause, such as the path and errno
+// of a file that would not open.
 func (b *produceBatch) finish(ctx context.Context, err error) exitCode {
 	switch {
 	case err == nil:
@@ -62,7 +64,7 @@ func (b *produceBatch) finish(ctx context.Context, err error) exitCode {
 	case errors.Is(err, errBatchCancelled):
 		return b.exitCode(exitUnavailable)
 	case errors.Is(err, errInputOpen):
-		dataDiagnostic(b.stderr, b.o.dataOptions, "input_error", errInputOpen)
+		dataDiagnostic(b.stderr, b.o.dataOptions, "input_error", err)
 		return b.exitCode(exitLocalIO)
 	case errors.Is(err, bufio.ErrTooLong):
 		b.index++
@@ -70,7 +72,7 @@ func (b *produceBatch) finish(ctx context.Context, err error) exitCode {
 		dataDiagnostic(b.stderr, b.o.dataOptions, "invalid_input", errRecordTooLarge)
 		return b.exitCode(exitUsage)
 	default:
-		dataDiagnostic(b.stderr, b.o.dataOptions, "input_error", errors.New("producer input read failed"))
+		dataDiagnostic(b.stderr, b.o.dataOptions, "input_error", fmt.Errorf("producer input read failed: %w", err))
 		return b.exitCode(exitLocalIO)
 	}
 }

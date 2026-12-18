@@ -25,12 +25,13 @@ const modulePrefix = "github.com/worxbend/twi/"
 // rule is one row of the ADR 0011 allowed-edge table. Patterns are exact
 // module-relative paths, or "x/..." for x and every package below it.
 type rule struct {
-	pkgs         []string // packages the row governs
-	allow        []string // internal packages they may import directly; nil means none
-	denyExternal []string // stdlib or third-party packages they must not import
-	transitive   bool     // also deny denyExternal when reached through internal imports
-	denyDirect   []string // third-party packages they must not import themselves, though an allowed import may
-	why          string   // printed on failure
+	pkgs          []string // packages the row governs
+	allow         []string // internal packages they may import directly; nil means none
+	denyExternal  []string // stdlib or third-party packages they must not import
+	allowExternal []string // exceptions to denyExternal, matched before it
+	transitive    bool     // also deny denyExternal when reached through internal imports
+	denyDirect    []string // third-party packages they must not import themselves, though an allowed import may
+	why           string   // printed on failure
 }
 
 // testRule limits what the _test.go files of pkgs may import.
@@ -195,6 +196,34 @@ func TestImportsRuleDenials(t *testing.T) {
 	}
 }
 
+// TestImportsRuleAllowExternal covers the termtext row: x/ansi, and only
+// x/ansi, is exempt from the UI-library denial every other kernel row keeps.
+func TestImportsRuleAllowExternal(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		imp    string
+		denied bool
+	}{
+		{imp: "github.com/charmbracelet/x/ansi"},
+		{imp: "github.com/clipperhouse/displaywidth"},
+		{imp: "github.com/charmbracelet/x/ansi/parser", denied: true},
+		{imp: "github.com/charmbracelet/colorprofile", denied: true},
+		{imp: "charm.land/lipgloss/v2", denied: true},
+		{imp: "modernc.org/sqlite", denied: true},
+		{imp: "internal/textsafe", denied: true},
+	}
+	for _, tt := range tests {
+		found := checkProduction(moduleGraph{"internal/termtext": {tt.imp}}, productionRules)
+		if denied := len(found) != 0; denied != tt.denied {
+			t.Errorf("internal/termtext -> %s denied = %t, want %t %v", tt.imp, denied, tt.denied, messages(found))
+		}
+	}
+	found := checkProduction(moduleGraph{"internal/emoji": {"github.com/charmbracelet/x/ansi"}}, productionRules)
+	if len(found) == 0 {
+		t.Error("internal/emoji -> github.com/charmbracelet/x/ansi passed; only termtext may import x/ansi")
+	}
+}
+
 // moduleGraph maps a module package to its sorted direct imports. Module
 // paths are module-relative; stdlib and third-party paths are unchanged.
 type moduleGraph map[string][]string
@@ -237,7 +266,7 @@ func (r rule) checkEdge(pkg, imp string, graph moduleGraph) []finding {
 		reached = reachable(imp, graph)
 	}
 	for _, target := range reached {
-		if isInternal(target) || !matchesAny(r.denyExternal, target) {
+		if isInternal(target) || !matchesAny(r.denyExternal, target) || matchesAny(r.allowExternal, target) {
 			continue
 		}
 		msg := edge + ": " + r.why

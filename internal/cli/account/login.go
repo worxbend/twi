@@ -92,14 +92,15 @@ func printFlowDryRun(stdout io.Writer, cfg config.Config, opts Options, redirect
 	printLoginDryRun(stdout, cfg, redirectURI, opts.Timeout, opts.Capability)
 }
 
-// loginAndSaveCredentials performs the interactive half of `twi login`
-// through credentials.LoginService: it opens the browser for authorization,
-// waits for the localhost callback, exchanges the code for tokens, and saves
-// them. It returns the process exit code, having already reported any
-// failure to stderr and the debug log.
+// loginAndSave performs the interactive half of `twi login` through
+// credentials.LoginService: it opens the browser for authorization, waits for
+// the localhost callback, exchanges the code for tokens, and saves them. It
+// returns the process exit code, having already reported any failure to
+// stderr and the debug log.
 //
-// It is separate from runLogin so the command's setup -- flags, config, the
-// debug log, --dry-run -- can be read without the OAuth handshake in the way.
+// It is separate from Hooks.Login so the command's setup -- flags, config,
+// the debug log, --dry-run -- can be read without the OAuth handshake in the
+// way.
 func (h Hooks) loginAndSave(parent context.Context, cfg config.Config, opts Options, redirectURI string, report *Reporter) exitCode {
 	request := auth.LoginRequest{
 		ClientID:     strings.TrimSpace(cfg.Twitch.ClientID),

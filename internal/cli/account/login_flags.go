@@ -62,7 +62,7 @@ type Options struct {
 	configPath  string
 	redirectURI string
 	// redirectURIExplicit records whether --redirect-uri was actually
-	// given, which is how runLogin knows it may fall back to the value in
+	// given, which is how Hooks.Login knows it may fall back to the value in
 	// the config file instead.
 	redirectURIExplicit bool
 	Timeout             time.Duration

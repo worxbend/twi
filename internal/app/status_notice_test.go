@@ -18,7 +18,7 @@ func noticeHarness(t *testing.T) *shellHarness {
 	t.Helper()
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	h := &shellHarness{t: t, m: newLiveModelWithClock("example", cfg, livechattest.NewFake(1), nil)}
+	h := newHarness(t, newLiveModelWithClock("example", cfg, livechattest.NewFake(1), nil))
 	h.m.focus = focusComposer
 	return h
 }
@@ -78,7 +78,7 @@ func TestDisplayToggleNoticeKeepsSendFeedback(t *testing.T) {
 // explains itself in the status line without marking a send as failed.
 func TestNoChannelOpenIsANotice(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
-	h := &shellHarness{t: t, m: model}
+	h := newHarness(t, model)
 	h.m.focus = focusComposer
 
 	h.press(tea.KeyPressMsg{Text: "hello"}, tea.KeyPressMsg{Code: tea.KeyEnter})

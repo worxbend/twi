@@ -82,7 +82,7 @@ not as a sweep.
 | Timeline | Per-channel ordered messages plus reveal state, without UI types. | `app/timeline` (T-139) |
 | Reveal | Animated appearance of a new message. | `reveal.Queue` (T-123) |
 | Row / row block | Rendered terminal lines for one message. | `render.Row`, `chatRowBlock` |
-| Composer / draft | Message input and its text. | `composerDraft` (T-138), `lineEditor` (T-028) |
+| Composer / draft | Message input and its text. | `composerDraft` (T-138), `widget.LineEditor` (T-028) |
 | Notice | A transient status-line message. | `statusNotice` (T-145) |
 | Motion mode | `off`, `reduced`, `fast`. | `display.MotionMode` (T-078) |
 | Layout mode / badge mode | Row layout and badge rendering choices. | `display.LayoutMode`, `display.BadgeMode` (T-078) |

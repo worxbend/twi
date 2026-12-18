@@ -57,10 +57,10 @@ func statusMetricParts(m shellModel, now time.Time, debugRecording bool) []widge
 }
 
 // metricsNow returns the animation clock's last tick time (the zero time
-// before the first tick). Status metrics deliberately never fall back to the
-// wall clock: View() must stay a pure function of already-ticked model
-// state, matching how the rest of the app (chat reveal, scene flash) is
-// tested with an injectable clock rather than free-floating real time.
+// before the first tick): status metrics hold still without frame ticks.
+// Like shellModel.now it never reads the wall clock, because View() must
+// stay a pure function of model state, matching how the rest of the app
+// (chat reveal, scene flash) is tested with an injectable clock.
 func metricsNow(m shellModel) time.Time {
 	return m.frames.lastFrameAt
 }

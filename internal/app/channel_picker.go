@@ -29,8 +29,8 @@ const (
 // Twitch search - the follow list is fetched once per session and filtered
 // locally, and any name can be typed even if it is not followed.
 type channelPickerState struct {
-	// filterList holds the typed query and the highlighted row, shared with
-	// the other searchable overlays so they cannot drift apart.
+	// widget.FilterList holds the typed query and the highlighted row,
+	// shared with the other searchable overlays so they cannot drift apart.
 	widget.FilterList
 	loading bool
 	err     string

@@ -99,22 +99,38 @@ func authorMetaFragments(opts Options) []Fragment {
 // Role and sub tenure are not here: they do not depend on the clock.
 // A nil slice means there is no clock-dependent author text.
 func authorTimeParts(meta AuthorMeta) []string {
-	seen := !meta.FirstSeen.IsZero() && !meta.Now.IsZero()
-	if !meta.FollowKnown && !seen {
+	follow, seen := authorAges(meta)
+	if !meta.FollowKnown && seen.unit == 0 {
 		return nil
 	}
 	parts := make([]string, 0, 2)
 	if meta.FollowKnown {
-		if meta.FollowsSince.IsZero() || meta.Now.IsZero() {
-			parts = append(parts, "follows")
-		} else {
-			parts = append(parts, "follows "+humanizeDuration(meta.Now.Sub(meta.FollowsSince)))
+		follows := "follows"
+		if follow.unit != 0 {
+			follows += " " + follow.String()
 		}
+		parts = append(parts, follows)
 	}
-	if seen {
-		parts = append(parts, "seen "+humanizeDuration(meta.Now.Sub(meta.FirstSeen)))
+	if seen.unit != 0 {
+		parts = append(parts, "seen "+seen.String())
 	}
 	return parts
+}
+
+// authorAges is the follow and seen ages authorTimeParts draws. Each is
+// the zero ageLabel when it is not drawn: without Now, and without a known
+// follow date or a first sighting.
+func authorAges(meta AuthorMeta) (follow, seen ageLabel) {
+	if meta.Now.IsZero() {
+		return follow, seen
+	}
+	if meta.FollowKnown && !meta.FollowsSince.IsZero() {
+		follow = ageOf(meta.Now.Sub(meta.FollowsSince))
+	}
+	if !meta.FirstSeen.IsZero() {
+		seen = ageOf(meta.Now.Sub(meta.FirstSeen))
+	}
+	return follow, seen
 }
 
 func usernameColor(msg twitch.ChatMessage, palette theme.Palette) string {

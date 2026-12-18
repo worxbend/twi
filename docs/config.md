@@ -384,7 +384,8 @@ messages still route by their normalized channel names.
 Manual reconnect (`ctrl+r` or the command palette) restarts the live IRC source
 by closing the active transport before creating the replacement, while keeping
 per-channel history, drafts, reply selection, scroll, and unread state in the
-TUI model.
+TUI model. It has 30 seconds, the startup connect budget, because it starts a
+whole new session and joins every channel again.
 
 ## Current vs Future Behavior
 

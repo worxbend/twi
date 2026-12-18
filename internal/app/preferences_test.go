@@ -59,7 +59,7 @@ func newPreferencesHarness(t *testing.T, store PreferencesStore) *shellHarness {
 // return, and returns the model with the save's result applied.
 func pressAndSave(t *testing.T, model shellModel, key tea.KeyPressMsg) shellModel {
 	t.Helper()
-	h := &shellHarness{t: t, m: model}
+	h := newHarness(t, model)
 	save := h.send(key)
 	if save == nil {
 		t.Fatalf("%s returned no command, want the preferences save", key)
@@ -137,7 +137,7 @@ func TestThemePickerClosesOnEnterAndReportsAFailedSaveLater(t *testing.T) {
 	if h.m.overlays.active == overlayTheme {
 		t.Fatal("theme picker still open after enter, want it closed before the save finishes")
 	}
-	if h.m.theme != previewed {
+	if *h.m.theme != *previewed {
 		t.Fatal("enter changed the previewed theme")
 	}
 	if cmd == nil {
@@ -145,7 +145,7 @@ func TestThemePickerClosesOnEnterAndReportsAFailedSaveLater(t *testing.T) {
 	}
 	h.run(cmd)
 
-	if h.m.theme != previewed {
+	if *h.m.theme != *previewed {
 		t.Fatal("a failed save reverted the chosen theme")
 	}
 	if got := h.notice(); !strings.Contains(got, "not saved: read-only file system") {
@@ -168,7 +168,7 @@ func (q *quittingTerminal) terminal() shellTerminal {
 	return shellTerminal{
 		interactive: func(io.Writer) bool { return true },
 		run: func(model tea.Model, _ ...tea.ProgramOption) (tea.Model, error) {
-			h := &shellHarness{t: q.t, m: model.(shellModel)}
+			h := newHarness(q.t, mustShell(model))
 			for _, key := range q.keys {
 				if cmd := h.send(key); q.finishCommands {
 					h.run(cmd)

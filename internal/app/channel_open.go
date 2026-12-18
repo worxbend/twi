@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -24,7 +25,7 @@ func openChannel(m *shellModel, channel string) tea.Cmd {
 	m.after.refreshActiveChannel()
 	var cmd tea.Cmd
 	if !alreadyOpen {
-		cmd = joinChannelOnTransport(*m, name)
+		cmd = joinChannelOnTransport(m, name)
 		m.activity.Add(widget.ActivityEntry{
 			Kind: widget.ActivityChannel,
 			Text: fmt.Sprintf("opened #%s", name),
@@ -61,17 +62,38 @@ func channelIsOpen(m shellModel, channel string) bool {
 	return ok
 }
 
-func joinChannelOnTransport(m shellModel, channel string) tea.Cmd {
-	return runChannelTransportOp(m, channel, ChannelJoiner.JoinChannel, debugChannelJoinFailed)
+// liveJoinUnavailableDetail is the status detail of a channel opened on a
+// transport that cannot join after connecting, such as EventSub.
+const liveJoinUnavailableDetail = "live join unavailable on this transport; add the channel to the startup list"
+
+// channelTransportOpFailedMsg reports that the transport refused op, a join
+// or a part, for channel.
+type channelTransportOpFailedMsg struct {
+	channel, op string
+	err         error
+}
+
+// joinChannelOnTransport returns the join command, or nil when the transport
+// cannot join; then the channel's status says so instead.
+func joinChannelOnTransport(m *shellModel, channel string) tea.Cmd {
+	cmd := runChannelTransportOp(*m, channel, "join", ChannelJoiner.JoinChannel, debugChannelJoinFailed)
+	if cmd == nil {
+		state := m.channels.statusOf(channel)
+		state.Detail = liveJoinUnavailableDetail
+		m.channels.applyConnectionStateTo(state)
+	}
+	return cmd
 }
 
 func partChannelOnTransport(m shellModel, channel string) tea.Cmd {
-	return runChannelTransportOp(m, channel, ChannelJoiner.PartChannel, debugChannelPartFailed)
+	return runChannelTransportOp(m, channel, "part", ChannelJoiner.PartChannel, debugChannelPartFailed)
 }
 
+// runChannelTransportOp runs op on the transport and reports a failure as
+// channelTransportOpFailedMsg. It is nil when the transport cannot join.
 func runChannelTransportOp(
 	m shellModel,
-	channel string,
+	channel, name string,
 	op func(ChannelJoiner, context.Context, string) error,
 	onErr func(shellModel, string, error),
 ) tea.Cmd {
@@ -90,9 +112,29 @@ func runChannelTransportOp(
 		defer cancel()
 		if err := op(joiner, ctx, channel); err != nil {
 			onErr(m, channel, err)
+			return channelTransportOpFailedMsg{channel: channel, op: name, err: err}
 		}
 		return nil
 	}
+}
+
+// onChannelTransportOpFailed records a refused join or part in the activity
+// log and marks a channel whose join failed as failed. A failed part changes
+// no status: its channel is closed, or was opened again and joined anew.
+// applyConnectionStateTo drops the status of a channel closed since.
+func onChannelTransportOpFailed(m *shellModel, msg channelTransportOpFailedMsg) {
+	detail := msg.op + " failed: " + livechat.SafeDetail(msg.err)
+	at := m.now()
+	if msg.op == "join" {
+		m.channels.applyConnectionStateTo(livechat.ConnectionState{
+			Status: livechat.ConnectionFailed, Channel: msg.channel, Detail: detail, Err: msg.err, At: at,
+		})
+	}
+	m.activity.Add(widget.ActivityEntry{
+		Kind: widget.ActivityChannel,
+		Text: fmt.Sprintf("#%s %s", msg.channel, detail),
+		At:   at,
+	})
 }
 
 // composerChannelCommand recognizes the composer's own "/channels" command

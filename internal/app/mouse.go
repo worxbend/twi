@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -129,21 +129,24 @@ func messageAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (twitch.C
 
 // messageAtVisibleChatRow maps a row of chat content - counted from the top
 // of the visible area, not from the top of the history - back to the message
-// that produced it. It replays the same windowing arithmetic the renderer
-// uses, so the hit boxes cannot drift from what is drawn.
+// that produced it. It indexes the same viewport window visibleChatRows
+// draws, so the hit boxes cannot drift from what is on screen, and a click
+// costs the window rather than a walk of the whole backlog. A row outside
+// the visible area resolves to nothing.
 func messageAtVisibleChatRow(m shellModel, layout shellLayout, contentRow int) (twitch.ChatMessage, bool) {
-	if chatContentTooNarrow(m, layout) {
+	if contentRow < 0 || contentRow >= layout.chat.contentHeight {
+		return twitch.ChatMessage{}, false
+	}
+	if chatContentTooNarrow(m, layout) || m.channels.empty() {
 		return twitch.ChatMessage{}, false
 	}
 	active := activeChannelState(m)
-	blocks := visibleChatRowBlocks(m, layout)
-	totalRows := chatRowBlockCount(blocks)
-
-	start := chatWindowStart(totalRows, layout.chat.contentHeight, active.timeline.scrollOffset)
-	target := start + contentRow
-	if target < 0 || target >= totalRows {
-		return twitch.ChatMessage{}, false
-	}
+	viewport := active.ensureViewport()
+	viewport.ensure(m, active, layout)
+	// rel is where the window's first row sits inside blocks: the first
+	// block can start above the visible area.
+	blocks, rel, _ := viewport.visibleWindow(layout.chat.contentHeight, active.timeline.scrollOffset)
+	target := rel + contentRow
 
 	cursor := 0
 	for _, block := range blocks {
@@ -173,8 +176,8 @@ func selectableMessage(message twitch.ChatMessage) (twitch.ChatMessage, bool) {
 }
 
 // tabAtMouse resolves which tab-bar entry sits under the cursor by rebuilding
-// the same label run tabBarTabs renders, so the hit boxes cannot drift from
-// what is drawn.
+// the same label run tabBarTabsForWidth renders, so the hit boxes cannot
+// drift from what is drawn.
 func tabAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellTab, bool) {
 	if layout.tabBarHeight <= 0 || event.Y != 0 {
 		return 0, false
@@ -186,13 +189,13 @@ func tabAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellTab, bo
 	drawn := tabBarTabsForWidth(m, context, layout.width)
 	if drawn == activeTabLabel(m) {
 		// Only the active tab fit; it is the whole clickable run.
-		if event.X >= 0 && event.X < uniseg.StringWidth(drawn) {
+		if event.X >= 0 && event.X < termtext.Width(drawn) {
 			return m.activeTab, true
 		}
 		return 0, false
 	}
 	compact := !strings.Contains(drawn, ":")
-	// tabBarTabs starts with one leading space and joins labels with two.
+	// tabBarTabsForWidth starts with one leading space and joins labels with two.
 	cursor := 1
 	for i, entry := range shellTabs {
 		marker := " "
@@ -206,7 +209,7 @@ func tabAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellTab, bo
 		if !compact {
 			label += ":" + entry.label
 		}
-		width := uniseg.StringWidth(label)
+		width := termtext.Width(label)
 		if event.X >= cursor && event.X < cursor+width {
 			return entry.tab, true
 		}
@@ -236,7 +239,7 @@ func sidebarRowAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (index
 	}
 	// The affordance occupies the last two content cells of the row, inside
 	// the pane border.
-	closeWidth := uniseg.StringWidth(sidebarCloseAffordance)
+	closeWidth := termtext.Width(sidebarCloseAffordance)
 	closeStart := layout.sidebarWidth - 1 - closeWidth
 	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
 	closeHit = focused &&

@@ -15,7 +15,7 @@ import (
 )
 
 func TestQueueComposerSendBareMeKeepsDraftAndExplains(t *testing.T) {
-	h := &shellHarness{t: t, m: composerTestModel(t)}
+	h := newHarness(t, composerTestModel(t))
 	h.setComposer("/me")
 
 	cmd := queueComposerSend(&h.m)
@@ -35,7 +35,7 @@ func TestQueueComposerSendBareMeKeepsDraftAndExplains(t *testing.T) {
 }
 
 func TestQueueComposerSendMeActionStillQueues(t *testing.T) {
-	h := &shellHarness{t: t, m: composerTestModel(t)}
+	h := newHarness(t, composerTestModel(t))
 	h.m.services.client = livechattest.NewFake(1)
 	h.setComposer("/me waves")
 
@@ -53,7 +53,7 @@ func TestQueueComposerSendMeActionStillQueues(t *testing.T) {
 }
 
 func TestFullSendQueueRetainsDraft(t *testing.T) {
-	h := &shellHarness{t: t, m: composerTestModel(t)}
+	h := newHarness(t, composerTestModel(t))
 	h.m.services.client = livechattest.NewFake(1)
 	h.sending().queue = make([]queuedComposerSend, maxPendingComposerSends)
 	h.setComposer("keep this draft")

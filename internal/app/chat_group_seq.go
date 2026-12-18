@@ -68,7 +68,12 @@ func appendAnimatingBlocks(blocks []chatRowBlock, groups *chatGroupCounter, stat
 		if !state.messageFilters.Matches(state.timeline.activeTraits[id]) {
 			continue
 		}
-		rows, _ := state.timeline.revealQueue.FrameOf(id)
+		// A state built without newState has no queue; the viewport's own
+		// walks (collectAnimating, animatingRowCount) treat that as no frame.
+		var rows []render.Row
+		if state.timeline.revealQueue != nil {
+			rows, _ = state.timeline.revealQueue.FrameOf(id)
+		}
 		pending = append(pending, animatingCopy{message: message, rows: rows, groupIndex: groupIndex})
 	}
 	for index := range pending {

@@ -12,23 +12,26 @@ import (
 // names, and the next frames refill the map from the visible window.
 const identityColorCap = 4096
 
-// authorMetaKey is the author context that changes rendered rows, minus the
-// raw clock. timeText is the rendered timestamp and duration text, so a
-// minute tick hits when that text is unchanged.
+// authorMetaKey is the author context a cached row draws, minus the raw
+// clock. timeKey stands for the drawn timestamp and age text, so a minute
+// tick hits when that text is unchanged.
 type authorMetaKey struct {
 	Role             string
 	SubscribedMonths int
 	FollowKnown      bool
-	timeText         string
+	timeKey          render.TimeKey
 }
 
-func authorMetaKeyOf(message twitch.ChatMessage, meta render.AuthorMeta) authorMetaKey {
-	return authorMetaKey{
-		Role:             meta.Role,
-		SubscribedMonths: meta.SubscribedMonths,
-		FollowKnown:      meta.FollowKnown,
-		timeText:         render.TimeDependentKey(message, meta),
+// authorMetaKeyOf keys a row on the author text it draws. Only a grouped
+// header wide enough for author meta draws the roster context. Every other
+// row keys on its timestamp alone, so a "seen" age ticking over cannot make
+// a row miss that never shows it.
+func authorMetaKeyOf(message twitch.ChatMessage, opts render.Options) authorMetaKey {
+	meta := opts.Meta
+	if !opts.Settings.RendersAuthorMeta() || opts.ContinuesGroup {
+		meta = render.AuthorMeta{Now: meta.Now}
 	}
+	return authorMetaKey{meta.Role, meta.SubscribedMonths, meta.FollowKnown, render.TimeKeyOf(message, meta)}
 }
 
 type chatRowCacheEntry struct {
@@ -72,17 +75,8 @@ type chatLineStyle struct {
 	muted    string
 }
 
-// chatRowCache memoizes render.Rows per message for one channel.
-//
-// Rendering the backlog is the dominant cost of a repaint, and the same
-// messages render identically frame after frame: only the newest message and
-// anything still animating actually change. Without this, frame time grows
-// linearly with retained history.
-//
-// The cache lives on channelState, which the model already shares by pointer,
-// so a copied shellModel keeps the entries. Bubble Tea runs Update and View
-// on one goroutine. Scrollback bounds the map: trimmed and cleared messages
-// drop their entries, so there is no separate cap.
+// groupSeparatorKey identifies one painted message-group separator line in
+// chatRowCache.separators.
 type groupSeparatorKey struct {
 	label, color, background, border, surface string
 	rowWidth                                  int
@@ -98,6 +92,17 @@ type blockMixColors struct {
 	rail       string
 }
 
+// chatRowCache memoizes render.Rows per message for one channel.
+//
+// Rendering the backlog is the dominant cost of a repaint, and the same
+// messages render identically frame after frame: only the newest message and
+// anything still animating actually change. Without this, frame time grows
+// linearly with retained history.
+//
+// The cache lives on channelState, which the model already shares by pointer,
+// so a copied shellModel keeps the entries. Bubble Tea runs Update and View
+// on one goroutine. Scrollback bounds the map: trimmed and cleared messages
+// drop their entries, so there is no separate cap.
 type chatRowCache struct {
 	// settings are what every entry was rendered with. Any difference
 	// invalidates the whole cache, because these change together rarely
@@ -131,10 +136,23 @@ func (c *chatRowCache) lookup(message twitch.ChatMessage, opts render.Options) (
 	return entry.rows, true
 }
 
+// newRowCacheEntry holds rows rendered for message with opts, keyed as
+// matches compares them.
+func newRowCacheEntry(message twitch.ChatMessage, opts render.Options, rows []render.Row) chatRowCacheEntry {
+	return chatRowCacheEntry{continuesGroup: opts.ContinuesGroup, meta: authorMetaKeyOf(message, opts), deleted: message.Deleted, rows: rows}
+}
+
+// sameWidths reports whether rows keyed k and other wrap alike: the same
+// author text but for clock labels of the same widths.
+func (k authorMetaKey) sameWidths(other authorMetaKey) bool {
+	return k.Role == other.Role && k.SubscribedMonths == other.SubscribedMonths &&
+		k.FollowKnown == other.FollowKnown && k.timeKey.SameWidths(other.timeKey)
+}
+
 func (e chatRowCacheEntry) matches(message twitch.ChatMessage, opts render.Options) bool {
 	return e.continuesGroup == opts.ContinuesGroup &&
 		e.deleted == message.Deleted &&
-		e.meta == authorMetaKeyOf(message, opts.Meta)
+		e.meta == authorMetaKeyOf(message, opts)
 }
 
 // rows returns cached rows for message rendered with opts, calling onMiss
@@ -142,8 +160,8 @@ func (e chatRowCacheEntry) matches(message twitch.ChatMessage, opts render.Optio
 //
 // Messages without a stable ID bypass the cache: local echoes and system
 // notices reuse or omit IDs, so keying on one risks serving another message's
-// rows. The author key uses the rendered time text, not Now, so a minute
-// boundary re-renders only messages whose timestamp or duration text changed.
+// rows. The author key stands for the time text the row draws, not Now, so a
+// minute boundary re-renders only messages whose drawn time text changed.
 func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, onMiss func() []render.Row) []render.Row {
 	if c == nil || message.ID == "" {
 		return onMiss()
@@ -156,12 +174,7 @@ func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, onM
 		return rows
 	}
 	rows := onMiss()
-	c.entries[message.ID] = chatRowCacheEntry{
-		continuesGroup: opts.ContinuesGroup,
-		meta:           authorMetaKeyOf(message, opts.Meta),
-		deleted:        message.Deleted,
-		rows:           rows,
-	}
+	c.entries[message.ID] = newRowCacheEntry(message, opts, rows)
 	return rows
 }
 
@@ -182,12 +195,7 @@ func (c *chatRowCache) seed(message twitch.ChatMessage, opts render.Options, row
 	case c.settings != opts.Settings:
 		return
 	}
-	c.entries[message.ID] = chatRowCacheEntry{
-		continuesGroup: opts.ContinuesGroup,
-		meta:           authorMetaKeyOf(message, opts.Meta),
-		deleted:        message.Deleted,
-		rows:           rows,
-	}
+	c.entries[message.ID] = newRowCacheEntry(message, opts, rows)
 }
 
 // forget drops one message's rows. A trimmed id must not keep its render.
@@ -205,11 +213,7 @@ func cachedIdentityColor(c *chatRowCache, key string, palette theme.Palette) str
 	if c == nil || key == "" {
 		return theme.IdentityColor(key, []string{palette.Background, palette.Surface}, palette.Foreground)
 	}
-	if c.identityColors == nil || c.identityPalette != palette {
-		c.identityColors = make(map[string]string)
-		c.identityPalette = palette
-		c.blockMixes = nil
-	}
+	c.syncPalette(palette)
 	if cached, ok := c.identityColors[key]; ok {
 		return cached
 	}
@@ -221,17 +225,24 @@ func cachedIdentityColor(c *chatRowCache, key string, palette theme.Palette) str
 	return computed
 }
 
+// syncPalette drops the identity colors and block mixes when they were
+// computed for another palette, so neither outlives a theme change.
+func (c *chatRowCache) syncPalette(palette theme.Palette) {
+	if c.identityColors != nil && c.identityPalette == palette {
+		return
+	}
+	c.identityColors = make(map[string]string)
+	c.identityPalette = palette
+	c.blockMixes = nil
+}
+
+// cachedBlockMix returns blockMix through the cache's memo. A nil cache
+// computes it directly.
 func cachedBlockMix(c *chatRowCache, palette theme.Palette, authorColor string, odd bool) blockMixColors {
-	base := palette.Background
-	if odd {
-		base = palette.Surface
-	}
 	if c == nil {
-		return blockMixColors{theme.Mix(base, authorColor, messageGroupTint), theme.Mix(palette.Border, authorColor, messageRailTint)}
+		return blockMix(palette, authorColor, odd)
 	}
-	if c.identityPalette != palette {
-		c.identityColors, c.identityPalette, c.blockMixes = make(map[string]string), palette, nil
-	}
+	c.syncPalette(palette)
 	key := blockMixKey{authorColor: authorColor, odd: odd}
 	if cached, ok := c.blockMixes[key]; ok {
 		return cached
@@ -241,9 +252,23 @@ func cachedBlockMix(c *chatRowCache, palette theme.Palette, authorColor string, 
 	} else if len(c.blockMixes) >= identityColorCap {
 		clear(c.blockMixes)
 	}
-	computed := blockMixColors{theme.Mix(base, authorColor, messageGroupTint), theme.Mix(palette.Border, authorColor, messageRailTint)}
+	computed := blockMix(palette, authorColor, odd)
 	c.blockMixes[key] = computed
 	return computed
+}
+
+// blockMix is an authored block's tint: its stripe (the surface on odd
+// blocks) pulled toward the author's color by messageGroupTint, and the
+// border pulled toward it by messageRailTint for the rail.
+func blockMix(palette theme.Palette, authorColor string, odd bool) blockMixColors {
+	base := palette.Background
+	if odd {
+		base = palette.Surface
+	}
+	return blockMixColors{
+		background: theme.Mix(base, authorColor, messageGroupTint),
+		rail:       theme.Mix(palette.Border, authorColor, messageRailTint),
+	}
 }
 
 // clear drops every entry. Chat-cleared removes the messages the keys name.

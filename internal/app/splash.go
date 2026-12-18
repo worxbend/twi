@@ -27,7 +27,7 @@ func splashView(m shellModel) string {
 // accent gradient shimmers with the shared frame clock while the tagline types
 // in and the progress head moves through named initialization phases. Keeping
 // now explicit makes every animation state deterministic in tests. splashView
-// passes the shell clock so production does not read the wall clock itself.
+// passes shellModel.now, so the splash never reads the wall clock either.
 func splashViewAt(m shellModel, now time.Time) string {
 	width := max(m.width, 1)
 	height := max(m.height, 1)
@@ -54,13 +54,12 @@ func splashViewAt(m shellModel, now time.Time) string {
 	blankLine := widget.StyledText(widget.CenteredFittedLine("", contentWidth), m.theme.Muted, canvas, false)
 	progressWidth := min(widget.SplashProgressWidth, max(contentWidth-2, 0))
 	// The boot meter is the design system's sub-cell progress bar: a gradient
-	// fill advancing in eighth-cell steps over a dim track, bracketed in mute.
-	progressLine := centeredEffectLine(
-		widget.StyledText("[", m.theme.Muted, canvas, false)+progressBar(m, progressWidth, fraction, canvas, phase)+
-			widget.StyledText("]", m.theme.Muted, canvas, false),
-		contentWidth,
-		canvas,
-	)
+	// fill in eighth-cell steps over a dim track, bracketed in mute if it fits.
+	meter := progressBar(m, progressWidth, fraction, canvas, phase)
+	if contentWidth >= progressWidth+2 {
+		meter = widget.StyledText("[", m.theme.Muted, canvas, false) + meter + widget.StyledText("]", m.theme.Muted, canvas, false)
+	}
+	progressLine := centeredEffectLine(meter, contentWidth, canvas)
 	phaseLine := widget.SplashPhaseLine(fraction, activeChannelName(m), contentWidth, m.theme.Muted, canvas)
 	// The chat gets whatever vertical room is left after everything else has
 	// been placed, so it never pushes the logo or the progress bar off a

@@ -54,7 +54,7 @@ func TestOverlaysAreMutuallyExclusive(t *testing.T) {
 				}
 				if first.kind == overlayTheme {
 					handleThemeSettingsKey(&h.m, tea.KeyPressMsg{Code: tea.KeyDown})
-					if h.m.theme == original {
+					if *h.m.theme == *original {
 						t.Fatal("test setup: theme preview did not change the palette")
 					}
 				}
@@ -64,8 +64,8 @@ func TestOverlaysAreMutuallyExclusive(t *testing.T) {
 				if got := h.openOverlays(); !slices.Equal(got, []overlayKind{second.kind}) {
 					t.Fatalf("open after %s then %s = %v, want only %s", first.kind, second.kind, got, second.kind)
 				}
-				if second.kind != overlayTheme && h.m.theme != original {
-					t.Fatalf("theme after leaving %s = %+v, want the original palette", first.kind, h.m.theme)
+				if second.kind != overlayTheme && *h.m.theme != *original {
+					t.Fatalf("theme after leaving %s = %+v, want the original palette", first.kind, *h.m.theme)
 				}
 			})
 		}

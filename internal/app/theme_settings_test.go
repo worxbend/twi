@@ -44,7 +44,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 		h.press(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	if h.m.theme.Palette != theme.Presets()["nord"] {
-		t.Fatalf("live preview theme = %+v, want nord preset", h.m.theme)
+		t.Fatalf("live preview theme = %+v, want nord preset", *h.m.theme)
 	}
 	if h.m.settings.prefs.ThemeName == "nord" {
 		t.Fatal("settings.prefs.ThemeName changed before persisting, want unchanged until enter")
@@ -64,7 +64,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	if !strings.Contains(string(data), `theme_name = "nord"`) {
 		t.Fatalf("persisted config missing theme_name = nord:\n%s", data)
 	}
-	if originalTheme == h.m.theme {
+	if *originalTheme == *h.m.theme {
 		t.Fatal("theme unchanged after persisting a different preset")
 	}
 }
@@ -80,7 +80,7 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 	originalThemeName := h.m.settings.prefs.ThemeName
 
 	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyDown})
-	if h.m.theme == originalTheme {
+	if *h.m.theme == *originalTheme {
 		t.Fatal("moving selection did not change live preview theme")
 	}
 
@@ -88,8 +88,8 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 	if h.overlayOpen(overlayTheme) {
 		t.Fatal("themeSettings.open after esc = true, want false")
 	}
-	if h.m.theme != originalTheme {
-		t.Fatalf("theme after esc = %+v, want reverted original %+v", h.m.theme, originalTheme)
+	if *h.m.theme != *originalTheme {
+		t.Fatalf("theme after esc = %+v, want reverted original %+v", *h.m.theme, *originalTheme)
 	}
 	if h.m.settings.prefs.ThemeName != originalThemeName {
 		t.Fatal("settings.prefs.ThemeName changed after esc, want unchanged")
@@ -170,7 +170,7 @@ func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 	}
 	last, _ := theme.ResolvePalette(names[len(names)-1], theme.Palette(cfg.UI.ThemeCustom))
 	if h.m.theme.Palette != last {
-		t.Fatalf("theme after end = %+v, want %+v", h.m.theme, last)
+		t.Fatalf("theme after end = %+v, want %+v", *h.m.theme, last)
 	}
 
 	h.press(tea.KeyPressMsg{Code: tea.KeyHome})

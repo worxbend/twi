@@ -168,7 +168,8 @@ func (c *liveConsumer) onGap(e chatservice.Event) (exitCode, bool) {
 		return exitAuth, true
 	}
 	dataDiagnostic(c.stderr, c.o.dataOptions, "capture_gap", errors.New(string(e.Gap)))
-	// Validation failures carry their terminal auth/network class in the next event.
+	// A validation gap that is not an auth failure, such as a refresh the
+	// credential store could not save, carries its terminal class in the next event.
 	if e.Gap == chatservice.GapAuthorizationFailed {
 		return exitOK, false
 	}

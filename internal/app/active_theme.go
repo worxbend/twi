@@ -27,6 +27,7 @@ type themeFocus struct {
 // activeTheme is a palette plus the values derived from it.
 // Palette is embedded so existing m.theme.Accent reads stay valid.
 // Build one only with newActiveTheme, so tokens and gradients cannot lag the palette.
+// A built theme is immutable, so every copy of the model shares one by pointer.
 type activeTheme struct {
 	theme.Palette
 	tokens theme.Tokens
@@ -34,7 +35,7 @@ type activeTheme struct {
 	focus  themeFocus
 }
 
-func newActiveTheme(p theme.Palette) activeTheme {
+func newActiveTheme(p theme.Palette) *activeTheme {
 	tok, end := theme.For(p), gradientEndFor(p)
 	var rails themeRails
 	copy(rails.seamless[:], theme.SeamlessGradient(p.Accent, end, railGradientSteps))
@@ -49,7 +50,7 @@ func newActiveTheme(p theme.Palette) activeTheme {
 	} else {
 		copy(focus.paneRail[:], theme.SeamlessGradient(p.Accent, paneEnd, focusGradientSteps))
 	}
-	return activeTheme{Palette: p, tokens: tok, rails: rails, focus: focus}
+	return &activeTheme{Palette: p, tokens: tok, rails: rails, focus: focus}
 }
 
 // setTheme replaces the active palette and everything derived from it.

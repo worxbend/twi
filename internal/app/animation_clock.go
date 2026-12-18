@@ -8,9 +8,10 @@ import (
 	"github.com/worxbend/twi/internal/reveal"
 )
 
-// frameState holds animation-clock timestamps, splash timing, and palette reveal state.
+// frameState holds animation-clock and Update timestamps, splash timing, and palette reveal state.
 type frameState struct {
 	lastFrameAt         time.Time
+	updatedAt           time.Time
 	splashUntil         time.Time
 	splashSkipped       bool
 	frameTimestamps     []time.Time
@@ -55,9 +56,9 @@ func onFrame(m *shellModel, msg frameMsg) tea.Cmd {
 	return scheduleFrameTick(m)
 }
 
-// now is the clock splash expiry and chat-rate sampling share. A frame tick
-// wins, then an injected clock, then the wall clock. Once a frame has
-// landed, View follows that tick instead of reading the wall clock.
+// now is the clock splash expiry, chat ages, and chat-rate sampling share:
+// the last frame tick, else an injected clock, else the last Update's stamp.
+// It never reads the wall clock, so View is a function of the model.
 func (m shellModel) now() time.Time {
 	if !m.frames.lastFrameAt.IsZero() {
 		return m.frames.lastFrameAt
@@ -65,7 +66,18 @@ func (m shellModel) now() time.Time {
 	if m.channels != nil && m.channels.clock != nil {
 		return m.channels.clock.Now()
 	}
-	return time.Now()
+	return m.frames.updatedAt
+}
+
+// stampUpdate records in updatedAt when the shell is built or handles a
+// message: the injected clock's time, or the wall clock's. View reads the
+// stamp through now instead of the wall clock.
+func stampUpdate(m *shellModel) {
+	if m.channels != nil && m.channels.clock != nil {
+		m.frames.updatedAt = m.channels.clock.Now()
+		return
+	}
+	m.frames.updatedAt = time.Now()
 }
 
 // motionSetting is the motion mode and reveal timing the shell was built with.

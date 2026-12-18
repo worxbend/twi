@@ -49,13 +49,6 @@ func (s *Session) Close() error {
 	return s.closeErr
 }
 
-// Connect bounds startup while giving a transport its full session context.
-// It does not adopt reader; OpenSession owns cleanup on failure.
-func Connect(startup, lifetime context.Context, reader Reader) (<-chan twitch.Event, error) {
-	events, _, err := connectSession(startup, lifetime, reader)
-	return events, err
-}
-
 type connectResult struct {
 	events <-chan twitch.Event
 	err    error

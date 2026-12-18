@@ -6,11 +6,12 @@ import (
 	"errors"
 )
 
-// appendStatements are the statements every appended record runs. A writer
+// appendStatements are the statements appended records run. A writer
 // prepares them once at open: re-parsing them per record cost about a third
-// of AppendBatch CPU (PERF-016).
+// of AppendBatch CPU (PERF-016), and re-parsing the two reply lookups nearly
+// a quarter of a reply batch's time.
 type appendStatements struct {
-	tombstoned, behindBoundary, insertEvent *sql.Stmt
+	tombstoned, erased, insertEvent, replyParentState, channelHasBoundary *sql.Stmt
 }
 
 // prepareAppendStatements prepares the append statements on db. On an error
@@ -22,8 +23,10 @@ func prepareAppendStatements(ctx context.Context, db *sql.DB) (*appendStatements
 		query string
 	}{
 		{&st.tombstoned, tombstonedSQL},
-		{&st.behindBoundary, behindBoundarySQL},
+		{&st.erased, erasedSQL},
 		{&st.insertEvent, insertEventSQL},
+		{&st.replyParentState, replyParentStateSQL},
+		{&st.channelHasBoundary, channelHasBoundarySQL},
 	}
 	for _, target := range targets {
 		stmt, err := db.PrepareContext(ctx, target.query)
@@ -38,9 +41,11 @@ func prepareAppendStatements(ctx context.Context, db *sql.DB) (*appendStatements
 // bind returns the statements for use inside tx. tx closes them when it ends.
 func (st *appendStatements) bind(ctx context.Context, tx *sql.Tx) appendStatements {
 	return appendStatements{
-		tombstoned:     tx.StmtContext(ctx, st.tombstoned),
-		behindBoundary: tx.StmtContext(ctx, st.behindBoundary),
-		insertEvent:    tx.StmtContext(ctx, st.insertEvent),
+		tombstoned:         tx.StmtContext(ctx, st.tombstoned),
+		erased:             tx.StmtContext(ctx, st.erased),
+		insertEvent:        tx.StmtContext(ctx, st.insertEvent),
+		replyParentState:   tx.StmtContext(ctx, st.replyParentState),
+		channelHasBoundary: tx.StmtContext(ctx, st.channelHasBoundary),
 	}
 }
 
@@ -50,7 +55,7 @@ func (st *appendStatements) close() error {
 		return nil
 	}
 	var errs []error
-	for _, stmt := range []*sql.Stmt{st.tombstoned, st.behindBoundary, st.insertEvent} {
+	for _, stmt := range []*sql.Stmt{st.tombstoned, st.erased, st.insertEvent, st.replyParentState, st.channelHasBoundary} {
 		if stmt != nil {
 			errs = append(errs, stmt.Close())
 		}

@@ -52,7 +52,7 @@ func BackgroundStyledLine(text, background string) string {
 	if text == "" || strings.TrimSpace(background) == "" {
 		return text
 	}
-	return lipgloss.NewStyle().Background(lipgloss.Color(background)).Render(text)
+	return StyledText(text, "", background, false)
 }
 
 // MessageGroupPlainRule draws the bare horizontal rule separating message
@@ -107,7 +107,7 @@ func RowInWindow(index, start, count, nRows int) (keep, done bool) {
 }
 
 // RunsNeedLipglossWidth reports whether any run contains Unicode modifiers or
-// ANSI escapes where uniseg and lipgloss cell widths can diverge.
+// ANSI escapes where termtext and lipgloss cell widths can diverge.
 func RunsNeedLipglossWidth(runs []Run) bool {
 	for _, r := range runs {
 		if strings.ContainsAny(r.Text, "\uFE0E\uFE0F\u20E3\u200D\x1b") {

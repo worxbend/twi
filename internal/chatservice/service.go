@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -221,7 +222,8 @@ const (
 )
 
 // onDeadline handles the readiness deadline. A partial capture with at least
-// one ready channel excludes the rest and carries on; otherwise the run fails.
+// one ready channel excludes the rest and carries on; otherwise the run fails
+// with an error that names the channels still waiting.
 func (s *Service) onDeadline(ctx context.Context, st *runState) bool {
 	if s.config.AllowPartial && len(st.ready) > 0 {
 		if !st.excludeUnready(ctx) {
@@ -230,14 +232,19 @@ func (s *Service) onDeadline(ctx context.Context, st *runState) bool {
 		st.initialComplete = true
 		return true
 	}
-	st.emit(ctx, Event{Kind: EventFailed, Err: fmt.Errorf("chat channel readiness timed out after %s", s.config.ConnectTimeout)})
+	waiting := ""
+	if unready := st.unready(); len(unready) > 0 {
+		waiting = ": " + strings.Join(unready, ", ")
+	}
+	st.emit(ctx, Event{Kind: EventFailed, Err: fmt.Errorf("chat channel readiness timed out after %s%s", s.config.ConnectTimeout, waiting)})
 	return false
 }
 
 // startValidationLoop runs periodic OAuth re-validation on a single
 // Service.run-owned goroutine so slow validation I/O never stalls st.upstream.
-// At most one validation runs at a time, and any failure is sent on the
-// buffered-1 channel before the goroutine returns.
+// At most one validation runs at a time. A failure that validationEndsRun
+// accepts is sent on the buffered-1 channel before the goroutine returns;
+// any other failure is a transient outage, and the next tick checks again.
 func (s *Service) startValidationLoop(ctx context.Context, wg *sync.WaitGroup) <-chan error {
 	if s.config.Validate == nil {
 		return nil
@@ -254,7 +261,7 @@ func (s *Service) startValidationLoop(ctx context.Context, wg *sync.WaitGroup) <
 				bounded, cancel := context.WithTimeout(ctx, s.config.ConnectTimeout)
 				err := s.config.Validate(bounded)
 				cancel()
-				if err != nil {
+				if err != nil && validationEndsRun(err) {
 					if ctx.Err() == nil {
 						failed <- err
 					}
@@ -264,6 +271,17 @@ func (s *Service) startValidationLoop(ctx context.Context, wg *sync.WaitGroup) <
 		}
 	})
 	return failed
+}
+
+// validationEndsRun reports whether a periodic validation error ends the
+// run. Twitch rejecting the token does (twitch.IsAuthError: an expired or
+// revoked token, another account or client, a missing scope), and so does a
+// private credential store failure during a refresh, such as a rotated token
+// it could not save: docs/auth.md has these commands fail rather than claim
+// a durable rotation. Anything else, such as a network failure or a Twitch
+// 5xx, is a transient outage that must not end the capture.
+func validationEndsRun(err error) bool {
+	return twitch.IsAuthError(err) || errors.Is(err, auth.ErrCredentialStore)
 }
 
 // handleUpstream handles one receive from the reader's event stream; ok is

@@ -55,6 +55,18 @@ func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (histo
 	return reclaimSpace(ctx, s, r.MaxBytes, out)
 }
 
+// pruneCutoffSQL is the newest sequence received before the cutoff, or 0. A
+// plain MAX(seq) WHERE received_at<? has no usable index, so SQLite walks
+// rowids backwards from the newest event, and an idle prune, which the
+// recorder runs every few seconds under the write mutex, cost time linear in
+// the store size. This form skips from channel to channel through the index
+// on channel (a loose index scan) and reads each channel's expired range of
+// event_channel_received, so an idle prune costs a few index seeks per
+// channel. The unary + on seq turns off MAX's min/max optimization: with
+// ANALYZE statistics, SQLite otherwise walks event_channel_seq backwards and
+// reads every unexpired row of the channel.
+const pruneCutoffSQL = "WITH RECURSIVE c(ch) AS (SELECT MIN(channel) FROM events UNION ALL SELECT (SELECT MIN(channel) FROM events WHERE channel>c.ch) FROM c WHERE c.ch IS NOT NULL) SELECT COALESCE(MAX((SELECT MAX(+seq) FROM events WHERE channel=c.ch AND received_at<?)),0) FROM c WHERE c.ch IS NOT NULL"
+
 // planPrune finds the newest sequence to remove and the event count through
 // it: events received before the cutoff, extended past the oldest events when
 // the store exceeds its byte budget. It only reads.
@@ -65,7 +77,7 @@ func planPrune(ctx context.Context, db *sql.DB, r history.Retention, bytes int64
 	}
 	defer tx.Rollback()
 	var through, records int64
-	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?", r.Cutoff()).Scan(&through); err != nil {
+	if err = tx.QueryRowContext(ctx, pruneCutoffSQL, r.Cutoff()).Scan(&through); err != nil {
 		return through, records, err
 	}
 	if bytes > r.MaxBytes {

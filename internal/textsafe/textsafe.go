@@ -22,11 +22,11 @@ import (
 	"unicode/utf8"
 )
 
-// bidiControls are the Unicode formatting characters that reorder the text
-// around them. They are not control characters in the C0/C1 sense and they
-// print as nothing, but they let one string display as another -- the trick
-// behind lookalike usernames and "trojan source" -- so display text does
-// without them.
+// isBidiControl reports whether r is one of the Unicode formatting characters
+// that reorder the text around them. They are not control characters in the
+// C0/C1 sense and they print as nothing, but they let one string display as
+// another -- the trick behind lookalike usernames and "trojan source" -- so
+// display text does without them.
 //
 // Zero-width joiners (U+200D), zero-width non-joiners (U+200C) and variation
 // selectors are deliberately absent from this list: emoji are built out of

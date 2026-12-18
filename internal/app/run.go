@@ -62,14 +62,9 @@ func runProgram(model tea.Model, options ...tea.ProgramOption) (tea.Model, error
 	return tea.NewProgram(model, options...).Run()
 }
 
-// RunClient starts the Bubble Tea chat shell against a real app-facing chat
-// client. The client is closed when the shell exits.
-func RunClient(w io.Writer, cfg config.Config, client livechat.Source) error {
-	return RunClientWithOptions(w, cfg, client, ClientOptions{})
-}
-
-// RunClientWithOptions starts the Bubble Tea chat shell with optional
-// asynchronous app services such as avatar metadata resolution.
+// RunClientWithOptions starts the Bubble Tea chat shell against a real
+// app-facing chat client, with optional asynchronous app services such as
+// avatar metadata resolution. The client is closed when the shell exits.
 func RunClientWithOptions(w io.Writer, cfg config.Config, client livechat.Source, opts ClientOptions) error {
 	if client == nil {
 		return errors.New("missing chat client")

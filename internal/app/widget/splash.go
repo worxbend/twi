@@ -146,9 +146,9 @@ func SplashPhaseLine(fraction float64, channel string, contentWidth int, muted, 
 }
 
 // RenderSplashCanvas centers lines inside a width-by-height viewport painted
-// with canvas.
+// with canvas. Lines past either edge are clipped, never wrapped.
 func RenderSplashCanvas(width, height int, canvas string, lines []string) string {
-	content := strings.Join(lines, "\n")
+	content := ClipBlock(strings.Join(lines, "\n"), width, height)
 	return lipgloss.NewStyle().
 		Width(width).
 		Height(height).

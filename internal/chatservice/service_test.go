@@ -74,7 +74,7 @@ func TestHourlyAuthFailureEndsCapture(t *testing.T) {
 	var calls atomic.Int32
 	service, _ := New(Config{Factory: func(context.Context) (Reader, error) { return client, nil }, Channels: twitchtest.MustChannels("alpha"), ValidationInterval: time.Millisecond, Validate: func(context.Context) error {
 		if calls.Add(1) > 1 {
-			return errors.New("revoked")
+			return twitch.NewSafeError("revoked", twitch.ErrAuthFailed)
 		}
 		return nil
 	}})
@@ -309,7 +309,7 @@ type runScenario struct {
 	wrap    func(f *fakeClient) Reader // optional capability wrapper for reader 0
 	// failDials maps a zero-based Factory call to the error it returns.
 	failDials map[int]error
-	// rejectRevalidation fails every Validate call after the startup one.
+	// rejectRevalidation rejects the token at every Validate after the startup one.
 	rejectRevalidation bool
 	steps              []runStep
 	want               runTrace
@@ -368,7 +368,7 @@ func (h *runHarness) config(sc runScenario) Config {
 		config.Validate = func(context.Context) error {
 			validations++
 			if validations > 1 {
-				return errors.New("token revoked")
+				return twitch.NewSafeError("token revoked", twitch.ErrAuthFailed)
 			}
 			return nil
 		}
@@ -488,7 +488,7 @@ func (r *terminalReader) TerminalError() error { return r.err }
 var (
 	errDialRefused = errors.New("dial refused")
 	pinReady       = []string{"ready alpha", "event room_state"}
-	pinDeadline    = "error err=chat channel readiness timed out after 1s"
+	pinDeadline    = "error err=chat channel readiness timed out after 1s: " // + the unready channels
 )
 
 // pinEvents joins event groups into one expected sequence.
@@ -510,7 +510,7 @@ var runScenarios = []runScenario{
 		name:   "readiness deadline fails a full capture",
 		config: Config{Channels: twitchtest.MustChannels("alpha", "beta")},
 		steps:  []runStep{stepSend(0, upRoomState("alpha")), stepAdvance(2 * time.Second)},
-		want: runTrace{Events: pinEvents(pinReady, []string{pinDeadline}),
+		want: runTrace{Events: pinEvents(pinReady, []string{pinDeadline + "beta"}),
 			Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
 	},
 	{
@@ -524,7 +524,7 @@ var runScenarios = []runScenario{
 		name:   "readiness deadline fails a partial capture with nothing ready",
 		config: Config{Channels: twitchtest.MustChannels("alpha", "beta"), AllowPartial: true},
 		steps:  []runStep{stepAdvance(2 * time.Second)},
-		want:   runTrace{Events: []string{pinDeadline}, Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
+		want:   runTrace{Events: []string{pinDeadline + "alpha, beta"}, Readers: []string{"reader0", "nil"}, Closed: []int{0}, Done: true},
 	},
 	{
 		name:   "unavailable identity is excluded before readiness",
@@ -619,7 +619,7 @@ var runScenarios = []runScenario{
 		config:  Config{Channels: twitchtest.MustChannels("alpha")},
 		readers: 2,
 		steps:   []runStep{stepSend(0, upConnection(twitch.ConnectionEventDisconnect, nil)), stepAdvance(2 * time.Second)},
-		want: runTrace{Events: []string{pinDeadline},
+		want: runTrace{Events: []string{pinDeadline + "alpha"},
 			Readers: []string{"reader0", "nil", "reader1", "nil"}, Closed: []int{0, 1}, Done: true},
 	},
 	{

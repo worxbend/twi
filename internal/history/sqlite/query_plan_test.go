@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/history"
 )
 
 // identityLookup is one store statement that looks events up by message_id.
@@ -76,6 +78,115 @@ func TestErasedNoticeLookupUsesDeletedNoticeIndex(t *testing.T) {
 		t.Fatalf("plan does not use event_deleted_notice:\n%s", plan)
 	}
 	assertNoChannelScan(t, s.db, erasedNoticeSQL, args...)
+}
+
+// TestErasedLookupIsIndexed pins the merged tombstone and boundary lookup
+// every redactable record runs: each half searches its table's primary key,
+// so the cost of appending a record does not grow with stored moderation.
+func TestErasedLookupIsIndexed(t *testing.T) {
+	s := openPerfStore(t)
+	plan := explainPlan(t, s.db, erasedSQL, perfChannel, "id", time.Now().UnixNano(), "author-id", "author-login")
+	for _, want := range []string{"SEARCH tombstones USING", "SEARCH moderation_boundaries USING"} {
+		if !strings.Contains(plan, want) {
+			t.Fatalf("plan does not contain %q:\n%s", want, plan)
+		}
+	}
+	for line := range strings.SplitSeq(plan, "\n") {
+		if strings.HasPrefix(line, "SCAN ") && line != "SCAN CONSTANT ROW" {
+			t.Fatalf("plan scans a table (%q):\n%s", line, plan)
+		}
+	}
+}
+
+// TestPruneCutoffUsesChannelReceivedIndex pins the idle prune cost:
+// pruneCutoffSQL must read event_channel_received per channel, never walk
+// the events table, whose rowid order cannot bound received_at. The plan is
+// checked as the store runs it, without statistics, and after ANALYZE, which
+// without the unary + on seq switches to walking event_channel_seq.
+func TestPruneCutoffUsesChannelReceivedIndex(t *testing.T) {
+	s := openPerfStore(t)
+	now := time.Now()
+	assertPruneCutoffPlan(t, s.db, now)
+	seedPerfMessages(t, s, 0, 200, now.Add(-time.Hour))
+	if _, err := s.db.ExecContext(context.Background(), "ANALYZE"); err != nil {
+		t.Fatal(err)
+	}
+	assertPruneCutoffPlan(t, s.db, now)
+}
+
+func assertPruneCutoffPlan(t *testing.T, db *sql.DB, now time.Time) {
+	t.Helper()
+	plan := explainPlan(t, db, pruneCutoffSQL, now.UnixNano())
+	if !strings.Contains(plan, "event_channel_received") {
+		t.Fatalf("plan does not use event_channel_received:\n%s", plan)
+	}
+	for line := range strings.SplitSeq(plan, "\n") {
+		if strings.HasPrefix(line, "SCAN events") || strings.HasPrefix(line, "SEARCH events") && !strings.Contains(line, " INDEX ") {
+			t.Fatalf("plan walks events without an index (%q):\n%s", line, plan)
+		}
+	}
+}
+
+// legacyPruneCutoffSQL is the cutoff query pruneCutoffSQL replaced. It walks
+// rowids backwards, so only the equivalence test below runs it.
+const legacyPruneCutoffSQL = "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?"
+
+// TestPruneCutoffMatchesLegacyCutoff checks that planPrune's age cutoff
+// equals the full scan it replaced, and the newest expired sequence, with no,
+// half and all events expired in one and five channels. Records are received
+// out of sequence order, so the newest expired sequence is not the last one.
+func TestPruneCutoffMatchesLegacyCutoff(t *testing.T) {
+	const records = 60
+	base := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	for _, channels := range []int{1, 5} {
+		s := fixture(t)
+		ctx := context.Background()
+		assertPruneCutoff(t, s, base.Add(time.Hour), 0)
+		batch := make([]automation.Record, records)
+		for index := range batch {
+			channel := fmt.Sprintf("chan%d", index%channels)
+			// 7 is coprime with records, so offsets permute [0, records).
+			batch[index] = message(channel, fmt.Sprint(index), base.Add(time.Duration(index*7%records)*time.Second))
+		}
+		results, err := s.AppendBatch(ctx, batch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, expired := range []int{0, records / 2, records} {
+			t.Run(fmt.Sprintf("%d channels %d expired", channels, expired), func(t *testing.T) {
+				cutoff := base.Add(time.Duration(expired) * time.Second)
+				var want int64
+				for _, result := range results {
+					if result.Record.ReceivedAt.Before(cutoff) {
+						want = max(want, result.Seq)
+					}
+				}
+				if expired > 0 && want == 0 {
+					t.Fatal("no expired record; the fixture is wrong")
+				}
+				assertPruneCutoff(t, s, cutoff, want)
+			})
+		}
+	}
+}
+
+// assertPruneCutoff checks that planPrune, with no byte pressure, and the
+// legacy full scan both put the age cutoff at cutoff through want.
+func assertPruneCutoff(t *testing.T, s *Store, cutoff time.Time, want int64) {
+	t.Helper()
+	ctx := context.Background()
+	retention := history.Retention{Age: time.Hour, MaxBytes: 1 << 40, Now: cutoff.Add(time.Hour)}
+	through, _, err := planPrune(ctx, s.db, retention, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacy int64
+	if err = s.db.QueryRowContext(ctx, legacyPruneCutoffSQL, retention.Cutoff()).Scan(&legacy); err != nil {
+		t.Fatal(err)
+	}
+	if through != want || legacy != want {
+		t.Fatalf("cutoff through = %d, legacy full scan = %d, want %d", through, legacy, want)
+	}
 }
 
 // TestReplyWithEmptyParentKeepsLegacyRedaction pins PERF-031 step 4. An empty

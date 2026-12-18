@@ -13,6 +13,7 @@ import (
 // route mutates that copy in place, the follow-up work the handler asked for
 // runs once, and the copy is returned as the next model.
 func (m shellModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	stampUpdate(&m)
 	cmd := route(&m, msg)
 	after := m.after
 	m.after = afterRoute{}
@@ -126,9 +127,10 @@ func onWindowSize(m *shellModel, msg tea.WindowSizeMsg) {
 
 // routeAsyncResult hands over the answers to work the shell started earlier
 // and did not wait for: a chat message finishing its trip to Twitch, a
-// reconnect completing, the API lookups behind stream status, channel
-// metrics, emotes, clips, followed channels, the stream-info and category
-// editors, and preference saves. Anything else is not the shell's message.
+// reconnect completing, a refused join or part, the API lookups behind
+// stream status, channel metrics, emotes, clips, followed channels, the
+// stream-info and category editors, and preference saves. Anything else is
+// not the shell's message.
 func routeAsyncResult(m *shellModel, msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
@@ -136,6 +138,8 @@ func routeAsyncResult(m *shellModel, msg tea.Msg) tea.Cmd {
 		cmd = onComposerSendCompleted(m, msg)
 	case reconnectCompletedMsg:
 		onReconnectCompleted(m, msg)
+	case channelTransportOpFailedMsg:
+		onChannelTransportOpFailed(m, msg)
 	case streamStatusResolvedMsg:
 		onStreamStatusResolved(m, msg)
 	case channelMetricsResolvedMsg:

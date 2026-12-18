@@ -14,7 +14,9 @@ const (
 	// GapUpstreamOverflow reports events the reader dropped while its
 	// connection stayed up.
 	GapUpstreamOverflow GapReason = "upstream_overflow"
-	// GapAuthorizationFailed reports a failed periodic token validation. A
+	// GapAuthorizationFailed reports a periodic token validation that ended
+	// the run: Twitch rejected the token, or its refresh could not be saved.
+	// A transient failure, such as a network error, reports nothing. A
 	// terminal EventFailed carrying the same error follows it.
 	GapAuthorizationFailed GapReason = "authorization_failed"
 	// GapDisconnected reports a lost transport, before a reconnect.

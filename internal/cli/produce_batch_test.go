@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,6 +168,52 @@ func TestForEachFileRecordEarlyStopExitsReaderGoroutine(t *testing.T) {
 					t.Fatalf("forEachFile = %v (seen=%d), want errBatchStopped after 1 record", err, seen)
 				}
 			})
+		})
+	}
+}
+
+// failingReader fails every read with err.
+type failingReader struct{ err error }
+
+func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
+
+// An input produce cannot read ends the batch with exit 7 and an input_error
+// diagnostic that keeps the cause: the path and errno of a file that would
+// not open, or the error of a failing stdin.
+func TestProduceInputErrorDiagnosticKeepsTheCause(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), "missing.txt")
+	_, openErr := os.Open(missing)
+	if !errors.Is(openErr, fs.ErrNotExist) {
+		t.Fatalf("open missing input = %v, want fs.ErrNotExist", openErr)
+	}
+	for _, tt := range []struct {
+		name  string
+		file  string
+		stdin io.Reader
+		want  []string
+	}{
+		{name: "missing file", file: missing, stdin: strings.NewReader(""), want: []string{"cannot open producer input file: ", missing, openErr.Error()}},
+		{name: "failing stdin", file: "-", stdin: failingReader{errors.New("stdin pipe reset by peer")}, want: []string{"producer input read failed: stdin pipe reset by peer"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var stderr bytes.Buffer
+
+			code := newTestRunner(t).runProduce(context.Background(), invocation{args: []string{"--dry-run", "-t", "alpha", "--diagnostic-format", "jsonl", "--file", tt.file}, stdin: tt.stdin, stdout: io.Discard, stderr: &stderr})
+
+			var diagnostic automation.Diagnostic
+			if err := json.Unmarshal(stderr.Bytes(), &diagnostic); err != nil {
+				t.Fatalf("decode diagnostic: %v; stderr %s", err, stderr.String())
+			}
+			if code != exitLocalIO || diagnostic.Code != "input_error" {
+				t.Fatalf("code %d, diagnostic %+v; want %d and input_error", code, diagnostic, exitLocalIO)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(diagnostic.Message, want) {
+					t.Errorf("diagnostic message %q does not contain %q", diagnostic.Message, want)
+				}
+			}
 		})
 	}
 }

@@ -16,14 +16,17 @@ import subprocess
 import tempfile
 import time
 
-# Rounded headroom from the 2026-10-12 Linux amd64/5700X baseline. Timing and CPU
-# gates require comparable idle hardware; allocation and memory gates travel better.
+# Model budgets are about 2x the B/op and allocs/op and 5x the ns/op of the
+# 2026-12-18 medians after iteration 4 (Linux amd64/5700X, Go 1.27.4, two
+# workers). Retained-memory and runtime budgets keep the 2026-10-12 headroom.
+# Timing and CPU gates require comparable idle hardware; allocation and memory
+# gates travel better.
 BENCH_BUDGETS = {
-    "quiet-one": {"ns/op": 5_000_000, "B/op": 1_500_000, "allocs/op": 45_000, "retained-B/channel": 96_000},
-    "quiet-many": {"ns/op": 9_000_000, "B/op": 3_000_000, "allocs/op": 90_000, "retained-B/channel": 3_000},
-    "busy-one": {"ns/op": 40_000_000, "B/op": 30_000_000, "allocs/op": 130_000, "retained-B/channel": 12_000_000},
-    "busy-many": {"ns/op": 35_000_000, "B/op": 28_000_000, "allocs/op": 125_000, "retained-B/channel": 4_000_000},
-    "busy-animated": {"ns/op": 45_000_000, "B/op": 40_000_000, "allocs/op": 170_000, "retained-B/channel": 4_000_000},
+    "quiet-one": {"ns/op": 1_300_000, "B/op": 250_000, "allocs/op": 1_900, "retained-B/channel": 96_000},
+    "quiet-many": {"ns/op": 2_100_000, "B/op": 520_000, "allocs/op": 4_600, "retained-B/channel": 3_000},
+    "busy-one": {"ns/op": 3_400_000, "B/op": 800_000, "allocs/op": 6_000, "retained-B/channel": 12_000_000},
+    "busy-many": {"ns/op": 2_500_000, "B/op": 740_000, "allocs/op": 4_000, "retained-B/channel": 4_000_000},
+    "busy-animated": {"ns/op": 3_000_000, "B/op": 930_000, "allocs/op": 6_200, "retained-B/channel": 4_000_000},
 }
 RUNTIME_BUDGETS = {
     "quiet-one": {"core_utilization_percent": 5, "view_p95_ms": 10, "allocated_bytes_per_second": 3_000_000},

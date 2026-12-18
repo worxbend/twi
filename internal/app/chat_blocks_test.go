@@ -17,8 +17,9 @@ import (
 
 // TestChatTimestampsAdvanceWithAnimationOff covers the shell with no frame
 // clock: animation off never ticks it, so the shell must still give the
-// renderer a time to date messages from. Otherwise the row cache keeps
-// serving the first relative timestamp a message was drawn with.
+// renderer a time to date messages from, the last Update's. Otherwise the
+// row cache keeps serving the first relative timestamp a message was drawn
+// with.
 func TestChatTimestampsAdvanceWithAnimationOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cfg := config.Default()
@@ -33,8 +34,11 @@ func TestChatTimestampsAdvanceWithAnimationOff(t *testing.T) {
 			t.Fatalf("new message row = %q, want the relative timestamp \"now\"", row)
 		}
 		synctest.Sleep(2 * time.Minute)
+		later := mockIncomingMessage("example", "later", "anyone around")
+		later.Timestamp = time.Now()
+		h.send(chatArrived(later))
 		if row := chatRowWith(t, h.chatRows(), "hello there"); !strings.Contains(row, "2m ") {
-			t.Fatalf("row two minutes later = %q, want the relative timestamp \"2m\"", row)
+			t.Fatalf("row after an Update two minutes later = %q, want the relative timestamp \"2m\"", row)
 		}
 	})
 }

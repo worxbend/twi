@@ -12,8 +12,8 @@ import (
 )
 
 type commandPaletteState struct {
-	// filterList holds the typed query and the highlighted row, shared with
-	// the other searchable overlays so they cannot drift apart.
+	// widget.FilterList holds the typed query and the highlighted row,
+	// shared with the other searchable overlays so they cannot drift apart.
 	widget.FilterList
 }
 

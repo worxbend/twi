@@ -17,25 +17,58 @@ func appendDurationUnit(n int64, unit string) string {
 	return string(b)
 }
 
-// humanizeDuration renders an age at one significant unit ("3mo", "5d",
-// "2h"). Chat metadata only needs a sense of scale, and a single short unit
-// keeps the header from crowding out the message.
-func humanizeDuration(d time.Duration) string {
-	if d < 0 {
-		d = 0
-	}
+// ageLabel is an age as authorTimeParts draws it, unformatted: count of
+// ageUnits[unit]. The zero value, with no unit, is no age at all. Both
+// fields are small so a TimeKey keeps a row cache entry compact: a
+// time.Duration is at most 292 years.
+type ageLabel struct {
+	count int16
+	unit  uint8
+}
+
+// ageUnits names ageLabel.unit: minutes, hours, days, months, and years
+// from 1 up, as ageOf picks them. 0 is no age.
+var ageUnits = [...]string{"", "m", "h", "d", "mo", "y"}
+
+// ageOf rounds d down to one significant unit ("3mo", "5d", "2h"). Chat
+// metadata only needs a sense of scale, and a single short unit keeps the
+// header from crowding out the message.
+func ageOf(d time.Duration) ageLabel {
+	d = max(d, 0)
 	switch {
 	case d < time.Hour:
-		return appendDurationUnit(int64(d/time.Minute), "m")
+		return ageLabel{int16(d / time.Minute), 1}
 	case d < 24*time.Hour:
-		return appendDurationUnit(int64(d/time.Hour), "h")
+		return ageLabel{int16(d / time.Hour), 2}
 	case d < 30*24*time.Hour:
-		return appendDurationUnit(int64(d/(24*time.Hour)), "d")
+		return ageLabel{int16(d / (24 * time.Hour)), 3}
 	case d < 365*24*time.Hour:
-		return appendDurationUnit(int64(d/(30*24*time.Hour)), "mo")
+		return ageLabel{int16(d / (30 * 24 * time.Hour)), 4}
 	default:
-		return appendDurationUnit(int64(d/(365*24*time.Hour)), "y")
+		return ageLabel{int16(d / (365 * 24 * time.Hour)), 5}
 	}
+}
+
+func (a ageLabel) String() string { return appendDurationUnit(int64(a.count), ageUnits[a.unit]) }
+
+// width is the cells String draws, all ASCII, or 0 for no age.
+func (a ageLabel) width() int {
+	if a.unit == 0 {
+		return 0
+	}
+	return decimalWidth(int(a.count)) + len(ageUnits[a.unit])
+}
+
+// decimalWidth is how many bytes strconv formats n in.
+func decimalWidth(n int) int {
+	width := 1
+	if n < 0 {
+		width, n = 2, -n
+	}
+	for ; n >= 10; n /= 10 {
+		width++
+	}
+	return width
 }
 
 // timestampWidth is the width of a drawn clock plus the space after it. It is
@@ -57,27 +90,59 @@ const relativeTimestampWindow = 5 * time.Minute
 // clock time, both because that is the useful answer for a timestamp nobody
 // can date relative to anything, and to keep width-budget measurements like
 // timestampWidth deterministic.
+//
+// A relative age reads "now" for the first minute, then "Nm". It differs
+// from an ageLabel only in printing "now" under one minute.
 func timestampText(timestamp, now time.Time) string {
-	if timestamp.IsZero() {
+	return stampLabelOf(timestamp, now).String()
+}
+
+// stampLabel is what timestampText draws, unformatted. A relative label
+// holds the message's age in whole minutes; a clock label holds the local
+// minute of the day it was sent. A missing timestamp holds -1.
+type stampLabel struct {
+	minutes  int16
+	relative bool
+}
+
+// String formats the label: "--:--", "now", "Nm", or the "15:04" clock.
+func (l stampLabel) String() string {
+	switch {
+	case l.minutes < 0:
 		return "--:--"
+	case l.relative && l.minutes == 0:
+		return "now"
+	case l.relative:
+		return appendDurationUnit(int64(l.minutes), "m")
+	}
+	hour, minute := l.minutes/60, l.minutes%60
+	clock := [5]byte{byte('0' + hour/10), byte('0' + hour%10), ':', byte('0' + minute/10), byte('0' + minute%10)}
+	return string(clock[:])
+}
+
+// width is the cells String draws, all ASCII: the "--:--" and "15:04" forms
+// are five.
+func (l stampLabel) width() int {
+	switch {
+	case !l.relative:
+		return 5
+	case l.minutes == 0:
+		return len("now")
+	}
+	return decimalWidth(int(l.minutes)) + len("m")
+}
+
+func stampLabelOf(timestamp, now time.Time) stampLabel {
+	if timestamp.IsZero() {
+		return stampLabel{minutes: -1}
 	}
 	if !now.IsZero() {
 		if age := now.Sub(timestamp); age >= 0 && age < relativeTimestampWindow {
-			return relativeMessageAge(age)
+			return stampLabel{minutes: int16(age / time.Minute), relative: true}
 		}
 	}
-	return timestamp.Local().Format("15:04")
-}
-
-// relativeMessageAge renders an age under relativeTimestampWindow as "now"
-// for the first minute, then "Nm". It differs from humanizeDuration only in
-// printing "now" under one minute.
-func relativeMessageAge(age time.Duration) string {
-	minutes := int64(age / time.Minute)
-	if minutes <= 0 {
-		return "now"
-	}
-	return appendDurationUnit(minutes, "m")
+	hour, minute, _ := timestamp.Local().Clock()
+	return stampLabel{minutes: int16(hour*60 + minute)}
 }
 
 func timestampCellWidth(timestamp, now time.Time) int {
@@ -95,11 +160,46 @@ func timestampCellWidth(timestamp, now time.Time) int {
 	return 5
 }
 
-// TimestampWidthChanged reports whether timestampText's cell width differs
-// between oldNow and newNow. "1m".."4m" share width 2, so transitions between
-// them cannot change row wrapping.
-func TimestampWidthChanged(timestamp, oldNow, newNow time.Time) bool {
-	return timestampCellWidth(timestamp, oldNow) != timestampCellWidth(timestamp, newNow)
+// MinuteShift is the chat clock moving from one minute to another. Only a
+// timestamp relative at one of the two, less than relativeTimestampWindow
+// old, can be drawn at another width; every other one shows "--:--" or its
+// clock time at both. The shift keeps the bounds of those two windows, so
+// ruling out an older message takes two comparisons.
+type MinuteShift struct {
+	oldNow, newNow time.Time
+	// after and through bound the windows: a timestamp after `after` and
+	// not after `through` may be relative. relative is false when both
+	// minutes are zero, which dates nothing relative to them.
+	after, through time.Time
+	relative       bool
+}
+
+// NewMinuteShift is the move from oldNow to newNow, in either direction.
+func NewMinuteShift(oldNow, newNow time.Time) MinuteShift {
+	shift := MinuteShift{oldNow: oldNow, newNow: newNow}
+	for _, now := range [...]time.Time{oldNow, newNow} {
+		if now.IsZero() {
+			continue
+		}
+		if after := now.Add(-relativeTimestampWindow); !shift.relative || after.Before(shift.after) {
+			shift.after = after
+		}
+		if !shift.relative || now.After(shift.through) {
+			shift.through = now
+		}
+		shift.relative = true
+	}
+	return shift
+}
+
+// TimestampWidthChanged reports whether timestampText's cell width for
+// timestamp differs between the two minutes. "1m".."4m" share width 2, so
+// moving between them cannot change row wrapping.
+func (s MinuteShift) TimestampWidthChanged(timestamp time.Time) bool {
+	if !s.relative || !timestamp.After(s.after) || timestamp.After(s.through) {
+		return false
+	}
+	return timestampCellWidth(timestamp, s.oldNow) != timestampCellWidth(timestamp, s.newNow)
 }
 
 // RowCountUnchangedAcrossMinute reports whether cached LayoutInline rows
@@ -210,15 +310,31 @@ func firstContinuationUnitWidth(row Row) int {
 	return termtext.Width(f.Text)
 }
 
-// TimeDependentKey is the clock-dependent text of one rendered message: the
-// timestamp label plus the follow and seen ages. A row cache keys on this
-// instead of Now, so a minute passing misses only rows whose text changed.
-// It has to stay in step with timestampText and authorMetaFragments.
-func TimeDependentKey(msg twitch.ChatMessage, meta AuthorMeta) string {
-	ts := timestampText(msg.Timestamp, meta.Now)
-	parts := authorTimeParts(meta)
-	if len(parts) == 0 {
-		return ts
-	}
-	return ts + "\x00" + strings.Join(parts, "\x00")
+// TimeKey identifies the clock-dependent text of one rendered message: the
+// timestamp label plus the follow and seen ages. Equal keys draw equal text,
+// so a row cache compares keys instead of Now, and a minute passing misses
+// only rows whose text changed. A key is comparable and building one does
+// not allocate. Role, tenure, and whether a follow is known do not depend
+// on the clock; a cache keys on those itself.
+type TimeKey struct {
+	stamp        stampLabel
+	follow, seen ageLabel
+}
+
+// TimeKeyOf is msg's TimeKey under meta. It holds the labels timestampText
+// and authorTimeParts format, so it cannot fall out of step with them.
+func TimeKeyOf(msg twitch.ChatMessage, meta AuthorMeta) TimeKey {
+	follow, seen := authorAges(meta)
+	return TimeKey{stamp: stampLabelOf(msg.Timestamp, meta.Now), follow: follow, seen: seen}
+}
+
+// SameWidths reports whether k and other draw each clock-dependent label at
+// the same width: the timestamp, and the follow and seen ages, each drawn by
+// both keys or by neither. Each label is one word, so text that differs
+// only in those labels breaks into words of the same widths, wraps at the
+// same places, and fills the same number of rows.
+func (k TimeKey) SameWidths(other TimeKey) bool {
+	return k.stamp.width() == other.stamp.width() &&
+		k.follow.width() == other.follow.width() &&
+		k.seen.width() == other.seen.width()
 }

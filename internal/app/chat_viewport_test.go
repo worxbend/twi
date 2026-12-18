@@ -18,8 +18,8 @@ func TestIdleChannelDefersViewport(t *testing.T) {
 	if beta.timeline.viewport != nil {
 		t.Fatal("idle channel allocated a viewport")
 	}
-	if (&channelState{}).ensureViewport() != nil {
-		t.Fatal("bare timeline allocated a viewport")
+	if (*channelState)(nil).ensureViewport() != nil {
+		t.Fatal("nil state returned a viewport")
 	}
 	got := beta.ensureViewport()
 	if got == nil || beta.timeline.viewport != got {

@@ -130,7 +130,7 @@ func TestTimelineZeroAndNilReceiverSafety(t *testing.T) {
 	}
 }
 
-func TestChannelLookupAndCountVisibleRowsNilSafety(t *testing.T) {
+func TestChannelLookupNilSafety(t *testing.T) {
 	var nilSet *channelStateSet
 	if got := nilSet.applyConnectionState(livechat.ConnectionState{Status: livechat.ConnectionConnected}); got != nil {
 		t.Fatalf("nil applyConnectionState = %v, want nil", got)
@@ -141,15 +141,28 @@ func TestChannelLookupAndCountVisibleRowsNilSafety(t *testing.T) {
 	if got := nilSet.statusOf("alpha"); got != (livechat.ConnectionState{}) {
 		t.Fatalf("nil statusOf(alpha) = %+v, want zero", got)
 	}
+}
 
-	h := newMockHarness(t, "alpha", config.Default(), nil)
-	if got := countVisibleChatRows(h.m, nil, 40); got != 0 {
-		t.Fatalf("countVisibleChatRows(nil) = %d, want 0", got)
+// TestBareChannelStateDrawsThroughViewport covers a channelState built
+// without newState: no row cache and no reveal queue. ensureViewport gives
+// it both a cache and a projection, so its one queued reveal is counted and
+// drawn like any other channel's.
+func TestBareChannelStateDrawsThroughViewport(t *testing.T) {
+	model := newMockModel("alpha", config.Default())
+	model.width, model.height = 80, 20
+	bare := &channelState{name: "alpha"}
+	bare.timeline.QueueReveal("r/1", twitch.ChatMessage{ID: "m1", Text: "hi"})
+	model.channels.states[twitch.ChannelKey("alpha")] = bare
+	layout := model.layout()
+
+	if got := chatRowCount(model, layout); got != 1 {
+		t.Fatalf("chatRowCount with a bare state = %d, want 1", got)
 	}
-	bareState := &channelState{name: "alpha"}
-	bareState.timeline.QueueReveal("r/1", twitch.ChatMessage{ID: "m1", Text: "hi"})
-	if got := countVisibleChatRows(h.m, bareState, 40); got != 1 {
-		t.Fatalf("countVisibleChatRows with nil revealQueue = %d, want 1", got)
+	if got := visibleChatRows(model, layout); len(got) != 1 {
+		t.Fatalf("visibleChatRows with a bare state drew %d rows, want 1: %q", len(got), got)
+	}
+	if bare.timeline.rowCache == nil || bare.timeline.viewport == nil {
+		t.Fatal("a bare state drew without a row cache and viewport")
 	}
 }
 

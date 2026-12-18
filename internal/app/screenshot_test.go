@@ -76,8 +76,8 @@ func newScreenshotHarness(t *testing.T, theme string, layout string, width, heig
 	h := newMockHarness(t, "pixelforge", cfg, &appFakeClock{now: now})
 	h.m.width, h.m.height = width, height
 	h.m.frames.splashSkipped = true
-	// View reads the last animation tick as "now"; left zero, author meta
-	// falls back to the wall clock and "seen 3mo" drifts with the calendar.
+	// Status metrics (the live timer and pulse) move only with frame ticks.
+	// Chat ages use the injected clock until one lands; tick once at now.
 	h.m.frames.lastFrameAt = now
 
 	messages := screenshotMessages(at)

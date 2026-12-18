@@ -21,8 +21,8 @@ const (
 // selecting an entry commits both its display name and its Twitch game ID -
 // there is no free-text category value, only a real Twitch category.
 type categoryPickerState struct {
-	// filterList holds the typed query and the highlighted row, shared with
-	// the other searchable overlays so they cannot drift apart.
+	// widget.FilterList holds the typed query and the highlighted row,
+	// shared with the other searchable overlays so they cannot drift apart.
 	widget.FilterList
 	results    []broadcast.Game
 	loading    bool

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -30,47 +31,54 @@ const statusLineReadWidth = 240
 // split of shellModel or channelState: only the readers below change.
 // scripts/check-test-coupling.sh counts the direct model access it replaces.
 type shellHarness struct {
-	t *testing.T
+	t testing.TB
 	m shellModel
 	// delivered records every message run fed back to Update, in order,
 	// including ones the runtime acts on and the model ignores (tea.RawMsg).
 	delivered []tea.Msg
 }
 
-func newHarness(t *testing.T, model shellModel) *shellHarness {
+func newHarness(t testing.TB, model shellModel) *shellHarness {
 	t.Helper()
 	return &shellHarness{t: t, m: model}
 }
 
-func newMockHarness(t *testing.T, channel string, cfg config.Config, clock reveal.Clock) *shellHarness {
+func newMockHarness(t testing.TB, channel string, cfg config.Config, clock reveal.Clock) *shellHarness {
 	t.Helper()
 	return &shellHarness{t: t, m: newMockModelWithClock(channel, cfg, clock)}
 }
 
-func newLiveHarness(t *testing.T, channel string, cfg config.Config, client livechat.Source) *shellHarness {
+func newLiveHarness(t testing.TB, channel string, cfg config.Config, client livechat.Source) *shellHarness {
 	t.Helper()
 	return newLiveHarnessWithClock(t, channel, cfg, client, nil)
 }
 
-func newLiveHarnessWithClock(t *testing.T, channel string, cfg config.Config, client livechat.Source, clock reveal.Clock) *shellHarness {
+func newLiveHarnessWithClock(t testing.TB, channel string, cfg config.Config, client livechat.Source, clock reveal.Clock) *shellHarness {
 	t.Helper()
 	return &shellHarness{t: t, m: newLiveModelWithClock(channel, cfg, client, clock)}
 }
 
-func newLiveHarnessWithOptions(t *testing.T, channel string, cfg config.Config, clock reveal.Clock, opts ClientOptions) *shellHarness {
+func newLiveHarnessWithOptions(t testing.TB, channel string, cfg config.Config, clock reveal.Clock, opts ClientOptions) *shellHarness {
 	t.Helper()
 	return &shellHarness{t: t, m: newLiveModelWithClockAndOptions(channel, cfg, nil, clock, opts)}
+}
+
+// mustShell is the one cast from tea.Model back to shellModel in the app
+// tests. shellModel.Update always returns a shellModel, so a mismatch is a
+// broken invariant, not a test failure: it panics naming the dynamic type.
+func mustShell(model tea.Model) shellModel {
+	shell, ok := model.(shellModel)
+	if !ok {
+		panic(fmt.Sprintf("tea.Model is %T, want shellModel", model))
+	}
+	return shell
 }
 
 // send delivers one message to Update and keeps the resulting model.
 func (h *shellHarness) send(msg tea.Msg) tea.Cmd {
 	h.t.Helper()
 	updated, cmd := h.m.Update(msg)
-	model, ok := updated.(shellModel)
-	if !ok {
-		h.t.Fatalf("Update returned %T, want shellModel", updated)
-	}
-	h.m = model
+	h.m = mustShell(updated)
 	return cmd
 }
 
@@ -255,6 +263,31 @@ func (h *shellHarness) channel(name string) *channelState {
 
 func harnessActiveChannel(h *shellHarness) string {
 	return activeChannelName(h.m)
+}
+
+// harnessChannelNames lists the open channels in tab order.
+func harnessChannelNames(h *shellHarness) []string {
+	return h.m.channels.channelNames()
+}
+
+// harnessDraw renders one frame as the runtime does, styling kept.
+// Benchmarks use it where view() would add the cost of stripping.
+func harnessDraw(h *shellHarness) tea.View {
+	return h.m.View()
+}
+
+// harnessLayout is the pane layout of the current window size, which a
+// mouse hit-test reads to map a screen row to chat content.
+func harnessLayout(h *shellHarness) shellLayout {
+	return h.m.layout()
+}
+
+// harnessDashboardRows is the dashboard frame before View paints the canvas.
+// A frame the layout sized exactly takes the paint fast path; any other goes
+// to the clipping fallback.
+func harnessDashboardRows(h *shellHarness) string {
+	panel, _ := overlayPanelFor(h.m.overlays.active)
+	return dashboardRows(h.m, h.m.layout(), panel)
 }
 
 func harnessReplyTargetID(h *shellHarness) string {

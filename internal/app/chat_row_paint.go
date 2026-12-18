@@ -1,11 +1,9 @@
 package app
 
 import (
-	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/termtext"
-	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -97,10 +95,16 @@ type blockColors struct {
 	muted       string
 }
 
+// paintBlock derives the colors of one block. An authored block is drawn on
+// its stripe tinted toward the author's stable identity color, so one
+// person's consecutive messages read as one block, and its rail carries
+// that color down the gutter (see blockMix). An authorless block (a notice,
+// a system line) keeps the plain stripe and rail. An animating block always
+// draws the shared-clock rail shimmer.
 func paintBlock(m shellModel, block chatRowBlock, blockIndex, phase int) blockColors {
 	authorColor := messageAuthorColor(m, blockMessage(block))
 	if authorColor == "" {
-		return blockColors{background: groupBackground(m, blockIndex, ""), rail: railColor(m, block, blockIndex, "", phase)}
+		return blockColors{background: groupBackground(m, blockIndex), rail: railColor(m, block, blockIndex, phase)}
 	}
 	mixed := cachedBlockMix(rowCacheOf(m), m.theme.Palette, authorColor, blockIndex%2 == 1)
 	rail := mixed.rail
@@ -119,12 +123,6 @@ func tooNarrowChatRow(m shellModel, width int) string {
 	return widget.BackgroundStyledLine(termtext.Fit(tooNarrowChatText, width), m.theme.Background)
 }
 
-func (m shellModel) messageRowString(block chatRowBlock, blockIndex, rowIndex int, row render.Row, rowWidth int) string {
-	colors := paintBlock(m, block, blockIndex, gradientPhase(m, railGradientSteps))
-	colors.muted = m.theme.Muted
-	return messageRowColored(block, rowIndex, row, rowWidth, colors)
-}
-
 func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidth int, colors blockColors) string {
 	gutterWidth := widget.MessageGutterWidth(rowWidth)
 	background := colors.background
@@ -135,7 +133,7 @@ func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidt
 	}
 
 	glyph := railGlyph(block, rowIndex, chatRowBlockRowCount(block))
-	rail := lipgloss.NewStyle().Foreground(lipgloss.Color(colors.rail)).Background(lipgloss.Color(background)).Bold(block.animating).Render(glyph + " ")
+	rail := widget.StyledText(glyph+" ", colors.rail, background, block.animating)
 	if gutterWidth == 2 {
 		return rail + content
 	}
@@ -147,7 +145,7 @@ func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidt
 	if !block.animating {
 		iconColor = colors.muted
 	}
-	return rail + lipgloss.NewStyle().Foreground(lipgloss.Color(iconColor)).Background(lipgloss.Color(background)).Bold(block.animating).Render(icon) + content
+	return rail + widget.StyledText(icon, iconColor, background, block.animating) + content
 }
 
 // messageGroupTint is how far a message group's surface is pulled toward its
@@ -161,40 +159,24 @@ const messageGroupTint = 0.10
 // more of the author's color without hurting legibility.
 const messageRailTint = 0.65
 
-// messageGroupBackground returns the surface a message group is drawn on:
-// the alternating base/surface stripe, tinted toward the author's stable
-// identity color so consecutive messages from one person read as one block.
-func messageGroupBackground(m shellModel, block chatRowBlock, blockIndex int) string {
-	return groupBackground(m, blockIndex, messageAuthorColor(m, blockMessage(block)))
-}
-
-func groupBackground(m shellModel, blockIndex int, authorColor string) string {
-	background := m.theme.Background
+// groupBackground is the surface an authorless message group is drawn on:
+// the alternating base/surface stripe. An authored group is tinted toward
+// its author's identity color instead (see blockMix).
+func groupBackground(m shellModel, blockIndex int) string {
 	if blockIndex%2 == 1 {
-		background = m.theme.Surface
+		return m.theme.Surface
 	}
-	if authorColor == "" {
-		return background
-	}
-	return theme.Mix(background, authorColor, messageGroupTint)
+	return m.theme.Background
 }
 
-// messageRailColor returns the left rail color for a message group. The rail
-// carries the author's identity color so the same person is recognizable
-// down the gutter; animating messages keep the shared-clock gradient shimmer
-// that marks a message as still arriving.
-func messageRailColor(m shellModel, block chatRowBlock, blockIndex int) string {
-	return railColor(m, block, blockIndex, messageAuthorColor(m, blockMessage(block)), gradientPhase(m, railGradientSteps))
-}
-
-func railColor(m shellModel, block chatRowBlock, blockIndex int, authorColor string, phase int) string {
+// railColor is the left rail color for an authorless message group: the
+// plain stripe gradient. Animating messages keep the shared-clock gradient
+// shimmer that marks a message as still arriving.
+func railColor(m shellModel, block chatRowBlock, blockIndex, phase int) string {
 	if block.animating {
 		return m.theme.rails.seamless[(blockIndex+phase)%railGradientSteps]
 	}
-	if authorColor == "" {
-		return m.theme.rails.plain[blockIndex%railGradientSteps]
-	}
-	return theme.Mix(m.theme.Border, authorColor, messageRailTint)
+	return m.theme.rails.plain[blockIndex%railGradientSteps]
 }
 
 // messageAuthorColor returns a message author's stable identity color, or ""
@@ -219,7 +201,7 @@ func rowCacheOf(m shellModel) *chatRowCache {
 // bar everywhere else.
 //
 // The opening corner is normally drawn on the header row instead (see
-// messageGroupHeaderString), so a group's own first content row only draws
+// messageGroupSeparatorColored), so a group's own first content row only draws
 // its own "╭" when there is no header above it to draw one -- true only for
 // the very first group in the backlog, which predates any separator.
 func railGlyph(block chatRowBlock, rowIndex, rowCount int) string {
@@ -232,7 +214,7 @@ func railGlyph(block chatRowBlock, rowIndex, rowCount int) string {
 	return "│"
 }
 
-// messageGroupSeparatorString draws the rule that opens a message group:
+// messageGroupSeparatorColored draws the rule that opens a message group:
 // a titled header naming the author when there is one to name and the pane
 // is wide enough, or the bare horizontal rule it has always been otherwise.
 //
@@ -243,11 +225,6 @@ func railGlyph(block chatRowBlock, rowIndex, rowCount int) string {
 // does not. That is the intended box-preview look, not a bug to dodge: the
 // box names whose conversation this is at a glance while scrolling past it,
 // and the row beneath answers "who are they" once you stop on it.
-func messageGroupSeparatorString(m shellModel, block chatRowBlock, blockIndex, rowWidth int) string {
-	colors := paintBlock(m, block, blockIndex, gradientPhase(m, railGradientSteps))
-	return messageGroupSeparatorColored(m, block, colors, rowWidth)
-}
-
 func messageGroupSeparatorColored(m shellModel, block chatRowBlock, colors blockColors, rowWidth int) string {
 	if rowWidth <= 0 {
 		return ""

@@ -10,7 +10,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -18,9 +20,7 @@ const messageRowGoldenText = "hello chat, how is everyone doing tonight? " +
 	"this line is long enough to wrap at a narrow content width, again and again"
 
 func TestMessageRowStringGolden(t *testing.T) {
-	saved := time.Local
-	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = saved })
+	useUTCLocal(t)
 
 	model := newMockModel("alpha", config.Default())
 	model.frames.lastFrameAt = time.UnixMilli(1600).UTC()
@@ -57,8 +57,11 @@ func writeMessageRowGolden(t *testing.T, out *strings.Builder, model shellModel,
 		{name: "animating", block: animating, index: 0, row: rows[0]},
 		{name: "notice", block: noticeBlock, index: 0, row: noticeRows[0]},
 	}
+	phase := gradientPhase(model, railGradientSteps)
 	for _, tc := range cases {
-		line := model.messageRowString(tc.block, tc.block.groupIndex, tc.index, tc.row, width)
+		colors := paintBlock(model, tc.block, tc.block.groupIndex, phase)
+		colors.muted = model.theme.Muted
+		line := messageRowColored(tc.block, tc.index, tc.row, width, colors)
 		fmt.Fprintf(out, "=== width %d %s\n%q\n", width, tc.name, line)
 	}
 }
@@ -110,4 +113,57 @@ func namedChatMessage(channel, id, author, text string) twitch.ChatMessage {
 	message.AuthorLogin = author
 	message.DisplayName = author
 	return message
+}
+
+// TestPaintBlockTintsAuthoredBlocks pins an authored block's colors to the
+// tint formula: its stripe mixed toward the author's identity color by
+// messageGroupTint, and the border mixed toward it by messageRailTint. A
+// shell with no channel open has no row cache and computes the mix
+// directly. An open channel serves it from its cache, which must follow a
+// theme change rather than return the old palette's mix.
+func TestPaintBlockTintsAuthoredBlocks(t *testing.T) {
+	message := namedChatMessage("alpha", "m-1", "alice", "hello")
+	block := chatRowBlock{message: &message}
+	rethemed := newMockModel("alpha", config.Default())
+	paintBlock(rethemed, block, 0, 0)
+	paintBlock(rethemed, block, 1, 0)
+	rethemed.theme = newActiveTheme(theme.Resolve("dracula", theme.Palette{}))
+	if rethemed.theme.Palette == theme.DefaultPalette() {
+		t.Fatal("dracula resolved to the default palette; pick another preset")
+	}
+	for _, tc := range []struct {
+		name   string
+		model  shellModel
+		cached bool
+	}{
+		{name: "nil cache", model: emptyChannelModel(t, livechattest.NewFake(1))},
+		{name: "warm cache", model: newMockModel("alpha", config.Default()), cached: true},
+		{name: "warm cache after a theme change", model: rethemed, cached: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache := rowCacheOf(tc.model)
+			if (cache != nil) != tc.cached {
+				t.Fatalf("row cache = %p, want cached=%v", cache, tc.cached)
+			}
+			palette := tc.model.theme.Palette
+			author := theme.IdentityColor(message.AuthorKey(), []string{palette.Background, palette.Surface}, palette.Foreground)
+			phase := gradientPhase(tc.model, railGradientSteps)
+			for index, base := range []string{palette.Background, palette.Surface} {
+				want := blockColors{
+					background:  theme.Mix(base, author, messageGroupTint),
+					rail:        theme.Mix(palette.Border, author, messageRailTint),
+					authorColor: author,
+				}
+				// The first pass can fill the cache; the second reads it.
+				for pass := range 2 {
+					if got := paintBlock(tc.model, block, index, phase); got != want {
+						t.Fatalf("block %d pass %d colors = %+v, want %+v", index, pass, got, want)
+					}
+				}
+			}
+			if tc.cached && len(cache.blockMixes) != 2 {
+				t.Fatalf("cache holds %d block mixes, want one per stripe parity", len(cache.blockMixes))
+			}
+		})
+	}
 }

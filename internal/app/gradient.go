@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -57,11 +57,7 @@ func gradientForegroundText(value string, style gradientStyle) string {
 	cell, n := 0, len(colors)
 	for cluster, clusterWidth := range termtext.Clusters(value) {
 		color := colors[((cell+style.phase)%n+n)%n]
-		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(color)).
-			Background(lipgloss.Color(style.background)).
-			Bold(style.bold).
-			Render(cluster))
+		builder.WriteString(widget.StyledText(cluster, color, style.background, style.bold))
 		cell += clusterWidth
 	}
 	return builder.String()

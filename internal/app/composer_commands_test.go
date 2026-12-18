@@ -15,7 +15,7 @@ import (
 func TestComposerCommandsAfterChannelsWaitForAChannel(t *testing.T) {
 	for _, draft := range []string{"/clip", "/clip T-2m T-4m", "/me waves", "/me", "hello"} {
 		t.Run(draft, func(t *testing.T) {
-			h := &shellHarness{t: t, m: emptyChannelModel(t, livechattest.NewFake(1))}
+			h := newHarness(t, emptyChannelModel(t, livechattest.NewFake(1)))
 			h.m.focus = focusComposer
 
 			cmd := h.press(tea.KeyPressMsg{Text: draft}, tea.KeyPressMsg{Code: tea.KeyEnter})

@@ -121,10 +121,14 @@ func TestAnimatingMessageRailChangesWithSharedFrame(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	block := chatRowBlock{animating: true}
 	row := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hello"}}}
+	paint := func() string {
+		colors := paintBlock(model, block, 0, gradientPhase(model, railGradientSteps))
+		return messageRowColored(block, 0, row, 40, colors)
+	}
 	model.frames.lastFrameAt = time.UnixMilli(1600)
-	first := model.messageRowString(block, 0, 0, row, 40)
+	first := paint()
 	model.frames.lastFrameAt = time.UnixMilli(1800)
-	second := model.messageRowString(block, 0, 0, row, 40)
+	second := paint()
 	if first == second {
 		t.Fatal("animated message rail did not change with the shared frame clock")
 	}

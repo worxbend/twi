@@ -29,28 +29,59 @@ func TestTimestampTextUsesRelativeAgeWithinFiveMinutes(t *testing.T) {
 	}
 }
 
-func TestTimeDependentKeyFollowsRenderedText(t *testing.T) {
+func TestTimeKeyFollowsRenderedText(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	later := now.Add(61 * time.Second)
 	old := twitch.ChatMessage{Timestamp: now.Add(-2 * time.Hour)}
 	recent := twitch.ChatMessage{Timestamp: now.Add(-2 * time.Minute)}
-	if TimeDependentKey(old, AuthorMeta{Now: now}) != TimeDependentKey(old, AuthorMeta{Now: later}) {
+	if TimeKeyOf(old, AuthorMeta{Now: now}) != TimeKeyOf(old, AuthorMeta{Now: later}) {
 		t.Fatal("hour-old timestamp changed across a minute")
 	}
-	if TimeDependentKey(recent, AuthorMeta{Now: now}) == TimeDependentKey(recent, AuthorMeta{Now: later}) {
+	if TimeKeyOf(recent, AuthorMeta{Now: now}) == TimeKeyOf(recent, AuthorMeta{Now: later}) {
 		t.Fatal("two-minute-old timestamp did not change across a minute")
 	}
 	followed := AuthorMeta{FollowKnown: true, FollowsSince: now.Add(-72 * time.Hour), Now: now}
 	followedLater := followed
 	followedLater.Now = later
-	if TimeDependentKey(old, followed) != TimeDependentKey(old, followedLater) {
+	if TimeKeyOf(old, followed) != TimeKeyOf(old, followedLater) {
 		t.Fatal("day-scale follow age changed across a minute")
 	}
 	minutes := AuthorMeta{FollowKnown: true, FollowsSince: now.Add(-30 * time.Minute), Now: now}
 	minutesLater := minutes
 	minutesLater.Now = later
-	if TimeDependentKey(old, minutes) == TimeDependentKey(old, minutesLater) {
+	if TimeKeyOf(old, minutes) == TimeKeyOf(old, minutesLater) {
 		t.Fatal("minute-scale follow age did not change across a minute")
+	}
+}
+
+// TestTimeKeyMatchesDrawnText sweeps the clock over a recent message and an
+// author whose ages cross a unit: two keys are equal exactly when the time
+// text drawn for them is. A zero Now and a missing timestamp are included.
+func TestTimeKeyMatchesDrawnText(t *testing.T) {
+	start := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	type drawn struct {
+		key  TimeKey
+		text string
+	}
+	var samples []drawn
+	for _, sent := range []time.Time{{}, start} {
+		msg := twitch.ChatMessage{Timestamp: sent}
+		meta := AuthorMeta{FollowKnown: true, FollowsSince: start.Add(-50 * time.Minute), FirstSeen: start.Add(-58 * time.Minute)}
+		for step := -1; step < 400; step++ {
+			meta.Now = time.Time{}
+			if step >= 0 {
+				meta.Now = start.Add(time.Duration(step) * 20 * time.Second)
+			}
+			text := timestampText(msg.Timestamp, meta.Now) + "|" + strings.Join(authorTimeParts(meta), "|")
+			samples = append(samples, drawn{key: TimeKeyOf(msg, meta), text: text})
+		}
+	}
+	for i, a := range samples {
+		for _, b := range samples[i+1:] {
+			if (a.key == b.key) != (a.text == b.text) {
+				t.Fatalf("keys equal=%v for drawn text %q and %q", a.key == b.key, a.text, b.text)
+			}
+		}
 	}
 }
 
@@ -72,6 +103,18 @@ func TestTimestampTextFallsBackToClockTimeAtAndPastTheWindow(t *testing.T) {
 				t.Fatalf("timestampText(age=%s) = %q, want clock time %q", test.age, got, want)
 			}
 		})
+	}
+}
+
+// TestTimestampTextClockMatchesTimeFormat holds the clock label to the
+// "15:04" layout for every minute of a local day.
+func TestTimestampTextClockMatchesTimeFormat(t *testing.T) {
+	day := time.Date(2026, 8, 1, 0, 0, 30, 0, time.Local)
+	for minute := range 24 * 60 {
+		at := day.Add(time.Duration(minute) * time.Minute)
+		if got, want := timestampText(at, time.Time{}), at.Format("15:04"); got != want {
+			t.Fatalf("timestampText(%v) = %q, want %q", at, got, want)
+		}
 	}
 }
 

@@ -64,7 +64,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	}
 	if opts.allowSend {
 		var code exitCode
-		if client, code = r.withAcknowledgedSends(ctx, client, cfg, status, stderr); code != exitOK {
+		if client, code = r.withAcknowledgedSends(ctx, client, cfg, status, newChatSessionLog(cfg, logger, stderr)); code != exitOK {
 			return code
 		}
 	}

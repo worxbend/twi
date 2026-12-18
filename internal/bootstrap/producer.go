@@ -26,12 +26,24 @@ func (w wiring) newProducerDelivery(ctx context.Context, cfg config.Config, stat
 	if s.Auth == "app" {
 		return w.newAppProducerDelivery(ctx, cfg, s)
 	}
+	return newUserProducerDelivery(ctx, w.deliveryAuth(cfg, status, s), helix.ClientConfig{ClientID: cfg.Twitch.ClientID, Endpoint: w.endpoints.helix}, irc.ProducerConfig{Quota: w.quota}, s)
+}
+
+// deliveryAuth is the token manager of the user-token delivery s selects.
+// s.Secrets, when set, learns the starting credentials and, as readerAuth's
+// sink does, every token the manager installs before it installs it.
+func (w wiring) deliveryAuth(cfg config.Config, status credentials.Resolution, s cli.DeliverySettings) *runtimeauth.Manager {
 	required := []auth.Scope{auth.ScopeUserWriteChat}
 	if s.Transport == automation.TransportIRC {
 		required = []auth.Scope{auth.ScopeChatRead, auth.ScopeChatEdit}
 	}
-	manager := runtimeauth.New(w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...))
-	return newUserProducerDelivery(ctx, manager, helix.ClientConfig{ClientID: cfg.Twitch.ClientID, Endpoint: w.endpoints.helix}, irc.ProducerConfig{Quota: w.quota}, s)
+	authConfig := w.newRuntimeAuthConfig(cfg.Twitch.TokenCredentials(), cfg, status, required...)
+	if s.Secrets != nil {
+		starting := authConfig.Credentials
+		s.Secrets.AddSecrets(starting.OAuthToken, starting.RefreshToken, starting.ClientSecret)
+		learnInstalledTokens(&authConfig, s.Secrets)
+	}
+	return runtimeauth.New(authConfig)
 }
 
 // newUserProducerDelivery builds a user-token delivery on hc and ic, which a test points at fakes.

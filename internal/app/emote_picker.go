@@ -12,8 +12,8 @@ import (
 // keyboard-navigable overlay list, opened with Ctrl+E for finding and
 // inserting an emote without leaving the composer.
 type emotePickerState struct {
-	// filterList holds the typed query and the highlighted row, shared with
-	// the other searchable overlays so they cannot drift apart.
+	// widget.FilterList holds the typed query and the highlighted row,
+	// shared with the other searchable overlays so they cannot drift apart.
 	widget.FilterList
 }
 

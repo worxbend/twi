@@ -44,7 +44,7 @@ func (m profiledShell) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.stats.arrivalTimes = append(m.stats.arrivalTimes, time.Since(event.message.Timestamp))
 		m.stats.mu.Unlock()
 	}
-	return profiledShell{updated.(shellModel), m.stats}, cmd
+	return profiledShell{mustShell(updated), m.stats}, cmd
 }
 func (m profiledShell) View() tea.View {
 	start := time.Now()

@@ -23,7 +23,7 @@ func (r *recordingTerminal) terminal() shellTerminal {
 		interactive: func(io.Writer) bool { return true },
 		run: func(model tea.Model, options ...tea.ProgramOption) (tea.Model, error) {
 			r.runs++
-			r.model, _ = model.(shellModel)
+			r.model = mustShell(model)
 			r.options = options
 			return model, nil
 		},

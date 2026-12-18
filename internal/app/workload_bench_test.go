@@ -83,32 +83,32 @@ func buildWorkloadFrom(
 func BenchmarkTUIWorkload(b *testing.B) {
 	for _, workload := range tuiWorkloads {
 		b.Run(workload.name, func(b *testing.B) {
-			model, clock := newWorkloadModel(workload)
-			channels := model.channels.channelNames()
+			h, clock := newWorkloadHarness(b, workload)
+			channels := harnessChannelNames(h)
 			next := workload.backlog
-			warmRenderCaches(model)
+			warmRenderCaches(h.m)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
 				for arrival := range workload.arrivals {
 					channel := channels[arrival%len(channels)]
-					model = applyWorkloadMsg(model, chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
+					h.send(chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
 					next++
 				}
 				clock.now = clock.now.Add(defaultFrameInterval)
-				model = applyWorkloadMsg(model, frameMsg{At: clock.now})
+				h.send(frameMsg{At: clock.now})
 				if workload.animation != "off" {
 					for range 5 {
-						model = applyWorkloadMsg(model, revealTickMsg{})
+						h.send(revealTickMsg{})
 					}
 				}
-				_ = model.View()
+				_ = harnessDraw(h)
 			}
 			b.StopTimer()
 			b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "frames/s")
 			b.ReportMetric(float64(workload.arrivals)*float64(b.N)/b.Elapsed().Seconds(), "messages/s")
-			b.ReportMetric(float64(len(activeChannelState(model).timeline.messages)), "backlog/channel")
-			runtime.KeepAlive(&model)
+			b.ReportMetric(float64(len(h.messages())), "backlog/channel")
+			runtime.KeepAlive(h)
 		})
 	}
 	benchmarkBatchedWorkload(b)
@@ -123,10 +123,10 @@ func benchmarkBatchedWorkload(b *testing.B) {
 		animation: "off",
 	}
 	b.Run(batched.name, func(b *testing.B) {
-		model, clock := newWorkloadModel(batched)
-		channels := model.channels.channelNames()
+		h, clock := newWorkloadHarness(b, batched)
+		channels := harnessChannelNames(h)
 		next := batched.backlog
-		warmRenderCaches(model)
+		warmRenderCaches(h.m)
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {
@@ -135,90 +135,93 @@ func benchmarkBatchedWorkload(b *testing.B) {
 				messages[arrival] = workloadMessage(channels[arrival%len(channels)], next, clock.now)
 				next++
 			}
-			model = applyWorkloadMsg(model, chatClientMessageBatchMsg{messages: messages, ok: true})
+			h.send(chatClientMessageBatchMsg{messages: messages, ok: true})
 			clock.now = clock.now.Add(defaultFrameInterval)
-			model = applyWorkloadMsg(model, frameMsg{At: clock.now})
-			_ = model.View()
+			h.send(frameMsg{At: clock.now})
+			_ = harnessDraw(h)
 		}
 		b.StopTimer()
 		b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "frames/s")
 		b.ReportMetric(float64(batched.arrivals)*float64(b.N)/b.Elapsed().Seconds(), "messages/s")
-		b.ReportMetric(float64(len(activeChannelState(model).timeline.messages)), "backlog/channel")
-		runtime.KeepAlive(&model)
+		b.ReportMetric(float64(len(h.messages())), "backlog/channel")
+		runtime.KeepAlive(h)
 	})
 }
 
 // BenchmarkMinuteBoundaryFrame measures a busy-one redraw whose clock crosses
 // a minute, against the same redraw one frame later. The row cache keys on
-// rendered time text, so the boundary frame must stay near the steady one:
-// the budget is 2x (docs/tui-performance.md). Each op rewinds off the clock
-// so every measured op pays the crossing, not just the first.
+// the time text each row draws, so the boundary frame must stay near the
+// steady one: the budget is 2x (docs/tui-performance.md). Every author is in
+// the roster, as in a live channel, so each "seen" age changes at the
+// boundary. The grouped- pair draws those ages in group headers. Each op
+// rewinds off the clock so every measured op pays the crossing, not just the
+// first.
 func BenchmarkMinuteBoundaryFrame(b *testing.B) {
-	var workload tuiWorkload
-	for _, candidate := range tuiWorkloads {
-		if candidate.name == "busy-one" {
-			workload = candidate
-			break
-		}
-	}
-	if workload.channels == 0 {
-		b.Fatal("busy-one workload missing")
-	}
-	for _, step := range []struct {
-		name string
-		d    time.Duration
-	}{
-		{name: "steady", d: defaultFrameInterval},
-		{name: "boundary", d: 61 * time.Second},
-	} {
-		b.Run(step.name, func(b *testing.B) {
-			model, clock := newWorkloadModel(workload)
-			base := clock.now
-			paint := func(at time.Time) {
-				clock.now = at
-				model = applyWorkloadMsg(model, frameMsg{At: at})
-				_ = model.View()
-			}
-			paint(base)
-			b.ReportAllocs()
-			b.ResetTimer()
-			for b.Loop() {
-				paint(base.Add(step.d))
-				b.StopTimer()
+	workload := workloadNamed(b, "busy-one")
+	for _, layout := range []string{"", "grouped-"} {
+		for _, step := range []struct {
+			name string
+			d    time.Duration
+		}{
+			{name: "steady", d: defaultFrameInterval},
+			{name: "boundary", d: 61 * time.Second},
+		} {
+			b.Run(layout+step.name, func(b *testing.B) {
+				h, clock := newWorkloadHarness(b, workload)
+				if layout != "" {
+					h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
+				}
+				for _, message := range h.messages() {
+					harnessActiveRoster(h).ObserveMessage(message)
+				}
+				base := clock.now
+				paint := func(at time.Time) {
+					clock.now = at
+					h.send(frameMsg{At: at})
+					_ = harnessDraw(h)
+				}
 				paint(base)
-				b.StartTimer()
-			}
-			runtime.KeepAlive(&model)
-		})
+				b.ReportAllocs()
+				b.ResetTimer()
+				for b.Loop() {
+					paint(base.Add(step.d))
+					b.StopTimer()
+					paint(base)
+					b.StartTimer()
+				}
+				runtime.KeepAlive(h)
+			})
+		}
 	}
 }
 
 // BenchmarkIngestScrolled measures chat ingestion while the reader is scrolled
 // back from the live tail, the path that must keep the visible page still.
 // Each op ingests 100 new messages into a 1000-message backlog, then redraws.
-// One untimed op warms the caches, and the backlog and offset are restored off
-// the clock after every op, so each op does equal work whatever b.N is.
+// One untimed op warms the caches. After every op the backlog and offset are
+// restored and the viewport that restore invalidated is rebuilt, all off the
+// clock, so each op does equal work whatever b.N is.
 func BenchmarkIngestScrolled(b *testing.B) {
 	const scrolledOffset = 10
 	workload := tuiWorkload{name: "scrolled", channels: 1, backlog: 1000, arrivals: 100, animation: "off"}
-	model, clock := newWorkloadModel(workload)
-	channel := model.channels.channelNames()[0]
-	state := model.channels.ensure(channel)
-	state.timeline.scrollOffset = scrolledOffset
-	backlog := slices.Clone(state.timeline.messages)
+	h, clock := newWorkloadHarness(b, workload)
+	channel := harnessActiveChannel(h)
+	harnessSetScroll(h, scrolledOffset)
+	backlog := slices.Clone(h.messages())
 	next := workload.backlog
 	ingestScrolled := func() {
 		for range workload.arrivals {
-			model = applyWorkloadMsg(model, chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
+			h.send(chatClientMessageMsg{message: workloadMessage(channel, next, clock.now), ok: true})
 			next++
 		}
-		_ = model.View()
-		if state.timeline.scrollOffset <= scrolledOffset {
-			b.Fatalf("scrollOffset = %d after ingest, want > %d: the scrolled view was not preserved", state.timeline.scrollOffset, scrolledOffset)
+		_ = harnessDraw(h)
+		if got := h.scroll(); got <= scrolledOffset {
+			b.Fatalf("scrollOffset = %d after ingest, want > %d: the scrolled view was not preserved", got, scrolledOffset)
 		}
 		b.StopTimer()
-		state.timeline.seedSettled(slices.Clone(backlog))
-		state.timeline.scrollOffset = scrolledOffset
+		harnessSeedSettled(h, slices.Clone(backlog))
+		harnessSetScroll(h, scrolledOffset)
+		warmRenderCaches(h.m)
 		b.StartTimer()
 	}
 	ingestScrolled()
@@ -229,14 +232,7 @@ func BenchmarkIngestScrolled(b *testing.B) {
 	}
 	b.StopTimer()
 	b.ReportMetric(float64(workload.arrivals)*float64(b.N)/b.Elapsed().Seconds(), "messages/s")
-	runtime.KeepAlive(&model)
-}
-
-// applyWorkloadMsg runs one Update and keeps the resulting model, as the
-// Bubble Tea runtime does. Benchmarks discard the returned command.
-func applyWorkloadMsg(model shellModel, msg tea.Msg) shellModel {
-	updated, _ := model.Update(msg)
-	return updated.(shellModel)
+	runtime.KeepAlive(h)
 }
 
 // BenchmarkTUIRetainedMemory measures GC-live heap, not cumulative allocations.

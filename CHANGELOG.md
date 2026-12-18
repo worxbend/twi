@@ -64,6 +64,16 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- A `twi produce` input that cannot be read keeps its cause in the
+  `input_error` diagnostic: the path and the system error of a file that
+  would not open, or the read error of stdin. The exit status is still 7.
+- A manual reconnect (`ctrl+r`) has 30 seconds, the startup connect budget,
+  instead of 5. A session with many channels or a slow Helix no longer fails
+  to reconnect after the working session was torn down.
+- A channel whose join Twitch refuses shows failed with the reason instead of
+  a silent `disconnected`, and the activity column records a refused join or
+  part. Opening a channel on a source that cannot join after connecting, such
+  as EventSub, says so on the channel's status.
 - Quiet status badges and selected rows stay readable on every theme. A
   soft badge walks its hue toward the text, then toward black or white,
   until it clears 4.5:1 on the tinted surface. Selected picker rows and
@@ -112,6 +122,10 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Security
 
+- `twi chat --allow-send` redacts the tokens its sender installs on a
+  refresh, or adopts from another process's save, from the debug log, as it
+  already did for the reader's. History and EventSub chat redact them from
+  errors on stderr too. Before, a token the sender rotated could print bare.
 - The tab bar drops the same control and bidi characters as chat text. A
   right-to-left override in the signed-in login or the channel name no longer
   reaches the terminal, and control bytes are removed rather than shown as a

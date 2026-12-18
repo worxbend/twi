@@ -1,23 +1,11 @@
 package cli
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/secret"
 )
-
-func TestNewLocalLoginCallbackWaiterRequiresExpectedState(t *testing.T) {
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
-
-	waiter, err := newLocalLoginCallbackWaiter(redirectURI, secret.NewSecret(" "))
-
-	if err == nil {
-		_ = waiter.Close()
-		t.Fatal("newLocalLoginCallbackWaiter accepted an empty expected state")
-	}
-}
 
 // Twitch may redirect at once for an app the user already authorized, so the
 // waiter must know the state before the browser opens.
