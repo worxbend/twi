@@ -25,9 +25,9 @@ func splashAt(model shellModel, start time.Time, percent int) string {
 	return ansi.Strip(splashViewAt(model, start.Add(widget.SplashDuration*time.Duration(percent)/100)))
 }
 
-func TestSplashRunsForTenSeconds(t *testing.T) {
-	if widget.SplashDuration != 10*time.Second {
-		t.Fatalf("widget.SplashDuration = %v, want 10s", widget.SplashDuration)
+func TestSplashRunsForTwoAndAHalfSeconds(t *testing.T) {
+	if widget.SplashDuration != 2500*time.Millisecond {
+		t.Fatalf("widget.SplashDuration = %v, want 2.5s", widget.SplashDuration)
 	}
 }
 
@@ -155,7 +155,7 @@ func TestSplashChatIsDeterministic(t *testing.T) {
 	}
 }
 
-// TestSplashIsSkippable is the counterweight to a ten-second splash: nobody
+// TestSplashIsSkippable is the counterweight to a timed splash: nobody
 // should be stuck watching it.
 func TestSplashIsSkippable(t *testing.T) {
 	model, _ := splashTestModel(t, 80, 24)
@@ -168,7 +168,7 @@ func TestSplashIsSkippable(t *testing.T) {
 	}
 	h.typeText(string([]rune{'x'}))
 	if splashActive(h.m) {
-		t.Fatal("splash survived a keypress; a ten-second wait must be escapable")
+		t.Fatal("splash survived a keypress; the startup wait must be escapable")
 	}
 }
 

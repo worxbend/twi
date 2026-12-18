@@ -13,6 +13,8 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- The startup splash lasts 2.5 seconds instead of 10, so the dashboard
+  appears sooner. Any key still skips it.
 - Inspecting a chat message older than the newest 200 in that channel no
   longer shows its raw IRC tags. The error filter still matches those
   messages.

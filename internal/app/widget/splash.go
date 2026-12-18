@@ -21,10 +21,11 @@ const (
 	// SplashTaglineDelay holds the tagline blank long enough for the logo
 	// to register before the typing starts.
 	SplashTaglineDelay = 240 * time.Millisecond
-	// SplashDuration is long enough for the startup chat to play through.
-	// Any keypress skips it, so the wait is never something a user is stuck
-	// with once they know it is there.
-	SplashDuration = 10 * time.Second
+	// SplashDuration is long enough for the logo, the tagline and the startup
+	// chat to play through without holding up the dashboard. Any keypress
+	// skips it, so the wait is never something a user is stuck with once they
+	// know it is there.
+	SplashDuration = 2500 * time.Millisecond
 )
 
 // splashLogo is the full-size startup wordmark.
