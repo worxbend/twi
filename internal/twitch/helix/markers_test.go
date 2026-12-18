@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -14,30 +14,14 @@ import (
 
 func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
 	var gotBody map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			t.Errorf("method = %s, want POST", r.Method)
-			http.Error(w, "bad method", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Errorf("Client-Id = %q, want client-id", got)
-			http.Error(w, "bad client id", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Errorf("Authorization = %q, want Bearer access-token", got)
-			http.Error(w, "bad auth", http.StatusBadRequest)
-			return
-		}
+	server := helixServer(t, wantRequest{method: http.MethodPost, header: authHeaders}, func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decode request body: %v", err)
 			http.Error(w, "bad body", http.StatusBadRequest)
 			return
 		}
 		fmt.Fprint(w, `{"data":[{"id":"123","created_at":"2026-07-14T20:00:00Z","description":"hype moment","position_seconds":244,"URL":"https://twitch.tv/videos/1?t=4m4s"}]}`)
-	}))
-	defer server.Close()
+	})
 
 	client := NewMarkersClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -71,20 +55,8 @@ func TestHelixMarkersClientCreateStreamMarkerMissingUserID(t *testing.T) {
 }
 
 func TestHelixMarkersClientGetStreamMarkersReturnsMostRecentVideo(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("user_id"); got != "123" {
-			t.Errorf("user_id = %q, want 123", got)
-			http.Error(w, "bad user_id", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("first"); got != "20" {
-			t.Errorf("first = %q, want 20", got)
-			http.Error(w, "bad first", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"data":[{"user_id":"123","user_name":"streamer","videos":[{"video_id":"v1","markers":[{"id":"m1","created_at":"2026-07-14T20:00:00Z","description":"first","position_seconds":10,"URL":"https://twitch.tv/videos/v1?t=10s"},{"id":"m2","created_at":"2026-07-14T20:05:00Z","description":"","position_seconds":300,"URL":"https://twitch.tv/videos/v1?t=5m"}]}]}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{query: url.Values{"user_id": {"123"}, "first": {"20"}}},
+		reply(http.StatusOK, `{"data":[{"user_id":"123","user_name":"streamer","videos":[{"video_id":"v1","markers":[{"id":"m1","created_at":"2026-07-14T20:00:00Z","description":"first","position_seconds":10,"URL":"https://twitch.tv/videos/v1?t=10s"},{"id":"m2","created_at":"2026-07-14T20:05:00Z","description":"","position_seconds":300,"URL":"https://twitch.tv/videos/v1?t=5m"}]}]}]}`))
 
 	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	markers, err := client.GetStreamMarkers(t.Context(), "123", 0)
@@ -97,10 +69,7 @@ func TestHelixMarkersClientGetStreamMarkersReturnsMostRecentVideo(t *testing.T) 
 }
 
 func TestHelixMarkersClientGetStreamMarkersNoVideos(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"user_id":"123","user_name":"streamer","videos":[]}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"data":[{"user_id":"123","user_name":"streamer","videos":[]}]}`))
 
 	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	markers, err := client.GetStreamMarkers(t.Context(), "123", 20)
@@ -113,11 +82,7 @@ func TestHelixMarkersClientGetStreamMarkersNoVideos(t *testing.T) {
 }
 
 func TestHelixMarkersClientMissingScopeIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: channel:manage:broadcast"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusUnauthorized, `{"error":"Unauthorized","status":401,"message":"Missing scope: channel:manage:broadcast"}`))
 
 	client := NewMarkersClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.CreateStreamMarker(t.Context(), "123", "")
@@ -135,11 +100,7 @@ func TestHelixMarkersClientMissingScopeIsDetectable(t *testing.T) {
 }
 
 func TestHelixMarkersClientNoVideoFoundIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"error":"Not Found","status":404,"message":"Unable to find user's most recent Video/VOD ID. Please ensure you are passing the correct user ID!"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusNotFound, `{"error":"Not Found","status":404,"message":"Unable to find user's most recent Video/VOD ID. Please ensure you are passing the correct user ID!"}`))
 
 	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetStreamMarkers(t.Context(), "123", 20)
@@ -155,11 +116,7 @@ func TestHelixMarkersClientNoVideoFoundIsDetectable(t *testing.T) {
 }
 
 func TestHelixMarkersClientAPIErrorsAreCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, "server saw oauth:access-token and Bearer bearer-secret")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusForbidden, "server saw oauth:access-token and Bearer bearer-secret"))
 
 	client := NewMarkersClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -173,14 +130,13 @@ func TestHelixMarkersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 }
 
 func TestHelixMarkersClientSanitizesDisplayFields(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			fmt.Fprint(w, `{"data":[{"id":"123","created_at":"2026-07-14T20:00:00Z","description":"\u001b[31mhype\u202e","position_seconds":10,"URL":"\u001b]0;x\u0007https://twitch.tv/videos/1\u202e"}]}`)
 			return
 		}
 		fmt.Fprint(w, `{"data":[{"user_id":"123","user_name":"streamer","videos":[{"video_id":"v1","markers":[{"id":"m1","created_at":"2026-07-14T20:00:00Z","description":"\u001b[2Jfirst\u202e","position_seconds":10,"URL":"\u001b[31m\u001b]0;u\u0007https://twitch.tv/videos/v1\u202e"}]}]}]}`)
-	}))
-	defer server.Close()
+	})
 
 	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	created, err := client.CreateStreamMarker(t.Context(), "123", "hype")

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"slices"
 	"testing"
 
@@ -14,13 +14,10 @@ import (
 
 func TestAppGrantLookupIsExplicitAndBounded(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if len(r.URL.Query()["user_id"]) != 2 || r.Header.Get("Authorization") != "Bearer app-token" {
-			t.Error("grant identity request lost")
-		}
-		_, _ = w.Write([]byte(`{"data":[{"user_id":"sender","has_authorized":true,"scopes":["user:write:chat","user:bot"]},{"user_id":"broadcaster","has_authorized":false,"scopes":[]}]}`))
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{
+		header: map[string]string{"Authorization": "Bearer app-token"},
+		query:  url.Values{"user_id": {"sender", "broadcaster"}},
+	}, reply(http.StatusOK, `{"data":[{"user_id":"sender","has_authorized":true,"scopes":["user:write:chat","user:bot"]},{"user_id":"broadcaster","has_authorized":false,"scopes":[]}]}`))
 	client := NewAuthorizationClient(ClientConfig{Endpoint: server.URL, OAuthToken: "app-token"})
 	grants, err := client.GetGrants(context.Background(), []string{"sender", "broadcaster"})
 	if err != nil || len(grants) != 2 || grants[1].Authorized {
@@ -45,10 +42,7 @@ func TestAuthorizationClientGetGrantsClassifiesAuthFailures(t *testing.T) {
 		{http.StatusBadRequest, false},
 	} {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(tc.status)
-			}))
-			defer server.Close()
+			server := helixServer(t, wantRequest{}, reply(tc.status, ""))
 			client := NewAuthorizationClient(ClientConfig{Endpoint: server.URL, OAuthToken: "app-token"})
 			_, err := client.GetGrants(context.Background(), []string{"sender"})
 			httpErr, ok := errors.AsType[*HTTPError](err)

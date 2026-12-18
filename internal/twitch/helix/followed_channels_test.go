@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,20 +16,8 @@ import (
 )
 
 func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("user_id"); got != "123" {
-			t.Errorf("user_id = %q, want 123", got)
-			http.Error(w, "bad user_id", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("first"); got != "100" {
-			t.Errorf("first = %q, want 100", got)
-			http.Error(w, "bad first", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"total":1,"data":[{"broadcaster_id":"55","broadcaster_login":"alpha","broadcaster_name":"Alpha","followed_at":"2026-07-14T22:22:08Z"}],"pagination":{}}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{query: url.Values{"user_id": {"123"}, "first": {"100"}}},
+		reply(http.StatusOK, `{"total":1,"data":[{"broadcaster_id":"55","broadcaster_login":"alpha","broadcaster_name":"Alpha","followed_at":"2026-07-14T22:22:08Z"}],"pagination":{}}`))
 
 	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
@@ -54,7 +42,7 @@ func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
 // list, so the cursor is followed until it runs out.
 func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, r *http.Request) {
 		switch requests.Add(1) {
 		case 1:
 			if got := r.URL.Query().Get("after"); got != "" {
@@ -73,8 +61,7 @@ func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 			// mid-walk; the picker must not show it twice.
 			fmt.Fprint(w, `{"data":[{"broadcaster_login":"beta"},{"broadcaster_login":"gamma"}],"pagination":{}}`)
 		}
-	}))
-	defer server.Close()
+	})
 
 	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
@@ -101,11 +88,10 @@ func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 // The picker still gets the channels seen so far.
 func TestHelixFollowedChannelsClientStopsOnRepeatedCursor(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		fmt.Fprint(w, `{"data":[{"broadcaster_login":"alpha"}],"pagination":{"cursor":"stuck"}}`)
-	}))
-	defer server.Close()
+	})
 
 	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
@@ -127,11 +113,10 @@ func TestHelixFollowedChannelsClientStopsOnRepeatedCursor(t *testing.T) {
 // picker; hitting it returns what was read rather than an error.
 func TestHelixFollowedChannelsClientReturnsPartialListAtPageCap(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, _ *http.Request) {
 		n := requests.Add(1)
 		fmt.Fprintf(w, `{"data":[{"broadcaster_login":"user%d"}],"pagination":{"cursor":"page%d"}}`, n, n+1)
-	}))
-	defer server.Close()
+	})
 
 	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
@@ -173,14 +158,13 @@ func TestHelixFollowedChannelsClientReturnsPartialListOnLaterPageTimeout(t *test
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, r *http.Request) {
 				if requests.Add(1) == 1 {
 					fmt.Fprint(w, `{"data":[{"broadcaster_login":"alpha"}],"pagination":{"cursor":"page2"}}`)
 					return
 				}
 				<-r.Context().Done()
-			}))
-			defer server.Close()
+			})
 			ctx, cancel := context.WithTimeout(t.Context(), tt.deadline)
 			defer cancel()
 
@@ -198,10 +182,9 @@ func TestHelixFollowedChannelsClientReturnsPartialListOnLaterPageTimeout(t *test
 
 // With nothing read yet a timeout has no list to return, so it stays an error.
 func TestHelixFollowedChannelsClientFirstPageTimeoutIsAnError(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
-	}))
-	defer server.Close()
+	})
 
 	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL, RequestTimeout: 50 * time.Millisecond})
 	if _, err := client.GetFollowedChannels(t.Context(), "123"); err == nil {
@@ -215,15 +198,14 @@ func TestHelixFollowedChannelsClientCancelledWalkIsAnError(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, r *http.Request) {
 		if requests.Add(1) == 1 {
 			fmt.Fprint(w, `{"data":[{"broadcaster_login":"alpha"}],"pagination":{"cursor":"page2"}}`)
 			return
 		}
 		cancel()
 		<-r.Context().Done()
-	}))
-	defer server.Close()
+	})
 
 	_, err := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL}).GetFollowedChannels(ctx, "123")
 
@@ -240,11 +222,7 @@ func TestHelixFollowedChannelsClientMissingUserID(t *testing.T) {
 }
 
 func TestHelixFollowedChannelsClientMissingScopeIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: user:read:follows"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusUnauthorized, `{"error":"Unauthorized","status":401,"message":"Missing scope: user:read:follows"}`))
 
 	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetFollowedChannels(t.Context(), "123")
@@ -254,11 +232,7 @@ func TestHelixFollowedChannelsClientMissingScopeIsDetectable(t *testing.T) {
 }
 
 func TestHelixFollowedChannelsClientRedactsToken(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprint(w, `{"message":"boom"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusInternalServerError, `{"message":"boom"}`))
 
 	client := NewFollowedChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -274,10 +248,7 @@ func TestHelixFollowedChannelsClientRedactsToken(t *testing.T) {
 }
 
 func TestHelixFollowedChannelsClientSanitizesDisplayFields(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"total":1,"data":[{"broadcaster_id":"55","broadcaster_login":"\u001b[31m\u001b]0;t\u0007alpha\u202e","broadcaster_name":"\u001b[2JAlpha\u202e","followed_at":"2026-07-14T22:22:08Z"}],"pagination":{}}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"total":1,"data":[{"broadcaster_id":"55","broadcaster_login":"\u001b[31m\u001b]0;t\u0007alpha\u202e","broadcaster_name":"\u001b[2JAlpha\u202e","followed_at":"2026-07-14T22:22:08Z"}],"pagination":{}}`))
 
 	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")

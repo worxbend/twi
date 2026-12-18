@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
@@ -29,17 +28,16 @@ func moderateSubscription() EventSubSubscription {
 
 func TestEventSubSubscriptionsClientCreate(t *testing.T) {
 	var gotBody map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("Client-Id") != "client-id" || r.Header.Get("Authorization") != "Bearer "+eventSubTestToken {
-			t.Errorf("request = %s Client-Id=%q Authorization=%q", r.Method, r.Header.Get("Client-Id"), r.Header.Get("Authorization"))
-		}
+	server := helixServer(t, wantRequest{
+		method: http.MethodPost,
+		header: map[string]string{"Client-Id": "client-id", "Authorization": "Bearer " + eventSubTestToken},
+	}, func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decode request body: %v", err)
 		}
 		w.WriteHeader(http.StatusAccepted)
 		fmt.Fprint(w, `{"total_cost":3,"max_total_cost":10}`)
-	}))
-	defer server.Close()
+	})
 	cost, err := newEventSubTestClient(server.URL, server.Client()).Create(context.Background(), moderateSubscription())
 	if err != nil || cost != (EventSubCost{Total: 3, Max: 10}) {
 		t.Fatalf("Create = %+v, %v; want {3 10}, nil", cost, err)
@@ -70,12 +68,11 @@ func TestEventSubSubscriptionsClientStatusFailures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Retry-After", "7")
 				w.WriteHeader(tc.status)
 				fmt.Fprint(w, `{"total_cost":0,"max_total_cost":10}`)
-			}))
-			defer server.Close()
+			})
 			_, err := newEventSubTestClient(server.URL, server.Client()).Create(context.Background(), moderateSubscription())
 			var httpErr *HTTPError
 			if !errors.As(err, &httpErr) || httpErr.StatusCode != tc.status {
@@ -103,11 +100,7 @@ func TestEventSubSubscriptionsClientErrorsKeepCauseWithoutSecrets(t *testing.T) 
 	failing := &http.Client{Transport: eventSubRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("dial %s: %w", eventSubTestToken, errEventSubTransportSentinel)
 	})}
-	garbage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-		fmt.Fprint(w, "not json")
-	}))
-	defer garbage.Close()
+	garbage := helixServer(t, wantRequest{}, reply(http.StatusAccepted, "not json"))
 	create := func(endpoint string, httpClient *http.Client) error {
 		_, err := newEventSubTestClient(endpoint, httpClient).Create(context.Background(), moderateSubscription())
 		return err

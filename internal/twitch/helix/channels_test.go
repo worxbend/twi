@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"testing"
 
@@ -13,30 +13,11 @@ import (
 )
 
 func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			t.Errorf("method = %s, want GET", r.Method)
-			http.Error(w, "bad method", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Errorf("Client-Id = %q, want client-id", got)
-			http.Error(w, "bad client id", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Errorf("Authorization = %q, want Bearer access-token", got)
-			http.Error(w, "bad auth", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("broadcaster_id"); got != "123" {
-			t.Errorf("broadcaster_id = %q, want 123", got)
-			http.Error(w, "bad broadcaster_id", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"data":[{"broadcaster_id":"123","broadcaster_login":"alpha","broadcaster_name":"Alpha","game_id":"509658","game_name":"Just Chatting","title":"Hello","broadcaster_language":"en","tags":["English","Chill"]}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{
+		method: http.MethodGet,
+		header: authHeaders,
+		query:  url.Values{"broadcaster_id": {"123"}},
+	}, reply(http.StatusOK, `{"data":[{"broadcaster_id":"123","broadcaster_login":"alpha","broadcaster_name":"Alpha","game_id":"509658","game_name":"Just Chatting","title":"Hello","broadcaster_language":"en","tags":["English","Chill"]}]}`))
 
 	client := NewChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -73,25 +54,17 @@ func TestHelixChannelsClientGetChannelInformationMissingBroadcasterID(t *testing
 
 func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testing.T) {
 	var gotBody map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPatch {
-			t.Errorf("method = %s, want PATCH", r.Method)
-			http.Error(w, "bad method", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("broadcaster_id"); got != "123" {
-			t.Errorf("broadcaster_id = %q, want 123", got)
-			http.Error(w, "bad broadcaster_id", http.StatusBadRequest)
-			return
-		}
+	server := helixServer(t, wantRequest{
+		method: http.MethodPatch,
+		query:  url.Values{"broadcaster_id": {"123"}},
+	}, func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decode request body: %v", err)
 			http.Error(w, "bad body", http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
+	})
 
 	client := NewChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -117,11 +90,7 @@ func TestHelixChannelsClientModifyChannelInformationEmptyUpdateSkipsNetwork(t *t
 }
 
 func TestHelixChannelsClientMissingScopeIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: user:edit:broadcast or channel:manage:broadcast or channel_editor"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusUnauthorized, `{"error":"Unauthorized","status":401,"message":"Missing scope: user:edit:broadcast or channel:manage:broadcast or channel_editor"}`))
 
 	client := NewChannelsClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.GetChannelInformation(t.Context(), "123")
@@ -148,11 +117,7 @@ func TestIsMissingScopeFalseForOtherErrors(t *testing.T) {
 }
 
 func TestHelixChannelsClientAPIErrorsAreCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, "server saw oauth:access-token and Bearer bearer-secret")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusForbidden, "server saw oauth:access-token and Bearer bearer-secret"))
 
 	client := NewChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -166,10 +131,7 @@ func TestHelixChannelsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 }
 
 func TestHelixChannelsClientSanitizesDisplayFields(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"broadcaster_id":"123","broadcaster_login":"\u001b[31malpha\u202e","broadcaster_name":"\u001b]0;x\u0007Alpha","game_id":"509658","game_name":"Just\u202eChatting","title":"Hi\u001b[2J","broadcaster_language":"\u001b]0;lang\u0007en\u202e","tags":["\u001b[31mEng"]}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"data":[{"broadcaster_id":"123","broadcaster_login":"\u001b[31malpha\u202e","broadcaster_name":"\u001b]0;x\u0007Alpha","game_id":"509658","game_name":"Just\u202eChatting","title":"Hi\u001b[2J","broadcaster_language":"\u001b]0;lang\u0007en\u202e","tags":["\u001b[31mEng"]}]}`))
 
 	client := NewChannelsClient(ClientConfig{Endpoint: server.URL})
 	info, err := client.GetChannelInformation(t.Context(), "123")

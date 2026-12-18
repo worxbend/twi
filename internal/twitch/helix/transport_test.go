@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -75,12 +74,10 @@ func TestTransportDoesNotFollowRedirectsOrMutateClient(t *testing.T) {
 	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			forwarded := false
-			target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded = true }))
-			defer target.Close()
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			target := helixServer(t, wantRequest{}, func(http.ResponseWriter, *http.Request) { forwarded = true })
+			server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, target.URL, status)
-			}))
-			defer server.Close()
+			})
 
 			callerClient := &http.Client{}
 			client := NewUsersClient(ClientConfig{
@@ -139,12 +136,11 @@ func TestGetJSONOncePreservesHTTPErrorWhenBodyCloseFails(t *testing.T) {
 
 func TestZeroValueTransportDoesNotPanic(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "5")
 		w.WriteHeader(http.StatusTooManyRequests)
 		_, _ = w.Write([]byte(`{"message":"rate limited"}`))
-	}))
-	defer server.Close()
+	})
 
 	var zero transport
 	labels := errorLabels{action: "lookup Twitch users", subject: "user lookup", endpoint: "Get Users"}

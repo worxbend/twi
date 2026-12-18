@@ -1,29 +1,16 @@
 package helix
 
 import (
-	"fmt"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/worxbend/twi/internal/broadcast"
 )
 
 func TestHelixSubscriptionsClientGetBroadcasterSubscriptions(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("broadcaster_id"); got != "123" {
-			t.Errorf("broadcaster_id = %q, want 123", got)
-			http.Error(w, "bad broadcaster_id", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("first"); got != "1" {
-			t.Errorf("first = %q, want 1", got)
-			http.Error(w, "bad first", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"data":[],"pagination":{},"total":12,"points":13}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{query: url.Values{"broadcaster_id": {"123"}, "first": {"1"}}},
+		reply(http.StatusOK, `{"data":[],"pagination":{},"total":12,"points":13}`))
 
 	client := NewSubscriptionsClient(ClientConfig{Endpoint: server.URL})
 	page, err := client.GetBroadcasterSubscriptions(t.Context(), "123", 0)
@@ -43,11 +30,7 @@ func TestHelixSubscriptionsClientMissingBroadcasterID(t *testing.T) {
 }
 
 func TestHelixSubscriptionsClientMissingScopeIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: channel:read:subscriptions"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusUnauthorized, `{"error":"Unauthorized","status":401,"message":"Missing scope: channel:read:subscriptions"}`))
 
 	client := NewSubscriptionsClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetBroadcasterSubscriptions(t.Context(), "123", 1)
@@ -57,11 +40,7 @@ func TestHelixSubscriptionsClientMissingScopeIsDetectable(t *testing.T) {
 }
 
 func TestHelixSubscriptionsClientAPIErrorsAreCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, "server saw oauth:access-token and Bearer bearer-secret")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusForbidden, "server saw oauth:access-token and Bearer bearer-secret"))
 
 	client := NewSubscriptionsClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.GetBroadcasterSubscriptions(t.Context(), "123", 1)

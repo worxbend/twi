@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -16,20 +15,8 @@ import (
 
 func TestOAuthTokenValidatorSuccess(t *testing.T) {
 	now := time.Date(2026, 7, 2, 14, 0, 0, 0, time.UTC)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			t.Errorf("method = %s, want GET", r.Method)
-			http.Error(w, "bad method", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Authorization"); got != "OAuth access-token" {
-			t.Errorf("authorization header = %q, want OAuth access-token", got)
-			http.Error(w, "bad auth", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3600}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{method: http.MethodGet, header: map[string]string{"Authorization": "OAuth access-token"}},
+		reply(http.StatusOK, `{"client_id":"client-id","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3600}`))
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{
 		Endpoint: server.URL,
@@ -114,10 +101,7 @@ var oauthValidatorCredentialStateCases = []oauthValidatorCredentialStateCase{
 func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 	for _, tt := range oauthValidatorCredentialStateCases {
 		t.Run(tt.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				fmt.Fprint(w, tt.body)
-			}))
-			defer server.Close()
+			server := helixServer(t, wantRequest{}, reply(http.StatusOK, tt.body))
 
 			validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
 			result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
@@ -144,11 +128,7 @@ func TestOAuthTokenValidatorMapsCredentialStates(t *testing.T) {
 }
 
 func TestOAuthTokenValidatorMapsTwitchUnauthorizedErrors(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"status":401,"message":"invalid access token"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusUnauthorized, `{"status":401,"message":"invalid access token"}`))
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
 	result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
@@ -171,7 +151,7 @@ func TestOAuthTokenValidatorRedactsAdapterErrors(t *testing.T) {
 		RefreshToken: "refresh-secret",
 		ClientSecret: "client-secret",
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		fmt.Fprint(w, strings.Join([]string{
 			"oauth:access-token",
@@ -182,8 +162,7 @@ func TestOAuthTokenValidatorRedactsAdapterErrors(t *testing.T) {
 			"refresh-secret",
 			"authorization_code=auth-code-secret",
 		}, " "))
-	}))
-	defer server.Close()
+	})
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
 	_, err := validator.ValidateToken(t.Context(), credentials)
@@ -197,10 +176,7 @@ func TestOAuthTokenValidatorRedactsAdapterErrors(t *testing.T) {
 }
 
 func TestOAuthTokenValidatorMalformedResponseIsCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `not-json oauth:access-token client_secret=client-secret refresh_token=refresh-secret authorization_code=auth-code-secret`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `not-json oauth:access-token client_secret=client-secret refresh_token=refresh-secret authorization_code=auth-code-secret`))
 
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL})
 	_, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{
@@ -216,11 +192,10 @@ func TestOAuthTokenValidatorMalformedResponseIsCredentialSafe(t *testing.T) {
 
 func TestOAuthTokenValidatorHonorsContextCancellation(t *testing.T) {
 	started := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(_ http.ResponseWriter, r *http.Request) {
 		close(started)
 		<-r.Context().Done()
-	}))
-	defer server.Close()
+	})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -269,12 +244,10 @@ func TestOAuthTokenValidatorDoesNotFollowRedirectsOrMutateClient(t *testing.T) {
 	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			forwarded := false
-			target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded = true }))
-			defer target.Close()
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			target := helixServer(t, wantRequest{}, func(http.ResponseWriter, *http.Request) { forwarded = true })
+			server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, target.URL, status)
-			}))
-			defer server.Close()
+			})
 
 			callerClient := &http.Client{}
 			validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{
@@ -296,10 +269,7 @@ func TestOAuthTokenValidatorDoesNotFollowRedirectsOrMutateClient(t *testing.T) {
 }
 
 func TestOAuthTokenValidatorSanitizesRemoteIdentity(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"client_id":"\u001b[31mclient-id\u202e","login":"\u001b[31mviewer\u202e","scopes":["chat:read","\u001b[31mchat:edit\u0007"],"user_id":"\u001b]0;title\u000742","expires_in":9223372036854775807}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"client_id":"\u001b[31mclient-id\u202e","login":"\u001b[31mviewer\u202e","scopes":["chat:read","\u001b[31mchat:edit\u0007"],"user_id":"\u001b]0;title\u000742","expires_in":9223372036854775807}`))
 
 	now := time.Date(2026, 7, 2, 14, 0, 0, 0, time.UTC)
 	validator := NewOAuthTokenValidator(OAuthTokenValidatorConfig{Endpoint: server.URL, Now: func() time.Time { return now }})
@@ -327,10 +297,7 @@ func TestOAuthTokenValidatorSanitizesRemoteIdentity(t *testing.T) {
 
 func TestZeroValueOAuthTokenValidatorDoesNotPanic(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"client_id":"client","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3600}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"client_id":"client","login":"viewer","scopes":["chat:read","chat:edit"],"user_id":"42","expires_in":3600}`))
 
 	validator := OAuthTokenValidator{endpoint: server.URL}
 	result, err := validator.ValidateToken(t.Context(), auth.TokenCredentials{

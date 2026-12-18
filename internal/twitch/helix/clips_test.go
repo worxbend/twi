@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/worxbend/twi/internal/broadcast"
@@ -12,30 +11,14 @@ import (
 
 func TestHelixClipsClientCreateClip(t *testing.T) {
 	var gotBody map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			t.Errorf("method = %s, want POST", r.Method)
-			http.Error(w, "bad method", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Errorf("Client-Id = %q, want client-id", got)
-			http.Error(w, "bad client id", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Errorf("Authorization = %q, want Bearer access-token", got)
-			http.Error(w, "bad auth", http.StatusBadRequest)
-			return
-		}
+	server := helixServer(t, wantRequest{method: http.MethodPost, header: authHeaders}, func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decode request body: %v", err)
 			http.Error(w, "bad body", http.StatusBadRequest)
 			return
 		}
 		fmt.Fprint(w, `{"data":[{"id":"clip123","edit_url":"https://clips.twitch.tv/clip123/edit"}]}`)
-	}))
-	defer server.Close()
+	})
 
 	client := NewClipsClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -63,11 +46,7 @@ func TestHelixClipsClientCreateClipMissingBroadcasterID(t *testing.T) {
 }
 
 func TestHelixClipsClientMissingScopeIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: clips:edit"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusUnauthorized, `{"error":"Unauthorized","status":401,"message":"Missing scope: clips:edit"}`))
 
 	client := NewClipsClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.CreateClip(t.Context(), "123")
@@ -80,11 +59,7 @@ func TestHelixClipsClientMissingScopeIsDetectable(t *testing.T) {
 }
 
 func TestHelixClipsClientNotLiveIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNotFound)
-		fmt.Fprint(w, `{"error":"Not Found","status":404,"message":"broadcaster not streaming"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusNotFound, `{"error":"Not Found","status":404,"message":"broadcaster not streaming"}`))
 
 	client := NewClipsClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.CreateClip(t.Context(), "123")
@@ -100,11 +75,7 @@ func TestHelixClipsClientNotLiveIsDetectable(t *testing.T) {
 }
 
 func TestHelixClipsClientAPIErrorsAreCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, "server saw oauth:access-token and Bearer bearer-secret")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusForbidden, "server saw oauth:access-token and Bearer bearer-secret"))
 
 	client := NewClipsClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -118,10 +89,7 @@ func TestHelixClipsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 }
 
 func TestHelixClipsClientSanitizesClipFields(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"id":"\u001b[31mclip123\u202e","edit_url":"\u001b]0;x\u0007https://clips.twitch.tv/clip123/edit"}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"data":[{"id":"\u001b[31mclip123\u202e","edit_url":"\u001b]0;x\u0007https://clips.twitch.tv/clip123/edit"}]}`))
 
 	client := NewClipsClient(ClientConfig{Endpoint: server.URL})
 	clip, err := client.CreateClip(t.Context(), "123")

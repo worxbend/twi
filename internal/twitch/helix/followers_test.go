@@ -1,9 +1,8 @@
 package helix
 
 import (
-	"fmt"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -12,25 +11,9 @@ import (
 )
 
 func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("broadcaster_id"); got != "123" {
-			t.Errorf("broadcaster_id = %q, want 123", got)
-			http.Error(w, "bad broadcaster_id", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("moderator_id"); got != "123" {
-			t.Errorf("moderator_id = %q, want 123 (self)", got)
-			http.Error(w, "bad moderator_id", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("first"); got != "20" {
-			t.Errorf("first = %q, want 20", got)
-			http.Error(w, "bad first", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"total":8,"data":[{"user_id":"11111","user_login":"user1","user_name":"User1","followed_at":"2026-07-14T22:22:08Z"}]}`)
-	}))
-	defer server.Close()
+	// moderator_id is the broadcaster itself.
+	server := helixServer(t, wantRequest{query: url.Values{"broadcaster_id": {"123"}, "moderator_id": {"123"}, "first": {"20"}}},
+		reply(http.StatusOK, `{"total":8,"data":[{"user_id":"11111","user_login":"user1","user_name":"User1","followed_at":"2026-07-14T22:22:08Z"}]}`))
 
 	client := NewFollowersClient(ClientConfig{Endpoint: server.URL})
 	page, err := client.GetChannelFollowers(t.Context(), "123", 0)
@@ -54,11 +37,7 @@ func TestHelixFollowersClientMissingBroadcasterID(t *testing.T) {
 }
 
 func TestHelixFollowersClientMissingScopeIsDetectable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, `{"error":"Unauthorized","status":401,"message":"Missing scope: moderator:read:followers"}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusUnauthorized, `{"error":"Unauthorized","status":401,"message":"Missing scope: moderator:read:followers"}`))
 
 	client := NewFollowersClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetChannelFollowers(t.Context(), "123", 20)
@@ -68,11 +47,7 @@ func TestHelixFollowersClientMissingScopeIsDetectable(t *testing.T) {
 }
 
 func TestHelixFollowersClientAPIErrorsAreCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, "server saw oauth:access-token and Bearer bearer-secret")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusForbidden, "server saw oauth:access-token and Bearer bearer-secret"))
 
 	client := NewFollowersClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.GetChannelFollowers(t.Context(), "123", 20)
@@ -83,10 +58,7 @@ func TestHelixFollowersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 }
 
 func TestHelixFollowersClientSanitizesDisplayFields(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"total":1,"data":[{"user_id":"11111","user_login":"\u001b[31m\u001b]0;u\u0007user1\u202e","user_name":"\u001b[2JUser1\u202e","followed_at":"2026-07-14T22:22:08Z"}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"total":1,"data":[{"user_id":"11111","user_login":"\u001b[31m\u001b]0;u\u0007user1\u202e","user_name":"\u001b[2JUser1\u202e","followed_at":"2026-07-14T22:22:08Z"}]}`))
 
 	client := NewFollowersClient(ClientConfig{Endpoint: server.URL})
 	page, err := client.GetChannelFollowers(t.Context(), "123", 20)

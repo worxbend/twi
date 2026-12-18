@@ -1,40 +1,18 @@
 package helix
 
 import (
-	"fmt"
 	"net/http"
-	"net/http/httptest"
-	"slices"
+	"net/url"
 	"testing"
 	"time"
 )
 
 func TestHelixStreamsClientReturnsLiveAndOfflineChannels(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			t.Errorf("method = %s, want GET", r.Method)
-			http.Error(w, "bad method", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Client-Id"); got != "client-id" {
-			t.Errorf("Client-Id = %q, want client-id", got)
-			http.Error(w, "bad client id", http.StatusBadRequest)
-			return
-		}
-		if got := r.Header.Get("Authorization"); got != "Bearer access-token" {
-			t.Errorf("Authorization = %q, want Bearer access-token", got)
-			http.Error(w, "bad auth", http.StatusBadRequest)
-			return
-		}
-		logins := r.URL.Query()["user_login"]
-		if !slices.Equal(logins, []string{"alpha", "beta"}) {
-			t.Errorf("logins = %#v, want lowercase unique logins", logins)
-			http.Error(w, "bad logins", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"data":[{"user_login":"alpha","type":"live","started_at":"2026-07-12T18:00:00Z","viewer_count":42}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{
+		method: http.MethodGet,
+		header: authHeaders,
+		query:  url.Values{"user_login": {"alpha", "beta"}},
+	}, reply(http.StatusOK, `{"data":[{"user_login":"alpha","type":"live","started_at":"2026-07-12T18:00:00Z","viewer_count":42}]}`))
 
 	client := NewStreamsClient(ClientConfig{
 		Endpoint:   server.URL,
@@ -71,11 +49,7 @@ func TestHelixStreamsClientEmptyLoginsSkipNetwork(t *testing.T) {
 }
 
 func TestHelixStreamsClientAPIErrorsAreCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprint(w, "server saw oauth:access-token and Bearer bearer-secret")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusInternalServerError, "server saw oauth:access-token and Bearer bearer-secret"))
 
 	client := NewStreamsClient(ClientConfig{
 		Endpoint:   server.URL,

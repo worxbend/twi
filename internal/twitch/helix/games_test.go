@@ -1,9 +1,8 @@
 package helix
 
 import (
-	"fmt"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"testing"
 
@@ -11,20 +10,8 @@ import (
 )
 
 func TestHelixGamesClientSearchCategories(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("query"); got != "fort" {
-			t.Errorf("query = %q, want fort", got)
-			http.Error(w, "bad query", http.StatusBadRequest)
-			return
-		}
-		if got := r.URL.Query().Get("first"); got != "20" {
-			t.Errorf("first = %q, want 20", got)
-			http.Error(w, "bad first", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"data":[{"id":"33214","name":"Fortnite"},{"id":"509670","name":"Fortnite Creative"}]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{query: url.Values{"query": {"fort"}, "first": {"20"}}},
+		reply(http.StatusOK, `{"data":[{"id":"33214","name":"Fortnite"},{"id":"509670","name":"Fortnite Creative"}]}`))
 
 	client := NewGamesClient(ClientConfig{Endpoint: server.URL})
 	games, err := client.SearchCategories(t.Context(), "fort", 0)
@@ -38,15 +25,7 @@ func TestHelixGamesClientSearchCategories(t *testing.T) {
 }
 
 func TestHelixGamesClientSearchCategoriesClampsLimit(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("first"); got != "100" {
-			t.Errorf("first = %q, want 100", got)
-			http.Error(w, "bad first", http.StatusBadRequest)
-			return
-		}
-		fmt.Fprint(w, `{"data":[]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{query: url.Values{"first": {"100"}}}, reply(http.StatusOK, `{"data":[]}`))
 
 	client := NewGamesClient(ClientConfig{Endpoint: server.URL})
 	if _, err := client.SearchCategories(t.Context(), "x", 500); err != nil {
@@ -55,10 +34,7 @@ func TestHelixGamesClientSearchCategoriesClampsLimit(t *testing.T) {
 }
 
 func TestHelixGamesClientSearchCategoriesNoMatches(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[]}`)
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"data":[]}`))
 
 	client := NewGamesClient(ClientConfig{Endpoint: server.URL})
 	games, err := client.SearchCategories(t.Context(), "zzzznonexistent", 20)
@@ -79,11 +55,7 @@ func TestHelixGamesClientEmptyQuerySkipsNetwork(t *testing.T) {
 }
 
 func TestHelixGamesClientAPIErrorsAreCredentialSafe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, "server saw oauth:access-token and Bearer bearer-secret")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusForbidden, "server saw oauth:access-token and Bearer bearer-secret"))
 
 	client := NewGamesClient(ClientConfig{
 		Endpoint:   server.URL,

@@ -22,11 +22,8 @@ func TestSendChatAcknowledgement(t *testing.T) {
 	}{{"accepted", `{"data":[{"message_id":"42","is_sent":true,"drop_reason":null}]}`, twitch.SendReceipt{MessageID: "42", Sent: true}, false}, {"dropped", `{"data":[{"message_id":"","is_sent":false,"drop_reason":{"code":"blocked","message":"blocked"}}]}`, twitch.SendReceipt{DropCode: "blocked", DropMessage: "blocked"}, false}, {"missing", `{"data":[]}`, twitch.SendReceipt{}, true}, {"empty_id", `{"data":[{"is_sent":true}]}`, twitch.SendReceipt{}, true}} {
 		t.Run(test.name, func(t *testing.T) {
 			calls := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := helixServer(t, wantRequest{method: http.MethodPost, header: map[string]string{"Authorization": "Bearer secret"}}, func(w http.ResponseWriter, r *http.Request) {
 				calls++
-				if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer secret" {
-					t.Error("wrong authenticated request")
-				}
 				var input SendChatRequest
 				if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 					t.Error(err)
@@ -35,8 +32,7 @@ func TestSendChatAcknowledgement(t *testing.T) {
 					t.Errorf("request %+v", input)
 				}
 				_, _ = w.Write([]byte(test.body))
-			}))
-			defer server.Close()
+			})
 			client := NewSendChatClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:secret"})
 			receipt, err := client.Send(context.Background(), SendChatRequest{BroadcasterID: "123", SenderID: "456", Message: "  preserved  ", ReplyToMessageID: "parent"})
 			if errors.Is(err, twitch.ErrSendOutcomeUnknown) != test.invalid || (err != nil) != test.invalid || receipt != test.want || calls != 1 {
@@ -47,8 +43,7 @@ func TestSendChatAcknowledgement(t *testing.T) {
 }
 func TestSendChatNeverRetriesServerFailure(t *testing.T) {
 	calls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; w.WriteHeader(503) }))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, _ *http.Request) { calls++; w.WriteHeader(503) })
 	_, err := NewSendChatClient(ClientConfig{Endpoint: server.URL}).Send(context.Background(), SendChatRequest{Message: "hello"})
 	if !errors.Is(err, twitch.ErrSendOutcomeUnknown) || calls != 1 {
 		t.Fatalf("err %v calls %d", err, calls)
@@ -72,11 +67,7 @@ func TestSendChatFailureClassification(t *testing.T) {
 		{"undecodable acknowledgement", "{", 200, []error{twitch.ErrSendOutcomeUnknown}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(test.status)
-				_, _ = w.Write([]byte(test.body))
-			}))
-			defer server.Close()
+			server := helixServer(t, wantRequest{}, reply(test.status, test.body))
 			client := NewSendChatClient(ClientConfig{Endpoint: server.URL, RetryPolicy: &RetryPolicy{Wait: false}})
 
 			_, err := client.Send(context.Background(), SendChatRequest{Message: "hello"})
@@ -107,10 +98,7 @@ func TestSendChatTransportFailureIsAnUnknownOutcome(t *testing.T) {
 }
 
 func TestSendDropReasonRedactsCredentials(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"data":[{"is_sent":false,"drop_reason":{"code":"blocked","message":"secret OAuth access-token"}}]}`))
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusOK, `{"data":[{"is_sent":false,"drop_reason":{"code":"blocked","message":"secret OAuth access-token"}}]}`))
 	receipt, err := NewSendChatClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:secret"}).Send(context.Background(), SendChatRequest{Message: "hello"})
 	if err != nil {
 		t.Fatal(err)
@@ -144,11 +132,10 @@ func TestSharedChatParameterAbsentForUserAndExplicitForApp(t *testing.T) {
 func TestSendChatRedactsBothRequestAndRotatedLiveToken(t *testing.T) {
 	t.Parallel()
 	currentToken := "old-inflight-token"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := helixServer(t, wantRequest{}, func(w http.ResponseWriter, _ *http.Request) {
 		currentToken = "new-rotated-token"
 		fmt.Fprint(w, `{"data":[{"is_sent":false,"drop_reason":{"code":"code-old-inflight-token","message":"rejected old-inflight-token and new-rotated-token"}}]}`)
-	}))
-	defer server.Close()
+	})
 
 	client := NewSendChatClient(ClientConfig{
 		Endpoint:         server.URL,

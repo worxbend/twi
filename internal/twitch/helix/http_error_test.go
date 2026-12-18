@@ -44,11 +44,7 @@ func TestHTTPErrorPreservesQuotaAndRedactsOldRotatedToken(t *testing.T) {
 }
 
 func TestHTTPErrorSanitizesBeforeRedactingControlSplitTokens(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, "bad SPLIT_\x1bTOKEN_VALUE and access_\x1btoken=leaked-val")
-	}))
-	defer server.Close()
+	server := helixServer(t, wantRequest{}, reply(http.StatusForbidden, "bad SPLIT_\x1bTOKEN_VALUE and access_\x1btoken=leaked-val"))
 	client := NewUsersClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:SPLIT_TOKEN_VALUE"})
 	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserLogins: []string{"alpha"}})
 	var failure *HTTPError
