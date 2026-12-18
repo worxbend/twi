@@ -337,7 +337,7 @@ var productionRules = []rule{
 			"internal/automation/fromtwitch",
 			"internal/app", "internal/theme", "internal/config", "internal/output",
 			"internal/debuglog", "internal/doctor", "internal/cli/parse", "internal/cli/account",
-			"internal/cli/dataflags",
+			"internal/cli/dataflags", "internal/cli/historycmd",
 		},
 		allowThirdParty: []string{xterm},
 		denyExternal:    adapterLibs, transitive: true,
@@ -361,6 +361,14 @@ var productionRules = []rule{
 		},
 		why: "ADR 0011 L5: the flags, diagnostics, history exit codes and output streams consume, record, " +
 			"produce and history share. dataflags never imports cli or bootstrap",
+	},
+	{
+		pkgs: []string{"internal/cli/historycmd"},
+		allow: []string{
+			"internal/cli/parse", "internal/cli/dataflags", "internal/automation", "internal/history", "internal/output",
+		},
+		why: "ADR 0011 L5: history status, prune, upgrade and search over the store openers cli hands them. " +
+			"historycmd never imports cli, bootstrap or the SQLite adapter",
 	},
 	{
 		pkgs: []string{"internal/cli/account"},

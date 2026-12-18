@@ -1,4 +1,4 @@
-package cli
+package historycmd
 
 import (
 	"context"
@@ -15,46 +15,41 @@ import (
 	"github.com/worxbend/twi/internal/output"
 )
 
-// historyMaintainer is what status, upgrade and prune use of a store.
-type historyMaintainer interface {
-	Status(ctx context.Context) (history.StoreStatus, error)
-	Prune(ctx context.Context, r history.Retention, dry bool) (history.PruneReport, error)
-	Close() error
-}
-
-func runHistory(ctx context.Context, d historyDeps, in invocation) exitCode {
-	stdout, stderr := dataflags.Streams(ctx, in.stdout, in.stderr)
-	if len(in.args) == 0 {
-		fmt.Fprintln(stderr, "Usage: twi "+historySynopsis)
+// Run runs `twi history` with in's arguments: status, prune, upgrade or
+// search.
+func (h Hooks) Run(ctx context.Context, in Invocation) exitCode {
+	stdout, stderr := dataflags.Streams(ctx, in.Stdout, in.Stderr)
+	if len(in.Args) == 0 {
+		fmt.Fprintln(stderr, "Usage: twi "+Synopsis)
 		return exitUsage
 	}
-	if in.args[0] == "--help" || in.args[0] == "-h" {
-		fmt.Fprintln(stdout, "Usage: twi "+historySynopsis)
+	if in.Args[0] == "--help" || in.Args[0] == "-h" {
+		fmt.Fprintln(stdout, "Usage: twi "+Synopsis)
 		return exitOK
 	}
-	if in.args[0] == "search" {
-		return d.runHistorySearch(ctx, in.args[1:], stdout, stderr)
+	if in.Args[0] == "search" {
+		return h.runHistorySearch(ctx, in.Args[1:], stdout, stderr)
 	}
-	if in.args[0] != "status" && in.args[0] != "prune" && in.args[0] != "upgrade" {
+	if in.Args[0] != "status" && in.Args[0] != "prune" && in.Args[0] != "upgrade" {
 		fmt.Fprintln(stderr, "unknown history command")
 		return exitUsage
 	}
-	req, code, ok := parseHistoryMaintenance(in.args[0], in.args[1:], stdout, stderr)
+	req, code, ok := parseHistoryMaintenance(in.Args[0], in.Args[1:], stdout, stderr)
 	if !ok {
 		return code
 	}
-	return d.executeHistoryMaintenance(ctx, req, stdout, stderr)
+	return h.executeHistoryMaintenance(ctx, req, stdout, stderr)
 }
 
 type historyMaintenanceRequest struct {
 	subcmd string
-	o      dataOptions
+	o      dataflags.Options
 	policy history.Retention
 	dry    bool
 }
 
 func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Writer) (historyMaintenanceRequest, exitCode, bool) {
-	o := dataOptions{Format: "jsonl", DiagnosticFormat: "text", ConnectTimeout: dataflags.DefaultConnectTimeout}
+	o := dataflags.Options{Format: "jsonl", DiagnosticFormat: "text", ConnectTimeout: dataflags.DefaultConnectTimeout}
 	fs := flag.NewFlagSet("history "+subcmd, flag.ContinueOnError)
 	fs.StringVar(&o.HistoryPath, "history", "", "history database path")
 	fs.StringVar(&o.Format, "format", "jsonl", "jsonl or text")
@@ -92,7 +87,7 @@ func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Wri
 	}, exitOK, true
 }
 
-func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyMaintenanceRequest, stdout, stderr io.Writer) exitCode {
+func (h Hooks) executeHistoryMaintenance(ctx context.Context, req historyMaintenanceRequest, stdout, stderr io.Writer) exitCode {
 	var (
 		store historyMaintainer
 		err   error
@@ -101,9 +96,9 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 	// policy or starts network recording; dry-run pruning remains read-only.
 	writer := req.subcmd == "upgrade" || req.subcmd == "prune" && !req.dry
 	if writer {
-		store, err = d.openExistingHistoryWriter(ctx, req.o.HistoryPath)
+		store, err = h.OpenExistingWriter(ctx, req.o.HistoryPath)
 	} else {
-		store, err = d.openHistoryReader(ctx, req.o.HistoryPath)
+		store, err = h.OpenReader(ctx, req.o.HistoryPath)
 	}
 	if err != nil {
 		dataflags.Diagnostic(stderr, req.o, "history_unavailable", err)

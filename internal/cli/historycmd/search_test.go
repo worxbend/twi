@@ -1,4 +1,4 @@
-package cli
+package historycmd
 
 import (
 	"bytes"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
+	"github.com/worxbend/twi/internal/cli/parse"
 )
 
 func TestHistorySearchBoundedAndModerated(t *testing.T) {
@@ -74,8 +75,8 @@ func TestHistorySearchMissingDBAndCancellation(t *testing.T) {
 	t.Parallel()
 	var out, diagnostics bytes.Buffer
 	code := sqliteHistory.runHistorySearch(context.Background(), []string{"--history", missingHistory(t), "--query", "hello"}, &out, &diagnostics)
-	if code != exitCoverage || !strings.Contains(diagnostics.String(), "history_unavailable") {
-		t.Fatalf("missing DB: code=%d stderr=%q, want %d and history_unavailable", code, diagnostics.String(), exitCoverage)
+	if code != parse.Coverage || !strings.Contains(diagnostics.String(), "history_unavailable") {
+		t.Fatalf("missing DB: code=%d stderr=%q, want %d and history_unavailable", code, diagnostics.String(), parse.Coverage)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

@@ -1,4 +1,4 @@
-package cli
+package historycmd
 
 import (
 	"bytes"
@@ -21,7 +21,7 @@ import (
 func TestHistoryPruneDefaultsToSevenDayRetention(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	if code := runHistory(context.Background(), sqliteHistory, invocation{args: []string{"prune", "--help"}, stdout: &stdout, stderr: &stderr}); code != 0 {
+	if code := sqliteHistory.Run(context.Background(), Invocation{Args: []string{"prune", "--help"}, Stdout: &stdout, Stderr: &stderr}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "retained age (default 168h0m0s)") {
@@ -55,7 +55,7 @@ func TestHistoryOutputBytesArePinned(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if code := runHistory(context.Background(), sqliteHistory, invocation{args: append(tt.args, "--history", path), stdout: &stdout, stderr: &stderr}); code != 0 {
+			if code := sqliteHistory.Run(context.Background(), Invocation{Args: append(tt.args, "--history", path), Stdout: &stdout, Stderr: &stderr}); code != 0 {
 				t.Fatal(code, stderr.String())
 			}
 			got := volatile.Replace(stdout.String())
@@ -107,10 +107,10 @@ func pinnedHistoryStore(t *testing.T) (string, string) {
 func TestHistoryRejectsPositionalArgsViaDiagnostic(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	code := runHistory(context.Background(), sqliteHistory, invocation{
-		args:   []string{"status", "--diagnostic-format", "jsonl", "extra"},
-		stdout: &stdout,
-		stderr: &stderr,
+	code := sqliteHistory.Run(context.Background(), Invocation{
+		Args:   []string{"status", "--diagnostic-format", "jsonl", "extra"},
+		Stdout: &stdout,
+		Stderr: &stderr,
 	})
 	if code != exitUsage {
 		t.Fatalf("code = %d, want %d; stderr=%q", code, exitUsage, stderr.String())
@@ -128,16 +128,16 @@ func TestHistoryWriterCloseFailureReportsStorageFailed(t *testing.T) {
 	t.Parallel()
 	for _, subcmd := range []string{"upgrade", "prune"} {
 		t.Run(subcmd, func(t *testing.T) {
-			deps := historyDeps{
-				openExistingHistoryWriter: func(context.Context, string) (HistoryWriteStore, error) {
+			deps := Hooks{
+				OpenExistingWriter: func(context.Context, string) (WriteStore, error) {
 					return &noopHistoryWriteStore{closeErr: errors.New("lock release failed")}, nil
 				},
 			}
 			var stdout, stderr bytes.Buffer
-			code := runHistory(context.Background(), deps, invocation{
-				args:   []string{subcmd, "--history", "/tmp/unused.db", "--diagnostic-format", "jsonl"},
-				stdout: &stdout,
-				stderr: &stderr,
+			code := deps.Run(context.Background(), Invocation{
+				Args:   []string{subcmd, "--history", "/tmp/unused.db", "--diagnostic-format", "jsonl"},
+				Stdout: &stdout,
+				Stderr: &stderr,
 			})
 			if code != exitLocalIO {
 				t.Fatalf("code = %d, want %d; stderr=%q", code, exitLocalIO, stderr.String())
@@ -180,22 +180,22 @@ func TestHistoryMaintenanceSeparatesStoreAndOutputFailures(t *testing.T) {
 		wantText string
 	}{
 		{name: "store", storeErr: errors.New("database locked"), stdout: io.Discard, wantCode: "storage_failed", wantText: "database locked"},
-		{name: "output", stdout: shortCLIWriter{}, wantCode: "output_failed", wantText: "closed pipe"},
+		{name: "output", stdout: shortWriter{}, wantCode: "output_failed", wantText: "closed pipe"},
 	} {
 		for _, subcmd := range []string{"upgrade", "prune"} {
 			t.Run(tt.name+" "+subcmd, func(t *testing.T) {
 				t.Parallel()
-				deps := historyDeps{
-					openExistingHistoryWriter: func(context.Context, string) (HistoryWriteStore, error) {
+				deps := Hooks{
+					OpenExistingWriter: func(context.Context, string) (WriteStore, error) {
 						return &failingMaintenanceStore{err: tt.storeErr}, nil
 					},
 				}
 				var stderr bytes.Buffer
 
-				code := runHistory(context.Background(), deps, invocation{
-					args:   []string{subcmd, "--history", "/tmp/unused.db", "--diagnostic-format", "jsonl"},
-					stdout: tt.stdout,
-					stderr: &stderr,
+				code := deps.Run(context.Background(), Invocation{
+					Args:   []string{subcmd, "--history", "/tmp/unused.db", "--diagnostic-format", "jsonl"},
+					Stdout: tt.stdout,
+					Stderr: &stderr,
 				})
 
 				if code != exitLocalIO {

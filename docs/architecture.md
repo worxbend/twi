@@ -56,6 +56,7 @@ support package; production code must not import it.
 | `internal/cli/parse` | Composition | L5 | Shared flag parsing, exit-code values, and session-config loading. |
 | `internal/cli/account` | Composition | L5 | `login`, `logout`, `account`, and `setup`. |
 | `internal/cli/dataflags` | Composition | L5 | What the data commands share: the common data flags and their validation, diagnostics, the history failure exit codes, cancellable output streams, and the connect-timeout and history-budget defaults. |
+| `internal/cli/historycmd` | Composition | L5 | `history status`, `prune`, `upgrade`, and `search`, and the history store ports `cli.Dependencies` hands them. |
 | `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state. |
 | `internal/app/timeline` | Presentation | L4 | One channel's chat timeline: ingest, reveal settling, moderation redaction, the chatter roster, and filter predicates. No Bubble Tea types. |
 | `internal/app/widget` | Presentation | L4 | Shared TUI kit moved out of the shell package so package-lines stay under the ratchet: line editor, filter lists and key/value form rows, keymap table, clip offsets, status notices, components (keycaps among them), chat message card rows, the activity log and its rows, @mention chips, pane geometry and column joins, notification throttle, and preference saving. It does not import `internal/app`. |

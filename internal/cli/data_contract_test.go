@@ -233,7 +233,7 @@ func (halfCLIWriter) Write(p []byte) (int, error) { return len(p) / 2, nil }
 
 func TestShortWriteFailsCommandOutput(t *testing.T) {
 	t.Parallel()
-	historyPath, _ := pinnedHistoryStore(t)
+	historyPath, _, _ := historyFixture(t, 1)
 	for _, args := range [][]string{
 		{"version"},
 		{"produce", "--dry-run", "-t", "alpha", "-m", "hello"},

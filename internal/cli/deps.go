@@ -8,11 +8,11 @@ import (
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/chatservice"
+	"github.com/worxbend/twi/internal/cli/historycmd"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/doctor"
-	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/producer"
@@ -55,21 +55,12 @@ type Dependencies struct {
 }
 
 // HistoryReadStore is what the history readers use of a store opened
-// read-only: replay, search, status and a dry-run prune.
-type HistoryReadStore interface {
-	history.Reader
-	history.CoverageReader
-	historyMaintainer
-	Search(ctx context.Context, phrase string, channels []string, limit int) ([]history.StoredRecord, error)
-}
-
-// HistoryWriteStore is what capture and maintenance use of the store's one
-// writer: history.CaptureWriter for the recorder, plus status, retention and
-// Close.
-type HistoryWriteStore interface {
-	history.CaptureWriter
-	historyMaintainer
-}
+// read-only, and HistoryWriteStore what capture and maintenance use of the
+// store's one writer. cli/historycmd defines both.
+type (
+	HistoryReadStore  = historycmd.ReadStore
+	HistoryWriteStore = historycmd.WriteStore
+)
 
 // The runner's seams, grouped by the commands that use them. runner embeds
 // every group, so r.x still names a seam and a test overrides only the group

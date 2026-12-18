@@ -1,4 +1,4 @@
-package cli
+package historycmd
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 // historySearchSynopsis heads `twi history search --help`.
 const historySearchSynopsis = "history search --query TEXT [--channel name] [--limit N] [--history PATH]"
 
-func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
-	var o dataOptions
+func (h Hooks) runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
+	var o dataflags.Options
 	fs := flag.NewFlagSet("history search", flag.ContinueOnError)
 	parse.SetUsage(fs, historySearchSynopsis)
 	dataflags.AddFlags(fs, &o, true)
@@ -36,7 +36,7 @@ func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout
 	if ctx.Err() != nil {
 		return exitOK
 	}
-	store, err := d.openHistoryReader(ctx, o.HistoryPath)
+	store, err := h.OpenReader(ctx, o.HistoryPath)
 	if err != nil {
 		return dataflags.HistoryFailure(ctx, stderr, o, "history_unavailable", err)
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/cli/dataflags"
+	"github.com/worxbend/twi/internal/cli/historycmd"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -33,7 +34,6 @@ const (
 	chatSynopsis       = "chat [--channel name] [--channels a,b] [--mock] [--debug-log]"
 	consumeSynopsis    = "consume (-C) --channel name [--last N | --since TIME] [--follow]"
 	recordSynopsis     = "record --channel name [--history PATH]"
-	historySynopsis    = "history status|prune|search|upgrade [--history PATH]"
 	completionSynopsis = "completion bash|zsh|fish"
 	configSynopsis     = "config show|path"
 	doctorSynopsis     = "doctor"
@@ -47,10 +47,7 @@ func commands() []command {
 		{names: []string{"produce", "-P"}, synopsis: "produce (-P) --channel name [--message TEXT] [--dry-run]", run: (*runner).runProduce},
 		{names: []string{"consume", "-C"}, synopsis: consumeSynopsis, run: (*runner).runConsume},
 		{names: []string{"record"}, synopsis: recordSynopsis, run: (*runner).runRecord},
-		{names: []string{"history"}, synopsis: historySynopsis,
-			run: func(r *runner, ctx context.Context, in invocation) exitCode {
-				return runHistory(ctx, r.historyDeps, in)
-			}},
+		{names: []string{"history"}, synopsis: historycmd.Synopsis, run: (*runner).runHistory},
 		{names: []string{"version"}, synopsis: "version", trackedStreams: true, run: runVersion},
 		{names: []string{"completion"}, synopsis: completionSynopsis, trackedStreams: true, run: runCompletion},
 		{names: []string{"account"}, synopsis: "account list|show NAME|remove NAME", trackedStreams: true, run: (*runner).runAccount},
