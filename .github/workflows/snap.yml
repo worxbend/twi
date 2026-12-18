@@ -1,27 +1,26 @@
 name: Snap
 
-# Manual only, for now.
+# Builds and smokes the amd64 snap with the snapcraft CLI. A monthly run only
+# builds; a manual run publishes only when its `publish` input names a
+# channel, and stable only from a release tag.
 #
-# The build and smoke steps pass; publishing fails because the snap name
-# "twi" has never been registered in the Snap Store, so every push to main
-# and every release tag reported a red Snap run for a reason unrelated to the
-# commit that triggered it. A permanently failing required-looking check is
-# worse than no check: it trains everyone to ignore the one signal that would
-# matter when something real breaks.
-#
-# To re-enable: register the name at https://snapcraft.io/register-snap
-# (or `snapcraft register twi`), confirm a manual run publishes, then restore
-# the push trigger below.
-#
-# on:
-#   workflow_dispatch:
-#   push:
-#     branches:
-#       - main
-#     tags:
-#       - "v*"
+# Publishing needs the snap name "twi" registered in the Snap Store
+# (https://snapcraft.io/register-snap or `snapcraft register twi`) and the
+# SNAPCRAFT_STORE_CREDENTIALS secret described above the publish step. Until
+# then, run with publish=none.
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Snap Store channel to release the built snap to
+        type: choice
+        options:
+          - none
+          - edge
+          - stable
+        default: none
+  schedule:
+    - cron: '29 6 3 * *'
 
 permissions:
   contents: read
@@ -29,14 +28,19 @@ permissions:
 jobs:
   build:
     name: Build and publish snap
-    runs-on: ubuntu-latest
+    # core24 is Ubuntu 24.04: --destructive-mode builds on the runner itself,
+    # so the runner must match the snap's base.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      # `if:` conditions cannot reference the secrets context directly; this
-      # computes a plain boolean env var once so the publish steps below can
-      # check it instead.
-      HAVE_SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
     steps:
+      - name: Check the publish request
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == 'stable'
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "::error::publish to stable only from a release tag (got $GITHUB_REF_TYPE $GITHUB_REF_NAME)" >&2
+            exit 1
+          fi
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,16 +49,27 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Build snap
+        id: build
+        run: |
+          set -eu
+          sudo snap install snapcraft --classic
+          snapcraft pack --destructive-mode --platform amd64
+          set -- ./*.snap
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::expected one built snap, found: $*" >&2
+            exit 1
+          fi
+          echo "snap=$1" >> "$GITHUB_OUTPUT"
+
+      # After the build, so the snap's own Go is the only one it can use; the
+      # smoke reads the packaged binary's build information with `go version`.
       - name: Set up Go for package metadata validation
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-
-      - name: Build snap
-        uses: snapcore/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79 # v1.3.0
-        id: build
-        with:
-          snapcraft-args: --platform amd64
+          # Builds nothing, so its cache must not become the one CI restores.
+          cache: false
 
       - name: Smoke the built snap
         env:
@@ -86,36 +101,27 @@ jobs:
           path: ${{ steps.build.outputs.snap }}
           if-no-files-found: error
 
-      # Two one-time manual steps are required before these publish steps can
-      # actually succeed (see docs/release.md):
+      # Two one-time manual steps are required before this step can succeed
+      # (see docs/release.md):
       # 1. Run `snapcraft export-login --snaps=twi --acls package_access,
       #    package_push,package_update,package_release exported.txt` locally,
       #    then paste the contents of exported.txt into this repo's
       #    Settings > Secrets and variables > Actions as
-      #    SNAPCRAFT_STORE_CREDENTIALS. Both publish steps below are skipped
-      #    (not failed) until that secret exists.
+      #    SNAPCRAFT_STORE_CREDENTIALS.
       # 2. This snap uses classic confinement, which the Snap Store only
-      #    grants after manual human review of a forum request — until that
-      #    review completes, uploads with the credentials above are accepted
-      #    but held back from the requested channel rather than published.
-      - name: Publish to the edge channel
-        if: |
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          env.HAVE_SNAPCRAFT_STORE_CREDENTIALS == 'true'
-        uses: snapcore/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40 # v1.2.0
+      #    grants after manual human review of a forum request; until that
+      #    review completes, uploads are accepted but held back from the
+      #    requested channel rather than published.
+      - name: Publish to the ${{ inputs.publish }} channel
+        if: github.event_name == 'workflow_dispatch' && inputs.publish != 'none'
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-        with:
-          snap: ${{ steps.build.outputs.snap }}
-          release: edge
-
-      - name: Publish to the stable channel
-        if: |
-          github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
-          env.HAVE_SNAPCRAFT_STORE_CREDENTIALS == 'true'
-        uses: snapcore/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40 # v1.2.0
-        env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-        with:
-          snap: ${{ steps.build.outputs.snap }}
-          release: stable
+          SNAP_CHANNEL: ${{ inputs.publish }}
+          SNAP_FILE: ${{ steps.build.outputs.snap }}
+        run: |
+          set -eu
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::error::the SNAPCRAFT_STORE_CREDENTIALS secret is not set" >&2
+            exit 1
+          fi
+          snapcraft upload --release="$SNAP_CHANNEL" "$SNAP_FILE"

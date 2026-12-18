@@ -208,43 +208,23 @@ if [ "$skip_docker" -eq 0 ]; then
 	echo "building Docker image $image with Go $go_version"
 	docker build --build-arg "GO_VERSION=$go_version" --build-arg "TWI_VERSION=$release_version" -t "$image" "$repo_root"
 
+	# The image must set no TWI_ or TWITCH_ variable of its own, so the
+	# containers below, started without -e flags, see no Twitch credentials.
+	image_env=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$image")
+	credential_env=$(printf '%s\n' "$image_env" | sed -nE 's/^((TWI|TWITCH)_[^=]*)=.*/\1/p')
+	if [ -n "$credential_env" ]; then
+		printf '%s\n' "Docker image $image must not set these variables:" "$credential_env" >&2
+		exit 1
+	fi
+
+	smoke() {
+		docker run --rm --network none "$image" "$@" >/dev/null
+	}
+
 	echo "smoking Docker image $image"
-	docker run --rm \
-		-e TWI_TWITCH_USERNAME= \
-		-e TWI_TWITCH_OAUTH_TOKEN= \
-		-e TWI_TWITCH_REFRESH_TOKEN= \
-		-e TWI_TWITCH_CLIENT_ID= \
-		-e TWI_TWITCH_CLIENT_SECRET= \
-		-e TWITCH_USERNAME= \
-		-e TWITCH_ACCESS_TOKEN= \
-		-e TWITCH_REFRESH_TOKEN= \
-		-e TWITCH_CLIENT_ID= \
-		-e TWITCH_CLIENT_SECRET= \
-		"$image" --help >/dev/null
-	docker run --rm \
-		-e TWI_TWITCH_USERNAME= \
-		-e TWI_TWITCH_OAUTH_TOKEN= \
-		-e TWI_TWITCH_REFRESH_TOKEN= \
-		-e TWI_TWITCH_CLIENT_ID= \
-		-e TWI_TWITCH_CLIENT_SECRET= \
-		-e TWITCH_USERNAME= \
-		-e TWITCH_ACCESS_TOKEN= \
-		-e TWITCH_REFRESH_TOKEN= \
-		-e TWITCH_CLIENT_ID= \
-		-e TWITCH_CLIENT_SECRET= \
-		"$image" doctor >/dev/null
-	docker run --rm \
-		-e TWI_TWITCH_USERNAME= \
-		-e TWI_TWITCH_OAUTH_TOKEN= \
-		-e TWI_TWITCH_REFRESH_TOKEN= \
-		-e TWI_TWITCH_CLIENT_ID= \
-		-e TWI_TWITCH_CLIENT_SECRET= \
-		-e TWITCH_USERNAME= \
-		-e TWITCH_ACCESS_TOKEN= \
-		-e TWITCH_REFRESH_TOKEN= \
-		-e TWITCH_CLIENT_ID= \
-		-e TWITCH_CLIENT_SECRET= \
-		"$image" chat --mock --channel example >/dev/null
+	smoke --help
+	smoke doctor
+	smoke chat --mock --channel example
 	TWI_HISTORY_SMOKE_IMAGE="$image" "$script_dir/history-disk-full-smoke.sh"
 	"$script_dir/container-recorder-smoke.sh" "$image"
 else

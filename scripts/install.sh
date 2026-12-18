@@ -7,7 +7,8 @@ Usage: install.sh [--version TAG] [--dir DIR]
 
 Download a twi release binary from GitHub Releases, verify its sha256
 checksum, and install it as `twi` in a directory on PATH. If that directory
-is not already on PATH, add it to ~/.bashrc and ~/.zshrc.
+is not already on PATH, add it to ~/.bashrc or ~/.zshrc, whichever matches
+$SHELL; for any other shell, print the line to add.
 
 Options:
   --version TAG   Install a specific release tag instead of the latest
@@ -18,15 +19,19 @@ Options:
 Environment overrides:
   TWI_INSTALL_VERSION  Same as --version
   TWI_INSTALL_DIR      Same as --dir
+  TWI_INSTALL_VERIFY   Set to "attestation" to also check the binary's
+                       build provenance with an authenticated GitHub CLI
+                       (gh attestation verify) before installing it
 
-Only Linux amd64/arm64 binaries are published; see docs/release.md to build
-from source on other platforms.
+Linux and macOS binaries are published for amd64 and arm64; see
+docs/release.md to build from source on other platforms.
 USAGE
 }
 
 repo="worxbend/twi"
 version=${TWI_INSTALL_VERSION:-latest}
 install_dir=${TWI_INSTALL_DIR:-"$HOME/.local/bin"}
+verify=${TWI_INSTALL_VERIFY:-}
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
@@ -58,11 +63,24 @@ while [ "$#" -gt 0 ]; do
 	esac
 done
 
+case "$verify" in
+"" | attestation) ;;
+*)
+	echo "TWI_INSTALL_VERIFY must be empty or attestation (got $verify)" >&2
+	exit 2
+	;;
+esac
+if [ "$verify" = attestation ] && ! command -v gh >/dev/null 2>&1; then
+	echo "TWI_INSTALL_VERIFY=attestation needs the GitHub CLI (gh)" >&2
+	exit 1
+fi
+
 os=$(uname -s)
 case "$os" in
-Linux) ;;
+Linux) goos=linux ;;
+Darwin) goos=darwin ;;
 *)
-	echo "twi's install script only supports Linux (got $os)." >&2
+	echo "twi's install script only supports Linux and macOS (got $os)." >&2
 	echo "Build from source or run scripts/release-dry-run.sh; see docs/release.md." >&2
 	exit 1
 	;;
@@ -73,12 +91,12 @@ case "$arch" in
 x86_64 | amd64) goarch=amd64 ;;
 aarch64 | arm64) goarch=arm64 ;;
 *)
-	echo "unsupported architecture: $arch (twi publishes linux amd64/arm64 only)" >&2
+	echo "unsupported architecture: $arch (twi publishes amd64 and arm64 only)" >&2
 	exit 1
 	;;
 esac
 
-asset="twi_linux_${goarch}"
+asset="twi_${goos}_${goarch}"
 
 if [ "$version" = "latest" ]; then
 	base_url="https://github.com/${repo}/releases/latest/download"
@@ -128,6 +146,13 @@ fetch "$base_url/$asset.sha256" "$tmp_dir/$asset.sha256"
 echo "verifying checksum..." >&2
 verify_checksum "$tmp_dir" "$asset"
 
+if [ "$verify" = attestation ]; then
+	echo "verifying build provenance..." >&2
+	gh attestation verify "$tmp_dir/$asset" \
+		--repo "$repo" \
+		--signer-workflow "$repo/.github/workflows/release.yml"
+fi
+
 mkdir -p "$install_dir"
 install -m 0755 "$tmp_dir/$asset" "$install_dir/twi"
 echo "installed twi to $install_dir/twi" >&2
@@ -148,9 +173,18 @@ add_path_line() {
 case ":$PATH:" in
 *":$install_dir:"*) ;;
 *)
-	add_path_line "$HOME/.bashrc"
-	add_path_line "$HOME/.zshrc"
-	echo "PATH updated; restart your shell (or run: export PATH=\"$install_dir:\$PATH\") to use twi" >&2
+	login_shell=${SHELL:-}
+	case "${login_shell##*/}" in
+	bash) rc_file="$HOME/.bashrc" ;;
+	zsh) rc_file="${ZDOTDIR:-$HOME}/.zshrc" ;;
+	*) rc_file= ;;
+	esac
+	if [ -n "$rc_file" ]; then
+		add_path_line "$rc_file"
+		echo "PATH updated; restart your shell (or run: export PATH=\"$install_dir:\$PATH\") to use twi" >&2
+	else
+		echo "$install_dir is not on PATH; add it in your shell's startup file, e.g.: export PATH=\"$install_dir:\$PATH\"" >&2
+	fi
 	;;
 esac
 

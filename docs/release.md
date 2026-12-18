@@ -53,9 +53,9 @@ install -m 0755 twi_linux_amd64 "$HOME/.local/bin/twi"
 
 On macOS use `shasum -a 256 -c SHA256SUMS`. The tag release workflow uploads all
 four binaries, their metadata/checksums, the aggregate manifest, and `install.sh`.
-The existing Linux installer verifies the downloaded binary's sibling checksum.
-These checks establish integrity relative to the downloaded manifest; repository
-release access remains the trust boundary.
+The installer picks the Linux or macOS binary for the host, amd64 or arm64, and
+verifies its sibling checksum. These checks establish integrity relative to the
+downloaded manifest; repository release access remains the trust boundary.
 
 ## Build provenance attestations
 
@@ -88,27 +88,51 @@ attestations were added have none, and verification fails for them.
 The local `.provenance.json` files described above are still unsigned. The
 signed attestation is the one to trust.
 
+The installer checks the attestation too when asked to. With
+`TWI_INSTALL_VERIFY=attestation` it runs `gh attestation verify` on the
+downloaded binary, with `--repo worxbend/twi` and the release workflow as
+signer, after the checksum and before installing anything. It needs an
+authenticated GitHub CLI (`gh auth login`) and stops when `gh` is missing or
+the check fails, which it does for releases without attestations:
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf \
+  https://github.com/worxbend/twi/releases/latest/download/install.sh |
+  TWI_INSTALL_VERIFY=attestation sh
+```
+
 Specification references: [CycloneDX 1.6 JSON schema](https://github.com/CycloneDX/specification/blob/master/schema/bom-1.6.schema.json),
 [SLSA provenance v1](https://slsa.dev/spec/v1.0/provenance), and
 [Go build information](https://pkg.go.dev/runtime/debug#BuildInfo).
 
 ## Immutable workflow actions
 
-All external workflow actions use full commit SHAs, with release tags retained
-as comments. `.github/action-pins.json` records the reviewed mapping. Annotated
-Snap action tags are resolved to their underlying commits. CI rejects floating
-refs or changes that disagree with the mapping.
+Every external workflow action is pinned to a full commit SHA followed by the
+release tag it came from, as in
+`actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`. The
+workflow files are the only record; there is no separate manifest. The `lint`
+check rejects a floating ref such as `@v7`, a pin without its `# vX.Y.Z`
+comment, and an action pinned to different tags or commits in different
+workflows, so an update has to change every workflow that uses the action.
+`--online` also resolves each tag upstream (an annotated tag to the commit it
+points at) and fails when it is not the pinned commit. It runs on pull
+requests that change `.github/workflows` and in the weekly dependency review.
 
 ```sh
 python3 scripts/verify-action-pins.py
-# Verify each upstream tag still points to the reviewed commit:
+# Verify each upstream tag still points to the pinned commit:
 python3 scripts/verify-action-pins.py --online
 ```
 
-The pins were checked against each upstream repository on 2026-11-28. Pinning
+To update an action, take the new release's tag and commit from upstream
+(`git ls-remote https://github.com/OWNER/REPO.git refs/tags/vX.Y.Z 'refs/tags/vX.Y.Z^{}'`;
+the `^{}` line, when there is one, is the commit an annotated tag points at),
+read its release notes, replace both in every workflow, and run both commands. The pins
+were last checked against each upstream repository on 2026-12-18. Pinning
 follows [GitHub's secure action-use guidance](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
-Dependency updates should change the reviewed manifest and workflow references
-together after verifying the upstream release.
+GitHub's workflow dependency lockfile (`.github/workflows/actions.lock`, written
+by the `gh actions-lock` extension) is not used yet; revisit it when its
+lockfile schema reaches v1.
 
 ## Container recording
 
@@ -131,7 +155,9 @@ build context.
 
 The release dry-run includes:
 
-- Native and network-disabled image help, doctor, and mock chat checks.
+- Native and network-disabled image help, doctor, and mock chat checks. The
+  image must set no `TWI_` or `TWITCH_` environment variable, so those
+  containers run without Twitch credentials.
 - `scripts/container-recorder-smoke.sh`: the real `runRecord` command with an
   injected per-invocation scripted reader, nonroot SIGTERM/SIGINT cancellation,
   committed observed history, clean shutdown, private 0600/0700 state, and
@@ -167,10 +193,19 @@ Go, and `unsquashfs`. It builds the native amd64 Snap package.
 
 Payload checks validate metadata, version, static build information, help,
 doctor, dry-run production, and mock TUI operation with isolated config/state.
-The manual Snap workflow additionally installs the package with snapd, checks
-the installed launcher, and removes it. This validation does not publish a Snap.
-Store name registration, publishing credentials, and classic-confinement review
-remain separate release-administration requirements.
+
+`.github/workflows/snap.yml` runs on the 3rd of every month and by hand. On an
+`ubuntu-24.04` runner, which matches the core24 base, it installs the snapcraft
+snap and runs `snapcraft pack --destructive-mode --platform amd64`, then runs
+the payload checks, installs the package with snapd, checks the installed
+launcher, removes it and uploads the snap as a workflow artifact. A monthly
+run only builds. A manual run asks for a `publish` channel: `none` (the
+default) only builds; `edge` or `stable` also runs
+`snapcraft upload --release=<channel>`. `stable` is refused unless the run
+uses a release tag. Store name registration, the `SNAPCRAFT_STORE_CREDENTIALS`
+secret described in the workflow, and classic-confinement review remain
+separate release-administration requirements; until they are done, publishing
+fails and `none` is the only useful choice.
 
 On 2026-10-12 an actual Docker Snapcraft build and packaged payload smoke passed.
 The host sudo/LXD route required interactive authentication. Installed-launcher
@@ -203,5 +238,81 @@ as the GitHub release body, using `scripts/release-notes.py`. Prepare a dated
 changelog section and its comparison link before creating the annotated `vX.Y.Z`
 tag. The tagged build explicitly embeds that version, independently of shallow
 checkout history. A missing or empty changelog section fails publication rather
-than creating generic notes. Manual workflow dispatch still builds validation
-artifacts without creating a GitHub release.
+than creating generic notes; a prerelease tag without a section of its own
+(`v0.20.0-rc.1`) uses the `[Unreleased]` section instead. Manual workflow
+dispatch still builds validation artifacts without creating a GitHub release.
+
+## Publishing a tagged release
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`. Runs for the same tag
+never overlap, and a started run is never cancelled. After the build job, the
+`publish` job:
+
+1. Requires a successful `ci.yml` run for the tagged commit. Pushing a tag does
+   not run CI, so tag a commit whose push to `main` passed; for a commit that is
+   not on `main`, run CI on its branch by hand first. Without a passing run the
+   job stops before it creates anything; re-run it once CI has passed.
+2. Signs the build provenance attestation.
+3. Refuses to continue if a release or draft for the tag already exists.
+4. Creates a draft release with `--verify-tag`, so the tag must already exist
+   on GitHub, and marks it a prerelease when the tag contains a hyphen.
+5. Uploads every asset, then publishes the draft.
+
+Until the last step, installers and `releases/latest` do not see the release.
+A prerelease is never marked Latest, so `install.sh` without `--version` keeps
+installing the newest full release. If a run fails after creating the draft,
+delete that draft (`gh release delete vX.Y.Z`, without `--cleanup-tag`) and
+re-run the workflow. Do not create the release in the web UI; push the tag.
+
+### Rehearse with a release candidate
+
+Before a release, and before turning on immutable releases (a repository
+setting that stops a published release's assets and tag from changing),
+rehearse the whole path with a release candidate tag:
+
+```sh
+git tag -a v0.20.0-rc.1 -m "twi v0.20.0-rc.1"
+git push origin v0.20.0-rc.1
+# After the workflow has finished:
+gh release view v0.20.0-rc.1 --json isDraft,isPrerelease   # false, true
+gh release view --json tagName   # Latest is still the previous full release
+gh release download v0.20.0-rc.1 --pattern twi_linux_amd64 --pattern install.sh --dir /tmp/twi-rc
+gh attestation verify /tmp/twi-rc/twi_linux_amd64 --repo worxbend/twi \
+  --signer-workflow worxbend/twi/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.20.0-rc.1
+# SHELL=sh: print the PATH hint instead of editing a shell startup file.
+SHELL=sh TWI_INSTALL_VERIFY=attestation \
+  sh /tmp/twi-rc/install.sh --version v0.20.0-rc.1 --dir /tmp/twi-rc/bin
+```
+
+The candidate should be a published prerelease, not a draft and not Latest,
+with every asset attested. Keep it, or delete it with
+`gh release delete v0.20.0-rc.1 --cleanup-tag` while immutable releases are
+still off.
+
+## Reproduce a release
+
+Release binaries are reproducible: the same tag, toolchain and flags give the
+same bytes. To check a published binary, build it from a clean checkout of its
+tag with the toolchain that tag's `go.mod` pins, and compare the SHA-256:
+
+```sh
+git clone --depth 1 --branch vX.Y.Z https://github.com/worxbend/twi.git twi-src
+cd twi-src
+export GOTOOLCHAIN="$(awk '$1 == "toolchain" { print $2 }' go.mod)"
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+  -ldflags '-s -w -X github.com/worxbend/twi/internal/cli.buildVersion=vX.Y.Z' \
+  -o ../twi_linux_amd64 ./cmd/twi
+cd ..
+gh release download vX.Y.Z --repo worxbend/twi --pattern twi_linux_amd64 --dir published
+sha256sum twi_linux_amd64 published/twi_linux_amd64
+```
+
+Write the binary outside the checkout and leave the checkout untouched: the
+build records the commit and whether the tree had changes, untracked files
+included. Leave `GOFLAGS`, `GOAMD64` and `GOEXPERIMENT` unset. Use another
+`GOOS`/`GOARCH` pair for the other binaries. On 2026-12-18 these steps rebuilt
+v0.19.0's `twi_linux_amd64` with go1.27.2 to its published SHA-256,
+`5383ef9cf3b8f1b71fb93943c79a832ac5e28b7521f6abf468a7bcae06dcaf63`. The
+`reproducible-release` job of `.github/workflows/dependency-review.yml` repeats
+this for the latest release's `twi_linux_amd64` on the 1st of every month.

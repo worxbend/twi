@@ -1,0 +1,6 @@
+{
+  "ignoredFiles": [
+    "docs/assets/screenshots/*"
+  ],
+  "schedule": "monthly"
+}

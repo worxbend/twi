@@ -144,6 +144,18 @@ report their build revision and `development` unless an explicit version is supp
   option" or the combined transport and auth message. It is still an
   `invalid_arguments` diagnostic in the chosen `--diagnostic-format`, and the
   exit status is still 2.
+- **`install.sh` installs on macOS:** the release installer now picks
+  `twi_darwin_amd64` or `twi_darwin_arm64` on macOS as well as the Linux
+  binaries. When the install directory is not on `PATH`, it adds the line
+  only to the startup file of the shell in `$SHELL` (`~/.bashrc` for bash,
+  `~/.zshrc` for zsh) and, for any other shell, prints the line to add
+  instead of writing to both bash and zsh files.
+- **Releases are published as drafts first:** a tagged release is created as
+  a draft, gets its assets, and only then becomes visible, so an installer
+  never sees a release with missing binaries. The release workflow first
+  requires a passing CI run for the tagged commit, and a tag with a hyphen,
+  such as `v0.20.0-rc.1`, is published as a prerelease that never becomes
+  Latest.
 
 ### Added
 
@@ -180,6 +192,12 @@ report their build revision and `development` unless an explicit version is supp
   `TWI_TWITCH_CLIENT_SECRET`. `twi chat` no longer warns at startup about a
   missing secret; it warns only when no client ID is set. `twi doctor`
   reports a missing secret with a refresh token as ok (public client).
+- **Opt-in provenance check in `install.sh`:** with
+  `TWI_INSTALL_VERIFY=attestation`, the installer also runs
+  `gh attestation verify` on the downloaded binary against this repository's
+  release workflow and installs nothing if that fails. It needs an
+  authenticated GitHub CLI; releases published before attestations were added
+  fail the check.
 
 ### Fixed
 

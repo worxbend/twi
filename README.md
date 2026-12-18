@@ -173,16 +173,30 @@ install -m 0755 twi_linux_amd64 "$HOME/.local/bin/twi"
 twi --help
 ```
 
-On Linux, published releases can also be installed with a curl-pipe script
-that downloads the matching binary, verifies its checksum, and wires
-`~/.local/bin` into `PATH`:
+On Linux and macOS, published releases can also be installed with a curl-pipe
+script that downloads the matching binary, verifies its checksum, and wires
+`~/.local/bin` into `PATH` through the startup file of your shell (bash or zsh;
+for other shells it prints the line to add):
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf \
   https://github.com/worxbend/twi/releases/latest/download/install.sh | sh
 ```
 
-More detail, including how to pin a version: [Release Packaging](docs/release.md).
+To pin a release, end the pipe with `sh -s -- --version vX.Y.Z` instead of
+`sh`. To also check the binary's signed build provenance before installing it,
+end it with `TWI_INSTALL_VERIFY=attestation sh`; that needs an authenticated
+GitHub CLI. More detail: [Release Packaging](docs/release.md).
+
+With a Go toolchain you can also build and install from source:
+
+```sh
+go install github.com/worxbend/twi/cmd/twi@latest
+```
+
+A binary built this way reports its module version, but `twi version` shows
+the revision as `unknown` (for example `twi v0.19.0 (unknown)`), because a
+module download carries no Git metadata.
 
 Pick the artifact that matches your OS and CPU. There are no package-manager
 manifests, signing, notarization, or registry publishing steps in this release

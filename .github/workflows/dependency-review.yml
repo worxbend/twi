@@ -1,12 +1,16 @@
 name: Scheduled dependency review
 on:
   schedule:
+    # Weekly: dependency-review and published-binary.
     - cron: '17 7 * * 1'
+    # Monthly: reproducible-release.
+    - cron: '41 7 1 * *'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   dependency-review:
+    if: github.event.schedule != '41 7 1 * *'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -14,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       # No cache: the review downloads and verifies every module afresh.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
@@ -36,13 +40,14 @@ jobs:
   # The latest release was built with the toolchain and modules of its day;
   # this catches a vulnerability published since then.
   published-binary:
+    if: github.event.schedule != '41 7 1 * *'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
@@ -53,11 +58,68 @@ jobs:
       - name: Scan the published binary for vulnerabilities
         run: go tool govulncheck -mode=binary "$RUNNER_TEMP/release/twi_linux_amd64"
 
+  # Rebuilds the latest release's twi_linux_amd64 from a clean checkout of
+  # its tag with that tag's toolchain, and requires the published asset's
+  # exact bytes (docs/release.md, "Reproduce a release").
+  reproducible-release:
+    if: github.event.schedule != '17 7 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Find the latest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          case "$tag" in
+          v[0-9]*) echo "tag=$tag" >> "$GITHUB_OUTPUT" ;;
+          *) echo "::error::unexpected latest release tag: $tag" >&2; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.latest.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The binary goes outside the checkout: an untracked file would make
+      # the build information record a modified source tree.
+      - name: Rebuild the release binary
+        env:
+          RELEASE_TAG: ${{ steps.latest.outputs.tag }}
+        run: |
+          set -eu
+          GOTOOLCHAIN=$(awk '$1 == "toolchain" { print $2; exit }' go.mod)
+          test -n "$GOTOOLCHAIN"
+          export GOTOOLCHAIN
+          go version
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags "-s -w -X github.com/worxbend/twi/internal/cli.buildVersion=$RELEASE_TAG" \
+            -o "$RUNNER_TEMP/rebuilt/twi_linux_amd64" ./cmd/twi
+      - name: Compare with the published binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.latest.outputs.tag }}
+        run: |
+          set -eu
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern twi_linux_amd64 --dir "$RUNNER_TEMP/published"
+          published=$(sha256sum < "$RUNNER_TEMP/published/twi_linux_amd64")
+          rebuilt=$(sha256sum < "$RUNNER_TEMP/rebuilt/twi_linux_amd64")
+          echo "published $RELEASE_TAG twi_linux_amd64: $published"
+          echo "rebuilt   $RELEASE_TAG twi_linux_amd64: $rebuilt"
+          if [ "$published" != "$rebuilt" ]; then
+            echo "::error::the published $RELEASE_TAG twi_linux_amd64 does not reproduce" >&2
+            exit 1
+          fi
+
   # A scheduled failure would otherwise only reach whoever reads the Actions
   # tab. Keep one open issue: comment on it while it is open, open a new one
   # once it has been closed.
   report-failure:
-    needs: [dependency-review, published-binary]
+    needs: [dependency-review, published-binary, reproducible-release]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -79,6 +141,6 @@ jobs:
             gh issue create --title "$TITLE" --body-file - <<EOF
           The scheduled dependency review failed: $RUN_URL
 
-          The failed job and step say what to fix: a reachable vulnerability in the source or in the latest release binary, a toolchain or SQLite driver pin that no longer matches, or an action tag that moved. Close this issue once a scheduled run passes again.
+          The failed job and step say what to fix: a reachable vulnerability in the source or in the latest release binary, a toolchain or SQLite driver pin that no longer matches, an action tag that moved, or a latest release that no longer rebuilds to its published bytes. Close this issue once a scheduled run passes again.
           EOF
           fi

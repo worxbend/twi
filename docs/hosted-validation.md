@@ -46,8 +46,9 @@ gh run list --repo worxbend/twi --branch codex/plan-validation-YYYYMMDD-HHMMSS
 gh run watch RUN_ID --repo worxbend/twi --exit-status
 ```
 
-Its publishing steps require a tag/branch push event; manual validation does not
-satisfy those conditions. Do not dispatch a tag or create a release for testing.
+It publishes only when dispatched with `-f publish=edge` or `-f publish=stable`;
+the default, `publish=none`, only builds. Do not dispatch a tag or create a
+release for testing.
 Credentials used to authenticate the GitHub operation stay in the host's existing
 credential manager; they are never added to the snapshot.
 

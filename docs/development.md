@@ -99,9 +99,11 @@ and `package`, so a failing vulnerability scan does not hide the test results.
 Their job ids are the check names; keep them stable. `lint` also runs
 `git diff --check` over the pull request against its base, or over the pushed
 commits; `git diff --check origin/main...HEAD` does the same for a local
-branch. After the unit tests, `test` runs the root-only private-file ownership
-tests in `internal/privatefs` and `internal/storage`, whose test binaries run
-under `sudo` (ADR 0013).
+branch. On a pull request that changes `.github/workflows`, `lint` also checks
+each action pin against its upstream tag
+(`scripts/verify-action-pins.py --online`). After the unit tests, `test` runs
+the root-only private-file ownership tests in `internal/privatefs` and
+`internal/storage`, whose test binaries run under `sudo` (ADR 0013).
 
 Three more jobs never block a merge:
 
@@ -121,12 +123,17 @@ dispatched by hand, checks the toolchain and SQLite driver pins, lists
 available module updates (`go list -m -u all`), runs govulncheck over the
 source, verifies the action pins against their upstream tags
 (`scripts/verify-action-pins.py --online`), and scans the latest release's
-`twi_linux_amd64` with govulncheck's binary mode. When a scheduled run fails,
-its `report-failure` job, the only job with `issues: write`, comments the run
-URL on the open "Scheduled dependency review failed" issue or opens one.
+`twi_linux_amd64` with govulncheck's binary mode. On the 1st of every month,
+and on manual dispatch, its `reproducible-release` job rebuilds the latest
+release's `twi_linux_amd64` from its tag and requires the published bytes
+([Reproduce a release](release.md#reproduce-a-release)). When a scheduled run
+fails, its `report-failure` job, the only job with `issues: write`, comments
+the run URL on the open "Scheduled dependency review failed" issue or opens
+one.
 
-Only the snap build and the tag release workflow run separately. Credentialed
-Twitch chat stays a manual check.
+Only the snap build, monthly and on manual dispatch, and the tag release
+workflow run separately ([Release packaging](release.md)). Credentialed Twitch
+chat stays a manual check.
 
 To run the release dry-run locally (CI tags its image `twi:ci` instead):
 

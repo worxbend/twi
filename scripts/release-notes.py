@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
-"""Extract a tagged release's exact changelog section without shell evaluation."""
+"""Extract a tagged release's changelog section without shell evaluation; a prerelease without one gets [Unreleased]."""
 import argparse
 from pathlib import Path
 import re
 
 
+def section(changelog, name):
+    """Return the stripped body of the `## [name]` section, or None without one."""
+    match = re.search(r'^## \[' + re.escape(name) + r'\][^\n]*\n(?P<body>.*?)(?=^## \[|\Z)', changelog, re.MULTILINE | re.DOTALL)
+    return match['body'].strip() if match else None
+
+
 def release_notes(changelog, tag):
     if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?', tag):
         raise ValueError('release tag must be a semantic version prefixed with v')
-    version = re.escape(tag[1:])
-    match = re.search(r'^## \[' + version + r'\][^\n]*\n(?P<body>.*?)(?=^## \[|\Z)', changelog, re.MULTILINE | re.DOTALL)
-    if not match or not match['body'].strip():
+    body = section(changelog, tag[1:])
+    if body is None and '-' in tag:
+        # A prerelease such as v0.20.0-rc.1 comes before its dated section.
+        body = section(changelog, 'Unreleased')
+    if not body:
         raise ValueError('tagged release has no changelog notes')
-    return match['body'].strip() + '\n'
+    return body + '\n'
 
 
 def main():
