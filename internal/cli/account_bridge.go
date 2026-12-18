@@ -2,36 +2,22 @@ package cli
 
 import (
 	"context"
-	"time"
 
-	"github.com/worxbend/twi/internal/auth"
 	acct "github.com/worxbend/twi/internal/cli/account"
-	"github.com/worxbend/twi/internal/credentials"
-	"github.com/worxbend/twi/internal/paths"
 )
 
 func accountHooks(r *runner) acct.Hooks {
 	return acct.Hooks{
-		Environ: r.environ,
-		Store: func(name string) (credentials.Store, error) {
-			return r.credentialStore(name)
-		},
-		Lock: func(ctx context.Context, store credentials.Store, action func() error) error {
-			return r.lockCredentials(ctx, store, action)
-		},
-		ListAccounts: func(env paths.Env) ([]string, []error, error) {
-			return r.listAccounts(env)
-		},
-		Revoke:        r.tokenEndpoint,
-		NewLoginFlow:  func() auth.LoginFlow { return r.newLoginFlow() },
-		NewDeviceFlow: func() auth.DeviceLoginFlow { return r.newDeviceLoginFlow() },
-		NewLoginContext: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
-			return r.newLoginContext(ctx, d)
-		},
+		Environ:           r.environ,
+		Store:             r.credentialStore,
+		Lock:              r.lockCredentials,
+		ListAccounts:      r.listAccounts,
+		Revoke:            r.tokenEndpoint,
+		NewLoginFlow:      r.newLoginFlow,
+		NewDeviceFlow:     r.newDeviceLoginFlow,
+		NewLoginContext:   r.newLoginContext,
 		NewCallbackWaiter: r.newLoginCallbackWaiter,
-		OpenBrowser: func(ctx context.Context, targetURL string) error {
-			return r.openLoginBrowser(ctx, targetURL)
-		},
+		OpenBrowser:       r.openLoginBrowser,
 	}
 }
 

@@ -15,29 +15,16 @@ import (
 // an int. cmd/twi owns 130 and 143 (SIGINT, SIGTERM). The values live in parse.
 type exitCode = parse.Code
 
+// The contract text of each status is on its constant in cli/parse/codes.go.
 const (
-	// exitOK: "Successful bounded read, normal EOF, or all requested sends
-	// accepted/validated."
-	exitOK = parse.OK
-	// exitInternal: "Unexpected internal failure."
-	exitInternal = parse.Internal
-	// exitUsage: "Invalid arguments, record syntax, or option combination
-	// before any successful send."
-	exitUsage = parse.Usage
-	// exitAuth: "Missing/invalid credentials or required authorization."
-	exitAuth = parse.Auth
-	// exitUnavailable: "Network/readiness failure, exhausted reconnect
-	// policy, or unknown send outcome."
-	exitUnavailable = parse.Unavailable
-	// exitRejected: "Explicit send rejection, including configured
-	// fail-fast rate refusal."
-	exitRejected = parse.Rejected
-	// exitCoverage: "History/capture coverage or cursor validity failure."
-	exitCoverage = parse.Coverage
-	// exitLocalIO: "Local input/output, checkpoint, or storage failure."
-	exitLocalIO = parse.LocalIO
-	// exitPartialBatch: "Mixed producer batch: at least one success and at
-	// least one failed/unknown/unprocessed record due to failure."
+	exitOK           = parse.OK
+	exitInternal     = parse.Internal
+	exitUsage        = parse.Usage
+	exitAuth         = parse.Auth
+	exitUnavailable  = parse.Unavailable
+	exitRejected     = parse.Rejected
+	exitCoverage     = parse.Coverage
+	exitLocalIO      = parse.LocalIO
 	exitPartialBatch = parse.PartialBatch
 )
 
