@@ -98,6 +98,15 @@ no_output() {
 	fi
 }
 
+# gofmt_sources: gofmt -s -l over the Go files git tracks or would add, so
+# git-ignored directories such as .gomodcache/ and tmp/, which gofmt would
+# walk, stay out. A tracked file deleted from the working tree is skipped.
+gofmt_sources() {
+	git ls-files -z --cached --others --exclude-standard -- '*.go' >"$work/go-files" || return
+	xargs -0 sh -c 'for f do [ ! -e "$f" ] || printf "%s\0" "$f"; done' sh <"$work/go-files" |
+		xargs -0 gofmt -s -l
+}
+
 stage_lint() {
 	scripts/check-toolchain.sh
 	scripts/check-sqlite-libc.sh
@@ -106,7 +115,7 @@ stage_lint() {
 	python3 scripts/check-site.py site/index.html
 	node scripts/walkthrough_pressed_test.js
 	go mod tidy -diff
-	no_output gofmt -s -l .
+	no_output gofmt_sources
 	no_output go fix -diff ./...
 	go vet ./...
 	GOOS=windows GOARCH=amd64 go vet ./...

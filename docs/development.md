@@ -61,7 +61,7 @@ scripts/check.sh all
 
 | Stage | What it runs |
 | --- | --- |
-| `lint` | Repository checks: the toolchain pin (`scripts/check-toolchain.sh`), the SQLite driver pins (`scripts/check-sqlite-libc.sh`, see [Updating dependencies](#updating-dependencies)), the action pins (`scripts/verify-action-pins.py`), the workflow permissions (`scripts/check-workflow-permissions.py`), the site references, Markdown links and anchors, and the docs index, which must link every `docs/*.md` page (`scripts/check-site.py`) and the walkthrough controls (`scripts/walkthrough_pressed_test.js`, which needs Node.js). Go checks: `go mod tidy`, `gofmt -s` and `go fix` change nothing; `go vet` for the host and for `GOOS=windows`; staticcheck, then a `U1000`-only run without tests; deadcode reports nothing. Uncommitted changes pass `git diff --check`. |
+| `lint` | Repository checks: the toolchain pin (`scripts/check-toolchain.sh`), the SQLite driver pins (`scripts/check-sqlite-libc.sh`, see [Updating dependencies](#updating-dependencies)), the action pins (`scripts/verify-action-pins.py`), the workflow permissions (`scripts/check-workflow-permissions.py`), the site references, Markdown links and anchors, and the docs index, which must link every `docs/*.md` page (`scripts/check-site.py`) and the walkthrough controls (`scripts/walkthrough_pressed_test.js`, which needs Node.js). Go checks: `go mod tidy`, `gofmt -s` (over the Go files git tracks or would add, so ignored caches such as `.gomodcache/` stay out) and `go fix` change nothing; `go vet` for the host and for `GOOS=windows`; staticcheck, then a `U1000`-only run without tests; deadcode reports nothing. Uncommitted changes pass `git diff --check`. |
 | `test` | `go test -count=1 -shuffle=on ./...` |
 | `race` | `go test -count=1 -race ./...` |
 | `vuln` | govulncheck over `./...` |
@@ -93,9 +93,11 @@ newline, and leaves the bytes of `testdata` files alone.
 ### CI jobs
 
 `.github/workflows/ci.yml` runs on pull requests, on pushes to `main` and on
-manual dispatch. A new push to a pull request cancels the run it replaces.
-The gate is five parallel jobs, one per stage: `lint`, `test`, `race`, `vuln`
-and `package`, so a failing vulnerability scan does not hide the test results.
+manual dispatch. A new push to a pull request cancels the run it replaces;
+runs on `main` and manual dispatches never wait for or cancel one another, so
+every pushed commit gets its own results. The gate is five parallel jobs, one
+per stage: `lint`, `test`, `race`, `vuln` and `package`, so a failing
+vulnerability scan does not hide the test results.
 Their job ids are the check names; keep them stable. `lint` also runs
 `git diff --check` over the pull request against its base, or over the pushed
 commits; `git diff --check origin/main...HEAD` does the same for a local
@@ -112,9 +114,11 @@ Three more jobs never block a merge:
   required checks, once it has passed on every `main` run for two weeks.
 - `go-next` builds, vets, runs the tests and checks `go fix -diff` with the
   next Go release candidate (`GOTOOLCHAIN=go1.28rc1`). The candidate's
-  `go fix` may propose rewrites that the pinned toolchain's does not; apply
-  them with the toolchain bump or in a change of their own. Delete the job
-  once Go 1.28.0 is stable and the ADR 0006 toolchain bump to it has landed.
+  `go fix` may propose rewrites that the pinned toolchain's does not. Apply
+  one in a change of its own as soon as the pinned toolchain has the API it
+  uses, so the job stays green; only a rewrite that needs the new release
+  waits for the toolchain bump. Delete the job once Go 1.28.0 is stable and
+  the ADR 0006 toolchain bump to it has landed.
 - `perf-evidence` compares benchmarks with the base commit
   ([TUI performance](tui-performance.md#ci-performance-evidence)).
 

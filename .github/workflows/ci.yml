@@ -10,10 +10,13 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older run; a started run on main
-# is never cancelled.
+# A new push to a pull request cancels its older run. Every other run has a
+# group of its own (its run id), so pushes to main and manual dispatches
+# neither wait for nor cancel each other. In a shared group GitHub would hold
+# a new run as pending until the running one finished, and cancel any older
+# pending run, whose commit would then get no results.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # scripts/check.sh also clears these and uses its own XDG directories; the
@@ -61,10 +64,11 @@ jobs:
       - name: Lint
         run: scripts/check.sh lint
 
+      # The steps below run even after a failure, so the job reports each.
       # Lint checks the pins' form; a pull request that changes a workflow
       # also checks each pinned tag upstream, as the weekly review does.
       - name: Verify action pins against their upstream tags
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
           if git diff --quiet "origin/${GITHUB_BASE_REF}...HEAD" -- .github/workflows; then
             echo "no workflow changes"
@@ -73,6 +77,7 @@ jobs:
           fi
 
       - name: Diff whitespace check
+        if: ${{ !cancelled() }}
         env:
           BEFORE_SHA: ${{ github.event.before }}
         run: |
@@ -227,8 +232,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: go test ./...
 
-      # The new release's go fix may propose rewrites the pinned one does not;
-      # apply them with the toolchain bump or in their own change.
+      # The new release's go fix may propose rewrites the pinned one does not.
+      # Apply one in its own change as soon as the pinned toolchain has the
+      # API it uses, so this job stays green; only a rewrite that needs the
+      # new release waits for the toolchain bump.
       - name: go fix
         if: ${{ !cancelled() }}
         run: |
@@ -265,14 +272,21 @@ jobs:
         run: mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/perf"
 
       # Pull requests compare with their base, pushes with the commit before
-      # the push; with neither, only this commit runs.
+      # the push; with neither, or when that commit is not in the clone (a
+      # force push) or does not build, only this commit runs. The title names
+      # the base bench-compare.sh measured, not the one asked for.
       - name: Compare TUI and history benchmarks with the base
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           scripts/bench-compare.sh "$RUNNER_TEMP/perf" "$BASE_SHA"
+          if [ -s "$RUNNER_TEMP/perf/base-commit" ]; then
+            title="base $(cat "$RUNNER_TEMP/perf/base-commit") against $GITHUB_SHA"
+          else
+            title="$GITHUB_SHA only, no base measured"
+          fi
           {
-            echo "### Benchmarks: base ${BASE_SHA:-none} against $GITHUB_SHA"
+            echo "### Benchmarks: $title"
             echo
             echo '```'
             cat "$RUNNER_TEMP/perf/benchstat.txt"
@@ -297,6 +311,7 @@ jobs:
           name: perf-evidence
           path: |
             ${{ runner.temp }}/perf/base.txt
+            ${{ runner.temp }}/perf/base-commit
             ${{ runner.temp }}/perf/head.txt
             ${{ runner.temp }}/perf/benchstat.txt
             ${{ runner.temp }}/perf/budgets.txt

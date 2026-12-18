@@ -236,11 +236,11 @@ func TestSidebarCloseAffordanceAlignsWithMouseHitTest(t *testing.T) {
 	rowLine := lines[1]
 	// The row's own connection mark can be a ✕ too; the affordance is the
 	// last one, against the border.
-	at := strings.LastIndex(rowLine, chrome.SidebarClose)
-	if at < 0 {
+	before, _, ok := strings.CutLast(rowLine, chrome.SidebarClose)
+	if !ok {
 		t.Fatalf("selected sidebar row missing close affordance: %q", rowLine)
 	}
-	glyphStart := termtext.Width(rowLine[:at])
+	glyphStart := termtext.Width(before)
 	glyphWidth := termtext.Width(chrome.SidebarClose)
 	rowY := layout.tabBarHeight + layout.statusHeight + 1
 

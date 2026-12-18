@@ -6,10 +6,11 @@
 #
 # Usage: scripts/bench-compare.sh OUT_DIR [BASE]
 #
-# Writes OUT_DIR/head.txt and OUT_DIR/benchstat.txt, plus OUT_DIR/base.txt when
-# BASE names a commit that is present here and builds; otherwise only the
-# working tree runs. TWI_BENCH_ROUNDS (default 6) and TWI_BENCH_TIME (default
-# 1s) set the number of rounds and -benchtime.
+# Writes OUT_DIR/head.txt and OUT_DIR/benchstat.txt. When BASE names a commit
+# that is present here and builds, it also writes OUT_DIR/base.txt and
+# OUT_DIR/base-commit, the full id of the commit measured; otherwise only the
+# working tree runs and neither file exists. TWI_BENCH_ROUNDS (default 6) and
+# TWI_BENCH_TIME (default 1s) set the number of rounds and -benchtime.
 set -eu
 
 # benchstat runs pinned through go run, so its modules stay out of go.mod.
@@ -74,7 +75,10 @@ elif [ -n "$base" ]; then
 fi
 build head "$repo"
 
-rm -f "$out/base.txt" "$out/head.txt" "$out/benchstat.txt"
+rm -f "$out/base.txt" "$out/base-commit" "$out/head.txt" "$out/benchstat.txt"
+if [ "$sides" != head ]; then
+	git -C "$tree" rev-parse HEAD >"$out/base-commit"
+fi
 i=0
 while [ "$i" -lt "$rounds" ]; do
 	i=$((i + 1))
