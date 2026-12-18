@@ -23,7 +23,7 @@ import (
 )
 
 func (w wiring) newProducerDelivery(ctx context.Context, cfg config.Config, status credentials.Resolution, s cli.DeliverySettings) (*producer.Service, error) {
-	if s.Auth == "app" {
+	if s.Auth == automation.AuthorizationApp {
 		return w.newAppProducerDelivery(ctx, cfg, s)
 	}
 	return newUserProducerDelivery(ctx, w.deliveryAuth(cfg, status, s), helix.ClientConfig{ClientID: cfg.Twitch.ClientID, Endpoint: w.endpoints.helix}, irc.ProducerConfig{Quota: w.quota}, s)
@@ -54,8 +54,7 @@ func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, 
 		return nil, err
 	}
 	hc = helixSendConfig(hc, manager.Token, s)
-	config := producer.Config{Auth: manager, RoleProof: moderatorProof{manager, helix.NewModeratedChannelsClient(hc)}, LookupTimeout: s.ConnectTimeout, RefreshTimeout: s.RequestTimeout,
-		Resolver: channelResolver{helix.NewUsersClient(hc)}, Quota: sendPermits{ic.Quota, s}, Sender: helixSender{client: helix.NewSendChatClient(hc)}}
+	config := producerConfig(manager, moderatorProof{manager, helix.NewModeratedChannelsClient(hc)}, hc, ic.Quota, s)
 	if s.Transport == automation.TransportIRC {
 		ic.Login, ic.Token = manager.Identity().Login, manager.Token
 		session, err := irc.NewProducer(ctx, ic)
@@ -67,11 +66,21 @@ func newUserProducerDelivery(ctx context.Context, manager *runtimeauth.Manager, 
 	return producer.New(config)
 }
 
+// producerConfig is the producer configuration both deliveries start from:
+// auth and proof, s's lookup and refresh timeouts, channel lookup and sends
+// over Helix client hc, and pacing by quota. An IRC delivery replaces the
+// sender; an app-token delivery adds its destination check.
+func producerConfig(auth producer.Authorization, proof producer.RoleProof, hc helix.ClientConfig, quota *sendquota.Store, s cli.DeliverySettings) producer.Config {
+	return producer.Config{Auth: auth, RoleProof: proof, LookupTimeout: s.ConnectTimeout, RefreshTimeout: s.RequestTimeout,
+		Resolver: channelResolver{helix.NewUsersClient(hc)}, Quota: sendPermits{quota, s},
+		Sender: helixSender{helix.NewSendChatClient(hc), s.ForSourceOnly()}}
+}
+
 // helixSendConfig is hc with the producer's token and request timeout. With
 // --rate-limit fail a rejected Helix request fails at once, without a retry.
 func helixSendConfig(hc helix.ClientConfig, token func() string, s cli.DeliverySettings) helix.ClientConfig {
 	hc.OAuthTokenSource, hc.RequestTimeout = token, s.RequestTimeout
-	if s.Rate == "fail" {
+	if s.Rate == cli.RateFail {
 		hc.RetryPolicy = &helix.RetryPolicy{Wait: false}
 	}
 	return hc
@@ -122,8 +131,9 @@ func (w wiring) newAppProducerDelivery(ctx context.Context, cfg config.Config, s
 	if err != nil {
 		return nil, err
 	}
-	return producer.New(producer.Config{Auth: manager, AuthorizeDestination: manager.AuthorizeDestination, RoleProof: manager, LookupTimeout: s.ConnectTimeout, RefreshTimeout: s.RequestTimeout,
-		Resolver: channelResolver{users}, Quota: sendPermits{w.quota, s}, Sender: helixSender{helix.NewSendChatClient(hc), s.ForSourceOnly()}})
+	config := producerConfig(manager, manager, hc, w.quota, s)
+	config.AuthorizeDestination = manager.AuthorizeDestination
+	return producer.New(config)
 }
 
 // channelResolver is the producer Resolver over Helix user lookup.
@@ -155,7 +165,7 @@ func (q sendPermits) PermitRole(ctx context.Context, account, channel string, ro
 		Account:  account,
 		Channel:  channel,
 		Role:     quota,
-		Policy:   sendquota.FailFastIf(q.settings.Rate == "fail"),
+		Policy:   sendquota.FailFastIf(q.settings.Rate == cli.RateFail),
 		Interval: q.settings.MinInterval,
 	})
 	if errors.Is(err, sendquota.ErrLimited) {

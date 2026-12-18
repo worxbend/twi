@@ -2,8 +2,8 @@ package automation
 
 import "testing"
 
-// TestWireValues pins the published and persisted transport and record
-// discriminator strings.
+// TestWireValues pins the published and persisted transport, authorization
+// and record discriminator strings.
 func TestWireValues(t *testing.T) {
 	tests := []struct {
 		name string
@@ -13,6 +13,8 @@ func TestWireValues(t *testing.T) {
 		{"TransportIRC", string(TransportIRC), "irc"},
 		{"TransportEventSub", string(TransportEventSub), "eventsub"},
 		{"TransportHelix", string(TransportHelix), "helix"},
+		{"AuthorizationUser", string(AuthorizationUser), "user"},
+		{"AuthorizationApp", string(AuthorizationApp), "app"},
 		{"RecordTypeMessage", RecordTypeMessage, "message"},
 		{"RecordTypeNotice", RecordTypeNotice, "notice"},
 		{"RecordTypeUserNotice", RecordTypeUserNotice, "user_notice"},

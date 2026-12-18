@@ -248,7 +248,7 @@ func TestAcknowledgedSenderMapsOutcomes(t *testing.T) {
 		{name: "quota failure", quota: errors.New("journal unreadable"), wantText: "Twitch send rejected: send permit unavailable"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			delivery, err := producer.New(producer.Config{Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
+			delivery, err := producer.New(producer.Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: transportAuth{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
 				Quota: permitFunc(func(context.Context, string, string, producer.Role) error { return tt.quota }),
 				Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 					return producer.Acknowledgement{MessageID: "m1", Sent: true}, nil
@@ -274,9 +274,11 @@ func TestAcknowledgedSenderMapsOutcomes(t *testing.T) {
 func newClosingDelivery(t *testing.T, closed *int) *producer.Service {
 	t.Helper()
 	delivery, err := producer.New(producer.Config{
-		Auth:     transportAuth{},
-		Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
-		Quota:    permitFunc(func(context.Context, string, string, producer.Role) error { return nil }),
+		Auth:           transportAuth{},
+		LookupTimeout:  30 * time.Second,
+		RefreshTimeout: 15 * time.Second,
+		Resolver:       resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
+		Quota:          permitFunc(func(context.Context, string, string, producer.Role) error { return nil }),
 		Sender: sendFunc(func(context.Context, producer.Request) (producer.Acknowledgement, error) {
 			return producer.Acknowledgement{Sent: true}, nil
 		}),

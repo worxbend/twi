@@ -137,6 +137,13 @@ report their build revision and `development` unless an explicit version is supp
   walking the channel from the oldest stored record: at 50,000 messages a
   `--last 10` tail reads 44 database pages instead of 263. Results and their
   order are unchanged.
+- **`twi produce` names the mode flag it rejects:** an invalid `--transport`,
+  `--auth`, `--shared-chat`, `--input-format`, `--delimiter`, `--on-error` or
+  `--rate-limit` value now reports that flag and its accepted words, such as
+  `--rate-limit must be wait or fail`, instead of "unsupported producer
+  option" or the combined transport and auth message. It is still an
+  `invalid_arguments` diagnostic in the chosen `--diagnostic-format`, and the
+  exit status is still 2.
 
 ### Added
 

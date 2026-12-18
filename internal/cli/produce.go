@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,16 +30,16 @@ var errRecordTooLarge = errors.New("input record exceeds 64 KiB")
 
 type producerAuth struct {
 	transport   automation.Transport
-	authMode    string
+	authMode    automation.Authorization
 	senderLogin string
-	sharedChat  string
+	sharedChat  SharedChat
 }
 
 type producerInput struct {
 	messages    parse.StringList
 	files       parse.StringList
-	inputFormat string
-	delimiter   string
+	inputFormat InputFormat
+	delimiter   Delimiter
 	reply       string
 	action      bool
 	skipEmpty   bool
@@ -49,8 +50,8 @@ type producerOptions struct {
 	dataOptions
 	producerAuth
 	producerInput
-	onError  string
-	rate     string
+	onError  OnError
+	rate     RateMode
 	dryRun   bool
 	interval time.Duration
 	timeout  time.Duration
@@ -60,18 +61,18 @@ type producerOptions struct {
 func addProducerFlags(fs *flag.FlagSet, o *producerOptions) {
 	dataflags.AddFlags(fs, &o.dataOptions, false)
 	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportHelix), "send transport: helix or explicit unconfirmed irc")
-	fs.StringVar(&o.authMode, "auth", "user", "authorization: user or app")
+	fs.StringVar((*string)(&o.authMode), "auth", string(automation.AuthorizationUser), "authorization: user or app")
 	fs.StringVar(&o.senderLogin, "sender", "", "explicit app-token sender login")
-	fs.StringVar(&o.sharedChat, "shared-chat", "", "app-token delivery: source or all (default source)")
+	fs.StringVar((*string)(&o.sharedChat), "shared-chat", "", "app-token delivery: source or all (default source)")
 	fs.BoolVar(&o.action, "action", false, "IRC action message; requires --transport irc")
 	fs.Var(&o.messages, "message", "explicit message; repeatable")
 	fs.Var(&o.messages, "m", "explicit message; repeatable")
 	fs.Var(&o.files, "file", "input file; repeatable; - for stdin")
-	fs.StringVar(&o.inputFormat, "input-format", "lines", "lines or jsonl")
-	fs.StringVar(&o.delimiter, "delimiter", "newline", "newline or nul")
+	fs.StringVar((*string)(&o.inputFormat), "input-format", string(InputLines), "lines or jsonl")
+	fs.StringVar((*string)(&o.delimiter), "delimiter", string(DelimiterNewline), "newline or nul")
 	fs.StringVar(&o.reply, "reply-to", "", "reply parent ID")
-	fs.StringVar(&o.onError, "on-error", "stop", "stop or continue")
-	fs.StringVar(&o.rate, "rate-limit", "wait", "wait or fail")
+	fs.StringVar((*string)(&o.onError), "on-error", string(OnErrorStop), "stop or continue")
+	fs.StringVar((*string)(&o.rate), "rate-limit", string(RateWait), "wait or fail")
 	fs.BoolVar(&o.skipEmpty, "skip-empty", false, "skip empty lines")
 	fs.BoolVar(&o.broadcast, "broadcast", false, "explicit multi-channel fan-out")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "validate without authentication or sending")
@@ -111,10 +112,13 @@ func validateProducerOptions(fs *flag.FlagSet, o *producerOptions) error {
 }
 
 func validateProducerAuth(a *producerAuth) error {
-	if a.transport != automation.TransportHelix && a.transport != automation.TransportIRC || a.authMode != "user" && a.authMode != "app" {
-		return errors.New("transport must be helix or irc; auth must be user or app")
+	if err := cmp.Or(
+		oneOf("--transport", a.transport, automation.TransportHelix, automation.TransportIRC),
+		oneOf("--auth", a.authMode, automation.AuthorizationUser, automation.AuthorizationApp),
+	); err != nil {
+		return err
 	}
-	if a.authMode != "app" {
+	if a.authMode != automation.AuthorizationApp {
 		if a.senderLogin != "" || a.sharedChat != "" {
 			return errors.New("sender/shared-chat options require --auth app")
 		}
@@ -124,10 +128,10 @@ func validateProducerAuth(a *producerAuth) error {
 		return errors.New("app sending requires Helix and explicit --sender")
 	}
 	if a.sharedChat == "" {
-		a.sharedChat = "source"
+		a.sharedChat = SharedChatSource
 	}
-	if a.sharedChat != "source" && a.sharedChat != "all" {
-		return errors.New("shared-chat must be source or all")
+	if err := oneOf("--shared-chat", a.sharedChat, SharedChatSource, SharedChatAll); err != nil {
+		return err
 	}
 	channel, err := twitch.ParseChannel(a.senderLogin)
 	if err != nil {
@@ -138,22 +142,27 @@ func validateProducerAuth(a *producerAuth) error {
 }
 
 func validateProducerInputOptions(o producerOptions) error {
-	if o.action && (o.transport != automation.TransportIRC || o.inputFormat == "jsonl") {
+	if o.action && (o.transport != automation.TransportIRC || o.inputFormat == InputJSONL) {
 		return errors.New("--action requires IRC lines input; JSONL uses per-record action")
 	}
 	if len(o.messages) > 0 && len(o.files) > 0 {
 		return errors.New("--message and --file are mutually exclusive")
 	}
-	if o.inputFormat != "lines" && o.inputFormat != "jsonl" || o.delimiter != "newline" && o.delimiter != "nul" || o.onError != "stop" && o.onError != "continue" || o.rate != "wait" && o.rate != "fail" {
-		return errors.New("unsupported producer option")
+	if err := cmp.Or(
+		oneOf("--input-format", o.inputFormat, InputLines, InputJSONL),
+		oneOf("--delimiter", o.delimiter, DelimiterNewline, DelimiterNUL),
+		oneOf("--on-error", o.onError, OnErrorStop, OnErrorContinue),
+		oneOf("--rate-limit", o.rate, RateWait, RateFail),
+	); err != nil {
+		return err
 	}
 	if o.timeout <= 0 || o.interval < 0 || o.duration < 0 {
 		return errors.New("invalid producer duration")
 	}
-	if o.inputFormat == "jsonl" && (o.broadcast || o.reply != "" || o.delimiter != "newline" || len(o.messages) > 0) {
+	if o.inputFormat == InputJSONL && (o.broadcast || o.reply != "" || o.delimiter != DelimiterNewline || len(o.messages) > 0) {
 		return errors.New("JSONL conflicts with broadcast, reply-to, delimiter, or message")
 	}
-	if o.inputFormat == "lines" && (len(o.Channels) == 0 || len(o.Channels) > 1 && !o.broadcast) {
+	if o.inputFormat == InputLines && (len(o.Channels) == 0 || len(o.Channels) > 1 && !o.broadcast) {
 		return errors.New("lines require one channel or explicit --broadcast")
 	}
 	if o.reply != "" && len(o.Channels) > 1 {
@@ -172,7 +181,7 @@ func validateProducerInput(raw []byte, o producerOptions) (automation.ProducerIn
 	if !utf8.Valid(raw) {
 		return input, nil, errors.New("invalid UTF-8")
 	}
-	if o.inputFormat == "jsonl" {
+	if o.inputFormat == InputJSONL {
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&input); err != nil {
@@ -196,7 +205,7 @@ func validateProducerInput(raw []byte, o producerOptions) (automation.ProducerIn
 		return input, nil, errors.New("invalid record identifier")
 	}
 	channels := []string(o.Channels)
-	if o.inputFormat == "jsonl" {
+	if o.inputFormat == InputJSONL {
 		if input.Channel == "" {
 			if len(channels) != 1 {
 				return input, nil, errors.New("JSONL requires channel or one default channel")
@@ -254,7 +263,7 @@ func (r *runner) runProduce(ctx context.Context, in invocation) exitCode {
 			dataflags.Diagnostic(stderr, o.dataOptions, "credentials_error", err)
 			return exitLocalIO
 		}
-		if strings.TrimSpace(cfg.Twitch.ClientID) == "" || o.authMode == "app" && !cfg.Twitch.ClientSecret.Present() || o.authMode != "app" && !cfg.Twitch.OAuthToken.Present() {
+		if strings.TrimSpace(cfg.Twitch.ClientID) == "" || o.authMode == automation.AuthorizationApp && !cfg.Twitch.ClientSecret.Present() || o.authMode != automation.AuthorizationApp && !cfg.Twitch.OAuthToken.Present() {
 			dataflags.Diagnostic(stderr, o.dataOptions, "credentials_missing", errors.New("producer requires OAuth token and Twitch client ID; run twi login --capability chat-send"))
 			return exitAuth
 		}

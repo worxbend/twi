@@ -35,13 +35,17 @@ func readerRequest(o dataOptions, transport automation.Transport, allowPartial b
 
 // DeliverySettings is what opening a producer delivery needs (CLI-020): Auth
 // is user or app, SharedChat (app only) source or all, Rate wait or fail.
+// Bootstrap compares them with their constants.
 //
 // Secrets, when not nil, learns the credentials a user-token delivery loads
 // and every token its refreshes install, before the delivery uses them, so
 // the caller's debug log and error output can redact them.
 type DeliverySettings struct {
 	Transport                                   automation.Transport
-	Auth, SenderLogin, SharedChat, Rate         string
+	Auth                                        automation.Authorization
+	SenderLogin                                 string
+	SharedChat                                  SharedChat
+	Rate                                        RateMode
 	MinInterval, RequestTimeout, ConnectTimeout time.Duration
 	Secrets                                     credentials.SecretSink
 }
@@ -53,8 +57,8 @@ func (o producerOptions) deliverySettings() DeliverySettings {
 
 // ForSourceOnly is an app-token send's Helix for_source_only: true unless --shared-chat all.
 func (s DeliverySettings) ForSourceOnly() *bool {
-	if s.Auth != "app" {
+	if s.Auth != automation.AuthorizationApp {
 		return nil
 	}
-	return new(s.SharedChat != "all")
+	return new(s.SharedChat != SharedChatAll)
 }

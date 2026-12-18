@@ -272,7 +272,7 @@ func (r *runner) chatSender(ctx context.Context, cfg config.Config, account stri
 // sender's Reload and Persist (CLI-005). secrets learns the tokens the
 // sender's delivery installs.
 func (d dataDeps) newAcknowledgedSender(ctx context.Context, cfg config.Config, status credentials.Resolution, secrets credentials.SecretSink) (*acknowledgedSender, error) {
-	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: "user", Rate: "wait", RequestTimeout: defaultRequestTimeout, ConnectTimeout: dataflags.DefaultConnectTimeout, Secrets: secrets})
+	delivery, err := d.openDelivery(ctx, cfg, status, DeliverySettings{Transport: automation.TransportHelix, Auth: automation.AuthorizationUser, Rate: RateWait, RequestTimeout: defaultRequestTimeout, ConnectTimeout: dataflags.DefaultConnectTimeout, Secrets: secrets})
 	if err != nil {
 		return nil, err
 	}

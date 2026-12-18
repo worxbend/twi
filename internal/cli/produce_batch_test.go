@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/config"
@@ -28,7 +29,7 @@ func fakeProduceRunner(t *testing.T, quota error, atSetup func()) *runner {
 	r := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=fake-client", "TWI_TWITCH_OAUTH_TOKEN=fake-token")
 	r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
 		atSetup()
-		return producer.New(producer.Config{Auth: transportAuth{},
+		return producer.New(producer.Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: transportAuth{},
 			Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
 			Quota:    permitFunc(func(context.Context, string, string, producer.Role) error { return quota }),
 			Sender: sendFunc(func(_ context.Context, request producer.Request) (producer.Acknowledgement, error) {

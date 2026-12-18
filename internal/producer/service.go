@@ -22,7 +22,9 @@ type Config struct {
 	Sender               Sender
 	Quota                Quota
 	// RoleProof is optional; without it, or when it errors, sends keep normal pacing.
-	RoleProof                     RoleProof
+	RoleProof RoleProof
+	// LookupTimeout bounds each broadcaster lookup, destination check and
+	// role proof; RefreshTimeout bounds a token refresh. New requires both.
 	LookupTimeout, RefreshTimeout time.Duration
 }
 
@@ -52,15 +54,14 @@ func refused(outcome Outcome, code, message string) *verdict {
 	return &verdict{status: "rejected", outcome: outcome, drop: &automation.DropReason{Code: code, Message: message}}
 }
 
+// New returns a producer over config's ports. The lookup and refresh
+// timeouts must be positive: the caller owns their defaults.
 func New(config Config) (*Service, error) {
 	if config.Auth == nil || config.Resolver == nil || config.Sender == nil || config.Quota == nil {
 		return nil, errors.New("producer requires authorization, resolver, sender, and quota ports")
 	}
-	if config.LookupTimeout <= 0 {
-		config.LookupTimeout = 30 * time.Second
-	}
-	if config.RefreshTimeout <= 0 {
-		config.RefreshTimeout = 15 * time.Second
+	if config.LookupTimeout <= 0 || config.RefreshTimeout <= 0 {
+		return nil, errors.New("producer requires positive lookup and refresh timeouts")
 	}
 	return &Service{config: config, channels: make(map[string]string)}, nil
 }

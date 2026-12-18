@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
@@ -61,7 +62,7 @@ func TestAcknowledgementAndAmbiguousSendContract(t *testing.T) {
 			t.Parallel()
 			auth := &authorization{}
 			calls, permits := 0, 0
-			service, err := New(Config{Auth: auth, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "broadcaster", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { permits++; return nil }), Sender: sendFunc(func(_ context.Context, request Request) (Acknowledgement, error) {
+			service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: auth, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "broadcaster", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { permits++; return nil }), Sender: sendFunc(func(_ context.Context, request Request) (Acknowledgement, error) {
 				calls++
 				if request.BroadcasterID != "broadcaster" || request.SenderID != "sender" || request.Reply != "parent" {
 					t.Fatalf("routing=%+v", request)
@@ -90,7 +91,7 @@ func TestFailedRefreshReportsTheRefreshError(t *testing.T) {
 	t.Parallel()
 	auth := &authorization{refreshErr: storeFailure{}}
 	calls := 0
-	service, err := New(Config{Auth: auth, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "broadcaster", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { return nil }), Sender: sendFunc(func(context.Context, Request) (Acknowledgement, error) {
+	service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: auth, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "broadcaster", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { return nil }), Sender: sendFunc(func(context.Context, Request) (Acknowledgement, error) {
 		calls++
 		return Acknowledgement{}, sendFailure(twitch.ErrSendRejected, twitch.ErrAuthFailed)
 	})})
@@ -104,7 +105,7 @@ func TestFailedRefreshReportsTheRefreshError(t *testing.T) {
 }
 func TestDeniedQuotaCannotSend(t *testing.T) {
 	t.Parallel()
-	service, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "channel", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { return ErrLimited }), Sender: sendFunc(func(context.Context, Request) (Acknowledgement, error) {
+	service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "channel", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { return ErrLimited }), Sender: sendFunc(func(context.Context, Request) (Acknowledgement, error) {
 		t.Fatal("send bypassed quota")
 		return Acknowledgement{}, nil
 	})})
@@ -118,7 +119,7 @@ func TestDeniedQuotaCannotSend(t *testing.T) {
 }
 func TestAuthorizationFailureCannotResolveOrSend(t *testing.T) {
 	t.Parallel()
-	service, err := New(Config{Auth: &authorization{validateErr: twitch.ErrAuthFailed}, Resolver: resolveFunc(func(context.Context, string) (string, error) {
+	service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: &authorization{validateErr: twitch.ErrAuthFailed}, Resolver: resolveFunc(func(context.Context, string) (string, error) {
 		t.Fatal("identity lookup before authorization")
 		return "", nil
 	}), Quota: permitFunc(func(context.Context, string, string, Role) error {
@@ -146,7 +147,7 @@ func TestQuotaRoleRequiresResolvedBroadcasterIdentity(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			calls := 0
-			service, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return test.id, nil }), Quota: permitFunc(func(_ context.Context, account, channel string, role Role) error {
+			service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return test.id, nil }), Quota: permitFunc(func(_ context.Context, account, channel string, role Role) error {
 				calls++
 				if account != "account" || channel != "selected" || role != test.role {
 					t.Fatalf("reservation account=%s channel=%s role=%s", account, channel, role)
@@ -177,7 +178,7 @@ func TestModeratorQuotaRequiresFreshPositiveProof(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			proofCalls := 0
-			service, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "other-broadcaster", nil }), RoleProof: proofFunc(func(_ context.Context, id string) (bool, error) {
+			service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "other-broadcaster", nil }), RoleProof: proofFunc(func(_ context.Context, id string) (bool, error) {
 				proofCalls++
 				if id != "other-broadcaster" {
 					t.Fatal(id)
@@ -212,7 +213,7 @@ func TestModeratorQuotaRequiresFreshPositiveProof(t *testing.T) {
 func TestDeliverChannelValidationKeepsItsContract(t *testing.T) {
 	t.Parallel()
 	var sentTo []string
-	service, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "broadcaster", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { return nil }), Sender: sendFunc(func(_ context.Context, request Request) (Acknowledgement, error) {
+	service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "broadcaster", nil }), Quota: permitFunc(func(context.Context, string, string, Role) error { return nil }), Sender: sendFunc(func(_ context.Context, request Request) (Acknowledgement, error) {
 		sentTo = append(sentTo, fmt.Sprint(request.Channel))
 		return Acknowledgement{MessageID: "message", Sent: true}, nil
 	})})
@@ -247,7 +248,7 @@ func TestDeliverValidationKeepsItsMessages(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			service, err := New(Config{AllowAction: tt.allow, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) {
+			service, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, AllowAction: tt.allow, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) {
 				t.Fatal("resolve before validation")
 				return "", nil
 			}), Quota: permitFunc(func(context.Context, string, string, Role) error { return nil }), Sender: sendFunc(func(context.Context, Request) (Acknowledgement, error) {
@@ -276,11 +277,11 @@ func TestReceiptChannelIDFollowsResolution(t *testing.T) {
 		return Acknowledgement{}, nil
 	})
 	allow := permitFunc(func(context.Context, string, string, Role) error { return nil })
-	unresolved, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "", errors.New("down") }), Quota: allow, Sender: never})
+	unresolved, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "", errors.New("down") }), Quota: allow, Sender: never})
 	if err != nil {
 		t.Fatal(err)
 	}
-	refused, err := New(Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: allow, Sender: never,
+	refused, err := New(Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: allow, Sender: never,
 		AuthorizeDestination: func(context.Context, string) error { return twitch.ErrAuthFailed }})
 	if err != nil {
 		t.Fatal(err)
@@ -294,5 +295,34 @@ func TestReceiptChannelIDFollowsResolution(t *testing.T) {
 	}
 	if deniedOutcome != OutcomeAuthFailed || denied.Channel != (automation.Channel{Login: "alpha", ID: "room"}) || denied.DropReason.Code != "app_authorization_failed" {
 		t.Fatalf("refused destination: outcome=%d receipt=%+v", deniedOutcome, denied)
+	}
+}
+
+// New takes its timeouts from the caller, which owns their defaults: a zero
+// or negative one is a wiring error, not a request for a built-in default.
+func TestNewRequiresPositiveTimeouts(t *testing.T) {
+	t.Parallel()
+	ports := Config{Auth: &authorization{}, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }),
+		Quota: permitFunc(func(context.Context, string, string, Role) error { return nil }), Sender: sendFunc(func(context.Context, Request) (Acknowledgement, error) {
+			return Acknowledgement{}, nil
+		})}
+	for _, tt := range []struct {
+		name            string
+		lookup, refresh time.Duration
+	}{
+		{"zero lookup", 0, time.Second},
+		{"zero refresh", time.Second, 0},
+		{"negative lookup", -time.Second, time.Second},
+	} {
+		config := ports
+		config.LookupTimeout, config.RefreshTimeout = tt.lookup, tt.refresh
+		if service, err := New(config); err == nil || service != nil {
+			t.Errorf("%s: New = %v, %v; want an error", tt.name, service, err)
+		}
+	}
+	config := ports
+	config.LookupTimeout, config.RefreshTimeout = time.Second, time.Second
+	if _, err := New(config); err != nil {
+		t.Fatal(err)
 	}
 }

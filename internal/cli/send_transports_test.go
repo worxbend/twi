@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/config"
@@ -42,7 +43,7 @@ func TestIRCAutomationActionUsesUnconfirmedOutcome(t *testing.T) {
 		if settings.Transport != "irc" || settings.Auth != "user" {
 			t.Fatalf("wrong transport settings=%+v", settings)
 		}
-		return producer.New(producer.Config{Auth: transportAuth{}, AllowAction: true, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, producer.Role) error { return nil }), Sender: sendFunc(func(_ context.Context, request producer.Request) (producer.Acknowledgement, error) {
+		return producer.New(producer.Config{LookupTimeout: 30 * time.Second, RefreshTimeout: 15 * time.Second, Auth: transportAuth{}, AllowAction: true, Resolver: resolveFunc(func(context.Context, string) (string, error) { return "room", nil }), Quota: permitFunc(func(context.Context, string, string, producer.Role) error { return nil }), Sender: sendFunc(func(_ context.Context, request producer.Request) (producer.Acknowledgement, error) {
 			requests++
 			if request.Text != " waves " || !request.Action || request.Channel.String() != "alpha" {
 				t.Fatalf("changed action=%+v", request)

@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -67,5 +70,56 @@ func TestDeliveryOpenDiagnosticCodeMapsNonAuthOutcomes(t *testing.T) {
 		if got := deliveryOpenDiagnosticCode(tt.code); got != tt.want {
 			t.Errorf("deliveryOpenDiagnosticCode(%v) = %q, want %q", tt.code, got, tt.want)
 		}
+	}
+}
+
+// TestProduceModeFlagsNameTheFlag pins one invalid_arguments diagnostic per
+// mode flag, written after parsing in the --diagnostic-format the command
+// line chose, naming the flag and its words (GAP2-8).
+func TestProduceModeFlagsNameTheFlag(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ flag, want string }{
+		{"--transport", "--transport must be helix or irc"},
+		{"--auth", "--auth must be user or app"},
+		{"--input-format", "--input-format must be lines or jsonl"},
+		{"--delimiter", "--delimiter must be newline or nul"},
+		{"--on-error", "--on-error must be stop or continue"},
+		{"--rate-limit", "--rate-limit must be wait or fail"},
+	} {
+		t.Run(tt.flag, func(t *testing.T) {
+			t.Parallel()
+			run := runCLI(t, newTestRunner(t), "produce", "-t", "alpha", "-m", "hi", "--dry-run", "--diagnostic-format", "jsonl", tt.flag, "bogus")
+
+			var diagnostic automation.Diagnostic
+			lines := bytes.Split(bytes.TrimSpace([]byte(run.stderr)), []byte("\n"))
+			if err := json.Unmarshal(lines[0], &diagnostic); err != nil || len(lines) != 1 {
+				t.Fatalf("stderr = %q, want one JSONL diagnostic (%v)", run.stderr, err)
+			}
+			if run.code != 2 || run.stdout != "" || diagnostic.Code != "invalid_arguments" || diagnostic.Message != tt.want {
+				t.Fatalf("exit %d, stdout %q, diagnostic %+v; want exit 2 and invalid_arguments %q", run.code, run.stdout, diagnostic, tt.want)
+			}
+		})
+	}
+	run := runCLI(t, newTestRunner(t), "produce", "-t", "alpha", "-m", "hi", "--dry-run", "--auth", "app", "--sender", "bot", "--shared-chat", "bogus")
+	if want := "invalid_arguments: --shared-chat must be source or all\n"; run.code != 2 || run.stderr != want {
+		t.Fatalf("exit %d, stderr %q; want exit 2 and %q", run.code, run.stderr, want)
+	}
+}
+
+// The mode flags default to their constants, and an app-token send reaches
+// the source channel's chat only.
+func TestProduceModeFlagDefaults(t *testing.T) {
+	t.Parallel()
+	o, err := parseProducer([]string{"-t", "alpha", "-m", "hi"}, io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.authMode != automation.AuthorizationUser || o.rate != RateWait || o.inputFormat != InputLines ||
+		o.delimiter != DelimiterNewline || o.onError != OnErrorStop || o.deliverySettings().ForSourceOnly() != nil {
+		t.Fatalf("defaults = %+v", o)
+	}
+	app, err := parseProducer([]string{"-t", "alpha", "-m", "hi", "--auth", "app", "--sender", "bot"}, io.Discard, io.Discard)
+	if err != nil || app.sharedChat != SharedChatSource || !*app.deliverySettings().ForSourceOnly() {
+		t.Fatalf("app defaults = %+v, %v", app, err)
 	}
 }

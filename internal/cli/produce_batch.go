@@ -163,7 +163,7 @@ func (b *produceBatch) record(receipt automation.SendResult, channel string, out
 	if b.firstFailure == exitOK {
 		b.firstFailure = outcome
 	}
-	return b.o.onError != "stop"
+	return b.o.onError != OnErrorStop
 }
 
 // receiptWriter renders send receipts as JSONL or as one text line each.
@@ -188,7 +188,7 @@ func (w receiptWriter) write(index int, channel string, r automation.SendResult)
 // batchRecordReader streams delimited producer records from stdin or files.
 type batchRecordReader struct {
 	stdin     io.Reader
-	delimiter string
+	delimiter Delimiter
 }
 
 // forEach calls fn on each record of each file; "-" or none is stdin.
@@ -262,12 +262,12 @@ type producerRead struct {
 	err error
 }
 
-func readProducerRecords(ctx context.Context, reader io.Reader, delimiter string, out chan<- producerRead, done chan<- struct{}) {
+func readProducerRecords(ctx context.Context, reader io.Reader, delimiter Delimiter, out chan<- producerRead, done chan<- struct{}) {
 	defer close(done)
 	defer close(out)
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 4096), maxProduceRecord+2)
-	if delimiter == "nul" {
+	if delimiter == DelimiterNUL {
 		scanner.Split(splitProducerNUL)
 	}
 	for ctx.Err() == nil && scanner.Scan() {
