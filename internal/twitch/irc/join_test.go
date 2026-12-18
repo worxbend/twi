@@ -211,7 +211,7 @@ func TestIRCClientJoinRejectsCanceledContextAndClosedClient(t *testing.T) {
 		t.Fatal("canceled Join still called lease.Add")
 	}
 
-	// Close while Join is blocked in lease.Add -> recordJoined must reject with ErrClientDisconnected.
+	// Close while Join is blocked in lease.Add -> recordJoined must reject with errSessionClosed.
 	joined := make(chan error, 1)
 	go func() { joined <- client.Join(context.Background(), "beta") }()
 	<-lease.adding
@@ -219,14 +219,14 @@ func TestIRCClientJoinRejectsCanceledContextAndClosedClient(t *testing.T) {
 	go func() { closeDone <- client.Close() }()
 	<-client.done
 	lease.unblock()
-	if err := <-joined; !errors.Is(err, gempir.ErrClientDisconnected) {
-		t.Fatalf("Join raced with Close = %v, want ErrClientDisconnected", err)
+	if err := <-joined; !errors.Is(err, errSessionClosed) {
+		t.Fatalf("Join raced with Close = %v, want errSessionClosed", err)
 	}
 	if err := <-closeDone; err != nil {
 		t.Fatalf("Close err = %v", err)
 	}
-	if err := client.Join(context.Background(), "gamma"); !errors.Is(err, gempir.ErrClientDisconnected) {
-		t.Fatalf("Join after Close = %v, want ErrClientDisconnected", err)
+	if err := client.Join(context.Background(), "gamma"); !errors.Is(err, errSessionClosed) {
+		t.Fatalf("Join after Close = %v, want errSessionClosed", err)
 	}
 	if slices.Contains(session.joinedChannels(), "beta") || slices.Contains(session.joinedChannels(), "gamma") {
 		t.Fatalf("closed client still forwarded joins: %v", session.joinedChannels())

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"slices"
 
-	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -34,7 +33,7 @@ func (c *Client) Join(ctx context.Context, channels ...string) error {
 	lease := c.channelLease
 	c.mu.RUnlock()
 	if closed {
-		return gempir.ErrClientDisconnected
+		return errSessionClosed
 	}
 	if !fits {
 		return twitch.ErrTooManyChannels
@@ -68,7 +67,7 @@ func (c *Client) recordJoined(lease *heldLease, channels []string) (chatSession,
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.isClosed() {
-		return nil, nil, gempir.ErrClientDisconnected
+		return nil, nil, errSessionClosed
 	}
 	merged := union(c.channels, channels)
 	if lease == nil && c.channelLease != nil {

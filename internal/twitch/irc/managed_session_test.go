@@ -195,7 +195,7 @@ func TestManagedAuthAndDisconnectNeverReconnectInternally(t *testing.T) {
 			if err == nil {
 				t.Fatal("disconnect accepted as success")
 			}
-			if test.auth && !errors.Is(err, gempir.ErrLoginAuthenticationFailed) {
+			if test.auth && !errors.Is(err, errLoginRejected) {
 				t.Fatalf("authentication=%v", err)
 			}
 			if dials.Load() != 1 || auth.Load() != 1 {
@@ -204,15 +204,27 @@ func TestManagedAuthAndDisconnectNeverReconnectInternally(t *testing.T) {
 		})
 	}
 }
-func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
+
+// tlsIRCListener listens on loopback with httptest's TLS certificate and
+// returns a session dial func that trusts it.
+func tlsIRCListener(t *testing.T) (net.Listener, func(context.Context) (net.Conn, error)) {
+	t.Helper()
 	fixture := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer fixture.Close()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	t.Cleanup(fixture.Close)
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", fixture.TLS.Clone())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
-	tlsListener := tls.NewListener(listener, fixture.TLS.Clone())
+	t.Cleanup(func() { listener.Close() })
+	trust := fixture.Client().Transport.(*http.Transport).TLSClientConfig
+	return listener, func(ctx context.Context) (net.Conn, error) {
+		dialer := tls.Dialer{Config: trust.Clone()}
+		return dialer.DialContext(ctx, "tcp", listener.Addr().String())
+	}
+}
+
+func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
+	tlsListener, dial := tlsIRCListener(t)
 	var serverWorkers sync.WaitGroup
 	serverWorkers.Go(func() {
 		for range 2 {
@@ -234,10 +246,7 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 	for range 2 {
 		session := newManagedSession("viewer", "oauth:test-token", nil, nil, nil)
 		session.reserve = func(context.Context, sendquota.ConnectionKind, int) error { permits.Add(1); return nil }
-		session.dial = func(ctx context.Context) (net.Conn, error) {
-			dialer := tls.Dialer{Config: fixture.Client().Transport.(*http.Transport).TLSClientConfig.Clone()}
-			return dialer.DialContext(ctx, "tcp", listener.Addr().String())
-		}
+		session.dial = dial
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		err := session.ConnectContext(ctx)
 		cancel()
@@ -248,6 +257,64 @@ func TestManagedTLSAndAuthPermitsPerReplacement(t *testing.T) {
 	serverWorkers.Wait()
 	if permits.Load() != 2 {
 		t.Fatalf("replacement auth permits=%d", permits.Load())
+	}
+}
+
+// TestClientCloseAfterServerDropOverTLS is the close that follows a server
+// drop. The session's deferred Close already closed the TLS socket, so the
+// second close in Client.Close finds net.ErrClosed, which is not a failure.
+func TestClientCloseAfterServerDropOverTLS(t *testing.T) {
+	t.Parallel()
+	listener, dial := tlsIRCListener(t)
+	var server sync.WaitGroup
+	server.Go(func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		reader := bufio.NewReader(conn)
+		for range 3 {
+			if _, err := reader.ReadString('\n'); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+		fmt.Fprint(conn, ":tmi.twitch.tv 001 viewer :Welcome\r\n")
+		if line, err := reader.ReadString('\n'); err != nil || line != "JOIN #alpha\r\n" {
+			t.Errorf("join=%q err=%v", line, err)
+		}
+	})
+	factory := func(username, token string, channels []string, onConnect func(), onMessage func(gempir.Message)) chatSession {
+		session := newManagedSession(username, token, channels, onConnect, onMessage)
+		session.dial = dial
+		session.reserve = func(context.Context, sendquota.ConnectionKind, int) error { return nil }
+		return session
+	}
+	client, err := NewClient(Config{Username: "viewer", OAuthToken: "oauth:test-token", Channels: []string{"alpha"}, sessionFactory: factory, reserveChannels: tempChannelLeases(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	events, err := client.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last twitch.Event
+	for event := range events {
+		last = event
+	}
+	server.Wait()
+	if ctx.Err() != nil {
+		t.Fatal("session outlived the server drop")
+	}
+	if last.Kind != twitch.EventConnection || last.Connection.Type != twitch.ConnectionEventDisconnect || last.Connection.Err == nil {
+		t.Fatalf("last event = %+v, want the drop reported as a failed disconnect", last)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatalf("Close after the server dropped the connection = %v, want nil", err)
 	}
 }
 

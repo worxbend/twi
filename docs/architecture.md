@@ -68,7 +68,7 @@ support package; production code must not import it.
 | `internal/chatservice` | Chat | L2 | Live transport sessions: readiness, bounded ingestion, reconnect, gap accounting. |
 | `internal/livechat` | Chat | L2 | Source and Sender ports the UI reads and sends through, the optional source capabilities the UI discovers by type assertion (`ChannelJoiner`, `ModerationSource`, `Reconnector` and the like), plus the adapters over chatservice and local history. |
 | `internal/twitch` | Chat | L1 | Chat domain model and the ports through which twi reaches Twitch. |
-| `internal/twitch/irc` | Chat | L3 | IRC adapter over go-twitch-irc. |
+| `internal/twitch/irc` | Chat | L3 | IRC adapter: twi's own managed session, with go-twitch-irc as its message parser. |
 | `internal/twitch/eventsub` | Chat | L3 | EventSub WebSocket chat reader. |
 | `internal/twitch/eventstream` | Chat | L3 | Bounded event stream shared by the IRC and EventSub adapters. Drops the oldest unread event. |
 | `internal/twitch/helix` | Chat, Broadcast metadata | L3 | Helix HTTP adapter: acknowledged send, identity, stream, metadata endpoints, and the broadcast ports. |
@@ -270,9 +270,11 @@ at once until the UI reads again, so a burst costs one wait in total. Dropped
 messages and moderation events count into the status bar's dropped counter;
 history still holds them.
 
-IRC socket lifetime is managed by twi; the maintained go-twitch-irc parser still
-normalizes wire messages. Hidden library reconnects are not allowed to bypass
-authentication permits. Control writes and joins use separate bounded queues so
+IRC socket lifetime is managed by twi. go-twitch-irc is used only as a parser
+and for its message types: `internal/twitch/irc` never runs its client, so none
+of its connection errors or hidden reconnects reach twi, and the adapter has
+its own session-closed and login-rejected errors. Reconnects are never allowed
+to bypass authentication permits. Control writes and joins use separate bounded queues so
 rate waits preserve PING/PONG handling. IRC and EventSub hand events to their
 reader through one bounded stream, `internal/twitch/eventstream`, that never
 blocks the socket goroutine: when the reader falls behind it drops the oldest

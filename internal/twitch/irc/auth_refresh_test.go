@@ -26,7 +26,7 @@ func (f *recordingSessionFactory) build(username, token string, channels []strin
 	defer f.mu.Unlock()
 	session := newFakeSession(username, token, channels, onConnect, onMessage)
 	if f.failInitial < 0 || len(f.sessions) < f.failInitial {
-		session.connectErr = gempir.ErrLoginAuthenticationFailed
+		session.connectErr = errLoginRejected
 	}
 	f.sessions = append(f.sessions, session)
 	return session

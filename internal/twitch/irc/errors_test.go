@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -15,11 +14,11 @@ import (
 // the credentials, so it must mark the error, or the app is back to guessing
 // from message text.
 func TestCredentialSafeIRCErrorAttachesSentinel(t *testing.T) {
-	err := credentialSafeError(gempir.ErrLoginAuthenticationFailed)
+	err := credentialSafeError(errLoginRejected)
 	if !twitch.IsAuthError(err) {
 		t.Fatal("credentialSafeError did not mark a login failure as an auth error")
 	}
-	if !errors.Is(err, gempir.ErrLoginAuthenticationFailed) {
+	if !errors.Is(err, errLoginRejected) {
 		t.Fatal("credentialSafeError discarded the underlying cause")
 	}
 	if !strings.Contains(err.Error(), "chat:read") {

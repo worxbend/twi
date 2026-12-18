@@ -3,7 +3,6 @@ package irc
 import (
 	"errors"
 
-	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -12,7 +11,7 @@ func credentialSafeError(err error, secrets ...secret.Secret) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, gempir.ErrLoginAuthenticationFailed) {
+	if errors.Is(err, errLoginRejected) {
 		// Joined to ErrAuthFailed so the app can classify this without
 		// inspecting the message, and to the original cause so nothing
 		// further up loses context it might need.
@@ -29,6 +28,15 @@ func credentialSafeError(err error, secrets ...secret.Secret) error {
 func redactError(value string, secrets ...secret.Secret) string {
 	return secret.NewRedactor(secrets...).RedactDisplay(value)
 }
+
+// errSessionClosed ends a connect, join or session that Close or Disconnect
+// stopped. startSession reports it as a clean close.
+var errSessionClosed = errors.New("twitch IRC session closed")
+
+// errLoginRejected ends a session whose login Twitch rejected with an
+// authentication NOTICE. connectWithAuthRefresh refreshes on it, and
+// credentialSafeError maps it to twitch.ErrAuthFailed.
+var errLoginRejected = errors.New("twitch IRC login authentication failed")
 
 // errMissingChannel rejects a send, join, or depart that names no channel.
 var errMissingChannel = errors.New("missing Twitch channel")

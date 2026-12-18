@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
@@ -35,10 +34,10 @@ func (c *Client) connectWithAuthRefresh(ctx context.Context, emit func(twitch.Ev
 		//
 		// A refresh installs a replacement session and then loops back here
 		// to connect it. A Close landing in that window disconnects the
-		// replacement -- which is not connected yet, so it reports "not
-		// open" and is treated as success -- and then this loop would open a
-		// fresh TCP and TLS session that nothing holds a reference to and
-		// nothing can ever close. Returning nil reports a clean shutdown,
+		// replacement -- which has no socket yet, so there is nothing to
+		// close and Close treats that as success -- and then this loop would
+		// open a fresh TCP and TLS session that nothing holds a reference to
+		// and nothing can ever close. Returning nil reports a clean shutdown,
 		// which is what a Close is.
 		select {
 		case <-c.done:
@@ -64,7 +63,7 @@ func (c *Client) connectWithAuthRefresh(ctx context.Context, emit func(twitch.Ev
 
 func (c *Client) connectOnceWithAuthRefresh(ctx context.Context, emit func(twitch.Event), client chatSession) error {
 	err := client.ConnectContext(ctx)
-	if !errors.Is(err, gempir.ErrLoginAuthenticationFailed) || !c.recovery.available() {
+	if !errors.Is(err, errLoginRejected) || !c.recovery.available() {
 		return err
 	}
 

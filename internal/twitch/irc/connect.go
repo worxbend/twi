@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	gempir "github.com/gempir/go-twitch-irc/v4"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -25,7 +24,7 @@ func (c *Client) Connect(ctx context.Context) (<-chan twitch.Event, error) {
 	if c.isClosed() {
 		c.mu.Unlock()
 		cancel()
-		return nil, gempir.ErrClientDisconnected
+		return nil, errSessionClosed
 	}
 	connectDone := make(chan struct{})
 	c.cancel = cancel
@@ -76,7 +75,7 @@ func installInitialLease(ctx context.Context, c *Client, lease *heldLease, lease
 		if c.isClosed() {
 			c.mu.Unlock()
 			recordLeaseErr(c, lease.Close())
-			return nil, 0, gempir.ErrClientDisconnected
+			return nil, 0, errSessionClosed
 		}
 		extra := unleasedChannels(c.channels, leased)
 		if len(extra) == 0 {
@@ -121,7 +120,7 @@ func (c *Client) startSession(ctx context.Context, lease *heldLease, emit func(t
 	defer stopMaintenance()
 
 	err := c.connectWithAuthRefresh(ctx, emit, client)
-	if err == nil || errors.Is(err, gempir.ErrClientDisconnected) || c.isClosed() {
+	if err == nil || errors.Is(err, errSessionClosed) || c.isClosed() {
 		c.logger.Log(ctx, "twitch.irc.connect.closed", slog.Bool("clean", true))
 		emit(NormalizeDisconnect(nil, c.now()))
 		return

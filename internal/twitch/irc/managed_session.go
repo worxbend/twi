@@ -90,7 +90,7 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 	}
 	if s.closed {
 		s.mu.Unlock()
-		return gempir.ErrClientDisconnected
+		return errSessionClosed
 	}
 	s.started = true
 	ctx, cancel := context.WithCancel(parent)
@@ -109,7 +109,7 @@ func (s *managedSession) ConnectContext(parent context.Context) error {
 	if s.closed {
 		s.mu.Unlock()
 		_ = conn.Close()
-		return gempir.ErrClientDisconnected
+		return errSessionClosed
 	}
 	s.conn = conn
 	s.mu.Unlock()
@@ -195,7 +195,7 @@ func sessionEnd(parsed gempir.Message) error {
 	switch message := parsed.(type) {
 	case *gempir.NoticeMessage:
 		if isAuthNoticeText(message.Message) {
-			return gempir.ErrLoginAuthenticationFailed
+			return errLoginRejected
 		}
 	case *gempir.ReconnectMessage:
 		return errors.New("twitch requested IRC reconnect")
@@ -209,7 +209,7 @@ func (s *managedSession) result(ctx context.Context, fallback error) error {
 		return s.terminal
 	}
 	if s.closed {
-		return gempir.ErrClientDisconnected
+		return errSessionClosed
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

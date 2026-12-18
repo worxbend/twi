@@ -27,10 +27,10 @@ func (c *Client) emitter() func(twitch.Event) { return *c.emit.Load() }
 // onRegistered reports a completed IRC registration on session.
 func (c *Client) onRegistered(session chatSession, emit func(twitch.Event)) {
 	// Registration is the first moment Disconnect works on this session.
-	// A Close that landed while it was still dialing found nothing open to
-	// disconnect -- gempir reports "connection is not open" and Close
-	// treats that as success -- so honor that Close now. Without this, the
-	// session would stay connected with no reference able to close it.
+	// A Close that landed while it was still dialing had no socket to
+	// close, and Close treats that as success, so honor that Close now.
+	// Without this, the session would stay connected with no reference able
+	// to close it.
 	select {
 	case <-c.done:
 		_ = session.Disconnect()

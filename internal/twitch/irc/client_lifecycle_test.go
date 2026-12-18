@@ -97,7 +97,7 @@ func TestIRCClientCloseCancelsValidateOAuthAndWaits(t *testing.T) {
 
 func TestIRCClientCloseCancelsRefreshOAuthAndWaits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		session := &fakeIRCSession{connectErr: gempir.ErrLoginAuthenticationFailed}
+		session := &fakeIRCSession{connectErr: errLoginRejected}
 		entered := make(chan struct{})
 		canceled := make(chan struct{})
 		client, err := NewClient(Config{
@@ -222,7 +222,7 @@ func TestIRCClientPostRefreshAndBareSecretRedaction(t *testing.T) {
 		calls++
 		session := newFakeSession(username, token, channels, onConnect, onMessage)
 		if calls == 1 {
-			session.connectErr = gempir.ErrLoginAuthenticationFailed
+			session.connectErr = errLoginRejected
 		} else {
 			session.connectErr = errors.New("dial \x1b[31m" + rotatedAccess + "\x1b[0m " + rotatedRefresh + " " + bareConfigured)
 		}

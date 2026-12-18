@@ -3,11 +3,10 @@ package irc
 import (
 	"context"
 	"errors"
+	"net"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	gempir "github.com/gempir/go-twitch-irc/v4"
 
 	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
@@ -171,8 +170,11 @@ func (c *Client) stop() error {
 			cancel()
 		}
 		if client != nil {
+			// A session whose socket already closed, because the server
+			// dropped it or cancellation closed it first, has nothing left
+			// to close.
 			err := client.Disconnect()
-			if !errors.Is(err, gempir.ErrConnectionIsNotOpen) {
+			if !errors.Is(err, net.ErrClosed) {
 				c.stopErr = err
 			}
 		}
