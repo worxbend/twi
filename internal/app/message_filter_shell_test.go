@@ -69,7 +69,7 @@ func TestMockShellKeyboardMessageFiltersPreserveChannelState(t *testing.T) {
 
 func TestMockShellComposerFocusedNumbersDoNotToggleMessageFilters(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 
 	for _, r := range []rune{'1', '2', '3', '4', '0'} {
 		if cmd := h.typeText(string(r)); cmd != nil {
@@ -87,7 +87,7 @@ func TestMockShellComposerFocusedNumbersDoNotToggleMessageFilters(t *testing.T) 
 
 func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
-	h.channel("example").timeline.seedSettled(filterTestMessages("example"))
+	harnessSeedSettled(h, filterTestMessages("example"))
 	h.setComposer("draft")
 	h.setReply(replyContextFromMessage(h.messages()[0]))
 	beforeReply := *h.reply()
@@ -135,8 +135,8 @@ func TestCommandPaletteTogglesAndResetsMessageFilters(t *testing.T) {
 func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 	client := livechattest.NewFake(2)
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.channel("example").timeline.seedSettled(filterTestMessages("example"))
-	h.m.focus = focusComposer
+	harnessSeedSettled(h, filterTestMessages("example"))
+	focusComposerByKey(h)
 	h.setComposer("first message")
 
 	if firstCmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); firstCmd == nil {
@@ -158,7 +158,7 @@ func TestMessageFilterTogglesPreserveActiveSendQueueAndFeedback(t *testing.T) {
 	sendState := before.state
 	feedback := before.feedback
 
-	h.m.focus = focusChat
+	leaveComposerByKey(h)
 	for _, r := range []rune{'1', '1'} {
 		if cmd := h.typeText(string(r)); cmd != nil {
 			t.Fatalf("filter toggle %q returned command %#v without asset services, want nil", r, cmd)
@@ -199,7 +199,7 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 	}
 
 	h.typeText("]")
-	if got, want := activeChannelName(h.m), "beta"; got != want {
+	if got, want := harnessActiveChannel(h), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if h.filters().Active() {
@@ -218,7 +218,7 @@ func TestMessageFiltersArePerChannelAcrossSwitching(t *testing.T) {
 	}
 
 	h.typeText("[")
-	if got, want := activeChannelName(h.m), "alpha"; got != want {
+	if got, want := harnessActiveChannel(h), "alpha"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if !h.filters().Enabled(timeline.MessageFilterMentions) {
@@ -280,7 +280,7 @@ func TestMessageFiltersKeepNarrowAndWideLayoutsCoherent(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
-			h.channel("example").timeline.seedSettled(filterTestMessages("example"))
+			harnessSeedSettled(h, filterTestMessages("example"))
 			h.filters().Toggle(timeline.MessageFilterMentions)
 
 			h.resize(tt.width, tt.height)

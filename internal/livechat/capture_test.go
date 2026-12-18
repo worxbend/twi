@@ -66,7 +66,7 @@ func (r *overflowScriptReader) Connect(ctx context.Context) (<-chan twitch.Event
 // never-ready gamma gets no row (ADR 0008 addendum rules 2-4).
 func TestServiceSourceCaptureFollowsADR0008(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "private", "chat.db")
-	store, err := sqlite.OpenWriter(path)
+	store, err := sqlite.OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func waitForState(t *testing.T, source *livechat.ServiceSource, status livechat.
 
 func storedGaps(t *testing.T, path string) []string {
 	t.Helper()
-	s, err := sqlite.Open(path)
+	s, err := sqlite.OpenContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

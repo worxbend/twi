@@ -77,7 +77,7 @@ func assertChannelHistoriesIsolated(t *testing.T, h *shellHarness) {
 	t.Helper()
 	alpha, beta := h.channel("alpha"), h.channel("beta")
 	if alpha == nil || beta == nil {
-		t.Fatalf("channel states = %#v, want alpha and beta", h.m.channels.channelNames())
+		t.Fatalf("channel states = %#v, want alpha and beta", harnessChannelNames(h))
 	}
 	if got, want := len(alpha.timeline.messages), 1; got != want {
 		t.Fatalf("alpha history length = %d, want %d: %#v", got, want, alpha.timeline.messages)
@@ -145,7 +145,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 	h := newLiveHarness(t, "alpha", cfg, livechattest.NewFake(1))
 	harnessSeedSettled(h, numberedMockMessages("alpha", 40))
 	harnessSetScroll(h, 3)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("active draft")
 
 	cmd := h.send(chatClientMessageMsg{

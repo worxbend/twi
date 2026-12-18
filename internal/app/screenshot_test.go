@@ -14,6 +14,13 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// regenerateScreenshotsCommand rewrites docs/assets/screenshots from what twi
+// draws today.
+const regenerateScreenshotsCommand = "TWI_WRITE_SCREENSHOTS=1 go test -count=1 ./internal/app -run TestWriteDocsScreenshots"
+
+// screenshotDir holds the SVG screenshots the README and the microsite use.
+var screenshotDir = filepath.Join("..", "..", "docs", "assets", "screenshots")
+
 // TestWriteDocsScreenshots regenerates the SVG terminal screenshots used by
 // the README and the microsite.
 //
@@ -21,27 +28,47 @@ import (
 // TWI_WRITE_SCREENSHOTS=1 - CI must never write into the working tree. Run it
 // with:
 //
-//	TWI_WRITE_SCREENSHOTS=1 go test ./internal/app -run TestWriteDocsScreenshots
+//	TWI_WRITE_SCREENSHOTS=1 go test -count=1 ./internal/app -run TestWriteDocsScreenshots
 //
-// Rendering the real View() rather than hand-drawing mockups means the
-// screenshots cannot drift away from what twi actually prints.
+// Rendering the real View() rather than hand-drawing mockups keeps the
+// screenshots true to what twi prints, and TestDocsScreenshotsAreCurrent
+// fails when a committed one falls behind.
 func TestWriteDocsScreenshots(t *testing.T) {
+	useUTCLocal(t)
 	if os.Getenv("TWI_WRITE_SCREENSHOTS") != "1" {
 		t.Skip("set TWI_WRITE_SCREENSHOTS=1 to regenerate docs screenshots")
 	}
 
-	outDir := filepath.Join("..", "..", "docs", "assets", "screenshots")
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll(%q) error = %v", outDir, err)
+	if err := os.MkdirAll(screenshotDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll(%q) error = %v", screenshotDir, err)
 	}
 
 	for _, shot := range screenshotScenes() {
-		svg := ansiToSVG(shot.render(t), shot.title)
-		path := filepath.Join(outDir, shot.name+".svg")
-		if err := os.WriteFile(path, []byte(svg), 0o644); err != nil {
+		path := filepath.Join(screenshotDir, shot.name+".svg")
+		if err := os.WriteFile(path, []byte(shot.svg(t)), 0o644); err != nil {
 			t.Fatalf("WriteFile(%q) error = %v", path, err)
 		}
 		t.Logf("wrote %s", path)
+	}
+}
+
+// TestDocsScreenshotsAreCurrent renders every screenshot scene the way
+// TestWriteDocsScreenshots does and compares it with the committed SVG, so
+// the docs cannot drift from what twi draws.
+func TestDocsScreenshotsAreCurrent(t *testing.T) {
+	useUTCLocal(t)
+
+	for _, shot := range screenshotScenes() {
+		t.Run(shot.name, func(t *testing.T) {
+			path := filepath.Join(screenshotDir, shot.name+".svg")
+			want, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("ReadFile(%q) error = %v; regenerate with:\n\t%s", path, err, regenerateScreenshotsCommand)
+			}
+			if shot.svg(t) != string(want) {
+				t.Fatalf("%s no longer matches what twi draws; regenerate with:\n\t%s", path, regenerateScreenshotsCommand)
+			}
+		})
 	}
 }
 
@@ -49,6 +76,12 @@ type screenshotScene struct {
 	name   string
 	title  string
 	render func(t *testing.T) string
+}
+
+// svg renders the scene as the SVG screenshot the docs embed.
+func (shot screenshotScene) svg(t *testing.T) string {
+	t.Helper()
+	return ansiToSVG(shot.render(t), shot.title)
 }
 
 func screenshotScenes() []screenshotScene {
@@ -74,7 +107,7 @@ func newScreenshotHarness(t *testing.T, theme string, layout string, width, heig
 	at := time.Date(2026, 8, 1, 20, 14, 0, 0, time.UTC)
 	now := at.Add(8 * time.Minute)
 	h := newMockHarness(t, "pixelforge", cfg, &appFakeClock{now: now})
-	h.m.width, h.m.height = width, height
+	h.resize(width, height)
 	h.m.frames.splashSkipped = true
 	// Status metrics (the live timer and pulse) move only with frame ticks.
 	// Chat ages use the injected clock until one lands; tick once at now.
@@ -137,19 +170,19 @@ func screenshotMessages(at time.Time) []twitch.ChatMessage {
 
 func sceneGrouped(t *testing.T) string {
 	h := newScreenshotHarness(t, "claude", "grouped", 132, 30)
-	return h.m.View().Content
+	return harnessDraw(h).Content
 }
 
 func sceneInline(t *testing.T) string {
 	h := newScreenshotHarness(t, "tokyo-night", "inline", 132, 30)
-	return h.m.View().Content
+	return harnessDraw(h).Content
 }
 
 func sceneMentions(t *testing.T) string {
 	h := newScreenshotHarness(t, "catppuccin-mocha", "grouped", 132, 30)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("great point @nov")
-	return h.m.View().Content
+	return harnessDraw(h).Content
 }
 
 func sceneThemePicker(t *testing.T) string {
@@ -158,5 +191,5 @@ func sceneThemePicker(t *testing.T) string {
 	for range 9 {
 		handleThemeSettingsKey(&h.m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
-	return h.m.View().Content
+	return harnessDraw(h).Content
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -13,11 +14,11 @@ import (
 	"github.com/worxbend/twi/internal/privatefs"
 )
 
-// Store is one private SQLite history file. A Store from Open or
-// OpenContext is a reader: every write returns history.ErrReadOnly. The
-// writer opens hold an exclusive cross-process lock (history.ErrWriterBusy
-// for a second writer) until Close. Methods are safe for concurrent use;
-// writes are serialized under one mutex on a single connection.
+// Store is one private SQLite history file. A Store from OpenContext is a
+// reader: every write returns history.ErrReadOnly. The writer opens hold an
+// exclusive cross-process lock (history.ErrWriterBusy for a second writer)
+// until Close. Methods are safe for concurrent use; writes are serialized
+// under one mutex on a single connection.
 type Store struct {
 	db         *sql.DB
 	path, uuid string
@@ -26,9 +27,14 @@ type Store struct {
 	schema     int
 	now        func() time.Time  // wallClock outside tests
 	appendSQL  *appendStatements // prepared for writers only
+	refreshSQL *sql.Stmt         // Refresh's query, prepared on first use
 }
 
 var errStoreClosed = errors.New("history store is closed")
+
+// errPositionNotServed is ValidatePosition's error for a position the store
+// no longer or never served.
+var errPositionNotServed = fmt.Errorf("%w: position pruned or beyond the store", history.ErrCursorExpired)
 
 // requireOpen returns s's database handle or an error if s is nil or closed.
 // It is a function, not a method, to keep Store within its method budget.
@@ -90,6 +96,10 @@ func (s *Store) Close() error {
 	defer s.mu.Unlock()
 	stmtErr := s.appendSQL.close()
 	s.appendSQL = nil
+	if s.refreshSQL != nil {
+		stmtErr = errors.Join(stmtErr, s.refreshSQL.Close())
+		s.refreshSQL = nil
+	}
 	var dbErr error
 	if s.db != nil {
 		dbErr = s.db.Close()
@@ -138,7 +148,7 @@ func (s *Store) ParseCursor(ctx context.Context, cursor string) (int64, error) {
 // high-water mark.
 func (s *Store) ValidatePosition(ctx context.Context, seq int64) error {
 	if seq < 0 {
-		return history.ErrCursorExpired
+		return errPositionNotServed
 	}
 	db, err := requireOpen(s)
 	if err != nil {
@@ -149,7 +159,7 @@ func (s *Store) ValidatePosition(ctx context.Context, seq int64) error {
 		return err
 	}
 	if (low > 0 && seq <= low) || seq > high {
-		return history.ErrCursorExpired
+		return errPositionNotServed
 	}
 	return nil
 }

@@ -134,7 +134,7 @@ func TestThemePickerClosesOnEnterAndReportsAFailedSaveLater(t *testing.T) {
 	previewed := h.m.theme
 
 	cmd := h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if h.m.overlays.active == overlayTheme {
+	if h.overlayOpen(overlayTheme) {
 		t.Fatal("theme picker still open after enter, want it closed before the save finishes")
 	}
 	if *h.m.theme != *previewed {

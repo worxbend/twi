@@ -19,7 +19,7 @@ func noticeHarness(t *testing.T) *shellHarness {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newHarness(t, newLiveModelWithClock("example", cfg, livechattest.NewFake(1), nil))
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	return h
 }
 
@@ -29,8 +29,8 @@ func noticeHarness(t *testing.T) *shellHarness {
 func TestClipInFlightLeavesComposerSendStateAlone(t *testing.T) {
 	h := noticeHarness(t)
 	useBroadcast(&h.m, "123", broadcast.Ports{Clips: &appFakeClipManager{}})
-	h.channel("example").sending.report(composerSendSucceeded, "accepted")
-	h.channel("example").composer.text = "/clip"
+	h.sending().report(composerSendSucceeded, "accepted")
+	h.setComposer("/clip")
 
 	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd == nil {
 		t.Fatal("/clip returned no command, want the clip request")
@@ -39,7 +39,7 @@ func TestClipInFlightLeavesComposerSendStateAlone(t *testing.T) {
 	if label, _ := composerStateLabel(h.m); label != "sent" {
 		t.Fatalf("composer state = %q while a clip is in flight, want the last send's %q", label, "sent")
 	}
-	if got := h.channel("example").sending.feedback; got != "accepted" {
+	if got := h.sending().feedback; got != "accepted" {
 		t.Fatalf("send feedback = %q, want the last send's %q", got, "accepted")
 	}
 	status := h.statusLine()
@@ -55,11 +55,11 @@ func TestClipInFlightLeavesComposerSendStateAlone(t *testing.T) {
 // notice is global, so it follows the user to another channel.
 func TestDisplayToggleNoticeKeepsSendFeedback(t *testing.T) {
 	h := noticeHarness(t)
-	h.channel("example").sending.report(composerSendRateLimited, "rate limited: slow down")
+	h.sending().report(composerSendRateLimited, "rate limited: slow down")
 
 	h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 
-	if got := h.channel("example").sending.feedback; got != "rate limited: slow down" {
+	if got := h.sending().feedback; got != "rate limited: slow down" {
 		t.Fatalf("send feedback = %q after a toggle, want it kept", got)
 	}
 	if got := h.notice(); got != "layout grouped" {
@@ -79,7 +79,7 @@ func TestDisplayToggleNoticeKeepsSendFeedback(t *testing.T) {
 func TestNoChannelOpenIsANotice(t *testing.T) {
 	model := emptyChannelModel(t, livechattest.NewFake(1))
 	h := newHarness(t, model)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 
 	h.press(tea.KeyPressMsg{Text: "hello"}, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -104,7 +104,7 @@ func TestComposerCapIsANotice(t *testing.T) {
 	if got := h.notice(); got != draftCappedFeedback {
 		t.Fatalf("notice = %q, want %q", got, draftCappedFeedback)
 	}
-	if got := h.channel("example").sending.feedback; got != "" {
+	if got := h.sending().feedback; got != "" {
 		t.Fatalf("send feedback = %q, want none: nothing was sent", got)
 	}
 }

@@ -135,3 +135,35 @@ func TestAccountListWarnsAboutStrayEntries(t *testing.T) {
 		t.Fatalf("stderr=%q", result.stderr)
 	}
 }
+
+// account show prints the saved identity and grants under its published
+// keys, never a token.
+func TestAccountShowPrintsIdentityWithoutSecrets(t *testing.T) {
+	t.Parallel()
+	r := newTestRunner(t)
+	store, err := storage.NewNamedCredentialStore(paths.FromEnviron(r.environ), "work")
+	if errors.Is(err, storage.ErrUnsupportedCredentialFilePlatform) {
+		t.Skipf("credential-file fallback unsupported on this platform: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	const access, refresh = "marker-access-token", "marker-refresh-token"
+	saved := auth.SavedCredential{Login: "viewer", UserID: "42", ClientID: "client-1", AccessToken: secret.NewSecret(access),
+		RefreshToken: secret.NewSecret(refresh), Scopes: []auth.Scope{auth.ScopeChatRead, auth.ScopeUserWriteChat}}
+	if err := store.SaveCredentials(context.Background(), saved); err != nil {
+		t.Fatal(err)
+	}
+
+	result := runCLI(t, r, "account", "show", "work")
+
+	want := `{"Name":"work","Login":"viewer","UserID":"42","ClientID":"client-1","Scopes":["chat:read","user:write:chat"]}` + "\n"
+	if result.code != int(exitOK) || result.stdout != want {
+		t.Fatalf("account show = %d %q, stderr %q; want 0 %q", result.code, result.stdout, result.stderr, want)
+	}
+	for _, marker := range []string{access, refresh} {
+		if strings.Contains(result.stdout+result.stderr, marker) {
+			t.Fatalf("account show printed a token: stdout %q stderr %q", result.stdout, result.stderr)
+		}
+	}
+}

@@ -16,7 +16,7 @@ import (
 func TestLiveShellClipInputCreatesClip(t *testing.T) {
 	fake := &appFakeClipManager{clip: broadcast.Clip{ID: "abc", EditURL: "https://clips.twitch.tv/abc/edit"}}
 	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	useBroadcast(&h.m, "123", broadcast.Ports{
 		Clips: fake,
 		Users: &appFakeUserLookup{users: []broadcast.UserIdentity{{UserID: "456", Login: "example"}}},
@@ -60,7 +60,7 @@ func TestLiveShellClipInputCreatesClip(t *testing.T) {
 
 func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	useBroadcast(&h.m, "", broadcast.Ports{Clips: &appFakeClipManager{}})
 	h.setComposer("/clip T-2m T-4m")
 
@@ -74,7 +74,7 @@ func TestLiveShellClipInputSurfacesParseError(t *testing.T) {
 
 func TestLiveShellClipInputUnavailableWithoutClipManager(t *testing.T) {
 	h := newLiveHarness(t, "example", config.Default(), livechattest.NewFake(1))
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("/clip")
 
 	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {

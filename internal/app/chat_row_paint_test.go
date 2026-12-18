@@ -93,7 +93,7 @@ func TestStyledRowCornerFollowsNewHead(t *testing.T) {
 	cfg.Chat.ScrollbackLimit = 2
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.resize(100, 40)
-	h.channel("alpha").timeline.seedSettled(nil)
+	harnessSeedSettled(h, nil)
 	h.send(chatArrived(namedChatMessage("alpha", "alice", "alice", "short")))
 	h.send(chatArrived(namedChatMessage("alpha", "bob", "bob", "BOBSTART "+strings.Repeat("word ", 30))))
 	before := chatRowContaining(t, h.chatRows(), "BOBSTART")

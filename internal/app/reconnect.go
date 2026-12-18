@@ -9,10 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/livechat"
 )
 
-type reconnectingChatClient interface {
-	Reconnect(context.Context) error
-}
-
 func requestReconnect(m *shellModel) tea.Cmd {
 	channel := activeChannelName(*m)
 	if m.reconnectInFlight {
@@ -26,7 +22,7 @@ func requestReconnect(m *shellModel) tea.Cmd {
 		debugConnectionState(*m, debugEventReconnectAlreadyInProgress, state)
 		return nil
 	}
-	client, ok := m.services.client.(reconnectingChatClient)
+	client, ok := m.services.client.(livechat.Reconnector)
 	if !ok {
 		state := activeChannelState(*m).status
 		state.Channel = channel

@@ -29,7 +29,7 @@ type historyRecorder struct {
 func openHistory(t *testing.T, channels ...string) *historyRecorder {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "chat.db")
-	store, err := sqlite.OpenWriter(path)
+	store, err := sqlite.OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func (h *historyRecorder) close(t *testing.T) error {
 
 func (h *historyRecorder) reader(t *testing.T) *sqlite.Store {
 	t.Helper()
-	s, err := sqlite.Open(h.path)
+	s, err := sqlite.OpenContext(t.Context(), h.path)
 	if err != nil {
 		t.Fatal(err)
 	}

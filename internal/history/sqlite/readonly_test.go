@@ -10,15 +10,16 @@ import (
 	"github.com/worxbend/twi/internal/history"
 )
 
-// TestReadOnlyStoreRefusesEveryMutator pins DATA-017: a store from Open has no
-// writer lock, so every write fails with ErrReadOnly, not a raw SQLite error.
+// TestReadOnlyStoreRefusesEveryMutator pins DATA-017: a store from
+// OpenContext has no writer lock, so every write fails with ErrReadOnly, not a
+// raw SQLite error.
 func TestReadOnlyStoreRefusesEveryMutator(t *testing.T) {
 	writer := fixture(t)
 	path := writer.path
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := Open(path)
+	reader, err := OpenContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

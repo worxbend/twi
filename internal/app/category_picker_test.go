@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"testing/synctest"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -45,27 +46,29 @@ func TestCategoryPickerReopenInvalidatesInFlightSearch(t *testing.T) {
 // handling the picker now uses: moving the highlight, or a backspace with
 // nothing left to delete, schedules no search.
 func TestCategoryPickerSearchesOnlyWhenTheQueryChanges(t *testing.T) {
-	h := newMockHarness(t, "example", config.Default(), nil)
-	useBroadcast(&h.m, "123", broadcast.Ports{
-		Channels: &appFakeChannelManager{},
-		Games:    &appFakeGameLookup{},
-	})
-	h.run(h.press(keyStreamInfoTab))
-	h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
+	synctest.Test(t, func(t *testing.T) {
+		h := newMockHarness(t, "example", config.Default(), nil)
+		useBroadcast(&h.m, "123", broadcast.Ports{
+			Channels: &appFakeChannelManager{},
+			Games:    &appFakeGameLookup{},
+		})
+		h.run(h.press(keyStreamInfoTab))
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
 
-	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyDown}); cmd != nil {
-		t.Fatal("down scheduled a command, want none")
-	}
-	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyBackspace}); cmd != nil {
-		t.Fatal("backspace on an empty query scheduled a command, want none")
-	}
-	cmd := h.press(tea.KeyPressMsg{Text: "a"})
-	if cmd == nil {
-		t.Fatal("typing scheduled no search, want a debounce")
-	}
-	if _, ok := cmd().(categoryPickerDebounceMsg); !ok {
-		t.Fatal("typing did not schedule the debounce tick")
-	}
+		if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyDown}); cmd != nil {
+			t.Fatal("down scheduled a command, want none")
+		}
+		if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyBackspace}); cmd != nil {
+			t.Fatal("backspace on an empty query scheduled a command, want none")
+		}
+		cmd := h.press(tea.KeyPressMsg{Text: "a"})
+		if cmd == nil {
+			t.Fatal("typing scheduled no search, want a debounce")
+		}
+		if _, ok := cmd().(categoryPickerDebounceMsg); !ok {
+			t.Fatal("typing did not schedule the debounce tick")
+		}
+	})
 }
 
 // TestCategoryPickerEnterCommitsTheDrawnRow covers FEAT-004: enter on a
@@ -92,27 +95,29 @@ func TestCategoryPickerEnterCommitsTheDrawnRow(t *testing.T) {
 // close path alone: a debounce tick and a search response scheduled while the
 // picker was open must both be discarded once esc closes it.
 func TestCategoryPickerEscInvalidatesInFlightWork(t *testing.T) {
-	h := newMockHarness(t, "example", config.Default(), nil)
-	useBroadcast(&h.m, "123", broadcast.Ports{
-		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{GameName: "Fortnite", GameID: "33214"}},
-		Games: &appFakeGameLookup{games: map[string]broadcast.Game{
-			"Fortnite": {ID: "33214", Name: "Fortnite"},
-		}},
+	synctest.Test(t, func(t *testing.T) {
+		h := newMockHarness(t, "example", config.Default(), nil)
+		useBroadcast(&h.m, "123", broadcast.Ports{
+			Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{GameName: "Fortnite", GameID: "33214"}},
+			Games: &appFakeGameLookup{games: map[string]broadcast.Game{
+				"Fortnite": {ID: "33214", Name: "Fortnite"},
+			}},
+		})
+		h.run(h.press(keyStreamInfoTab))
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown})
+
+		inFlight := h.press(keyEnter)().(categoryPickerResultsMsg)
+
+		// Type to schedule a debounce, then close before either lands.
+		pending := h.press(tea.KeyPressMsg{Text: "s"})().(categoryPickerDebounceMsg)
+		h.press(keyEsc)
+
+		if cmd := h.send(pending); cmd != nil {
+			t.Fatal("debounce from a closed picker triggered a search, want nil")
+		}
+		h.send(inFlight)
+		if got := categoryPickerResults(h.m); len(got) != 0 {
+			t.Fatalf("results = %#v after response from a closed picker, want empty", got)
+		}
 	})
-	h.run(h.press(keyStreamInfoTab))
-	h.press(tea.KeyPressMsg{Code: tea.KeyDown})
-
-	inFlight := h.press(keyEnter)().(categoryPickerResultsMsg)
-
-	// Type to schedule a debounce, then close before either lands.
-	pending := h.press(tea.KeyPressMsg{Text: "s"})().(categoryPickerDebounceMsg)
-	h.press(keyEsc)
-
-	if cmd := h.send(pending); cmd != nil {
-		t.Fatal("debounce from a closed picker triggered a search, want nil")
-	}
-	h.send(inFlight)
-	if got := categoryPickerResults(h.m); len(got) != 0 {
-		t.Fatalf("results = %#v after response from a closed picker, want empty", got)
-	}
 }

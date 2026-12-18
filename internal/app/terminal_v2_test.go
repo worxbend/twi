@@ -109,7 +109,7 @@ func (r *readOnlyChatSource) Close() error                                      
 func TestReadOnlySourceCannotQueueSendAndKeepsDraft(t *testing.T) {
 	h := keymapHarness(t)
 	h.m.services.client = &readOnlyChatSource{}
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("draft stays")
 	cmd := queueComposerSend(&h.m)
 	if cmd != nil || h.composer() != "draft stays" || len(h.sending().queue) != 0 || h.sending().active != nil {

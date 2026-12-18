@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 // refusingJoinClient is a transport that can join and part channels but
@@ -108,6 +110,78 @@ func TestRefusedPartLeavesAReopenedChannelAlone(t *testing.T) {
 
 	if got := h.status(); got.Channel != "alpha" || got.Status == livechat.ConnectionFailed {
 		t.Fatalf("reopened #alpha status = %q (%q) for %q, want the stale part refusal ignored", got.Status, got.Detail, got.Channel)
+	}
+}
+
+// firstJoinRefusingClient refuses the first join it is asked for and
+// accepts every later join and every part.
+type firstJoinRefusingClient struct {
+	*livechattest.Fake
+	joins atomic.Int32
+}
+
+func (c *firstJoinRefusingClient) JoinChannel(context.Context, string) error {
+	if c.joins.Add(1) == 1 {
+		return livechat.ErrDisconnected
+	}
+	return nil
+}
+
+func (*firstJoinRefusingClient) PartChannel(context.Context, string) error { return nil }
+
+func TestStaleJoinRefusalLeavesAReopenedChannelAlone(t *testing.T) {
+	h := twoChannelHarness(t, &firstJoinRefusingClient{Fake: livechattest.NewFake(1)})
+	h.resize(200, 30) // wide enough for the activity column
+	firstJoin := openFromComposer(h, "gamma")
+	leaveComposerByKey(h)
+	part := h.press(tea.KeyPressMsg{Code: tea.KeySpace}, tea.KeyPressMsg{Text: "x"})
+	if got := harnessChannelNames(h); slices.Contains(got, "gamma") {
+		t.Fatalf("test setup: open channels after space x = %v, want #gamma closed", got)
+	}
+	secondJoin := openFromComposer(h, "gamma")
+	leaveComposerByKey(h)
+
+	h.run(firstJoin) // the refusal of the first join lands after #gamma is open again
+	h.run(part)
+	h.run(secondJoin)
+
+	if got := harnessActiveChannel(h); got != "gamma" {
+		t.Fatalf("active channel = %q, want the reopened gamma", got)
+	}
+	if got := h.status(); got.Status == livechat.ConnectionFailed {
+		t.Fatalf("reopened #gamma status = %q (%q), want the stale join refusal ignored", got.Status, got.Detail)
+	}
+	if view := h.view(); !strings.Contains(view, "#gamma join failed") {
+		t.Fatalf("activity does not record the refused join:\n%s", view)
+	}
+}
+
+func TestOwnPartEchoDoesNotReopenAClosedChannel(t *testing.T) {
+	h := twoChannelHarness(t, newJoiningChatClient())
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace}, tea.KeyPressMsg{Text: "x"}) // close #alpha
+
+	// Twitch confirms a part with the account's own PART, which the IRC
+	// transport forwards as a membership event.
+	h.send(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
+		Type: twitch.MembershipPart, Channel: "alpha", Login: "viewer", At: time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC),
+	}})
+
+	if got := harnessChannelNames(h); !slices.Equal(got, []string{"beta"}) {
+		t.Fatalf("open channels after the own PART echo = %v, want [beta]", got)
+	}
+}
+
+func TestLateMessageDoesNotReopenAClosedChannel(t *testing.T) {
+	h := twoChannelHarness(t, newJoiningChatClient())
+	h.press(tea.KeyPressMsg{Code: tea.KeySpace}, tea.KeyPressMsg{Text: "x"}) // close #alpha
+
+	h.send(chatClientMessageMsg{ok: true, message: twitch.ChatMessage{
+		ID: "late-1", Channel: "alpha", AuthorLogin: "someone", Text: "still in flight",
+		Timestamp: time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC), Type: twitch.MessageTypeChat,
+	}})
+
+	if got := harnessChannelNames(h); !slices.Equal(got, []string{"beta"}) {
+		t.Fatalf("open channels after a late #alpha message = %v, want [beta]", got)
 	}
 }
 

@@ -24,7 +24,7 @@ func onMouse(m *shellModel, msg tea.MouseMsg) tea.Cmd {
 
 	layout := m.layout()
 	event := msg.Mouse()
-	if _, wheel := msg.(tea.MouseWheelMsg); wheel && mouseInChatRegion(*m, event, layout) && !anyOverlayOpen(*m) {
+	if _, wheel := msg.(tea.MouseWheelMsg); wheel && mouseInChatRegion(event, layout) && !anyOverlayOpen(*m) {
 		if rows := mouseWheelScrollRows(event); rows != 0 {
 			scrollBy(m, rows)
 			return nil
@@ -57,7 +57,7 @@ func onMouse(m *shellModel, msg tea.MouseMsg) tea.Cmd {
 		switchChannel(m, state.name)
 		return nil
 	}
-	if mouseInComposer(*m, event, layout) {
+	if mouseInComposer(event, layout) {
 		m.focus = focusComposer
 		return nil
 	}
@@ -66,7 +66,7 @@ func onMouse(m *shellModel, msg tea.MouseMsg) tea.Cmd {
 		activeChannelState(*m).composer.replyTo = replyContextFromMessage(message)
 		return nil
 	}
-	if mouseInChatRegion(*m, event, layout) {
+	if mouseInChatRegion(event, layout) {
 		m.focus = focusChat
 	}
 	return nil
@@ -87,7 +87,7 @@ func mouseWheelScrollRows(event tea.Mouse) int {
 
 // mouseInChatRegion reports whether the cursor is inside the chat pane,
 // borders included.
-func mouseInChatRegion(m shellModel, event tea.Mouse, layout shellLayout) bool {
+func mouseInChatRegion(event tea.Mouse, layout shellLayout) bool {
 	chatTop := layout.tabBarHeight + layout.statusHeight
 	chatLeft := layout.sidebarWidth
 	chatRight := layout.sidebarWidth + layout.chatWidth
@@ -100,7 +100,7 @@ func mouseInChatRegion(m shellModel, event tea.Mouse, layout shellLayout) bool {
 // mouseInComposer reports whether the cursor is inside the composer strip at
 // the bottom of the window. The composer spans the full width, so only the
 // row really decides.
-func mouseInComposer(m shellModel, event tea.Mouse, layout shellLayout) bool {
+func mouseInComposer(event tea.Mouse, layout shellLayout) bool {
 	composerTop := layout.tabBarHeight + layout.statusHeight + layout.chat.height + layout.overlay.height
 	return event.X >= 0 &&
 		event.X < layout.width &&
@@ -112,7 +112,7 @@ func mouseInComposer(m shellModel, event tea.Mouse, layout shellLayout) bool {
 // Clicks on the pane border, on a group separator, or below the last message
 // resolve to nothing.
 func messageAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (twitch.ChatMessage, bool) {
-	if !mouseInChatRegion(m, event, layout) || layout.chat.contentHeight <= 0 {
+	if !mouseInChatRegion(event, layout) || layout.chat.contentHeight <= 0 {
 		return twitch.ChatMessage{}, false
 	}
 	chatTop := layout.tabBarHeight + layout.statusHeight
@@ -137,7 +137,7 @@ func messageAtVisibleChatRow(m shellModel, layout shellLayout, contentRow int) (
 	if contentRow < 0 || contentRow >= layout.chat.contentHeight {
 		return twitch.ChatMessage{}, false
 	}
-	if chatContentTooNarrow(m, layout) || m.channels.empty() {
+	if chatContentTooNarrow(layout) || m.channels.empty() {
 		return twitch.ChatMessage{}, false
 	}
 	active := activeChannelState(m)
@@ -281,7 +281,7 @@ func overlayRowAtMouse(event tea.Mouse, top int, pane paneGeometry, headerRows i
 // overlayTop returns the first screen row of the bottom overlay stack. Only
 // one overlay is ever open at a time (openOverlay enforces it), so
 // they all start directly below the chat pane.
-func overlayTop(m shellModel, layout shellLayout) int {
+func overlayTop(layout shellLayout) int {
 	return layout.tabBarHeight + layout.statusHeight + layout.chat.height
 }
 
@@ -307,7 +307,7 @@ func handleOverlayMouse(m *shellModel, event tea.Mouse, layout shellLayout) (tea
 		return nil, false
 	}
 	list := panel.rows(m)
-	index, inside, valid := overlayClickIndex(event, overlayTop(*m, layout), layout.overlay, list)
+	index, inside, valid := overlayClickIndex(event, overlayTop(layout), layout.overlay, list)
 	if !valid {
 		return nil, inside
 	}

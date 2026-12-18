@@ -36,7 +36,7 @@ func TestRecorderSurvivesBurst(t *testing.T) {
 		t.Skip("wall-clock burst test; race instrumentation slows every commit")
 	}
 	const seeded, burst, perTick = 50_000, 2_000, 20
-	store, err := sqlite.OpenWriter(filepath.Join(t.TempDir(), "private", "history.db"))
+	store, err := sqlite.OpenWriterContext(t.Context(), filepath.Join(t.TempDir(), "private", "history.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

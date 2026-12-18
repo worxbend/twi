@@ -2,6 +2,7 @@ package history
 
 import (
 	"encoding/base64"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -21,21 +22,24 @@ func (p Position) String() string {
 
 // DecodeCursor reads a cursor of the store whose identity is store. A
 // malformed cursor, a cursor of another store, or a negative sequence is
-// ErrCursorExpired. Whether the store still retains the position is the
-// store's check (ValidatePosition).
+// ErrCursorExpired; the error names which, never the cursor. Whether the
+// store still retains the position is the store's check (ValidatePosition).
 func DecodeCursor(cursor, store string) (Position, error) {
 	b, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
-		return Position{}, ErrCursorExpired
+		return Position{}, fmt.Errorf("%w: malformed cursor", ErrCursorExpired)
 	}
 	cursorStore, rawSeq, ok := strings.Cut(string(b), ":")
-	if !ok || cursorStore != store {
-		return Position{}, ErrCursorExpired
+	if !ok {
+		return Position{}, fmt.Errorf("%w: malformed cursor", ErrCursorExpired)
+	}
+	if cursorStore != store {
+		return Position{}, fmt.Errorf("%w: cursor of another store", ErrCursorExpired)
 	}
 	// ParseInt rejects a second ":", so "store:1:2" stays expired.
 	seq, err := strconv.ParseInt(rawSeq, 10, 64)
 	if err != nil || seq < 0 {
-		return Position{}, ErrCursorExpired
+		return Position{}, fmt.Errorf("%w: malformed cursor position", ErrCursorExpired)
 	}
 	return Position{Store: store, Seq: seq}, nil
 }

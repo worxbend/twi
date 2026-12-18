@@ -41,8 +41,8 @@ func visibleChatRows(m shellModel, layout shellLayout) []string {
 		return nil
 	}
 	active := activeChannelState(m)
-	rowWidth := chatRowWidth(m, layout)
-	if chatContentTooNarrow(m, layout) {
+	rowWidth := chatRowWidth(layout)
+	if chatContentTooNarrow(layout) {
 		return []string{tooNarrowChatRow(m, rowWidth)}
 	}
 	if m.channels.empty() {
@@ -79,11 +79,11 @@ func chatWindowStart(total, height, scrollOffset int) int {
 // for the string styling of every row. Scroll clamping needs only the count,
 // and it runs from several Update paths per arriving message.
 func chatRowCount(m shellModel, layout shellLayout) int {
-	if chatContentTooNarrow(m, layout) {
+	if chatContentTooNarrow(layout) {
 		return 1
 	}
 	if m.channels.empty() {
-		return len(noChannelRows(m, chatRowWidth(m, layout)))
+		return len(noChannelRows(m, chatRowWidth(layout)))
 	}
 	active := activeChannelState(m)
 	viewport := active.ensureViewport()
@@ -97,7 +97,7 @@ func chatRowCount(m shellModel, layout shellLayout) int {
 
 func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
 	active := activeChannelState(m)
-	rowWidth := chatMessageContentWidth(m, layout)
+	rowWidth := chatMessageContentWidth(layout)
 
 	blocks := active.visibleMessageBlocks(m.settings.identity.Login)
 	assignChatAuthorGroups(blocks)

@@ -90,8 +90,8 @@ func TestRateLimitedSendFailureShowsRateLimited(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
-	h.channel("example").composer.text = "slow down?"
+	focusComposerByKey(h)
+	h.setComposer("slow down?")
 
 	h.run(h.press(tea.KeyPressMsg{Code: tea.KeyEnter}))
 
@@ -115,7 +115,7 @@ func TestLiveShellEnterQueuesComposerSendAndSuccessKeepsComposerCleared(t *testi
 	cfg := config.Default()
 	cfg.Twitch.Username = "self_user"
 	h := newLiveHarness(t, "example", cfg, client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer(" hello chat ")
 
 	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -175,7 +175,7 @@ func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", cfg, client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("hello chat")
 
 	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -207,7 +207,7 @@ func TestLiveShellIncomingEchoReplacesLocalSentMessage(t *testing.T) {
 func TestLiveShellEnterIgnoresEmptyComposer(t *testing.T) {
 	client := livechattest.NewFake(1)
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("   ")
 
 	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
@@ -227,7 +227,7 @@ func TestLiveShellFailedSendShowsReasonAndRestoresComposer(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("please send")
 
 	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -252,7 +252,7 @@ func TestLiveShellSendFailureUsesSendScopeGuidance(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("please send")
 
 	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -277,7 +277,7 @@ func TestLiveShellFailedSendRestoresQueuedFollowupText(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("first message")
 
 	firstCmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -326,7 +326,7 @@ func TestLiveShellRateLimitedSendShowsReasonAndRestoresComposer(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("slow down?")
 
 	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -375,7 +375,7 @@ func perChannelSendFixture(t *testing.T) (*shellHarness, *livechattest.Fake) {
 
 func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 	h, client := perChannelSendFixture(t)
-	h.channel("alpha").composer.text = "alpha draft"
+	h.setComposer("alpha draft")
 
 	t.Run("alpha reply selection", func(t *testing.T) {
 		if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyUp}); cmd != nil {
@@ -395,9 +395,9 @@ func TestLiveShellKeepsComposerSendStatePerChannel(t *testing.T) {
 		assertPerChannelAlphaRateLimited(t, h)
 	})
 	t.Run("beta view hides alpha rate limit", func(t *testing.T) {
-		h.m.focus = focusChat
+		leaveComposerByKey(h)
 		h.typeText("]")
-		if got, want := activeChannelName(h.m), "beta"; got != want {
+		if got, want := harnessActiveChannel(h), "beta"; got != want {
 			t.Fatalf("active channel = %q, want %q", got, want)
 		}
 		if strings.Contains(h.view(), "alpha cooldown") {
@@ -417,7 +417,7 @@ func assertPerChannelSwitchToBeta(t *testing.T, h *shellHarness) {
 	if cmd := h.typeText("]"); cmd != nil {
 		t.Fatalf("switch to beta returned command %#v, want nil", cmd)
 	}
-	if got, want := activeChannelName(h.m), "beta"; got != want {
+	if got, want := harnessActiveChannel(h), "beta"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if got, want := h.channel("alpha").composer.text, "alpha draft"; got != want {
@@ -435,7 +435,7 @@ func assertPerChannelBetaActionOffChannel(t *testing.T, h *shellHarness) {
 	if beta.composer.replyTo == nil || beta.composer.replyTo.MessageID != "beta-parent" {
 		t.Fatalf("beta replyTo = %#v, want beta-parent", beta.composer.replyTo)
 	}
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	beta.composer.text = " /me beta waves "
 	betaActionCmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if betaActionCmd == nil {
@@ -445,9 +445,9 @@ func assertPerChannelBetaActionOffChannel(t *testing.T, h *shellHarness) {
 		t.Fatalf("beta composer after queue = text %q reply %#v, want cleared", beta.composer.text, beta.composer.replyTo)
 	}
 
-	h.m.focus = focusChat
+	leaveComposerByKey(h)
 	h.typeText("[")
-	if got, want := activeChannelName(h.m), "alpha"; got != want {
+	if got, want := harnessActiveChannel(h), "alpha"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 	if alpha.composer.replyTo == nil || alpha.composer.replyTo.MessageID != "alpha-parent" || alpha.composer.text != "alpha draft" {
@@ -465,7 +465,7 @@ func assertPerChannelBetaActionOffChannel(t *testing.T, h *shellHarness) {
 func assertPerChannelAlphaRateLimited(t *testing.T, h *shellHarness) {
 	t.Helper()
 	alpha := h.channel("alpha")
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	alpha.composer.text = "alpha reply body"
 	alphaRateLimitCmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if alphaRateLimitCmd == nil {
@@ -489,14 +489,14 @@ func assertPerChannelAlphaRateLimited(t *testing.T, h *shellHarness) {
 func assertPerChannelBetaFailureOffChannel(t *testing.T, h *shellHarness) {
 	t.Helper()
 	alpha, beta := h.channel("alpha"), h.channel("beta")
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	beta.composer.text = "beta failed send"
 	betaFailureCmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if betaFailureCmd == nil {
 		t.Fatal("beta failed-send Enter returned nil command, want send command")
 	}
 
-	h.m.focus = focusChat
+	leaveComposerByKey(h)
 	h.typeText("[")
 	alpha.composer.text = "alpha fresh draft"
 	h.send(betaFailureCmd().(composerSendCompletedMsg))
@@ -537,7 +537,7 @@ func TestLiveShellMeInputQueuesActionSend(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer(" /me waves at chat ")
 
 	cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})

@@ -105,7 +105,7 @@ func (d historyDeps) executeHistoryMaintenance(ctx context.Context, req historyM
 	if writer {
 		store, err = d.openExistingHistoryWriter(ctx, req.o.historyPath)
 	} else {
-		store, err = d.openHistoryReader(req.o.historyPath)
+		store, err = d.openHistoryReader(ctx, req.o.historyPath)
 	}
 	if err != nil {
 		dataDiagnostic(stderr, req.o, "history_unavailable", err)

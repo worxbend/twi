@@ -168,7 +168,7 @@ func TestModerationUserMessagesClearedAndTargetUserID(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	h := newMockHarness(t, "example", cfg, clock)
-	h.channel("example").timeline.seedSettled([]twitch.ChatMessage{
+	harnessSeedSettled(h, []twitch.ChatMessage{
 		{ID: "m1", Channel: "example", AuthorID: "42", AuthorLogin: "alice", DisplayName: "Alice", Text: "first bad", Type: twitch.MessageTypeChat},
 		{ID: "m2", Channel: "example", AuthorID: "99", AuthorLogin: "bob", DisplayName: "Bob", Text: "safe text", Type: twitch.MessageTypeChat},
 	})

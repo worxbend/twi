@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/cli/parse"
+	"github.com/worxbend/twi/internal/history"
 )
 
 // The contract test below pins the diagnostic record that dataDiagnostic
@@ -49,6 +51,17 @@ func TestContractDiagnosticMatchesSchemaAndFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNamesMatchSchema(t, "diagnostic-v1.schema.json", "emitted diagnostic keys", slices.Sorted(maps.Keys(emitted)))
+}
+
+// A full store is reported as storage_full whatever code the caller chose,
+// and the code appears once: the sentinel's text is prose, not the code.
+func TestDataDiagnosticNamesStorageFullOnce(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	dataDiagnostic(&out, dataOptions{}, "history_failed", fmt.Errorf("%w: SQLite write exhausted capacity", history.ErrStorageFull))
+	if want := "storage_full: history storage full: SQLite write exhausted capacity\n"; out.String() != want {
+		t.Fatalf("diagnostic = %q, want %q", out.String(), want)
+	}
 }
 
 // assertNamesMatchSchema compares field names with the schema's properties

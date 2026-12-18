@@ -43,9 +43,10 @@ type Dependencies struct {
 	// OpenHistoryReader opens the local history at path read-only;
 	// OpenHistoryWriter opens or creates it as its one writer, and
 	// OpenExistingHistoryWriter opens it as its writer without creating it.
-	// An empty path is the default store.
-	OpenHistoryReader         func(path string) (HistoryReadStore, error)
-	OpenHistoryWriter         func(path string) (HistoryWriteStore, error)
+	// An empty path is the default store. ctx bounds each open, including
+	// the schema upgrade a writer open runs.
+	OpenHistoryReader         func(ctx context.Context, path string) (HistoryReadStore, error)
+	OpenHistoryWriter         func(ctx context.Context, path string) (HistoryWriteStore, error)
 	OpenExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
 	// OpenCredentialStore opens account's credential store under env, the
 	// default store when empty; ListAccounts lists env's named accounts and
@@ -86,8 +87,8 @@ type dataDeps struct {
 
 // historyDeps opens the local history store.
 type historyDeps struct {
-	openHistoryReader         func(path string) (HistoryReadStore, error)
-	openHistoryWriter         func(path string) (HistoryWriteStore, error)
+	openHistoryReader         func(ctx context.Context, path string) (HistoryReadStore, error)
+	openHistoryWriter         func(ctx context.Context, path string) (HistoryWriteStore, error)
 	openExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
 }
 

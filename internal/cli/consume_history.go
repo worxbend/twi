@@ -31,7 +31,7 @@ func (d historyDeps) consumeHistory(ctx context.Context, o consumeOptions, start
 		dataDiagnostic(stderr, o.dataOptions, "invalid_arguments", err)
 		return exitUsage
 	}
-	store, err := d.openHistoryReader(o.historyPath)
+	store, err := d.openHistoryReader(ctx, o.historyPath)
 	if err != nil {
 		return historyFailure(ctx, stderr, o.dataOptions, "history_unavailable", err)
 	}
@@ -82,6 +82,19 @@ func historyFailure(ctx context.Context, stderr io.Writer, o dataOptions, code s
 	return classifyHistoryError(err)
 }
 
+// historyLocalFailure reports a failure of the run's own output or cursor
+// file under code. It is a local input/output failure whatever err wraps: a
+// cursor file whose directory is missing fails with os.ErrNotExist, which
+// classifyHistoryError would take for a missing store. A failure caused by
+// the run's own cancellation is a clean exit.
+func historyLocalFailure(ctx context.Context, stderr io.Writer, o dataOptions, code string, err error) exitCode {
+	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return exitOK
+	}
+	dataDiagnostic(stderr, o, code, err)
+	return exitLocalIO
+}
+
 // historyRun is the cli side of one consume --history replay: cursor
 // resume, cursor-file checkpoints, output and diagnostics.
 type historyRun struct {
@@ -113,7 +126,7 @@ func (h *historyRun) resume(ctx context.Context, req *replay.Request) (code exit
 	case err == nil:
 		return h.resumeCheckpoint(ctx, cp, req)
 	case !errors.Is(err, os.ErrNotExist):
-		return h.fail(ctx, "checkpoint_failed", err), false
+		return historyLocalFailure(ctx, h.stderr, h.o.dataOptions, "checkpoint_failed", err), false
 	case h.o.offset == "" && h.o.last == 0 && h.o.since == "":
 		dataDiagnostic(h.stderr, h.o.dataOptions, "invalid_arguments", errors.New("first cursor-file use requires initial selector"))
 		return exitUsage, false
@@ -125,14 +138,14 @@ func (h *historyRun) resume(ctx context.Context, req *replay.Request) (code exit
 // selection; a resumed run keeps cp's selector and time bounds.
 func (h *historyRun) resumeCheckpoint(ctx context.Context, cp history.Checkpoint, req *replay.Request) (exitCode, bool) {
 	if cp.UUID != h.store.UUID() || cp.Fingerprint != h.fingerprint {
-		return h.fail(ctx, "cursor_expired", history.ErrCursorExpired), false
+		return h.fail(ctx, "cursor_expired", fmt.Errorf("%w: cursor file was written for another store or selection", history.ErrCursorExpired)), false
 	}
 	if err := h.store.ValidatePosition(ctx, cp.Position); err != nil {
 		return h.fail(ctx, "cursor_expired", err), false
 	}
 	named := h.o.since != "" || h.o.until != "" || h.o.offset != "" || h.o.last > 0
 	if named && cp.Selection != "" && cp.Selection != h.selector {
-		return h.fail(ctx, "cursor_expired", history.ErrCursorExpired), false
+		return h.fail(ctx, "cursor_expired", fmt.Errorf("%w: cursor file was written for another selection", history.ErrCursorExpired)), false
 	}
 	h.selector = cp.Selection
 	req.Query.Since, req.Query.Until = cp.Since, cp.Until
@@ -173,15 +186,19 @@ func (h *historyRun) fail(ctx context.Context, code string, err error) exitCode 
 }
 
 // exit maps the replay's result to an exit code. A capture gap was already
-// reported as a warning when it stopped the follow.
+// reported as a warning when it stopped the follow. A failed output or
+// cursor-file write is local input/output.
 func (h *historyRun) exit(ctx context.Context, err error) exitCode {
 	if err == nil {
 		return exitOK
 	}
 	code := "history_failed"
 	if failure, ok := errors.AsType[*replay.Error](err); ok {
-		if failure.Cause == replay.CauseCaptureGap {
+		switch failure.Cause {
+		case replay.CauseCaptureGap:
 			return exitCoverage
+		case replay.CauseCheckpoint, replay.CauseDeliver:
+			return historyLocalFailure(ctx, h.stderr, h.o.dataOptions, historyCodes[failure.Cause], err)
 		}
 		code = historyCodes[failure.Cause]
 	}

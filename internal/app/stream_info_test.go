@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -179,9 +180,60 @@ func TestStreamInfoCategoryChangeSendsPickedGameID(t *testing.T) {
 }
 
 func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
-	h := newMockHarness(t, "example", config.Default(), nil)
-	h.resize(88, 20)
-	useBroadcast(&h.m, "123", broadcast.Ports{
+	synctest.Test(t, func(t *testing.T) {
+		h := newMockHarness(t, "example", config.Default(), nil)
+		h.resize(88, 20)
+		useBroadcast(&h.m, "123", categorySearchPorts())
+		h.run(h.press(keyStreamInfoTab))
+
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown})
+		h.run(h.press(keyEnter))
+		if !h.overlayOpen(overlayCategory) {
+			t.Fatal("category picker closed after enter on category field, want open")
+		}
+		// The picker seeds its query with the current category, so the initial
+		// search (fired without debounce) already reflects it.
+		if got := categoryPickerResults(h.m); len(got) != 1 || got[0].Name != "Old Game" {
+			t.Fatalf("initial results = %#v, want [Old Game]", got)
+		}
+
+		// Clear the seeded query, then type "fort". Each keystroke debounces;
+		// only the last tick is still current.
+		h.press(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+		var cmd tea.Cmd
+		for _, r := range "fort" {
+			cmd = h.press(tea.KeyPressMsg{Text: string([]rune{r})})
+			if cmd == nil {
+				t.Fatal("typing in category picker returned nil command, want debounce tick")
+			}
+		}
+		search := h.send(cmd().(categoryPickerDebounceMsg))
+		if search == nil {
+			t.Fatal("debounce tick returned nil command, want search command")
+		}
+		h.send(search().(categoryPickerResultsMsg))
+		if got := categoryPickerResults(h.m); len(got) != 2 {
+			t.Fatalf("results = %#v, want 2 Fortnite matches", got)
+		}
+
+		// Entry 0 is the pinned "no category" row; move to the first real result
+		// (Fortnite, alphabetically before Fortnite Creative) and select it.
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
+		if h.overlayOpen(overlayCategory) {
+			t.Fatal("category picker open after enter, want closed")
+		}
+		name := streamInfoValue(h.m, streamInfoFieldCategory)
+		id := streamInfoCategoryGameID(h.m)
+		if name != "Fortnite" || id != "33214" {
+			t.Fatalf("category = %q id = %q, want Fortnite/33214", name, id)
+		}
+	})
+}
+
+// categorySearchPorts serves a channel whose category is "Old Game" and a
+// catalogue in which "fort" matches two games.
+func categorySearchPorts() broadcast.Ports {
+	return broadcast.Ports{
 		Channels: &appFakeChannelManager{info: broadcast.ChannelInfo{
 			BroadcasterID: "123",
 			GameName:      "Old Game",
@@ -193,49 +245,6 @@ func TestCategoryPickerSearchesAndSelectsCategory(t *testing.T) {
 			"Fortnite Creative": {ID: "509670", Name: "Fortnite Creative"},
 			"Just Chatting":     {ID: "509658", Name: "Just Chatting"},
 		}},
-	})
-	h.run(h.press(keyStreamInfoTab))
-
-	h.press(tea.KeyPressMsg{Code: tea.KeyDown})
-	h.run(h.press(keyEnter))
-	if !h.overlayOpen(overlayCategory) {
-		t.Fatal("category picker closed after enter on category field, want open")
-	}
-	// The picker seeds its query with the current category, so the initial
-	// search (fired without debounce) already reflects it.
-	if got := categoryPickerResults(h.m); len(got) != 1 || got[0].Name != "Old Game" {
-		t.Fatalf("initial results = %#v, want [Old Game]", got)
-	}
-
-	// Clear the seeded query, then type "fort". Each keystroke debounces;
-	// only the last tick is still current.
-	h.press(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
-	var cmd tea.Cmd
-	for _, r := range "fort" {
-		cmd = h.press(tea.KeyPressMsg{Text: string([]rune{r})})
-		if cmd == nil {
-			t.Fatal("typing in category picker returned nil command, want debounce tick")
-		}
-	}
-	search := h.send(cmd().(categoryPickerDebounceMsg))
-	if search == nil {
-		t.Fatal("debounce tick returned nil command, want search command")
-	}
-	h.send(search().(categoryPickerResultsMsg))
-	if got := categoryPickerResults(h.m); len(got) != 2 {
-		t.Fatalf("results = %#v, want 2 Fortnite matches", got)
-	}
-
-	// Entry 0 is the pinned "no category" row; move to the first real result
-	// (Fortnite, alphabetically before Fortnite Creative) and select it.
-	h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
-	if h.overlayOpen(overlayCategory) {
-		t.Fatal("category picker open after enter, want closed")
-	}
-	name := streamInfoValue(h.m, streamInfoFieldCategory)
-	id := streamInfoCategoryGameID(h.m)
-	if name != "Fortnite" || id != "33214" {
-		t.Fatalf("category = %q id = %q, want Fortnite/33214", name, id)
 	}
 }
 
@@ -276,30 +285,32 @@ func TestCategoryPickerEscCancelsWithoutChangingCategory(t *testing.T) {
 }
 
 func TestCategoryPickerStaleDebounceAndResultsAreDiscarded(t *testing.T) {
-	h := newMockHarness(t, "example", config.Default(), nil)
-	useBroadcast(&h.m, "123", broadcast.Ports{
-		Channels: &appFakeChannelManager{},
-		Games: &appFakeGameLookup{games: map[string]broadcast.Game{
-			"Fortnite": {ID: "33214", Name: "Fortnite"},
-		}},
+	synctest.Test(t, func(t *testing.T) {
+		h := newMockHarness(t, "example", config.Default(), nil)
+		useBroadcast(&h.m, "123", broadcast.Ports{
+			Channels: &appFakeChannelManager{},
+			Games: &appFakeGameLookup{games: map[string]broadcast.Game{
+				"Fortnite": {ID: "33214", Name: "Fortnite"},
+			}},
+		})
+		h.run(h.press(keyStreamInfoTab))
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
+
+		stale := h.press(tea.KeyPressMsg{Text: "f"})().(categoryPickerDebounceMsg)
+		h.press(tea.KeyPressMsg{Text: "o"})
+
+		// The first keystroke's debounce tick arrives after the second keystroke
+		// already bumped the generation counter; it must be ignored, not trigger
+		// a search for the stale "f" query.
+		if cmd := h.send(stale); cmd != nil {
+			t.Fatal("stale debounce triggered a search command, want nil")
+		}
+
+		h.send(categoryPickerResultsMsg{generation: stale.generation, results: []broadcast.Game{{ID: "1", Name: "Stale"}}})
+		if got := categoryPickerResults(h.m); len(got) != 0 {
+			t.Fatalf("results = %#v after stale response, want unchanged (empty)", got)
+		}
 	})
-	h.run(h.press(keyStreamInfoTab))
-	h.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEnter)
-
-	stale := h.press(tea.KeyPressMsg{Text: "f"})().(categoryPickerDebounceMsg)
-	h.press(tea.KeyPressMsg{Text: "o"})
-
-	// The first keystroke's debounce tick arrives after the second keystroke
-	// already bumped the generation counter; it must be ignored, not trigger
-	// a search for the stale "f" query.
-	if cmd := h.send(stale); cmd != nil {
-		t.Fatal("stale debounce triggered a search command, want nil")
-	}
-
-	h.send(categoryPickerResultsMsg{generation: stale.generation, results: []broadcast.Game{{ID: "1", Name: "Stale"}}})
-	if got := categoryPickerResults(h.m); len(got) != 0 {
-		t.Fatalf("results = %#v after stale response, want unchanged (empty)", got)
-	}
 }
 
 func TestStreamInfoMissingScopeErrorIsUserFriendly(t *testing.T) {

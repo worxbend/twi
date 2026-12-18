@@ -191,9 +191,9 @@ func TestChannelPickerPageKeysMoveAWindow(t *testing.T) {
 	for _, login := range []string{"b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "b10"} {
 		h.m.followedChannels.Channels = append(h.m.followedChannels.Channels, broadcast.FollowedChannel{BroadcasterLogin: login})
 	}
-	h.m.overlays.active = overlayChannels
+	leaderPress(h, leaderChannelPickerRune)
 	count := len(channelPickerEntries(h.m))
-	page := h.m.layout().overlay.contentHeight - 1
+	page := harnessLayout(h).overlay.contentHeight - 1
 
 	h.press(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	if got := h.m.overlays.channelPicker.Selected; got != page {
@@ -323,7 +323,7 @@ func TestChannelPickerViewGolden(t *testing.T) {
 			h := newMockHarness(t, "alpha", cfg, nil)
 			h.resize(96, 24)
 			h.m.followedChannels.Channels = follows[:count]
-			h.m.overlays.active = overlayChannels
+			leaderPress(h, leaderChannelPickerRune)
 
 			assertViewGolden(t, filepath.Join("testdata", "views", name+".txt"), h.view())
 		})

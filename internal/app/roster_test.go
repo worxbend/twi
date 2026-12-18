@@ -15,7 +15,7 @@ func TestMembershipEventsFeedRosterAndActivityLog(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 120, 24
+	h.resize(120, 24)
 	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 
 	h.send(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
@@ -80,7 +80,7 @@ func TestChatPaneTitleAlwaysShowsActiveChatterCount(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 100, 24
+	h.resize(100, 24)
 
 	// Without membership the count is marked approximate.
 	if got := h.view(); !strings.Contains(got, "👥 ~") {
@@ -122,7 +122,7 @@ func TestOwnBadgesFromUserStateAppearOnLocalEcho(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Twitch.Username = "streamerguy"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 100, 24
+	h.resize(100, 24)
 
 	h.send(chatClientUserStateMsg{ok: true, state: twitch.UserState{
 		Channel:     "alpha",

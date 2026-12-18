@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -37,7 +38,7 @@ func TestMigrationsFromEveryVersion(t *testing.T) {
 	var firstDump string
 	for from := 1; from < pinnedSchemaVersion; from++ {
 		t.Run(fmt.Sprintf("v%d", from), func(t *testing.T) {
-			s, err := OpenExistingWriter(schemaFixture(t, from))
+			s, err := OpenExistingWriterContext(t.Context(), schemaFixture(t, from))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -89,7 +90,7 @@ func TestSchema8BlanksDeletedReplyPreviews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := OpenExistingWriter(path)
+	s, err := OpenExistingWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestSchema8UpgradeIsIdempotent(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	again, err := OpenExistingWriter(path)
+	again, err := OpenExistingWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +126,7 @@ func TestOpenVersionGates(t *testing.T) {
 	for from := 1; from < pinnedSchemaVersion; from++ {
 		t.Run(fmt.Sprintf("reader v%d", from), func(t *testing.T) {
 			path := schemaFixture(t, from)
-			s, err := Open(path)
+			s, err := OpenContext(t.Context(), path)
 			if from < 6 {
 				want := fmt.Sprintf("history schema %d requires writer upgrade; run twi history upgrade --history PATH before reading", from)
 				if err == nil || err.Error() != want {
@@ -144,11 +145,11 @@ func TestOpenVersionGates(t *testing.T) {
 		})
 	}
 	newer := newerSchemaStore(t)
-	openers := map[string]func(string) (*Store, error){"Open": Open, "OpenWriter": OpenWriter, "OpenExistingWriter": OpenExistingWriter}
+	openers := map[string]func(context.Context, string) (*Store, error){"OpenContext": OpenContext, "OpenWriterContext": OpenWriterContext, "OpenExistingWriterContext": OpenExistingWriterContext}
 	for name, opener := range openers {
 		t.Run("newer schema "+name, func(t *testing.T) {
 			want := fmt.Sprintf("unsupported newer history schema %d", pinnedSchemaVersion+1)
-			if s, err := opener(newer); err == nil || err.Error() != want {
+			if s, err := opener(t.Context(), newer); err == nil || err.Error() != want {
 				s.Close()
 				t.Fatalf("got %v, want %q", err, want)
 			}
@@ -163,7 +164,7 @@ func TestRefusedOpenReleasesWriterLock(t *testing.T) {
 	path := newerSchemaStore(t)
 	want := fmt.Sprintf("unsupported newer history schema %d", pinnedSchemaVersion+1)
 	for attempt := 1; attempt <= 2; attempt++ {
-		if s, err := OpenExistingWriter(path); err == nil || err.Error() != want {
+		if s, err := OpenExistingWriterContext(t.Context(), path); err == nil || err.Error() != want {
 			s.Close()
 			t.Fatalf("attempt %d: got %v, want %q", attempt, err, want)
 		}
@@ -177,11 +178,38 @@ func TestRefusedOpenReleasesWriterLock(t *testing.T) {
 	}
 }
 
+// TestCancelledWriterOpenLeavesSchema pins that the writer opens honour their
+// context: under a cancelled one they fail with context.Canceled and leave a
+// store that needs an upgrade at its old schema version.
+func TestCancelledWriterOpenLeavesSchema(t *testing.T) {
+	const from = pinnedSchemaVersion - 1
+	openers := map[string]func(context.Context, string) (*Store, error){"OpenWriterContext": OpenWriterContext, "OpenExistingWriterContext": OpenExistingWriterContext}
+	for name, opener := range openers {
+		t.Run(name, func(t *testing.T) {
+			path := schemaFixture(t, from)
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if s, err := opener(ctx, path); !errors.Is(err, context.Canceled) {
+				s.Close()
+				t.Fatalf("got %v, want context.Canceled", err)
+			}
+			db, err := sql.Open("sqlite", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if got := userVersion(t, db); got != from {
+				t.Fatalf("user_version %d after a cancelled open, want %d", got, from)
+			}
+		})
+	}
+}
+
 // newerSchemaStore returns the path of a fresh store stamped one version past
 // what this binary supports.
 func newerSchemaStore(t *testing.T) string {
 	t.Helper()
-	s, err := OpenWriter(filepath.Join(t.TempDir(), "private", "chat.db"))
+	s, err := OpenWriterContext(t.Context(), filepath.Join(t.TempDir(), "private", "chat.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

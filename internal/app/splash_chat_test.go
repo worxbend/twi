@@ -240,7 +240,7 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "fast"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 22
+	h.resize(88, 22)
 	h.m.frames.splashUntil = time.Now().Add(widget.SplashDuration)
 
 	view := h.view()

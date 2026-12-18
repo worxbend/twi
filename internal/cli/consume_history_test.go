@@ -18,7 +18,7 @@ import (
 func historyFixture(t *testing.T, n int) (string, *sqlite.Store, time.Time) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "history.db")
-	s, e := sqlite.OpenWriter(path)
+	s, e := sqlite.OpenWriterContext(t.Context(), path)
 	if e != nil {
 		t.Fatal(e)
 	}

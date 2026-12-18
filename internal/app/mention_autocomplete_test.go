@@ -18,8 +18,8 @@ func mentionTestHarness(t *testing.T) *shellHarness {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 90, 22
-	h.m.focus = focusComposer
+	h.resize(90, 22)
+	focusComposerByKey(h)
 
 	now := time.Now()
 	roster := harnessActiveRoster(h)
@@ -96,7 +96,7 @@ func TestMentionAutocompleteEscDismissesOnlyCurrentWord(t *testing.T) {
 
 func TestMentionAutocompleteLeavesKeysAloneWhenClosed(t *testing.T) {
 	h := mentionTestHarness(t)
-	h.m.focus = focusChat
+	leaveComposerByKey(h)
 
 	// With no completion in flight, tab must still cycle focus.
 	h.press(tea.KeyPressMsg{Code: tea.KeyTab})

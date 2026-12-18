@@ -77,7 +77,7 @@ func TestVimSelectionAndInspectKeys(t *testing.T) {
 
 func TestSpaceLeaderTogglesSidebarOpensPickerAndClosesChannel(t *testing.T) {
 	h := keymapHarness(t)
-	if h.m.layout().sidebarWidth <= 0 {
+	if harnessLayout(h).sidebarWidth <= 0 {
 		t.Fatal("test setup: sidebar not visible with two channels")
 	}
 
@@ -90,13 +90,13 @@ func TestSpaceLeaderTogglesSidebarOpensPickerAndClosesChannel(t *testing.T) {
 	if h.m.leaderPending {
 		t.Fatal("leaderPending after the chord completed = true, want false")
 	}
-	if h.m.layout().sidebarWidth != 0 {
+	if harnessLayout(h).sidebarWidth != 0 {
 		t.Fatal("sidebar still visible after space+e, want hidden")
 	}
 
 	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
 	h.typeText("e")
-	if h.m.layout().sidebarWidth <= 0 {
+	if harnessLayout(h).sidebarWidth <= 0 {
 		t.Fatal("sidebar hidden after a second space+e, want visible")
 	}
 
@@ -109,14 +109,14 @@ func TestSpaceLeaderTogglesSidebarOpensPickerAndClosesChannel(t *testing.T) {
 
 	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
 	h.typeText("x")
-	if got := h.m.channels.channelNames(); len(got) != 1 || got[0] != "beta" {
+	if got := harnessChannelNames(h); len(got) != 1 || got[0] != "beta" {
 		t.Fatalf("channels after space+x = %#v, want [beta]", got)
 	}
 }
 
 func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
 	h := keymapHarness(t)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
 	if h.m.leaderPending {
 		t.Fatal("space armed the leader from the composer, want a literal space")
@@ -125,7 +125,7 @@ func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
 		t.Fatalf("composer text = %q, want %q", got, want)
 	}
 
-	h.m.focus = focusChat
+	leaveComposerByKey(h)
 	h.press(tea.KeyPressMsg{Code: tea.KeySpace})
 	h.typeText("z")
 	if h.m.leaderPending {
@@ -138,8 +138,7 @@ func TestSpaceIsLiteralInComposerAndUnboundLeaderKeysCancel(t *testing.T) {
 
 func TestSidebarFocusNavigatesSwitchesAndCloses(t *testing.T) {
 	h := keymapHarness(t)
-	h.m.focus = focusSidebar
-	syncSidebarSelectionToActive(&h.m)
+	focusSidebarByKey(h)
 
 	h.typeText("j")
 	if got, want := h.m.panes.sidebarSelected, 1; got != want {
@@ -156,11 +155,12 @@ func TestSidebarFocusNavigatesSwitchesAndCloses(t *testing.T) {
 	}
 
 	h.typeText("x")
-	if got := h.m.channels.channelNames(); len(got) != 1 || got[0] != "alpha" {
+	if got := harnessChannelNames(h); len(got) != 1 || got[0] != "alpha" {
 		t.Fatalf("channels after x = %#v, want [alpha]", got)
 	}
-
-	h.m.focus = focusSidebar
+	if h.focus() != focusSidebar {
+		t.Fatalf("focus after x = %v, want the sidebar kept", h.focus())
+	}
 	h.typeText("h")
 	if h.focus() != focusChat {
 		t.Fatalf("focus after h = %v, want chat", h.focus())
@@ -169,14 +169,14 @@ func TestSidebarFocusNavigatesSwitchesAndCloses(t *testing.T) {
 
 func TestTabCycleIncludesTheSidebarOnlyWhenVisible(t *testing.T) {
 	h := keymapHarness(t)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
 	if h.focus() != focusSidebar {
 		t.Fatalf("focus after tab from composer = %v, want the visible sidebar", h.focus())
 	}
 
 	h.m.panes.sidebarVisibility = sidebarHidden
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
 	if h.focus() != focusChat {
 		t.Fatalf("focus after tab with a hidden sidebar = %v, want chat", h.focus())
@@ -193,7 +193,7 @@ func TestFooterFollowsTheFocusedSurface(t *testing.T) {
 		want  string
 	}{
 		{name: "chat view", setup: func(*shellHarness) {}, want: "ctrl+p"},
-		{name: "focused sidebar", setup: func(h *shellHarness) { h.m.focus = focusSidebar }, want: "x/d/delete: close"},
+		{name: "focused sidebar", setup: focusSidebarByKey, want: "x/d/delete: close"},
 		{name: "stream info tab", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt}) }, want: "ctrl+s: save"},
 		{name: "open picker", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) }, want: "pgup/pgdn: page"},
 	}

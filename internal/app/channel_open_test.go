@@ -16,9 +16,9 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-// joiningChatClient is a livechattest.Fake that also implements ChannelJoiner,
-// standing in for the live IRC transport so tests can assert that opening
-// and closing a channel reaches the wire.
+// joiningChatClient is a livechattest.Fake that also implements
+// livechat.ChannelJoiner, standing in for the live IRC transport so tests
+// can assert that opening and closing a channel reaches the wire.
 type joiningChatClient struct {
 	*livechattest.Fake
 	mu          sync.Mutex
@@ -72,7 +72,7 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 		t.Fatal("channels.empty() = false for a channel-less start, want true")
 	}
 
-	view := h.m.View().Content
+	view := harnessDraw(h).Content
 	for _, want := range []string{"No channels open.", "/channels", "no channel open"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("empty-state view missing %q:\n%s", want, view)
@@ -81,7 +81,7 @@ func TestEmptyChannelSetRendersEmptyStateAndRefusesSends(t *testing.T) {
 	// Sending with nothing open must fail locally rather than reaching a
 	// transport with an empty channel name.
 	h.setComposer("hello")
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	cmd := h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd != nil {
 		t.Fatalf("send with no channel returned command %#v, want nil", cmd)
@@ -150,7 +150,7 @@ func TestOpenChannelJoinsTransportAndClosingParts(t *testing.T) {
 
 func TestComposerChannelsCommandOpensPickerOrNamedChannel(t *testing.T) {
 	h := newHarness(t, emptyChannelModel(t, livechattest.NewFake(1)))
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setComposer("/channels")
 	h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !h.overlayOpen(overlayChannels) {
@@ -219,7 +219,7 @@ func TestChannelPickerEnterOpensSelection(t *testing.T) {
 	client := newJoiningChatClient()
 	h := newHarness(t, emptyChannelModel(t, client))
 	h.m.followedChannels.Channels = []broadcast.FollowedChannel{{BroadcasterLogin: "gamma"}}
-	h.m.overlays.active = overlayChannels
+	leaderPress(h, leaderChannelPickerRune)
 
 	cmd := h.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if h.overlayOpen(overlayChannels) {

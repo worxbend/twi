@@ -16,6 +16,7 @@ import (
 )
 
 func TestNamedAccountPrivateStore(t *testing.T) {
+	skipIfNotUnix(t, "Unix permission bits")
 	t.Parallel()
 	env := paths.FromEnviron([]string{"XDG_CONFIG_HOME=" + t.TempDir(), "HOME=" + t.TempDir()})
 	store, err := NewNamedCredentialStore(env, "work")

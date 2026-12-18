@@ -163,11 +163,10 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 func TestInspectPanelOpenClosePreservesComposerSelectionReplyAndScroll(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
 	harnessSeedSettled(h, numberedMockMessages("example", 18))
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 	h.setComposer("draft text")
 	h.setReply(replyContextFromMessage(h.messages()[12]))
 	harnessSetScroll(h, 3)
-	h.m.focus = focusChat
 
 	beforeReply := *h.reply()
 	if cmd := h.press(tea.KeyPressMsg{Text: "K"}); cmd != nil {

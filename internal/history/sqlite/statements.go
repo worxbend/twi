@@ -62,3 +62,38 @@ func (st *appendStatements) close() error {
 	}
 	return errors.Join(errs...)
 }
+
+// refreshStatement returns s's prepared Refresh query, preparing it on the
+// first Refresh: re-parsing it for every replayed record cost about 44% of a
+// page's Refresh time. A failed prepare is not kept, so a cancelled first
+// Refresh does not fail the later ones. Store.Close closes the statement.
+func refreshStatement(ctx context.Context, s *Store) (*sql.Stmt, error) {
+	if s == nil {
+		return nil, errStoreClosed
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errStoreClosed
+	}
+	if s.refreshSQL == nil {
+		stmt, err := s.db.PrepareContext(ctx, refreshQuery(s.schema))
+		if err != nil {
+			return nil, err
+		}
+		s.refreshSQL = stmt
+	}
+	return s.refreshSQL, nil
+}
+
+// refreshQuery reads one events row's payload, deleted flag and reply
+// redaction by seq. Its columns depend only on schema, which is fixed for a
+// Store: before schemaRedactionPersisted the row does not hold its own
+// redaction, so the query derives it.
+func refreshQuery(schema int) string {
+	columns := "e.payload,e.deleted,0"
+	if schema < schemaRedactionPersisted {
+		columns = "e.payload," + effectiveDeletedSQL(eventAlias) + "," + replyRedactionSQL()
+	}
+	return "SELECT " + columns + " FROM events e WHERE seq=?"
+}

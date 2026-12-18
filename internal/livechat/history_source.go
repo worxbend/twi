@@ -43,7 +43,12 @@ type HistorySource struct {
 	once        sync.Once
 }
 
-var _ Source = (*HistorySource)(nil)
+// The shell finds these capabilities by type assertion, so a renamed method
+// would switch one off silently.
+var (
+	_ Source           = (*HistorySource)(nil)
+	_ ModerationSource = (*HistorySource)(nil)
+)
 
 // NewHistorySource opens the store through open, replays up to tail
 // messages per channel (a default when tail <= 0, capped at
@@ -81,12 +86,21 @@ func NewHistorySource(ctx context.Context, open HistoryOpener, channels []string
 	return source, nil
 }
 
-// Messages, ConnectionStates and Moderations are closed when the source's
-// goroutine ends. Close stops it and waits for it; it is idempotent.
-func (c *HistorySource) Messages() <-chan twitch.ChatMessage        { return c.messages }
-func (c *HistorySource) ConnectionStates() <-chan ConnectionState   { return c.states }
+// Messages returns the replayed and followed chat messages. It is closed
+// when the source's goroutine ends.
+func (c *HistorySource) Messages() <-chan twitch.ChatMessage { return c.messages }
+
+// ConnectionStates returns the replay and follow status changes. It is
+// closed when the source's goroutine ends.
+func (c *HistorySource) ConnectionStates() <-chan ConnectionState { return c.states }
+
+// Moderations returns the replayed and followed moderation events. It is
+// closed when the source's goroutine ends.
 func (c *HistorySource) Moderations() <-chan twitch.ModerationEvent { return c.moderations }
-func (c *HistorySource) Close() error                               { c.once.Do(c.cancel); <-c.done; return nil }
+
+// Close stops the source's goroutine and waits for it. It is idempotent and
+// always returns nil.
+func (c *HistorySource) Close() error { c.once.Do(c.cancel); <-c.done; return nil }
 
 // run is the source's goroutine: it replays up to boundary, then follows.
 // It closes every stream and the feed when it returns.

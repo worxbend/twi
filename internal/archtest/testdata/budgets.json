@@ -1,7 +1,7 @@
 {
   "entries": {
     "file:internal/theme/presets.go": 720,
-    "package-lines:internal/app": 11442,
+    "package-lines:internal/app": 11429,
     "type-fields:internal/automation.Record": 35,
     "type-fields:internal/twitch.ChatMessage": 22,
     "type-fields:internal/twitch.ModerationEvent": 21,

@@ -3,11 +3,12 @@ package account
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,14 +17,9 @@ import (
 )
 
 func TestLocalLoginCallbackWaiterReceivesCallbackAndHidesSecrets(t *testing.T) {
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
-	waiter, err := NewCallbackWaiter(redirectURI, secret.NewSecret("state-secret"))
-	if err != nil {
-		t.Fatalf("newLocalLoginCallbackWaiter returned error: %v", err)
-	}
-	defer waiter.Close()
+	waiter, redirectURI := startLoginCallbackWaiter(t)
 
-	client := &http.Client{Timeout: time.Second}
+	client := newCallbackClient()
 
 	postResp, err := client.Post(redirectURI+"?code=post-code&state=state-secret", "text/plain", nil)
 	if err != nil {
@@ -177,8 +173,22 @@ func TestLocalLoginCallbackWaiterBoundsServerTimeouts(t *testing.T) {
 	}
 }
 
+// Close returns only after its Serve goroutine exits, so the test needs no
+// check on serveDone. What it pins is the forced fallback: a connection that
+// graceful Shutdown cannot drain must be closed, not left to the server's
+// read-header timeout.
 func TestLocalLoginCallbackWaiterCloseForcesHeldConnectionAndWaits(t *testing.T) {
-	waiter, _ := startLoginCallbackWaiter(t)
+	// The server tracks a connection before its StateNew hook runs. With
+	// only part of a request sent the connection stays in StateNew, which
+	// graceful Shutdown treats as busy for 5 s. StateActive would not fire
+	// until the whole header block arrived.
+	accepted := make(chan struct{})
+	var acceptOnce sync.Once
+	waiter, _ := startLoginCallbackWaiterWithConnState(t, func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			acceptOnce.Do(func() { close(accepted) })
+		}
+	})
 	waiter.shutdownTimeout = 30 * time.Millisecond
 
 	conn, err := net.DialTimeout("tcp", waiter.callbackHost, time.Second)
@@ -186,23 +196,23 @@ func TestLocalLoginCallbackWaiterCloseForcesHeldConnectionAndWaits(t *testing.T)
 		t.Fatalf("dial loopback callback server: %v", err)
 	}
 	defer conn.Close()
-
-	// Send an incomplete HTTP request so the connection enters StateActive and
-	// prevents graceful Shutdown from completing before the timeout.
 	if _, err := io.WriteString(conn, "GET /oauth/twitch/callback HTTP/1.1\r\nHost: "+waiter.callbackHost+"\r\n"); err != nil {
 		t.Fatalf("write partial request: %v", err)
 	}
-	// Let the server accept and start reading headers on the connection.
-	time.Sleep(15 * time.Millisecond)
+	<-accepted
 
 	err = waiter.Close()
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Close error = %v, want context.DeadlineExceeded fallback", err)
 	}
-	select {
-	case <-waiter.serveDone:
-	default:
-		t.Fatal("Close returned while Serve goroutine was still running")
+	// The forced close already happened, so the read ends at once. The
+	// deadline only bounds the failure, and stays under the 5 s read-header
+	// timeout that would close the connection anyway.
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("set read deadline: %v", err)
+	}
+	if n, err := conn.Read(make([]byte, 1)); n != 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("read after Close = (%d, %v), want the held connection closed by the server", n, err)
 	}
 }
 
@@ -254,15 +264,51 @@ func TestNewLocalLoginCallbackWaiterRequiresExpectedState(t *testing.T) {
 	}
 }
 
+// NewCallbackWaiter listens on the redirect URI's own port, so a port another
+// listener holds is a listen error rather than a waiter.
+func TestNewCallbackWaiterReportsBusyPort(t *testing.T) {
+	occupied, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on ephemeral port: %v", err)
+	}
+	defer occupied.Close()
+	redirectURI := "http://" + occupied.Addr().String() + "/oauth/twitch/callback"
+
+	waiter, err := NewCallbackWaiter(redirectURI, secret.NewSecret("state-secret"))
+
+	if err == nil {
+		_ = waiter.Close()
+		t.Fatal("NewCallbackWaiter on a held port error = nil, want the listen failure")
+	}
+	if !strings.Contains(err.Error(), "listen on OAuth callback address") {
+		t.Fatalf("NewCallbackWaiter on a held port error = %v, want the listen failure", err)
+	}
+}
+
 // startLoginCallbackWaiter starts a real loopback waiter that expects the
 // state "state-secret" and closes it when the test ends.
 func startLoginCallbackWaiter(t *testing.T) (*CallbackWaiter, string) {
 	t.Helper()
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/oauth/twitch/callback", freeLocalPort(t))
-	waiter, err := NewCallbackWaiter(redirectURI, secret.NewSecret("state-secret"))
+	return startLoginCallbackWaiterWithConnState(t, nil)
+}
+
+// startLoginCallbackWaiterWithConnState is startLoginCallbackWaiter with a
+// ConnState hook. It serves on a listener it bound to 127.0.0.1:0 and builds
+// the redirect URI from that port, so no other process can take the port
+// between choosing it and listening on it.
+func startLoginCallbackWaiterWithConnState(t *testing.T, connState func(net.Conn, http.ConnState)) (*CallbackWaiter, string) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("newLocalLoginCallbackWaiter returned error: %v", err)
+		t.Fatalf("listen on ephemeral port: %v", err)
 	}
+	redirectURI := "http://" + listener.Addr().String() + "/oauth/twitch/callback"
+	parsed, err := validateLocalLoginRedirectURI(redirectURI)
+	if err != nil {
+		_ = listener.Close()
+		t.Fatalf("validateLocalLoginRedirectURI(%q) error = %v", redirectURI, err)
+	}
+	waiter := newCallbackWaiterOn(listener, parsed, secret.NewSecret("state-secret"), connState)
 	t.Cleanup(func() { _ = waiter.Close() })
 	return waiter, redirectURI
 }
@@ -294,7 +340,7 @@ func sendCallback(t *testing.T, rawURL, host string) *http.Response {
 	if host != "" {
 		request.Host = host
 	}
-	response, err := (&http.Client{Timeout: time.Second}).Do(request)
+	response, err := newCallbackClient().Do(request)
 	if err != nil {
 		t.Fatalf("GET callback: %v", err)
 	}
@@ -302,18 +348,12 @@ func sendCallback(t *testing.T, rawURL, host string) *http.Response {
 	return response
 }
 
-func freeLocalPort(t *testing.T) int {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen on ephemeral port: %v", err)
-	}
-	defer listener.Close()
-	addr, ok := listener.Addr().(*net.TCPAddr)
-	if !ok {
-		t.Fatalf("listener addr = %T, want *net.TCPAddr", listener.Addr())
-	}
-	return addr.Port
+// newCallbackClient sends every request on a connection of its own. The
+// shared default transport can dial a spare connection that never carries a
+// request; graceful Shutdown counts it as busy, so the waiter's Close would
+// stall for its full timeout.
+func newCallbackClient() *http.Client {
+	return &http.Client{Timeout: time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 }
 
 func assertOutputDoesNotContain(t *testing.T, output string, values ...string) {

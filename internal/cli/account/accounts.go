@@ -59,12 +59,20 @@ func (h Hooks) Accounts(ctx context.Context, in Invocation) exitCode {
 	if !present {
 		return fail(errors.New("named account has no saved credentials"))
 	}
-	// Account inspection emits identity and granted capabilities, never secrets.
-	if err := json.NewEncoder(stdout).Encode(struct {
-		Name, Login, UserID, ClientID string
-		Scopes                        []string
-	}{Name: account, Login: record.Login, UserID: record.UserID, ClientID: record.ClientID, Scopes: auth.ScopeValues(record.Scopes)}); err != nil {
+	view := accountView{Name: account, Login: record.Login, UserID: record.UserID, ClientID: record.ClientID, Scopes: auth.ScopeValues(record.Scopes)}
+	if err := json.NewEncoder(stdout).Encode(view); err != nil {
 		return exitLocalIO
 	}
 	return exitOK
+}
+
+// accountView is the JSON object twi account show prints: the account's
+// identity and granted scopes, never a token. Its keys are published output,
+// so the tags keep them whatever the fields are called.
+type accountView struct {
+	Name     string   `json:"Name"`
+	Login    string   `json:"Login"`
+	UserID   string   `json:"UserID"`
+	ClientID string   `json:"ClientID"`
+	Scopes   []string `json:"Scopes"`
 }

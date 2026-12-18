@@ -115,8 +115,8 @@ Read-only schema-6 replay, refresh, search results, and tail selection apply the
 same logical protection without modifying the database. Actual writer upgrade
 persists body removal and refreshes FTS transactionally. Older unsupported schemas
 fail with explicit upgrade guidance rather than leaking content or reporting raw
-missing-column errors. `OpenExistingWriter` never creates a missing store or its
-parent directory and refuses to initialize an empty file.
+missing-column errors. `OpenExistingWriterContext` never creates a missing
+store or its parent directory and refuses to initialize an empty file.
 
 # Batch, reply and moderation cost
 
@@ -304,6 +304,30 @@ the 1,224-event bound exactly, and `TestRecorderAbsorbsBurstWhileCommitsLag`
 offers the same burst to a store whose first commit runs 500 ms and every
 later one 50 ms (the 2,000 records/s objective).
 
+# Replay refresh
+
+Replay (`consume --history`) and the chat UI's history source re-read each
+buffered record with `Refresh` just before they emit it, so moderation that
+lands after a page was read, for example while a send is blocked, still
+removes the record. That is one query per record by sequence number. Since
+2026-12-18 each store prepares the query on its first `Refresh` and keeps it
+until `Close`; before, SQLite parsed it again for every record.
+
+```sh
+go test -run '^$' -bench 'BenchmarkRefreshPage' -benchmem -count=10 ./internal/history/sqlite
+```
+
+`BenchmarkRefreshPage` refreshes each record of one 128-record page of a
+2,000-message store. Before and after binaries were interleaved, ten samples
+each, compared with `benchstat` (2026-12-18, same CPU, Go 1.27.4, all 16
+threads, load average about 1):
+
+| Measurement | Before (parsed per record) | After (prepared once per store) |
+| --- | ---: | ---: |
+| `BenchmarkRefreshPage`, one 128-record page | 1.872 ms, 3,679 allocs, 276 KiB | 1.043 ms (-44.3%, p=0.000), 3,806 allocs (+3.4%), 273 KiB |
+
+Per record that is 14.6 µs before and 8.1 µs after.
+
 # Schema 8 moderation columns
 
 Schema 8 copies `author.id`, `author.login` and `reply.parent_id` from each
@@ -331,6 +355,14 @@ bounded migrations by its 10-second startup timeout, so a large store would
 roll back and fail again on every open. Migrations now run under the caller's
 context only (`twi history upgrade` stays cancellable), and the startup timeout
 restarts for the steps after them.
+
+The writer opens of `twi record` and `twi chat --record-history`, which run
+the upgrade automatically, take the command's context as well, as do the
+read-only opens of `consume --history`, `chat --history` and `twi history`.
+SIGINT or SIGTERM now stops an upgrade under way: the schema version it was
+applying rolls back, and the next writer open continues from the last
+committed one. Before, those opens ignored cancellation, so a 1,000,000-row
+upgrade outlasted Docker's 10-second stop grace period and ended in SIGKILL.
 
 ## Budget tests
 

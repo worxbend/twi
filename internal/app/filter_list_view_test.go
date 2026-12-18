@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -357,9 +358,9 @@ func TestThemeSettingsLinesScrolledSelection(t *testing.T) {
 // drawn palette: muted italic, unlike a result row.
 func TestPickerEmptyRowIsQuiet(t *testing.T) {
 	h := pickerPinHarness(t)
-	h.m.overlays.active = overlayPalette
-	h.m.overlays.palette.Query = "zz-no-such"
-	layout := h.m.layout()
+	h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	h.typeText("zz-no-such")
+	layout := harnessLayout(h)
 	width := max(layout.width-4, 1)
 	tokens := tokens(h.m)
 	want := widget.RenderRuns(width, tokens.Surface, widget.Run{Text: termtext.Fit("  no matches", width), Foreground: tokens.Muted, Italic: true})
@@ -373,9 +374,9 @@ func TestPickerEmptyRowIsQuiet(t *testing.T) {
 // list rather than an entry in it.
 func TestPickerStatusRowIsQuiet(t *testing.T) {
 	h := pickerPinHarness(t)
-	h.m.overlays.active = overlayChannels
+	leaderPress(h, leaderChannelPickerRune)
 	h.m.overlays.channelPicker.loading = true
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	width := max(layout.width-4, 1)
 	tokens := tokens(h.m)
 	want := widget.RenderRuns(width, tokens.Surface, widget.Run{Text: termtext.Fit("  loading follows...", width), Foreground: tokens.Muted, Italic: true})

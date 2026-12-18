@@ -30,7 +30,7 @@ func TestSlowConsumerWorkload(t *testing.T) {
 	runtime.ReadMemStats(&before)
 	const total = 600
 	maxQueue, ingest := seedWorkload(t, s, at, total)
-	reader, err := Open(s.path)
+	reader, err := OpenContext(t.Context(), s.path)
 	if err != nil {
 		t.Fatal(err)
 	}

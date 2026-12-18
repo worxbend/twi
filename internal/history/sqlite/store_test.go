@@ -14,7 +14,7 @@ import (
 func fixture(t *testing.T) *Store {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "private", "chat.db")
-	s, err := OpenWriter(path)
+	s, err := OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestStoreDedupTailAndCursor(t *testing.T) {
 	if err != nil || seq != high {
 		t.Fatal(seq, err)
 	}
-	reader, err := Open(s.path)
+	reader, err := OpenContext(t.Context(), s.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestCoverageAndRestart(t *testing.T) {
 	}
 	path := s.path
 	s.Close()
-	s2, err := OpenWriter(path)
+	s2, err := OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestRetentionMonotonicAndLocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = OpenWriter(s.path); !errors.Is(err, history.ErrWriterBusy) {
+	if _, err = OpenWriterContext(t.Context(), s.path); !errors.Is(err, history.ErrWriterBusy) {
 		t.Fatal(err)
 	}
 	plan, err := s.Prune(ctx, history.Retention{Age: time.Hour, MaxBytes: 1 << 30, Now: at}, true)
@@ -195,10 +195,10 @@ func TestPrivateFilesAndCheckpoint(t *testing.T) {
 	}
 	link := filepath.Join(t.TempDir(), "link")
 	os.Symlink(s.path, link)
-	if _, err = Open(link); err == nil {
+	if _, err = OpenContext(t.Context(), link); err == nil {
 		t.Fatal("accepted symlink")
 	}
-	if _, err = Open(filepath.Join(t.TempDir(), "missing")); err == nil {
+	if _, err = OpenContext(t.Context(), filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("created reader store")
 	}
 }
@@ -267,6 +267,36 @@ func TestRefreshBufferedModeration(t *testing.T) {
 	}
 }
 
+// TestRefreshPreparedStatement pins Refresh's prepared query: a cancelled
+// first Refresh leaves no failed statement behind, a record refreshed once is
+// re-read under moderation that lands later, and Close releases the statement.
+func TestRefreshPreparedStatement(t *testing.T) {
+	s := fixture(t)
+	ctx := t.Context()
+	at := time.Now().UTC()
+	r, _, err := s.Append(ctx, message("alpha", "1", at))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err = s.Refresh(cancelled, r, false); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Refresh under a cancelled context = %v, want context.Canceled", err)
+	}
+	if _, visible, err := s.Refresh(ctx, r, false); err != nil || !visible {
+		t.Fatalf("Refresh after a cancelled one = %v, %v; want the record visible", visible, err)
+	}
+	if _, _, err = s.Append(ctx, automation.Record{Type: "message_deleted", Channel: r.Record.Channel, TargetMessageID: r.Record.ID, ReceivedAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	if got, visible, err := s.Refresh(ctx, r, false); err != nil || visible || got.Record.Text != "" {
+		t.Fatalf("Refresh after moderation = %+v, %v, %v; want the record hidden", got.Record, visible, err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDelayedMessagesRespectModerationWatermarks(t *testing.T) {
 	s := fixture(t)
 	ctx := context.Background()
@@ -327,7 +357,7 @@ func TestMigrationPreservesIdentity(t *testing.T) {
 	}
 	path := s.path
 	s.Close()
-	reopened, err := OpenWriter(path)
+	reopened, err := OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

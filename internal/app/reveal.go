@@ -108,7 +108,7 @@ func refreshRevealRows(m *shellModel, state *channelState, onlyDeleted bool) {
 	if len(state.timeline.traits) != len(state.timeline.messages) {
 		state.timeline.reclassify()
 	}
-	paneOpts := renderOptions(*m, chatMessageContentWidth(*m, m.layout()))
+	paneOpts := renderOptions(*m, chatMessageContentWidth(m.layout()))
 	now := chatMetaNow(*m)
 	var previous chatGroupIdentity
 	hasPrevious := false

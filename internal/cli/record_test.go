@@ -160,7 +160,7 @@ func runRecordOverflowScript(t *testing.T, selected, ready []string) string {
 
 func assertRecordedCoverage(t *testing.T, path string, want recordedCoverage) {
 	t.Helper()
-	store, err := sqlite.Open(path)
+	store, err := sqlite.OpenContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func runRecordStorageFailure(t *testing.T) recordStorageFailure {
 	if code != exitLocalIO {
 		t.Fatalf("code = %d, want %d (stderr %q)", code, exitLocalIO, stderr.String())
 	}
-	store, err := sqlite.Open(path)
+	store, err := sqlite.OpenContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestRunRecordDrainsServiceBeforeStoreClose(t *testing.T) {
 				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
 			})
 		}
-		r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+		r.openHistoryWriter = func(context.Context, string) (HistoryWriteStore, error) {
 			return &noopHistoryWriteStore{onClose: func() {
 				closedBeforeStore = reader.closed.Load()
 			}}, nil
@@ -387,7 +387,7 @@ func TestRunRecordDrainsServiceOnStoreOpenError(t *testing.T) {
 				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
 			})
 		}
-		r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+		r.openHistoryWriter = func(context.Context, string) (HistoryWriteStore, error) {
 			return nil, errors.New("disk full")
 		}
 		var stdout, stderr bytes.Buffer
@@ -407,6 +407,43 @@ func TestRunRecordDrainsServiceOnStoreOpenError(t *testing.T) {
 	})
 }
 
+// The store open runs under the command's context: a stop while the writer
+// open upgrades the schema reaches the open, so SIGTERM ends the upgrade
+// instead of waiting out a container's grace period.
+func TestRunRecordStoreOpenHonoursCancellation(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		r := newTestRunner(t)
+		r.openReader = func(context.Context, ReaderRequest) (*chatservice.Service, error) {
+			return chatservice.New(chatservice.Config{
+				Channels: twitchtest.MustChannels("alpha"),
+				Factory:  func(context.Context) (chatservice.Reader, error) { return &closingTestReader{}, nil },
+			})
+		}
+		opened := false
+		r.openHistoryWriter = func(openCtx context.Context, _ string) (HistoryWriteStore, error) {
+			opened = true
+			cancel() // the command is stopped while its store upgrades
+			select {
+			case <-openCtx.Done():
+				return nil, openCtx.Err()
+			case <-time.After(time.Hour):
+				t.Error("cancelling the command did not cancel the store open's context")
+				return nil, errors.New("store open outlived the command")
+			}
+		}
+		var stdout, stderr bytes.Buffer
+
+		r.runRecord(ctx, invocation{args: []string{"--channel", "alpha"}, stdout: &stdout, stderr: &stderr})
+
+		if !opened {
+			t.Fatalf("record never opened its store; stderr=%q", stderr.String())
+		}
+	})
+}
+
 func TestRunRecordReportsStoreCloseFailureOnCleanExit(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -421,7 +458,7 @@ func TestRunRecordReportsStoreCloseFailureOnCleanExit(t *testing.T) {
 				Factory:  func(context.Context) (chatservice.Reader, error) { return reader, nil },
 			})
 		}
-		r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+		r.openHistoryWriter = func(context.Context, string) (HistoryWriteStore, error) {
 			return &noopHistoryWriteStore{
 				onBeginCapture: cancel,
 				closeErr:       errors.New("unlock failed"),
@@ -465,7 +502,7 @@ func TestRunRecordCancelledDuringReaderStartupExitsCleanly(t *testing.T) {
 					Factory:  func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil },
 				})
 			}
-			r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+			r.openHistoryWriter = func(context.Context, string) (HistoryWriteStore, error) {
 				t.Error("record opened its store after the reader was cancelled")
 				return nil, errors.New("store opened")
 			}

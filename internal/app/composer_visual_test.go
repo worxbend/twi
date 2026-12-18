@@ -14,10 +14,10 @@ import (
 
 func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 88, 20
-	h.m.focus = focusComposer
+	h.resize(88, 20)
+	focusComposerByKey(h)
 	h.setComposer("hello chat")
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 
 	view := ansi.Strip(composerView(h.m, layout))
 	if got, want := lineCount(view), 4; got != want {
@@ -38,14 +38,14 @@ func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
 
 func TestComposerFocusCueIsAGlyph(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 72, 18
-	layout := h.m.layout()
+	h.resize(72, 18)
+	layout := harnessLayout(h)
 
 	unfocused := ansi.Strip(composerView(h.m, layout))
 	if strings.Contains(unfocused, "▌") || !strings.Contains(unfocused, "│") {
 		t.Fatalf("unfocused composer rail = %q, want │ and not ▌", unfocused)
 	}
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	focused := ansi.Strip(composerView(h.m, layout))
 	if !strings.Contains(focused, "▌") || strings.Contains(focused, "│") {
 		t.Fatalf("focused composer rail = %q, want ▌ and not │", focused)
@@ -54,15 +54,15 @@ func TestComposerFocusCueIsAGlyph(t *testing.T) {
 
 func TestComposerFocusSwapsPlaceholderForBlockCursor(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 72, 18
-	layout := h.m.layout()
+	h.resize(72, 18)
+	layout := harnessLayout(h)
 
 	unfocused := ansi.Strip(composerView(h.m, layout))
 	if !strings.Contains(unfocused, "Message #alpha…") || strings.Contains(unfocused, "█") {
 		t.Fatalf("unfocused composer should show placeholder without cursor:\n%s", unfocused)
 	}
 
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	focused := ansi.Strip(composerView(h.m, layout))
 	if strings.Contains(focused, "Message #alpha…") || !strings.Contains(focused, "█") {
 		t.Fatalf("focused empty composer should show only the block cursor:\n%s", focused)
@@ -71,9 +71,9 @@ func TestComposerFocusSwapsPlaceholderForBlockCursor(t *testing.T) {
 
 func TestComposerCursorBlinksFromSharedFrameClock(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 72, 18
-	h.m.focus = focusComposer
-	layout := h.m.layout()
+	h.resize(72, 18)
+	focusComposerByKey(h)
+	layout := harnessLayout(h)
 
 	h.m.frames.lastFrameAt = time.UnixMilli(1000)
 	visible := ansi.Strip(composerView(h.m, layout))
@@ -89,11 +89,11 @@ func TestComposerCursorBlinksFromSharedFrameClock(t *testing.T) {
 
 func TestComposerKeepsLongUnicodeDraftTailBesideCursor(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 32, 18
-	h.m.focus = focusComposer
+	h.resize(32, 18)
+	focusComposerByKey(h)
 	h.setComposer(strings.Repeat("old-", 12) + "latest 😀")
 
-	view := ansi.Strip(composerView(h.m, h.m.layout()))
+	view := ansi.Strip(composerView(h.m, harnessLayout(h)))
 	if !strings.Contains(view, "latest 😀█") {
 		t.Fatalf("composer did not keep the draft tail beside its cursor:\n%s", view)
 	}
@@ -111,13 +111,13 @@ func TestTakeTailPreservesWideGrapheme(t *testing.T) {
 
 func TestComposerShowsReplyAndSendStateInSurface(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 88, 20
-	h.m.focus = focusComposer
+	h.resize(88, 20)
+	focusComposerByKey(h)
 	h.setComposer("thanks!")
 	h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "question for chat"})
 	h.sending().state = composerSendRateLimited
 
-	view := ansi.Strip(composerView(h.m, h.m.layout()))
+	view := ansi.Strip(composerView(h.m, harnessLayout(h)))
 	for _, want := range []string{"Replying to viewer", "question for chat", "thanks!", "rate limited"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("reply composer missing %q:\n%s", want, view)
@@ -131,10 +131,10 @@ func TestComposerShowsReplyAndSendStateInSurface(t *testing.T) {
 func TestComposerCompactsWithoutOverflow(t *testing.T) {
 	for _, width := range []int{24, 8, 7, 5, 4, 1} {
 		h := newMockHarness(t, "alpha", config.Default(), nil)
-		h.m.width, h.m.height = width, 8
-		h.m.focus = focusComposer
+		h.resize(width, 8)
+		focusComposerByKey(h)
 		h.setComposer("hello 😀 表")
-		layout := h.m.layout()
+		layout := harnessLayout(h)
 		view := ansi.Strip(composerView(h.m, layout))
 
 		if got := lineCount(view); got != layout.composerHeight {
@@ -147,10 +147,10 @@ func TestComposerCompactsWithoutOverflow(t *testing.T) {
 func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 	for _, width := range []int{5, 6, 7} {
 		h := newMockHarness(t, "alpha", config.Default(), nil)
-		h.m.width, h.m.height = width, 8
-		h.m.focus = focusComposer
+		h.resize(width, 8)
+		focusComposerByKey(h)
 		h.setComposer("hello")
-		layout := h.m.layout()
+		layout := harnessLayout(h)
 		if layout.composerFramed {
 			t.Fatalf("width %d composerFramed = true, want readable plain fallback", width)
 		}
@@ -160,10 +160,10 @@ func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 	}
 
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 8, 8
-	h.m.focus = focusComposer
+	h.resize(8, 8)
+	focusComposerByKey(h)
 	h.setComposer("hello")
-	if layout := h.m.layout(); !layout.composerFramed || !strings.Contains(composerView(h.m, layout), "█") {
+	if layout := harnessLayout(h); !layout.composerFramed || !strings.Contains(composerView(h.m, layout), "█") {
 		t.Fatalf("width 8 should use the compact surface with a cursor:\n%s", composerView(h.m, layout))
 	}
 }
@@ -171,10 +171,10 @@ func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 func TestPlainComposerKeepsLongDraftTailVisible(t *testing.T) {
 	for _, width := range []int{5, 6, 7} {
 		h := newMockHarness(t, "alpha", config.Default(), nil)
-		h.m.width, h.m.height = width, 8
-		h.m.focus = focusComposer
+		h.resize(width, 8)
+		focusComposerByKey(h)
 		h.setComposer("old-old-newest")
-		view := ansi.Strip(composerView(h.m, h.m.layout()))
+		view := ansi.Strip(composerView(h.m, harnessLayout(h)))
 		if !strings.Contains(view, "est█") || strings.Contains(view, "old-") {
 			t.Fatalf("width %d plain fallback did not keep the draft tail visible:\n%s", width, view)
 		}
@@ -183,11 +183,11 @@ func TestPlainComposerKeepsLongDraftTailVisible(t *testing.T) {
 
 func TestCompactComposerKeepsReplyContextVisible(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.m.width, h.m.height = 48, 8
-	h.m.focus = focusComposer
+	h.resize(48, 8)
+	focusComposerByKey(h)
 	h.setComposer("reply draft")
 	h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "original message"})
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	if layout.composerHeight != 3 {
 		t.Fatalf("compact composer height = %d, want 3", layout.composerHeight)
 	}
@@ -217,7 +217,7 @@ func TestComposerBackspaceRemovesTheLastGrapheme(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "alpha", config.Default(), nil)
 			h.press(tea.KeyPressMsg{Code: tea.KeyTab})
-			h.channel("alpha").composer.text = tt.draft
+			h.setComposer(tt.draft)
 
 			h.press(tea.KeyPressMsg{Code: tea.KeyBackspace})
 
@@ -230,7 +230,7 @@ func TestComposerBackspaceRemovesTheLastGrapheme(t *testing.T) {
 
 func TestComposerBackspaceOutsideComposerKeepsTheDraft(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
-	h.channel("alpha").composer.text = "draft"
+	h.setComposer("draft")
 
 	h.press(tea.KeyPressMsg{Code: tea.KeyBackspace})
 
@@ -273,9 +273,9 @@ func TestComposerKeepsCursorAfterKeycapAtTheEdge(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	h.resize(40, 18)
 	h.press(tea.KeyPressMsg{Code: tea.KeyTab})
-	h.channel("alpha").composer.text = strings.Repeat("x", 80) + keycapOne
+	h.setComposer(strings.Repeat("x", 80) + keycapOne)
 
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	view := ansi.Strip(composerView(h.m, layout))
 	if !strings.Contains(view, keycapOne+"█") {
 		t.Fatalf("composer dropped the cursor after a keycap draft tail:\n%s", view)

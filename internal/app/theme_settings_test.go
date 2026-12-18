@@ -18,7 +18,7 @@ func TestThemeSettingsOpensPreviewsAndPersists(t *testing.T) {
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.m.settings.saving = widget.NewPreferenceSaving(cfg.PreferencesFile())
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 	originalTheme := h.m.theme
 
 	if cmd := h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}); cmd != nil {
@@ -75,7 +75,7 @@ func TestThemeSettingsEscRevertsPreviewWithoutPersisting(t *testing.T) {
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.m.settings.saving = widget.NewPreferenceSaving(cfg.PreferencesFile())
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 	originalTheme := h.m.theme
 	originalThemeName := h.m.settings.prefs.ThemeName
 
@@ -103,7 +103,7 @@ func TestThemeSettingsAndCommandPaletteAreMutuallyExclusive(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 
 	h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	if !h.overlayOpen(overlayTheme) || h.overlayOpen(overlayPalette) {
@@ -115,7 +115,7 @@ func TestThemeSettingsRendersAsFullScreenPage(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 24
+	h.resize(88, 24)
 
 	if dashboard := h.view(); !strings.Contains(dashboard, "Chat · #alpha") {
 		t.Fatalf("dashboard missing chat pane before opening themes:\n%s", dashboard)
@@ -161,7 +161,7 @@ func TestThemeSettingsHomeEndJumpToListEnds(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 24
+	h.resize(88, 24)
 
 	h.press(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyEnd})
 	names := themeSettingsNames()
@@ -218,7 +218,7 @@ func TestActiveThemeTracksPalette(t *testing.T) {
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.m.settings.saving = widget.NewPreferenceSaving(cfg.PreferencesFile())
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 
 	check := func(where string) {
 		t.Helper()

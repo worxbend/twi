@@ -198,18 +198,18 @@ func activityWidthFor(m shellModel, width, chatHeight int) int {
 	return bounds.Resolve(width, 0)
 }
 
-func chatRowWidth(m shellModel, layout shellLayout) int {
+func chatRowWidth(layout shellLayout) int {
 	return widget.PaneContentWidth(layout.chatWidth, layout.chat.framed)
 }
 
 // chatContentTooNarrow reports that the message column is below
 // render.MinimumWidth. Rows clamps up to that width, so painting the
 // transcript here would drop every colour.
-func chatContentTooNarrow(m shellModel, layout shellLayout) bool {
-	return chatMessageContentWidth(m, layout) < render.MinimumWidth
+func chatContentTooNarrow(layout shellLayout) bool {
+	return chatMessageContentWidth(layout) < render.MinimumWidth
 }
 
-func chatMessageContentWidth(m shellModel, layout shellLayout) int {
-	rowWidth := chatRowWidth(m, layout)
+func chatMessageContentWidth(layout shellLayout) int {
+	rowWidth := chatRowWidth(layout)
 	return max(rowWidth-widget.MessageGutterWidth(rowWidth), 1)
 }

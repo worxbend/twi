@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -26,14 +27,23 @@ func TestScheduleFrameEmitsFrameMsg(t *testing.T) {
 	}
 }
 
+// TestScheduleFrameDefaultsNonPositiveInterval runs in a synctest bubble so
+// the tick waits on the fake clock: a zero interval must wait
+// defaultFrameInterval, not fire at once.
 func TestScheduleFrameDefaultsNonPositiveInterval(t *testing.T) {
-	cmd := scheduleFrame(0)
-	if cmd == nil {
-		t.Fatal("scheduleFrame returned nil command")
-	}
-	if _, ok := cmd().(frameMsg); !ok {
-		t.Fatal("scheduleFrame(0) did not produce a frameMsg")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		cmd := scheduleFrame(0)
+		if cmd == nil {
+			t.Fatal("scheduleFrame returned nil command")
+		}
+		if _, ok := cmd().(frameMsg); !ok {
+			t.Fatal("scheduleFrame(0) did not produce a frameMsg")
+		}
+		if waited := time.Since(start); waited != defaultFrameInterval {
+			t.Fatalf("scheduleFrame(0) waited %s, want defaultFrameInterval (%s)", waited, defaultFrameInterval)
+		}
+	})
 }
 
 var _ tea.Cmd = scheduleFrame(defaultFrameInterval)

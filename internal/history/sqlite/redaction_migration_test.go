@@ -73,7 +73,7 @@ func TestSchema7ReconcilesLegacyNoticePrivacy(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			path, uuid, high, notice := legacyPrivacyFixture(t, mode)
-			s, err := OpenWriter(path)
+			s, err := OpenWriterContext(t.Context(), path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -109,7 +109,7 @@ func TestReadonlySchema6ProtectsLegacyPrivacyWithoutMigration(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			path, _, _, notice := legacyPrivacyFixture(t, mode)
-			s, err := Open(path)
+			s, err := OpenContext(t.Context(), path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -168,7 +168,7 @@ func TestSchema7KeepsUnrelatedAndPostDeleteNotifications(t *testing.T) {
 	}
 	path := s.path
 	s.Close()
-	writer, err := OpenWriter(path)
+	writer, err := OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSchema7KeepsUnrelatedAndPostDeleteNotifications(t *testing.T) {
 	if _, err := writer.db.Exec("PRAGMA user_version=6"); err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := Open(path)
+	legacy, err := OpenContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestLegacySubtypeUnknownParentReplyProtection(t *testing.T) {
 		t.Run(fmt.Sprint(writerMode), func(t *testing.T) {
 			path, _, _, _ := legacyPrivacyFixture(t, "subtype")
 			// The old subtype ID cannot identify the original UUID in a later reply.
-			patch, err := OpenWriter(path)
+			patch, err := OpenWriterContext(t.Context(), path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -225,9 +225,9 @@ func TestLegacySubtypeUnknownParentReplyProtection(t *testing.T) {
 			patch.Close()
 			var s *Store
 			if writerMode {
-				s, err = OpenWriter(path)
+				s, err = OpenWriterContext(t.Context(), path)
 			} else {
-				s, err = Open(path)
+				s, err = OpenContext(t.Context(), path)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -324,9 +324,9 @@ func TestLegacyUserMessagesClearControlReconcilesAllTextAndLateDelivery(t *testi
 				err    error
 			)
 			if writerMode {
-				reader, err = OpenWriter(path)
+				reader, err = OpenWriterContext(t.Context(), path)
 			} else {
-				reader, err = Open(path)
+				reader, err = OpenContext(t.Context(), path)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -397,7 +397,7 @@ func TestMigratedEmptyNoticeCannotReappearWithMissingIdentity(t *testing.T) {
 	}
 	path := s.path
 	s.Close()
-	writer, err := OpenExistingWriter(path)
+	writer, err := OpenExistingWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestMigratedEmptyNoticeCannotReappearWithMissingIdentity(t *testing.T) {
 func TestOpenExistingWriterNeverCreatesMissingOrEmptyStores(t *testing.T) {
 	parent := t.TempDir()
 	missing := filepath.Join(parent, "not-created", "history.db")
-	if store, err := OpenExistingWriter(missing); err == nil {
+	if store, err := OpenExistingWriterContext(t.Context(), missing); err == nil {
 		store.Close()
 		t.Fatal("missing store created")
 	}
@@ -435,7 +435,7 @@ func TestOpenExistingWriterNeverCreatesMissingOrEmptyStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(private, "missing.db")
-	if store, err := OpenExistingWriter(path); err == nil {
+	if store, err := OpenExistingWriterContext(t.Context(), path); err == nil {
 		store.Close()
 		t.Fatal("missing file created")
 	}
@@ -445,7 +445,7 @@ func TestOpenExistingWriterNeverCreatesMissingOrEmptyStores(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if store, err := OpenExistingWriter(path); err == nil {
+	if store, err := OpenExistingWriterContext(t.Context(), path); err == nil {
 		store.Close()
 		t.Fatal("empty database initialized")
 	}

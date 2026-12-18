@@ -24,7 +24,7 @@ func displayTestHarness(t *testing.T) *shellHarness {
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 20
+	h.resize(88, 20)
 	now := time.Date(2026, 8, 1, 20, 0, 0, 0, time.Local)
 	messages := []twitch.ChatMessage{
 		{
@@ -237,7 +237,7 @@ func TestGroupedLayoutDoesNotRepeatHeaderWhileAnimating(t *testing.T) {
 	cfg.Path = filepath.Join(t.TempDir(), "config.toml")
 
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 20
+	h.resize(88, 20)
 	now := time.Date(2026, 8, 1, 20, 0, 0, 0, time.Local)
 	state := h.channel("alpha")
 	state.timeline.seedSettled([]twitch.ChatMessage{{

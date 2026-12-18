@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/worxbend/twi/internal/config"
 )
 
 // overlayOpener opens one overlay through the entry point its key, chord or
@@ -25,17 +23,6 @@ var overlayOpeners = []overlayOpener{
 	{overlayCategory, func(m *shellModel) { _ = openCategoryPicker(m) }},
 }
 
-func overlayHarness(t *testing.T) *shellHarness {
-	t.Helper()
-	cfg := config.Default()
-	cfg.UI.AnimationMode = "off"
-	cfg.UI.EnableMouse = true
-	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
-	h := newMockHarness(t, "alpha", cfg, nil)
-	h.resize(120, 26)
-	return h
-}
-
 // TestOverlaysAreMutuallyExclusive opens every overlay after every other one
 // (SHELL-011, FEAT-001): only the second may be open, and leaving the theme
 // picker this way reverts its live preview as Esc does.
@@ -46,7 +33,7 @@ func TestOverlaysAreMutuallyExclusive(t *testing.T) {
 				continue
 			}
 			t.Run(string(first.kind)+" then "+string(second.kind), func(t *testing.T) {
-				h := overlayHarness(t)
+				h := keymapHarness(t)
 				original := h.m.theme
 				first.open(&h.m)
 				if got := h.openOverlays(); !slices.Equal(got, []overlayKind{first.kind}) {
@@ -84,8 +71,8 @@ func TestPasteGoesToTheOpenOverlay(t *testing.T) {
 	}
 	for _, opener := range overlayOpeners {
 		t.Run(string(opener.kind), func(t *testing.T) {
-			h := overlayHarness(t)
-			h.m.focus = focusComposer
+			h := keymapHarness(t)
+			focusComposerByKey(h)
 			opener.open(&h.m)
 
 			h.send(tea.PasteMsg{Content: "zed"})
@@ -112,7 +99,7 @@ func TestPasteGoesToTheOpenOverlay(t *testing.T) {
 func TestOnlyFullScreenOverlaysSwallowTheMouse(t *testing.T) {
 	for _, opener := range overlayOpeners {
 		t.Run(string(opener.kind), func(t *testing.T) {
-			h := overlayHarness(t)
+			h := keymapHarness(t)
 			opener.open(&h.m)
 
 			// "2:Stream Info" starts after " *1:Chat" plus the two-space join.
@@ -132,7 +119,7 @@ func TestOnlyFullScreenOverlaysSwallowTheMouse(t *testing.T) {
 // TestCategoryPickerLeavesTheTabBarClickable opens the category picker where
 // it lives, on the Stream Info tab, and clicks back to Chat.
 func TestCategoryPickerLeavesTheTabBarClickable(t *testing.T) {
-	h := overlayHarness(t)
+	h := keymapHarness(t)
 	h.send(tea.MouseClickMsg(tea.Mouse{X: 12, Y: 0, Button: tea.MouseLeft}))
 	h.run(openCategoryPicker(&h.m))
 
@@ -153,10 +140,10 @@ func TestCategoryPickerLeavesTheTabBarClickable(t *testing.T) {
 func TestWheelOverChatIsIgnoredWhileAnOverlayIsOpen(t *testing.T) {
 	for _, opener := range overlayOpeners {
 		t.Run(string(opener.kind), func(t *testing.T) {
-			h := overlayHarness(t)
-			h.channel("alpha").timeline.seedSettled(numberedMockMessages("alpha", 40))
+			h := keymapHarness(t)
+			harnessSeedSettled(h, numberedMockMessages("alpha", 40))
 			opener.open(&h.m)
-			layout := h.m.layout()
+			layout := harnessLayout(h)
 
 			h.send(tea.MouseWheelMsg(tea.Mouse{
 				X:      layout.sidebarWidth + 2,

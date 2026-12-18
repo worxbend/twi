@@ -72,7 +72,7 @@ func TestChatContentWidths(t *testing.T) {
 	for contentWidth := 1; contentWidth <= 12; contentWidth++ {
 		t.Run(fmt.Sprintf("content-%02d", contentWidth), func(t *testing.T) {
 			layout, rowWidth := layoutWithContentWidth(contentWidth)
-			if got := chatMessageContentWidth(h.m, layout); got != contentWidth {
+			if got := chatMessageContentWidth(layout); got != contentWidth {
 				t.Fatalf("chatMessageContentWidth = %d, want %d", got, contentWidth)
 			}
 

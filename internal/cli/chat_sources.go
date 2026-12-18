@@ -85,7 +85,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 	defer closeLog()
 	session := newChatSessionLog(cfg, logger, stderr)
 	logger.Log(ctx, "cli.chat.start", slog.Bool("mock", false), slog.String("source", "history"), slog.Int("channel_count", len(cfg.Chat.DefaultChannels)))
-	source, err := livechat.NewHistorySource(ctx, r.historySourceOpener(opts.historyPath), cfg.Chat.DefaultChannels, cfg.Chat.ScrollbackLimit)
+	source, err := livechat.NewHistorySource(ctx, r.historySourceOpener(ctx, opts.historyPath), cfg.Chat.DefaultChannels, cfg.Chat.ScrollbackLimit)
 	if err != nil {
 		session.fail(ctx, "history attachment", err)
 		return exitLocalIO
@@ -184,7 +184,7 @@ func (d historyDeps) openChatRecorder(ctx context.Context, path string, channels
 	if path == "" {
 		return nil, func() error { return nil }, nil
 	}
-	store, err := d.openHistoryWriter(path)
+	store, err := d.openHistoryWriter(ctx, path)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -291,10 +291,11 @@ func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Sou
 }
 
 // historySourceOpener opens the local history at path read-only for the chat
-// UI's history source.
-func (d historyDeps) historySourceOpener(path string) livechat.HistoryOpener {
+// UI's history source. livechat.HistoryOpener takes no context, so the chat
+// run's ctx, which bounds the open, is bound here.
+func (d historyDeps) historySourceOpener(ctx context.Context, path string) livechat.HistoryOpener {
 	return func() (livechat.HistoryStore, error) {
-		store, err := d.openHistoryReader(path)
+		store, err := d.openHistoryReader(ctx, path)
 		if err != nil {
 			// A nil HistoryReadStore must stay a nil HistoryStore.
 			return nil, err

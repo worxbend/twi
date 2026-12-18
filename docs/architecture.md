@@ -56,7 +56,7 @@ support package; production code must not import it.
 | `internal/cli/account` | Composition | L5 | `login`, `logout`, `account`, and `setup`. |
 | `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state. |
 | `internal/app/timeline` | Presentation | L4 | One channel's chat timeline: ingest, reveal settling, moderation redaction, the chatter roster, and filter predicates. No Bubble Tea types. |
-| `internal/app/widget` | Presentation | L4 | Shared TUI kit moved out of the shell package so package-lines stay under the ratchet: line editor, filter lists, keymap table, clip offsets, chat capability interfaces, status notices, components, activity log, status bar, help bar, theme picker page, @mention strip, pane geometry, notification throttle, and preference saving. It does not import `internal/app`. |
+| `internal/app/widget` | Presentation | L4 | Shared TUI kit moved out of the shell package so package-lines stay under the ratchet: line editor, filter lists, keymap table, clip offsets, status notices, components, activity log, status bar, help bar, theme picker page, @mention strip, pane geometry, notification throttle, and preference saving. It does not import `internal/app`. |
 | `internal/render` | Presentation | L4 | Normalized messages to width-bounded terminal rows. |
 | `internal/reveal` | Presentation | L4 | Chat-row reveal sequences and the bounded reveal queue. |
 | `internal/animation` | Presentation | L4 | Chrome text effects. |
@@ -64,7 +64,7 @@ support package; production code must not import it.
 | `internal/assets` | Presentation | L3 | Emote metadata index for autocomplete. |
 | `internal/notify` | Presentation | L3 | Desktop notifications. The shell decides the text and reaches this package through its `SystemNotifier` port. |
 | `internal/chatservice` | Chat | L2 | Live transport sessions: readiness, bounded ingestion, reconnect, gap accounting. |
-| `internal/livechat` | Chat | L2 | Source and Sender ports the UI reads and sends through, plus the adapters over chatservice and local history. |
+| `internal/livechat` | Chat | L2 | Source and Sender ports the UI reads and sends through, the optional source capabilities the UI discovers by type assertion (`ChannelJoiner`, `ModerationSource`, `Reconnector` and the like), plus the adapters over chatservice and local history. |
 | `internal/twitch` | Chat | L1 | Chat domain model and the ports through which twi reaches Twitch. |
 | `internal/twitch/irc` | Chat | L3 | IRC adapter over go-twitch-irc. |
 | `internal/twitch/eventsub` | Chat | L3 | EventSub WebSocket chat reader. |

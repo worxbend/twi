@@ -243,6 +243,7 @@ func statusSceneLiveOwnChannel(t *testing.T) *shellHarness {
 // statusSceneAlerts: two channels with every alert raised at once.
 func statusSceneAlerts(t *testing.T) *shellHarness {
 	h := statusLineHarness(t, "alpha", twoChannels)
+	focusComposerByKey(h)
 	alpha := h.channel("alpha")
 	alpha.stream = liveStatus{known: true}
 	alpha.status = livechat.ConnectionState{Status: livechat.ConnectionReconnecting, Channel: "alpha", Detail: "retrying in 2s"}
@@ -251,7 +252,6 @@ func statusSceneAlerts(t *testing.T) *shellHarness {
 	h.m.services.client = &statusLossClient{dropped: 143, malformed: 2}
 	h.m.pendingClearChat = true
 	h.m.notifications.Last = &SystemNotification{Title: "Raid", Body: "pixelforge"}
-	h.m.focus = focusComposer
 	return h
 }
 
@@ -284,6 +284,6 @@ func statusSceneOfflineDetail(t *testing.T) *shellHarness {
 	h.channel("beta").composer.notice = widget.StatusNotice{Kind: widget.NoticeError, Text: "beta only"}
 	h.m.recorder = &testChatRecorder{failures: make(chan error, 1)}
 	h.m.recorderError = errors.New("disk full")
-	h.m.focus = focusSidebar
+	focusSidebarByKey(h)
 	return h
 }

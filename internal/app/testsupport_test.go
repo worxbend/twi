@@ -127,7 +127,7 @@ func assertLinesExactWidth(t *testing.T, view string, width int) {
 // visibleChatPage returns the chat rows currently on screen, which is what
 // "the visible scrolled page" means for scroll-stability assertions.
 func visibleChatPage(h *shellHarness) string {
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	rows := visibleRows(chatRows(h.m, layout), layout.chat.contentHeight, h.scroll())
 	return strings.Join(rows, "\n")
 }

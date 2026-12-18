@@ -31,7 +31,7 @@ func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout
 	if ctx.Err() != nil {
 		return exitOK
 	}
-	store, err := d.openHistoryReader(o.historyPath)
+	store, err := d.openHistoryReader(ctx, o.historyPath)
 	if err != nil {
 		return historyFailure(ctx, stderr, o, "history_unavailable", err)
 	}

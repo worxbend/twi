@@ -15,7 +15,7 @@ import (
 // BenchmarkRecordedWorkload exercises durable three-channel writes followed by
 // bounded snapshot pages while the same store receives future records.
 func BenchmarkRecordedWorkload(b *testing.B) {
-	s, err := OpenWriter(filepath.Join(b.TempDir(), "private", "history.db"))
+	s, err := OpenWriterContext(b.Context(), filepath.Join(b.TempDir(), "private", "history.db"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func BenchmarkRecordedWorkload(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	reader, err := Open(s.path)
+	reader, err := OpenContext(b.Context(), s.path)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func perfReply(index, parent int, at time.Time) automation.Record {
 
 func openPerfStore(tb testing.TB) *Store {
 	tb.Helper()
-	s, err := OpenWriter(filepath.Join(tb.TempDir(), "private", "history.db"))
+	s, err := OpenWriterContext(tb.Context(), filepath.Join(tb.TempDir(), "private", "history.db"))
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -238,4 +238,26 @@ func perfModeration(round, index int, at time.Time) automation.Record {
 		return automation.Record{Type: "user_banned", ID: id, Channel: channel, TargetUserID: fmt.Sprintf("u%d", (round*100+index)%perfAuthors), EventAt: at, ReceivedAt: at}
 	}
 	return automation.Record{Type: "message_deleted", ID: id, Channel: channel, TargetMessageID: perfMessageID(round*100 + index), EventAt: at, ReceivedAt: at}
+}
+
+// BenchmarkRefreshPage times Refresh over one 128-record replay page of a
+// 2,000-message store: replay and follow re-read every buffered record under
+// the current moderation state before they emit it.
+func BenchmarkRefreshPage(b *testing.B) {
+	s := openPerfStore(b)
+	seedPerfMessages(b, s, 0, 2000, time.Now().UTC().Add(-time.Hour))
+	ctx := context.Background()
+	q := history.Query{Channels: []string{perfChannel}, AllEvents: true, AllowPartial: true}
+	page, _, err := s.ReadAfter(ctx, q, 0, 128)
+	if err != nil || len(page) != 128 {
+		b.Fatalf("read page: %d records, %v", len(page), err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		for _, r := range page {
+			if _, _, err := s.Refresh(ctx, r, true); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
 }

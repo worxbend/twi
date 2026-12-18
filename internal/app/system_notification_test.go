@@ -19,8 +19,8 @@ func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
-	h.m.width = 120
-	h.m.focus = focusComposer
+	h.resize(120, defaultShellHeight)
+	focusComposerByKey(h)
 
 	cmd := h.send(chatClientMessageMsg{message: raidSystemEventMessage("example"), ok: true})
 	if cmd == nil {
@@ -46,7 +46,6 @@ func TestLiveShellNotifiesSystemEventWhenTerminalBlurred(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
-	h.m.focus = focusChat
 
 	h.send(tea.BlurMsg{})
 	cmd := h.send(chatArrived(raidSystemEventMessage("example")))
@@ -70,7 +69,6 @@ func TestLiveShellNotifiesSystemEventForInactiveChannel(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "alpha", cfg, nil, ClientOptions{SystemNotifier: notifier})
-	h.m.focus = focusChat
 
 	cmd := h.send(chatArrived(raidSystemEventMessage("beta")))
 	if cmd == nil {
@@ -93,7 +91,6 @@ func TestLiveShellDoesNotNotifyActiveSystemEventWhenChatFocused(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
-	h.m.focus = focusChat
 
 	if cmd := h.send(chatArrived(raidSystemEventMessage("example"))); cmd != nil {
 		t.Fatalf("active focused system event returned command %#v, want nil", cmd)
@@ -111,7 +108,7 @@ func TestLiveShellDoesNotNotifyPlainNoticeWhenComposerFocused(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 
 	cmd := h.send(chatArrived(twitch.ChatMessage{
 		ID:      "notice-1",
@@ -133,6 +130,7 @@ func TestLiveShellDoesNotNotifyPlainNoticeWhenComposerFocused(t *testing.T) {
 func TestLiveShellRingsBellThroughProgramWhenNotifierFails(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"example", "beta"} // the raid lands in open, inactive #beta
 	notifier := &appFakeSystemNotifier{err: errors.New("notify-send missing")}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
 
@@ -149,6 +147,7 @@ func TestLiveShellRingsBellThroughProgramWhenNotifierFails(t *testing.T) {
 func TestLiveShellDoesNotRingBellWhenNotifierSucceeds(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"example", "beta"} // the raid lands in open, inactive #beta
 	notifier := &appFakeSystemNotifier{}
 	h := newLiveHarnessWithOptions(t, "example", cfg, nil, ClientOptions{SystemNotifier: notifier})
 

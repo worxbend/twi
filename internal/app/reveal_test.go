@@ -57,7 +57,7 @@ func TestRevealOptionsMatchMessageRenderOptions(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
 	h.resize(100, 30)
 	message := mockIncomingMessage("example", "m-1", "hello")
-	width := chatMessageContentWidth(h.m, h.m.layout())
+	width := chatMessageContentWidth(harnessLayout(h))
 	continues := continuesActiveGroup(h.m, message)
 
 	got := messageRenderOptions(h.m, width, message, continues)
@@ -122,7 +122,7 @@ func TestRevealTickFollowsTheMotionModeStep(t *testing.T) {
 func TestMockShellInputAndScrollRemainResponsiveDuringAnimation(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	h := newMockHarness(t, "example", config.Default(), clock)
-	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 12))
+	harnessSeedSettled(h, numberedMockMessages("example", 12))
 	h.resize(72, 12)
 
 	h.send(chatArrived(mockIncomingMessage("example", "active-reveal", "animation keeps running")))
@@ -240,7 +240,7 @@ func assertHighThroughputInteractive(t *testing.T, h *shellHarness) {
 func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	h := newMockHarness(t, "example", config.Default(), clock)
-	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 30))
+	harnessSeedSettled(h, numberedMockMessages("example", 30))
 
 	h.resize(72, 12)
 	h.press(tea.KeyPressMsg{Code: tea.KeyPgUp})
@@ -284,7 +284,7 @@ func TestMockShellScrolledBurstRendersStaticallyWithoutRevealBacklog(t *testing.
 func TestMockShellCompletingActiveRevealPreservesScrolledViewport(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	h := newMockHarness(t, "example", config.Default(), clock)
-	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 30))
+	harnessSeedSettled(h, numberedMockMessages("example", 30))
 
 	h.resize(72, 12)
 	h.send(chatArrived(mockIncomingMessage("example", "active-while-scrolled", "active reveal finishes while scrolled")))

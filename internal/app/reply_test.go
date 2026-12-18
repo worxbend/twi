@@ -15,7 +15,7 @@ import (
 func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.T) {
 	client := livechattest.NewFake(1)
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.channel("example").timeline.seedSettled([]twitch.ChatMessage{
+	harnessSeedSettled(h, []twitch.ChatMessage{
 		{ID: "", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), DisplayName: "system", Text: "no ID", Type: twitch.MessageTypeNotice},
 		{ID: "parent-1", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC), DisplayName: "viewer", Text: "question for chat", Type: twitch.MessageTypeChat},
 	})
@@ -53,7 +53,7 @@ func TestLiveShellRStartsReplyModeAndReplySendUsesParentID(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.channel("example").timeline.seedSettled([]twitch.ChatMessage{
+	harnessSeedSettled(h, []twitch.ChatMessage{
 		{ID: "parent-1", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 1, 0, time.UTC), DisplayName: "older", Text: "older message", Type: twitch.MessageTypeChat},
 		{ID: "parent-2", Channel: "example", Timestamp: time.Date(2026, 7, 2, 12, 0, 2, 0, time.UTC), DisplayName: "latest", Text: "latest message", Type: twitch.MessageTypeChat},
 	})
@@ -103,7 +103,7 @@ func TestLiveShellFailedReplyRestoresReplyContext(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setReply(&composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"})
 	h.setComposer("reply body")
 
@@ -124,7 +124,7 @@ func TestLiveShellFailedMixedQueueDoesNotMisapplyReplyContext(t *testing.T) {
 		t.Fatalf("QueueSendResult returned error: %v", err)
 	}
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	h.setReply(&composerReplyContext{MessageID: "parent-1", Author: "viewer", Text: "original"})
 	h.setComposer("reply body")
 

@@ -127,7 +127,30 @@ func TestFakeChatClientClose(t *testing.T) {
 	if err := client.FeedMessage(twitch.ChatMessage{}); !errors.Is(err, ErrClosed) {
 		t.Fatalf("FeedMessage error = %v, want %v", err, ErrClosed)
 	}
-	if _, err := client.Send(context.Background(), livechat.SendRequest{Channel: "example", Text: "hello"}); !errors.Is(err, ErrClosed) {
-		t.Fatalf("Send error = %v, want %v", err, ErrClosed)
+	if err := client.QueueReconnectError(nil); !errors.Is(err, ErrClosed) {
+		t.Fatalf("QueueReconnectError error = %v, want %v", err, ErrClosed)
+	}
+}
+
+// TestFakeChatClientAfterCloseReturnsLiveSentinels pins Send and Reconnect
+// after Close to the errors IRCSource returns (irc_source_test.go), so app
+// tests check what production code handles.
+func TestFakeChatClientAfterCloseReturnsLiveSentinels(t *testing.T) {
+	client := NewFake(1)
+	if err := client.Close(); err != nil {
+		t.Fatalf("Close returned error: %v", err)
+	}
+
+	if err := client.Reconnect(context.Background()); !errors.Is(err, livechat.ErrClosed) {
+		t.Errorf("Reconnect after Close = %v, want %v", err, livechat.ErrClosed)
+	}
+	if _, err := client.Send(context.Background(), livechat.SendRequest{Channel: "example", Text: "late"}); !errors.Is(err, livechat.ErrDisconnected) {
+		t.Errorf("Send after Close = %v, want %v", err, livechat.ErrDisconnected)
+	}
+	if got := client.ReconnectCount(); got != 0 {
+		t.Errorf("ReconnectCount = %d, want 0 after Close", got)
+	}
+	if got := client.SentRequests(); len(got) != 0 {
+		t.Errorf("SentRequests length = %d, want 0 after Close", len(got))
 	}
 }

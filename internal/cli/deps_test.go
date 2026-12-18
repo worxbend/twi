@@ -62,15 +62,15 @@ func openFileCredentialStore(env paths.Env, account string) (credentials.Store, 
 // sqliteHistory opens real SQLite history stores, as bootstrap does. Each
 // opener returns a nil interface on failure, never a nil *sqlite.Store.
 var sqliteHistory = historyDeps{
-	openHistoryReader: func(path string) (HistoryReadStore, error) {
-		store, err := sqlite.Open(path)
+	openHistoryReader: func(ctx context.Context, path string) (HistoryReadStore, error) {
+		store, err := sqlite.OpenContext(ctx, path)
 		if err != nil {
 			return nil, err
 		}
 		return store, nil
 	},
-	openHistoryWriter: func(path string) (HistoryWriteStore, error) {
-		store, err := sqlite.OpenWriter(path)
+	openHistoryWriter: func(ctx context.Context, path string) (HistoryWriteStore, error) {
+		store, err := sqlite.OpenWriterContext(ctx, path)
 		if err != nil {
 			return nil, err
 		}

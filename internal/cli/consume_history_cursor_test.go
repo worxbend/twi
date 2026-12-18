@@ -63,14 +63,20 @@ func TestHistoryCursorFileRejectsAnotherSelection(t *testing.T) {
 	otherSelector := first
 	otherSelector.offset = ""
 	otherSelector.last = 2
-	for name, o := range map[string]consumeOptions{"fingerprint": otherEvents, "selector": otherSelector} {
+	for name, tc := range map[string]struct {
+		o    consumeOptions
+		want string
+	}{
+		"fingerprint": {otherEvents, "cursor_expired: history cursor expired: cursor file was written for another store or selection\n"},
+		"selector":    {otherSelector, "cursor_expired: history cursor expired: cursor file was written for another selection\n"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			var out, diagnostics bytes.Buffer
-			if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
+			if code := sqliteHistory.consumeHistory(context.Background(), tc.o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
 				t.Fatal(code, out.String(), diagnostics.String())
 			}
-			if !strings.Contains(diagnostics.String(), "cursor_expired") {
-				t.Fatal(diagnostics.String())
+			if diagnostics.String() != tc.want {
+				t.Fatalf("diagnostics = %q, want %q", diagnostics.String(), tc.want)
 			}
 		})
 	}
@@ -97,12 +103,31 @@ func TestHistoryAfterRejectsForeignCursor(t *testing.T) {
 	o := historyOptions(path)
 	o.offset = ""
 	o.after = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA6MQ"
+	o.diagnosticFormat = "jsonl"
 	var out, diagnostics bytes.Buffer
 	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitCoverage || out.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
-	if !strings.Contains(diagnostics.String(), "cursor_expired") {
-		t.Fatal(diagnostics.String())
+	want := `{"schema_version":1,"type":"diagnostic","code":"cursor_expired","message":"history cursor expired: cursor of another store"}` + "\n"
+	if diagnostics.String() != want {
+		t.Fatalf("diagnostics = %q, want %q", diagnostics.String(), want)
+	}
+}
+
+// A cursor file whose directory is missing cannot be checkpointed: that is a
+// local input/output failure (exit 7), not a missing history store (exit 6),
+// although both wrap os.ErrNotExist.
+func TestHistoryCursorFileInMissingDirectoryIsLocalIO(t *testing.T) {
+	t.Parallel()
+	path, _, at := historyFixture(t, 3)
+	o := historyOptions(path)
+	o.cursorFile = filepath.Join(t.TempDir(), "missing", "cursor")
+	var out, diagnostics bytes.Buffer
+	if code := sqliteHistory.consumeHistory(context.Background(), o, at, &out, &diagnostics); code != exitLocalIO {
+		t.Fatalf("exit = %d, want %d; stderr %q", code, exitLocalIO, diagnostics.String())
+	}
+	if !strings.HasPrefix(diagnostics.String(), "checkpoint_failed:") {
+		t.Fatalf("stderr = %q, want a checkpoint_failed diagnostic", diagnostics.String())
 	}
 }
 
@@ -139,7 +164,7 @@ func TestHistoryTailShortOfLastWarnsOnlyWhenPartial(t *testing.T) {
 	if got := strings.Count(out.String(), "\n"); got != 2 {
 		t.Fatalf("got %d rows", got)
 	}
-	if !strings.Contains(diagnostics.String(), "history_incomplete: history_incomplete: #alpha has 2 of 5 requested messages") {
+	if !strings.Contains(diagnostics.String(), "history_incomplete: history coverage incomplete: #alpha has 2 of 5 requested messages") {
 		t.Fatal(diagnostics.String())
 	}
 }

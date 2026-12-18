@@ -87,7 +87,7 @@ func (r *runner) runRecord(ctx context.Context, in invocation) exitCode {
 		return recordReaderFailure(ctx, stderr, o.dataOptions, "connection_failed", err)
 	}
 	defer drainChatService(cancelService, events)
-	store, err := r.openHistoryWriter(o.historyPath)
+	store, err := r.openHistoryWriter(ctx, o.historyPath)
 	if err != nil {
 		dataDiagnostic(stderr, o.dataOptions, "storage_failed", err)
 		return exitLocalIO

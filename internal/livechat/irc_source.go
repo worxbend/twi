@@ -36,6 +36,19 @@ type IRCSource struct {
 	stopRejoin   context.CancelFunc
 }
 
+// The shell finds these capabilities by type assertion, so a renamed method
+// would switch one off silently.
+var (
+	_ Source             = (*IRCSource)(nil)
+	_ Sender             = (*IRCSource)(nil)
+	_ ChannelJoiner      = (*IRCSource)(nil)
+	_ MembershipSource   = (*IRCSource)(nil)
+	_ MessageDropCounter = (*IRCSource)(nil)
+	_ ModerationSource   = (*IRCSource)(nil)
+	_ UserStateSource    = (*IRCSource)(nil)
+	_ Reconnector        = (*IRCSource)(nil)
+)
+
 // NewIRCSource connects through factory, which is called again on every
 // reconnect, and reads channels until ctx ends or Close. A channel that is not
 // ready by the readiness deadline fails alone, as a ConnectionFailed naming
@@ -170,63 +183,61 @@ func (c *IRCSource) Send(ctx context.Context, request SendRequest) (SendResult, 
 // reconnect joins it again. Between transports it records the join for the
 // next transport to replay. Once the source is closed it is ErrDisconnected.
 func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
-	channel, err := twitch.ParseChannel(value)
-	if err != nil {
-		return err
-	}
-	transport, err := c.current()
-	if errors.Is(err, ErrDisconnected) {
-		return c.recordWithoutTransport(channel.String(), c.channels.recordJoin, c.source.channelJoined)
-	}
-	if err != nil {
-		return err
-	}
-	joiner, ok := transport.(twitch.ChannelJoiner)
-	if !ok {
-		return errors.New("channel join unavailable")
-	}
-	if err := joiner.Join(ctx, channel.String()); err != nil {
-		return err
-	}
-	c.ircMu.Lock()
-	c.channels.recordJoin(channel.String())
-	if c.ircTransport != transport && c.ircTransport != nil && c.lifetime.Err() == nil {
-		c.startReplayLocked()
-	}
-	c.ircMu.Unlock()
-	c.source.channelJoined(channel.String())
-	return nil
+	return c.changeMembership(ctx, value, membershipOp{name: "join", wire: joinOne, record: c.channels.recordJoin, report: c.source.channelJoined})
 }
 
 // PartChannel leaves value and records it, so a reconnect stays out.
 // Between transports it records the part for the next transport to replay.
 // Once the source is closed it is ErrDisconnected.
 func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
+	return c.changeMembership(ctx, value, membershipOp{name: "part", wire: twitch.ChannelJoiner.Part, record: c.channels.recordPart, report: c.source.channelParted})
+}
+
+// membershipOp is what a runtime join and a part differ in: the wire call,
+// how the channel is recorded for replay and reported to the source, and the
+// name a transport that cannot join or part is refused with.
+type membershipOp struct {
+	name           string
+	wire           func(twitch.ChannelJoiner, context.Context, string) error
+	record, report func(string)
+}
+
+// joinOne joins channel alone, so a join has the same wire call shape as
+// twitch.ChannelJoiner.Part.
+func joinOne(joiner twitch.ChannelJoiner, ctx context.Context, channel string) error {
+	return joiner.Join(ctx, channel)
+}
+
+// changeMembership parses value and applies op to it on the current transport,
+// then records and reports it. Between transports it goes through
+// recordWithoutTransport. A transport adopted while the wire call ran replays
+// the recorded channel set at once.
+func (c *IRCSource) changeMembership(ctx context.Context, value string, op membershipOp) error {
 	channel, err := twitch.ParseChannel(value)
 	if err != nil {
 		return err
 	}
 	transport, err := c.current()
 	if errors.Is(err, ErrDisconnected) {
-		return c.recordWithoutTransport(channel.String(), c.channels.recordPart, c.source.channelParted)
+		return c.recordWithoutTransport(channel.String(), op.record, op.report)
 	}
 	if err != nil {
 		return err
 	}
 	joiner, ok := transport.(twitch.ChannelJoiner)
 	if !ok {
-		return errors.New("channel part unavailable")
+		return errors.New("channel " + op.name + " unavailable")
 	}
-	if err := joiner.Part(ctx, channel.String()); err != nil {
+	if err := op.wire(joiner, ctx, channel.String()); err != nil {
 		return err
 	}
 	c.ircMu.Lock()
-	c.channels.recordPart(channel.String())
+	op.record(channel.String())
 	if c.ircTransport != transport && c.ircTransport != nil && c.lifetime.Err() == nil {
 		c.startReplayLocked()
 	}
 	c.ircMu.Unlock()
-	c.source.channelParted(channel.String())
+	op.report(channel.String())
 	return nil
 }
 

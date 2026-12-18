@@ -52,8 +52,12 @@ func applyUserState(m *shellModel, state twitch.UserState) {
 //
 // It returns the commands to batch rather than running them, because the
 // caller has its own commands to add and the order they are batched in is the
-// caller's business.
+// caller's business. A message for a channel that is not open, one still in
+// flight when the user closed it, is dropped.
 func ingestMessage(m *shellModel, message twitch.ChatMessage) []tea.Cmd {
+	if _, open := m.channels.lookup(message.Channel); !open && twitch.NormalizeChannel(message.Channel) != "" {
+		return nil
+	}
 	var cmds []tea.Cmd
 	if revealCmd := enqueueMessage(m, message); revealCmd != nil {
 		cmds = append(cmds, revealCmd)
@@ -68,7 +72,10 @@ func ingestMessage(m *shellModel, message twitch.ChatMessage) []tea.Cmd {
 // enqueueMessage routes message to its channel and, for the active channel,
 // hands it to the timeline rules. It returns the reveal timer to arm, if any.
 func enqueueMessage(m *shellModel, message twitch.ChatMessage) tea.Cmd {
-	if state := m.channels.ensure(message.Channel); state != nil { // message arrival may open its channel
+	// ensure opens nothing here: channels open only through the user (startup
+	// list, channel picker, /channels), and ingestMessage drops a message for a
+	// closed one. An unnamed message goes to the active channel.
+	if state := m.channels.ensure(message.Channel); state != nil {
 		noteMentionLogin(m, state)
 		state.timeline.removeLocalEcho(message.ID)
 	}
@@ -128,7 +135,7 @@ func (v chatTimelineView) RowCount() int { return chatRowCount(*v.m, v.m.layout(
 var renderRows = render.Rows
 
 func (v chatTimelineView) RenderRows(message twitch.ChatMessage) []render.Row {
-	width := chatMessageContentWidth(*v.m, v.m.layout())
+	width := chatMessageContentWidth(v.m.layout())
 	continues := continuesActiveGroup(*v.m, message)
 	opts := messageRenderOptions(*v.m, width, message, continues)
 	rows := renderRows(message, opts)

@@ -157,8 +157,7 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width = 88
-	h.m.height = 15
+	h.resize(88, 15)
 
 	if cmd := h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}); cmd != nil {
 		t.Fatalf("open palette returned command %#v, want nil", cmd)
@@ -193,15 +192,15 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 	if h.overlayOpen(overlayPalette) {
 		t.Fatal("palette open after execute = true, want false")
 	}
-	if got, want := activeChannelName(h.m), "gamma"; got != want {
+	if got, want := harnessActiveChannel(h), "gamma"; got != want {
 		t.Fatalf("active channel = %q, want %q", got, want)
 	}
 }
 
 func TestCommandPaletteFilteringDoesNotMutateComposerReplyOrSelection(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
-	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 4))
-	h.m.focus = focusComposer
+	harnessSeedSettled(h, numberedMockMessages("example", 4))
+	focusComposerByKey(h)
 	h.setComposer("draft text")
 	h.setReply(replyContextFromMessage(h.messages()[2]))
 	beforeReply := *h.reply()
@@ -250,10 +249,10 @@ func liveHarnessWithComposerDraft(t *testing.T) (*shellHarness, *livechattest.Fa
 	t.Helper()
 	client := livechattest.NewFake(1)
 	h := newLiveHarness(t, "example", config.Default(), client)
-	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 3))
+	harnessSeedSettled(h, numberedMockMessages("example", 3))
 	h.setComposer("draft text")
 	h.setReply(replyContextFromMessage(h.messages()[1]))
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	return h, client, *h.reply()
 }
 
@@ -285,7 +284,7 @@ func TestPaletteClearLocalKeepsDraft(t *testing.T) {
 // because choosing it from a list is already deliberate.
 func TestCtrlLRequiresConfirm(t *testing.T) {
 	h, _, _ := liveHarnessWithComposerDraft(t)
-	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 2))
+	harnessSeedSettled(h, numberedMockMessages("example", 2))
 	if cmd := h.press(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl}); cmd != nil {
 		t.Fatalf("ctrl+l returned command %#v, want nil", cmd)
 	}
@@ -362,7 +361,7 @@ func TestCommandPaletteRevealProgressesThenSettles(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "fast"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 
 	h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	if !h.overlayOpen(overlayPalette) {
@@ -389,7 +388,7 @@ func TestCommandPaletteFullyRevealedImmediatelyWhenAnimationOff(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 
 	h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	if !strings.Contains(h.view(), "Focus composer") {

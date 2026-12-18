@@ -40,7 +40,7 @@ func waitForContainerRecorderReady(ctx context.Context, path string) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			store, err := sqlite.Open(path)
+			store, err := sqlite.OpenContext(ctx, path)
 			if err != nil {
 				continue
 			}
@@ -56,7 +56,7 @@ func waitForContainerRecorderReady(ctx context.Context, path string) {
 
 func assertContainerRecorderStore(t *testing.T, path string) {
 	t.Helper()
-	store, err := sqlite.Open(path)
+	store, err := sqlite.OpenContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -62,7 +62,7 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 			h := chatHarnessWithMessages(t, 60, func(cfg *config.Config) {
 				cfg.UI.MessageLayout = display.LayoutMode(layoutMode)
 			})
-			layout := h.m.layout()
+			layout := harnessLayout(h)
 			total := chatRowCount(h.m, layout)
 
 			for _, offset := range []int{0, 1, 5, 17, total, total + 25} {
@@ -155,7 +155,7 @@ func chatRowCountRevealHarness(t *testing.T) *shellHarness {
 
 func TestVisibleChatRowBlocksPointAtRetainedMessages(t *testing.T) {
 	h := chatHarnessWithMessages(t, 3, nil)
-	blocks := visibleChatRowBlocks(h.m, h.m.layout())
+	blocks := visibleChatRowBlocks(h.m, harnessLayout(h))
 	messages := h.messages()
 	if len(blocks) != len(messages) {
 		t.Fatalf("blocks = %d, messages = %d", len(blocks), len(messages))
@@ -169,7 +169,7 @@ func TestVisibleChatRowBlocksPointAtRetainedMessages(t *testing.T) {
 
 func assertChatRowCountMatchesRows(t *testing.T, h *shellHarness) {
 	t.Helper()
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	before := chatRowCount(h.m, layout)
 	rows := h.chatRows()
 	after := chatRowCount(h.m, layout)

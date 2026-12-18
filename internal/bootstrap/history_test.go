@@ -11,13 +11,13 @@ import (
 func TestHistoryOpenersReturnANilStoreOnFailure(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "missing", "history.sqlite3")
-	if store, err := testState(t).openSQLiteHistoryReader(missing); err == nil || store != nil {
+	if store, err := testState(t).openSQLiteHistoryReader(t.Context(), missing); err == nil || store != nil {
 		t.Fatalf("reader = %v, %v; want a nil store and an error", store, err)
 	}
 	if store, err := testState(t).openExistingSQLiteHistoryWriter(context.Background(), missing); err == nil || store != nil {
 		t.Fatalf("existing writer = %v, %v; want a nil store and an error", store, err)
 	}
-	if store, err := testState(t).openSQLiteHistoryWriter(t.TempDir()); err == nil || store != nil {
+	if store, err := testState(t).openSQLiteHistoryWriter(t.Context(), t.TempDir()); err == nil || store != nil {
 		t.Fatalf("writer on a directory = %v, %v; want a nil store and an error", store, err)
 	}
 }
@@ -32,7 +32,7 @@ func TestHistoryDefaultPathFollowsTheInjectedEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store, err := state.openSQLiteHistoryWriter("")
+	store, err := state.openSQLiteHistoryWriter(t.Context(), "")
 	if err != nil {
 		t.Fatalf("open default store: %v", err)
 	}

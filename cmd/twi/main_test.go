@@ -103,7 +103,7 @@ func TestBrokenPipeExitContracts(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state", "history.db")
-	store, err := sqlite.OpenWriter(path)
+	store, err := sqlite.OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

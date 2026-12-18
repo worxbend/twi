@@ -11,8 +11,13 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
+// ErrClosed and ErrBufferFull are what the test-side helpers, the Feed* and
+// Queue* methods, return. Send and Reconnect return the live sources'
+// sentinels instead, so a test sees the errors production code handles.
 var (
-	ErrClosed     = errors.New("fake chat client closed")
+	// ErrClosed is a Feed* or Queue* call after Close.
+	ErrClosed = errors.New("fake chat client closed")
+	// ErrBufferFull is a Feed* call whose stream buffer is full.
 	ErrBufferFull = errors.New("fake chat client buffer full")
 )
 
@@ -31,8 +36,9 @@ type Fake struct {
 }
 
 var (
-	_ livechat.Source = (*Fake)(nil)
-	_ livechat.Sender = (*Fake)(nil)
+	_ livechat.Source      = (*Fake)(nil)
+	_ livechat.Sender      = (*Fake)(nil)
+	_ livechat.Reconnector = (*Fake)(nil)
 )
 
 type sendResult struct {
@@ -60,6 +66,7 @@ func (c *Fake) ConnectionStates() <-chan livechat.ConnectionState {
 }
 
 // Send records req and returns the next queued result, or a zero result.
+// After Close it is livechat.ErrDisconnected, as from IRCSource.
 func (c *Fake) Send(ctx context.Context, req livechat.SendRequest) (livechat.SendResult, error) {
 	if err := ctx.Err(); err != nil {
 		return livechat.SendResult{}, err
@@ -69,7 +76,7 @@ func (c *Fake) Send(ctx context.Context, req livechat.SendRequest) (livechat.Sen
 	defer c.mu.Unlock()
 
 	if c.closed {
-		return livechat.SendResult{}, ErrClosed
+		return livechat.SendResult{}, livechat.ErrDisconnected
 	}
 
 	c.sends = append(c.sends, req)
@@ -97,6 +104,7 @@ func (c *Fake) Close() error {
 }
 
 // Reconnect counts the call and returns the next queued error, or nil.
+// After Close it is livechat.ErrClosed, as from the live sources.
 func (c *Fake) Reconnect(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -106,7 +114,7 @@ func (c *Fake) Reconnect(ctx context.Context) error {
 	defer c.mu.Unlock()
 
 	if c.closed {
-		return ErrClosed
+		return livechat.ErrClosed
 	}
 
 	c.reconnects++

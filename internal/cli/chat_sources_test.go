@@ -166,7 +166,7 @@ func openHistorySourceFollowFixture(t *testing.T) (*sqlite.Store, *livechat.Hist
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "history.sqlite3")
-	writer, err := sqlite.OpenWriter(path)
+	writer, err := sqlite.OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func openHistorySourceFollowFixture(t *testing.T) (*sqlite.Store, *livechat.Hist
 	if _, _, err := writer.Append(t.Context(), record); err != nil {
 		t.Fatal(err)
 	}
-	source, err := livechat.NewHistorySource(t.Context(), sqliteHistory.historySourceOpener(path), []string{"#Alpha"}, 10)
+	source, err := livechat.NewHistorySource(t.Context(), sqliteHistory.historySourceOpener(t.Context(), path), []string{"#Alpha"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

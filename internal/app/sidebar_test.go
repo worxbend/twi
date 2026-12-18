@@ -19,8 +19,7 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	client := livechattest.NewFake(1)
 	h := newLiveHarness(t, "alpha", cfg, client)
-	h.m.width = 88
-	h.m.height = 15
+	h.resize(88, 15)
 
 	alpha := h.m.channels.ensure("alpha")
 	beta := h.m.channels.ensure("beta")
@@ -29,7 +28,6 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	alpha.composer.text = "alpha draft"
 	beta.composer.text = "beta draft"
 	beta.timeline.unread = 2
-	h.m.focus = focusChat
 
 	view := h.view()
 	for _, want := range []string{"Channels", "> * #alpha", "! #beta 2", "alpha draft"} {
@@ -83,7 +81,7 @@ func TestSidebarKeepsTheSelectedChannelVisible(t *testing.T) {
 	h.resize(120, 40)
 	h.m.panes.sidebarSelected = selected
 
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	if layout.columnContentHeight() >= selected {
 		t.Fatalf("test setup: sidebar shows %d rows, so selection %d needs no window", layout.columnContentHeight(), selected)
 	}
@@ -180,7 +178,7 @@ func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newHarness(t, model)
 			h.resize(tt.width, tt.height)
-			layout := h.m.layout()
+			layout := harnessLayout(h)
 			view := h.view()
 
 			assertViewFits(t, view, tt.width, tt.height)
@@ -216,9 +214,9 @@ func TestSidebarCloseAffordanceAlignsWithMouseHitTest(t *testing.T) {
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.resize(90, 16)
-	h.m.focus = focusSidebar
+	focusSidebarByKey(h)
 	h.m.panes.sidebarSelected = 0
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 
 	lines := strings.Split(ansi.Strip(sidebarView(h.m, layout)), "\n")
 	if len(lines) < 2 {
@@ -268,7 +266,7 @@ func TestSidebarNarrowWidthAndOverlayClampedWidth(t *testing.T) {
 		}
 	}
 
-	h.m.focus = focusSidebar
+	focusSidebarByKey(h)
 	h.m.panes.sidebarSelected = 0
 	narrowLayout := shellLayout{tabBarHeight: 1, statusHeight: 1, sidebarWidth: 3, chat: paneGeometry{height: 5, contentHeight: 3}}
 	for x := range narrowLayout.sidebarWidth {

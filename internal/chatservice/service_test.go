@@ -765,27 +765,3 @@ func TestChatServiceCloseStopsWorkers(t *testing.T) {
 		}
 	})
 }
-
-type slowConnectReader struct{ closed, exited atomic.Bool }
-
-func (r *slowConnectReader) Connect(ctx context.Context) (<-chan twitch.Event, error) {
-	defer r.exited.Store(true)
-	<-ctx.Done()
-	time.Sleep(time.Millisecond)
-	return nil, ctx.Err()
-}
-func (r *slowConnectReader) Close() error { r.closed.Store(true); return nil }
-
-func TestOpenSessionStartupTimeoutWaitsForConnectExit(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		reader := &slowConnectReader{}
-		startup, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
-		defer cancel()
-		if _, err := OpenSession(t.Context(), startup, reader); !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("OpenSession() err = %v, want DeadlineExceeded", err)
-		}
-		if !reader.closed.Load() || !reader.exited.Load() {
-			t.Fatalf("after OpenSession timeout: closed=%v exited=%v, want both true", reader.closed.Load(), reader.exited.Load())
-		}
-	})
-}

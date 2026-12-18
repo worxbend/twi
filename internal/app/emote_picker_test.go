@@ -16,7 +16,7 @@ func TestEmotePickerSelectionAtTheDraftCap(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
 	draft := strings.Repeat("x", twitch.MaxChatMessageRunes-2)
-	h.channel("alpha").composer.text = draft
+	h.setComposer(draft)
 
 	h.press(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, tea.KeyPressMsg{Text: "pogchamp"}, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -32,7 +32,7 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 
 	if cmd := h.press(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}); cmd != nil {
 		t.Fatalf("open emote picker returned command %#v, want nil", cmd)
@@ -69,7 +69,7 @@ func TestEmotePickerEscCancelsWithoutInserting(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 
 	h.press(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if h.overlayOpen(overlayEmotes) {
@@ -84,7 +84,7 @@ func TestEmotePickerAndCommandPaletteAreMutuallyExclusive(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 18
+	h.resize(88, 18)
 
 	h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	if !h.overlayOpen(overlayPalette) {

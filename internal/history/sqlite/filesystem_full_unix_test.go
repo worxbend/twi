@@ -26,7 +26,7 @@ func TestIsolatedFilesystemFull(t *testing.T) {
 		t.Fatal("disk-full fixture must use isolated /state mount")
 	}
 	path := filepath.Join(base, "private", "history.db")
-	s, err := OpenWriter(path)
+	s, err := OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

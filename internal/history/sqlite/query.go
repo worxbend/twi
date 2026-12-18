@@ -120,18 +120,14 @@ func (s *Store) ReadThrough(ctx context.Context, q history.Query, after, high in
 
 // Refresh enforces current moderation state before a buffered record is emitted.
 func (s *Store) Refresh(ctx context.Context, r history.StoredRecord, all bool) (history.StoredRecord, bool, error) {
-	db, err := requireOpen(s)
+	stmt, err := refreshStatement(ctx, s)
 	if err != nil {
 		return r, false, err
 	}
 	stored := storedEvent{seq: r.Seq}
-	columns := "e.payload,e.deleted,0"
-	if s.schema < schemaRedactionPersisted {
-		columns = "e.payload," + effectiveDeletedSQL(eventAlias) + "," + replyRedactionSQL()
-	}
-	err = db.QueryRowContext(ctx, "SELECT "+columns+" FROM events e WHERE seq=?", r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
+	err = stmt.QueryRowContext(ctx, r.Seq).Scan(&stored.payload, &stored.deleted, &stored.replyDeleted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return r, false, history.ErrCursorExpired
+		return r, false, fmt.Errorf("%w: record no longer stored", history.ErrCursorExpired)
 	}
 	if err != nil {
 		return r, false, err

@@ -143,7 +143,7 @@ func TestRecordPersistsGapReasonsVerbatim(t *testing.T) {
 
 func storedGapCauses(t *testing.T, path string) []string {
 	t.Helper()
-	store, err := sqlite.Open(path)
+	store, err := sqlite.OpenContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

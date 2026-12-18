@@ -13,13 +13,13 @@ import (
 
 func TestTabSwitchAltThreeOpensMiscTab(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
-	h.m.width, h.m.height = 88, 20
+	h.resize(88, 20)
 
 	h.press(tea.KeyPressMsg{Code: '3', Mod: tea.ModAlt})
 	if h.m.activeTab != tabMarkers {
 		t.Fatalf("activeTab after alt+3 = %v, want tabMarkers", h.m.activeTab)
 	}
-	view := h.m.View().Content
+	view := harnessDraw(h).Content
 	if !strings.Contains(view, "*3:Misc") {
 		t.Fatalf("view missing active misc tab marker:\n%s", view)
 	}

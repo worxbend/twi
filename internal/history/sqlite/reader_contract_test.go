@@ -11,7 +11,7 @@ import (
 
 func TestStoreMeetsReaderContract(t *testing.T) {
 	historytest.RunReaderContract(t, func(t *testing.T) (history.Reader, history.Writer) {
-		s, err := sqlite.OpenWriter(filepath.Join(t.TempDir(), "private", "history.db"))
+		s, err := sqlite.OpenWriterContext(t.Context(), filepath.Join(t.TempDir(), "private", "history.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

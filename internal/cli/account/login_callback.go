@@ -56,7 +56,15 @@ func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*Cal
 	if err != nil {
 		return nil, fmt.Errorf("listen on OAuth callback address: %w", err)
 	}
+	return newCallbackWaiterOn(listener, parsed, expectedState, nil), nil
+}
 
+// newCallbackWaiterOn serves the callback on listener, which must already be
+// bound to the host and port of parsed, the validated redirect URI. The
+// waiter owns listener from here on. connState, when not nil, becomes the
+// server's ConnState hook; it is set before Serve starts, so it sees every
+// connection.
+func newCallbackWaiterOn(listener net.Listener, parsed *url.URL, expectedState secret.Secret, connState func(net.Conn, http.ConnState)) *CallbackWaiter {
 	waiter := &CallbackWaiter{
 		expectedState:   expectedState,
 		callbackHost:    parsed.Host,
@@ -74,6 +82,7 @@ func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*Cal
 		ReadTimeout:       loginCallbackServerTimeout,
 		WriteTimeout:      loginCallbackServerTimeout,
 		IdleTimeout:       loginCallbackServerTimeout,
+		ConnState:         connState,
 	}
 	go func() {
 		defer close(waiter.serveDone)
@@ -84,7 +93,7 @@ func NewCallbackWaiter(rawRedirectURI string, expectedState secret.Secret) (*Cal
 			}
 		}
 	}()
-	return waiter, nil
+	return waiter
 }
 
 func (w *CallbackWaiter) serveCallback(rw http.ResponseWriter, r *http.Request) {

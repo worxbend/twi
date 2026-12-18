@@ -67,16 +67,18 @@ func channelIsOpen(m shellModel, channel string) bool {
 const liveJoinUnavailableDetail = "live join unavailable on this transport; add the channel to the startup list"
 
 // channelTransportOpFailedMsg reports that the transport refused op, a join
-// or a part, for channel.
+// or a part, for channel. opened is the channel's state when op was issued,
+// nil when it was not open, so a refusal is not pinned on a reopened channel.
 type channelTransportOpFailedMsg struct {
 	channel, op string
 	err         error
+	opened      *channelState
 }
 
 // joinChannelOnTransport returns the join command, or nil when the transport
 // cannot join; then the channel's status says so instead.
 func joinChannelOnTransport(m *shellModel, channel string) tea.Cmd {
-	cmd := runChannelTransportOp(*m, channel, "join", ChannelJoiner.JoinChannel, debugChannelJoinFailed)
+	cmd := runChannelTransportOp(*m, channel, "join", livechat.ChannelJoiner.JoinChannel, debugChannelJoinFailed)
 	if cmd == nil {
 		state := m.channels.statusOf(channel)
 		state.Detail = liveJoinUnavailableDetail
@@ -86,7 +88,7 @@ func joinChannelOnTransport(m *shellModel, channel string) tea.Cmd {
 }
 
 func partChannelOnTransport(m shellModel, channel string) tea.Cmd {
-	return runChannelTransportOp(m, channel, "part", ChannelJoiner.PartChannel, debugChannelPartFailed)
+	return runChannelTransportOp(m, channel, "part", livechat.ChannelJoiner.PartChannel, debugChannelPartFailed)
 }
 
 // runChannelTransportOp runs op on the transport and reports a failure as
@@ -94,15 +96,16 @@ func partChannelOnTransport(m shellModel, channel string) tea.Cmd {
 func runChannelTransportOp(
 	m shellModel,
 	channel, name string,
-	op func(ChannelJoiner, context.Context, string) error,
+	op func(livechat.ChannelJoiner, context.Context, string) error,
 	onErr func(shellModel, string, error),
 ) tea.Cmd {
-	joiner, ok := m.services.client.(ChannelJoiner)
+	joiner, ok := m.services.client.(livechat.ChannelJoiner)
 	if !ok {
 		return nil
 	}
 	lifetime := lifetimeContext(m)
 	mu := m.channelOpMu
+	opened, _ := m.channels.lookup(channel)
 	return func() tea.Msg {
 		if mu != nil {
 			mu.Lock()
@@ -112,7 +115,7 @@ func runChannelTransportOp(
 		defer cancel()
 		if err := op(joiner, ctx, channel); err != nil {
 			onErr(m, channel, err)
-			return channelTransportOpFailedMsg{channel: channel, op: name, err: err}
+			return channelTransportOpFailedMsg{channel: channel, op: name, err: err, opened: opened}
 		}
 		return nil
 	}
@@ -120,12 +123,13 @@ func runChannelTransportOp(
 
 // onChannelTransportOpFailed records a refused join or part in the activity
 // log and marks a channel whose join failed as failed. A failed part changes
-// no status: its channel is closed, or was opened again and joined anew.
-// applyConnectionStateTo drops the status of a channel closed since.
+// no status: its channel is closed, or was opened again and joined anew. A
+// failed join changes no status once its channel is closed, or closed and
+// opened again: the refusal belongs to the channel state it was issued for.
 func onChannelTransportOpFailed(m *shellModel, msg channelTransportOpFailedMsg) {
 	detail := msg.op + " failed: " + livechat.SafeDetail(msg.err)
 	at := m.now()
-	if msg.op == "join" {
+	if state, open := m.channels.lookup(msg.channel); msg.op == "join" && open && state == msg.opened {
 		m.channels.applyConnectionStateTo(livechat.ConnectionState{
 			Status: livechat.ConnectionFailed, Channel: msg.channel, Detail: detail, Err: msg.err, At: at,
 		})

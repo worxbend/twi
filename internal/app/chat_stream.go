@@ -130,7 +130,7 @@ func markStreamClosed(m *shellModel, event, detail string) {
 // droppedMessageCount reports messages lost to a full buffer, or zero for a
 // source that cannot drop (mock mode, test fakes).
 func droppedMessageCount(m shellModel) uint64 {
-	counter, ok := m.services.client.(MessageDropCounter)
+	counter, ok := m.services.client.(livechat.MessageDropCounter)
 	if !ok {
 		return 0
 	}
@@ -140,7 +140,7 @@ func droppedMessageCount(m shellModel) uint64 {
 // malformedNotificationCount reports notifications client's transport skipped
 // as malformed, or zero for a source that cannot report them.
 func malformedNotificationCount(client livechat.Source) uint64 {
-	counter, ok := client.(MalformedNotificationCounter)
+	counter, ok := client.(livechat.MalformedNotificationCounter)
 	if !ok {
 		return 0
 	}
@@ -226,7 +226,7 @@ func nextConnectionStateCommand(m shellModel) tea.Cmd {
 }
 
 func nextClientMembershipCommand(m shellModel) tea.Cmd {
-	source, ok := m.services.client.(MembershipSource)
+	source, ok := m.services.client.(livechat.MembershipSource)
 	if !ok {
 		return nil
 	}
@@ -236,7 +236,7 @@ func nextClientMembershipCommand(m shellModel) tea.Cmd {
 }
 
 func nextClientUserStateCommand(m shellModel) tea.Cmd {
-	source, ok := m.services.client.(UserStateSource)
+	source, ok := m.services.client.(livechat.UserStateSource)
 	if !ok {
 		return nil
 	}
@@ -246,7 +246,7 @@ func nextClientUserStateCommand(m shellModel) tea.Cmd {
 }
 
 func nextClientModerationCommand(m shellModel) tea.Cmd {
-	source, ok := m.services.client.(ModerationSource)
+	source, ok := m.services.client.(livechat.ModerationSource)
 	if !ok {
 		return nil
 	}

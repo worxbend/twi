@@ -29,30 +29,29 @@ func TestClickTabBarSwitchesTabs(t *testing.T) {
 
 func TestClickSidebarCloseAffordanceClosesChannel(t *testing.T) {
 	h := keymapHarness(t)
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	if layout.sidebarWidth <= 0 {
 		t.Fatal("test setup: sidebar not visible")
 	}
-	h.m.focus = focusSidebar
-	syncSidebarSelectionToActive(&h.m)
+	focusSidebarByKey(h)
 
 	row := layout.tabBarHeight + layout.statusHeight + 1
 	// Clicking the name switches; only the trailing glyph closes.
 	harnessLeftClick(h, 3, row)
-	if got := len(h.m.channels.channelNames()); got != 2 {
+	if got := len(harnessChannelNames(h)); got != 2 {
 		t.Fatalf("channels after clicking a name = %d, want 2", got)
 	}
 
 	harnessLeftClick(h, layout.sidebarWidth-2, row)
-	if got := h.m.channels.channelNames(); len(got) != 1 || got[0] != "beta" {
+	if got := harnessChannelNames(h); len(got) != 1 || got[0] != "beta" {
 		t.Fatalf("channels after clicking the close glyph = %#v, want [beta]", got)
 	}
 }
 
 func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 	h := keymapHarness(t)
-	h.m.overlays.active = overlayChannels
-	layout := h.m.layout()
+	leaderPress(h, leaderChannelPickerRune)
+	layout := harnessLayout(h)
 	if layout.overlay.height <= 0 {
 		t.Fatal("test setup: channel picker not laid out")
 	}
@@ -78,9 +77,9 @@ func TestClickOverlayRowRunsThatEntry(t *testing.T) {
 // click must still land on the entry drawn under it.
 func TestClickOverlayRowUnderAStatusRowRunsThatEntry(t *testing.T) {
 	h := keymapHarness(t)
-	h.m.overlays.active = overlayChannels
+	leaderPress(h, leaderChannelPickerRune)
 	h.m.overlays.channelPicker.loading = true
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	entries := channelPickerEntries(h.m)
 	if len(entries) < 2 {
 		t.Fatalf("test setup: %d picker entries, want at least 2", len(entries))
@@ -96,7 +95,7 @@ func TestClickOverlayRowUnderAStatusRowRunsThatEntry(t *testing.T) {
 func TestWheelStillScrollsChatWithNoOverlayOpen(t *testing.T) {
 	h := keymapHarness(t)
 	harnessSeedSettled(h, numberedMockMessages("alpha", 40))
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 
 	harnessWheel(h, layout.sidebarWidth+2, layout.tabBarHeight+layout.statusHeight+1, tea.MouseWheelUp)
 	if h.scroll() == 0 {
@@ -110,7 +109,7 @@ func newMouseEnabledHarness(t *testing.T) *shellHarness {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.channel("alpha").timeline.seedSettled(numberedMockMessages("alpha", 12))
+	harnessSeedSettled(h, numberedMockMessages("alpha", 12))
 	h.channel("beta").timeline.seedSettled(numberedMockMessages("beta", 3))
 	h.resize(88, 16)
 	return h
@@ -119,7 +118,7 @@ func newMouseEnabledHarness(t *testing.T) *shellHarness {
 func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 	t.Run("wheel scrolls chat", func(t *testing.T) {
 		h := newMouseEnabledHarness(t)
-		layout := h.m.layout()
+		layout := harnessLayout(h)
 		cmd := harnessWheel(h, layout.sidebarWidth+2, layout.tabBarHeight+layout.statusHeight+1, tea.MouseWheelUp)
 		if cmd != nil {
 			t.Fatalf("mouse wheel returned command %#v, want nil", cmd)
@@ -134,7 +133,7 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 
 	t.Run("sidebar and composer clicks switch channel and focus", func(t *testing.T) {
 		h := newMouseEnabledHarness(t)
-		layout := h.m.layout()
+		layout := harnessLayout(h)
 		betaY := layout.tabBarHeight + layout.statusHeight + 2
 		if cmd := harnessLeftClick(h, 2, betaY); cmd != nil {
 			if msg := cmd(); msg != nil {
@@ -162,8 +161,8 @@ func TestMockShellMouseEventsWhenEnabled(t *testing.T) {
 
 	t.Run("clicking chat message selects reply target and focuses chat", func(t *testing.T) {
 		h := newMouseEnabledHarness(t)
-		h.m.focus = focusComposer
-		layout := h.m.layout()
+		focusComposerByKey(h)
+		layout := harnessLayout(h)
 		latestY := layout.tabBarHeight + layout.statusHeight + 1 + layout.chat.contentHeight - 1
 		harnessLeftClick(h, layout.sidebarWidth+4, latestY)
 		if got := harnessReplyTargetID(h); got != "mock-11" {
@@ -180,9 +179,9 @@ func TestMockShellMouseEventsIgnoredWhenDisabled(t *testing.T) {
 	cfg.UI.EnableMouse = false
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.channel("alpha").timeline.seedSettled(numberedMockMessages("alpha", 12))
+	harnessSeedSettled(h, numberedMockMessages("alpha", 12))
 	h.resize(88, 12)
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 
 	events := []tea.MouseWheelMsg{
 		{X: layout.sidebarWidth + 2, Y: layout.tabBarHeight + layout.statusHeight + 1, Button: tea.MouseWheelUp},

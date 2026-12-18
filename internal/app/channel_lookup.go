@@ -6,11 +6,11 @@ import (
 )
 
 // lookup returns the open channel named channel. Unlike ensure, it never
-// creates one: only the user opening a channel, or a chat message or
-// membership event arriving from the transport, may add a channel. Results of
-// async work, such as a stream-status poll, a manual reconnect or a late
-// transport state, resolve their channel here, so a channel the user closed
-// while that work ran stays closed.
+// creates one: channels open only through the user (the startup list, the
+// channel picker, the /channels command). Results of async work, such as a
+// stream-status poll, a manual reconnect or a late transport state, and events
+// from the transport, such as a chat message or a membership event, resolve
+// their channel here, so a channel the user closed meanwhile stays closed.
 func (s *channelStateSet) lookup(channel string) (*channelState, bool) {
 	if s == nil {
 		return nil, false
@@ -22,45 +22,32 @@ func (s *channelStateSet) lookup(channel string) (*channelState, bool) {
 // applyConnectionState sets the status of the channel state.Channel names,
 // or of every open channel when it names none. The empty state takes an
 // unnamed status while nothing is open.
-func (s *channelStateSet) applyConnectionState(state livechat.ConnectionState) *channelState {
+func (s *channelStateSet) applyConnectionState(state livechat.ConnectionState) {
 	if s == nil {
-		return nil
+		return
 	}
 	if state.Channel != "" {
-		return s.applyConnectionStateTo(state)
+		s.applyConnectionStateTo(state)
+		return
 	}
-	var first *channelState
 	for _, key := range s.order {
-		ch := s.states[key]
-		if ch == nil {
-			continue
-		}
-		next := state
-		next.Channel = ch.name
-		ch.status = next
-		if first == nil {
-			first = ch
+		if ch := s.states[key]; ch != nil {
+			ch.status = state
+			ch.status.Channel = ch.name
 		}
 	}
-	if first != nil {
-		return first
+	if s.empty() {
+		s.emptyState().status = state
 	}
-	placeholder := s.emptyState()
-	placeholder.status = state
-	return placeholder
 }
 
 // applyConnectionStateTo sets the status of the open channel that
-// state.Channel names and returns it. A state for a channel that is not open
-// is dropped and nil is returned.
-func (s *channelStateSet) applyConnectionStateTo(state livechat.ConnectionState) *channelState {
-	ch, ok := s.lookup(state.Channel)
-	if !ok {
-		return nil
+// state.Channel names. A state for a channel that is not open is dropped.
+func (s *channelStateSet) applyConnectionStateTo(state livechat.ConnectionState) {
+	if ch, ok := s.lookup(state.Channel); ok {
+		state.Channel = ch.name
+		ch.status = state
 	}
-	state.Channel = ch.name
-	ch.status = state
-	return ch
 }
 
 // statusOf returns a channel's connection state without creating the channel.

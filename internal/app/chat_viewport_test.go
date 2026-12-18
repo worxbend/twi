@@ -81,7 +81,7 @@ func TestViewportMatchesFullRebuild(t *testing.T) {
 
 func assertViewportMatchesReference(t *testing.T, h *shellHarness, step int) {
 	t.Helper()
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	rows := chatRows(h.m, layout)
 	if got := chatRowCount(h.m, layout); got != len(rows) {
 		t.Fatalf("step %d: chatRowCount = %d, full rebuild %d", step, got, len(rows))
@@ -121,14 +121,14 @@ func TestAnimatingRowCountMatchesCollectedBlocks(t *testing.T) {
 		t.Fatal("no reveal in flight; the test needs animating messages")
 	}
 	viewport := state.ensureViewport()
-	viewport.ensure(h.m, state, h.m.layout())
+	viewport.ensure(h.m, state, harnessLayout(h))
 	if got, want := viewport.animatingRowCount(), animatingSpan(viewport.collectAnimating()); got != want {
 		t.Fatalf("animatingRowCount = %d, collected blocks span %d", got, want)
 	}
 	if allocs := testing.AllocsPerRun(20, func() { _ = viewport.animatingRowCount() }); allocs != 0 {
 		t.Fatalf("animatingRowCount allocs = %v, want 0", allocs)
 	}
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	want := visibleRows(chatRows(h.m, layout), layout.chat.contentHeight, state.timeline.scrollOffset)
 	if got := visibleChatRows(h.m, layout); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("visible rows differ from the full rebuild while animating (%d rows vs %d)", len(got), len(want))

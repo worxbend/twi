@@ -77,7 +77,7 @@ func TestComposerKeyEditing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "alpha", config.Default(), nil)
 			h.press(tea.KeyPressMsg{Code: tea.KeyTab})
-			h.channel("alpha").composer.text = tt.draft
+			h.setComposer(tt.draft)
 
 			h.press(tt.key)
 

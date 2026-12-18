@@ -149,8 +149,8 @@ func (h *shellHarness) chatRows() []string {
 // only the scrolled window; tests use the whole pane.
 func chatRows(m shellModel, layout shellLayout) []string {
 	active := activeChannelState(m)
-	rowWidth := chatRowWidth(m, layout)
-	if chatContentTooNarrow(m, layout) {
+	rowWidth := chatRowWidth(layout)
+	if chatContentTooNarrow(layout) {
 		return []string{tooNarrowChatRow(m, rowWidth)}
 	}
 	if m.channels.empty() {
@@ -261,6 +261,52 @@ func (h *shellHarness) channel(name string) *channelState {
 // Package-level harness helpers keep shellHarness within the 25-method budget
 // while still shielding tests from shellModel and channelState internals.
 
+// focusComposerByKey enters the composer the way a user does, with the insert
+// key i from the chat pane or the sidebar. The test fails when the composer
+// already has focus, where i would be typed into the draft, or when the key
+// does not reach it (an overlay, the splash or a pending leader took it).
+func focusComposerByKey(h *shellHarness) {
+	h.t.Helper()
+	if h.focus() == focusComposer {
+		h.t.Fatal("focusComposerByKey: the composer already has focus; i would be typed into the draft")
+	}
+	h.press(tea.KeyPressMsg{Text: "i"})
+	if got := h.focus(); got != focusComposer {
+		h.t.Fatalf("focus after i = %v, want the composer", got)
+	}
+}
+
+// leaveComposerByKey returns from the composer to the chat pane with esc,
+// keeping the draft. The test fails unless the composer had focus, because
+// esc in the chat pane drops the reply target instead, and unless esc
+// reached the chat pane (an open @mention strip takes the first esc).
+func leaveComposerByKey(h *shellHarness) {
+	h.t.Helper()
+	if got := h.focus(); got != focusComposer {
+		h.t.Fatalf("leaveComposerByKey: focus = %v, want the composer; esc does something else elsewhere", got)
+	}
+	h.press(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if got := h.focus(); got != focusChat {
+		h.t.Fatalf("focus after esc = %v, want chat", got)
+	}
+}
+
+// focusSidebarByKey tabs to the sidebar, from the chat pane through the
+// composer, as a user does. The test fails when tab does not reach it, most
+// often because the sidebar is not on screen and tab skips it.
+func focusSidebarByKey(h *shellHarness) {
+	h.t.Helper()
+	for range 2 {
+		if h.focus() == focusSidebar {
+			return
+		}
+		h.press(tea.KeyPressMsg{Code: tea.KeyTab})
+	}
+	if got := h.focus(); got != focusSidebar {
+		h.t.Fatalf("focus after tab = %v, want the sidebar", got)
+	}
+}
+
 func harnessActiveChannel(h *shellHarness) string {
 	return activeChannelName(h.m)
 }
@@ -276,8 +322,9 @@ func harnessDraw(h *shellHarness) tea.View {
 	return h.m.View()
 }
 
-// harnessLayout is the pane layout of the current window size, which a
-// mouse hit-test reads to map a screen row to chat content.
+// harnessLayout is the pane layout of the current window size: the pane
+// widths and heights a test asserts on, and what a mouse hit-test reads to
+// map a screen row to chat content.
 func harnessLayout(h *shellHarness) shellLayout {
 	return h.m.layout()
 }

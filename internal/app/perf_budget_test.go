@@ -201,7 +201,7 @@ func TestAnimationOffRendersOnce(t *testing.T) {
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "off", channels: 1, animation: "off"})
 	const arrivals = 10
 	for index := range arrivals {
-		h.send(chatClientMessageMsg{message: workloadMessage(activeChannelName(h.m), index, clock.now), ok: true})
+		h.send(chatClientMessageMsg{message: workloadMessage(harnessActiveChannel(h), index, clock.now), ok: true})
 		_ = harnessDraw(h)
 	}
 	_ = harnessDraw(h)

@@ -37,6 +37,18 @@ type ServiceSource struct {
 	once           sync.Once
 }
 
+// The shell finds these capabilities by type assertion, so a renamed method
+// would switch one off silently.
+var (
+	_ Source                       = (*ServiceSource)(nil)
+	_ MalformedNotificationCounter = (*ServiceSource)(nil)
+	_ MembershipSource             = (*ServiceSource)(nil)
+	_ MessageDropCounter           = (*ServiceSource)(nil)
+	_ ModerationSource             = (*ServiceSource)(nil)
+	_ UserStateSource              = (*ServiceSource)(nil)
+	_ Reconnector                  = (*ServiceSource)(nil)
+)
+
 // sourceStreams holds the five output streams owned by a ServiceSource.
 type sourceStreams struct {
 	messages    chan twitch.ChatMessage

@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,12 +11,12 @@ import (
 // storeOpeners are the three public constructors, one per open mode.
 var storeOpeners = []struct {
 	name   string
-	open   func(string) (*Store, error)
+	open   func(context.Context, string) (*Store, error)
 	writes bool
 }{
-	{"Open", Open, false},
-	{"OpenWriter", OpenWriter, true},
-	{"OpenExistingWriter", OpenExistingWriter, true},
+	{"OpenContext", OpenContext, false},
+	{"OpenWriterContext", OpenWriterContext, true},
+	{"OpenExistingWriterContext", OpenExistingWriterContext, true},
 }
 
 // TestOpenModesTable pins what each constructor does with each store state:
@@ -38,7 +39,7 @@ func TestOpenModesTable(t *testing.T) {
 		for i, opener := range storeOpeners {
 			t.Run(c.name+" "+opener.name, func(t *testing.T) {
 				path := c.store(t)
-				s, err := opener.open(path)
+				s, err := opener.open(t.Context(), path)
 				if want := strings.ReplaceAll(c.want[i], "{path}", path); want != "" {
 					if err == nil || err.Error() != want {
 						s.Close()
@@ -102,7 +103,7 @@ func emptyStore(t *testing.T) string {
 // currentStore returns a closed store at the current schema.
 func currentStore(t *testing.T) string {
 	t.Helper()
-	s, err := OpenWriter(missingStore(t))
+	s, err := OpenWriterContext(t.Context(), missingStore(t))
 	if err != nil {
 		t.Fatal(err)
 	}

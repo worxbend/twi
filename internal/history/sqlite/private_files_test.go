@@ -28,9 +28,9 @@ func TestOpenWriterThroughSymlinkedAncestor(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, err := OpenWriter(filepath.Join(link, "sub", "history.sqlite3"))
+	s, err := OpenWriterContext(t.Context(), filepath.Join(link, "sub", "history.sqlite3"))
 	if err != nil {
-		t.Fatalf("OpenWriter through a trusted symlinked ancestor = %v, want nil", err)
+		t.Fatalf("OpenWriterContext through a trusted symlinked ancestor = %v, want nil", err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestOpenWriterRejectsSymlinkInWritableDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := OpenWriter(filepath.Join(link, "sub", "history.sqlite3"))
+	_, err := OpenWriterContext(t.Context(), filepath.Join(link, "sub", "history.sqlite3"))
 	assertInsecureLocalFailure(t, err, "history directory must not contain symlinks")
 	if _, err := os.Lstat(filepath.Join(real, "sub")); !os.IsNotExist(err) {
 		t.Fatalf("refused open created the store directory through the symlink: %v", err)
@@ -76,18 +76,18 @@ func TestPrivateFileMessages(t *testing.T) {
 		if err := os.Symlink(s.path, link); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Open(link)
+		_, err := OpenContext(t.Context(), link)
 		assertInsecureLocalFailure(t, err, "history path must be a regular file, not a symlink")
 	})
 	t.Run("group-readable store file", func(t *testing.T) {
 		path := writeFileWithMode(t, privateTempDir(t), "chat.db", 0o640)
-		_, err := Open(path)
+		_, err := OpenContext(t.Context(), path)
 		assertInsecureLocalFailure(t, err, "history file permissions must be private (0600)")
 	})
 	t.Run("group-readable lock file", func(t *testing.T) {
 		dir := privateTempDir(t)
 		writeFileWithMode(t, dir, "chat.db.lock", 0o644)
-		_, err := OpenWriter(filepath.Join(dir, "chat.db"))
+		_, err := OpenWriterContext(t.Context(), filepath.Join(dir, "chat.db"))
 		assertInsecureLocalFailure(t, err, "history file permissions must be private (0600)")
 	})
 	t.Run("group-readable directory", func(t *testing.T) {
@@ -98,7 +98,7 @@ func TestPrivateFileMessages(t *testing.T) {
 		if err := os.Chmod(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}
-		_, err := OpenWriter(filepath.Join(dir, "chat.db"))
+		_, err := OpenWriterContext(t.Context(), filepath.Join(dir, "chat.db"))
 		assertInsecureLocalFailure(t, err, "history directory permissions must be private (0700)")
 	})
 	t.Run("symlinked directory", func(t *testing.T) {
@@ -111,7 +111,7 @@ func TestPrivateFileMessages(t *testing.T) {
 		if err := os.Symlink(real, link); err != nil {
 			t.Fatal(err)
 		}
-		_, err := OpenWriter(filepath.Join(link, "chat.db"))
+		_, err := OpenWriterContext(t.Context(), filepath.Join(link, "chat.db"))
 		assertInsecureLocalFailure(t, err, "history directory must not contain symlinks")
 	})
 }

@@ -14,7 +14,7 @@ import (
 
 func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
 	h := groupedChatTestHarness(t)
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	blocks := visibleChatRowBlocks(h.m, layout)
 
 	wantGroups := []int{0, 0, 1, 1, 2}
@@ -61,7 +61,7 @@ func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
 
 func TestAuthorSeparatorRowsAreNotMouseSelectable(t *testing.T) {
 	h := groupedChatTestHarness(t)
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 
 	for _, test := range []struct {
 		row    int
@@ -118,7 +118,7 @@ func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 12
+	h.resize(88, 12)
 	harnessSeedSettled(h, make([]twitch.ChatMessage, 10))
 	messages := h.messages()
 	for index := range messages {
@@ -134,7 +134,7 @@ func TestAuthorSeparatorsParticipateInScrollAccounting(t *testing.T) {
 	}
 	harnessDropReveals(h)
 
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	rows := chatRows(h.m, layout)
 	want := len(rows) - layout.chat.contentHeight
 	if want <= 0 {
@@ -211,7 +211,7 @@ func groupedChatTestHarness(t *testing.T) *shellHarness {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	h := newMockHarness(t, "alpha", cfg, nil)
-	h.m.width, h.m.height = 88, 22
+	h.resize(88, 22)
 	harnessSeedSettled(h, []twitch.ChatMessage{
 		{ID: "alice-1", Channel: "alpha", AuthorLogin: "Alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "first"},
 		{ID: "alice-2", Channel: "alpha", AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat, Text: "second"},

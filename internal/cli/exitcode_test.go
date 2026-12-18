@@ -445,7 +445,7 @@ func refuseServiceChatOpens(t *testing.T, r *runner) {
 		t.Error("EventSub chat opened its reader for a rejected channel selection")
 		return nil, errors.New("reader opened")
 	}
-	r.openHistoryWriter = func(string) (HistoryWriteStore, error) {
+	r.openHistoryWriter = func(context.Context, string) (HistoryWriteStore, error) {
 		t.Error("EventSub chat opened a history recorder for a rejected channel selection")
 		return nil, errors.New("recorder opened")
 	}

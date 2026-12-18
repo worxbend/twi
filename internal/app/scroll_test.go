@@ -24,7 +24,7 @@ func TestClampScrollKeepsOffsetInsideBacklog(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
-			h.channel("example").timeline.seedSettled(numberedMockMessages("example", 30))
+			harnessSeedSettled(h, numberedMockMessages("example", 30))
 			h.resize(72, 12)
 			maxScroll := maxScrollOffset(h.m)
 			if maxScroll <= 2 {
@@ -44,7 +44,7 @@ func TestClampScrollKeepsOffsetInsideBacklog(t *testing.T) {
 func TestCompletingRevealBatchWhileScrolledKeepsViewport(t *testing.T) {
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
 	h := newMockHarness(t, "example", config.Default(), clock)
-	h.channel("example").timeline.seedSettled(numberedMockMessages("example", 30))
+	harnessSeedSettled(h, numberedMockMessages("example", 30))
 	h.resize(72, 12)
 	const batch = 3
 	for i := range batch {

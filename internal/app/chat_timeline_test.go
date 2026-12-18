@@ -132,9 +132,7 @@ func TestTimelineZeroAndNilReceiverSafety(t *testing.T) {
 
 func TestChannelLookupNilSafety(t *testing.T) {
 	var nilSet *channelStateSet
-	if got := nilSet.applyConnectionState(livechat.ConnectionState{Status: livechat.ConnectionConnected}); got != nil {
-		t.Fatalf("nil applyConnectionState = %v, want nil", got)
-	}
+	nilSet.applyConnectionState(livechat.ConnectionState{Status: livechat.ConnectionConnected})
 	if got := nilSet.statusOf(""); got != (livechat.ConnectionState{}) {
 		t.Fatalf("nil statusOf(\"\") = %+v, want zero", got)
 	}

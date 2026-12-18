@@ -177,7 +177,7 @@ func (v *chatViewport) headerRowCountUnchanged(cache *chatRowCache, msg *twitch.
 }
 
 func viewportKeyFor(m shellModel, state *channelState, layout shellLayout) viewportKey {
-	width := chatMessageContentWidth(m, layout)
+	width := chatMessageContentWidth(layout)
 	opts := renderOptions(m, width)
 	return viewportKey{
 		width:      width,

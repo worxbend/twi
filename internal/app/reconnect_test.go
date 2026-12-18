@@ -153,7 +153,7 @@ func assertReconnectPreservedChannelState(t *testing.T, h *shellHarness, beforeR
 	alpha := h.channel("alpha")
 	beta := h.channel("beta")
 	if alpha == nil || beta == nil {
-		t.Fatalf("channel states = %#v, want alpha and beta", h.m.channels.channelNames())
+		t.Fatalf("channel states = %#v, want alpha and beta", harnessChannelNames(h))
 	}
 	if got, want := len(alpha.timeline.messages), 3; got != want {
 		t.Fatalf("alpha history length = %d, want %d", got, want)

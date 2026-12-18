@@ -300,13 +300,12 @@ func (s *channelStateSet) applyMessage(message twitch.ChatMessage) (*channelStat
 }
 
 // applyMembership folds a JOIN/PART into the target channel's roster and
-// returns the affected state so the caller can log the event.
+// returns the affected state so the caller can log the event. An event for a
+// channel that is not open, such as the echo of the account's own PART after
+// a close, is dropped and nil is returned.
 func (s *channelStateSet) applyMembership(event twitch.MembershipEvent) *channelState {
-	if s == nil {
-		return nil
-	}
-	state := s.ensure(event.Channel)
-	if state == nil {
+	state, open := s.lookup(event.Channel)
+	if !open {
 		return nil
 	}
 	state.roster.ObserveMembership(event)

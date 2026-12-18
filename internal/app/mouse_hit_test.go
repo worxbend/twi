@@ -92,7 +92,7 @@ func assertHitTestMatchesFullWalk(t *testing.T, h *shellHarness, name string) (h
 // the rows, and window that total. It is the reference the viewport hit-test
 // is checked against.
 func fullWalkMessageAtRow(m shellModel, layout shellLayout, scrollOffset, contentRow int) (twitch.ChatMessage, bool) {
-	if chatContentTooNarrow(m, layout) {
+	if chatContentTooNarrow(layout) {
 		return twitch.ChatMessage{}, false
 	}
 	blocks := visibleChatRowBlocks(m, layout)

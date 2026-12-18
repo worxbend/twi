@@ -77,7 +77,7 @@ func TestCorruptDatabaseRejected(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("corrupt", 1000)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if reopened, err := OpenWriter(path); err == nil {
+	if reopened, err := OpenWriterContext(t.Context(), path); err == nil {
 		reopened.Close()
 		t.Fatal("corrupt database accepted")
 	}
@@ -90,7 +90,7 @@ func TestStorageCrashHelper(t *testing.T) {
 	if mode == "" {
 		return
 	}
-	s, err := OpenWriter(os.Getenv("TWI_STORAGE_CRASH_PATH"))
+	s, err := OpenWriterContext(t.Context(), os.Getenv("TWI_STORAGE_CRASH_PATH"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestProcessKillRecoveryAndInterruptedMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd.Wait()
-			s, err := OpenWriter(path)
+			s, err := OpenWriterContext(t.Context(), path)
 			if err != nil {
 				t.Fatal("restart failed", err)
 			}
@@ -172,7 +172,7 @@ func TestPruneBetweenPageAndEmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader, err := Open(s.path)
+	reader, err := OpenContext(t.Context(), s.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestPruneBetweenPageAndEmission(t *testing.T) {
 	if _, err = s.Prune(ctx, history.Retention{Age: time.Minute, MaxBytes: 1 << 30}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, visible, err := reader.Refresh(ctx, r, false); err != history.ErrCursorExpired || visible {
+	if _, visible, err := reader.Refresh(ctx, r, false); !errors.Is(err, history.ErrCursorExpired) || visible {
 		t.Fatal("pruned buffered row emitted", visible, err)
 	}
 }
@@ -204,7 +204,7 @@ func TestSearchMigrationAndPrune(t *testing.T) {
 	path := s.path
 	uuid := s.UUID()
 	s.Close()
-	migrated, err := OpenWriter(path)
+	migrated, err := OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

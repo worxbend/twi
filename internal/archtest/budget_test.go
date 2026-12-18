@@ -9,9 +9,11 @@
 // needs a budgets.json entry, written by re-running the ratchet at merge time.
 //
 // A measurement over its budget needs an entry in testdata/budgets.json and
-// fails once it grows past that entry. An entry above its measurement logs a
-// hint to lower it. Entries only go down: split the code rather than raise
-// one. Rewrite the file with the measured values (sorted, indented) with
+// fails once it grows past that entry: split the code rather than raise the
+// entry. An entry above its measurement fails too, so headroom freed by one
+// change cannot be spent silently by the next: the change that shrinks the
+// code lowers or removes the entry. Entries only go down. To lower them,
+// rewrite the file with the measured values (sorted, indented) with
 //
 //	go test ./internal/archtest -run Budget -args -ratchet
 //
@@ -101,7 +103,7 @@ func TestBudgets(t *testing.T) {
 		return
 	}
 	for _, hint := range hints {
-		t.Log(hint)
+		t.Error(hint + "; run go test ./internal/archtest -run Budget -args -ratchet")
 	}
 	for _, failure := range failures {
 		t.Error(failure)
@@ -138,19 +140,19 @@ var compareBudgetsCases = []compareBudgetsCase{
 		file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
 	},
 	{
-		name:     "shrink logs a lower-entry hint",
+		name:     "shrink gives a lower-entry hint",
 		measured: measurements{"file:a.go": {2902, 400}},
 		file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
 		hints:    []string{"lower budgets.json entry file:a.go from 2912 to 2902"},
 	},
 	{
-		name:     "shrink within the budget logs a remove hint",
+		name:     "shrink within the budget gives a remove hint",
 		measured: measurements{"file:a.go": {399, 400}},
 		file:     budgetFile{Entries: map[string]int{"file:a.go": 2912}},
 		hints:    []string{"remove budgets.json entry file:a.go: 399 is within the budget of 400"},
 	},
 	{
-		name:  "entry nothing measures logs a remove hint",
+		name:  "entry nothing measures gives a remove hint",
 		file:  budgetFile{Entries: map[string]int{"file:gone.go": 500}},
 		hints: []string{"remove budgets.json entry file:gone.go: nothing measures it any more"},
 	},

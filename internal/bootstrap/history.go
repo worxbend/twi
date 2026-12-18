@@ -19,13 +19,14 @@ func (w wiring) historyPath(path string) (string, error) {
 	return w.env.HistoryDB()
 }
 
-// openSQLiteHistoryReader opens the local history at path read-only.
-func (w wiring) openSQLiteHistoryReader(path string) (cli.HistoryReadStore, error) {
+// openSQLiteHistoryReader opens the local history at path read-only. ctx
+// bounds the open.
+func (w wiring) openSQLiteHistoryReader(ctx context.Context, path string) (cli.HistoryReadStore, error) {
 	path, err := w.historyPath(path)
 	if err != nil {
 		return nil, err
 	}
-	store, err := sqlite.Open(path)
+	store, err := sqlite.OpenContext(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -33,13 +34,13 @@ func (w wiring) openSQLiteHistoryReader(path string) (cli.HistoryReadStore, erro
 }
 
 // openSQLiteHistoryWriter opens, or creates, the local history at path as
-// its one writer.
-func (w wiring) openSQLiteHistoryWriter(path string) (cli.HistoryWriteStore, error) {
+// its one writer. ctx bounds the open, including a schema upgrade.
+func (w wiring) openSQLiteHistoryWriter(ctx context.Context, path string) (cli.HistoryWriteStore, error) {
 	path, err := w.historyPath(path)
 	if err != nil {
 		return nil, err
 	}
-	store, err := sqlite.OpenWriter(path)
+	store, err := sqlite.OpenWriterContext(ctx, path)
 	if err != nil {
 		return nil, err
 	}

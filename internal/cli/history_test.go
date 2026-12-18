@@ -78,7 +78,7 @@ func pinnedHistoryStore(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(directory, "history.sqlite3")
-	store, err := sqlite.OpenWriter(path)
+	store, err := sqlite.OpenWriterContext(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

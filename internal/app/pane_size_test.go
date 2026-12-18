@@ -39,13 +39,13 @@ func leaderPress(h *shellHarness, r rune) {
 // two panes share a fixed budget, so every cell one gains the other loses.
 func TestResizeMovesWidthBetweenChatAndActivity(t *testing.T) {
 	h := paneTestHarness(t, 150, 40)
-	before := h.m.layout()
+	before := harnessLayout(h)
 	if before.activityWidth == 0 {
 		t.Fatal("test setup: activity column is not visible at 150 columns")
 	}
 
 	paneKey(h, '>')
-	got := h.m.layout()
+	got := harnessLayout(h)
 	if got.activityWidth != before.activityWidth+paneResizeStep {
 		t.Fatalf("activity width = %d, want %d", got.activityWidth, before.activityWidth+paneResizeStep)
 	}
@@ -54,7 +54,7 @@ func TestResizeMovesWidthBetweenChatAndActivity(t *testing.T) {
 	}
 
 	paneKey(h, '<')
-	if got := h.m.layout(); got.activityWidth != before.activityWidth || got.chatWidth != before.chatWidth {
+	if got := harnessLayout(h); got.activityWidth != before.activityWidth || got.chatWidth != before.chatWidth {
 		t.Fatalf("after > then <, layout = (chat %d, activity %d), want the original (chat %d, activity %d)",
 			got.chatWidth, got.activityWidth, before.chatWidth, before.activityWidth)
 	}
@@ -66,7 +66,7 @@ func TestResizeTotalWidthIsConserved(t *testing.T) {
 	h := paneTestHarness(t, 150, 40)
 	for _, key := range []rune{'>', '>', '>', '<', '>', '<', '<', '<', '<', '>', '='} {
 		paneKey(h, key)
-		layout := h.m.layout()
+		layout := harnessLayout(h)
 		total := layout.sidebarWidth + layout.chatWidth + layout.activityWidth
 		if total != layout.width {
 			t.Fatalf("after %q: sidebar %d + chat %d + activity %d = %d, want %d",
@@ -79,17 +79,17 @@ func TestResizeTotalWidthIsConserved(t *testing.T) {
 // panes to sizing themselves, not to whatever they happened to be.
 func TestResetRestoresAutomaticWidths(t *testing.T) {
 	h := paneTestHarness(t, 150, 40)
-	original := h.m.layout()
+	original := harnessLayout(h)
 
 	for range 3 {
 		paneKey(h, '>')
 	}
-	if h.m.layout().activityWidth == original.activityWidth {
+	if harnessLayout(h).activityWidth == original.activityWidth {
 		t.Fatal("test setup: resizing did not change the activity width")
 	}
 
 	paneKey(h, '=')
-	if got := h.m.layout(); got.activityWidth != original.activityWidth || got.chatWidth != original.chatWidth {
+	if got := harnessLayout(h); got.activityWidth != original.activityWidth || got.chatWidth != original.chatWidth {
 		t.Fatalf("after =, layout = (chat %d, activity %d), want the automatic (chat %d, activity %d)",
 			got.chatWidth, got.activityWidth, original.chatWidth, original.activityWidth)
 	}
@@ -105,7 +105,7 @@ func TestResizeStopsBeforeStarvingChat(t *testing.T) {
 	for range 60 {
 		paneKey(h, '>')
 	}
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	if layout.chatWidth < widget.MinChatWidthAfterPanes {
 		t.Fatalf("chat width = %d after repeated widening of activity, want >= %d",
 			layout.chatWidth, widget.MinChatWidthAfterPanes)
@@ -120,7 +120,7 @@ func TestResizeStopsAtTheActivityMinimum(t *testing.T) {
 	for range 60 {
 		paneKey(h, '<')
 	}
-	if got := h.m.layout().activityWidth; got != activityMinSize {
+	if got := harnessLayout(h).activityWidth; got != activityMinSize {
 		t.Fatalf("activity width = %d after repeated narrowing, want the floor %d", got, activityMinSize)
 	}
 }
@@ -128,19 +128,19 @@ func TestResizeStopsAtTheActivityMinimum(t *testing.T) {
 // TestSidebarResizesOnlyWhenFocused pins the routing rule: the same two keys
 // act on whichever side pane the user is looking at.
 func TestSidebarResizesOnlyWhenFocused(t *testing.T) {
+	// Both presses start from the same setup, so each sees only its own key.
+	chatFocused := paneTestHarness(t, 150, 40)
 	sidebarFocused := paneTestHarness(t, 150, 40)
-	before := sidebarFocused.m.layout()
+	before := harnessLayout(chatFocused)
 
-	// Both presses start from the same model, so each sees only its own key.
-	chatFocused := newHarness(t, sidebarFocused.m)
 	paneKey(chatFocused, '>')
-	if got := chatFocused.m.layout(); got.sidebarWidth != before.sidebarWidth {
+	if got := harnessLayout(chatFocused); got.sidebarWidth != before.sidebarWidth {
 		t.Fatalf("sidebar width changed to %d from chat focus, want %d untouched", got.sidebarWidth, before.sidebarWidth)
 	}
 
-	sidebarFocused.m.focus = focusSidebar
+	focusSidebarByKey(sidebarFocused)
 	paneKey(sidebarFocused, '>')
-	got := sidebarFocused.m.layout()
+	got := harnessLayout(sidebarFocused)
 	if got.sidebarWidth != before.sidebarWidth+paneResizeStep {
 		t.Fatalf("sidebar width = %d with the sidebar focused, want %d", got.sidebarWidth, before.sidebarWidth+paneResizeStep)
 	}
@@ -151,13 +151,13 @@ func TestSidebarResizesOnlyWhenFocused(t *testing.T) {
 
 func TestToggleActivityHidesAndRestoresTheColumn(t *testing.T) {
 	h := paneTestHarness(t, 150, 40)
-	original := h.m.layout()
+	original := harnessLayout(h)
 	if original.activityWidth == 0 {
 		t.Fatal("test setup: activity column is not visible")
 	}
 
 	leaderPress(h, leaderActivityRune)
-	got := h.m.layout()
+	got := harnessLayout(h)
 	if got.activityWidth != 0 {
 		t.Fatalf("activity width = %d after space+a, want 0", got.activityWidth)
 	}
@@ -167,7 +167,7 @@ func TestToggleActivityHidesAndRestoresTheColumn(t *testing.T) {
 	}
 
 	leaderPress(h, leaderActivityRune)
-	if got := h.m.layout(); got.activityWidth != original.activityWidth {
+	if got := harnessLayout(h); got.activityWidth != original.activityWidth {
 		t.Fatalf("activity width = %d after toggling back, want %d", got.activityWidth, original.activityWidth)
 	}
 }
@@ -177,15 +177,15 @@ func TestToggleActivityHidesAndRestoresTheColumn(t *testing.T) {
 // offered it should work.
 func TestToggleActivityShowsItBelowTheAutoThreshold(t *testing.T) {
 	h := paneTestHarness(t, 90, 40)
-	if got := h.m.layout().activityWidth; got != 0 {
+	if got := harnessLayout(h).activityWidth; got != 0 {
 		t.Fatalf("test setup: activity width = %d at 90 columns, want it hidden by default", got)
 	}
 
 	leaderPress(h, leaderActivityRune)
-	if got := h.m.layout().activityWidth; got == 0 {
+	if got := harnessLayout(h).activityWidth; got == 0 {
 		t.Fatal("space+a did not show the activity column on a terminal wide enough to afford it")
 	}
-	if got := h.m.layout().chatWidth; got < widget.MinChatWidthAfterPanes {
+	if got := harnessLayout(h).chatWidth; got < widget.MinChatWidthAfterPanes {
 		t.Fatalf("chat width = %d after showing activity, want >= %d", got, widget.MinChatWidthAfterPanes)
 	}
 }
@@ -195,7 +195,7 @@ func TestToggleActivityShowsItBelowTheAutoThreshold(t *testing.T) {
 func TestToggleActivityCannotShowItOnANarrowTerminal(t *testing.T) {
 	h := paneTestHarness(t, 44, 20)
 	leaderPress(h, leaderActivityRune)
-	if got := h.m.layout().activityWidth; got != 0 {
+	if got := harnessLayout(h).activityWidth; got != 0 {
 		t.Fatalf("activity width = %d at 44 columns, want 0; there is no room for it", got)
 	}
 }
@@ -206,7 +206,7 @@ func TestHiddenActivityStaysHiddenAcrossResize(t *testing.T) {
 	h := paneTestHarness(t, 150, 40)
 	leaderPress(h, leaderActivityRune)
 	h.resize(180, 50)
-	if got := h.m.layout().activityWidth; got != 0 {
+	if got := harnessLayout(h).activityWidth; got != 0 {
 		t.Fatalf("activity width = %d after widening the terminal, want it to stay hidden", got)
 	}
 }
@@ -220,7 +220,7 @@ func TestConfiguredPaneWidthsApply(t *testing.T) {
 	h := newMockHarness(t, "alpha", cfg, &appFakeClock{now: time.Now()})
 	h.resize(160, 40)
 
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	if layout.sidebarWidth != 30 {
 		t.Errorf("sidebar width = %d, want the configured 30", layout.sidebarWidth)
 	}
@@ -242,7 +242,7 @@ func TestConfiguredPaneWidthsAreClampedNotHonoredBlindly(t *testing.T) {
 	h := newMockHarness(t, "alpha", cfg, &appFakeClock{now: time.Now()})
 	h.resize(120, 40)
 
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	if layout.chatWidth < widget.MinChatWidthAfterPanes {
 		t.Fatalf("chat width = %d with an oversized configured activity column, want >= %d",
 			layout.chatWidth, widget.MinChatWidthAfterPanes)
@@ -258,7 +258,7 @@ func TestResizedPaneRendersAtItsWidth(t *testing.T) {
 	for range 3 {
 		paneKey(h, '>')
 	}
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	rendered := activityLogView(h.m, layout)
 	if rendered == "" {
 		t.Fatal("activity pane rendered empty after a resize")
@@ -277,7 +277,7 @@ func TestResizedPaneRendersAtItsWidth(t *testing.T) {
 func TestHiddenActivityRendersNothing(t *testing.T) {
 	h := paneTestHarness(t, 150, 40)
 	leaderPress(h, leaderActivityRune)
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 	if got := activityLogView(h.m, layout); got != "" {
 		t.Fatalf("hidden activity pane rendered %q, want empty", got)
 	}
@@ -291,7 +291,7 @@ func TestHiddenActivityRendersNothing(t *testing.T) {
 // stashing an override that would surprise the user when the pane appears.
 func TestResizeKeysDoNothingWithoutAPane(t *testing.T) {
 	h := paneTestHarness(t, 60, 20)
-	if h.m.layout().activityWidth != 0 {
+	if harnessLayout(h).activityWidth != 0 {
 		t.Fatal("test setup: expected no activity column at 60 columns")
 	}
 	paneKey(h, '>')
@@ -304,7 +304,7 @@ func TestResizeKeysDoNothingWithoutAPane(t *testing.T) {
 // characters people actually type.
 func TestResizeKeysReachTheComposerAsText(t *testing.T) {
 	h := paneTestHarness(t, 150, 40)
-	h.m.focus = focusComposer
+	focusComposerByKey(h)
 	for _, r := range "a < b > c = d" {
 		paneKey(h, r)
 	}

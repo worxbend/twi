@@ -16,7 +16,7 @@ func TestComposerCommandsAfterChannelsWaitForAChannel(t *testing.T) {
 	for _, draft := range []string{"/clip", "/clip T-2m T-4m", "/me waves", "/me", "hello"} {
 		t.Run(draft, func(t *testing.T) {
 			h := newHarness(t, emptyChannelModel(t, livechattest.NewFake(1)))
-			h.m.focus = focusComposer
+			focusComposerByKey(h)
 
 			cmd := h.press(tea.KeyPressMsg{Text: draft}, tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -38,8 +38,8 @@ func TestComposerCommandsAfterChannelsWaitForAChannel(t *testing.T) {
 func TestClipCommandDropsTheReplyTarget(t *testing.T) {
 	h := noticeHarness(t)
 	useBroadcast(&h.m, "123", broadcast.Ports{Clips: &appFakeClipManager{}})
-	h.channel("example").composer.replyTo = &composerReplyContext{MessageID: "m1", Author: "viewer"}
-	h.channel("example").composer.text = "/clip"
+	h.setReply(&composerReplyContext{MessageID: "m1", Author: "viewer"})
+	h.setComposer("/clip")
 
 	if cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd == nil {
 		t.Fatal("/clip returned no command, want the clip request")

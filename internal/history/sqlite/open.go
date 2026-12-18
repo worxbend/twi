@@ -49,36 +49,24 @@ func (m openMode) sqliteMode() string {
 	}
 }
 
-// Open opens an existing store at path read-only; it never creates or
-// migrates one. It is OpenContext without cancellation.
-func Open(path string) (*Store, error) {
-	return OpenContext(context.Background(), path)
-}
-
-// OpenContext opens a read-only history store, respecting ctx cancellation.
+// OpenContext opens an existing store at path read-only; it never creates or
+// migrates one. ctx bounds the open.
 func OpenContext(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, modeReader)
 }
 
-// OpenWriter opens or creates the store at path and takes its writer lock,
-// failing with history.ErrWriterBusy while another writer holds it. The
-// caller owns the Store and must Close it to release the lock.
-func OpenWriter(path string) (*Store, error) {
-	return OpenWriterContext(context.Background(), path)
-}
-
-// OpenWriterContext opens or creates a writer history store, respecting ctx
-// cancellation.
+// OpenWriterContext opens or creates the store at path, upgrades an older
+// schema, and takes its writer lock, failing with history.ErrWriterBusy while
+// another writer holds it. ctx bounds the open, migrations included: a
+// cancelled upgrade rolls back the schema version it was applying. The caller
+// owns the Store and must Close it to release the lock.
 func OpenWriterContext(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, modeWriterCreate)
 }
 
-// OpenExistingWriter upgrades/maintains an existing private store without creating one.
-func OpenExistingWriter(path string) (*Store, error) {
-	return OpenExistingWriterContext(context.Background(), path)
-}
-
-// OpenExistingWriterContext bounds migrations by command cancellation only.
+// OpenExistingWriterContext opens, upgrades and maintains an existing private
+// store as its writer without creating one. ctx bounds the open, migrations
+// included.
 func OpenExistingWriterContext(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, modeWriterExisting)
 }

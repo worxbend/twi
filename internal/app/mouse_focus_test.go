@@ -26,9 +26,8 @@ func composerRow(model shellModel) int {
 
 func TestClickFocusesComposerAndChat(t *testing.T) {
 	h := mouseFocusHarness(t)
-	layout := h.m.layout()
+	layout := harnessLayout(h)
 
-	h.m.focus = focusChat
 	harnessLeftClick(h, 4, composerRow(h.m))
 	if got := h.focus(); got != focusComposer {
 		t.Fatalf("focus after clicking the composer = %v, want composer", got)
@@ -47,7 +46,6 @@ func TestMouseFocusIgnoredWhenMouseDisabled(t *testing.T) {
 	cfg.UI.EnableMouse = false
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.resize(100, 26)
-	h.m.focus = focusChat
 
 	harnessLeftClick(h, 4, composerRow(h.m))
 	if got := h.focus(); got != focusChat {
@@ -57,9 +55,8 @@ func TestMouseFocusIgnoredWhenMouseDisabled(t *testing.T) {
 
 func TestClickComposerWithInspectOverlayOpen(t *testing.T) {
 	h := mouseFocusHarness(t)
-	h.m.overlays.active = overlayInspect
-	h.m.focus = focusChat
-	layout := h.m.layout()
+	h.typeText("K")
+	layout := harnessLayout(h)
 	if layout.overlay.height <= 0 {
 		t.Fatal("test setup: inspect overlay not laid out")
 	}
