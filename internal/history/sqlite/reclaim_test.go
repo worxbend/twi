@@ -83,6 +83,12 @@ func assertPrunedThrough(t *testing.T, s *Store, through int64, seeded int, at t
 // retention watermarks advance to the newest one, and the report counts what
 // went.
 func TestPruneToATinyBudget(t *testing.T) {
+	if testing.Short() {
+		t.Skip("seeds past the 4 MiB maintenance reserve")
+	}
+	if raceEnabled {
+		t.Skip("seeds past the 4 MiB maintenance reserve, which race instrumentation makes slow")
+	}
 	t.Parallel()
 	s := openPerfStore(t)
 	ctx := context.Background()
@@ -104,6 +110,12 @@ func TestPruneToATinyBudget(t *testing.T) {
 // the files fit, a failed pass changes nothing, and a reader pinning the WAL
 // leaves nothing it can delete.
 func TestReclaimSpace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("seeds past the 4 MiB maintenance reserve")
+	}
+	if raceEnabled {
+		t.Skip("seeds past the 4 MiB maintenance reserve, which race instrumentation makes slow")
+	}
 	t.Parallel()
 	s := openPerfStore(t)
 	ctx := context.Background()

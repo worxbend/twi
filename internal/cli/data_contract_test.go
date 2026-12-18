@@ -200,6 +200,7 @@ func TestAliasTextIsPayload(t *testing.T) {
 	if code := r.RunContext(context.Background(), []string{"produce", "-t", "alpha", "-m", "-C", "--dry-run"}, &bytes.Buffer{}, &out, &err); code != 0 {
 		t.Fatalf("message alias text rejected code %d: %s", code, err.String())
 	}
+	schematest.AssertJSONL(t, out.Bytes())
 }
 func TestChannelOccurrenceOrder(t *testing.T) {
 	t.Parallel()

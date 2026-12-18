@@ -1,4 +1,5 @@
-# --help, help and every command's --help print usage on stdout and exit 0.
+# --help, help, produce --help and history status --help print usage on stdout
+# and exit 0. The account and completion help statuses wait on a pending decision.
 exec twi --help
 stdout '^Usage:$'
 stdout '^  twi produce '

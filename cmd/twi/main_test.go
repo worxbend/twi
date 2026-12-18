@@ -25,6 +25,49 @@ func TestProcessHelper(t *testing.T) {
 	}
 	main()
 }
+
+// helperEnv is the environment of a TestProcessHelper run: this one without
+// the TWI_*, TWITCH_* and XDG_* variables, and fresh XDG directories, so the
+// helper reads no local config or credentials.
+func helperEnv(t *testing.T) []string {
+	t.Helper()
+	var env []string
+	for _, v := range os.Environ() {
+		if !strings.HasPrefix(v, "TWI_") && !strings.HasPrefix(v, "TWITCH_") && !strings.HasPrefix(v, "XDG_") {
+			env = append(env, v)
+		}
+	}
+	dir := t.TempDir()
+	return append(env, "TWI_TEST_MAIN=1", "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_CACHE_HOME="+filepath.Join(dir, "cache"), "XDG_STATE_HOME="+filepath.Join(dir, "state"))
+}
+
+// TestProcessHelperLeavesNoTempDir pins that TestMain runs a helper before
+// testscript.Main sets up its command directory: the helper ends in main's
+// os.Exit, so testscript could never remove that copy of the test binary.
+func TestProcessHelperLeavesNoTempDir(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("TMPDIR names the temporary directory on Unix")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	command := exec.Command(exe, "-test.run=^TestProcessHelper$")
+	command.Env = append(helperEnv(t), "TMPDIR="+tmp)
+	command.Stdin = strings.NewReader("hello\n")
+	if out, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("helper: %v: %s", err, out)
+	}
+	leaked, err := filepath.Glob(filepath.Join(tmp, "testscript-main*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leaked) != 0 {
+		t.Fatalf("helper left %v behind", leaked)
+	}
+}
+
 func startSignalHelperProcess(t *testing.T) (*exec.Cmd, io.WriteCloser, io.ReadCloser) {
 	t.Helper()
 	exe, err := os.Executable()
@@ -32,13 +75,7 @@ func startSignalHelperProcess(t *testing.T) (*exec.Cmd, io.WriteCloser, io.ReadC
 		t.Fatal(err)
 	}
 	command := exec.Command(exe, "-test.run=^TestProcessHelper$")
-	for _, v := range os.Environ() {
-		if !strings.HasPrefix(v, "TWI_") && !strings.HasPrefix(v, "TWITCH_") && !strings.HasPrefix(v, "XDG_") {
-			command.Env = append(command.Env, v)
-		}
-	}
-	dir := t.TempDir()
-	command.Env = append(command.Env, "TWI_TEST_MAIN=1", "XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_CACHE_HOME="+filepath.Join(dir, "cache"), "XDG_STATE_HOME="+filepath.Join(dir, "state"))
+	command.Env = helperEnv(t)
 	input, err := command.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

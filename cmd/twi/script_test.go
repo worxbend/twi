@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -17,8 +18,14 @@ import (
 	"github.com/worxbend/twi/internal/history/sqlite"
 )
 
-// TestMain lets the scripts run this test binary as the twi command.
+// TestMain lets the scripts run this test binary as the twi command. A
+// TestProcessHelper run (main_test.go) skips testscript.Main: it ends in
+// main's os.Exit, so the copy of this binary that testscript.Main puts in a
+// temporary directory would never be removed.
 func TestMain(m *testing.M) {
+	if os.Getenv("TWI_TEST_MAIN") == "1" {
+		os.Exit(m.Run())
+	}
 	testscript.Main(m, map[string]func(){"twi": main})
 }
 
