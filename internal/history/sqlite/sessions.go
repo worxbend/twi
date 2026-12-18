@@ -60,7 +60,10 @@ func sessionsQuery(schema int, q history.SessionQuery) (string, []any) {
 	}
 	picked += " ORDER BY first DESC,session DESC LIMIT ?"
 	args = append(args, q.Limit)
-	messages := "(SELECT count(*) FROM events e WHERE e.channel=c.channel AND e.received_at>=c.started AND (c.ended IS NULL OR e.received_at<c.ended) AND " + visibleMessageSQL(schema) + ")"
+	// An open interval's end is the largest int64, not an OR on c.ended IS
+	// NULL, so both bounds of event_channel_received's range stay sargable
+	// and each count reads only its interval's events.
+	messages := "(SELECT count(*) FROM events e WHERE e.channel=c.channel AND e.received_at>=c.started AND e.received_at<COALESCE(c.ended,9223372036854775807) AND " + visibleMessageSQL(schema) + ")"
 	bound := "(SELECT r.received_at FROM retention_state r WHERE r.channel=c.channel)"
 	return "WITH picked AS (" + picked + ") SELECT c.session,p.first,c.transport,c.channel,c.started,c.ended,c.heartbeat,c.clean," + messages + "," + bound +
 		" FROM picked p JOIN capture_intervals c ON c.session=p.session ORDER BY p.first DESC,p.session DESC,c.channel,c.started", args

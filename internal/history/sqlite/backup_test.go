@@ -187,14 +187,37 @@ func TestBackupRemovesACancelledCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer source.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	to := filepath.Join(privateTempDir(t), "backup.db")
-	if _, err := copyStore(ctx, source, to); !errors.Is(err, context.Canceled) {
+	if _, err := copyStore(ctx, source, to, source.Close); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled copy = %v, want context.Canceled", err)
 	}
 	if entries, err := os.ReadDir(filepath.Dir(to)); err != nil || len(entries) != 0 {
 		t.Fatalf("a cancelled copy left %d entries (%v), want none", len(entries), err)
+	}
+}
+
+// TestBackupRemovesACopyWhoseReleaseFails: a complete copy is removed when
+// closing the source or freeing the writer lock fails afterwards, so a
+// failed backup leaves no file for a retry to trip over.
+func TestBackupRemovesACopyWhoseReleaseFails(t *testing.T) {
+	t.Parallel()
+	source, err := OpenContext(t.Context(), backupFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlockFailed := errors.New("unlock failed")
+	released := false
+	release := func() error {
+		released = true
+		return errors.Join(source.Close(), unlockFailed)
+	}
+	to := filepath.Join(privateTempDir(t), "backup.db")
+	if _, err := copyStore(t.Context(), source, to, release); !errors.Is(err, unlockFailed) || !released {
+		t.Fatalf("copy with a failing release = %v (released %v), want the release error", err, released)
+	}
+	if entries, err := os.ReadDir(filepath.Dir(to)); err != nil || len(entries) != 0 {
+		t.Fatalf("a copy whose release failed left %d entries (%v), want none", len(entries), err)
 	}
 }

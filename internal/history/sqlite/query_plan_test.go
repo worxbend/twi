@@ -205,6 +205,37 @@ func assertPruneCutoffPlan(t *testing.T, db *sql.DB, now time.Time) {
 	}
 }
 
+// TestSessionCountsSearchTheirIntervals pins the cost of `twi history
+// sessions`: each interval's message count searches event_channel_received
+// between the interval's start and end, so it reads only that interval's
+// events. An OR on an open interval's NULL end bound the search below only,
+// and every interval walked all later events of its channel. The plan is
+// checked without statistics and after ANALYZE, with and without filters.
+func TestSessionCountsSearchTheirIntervals(t *testing.T) {
+	s := openPerfStore(t)
+	now := time.Now()
+	assertSessionCountPlans(t, s, now)
+	if err := s.BeginCapture(context.Background(), perfChannel, "1000", "irc", now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	seedPerfMessages(t, s, 0, 200, now.Add(-time.Hour))
+	if _, err := s.db.ExecContext(context.Background(), "ANALYZE"); err != nil {
+		t.Fatal(err)
+	}
+	assertSessionCountPlans(t, s, now)
+}
+
+func assertSessionCountPlans(t *testing.T, s *Store, now time.Time) {
+	t.Helper()
+	const want = "SEARCH e USING INDEX event_channel_received (channel=? AND received_at>? AND received_at<?)"
+	for _, q := range []history.SessionQuery{{Limit: 100}, {Channels: []string{perfChannel}, Since: now, Limit: 100}} {
+		query, args := sessionsQuery(s.schema, q)
+		if plan := explainPlan(t, s.db, query, args...); !strings.Contains(plan, want) {
+			t.Fatalf("sessions %+v: the message count does not search its interval:\n%s", q, plan)
+		}
+	}
+}
+
 // legacyPruneCutoffSQL is the cutoff query pruneCutoffSQL replaced. It walks
 // rowids backwards, so only the equivalence test below runs it.
 const legacyPruneCutoffSQL = "SELECT COALESCE(MAX(seq),0) FROM events WHERE received_at<?"

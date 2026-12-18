@@ -21,8 +21,9 @@ import (
 // logical, as in the store (ADR 0008, ADR 0013).
 //
 // to must not exist. Its directory must pass the store's private-file
-// policy, and is created 0700 when missing. ctx bounds the copy: any
-// failure, cancellation included, removes the partial file.
+// policy, and is created 0700 when missing. ctx bounds the copy. Any failure
+// once the file exists, a cancellation or a failed release of the store
+// included, removes it.
 func Backup(ctx context.Context, path, to string) (_ history.BackupReport, err error) {
 	if path, err = resolvePath(path); err != nil {
 		return history.BackupReport{}, err
@@ -42,18 +43,25 @@ func Backup(ctx context.Context, path, to string) (_ history.BackupReport, err e
 	if err != nil {
 		return history.BackupReport{}, err
 	}
-	defer func() { err = errors.Join(err, lock.Unlock()) }()
 	source, err := open(ctx, path, modeReader)
 	if err != nil {
-		return history.BackupReport{}, err
+		return history.BackupReport{}, errors.Join(err, lock.Unlock())
 	}
-	defer func() { err = errors.Join(err, source.Close()) }()
-	return copyStore(ctx, source, to)
+	return copyStore(ctx, source, to, func() error { return errors.Join(source.Close(), lock.Unlock()) })
 }
 
 // copyStore creates the private file to, fills it with a VACUUM INTO
-// snapshot of source, then compacts and checks it. Any failure removes it.
-func copyStore(ctx context.Context, source *Store, to string) (_ history.BackupReport, err error) {
+// snapshot of source, then compacts and checks it. It calls release, which
+// closes source and frees the writer lock, before it returns. Any failure
+// once to exists, release's included, removes it, so a failed backup leaves
+// no file behind.
+func copyStore(ctx context.Context, source *Store, to string, release func() error) (_ history.BackupReport, err error) {
+	created := false
+	defer func() {
+		if err = errors.Join(err, release()); err != nil && created {
+			err = errors.Join(err, removeCopy(to))
+		}
+	}()
 	db, err := requireOpen(source)
 	if err != nil {
 		return history.BackupReport{}, err
@@ -65,11 +73,7 @@ func copyStore(ctx context.Context, source *Store, to string) (_ history.BackupR
 	if err != nil {
 		return history.BackupReport{}, err
 	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, removeCopy(to))
-		}
-	}()
+	created = true
 	if err = file.Close(); err != nil {
 		return history.BackupReport{}, err
 	}

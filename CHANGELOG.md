@@ -302,9 +302,9 @@ report their build revision and `development` unless an explicit version is supp
   recorder sessions in the history store, newest first, as `history_session`
   records: origin (`record` or `tui`), transport, start and end, whether it
   stopped cleanly and is still healthy, and per channel its capture intervals,
-  message count and whether retention has removed part of it. A session's
-  messages export with `twi consume --source history --time-field received
-  --since STARTED --until ENDED`.
+  message count and whether retention has removed part of it. A channel's
+  messages in a session export with `twi consume --source history -t CH
+  --time-field received --since STARTED --until ENDED --allow-partial`.
 - `twi history backup --to PATH [--history PATH]` copies the history store
   into a new private file while no recorder runs, without the search terms
   of moderated or pruned messages, checks the copy, and prints a
