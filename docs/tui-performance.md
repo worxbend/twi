@@ -339,7 +339,7 @@ The View budgets sit at most 25% above the counts of 815, 949 and 973 allocation
 
 ### CI performance evidence
 
-The `perf-evidence` job in `.github/workflows/ci.yml` runs `BenchmarkTUIWorkload` and `BenchmarkAppendBatch100*` five times with `GOMAXPROCS=2` and uploads `bench.txt` as the `perf-evidence` artifact. It never blocks a merge: shared runners vary too much to gate on time. To compare a branch, download its artifact and one from a `main` run and run `benchstat main.txt branch.txt`. The budget tests above are the blocking gate.
+The `perf-evidence` job in `.github/workflows/ci.yml` runs `BenchmarkTUIWorkload` and `BenchmarkAppendBatch100*` with `GOMAXPROCS=2` through `scripts/bench-compare.sh`, comparing a pull request with its base commit and a push to `main` with the commit before it. The script builds both sides' test binaries once, the base's in a temporary git worktree, runs six rounds that alternate the sides so runner noise falls on both, and compares them with `benchstat`, which it runs pinned through `go run` so it stays out of `go.mod`. The comparison goes to the job summary, and `base.txt`, `head.txt` and `benchstat.txt` are uploaded as the `perf-evidence` artifact. The job never blocks a merge: shared runners vary too much to gate on time. `scripts/bench-compare.sh /tmp/twi-bench origin/main` makes the same comparison locally. The budget tests above are the blocking gate.
 
 ### Service-level objectives
 

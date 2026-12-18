@@ -1,0 +1,33 @@
+# https://editorconfig.org
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.go]
+indent_style = tab
+
+[{go.mod,Dockerfile}]
+indent_style = tab
+
+[*.py]
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json,html,css,js}]
+indent_style = space
+indent_size = 2
+
+# Goldens and fixtures pin exact bytes: trailing spaces, a missing final
+# newline and indentation are part of what they expect.
+[**/testdata/**]
+trim_trailing_whitespace = false
+insert_final_newline = unset
+indent_style = unset
+
+# Whole-frame TUI goldens end without a newline.
+[internal/app/testdata/views/*.txt]
+insert_final_newline = false

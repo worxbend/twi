@@ -290,7 +290,7 @@ user, and only root can make one, so six tests skip for a normal user:
 account only as root.
 
 CI runs them as root since MT-11: the "Root-only private-file ownership
-tests" step of the `go-quality` job in `.github/workflows/ci.yml` builds the
+tests" step of the `test` job in `.github/workflows/ci.yml` builds the
 `privatefs` and `storage` test binaries without privilege
 (`go test -c -o "$RUNNER_TEMP/privatefs.test" ./internal/privatefs`) and runs
 only those binaries under `sudo`, from their package directories, filtered to

@@ -1,0 +1,38 @@
+#!/bin/sh
+# Quick checks on what is about to be committed; `scripts/check.sh lint` and
+# CI run the full set. Turn the hooks on with `scripts/check.sh hooks`, and
+# skip them for one commit with `git commit --no-verify`.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+status=0
+
+# Check the staged copy of each Go file, not the one in the working tree.
+unformatted=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go' | while IFS= read -r file; do
+	if ! out=$(git show ":$file" | gofmt -s -l 2>&1); then
+		printf '  %s: %s\n' "$file" "$out"
+	elif [ -n "$out" ]; then
+		printf '  %s\n' "$file"
+	fi
+done)
+if [ -n "$unformatted" ]; then
+	printf 'pre-commit: gofmt -s rejects these staged files:\n%s\n' "$unformatted" >&2
+	status=1
+fi
+
+if ! git diff --cached --check; then
+	echo "pre-commit: the staged changes have whitespace errors" >&2
+	status=1
+fi
+
+if git diff --cached --name-only | grep -Eq '(\.go|^go\.mod|^go\.sum)$'; then
+	if ! go mod tidy -diff; then
+		echo "pre-commit: go.mod or go.sum is not tidy; run go mod tidy" >&2
+		status=1
+	fi
+fi
+
+if [ "$status" -ne 0 ]; then
+	echo "pre-commit: fix the above and stage it again, or commit with --no-verify" >&2
+fi
+exit "$status"

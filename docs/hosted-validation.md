@@ -24,10 +24,17 @@ files against access/refresh tokens and client secrets; it prints no values or
 file contents. Public client IDs are excluded. The clone's
 origin must match this project's GitHub repository before a branch push.
 
-The CI workflow accepts that dedicated branch prefix. Pushing its snapshot starts
-the same hosted tests, race/static/vulnerability gates, four-target builds,
-SBOM/provenance/checksum generation, Docker recorder/disk-full checks, supervisor
-parsers, and PTY matrix used by normal CI. Record the exact snapshot SHA and run
+Pushing the branch starts no CI run: CI runs on pull requests, on pushes to
+`main` and on manual dispatch. Dispatch it on the validation branch:
+
+```sh
+gh workflow run ci.yml --repo worxbend/twi --ref codex/plan-validation-YYYYMMDD-HHMMSS
+```
+
+That run has the same `lint`, `test`, `race`, `vuln` and `package` jobs as
+normal CI: hosted tests, race/static/vulnerability gates, four-target builds,
+SBOM/provenance/checksum generation, Docker recorder/disk-full checks,
+supervisor parsers, and the PTY matrix. Record the exact snapshot SHA and run
 URLs in the evidence so results refer to a concrete source tree.
 
 The existing manual Snap workflow can separately build, install, exercise and

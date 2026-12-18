@@ -8,7 +8,7 @@ This guide describes the local engineering style for `twi`. It is intentionally 
 - Use Go modules only.
 - Prefer the standard library and existing dependencies before adding anything new.
 - Keep `go.mod` and `go.sum` machine-managed through `go get`, `go mod tidy`, and `go mod edit`.
-- Use `go tool govulncheck`, `go tool staticcheck` and `go tool deadcode` from the module `tool` directives.
+- Run govulncheck, staticcheck and deadcode with `go tool`, from the module `tool` directives; `scripts/check.sh` runs them as CI does.
 
 ## Package Boundaries
 

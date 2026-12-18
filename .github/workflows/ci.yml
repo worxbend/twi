@@ -5,33 +5,46 @@ on:
   push:
     branches:
       - main
-      - "codex/plan-validation-*"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  go-quality:
-    name: Go quality gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      GOTOOLCHAIN: auto
-      TERM: xterm-256color
-      XDG_CONFIG_HOME: /tmp/twi-config
-      XDG_CACHE_HOME: /tmp/twi-cache
-      XDG_STATE_HOME: /tmp/twi-state
-      TWI_TWITCH_USERNAME: ""
-      TWI_TWITCH_OAUTH_TOKEN: ""
-      TWI_TWITCH_REFRESH_TOKEN: ""
-      TWI_TWITCH_CLIENT_ID: ""
-      TWI_TWITCH_CLIENT_SECRET: ""
-      TWITCH_USERNAME: ""
-      TWITCH_ACCESS_TOKEN: ""
-      TWITCH_REFRESH_TOKEN: ""
-      TWITCH_CLIENT_ID: ""
-      TWITCH_CLIENT_SECRET: ""
+# A new push to a pull request cancels its older run; a started run on main
+# is never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# scripts/check.sh also clears these and uses its own XDG directories; the
+# jobs that run go directly rely on this block.
+env:
+  GOTOOLCHAIN: auto
+  TERM: xterm-256color
+  TWI_TWITCH_USERNAME: ""
+  TWI_TWITCH_OAUTH_TOKEN: ""
+  TWI_TWITCH_REFRESH_TOKEN: ""
+  TWI_TWITCH_CLIENT_ID: ""
+  TWI_TWITCH_CLIENT_SECRET: ""
+  TWITCH_USERNAME: ""
+  TWITCH_ACCESS_TOKEN: ""
+  TWITCH_REFRESH_TOKEN: ""
+  TWITCH_CLIENT_ID: ""
+  TWITCH_CLIENT_SECRET: ""
+
+# lint, test, race, vuln and package are the gate. Each runs one stage of
+# scripts/check.sh, so one failing stage does not hide the others; keep the
+# job ids, they are the check names.
+#
+# setup-go keys its cache on the OS, the Go version and go.sum alone, and the
+# first job to finish saves it for every job and workflow with that key.
+# Jobs that build little or with another toolchain (vuln, go-next,
+# perf-evidence and the dependency review) keep it off, so their cache does
+# not become the one the gate restores.
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,84 +58,8 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Prepare isolated app directories
-        run: mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
-
-      - name: Check formatting and module files
-        run: |
-          scripts/check-toolchain.sh
-          scripts/check-sqlite-libc.sh
-          python3 scripts/verify-action-pins.py
-          python3 scripts/check-workflow-permissions.py
-          go version
-          go mod tidy
-          go fmt ./...
-          git diff --exit-code
-          gofix_diff="$(go fix -diff ./...)"
-          test -z "$gofix_diff"
-          gofmt_simplify="$(gofmt -s -l internal cmd)"
-          test -z "$gofmt_simplify"
-
-      - name: Check site references
-        run: |
-          python3 scripts/check-site.py site/index.html
-          node scripts/walkthrough_pressed_test.js
-
-      - name: Vet
-        run: |
-          go vet ./...
-          GOOS=windows GOARCH=amd64 go vet ./...
-
-      - name: Unit tests
-        run: go test -shuffle=on ./...
-
-      - name: Race tests
-        run: go test -race ./...
-
-      # These tests chown files to another user, so they skip unless run as
-      # root (ADR 0013). Only the test binaries run under sudo; go stays
-      # unprivileged.
-      - name: Root-only private-file ownership tests
-        run: |
-          go test -c -o "$RUNNER_TEMP/privatefs.test" ./internal/privatefs
-          go test -c -o "$RUNNER_TEMP/storage.test" ./internal/storage
-          (cd internal/privatefs && sudo "$RUNNER_TEMP/privatefs.test" -test.run 'Foreign|Owner' -test.v)
-          (cd internal/storage && sudo "$RUNNER_TEMP/storage.test" -test.run 'Foreign|Owner|TestListNamedAccountsSkipsAndReportsBadEntries' -test.v)
-
-      - name: Vulnerability scan
-        run: go tool govulncheck ./...
-
-      - name: Static analysis
-        run: |
-          go tool staticcheck ./...
-          go tool staticcheck -tests=false -checks U1000 ./...
-          dead_code="$(go tool deadcode -test ./...)"
-          test -z "$dead_code"
-
-      - name: Build CLI
-        run: go build -o "$RUNNER_TEMP/twi-validation" ./cmd/twi
-
-      - name: Credential-free CLI smoke checks
-        run: |
-          go run ./cmd/twi version
-          go run ./cmd/twi completion bash
-          go run ./cmd/twi produce -t example -m "validation message" --dry-run
-          go run ./cmd/twi consume --help
-          go run ./cmd/twi record --help
-          go run ./cmd/twi --help
-          go run ./cmd/twi chat --mock --channel example
-          go run ./cmd/twi chat --mock --channel one --channel two
-          go run ./cmd/twi doctor
-          go run ./cmd/twi config show
-
-      - name: Release matrix, SBOM, Docker and recorder acceptance
-        run: scripts/release-dry-run.sh --out "$RUNNER_TEMP/twi-release" --image twi:ci
-
-      - name: Validate explicit supervisor examples
-        run: python3 scripts/operations/validate-supervisors.py
-
-      - name: Terminal keyboard, mouse, paste, focus and resize acceptance
-        run: python3 scripts/test-tui-pty.py "$RUNNER_TEMP/twi-validation"
+      - name: Lint
+        run: scripts/check.sh lint
 
       - name: Diff whitespace check
         env:
@@ -137,32 +74,9 @@ jobs:
             git diff-tree --check --no-commit-id --root -r "$GITHUB_SHA"
           fi
 
-  # Benchmark evidence for benchstat comparison (PERF-025). Shared runners are
-  # too noisy to gate on timing, so this job never blocks a merge; the
-  # deterministic budget tests in go-quality are the gate.
-  perf-evidence:
-    name: Performance evidence (non-blocking)
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    continue-on-error: true
-    permissions:
-      contents: read
-    env:
-      GOTOOLCHAIN: auto
-      TERM: xterm-256color
-      XDG_CONFIG_HOME: /tmp/twi-config
-      XDG_CACHE_HOME: /tmp/twi-cache
-      TWI_TWITCH_USERNAME: ""
-      TWI_TWITCH_OAUTH_TOKEN: ""
-      TWI_TWITCH_REFRESH_TOKEN: ""
-      TWI_TWITCH_CLIENT_ID: ""
-      TWI_TWITCH_CLIENT_SECRET: ""
-      TWITCH_USERNAME: ""
-      TWITCH_ACCESS_TOKEN: ""
-      TWITCH_REFRESH_TOKEN: ""
-      TWITCH_CLIENT_ID: ""
-      TWITCH_CLIENT_SECRET: ""
-
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -175,15 +89,184 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Unit tests
+        run: scripts/check.sh test
+
+      # These tests chown files to another user, so they skip unless run as
+      # root (ADR 0013). Only the test binaries run under sudo; go stays
+      # unprivileged.
+      - name: Root-only private-file ownership tests
+        run: |
+          go test -c -o "$RUNNER_TEMP/privatefs.test" ./internal/privatefs
+          go test -c -o "$RUNNER_TEMP/storage.test" ./internal/storage
+          (cd internal/privatefs && sudo "$RUNNER_TEMP/privatefs.test" -test.run 'Foreign|Owner' -test.v)
+          (cd internal/storage && sudo "$RUNNER_TEMP/storage.test" -test.run 'Foreign|Owner|TestListNamedAccountsSkipsAndReportsBadEntries' -test.v)
+
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Race tests
+        run: scripts/check.sh race
+
+  vuln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Vulnerability scan
+        run: scripts/check.sh vuln
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TWI_RELEASE_IMAGE: twi:ci
+    steps:
+      # Full history so the release dry-run versions its binaries from the
+      # latest tag, as a release build does.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build, smoke, release dry-run with Docker, supervisors and PTY
+        run: scripts/check.sh package
+
+  # Not yet required: see "CI jobs" in docs/development.md for when it is.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      # -count=1: the restored build cache must not replay earlier results.
+      - name: Unit tests
+        run: go test -count=1 ./...
+
+  # Temporary early warning for the next Go release. Delete this job once
+  # Go 1.28.0 is stable and the ADR 0006 toolchain bump to it has landed.
+  go-next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    env:
+      GOTOOLCHAIN: go1.28rc1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build and vet
+        run: |
+          go version
+          go build ./...
+          go vet ./...
+
+      # The steps below run even after a failure, so the job reports each.
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: go test ./...
+
+      # The new release's go fix may propose rewrites the pinned one does not;
+      # apply them with the toolchain bump or in their own change.
+      - name: go fix
+        if: ${{ !cancelled() }}
+        run: |
+          gofix_diff="$(go fix -diff ./...)"
+          test -z "$gofix_diff"
+
+  # Benchmark evidence for benchstat comparison (PERF-025). Shared runners are
+  # too noisy to gate on timing, so this job never blocks a merge; the
+  # deterministic budget tests in the test job are the gate.
+  perf-evidence:
+    name: Performance evidence (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    env:
+      XDG_CONFIG_HOME: /tmp/twi-config
+      XDG_CACHE_HOME: /tmp/twi-cache
+
+    steps:
+      # Full history so the base commit can be checked out beside this one.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - name: Prepare isolated app directories
         run: mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/perf"
 
-      - name: Run TUI and history benchmarks
-        shell: bash
+      # Pull requests compare with their base, pushes with the commit before
+      # the push; with neither, only this commit runs.
+      - name: Compare TUI and history benchmarks with the base
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          GOMAXPROCS=2 go test -run '^$' -bench 'BenchmarkTUIWorkload|BenchmarkAppendBatch100' \
-            -benchmem -benchtime=1s -count=5 ./internal/app ./internal/history/sqlite \
-            | tee "$RUNNER_TEMP/perf/bench.txt"
+          scripts/bench-compare.sh "$RUNNER_TEMP/perf" "$BASE_SHA"
+          {
+            echo "### Benchmarks: base ${BASE_SHA:-none} against $GITHUB_SHA"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/perf/benchstat.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # The blocking go test run gates these on pages read and on a fake
       # clock; only this job checks their wall-clock budgets.
@@ -202,6 +285,8 @@ jobs:
         with:
           name: perf-evidence
           path: |
-            ${{ runner.temp }}/perf/bench.txt
+            ${{ runner.temp }}/perf/base.txt
+            ${{ runner.temp }}/perf/head.txt
+            ${{ runner.temp }}/perf/benchstat.txt
             ${{ runner.temp }}/perf/budgets.txt
           if-no-files-found: error

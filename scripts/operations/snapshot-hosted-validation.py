@@ -15,8 +15,8 @@ import subprocess
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[2]
-ROOTS={'.github','cmd','internal','docs','examples','scripts','snap','site'}
-TOP={'.gitignore','.dockerignore','README.md','CHANGELOG.md','LICENSE','PLAN.md','Makefile','Dockerfile','compose.yaml','go.mod','go.sum'}
+ROOTS={'.github','.githooks','cmd','internal','docs','examples','scripts','snap','site'}
+TOP={'.editorconfig','.gitignore','.dockerignore','README.md','CHANGELOG.md','LICENSE','PLAN.md','Dockerfile','compose.yaml','go.mod','go.sum'}
 
 
 def git(*args,cwd=ROOT):

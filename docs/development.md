@@ -51,64 +51,79 @@ The plan calls for interfaces around:
 
 ## Tooling
 
-Every pull request runs the `go-quality` job in `.github/workflows/ci.yml`. Run
-its core credential-free commands from a clean checkout before opening or
-updating a PR:
+`scripts/check.sh` runs the credential-free gate the way CI does. Each stage is
+one job of `.github/workflows/ci.yml`. Run the stage a failing job names, or
+every stage before opening or updating a pull request:
 
 ```sh
-export GOTOOLCHAIN=auto TERM=xterm-256color
-export XDG_CONFIG_HOME="$(mktemp -d)" XDG_CACHE_HOME="$(mktemp -d)"
-export TWI_TWITCH_USERNAME= TWI_TWITCH_OAUTH_TOKEN= TWI_TWITCH_REFRESH_TOKEN=
-export TWI_TWITCH_CLIENT_ID= TWI_TWITCH_CLIENT_SECRET=
-export TWITCH_USERNAME= TWITCH_ACCESS_TOKEN= TWITCH_REFRESH_TOKEN=
-export TWITCH_CLIENT_ID= TWITCH_CLIENT_SECRET=
-go version
-go mod tidy
-go fmt ./...
-git diff --exit-code
-go fix -diff ./...
-gofmt -s -l internal cmd
-go vet ./...
-GOOS=windows GOARCH=amd64 go vet ./...
-go test -shuffle=on ./...
-go test -race ./...
-go tool govulncheck ./...
-go tool staticcheck ./...
-go tool staticcheck -tests=false -checks U1000 ./...
-go tool deadcode -test ./...
-go build -o /tmp/twi-validation ./cmd/twi
-go run ./cmd/twi --help
-go run ./cmd/twi chat --mock --channel example
-go run ./cmd/twi chat --mock --channel one --channel two
-go run ./cmd/twi doctor
-go run ./cmd/twi config show
-git diff --check origin/main...HEAD
+scripts/check.sh all
 ```
 
-The empty Twitch credential environment variables plus isolated
-`XDG_CONFIG_HOME` and `XDG_CACHE_HOME` directories keep smoke checks independent
-from local config files, secrets, or a Twitch account. Replace `origin/main`
-with the PR base branch when needed; use plain `git diff --check` for
-uncommitted local changes. `go fix -diff`, `gofmt -s -l` and
-`go tool deadcode -test` must print nothing. `staticcheck.conf` enables every
-staticcheck check.
+| Stage | What it runs |
+| --- | --- |
+| `lint` | Repository checks: the toolchain pin (`scripts/check-toolchain.sh`), the SQLite driver pins (`scripts/check-sqlite-libc.sh`, see [Updating dependencies](#updating-dependencies)), the action pins (`scripts/verify-action-pins.py`), the workflow permissions (`scripts/check-workflow-permissions.py`), the site references (`scripts/check-site.py`) and the walkthrough controls (`scripts/walkthrough_pressed_test.js`, which needs Node.js). Go checks: `go mod tidy`, `gofmt -s` and `go fix` change nothing; `go vet` for the host and for `GOOS=windows`; staticcheck, then a `U1000`-only run without tests; deadcode reports nothing. Uncommitted changes pass `git diff --check`. |
+| `test` | `go test -count=1 -shuffle=on ./...` |
+| `race` | `go test -count=1 -race ./...` |
+| `vuln` | govulncheck over `./...` |
+| `package` | Builds `cmd/twi` and runs the credential-free smoke commands (`version`, `completion bash`, `produce --dry-run`, the `--help` pages, `chat --mock` with one and with two channels, `doctor`, `config show`), the release dry-run with its Docker image (below), the supervisor example validation (`scripts/operations/validate-supervisors.py`) and the PTY keyboard, mouse, paste, focus and resize test (`scripts/test-tui-pty.py`). Needs Docker. |
+| `hooks` | Points git at `.githooks` (`git config core.hooksPath .githooks`). Not part of `all`. |
+| `all` | `lint`, `test`, `race`, `vuln` and `package`, in that order. |
 
-The same job also runs:
+Every run uses fresh `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME`
+directories, sets `TERM=xterm-256color` and empties the `TWI_TWITCH_*` and
+`TWITCH_*` credential variables, so no stage reads your own config, secrets or
+Twitch account. Go's build cache and env file and the staticcheck cache stay
+where they were, so runs stay warm, and `-count=1` keeps a restored build cache
+from replaying earlier test results.
 
-- the toolchain check, `scripts/check-toolchain.sh`;
-- the SQLite driver pin check, `scripts/check-sqlite-libc.sh` (see
-  [Updating dependencies](#updating-dependencies));
-- the action-pin and workflow-permission checks,
-  `scripts/verify-action-pins.py` and `scripts/check-workflow-permissions.py`;
-- the site reference check, `scripts/check-site.py site/index.html`, and the
-  walkthrough control check, `node scripts/walkthrough_pressed_test.js`;
-- the root-only private-file ownership tests in `internal/privatefs` and
-  `internal/storage`, whose test binaries run under `sudo` (ADR 0013);
-- the release dry-run with its Docker image (below);
-- the supervisor example validation,
-  `scripts/operations/validate-supervisors.py`;
-- the PTY keyboard, mouse, paste, focus and resize acceptance test,
-  `scripts/test-tui-pty.py`.
+`staticcheck.conf` turns on every staticcheck check, doc-comment and naming
+style included. The `U1000` run without tests reports production code that
+only tests use. The Windows vet type-checks the `!unix` files, such as the
+fail-closed credential store, that a Linux build skips. `-shuffle=on` runs
+tests in a random order and prints the seed; rerun a failure with
+`go test -shuffle=<seed>`.
+
+`scripts/check.sh hooks` turns on `.githooks/pre-commit`. It rejects a commit
+whose staged Go files `gofmt -s` would change, whose staged changes fail
+`git diff --cached --check`, or, when a Go file, `go.mod` or `go.sum` is
+staged, whose module files `go mod tidy` would change. `git commit --no-verify`
+skips it once. `.editorconfig` sets tabs for Go, LF line endings and a final
+newline, and leaves the bytes of `testdata` files alone.
+
+### CI jobs
+
+`.github/workflows/ci.yml` runs on pull requests, on pushes to `main` and on
+manual dispatch. A new push to a pull request cancels the run it replaces.
+The gate is five parallel jobs, one per stage: `lint`, `test`, `race`, `vuln`
+and `package`, so a failing vulnerability scan does not hide the test results.
+Their job ids are the check names; keep them stable. `lint` also runs
+`git diff --check` over the pull request against its base, or over the pushed
+commits; `git diff --check origin/main...HEAD` does the same for a local
+branch. After the unit tests, `test` runs the root-only private-file ownership
+tests in `internal/privatefs` and `internal/storage`, whose test binaries run
+under `sudo` (ADR 0013).
+
+Three more jobs never block a merge:
+
+- `macos` runs `go vet ./...` and `go test -count=1 ./...` on `macos-latest`.
+  Make it required, by removing its `continue-on-error` and adding it to the
+  required checks, once it has passed on every `main` run for two weeks.
+- `go-next` builds, vets, runs the tests and checks `go fix -diff` with the
+  next Go release candidate (`GOTOOLCHAIN=go1.28rc1`). The candidate's
+  `go fix` may propose rewrites that the pinned toolchain's does not; apply
+  them with the toolchain bump or in a change of their own. Delete the job
+  once Go 1.28.0 is stable and the ADR 0006 toolchain bump to it has landed.
+- `perf-evidence` compares benchmarks with the base commit
+  ([TUI performance](tui-performance.md#ci-performance-evidence)).
+
+The weekly `.github/workflows/dependency-review.yml`, which can also be
+dispatched by hand, checks the toolchain and SQLite driver pins, lists
+available module updates (`go list -m -u all`), runs govulncheck over the
+source, verifies the action pins against their upstream tags
+(`scripts/verify-action-pins.py --online`), and scans the latest release's
+`twi_linux_amd64` with govulncheck's binary mode. When a scheduled run fails,
+its `report-failure` job, the only job with `issues: write`, comments the run
+URL on the open "Scheduled dependency review failed" issue or opens one.
 
 Only the snap build and the tag release workflow run separately. Credentialed
 Twitch chat stays a manual check.
@@ -127,17 +142,11 @@ or a `v*` tag) runs the same script with `--skip-docker` to build the artifacts
 it publishes. See [release.md](release.md) for the automated versus manual
 release check split.
 
-Task-specific smoke and metadata checks used by recent iterations:
+Two more credential-free checks cover setup and the live chat path:
 
 ```sh
-go run ./cmd/twi --help
-go run ./cmd/twi chat --mock --channel example
-go run ./cmd/twi chat --mock --channel one --channel two
-go run ./cmd/twi doctor
-go run ./cmd/twi config show
 go run ./cmd/twi setup --non-interactive --config "$(mktemp -d)/config.toml" --username example --channel example --login-dry-run
 go run ./cmd/twi chat --channel example
-git diff --check
 ```
 
 The live chat smoke command is expected to fail safely in environments without
@@ -159,8 +168,7 @@ sleeps. It asserts fallback rendering at narrow and
 normal widths, the bounded reveal queue and overflow count, resize and scroll
 behavior, composer input, and send completion state during the burst.
 
-`internal/archtest` enforces the import boundaries, and CI checks whitespace
-with `git diff --check` against the pull request's base.
+`internal/archtest` enforces the import boundaries.
 
 In restricted environments where the default module cache is read-only, use writable caches under `/tmp` and `GOTOOLCHAIN=local` for local verification. `staticcheck` also needs a writable cache, for example `STATICCHECK_CACHE=/tmp/twi-staticcheck-cache`. Normal developer environments should keep `GOTOOLCHAIN=auto`.
 
@@ -296,20 +304,10 @@ check skipped with the environment reason instead of implying it passed.
 
 ## Quality Gates
 
-Before handoff, run the narrowest relevant checks and inspect the diff. For feature work, prefer ending with:
-
-```sh
-go fmt ./...
-go vet ./...
-go test ./...
-```
-
-When relevant:
-
-```sh
-go test -race ./...
-go tool govulncheck ./...
-```
+Before handoff, run the narrowest relevant checks and inspect the diff. For
+feature work, prefer ending with `scripts/check.sh lint test` (see
+[Tooling](#tooling)); add `race` for concurrency, networking, cache or
+scheduler changes and `vuln` after dependency changes.
 
 Also check:
 

@@ -641,50 +641,21 @@ workflow are separate manual/tag workflows.
 
 ## 🛠️ Developer Commands
 
-Every pull request runs the `go-quality` job in `.github/workflows/ci.yml`.
-Run its core credential-free commands from a clean checkout:
+Every pull request runs the gate in `.github/workflows/ci.yml` as five parallel
+jobs: `lint`, `test`, `race`, `vuln` and `package`. Run the same stages from a
+clean checkout:
 
 ```sh
-export GOTOOLCHAIN=auto TERM=xterm-256color
-export XDG_CONFIG_HOME="$(mktemp -d)" XDG_CACHE_HOME="$(mktemp -d)"
-export TWI_TWITCH_USERNAME= TWI_TWITCH_OAUTH_TOKEN= TWI_TWITCH_REFRESH_TOKEN=
-export TWI_TWITCH_CLIENT_ID= TWI_TWITCH_CLIENT_SECRET=
-export TWITCH_USERNAME= TWITCH_ACCESS_TOKEN= TWITCH_REFRESH_TOKEN=
-export TWITCH_CLIENT_ID= TWITCH_CLIENT_SECRET=
-go version
-go mod tidy
-go fmt ./...
-git diff --exit-code
-go fix -diff ./...
-gofmt -s -l internal cmd
-go vet ./...
-GOOS=windows GOARCH=amd64 go vet ./...
-go test -shuffle=on ./...
-go test -race ./...
-go tool govulncheck ./...
-go tool staticcheck ./...
-go tool staticcheck -tests=false -checks U1000 ./...
-go tool deadcode -test ./...
-go build -o /tmp/twi-validation ./cmd/twi
-go run ./cmd/twi --help
-go run ./cmd/twi chat --mock --channel example
-go run ./cmd/twi chat --mock --channel one --channel two
-go run ./cmd/twi chat --mock --channels one,two
-go run ./cmd/twi doctor
-go run ./cmd/twi config show
-git diff --check origin/main...HEAD
+scripts/check.sh all    # or one stage: lint, test, race, vuln or package
 ```
 
-The same job also runs the toolchain check (`scripts/check-toolchain.sh`), the
-SQLite driver pin check (`scripts/check-sqlite-libc.sh`), the
-action-pin and workflow-permission checks, the site reference and walkthrough
-checks, the root-only private-file ownership tests, the release dry-run with
-its Docker image, the supervisor example validation, and the PTY keyboard,
-mouse, paste, focus and resize acceptance test. Only the snap build and the tag
-release workflow run separately. Credentialed Twitch chat stays a manual check.
-
-If your PR targets a different base branch, replace `origin/main` with that
-branch. Use plain `git diff --check` for uncommitted local changes.
+`scripts/check.sh` uses fresh XDG directories and empty Twitch credential
+variables, so it never reads your own config or account. The
+[Tooling](docs/development.md#tooling) section of the development guide lists
+what each stage runs and describes the non-blocking `macos`, `go-next` and
+`perf-evidence` jobs and the weekly dependency review. Only the snap build and
+the tag release workflow run separately. Credentialed Twitch chat stays a
+manual check.
 
 Restricted environment cache-friendly form:
 

@@ -100,15 +100,12 @@ history.
 
 - Run `go version` before implementation work that depends on the toolchain.
 - Run `go mod tidy` after dependency or tool changes.
-- Run `go fmt ./...`.
-- Run `go test ./...`.
-- Run `go test -race ./...` for concurrency, networking, asset cache, and animation scheduler changes.
-- Run `go vet ./...`.
+- Run `scripts/check.sh all`. Its stages are the CI jobs: `lint` (formatting,
+  `go mod tidy` and `go fix` diffs, vet, staticcheck and deadcode), `test`,
+  `race`, `vuln` (govulncheck) and `package`.
 - Run `go list -m -u all` during dependency review.
 - Update `modernc.org/sqlite` only with `go get modernc.org/sqlite@vX.Y.Z`.
   It supports only the `modernc.org/libc` and `modernc.org/memory` versions its
   own `go.mod` requires, so those two move only through sqlite: never `go get`
   them directly and never run `go get -u ./...`. `scripts/check-sqlite-libc.sh`
   must pass.
-- Run `go tool govulncheck ./...` after `govulncheck` is added as a module tool.
-- Run `go tool staticcheck ./...` if `staticcheck` is added and compatible.
