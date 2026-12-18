@@ -94,7 +94,7 @@ support package; production code must not import it.
 | `internal/doctor` | Diagnostics | L3 | Read-only `twi doctor` checks. |
 | `internal/debuglog` | Diagnostics | L3 | Opt-in redacted JSON-line debug logs and hardened file opens. |
 | `internal/secret` | Platform kernel | L0 | Self-redacting `Secret` values, and the redactor for text bound for a terminal, a log or an error. |
-| `internal/privatefs` | Platform kernel | L0 | Private-file checks (mode, owner, symlink, ancestors) and the only `Flock` caller. |
+| `internal/privatefs` | Platform kernel | L0 | Private-file checks (mode, owner, symlink, ancestors), held private directories (`Dir`), and the only `Flock` caller. |
 | `internal/paths` | Platform kernel | L0 | Config, cache and state locations from an injectable environment. |
 | `internal/termtext` | Platform kernel | L0 | Terminal-cell measurement and cuts that never split a grapheme. |
 | `internal/display` | Platform kernel | L0 | Display-preference vocabulary: message layouts, badge modes and motion modes. |

@@ -299,7 +299,7 @@ var normalizeIRCProtocolEventCases = []protocolEventCase{
 		},
 		check: func(t *testing.T, event twitch.Event) {
 			t.Helper()
-			if event.Kind != twitch.EventRaw || event.Raw.RawType != "UNSUPPORTED" {
+			if event.Kind != twitch.EventRaw || event.Raw.Text != "payload text" || event.Raw.RawTags["debug"] != "1" {
 				t.Fatalf("raw fallback event = %#v", event)
 			}
 		},

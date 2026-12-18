@@ -84,19 +84,21 @@ func (s *Store) AcquireForRole(ctx context.Context, permit Permit) error {
 	if err != nil {
 		return err
 	}
-	if err := ensureStateDir(dir, "quota directory must be private and not a symlink"); err != nil {
+	held, err := openStateDir(dir, "quota directory must be private and not a symlink")
+	if err != nil {
 		return err
 	}
-	path := accountJournalPath(dir, permit.Account)
+	defer held.Close()
+	journal := stateFile{held, accountJournalName(permit.Account)}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		release, err := lock(ctx, path+".lock")
+		release, err := lock(ctx, journal.sibling(".lock"))
 		if err != nil {
 			return err
 		}
-		limit, err := reserveRoleAt(path, permit.Channel, permit.Role, permit.Interval, s.clock())
+		limit, err := reserveRoleAt(journal, permit.Channel, permit.Role, permit.Interval, s.clock())
 		release()
 		if err != nil {
 			return err
@@ -113,10 +115,10 @@ func (s *Store) AcquireForRole(ctx context.Context, permit Permit) error {
 	}
 }
 
-// reserveRoleAt records a permit for channel in the journal at path, or
-// returns the limit that refuses it. A nil *LimitError and nil error mean
-// the permit was recorded.
-func reserveRoleAt(path, channel string, role Role, interval time.Duration, now time.Time) (*LimitError, error) {
+// reserveRoleAt records a permit for channel in journal f, or returns the
+// limit that refuses it. A nil *LimitError and nil error mean the permit was
+// recorded.
+func reserveRoleAt(f stateFile, channel string, role Role, interval time.Duration, now time.Time) (*LimitError, error) {
 	if !role.valid() {
 		return nil, errors.New("invalid Twitch send role")
 	}
@@ -129,7 +131,7 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 		effectiveInterval = time.Second
 	}
 	var data journal
-	if err := quotaJournal.read(path, &data); err != nil {
+	if err := quotaJournal.read(f, &data); err != nil {
 		return nil, err
 	}
 	retained := data.Permits[:0]
@@ -160,7 +162,7 @@ func reserveRoleAt(path, channel string, role Role, interval time.Duration, now 
 		explicitUntil = now.Add(interval)
 	}
 	data.Permits = append(data.Permits, permitRecord{At: now, Channel: channel, Until: now.Add(effectiveInterval), Role: role, ExplicitUntil: explicitUntil})
-	return nil, data.write(path)
+	return nil, data.write(f)
 }
 
 // channelDelay is how long p, an earlier permit for the same channel, holds
@@ -193,7 +195,7 @@ func accountWindowDelay(recent []time.Time, role Role, now time.Time) time.Durat
 	return 30*time.Second - now.Sub(recent[len(recent)-limit])
 }
 
-// write replaces the journal at path with data.
-func (data journal) write(path string) error {
-	return quotaJournal.write(path, data, "quota journal capacity exceeded")
+// write replaces the journal f with data.
+func (data journal) write(f stateFile) error {
+	return quotaJournal.write(f, data, "quota journal capacity exceeded")
 }

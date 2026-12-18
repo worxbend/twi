@@ -3,6 +3,7 @@ package eventsub
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/worxbend/twi/internal/textsafe"
@@ -22,7 +23,7 @@ func hostileFrame(t *testing.T, kind string, event map[string]any) envelope {
 }
 
 func hostileBadges() []map[string]any {
-	return []map[string]any{{"set_id": "subscriber", "id": "12", "info": hostile}}
+	return []map[string]any{{"set_id": adaptertest.HostileBadgeSet, "id": adaptertest.HostileBadgeVersion, "info": hostile}}
 }
 
 func hostileBody() map[string]any {
@@ -132,10 +133,16 @@ func TestEventSubSanitizedFieldsKeepTheirText(t *testing.T) {
 		t.Fatal(err)
 	}
 	message := event.Message
-	got := []string{message.Text, message.Fragments[0].Text, message.Badges[0].Info, message.Reply.ParentText}
+	got := []string{message.Text, message.Fragments[0].Text, message.Reply.ParentText}
 	for _, value := range got {
 		if value != want {
 			t.Errorf("sanitized field = %q, want %q", value, want)
+		}
+	}
+	// The IRC escape test holds its adapter to the same badge.
+	for _, badges := range [][]twitch.Badge{message.Badges, message.SourceBadges} {
+		if !slices.Equal(badges, []twitch.Badge{adaptertest.SafeHostileBadge()}) {
+			t.Errorf("badges = %+v, want %+v", badges, adaptertest.SafeHostileBadge())
 		}
 	}
 	if message.DisplayName != "Viewer"+want || message.AuthorLogin != "viewer"+want {

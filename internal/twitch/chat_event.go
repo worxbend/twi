@@ -200,11 +200,9 @@ const (
 )
 
 // RawEvent carries a transport message no other kind models, kept for
-// diagnostics. Text is display-safe; Raw and RawTags are not.
+// diagnostics. Text is display-safe; RawTags is not (ADR 0012).
 type RawEvent struct {
-	RawType string
-	Text    string
-	Raw     string
+	Text string
 	// RawTags is retained only for diagnostics/debug views.
 	RawTags map[string]string
 }

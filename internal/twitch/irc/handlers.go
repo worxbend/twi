@@ -1,6 +1,8 @@
 package irc
 
 import (
+	"context"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -48,7 +50,8 @@ func (c *Client) onRegistered(session chatSession, emit func(twitch.Event)) {
 }
 
 // dispatch turns one message from session into at most one event. Most
-// messages only need normalizing; three carry a side effect first.
+// messages only need normalizing; three carry a side effect first, and a
+// malformed line is only counted and logged.
 func (c *Client) dispatch(session chatSession, emit func(twitch.Event), message gempir.Message) {
 	switch message := message.(type) {
 	case *gempir.WhisperMessage, *gempir.NamesMessage, *gempir.GlobalUserStateMessage:
@@ -60,6 +63,10 @@ func (c *Client) dispatch(session chatSession, emit func(twitch.Event), message 
 		if strings.EqualFold(message.User, c.username) {
 			c.observeOwnPart(message.Channel, emit)
 		}
+	case *malformedLine:
+		c.malformed.Add(1)
+		c.logger.Log(context.Background(), "twitch.irc.malformed_line", slog.String("prefix", message.prefix))
+		return
 	case *gempir.NoticeMessage:
 		// The adapter owns configured auth recovery. Readers only see terminal
 		// authorization failure after refresh is unavailable or exhausted.

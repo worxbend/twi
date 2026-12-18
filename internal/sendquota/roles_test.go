@@ -13,46 +13,46 @@ import (
 )
 
 func TestRoleBucketsCountAllMessages(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "permits")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), "permits")
 	now := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
 	for i := range 20 {
-		if limit, err := reserveRoleAt(path, fmt.Sprintf("normal%d", i), RoleNormal, 0, now); err != nil || retryAfter(limit) != 0 {
+		if limit, err := reserveRoleAt(state, fmt.Sprintf("normal%d", i), RoleNormal, 0, now); err != nil || retryAfter(limit) != 0 {
 			t.Fatalf("normal%d wait=%s err=%v", i, retryAfter(limit), err)
 		}
 	}
-	if limit, err := reserveRoleAt(path, "other", RoleNormal, 0, now); err != nil || retryAfter(limit) != 30*time.Second {
+	if limit, err := reserveRoleAt(state, "other", RoleNormal, 0, now); err != nil || retryAfter(limit) != 30*time.Second {
 		t.Fatalf("normal bucket wait=%s err=%v", retryAfter(limit), err)
 	}
 	for i := range 80 {
-		if limit, err := reserveRoleAt(path, "own", RoleBroadcaster, 0, now); err != nil || retryAfter(limit) != 0 {
+		if limit, err := reserveRoleAt(state, "own", RoleBroadcaster, 0, now); err != nil || retryAfter(limit) != 0 {
 			t.Fatalf("privileged%d wait=%s err=%v", i, retryAfter(limit), err)
 		}
 	}
 	for _, role := range []Role{RoleNormal, RoleModerator, RoleVIP, RoleBroadcaster} {
-		if limit, err := reserveRoleAt(path, "new", role, 0, now); err != nil || retryAfter(limit) != 30*time.Second {
+		if limit, err := reserveRoleAt(state, "new", role, 0, now); err != nil || retryAfter(limit) != 30*time.Second {
 			t.Fatalf("role=%s wait=%s err=%v", role, retryAfter(limit), err)
 		}
 	}
-	if limit, err := reserveRoleAt(path, "own", RoleVIP, 0, now.Add(30*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
+	if limit, err := reserveRoleAt(state, "own", RoleVIP, 0, now.Add(30*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
 		t.Fatalf("before reset wait=%s err=%v", retryAfter(limit), err)
 	}
-	if limit, err := reserveRoleAt(path, "own", RoleVIP, 0, now.Add(30*time.Second)); err != nil || retryAfter(limit) != 0 {
+	if limit, err := reserveRoleAt(state, "own", RoleVIP, 0, now.Add(30*time.Second)); err != nil || retryAfter(limit) != 0 {
 		t.Fatalf("reset wait=%s err=%v", retryAfter(limit), err)
 	}
 }
 
 func TestNormalBucketAlsoCountsPrivilegedPermits(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "permits")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), "permits")
 	now := time.Now().UTC()
 	for range 20 {
-		if limit, err := reserveRoleAt(path, "own", RoleModerator, 0, now); err != nil || retryAfter(limit) != 0 {
+		if limit, err := reserveRoleAt(state, "own", RoleModerator, 0, now); err != nil || retryAfter(limit) != 0 {
 			t.Fatal(retryAfter(limit), err)
 		}
 	}
-	if limit, err := reserveRoleAt(path, "normal", RoleNormal, 0, now); err != nil || retryAfter(limit) != 30*time.Second {
+	if limit, err := reserveRoleAt(state, "normal", RoleNormal, 0, now); err != nil || retryAfter(limit) != 30*time.Second {
 		t.Fatalf("normal ignored privilege permits: %s %v", retryAfter(limit), err)
 	}
-	if limit, err := reserveRoleAt(path, "own", RoleModerator, 0, now); err != nil || retryAfter(limit) != 0 {
+	if limit, err := reserveRoleAt(state, "own", RoleModerator, 0, now); err != nil || retryAfter(limit) != 0 {
 		t.Fatal(retryAfter(limit), err)
 	}
 }
@@ -61,23 +61,23 @@ func TestRoleChannelPacingAndExplicitIntervals(t *testing.T) {
 	now := time.Now().UTC()
 	for _, role := range []Role{RoleBroadcaster, RoleModerator, RoleVIP} {
 		t.Run(string(role), func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "permits")
-			if limit, err := reserveRoleAt(path, "alpha", RoleNormal, 0, now); err != nil || retryAfter(limit) != 0 {
+			state := testStateFile(t, filepath.Join(t.TempDir(), "state"), "permits")
+			if limit, err := reserveRoleAt(state, "alpha", RoleNormal, 0, now); err != nil || retryAfter(limit) != 0 {
 				t.Fatal(retryAfter(limit), err)
 			}
-			if limit, err := reserveRoleAt(path, "alpha", role, 0, now); err != nil || retryAfter(limit) != 0 {
+			if limit, err := reserveRoleAt(state, "alpha", role, 0, now); err != nil || retryAfter(limit) != 0 {
 				t.Fatalf("privilege not exempt: %s %v", retryAfter(limit), err)
 			}
-			if limit, err := reserveRoleAt(path, "alpha", RoleNormal, 0, now.Add(time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
+			if limit, err := reserveRoleAt(state, "alpha", RoleNormal, 0, now.Add(time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
 				t.Fatalf("normal exemption leaked: %s %v", retryAfter(limit), err)
 			}
-			if limit, err := reserveRoleAt(path, "alpha", role, 5*time.Second, now.Add(time.Second)); err != nil || retryAfter(limit) != 4*time.Second {
+			if limit, err := reserveRoleAt(state, "alpha", role, 5*time.Second, now.Add(time.Second)); err != nil || retryAfter(limit) != 4*time.Second {
 				t.Fatalf("caller interval relaxed: %s %v", retryAfter(limit), err)
 			}
-			if limit, err := reserveRoleAt(path, "alpha", role, 2*time.Second, now.Add(2*time.Second)); err != nil || retryAfter(limit) != 0 {
+			if limit, err := reserveRoleAt(state, "alpha", role, 2*time.Second, now.Add(2*time.Second)); err != nil || retryAfter(limit) != 0 {
 				t.Fatal(retryAfter(limit), err)
 			}
-			if limit, err := reserveRoleAt(path, "alpha", RoleBroadcaster, 0, now.Add(3*time.Second)); err != nil || retryAfter(limit) != time.Second {
+			if limit, err := reserveRoleAt(state, "alpha", RoleBroadcaster, 0, now.Add(3*time.Second)); err != nil || retryAfter(limit) != time.Second {
 				t.Fatalf("prior caller interval lost: %s %v", retryAfter(limit), err)
 			}
 		})
@@ -85,22 +85,22 @@ func TestRoleChannelPacingAndExplicitIntervals(t *testing.T) {
 }
 
 func TestLegacyJournalCooldownAndUnknownRoleFailClosed(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "permits")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), "permits")
 	now := time.Now().UTC()
 	data, err := json.Marshal(journal{Permits: []permitRecord{{At: now, Channel: "alpha", Until: now.Add(5 * time.Second)}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(path, data, 0600); err != nil {
+	if err = writeJournal(state, data); err != nil {
 		t.Fatal(err)
 	}
-	if limit, err := reserveRoleAt(path, "alpha", RoleVIP, 0, now); err != nil || retryAfter(limit) != 5*time.Second {
+	if limit, err := reserveRoleAt(state, "alpha", RoleVIP, 0, now); err != nil || retryAfter(limit) != 5*time.Second {
 		t.Fatalf("legacy cooldown lost %s %v", retryAfter(limit), err)
 	}
-	if _, err := reserveRoleAt(path, "beta", Role("claimed-admin"), 0, now); err == nil {
+	if _, err := reserveRoleAt(state, "beta", Role("claimed-admin"), 0, now); err == nil {
 		t.Fatal("unknown role accepted")
 	}
-	if _, err := reserveRoleAt(path, "beta", RoleVIP, -time.Second, now); err == nil {
+	if _, err := reserveRoleAt(state, "beta", RoleVIP, -time.Second, now); err == nil {
 		t.Fatal("negative interval accepted")
 	}
 }
@@ -147,18 +147,18 @@ func TestMixedRoleReservationsRemainSharedAfterProcessExit(t *testing.T) {
 }
 
 func TestMixedBucketWaitUsesRequiredExpiryCount(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "permits")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), "permits")
 	start := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
 	for i := range 100 {
-		if limit, err := reserveRoleAt(path, "own", RoleBroadcaster, 0, start.Add(time.Duration(i)*100*time.Millisecond)); err != nil || retryAfter(limit) != 0 {
+		if limit, err := reserveRoleAt(state, "own", RoleBroadcaster, 0, start.Add(time.Duration(i)*100*time.Millisecond)); err != nil || retryAfter(limit) != 0 {
 			t.Fatal(retryAfter(limit), err)
 		}
 	}
 	now := start.Add(10 * time.Second)
-	if limit, err := reserveRoleAt(path, "normal", RoleNormal, 0, now); err != nil || retryAfter(limit) != 28*time.Second {
+	if limit, err := reserveRoleAt(state, "normal", RoleNormal, 0, now); err != nil || retryAfter(limit) != 28*time.Second {
 		t.Fatalf("normal must await81 expiries: %s %v", retryAfter(limit), err)
 	}
-	if limit, err := reserveRoleAt(path, "own", RoleVIP, 0, now); err != nil || retryAfter(limit) != 20*time.Second {
+	if limit, err := reserveRoleAt(state, "own", RoleVIP, 0, now); err != nil || retryAfter(limit) != 20*time.Second {
 		t.Fatalf("privileged must await1 expiry: %s %v", retryAfter(limit), err)
 	}
 }

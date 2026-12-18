@@ -88,9 +88,17 @@ func TestCredentialFileStoreDeleteRemovesForeignOwnedFile(t *testing.T) {
 func TestCheckAccountEntryReportsForeignOwner(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	held, err := privatefs.OpenDir(credentialPolicy(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
 	entry := fs.FileInfoToDirEntry(accountInfoOwnedBy{name: "work.json", uid: uint32(os.Geteuid()) + 1})
 
-	err := checkAccountEntry(dir, "work", entry)
+	err = checkAccountEntry(held, dir, "work", entry)
 
 	path := filepath.Join(dir, "work.json")
 	if !errors.Is(err, ErrInsecureCredentialPermissions) || !strings.Contains(err.Error(), chownHint("file", path)) {

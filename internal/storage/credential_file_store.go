@@ -91,24 +91,16 @@ func (s *CredentialFileStore) LoadCredentials(ctx context.Context) (auth.SavedCr
 		return credentialOperationError("load credential file", s.plan.Path, err, secret.Redactor{})
 	}
 
-	exists, err := s.checkCredentialFile(loadErr)
-	if err != nil {
+	dir, exists, err := s.openCredentialDir(loadErr)
+	if err != nil || !exists {
 		return auth.SavedCredential{}, false, err
 	}
-	if !exists {
-		return auth.SavedCredential{}, false, nil
-	}
+	defer dir.Close()
 
-	file, err := openCredentialFileNoFollow(s.plan.Path)
+	data, err := dir.ReadFile(filepath.Base(s.plan.Path), maxCredentialFileBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return auth.SavedCredential{}, false, nil
 	}
-	if err != nil {
-		return auth.SavedCredential{}, false, loadErr(err)
-	}
-	defer file.Close()
-
-	data, err := credentialPolicy().ReadOpenFile(s.plan.Path, file, maxCredentialFileBytes)
 	if errors.Is(err, privatefs.ErrTooLarge) {
 		return auth.SavedCredential{}, false, credentialMalformedPayloadError("load credential file", s.plan.Path, errors.New("credential file is too large"))
 	}
@@ -141,14 +133,19 @@ func (s *CredentialFileStore) SaveCredentials(ctx context.Context, record auth.S
 	}
 
 	policy := credentialPolicy()
-	dir := filepath.Dir(s.plan.Path)
-	if err := policy.EnsureDir(dir); err != nil {
-		return credentialOperationError("prepare credential directory", dir, err, record.Redactor())
+	dirPath := filepath.Dir(s.plan.Path)
+	if err := policy.EnsureDir(dirPath); err != nil {
+		return credentialOperationError("prepare credential directory", dirPath, err, record.Redactor())
 	}
 	if err := policy.CheckReplaceTarget(s.plan.Path); err != nil {
 		return credentialOperationError("prepare credential file", s.plan.Path, err, record.Redactor())
 	}
-	if err := policy.WriteAtomic(ctx, s.plan.Path, data, CredentialFileMode); err != nil {
+	dir, err := privatefs.OpenDir(policy, dirPath)
+	if err != nil {
+		return credentialOperationError("prepare credential directory", dirPath, err, record.Redactor())
+	}
+	defer dir.Close()
+	if err := dir.WriteAtomic(ctx, filepath.Base(s.plan.Path), data, CredentialFileMode); err != nil {
 		return credentialOperationError("save credential file", s.plan.Path, err, record.Redactor())
 	}
 	return nil
@@ -169,42 +166,39 @@ func (s *CredentialFileStore) DeleteCredentials(ctx context.Context) error {
 	deleteErr := func(err error) error {
 		return credentialOperationError("delete credential file", s.plan.Path, err, secret.Redactor{})
 	}
-	exists, err := s.checkCredentialFile(deleteErr)
-	if err != nil {
+	dir, exists, err := s.openCredentialDir(deleteErr)
+	if err != nil || !exists {
 		return err
 	}
-	if !exists {
-		return nil
-	}
-	if err := os.Remove(s.plan.Path); err != nil {
+	defer dir.Close()
+	if err := dir.Remove(filepath.Base(s.plan.Path)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
 		return deleteErr(err)
 	}
-	if err := privatefs.SyncDir(filepath.Dir(s.plan.Path)); err != nil {
+	if err := dir.Sync(); err != nil {
 		return credentialOperationError("sync credential directory", filepath.Dir(s.plan.Path), err, secret.Redactor{})
 	}
 	return nil
 }
 
-// checkCredentialFile stats the credential file and validates its directory
-// and file type, wrapping failures with wrapErr; load checks the file owner
-// and mode after open. It reports false without an error when the file does not exist.
-func (s *CredentialFileStore) checkCredentialFile(wrapErr func(error) error) (bool, error) {
-	info, err := os.Lstat(s.plan.Path)
+// openCredentialDir opens the credential file's directory after the
+// credential policy's directory checks, so the file is read, replaced or
+// removed in the directory judged (privatefs.Dir, which also judges the
+// file's type), wrapping failures with wrapErr. It reports false without an
+// error, and without judging the directory, when the file does not exist.
+func (s *CredentialFileStore) openCredentialDir(wrapErr func(error) error) (*privatefs.Dir, bool, error) {
+	_, err := os.Lstat(s.plan.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return false, wrapErr(err)
+		return nil, false, wrapErr(err)
 	}
-	policy := credentialPolicy()
-	if err := policy.CheckDir(filepath.Dir(s.plan.Path)); err != nil {
-		return false, wrapErr(err)
+	dir, err := privatefs.OpenDir(credentialPolicy(), filepath.Dir(s.plan.Path))
+	if err != nil {
+		return nil, false, wrapErr(err)
 	}
-	if err := policy.CheckFileType(info); err != nil {
-		return false, wrapErr(err)
-	}
-	return true, nil
+	return dir, true, nil
 }

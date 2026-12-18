@@ -12,21 +12,21 @@ import (
 )
 
 func TestConnectionQuotaWindowBoundary(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "permits")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), "permits")
 	start := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
-	if delay, err := reserveConnectionAt(path, 20, start); err != nil || delay != 0 {
+	if delay, err := reserveConnectionAt(state, 20, start); err != nil || delay != 0 {
 		t.Fatalf("initial delay %s err %v", delay, err)
 	}
-	if delay, err := reserveConnectionAt(path, 1, start.Add(10*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
+	if delay, err := reserveConnectionAt(state, 1, start.Add(10*time.Second-time.Nanosecond)); err != nil || delay != time.Nanosecond {
 		t.Fatalf("before boundary delay %s err %v", delay, err)
 	}
-	if delay, err := reserveConnectionAt(path, 20, start.Add(10*time.Second)); err != nil || delay != 0 {
+	if delay, err := reserveConnectionAt(state, 20, start.Add(10*time.Second)); err != nil || delay != 0 {
 		t.Fatalf("boundary delay %s err %v", delay, err)
 	}
 }
 
 func TestReserveConnectionAtSortsOutOfOrderTimestamps(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "permits")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), "permits")
 	start := time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC)
 	permits := make([]time.Time, 20)
 	for i := range 19 {
@@ -38,12 +38,12 @@ func TestReserveConnectionAtSortsOutOfOrderTimestamps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeJournal(path, data); err != nil {
+	if err := writeJournal(state, data); err != nil {
 		t.Fatal(err)
 	}
 
 	now := start.Add(9 * time.Second)
-	delay, err := reserveConnectionAt(path, 1, now)
+	delay, err := reserveConnectionAt(state, 1, now)
 	if err != nil {
 		t.Fatalf("reserveConnectionAt: %v", err)
 	}

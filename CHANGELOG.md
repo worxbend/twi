@@ -737,6 +737,21 @@ report their build revision and `development` unless an explicit version is supp
   name in another letter case, or invalid UTF-8 makes it malformed. Before,
   twi loaded the last of two access tokens, or a hand-edited
   `"Access_Token"` as the token. Files twi writes are unaffected.
+- A malformed line from Twitch IRC no longer crashes twi. The IRC parser
+  panicked on some lines, such as a badge tag with no `/`, an emote range
+  past the end of the message, or a command missing its parameters, and the
+  panic ended the process. The line is now skipped and reading continues.
+  With the debug log on, a chat connection logs each one as
+  `twitch.irc.malformed_line` with a short display-safe prefix.
+- EventSub chat strips terminal control and bidi characters from a badge's
+  set and version, as IRC chat already did and as it already did for the
+  badge info. A hostile badge id could otherwise reach the terminal through a
+  text badge label such as `[subscriber/12]`.
+- Saved credentials, the accounts directory and the send-quota, connection
+  and channel-lease state are read, written, removed and locked through the
+  directory twi checked, held open. Swapping a directory above them after the
+  check no longer moves the file twi reads or writes elsewhere. Error
+  messages are unchanged.
 
 ### Changed
 

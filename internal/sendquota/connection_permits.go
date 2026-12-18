@@ -37,19 +37,21 @@ func (s *Store) AcquireConnection(ctx context.Context, account string, kind Conn
 	if count < 1 || count > 20 || (kind != ConnectionJoins && kind != ConnectionAuth) {
 		return errors.New("invalid IRC connection permit request")
 	}
-	if err := ensureStateDir(dir, "connection quota directory must be private"); err != nil {
+	held, err := openStateDir(dir, "connection quota directory must be private")
+	if err != nil {
 		return err
 	}
-	path := accountJournalPath(dir, account) + "-" + string(kind)
+	defer held.Close()
+	journal := stateFile{held, accountJournalName(account) + "-" + string(kind)}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		release, err := lock(ctx, path+".lock")
+		release, err := lock(ctx, journal.sibling(".lock"))
 		if err != nil {
 			return err
 		}
-		delay, err := reserveConnectionAt(path, count, s.clock())
+		delay, err := reserveConnectionAt(journal, count, s.clock())
 		release()
 		if err != nil {
 			return err
@@ -62,9 +64,9 @@ func (s *Store) AcquireConnection(ctx context.Context, account string, kind Conn
 		}
 	}
 }
-func reserveConnectionAt(path string, count int, now time.Time) (time.Duration, error) {
+func reserveConnectionAt(f stateFile, count int, now time.Time) (time.Duration, error) {
 	var permits []time.Time
-	if err := connectionJournal.read(path, &permits); err != nil {
+	if err := connectionJournal.read(f, &permits); err != nil {
 		return 0, err
 	}
 	retained := permits[:0]
@@ -80,5 +82,5 @@ func reserveConnectionAt(path string, count int, now time.Time) (time.Duration, 
 	for range count {
 		retained = append(retained, now)
 	}
-	return 0, connectionJournal.write(path, retained, connectionJournal.oversized)
+	return 0, connectionJournal.write(f, retained, connectionJournal.oversized)
 }

@@ -1,6 +1,7 @@
 package irc
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -29,7 +30,11 @@ func TestIRCNormalizersAreDisplaySafe(t *testing.T) {
 		Name: "chatter" + hostile, DisplayName: "Chatter" + hostile,
 		Color: "#fff", Badges: map[string]int{"moderator": 1},
 	}
-	tags := map[string]string{"first-msg": "1", "badge-info": "subscriber/" + hostile}
+	tags := map[string]string{
+		"first-msg":  "1",
+		"badges":     adaptertest.HostileBadgeSet + "/" + adaptertest.HostileBadgeVersion,
+		"badge-info": adaptertest.HostileBadgeSet + "/" + hostile,
+	}
 
 	events := map[string]twitch.Event{
 		"PrivateMessage": NormalizePrivateMessage(gempir.PrivateMessage{
@@ -59,5 +64,13 @@ func TestIRCNormalizersAreDisplaySafe(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			adaptertest.AssertDisplaySafe(t, event, ircRawFieldPaths...)
 		})
+	}
+	// The EventSub escape test holds its adapter to the same badge.
+	want := []twitch.Badge{adaptertest.SafeHostileBadge()}
+	if got := events["PrivateMessage"].Message.Badges; !slices.Equal(got, want) {
+		t.Errorf("message badges = %+v, want %+v", got, want)
+	}
+	if got := events["UserNoticeMessage"].UserNotice.Badges; !slices.Equal(got, want) {
+		t.Errorf("user notice badges = %+v, want %+v", got, want)
 	}
 }

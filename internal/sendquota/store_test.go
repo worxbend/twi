@@ -11,6 +11,18 @@ import (
 	"github.com/worxbend/twi/internal/paths"
 )
 
+// testStateFile is the state file name in dir, created private if missing
+// and held open for the test, as a Store call holds its directory.
+func testStateFile(t testing.TB, dir, name string) stateFile {
+	t.Helper()
+	held, err := openStateDir(dir, "test state directory must be private")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Close() })
+	return stateFile{held, name}
+}
+
 // A Store built over an injected environment keeps its journals under that
 // environment's state directory, never the process's.
 func TestNewEnvStoreUsesTheEnvStateDir(t *testing.T) {
@@ -25,15 +37,14 @@ func TestNewEnvStoreUsesTheEnvStateDir(t *testing.T) {
 	}
 }
 
-func TestAccountJournalPathFoldsAccountCase(t *testing.T) {
+func TestAccountJournalNameFoldsAccountCase(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	lower := accountJournalPath(dir, "viewer")
-	if got := accountJournalPath(dir, "Viewer"); got != lower {
-		t.Fatalf("accountJournalPath(Viewer) = %q, want %q", got, lower)
+	lower := accountJournalName("viewer")
+	if got := accountJournalName("Viewer"); got != lower {
+		t.Fatalf("accountJournalName(Viewer) = %q, want %q", got, lower)
 	}
-	if got := accountJournalPath(dir, "VIEWER"); got != lower {
-		t.Fatalf("accountJournalPath(VIEWER) = %q, want %q", got, lower)
+	if got := accountJournalName("VIEWER"); got != lower {
+		t.Fatalf("accountJournalName(VIEWER) = %q, want %q", got, lower)
 	}
 
 	store := testStore(t.TempDir())

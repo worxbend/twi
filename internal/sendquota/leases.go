@@ -47,8 +47,11 @@ type channelLeaseJournal struct {
 // Dead process reservations survive for 30s. Live OS locks prevent false expiry
 // during a paused process or a slow heartbeat, even when its timestamp is stale.
 type ChannelLease struct {
-	mu        sync.Mutex
-	path, id  string
+	mu sync.Mutex
+	// journal is the account's lease journal, in the state directory the
+	// lease holds open until Close.
+	journal   stateFile
+	id        string
 	now       func() time.Time
 	channels  []string
 	release   func()
@@ -68,23 +71,23 @@ func (s *Store) ReserveChannels(ctx context.Context, account string, channels []
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureStateDir(dir, "channel lease directory must be private"); err != nil {
-		return nil, err
-	}
 	nonce := make([]byte, leaseNonceBytes)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	id := hex.EncodeToString(nonce)
-	path := accountJournalPath(dir, account)
-	release, err := lock(ctx, path+"-"+id+".lease")
+	held, err := openStateDir(dir, "channel lease directory must be private")
 	if err != nil {
 		return nil, err
 	}
-	lease := &ChannelLease{path: path, id: id, now: s.clock, release: release, errors: make(chan error, 1), done: make(chan struct{})}
+	lease := &ChannelLease{journal: stateFile{held, accountJournalName(account)}, id: hex.EncodeToString(nonce), now: s.clock, errors: make(chan error, 1), done: make(chan struct{})}
+	if lease.release, err = lock(ctx, leaseLock(lease.journal, lease.id)); err != nil {
+		_ = held.Close()
+		return nil, err
+	}
 	if err = lease.saveChannels(ctx, channels); err != nil {
-		release()
-		_ = os.Remove(path + "-" + id + ".lease")
+		lease.release()
+		_ = held.Remove(leaseLock(lease.journal, lease.id).name)
+		_ = held.Close()
 		return nil, err
 	}
 	heartbeat, cancel := context.WithCancel(context.Background())
@@ -131,7 +134,8 @@ func (l *ChannelLease) Close() error {
 		if l.release != nil {
 			l.release()
 		}
-		_ = os.Remove(l.path + "-" + l.id + ".lease")
+		_ = l.journal.dir.Remove(leaseLock(l.journal, l.id).name)
+		_ = l.journal.dir.Close()
 	})
 	return l.closeErr
 }
@@ -179,17 +183,17 @@ func (l *ChannelLease) clearLease(ctx context.Context) error {
 }
 
 func (l *ChannelLease) mutateJournal(ctx context.Context, next func([]channelLeaseRecord, time.Time) ([]channelLeaseRecord, []string)) error {
-	release, err := lock(ctx, l.path+".lock")
+	release, err := lock(ctx, l.journal.sibling(".lock"))
 	if err != nil {
 		return err
 	}
 	defer release()
-	journal, err := readLeaseJournal(l.path)
+	journal, err := readLeaseJournal(l.journal)
 	if err != nil {
 		return err
 	}
 	now := l.now()
-	kept, reclaimedIDs, err := partitionLeases(l.path, l.id, journal.Leases, now)
+	kept, reclaimedIDs, err := partitionLeases(l.journal, l.id, journal.Leases, now)
 	if err != nil {
 		return err
 	}
@@ -200,18 +204,22 @@ func (l *ChannelLease) mutateJournal(ctx context.Context, next func([]channelLea
 	if len(kept) > maxChannelLeases {
 		return localStateError{message: "channel lease instance capacity exceeded"}
 	}
-	if err = writeLeaseJournal(l.path, channelLeaseJournal{Leases: kept}); err != nil {
+	if err = writeLeaseJournal(l.journal, channelLeaseJournal{Leases: kept}); err != nil {
 		return err
 	}
 	l.channels = channels
 	l.reclaimed += len(reclaimedIDs)
 	for _, id := range reclaimedIDs {
-		_ = os.Remove(l.path + "-" + id + ".lease")
+		_ = l.journal.dir.Remove(leaseLock(l.journal, id).name)
 	}
 	return nil
 }
 
-func partitionLeases(path, selfID string, leases []channelLeaseRecord, now time.Time) ([]channelLeaseRecord, []string, error) {
+// leaseLock is the lock file lease id holds next to journal for its
+// lifetime, which proves the lease's process is alive.
+func leaseLock(journal stateFile, id string) stateFile { return journal.sibling("-" + id + ".lease") }
+
+func partitionLeases(journal stateFile, selfID string, leases []channelLeaseRecord, now time.Time) ([]channelLeaseRecord, []string, error) {
 	kept := make([]channelLeaseRecord, 0, len(leases))
 	var reclaimedIDs []string
 	for _, record := range leases {
@@ -219,7 +227,7 @@ func partitionLeases(path, selfID string, leases []channelLeaseRecord, now time.
 			continue
 		}
 		if now.Sub(record.Heartbeat) >= leaseStaleAfter {
-			held, err := leaseLockHeld(path + "-" + record.ID + ".lease")
+			held, err := leaseLockHeld(leaseLock(journal, record.ID))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -255,9 +263,9 @@ func countDistinctRooms(leases []channelLeaseRecord) int {
 	}
 	return len(rooms)
 }
-func readLeaseJournal(path string) (channelLeaseJournal, error) {
+func readLeaseJournal(f stateFile) (channelLeaseJournal, error) {
 	var journal channelLeaseJournal
-	if err := leaseJournal.read(path, &journal); err != nil {
+	if err := leaseJournal.read(f, &journal); err != nil {
 		return journal, err
 	}
 	if len(journal.Leases) > maxChannelLeases {
@@ -273,8 +281,8 @@ func readLeaseJournal(path string) (channelLeaseJournal, error) {
 	}
 	return journal, nil
 }
-func writeLeaseJournal(path string, journal channelLeaseJournal) error {
-	return leaseJournal.write(path, journal, "channel lease journal exceeds 1 MiB")
+func writeLeaseJournal(f stateFile, journal channelLeaseJournal) error {
+	return leaseJournal.write(f, journal, "channel lease journal exceeds 1 MiB")
 }
 
 func (l *ChannelLease) ReclaimedCount() int { l.mu.Lock(); defer l.mu.Unlock(); return l.reclaimed }

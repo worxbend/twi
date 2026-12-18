@@ -16,6 +16,21 @@ import (
 // input.
 const Hostile = "hi\x1b[2J\u202e\u009bthere"
 
+// HostileBadgeSet and HostileBadgeVersion are a badge set and version as an
+// attacker could send them. With Hostile as the badge info, both adapters
+// must normalize the badge to SafeHostileBadge.
+const (
+	HostileBadgeSet     = "subscriber" + Hostile
+	HostileBadgeVersion = "12" + Hostile
+)
+
+// SafeHostileBadge is the badge both adapters produce from HostileBadgeSet,
+// HostileBadgeVersion and Hostile as its info: every field through
+// textsafe.Display, because all three are display fields (ADR 0012).
+func SafeHostileBadge() twitch.Badge {
+	return twitch.Badge{SetID: textsafe.Display(HostileBadgeSet), ID: textsafe.Display(HostileBadgeVersion), Info: textsafe.Display(Hostile)}
+}
+
 // AssertDisplaySafe fails t for every string reachable from ev that
 // textsafe.Display would change (ADR 0012).
 //

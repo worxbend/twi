@@ -12,6 +12,10 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	gempir "github.com/gempir/go-twitch-irc/v4"
+
+	"github.com/worxbend/twi/internal/textsafe"
 )
 
 // Twitch IRC wire facts shared by managedSession (the chat client's socket)
@@ -97,6 +101,35 @@ func isAuthNoticeText(text string) bool {
 	return slices.ContainsFunc(authNoticeTexts, func(known string) bool {
 		return strings.Contains(text, known)
 	})
+}
+
+// errMalformedLine reports a line from Twitch that the gempir parser
+// panicked on.
+var errMalformedLine = errors.New("malformed IRC line")
+
+// parseWireLine parses one line from Twitch. gempir indexes parts it assumes
+// every line carries (a badge version, an emote range inside the text, a
+// command's first parameter), so a line without them panics. The recover
+// turns that into errMalformedLine: the reader skips one line instead of
+// crashing twi.
+func parseWireLine(line string) (message gempir.Message, err error) {
+	defer func() {
+		if recover() != nil {
+			message, err = nil, errMalformedLine
+		}
+	}()
+	return gempir.ParseMessage(line), nil
+}
+
+// malformedLine is what managedSession forwards in place of a line
+// parseWireLine rejected, so the Client counts and logs it. prefix is at
+// most the first 32 bytes of the line, display-safe.
+type malformedLine struct{ prefix string }
+
+func (*malformedLine) GetType() gempir.MessageType { return gempir.UNSET }
+
+func newMalformedLine(line string) *malformedLine {
+	return &malformedLine{prefix: textsafe.Display(line[:min(len(line), 32)])}
 }
 
 // writeLine writes one IRC line and its CRLF. A writer that takes fewer

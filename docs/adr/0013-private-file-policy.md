@@ -50,6 +50,11 @@ no internal imports) owns every private-file check:
   `TryLock` (fails with `ErrLocked`) return a `FileLock` that `Unlock`
   releases, and `LockHeld` probes another holder. A callback wrapper over
   `Lock` had no production caller and was removed.
+- `OpenDir(policy, path)` returns a `Dir`, a checked directory held open,
+  whose `Open`, `ReadFile`, `ReadDir`, `WriteAtomic`, `Remove`, `Sync`,
+  `Lock` and `LockHeld` stay in the directory judged, and `Close` releases
+  it (amendment 2026-12-18 below). It is a free function because `Policy` is
+  at its method budget.
 - Only `privatefs` calls `Flock`. `internal/archtest` enforces it, and its
   allowlist has been empty since T-075.
 
@@ -144,11 +149,12 @@ The rule covers `StatePolicy` users: history, sendquota and the
 `TestStateThroughSymlinkedAncestor` (sendquota) and the contract table pin
 the rule.
 
-Remaining risk: group write is allowed. With the user private group umask
-0002 that Ubuntu applies, `~/.local` and `~/.local/state` are 0775, and so
-are the directories `t.TempDir` makes; rejecting group write would break
-those layouts. A member of a group that can write an ancestor can still swap
-an entry under it between the check and the use. Accepting group write only
+Remaining risk (narrowed by the 2026-12-18 amendment below): group write is
+allowed. With the user private group umask 0002 that Ubuntu applies,
+`~/.local` and `~/.local/state` are 0775, and so are the directories
+`t.TempDir` makes; rejecting group write would break those layouts. A member
+of a group that can write an ancestor can still swap an entry under it
+between the check and the use. Accepting group write only
 when the group has no member but the user would close that, but Go's
 standard library cannot list a group's members (`os/user.Group` has none,
 and supplementary memberships live in `/etc/group`, NSS or LDAP), so it
@@ -185,6 +191,88 @@ file as 0666. Owner errors carry no chown hint on non-unix builds.
   tests, by composing the single-rule checks instead of calling `CheckFile`
   or `CheckDir`. The `runtimeauth` refresh lock uses `EnsureDir` and
   `Lock` and reports privatefs's messages.
+
+## Amendment 2026-12-18 (MT-10): a held directory
+
+The ancestor rule leaves one gap: callers checked a directory by path and
+then reopened files by path, so an entry above the leaf swapped between the
+check and the use redirected the use. `Dir` closes it for the files read,
+written, removed and locked through it.
+
+`OpenDir` judges the directory with `CheckDir`, takes its `Lstat`, opens it
+with `os.OpenRoot`, and requires the opened directory to be the judged inode
+(`os.SameFile`) and to pass `CheckDirInfo` itself. On the held directory:
+
+- `Open` and `ReadFile` judge the entry with `Root.Lstat` and
+  `CheckFileType`, open it in the root with `O_NONBLOCK` (a FIFO swapped in
+  after the `Lstat` fails fast), require the opened file to be the judged
+  inode, and `ReadFile` then applies `ReadOpenFile`.
+- `WriteAtomic` creates its temp file in the root with `O_CREATE|O_EXCL`,
+  fills and checks it as `Policy.WriteAtomic` does, checks it again by
+  `Root.Lstat`, renames it over the name with `Root.Rename`, and syncs the
+  held directory.
+- `Remove` removes a regular file only; `Sync` syncs the held directory.
+- `Lock` and `LockHeld` open the lock file by path with the no-follow open
+  `Lock` and `LockHeld` use, then require it to be the entry in the root. A
+  lock taken in a swapped directory would guard nothing in the judged one,
+  so it fails with the policy's error; a lock file removed after the probe
+  opened it is not held.
+
+Non-unix builds fail closed: `OpenDir` returns `errors.ErrUnsupported`, as
+`OpenNoFollow` does.
+
+### os.Root evaluation
+
+`os.Root` (Go 1.24) holds a directory descriptor and resolves every name
+relative to it with `openat`, refusing a name that leaves the root, and a
+renamed root keeps referring to the directory it opened. That is the anchor
+the ancestor rule lacked. It is not a no-follow open: its methods follow a
+symlink whose target stays inside the root, even with `O_NOFOLLOW` on the
+final component, and `OpenRoot` follows symlinks in the directory name. So
+`os.Root` does not replace `OpenNoFollow` or the leaf rule. `Dir` judges
+every entry by `Lstat` before it opens it and compares inodes after,
+`OpenDir` compares the opened directory with the judged one, and locks keep
+the path-based no-follow open with an inode check against the root. Only an
+exclusive create never follows a symlink in `os.Root`, so `WriteAtomic`'s
+temp file needs no such check.
+
+### Migrated callers
+
+- `storage`: credential load, save and delete, and `ListNamedAccounts`,
+  which lists the accounts directory and opens each entry through one `Dir`.
+  A missing credential file is still reported before the directory is
+  judged, and every message is unchanged.
+- `sendquota`: every `Store` call opens its namespace directory once
+  (`openStateDir`, which keeps sendquota's messages and its own ancestor
+  walk), and reads and writes the quota, connection and lease journals and
+  takes their locks through it. A `ChannelLease` holds its directory until
+  `Close`, for its heartbeats and its lease lock file. `journalFile.read`
+  no longer takes its own `Lstat` before the no-follow read: `Dir.ReadFile`
+  judges the entry and the opened file, and the journal messages map from
+  its errors as before.
+
+Not migrated:
+
+- History checkpoints (`consume --cursor-file`). The cursor file lives in a
+  directory the user picks (`docs/automation.md` writes `./alpha.cursor`),
+  which this policy has never judged, and `OpenDir` would refuse an ordinary
+  0755 working directory. The cursor file itself is still judged by
+  `history.CheckFile` and read with `ReadFileNoFollow`.
+- `history/sqlite` opens the database and its writer lock by path: SQLite
+  opens the database and its WAL files itself.
+- `debuglog`, the `config` writer and the `runtimeauth` refresh lock keep
+  their path-based no-follow opens.
+
+### Remaining risk
+
+With group write allowed on ancestors, a member of such a group can still
+swap an entry above a leaf between the check and the use of: the callers
+not migrated above; `MkdirAll` in `EnsureDir` and `openStateDir`, which
+creates a missing directory by path after `CheckCreatable`; and the
+ancestor check-then-open in `OpenDir` itself. The last one can no longer
+redirect a write or a read to a directory the user does not own: the opened
+directory must be the judged inode and pass the owner and mode rules. After
+`OpenDir`, a swap above a storage or sendquota file changes nothing.
 
 ## Open changes
 

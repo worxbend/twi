@@ -40,14 +40,14 @@ func TestPrivateStateMessages(t *testing.T) {
 		{"open quota directory", chmodDir(0o750), acquire, "quota directory must be private and not a symlink"},
 		{"open connection directory", chmodDir(0o750), connect, "connection quota directory must be private"},
 		{"open lease directory", chmodDir(0o750), reserve, "channel lease directory must be private"},
-		{"open quota lock", stateFile(accountFile("user")+".lock", 0o644, ""), acquire, "quota lock must be private regular file"},
-		{"open quota journal", stateFile(accountFile("user"), 0o644, ""), acquire, "quota journal must be private regular file"},
-		{"oversized quota journal", stateFile(accountFile("user"), 0o600, strings.Repeat(" ", 65537)), acquire, "quota journal oversized"},
-		{"corrupt quota journal", stateFile(accountFile("user"), 0o600, "{"), acquire, "invalid quota journal"},
-		{"open connection journal", stateFile(accountFile("user")+"-joins", 0o644, ""), connect, "invalid private connection quota journal"},
-		{"corrupt connection journal", stateFile(accountFile("user")+"-joins", 0o600, "{"), connect, "invalid connection quota journal"},
-		{"open lease journal", stateFile(accountFile("user"), 0o644, ""), reserve, "invalid private channel lease journal"},
-		{"corrupt lease journal", stateFile(accountFile("user"), 0o600, "{"), reserve, "invalid channel lease journal"},
+		{"open quota lock", fileInState(accountFile("user")+".lock", 0o644, ""), acquire, "quota lock must be private regular file"},
+		{"open quota journal", fileInState(accountFile("user"), 0o644, ""), acquire, "quota journal must be private regular file"},
+		{"oversized quota journal", fileInState(accountFile("user"), 0o600, strings.Repeat(" ", 65537)), acquire, "quota journal oversized"},
+		{"corrupt quota journal", fileInState(accountFile("user"), 0o600, "{"), acquire, "invalid quota journal"},
+		{"open connection journal", fileInState(accountFile("user")+"-joins", 0o644, ""), connect, "invalid private connection quota journal"},
+		{"corrupt connection journal", fileInState(accountFile("user")+"-joins", 0o600, "{"), connect, "invalid connection quota journal"},
+		{"open lease journal", fileInState(accountFile("user"), 0o644, ""), reserve, "invalid private channel lease journal"},
+		{"corrupt lease journal", fileInState(accountFile("user"), 0o600, "{"), reserve, "invalid channel lease journal"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,7 +124,7 @@ func chmodDir(mode os.FileMode) func(t *testing.T, dir string) {
 	}
 }
 
-func stateFile(name string, mode os.FileMode, content string) func(t *testing.T, dir string) {
+func fileInState(name string, mode os.FileMode, content string) func(t *testing.T, dir string) {
 	return func(t *testing.T, dir string) {
 		t.Helper()
 		path := filepath.Join(dir, name)
@@ -184,13 +184,13 @@ func TestJournalFileMapReadError(t *testing.T) {
 
 func TestJournalWriteCapacityErrorsAreLocalFailures(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "state")
 
 	oversizedPermits := make([]permitRecord, 1200)
 	for i := range oversizedPermits {
 		oversizedPermits[i] = permitRecord{At: fixedNow, Channel: "alpha", Until: fixedNow.Add(time.Second), Role: RoleNormal}
 	}
-	err := (journal{Permits: oversizedPermits}).write(filepath.Join(dir, "quota"))
+	err := (journal{Permits: oversizedPermits}).write(testStateFile(t, dir, "quota"))
 	assertStateMessage(t, err, "quota journal capacity exceeded")
 	assertLocalFailure(t, err)
 	if !errors.Is(err, privatefs.ErrTooLarge) {
@@ -201,14 +201,14 @@ func TestJournalWriteCapacityErrorsAreLocalFailures(t *testing.T) {
 	for i := range oversizedTimes {
 		oversizedTimes[i] = fixedNow
 	}
-	err = connectionJournal.write(filepath.Join(dir, "conn"), oversizedTimes, connectionJournal.oversized)
+	err = connectionJournal.write(testStateFile(t, dir, "conn"), oversizedTimes, connectionJournal.oversized)
 	assertStateMessage(t, err, "invalid private connection quota journal")
 	assertLocalFailure(t, err)
 	if !errors.Is(err, privatefs.ErrTooLarge) {
 		t.Fatalf("connection write capacity error lost ErrTooLarge: %v", err)
 	}
 
-	err = writeLeaseJournal(filepath.Join(dir, "lease-big"), channelLeaseJournal{
+	err = writeLeaseJournal(testStateFile(t, dir, "lease-big"), channelLeaseJournal{
 		Leases: []channelLeaseRecord{{ID: strings.Repeat("a", leaseIDHexLength), PID: 1, Channels: []string{strings.Repeat("a", leaseJournalLimit)}, Heartbeat: fixedNow}},
 	})
 	assertStateMessage(t, err, "channel lease journal exceeds 1 MiB")
@@ -230,15 +230,16 @@ func TestLeaseStructuralAndCapacityErrorsAreLocalFailures(t *testing.T) {
 		{"too many leases on read", makeLeaseRecords(maxChannelLeases + 1), "channel lease journal capacity exceeded"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "leases")
+			dir := filepath.Join(t.TempDir(), "state")
+			leases := testStateFile(t, dir, "leases")
 			raw, err := json.Marshal(channelLeaseJournal{Leases: tc.leases})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, raw, 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "leases"), raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			_, err = readLeaseJournal(path)
+			_, err = readLeaseJournal(leases)
 			assertStateMessage(t, err, tc.want)
 			assertLocalFailure(t, err)
 		})
@@ -246,12 +247,8 @@ func TestLeaseStructuralAndCapacityErrorsAreLocalFailures(t *testing.T) {
 
 	t.Run("instance capacity exceeded on save", func(t *testing.T) {
 		root := t.TempDir()
-		leaseDir := filepath.Join(root, channelLeaseNamespace)
-		if err := os.MkdirAll(leaseDir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		path := accountJournalPath(leaseDir, "account")
-		if err := writeLeaseJournal(path, channelLeaseJournal{Leases: makeLeaseRecords(maxChannelLeases)}); err != nil {
+		journal := testStateFile(t, filepath.Join(root, channelLeaseNamespace), accountJournalName("account"))
+		if err := writeLeaseJournal(journal, channelLeaseJournal{Leases: makeLeaseRecords(maxChannelLeases)}); err != nil {
 			t.Fatal(err)
 		}
 		lease, err := testStore(root).ReserveChannels(context.Background(), "account", []string{"alpha"})

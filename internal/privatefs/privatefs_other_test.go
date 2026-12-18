@@ -34,6 +34,10 @@ func TestNonUnixPrimitivesFailClosed(t *testing.T) {
 	if _, err := privatefs.LockHeld(path); !errors.Is(err, errors.ErrUnsupported) {
 		t.Fatalf("LockHeld = %v, want errors.ErrUnsupported", err)
 	}
+	open := privatefs.Policy{MaxFileMode: 0o777, MaxDirMode: 0o777, Label: "test"}
+	if _, err := privatefs.OpenDir(open, t.TempDir()); !errors.Is(err, errors.ErrUnsupported) {
+		t.Fatalf("OpenDir = %v, want errors.ErrUnsupported", err)
+	}
 	info, err := os.Lstat(path)
 	if err != nil {
 		t.Fatal(err)

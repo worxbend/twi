@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/privatefs"
 )
 
 func TestCredentialFileFallbackDisabledOnNonUnixBuilds(t *testing.T) {
@@ -25,7 +27,8 @@ func TestCredentialFileFallbackDisabledOnNonUnixBuilds(t *testing.T) {
 		}
 	}
 
-	if _, err := openCredentialFileNoFollow(plan.Path); !errors.Is(err, ErrUnsupportedCredentialFilePlatform) {
-		t.Fatalf("openCredentialFileNoFollow non-Unix error = %v, want ErrUnsupportedCredentialFilePlatform", err)
+	if dir, err := privatefs.OpenDir(credentialPolicy(), filepath.Dir(plan.Path)); err == nil {
+		_ = dir.Close()
+		t.Fatal("OpenDir opened a credential directory on a non-Unix build")
 	}
 }

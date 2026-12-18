@@ -20,8 +20,9 @@ type sessionConfig struct {
 	reserve                   func(context.Context, sendquota.ConnectionKind, int) error
 	pingInterval, readTimeout time.Duration
 	// onConnect runs once, on the first 001. onMessage receives every parsed
-	// message except PING, PONG and 001, which the session answers itself.
-	// Both are fixed at construction and run on the read loop.
+	// message except PING, PONG and 001, which the session answers itself,
+	// and a *malformedLine for each line the parser rejected. Both are fixed
+	// at construction and run on the read loop.
 	onConnect func()
 	onMessage func(gempir.Message)
 }
@@ -148,7 +149,11 @@ func (s *managedSession) readLoop(ctx context.Context, conn net.Conn) error {
 			}
 			return s.result(ctx, err)
 		}
-		parsed := gempir.ParseMessage(scanner.Text())
+		parsed, err := parseWireLine(scanner.Text())
+		if err != nil {
+			s.onMessage(newMalformedLine(scanner.Text()))
+			continue
+		}
 		if s.answerWire(ctx, parsed) {
 			continue
 		}

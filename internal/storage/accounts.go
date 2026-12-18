@@ -41,19 +41,19 @@ func NewNamedCredentialStore(env paths.Env, name string) (*CredentialFileStore, 
 // never hides the valid accounts (SEC-025). err reports a directory that
 // cannot be checked or read.
 func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err error) {
-	dir, err := env.AccountsDir()
+	dirPath, err := env.AccountsDir()
 	if err != nil {
 		return nil, nil, err
 	}
-	dirFile, exists, err := openAccountsDir(dir)
+	dir, exists, err := openAccountsDir(dirPath)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !exists {
 		return []string{}, nil, nil
 	}
-	defer dirFile.Close()
-	entries, err := dirFile.ReadDir(-1)
+	defer dir.Close()
+	entries, err := dir.ReadDir()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -63,7 +63,7 @@ func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err erro
 		if !isRecord {
 			continue
 		}
-		if err := checkAccountEntry(dir, name, entry); err != nil {
+		if err := checkAccountEntry(dir, dirPath, name, entry); err != nil {
 			skipped = append(skipped, fmt.Errorf("account entry %q: %w", entry.Name(), err))
 			continue
 		}
@@ -73,42 +73,26 @@ func ListNamedAccounts(env paths.Env) (names []string, skipped []error, err erro
 	return names, skipped, nil
 }
 
-// openAccountsDir opens dir without following a symlink and validates the
-// opened directory descriptor against credentialPolicy. On an open failure,
-// it falls back to CheckDir so symlink and permission violations preserve
-// ErrInsecureCredentialPermissions diagnostics.
-func openAccountsDir(dir string) (*os.File, bool, error) {
-	file, err := privatefs.OpenReadNoFollow(dir)
+// openAccountsDir opens dirPath after credentialPolicy's directory checks, so
+// the listing and every entry open stay in the directory judged. A missing
+// directory reports false.
+func openAccountsDir(dirPath string) (*privatefs.Dir, bool, error) {
+	dir, err := privatefs.OpenDir(credentialPolicy(), dirPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
 	if err != nil {
-		if checkErr := credentialPolicy().CheckDir(dir); checkErr != nil {
-			if errors.Is(checkErr, os.ErrNotExist) {
-				return nil, false, nil
-			}
-			return nil, false, checkErr
-		}
 		return nil, false, err
 	}
-	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-		return nil, false, err
-	}
-	if err := credentialPolicy().CheckDirInfo(dir, info); err != nil {
-		_ = file.Close()
-		return nil, false, err
-	}
-	return file, true, nil
+	return dir, true, nil
 }
 
-// checkAccountEntry reports why entry, the record of account name in dir,
-// cannot be listed: its name, its type, owner and mode
+// checkAccountEntry reports why entry, the record of account name in dir
+// (opened from dirPath), cannot be listed: its name, its type, owner and mode
 // (privatefs.CheckFileInfo, with the chown or chmod that fixes them), then
-// whether it opens for reading and still satisfies credentialPolicy on the
-// opened descriptor.
-func checkAccountEntry(dir, name string, entry fs.DirEntry) error {
+// whether it opens for reading in dir and still satisfies credentialPolicy on
+// the opened descriptor.
+func checkAccountEntry(dir *privatefs.Dir, dirPath, name string, entry fs.DirEntry) error {
 	if err := auth.ValidateAccountName(name); err != nil {
 		return err
 	}
@@ -116,11 +100,11 @@ func checkAccountEntry(dir, name string, entry fs.DirEntry) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, entry.Name())
+	path := filepath.Join(dirPath, entry.Name())
 	if err := credentialPolicy().CheckFileInfo(path, info); err != nil {
 		return err
 	}
-	file, err := openCredentialFileNoFollow(path)
+	file, err := dir.Open(entry.Name())
 	if err != nil {
 		return err
 	}

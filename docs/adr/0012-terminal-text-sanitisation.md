@@ -51,9 +51,10 @@ only if their transport happened to be IRC.
 Every display field of a `twitch.Event` that an adapter produces has already
 passed through `textsafe.Display`. Display fields are author and target
 names and logins, message text, system text, reply parent login, author and
-text, fragment text, badge info, moderation reasons, and the values of
-curated parameter maps (`UserNotice.Params` and `ModerationEvent.Parameters`
-from EventSub).
+text, fragment text, badge set, version and info (set and version since the
+2026-12-18 amendment), moderation reasons, and the values of curated
+parameter maps (`UserNotice.Params` and `ModerationEvent.Parameters` from
+EventSub).
 
 Each adapter owns this at its single exit point:
 
@@ -96,7 +97,9 @@ tag map; its parameter maps hold curated values and are sanitised.
 ### Identifiers are not display fields
 
 Message, user and room ids, channel logins taken from Twitch routing fields
-(`Channel`, `SourceChannelLogin`), colours and type tags are not covered.
+(`Channel`, `SourceChannelLogin`), colours and type tags are not covered. A
+badge's set and version are display fields, not identifiers (amendment
+below).
 Neither adapter sanitises them today. The render strip still applies when
 they are drawn. Widening the rule to them is a separate decision.
 
@@ -154,3 +157,25 @@ it. `adaptertest` is test support: production code must not import it
   point and extend the adapter's escape test. `AssertDisplaySafe` fails if a
   new string field is left raw.
 - `internal/archtest` has a row for `internal/twitch/adaptertest`.
+
+## Amendment 2026-12-18 (MT-10)
+
+**Badge set and version are display fields.** A text badge label shows both
+(`[subscriber/12]`, `render.badgeName`). The IRC adapter already passed the
+set, the version and the info of every badge through `textsafe.Display`; the
+EventSub adapter passed only the info, so a hostile `set_id` or `id` reached
+the terminal raw on EventSub alone. `eventsub.sanitizeBadges` now cleans all
+three. The escape tests of both adapters put `adaptertest.HostileBadgeSet`
+and `adaptertest.HostileBadgeVersion` in a badge and require the normalized
+badge to equal `adaptertest.SafeHostileBadge()`, so the two transports
+produce the same badge for the same hostile input.
+
+**`RawEvent` keeps only its display-safe text and its tag map.**
+`twitch.RawEvent.Raw`, the whole IRC line kept unsanitised, and
+`RawEvent.RawType`, its command, are removed. Nothing outside the IRC
+adapter read an event's `Raw` payload, and the automation record
+(`fromtwitch.Record`) has no raw kind. `RawEvent.Text` stays display-safe and
+`RawEvent.RawTags` stays an exempt diagnostic map, as above. The `EventRaw`
+events themselves stay: `chatservice` reports its drop and malformed counts
+on every upstream event, and the IRC client stamps its last-event time from
+them, so removing them would change when both happen.

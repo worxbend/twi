@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/sendquota"
@@ -266,19 +265,4 @@ func (s *producerSession) signalWelcome(err error) {
 	case s.welcome <- err:
 	default:
 	}
-}
-
-func producerCommand(line string) (string, []string) {
-	fields := strings.Fields(line)
-	index := 0
-	if index < len(fields) && strings.HasPrefix(fields[index], "@") {
-		index++
-	}
-	if index < len(fields) && strings.HasPrefix(fields[index], ":") {
-		index++
-	}
-	if index >= len(fields) {
-		return "", nil
-	}
-	return fields[index], fields[index+1:]
 }

@@ -23,6 +23,11 @@ func LockHeld(path string) (bool, error) {
 	return false, unsupportedLock(path)
 }
 
+// LockHeld fails on non-unix builds, which have no flock (ADR 0013).
+func (d *Dir) LockHeld(name string) (bool, error) {
+	return false, unsupportedLock(d.join(name))
+}
+
 // Unlock closes the lock file. Non-unix builds never hand out a FileLock.
 func (l *FileLock) Unlock() error {
 	if l == nil || l.file == nil {

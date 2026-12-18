@@ -78,12 +78,12 @@ func (s *Store) clock() time.Time {
 	return s.now().UTC()
 }
 
-// accountJournalPath names account's journal in dir by its SHA-256, so the
-// file name reveals nothing about the account. Account names are folded to
+// accountJournalName names account's journal by its SHA-256, so the file
+// name reveals nothing about the account. Account names are folded to
 // lowercase so mixed-case spellings share one quota journal.
-func accountJournalPath(dir, account string) string {
+func accountJournalName(account string) string {
 	hash := sha256.Sum256([]byte(strings.ToLower(account)))
-	return filepath.Join(dir, hex.EncodeToString(hash[:]))
+	return hex.EncodeToString(hash[:])
 }
 
 // sleepCtx waits for delay, or returns ctx's error if ctx ends first.

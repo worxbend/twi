@@ -65,12 +65,12 @@ func TestLiveLeaseCannotExpireWhenHeartbeatIsStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease.Close()
-	journal, err := readLeaseJournal(lease.path)
+	journal, err := readLeaseJournal(lease.journal)
 	if err != nil {
 		t.Fatal(err)
 	}
 	journal.Leases[0].Heartbeat = fixedNow.Add(-time.Minute)
-	if err = writeLeaseJournal(lease.path, journal); err != nil {
+	if err = writeLeaseJournal(lease.journal, journal); err != nil {
 		t.Fatal(err)
 	}
 	if extra, err := store.ReserveChannels(ctx, "account", []string{"extra"}); !errors.Is(err, ErrChannelLimit) {
@@ -83,11 +83,7 @@ func TestLiveLeaseCannotExpireWhenHeartbeatIsStale(t *testing.T) {
 func TestDeadChannelLeaseKeepsConservativeGrace(t *testing.T) {
 	root := t.TempDir()
 	store := testStore(root)
-	dir := filepath.Join(root, channelLeaseNamespace)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := accountJournalPath(dir, "account")
+	path := testStateFile(t, filepath.Join(root, channelLeaseNamespace), accountJournalName("account"))
 	id := strings.Repeat("a", 32)
 	for _, test := range []struct {
 		age  time.Duration
@@ -174,11 +170,7 @@ func TestChannelLeaseRemoveCanonicalizesLikeChannelKey(t *testing.T) {
 func TestChannelLeaseRecordOverTheCapIsInvalid(t *testing.T) {
 	root := t.TempDir()
 	store := testStore(root)
-	dir := filepath.Join(root, channelLeaseNamespace)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := accountJournalPath(dir, "account")
+	path := testStateFile(t, filepath.Join(root, channelLeaseNamespace), accountJournalName("account"))
 	journal := channelLeaseJournal{Leases: []channelLeaseRecord{{ID: strings.Repeat("a", 32), PID: os.Getpid(), Channels: leaseChannels("room", 101), Heartbeat: fixedNow}}}
 	if err := writeLeaseJournal(path, journal); err != nil {
 		t.Fatal(err)
@@ -193,12 +185,13 @@ func TestChannelLeaseRecordOverTheCapIsInvalid(t *testing.T) {
 }
 
 func TestChannelLeaseConcurrentCloseReturnsSameError(t *testing.T) {
-	store := testStore(t.TempDir())
-	lease, err := store.ReserveChannels(context.Background(), "account", []string{"alpha"})
+	root := t.TempDir()
+	path := filepath.Join(root, channelLeaseNamespace, accountJournalName("account"))
+	lease, err := testStore(root).ReserveChannels(context.Background(), "account", []string{"alpha"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(lease.path, []byte("{bad-json"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("{bad-json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	const callers = 4
@@ -222,33 +215,33 @@ func TestChannelLeaseConcurrentCloseReturnsSameError(t *testing.T) {
 			t.Fatalf("concurrent Close caller %d err = %v, want same error %v", i, errs[i], errs[0])
 		}
 	}
-	if _, err := os.Stat(lease.path + "-" + lease.id + ".lease"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(path + "-" + lease.id + ".lease"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lease file still present after Close: %v", err)
 	}
 }
 
 func TestChannelLeaseFailedUpdateLeavesReclaimedAndStaleFilesUntouched(t *testing.T) {
-	store := testStore(t.TempDir())
+	root := t.TempDir()
 	ctx := context.Background()
-	lease, err := store.ReserveChannels(ctx, "account", []string{"alpha"})
+	lease, err := testStore(root).ReserveChannels(ctx, "account", []string{"alpha"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer lease.Close()
 
 	staleID := strings.Repeat("b", 32)
-	staleFile := lease.path + "-" + staleID + ".lease"
+	staleFile := filepath.Join(root, channelLeaseNamespace, accountJournalName("account")) + "-" + staleID + ".lease"
 	if err := os.WriteFile(staleFile, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	journal, err := readLeaseJournal(lease.path)
+	journal, err := readLeaseJournal(lease.journal)
 	if err != nil {
 		t.Fatal(err)
 	}
 	journal.Leases = append(journal.Leases, channelLeaseRecord{
 		ID: staleID, PID: 999999, Channels: []string{"stale"}, Heartbeat: fixedNow.Add(-31 * time.Second),
 	})
-	if err := writeLeaseJournal(lease.path, journal); err != nil {
+	if err := writeLeaseJournal(lease.journal, journal); err != nil {
 		t.Fatal(err)
 	}
 

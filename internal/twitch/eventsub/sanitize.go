@@ -7,7 +7,8 @@ import (
 
 // Normalized text is display-safe (ADR 0012): every display field leaves
 // this adapter through textsafe.Display, as it does in the IRC adapter.
-// Identifiers, channel logins, colours and type tags are not display fields.
+// Identifiers, channel logins, colours and type tags are not display fields;
+// a badge's set and version are.
 //
 // Chat messages are sanitized after /me detection, because the CTCP
 // delimiter that marks an action is itself a control character.
@@ -56,8 +57,13 @@ func sanitizeModeration(event twitch.ModerationEvent) twitch.ModerationEvent {
 // The helpers below rewrite in place: their arguments are slices and maps
 // the normalizers have just built and nothing else holds.
 
+// sanitizeBadges cleans a badge's set and version as well as its info: a
+// text badge label shows them ("[subscriber/12]"), and the IRC adapter
+// sanitises all three.
 func sanitizeBadges(badges []twitch.Badge) []twitch.Badge {
 	for i := range badges {
+		badges[i].SetID = textsafe.Display(badges[i].SetID)
+		badges[i].ID = textsafe.Display(badges[i].ID)
 		badges[i].Info = textsafe.Display(badges[i].Info)
 	}
 	return badges

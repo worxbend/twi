@@ -64,7 +64,34 @@ func LockHeld(path string) (bool, error) {
 		return false, err
 	}
 	defer file.Close()
-	err = flockNonBlocking(file)
+	return probeLock(file)
+}
+
+// LockHeld reports, as LockHeld does, whether another holder has the lock on
+// name, an existing lock file in d. The file probed must be the entry in d;
+// one removed since the open is not held.
+func (d *Dir) LockHeld(name string) (bool, error) {
+	file, err := openLockFile(d.join(name), 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	if err := d.holds(name, file); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return probeLock(file)
+}
+
+// probeLock reports whether another holder has the lock on file, releasing
+// the lock when it was free.
+func probeLock(file *os.File) (bool, error) {
+	err := flockNonBlocking(file)
 	if errors.Is(err, unix.EWOULDBLOCK) {
 		return true, nil
 	}

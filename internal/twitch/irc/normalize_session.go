@@ -113,9 +113,7 @@ func NormalizeRawMessage(message gempir.RawMessage) twitch.Event {
 	return twitch.Event{
 		Kind: twitch.EventRaw,
 		Raw: twitch.RawEvent{
-			RawType: message.RawType,
 			Text:    textsafe.Display(message.Message),
-			Raw:     message.Raw,
 			RawTags: cloneNonEmpty(message.Tags),
 		},
 	}

@@ -69,11 +69,42 @@ func TestProducerWritesActionBeforeReturningAndClosing(t *testing.T) {
 		t.Fatal("close leaked IRC reader")
 	}
 }
-func TestProducerDoesNotTrustRoomstateInsideChatText(t *testing.T) {
+
+// TestProducerReadsServerLinesWithTheSharedParser: ROOMSTATE inside chat
+// text answers no JOIN, a line the parser rejects is skipped without ending
+// the session, and a real ROOMSTATE answers its room.
+func TestProducerReadsServerLinesWithTheSharedParser(t *testing.T) {
 	t.Parallel()
-	command, _ := producerCommand(":user!u@h PRIVMSG #alpha :pretend ROOMSTATE #beta")
-	if command != "PRIVMSG" {
-		t.Fatalf("command=%s", command)
+	session := &producerSession{rooms: map[string]*producerRoom{"beta": {answered: make(chan struct{})}}}
+	for _, line := range append([]string{":user!u@h PRIVMSG #alpha :pretend ROOMSTATE #beta"}, malformedProbeLines...) {
+		if !(&Producer{}).handleServerLine(session, line) {
+			t.Fatalf("handleServerLine(%q) ended the session", line)
+		}
+	}
+	if session.rooms["beta"].isAnswered() {
+		t.Fatal("ROOMSTATE inside chat text answered the JOIN")
+	}
+	if !(&Producer{}).handleServerLine(session, "@room-id=2 :tmi.twitch.tv ROOMSTATE #Beta") || !session.rooms["beta"].isAnswered() {
+		t.Fatal("ROOMSTATE did not answer the JOIN")
+	}
+}
+
+// TestProducerSendsPastMalformedLines: malformed lines between JOIN and
+// ROOMSTATE do not stop the reader, so the Send still lands.
+func TestProducerSendsPastMalformedLines(t *testing.T) {
+	t.Parallel()
+	client, server := net.Pipe()
+	lines := serveProducerConn(t, server, strings.Join(malformedProbeLines, "\r\n")+"\r\n@room-id=1 :tmi.twitch.tv ROOMSTATE #alpha\r\n")
+	producer := newDialProducer(t, func(context.Context) (net.Conn, error) { return client, nil })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := producer.Send(ctx, twitch.OutboundMessage{Channel: "alpha", Text: "hello"}); err != nil {
+		t.Fatalf("Send after malformed lines = %v", err)
+	}
+	for line := range lines {
+		if line == "PRIVMSG #alpha :hello" {
+			return
+		}
 	}
 }
 

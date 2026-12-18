@@ -316,27 +316,28 @@ func (p *Producer) awaitWelcome(ctx context.Context, session *producerSession) e
 }
 
 // handleServerLine acts on one line from Twitch and reports whether to keep
-// reading.
+// reading. A line the parser rejects is skipped, as an unknown command is.
 func (p *Producer) handleServerLine(s *producerSession, line string) bool {
-	command, params := producerCommand(line)
-	switch command {
-	case "PING":
+	parsed, err := parseWireLine(line)
+	if err != nil {
+		return true
+	}
+	switch message := parsed.(type) {
+	case *gempir.PingMessage:
 		bounded, cancel := context.WithTimeout(p.ctx, 5*time.Second)
-		err := p.write(bounded, s, "PONG "+strings.Join(params, " "))
+		err := p.write(bounded, s, "PONG :"+stripControlChars(message.Message))
 		cancel()
-		if err != nil {
-			return false
-		}
-	case "RECONNECT":
+		return err == nil
+	case *gempir.ReconnectMessage:
 		return false
-	case "001":
-		s.signalWelcome(nil)
-	case "NOTICE":
-		return s.handleNotice(line)
-	case "ROOMSTATE":
-		if len(params) > 0 {
-			s.answerRoom(twitch.ChannelKey(params[0]), nil)
+	case *gempir.RawMessage:
+		if message.RawType == "001" {
+			s.signalWelcome(nil)
 		}
+	case *gempir.NoticeMessage:
+		return s.handleNotice(message)
+	case *gempir.RoomStateMessage:
+		s.answerRoom(twitch.ChannelKey(message.Channel), nil)
 	}
 	return true
 }
@@ -344,11 +345,7 @@ func (p *Producer) handleServerLine(s *producerSession, line string) bool {
 // handleNotice reports whether to keep reading. A login-failure notice fails
 // registration and ends the session. Any other tagged notice for a room
 // still waiting on ROOMSTATE is Twitch refusing that JOIN.
-func (s *producerSession) handleNotice(line string) bool {
-	notice, ok := gempir.ParseMessage(line).(*gempir.NoticeMessage)
-	if !ok {
-		return true
-	}
+func (s *producerSession) handleNotice(notice *gempir.NoticeMessage) bool {
 	if isAuthNoticeText(notice.Message) {
 		s.signalWelcome(twitch.ErrAuthFailed)
 		return false

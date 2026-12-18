@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -113,23 +114,23 @@ func TestQuotaReservationsSpanProcesses(t *testing.T) {
 }
 
 func TestQuotaDeterministicWindowBoundaries(t *testing.T) {
-	path := accountJournalPath(t.TempDir(), "account")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), accountJournalName("account"))
 	start := fixedNow
 	for i := range 20 {
-		if limit, err := reserveRoleAt(path, fmt.Sprintf("channel%d", i), RoleNormal, time.Second, start); err != nil || retryAfter(limit) != 0 {
+		if limit, err := reserveRoleAt(state, fmt.Sprintf("channel%d", i), RoleNormal, time.Second, start); err != nil || retryAfter(limit) != 0 {
 			t.Fatalf("reserve %d delay %s err %v", i, retryAfter(limit), err)
 		}
 	}
-	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
+	if limit, err := reserveRoleAt(state, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
 		t.Fatalf("window before boundary delay %s err %v", retryAfter(limit), err)
 	}
-	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second)); err != nil || retryAfter(limit) != 0 {
+	if limit, err := reserveRoleAt(state, "new-channel", RoleNormal, time.Second, start.Add(30*time.Second)); err != nil || retryAfter(limit) != 0 {
 		t.Fatalf("window boundary delay %s err %v", retryAfter(limit), err)
 	}
-	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
+	if limit, err := reserveRoleAt(state, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second-time.Nanosecond)); err != nil || retryAfter(limit) != time.Nanosecond {
 		t.Fatalf("channel before boundary delay %s err %v", retryAfter(limit), err)
 	}
-	if limit, err := reserveRoleAt(path, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second)); err != nil || retryAfter(limit) != 0 {
+	if limit, err := reserveRoleAt(state, "new-channel", RoleNormal, time.Second, start.Add(31*time.Second)); err != nil || retryAfter(limit) != 0 {
 		t.Fatalf("channel boundary delay %s err %v", retryAfter(limit), err)
 	}
 }
@@ -207,17 +208,17 @@ func TestSendPermitCanonicalizesChannelKeys(t *testing.T) {
 		t.Fatalf("canonicalized spelling = %v, want ErrLimited", err)
 	}
 
-	path := accountJournalPath(t.TempDir(), "legacy")
+	state := testStateFile(t, filepath.Join(t.TempDir(), "state"), accountJournalName("legacy"))
 	legacy, err := json.Marshal(journal{
 		Permits: []permitRecord{{At: fixedNow, Channel: " #LegacyRoom ", Until: fixedNow.Add(time.Second), Role: RoleNormal}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, legacy, 0o600); err != nil {
+	if err := writeJournal(state, legacy); err != nil {
 		t.Fatal(err)
 	}
-	limit, err := reserveRoleAt(path, "legacyroom", RoleNormal, time.Second, fixedNow)
+	limit, err := reserveRoleAt(state, "legacyroom", RoleNormal, time.Second, fixedNow)
 	if err != nil || limit == nil || limit.Reason != ChannelPace {
 		t.Fatalf("reserveRoleAt against legacy spelling = %v, %v; want ChannelPace limit", limit, err)
 	}

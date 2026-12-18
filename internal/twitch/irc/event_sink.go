@@ -18,7 +18,13 @@ type connectionState struct {
 	connected     atomic.Bool
 	registrations atomic.Uint64
 	lastEventAt   atomic.Int64
+	malformed     atomic.Uint64
 }
+
+// MalformedLines counts lines from Twitch that the parser rejected, across
+// every session of the Client. Each was skipped and logged as
+// twitch.irc.malformed_line; the session kept reading.
+func (s *connectionState) MalformedLines() uint64 { return s.malformed.Load() }
 
 // observe tracks registration state from one event on its way past: Send
 // has no other way to know whether the socket is live. Every connect,
