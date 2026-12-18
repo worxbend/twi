@@ -19,8 +19,9 @@ import (
 // put it there.
 //
 // A nil error means the line was queued on a registered session. IRC never
-// confirms that Twitch accepted it. An invalid reply id or a full outbound
-// queue (twitch.ErrSendQueueFull) returns an error and leaves the session up.
+// confirms that Twitch accepted it. An invalid reply id, an action whose text
+// is a single cluster longer than the wire allows, or a full outbound queue
+// (twitch.ErrSendQueueFull) returns an error and leaves the session up.
 func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -51,6 +52,12 @@ func (c *Client) Send(ctx context.Context, message twitch.OutboundMessage) error
 		// dropped with the other controls; then wrap. Truncating here keeps
 		// the closing delimiter the wrapper just added.
 		wire = truncateChatMessage(actionWireText(wire))
+		if actionBody(wire) == "" {
+			// The text is a single cluster longer than the wire allows,
+			// and the cut dropped it whole: the bare wrapper would go
+			// out as an empty "/me" while Send reported success.
+			return errors.New("action text is too long to shorten without splitting a character")
+		}
 	}
 
 	// Replies count against the same allowance, but a reply to a different
@@ -88,6 +95,14 @@ func (c *Client) queueLine(channel, replyTo, wire string) error {
 // message, which is why sanitizeText lets them through.
 func actionWireText(text string) string {
 	return string(ctcpDelimiter) + "ACTION " + strings.TrimSpace(text) + string(ctcpDelimiter)
+}
+
+// actionBody is the text an action wire line carries inside its wrapper. A
+// cluster of combining marks can absorb the space after ACTION, so when the
+// cut drops that cluster the line is "\x01ACTION\x01" with no space.
+func actionBody(wire string) string {
+	body := strings.TrimPrefix(wire, string(ctcpDelimiter)+"ACTION")
+	return strings.TrimSpace(strings.TrimSuffix(body, string(ctcpDelimiter)))
 }
 
 // requireConnected refuses a send on a session that is not registered.

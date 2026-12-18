@@ -138,3 +138,38 @@ func TestSendTruncatesActionOnClusterBoundary(t *testing.T) {
 			got[max(0, len(got)-12):], want[len(want)-12:])
 	}
 }
+
+// TestSendRefusesActionWhoseBodyCannotBeCut covers a TUI "/me" whose text is
+// a single grapheme cluster longer than the wire allows: क् repeated (GB9c
+// joins the chain) or a base under a run of combining marks. The composer
+// accepts 500 runes, the CTCP wrapper pushes the wire text past the limit,
+// and the cut drops the cluster whole. Send must refuse the message rather
+// than queue an empty "\x01ACTION \x01" and report success. Marks alone also
+// absorb the space after ACTION, so the cut leaves "\x01ACTION\x01".
+func TestSendRefusesActionWhoseBodyCannotBeCut(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"virama chain":  strings.Repeat("\u0915\u094d", 248),
+		"combining run": "a" + strings.Repeat("\u0301", 495),
+		"marks only":    strings.Repeat("\u0301", 496),
+	}
+	for name, text := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			session := &fakeIRCSession{}
+			client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
+			if err != nil {
+				t.Fatalf("NewClient returned error: %v", err)
+			}
+			client.connected.Store(true)
+
+			err = client.Send(context.Background(), twitch.OutboundMessage{Channel: "example", Text: text, Action: true})
+			if err == nil || !strings.Contains(err.Error(), "too long") {
+				t.Fatalf("Send error = %v, want a too-long error for an action that cannot be cut on a cluster boundary", err)
+			}
+			if said := session.saidLines(); len(said) != 0 {
+				t.Fatalf("said %q, want nothing sent", said)
+			}
+		})
+	}
+}

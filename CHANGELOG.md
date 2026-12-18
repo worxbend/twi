@@ -770,7 +770,11 @@ report their build revision and `development` unless an explicit version is supp
 - A `/me` action whose wire text goes past Twitch's 500-character limit is
   cut between whole characters as the chat draws them. An Indic conjunct
   such as `क्ष` at the limit is dropped whole instead of being sent as `क्`
-  with a dangling virama.
+  with a dangling virama. When the whole text is a single character too
+  long to fit, such as a long chain of joined consonants or a letter under
+  hundreds of combining marks, the send fails with "action text is too
+  long to shorten without splitting a character" and the draft is kept,
+  instead of an empty `/me` going out and being echoed as sent.
 - An idle `twi consume --follow --cursor-file FILE` no longer rewrites and
   fsyncs its cursor file 10 times a second. It writes the cursor only when
   its position moves.

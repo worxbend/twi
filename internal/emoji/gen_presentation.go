@@ -7,6 +7,10 @@
 // To move to a newer Unicode version, replace testdata/emoji-data.txt with
 // https://www.unicode.org/Public/<version>/ucd/emoji/emoji-data.txt, then run
 // go generate ./internal/emoji and go test ./internal/emoji.
+//
+// emoji-data.txt and the table derived from it are Unicode Data Files under
+// the Unicode License v3; testdata/LICENSE-UNICODE carries its copyright and
+// permission notice (https://www.unicode.org/license.txt).
 package main
 
 import (
