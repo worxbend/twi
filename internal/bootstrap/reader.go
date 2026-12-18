@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/worxbend/twi/internal/cli"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/runtimeauth"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventsub"
@@ -167,10 +169,15 @@ func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Re
 	}
 	readerFactory := factory
 	factory = func(ctx context.Context) (chatservice.Reader, error) {
-		if err := manager.ValidateIfDue(ctx); err != nil {
-			return nil, err
+		err := manager.ValidateIfDue(ctx)
+		var reader chatservice.Reader
+		if err == nil {
+			reader, err = readerFactory(ctx)
 		}
-		return readerFactory(ctx)
+		if err != nil {
+			req.Logger.Log(ctx, "chat.reader.connect.failed", slog.String("transport", string(req.Transport)), debuglog.Err("error", err))
+		}
+		return reader, err
 	}
 	selected, err := twitch.ParseChannels(req.Channels)
 	if err != nil {
@@ -182,13 +189,18 @@ func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Re
 // readerAuth is the token manager of the reader req selects. req.Secrets,
 // when set, learns every token the manager can install before it installs
 // it, as the live chat's manager's sink does: a refresh grant's tokens and
-// the saved tokens another process wrote.
+// the saved tokens another process wrote. A reader opened with req.Session
+// uses the manager its chat's first reader built there.
 func (w wiring) readerAuth(cfg config.Config, credentialStatus credentials.Resolution, req cli.ReaderRequest) *runtimeauth.Manager {
 	required := []auth.Scope{auth.ScopeChatRead}
 	if req.Transport == automation.TransportEventSub {
 		required = []auth.Scope{auth.ScopeUserReadChat}
 	}
-	return w.newTokenManager(cfg, credentialStatus, req.Secrets, required...)
+	build := func() *runtimeauth.Manager { return w.newTokenManager(cfg, credentialStatus, req.Secrets, required...) }
+	if req.Session != nil {
+		return req.Session.Manager(build)
+	}
+	return build()
 }
 
 // readerReconnects is the reconnect budget of the reader req selects. An

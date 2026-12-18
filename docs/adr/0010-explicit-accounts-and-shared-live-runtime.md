@@ -85,10 +85,16 @@ the next refresh after the sender's first one. The sender shares the
 session's manager only when it sends as the session's account and credential
 resolution. Where the sender resolves an account of its own, as on
 `chat --history`, it keeps its own manager, as before. The delivery checks
-`user:write:chat` (or `chat:edit` for IRC sends) itself, because the chat
-manager requires only the scopes chat reads with. `credentials.Holder`, which
-copied refreshed tokens between the IRC transport and the Helix clients, is
-removed.
+`user:write:chat` (or `chat:read` and `chat:edit` for IRC sends) itself,
+because the chat manager requires only the scopes chat reads with.
+`credentials.Holder`, which copied refreshed tokens between the IRC transport
+and the Helix clients, is removed.
+
+`twi chat --transport eventsub` has one manager too. Its first reader builds
+it into the chat's `cli.SessionAuth` (`ReaderRequest.Session`); the readers a
+manual reconnect opens and the `--allow-send` sender, which sends as the same
+account, use that one instead of building their own over the same refresh
+token.
 
 The reconnect budget is a per-consumer setting, not a property of the shared
 runtime. `chatservice.Config.MaxReconnects` defaults to five attempts, which
@@ -97,4 +103,8 @@ uses them up, and their service manager restarts them. The terminal UI, IRC
 and EventSub alike, passes `math.MaxInt` and reconnects with the same backoff,
 capped at 16 s, until the user quits; it no longer needs a manual reconnect
 after a longer outage. An authentication failure or a reader's terminal error
-still ends the session at once, whatever the budget.
+still ends the session at once, whatever the budget. While the TUI keeps
+reconnecting, its status line does not say why an attempt failed, so its debug
+log records each failed attempt of the EventSub reader
+(`chat.reader.connect.failed`), as it records the IRC transport's
+(`twitch.irc.connect.failed`).

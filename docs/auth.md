@@ -92,10 +92,10 @@ headless commands fail rather than claim durable rotation. The IRC compatibility
 path may retain active tokens in memory while reporting its persistence warning.
 Explicit environment credentials stay in memory and do not overwrite saved
 accounts. Refresh never writes tokens back to `.env` or flat config automatically.
-A live IRC `twi chat` keeps one copy of those tokens for the whole session:
-its IRC connections, its Twitch API features and an `--allow-send` sender
-share it, so a refresh token Twitch rotates for one is the one the others use
-next.
+A live `twi chat` keeps one copy of those tokens for the whole session: an
+`--allow-send` sender shares it with the IRC connections and Twitch API
+features, or with the EventSub readers, so a refresh token Twitch rotates for
+one is the one the others use next.
 
 If refresh fails, the user-facing error remains redacted and tells you to verify username, OAuth token, and `chat:read`.
 

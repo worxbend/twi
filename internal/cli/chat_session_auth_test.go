@@ -74,6 +74,36 @@ func TestLiveChatSharesOneTokenManager(t *testing.T) {
 	}
 }
 
+// GAP2-2 on `twi chat --transport eventsub --allow-send`: every reader the
+// TUI opens holds its token manager in one SessionAuth, and the sender, of
+// the same account, gets the manager the first reader built there.
+// bootstrap's TestEventSubChatReadersAndSenderShareOneManager pins what
+// sharing it fixes.
+func TestEventSubChatSenderSharesTheReaderManager(t *testing.T) {
+	t.Parallel()
+	r := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=client", "TWI_TWITCH_OAUTH_TOKEN=oauth:sessiontoken")
+	var read, delivered *runtimeauth.Manager
+	r.newReader = func(cfg config.Config, _ credentials.Resolution, req ReaderRequest) (*chatservice.Service, error) {
+		if req.Session == nil {
+			return nil, errors.New("the TUI's reader request holds no token manager")
+		}
+		read = req.Session.Manager(func() *runtimeauth.Manager {
+			return runtimeauth.New(runtimeauth.Config{Credentials: cfg.Twitch.TokenCredentials()})
+		})
+		return chatservice.New(chatservice.Config{Channels: twitchtest.MustChannels("alpha"), Factory: func(context.Context) (chatservice.Reader, error) { return joinOnlyReader{}, nil }})
+	}
+	r.openDelivery = func(_ context.Context, _ config.Config, _ credentials.Resolution, settings DeliverySettings) (*producer.Service, error) {
+		delivered = settings.Session
+		return nil, errors.New("delivery stopped by test")
+	}
+
+	run := runCLI(t, r, "chat", "--transport", "eventsub", "--allow-send", "--config", filepath.Join(t.TempDir(), "missing.toml"), "--channel", "alpha")
+
+	if read == nil || delivered != read {
+		t.Fatalf("token managers: reader %p, delivery %p; want one (code %d, stderr %q)", read, delivered, run.code, run.stderr)
+	}
+}
+
 // RUN-6: only the TUI's EventSub reader asks for the interactive reconnect
 // budget. consume and record keep the headless one.
 func TestOnlyTheChatReaderReconnectsUntilQuit(t *testing.T) {

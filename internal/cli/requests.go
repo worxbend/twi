@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"sync"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/credentials"
+	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/runtimeauth"
 )
 
@@ -19,7 +21,12 @@ import (
 //
 // Interactive marks the TUI's reader: it reconnects until the user quits,
 // where a headless reader gives up after chatservice's default budget and
-// its command exits (ADR 0010).
+// its command exits (ADR 0010). Logger, the TUI's debug log, records each
+// connection attempt that fails, whose cause the TUI does not show while it
+// keeps reconnecting.
+//
+// Session, when not nil, holds the token manager of the TUI the reader reads
+// for: every reader opened with it uses the one manager the first built.
 type ReaderRequest struct {
 	Account        string
 	Channels       []string
@@ -29,6 +36,37 @@ type ReaderRequest struct {
 	AllowPartial   bool
 	Interactive    bool
 	Secrets        credentials.SecretSink
+	Logger         debuglog.Logger
+	Session        *SessionAuth
+}
+
+// SessionAuth holds the one token manager of a chat over a reader. The chat's
+// first reader builds it; the readers a reconnect opens and the --allow-send
+// delivery (DeliverySettings.Session) use that same manager, so a refresh any
+// of them makes is the token all of them use next. Twitch spends a refresh
+// token when it rotates it, so a second manager over the same one would fail
+// its next refresh (ADR 0010). The zero value holds none.
+type SessionAuth struct {
+	mu      sync.Mutex
+	manager *runtimeauth.Manager
+}
+
+// Manager returns the held token manager, first holding the one build
+// returns when there is none yet. It is safe for concurrent use.
+func (a *SessionAuth) Manager(build func() *runtimeauth.Manager) *runtimeauth.Manager {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.manager == nil {
+		a.manager = build()
+	}
+	return a.manager
+}
+
+// held is the token manager a reader built, nil before one has.
+func (a *SessionAuth) held() *runtimeauth.Manager {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.manager
 }
 
 // dataOptions are the flags every data command shares.

@@ -262,9 +262,10 @@ for their service manager to restart them), while the TUI reconnects with
 backoff capped at 16 s until the user quits. An authentication failure or a
 terminal reader error ends either at once. `internal/runtimeauth` validates
 capability scopes and coordinates token rotation using private account locks.
-A live IRC chat has one token manager, built by bootstrap and shared by its
-IRC connections, its Helix features and the `--allow-send` sender, so a
-single-use refresh token one of them rotates is the one the others use next. `internal/sendquota`
+A live chat has one token manager, built by bootstrap and shared by the
+`--allow-send` sender and the chat's IRC connections and Helix features, or
+its EventSub readers, so a single-use refresh token one of them rotates is
+the one the others use next. `internal/sendquota`
 reserves global/account and canonical channel permits before producer/TUI sends.
 `internal/history/sqlite` owns private SQLite WAL transactions, deduplication, retention,
 moderation redaction, coverage, and opaque cursors. `internal/automation` owns

@@ -184,8 +184,9 @@ Known compromises:
   flows (`LoginService` is not extracted yet).
   Amendment 2026-12-18 (MT-09): `credentials.Holder` is removed. A live
   chat's credentials are its one `runtimeauth.Manager`, which bootstrap
-  builds (`cli.Dependencies.NewChatAuth`, ADR 0010) and which its IRC
-  transports, Helix features and `--allow-send` delivery share.
+  builds (`cli.Dependencies.NewChatAuth`, or an EventSub chat's first
+  reader into `cli.SessionAuth`, ADR 0010) and which its transports or
+  readers, Helix features and `--allow-send` delivery share.
   `credentials.SecretSink` stays: the managers bootstrap builds learn every
   token they install through it, and `credentials` still does not import
   `debuglog`. `auth.Credential.WithRotatedTokens`, which only the holder
@@ -206,9 +207,12 @@ Amendment 2026-11-29 (T-132), as built:
   producer delivery (`OpenDelivery`), the live IRC transport
   (`NewChatTransport`), the chat UI's Helix features
   (`NewLiveClientOptions`), the token validator, the system notifier and
-  the history store openers. MT-09 added the live chat's token manager
-  (`NewChatAuth`), which `NewChatTransport`, `NewLiveClientOptions` and a
-  live chat's `OpenDelivery` then take. `HistoryReadStore` and `HistoryWriteStore` are
+  the history store openers. MT-09 added the live IRC chat's token manager
+  (`NewChatAuth`): `NewChatTransport` takes the manager,
+  `NewLiveClientOptions` takes its `Token`, and the chat's `OpenDelivery`
+  receives it as `DeliverySettings.Session`. An EventSub chat's `NewReader`
+  builds its manager into `ReaderRequest.Session`, and its `OpenDelivery`
+  receives that one. `HistoryReadStore` and `HistoryWriteStore` are
   cli-owned interfaces over the `history` ports. `cmd/twi` runs
   `cli.New(bootstrap.Dependencies(environ)).RunContext(ctx, process)` with
   one `os.Environ()` for both.

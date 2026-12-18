@@ -190,6 +190,45 @@ func TestHeadlessIRCRefreshReportsAccurateRefreshTokenUpdatedAcrossRefreshes(t *
 	}
 }
 
+// The TUI's reader reconnects until the user quits and shows no cause while
+// it does, so the chat's debug log records, redacted, why each connection
+// attempt failed.
+func TestReaderLogsEachFailedConnection(t *testing.T) {
+	t.Parallel()
+	const token = "readeraccessfixture"
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /validate", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"client_id":"client","login":"reader","user_id":"1","scopes":["user:read:chat"],"expires_in":3600}`)
+	})
+	mux.HandleFunc("GET /helix", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"status":404,"message":"no user for `+token+`"}`, http.StatusNotFound)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	w := testState(t)
+	w.endpoints.oauthValidate, w.endpoints.helix = server.URL+"/validate", server.URL+"/helix"
+	cfg := config.Default()
+	cfg.Twitch = config.TwitchConfig{Username: "reader", ClientID: "client", OAuthToken: "oauth:" + token}
+	var buf bytes.Buffer
+	logger := debuglog.New(&buf, debuglog.Options{Enabled: true, Secrets: []secret.Secret{cfg.Twitch.OAuthToken, token}})
+	service, err := w.newDataReader(cfg, credentials.Resolution{}, cli.ReaderRequest{Channels: []string{"alpha"}, Transport: automation.TransportEventSub, ConnectTimeout: time.Second, Interactive: true, Logger: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.Run(t.Context()); err == nil {
+		t.Fatal("Run succeeded; want the user lookup's failure")
+	}
+
+	log := buf.String()
+	if !strings.Contains(log, `"event":"chat.reader.connect.failed"`) || !strings.Contains(log, `"transport":"eventsub"`) || !strings.Contains(log, "HTTP 404") {
+		t.Error("debug log does not record the failed EventSub connection and its cause")
+	}
+	if strings.Contains(log, token) {
+		t.Error("debug log contains the access token unredacted")
+	}
+}
+
 func TestEventSubFactoryClassifiesHelixAuthFailures(t *testing.T) {
 	t.Parallel()
 	scopes, _ := auth.CapabilityScopes("moderation-read")

@@ -41,7 +41,7 @@ func newRotatingTwitch(t *testing.T) (*rotatingTwitch, twitchEndpoints) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", fake.grant)
 	mux.HandleFunc("GET /validate", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"client_id":"client","login":"viewer","user_id":"1","scopes":["chat:read","chat:edit","user:write:chat"],"expires_in":3600}`)
+		fmt.Fprint(w, `{"client_id":"client","login":"viewer","user_id":"1","scopes":["chat:read","chat:edit","user:read:chat","user:write:chat"],"expires_in":3600}`)
 	})
 	mux.HandleFunc("GET /helix", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"data":[{"id":"room","login":"alpha"}]}`)
@@ -138,6 +138,65 @@ func TestLiveChatSenderRefreshReachesTheNextIRCConnection(t *testing.T) {
 	}
 	if got := session.Token(); got != "oauth:access-2" {
 		t.Fatalf("the Helix features read %q, want the IRC refresh's oauth:access-2", got)
+	}
+}
+
+// GAP2-2 on `twi chat --transport eventsub --allow-send`: the EventSub
+// reader and the sender each built a token manager over the same
+// environment refresh token, and ctrl+r built the reader another, so the
+// first refresh spent the token the others still held. The chat's
+// SessionAuth holds its first reader's manager now: a reconnect's reader and
+// the sender use it, so the reader's next refresh redeems the token the
+// sender's refresh rotated.
+func TestEventSubChatReadersAndSenderShareOneManager(t *testing.T) {
+	t.Parallel()
+	twitchFake, endpoints := newRotatingTwitch(t)
+	w := testState(t)
+	w.endpoints = endpoints
+	cfg := environmentChat()
+	ctx := t.Context()
+	session := &cli.SessionAuth{}
+	req := cli.ReaderRequest{Channels: cfg.Chat.DefaultChannels, Transport: automation.TransportEventSub, ConnectTimeout: time.Second, Interactive: true, Session: session}
+	held := func() *runtimeauth.Manager {
+		return session.Manager(func() *runtimeauth.Manager {
+			t.Fatal("no reader built the chat's token manager")
+			return nil
+		})
+	}
+	first, err := w.newDataReader(cfg, credentials.Resolution{}, req)
+	if err != nil {
+		t.Fatalf("first reader: %v", err)
+	}
+	reader := held()
+	sender, err := w.newProducerDelivery(ctx, cfg, credentials.Resolution{}, cli.DeliverySettings{Transport: automation.TransportHelix, Auth: automation.AuthorizationUser, Rate: cli.RateWait,
+		RequestTimeout: time.Second, ConnectTimeout: time.Second, Session: reader})
+	if err != nil {
+		t.Fatalf("sender setup: %v", err)
+	}
+	t.Cleanup(func() { _ = sender.Close() })
+
+	// The starting token has expired: the send refreshes once and resends.
+	if receipt, outcome := sender.Deliver(ctx, producer.Message{Channel: "alpha", Text: "hi"}); outcome != producer.OutcomeSent {
+		t.Fatalf("send outcome %d, receipt %+v; want sent after one refresh", outcome, receipt)
+	}
+	second, err := w.newDataReader(cfg, credentials.Resolution{}, req)
+	if err != nil {
+		t.Fatalf("reconnect's reader: %v", err)
+	}
+	// Only the sender validated a manager: a reader over another one would
+	// know no identity.
+	if held() != reader || first.Identity().Login != "viewer" || second.Identity().Login != "viewer" {
+		t.Fatalf("reader identities %q and %q; want both readers on the sender's validated manager", first.Identity().Login, second.Identity().Login)
+	}
+	if got := reader.Token(); got != "oauth:access-1" {
+		t.Fatalf("the chat's manager holds %q, want the sender's oauth:access-1", got)
+	}
+
+	if err := reader.Refresh(ctx); err != nil || reader.Token() != "oauth:access-2" {
+		t.Fatalf("reader refresh after the sender's = %q, %v; want oauth:access-2 from the rotated refresh token", reader.Token(), err)
+	}
+	if refused := twitchFake.refusedGrants(); refused != 0 {
+		t.Fatalf("Twitch refused %d grants for a spent refresh token, want none", refused)
 	}
 }
 

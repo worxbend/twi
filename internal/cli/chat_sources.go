@@ -106,7 +106,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 	defer func() { _ = source.Close() }()
 	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), SourceDetail: "local history"})
 	if opts.allowSend {
-		sender, code := r.chatSender(ctx, cfg, opts.account, session)
+		sender, code := r.chatSender(ctx, cfg, opts.account, nil, session)
 		if sender == nil {
 			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
@@ -147,8 +147,11 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 			result = exitLocalIO
 		}
 	}()
+	// Every reader the TUI opens and its --allow-send sender, which sends as
+	// the same account, share the first reader's token manager (ADR 0010).
+	chatAuth := &SessionAuth{}
 	source, err := livechat.NewServiceSource(ctx, func(parent context.Context) (*chatservice.Service, error) {
-		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: dataflags.DefaultConnectTimeout, Interactive: true, Secrets: session})
+		return r.openReader(parent, ReaderRequest{Account: opts.account, Channels: cfg.Chat.DefaultChannels, ConfigPath: opts.configPath, Transport: opts.transport, ConnectTimeout: dataflags.DefaultConnectTimeout, Interactive: true, Secrets: session, Logger: logger, Session: chatAuth})
 	}, opts.transport, recorder)
 	if err != nil {
 		session.fail(ctx, "", err)
@@ -160,7 +163,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)})
 	if opts.allowSend {
-		sender, code := r.chatSender(ctx, cfg, opts.account, session)
+		sender, code := r.chatSender(ctx, cfg, opts.account, chatAuth.held(), session)
 		if sender == nil {
 			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
@@ -249,19 +252,20 @@ func (s *acknowledgedSender) Send(ctx context.Context, request livechat.SendRequ
 }
 
 // chatSender loads the saved credentials of account into a copy of cfg and
-// builds the acknowledged sender over its own token manager. session learns
-// the loaded credentials and every token the sender's refreshes install, so
-// its debug log and stderr redact them. It reports failures on stderr: a
+// builds the acknowledged sender over shared, the chat's token manager for
+// that account, or over its own when shared is nil. session learns the
+// loaded credentials and every token the sender's refreshes install, so its
+// debug log and stderr redact them. It reports failures on stderr: a
 // credential load is local storage on every chat path; sender setup keeps the
 // producer class.
-func (r *runner) chatSender(ctx context.Context, cfg config.Config, account string, session *chatSessionLog) (*acknowledgedSender, exitCode) {
+func (r *runner) chatSender(ctx context.Context, cfg config.Config, account string, shared *runtimeauth.Manager, session *chatSessionLog) (*acknowledgedSender, exitCode) {
 	status, err := r.applyAccountCredentials(ctx, &cfg, account)
 	session.learnCredentials(cfg.Twitch)
 	if err != nil {
 		session.report("load credentials", err)
 		return nil, exitLocalIO
 	}
-	sender, err := r.newAcknowledgedSender(ctx, sendAccount{cfg: cfg, status: status}, session)
+	sender, err := r.newAcknowledgedSender(ctx, sendAccount{cfg: cfg, status: status, session: shared}, session)
 	if err != nil {
 		session.report("", err)
 		return nil, classifyProducerError(err)

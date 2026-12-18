@@ -797,17 +797,19 @@ report their build revision and `development` unless an explicit version is supp
   they were stripped, so twi wrote `[x]` and read `x`. A quoted
   `default_channels = "[alpha, beta]"` still reads as the channels `alpha`
   and `beta`, because a channel name cannot hold a bracket.
-- A long `twi chat --allow-send` session over IRC with environment
-  credentials no longer fails its second token refresh. The sender refreshed
-  the single-use refresh token with a manager of its own, so the next refresh
-  by the IRC connection was refused. The connection, the Twitch API features
-  and the sender now share one token manager.
+- A long `twi chat --allow-send` session with environment credentials, over
+  IRC or `--transport eventsub`, no longer fails its second token refresh.
+  The sender refreshed the single-use refresh token with a manager of its
+  own, so the next refresh by the chat connection was refused. The chat's
+  connections, its Twitch API features and the sender now share one token
+  manager, as do the EventSub readers a manual reconnect opens.
 - `twi chat` and `twi chat --record-history` recover on their own after a
   network outage longer than about 8 s. They gave up after five reconnect
   attempts and needed `ctrl+r`; they now keep reconnecting, with the backoff
   still capped at 16 s, until you quit. An authentication failure still ends
   the session at once, and `consume` and `record` still exit 4 after five
-  failed reconnects.
+  failed reconnects. With `--debug-log`, `twi chat --transport eventsub` logs
+  why each reconnect attempt failed (`chat.reader.connect.failed`).
 - `twi doctor --account NAME` with no saved credentials for that account
   suggests `twi login --account NAME` instead of `twi login`.
 - Idle pane frames and the idle composer frame no longer vanish on light
