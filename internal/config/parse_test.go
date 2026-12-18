@@ -120,6 +120,36 @@ func TestQuotedValueRoundTripsThroughCommentStripAndTrim(t *testing.T) {
 	}
 }
 
+// trimValue keeps the brackets of a quoted value, but a channel name cannot
+// hold a bracket, so a quoted list in brackets still loads as its channels.
+func TestLoadReadsBracketedChannelListQuotedOrNot(t *testing.T) {
+	for _, value := range []string{
+		`"[alpha, beta]"`, `'[alpha, beta]'`, `"['alpha', 'beta']"`, `[alpha, beta]`, `["alpha", "beta"]`,
+	} {
+		t.Run(value, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte("default_channels = "+value+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(nil, Overrides{ConfigPath: path})
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			channels, err := cfg.Chat.Channels()
+			if err != nil {
+				t.Fatalf("Channels: %v", err)
+			}
+			got := make([]string, 0, len(channels))
+			for _, channel := range channels {
+				got = append(got, channel.String())
+			}
+			if want := []string{"alpha", "beta"}; !slices.Equal(got, want) {
+				t.Fatalf("Channels = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // A multi-line TOML array used to fail on its second line with "expected
 // key = value", which does not say what is wrong.
 func TestLoadRejectsMultiLineArray(t *testing.T) {

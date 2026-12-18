@@ -781,10 +781,12 @@ report their build revision and `development` unless an explicit version is supp
   fsyncs its cursor file 10 times a second. It writes the cursor only when
   its position moves.
 - A display toggle or theme picker change in `twi chat` saves only the UI
-  keys to `config.toml`. Before, the save also wrote `default_channels`,
-  `twitch_client_id` and `twitch_username` with the session's values, so a
-  one-off `--channel` or a client ID or login set only in the environment
-  overwrote the file, and an edit made to the file while chat ran was undone.
+  keys to `config.toml`. Each still gets the session's value, a `TWI_*`
+  override of a UI key such as `TWI_THEME_NAME` included. Before, the save
+  also wrote `default_channels`, `twitch_client_id` and `twitch_username`
+  with the session's values, so a one-off `--channel` or a client ID or
+  login set only in the environment overwrote the file, and an edit made to
+  one of those keys while chat ran was undone.
 - A multi-line array in `config.toml` fails on the line that opens it with
   "multi-line arrays are not supported; write the list on one line" instead
   of "expected key = value" on the next. A dotted key such as
@@ -792,7 +794,9 @@ report their build revision and `development` unless an explicit version is supp
   keys are not supported".
 - A quoted config value that looks like a list, such as
   `twitch_username = "[x]"`, keeps its brackets when it is read back. Before,
-  they were stripped, so twi wrote `[x]` and read `x`.
+  they were stripped, so twi wrote `[x]` and read `x`. A quoted
+  `default_channels = "[alpha, beta]"` still reads as the channels `alpha`
+  and `beta`, because a channel name cannot hold a bracket.
 - A long `twi chat --allow-send` session over IRC with environment
   credentials no longer fails its second token refresh. The sender refreshed
   the single-use refresh token with a manager of its own, so the next refresh

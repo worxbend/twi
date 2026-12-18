@@ -170,9 +170,15 @@ func trimValue(value string) string {
 	if isQuoted(value) {
 		return trimQuotePair(value)
 	}
+	return trimBracketPair(value)
+}
+
+// trimBracketPair removes one surrounding "[" and "]" pair, if value has
+// both.
+func trimBracketPair(value string) string {
 	if inner, ok := strings.CutPrefix(value, "["); ok {
 		if trimmed, ok := strings.CutSuffix(inner, "]"); ok {
-			value = trimmed
+			return trimmed
 		}
 	}
 	return value
@@ -206,11 +212,15 @@ func trimQuotePair(value string) string {
 	return value[1 : len(value)-1]
 }
 
+// splitList reads a list of channels. It drops one pair of brackets around
+// the list, which trimValue keeps on a quoted value: a channel name cannot
+// hold a bracket, so default_channels = "[alpha, beta]" means alpha and beta,
+// quoted or not.
 func splitList(value string) []string {
 	if strings.TrimSpace(value) == "" {
 		return nil
 	}
-	parts := splitListItems(value)
+	parts := splitListItems(trimBracketPair(value))
 	for i := range parts {
 		parts[i] = trimQuotePair(strings.TrimSpace(parts[i]))
 	}

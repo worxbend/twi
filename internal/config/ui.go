@@ -164,10 +164,12 @@ func (c Config) Shell() ShellSettings {
 }
 
 // PreferencesFile saves UI preferences to the config file at Config.Path.
-// A save rewrites only the UI preference keys. Every other line, channels,
-// account and credentials included, stays as the file has it, so a one-off
-// --channel, an environment-only value or an edit made to the file since
-// the config was loaded is never overwritten.
+// A save rewrites only the UI preference keys, each with the value the
+// session holds, which includes a TWI_* override of a UI key. Every other
+// line, channels, account and credentials included, stays as the file has
+// it, so a one-off --channel, an environment value for a non-UI key or an
+// edit made to a non-UI key since the config was loaded is never
+// overwritten.
 type PreferencesFile struct {
 	path string
 }

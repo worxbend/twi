@@ -83,6 +83,25 @@ func TestPreferencesFileSaveKeepsAConcurrentEditToANonUIKey(t *testing.T) {
 	assertSavedOnlyUIKeys(t, saved, "twitch_username = \"second\"\ndefault_channels = \"beta\"\ntheme_name = \"nord\"\n")
 }
 
+// A save writes each UI key with the session's value, and that value
+// includes a TWI_* override of a UI key: docs/config.md says so.
+func TestPreferencesFileSaveWritesTheSessionValueOfAUIKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeTestConfig(t, path, "theme_name = \"claude\"\nmessage_layout = \"inline\"\n")
+	cfg, err := Load([]string{"TWI_THEME_NAME=nord"}, Overrides{ConfigPath: path})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	prefs := cfg.UI
+	prefs.FullUsername = true
+	if err := cfg.PreferencesFile().Save(prefs); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	saved := readTestConfig(t, path)
+	assertSavedOnlyUIKeys(t, saved, "theme_name = \"nord\"\nmessage_layout = \"inline\"\n")
+}
+
 // assertSavedOnlyUIKeys checks that saved starts with kept, byte for byte,
 // and that every key line after that is a UI preference.
 func assertSavedOnlyUIKeys(t *testing.T, saved, kept string) {

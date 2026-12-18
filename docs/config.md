@@ -261,7 +261,9 @@ this subset:
 - Booleans are `true` or `false`. The pane widths and `scrollback_limit` are
   whole numbers.
 - `default_channels` takes a comma-separated string (`"alpha,beta"`) or an
-  unquoted array on one line (`["alpha", "beta"]`).
+  unquoted array on one line (`["alpha", "beta"]`). A channel name cannot
+  hold a bracket, so a quoted list in brackets (`"[alpha, beta]"`) is read
+  as the same channels.
 - An unknown key is ignored, so a config written by a newer twi still loads
   in an older one.
 
@@ -459,7 +461,7 @@ Current behavior:
 - Load username and OAuth token from env/config and saved credentials on
   supported Unix platforms.
 - Load channel names from `--channel`/`--channels`, `TWI_DEFAULT_CHANNELS`, or config. Channels opened later from `/channels` are session-only and are not written back to config.
-- Save display toggles and theme picker changes made in the TUI to `config.toml`. Runtime UI changes write only the UI keys: `default_channels`, the account keys and every other line stay as the file has them, so a `--channel` flag or an environment value is never written back.
+- Save display toggles and theme picker changes made in the TUI to `config.toml`. Runtime UI changes write only the UI keys, each with the session's current value, including a value set by a `TWI_*` UI variable such as `TWI_THEME_NAME`. `default_channels`, the account keys and every other line stay as the file has them, so a `--channel` flag or an environment value for a non-UI key is never written back.
 - Load animation mode.
 - Load avatar mode (`off` or `initials`).
 - Load debug logging controls from config/env/CLI and write redacted JSON debug
