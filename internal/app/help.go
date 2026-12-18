@@ -64,7 +64,7 @@ func helpRows(m shellModel, height int) []chrome.HelpRow {
 		if context := keyContextFor(m.overlays.active, m.activeTab, m.focus); context != widget.KeyContextGlobal {
 			return []chrome.HelpRow{{Entries: widget.ContextHelpEntries(context)}}
 		}
-		return []chrome.HelpRow{{Entries: widget.CompactFooter, Badge: source}}
+		return []chrome.HelpRow{{Entries: widget.CompactFooter, Badge: source, BadgePriority: widget.SourceBadgePriority}}
 	}
 	groups := []widget.KeyGroup{widget.KeyGroupChat, widget.KeyGroupChannels, widget.KeyGroupView, widget.KeyGroupSession, widget.KeyGroupDisplay}
 	rows := make([]chrome.HelpRow, len(groups))

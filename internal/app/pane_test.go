@@ -54,7 +54,7 @@ func TestRenderPaneMatchesLipgloss(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rail, frame := model.theme.Accent, model.theme.Border
+			rail, frame := model.theme.Accent, model.theme.tokens.Border
 			if tc.spec.focused {
 				frame = rail
 			}
@@ -273,7 +273,7 @@ func TestPaneTitleLinePreservesResponsiveWidth(t *testing.T) {
 				title:   "A deliberately long Unicode title · #δοκιμή",
 				accent:  model.theme.Accent,
 				focused: focused,
-			}, model.theme.Success, model.theme.Border)
+			}, model.theme.Success, model.theme.tokens.Border)
 			if got := lipgloss.Width(line); got != width {
 				t.Fatalf("title width at width=%d focused=%v = %d, want %d: %q", width, focused, got, width, ansi.Strip(line))
 			}

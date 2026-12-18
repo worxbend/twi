@@ -9,16 +9,19 @@ import (
 )
 
 // HelpRow is one row of the help bar: key hints from the left, and Badge,
-// such as the chat source, as a pill flush right.
+// such as the chat source, as a pill flush right. BadgePriority ranks the
+// badge among the hints as HelpEntry.Priority does; zero ranks it below
+// every hint.
 type HelpRow struct {
-	Entries []widget.HelpEntry
-	Badge   string
+	Entries       []widget.HelpEntry
+	Badge         string
+	BadgePriority int
 }
 
 // RenderHelpBar draws rows, each exactly width cells on the surface: every
 // hint a keycap and a quiet label, the badge a pill on the raised fill. A
-// row too narrow for all of them leaves hints out whole, lowest priority
-// first, and the badge before any hint, so a hint is never cut.
+// row too narrow for all of them leaves hints and the badge out whole,
+// lowest priority first, so a hint is never cut.
 func RenderHelpBar(rows []HelpRow, width int, tokens theme.Tokens) string {
 	style := StripStyle{Background: tokens.Surface, Separator: tokens.Faint}
 	lines := make([]string, len(rows))
@@ -36,7 +39,11 @@ func helpSegments(row HelpRow, tokens theme.Tokens) []Segment {
 	}
 	if row.Badge != "" {
 		pill := widget.Run{Text: " " + row.Badge + " ", Foreground: tokens.Text, Background: tokens.SurfaceHi}
-		segments = append(segments, Segment{Runs: []widget.Run{pill}, Priority: minPriority(row.Entries) - 1, Zone: ZoneRight, Pill: true})
+		priority := row.BadgePriority
+		if priority == 0 {
+			priority = minPriority(row.Entries) - 1
+		}
+		segments = append(segments, Segment{Runs: []widget.Run{pill}, Priority: priority, Zone: ZoneRight, Pill: true})
 	}
 	return segments
 }

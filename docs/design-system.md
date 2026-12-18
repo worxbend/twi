@@ -20,7 +20,7 @@ every component styles from:
 | `MutedText` / `HintText` | Secondary text that clears 4.5:1 on the page: clocks, author meta, placeholders, quiet rows (`MutedText`); status labels and help labels (`HintText`). |
 | `AccentText` / `SuccessText` / `WarningText` / `ErrorText` | The semantic hues corrected to clear 4.5:1 as text on `Background` and `Surface`. The solid fills keep the raw hues. |
 | `Accent` / `AccentSoft` / `OnAccent` | Accent hue, its washed-into-surface selection fill, and guaranteed-readable text on the accent itself. |
-| `Border` / `BorderSoft` | Frames and quiet dividers. |
+| `Border` / `BorderSoft` | Frames and quiet dividers. `Border` is the palette border walked toward the foreground until it clears 1.2:1 on `Canvas`, so a frame never vanishes where a light scheme's border sits on the darkened canvas; a border that already clears keeps its exact color (`TestBorderClearsFrameContrastOnCanvas`). |
 | `Success` / `Warning` / `Error` / `Info` | Semantic state hues for solid pills, each with an `On*` readable partner. `Info` intentionally rides the accent hue. |
 | `Selection` / `SelectionText` | Background of the highlighted row in any list (the accent wash) and the text on it. |
 | `EmoteChip` / `EmoteOnChip` | The wash behind an emote when `highlight_emotes` is on, and the emote text on it. Emoji never get a chip. |
@@ -112,9 +112,9 @@ another file:
 - `chrome.RenderHelpBar` (`internal/app/chrome/helpbar.go`) — help rows of
   keycap + quiet `HintText` label hints from the `widget.KeyBindings` table
   (`widget.HelpEntry`, each with a priority), and an optional badge pill flush
-  right (the chat source, `Text` on `SurfaceHi`). A row too narrow for
-  every hint leaves out whole hints, lowest priority first, and the badge
-  before any hint; a hint is never cut.
+  right (the chat source, `Text` on `SurfaceHi`) ranked among them. A row
+  too narrow for every hint leaves out whole hints and the badge, lowest
+  priority first; a hint is never cut.
 - `chrome.ComposerCard` / `chrome.ReplyChip` (`internal/app/chrome/composer.go`)
   — the composer's rounded input card and its reply chip; `widget.MentionChips`
   (`mention_strip.go`) gives the @mention suggestions as chips for the card's
@@ -173,9 +173,11 @@ another file:
 - **Chat messages** — one card per run of messages from one author: a
   `▎` accent bar in the author's identity color (the accent gradient for
   authorless notices, shimmering while a message arrives) over a surface
-  tinted toward it, a blank gap row between authors, and the author named
+  tinted toward it, a blank gap row between authors (never the pane's
+  first row, where the row above it shows instead), and the author named
   once (the grouped header, or the first inline row; continuations show
-  only the clock). Emoji draw as plain glyphs; emotes get a chip at their
+  only the clock). A grouped header too wide for its row breaks between its
+  author meta parts and leaves out the ` · ` at the break. Emoji draw as plain glyphs; emotes get a chip at their
   own width.
 - **Channel sidebar** — one row per open channel, `▌ ● #channel   3 `. The
   active channel is a full-width selection-token row with an accent `▌`
@@ -292,7 +294,7 @@ once per theme.
 | Panes | From 100 columns a one-column gutter separates the panes; below that they touch. The side panes give way so chat keeps 32 columns. A pane title too long for its frame leaves out its trailing ` · ` parts whole, the last first (`Chat · #alpha · 6 chatters`, then `Chat · #alpha`, then `Chat`); only a first part that still does not fit ends in `…`. |
 | Tab bar | Full labels and the chip, then number-only pills and the chip, then the chip without `@user`, then the active pill and `#channel`, then `#channel` cut with `…` (down to 3 cells), then the active pill alone. A label is never clipped. |
 | Status bar | Segments drop whole, lowest priority first, and a lower one never outlives a higher one: telemetry goes first (anim, fps, chat rate, cpu, mem), the connection state, a history error and the clear prompt last. Only free-text segments (notices, send status, connection detail, the filter and notification summaries, a history error, the clear prompt) are cut, with `…`, down to 12 cells; the last segment left is cut down to 2. |
-| Help bar | Whole hints by priority (`?` first, then `q`, `ctrl+p`, `i/o`, `r`, …); a wide hint gives way to narrower lower ones, and the source badge goes before any hint. A hint is never cut. |
+| Help bar | Whole hints by priority (`?` first, then `q`, `ctrl+p`, `i/o`, `r`, …); a wide hint gives way to narrower lower ones. The footer's source badge ranks after `space e` and before the in-view hints (`j/k`, `[/]`, `ctrl+e`, `1-4`), so it shows from 100 columns and never takes a higher hint's place (`widget.SourceBadgePriority`); the expanded help's badge goes before any hint. A hint is never cut. |
 | Chat cards | The bar and its gap take two cells from 12-cell rows up and none below. The inline clock is a fixed 6-cell field, so names and text keep their columns. |
 | Channel sidebar | The `f` filter mark goes before the name is cut, the unread pill before the name keeps fewer than 5 cells; a cut name ends with `…`. The footer hint needs a blank row under the channels and goes whole below 5 cells. |
 | Activity column | The clock goes under 18 cells, the glyph under 12. A channel tag takes at most 8 cells and a quarter of the row and goes under 3. Text ends with `…`, and goes whole when fewer than 2 cells are left. |

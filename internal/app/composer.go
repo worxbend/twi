@@ -26,7 +26,7 @@ func composerView(m shellModel, layout shellLayout) string {
 	}
 	card := chrome.ComposerCard{
 		Width: layout.width, Top: layout.composerHeight >= composerCardHeight, Focused: composerFocused(m),
-		Frame: m.theme.Border, Canvas: canvasBackground(m), Surface: m.theme.Surface,
+		Frame: m.theme.tokens.Border, Canvas: canvasBackground(m), Surface: m.theme.Surface,
 	}
 	if card.Focused {
 		card.Frame = m.theme.focus.colors[gradientPhase(m, focusGradientSteps)]

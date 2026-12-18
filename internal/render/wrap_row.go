@@ -1,6 +1,54 @@
 package render
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/worxbend/twi/internal/termtext"
+)
+
+// placeHeader places a grouped header. Its author meta, the last fragment
+// when drawn and the only text fragment that opens with metaSeparator, goes
+// on through placeMeta.
+func (b *rowBuilder) placeHeader(header []Fragment) {
+	last := len(header) - 1
+	if last < 0 || header[last].Kind != FragmentText || !strings.HasPrefix(header[last].Text, metaSeparator) {
+		b.place(header)
+		return
+	}
+	b.place(header[:last])
+	b.placeMeta(header[last])
+}
+
+// placeMeta places author meta (authorMetaText). Meta that fits the row
+// goes on as one fragment. Meta that does not breaks between its parts,
+// never inside one: the part that does not fit starts the next row without
+// its separator, so no row starts or ends with one. Each row's parts are one
+// span of the meta text. A part wider than a whole row still wraps as text.
+func (b *rowBuilder) placeMeta(meta Fragment) {
+	if b.used+meta.Width() <= b.width {
+		b.placeOne(meta, nil)
+		return
+	}
+	text, run, cells := meta.Text, 0, b.used
+	for at := 0; at < len(text); {
+		end := len(text)
+		if next := strings.Index(text[at+len(metaSeparator):], metaSeparator); next >= 0 {
+			end = at + len(metaSeparator) + next
+		}
+		width := termtext.Width(text[at:end])
+		if cells+width > b.width && cells > b.indentWidth {
+			meta.Text = text[run:at]
+			b.placeOne(meta, nil)
+			b.breakToContinuation()
+			run, cells = at+len(metaSeparator), b.used
+			width -= metaSeparatorCells
+		}
+		cells += width
+		at = end
+	}
+	meta.Text = text[run:]
+	b.placeOne(meta, nil)
+}
 
 // placeCluster places text one grapheme cluster at a time, keeping the
 // styling of the fragment it came from. This is the last resort of the

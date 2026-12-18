@@ -10,14 +10,17 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-// TestHelpBarDropsWholeEntriesAtEveryWidth sweeps the compact footer and an
-// overlay's footer from 0 to 200 cells. Every line is exactly the width, a
-// hint is drawn whole ("keys label") or not at all, nothing is cut with an
-// ellipsis, and the badge never stays while a hint is left out.
+// TestHelpBarDropsWholeEntriesAtEveryWidth sweeps the compact footer, the
+// expanded help's session row and an overlay's footer from 0 to 200 cells.
+// Every line is exactly the width, a hint is drawn whole ("keys label") or
+// not at all, nothing is cut with an ellipsis, and the badge never takes the
+// place of a hint ranked above it: those hints are the ones the row shows
+// without its badge.
 func TestHelpBarDropsWholeEntriesAtEveryWidth(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
 	bars := map[string]HelpRow{
-		"compact": {Entries: widget.CompactFooter, Badge: "mock source: no network"},
+		"compact": {Entries: widget.CompactFooter, Badge: "mock source: no network", BadgePriority: widget.SourceBadgePriority},
+		"session": {Entries: widget.HelpGroupEntries(widget.KeyGroupSession), Badge: "live IRC"},
 		"picker":  {Entries: widget.ContextHelpEntries(widget.KeyContextPicker)},
 	}
 	for name, row := range bars {
@@ -30,6 +33,7 @@ func TestHelpBarDropsWholeEntriesAtEveryWidth(t *testing.T) {
 			if strings.Contains(plain, widget.Ellipsis) {
 				t.Fatalf("%s width %d cut a hint: %q", name, width, plain)
 			}
+			bare := ansi.Strip(RenderHelpBar([]HelpRow{{Entries: row.Entries}}, width, tokens))
 			shown := 0
 			for _, entry := range row.Entries {
 				hint := " " + entry.Keys + " " + entry.Label
@@ -38,9 +42,9 @@ func TestHelpBarDropsWholeEntriesAtEveryWidth(t *testing.T) {
 				} else if strings.Contains(plain, " "+entry.Label) && strings.Contains(plain, " "+entry.Keys+" ") {
 					t.Fatalf("%s width %d split hint %q: %q", name, width, hint, plain)
 				}
-			}
-			if strings.Contains(plain, row.Badge) && row.Badge != "" && shown < len(row.Entries) {
-				t.Fatalf("%s width %d kept the badge over a hint: %q", name, width, plain)
+				if entry.Priority > row.BadgePriority && strings.Contains(bare, hint) != strings.Contains(plain, hint) {
+					t.Fatalf("%s width %d: the badge moved hint %q\nwith    %q\nwithout %q", name, width, hint, plain, bare)
+				}
 			}
 			if top := helpEntryWidth(row.Entries[0]) + 2*stripPad; width >= top && shown == 0 {
 				t.Fatalf("%s width %d shows no hint though %d cells fit one: %q", name, width, top, plain)
@@ -70,4 +74,32 @@ func TestHelpBarKeepsTheHighestPriorityHints(t *testing.T) {
 
 func helpEntryWidth(entry widget.HelpEntry) int {
 	return termtext.Width(" "+entry.Keys+" ") + termtext.Width(entry.Label)
+}
+
+// TestHelpBarSourceBadgeRank pins where the compact footer's source badge
+// ranks: below the palette, compose, help and quit hints, so it never takes
+// their place (TestHelpBarDropsWholeEntriesAtEveryWidth), and high enough to
+// show from 100 columns even as "mock source: no network", beside them.
+func TestHelpBarSourceBadgeRank(t *testing.T) {
+	tokens := theme.For(theme.DefaultPalette())
+	core := map[string]bool{"?": true, "q": true, "ctrl+p": true, "i/o": true}
+	for _, entry := range widget.CompactFooter {
+		if core[entry.Keys] && entry.Priority <= widget.SourceBadgePriority {
+			t.Fatalf("core hint %q ranks %d, at or below the source badge's %d", entry.Keys, entry.Priority, widget.SourceBadgePriority)
+		}
+	}
+	for _, badge := range []string{"mock source: no network", "live IRC", "local history", "Twitch eventsub"} {
+		row := HelpRow{Entries: widget.CompactFooter, Badge: badge, BadgePriority: widget.SourceBadgePriority}
+		for width := 100; width <= 200; width++ {
+			if got := ansi.Strip(RenderHelpBar([]HelpRow{row}, width, tokens)); !strings.Contains(got, " "+badge+" ") {
+				t.Fatalf("%q at %d cells left out the badge: %q", badge, width, got)
+			}
+		}
+	}
+	at100 := ansi.Strip(RenderHelpBar([]HelpRow{{Entries: widget.CompactFooter, Badge: "mock source: no network", BadgePriority: widget.SourceBadgePriority}}, 100, tokens))
+	for _, entry := range widget.CompactFooter {
+		if core[entry.Keys] && !strings.Contains(at100, " "+entry.Keys+" "+entry.Label) {
+			t.Fatalf("help bar at 100 cells left out core hint %q: %q", entry.Keys, at100)
+		}
+	}
 }

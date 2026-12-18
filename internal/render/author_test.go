@@ -1,10 +1,12 @@
 package render
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -83,5 +85,54 @@ func TestTextRowUsesFallbackAuthor(t *testing.T) {
 
 	if !strings.Contains(row, "login") {
 		t.Fatalf("row = %q, want fallback author login", row)
+	}
+}
+
+// TestGroupedHeaderMetaWrapsBetweenParts sweeps grouped headers with every
+// author meta part from 40 to 200 cells. A header too wide for its row
+// breaks between meta parts: no row starts or ends with the separator, each
+// part stays whole on one row, and no row outgrows the width.
+func TestGroupedHeaderMetaWrapsBetweenParts(t *testing.T) {
+	now := time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC)
+	meta := AuthorMeta{
+		Role: "broadcaster", SubscribedMonths: 26,
+		FollowKnown: true, FollowsSince: now.Add(-420 * 24 * time.Hour),
+		FirstSeen: now.Add(-8 * time.Minute), Now: now,
+	}
+	parts := []string{"broadcaster", "sub 26mo", "follows 1y", "seen 8m"}
+	authors := []twitch.ChatMessage{
+		{AuthorLogin: "nova_dev", DisplayName: "nova_dev"},
+		{AuthorLogin: "another_login", DisplayName: "ThisIsAVeryLongDisplayName"},
+	}
+	wrapped := 0
+	for _, msg := range authors {
+		msg.Type, msg.Timestamp = twitch.MessageTypeChat, now.Add(-time.Minute)
+		msg.Badges = []twitch.Badge{{SetID: "broadcaster", ID: "1"}, {SetID: "subscriber", ID: "12"}}
+		for width := 40; width <= 200; width++ {
+			opts := DefaultOptions(width)
+			opts.Layout, opts.Assets, opts.FullUsername, opts.Meta = display.LayoutGrouped, FallbackAssetOptions(), true, meta
+			rows := Rows(msg, opts)
+			for index, row := range rows {
+				plain := strings.TrimSpace(row.Plain())
+				if row.Width() > width || strings.HasPrefix(plain, "·") || strings.HasSuffix(plain, "·") {
+					t.Fatalf("%s width %d row %d = %q (%d cells)", msg.DisplayName, width, index, row.Plain(), row.Width())
+				}
+			}
+			if width < groupedMinWidthForAuthorMeta {
+				continue
+			}
+			plain := rowsToPlain(rows)
+			for _, part := range parts {
+				if !slices.ContainsFunc(plain, func(row string) bool { return strings.Contains(row, part) }) {
+					t.Fatalf("%s width %d lost or split %q: %q", msg.DisplayName, width, part, plain)
+				}
+			}
+			if len(rows) > 1 && strings.Contains(plain[len(plain)-1], parts[len(parts)-1]) {
+				wrapped++
+			}
+		}
+	}
+	if wrapped == 0 {
+		t.Fatal("no header wrapped its meta; the sweep tests nothing")
 	}
 }

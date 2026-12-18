@@ -330,9 +330,10 @@ var productionRules = []rule{
 		},
 		allowThirdParty: []string{lipgloss, xansi},
 		denyExternal:    adapterLibs, transitive: true,
-		why: "ADR 0011 L4: the shell chrome (tab strip, status bar, pane frame titles) draws from values " +
-			"the shell hands it; never app, animation, debuglog, cli, storage, history, output, SQLite or " +
-			"Twitch adapters, nor their libraries through any import",
+		why: "ADR 0011 L4: the shell chrome (tab strip, status bar, pane frame titles, sidebar rows, " +
+			"composer card, help bar, theme page and its preview card) draws from values the shell hands it; " +
+			"never app, animation, debuglog, cli, storage, history, output, SQLite or Twitch adapters, nor " +
+			"their libraries through any import",
 	},
 	{
 		pkgs: []string{"internal/cli"},

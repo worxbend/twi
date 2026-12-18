@@ -89,8 +89,9 @@ func assertHitTestMatchesFullWalk(t *testing.T, h *shellHarness, name string) (h
 
 // fullWalkMessageAtRow is messageAtVisibleChatRow as it was before clicks
 // went through the viewport: build a block for every visible message, count
-// the rows, and window that total. It is the reference the viewport hit-test
-// is checked against.
+// the rows, and window that total, where a gap row atop the window gives its
+// place to the row above it. It is the reference the viewport hit-test is
+// checked against.
 func fullWalkMessageAtRow(m shellModel, layout shellLayout, scrollOffset, contentRow int) (twitch.ChatMessage, bool) {
 	if chatContentTooNarrow(layout) {
 		return twitch.ChatMessage{}, false
@@ -101,21 +102,33 @@ func fullWalkMessageAtRow(m shellModel, layout shellLayout, scrollOffset, conten
 	if target < 0 || target >= total {
 		return twitch.ChatMessage{}, false
 	}
+	if _, gap := fullWalkRowAt(blocks, target); gap && contentRow == 0 && target > 0 {
+		target--
+	}
+	if block, gap := fullWalkRowAt(blocks, target); block != nil && !gap {
+		return selectableMessage(blockMessage(*block))
+	}
+	return twitch.ChatMessage{}, false
+}
+
+// fullWalkRowAt is the block that draws row of the whole backlog, and
+// whether row is the gap row above it.
+func fullWalkRowAt(blocks []chatRowBlock, row int) (block *chatRowBlock, gap bool) {
 	cursor := 0
-	for _, block := range blocks {
-		if block.separatorBefore {
-			if target == cursor {
-				return twitch.ChatMessage{}, false
+	for index := range blocks {
+		if blocks[index].separatorBefore {
+			if row == cursor {
+				return &blocks[index], true
 			}
 			cursor++
 		}
-		next := cursor + chatRowBlockRowCount(block)
-		if target >= cursor && target < next {
-			return selectableMessage(blockMessage(block))
+		next := cursor + chatRowBlockRowCount(blocks[index])
+		if row >= cursor && row < next {
+			return &blocks[index], false
 		}
 		cursor = next
 	}
-	return twitch.ChatMessage{}, false
+	return nil, false
 }
 
 // hitTestHarness opens a channel holding count settled messages. With

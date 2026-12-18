@@ -129,6 +129,32 @@ func TestFaintClearsNonTextContrastOnSurface(t *testing.T) {
 	}
 }
 
+// TestBorderClearsFrameContrastOnCanvas pins the frame ink. Every preset's
+// Border clears frameContrast on the canvas frames are drawn on; a preset
+// whose border already clears keeps its exact color, and the light presets
+// whose border sat on the darkened canvas (GitHub Light about 1.05:1,
+// Catppuccin Latte 1.01:1) do not keep theirs.
+func TestBorderClearsFrameContrastOnCanvas(t *testing.T) {
+	moved := map[string]bool{}
+	for _, name := range PresetNames() {
+		palette := Presets()[name]
+		tokens := For(palette)
+		assertContrast(t, name+" Border/Canvas", tokens.Border, tokens.Canvas, frameContrast)
+		if Contrast(palette.Border, tokens.Canvas) >= frameContrast && tokens.Border != palette.Border {
+			t.Errorf("%s Border = %q, want the passing palette border %q", name, tokens.Border, palette.Border)
+		}
+		moved[name] = tokens.Border != palette.Border
+	}
+	for _, name := range []string{"github-light", "catppuccin-latte", "gruvbox-light", "rose-pine-dawn"} {
+		if !moved[name] {
+			t.Errorf("%s kept its palette border, which misses %.2f:1 on the canvas", name, frameContrast)
+		}
+	}
+	if got := For(Palette{Border: "nope", Background: "#ffffff", Foreground: "#000000"}).Border; got != "nope" {
+		t.Errorf("For(unparseable border).Border = %q, want it passed through", got)
+	}
+}
+
 // TestBodyTextKeepsAPassingForeground pins the exact-color rule for body
 // copy and the canvas. A foreground that already clears the eased canvas,
 // the background, and the surface is not replaced. A canvas that already

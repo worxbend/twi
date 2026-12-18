@@ -798,6 +798,23 @@ report their build revision and `development` unless an explicit version is supp
   failed reconnects.
 - `twi doctor --account NAME` with no saved credentials for that account
   suggests `twi login --account NAME` instead of `twi login`.
+- Idle pane frames and the idle composer frame no longer vanish on light
+  themes. The frame color now keeps at least 1.2:1 against the darkened
+  canvas behind it; GitHub Light was at about 1.05:1 and Catppuccin Latte at
+  1.01:1. Gruvbox Light and Rosé Pine Dawn move too, every other preset
+  keeps its exact frame color, and a custom theme's border moves only when
+  it misses the same floor.
+- A grouped message header too wide for its row breaks between its author
+  details, so a row no longer ends in `follows 1y ·` or starts with
+  `· seen 8m`, and `seen 8m` is no longer split across two rows.
+- The chat source badge in the help bar (`mock source: no network`,
+  `Twitch irc`, `local history`) shows from 100 columns instead of from
+  about 140 to 150.
+  It now ranks above the select, switch, emotes and filters hints, and
+  never pushes out the palette, compose, reply, channels, help or quit hint.
+- On a very short terminal the chat pane no longer spends its first row on
+  the blank gap above a message group; the row above the gap shows instead.
+  Gaps between groups stay.
 
 ### Security
 

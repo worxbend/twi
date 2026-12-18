@@ -3,10 +3,12 @@ package app
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/twitch"
@@ -95,7 +97,7 @@ func assertViewportMatchesReference(t *testing.T, h *shellHarness, step int) {
 		}
 		seen[offset] = struct{}{}
 		harnessSetScroll(h, offset)
-		want := visibleRows(rows, layout.chat.contentHeight, offset)
+		want := harnessChatWindow(h, rows, offset)
 		got := visibleChatRows(h.m, layout)
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("step %d offset %d: viewport rows differ from the full rebuild (%d rows vs %d)", step, offset, len(got), len(want))
@@ -129,8 +131,48 @@ func TestAnimatingRowCountMatchesCollectedBlocks(t *testing.T) {
 		t.Fatalf("animatingRowCount allocs = %v, want 0", allocs)
 	}
 	layout := harnessLayout(h)
-	want := visibleRows(chatRows(h.m, layout), layout.chat.contentHeight, state.timeline.scrollOffset)
+	want := harnessChatWindow(h, chatRows(h.m, layout), state.timeline.scrollOffset)
 	if got := visibleChatRows(h.m, layout); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("visible rows differ from the full rebuild while animating (%d rows vs %d)", len(got), len(want))
+	}
+}
+
+// TestChatWindowNeverStartsOnAGapRow pins where the gap rows between groups
+// go. At 48x10 the chat pane has three rows, and at no scroll position is
+// the first one the gap row above a group, which would part that group from
+// nothing; the newest row stays at the bottom. At 80x24 and 120x40 the whole
+// conversation fits, and its four groups are still parted by three gap rows.
+func TestChatWindowNeverStartsOnAGapRow(t *testing.T) {
+	for _, layoutMode := range []string{"grouped", "inline"} {
+		h := newScreenshotHarness(t, "claude", layoutMode, 48, 10)
+		height := harnessLayout(h).chat.contentHeight
+		for offset := range 16 {
+			harnessSetScroll(h, offset)
+			lines := strings.Split(h.view(), "\n")
+			title := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, "▤ Chat") })
+			rows := lines[title+1 : title+1+height]
+			if !strings.Contains(rows[0], "▎") {
+				t.Fatalf("%s 48x10 offset %d: the first chat row is a gap row:\n%s", layoutMode, offset, strings.Join(rows, "\n"))
+			}
+			if offset == 0 && !strings.Contains(rows[height-1], "problem") {
+				t.Fatalf("%s 48x10: the newest row left the bottom:\n%s", layoutMode, strings.Join(rows, "\n"))
+			}
+		}
+		for _, size := range [][2]int{{80, 24}, {120, 40}} {
+			rows := newScreenshotHarness(t, "claude", layoutMode, size[0], size[1]).chatRows()
+			gaps := 0
+			for index, row := range rows {
+				if strings.TrimSpace(ansi.Strip(row)) != "" {
+					continue
+				}
+				if index == 0 || index == len(rows)-1 {
+					t.Fatalf("%s %dx%d: gap row %d of %d is not between groups", layoutMode, size[0], size[1], index, len(rows))
+				}
+				gaps++
+			}
+			if gaps != 3 {
+				t.Fatalf("%s %dx%d: %d gap rows, want 3 between the four groups", layoutMode, size[0], size[1], gaps)
+			}
+		}
 	}
 }

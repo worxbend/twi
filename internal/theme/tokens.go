@@ -63,8 +63,9 @@ type Tokens struct {
 	AccentSoft string
 	OnAccent   string
 
-	// Border is the palette border; BorderSoft is it dimmed toward the
-	// background for quiet frames and dividers.
+	// Border is the frame ink: the palette border, walked toward the
+	// foreground until it clears frameContrast on Canvas. BorderSoft is the
+	// palette border dimmed toward the background for quiet dividers.
 	Border     string
 	BorderSoft string
 
@@ -154,7 +155,7 @@ func For(p Palette) Tokens {
 		AccentSoft: accentWash,
 		OnAccent:   onAccent,
 
-		Border:     p.Border,
+		Border:     frameColor(p, canvas),
 		BorderSoft: Mix(p.Border, p.Background, 0.40),
 
 		Success:   p.Success,
@@ -193,6 +194,24 @@ func hintTextColor(p Palette) string {
 // non-text bar on Surface.
 func faintColor(p Palette) string {
 	return readableTint(Mix(p.Muted, p.Background, 0.45), p.Foreground, []string{p.Surface}, nonTextContrast)
+}
+
+// frameContrast is the least contrast a pane or composer frame keeps on the
+// canvas it is drawn on. It is modest, so a frame stays quiet, and just
+// under the quietest dark preset frame (Synthwave '84, about 1.22:1), so only
+// a border that sits on top of the darkened canvas moves.
+const frameContrast = 1.2
+
+// frameColor is the palette border when it clears frameContrast on canvas,
+// unchanged. Otherwise it walks toward the foreground until it does: a light
+// scheme's border is close to its page, and darkening the page into the
+// canvas can land the canvas right on the border. An unparseable border or
+// canvas degrades to the palette border, as readableTint does.
+func frameColor(p Palette, canvas string) string {
+	if Contrast(p.Border, canvas) >= frameContrast {
+		return p.Border
+	}
+	return readableTint(p.Border, p.Foreground, []string{canvas}, frameContrast)
 }
 
 func hexClears(foreground string, backgrounds []string, floor float64) bool {

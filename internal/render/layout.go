@@ -41,7 +41,7 @@ func groupedRows(msg twitch.ChatMessage, opts Options, cells []clusterCell) []Ro
 			contCap:     4,
 		}
 		headerRows.allocateScratch(header, nil)
-		headerRows.place(header)
+		headerRows.placeHeader(header)
 		rows = append(headerRows.rows, headerRows.current)
 	}
 

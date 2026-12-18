@@ -208,10 +208,7 @@ func (v *chatViewport) rebuild(m shellModel, state *channelState, layout shellLa
 			continuesGroup:  block.continuesGroup,
 			rowLen:          n,
 		})
-		rows += n
-		if block.separatorBefore {
-			rows++
-		}
+		rows += blockSpan(n, block.separatorBefore)
 	}
 	v.settled = settled
 	v.settledRows = rows
@@ -248,8 +245,10 @@ func (v *chatViewport) TotalRows() int {
 // visibleWindow returns the blocks covering the height rows that end
 // scrollOffset rows above the bottom (chatWindowStart), the offset of the
 // first of those rows inside the returned blocks, and the total row count.
-// The reveals in flight are collected once for both the total and the
-// blocks. The pointers are valid only until the next mutation.
+// A gap row parts two groups, so atop the window, where it would part the
+// group under it from nothing, the row above it shows in its place. The
+// reveals in flight are collected once for both the total and the blocks.
+// The pointers are valid only until the next mutation.
 func (v *chatViewport) visibleWindow(height, scrollOffset int) (blocks []chatRowBlock, rel, total int) {
 	if v == nil || !v.ready || v.state == nil {
 		return nil, 0, 0
@@ -259,6 +258,10 @@ func (v *chatViewport) visibleWindow(height, scrollOffset int) (blocks []chatRow
 	start := chatWindowStart(total, height, scrollOffset)
 	if count := min(height, total-start); count > 0 {
 		blocks, rel = v.blocksCovering(start, start+count, anim, total)
+		if rel == 0 && start > 0 && blocks[0].separatorBefore {
+			blocks, rel = v.blocksCovering(start-1, start+count, anim, total)
+			blocks[1].separatorBefore = false
+		}
 	}
 	return blocks, rel, total
 }
@@ -304,20 +307,16 @@ func combinedSpan(index, nSettled int, settled []retainedBlock, anim []animBlock
 	return animSpan(anim[index-nSettled])
 }
 
-func retainedSpan(block retainedBlock) int {
-	span := block.rowLen
-	if block.separatorBefore {
-		span++
-	}
-	return span
-}
+func retainedSpan(block retainedBlock) int { return blockSpan(block.rowLen, block.separatorBefore) }
 
-func animSpan(block animBlock) int {
-	span := block.rowLen
-	if block.separatorBefore {
-		span++
+func animSpan(block animBlock) int { return blockSpan(block.rowLen, block.separatorBefore) }
+
+// blockSpan is a block's rows plus the gap row above it, when it has one.
+func blockSpan(rows int, separatorBefore bool) int {
+	if separatorBefore {
+		return rows + 1
 	}
-	return span
+	return rows
 }
 
 func animatingSpan(blocks []animBlock) int {

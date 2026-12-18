@@ -67,7 +67,7 @@ func TestVisibleChatRowsMatchesFullRenderThenSlice(t *testing.T) {
 
 			for _, offset := range []int{0, 1, 5, 17, total, total + 25} {
 				harnessSetScroll(h, offset)
-				want := visibleRows(h.chatRows(), layout.chat.contentHeight, offset)
+				want := harnessChatWindow(h, h.chatRows(), offset)
 				got := visibleChatRows(h.m, layout)
 				if strings.Join(got, "\n") != strings.Join(want, "\n") {
 					t.Fatalf("layout=%s offset=%d: windowed rows differ from full render\n got %d rows\nwant %d rows",

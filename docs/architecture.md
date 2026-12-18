@@ -210,7 +210,8 @@ name fallbacks); authorless events receive separate message/event-identity
 groups instead of being conflated by event type. Consecutive messages in one author group form one card:
 a left accent bar in the author's identity color over a background tinted
 toward it, and the author named once. A blank, non-selectable gap row is
-inserted only when the visible author changes. These decorations and their
+inserted only when the visible author changes, and never drawn as the
+window's first row, where the row above it shows instead. These decorations and their
 scroll/mouse row accounting are added at the app layout boundary so the
 normalized message renderer stays reusable.
 Moving gradients use a mirrored `start → end → start` palette whose first

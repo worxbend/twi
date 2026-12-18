@@ -172,3 +172,11 @@ var CompactFooter = []HelpEntry{
 	{Keys: "?", Label: "help", Priority: 100},
 	{Keys: "q", Label: "quit", Priority: 95},
 }
+
+// SourceBadgePriority ranks the chat source badge among the CompactFooter
+// hints. The badge says whether chat is live Twitch, the mock or local
+// history, which no hint says, so it ranks above the in-view hints (select,
+// switch, emotes, filters) and shows from 100 columns even as "mock source:
+// no network". It ranks below the palette, compose, help, quit, reply and
+// channels hints, so it never takes the place of one of them.
+const SourceBadgePriority = 55

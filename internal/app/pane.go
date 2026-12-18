@@ -92,7 +92,7 @@ func renderPane(m shellModel, spec paneSpec) string {
 	// picks that color up while focused - a fully lit outline is what actually
 	// answers "where does my next keystroke go", since a shimmering rail alone
 	// is easy to miss against a same-colored static rail on every other pane.
-	frameColor := m.theme.Border
+	frameColor := m.theme.tokens.Border
 	if spec.focused {
 		frameColor = railColor
 	}

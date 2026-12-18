@@ -27,4 +27,4 @@
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 ┃ great point @nov█                                                                                                                │
 ╰─ @  ⚔nova_dev    tab  ───────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  ctrl+p palette  i/o compose  j/k select  r reply  space e channels  [/] switch  1-4 filters  ctrl+e emotes  ? help  q quit        
+  ctrl+p palette  i/o compose  j/k select  r reply  space e channels  [/] switch  ? help  q quit           mock source: no network  

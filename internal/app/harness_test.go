@@ -396,6 +396,20 @@ func harnessSeedSettled(h *shellHarness, messages []twitch.ChatMessage) {
 	activeChannelState(h.m).timeline.seedSettled(messages)
 }
 
+// harnessChatWindow is the reference chat window over rows, every styled
+// chat row (chatRows): visibleRows, except that a gap row atop the window
+// gives its place to the row above it.
+func harnessChatWindow(h *shellHarness, rows []string, scrollOffset int) []string {
+	layout := harnessLayout(h)
+	window := visibleRows(rows, layout.chat.contentHeight, scrollOffset)
+	start := chatWindowStart(len(rows), layout.chat.contentHeight, scrollOffset)
+	gap := widget.BackgroundSpaces(chatRowWidth(layout), h.m.theme.Surface)
+	if h.m.channels.empty() || len(window) == 0 || start == 0 || window[0] != gap {
+		return window
+	}
+	return append([]string{rows[start-1]}, window[1:]...)
+}
+
 func harnessSetScroll(h *shellHarness, offset int) {
 	activeChannelState(h.m).timeline.scrollOffset = offset
 }

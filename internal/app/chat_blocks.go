@@ -31,9 +31,9 @@ type chatRowBlock struct {
 }
 
 // visibleChatRows returns exactly the styled rows the chat pane will draw,
-// styling only the window rather than the whole backlog. It is equivalent to
-// visibleRows(chatRows(layout), height, scrollOffset) but does not pay to
-// style rows that are scrolled off screen.
+// styling only the window rather than the whole backlog: the rows
+// chatViewport.visibleWindow covers, without paying to style rows that are
+// scrolled off screen.
 func visibleChatRows(m shellModel, layout shellLayout) []string {
 	height := layout.chat.contentHeight
 	if height <= 0 {
@@ -141,10 +141,7 @@ func cachedMessageRows(cache *chatRowCache, message *twitch.ChatMessage, opts re
 func chatRowBlockCount(blocks []chatRowBlock) int {
 	total := 0
 	for _, block := range blocks {
-		if block.separatorBefore {
-			total++
-		}
-		total += chatRowBlockRowCount(block)
+		total += blockSpan(chatRowBlockRowCount(block), block.separatorBefore)
 	}
 	return total
 }
